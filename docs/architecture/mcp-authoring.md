@@ -1,6 +1,6 @@
 # MCP authoring
 
-[ADR-008](../decisions/ADR-008-mcp-authoring.md) establishes agent authoring as part of Haku. Agents can create and edit pages, configure layouts, reuse installed widgets, and author custom components through the shared [presentation layer](../sdk/presentation.md). Agent publication requires an explicit grant from the user in the initial release. Custom components authored by users or agents are reusable definitions. The rest of the workflow below is proposed.
+[ADR-008](../decisions/ADR-008-mcp-authoring.md) establishes agent authoring as part of Haku. Agents can create and edit pages, configure layouts, reuse installed widgets, and author custom components through the shared [presentation layer](../sdk/presentation.md). Agent publication requires an explicit grant from the user in the initial release. Custom components authored by users or agents are reusable definitions. Publishing an update to a shared definition automatically updates every published page that uses it. The rest of the workflow below is proposed.
 
 ## Shared authoring services
 
@@ -17,9 +17,11 @@ A custom component is a reusable declarative definition authored inside an insta
 | Save and preview | Save a structurally valid page draft with its custom definitions and bindings as one change. Report any unresolved dependencies that block publication. Return the draft ID and revision plus a route to preview it in Studio using the trusted renderer. |
 | Publish | Allow the user or an agent with an explicit user grant to publish. Recheck the target display, dependencies, permissions, and page revision. Make the reviewed revision active together with its placements and definitions. |
 
-**Confirmed publish policy.** An agent's draft write permission does not grant publication. The user can publish in Studio or explicitly grant an agent publish permission. Check that grant on the server at publication time. Grant scope, duration, approval experience, and revocation remain open.
+**Confirmed publish policy.** An agent's draft write permission does not grant publication. The user can publish in Studio or explicitly grant an agent publish permission. Check that grant on the server at publication time, including when activating a shared definition that changes live pages. Grant scope, duration, approval experience, and revocation remain open.
 
-**Proposed revision behavior.** Saving an edit to a live page leaves the published revision in use. Revision checks should catch concurrent Studio edits and retries should avoid creating duplicate pages. Pinning published instances to a custom definition revision would keep a shared edit from immediately affecting other displays. Definition discovery, sharing, and upgrade behavior need review.
+**Confirmed update behavior.** Published instances follow their shared definition. Activating an update changes all published uses without republishing each page. The update does not rewrite instance settings, resource bindings, or placements.
+
+**Proposed revision behavior.** Save in-progress edits as drafts while the currently published page or definition stays active. Revision checks should catch concurrent Studio edits and retries should avoid creating duplicates. Before activating a shared update, identify affected placements and validate existing bindings and settings against the candidate definition. Handling incompatible changes, rollback, and delivery to offline displays remains open.
 
 ## Walkthrough · Server monitoring page
 
@@ -27,6 +29,7 @@ A custom component is a reusable declarative definition authored inside an insta
 2. It reuses a 4×2 CPU chart at column 1, row 1 and a 2×2 disk widget at column 5, row 1. It creates a reusable Host Summary definition with typed health and memory inputs using the public text and value primitives. It places a 4×2 instance at column 1, row 3 and binds that instance to the selected host. A second page can use the same definition for a different host. These illustrative placements use one-based coordinates and leave some cells deliberately empty.
 3. Haku validates placement and footprint, presentation nodes, binding types, and access to the selected host resources. If no monitoring source exists, the agent can save an unbound draft with clear diagnostics for required bindings. The draft uses placeholders for those dependencies, and unresolved required bindings block publication in this proposal. A live source becoming unavailable follows the ordinary [component state model](component-framework.md).
 4. The agent returns the draft for Studio preview. The user can publish it or let the agent publish under an explicit grant. After publication, the display renders it using the same path as a page assembled by hand. An adapter continues to supply monitoring data after the MCP session ends.
+5. If the user publishes a change to the shared Host Summary presentation, both published pages pick it up automatically. Each page keeps its own host binding and grid position.
 
 ## Authorization and limits
 
