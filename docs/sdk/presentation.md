@@ -10,7 +10,7 @@ SDK builders and [MCP authoring](../architecture/mcp-authoring.md) target the sa
 
 [ADR-013](../decisions/ADR-013-mvp-widget-format-and-identity.md) selects composition from a small set of Haku primitives. A stack, text, a status indicator, and a power control are the starting set for the light example. The definition declares supported footprints, typed resource inputs, and an on/off action intent. The instance carries its resource binding and settings. The page owns placement. Live values and command progress change independently of the definition, and control grants remain server-side.
 
-The renderer walks the versioned definition and renders supported primitives. Before publishing, Haku should check the footprint and verify that the binding supplies the required input and action types. A compatible light that is temporarily offline can render as unavailable. Exact fields, validation limits, and the wider SDK authoring contract still need design.
+The renderer walks the versioned definition and renders supported primitives. Before publishing, Haku should check the footprint and verify that the binding supplies the required input and action types. A compatible light that is temporarily offline can render as unavailable. See the [MVP implementation handoff](../proposals/mvp-data-and-message-contracts.md#first-widget-definition) for the first definition shape. Validation limits and the wider SDK authoring contract still need design.
 
 ## Authoring and primitives
 

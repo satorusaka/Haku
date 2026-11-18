@@ -21,4 +21,4 @@ Under [ADR-012](../decisions/ADR-012-mvp-display-contract.md), a light command i
 
 Show the requested state immediately. Delay the Pending indicator long enough for quick confirmations to finish without flashing it. An HTTP acknowledgment confirms Haku accepted the request. The final displayed state comes from Home Assistant's report. If Home Assistant reports a different outcome, correct the control to the reported value. If confirmation times out, show that the result could not be confirmed and refresh the state. Retain only provider-reported values for offline display.
 
-The exact request fields, Pending delay, confirmation timeout, deduplication, and permissions for later action types still need design.
+The [MVP implementation handoff](../proposals/mvp-data-and-message-contracts.md#5-light-command-from-tap-to-reported-result) specifies the first request and result shapes, deduplication, and proposed timing defaults. Verify the timing on the reference display. Permissions for later action types remain open.

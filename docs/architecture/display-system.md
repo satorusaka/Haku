@@ -16,7 +16,7 @@ The display runtime offers device settings. Widget configuration, bindings, and 
 
 [ADR-010](../decisions/ADR-010-mvp-platform.md) uses WebSockets for live widget state and publication notices and HTTP for commands. The display connects through the owner's trusted HTTPS reverse proxy.
 
-Under [ADR-012](../decisions/ADR-012-mvp-display-contract.md), the WebSocket announces the active revision on connection and reconnect and sends current widget state tagged with that revision. On a publication notice, fetch the complete new revision over HTTP. Keep the last complete layout visible until the replacement is ready. Apply widget values only to the matching revision and enable a control only after fresh state is available for that widget. While the display is catching up, controls stay disabled. Exact message fields, connection health checks, and handling of overlapping fetches still need design.
+Under [ADR-012](../decisions/ADR-012-mvp-display-contract.md), the WebSocket announces the active revision on connection and reconnect and sends current widget state tagged with that revision. On a publication notice, fetch the complete new revision over HTTP. Keep the last complete layout visible until the replacement is ready. Apply widget values only to the matching revision and enable a control only after fresh state is available for that widget. While the display is catching up, controls stay disabled. The [MVP implementation handoff](../proposals/mvp-data-and-message-contracts.md#4-display-websocket-and-reconnect) defines the message envelope, heartbeat defaults, and how to handle overlapping fetches.
 
 ## Offline recovery
 
