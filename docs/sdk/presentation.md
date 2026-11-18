@@ -4,6 +4,12 @@
 
 SDK builders and [MCP authoring](../architecture/mcp-authoring.md) target the same presentation contract. Keep the document schema discoverable without requiring consumers to run builder code. Programmatic authoring needs structured validation errors for invalid nodes, bindings, and declared footprints.
 
+## Built-in MVP widgets
+
+[ADR-011](../decisions/ADR-011-mvp-frontend-display-authoring.md) adopts a small, versioned declarative format from the first built-in widgets. Studio preview and the display use the same renderer. The format describes Haku primitives and typed bindings independently of Vue and UI SDK.
+
+For the first light control, the proposed minimum is a label, reported state, and an on/off control that emits a declared action intent. The definition describes supported footprints and required input types. An instance carries its resource binding and settings. The widget's live data and action progress can change independently of its definition. Exact fields, validation rules, and the wider SDK authoring contract still need design.
+
 ## Authoring and primitives
 
 1. Standard templates let authors supply data and actions while Haku handles composition. Action, Value, Status, Text, Control Tile, Information Tile, List, and Metrics Grid are illustrative.

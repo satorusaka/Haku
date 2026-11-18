@@ -8,6 +8,7 @@ Haku is a self-hosted platform for customizable smart displays. This is the init
 | [Architecture overview](architecture/overview.md) and [domain model](architecture/domain-model.md) | System boundaries and resource relationships |
 | [Display system](architecture/display-system.md) | Setup, publication, offline recovery, calibration, and layouts |
 | [MVP decisions](decisions/ADR-009-mvp-display-lifecycle.md) and [platform choices](decisions/ADR-010-mvp-platform.md) | Display lifecycle, light control, backend, deployment, and transport |
+| [Frontend and display authoring](decisions/ADR-011-mvp-frontend-display-authoring.md) | Browser stack, device settings, page copies, and declarative widgets |
 | [Component framework](architecture/component-framework.md) | Components, presentations, compatible placements, and state |
 | [Integrations](architecture/integration-system.md) and [Context Engine](architecture/context-engine.md) | Provider contracts and event-driven behavior |
 | [Backgrounds and themes](architecture/visual-system.md) and [security model](architecture/security-model.md) | Visual policy and trust boundaries |

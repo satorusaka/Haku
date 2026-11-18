@@ -14,4 +14,4 @@ Use one public SDK for first-party and community components. Compile templates a
 
 Generating trees from extension code on each data update would allow more dynamic structure and require runtime isolation and performance controls. Arbitrary frontend extensions would give authors more UI control while weakening consistency and requiring a separate isolation model. Static trees constrain authors, so the primitive catalog and tooling need validation with representative components before stabilizing the contract.
 
-See the [runtime proposal](../proposals/presentation-runtime.md).
+The narrower MVP decision to use a versioned declarative format for built-in widgets is accepted in [ADR-011](ADR-011-mvp-frontend-display-authoring.md). This record still covers the proposed broader SDK and authoring model. See the [runtime proposal](../proposals/presentation-runtime.md).

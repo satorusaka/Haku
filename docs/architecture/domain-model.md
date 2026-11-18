@@ -9,7 +9,7 @@ This is the preferred conceptual model. Storage schema, identifiers, and ownersh
 | Space | Optional grouping for displays and resources. Integration instances can remain installation-wide. Inheritance and default bindings are open. |
 | Display | Has a profile, its own page set and order, a designated Home page, and runtime settings. Pages, order, and Home selection publish together. |
 | Display profile | Records calibrated CSS viewport, orientation, grid, and relevant physical or interaction characteristics. |
-| Page | Holds component instances and one or more layout variants. Page assignment and reuse mechanics remain open. |
+| Page | Belongs to one display and holds component instances and layout variants. Copying creates a separate page and instances on the destination display. |
 | Layout variant | Holds placements keyed to the page's existing instance IDs for one orientation. |
 | Component definition | Declares reusable configuration, bindings, presentations, compatibility, and actions. |
 | Component instance | Holds a definition reference, instance settings, and resource bindings shared across that page's variants. A light control grant applies to a specific display, instance, and bound light. |
@@ -18,6 +18,6 @@ This is the preferred conceptual model. Storage schema, identifiers, and ownersh
 | Theme | Describes the platform visual rules applied to pages and components. |
 | Context rule | Connects an event and conditions to a permitted display action. Scope and precedence are open. |
 
-A custom component created by a user or agent is a reusable definition. Pages on different displays can reference the same definition through separate instances with their own settings and bindings. The [MCP authoring proposal](mcp-authoring.md) introduces a page draft with its own revision that can reference custom or installed definitions. Published instances follow the active definition through their stable reference. The previous published definition is retained for rollback. Sharing permissions, the compatibility check details, and update delivery remain open.
+A custom component created by a user or agent is a reusable definition. Pages on different displays can reference the same definition through separate instances with their own settings and bindings. A display draft can reference custom or installed definitions from its pages. The [MCP authoring proposal](mcp-authoring.md) describes agent access to that authoring workflow. Published instances follow the active definition through their stable reference. The previous published definition is retained for rollback. Sharing permissions, the compatibility check details, and update delivery remain open.
 
 For example, a Home page can contain one temperature instance bound to a room sensor. Its two orientation variants refer to the same instance at different positions. Updating that instance's binding affects both variants. The profile still owns the calibrated geometry used for each orientation. See the [display system](display-system.md) and [component framework](component-framework.md).

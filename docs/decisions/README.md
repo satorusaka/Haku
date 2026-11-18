@@ -12,6 +12,7 @@
 | [ADR-008 · MCP authoring for Haku displays](ADR-008-mcp-authoring.md) | Accepted |
 | [ADR-009 · MVP display setup, publication, and control](ADR-009-mvp-display-lifecycle.md) | Accepted |
 | [ADR-010 · MVP backend, deployment, and display transport](ADR-010-mvp-platform.md) | Accepted |
+| [ADR-011 · MVP frontend, page ownership, and widget rendering](ADR-011-mvp-frontend-display-authoring.md) | Accepted |
 
 **Proposed** awaits a decision. **Accepted** records a decision approved by the project owner. **Superseded** remains as history and links to its replacement. **Rejected** records a considered decision that was declined.
 

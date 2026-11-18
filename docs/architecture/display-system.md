@@ -6,6 +6,12 @@ In [ADR-009](../decisions/ADR-009-mvp-display-lifecycle.md), the owner creates a
 
 Studio publishes a display's pages, page order, and designated Home page as one configuration update. Validate the whole configuration before activating it. The Home page must belong to the published page set. For example, the owner can remove the old Home page and choose its replacement in the same publication. The previous configuration stays active if a publish fails validation.
 
+## Page ownership and device settings
+
+Under [ADR-011](../decisions/ADR-011-mvp-frontend-display-authoring.md), each display owns its pages. Copying a page creates an independent page in the destination display's draft. The copy uses new page and component instance IDs. It can continue referencing the same reusable component definitions. Studio validates placements and bindings in the destination before publication. Device control requires a new grant for copied instances under the [MVP action rules](../sdk/actions-and-permissions.md#mvp-light-permission).
+
+The display runtime offers device settings. Widget configuration, bindings, and page layout are edited in Studio. A device settings overlay leaves the published page and its layout in place. The exact set of device settings remains open.
+
 ## Display connection
 
 [ADR-010](../decisions/ADR-010-mvp-platform.md) uses WebSockets for live widget state and publication notices and HTTP for commands. The display connects through the owner's trusted HTTPS reverse proxy.
