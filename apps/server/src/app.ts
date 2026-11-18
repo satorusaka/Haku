@@ -1,0 +1,49 @@
+import { fileURLToPath } from 'node:url'
+import Fastify from 'fastify'
+import cookie from '@fastify/cookie'
+import rateLimit from '@fastify/rate-limit'
+import staticFiles from '@fastify/static'
+import websocket from '@fastify/websocket'
+import type { Pool } from 'pg'
+import { ownerRoutes } from './auth.ts'
+import type { OidcSettings } from './auth.ts'
+import { displayRoutes } from './display.ts'
+import { httpPolicy } from './http.ts'
+import { fixtureLights, unavailable } from './lights.ts'
+import { pairingRoutes } from './pairing.ts'
+import { displayStream } from './stream.ts'
+import { studioRoutes } from './studio.ts'
+
+export type AppOptions = { pool: Pool; origin: string; fixture?: boolean; oidc?: OidcSettings; logging?: boolean; serveFrontend?: boolean }
+
+export async function createApp(options: AppOptions) {
+  const { pool, origin } = options
+  const app = Fastify({ logger: options.logging ?? false, bodyLimit: 512 * 1024, logController: new Fastify.LogController({ disableRequestLogging: true }) })
+  httpPolicy(app, origin)
+  await app.register(cookie)
+  await app.register(rateLimit, { global: false })
+  await app.register(websocket, { options: { maxPayload: 1024 } })
+  const lights = options.fixture ? fixtureLights(() => stream.refresh()) : {
+    resources: async () => [], report: () => unavailable, setPower: async () => 'failed' as const,
+  }
+  const stream = displayStream(pool, lights)
+  app.addHook('preClose', async () => stream.close())
+  const setupCode = await ownerRoutes(app, pool, origin, options.oidc)
+  studioRoutes(app, pool, lights, stream.refresh)
+  pairingRoutes(app, pool, origin, stream.refresh)
+  displayRoutes(app, pool, lights, stream, origin)
+  if (options.serveFrontend !== false) {
+    const studio = fileURLToPath(new URL('../../studio/dist', import.meta.url))
+    const display = fileURLToPath(new URL('../../display/dist', import.meta.url))
+    await app.register(staticFiles, { root: studio + '/assets', prefix: '/studio/assets/', immutable: true, maxAge: '1y' })
+    await app.register(staticFiles, { root: display + '/assets', prefix: '/display/assets/', immutable: true, maxAge: '1y', decorateReply: false })
+    app.get('/', async (_request, reply) => reply.redirect('/studio/'))
+    app.get('/studio', async (_request, reply) => reply.redirect('/studio/'))
+    for (const path of ['/studio/', '/studio/fixture']) {
+      app.get(path, async (_request, reply) => reply.header('Cache-Control', 'no-cache').sendFile('index.html', studio))
+    }
+    app.get('/display/sw.js', async (_request, reply) => reply.header('Cache-Control', 'no-cache').sendFile('sw.js', display))
+    app.get('/display/:id', async (_request, reply) => reply.header('Cache-Control', 'no-cache').sendFile('index.html', display))
+  }
+  return { app, setupCode }
+}

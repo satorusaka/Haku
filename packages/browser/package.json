@@ -1,0 +1,7 @@
+{
+  "name": "@haku/browser",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": { "@haku/contracts": "*" }
+}

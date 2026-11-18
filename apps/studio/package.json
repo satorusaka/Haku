@@ -8,6 +8,9 @@
   },
   "dependencies": {
     "@haku/fixture": "*",
-    "vue": "3.5.44"
+    "vue": "3.5.44",
+    "@haku/browser": "*",
+    "@haku/contracts": "*",
+    "@haku/renderer": "*"
   }
 }
