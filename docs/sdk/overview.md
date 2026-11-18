@@ -4,7 +4,7 @@
 
 Ordinary component authors choose standard templates or compose approved primitives using TypeScript builders. The builders generate versioned, serializable documents for the trusted renderer. Integration authors implement provider contracts that supply typed resources, events, and actions. An extension using existing capabilities might consist entirely of presentation documents, configuration, and assets.
 
-[MCP authoring](../architecture/mcp-authoring.md) uses the shared presentation contract for components created inside an installation. The SDK also supports extensions that package and distribute components or integration adapters.
+[MCP authoring](../architecture/mcp-authoring.md) uses the shared presentation contract for reusable components created inside an installation. The SDK also supports extensions that package and distribute components or integration adapters.
 
 | Specification | Scope |
 | --- | --- |
