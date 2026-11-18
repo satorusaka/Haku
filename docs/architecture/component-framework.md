@@ -1,0 +1,34 @@
+# Component framework
+
+**Preferred direction.** Complications, widgets, and Full Page components share configuration, data binding, actions, state, themes, and trusted rendering. A component definition declares the reusable contract. Each component instance owns its settings and resource bindings. See the [domain model](domain-model.md).
+
+| Category | Typical use |
+| --- | --- |
+| Complication | Compact information or a simple action, with presentations suitable for named slots where compatible. |
+| Widget | General information, controls, or visualizations across one or more grid footprints. |
+| Full Page component | The primary content of a Full Page layout, optionally with named complication slots. |
+
+XS describes size. A small action tile can be an XS widget, and a complication can expose multiple compact shapes. A Page is a navigable screen. Full Page describes a layout family and its primary component, and Face can describe certain clock or ambient components.
+
+## Presentation selection and fitting
+
+Definitions declare compatible footprints and presentations. A media control might expose only play/pause at 1×1 and include artwork, progress, and other controls at 4×2. The editor rejects incompatible sizes and slots. Rounding differences within a footprint should preserve the selected size class. The exact selection and fallback rules remain open.
+
+Ambient and Interactive are preferred optional presentation variants. A media component might show metadata and artwork in Ambient and expose controls in Interactive. A temperature component can have one variant. These variants are scoped to the component.
+
+A Full Page component may declare stable slot IDs, accepted semantic content, size or shape, requirement status, and readability constraints. An inline slot might accept a single-line temperature presentation. Its compatibility depends on that presentation's capabilities. The original grid footprint is a separate concern.
+
+## State and lifecycle
+
+**Confirmed.** Unavailable belongs to a broader model of component state. An unavailable integration should leave the component in its configured placement.
+
+| Dimension | Candidate states |
+| --- | --- |
+| Lifecycle | Initializing, active, suspended |
+| Data | Loading, ready, refreshing, stale, unavailable, error |
+| Configuration | Valid, required, invalid |
+| Action | Idle, pending, failed, with completion behavior open |
+
+These dimensions can coexist. For example, stale data can remain visible with a freshness marker while an action shows a failure. Shared treatment for placeholders, errors, and loading is preferred. State transitions, precedence, cache freshness, time-based updates, and retry behavior remain open.
+
+See the [SDK presentation specification](../sdk/presentation.md) for authoring and validation.
