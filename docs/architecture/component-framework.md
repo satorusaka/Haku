@@ -10,6 +10,8 @@
 
 XS describes size. A small action tile can be an XS widget, and a complication can expose multiple compact shapes. A Page is a navigable screen. Full Page describes a layout family and its primary component, and Face can describe certain clock or ambient components.
 
+[MCP authoring](mcp-authoring.md) can reuse installed definitions or compose a custom definition from the same presentation primitives. Page ownership and reuse for custom definitions are design questions. Instances continue to bind to authorized resources.
+
 ## Presentation selection and fitting
 
 Definitions declare compatible footprints and presentations. A media control might expose only play/pause at 1×1 and include artwork, progress, and other controls at 4×2. The editor rejects incompatible sizes and slots. Rounding differences within a footprint should preserve the selected size class. The exact selection and fallback rules remain open.

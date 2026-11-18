@@ -34,6 +34,7 @@ A versioned presentation document would carry this tree plus the metadata necess
 
 ## Validation before adoption
 
+- Validate an [MCP-authored monitoring component](../architecture/mcp-authoring.md) with the same schema and renderer as an SDK-built component. Confirm that invalid documents return actionable diagnostics.
 - Express the [four reference components](../sdk/developer-tooling.md) using public templates and primitives.
 - Verify fitting at declared footprints and named slots, including long text, missing data, and unavailable integrations.
 - Evaluate binding and expression limits, diagnostics, timing, and compatibility before freezing a schema.

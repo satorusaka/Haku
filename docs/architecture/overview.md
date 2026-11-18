@@ -7,6 +7,7 @@
 | Part | Responsibility |
 | --- | --- |
 | Admin Studio | Manage displays, pages, placements, themes, backgrounds, integrations, and rules in a browser. |
+| [MCP server](mcp-authoring.md) | Expose page, layout, and custom component authoring to agents. Use the same application services and presentation contract as Studio. |
 | Server Core | Persist configuration, authenticate actors, resolve integration bindings, authorize actions, and coordinate device updates. |
 | Display Runtime | Render the configured page in its calibrated viewport and handle navigation and interactions. |
 | Extension System | Register definitions, adapter capabilities, and background providers. Provide a distinct execution boundary for community adapter code. |
@@ -21,4 +22,4 @@ A possible repository map is `apps/` for the server, Admin Studio, and runtime, 
 
 ## Proposed validation order
 
-Start with a presentation proof of concept and [reference components](../sdk/developer-tooling.md). Use those examples to refine the SDK before committing to a public schema. Then validate calibration, placement, and navigation on real displays, followed by integration management and extension installation. This sequence is a design suggestion, with release scope still open.
+Start with a presentation proof of concept and [reference components](../sdk/developer-tooling.md). Use those examples to refine the SDK before committing to a public schema. Then validate calibration, placement, and navigation on real displays, followed by integration management and extension installation. The [architecture review agenda](../proposals/implementation-readiness.md) proposes a first slice that also exercises the shared authoring path. Release scope remains open.

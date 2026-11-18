@@ -9,9 +9,10 @@
 | [ADR-005 · Backgrounds as a separate capability](ADR-005-backgrounds.md) | Accepted |
 | [ADR-006 · Monorepo with documentation](ADR-006-monorepo.md) | Accepted |
 | [ADR-007 · Declarative SDK presentation runtime](ADR-007-presentation-runtime.md) | Proposed |
+| [ADR-008 · MCP authoring for Haku displays](ADR-008-mcp-authoring.md) | Accepted |
 
 **Proposed** awaits a decision. **Accepted** records a decision approved by the project owner. **Superseded** remains as history and links to its replacement. **Rejected** records a considered decision that was declined.
 
 Add an ADR when a decision materially changes architecture, compatibility, or constraints. Record its status, context, choice, alternatives, and consequences. Link the affected specification. For an accepted change that replaces an earlier decision, add a new record and update both the specification and the old ADR's status.
 
-The accepted records above capture explicit choices in the 19 November 2026 architecture handoff. See the [documentation index](../index.md) for the source-of-truth policy.
+The accepted records capture explicit owner decisions from the architecture handoff and subsequent review. See the [documentation index](../index.md) for the source-of-truth policy.

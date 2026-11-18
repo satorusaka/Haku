@@ -4,6 +4,8 @@ Haku is an open-source, self-hosted platform for creating and managing widget-ba
 
 The primary experience is a calibrated page that fits the screen, with predictable placement and horizontal navigation. A visual editor should make ordinary configuration possible without writing HTML or CSS. Shared presentation contracts aim to give built-in and community components consistent styling, data states, and interactions.
 
+Users can also direct agents to create pages and layouts through [MCP](architecture/mcp-authoring.md). Agents can reuse widgets or author custom components through the same presentation layer. Integrations remain the source of data and actions, and extensions provide distributable components and capabilities.
+
 Haku is for personal installations and open-source distribution. The design should support extensions without assuming commercial SaaS infrastructure. Home Assistant is an integration candidate alongside other services. Haku owns its own layout and presentation architecture.
 
 ## Scope boundaries

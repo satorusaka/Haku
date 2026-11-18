@@ -2,6 +2,8 @@
 
 **Preferred direction.** A definition declares its configuration schema, data dependencies, supported presentations, actions, and compatibility. An instance selects its definition, configuration, and resource bindings. A presentation is a serializable tree with explicit structure. Data changes feed validated bindings, conditions, and bounded repeaters. Haku's renderer owns actual UI, accessibility, and theming.
 
+SDK builders and [MCP authoring](../architecture/mcp-authoring.md) target the same presentation contract. Keep the document schema discoverable without requiring consumers to run builder code. Programmatic authoring needs structured validation errors for invalid nodes, bindings, and declared footprints.
+
 ## Authoring and primitives
 
 1. Standard templates let authors supply data and actions while Haku handles composition. Action, Value, Status, Text, Control Tile, Information Tile, List, and Metrics Grid are illustrative.

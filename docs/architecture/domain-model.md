@@ -18,4 +18,6 @@ This is the preferred conceptual model. Storage schema, identifiers, and ownersh
 | Theme | Describes the platform visual rules applied to pages and components. |
 | Context rule | Connects an event and conditions to a permitted display action. Scope and precedence are open. |
 
+The [MCP authoring proposal](mcp-authoring.md) adds a page draft and a custom component definition authored inside the installation. A draft has its own revision and can reference installed definitions alongside custom ones. Custom definition ownership and sharing policy remain open.
+
 For example, a Home page can contain one temperature instance bound to a room sensor. Its two orientation variants refer to the same instance at different positions. Updating that instance's binding affects both variants. The profile still owns the calibrated geometry used for each orientation. See the [display system](display-system.md) and [component framework](component-framework.md).
