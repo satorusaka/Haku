@@ -2,15 +2,18 @@
 
 **Status:** Proposed review agenda. Each item identifies a decision that affects development. Record agreed outcomes in the linked specification or an ADR.
 
-## Decisions for the first end-to-end slice
+## MVP development checks
 
-| Gap | Suggested first decision | How to check it |
+The [MVP decisions](../decisions/ADR-009-mvp-display-lifecycle.md) cover the first complete path through Studio and a paired display. Start with the 800×480 reference device and a Grid page. Fixture data can exercise early rendering and failure cases. The MVP must also demonstrate the path on a real Home Assistant light.
+
+| Area | Design work still needed | MVP check |
 | --- | --- | --- |
-| Scope and deployment | Start with one Haku installation, one calibrated landscape display, and one Grid page. Decide how a developer runs and persists it locally before choosing release deployment. Track the first stack choice in the [architecture overview](../architecture/overview.md). | Run the server, Studio, and display locally. Reload the server and recover the saved page. |
-| Authoring and publication | Decide how pages belong to displays, how definitions and instances are referenced, and what a saved edit changes. Use a revision check for writes and define the active configuration the runtime loads. The [domain model](../architecture/domain-model.md) and [MCP workflow](../architecture/mcp-authoring.md) depend on this. | Save a page with two components, reuse a custom definition on a second page with a different binding, and publish a compatible definition change once to update both pages. Reject a stale edit without overwriting a newer revision. |
-| Grid and display contract | Define coordinates, footprint and bounds checks, and validation diagnostics for the reference 10×6 grid. Specify boot and last-known layout behavior for a disconnect. Start with one orientation before implementing the accepted variant design. See the [display system](../architecture/display-system.md). | Render at 800×480. Reject overlap and out-of-bounds placements. Preserve gaps and layout on reload or data loss. |
-| Presentation and data contract | Choose a minimal versioned document, its first primitives, typed input bindings, and fitting rules. Use one existing widget and one custom summary in the monitoring example. See the [presentation specification](../sdk/presentation.md). | Render both through the same validator and renderer, and show invalid bindings as targeted errors. |
-| State and transport | Define resource identifiers, type and unit metadata, first snapshot and refresh behavior, and transitions between ready, stale, and unavailable. A fixture-backed monitoring adapter can test the shape before committing to a real provider or live transport. See the [integration system](../architecture/integration-system.md). | Change fixture values, interrupt the feed, and recover updates with the same component placement. |
+| Setup and deployment | Choose the local development stack, persistence, owner setup, and a deployment origin that permits offline browser startup. See the [architecture overview](../architecture/overview.md). | Run Haku locally and recover the saved configuration after a server restart. |
+| Pairing and session | Define link expiry and redemption, session persistence, and revocation. See the [security model](../architecture/security-model.md). | Pair from the Studio link or QR code. Verify that the link only pairs once and that the browser reconnects under the same display identity. |
+| Studio and publication | Define page ownership, draft editing and preview, revision checks, and what the display does if a publication removes its current page. See the [display system](../architecture/display-system.md). | Remove the current Home page and set its replacement in one publication. Reject an invalid configuration without changing any live page or navigation. |
+| Grid and presentation | Define coordinates, footprint validation, and the versioned primitives and bindings needed by the first widgets. See the [presentation specification](../sdk/presentation.md). | Render at 800×480 in Studio preview and on the display. Reject overlaps and preserve intentional gaps. |
+| Live status and control | Define adapter setup, resource identifiers, state freshness, display transport, and action failure feedback. See the [integration system](../architecture/integration-system.md) and [action contract](../sdk/actions-and-permissions.md). | Observe an external state change, turn the bound light on and off from its authorized instance, and reject calls from a read-only or rebound instance without a matching grant. |
+| Offline recovery | Choose the cache and reconnect strategy and how cached data is treated after revocation. See the [display system](../architecture/display-system.md). | Disconnect Haku and restart the browser. Navigate the cached published pages. Reconnect and refresh the configuration and live state before restoring controls. |
 
 ## Decisions before exposing MCP to users
 
@@ -19,4 +22,3 @@
 - **Security and connection.** Choose a first transport and client target. Define actor and display grants, discoverable resource metadata, revocation, audit behavior, and how preview avoids exposing data beyond the recipient's access.
 - **Authoring contract.** Settle the smallest discovery, validation, and save surface. Confirm schema discovery and error paths against an agent creating the [monitoring page](../architecture/mcp-authoring.md). Keep MCP and Studio on the same operations.
 
-A suggested first proof of concept is to build the monitoring page directly in Studio against fixture data, then use an MCP client to construct an equivalent draft through the same services. A read-only monitoring slice can start while device action permissions, extension packaging, additional layout families, and the Context Engine are being designed. Before enabling real controls, separately validate the [action authorization contract](../sdk/actions-and-permissions.md).

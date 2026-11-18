@@ -11,4 +11,8 @@ For an invocation, the server should:
 
 The browser cannot select an arbitrary resource or pass through an arbitrary integration call. Displaying an enabled control is a UI decision and does not grant permission. Action pending and failure feedback can coexist with stale or unavailable data, as described in the [component framework](../architecture/component-framework.md).
 
-The request format, error model, retry or idempotency policy, action-specific grants, and default display privileges need design. See the [security model](../architecture/security-model.md).
+## MVP light permission
+
+[ADR-009](../decisions/ADR-009-mvp-display-lifecycle.md) requires the owner to explicitly enable control for a particular display, widget instance, and bound Home Assistant light. A matching instance can show live state without control permission. Copying the widget or binding the instance to another light requires an explicit grant for that new combination.
+
+The server resolves the target from the published configuration and checks the grant against the current binding. The runtime should disable controls while it is disconnected or waiting for fresh state after reconnecting. The command request format, failure feedback, deduplication, and permissions for later action types still need design. See the [security model](../architecture/security-model.md).

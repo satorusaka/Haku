@@ -20,6 +20,10 @@ Vue 3, TypeScript, Vite, shadcn-vue or a similar UI system, Node.js with Fastify
 
 A possible repository map is `apps/` for the server, Admin Studio, and runtime, `packages/` for shared contracts and engines, `extensions/` for first-party extensions, and `examples/` for independently usable samples. Add packages when their responsibilities warrant it. Release boundaries can differ from workspace boundaries.
 
+## MVP scope
+
+The [MVP checkpoint](../decisions/ADR-009-mvp-display-lifecycle.md) starts with Studio and a dedicated browser display. The owner pairs the display, publishes its pages, and uses it to see live Home Assistant information and control one real light. The display can reopen its last published pages offline. This workflow can be developed independently of MCP and extension distribution.
+
 ## Proposed validation order
 
-Start with a presentation proof of concept and [reference components](../sdk/developer-tooling.md). Use those examples to refine the SDK before committing to a public schema. Then validate calibration, placement, and navigation on real displays, followed by integration management and extension installation. The [architecture review agenda](../proposals/implementation-readiness.md) proposes a first slice that also exercises the shared authoring path. Release scope remains open.
+Start with one reference display and the minimum presentation and action contract needed by the light widget. Verify pairing, whole-display publication, state updates, and offline recovery through the [MVP development checks](../proposals/implementation-readiness.md). Use the [reference components](../sdk/developer-tooling.md) to refine broader SDK contracts before committing to a public schema.

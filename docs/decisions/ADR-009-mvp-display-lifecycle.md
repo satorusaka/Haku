@@ -1,0 +1,23 @@
+# ADR-009 · MVP display setup, publication, and control
+
+**Status:** Accepted
+
+## Context
+
+The MVP should prove that an owner can configure a dedicated browser display and use it for both live information and real device control. A paired display should remain useful through a disruption.
+
+## Decision
+
+- **First integration.** Use Home Assistant for live status and control of one real light.
+- **Pairing.** Studio issues a one-time link, also available as a QR code for the same URL. The owner opens the link in the target browser.
+- **Publication.** Studio publishes the display's pages, page order, and Home selection together as one update.
+- **Offline recovery.** A previously paired browser can reopen and navigate its last published pages while Haku is offline, including after a browser restart.
+- **Light permission.** The owner explicitly enables control for a specific widget instance on a specific display and for that instance's bound light. Binding the instance to a different light requires a new grant.
+
+## Alternatives and consequences
+
+A read-only dashboard would verify presentation and live data but leave the device action path untested. Separate page publications would complicate changes that modify navigation and Home together. An offline screen would discard otherwise usable pages during an outage. Display-wide or implicit control permissions would allow more than the owner selected.
+
+A complete publish operation needs to validate navigation and layouts together. Offline recovery requires the display to retain enough of its app and last published configuration to start again without the server. Device commands still pass through server authorization against the instance's current binding.
+
+See the [display system](../architecture/display-system.md), [integration system](../architecture/integration-system.md), [security model](../architecture/security-model.md), and [action contract](../sdk/actions-and-permissions.md).

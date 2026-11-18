@@ -10,6 +10,7 @@
 | [ADR-006 · Monorepo with documentation](ADR-006-monorepo.md) | Accepted |
 | [ADR-007 · Declarative SDK presentation runtime](ADR-007-presentation-runtime.md) | Proposed |
 | [ADR-008 · MCP authoring for Haku displays](ADR-008-mcp-authoring.md) | Accepted |
+| [ADR-009 · MVP display setup, publication, and control](ADR-009-mvp-display-lifecycle.md) | Accepted |
 
 **Proposed** awaits a decision. **Accepted** records a decision approved by the project owner. **Superseded** remains as history and links to its replacement. **Rejected** records a considered decision that was declined.
 

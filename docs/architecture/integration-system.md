@@ -6,6 +6,12 @@ For example, a light capability might expose an on/off state, optional brightnes
 
 Adapters can also make background providers available independently of widgets. For example, an Immich adapter could expose album data and a slideshow provider for separate uses. Integrations generally live at installation scope. Optional Spaces can help group or select resources and do not require exclusive integration ownership.
 
-Home Assistant, Jellyfin, Immich, weather and calendar providers, Beszel, and Singapore transit data are illustrative candidates. The first release list is open, along with the capability taxonomy, credential storage, resource IDs, polling and subscriptions, cache behavior, and Space binding defaults.
+## First MVP integration
+
+[ADR-009](../decisions/ADR-009-mvp-display-lifecycle.md) selects Home Assistant for live status and control of one real light. A Studio user binds a widget instance to a light resource from that installation. Haku consumes Home Assistant state so it can reflect changes made outside Haku. The server keeps provider credentials and authorizes the action using the [instance and resource grant](../sdk/actions-and-permissions.md).
+
+A proposed first adapter uses Home Assistant's entity updates for initial and changing state, and explicit on or off actions for commands. The widget distinguishes a pending request from the latest provider-reported state. The [Home Assistant WebSocket API](https://contributors.home-assistant.io/core/internals/websocket-api/) and [light action reference](https://www.home-assistant.io/integrations/light/#list-of-actions) describe the provider side. Credential setup, resource IDs, transport to the display, and state freshness rules still need design.
+
+Jellyfin, Immich, weather and calendar providers, Beszel, and Singapore transit data remain integration candidates.
 
 See [actions and permissions](../sdk/actions-and-permissions.md), [backgrounds](visual-system.md), and [extension packaging](../sdk/extension-packaging.md).

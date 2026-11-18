@@ -7,12 +7,12 @@ This is the preferred conceptual model. Storage schema, identifiers, and ownersh
 | Installation | Owns configuration, identities, registered displays, installed extensions, and integration instances. |
 | User | Human identity for administration or delegated access. Local credentials and OIDC are candidate authentication options. |
 | Space | Optional grouping for displays and resources. Integration instances can remain installation-wide. Inheritance and default bindings are open. |
-| Display | Has a profile, its own page set and order, a designated Home page, and runtime settings. |
+| Display | Has a profile, its own page set and order, a designated Home page, and runtime settings. Pages, order, and Home selection publish together. |
 | Display profile | Records calibrated CSS viewport, orientation, grid, and relevant physical or interaction characteristics. |
 | Page | Holds component instances and one or more layout variants. Page assignment and reuse mechanics remain open. |
 | Layout variant | Holds placements keyed to the page's existing instance IDs for one orientation. |
 | Component definition | Declares reusable configuration, bindings, presentations, compatibility, and actions. |
-| Component instance | Holds a definition reference, instance settings, and resource bindings shared across that page's variants. |
+| Component instance | Holds a definition reference, instance settings, and resource bindings shared across that page's variants. A light control grant applies to a specific display, instance, and bound light. |
 | Integration instance | Configures a particular connection and provides typed resources, fields, actions, and events. |
 | Background source | Provides visual content independently of component placements. |
 | Theme | Describes the platform visual rules applied to pages and components. |
