@@ -14,8 +14,8 @@
 
 ## Decisions before exposing MCP to users
 
-- **Publish grant.** Explicit user grants are required for agent publication. Decide whether the first grant is scoped to one reviewed revision, a page or display, or a standing permission. Define how it expires and can be revoked. Check that a draft-only agent cannot change a live display and that a granted agent can publish within scope.
-- **Custom definition lifecycle.** User and agent authored definitions must be reusable across pages. Decide how authorized authors discover, share, edit, and retire them. Published uses update automatically. Decide how the server checks affected pages, handles incompatible changes, and rolls back a shared update.
+- **Publish grant.** An explicit grant covers one reviewed revision and its affected displays. Define how it expires and can be revoked. Verify that a draft-only agent cannot change a live display, a granted agent can publish the reviewed revision, and a changed revision or display set requires a fresh grant.
+- **Custom definition lifecycle.** User and agent authored definitions must be reusable across pages. Decide how authorized authors discover, share, edit, and retire them. Verify that one compatible publication updates every published use. Try an incompatible update and confirm that all pages keep the prior definition and the affected pages are identified. Restore the immediately previous published definition in one action and verify that pages retain their existing settings, bindings, and placements. Specify compatibility details and what happens if current uses cannot render the previous definition.
 - **Security and connection.** Choose a first transport and client target. Define actor and display grants, discoverable resource metadata, revocation, audit behavior, and how preview avoids exposing data beyond the recipient's access.
 - **Authoring contract.** Settle the smallest discovery, validation, and save surface. Confirm schema discovery and error paths against an agent creating the [monitoring page](../architecture/mcp-authoring.md). Keep MCP and Studio on the same operations.
 

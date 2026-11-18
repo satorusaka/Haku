@@ -5,7 +5,7 @@
 | Boundary | Intended control |
 | --- | --- |
 | Display browser | Trusted Haku code renders validated presentation documents and only receives data needed for the display. Provider credentials stay on the server side. |
-| [MCP authoring](mcp-authoring.md) | Authorize the delegated actor and target resources at the application boundary. Agent publication requires an explicit user grant, including shared definition updates that affect live pages. Draft authoring and device action execution are separate privileges. |
+| [MCP authoring](mcp-authoring.md) | Authorize the delegated actor and target resources at the application boundary. Agent publication requires a user grant for one reviewed revision and its affected displays, including for shared definition updates. The server requires a new grant if the revision or affected display set changes. Draft authoring and device action execution are separate privileges. |
 | Action invocation | The server authenticates the display and resolves targets from the stored component binding before validating and authorizing an action. |
 | Community adapter | Executable adapters need explicit capabilities and limits for credentials, network destinations, files, platform APIs, CPU, and memory. The concrete process or container model is open. |
 | Build and installation | Treat third-party build scripts as executable code. Any platform-managed build needs isolation from trusted services and credentials. Signing can verify origin or integrity. |

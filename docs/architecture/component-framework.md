@@ -10,7 +10,7 @@
 
 XS describes size. A small action tile can be an XS widget, and a complication can expose multiple compact shapes. A Page is a navigable screen. Full Page describes a layout family and its primary component, and Face can describe certain clock or ambient components.
 
-[MCP authoring](mcp-authoring.md) can reuse installed definitions or compose a custom definition from the same presentation primitives. Custom definitions created by users or agents are reusable. Instances hold their own settings and bind to authorized resources. Publishing a shared definition update automatically updates all published pages that use it. Instance settings, bindings, and placements remain instance-specific. The compatibility and rollback policy for shared updates is open.
+[MCP authoring](mcp-authoring.md) can reuse installed definitions or compose a custom definition from the same presentation primitives. Custom definitions created by users or agents are reusable. Instances hold their own settings and bind to authorized resources. Publishing a shared definition update automatically updates all published pages that use it. Instance settings, bindings, and placements remain instance-specific. An incompatible update is blocked for all published uses and Haku reports the pages that need changes. Restoring the previous published definition restores the shared presentation across affected pages in one action.
 
 ## Presentation selection and fitting
 
