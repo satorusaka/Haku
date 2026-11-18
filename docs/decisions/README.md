@@ -1,0 +1,23 @@
+# Architecture decision records
+
+| Record | Status |
+| --- | --- |
+| [ADR-001 · Fixed calibrated display layouts](ADR-001-fixed-grid.md) | Accepted |
+| [ADR-002 · Persistent manual grid placement](ADR-002-manual-placement.md) | Accepted |
+| [ADR-003 · Orientation-specific layout variants](ADR-003-orientation-variants.md) | Accepted |
+| [ADR-004 · Display pages and Home navigation](ADR-004-page-navigation.md) | Accepted |
+| [ADR-005 · Backgrounds as a separate capability](ADR-005-backgrounds.md) | Accepted |
+| [ADR-006 · Monorepo with documentation](ADR-006-monorepo.md) | Accepted |
+| [ADR-007 · Declarative SDK presentation runtime](ADR-007-presentation-runtime.md) | Proposed |
+| [ADR-008 · MCP authoring for Haku displays](ADR-008-mcp-authoring.md) | Accepted |
+| [ADR-009 · MVP display setup, publication, and control](ADR-009-mvp-display-lifecycle.md) | Accepted |
+| [ADR-010 · MVP backend, deployment, and display transport](ADR-010-mvp-platform.md) | Accepted |
+| [ADR-011 · MVP frontend, page ownership, and widget rendering](ADR-011-mvp-frontend-display-authoring.md) | Accepted |
+| [ADR-012 · MVP display revision, recovery, and control feedback](ADR-012-mvp-display-contract.md) | Accepted |
+| [ADR-013 · MVP widget format and identity](ADR-013-mvp-widget-format-and-identity.md) | Accepted |
+
+**Proposed** awaits a decision. **Accepted** records a decision approved by the project owner. **Superseded** remains as history and links to its replacement. **Rejected** records a considered decision that was declined.
+
+Add an ADR when a decision materially changes architecture, compatibility, or constraints. Record its status, context, choice, alternatives, and consequences. Link the affected specification. For an accepted change that replaces an earlier decision, add a new record and update both the specification and the old ADR's status.
+
+The accepted records capture explicit owner decisions from the architecture handoff and subsequent review. See the [documentation index](../index.md) for the source-of-truth policy.
