@@ -1,11 +1,13 @@
 import { defineComponent, h } from 'vue'
 import type { PropType, VNode } from 'vue'
 import type {
-  GridLayout, GridProfile, Page, PowerIntent, ReportedLight, WidgetDefinitionV1, WidgetInstance, WidgetNode, WidgetState,
+  DraftPage, GridLayout, GridProfile, PowerIntent, ReportedLight, WidgetDefinitionV1, WidgetNode, WidgetState,
 } from '@haku/contracts'
 
+export { CanvasFit, fitScale } from './CanvasFit.ts'
+
 interface NodeContext {
-  widget: WidgetInstance
+  widget: DraftPage['widgets'][number]
   state: WidgetState | undefined
   emitIntent: (intent: PowerIntent) => void
 }
@@ -57,7 +59,7 @@ function renderNode(node: WidgetNode, context: NodeContext): VNode {
 export const GridPage = defineComponent({
   name: 'GridPage',
   props: {
-    page: { type: Object as PropType<Page>, required: true },
+    page: { type: Object as PropType<DraftPage>, required: true },
     layout: { type: Object as PropType<GridLayout>, required: true },
     profile: { type: Object as PropType<GridProfile>, required: true },
     definitions: { type: Array as PropType<readonly WidgetDefinitionV1[]>, required: true },
@@ -71,6 +73,8 @@ export const GridPage = defineComponent({
       const definitionsById = new Map(definitions.map((definition) => [definition.id, definition]))
       const statesById = new Map(states.map((state) => [state.instanceId, state]))
 
+      const placements = [...layout.placements].sort((a, b) => a.row - b.row || a.col - b.col)
+
       return h('section', {
         class: 'haku-grid',
         'aria-label': page.title,
@@ -83,7 +87,7 @@ export const GridPage = defineComponent({
           gridTemplateRows: `repeat(${profile.rows}, minmax(0, 1fr))`,
           backgroundColor: page.background?.color,
         },
-      }, layout.placements.map((placement) => {
+      }, placements.map((placement) => {
         const widget = widgetsById.get(placement.instanceId)
         const definition = widget && definitionsById.get(widget.definitionId)
         if (!widget || !definition) throw new Error(`Missing widget or definition for ${placement.instanceId}.`)

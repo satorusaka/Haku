@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { JSDOM } from 'jsdom'
 import { powerIntentSchema, publishedDisplaySchema, widgetStateSchema } from '@haku/contracts'
-import fixture from '../../fixture/src/display.json' with { type: 'json' }
+import { displayFixture as fixture } from '../../fixture/src/data.ts'
 import fixtureState from '../../fixture/src/light-state.json' with { type: 'json' }
 
 const { window } = new JSDOM('<!doctype html>')

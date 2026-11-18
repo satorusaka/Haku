@@ -1,6 +1,1 @@
-body {
-  margin: 0;
-  background: #11181e;
-  color: #eff4f7;
-  font: 500 14px/1.3 system-ui, sans-serif;
-}
+@import '@haku/renderer/tokens.css';

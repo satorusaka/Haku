@@ -1,17 +1,18 @@
 import { defineComponent, h, shallowRef } from 'vue'
 import { publishedDisplaySchema, widgetStateSchema } from '@haku/contracts'
 import type { PowerIntent } from '@haku/contracts'
-import { GridPage } from '@haku/renderer'
+import { CanvasFit, GridPage } from '@haku/renderer'
 import '@haku/renderer/style.css'
-import displayJson from './display.json'
+import { displayFixture } from './data.ts'
 import lightStateJson from './light-state.json'
 
-const { config, definitions } = publishedDisplaySchema.parse(displayJson)
+const { config, definitions } = publishedDisplaySchema.parse(displayFixture)
 const initialState = widgetStateSchema.parse(lightStateJson)
 
 export const FixtureDisplay = defineComponent({
   name: 'FixtureDisplay',
-  setup() {
+  props: { fit: Boolean },
+  setup(props) {
     const page = config.pages.find(({ id }) => id === config.homePageId)
     const layout = page?.layouts[config.defaultOrientation]
     const profile = config.profiles[config.defaultOrientation]
@@ -28,6 +29,7 @@ export const FixtureDisplay = defineComponent({
       }
     }
 
-    return () => h(GridPage, { page, layout, profile, definitions, states: [state.value], onIntent: simulatePower })
+    const grid = () => h(GridPage, { page, layout, profile, definitions, states: [state.value], onIntent: simulatePower })
+    return () => props.fit ? h(CanvasFit, { profile, calibrationHint: true }, { default: grid }) : grid()
   },
 })

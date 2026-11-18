@@ -3,4 +3,4 @@ import { FixtureDisplay } from '@haku/fixture'
 import '@haku/fixture/style.css'
 import './style.css'
 
-createApp(FixtureDisplay).mount('#app')
+createApp(FixtureDisplay, { fit: true }).mount('#app')

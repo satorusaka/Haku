@@ -54,6 +54,10 @@ export const widgetInstanceSchema = z.strictObject({
   bindings: z.strictObject({ light: idSchema }),
 })
 
+export const draftWidgetInstanceSchema = widgetInstanceSchema.extend({
+  bindings: z.strictObject({ light: idSchema.nullable() }),
+})
+
 export type WidgetInstance = z.infer<typeof widgetInstanceSchema>
 
 const lightReportSchema = z.strictObject({ isOn: z.boolean(), receivedAt: z.iso.datetime() })

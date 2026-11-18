@@ -1,10 +1,12 @@
 import { z } from 'zod'
-import { footprintSchema, idSchema, widgetDefinitionSchema, widgetInstanceSchema } from './widget.ts'
+import { draftWidgetInstanceSchema, footprintSchema, idSchema, widgetDefinitionSchema, widgetInstanceSchema } from './widget.ts'
 
 const orientationSchema = z.enum(['landscape', 'portrait'])
-const gridProfileSchema = footprintSchema.extend({
-  widthCssPx: z.int().positive(),
-  heightCssPx: z.int().positive(),
+export const gridProfileSchema = footprintSchema.extend({
+  cols: z.int().min(2).max(40),
+  rows: z.int().min(2).max(40),
+  widthCssPx: z.int().positive().max(4096),
+  heightCssPx: z.int().positive().max(4096),
   paddingCssPx: z.int().nonnegative(),
   gapCssPx: z.int().nonnegative(),
 }).refine((profile) => (
@@ -17,28 +19,43 @@ const placementSchema = footprintSchema.extend({
   col: z.int().nonnegative(),
   row: z.int().nonnegative(),
 })
-const gridLayoutSchema = z.strictObject({ type: z.literal('grid'), placements: z.array(placementSchema) })
+const gridLayoutSchema = z.strictObject({ type: z.literal('grid'), placements: z.array(placementSchema).max(64) })
 const pageSchema = z.strictObject({
   id: idSchema,
-  title: z.string().min(1),
+  title: z.string().min(1).max(120),
   background: z.strictObject({ type: z.literal('solid'), color: z.string().min(1) }).nullable(),
-  widgets: z.array(widgetInstanceSchema),
+  widgets: z.array(widgetInstanceSchema).max(64),
   layouts: z.partialRecord(orientationSchema, gridLayoutSchema),
 })
 const displayConfigSchema = z.strictObject({
   defaultOrientation: orientationSchema,
   profiles: z.partialRecord(orientationSchema, gridProfileSchema),
-  pages: z.array(pageSchema).min(1),
-  pageOrder: z.array(idSchema),
+  pages: z.array(pageSchema).min(1).max(32),
+  pageOrder: z.array(idSchema).max(32),
   homePageId: idSchema,
 })
+
+const draftPageSchema = pageSchema.extend({ widgets: z.array(draftWidgetInstanceSchema).max(64) })
+export const draftConfigSchema = displayConfigSchema.extend({
+  pages: z.array(draftPageSchema).max(32),
+  homePageId: idSchema.nullable(),
+})
+export const displayDraftSchema = z.strictObject({
+  version: z.literal(1), displayId: idSchema, draftVersion: z.int().nonnegative(),
+  activeRevisionId: idSchema.nullable(), config: draftConfigSchema,
+})
+
+export type DisplayDraft = z.infer<typeof displayDraftSchema>
+export type DraftConfig = z.infer<typeof draftConfigSchema>
+export type DraftPage = z.infer<typeof draftPageSchema>
+export type Orientation = z.infer<typeof orientationSchema>
 
 export type GridProfile = z.infer<typeof gridProfileSchema>
 export type GridLayout = z.infer<typeof gridLayoutSchema>
 export type Page = z.infer<typeof pageSchema>
-type Placement = z.infer<typeof placementSchema>
+export type Placement = z.infer<typeof placementSchema>
 
-function overlaps(a: Placement, b: Placement): boolean {
+export function overlaps(a: Placement, b: Placement): boolean {
   return a.col < b.col + b.cols && b.col < a.col + a.cols
     && a.row < b.row + b.rows && b.row < a.row + a.rows
 }
@@ -49,7 +66,7 @@ export const publishedDisplaySchema = z.strictObject({
   revisionId: idSchema,
   publishedAt: z.iso.datetime(),
   config: displayConfigSchema,
-  definitions: z.array(widgetDefinitionSchema),
+  definitions: z.array(widgetDefinitionSchema).max(32),
 }).superRefine(({ config, definitions }, ctx) => {
   function issue(path: (string | number)[], message: string) {
     ctx.addIssue({ code: 'custom', path, message })
