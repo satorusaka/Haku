@@ -1,0 +1,20 @@
+{
+  "name": "haku",
+  "private": true,
+  "type": "module",
+  "workspaces": ["apps/*", "packages/*"],
+  "engines": { "node": "^22.18.0 || >=24.0.0" },
+  "scripts": {
+    "dev:studio": "npm run dev --workspace @haku/studio",
+    "dev:display": "npm run dev --workspace @haku/display",
+    "typecheck": "tsc --noEmit",
+    "build": "npm run build --workspaces --if-present",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.1",
+    "jsdom": "27.0.1",
+    "typescript": "5.9.3",
+    "vite": "8.3.1"
+  }
+}

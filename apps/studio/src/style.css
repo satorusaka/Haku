@@ -1,0 +1,28 @@
+.preview {
+  width: max-content;
+  margin: 28px auto;
+}
+
+.preview-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 12px 14px;
+  border-bottom: 1px solid #35444f;
+}
+
+.preview-header h1 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.preview-header p {
+  margin: 0;
+  color: #bdccd6;
+}
+
+@media (max-height: 560px) {
+  .preview { margin-block: 0; }
+  .preview-header { display: none; }
+}
