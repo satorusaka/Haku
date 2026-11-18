@@ -8,6 +8,7 @@ This is the preferred conceptual model. Storage schema, identifiers, and ownersh
 | User | Human identity for administration or delegated access. Local credentials and OIDC are candidate authentication options. |
 | Space | Optional grouping for displays and resources. Integration instances can remain installation-wide. Inheritance and default bindings are open. |
 | Display | Has a profile, its own page set and order, a designated Home page, and runtime settings. Pages, order, and Home selection publish together. |
+| Published display revision | One complete active configuration for a display at a time. Live values carry its revision, and a command identifies the revision visible when the user acted. |
 | Display profile | Records calibrated CSS viewport, orientation, grid, and relevant physical or interaction characteristics. |
 | Page | Belongs to one display and holds component instances and layout variants. Copying creates a separate page and instances on the destination display. |
 | Layout variant | Holds placements keyed to the page's existing instance IDs for one orientation. |

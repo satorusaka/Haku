@@ -19,4 +19,4 @@ An embedded database would remove a deployment dependency. PostgreSQL is the cho
 
 The display transport governs the connection between Haku and the browser. An integration adapter uses the external provider's protocol behind its adapter contract.
 
-See the [architecture overview](../architecture/overview.md), [display system](../architecture/display-system.md), and [development checks](../proposals/implementation-readiness.md). [ADR-011](ADR-011-mvp-frontend-display-authoring.md) records the browser stack. Detailed sync messages and community adapter hosting remain open.
+See the [architecture overview](../architecture/overview.md), [display system](../architecture/display-system.md), and [development checks](../proposals/implementation-readiness.md). [ADR-011](ADR-011-mvp-frontend-display-authoring.md) records the browser stack. [ADR-012](ADR-012-mvp-display-contract.md) records the sync behavior. Exact message fields and community adapter hosting remain open.

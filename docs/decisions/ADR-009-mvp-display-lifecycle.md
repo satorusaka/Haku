@@ -20,4 +20,6 @@ A read-only dashboard would verify presentation and live data but leave the devi
 
 A complete publish operation needs to validate navigation and layouts together. Offline recovery requires the display to retain enough of its app and last published configuration to start again without the server. Device commands still pass through server authorization against the instance's current binding.
 
+[ADR-012](ADR-012-mvp-display-contract.md) records revision sync, cached values, command feedback, and revocation.
+
 See the [display system](../architecture/display-system.md), [integration system](../architecture/integration-system.md), [security model](../architecture/security-model.md), and [action contract](../sdk/actions-and-permissions.md).

@@ -4,7 +4,7 @@
 
 In [ADR-009](../decisions/ADR-009-mvp-display-lifecycle.md), the owner creates a one-time pairing link in Studio and opens it in the target browser. Studio can present the same URL as a QR code. The browser pairs as a display under its own identity. See the [security model](security-model.md) for the session boundary.
 
-Studio publishes a display's pages, page order, and designated Home page as one configuration update. Validate the whole configuration before activating it. The Home page must belong to the published page set. For example, the owner can remove the old Home page and choose its replacement in the same publication. The previous configuration stays active if a publish fails validation.
+Studio publishes a display's pages, page order, and designated Home page as one configuration revision. Validate the whole configuration before activating the complete revision in one operation. The Home page must belong to the published page set. For example, the owner can remove the old Home page and choose its replacement in the same publication. The previous configuration stays active if a publish fails validation.
 
 ## Page ownership and device settings
 
@@ -16,13 +16,13 @@ The display runtime offers device settings. Widget configuration, bindings, and 
 
 [ADR-010](../decisions/ADR-010-mvp-platform.md) uses WebSockets for live widget state and publication notices and HTTP for commands. The display connects through the owner's trusted HTTPS reverse proxy.
 
-A proposed reconnect flow starts each connection with the active configuration revision and current widget state. If the revision differs from what the display has, it fetches the complete published configuration over HTTP. Keep the last complete pages visible while the new revision loads. Enable controls once the display has the current configuration and matching fresh state. Message shapes, connection health checks, and the ordering rules for updates during a fetch still need design.
+Under [ADR-012](../decisions/ADR-012-mvp-display-contract.md), the WebSocket announces the active revision on connection and reconnect and sends current widget state tagged with that revision. On a publication notice, fetch the complete new revision over HTTP. Keep the last complete layout visible until the replacement is ready. Apply widget values only to the matching revision and enable a control only after fresh state is available for that widget. While the display is catching up, controls stay disabled. Exact message fields, connection health checks, and handling of overlapping fetches still need design.
 
 ## Offline recovery
 
-A previously paired browser can reopen and navigate its last published pages after a browser restart while Haku is unreachable. To support that, the browser needs the display app and the last complete published configuration with the resources needed to render it. Reconnecting should refresh the published configuration and live state before controls become available again.
+A previously paired browser can reopen and navigate its last published pages after a browser restart while Haku is unreachable. Retain the display app and resources required to render its last complete configuration. Display saved provider-reported values from that configuration with a Stale indicator. When no reported value was saved, show Unavailable. Keep optimistic changes and command progress out of the offline cache.
 
-Recommended fallback: show cached live values only if they can be clearly identified as stale. Otherwise, show them as unavailable. Preserve widget placements and navigation in both cases. Browser cache strategy and behavior on session revocation remain open. Verify offline startup through the reference HTTPS setup on a real display.
+On reconnect, refresh the active configuration and widget state before enabling controls. If Haku explicitly confirms revocation, clear the pairing's cached pages and values and return to the pairing screen. An outage alone preserves the cache. Verify offline startup through the reference HTTPS setup on a real display.
 
 ## Calibration and reference grid
 
@@ -54,6 +54,6 @@ A page starts with one orientation. An explicitly enabled second variant can hol
 
 ## Navigation
 
-Displays have their own page order and a designated Home page, which can be anywhere in the order. Pages fit the viewport and navigate horizontally, with left and right swipes on touch displays. Non-touch controls, indicators, gesture arbitration with sliders or internal collections, and an optional return to Home after inactivity need further design. If a new configuration removes the page being viewed, the fallback destination still needs to be specified.
+Displays have their own page order and a designated Home page, which can be anywhere in the order. Pages fit the viewport and navigate horizontally, with left and right swipes on touch displays. Non-touch controls, indicators, gesture arbitration with sliders or internal collections, and an optional return to Home after inactivity need further design. When a new revision arrives, stay on the current page if it still exists. Otherwise, open the Home page in the new revision.
 
 See the [accepted display decisions](../decisions/README.md), [component compatibility](component-framework.md), and [Context Engine](context-engine.md).

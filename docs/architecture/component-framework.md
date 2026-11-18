@@ -37,4 +37,6 @@ A Full Page component may declare stable slot IDs, accepted semantic content, si
 
 These dimensions can coexist. For example, stale data can remain visible with a freshness marker while an action shows a failure. Shared treatment for placeholders, errors, and loading is preferred. State transitions, precedence, cache freshness, time-based updates, and retry behavior remain open.
 
+The [MVP display contract](../decisions/ADR-012-mvp-display-contract.md) keeps reported values separate from optimistic command feedback. After an offline restart, the runtime marks saved reported values as stale. Pending appears only if a command takes longer than a short delay.
+
 See the [SDK presentation specification](../sdk/presentation.md) for authoring and validation.

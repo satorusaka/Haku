@@ -1,6 +1,6 @@
 # Actions and permissions
 
-**Preferred direction.** An interactive primitive references a declared action and typed arguments. For example, a power control can request its instance's `light.toggle` action. Haku constructs a structured request based on the component instance, action identifier, and arguments. The resolved integration and target come from server-side configuration.
+**Preferred direction.** An interactive primitive references a declared action and typed arguments. For example, a power control can request an on or off state for its instance's light. Haku constructs a structured request based on the component instance, action identifier, and arguments. The resolved integration and target come from server-side configuration.
 
 For an invocation, the server should:
 
@@ -15,4 +15,10 @@ The browser cannot select an arbitrary resource or pass through an arbitrary int
 
 [ADR-009](../decisions/ADR-009-mvp-display-lifecycle.md) requires the owner to explicitly enable control for a particular display, widget instance, and bound Home Assistant light. A matching instance can show live state without control permission. Copying the widget or binding the instance to another light requires an explicit grant for that new combination.
 
-The server resolves the target from the published configuration and checks the grant against the current binding. The runtime should disable controls while it is disconnected or waiting for fresh state after reconnecting. The command request format, failure feedback, deduplication, and permissions for later action types still need design. See the [security model](../architecture/security-model.md).
+Under [ADR-012](../decisions/ADR-012-mvp-display-contract.md), a light command includes the widget instance, the displayed revision, and the desired on/off state. The server rejects a stale revision before dispatch, resolves the target from the active revision, and checks the grant against its current binding. A disconnected display or one waiting for fresh state keeps controls disabled. See the [security model](../architecture/security-model.md).
+
+## MVP command feedback
+
+Show the requested state immediately. Delay the Pending indicator long enough for quick confirmations to finish without flashing it. An HTTP acknowledgment confirms Haku accepted the request. The final displayed state comes from Home Assistant's report. If Home Assistant reports a different outcome, correct the control to the reported value. If confirmation times out, show that the result could not be confirmed and refresh the state. Retain only provider-reported values for offline display.
+
+The exact request fields, Pending delay, confirmation timeout, deduplication, and permissions for later action types still need design.
