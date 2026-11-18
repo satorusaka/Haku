@@ -2,7 +2,7 @@
 
 **Confirmed scope.** Haku is self-hosted. Dedicated browser displays are independently configurable. Code and project documentation live in one [monorepo](../decisions/ADR-006-monorepo.md).
 
-**Preferred direction.** Start with a modular monolith. Separate logical responsibilities inside the installation and isolate executable extensions where their trust level requires it. Deploying separate core services is unnecessary for the initial design.
+**Preferred direction.** Organize the Haku application as a modular monolith. Keep pairing, publication, display sync, and integrations separate inside the application. Isolate executable extensions where their trust level requires it.
 
 | Part | Responsibility |
 | --- | --- |
@@ -14,9 +14,11 @@
 
 The studio configures displays through the server. The server supplies page configuration and bound data to each display runtime. Adapters exchange data with external services and expose typed values, events, and actions. The trusted renderer interprets validated presentations. A control interaction returns through the server action path. See the [domain model](domain-model.md), [integration system](integration-system.md), and [security model](security-model.md).
 
-## Technical candidates
+## MVP platform
 
-Vue 3, TypeScript, Vite, shadcn-vue or a similar UI system, Node.js with Fastify, PostgreSQL, WebSockets, and pnpm workspaces are candidates. The persistence model, update transport, deployment details, and package boundaries still need validation.
+[ADR-010](../decisions/ADR-010-mvp-platform.md) selects one Haku application service using Node.js, TypeScript, and Fastify, with PostgreSQL running separately. An owner's reverse proxy serves Studio and the display runtime at a stable HTTPS address. Displays receive live state and publication notices over WebSockets and submit commands over HTTP. The MVP should include a reference proxy setup that exercises both paths.
+
+Vue 3, Vite, TypeScript, shadcn-vue or a similar UI system, and pnpm workspaces remain candidates for the browser apps and workspace. The database schema, packaging, and code boundaries still need design.
 
 A possible repository map is `apps/` for the server, Admin Studio, and runtime, `packages/` for shared contracts and engines, `extensions/` for first-party extensions, and `examples/` for independently usable samples. Add packages when their responsibilities warrant it. Release boundaries can differ from workspace boundaries.
 

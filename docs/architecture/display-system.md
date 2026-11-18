@@ -6,11 +6,17 @@ In [ADR-009](../decisions/ADR-009-mvp-display-lifecycle.md), the owner creates a
 
 Studio publishes a display's pages, page order, and designated Home page as one configuration update. Validate the whole configuration before activating it. The Home page must belong to the published page set. For example, the owner can remove the old Home page and choose its replacement in the same publication. The previous configuration stays active if a publish fails validation.
 
+## Display connection
+
+[ADR-010](../decisions/ADR-010-mvp-platform.md) uses WebSockets for live widget state and publication notices and HTTP for commands. The display connects through the owner's trusted HTTPS reverse proxy.
+
+A proposed reconnect flow starts each connection with the active configuration revision and current widget state. If the revision differs from what the display has, it fetches the complete published configuration over HTTP. Keep the last complete pages visible while the new revision loads. Enable controls once the display has the current configuration and matching fresh state. Message shapes, connection health checks, and the ordering rules for updates during a fetch still need design.
+
 ## Offline recovery
 
 A previously paired browser can reopen and navigate its last published pages after a browser restart while Haku is unreachable. To support that, the browser needs the display app and the last complete published configuration with the resources needed to render it. Reconnecting should refresh the published configuration and live state before controls become available again.
 
-Recommended fallback: show cached live values only if they can be clearly identified as stale. Otherwise, show them as unavailable. Preserve widget placements and navigation in both cases. Browser cache strategy, supported deployment origins, and the reconnect transport remain open.
+Recommended fallback: show cached live values only if they can be clearly identified as stale. Otherwise, show them as unavailable. Preserve widget placements and navigation in both cases. Browser cache strategy and behavior on session revocation remain open. Verify offline startup through the reference HTTPS setup on a real display.
 
 ## Calibration and reference grid
 

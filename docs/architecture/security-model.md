@@ -14,6 +14,8 @@
 
 For the [MVP pairing flow](../decisions/ADR-009-mvp-display-lifecycle.md), the recommended design is an expiring single-use link, an explicit redemption step, and a revocable display session that survives browser restarts. A revoked session cannot fetch new content or issue actions. Handling cached pages on revocation once the browser reconnects remains open.
 
+The [MVP deployment](../decisions/ADR-010-mvp-platform.md) uses the owner's trusted HTTPS reverse proxy. Device identity and permission checks stay in Haku for both the live update connection and HTTP command requests.
+
 The display renderer should bound document size, depth, expression complexity, collection size, chart data, and media references. Validate primitive and property types, bindings, actions, footprints, and slots before rendering. Ordinary presentations use structured data with no arbitrary HTML, JavaScript callbacks, or unrestricted CSS. TypeScript and JavaScript worker threads alone cannot provide the required isolation.
 
 See the [SDK presentation specification](../sdk/presentation.md), [action contract](../sdk/actions-and-permissions.md), and [packaging proposal](../sdk/extension-packaging.md).
