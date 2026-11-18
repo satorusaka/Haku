@@ -1,6 +1,6 @@
 # Security model
 
-**Preferred direction.** The installation tracks human and display identities separately. Server-side authorization governs administration, display data, action execution, and extension capabilities. Local credentials and OIDC (for example, Authentik) are candidates. Role mapping, display session lifetime and revocation mechanics, and broader permissions remain open.
+**Preferred direction.** The installation tracks human and display identities separately. Server-side authorization governs administration, display data, action execution, and extension capabilities. The MVP supports local owner sign-in and optional OpenID Connect (OIDC) linking. Broader roles and permissions remain open.
 
 | Boundary | Intended control |
 | --- | --- |
@@ -12,7 +12,13 @@
 | Build and installation | Treat third-party build scripts as executable code. Any platform-managed build needs isolation from trusted services and credentials. Signing can verify origin or integrity. |
 | Advanced custom UI | A future proposal would need a separate isolation boundary and a constrained host protocol. |
 
-For the [MVP pairing flow](../decisions/ADR-009-mvp-display-lifecycle.md), the recommended design is an expiring single-use link, an explicit redemption step, and a revocable display session that survives browser restarts. A revoked session cannot fetch new content or issue actions. When Haku confirms revocation, the browser clears the pairing's cached pages and widget values and returns to pairing. A connection failure alone retains the cache for offline use. See [ADR-012](../decisions/ADR-012-mvp-display-contract.md).
+## MVP owner setup and sign-in
+
+Under [ADR-013](../decisions/ADR-013-mvp-widget-format-and-identity.md), the first owner enters a one-time setup code from the server console and creates a local account in Studio. The signed-in owner can explicitly link an OIDC identity. Local sign-in remains available if the provider is unreachable. Both methods resolve to the same Haku owner account. Identify a linked OIDC identity by issuer and subject, as described in [OpenID Connect Core](https://openid.net/specs/openid-connect-core-1_0.html#ClaimStability). The owner grants display permissions through Haku.
+
+## MVP display sessions
+
+The recommended [pairing flow](../decisions/ADR-009-mvp-display-lifecycle.md) uses an expiring single-use link and an explicit redemption step. The issued display session survives restarts until the owner revokes or replaces it. Replacing a browser preserves the display record and publication while invalidating the prior session. A revoked session cannot fetch new content or issue actions. When Haku confirms revocation, the browser clears the pairing's cached pages and widget values and returns to pairing. A connection failure alone retains the cache for offline use. See [ADR-012](../decisions/ADR-012-mvp-display-contract.md).
 
 The [MVP deployment](../decisions/ADR-010-mvp-platform.md) uses the owner's trusted HTTPS reverse proxy. Device identity and permission checks stay in Haku for both the live update connection and HTTP command requests.
 

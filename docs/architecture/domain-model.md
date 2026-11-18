@@ -5,9 +5,10 @@ This is the preferred conceptual model. Storage schema, identifiers, and ownersh
 | Entity | Responsibility and relationship |
 | --- | --- |
 | Installation | Owns configuration, identities, registered displays, installed extensions, and integration instances. |
-| User | Human identity for administration or delegated access. Local credentials and OIDC are candidate authentication options. |
+| User | Human identity for administration or delegated access. The first owner has a local login and can explicitly link an OpenID Connect identity to the same account. |
 | Space | Optional grouping for displays and resources. Integration instances can remain installation-wide. Inheritance and default bindings are open. |
 | Display | Has a profile, its own page set and order, a designated Home page, and runtime settings. Pages, order, and Home selection publish together. |
+| Display session | A browser pairing scoped to a display. It survives restarts until the owner revokes or replaces it. A replacement session retains the display and its publication. |
 | Published display revision | One complete active configuration for a display at a time. Live values carry its revision, and a command identifies the revision visible when the user acted. |
 | Display profile | Records calibrated CSS viewport, orientation, grid, and relevant physical or interaction characteristics. |
 | Page | Belongs to one display and holds component instances and layout variants. Copying creates a separate page and instances on the destination display. |

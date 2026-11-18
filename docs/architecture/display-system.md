@@ -2,7 +2,7 @@
 
 ## MVP setup and publication
 
-In [ADR-009](../decisions/ADR-009-mvp-display-lifecycle.md), the owner creates a one-time pairing link in Studio and opens it in the target browser. Studio can present the same URL as a QR code. The browser pairs as a display under its own identity. See the [security model](security-model.md) for the session boundary.
+In [ADR-009](../decisions/ADR-009-mvp-display-lifecycle.md), the owner creates a one-time pairing link in Studio and opens it in the target browser. Studio can present the same URL as a QR code. The browser pairs as a display under its own identity. The session survives restarts until the owner revokes or replaces it. A replacement keeps the display's published configuration. See the [security model](security-model.md#mvp-display-sessions) for the session boundary.
 
 Studio publishes a display's pages, page order, and designated Home page as one configuration revision. Validate the whole configuration before activating the complete revision in one operation. The Home page must belong to the published page set. For example, the owner can remove the old Home page and choose its replacement in the same publication. The previous configuration stays active if a publish fails validation.
 

@@ -8,7 +8,9 @@ SDK builders and [MCP authoring](../architecture/mcp-authoring.md) target the sa
 
 [ADR-011](../decisions/ADR-011-mvp-frontend-display-authoring.md) adopts a small, versioned declarative format from the first built-in widgets. Studio preview and the display use the same renderer. The format describes Haku primitives and typed bindings independently of Vue and UI SDK.
 
-For the first light control, the proposed minimum is a label, reported state, and an on/off control that emits a declared action intent. The definition describes supported footprints and required input types. An instance carries its resource binding and settings. The widget's live data and action progress can change independently of its definition. Exact fields, validation rules, and the wider SDK authoring contract still need design.
+[ADR-013](../decisions/ADR-013-mvp-widget-format-and-identity.md) selects composition from a small set of Haku primitives. A stack, text, a status indicator, and a power control are the starting set for the light example. The definition declares supported footprints, typed resource inputs, and an on/off action intent. The instance carries its resource binding and settings. The page owns placement. Live values and command progress change independently of the definition, and control grants remain server-side.
+
+The renderer walks the versioned definition and renders supported primitives. Before publishing, Haku should check the footprint and verify that the binding supplies the required input and action types. A compatible light that is temporarily offline can render as unavailable. Exact fields, validation limits, and the wider SDK authoring contract still need design.
 
 ## Authoring and primitives
 

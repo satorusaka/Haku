@@ -30,7 +30,7 @@ Studio owns draft authoring and publication. The display owns its session, devic
 
 ## MVP scope
 
-The [MVP checkpoint](../decisions/ADR-009-mvp-display-lifecycle.md) starts with Studio and a dedicated browser display. The owner pairs the display, publishes its pages, and uses it to see live Home Assistant information and control one real light. The display can reopen its last published pages offline. This workflow can be developed independently of MCP and extension distribution.
+The [MVP checkpoint](../decisions/ADR-009-mvp-display-lifecycle.md) starts with Studio and a dedicated browser display. The owner sets up a local account and can link OpenID Connect under [ADR-013](../decisions/ADR-013-mvp-widget-format-and-identity.md). The owner then pairs the display, publishes its pages, and uses it to see live Home Assistant information and control one real light. The display can reopen its last published pages offline. This workflow can be developed independently of MCP and extension distribution.
 
 ## Proposed validation order
 

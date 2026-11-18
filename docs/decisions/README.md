@@ -14,6 +14,7 @@
 | [ADR-010 · MVP backend, deployment, and display transport](ADR-010-mvp-platform.md) | Accepted |
 | [ADR-011 · MVP frontend, page ownership, and widget rendering](ADR-011-mvp-frontend-display-authoring.md) | Accepted |
 | [ADR-012 · MVP display revision, recovery, and control feedback](ADR-012-mvp-display-contract.md) | Accepted |
+| [ADR-013 · MVP widget format and identity](ADR-013-mvp-widget-format-and-identity.md) | Accepted |
 
 **Proposed** awaits a decision. **Accepted** records a decision approved by the project owner. **Superseded** remains as history and links to its replacement. **Rejected** records a considered decision that was declined.
 
