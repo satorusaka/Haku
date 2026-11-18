@@ -13,3 +13,5 @@ The preferred theme system owns typography, color, spacing, radius, elevation, s
 Card, Glass, and Clear are proposed surface treatments. A page default with a configurable component override has been discussed. Scrims, blur, contrast-aware text, backings, and safe zones can improve legibility over image backgrounds. Token names, light and dark appearance policies, and readability rules need validation on real screens.
 
 Icon libraries remain unselected. Small-size legibility, visual weight, smart-home coverage, and redistribution terms matter to that choice. Scoped custom CSS is a future proposal with isolation, reset, and compatibility questions.
+
+See the proposed [Design Language v0.1](../design/README.md) for candidate theme roles, display surfaces, and visual validation.
