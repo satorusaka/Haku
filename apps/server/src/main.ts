@@ -16,10 +16,12 @@ const oidc = HAKU_OIDC_ISSUER && HAKU_OIDC_CLIENT_ID && HAKU_OIDC_CLIENT_SECRET
 if (!oidc && [HAKU_OIDC_ISSUER, HAKU_OIDC_CLIENT_ID, HAKU_OIDC_CLIENT_SECRET].some(Boolean)) {
   throw new Error('Set all three OIDC settings to enable optional owner linking.')
 }
+const secret = process.env.HAKU_SECRET ? Buffer.from(process.env.HAKU_SECRET, 'base64') : undefined
+if (secret && secret.length !== 32) throw new Error('HAKU_SECRET must encode 32 bytes in base64.')
 const pool = connectDatabase(DATABASE_URL)
 try {
   await migrate(pool)
-  const { app, setupCode } = await createApp({ pool, origin: origin.origin, fixture: process.env.HAKU_FIXTURE === '1', oidc, logging: true })
+  const { app, setupCode } = await createApp({ pool, origin: origin.origin, fixture: process.env.HAKU_FIXTURE === '1', secret, oidc, logging: true })
   await app.listen({ host: HAKU_HOST ?? '127.0.0.1', port })
   if (setupCode) console.info(`One-time Haku owner setup code (valid 30 minutes)\n${setupCode}`)
   let closing = false

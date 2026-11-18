@@ -27,9 +27,10 @@ export function requireOrigin(request: FastifyRequest, origin: string) {
 }
 
 export function httpPolicy(app: FastifyInstance, origin: string) {
+  const websocketOrigin = origin.replace(/^http/, 'ws')
   app.addHook('onRequest', async (request, reply) => {
     reply.header('Referrer-Policy', 'no-referrer').header('X-Content-Type-Options', 'nosniff')
-    reply.header('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; style-src 'self' 'unsafe-inline'")
+    reply.header('Content-Security-Policy', `default-src 'self'; connect-src 'self' ${websocketOrigin}; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; style-src 'self' 'unsafe-inline'`)
     if (request.url.startsWith('/api/')) reply.header('Cache-Control', 'no-store')
     if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method) || request.headers.upgrade?.toLowerCase() === 'websocket') {
       requireOrigin(request, origin)

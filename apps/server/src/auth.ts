@@ -96,7 +96,9 @@ export async function ownerRoutes(app: FastifyInstance, pool: Pool, origin: stri
     for (const [key, attempt] of pending) if (attempt.expires <= Date.now()) pending.delete(key)
     if (pending.size >= 128) throw new ApiError(429, 'TRY_LATER', 'Too many sign-in attempts. Try again shortly.')
     try {
-      const config = await oidc.discovery(new URL(settings.issuer), settings.clientId, settings.clientSecret)
+      const config = await oidc.discovery(new URL(settings.issuer), settings.clientId, settings.clientSecret, undefined, {
+        execute: [oidc.enableNonRepudiationChecks],
+      })
       const verifier = oidc.randomPKCECodeVerifier()
       const challenge = await oidc.calculatePKCECodeChallenge(verifier)
       const state = oidc.randomState()

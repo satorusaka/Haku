@@ -8,13 +8,14 @@ import type { Pool } from 'pg'
 import { ownerRoutes } from './auth.ts'
 import type { OidcSettings } from './auth.ts'
 import { displayRoutes } from './display.ts'
+import { HomeAssistant, integrationRoutes } from './home-assistant.ts'
 import { httpPolicy } from './http.ts'
-import { fixtureLights, unavailable } from './lights.ts'
+import { fixtureLights } from './lights.ts'
 import { pairingRoutes } from './pairing.ts'
 import { displayStream } from './stream.ts'
 import { studioRoutes } from './studio.ts'
 
-export type AppOptions = { pool: Pool; origin: string; fixture?: boolean; oidc?: OidcSettings; logging?: boolean; serveFrontend?: boolean }
+export type AppOptions = { pool: Pool; origin: string; fixture?: boolean; secret?: Buffer; oidc?: OidcSettings; logging?: boolean; serveFrontend?: boolean }
 
 export async function createApp(options: AppOptions) {
   const { pool, origin } = options
@@ -23,13 +24,13 @@ export async function createApp(options: AppOptions) {
   await app.register(cookie)
   await app.register(rateLimit, { global: false })
   await app.register(websocket, { options: { maxPayload: 1024 } })
-  const lights = options.fixture ? fixtureLights(() => stream.refresh()) : {
-    resources: async () => [], report: () => unavailable, setPower: async () => 'failed' as const,
-  }
+  const adapter = options.fixture ? undefined : new HomeAssistant(pool, options.secret, () => stream.refresh())
+  const lights = adapter ?? fixtureLights(() => stream.refresh())
   const stream = displayStream(pool, lights)
-  app.addHook('preClose', async () => stream.close())
+  app.addHook('preClose', async () => { adapter?.stop(); stream.close() })
   const setupCode = await ownerRoutes(app, pool, origin, options.oidc)
   studioRoutes(app, pool, lights, stream.refresh)
+  integrationRoutes(app, pool, lights, adapter)
   pairingRoutes(app, pool, origin, stream.refresh)
   displayRoutes(app, pool, lights, stream, origin)
   if (options.serveFrontend !== false) {
@@ -45,5 +46,6 @@ export async function createApp(options: AppOptions) {
     app.get('/display/sw.js', async (_request, reply) => reply.header('Cache-Control', 'no-cache').sendFile('sw.js', display))
     app.get('/display/:id', async (_request, reply) => reply.header('Cache-Control', 'no-cache').sendFile('index.html', display))
   }
+  await adapter?.start()
   return { app, setupCode }
 }
