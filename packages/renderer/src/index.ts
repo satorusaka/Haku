@@ -6,9 +6,12 @@ import type {
 
 export { CanvasFit, fitScale } from './CanvasFit.ts'
 
+export type PowerFeedback = { requested?: boolean; pending?: boolean; message?: string }
+
 interface NodeContext {
   widget: DraftPage['widgets'][number]
   state: WidgetState | undefined
+  feedback: PowerFeedback | undefined
   emitIntent: (intent: PowerIntent) => void
 }
 
@@ -19,7 +22,7 @@ function statusText(light: ReportedLight | undefined): string {
 }
 
 function renderNode(node: WidgetNode, context: NodeContext): VNode {
-  const { widget, state, emitIntent } = context
+  const { widget, state, feedback, emitIntent } = context
 
   switch (node.type) {
     case 'stack':
@@ -38,9 +41,9 @@ function renderNode(node: WidgetNode, context: NodeContext): VNode {
     }
     case 'powerControl': {
       const light = state?.[node.input]
-      const isOn = light?.report?.isOn ?? false
-      const enabled = light?.availability === 'ready' && state?.powerAllowed === true
-      return h('button', {
+      const isOn = feedback?.requested ?? light?.report?.isOn ?? false
+      const enabled = light?.availability === 'ready' && state?.powerAllowed === true && feedback?.requested === undefined
+      return h('div', { class: 'haku-control' }, [h('button', {
         class: 'haku-power',
         type: 'button',
         role: 'switch',
@@ -51,7 +54,8 @@ function renderNode(node: WidgetNode, context: NodeContext): VNode {
           if (!enabled) return
           emitIntent({ instanceId: widget.id, action: node.action, args: { isOn: !isOn } })
         },
-      }, ['Power', h('span', { class: 'haku-switch-track', 'aria-hidden': 'true' })])
+      }, [feedback?.pending ? 'Pending' : 'Power', h('span', { class: 'haku-switch-track', 'aria-hidden': 'true' })]),
+      feedback?.message ? h('small', { class: 'haku-feedback', role: 'status' }, feedback.message) : null])
     }
   }
 }
@@ -64,6 +68,9 @@ export const GridPage = defineComponent({
     profile: { type: Object as PropType<GridProfile>, required: true },
     definitions: { type: Array as PropType<readonly WidgetDefinitionV1[]>, required: true },
     states: { type: Array as PropType<readonly WidgetState[]>, required: true },
+    powerFeedback: { type: Object as PropType<ReadonlyMap<string, PowerFeedback>> },
+    guides: Boolean,
+    selectedInstanceId: String,
   },
   emits: { intent: (_intent: PowerIntent) => true },
   setup(props, { emit }) {
@@ -74,6 +81,9 @@ export const GridPage = defineComponent({
       const statesById = new Map(states.map((state) => [state.instanceId, state]))
 
       const placements = [...layout.placements].sort((a, b) => a.row - b.row || a.col - b.col)
+
+      const stepX = (profile.widthCssPx - 2 * profile.paddingCssPx + profile.gapCssPx) / profile.cols
+      const stepY = (profile.heightCssPx - 2 * profile.paddingCssPx + profile.gapCssPx) / profile.rows
 
       return h('section', {
         class: 'haku-grid',
@@ -87,13 +97,16 @@ export const GridPage = defineComponent({
           gridTemplateRows: `repeat(${profile.rows}, minmax(0, 1fr))`,
           backgroundColor: page.background?.color,
         },
-      }, placements.map((placement) => {
+      }, [props.guides ? h('div', {
+        class: 'haku-grid-guides', 'aria-hidden': 'true',
+        style: { inset: `${profile.paddingCssPx}px`, backgroundSize: `${stepX}px ${stepY}px` },
+      }) : null, ...placements.map((placement) => {
         const widget = widgetsById.get(placement.instanceId)
         const definition = widget && definitionsById.get(widget.definitionId)
         if (!widget || !definition) throw new Error(`Missing widget or definition for ${placement.instanceId}.`)
 
         return h('div', {
-          class: 'haku-widget',
+          class: ['haku-widget', props.selectedInstanceId === widget.id && 'haku-widget-selected'],
           key: widget.id,
           style: {
             gridColumn: `${placement.col + 1} / span ${placement.cols}`,
@@ -102,9 +115,10 @@ export const GridPage = defineComponent({
         }, [renderNode(definition.root, {
           widget,
           state: statesById.get(widget.id),
+          feedback: props.powerFeedback?.get(widget.id),
           emitIntent: (intent) => emit('intent', intent),
         })])
-      }))
+      })])
     }
   },
 })

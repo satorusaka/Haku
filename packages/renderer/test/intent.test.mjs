@@ -60,3 +60,18 @@ test('stale, unavailable, and read-only states emit no power intent', async (t) 
   }
   assert.deepEqual(intents, [])
 })
+
+test('focus order follows the visible grid and the saved order stays intact', (t) => {
+  const widget = page.widgets[0]
+  const second = { ...widget, id: 'second', settings: { label: 'Second light' } }
+  const placements = [{ ...layout.placements[0], instanceId: second.id, col: 5 }, layout.placements[0]]
+  const container = document.createElement('div')
+  const app = createApp({ render: () => h(GridPage, {
+    page: { ...page, widgets: [widget, second] }, layout: { ...layout, placements }, profile, definitions, states: [],
+  }) })
+  app.mount(container)
+  t.after(() => app.unmount())
+  assert.deepEqual([...container.querySelectorAll('[role="switch"]')].map((item) => item.getAttribute('aria-label')),
+    ['Kitchen light power', 'Second light power'])
+  assert.deepEqual(placements.map((item) => item.instanceId), ['second', widget.id])
+})

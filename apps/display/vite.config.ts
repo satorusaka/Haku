@@ -1,0 +1,17 @@
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { defineConfig } from 'vite'
+
+export default defineConfig(({ command }) => ({
+  base: command === 'build' ? '/display/' : '/',
+  define: { __VUE_OPTIONS_API__: true, __VUE_PROD_DEVTOOLS__: false, __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: false },
+  plugins: [{
+    name: 'haku-offline-display', apply: 'build', enforce: 'post',
+    generateBundle(_options, bundle) {
+      const assets = Object.keys(bundle).filter((name) => name.startsWith('assets/')).map((name) => `/display/${name}`)
+      const source = readFileSync(new URL('./src/sw.js', import.meta.url), 'utf8')
+      const version = createHash('sha256').update(source).update(JSON.stringify(assets)).digest('hex').slice(0, 16)
+      this.emitFile({ type: 'asset', fileName: 'sw.js', source: source.replace('__HAKU_VERSION__', version).replace('/* HAKU_ASSETS */ []', JSON.stringify(assets)) })
+    },
+  }],
+}))
