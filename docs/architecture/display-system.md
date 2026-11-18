@@ -2,7 +2,13 @@
 
 ## MVP setup and publication
 
-In [ADR-009](../decisions/ADR-009-mvp-display-lifecycle.md), the owner creates a one-time pairing link in Studio and opens it in the target browser. Studio can present the same URL as a QR code. The browser pairs as a display under its own identity. The session survives restarts until the owner revokes or replaces it. A replacement keeps the display's published configuration. See the [security model](security-model.md#mvp-display-sessions) for the session boundary.
+Under [ADR-009](../decisions/ADR-009-mvp-display-lifecycle.md), a display has a stable launch URL based on its display ID. Studio creates a pairing link using that same address with a one-time code. The QR code contains the same pairing link. A kiosk can use the link as its startup address for both initial pairing and everyday use.
+
+- **First launch.** Open the link on the target browser and confirm pairing. After successful redemption, Haku removes the code from the address bar and opens the display at its permanent URL. The page opens Home when a publication is available.
+- **Later launches.** Either address opens the same runtime for a browser with a matching pairing. If the kiosk still opens the original link, Haku uses its session and ignores the consumed code. Renaming the display or publishing a different Home page leaves the launch URL unchanged.
+- **Lost session or replacement browser.** The permanent URL opens the pairing screen. Generate a fresh pairing link for the existing display in Studio. Successful redemption replaces the old session and preserves the display's published configuration. The kiosk can return to the same permanent URL.
+
+See the [launch URL contract](../proposals/mvp-data-and-message-contracts.md#launch-url-and-re-pairing) for route and offline behavior and the [security model](security-model.md#mvp-display-sessions) for the session boundary.
 
 Studio publishes a display's pages, page order, and designated Home page as one configuration revision. Validate the whole configuration before activating the complete revision in one operation. The Home page must belong to the published page set. For example, the owner can remove the old Home page and choose its replacement in the same publication. The previous configuration stays active if a publish fails validation.
 

@@ -176,9 +176,9 @@ Paths are relative to `/api/v1`. Studio uses an owner session. Paired display en
 | Studio | `POST /studio/displays/:id/publish` with `{expectedDraftVersion, expectedActiveRevisionId}` | `{revisionId, publishedAt}`; `409 DRAFT_CHANGED` / `REVISION_CHANGED`, or `422 INVALID_PUBLICATION` with field issues. |
 | Studio | `GET /studio/resources?capability=light.v1` | Normalized list of `{id, label, capability}` for matching resources. |
 | Studio | `PUT /studio/displays/:id/control-grants/:instanceId` with `{expectedActiveRevisionId, resourceId, action: "setPower", enabled}` | Applies the owner's explicit choice to the matching published instance and bound resource, or returns a conflict if either changed. |
-| Studio | `POST /studio/displays/:id/pairing-links` | `{url, expiresAt}`; the QR code contains the same URL. |
+| Studio | `POST /studio/displays/:id/pairing-links` | `{url, launchUrl, expiresAt}`; the QR code contains the pairing `url`, and `launchUrl` is the stable address. |
 | Studio | `DELETE /studio/displays/:id/pairings/:pairingId` | `204` after revoking the selected browser pairing. |
-| Target browser | `POST /pairings/redeem` with `{token}` | Display cookie plus `{displayId, pairingId}`. The link is consumed once on redemption. |
+| Target browser | `POST /pairings/redeem` with `{displayId, token}` | Display cookie plus `{displayId, pairingId}`. Verify that the token was issued for that display and consume it once on successful redemption. |
 | Display | `GET /display/session` | `{displayId, pairingId, activeRevisionId}`, `401 PAIRING_REQUIRED`, or `403 PAIRING_REVOKED`. |
 | Display | `GET /display/config?revisionId=...` | Complete `PublishedDisplay` if it is still active; `409 REVISION_CHANGED` if superseded. |
 | Display | `POST /display/commands` | `202` accepted for processing, or a structured error. Terminal feedback arrives on the paired WebSocket. |
@@ -188,6 +188,19 @@ In this proposal, a first publication can show a light read-only. The owner then
 Keep draft saves and publication behind application operations that can also back future MCP tools. The first-owner setup code and optional OIDC linking establish the same owner identity before any Studio write is allowed. Pairing redemption should require a deliberate action on the target browser. Generating a replacement link leaves the existing browser active. Redeeming it replaces that browser's server-side session while preserving the display. Use separate secure, HTTP-only owner and display cookies. Validate same-origin browser mutations and derive all device authority from the server-side pairing.
 
 Errors use `{error: {code, message, issues?, activeRevisionId?}}`. Validation issues use `{path, code, message}` with a JSON Pointer to the relevant field. Responses containing display or owner data use `Cache-Control: no-store`. The display app explicitly stores the validated offline records it needs.
+
+### Launch URL and re-pairing
+
+Use `https://haku.example/display/kitchen-display` as the example permanent address and `https://haku.example/display/kitchen-display#pair=EXAMPLE_TOKEN` as its pairing link. The path uses the stable display ID. The server serves the display app shell at that route. The fragment is read by the browser and stays out of the initial HTTP request. See [RFC 3986, section 3.5](https://www.rfc-editor.org/rfc/rfc3986.html#section-3.5).
+
+| Arrival | Display app behavior |
+| --- | --- |
+| A valid session matches the display ID in the path | Open the runtime, ignore any pairing fragment, and replace the address in browser history with the permanent URL. Both the clean address and the original kiosk startup link work. |
+| No matching session, with a pairing code | Offer explicit pairing. Submit the path's display ID and code to the redemption endpoint. On success, use the new session and remove the code from the address. An invalid, consumed, or expired code leaves the browser on pairing with instructions to get a fresh link. |
+| No matching session and no code | Show pairing instructions for the requested address. The owner generates a fresh link for the same display. The launch address grants no access by itself. |
+| Haku is unreachable | A previously paired browser with a matching cached display and pairing can reopen the last published pages from either address. Ignore the fragment during offline startup. A browser without a matching local pairing and cache shows that pairing or loading needs a connection. |
+
+Check the session's display ID before opening the live stream or fetching a configuration. A browser paired to a different display must not show that display's live or cached pages at the requested path. Keep pairing fragments out of persistent app data and cache keys. On replacement, keep the old session active until a fresh link is successfully redeemed for that display. Then invalidate the old session and keep the published revision, bindings, and control grants attached to the logical display. Apply the existing cache-clearing rule if Haku confirms revocation.
 
 ## 4. Display WebSocket and reconnect
 
@@ -294,6 +307,7 @@ Build in this order: (1) shared schemas, placement validation, fixture data, and
 | Rebind and permission | A stale command cannot reach the adapter after the widget is rebound. A current revision with no grant is denied. A copied widget starts without a control grant. |
 | Command feedback | Quick confirmation produces no Pending flash. Slow confirmation displays Pending. A conflicting observation or timeout corrects the optimistic display and shows the outcome. |
 | External change and reconnect | An external Home Assistant change updates the widget. Interrupt either connection and confirm controls stay disabled until Haku has current configuration and fresh provider state. |
-| Revocation and replacement | An outage preserves offline data. Explicit revocation clears cached pages and values and returns the old browser to pairing. A new pairing for the same display gets its existing publication. |
+| Launch and re-pair | Pair with the Studio link. Reopen both the permanent address and the original startup link on the paired browser, including during an outage. Try the consumed link in a fresh browser and verify it cannot pair. Redeem a fresh link for the same display and verify the publication is preserved and the prior browser loses access. |
+| Revocation and route isolation | An outage preserves the matching display's offline data. Explicit revocation clears cached pages and values and returns the old browser to pairing. A different display ID in the URL never opens another pairing's live or cached pages. |
 
 Keep the exact heartbeat and command timings tunable until tested on the reference display. The checkpoint defines the first slice; public SDK compatibility, extension packaging and execution, and later layout families remain separate design work.

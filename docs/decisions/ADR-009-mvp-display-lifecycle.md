@@ -9,7 +9,7 @@ The MVP should prove that an owner can configure a dedicated browser display and
 ## Decision
 
 - **First integration.** Use Home Assistant for live status and control of one real light.
-- **Pairing.** Studio issues a one-time link, also available as a QR code for the same URL. The owner opens the link in the target browser.
+- **Launch and pairing.** Each display has a permanent launch URL. Studio adds a one-time pairing code to that URL and can present it as a QR code. Once paired, the same browser can keep opening the original link. A replacement browser uses a fresh link for the existing display.
 - **Publication.** Studio publishes the display's pages, page order, and Home selection together as one update.
 - **Offline recovery.** A previously paired browser can reopen and navigate its last published pages while Haku is offline, including after a browser restart.
 - **Light permission.** The owner explicitly enables control for a specific widget instance on a specific display and for that instance's bound light. Binding the instance to a different light requires a new grant.
