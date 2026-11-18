@@ -2,23 +2,50 @@
 
 An open-source, self-hosted platform for customizable smart displays and dashboards.
 
-## Run the light fixture
+## Run the self-hosted app
 
-Use Node.js 22.18+ (22.x) or Node.js 24+ and npm. From the repository root, run `npm ci`, then run the two dev servers in separate terminals.
+Use Node.js 22.18+ (22.x) or Node.js 24+ and npm. Haku uses PostgreSQL and runs Studio and the display on the same application origin.
 
-| App | Command | Local URL |
-| --- | --- | --- |
-| Studio preview | `npm run dev:studio` | [localhost:5173](http://127.0.0.1:5173/) |
-| Browser display | `npm run dev:display` | [localhost:5174](http://127.0.0.1:5174/) |
+```sh
+npm ci
+cp .env.example .env
+docker compose up -d --wait postgres
+npm run build
+npm start
+```
 
-Set each browser viewport to 800 × 480 CSS pixels at 100% zoom. Both apps should show the Kitchen light in the top-left 2 × 2 cells of a fixed 10 × 6 grid. Inspect the empty grid area and use the Power switch twice to see the status change from Off to On and back. Reloading resets that app's simulated light to Off.
+Use your own PostgreSQL service by setting `DATABASE_URL` in `.env` and skipping the Docker command. Haku applies its SQL migrations on startup. Open [Studio](http://127.0.0.1:3000/studio/) at the exact configured origin. Use the one-time code printed in the server console to create the owner. The code expires after 30 minutes. Restart Haku for a fresh code before the first owner is created.
 
-Run `npm run typecheck`, `npm test`, and `npm run build` to check both apps and the shared code.
+The example config enables two simulated lights in the server. Their states reset on service restart. The owner account, paired displays, drafts, publications, and grants persist in PostgreSQL.
 
-## Fixture contracts
+1. Create a named display in **Displays**. Open **Pair display** and use its link or QR on the target browser. Confirm pairing there. Keep the launch URL for subsequent kiosk starts.
+2. Edit the Home page or add a Grid page. Add a light, choose a resource, and set its zero-based column and row. Use the simulated preview to check the layout. Save a draft or publish the display's pages, page order, and Home together.
+3. In **Published controls**, choose **Allow control** for the exact published light. Use the display switch to see the reported value change. The display's **Settings** opens over the current page. Arrow keys, touch swipes, and the navigation buttons move between pages.
+4. For offline verification, wait for the display to render, stop Haku, then close and reopen the same browser profile at its launch URL. The service worker serves the shell and IndexedDB provides the last complete matching publication. Saved light values appear Stale and controls are disabled. Restart Haku to resync. **Pair replacement** keeps the publication and revokes the old browser only when the new link is redeemed.
 
-The apps use the same versioned JSON definition, published configuration shape, and initial light report. The published configuration validator checks the explicit placements and definition footprints. The definition validator accepts the four light primitives and bounds the tree to 32 nodes and eight levels, with up to 16 declared footprints.
+### Home Assistant and OpenID Connect
 
-The renderer emits `{ instanceId, action: "setPower", args: { isOn } }` and reads status from the reported state. The fixture handler immediately updates that report in memory. The future display command adapter can add the revision and command IDs from the app's session and command lifecycle. See the [MVP data and message contracts](docs/proposals/mvp-data-and-message-contracts.md).
+Set `HAKU_FIXTURE=0`. Generate a 32-byte encryption key with `openssl rand -base64 32`, store it as `HAKU_SECRET`, and keep it with your database backups. Restart Haku and open **Integrations** in Studio. Enter the Home Assistant base URL and a long-lived access token, then select **Test and connect**. Haku discovers `light.*` entities and stores encrypted credentials server-side. Use HTTPS for a remote provider. Configure only the Home Assistant installation you intend Haku to control. The display control grant is a separate step after publishing a bound light.
 
-Owner setup, pairing, PostgreSQL publication, WebSocket sync, offline recovery, and Home Assistant control are later slices. See the [project documentation](docs/index.md) for the architecture and accepted decisions.
+Ordinary Home Assistant reconnects keep stable resource IDs. Explicitly replacing the connection creates a new integration identity. Rebind affected widgets and grant control for their new resources after publication. A light that is unavailable while its identity is known can stay bound. A removed light requires rebinding.
+
+For optional OpenID Connect, configure the three `HAKU_OIDC_*` values and register `${HAKU_ORIGIN}/api/v1/studio/auth/oidc/callback` as the provider redirect URI. Sign in locally and select **Link identity** in Studio. That identity can then sign in as the same owner. The local sign-in path stays available during an identity-provider outage.
+
+### HTTPS deployment
+
+Use the example [nginx configuration](deploy/nginx.conf) inside nginx's `http` context. Set your hostname, trusted certificate, and private key, and set `HAKU_ORIGIN` to the public HTTPS origin. Keep the Haku listener and PostgreSQL on private interfaces. Configure a unique database password for a persistent installation and protect `.env` and backups. The proxy preserves WebSocket upgrades and leaves enough idle time for the display heartbeat. Use that same origin for Studio, pairing, and launch URLs. A remote kiosk needs trusted HTTPS for its service worker and secure cookies.
+
+## Develop and check
+
+For the standalone fixture, start `npm run dev:studio` and `npm run dev:display` in separate terminals. Open [Studio preview](http://127.0.0.1:5173/) and the [fixture display](http://127.0.0.1:5174/). The built service also serves `/studio/fixture` and `/display/fixture`. The standalone previews each simulate their own light.
+
+Use an 800 × 480 CSS pixel viewport at 100% zoom to see the 10 × 6 reference grid. The renderer reads controls in screen order and preserves the saved coordinates and empty cells. Smaller kiosk viewports scale uniformly and show a calibration hint. That scaling can shrink touch targets, so calibrate the device in Studio for day-to-day use.
+
+```sh
+npm run typecheck
+npm run build
+npm test
+HAKU_TEST_DATABASE_URL=postgres://haku:haku-local-only@127.0.0.1:5432/haku npm test
+```
+
+The last command also runs the two PostgreSQL-backed tests in temporary schemas. Use a local test database with permission to create schemas. See the [MVP handoff](docs/proposals/mvp-data-and-message-contracts.md) and [Design Language v0.1](docs/design/README.md).
