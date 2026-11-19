@@ -22,6 +22,12 @@ restore_compose() {
 }
 
 cleanup() {
+  if (( $? != 0 )); then
+    compose ps -a || true
+    restore_compose ps -a || true
+    compose logs --no-color db migrate || true
+    docker logs --tail 30 "$proxy" || true
+  fi
   compose down -v >/dev/null 2>&1 || true
   restore_compose down -v >/dev/null 2>&1 || true
   docker rm -f "$proxy" >/dev/null 2>&1 || true
@@ -110,7 +116,9 @@ test "$(docker inspect -f '{{len .HostConfig.PortBindings}}' "$app_id" "$db_id")
 test "$(docker inspect -f '{{len .NetworkSettings.Networks}}' "$app_id" "$db_id")" = "$(printf '2\n1')"
 test "$(docker inspect -f '{{.Config.User}}' "$app_id")" = node
 test "$(db_sql compose "SELECT rolsuper, rolcreatedb, rolcreaterole FROM pg_roles WHERE rolname='haku_app'")" = 'f|f|f'
-test "$(db_sql compose 'SELECT count(*) FROM haku_migration')" = 1
+migrations=(apps/server/migrations/*.sql)
+migration_count=${#migrations[@]}
+test "$(db_sql compose 'SELECT count(*) FROM haku_migration')" = "$migration_count"
 setup_code=$(compose logs --no-log-prefix --no-color haku | awk '/^One-time Haku owner setup code/ { getline; print }')
 test -n "$setup_code"
 HAKU_SMOKE_SETUP_CODE="$setup_code" node deploy/smoke.mjs seed
@@ -130,18 +138,18 @@ compose exec -T db bash -ceu '
   exec pg_dump -h 127.0.0.1 -U haku_bootstrap -Fc haku
 ' > "$workspace/haku.dump"
 mkdir "$workspace/upgrade"
-printf 'CREATE TABLE haku_smoke_upgrade (id integer PRIMARY KEY);\n' > "$workspace/upgrade/002_smoke_upgrade.sql"
+printf 'CREATE TABLE haku_smoke_upgrade (id integer PRIMARY KEY);\n' > "$workspace/upgrade/999999_compose_smoke_upgrade.sql"
 cat > "$workspace/upgrade/Dockerfile" <<'DOCKER'
 ARG BASE_IMAGE
 FROM ${BASE_IMAGE}
-COPY 002_smoke_upgrade.sql /app/apps/server/migrations/002_smoke_upgrade.sql
+COPY 999999_compose_smoke_upgrade.sql /app/apps/server/migrations/999999_compose_smoke_upgrade.sql
 DOCKER
 docker build --build-arg "BASE_IMAGE=$original_image" --tag "$upgrade_image" "$workspace/upgrade"
 compose stop haku
 export HAKU_IMAGE="$upgrade_image"
 compose up --no-deps --force-recreate --exit-code-from migrate migrate
 compose up -d --wait --wait-timeout 90
-test "$(db_sql compose 'SELECT count(*) FROM haku_migration')" = 2
+test "$(db_sql compose 'SELECT count(*) FROM haku_migration')" = "$((migration_count + 1))"
 node deploy/smoke.mjs verify
 
 echo 'Restore the old backup into a fresh volume and invalidate restored access.'
