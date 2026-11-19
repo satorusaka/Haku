@@ -1,6 +1,6 @@
 # MVP self-hosted deployment
 
-**Status:** Reference Compose package for preview validation. Build the image from this checkout while the versioned preview image is pending.
+The [v0.1.0-preview.1 prerelease](https://github.com/satorusaka/Haku/releases/tag/v0.1.0-preview.1) includes Linux `amd64` and `arm64` images at `ghcr.io/satorusaka/haku:v0.1.0-preview.1`. The release and image are private to repository collaborators. Use the [published setup guide](https://github.com/satorusaka/Haku/releases/download/v0.1.0-preview.1/haku-preview-setup.md) for a versioned install.
 
 [ADR-010](../decisions/ADR-010-mvp-platform.md) defines one Haku application service, a separate PostgreSQL service, and a stable HTTPS address through the owner's reverse proxy. The Compose reference publishes Haku's HTTP upstream on the Docker host. The default binding is loopback, and an off-host proxy can use a private host address.
 

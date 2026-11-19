@@ -4,7 +4,7 @@ An open-source, self-hosted platform for customizable smart displays and dashboa
 
 ## Self-hosted deployment
 
-Use the [reference Docker Compose deployment](docs/deployment/README.md) to build and run Haku behind an existing HTTPS reverse proxy. It starts PostgreSQL on a private network, runs migrations before Haku starts, and keeps data in a named volume.
+The [v0.1.0-preview.1 prerelease](https://github.com/satorusaka/Haku/releases/tag/v0.1.0-preview.1) includes a setup guide and a private container image for repository collaborators. See the [Docker Compose reference](docs/deployment/README.md) for installation behind an existing HTTPS reverse proxy and for building from source.
 
 ## Run the app locally
 
