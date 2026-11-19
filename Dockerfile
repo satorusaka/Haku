@@ -11,6 +11,7 @@ RUN npm ci --omit=dev --workspace=@haku/server --workspace=@haku/contracts
 FROM node:24-bookworm-slim AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
+COPY LICENSE ./LICENSE
 COPY --from=dependencies /app/node_modules ./node_modules
 COPY --from=dependencies /app/apps/server/package.json ./apps/server/package.json
 COPY --from=dependencies /app/apps/server/src ./apps/server/src

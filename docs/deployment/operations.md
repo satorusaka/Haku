@@ -1,6 +1,6 @@
 # Deployment operations and recovery
 
-Use the [reference installation](compose.md) with a stable HTTPS origin, a versioned Haku image, and PostgreSQL 18. Throughout these examples, `haku_compose` uses the repository's deployment file as its base. Include the same override files you used for the installation.
+Use the [reference installation](compose.md) with a stable HTTPS origin, a versioned Haku image, and PostgreSQL 18. In the installation examples, `haku_compose` uses the repository's deployment file as its base. Include the same project name and override files you used when starting that installation.
 
 ```sh
 haku_compose() {
@@ -41,18 +41,66 @@ haku_compose exec -T db bash -ceu '
 ' > haku.dump
 ```
 
-For recovery, use an isolated Compose project and fresh database volume, with the matching app image and encryption key. Keep Haku stopped and have only the `db` service running. Restore as the application role so restored objects have the expected owner, then explicitly invalidate access from the old snapshot.
+### Restore into a separate installation
+
+From the checkout that matches the backed-up Haku image, give recovery its own configuration, Compose project, and proxy network.
 
 ```sh
-haku_compose up -d --wait db
-haku_compose exec -T db bash -ceu '
-  export PGPASSWORD="$(cat /run/secrets/db_bootstrap_password)"
-  exec pg_restore -h 127.0.0.1 -U haku_bootstrap -d haku \
-    --role=haku_app --no-owner --no-privileges --exit-on-error
-' < haku.dump
-haku_compose run --rm --no-deps migrate invalidate-restored-access
-haku_compose up -d --wait haku
+recovery_project="haku-recovery-$(openssl rand -hex 6)"
+recovery_network="$recovery_project-proxy"
+recovery_root="$HOME/haku-recovery"
+install -d -m 0700 "$recovery_root"
+recovery_dir=$(mktemp -d "$recovery_root/restore.XXXXXX")
+cp deploy/compose.yaml "$recovery_dir/"
+cp deploy/.env.example "$recovery_dir/.env"
+cp -R deploy/postgres-init "$recovery_dir/"
+install -d -m 0700 "$recovery_dir/secrets"
+docker network create "$recovery_network"
+
+haku_recovery() {
+  HAKU_PROXY_NETWORK="$recovery_network" HAKU_PROXY_ALIAS=haku-recovery \
+    docker compose --project-name "$recovery_project" --env-file "$recovery_dir/.env" \
+    -f "$recovery_dir/compose.yaml" "$@"
+}
 ```
+
+Use a dedicated recovery proxy on the new network and route a separate HTTPS hostname to `http://haku-recovery:8080`. In `$recovery_dir/.env`, set `HAKU_IMAGE` to the backed-up image version, `HAKU_ORIGIN` to the recovery HTTPS origin, and `HAKU_TRUSTED_PROXIES` to the recovery proxy address. The recovery helper sets the dedicated network and alias. Use `haku_recovery config` to confirm the resolved project, image, network, and origin before importing data.
+
+Set the two paths below to your protected archive and its matching encryption key. Generate new database passwords for the recovery instance.
+
+```sh
+backup_archive=/path/to/haku.dump
+backup_key=/path/to/haku-encryption-key
+(
+  set -eC
+  umask 022
+  openssl rand -hex 32 > "$recovery_dir/secrets/db-bootstrap-password"
+  openssl rand -hex 32 > "$recovery_dir/secrets/db-app-password"
+  cat "$backup_key" > "$recovery_dir/secrets/haku-encryption-key"
+)
+```
+
+Run recovery in a fresh database volume. The import runs as the application role in one transaction. Access invalidation and app startup run only after the import succeeds.
+
+```sh
+(
+  if docker volume inspect "${recovery_project}_pg_data" >/dev/null 2>&1; then
+    printf 'The recovery volume already exists. Prepare a new recovery project.\n' >&2
+    exit 1
+  fi
+
+  haku_recovery up -d --wait db &&
+    haku_recovery exec -T db bash -ceu '
+      export PGPASSWORD="$(cat /run/secrets/db_bootstrap_password)"
+      exec pg_restore -h 127.0.0.1 -U haku_bootstrap -d haku \
+        --role=haku_app --no-owner --no-privileges --single-transaction
+    ' < "$backup_archive" &&
+    haku_recovery run --rm --no-deps migrate invalidate-restored-access &&
+    haku_recovery up -d --wait haku
+)
+```
+
+If recovery fails, inspect that project's `db` and `migrate` logs and prepare a new project for the next attempt.
 
 The invalidation command removes owner sessions, unused pairing links, and control grants and revokes active display browser pairings. Display IDs and published revisions are preserved. Before reusing the original public origin, confirm you can sign in, re-pair displays, decrypt the Home Assistant credential, and grant only the controls you intend to restore.
 

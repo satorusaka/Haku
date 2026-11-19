@@ -6,6 +6,7 @@ workspace=$(mktemp -d)
 suffix=$(openssl rand -hex 6)
 project="haku-smoke-$suffix"
 restored="$project-restore"
+restore_network="$restored-net"
 proxy="$project-proxy"
 export HAKU_IMAGE="haku-compose-smoke:$suffix"
 original_image=$HAKU_IMAGE
@@ -18,7 +19,9 @@ compose() {
 }
 
 restore_compose() {
-  HAKU_IMAGE="$original_image" docker compose --env-file /dev/null -p "$restored" -f "$workspace/compose.yaml" "$@"
+  HAKU_IMAGE="$original_image" HAKU_ORIGIN=https://haku-recovery.test \
+    HAKU_PROXY_NETWORK="$restore_network" HAKU_PROXY_ALIAS=haku-recovery HAKU_TRUSTED_PROXIES=127.0.0.1 \
+    docker compose --env-file /dev/null -p "$restored" -f "$workspace/compose.yaml" "$@"
 }
 
 cleanup() {
@@ -31,7 +34,7 @@ cleanup() {
   compose down -v >/dev/null 2>&1 || true
   restore_compose down -v >/dev/null 2>&1 || true
   docker rm -f "$proxy" >/dev/null 2>&1 || true
-  docker network rm "$HAKU_PROXY_NETWORK" >/dev/null 2>&1 || true
+  docker network rm "$HAKU_PROXY_NETWORK" "$restore_network" >/dev/null 2>&1 || true
   docker image rm "$upgrade_image" "$original_image" >/dev/null 2>&1 || true
   rm -rf -- "$workspace"
 }
@@ -115,6 +118,7 @@ db_id=$(compose ps -q db)
 test "$(docker inspect -f '{{len .HostConfig.PortBindings}}' "$app_id" "$db_id")" = "$(printf '0\n0')"
 test "$(docker inspect -f '{{len .NetworkSettings.Networks}}' "$app_id" "$db_id")" = "$(printf '2\n1')"
 test "$(docker inspect -f '{{.Config.User}}' "$app_id")" = node
+compose exec -T haku cat /app/LICENSE | cmp LICENSE -
 test "$(db_sql compose "SELECT rolsuper, rolcreatedb, rolcreaterole FROM pg_roles WHERE rolname='haku_app'")" = 'f|f|f'
 migrations=(apps/server/migrations/*.sql)
 migration_count=${#migrations[@]}
@@ -152,11 +156,12 @@ compose up -d --wait --wait-timeout 90
 test "$(db_sql compose 'SELECT count(*) FROM haku_migration')" = "$((migration_count + 1))"
 node deploy/smoke.mjs verify
 
-echo 'Restore the old backup into a fresh volume and invalidate restored access.'
+echo 'Restore the old backup into an isolated project and invalidate restored access.'
+docker network create "$restore_network" >/dev/null
 restore_compose up -d --wait --wait-timeout 90 db
 restore_compose exec -T db bash -ceu '
   export PGPASSWORD="$(cat /run/secrets/db_bootstrap_password)"
-  exec pg_restore -h 127.0.0.1 -U haku_bootstrap -d haku --role=haku_app --no-owner --no-privileges --exit-on-error
+  exec pg_restore -h 127.0.0.1 -U haku_bootstrap -d haku --role=haku_app --no-owner --no-privileges --single-transaction
 ' < "$workspace/haku.dump"
 restore_compose run --rm --no-deps migrate invalidate-restored-access
 test "$(db_sql restore_compose 'SELECT count(*) FROM haku_display WHERE active_revision_id IS NOT NULL')" = 1
@@ -164,4 +169,7 @@ test "$(db_sql restore_compose 'SELECT count(*) FROM haku_pairing WHERE revoked_
 for table in haku_owner_session haku_pairing_link haku_control_grant; do
   test "$(db_sql restore_compose "SELECT count(*) FROM $table")" = 0
 done
+restore_compose up -d --wait --wait-timeout 90 haku
+test "$(docker network inspect -f '{{len .Containers}}' "$restore_network")" = 1
+node deploy/smoke.mjs verify
 echo 'Compose acceptance passed in the disposable stack.'
