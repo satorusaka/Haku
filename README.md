@@ -2,21 +2,25 @@
 
 An open-source, self-hosted platform for customizable smart displays and dashboards.
 
-## Run the self-hosted app
+## Self-hosted deployment
+
+Use the [reference Docker Compose deployment](docs/deployment/README.md) to build and run Haku behind an existing HTTPS reverse proxy. It starts PostgreSQL on a private network, runs migrations before Haku starts, and keeps data in a named volume.
+
+## Run the app locally
 
 Use Node.js 22.18+ (22.x) or Node.js 24+ and npm. Haku uses PostgreSQL and runs Studio and the display on the same application origin.
 
 ```sh
 npm ci
-cp .env.example .env
+cp -n .env.example .env
 docker compose up -d --wait postgres
 npm run build
-npm start
+HAKU_ORIGIN=http://127.0.0.1:3000 HAKU_FIXTURE=1 npm start
 ```
 
 Use your own PostgreSQL service by setting `DATABASE_URL` in `.env` and skipping the Docker command. Haku applies its SQL migrations on startup. Open [Studio](http://127.0.0.1:3000/studio/) at the exact configured origin. Use the one-time code printed in the server console to create the owner. The code expires after 30 minutes. Restart Haku for a fresh code before the first owner is created.
 
-The example config enables two simulated lights in the server. Their states reset on service restart. The owner account, paired displays, drafts, publications, and grants persist in PostgreSQL.
+The `postgres` service is the opt-in development database. The local startup command enables two simulated lights. Their states reset on service restart. The owner account, paired displays, drafts, publications, and grants persist in PostgreSQL.
 
 1. Create a named display in **Displays**. Open **Pair display** and use its link or QR on the target browser. Confirm pairing there. Keep the launch URL for subsequent kiosk starts.
 2. Edit the Home page or add a Grid page. Add a light, choose a resource, and set its zero-based column and row. Use the simulated preview to check the layout. Save a draft or publish the display's pages, page order, and Home together.

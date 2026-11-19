@@ -1,5 +1,70 @@
+x-haku-db: &haku-db
+  HAKU_DB_HOST: db
+  HAKU_DB_PORT: "5432"
+  HAKU_DB_NAME: haku
+  HAKU_DB_USER: haku_app
+  HAKU_DB_PASSWORD_FILE: /run/secrets/db_app_password
+
 services:
+  db:
+    image: postgres:18.7-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: haku
+      POSTGRES_USER: haku_bootstrap
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_bootstrap_password
+    secrets: [db_bootstrap_password, db_app_password]
+    volumes:
+      - pg_data:/var/lib/postgresql
+      - ./deploy/postgres-init:/docker-entrypoint-initdb.d:ro
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "haku_bootstrap", "-d", "haku"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    image: ${HAKU_IMAGE:-haku:local}
+    command: ["migrate"]
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment: *haku-db
+    secrets: [db_app_password]
+    networks: [data]
+
+  haku:
+    image: ${HAKU_IMAGE:-haku:local}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      <<: *haku-db
+      HAKU_ORIGIN: ${HAKU_ORIGIN:-}
+      HAKU_TRUSTED_PROXIES: ${HAKU_TRUSTED_PROXIES:-}
+      HAKU_HOST: "0.0.0.0"
+      HAKU_PORT: "8080"
+      HAKU_FIXTURE: ${HAKU_FIXTURE:-0}
+      HAKU_SECRET_FILE: /run/secrets/haku_encryption_key
+    secrets: [db_app_password, haku_encryption_key]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/health/ready', {signal: AbortSignal.timeout(3000)}).then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+    ports:
+      - target: 8080
+        published: "${HAKU_HOST_PORT:-3000}"
+        host_ip: ${HAKU_BIND_ADDRESS:-127.0.0.1}
+    networks: [data, egress]
+
   postgres:
+    profiles: [dev]
     image: postgres:17
     environment:
       POSTGRES_USER: haku
@@ -14,5 +79,20 @@ services:
       interval: 3s
       timeout: 3s
       retries: 10
+
+networks:
+  data:
+    internal: true
+  egress: {}
+
 volumes:
-  haku-postgres:
+  pg_data: {}
+  haku-postgres: {}
+
+secrets:
+  db_bootstrap_password:
+    file: ./deploy/secrets/db-bootstrap-password
+  db_app_password:
+    file: ./deploy/secrets/db-app-password
+  haku_encryption_key:
+    file: ./deploy/secrets/haku-encryption-key
