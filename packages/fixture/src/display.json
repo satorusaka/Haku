@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "displayId": "kitchen-display",
+  "revisionId": "display-revision-7",
+  "publishedAt": "2026-11-19T04:00:00Z",
+  "config": {
+    "defaultOrientation": "landscape",
+    "profiles": {
+      "landscape": {
+        "cols": 10,
+        "rows": 6,
+        "widthCssPx": 800,
+        "heightCssPx": 480,
+        "paddingCssPx": 12,
+        "gapCssPx": 8
+      }
+    },
+    "pages": [
+      {
+        "id": "kitchen-home",
+        "title": "Kitchen",
+        "background": null,
+        "widgets": [
+          {
+            "id": "kitchen-light-widget",
+            "definitionId": "builtin.light",
+            "settings": {
+              "label": "Kitchen light"
+            },
+            "bindings": {
+              "light": "resource-kitchen-light"
+            }
+          }
+        ],
+        "layouts": {
+          "landscape": {
+            "type": "grid",
+            "placements": [
+              {
+                "instanceId": "kitchen-light-widget",
+                "col": 0,
+                "row": 0,
+                "cols": 2,
+                "rows": 2
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "pageOrder": [
+      "kitchen-home"
+    ],
+    "homePageId": "kitchen-home"
+  }
+}

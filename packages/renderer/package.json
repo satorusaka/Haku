@@ -1,0 +1,16 @@
+{
+  "name": "@haku/renderer",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./style.css": "./src/style.css",
+    "./tokens.css": "./src/tokens.css"
+  },
+  "dependencies": {
+    "@haku/contracts": "*"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0"
+  }
+}

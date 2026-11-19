@@ -1,0 +1,8 @@
+{
+  "instanceId": "kitchen-light-widget",
+  "light": {
+    "availability": "ready",
+    "report": { "isOn": false, "receivedAt": "2026-11-19T04:00:00Z" }
+  },
+  "powerAllowed": true
+}

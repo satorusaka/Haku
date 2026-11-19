@@ -1,0 +1,12 @@
+import lightDefinition from './light-definition.json' with { type: 'json' }
+import { widgetDefinitionSchema } from './widget.ts'
+
+export const builtinLight = widgetDefinitionSchema.parse(lightDefinition)
+export { displayDraftSchema, draftConfigSchema, gridProfileSchema, overlaps, publishedDisplaySchema } from './display.ts'
+export type { DisplayDraft, DraftConfig, DraftPage, GridProfile, GridLayout, Orientation, Page, Placement, PublishedDisplay } from './display.ts'
+export { commandSchema, displayFrameSchema, displaySessionSchema, fieldIssues } from './messages.ts'
+export type { Command, CommandOutcome, DisplayFrame, DisplaySession, DisplaySummary, FieldIssue, Resource } from './messages.ts'
+export { powerIntentSchema, widgetDefinitionSchema, widgetStateSchema } from './widget.ts'
+export type { PowerIntent, ReportedLight, WidgetDefinitionV1, WidgetInstance, WidgetNode, WidgetState } from './widget.ts'
+
+export const referenceProfile = { cols: 10, rows: 6, widthCssPx: 800, heightCssPx: 480, paddingCssPx: 12, gapCssPx: 8 }

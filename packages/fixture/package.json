@@ -1,0 +1,14 @@
+{
+  "name": "@haku/fixture",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/FixtureDisplay.ts",
+    "./style.css": "./src/style.css"
+  },
+  "dependencies": {
+    "@haku/contracts": "*",
+    "@haku/renderer": "*",
+    "vue": "3.5.44"
+  }
+}
