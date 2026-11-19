@@ -5,7 +5,9 @@ on:
     paths:
       - '.github/workflows/compose-deployment.yml'
       - '.dockerignore'
+      - '.env.example'
       - 'Dockerfile'
+      - 'compose.yaml'
       - 'apps/**'
       - 'deploy/**'
       - 'packages/**'

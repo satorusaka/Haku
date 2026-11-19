@@ -2,12 +2,12 @@
 
 **Status:** Reference Compose package for preview validation. Build the image from this checkout while the versioned preview image is pending.
 
-[ADR-010](../decisions/ADR-010-mvp-platform.md) defines one Haku application service, a separate PostgreSQL service, and a stable HTTPS address through the owner's reverse proxy. Docker Compose is the preferred installation path. The primary reference uses an existing Docker reverse proxy on the same host.
+[ADR-010](../decisions/ADR-010-mvp-platform.md) defines one Haku application service, a separate PostgreSQL service, and a stable HTTPS address through the owner's reverse proxy. The Compose reference publishes Haku's HTTP upstream on the Docker host. The default binding is loopback, and an off-host proxy can use a private host address.
 
 ```mermaid
 flowchart LR
     Browser["Studio and display browsers"] -->|HTTPS and WSS| Proxy["Existing reverse proxy"]
-    Proxy -->|"Shared proxy network"| Haku["Haku app"]
+    Proxy -->|"Published host port"| Haku["Haku app"]
     Haku -->|"Private data network"| DB["PostgreSQL"]
     Migrator["One-shot migration job"] -->|"Private data network"| DB
     Haku --> HA["Home Assistant"]

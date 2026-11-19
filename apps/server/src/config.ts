@@ -58,7 +58,8 @@ export function serverOptions(env: NodeJS.ProcessEnv, production: boolean) {
   const secretText = secretValue(env, 'HAKU_SECRET')
   const secret = secretText ? Buffer.from(secretText, 'base64') : undefined
   if ((production || secret) && secret?.length !== 32) throw new Error('HAKU_SECRET must encode 32 bytes in base64.')
-  const trustedProxies = env.HAKU_TRUSTED_PROXIES?.split(',').map((value) => value.trim())
+  const proxyList = env.HAKU_TRUSTED_PROXIES?.trim()
+  const trustedProxies = proxyList ? proxyList.split(',').map((value) => value.trim()) : undefined
   if (trustedProxies?.some((value) => !proxyAddress(value))) {
     throw new Error('HAKU_TRUSTED_PROXIES must contain IP addresses or CIDR ranges.')
   }
