@@ -1,0 +1,31 @@
+name: Compose deployment
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/compose-deployment.yml'
+      - '.dockerignore'
+      - 'Dockerfile'
+      - 'apps/**'
+      - 'deploy/**'
+      - 'packages/**'
+      - 'package*.json'
+      - 'tsconfig.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: bash deploy/check-compose.sh

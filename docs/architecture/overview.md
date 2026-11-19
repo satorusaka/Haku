@@ -18,7 +18,7 @@ The studio configures displays through the server. The server supplies page conf
 
 [ADR-010](../decisions/ADR-010-mvp-platform.md) selects one Haku application service using Node.js, TypeScript, and Fastify, with PostgreSQL running separately. An owner's reverse proxy serves Studio and the display runtime at a stable HTTPS address. Displays receive live state and publication notices over WebSockets and submit commands over HTTP. The MVP should include a reference proxy setup that exercises both paths.
 
-The database schema, packaging, and code boundaries still need design. pnpm workspaces remain a candidate for workspace tooling.
+The [reference Compose deployment](../deployment/README.md) packages the MVP workspaces and clients into one application image, uses a separate PostgreSQL service, and runs migrations before application startup.
 
 A possible repository map is `apps/` for the server, Admin Studio, and runtime, `packages/` for shared contracts and engines, `extensions/` for first-party extensions, and `examples/` for independently usable samples. Add packages when their responsibilities warrant it. Release boundaries can differ from workspace boundaries.
 

@@ -2,7 +2,11 @@
 
 An open-source, self-hosted platform for customizable smart displays and dashboards.
 
-## Run the self-hosted app
+## Self-hosted deployment
+
+Use the [reference Docker Compose deployment](docs/deployment/README.md) to build and run Haku behind an existing HTTPS reverse proxy. It starts PostgreSQL on a private network, runs migrations before Haku starts, and keeps data in a named volume.
+
+## Run the app locally
 
 Use Node.js 22.18+ (22.x) or Node.js 24+ and npm. Haku uses PostgreSQL and runs Studio and the display on the same application origin.
 

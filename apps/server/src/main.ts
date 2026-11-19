@@ -1,39 +1,54 @@
 import { createApp } from './app.ts'
-import { connectDatabase, migrate } from './db.ts'
+import { databaseConnection, serverOptions } from './config.ts'
+import { checkMigrations, connectDatabase, invalidateRestoredAccess, migrate } from './db.ts'
 
-const { DATABASE_URL, HAKU_ORIGIN, HAKU_PORT, HAKU_HOST, HAKU_OIDC_ISSUER, HAKU_OIDC_CLIENT_ID, HAKU_OIDC_CLIENT_SECRET } = process.env
-if (!DATABASE_URL || !HAKU_ORIGIN) throw new Error('Set DATABASE_URL and HAKU_ORIGIN before starting Haku.')
-const origin = new URL(HAKU_ORIGIN)
-const local = ['127.0.0.1', 'localhost', '[::1]'].includes(origin.hostname)
-if ((origin.protocol !== 'https:' && !(local && origin.protocol === 'http:')) || origin.href !== origin.origin + '/') {
-  throw new Error('HAKU_ORIGIN must be an HTTPS origin, or a loopback HTTP origin for local development.')
+const command = process.argv[2] ?? 'develop'
+if (!['develop', 'migrate', 'serve', 'invalidate-restored-access'].includes(command)) {
+  throw new Error('Use serve, migrate, or invalidate-restored-access.')
 }
-const port = Number(HAKU_PORT ?? 3000)
-if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('HAKU_PORT must be a valid port.')
-const oidc = HAKU_OIDC_ISSUER && HAKU_OIDC_CLIENT_ID && HAKU_OIDC_CLIENT_SECRET
-  ? { issuer: HAKU_OIDC_ISSUER, clientId: HAKU_OIDC_CLIENT_ID, clientSecret: HAKU_OIDC_CLIENT_SECRET }
-  : undefined
-if (!oidc && [HAKU_OIDC_ISSUER, HAKU_OIDC_CLIENT_ID, HAKU_OIDC_CLIENT_SECRET].some(Boolean)) {
-  throw new Error('Set all three OIDC settings to enable optional owner linking.')
-}
-const secret = process.env.HAKU_SECRET ? Buffer.from(process.env.HAKU_SECRET, 'base64') : undefined
-if (secret && secret.length !== 32) throw new Error('HAKU_SECRET must encode 32 bytes in base64.')
-const pool = connectDatabase(DATABASE_URL)
-try {
-  await migrate(pool)
-  const { app, setupCode } = await createApp({ pool, origin: origin.origin, fixture: process.env.HAKU_FIXTURE === '1', secret, oidc, logging: true })
-  await app.listen({ host: HAKU_HOST ?? '127.0.0.1', port })
-  if (setupCode) console.info(`One-time Haku owner setup code (valid 30 minutes)\n${setupCode}`)
-  let closing = false
-  async function close() {
-    if (closing) return
-    closing = true
-    await app.close()
+
+const pool = connectDatabase(databaseConnection(process.env))
+pool.on('error', (error) => console.error('Idle PostgreSQL connection failed.', error.name))
+
+if (command === 'migrate' || command === 'invalidate-restored-access') {
+  try {
+    if (command === 'migrate') {
+      await migrate(pool)
+      console.info('Haku database migrations applied.')
+    } else {
+      await invalidateRestoredAccess(pool)
+      console.info('Restored owner sessions, pairings, pairing links, and control grants invalidated.')
+    }
+  } finally {
     await pool.end()
   }
-  process.on('SIGTERM', () => { void close() })
-  process.on('SIGINT', () => { void close() })
-} catch (error) {
-  await pool.end()
-  throw error
+} else {
+  try {
+    const { host, port, ...options } = serverOptions(process.env, command === 'serve')
+    if (command === 'develop') await migrate(pool)
+    await checkMigrations(pool)
+    const { app, setupCode } = await createApp({ pool, ...options, logging: true })
+    let closing = false
+    async function close() {
+      if (closing) return
+      closing = true
+      try {
+        await app.close()
+      } finally {
+        await pool.end()
+      }
+    }
+    try {
+      await app.listen({ host, port })
+    } catch (error) {
+      await app.close()
+      throw error
+    }
+    if (setupCode) console.info('One-time Haku owner setup code (valid 30 minutes)\n' + setupCode)
+    process.once('SIGTERM', () => { void close() })
+    process.once('SIGINT', () => { void close() })
+  } catch (error) {
+    await pool.end()
+    throw error
+  }
 }
