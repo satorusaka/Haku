@@ -2,12 +2,15 @@
 
 The [root Compose file](../../compose.yaml) publishes Haku at `127.0.0.1:3000` for an existing HTTPS reverse proxy. Docker Compose creates the app's outbound network and the private database network. PostgreSQL and the one-shot migration job use the private network only.
 
-## Build and configure
+## Choose an image and configure the deployment
 
-From the repository root, build a tagged image and copy the example configuration for a fresh installation. Keep all secrets in protected host storage.
+For the published preview, extract the source archive that matches your [release tag](https://github.com/satorusaka/Haku/releases/tag/v0.1.0-preview.1). Sign in to GitHub Container Registry with a collaborator account and a classic personal access token with `read:packages`. [Registry authentication](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#authenticating-to-the-container-registry)
+
+For a source build, run `docker build -t haku:local .` from the repository root.
+
+From the repository root, copy the template and create the secret files for a fresh installation. Keep all secrets in protected host storage.
 
 ```sh
-docker build -t haku:local .
 cp -n .env.example .env
 install -d -m 0700 deploy/secrets
 (
@@ -25,13 +28,13 @@ Edit `.env` to configure the deployment. The `DATABASE_URL`, `HAKU_HOST`, and `H
 
 | Setting | Value |
 | --- | --- |
-| `HAKU_IMAGE` | The image tag you built or pulled |
+| `HAKU_IMAGE` | `ghcr.io/satorusaka/haku:v0.1.0-preview.1` for the published preview or `haku:local` for the source build. |
 | `HAKU_ORIGIN` | The stable trusted HTTPS origin for Studio, display launch, and OIDC |
 | `HAKU_BIND_ADDRESS` | Address on the Docker host for the published app port. Defaults to `127.0.0.1`. |
 | `HAKU_HOST_PORT` | Published app port on the Docker host. Defaults to `3000`. |
 | `HAKU_TRUSTED_PROXIES` | Optional proxy addresses or CIDRs as seen by Haku. Separate multiple entries with commas. Forwarded headers are untrusted by default. |
 
-Run the reference stack, then open `/studio/` at the configured origin. The app logs contain the one-time owner setup code. Protect access to those logs.
+If you're using the published image, run `docker compose pull` after setting `HAKU_IMAGE`. Start the stack, then open `/studio/` at the configured origin. The app logs contain the one-time owner setup code. Protect access to those logs.
 
 ```sh
 docker compose up -d --wait
