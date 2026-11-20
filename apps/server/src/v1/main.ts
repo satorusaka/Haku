@@ -24,7 +24,10 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1', env: NodeJS.Proc
   let timer: NodeJS.Timeout | undefined
   let closing: Promise<void> | undefined
   const app = createV1App(() => ready)
-  const lock = await acquireV1Database(connection, 'serve', () => stop(true))
+  const lock = await acquireV1Database(connection, 'serve', () => {
+    app.log.error('Haku v1 database ownership connection closed')
+    stop(true)
+  })
 
   function stop(failed: boolean) {
     ready = false
