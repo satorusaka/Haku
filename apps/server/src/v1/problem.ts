@@ -1,6 +1,6 @@
 import type { FieldIssue } from '@haku/contracts'
 
-export type ProblemDetails = { currentRevisionId?: string | null, issues?: FieldIssue[] }
+export type ProblemDetails = { currentRevisionId?: string | null, issues?: FieldIssue[], affectedDisplayIds?: string[] }
 
 export class V1Problem extends Error {
   readonly status: number

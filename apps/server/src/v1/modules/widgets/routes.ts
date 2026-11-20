@@ -6,11 +6,13 @@ import { inV1Transaction } from '../../database.ts'
 import { createPaging, validate } from '../../http.ts'
 import { V1Problem } from '../../problem.ts'
 import { requireOwner, requireSession } from '../identity/http.ts'
+import { activateWidgetVersion, retireWidgetDefinition } from './activation.ts'
 import { listWidgets, listWidgetVersions, readWidgetVersion, stageWidgetVersion } from './catalog.ts'
 
 const id = z.uuid().toLowerCase()
 const definitionParams = z.strictObject({ definitionId: id })
 const versionParams = definitionParams.extend({ versionId: id })
+const activationRequest = z.strictObject({ versionId: id, expectedActiveVersionId: id.nullable() })
 
 export function registerWidgetRoutes(app: FastifyInstance, pool: Pool, cursorKey: Buffer) {
   const { readPage, pageOf } = createPaging(cursorKey)
@@ -45,5 +47,19 @@ export function registerWidgetRoutes(app: FastifyInstance, pool: Pool, cursorKey
     const actor = await requireSession(pool, request)
     const { definitionId, versionId } = validate(versionParams, request.params)
     return readWidgetVersion(pool, definitionId, versionId, actor.role === 'owner')
+  })
+
+  app.put('/api/v1/widgets/:definitionId/active', { bodyLimit: 4096 }, async request => {
+    await requireOwner(pool, request)
+    const { definitionId } = validate(definitionParams, request.params)
+    const { versionId, expectedActiveVersionId } = validate(activationRequest, request.body)
+    return inV1Transaction(pool, db => activateWidgetVersion(db, definitionId, versionId, expectedActiveVersionId))
+  })
+
+  app.delete('/api/v1/widgets/:definitionId', async (request, reply) => {
+    await requireOwner(pool, request)
+    const { definitionId } = validate(definitionParams, request.params)
+    await inV1Transaction(pool, db => retireWidgetDefinition(db, definitionId))
+    return reply.code(204).send()
   })
 }

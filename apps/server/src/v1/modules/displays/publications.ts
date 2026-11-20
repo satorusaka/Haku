@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto'
-import type { PoolClient } from 'pg'
+import type { Pool, PoolClient } from 'pg'
 import { v1ConfigurationSchema, v1PublicationIssues } from '@haku/contracts'
 import type { V1Configuration } from '@haku/contracts'
+import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
-import { readDisplay } from './store.ts'
+import { lockActiveWidgetVersions } from '../widgets/catalog.ts'
+import { prepareRevisionBindings, writeRevisionBindings } from './revision-bindings.ts'
+import { readDisplay, readDraft } from './store.ts'
 
 export const maximumDraftVersion = 2147483647
 type RevisionSummary = { id: string; displayId: string; publishedAt: Date }
@@ -21,31 +24,42 @@ export async function saveDraft(db: PoolClient, accountId: string, displayId: st
   return { version: draft.version, configuration, activeRevisionId }
 }
 
-export async function publishDisplay(db: PoolClient, accountId: string, displayId: string, expectedVersion: number, expectedRevisionId: string | null) {
-  const { activeRevisionId } = await readDisplay(db, accountId, displayId)
+function checkPublicationVersion(activeRevisionId: string | null, currentVersion: number, expectedRevisionId: string | null, expectedVersion: number) {
   if (activeRevisionId !== expectedRevisionId) {
     throw new V1Problem(409, 'REVISION_CHANGED', 'Conflict', undefined, { currentRevisionId: activeRevisionId })
   }
-  const { rows: [draft] } = await db.query<{ version: number; document: unknown }>(
-    'SELECT version, document FROM haku_v1.display_drafts WHERE display_id = $1', [displayId],
-  )
-  if (!draft) throw new Error('Registered display has no draft.')
-  if (draft.version !== expectedVersion) throw new V1Problem(409, 'DRAFT_CHANGED', 'Conflict')
-  const configuration = v1ConfigurationSchema.parse(draft.document)
+  if (currentVersion !== expectedVersion) throw new V1Problem(409, 'DRAFT_CHANGED', 'Conflict')
+}
+
+export async function publishDisplay(pool: Pool, accountId: string, displayId: string, expectedVersion: number, expectedRevisionId: string | null) {
+  // Authorize and read the candidate before opening the transaction that locks definitions before the Space.
+  const draft = await inV1Transaction(pool, db => readDraft(db, accountId, displayId))
+  checkPublicationVersion(draft.activeRevisionId, draft.version, expectedRevisionId, expectedVersion)
+  const configuration = v1ConfigurationSchema.parse(draft.configuration)
   const issues = v1PublicationIssues(configuration)
   if (issues.length) throw new V1Problem(422, 'INVALID_PUBLICATION', 'Unprocessable Content', undefined, { issues })
-  if (configuration.pages.some(page => page.widgets.length)) {
-    throw new V1Problem(422, 'WIDGET_CATALOG_REQUIRED', 'Unprocessable Content', undefined, { issues: [
-      { path: '/configuration/pages', code: 'WIDGET_CATALOG_REQUIRED', message: 'Publishing widgets requires catalog and resource validation.' },
-    ] })
-  }
+  const definitionIds = [...new Set(configuration.pages.flatMap(page => page.widgets.map(widget => widget.definitionId)))]
+  return inV1Transaction(pool, async db => {
+    const versions = await lockActiveWidgetVersions(db, definitionIds)
+    const { activeRevisionId, spaceId } = await readDisplay(db, accountId, displayId)
+    const { rows: [stored] } = await db.query<{ version: number }>(
+      'SELECT version FROM haku_v1.display_drafts WHERE display_id = $1', [displayId],
+    )
+    if (!stored) throw new Error('Registered display has no draft.')
+    checkPublicationVersion(activeRevisionId, stored.version, expectedRevisionId, expectedVersion)
+    const bindings = await prepareRevisionBindings(db, spaceId, configuration, versions)
+    return appendRevision(db, displayId, configuration, bindings)
+  })
+}
 
+export async function appendRevision(db: PoolClient, displayId: string, configuration: V1Configuration, bindings: Awaited<ReturnType<typeof prepareRevisionBindings>>) {
   const id = randomUUID()
   const { rows: [revision] } = await db.query<Revision>(`
     INSERT INTO haku_v1.display_revisions (display_id, id, format_version, document)
     VALUES ($1, $2, $3, $4)
     RETURNING ${revisionColumns}, document AS configuration
   `, [displayId, id, configuration.formatVersion, configuration])
+  await writeRevisionBindings(db, displayId, id, bindings)
   await db.query('UPDATE haku_v1.displays SET active_revision_id = $2 WHERE id = $1', [displayId, id])
   return revision
 }

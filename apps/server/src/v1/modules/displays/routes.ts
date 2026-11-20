@@ -70,7 +70,7 @@ export function registerDisplayRoutes(app: FastifyInstance, pool: Pool, cursorKe
     const actor = await requireSession(pool, request)
     const { displayId } = validate(displayParams, request.params)
     const { expectedVersion, expectedRevisionId } = validate(publicationRequest, request.body)
-    const revision = await inV1Transaction(pool, db => publishDisplay(db, actor.id, displayId, expectedVersion, expectedRevisionId))
+    const revision = await publishDisplay(pool, actor.id, displayId, expectedVersion, expectedRevisionId)
     return reply.code(201).send(revision)
   })
 

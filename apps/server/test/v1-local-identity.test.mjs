@@ -377,7 +377,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.equal((await save(2, withWidget)).statusCode, 200)
       const missingCatalog = await publish(3, revision.id)
       assert.equal(missingCatalog.statusCode, 422)
-      assert.equal(missingCatalog.json().code, 'WIDGET_CATALOG_REQUIRED')
+      assert.equal(missingCatalog.json().issues[0].code, 'WIDGET_UNAVAILABLE')
       assert.equal(await activeRevision(), revision.id)
       const historyPath = path + '/publications'
       const list = (await request('GET', historyPath, { session: editorCookie })).json()
@@ -774,12 +774,123 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       await assert.rejects(setupDb.query('UPDATE haku_v1.widget_definitions SET active_version_id = $1 WHERE id = $2', [unrelated.id, first.definitionId]),
         { constraint: 'active_version_belongs_to_definition' })
 
-      await setupDb.query('UPDATE haku_v1.widget_definitions SET active_version_id = $1 WHERE id = $2', [first.id, first.definitionId])
+      const activation = '/widgets/' + first.definitionId + '/active'
+      assert.equal((await request('PUT', activation, {
+        session: editorCookie, payload: { versionId: first.id, expectedActiveVersionId: null },
+      })).statusCode, 403)
+      assert.equal((await request('PUT', activation, {
+        session: ownerSession, payload: { versionId: unrelated.id, expectedActiveVersionId: null },
+      })).statusCode, 404)
+      assert.equal((await request('PUT', activation, {
+        session: ownerSession, payload: { versionId: first.id, expectedActiveVersionId: null },
+      })).statusCode, 200)
       assert.deepEqual((await request('GET', '/widgets', { session: editorCookie })).json().items, [{
         id: first.definitionId, key: manifest.key, title: manifest.title, activeVersionId: first.id, retired: false,
       }])
       assert.deepEqual((await request('GET', path + '/' + first.id, { session: editorCookie })).json(), first)
       assert.equal((await request('GET', path + '/' + second.id, { session: editorCookie })).statusCode, 404)
+    })
+
+    await t.test('an assigned Editor publishes an active widget with a compatible Space resource', async () => {
+      const owner = (method, path, payload) => request(method, path, { session: ownerSession, payload })
+      const manifest = {
+        formatVersion: 1, key: 'fixture.binding-panel', release: '1.0.0', title: 'Binding panel',
+        footprints: [{ cols: 2, rows: 2 }], inputs: { power: 'light.power.v1' }, settingDefaults: { label: 'Light' },
+        root: { type: 'powerControl', input: 'power', action: 'setPower' },
+      }
+      const staged = await owner('POST', '/widgets/imports', manifest)
+      assert.equal(staged.statusCode, 201, staged.body)
+      const widget = staged.json()
+      const definitionPath = '/widgets/' + widget.definitionId
+      const activate = (versionId, expectedActiveVersionId) =>
+        owner('PUT', definitionPath + '/active', { versionId, expectedActiveVersionId })
+      assert.equal((await activate(widget.id, randomUUID())).json().code, 'WIDGET_VERSION_CHANGED')
+      assert.equal((await activate(widget.id, null)).statusCode, 200)
+      const updated = (await owner('POST', '/widgets/imports', { ...manifest, release: '2.0.0', title: 'Update candidate' })).json()
+
+      const firstSpace = (await owner('POST', '/spaces', { name: 'Binding room' })).json()
+      const otherSpace = (await owner('POST', '/spaces', { name: 'Private binding room' })).json()
+      const space = '/spaces/' + firstSpace.id
+      assert.equal((await owner('PUT', space + '/members/' + editorId)).statusCode, 204)
+      const created = await owner('POST', space + '/displays', { name: 'Binding display' })
+      assert.equal(created.statusCode, 201, created.body)
+      const displayId = created.json().id
+      const display = '/displays/' + displayId
+      const before = (await owner('GET', display + '/draft')).json().configuration
+
+      const cipher = integrationCredentialCipher(randomBytes(32))
+      const integration = await inV1Transaction(pool, db => registerIntegration(db, cipher, {
+        name: 'Binding fixture', kind: 'external', endpoint: 'wss://fixture.test/ws', credential: 'test-only-provider-key',
+      }))
+      const { generation } = await inV1Transaction(pool, db => beginCatalogConnection(db, cipher, integration.id))
+      const light = { key: 'light', label: 'Test light', capabilities: ['light.power.v1'] }
+      const sensor = { key: 'sensor', label: 'Test sensor', capabilities: ['sensor.number.v1'] }
+      assert.equal(await inV1Transaction(pool, db => replaceResourceCatalog(db, integration.id, generation, 1, [light, sensor])), true)
+      const catalog = (await owner('GET', '/integrations/' + integration.id + '/resources')).json().items
+      const lightId = catalog.find(item => item.label === light.label).id
+      const sensorId = catalog.find(item => item.label === sensor.label).id
+      assert.equal((await owner('PUT', '/spaces/' + otherSpace.id + '/resources/' + lightId)).statusCode, 204)
+      assert.equal((await owner('PUT', space + '/resources/' + sensorId)).statusCode, 204)
+      let version = 0
+      const instanceId = randomUUID()
+      const save = async (resourceId, { cols = 2, settings = { label: 'Desk light' } } = {}) => {
+        const configuration = structuredClone(before)
+        configuration.pages[0].widgets = [{ id: instanceId, definitionId: widget.definitionId, settings, bindings: { power: resourceId } }]
+        configuration.pages[0].layouts.landscape.placements = [{ instanceId, col: 0, row: 0, cols, rows: 2 }]
+        const result = await request('PUT', display + '/draft', {
+          session: editorCookie, payload: { expectedVersion: version, configuration },
+        })
+        assert.equal(result.statusCode, 200, result.body)
+        version = result.json().version
+      }
+      const publish = (expectedRevisionId = null) => request('POST', display + '/publications', {
+        session: editorCookie, payload: { expectedVersion: version, expectedRevisionId },
+      })
+      await save(lightId, { cols: 1, settings: { label: false } })
+      const invalid = await publish()
+      assert.equal(invalid.statusCode, 422)
+      assert.deepEqual(invalid.json().issues.map(issue => issue.code).sort(),
+        ['INVALID_WIDGET_SETTING', 'RESOURCE_NOT_SHARED', 'UNSUPPORTED_FOOTPRINT'])
+      await save(sensorId)
+      assert.equal((await publish()).json().issues[0].code, 'INCOMPATIBLE_RESOURCE')
+      const sharePath = space + '/resources/' + lightId
+      assert.equal((await owner('PUT', sharePath)).statusCode, 204)
+      await save(lightId)
+      const published = await publish()
+      assert.equal(published.statusCode, 201, published.body)
+      const revision = published.json().id
+      const { rows: [normalized] } = await setupDb.query(`
+        SELECT widget.definition_id, widget.version_id, binding.input_key, binding.resource_id
+        FROM haku_v1.display_revision_widgets AS widget
+        JOIN haku_v1.display_revision_bindings AS binding USING (display_id, revision_id, instance_id)
+        WHERE widget.display_id = $1 AND widget.revision_id = $2 AND widget.instance_id = $3
+      `, [displayId, revision, instanceId])
+      assert.deepEqual(normalized, { definition_id: widget.definitionId, version_id: widget.id, input_key: 'power', resource_id: lightId })
+      await assert.rejects(pool.query('DELETE FROM haku_v1.display_revision_bindings WHERE revision_id = $1', [revision]), { code: '42501' })
+      const inUse = await activate(updated.id, widget.id)
+      assert.equal(inUse.statusCode, 409)
+      assert.deepEqual(inUse.json().affectedDisplayIds, [displayId])
+      assert.equal((await owner('DELETE', definitionPath)).json().code, 'WIDGET_IN_USE')
+
+      const [raced, revoked] = await Promise.all([publish(revision), owner('DELETE', sharePath)])
+      assert.ok([201, 422].includes(raced.statusCode), raced.body)
+      assert.equal(revoked.statusCode, 204)
+      const activeRevision = raced.statusCode === 201 ? raced.json().id : revision
+      assert.equal((await publish(activeRevision)).json().issues[0].code, 'RESOURCE_NOT_SHARED')
+      assert.equal((await owner('PUT', sharePath)).statusCode, 204)
+      assert.equal(await inV1Transaction(pool, db => applyResourceChanges(db, integration.id, generation, 2, {
+        upserts: [], retiredKeys: [light.key],
+      })), true)
+      assert.equal((await publish(activeRevision)).json().issues[0].code, 'RESOURCE_NOT_SHARED')
+
+      const staticSave = await request('PUT', display + '/draft', {
+        session: editorCookie, payload: { expectedVersion: version, configuration: before },
+      })
+      version = staticSave.json().version
+      assert.equal((await publish(activeRevision)).statusCode, 201)
+      assert.equal((await owner('DELETE', definitionPath)).statusCode, 204)
+      assert.equal((await owner('GET', definitionPath + '/versions/' + widget.id)).statusCode, 200)
+      assert.equal((await request('GET', definitionPath + '/versions/' + widget.id, { session: editorCookie })).statusCode, 404)
     })
 
     await setupDb.query("UPDATE haku_v1.human_sessions SET created_at = now() - interval '2 days', last_seen_at = now() - interval '13 hours' WHERE account_id = $1", [editorId])
