@@ -7,6 +7,7 @@ import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
 import { listAccessibleSpaces } from '../spaces/store.ts'
 import { initializeHousehold, normalizeUsername } from './bootstrap.ts'
+import { createEditorInvitation, redeemEditorInvitation, revokeEditorInvitation } from './invitations.ts'
 import { createAuthLimits } from './limits.ts'
 import { hashPassword, verifyPassword } from './password.ts'
 import { bootstrapRequired, currentSession, digestToken, listSessions, loginCandidate, replaceSession, revokeSession } from './sessions.ts'
@@ -18,6 +19,9 @@ const username = z.string().trim().min(1).max(64).refine(value => !/\p{Cc}/u.tes
 const credentials = z.strictObject({ username, password: z.string().min(1).max(256) })
 const bootstrap = credentials.extend({ password: z.string().min(12).max(256), code: z.string().regex(/^[A-Za-z0-9_-]{43}$/) })
 const sessionParams = z.strictObject({ sessionId: z.uuid() })
+const invitationParams = z.strictObject({ invitationId: z.uuid() })
+const invitationInput = z.strictObject({ spaceIds: z.array(z.uuid().toLowerCase()).min(1).max(32)
+  .refine(ids => ids.length === new Set(ids).size) })
 const spaceQuery = z.strictObject({
   cursor: z.string().max(128).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
@@ -68,6 +72,11 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
     const actor = await currentSession(pool, request.cookies[sessionCookie])
     if (!actor) throw authenticationRequired()
     return actor
+  }
+
+  async function requireOwner(request: FastifyRequest) {
+    const actor = await requireSession(request)
+    if (actor.role !== 'owner') throw new V1Problem(403, 'OWNER_REQUIRED', 'Forbidden')
   }
 
   function cursorMac(accountId: string, id: string) {
@@ -135,6 +144,34 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
     const actor = await requireSession(request)
     await revokeSession(pool, actor, actor.sessionId)
     return reply.clearCookie(sessionCookie, cookieOptions).code(204).send()
+  })
+
+  app.post('/api/v1/invitations', { bodyLimit: 4096 }, async (request, reply) => {
+    await requireOwner(request)
+    const { spaceIds } = validate(invitationInput, request.body)
+    const invitation = await inV1Transaction(pool, db => createEditorInvitation(db, spaceIds))
+    return reply.code(201).send(invitation)
+  })
+
+  app.delete('/api/v1/invitations/:invitationId', async (request, reply) => {
+    await requireOwner(request)
+    const { invitationId } = validate(invitationParams, request.params)
+    if (!await revokeEditorInvitation(pool, invitationId)) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+    return reply.code(204).send()
+  })
+
+  app.post('/api/v1/auth/invitations/redeem', { bodyLimit: 4096 }, async (request, reply) => {
+    const { code, username: name, password } = validate(bootstrap, request.body)
+    if (!limits.allow(`invitation:${request.ip}`, 10)) throw throttle()
+    const release = limits.reserve()
+    if (!release) throw throttle()
+    try {
+      const passwordHash = await hashPassword(password)
+      const result = await inV1Transaction(pool, db =>
+        redeemEditorInvitation(db, code, name, passwordHash, request.cookies[sessionCookie]))
+      setCookie(reply, result.token)
+      return reply.code(201).send(presentAccount(result.accountId, name, 'editor'))
+    } finally { release() }
   })
 
   app.get('/api/v1/auth/sessions', async request => listSessions(pool, await requireSession(request)))

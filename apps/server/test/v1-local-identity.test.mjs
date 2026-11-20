@@ -103,6 +103,46 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
     assert.equal((await request('GET', next, { session: editorCookie })).statusCode, 400)
     assert.notEqual((await request('GET', next, { session: ownerSession })).json().items[0].id, page.items[0].id)
 
+    await t.test('Editor invitations are scoped, revocable, expiring and single-use', async () => {
+      const issue = async ids => {
+        const response = await request('POST', '/invitations', { session: ownerSession, payload: { spaceIds: ids } })
+        assert.equal(response.statusCode, 201, response.body)
+        return response.json()
+      }
+      const redeem = (code, username = 'InvitedEditor', requestOrigin = origin) => request(
+        'POST', '/auth/invitations/redeem', { payload: { code, username, password }, requestOrigin },
+      )
+      assert.equal((await request('POST', '/invitations', { session: editorCookie, payload: { spaceIds: [office] } })).statusCode, 403)
+      assert.equal((await request('POST', '/invitations', { session: ownerSession, payload: { spaceIds: [office, office.toUpperCase()] } })).statusCode, 400)
+      assert.equal((await request('POST', '/invitations', { session: ownerSession, payload: { spaceIds: [randomUUID()] } })).statusCode, 422)
+      const revoked = await issue([office])
+      assert.equal((await request('DELETE', '/invitations/' + revoked.id, { session: editorCookie })).statusCode, 403)
+      assert.equal((await request('DELETE', '/invitations/' + revoked.id, { session: ownerSession })).statusCode, 204)
+      assert.equal((await redeem(revoked.code)).statusCode, 422)
+
+      const expiring = await issue([office])
+      await setupDb.query("UPDATE haku_v1.editor_invitations SET expires_at = now() - interval '1 second' WHERE id = $1", [expiring.id])
+      assert.equal((await redeem(expiring.code)).statusCode, 422)
+      const retiring = randomUUID()
+      await setupDb.query("INSERT INTO haku_v1.spaces (id, name) VALUES ($1, 'Retiring Space')", [retiring])
+      const unavailable = await issue([office, retiring])
+      await setupDb.query('UPDATE haku_v1.spaces SET archived = true WHERE id = $1', [retiring])
+      assert.equal((await redeem(unavailable.code)).json().code, 'SPACE_UNAVAILABLE')
+      assert.equal((await setupDb.query("SELECT count(*) FROM haku_v1.accounts WHERE username_key = 'invitededitor'")).rows[0].count, '0')
+
+      const active = await issue([office])
+      const { rows: [storedInvitation] } = await setupDb.query('SELECT token_digest FROM haku_v1.editor_invitations WHERE id = $1', [active.id])
+      assert.deepEqual(storedInvitation.token_digest, digestToken(active.code))
+      assert.equal((await redeem(active.code, 'Editor', 'https://other.test')).statusCode, 403)
+      assert.equal((await redeem(active.code, 'Editor')).statusCode, 409)
+      const racing = await Promise.all([redeem(active.code), redeem(active.code, 'SecondEditor')])
+      assert.deepEqual(racing.map(response => response.statusCode).sort(), [201, 422])
+      const invited = racing.find(response => response.statusCode === 201)
+      assert.equal(invited.json().role, 'editor')
+      assert.deepEqual((await request('GET', '/spaces', { session: authCookie(invited) })).json().items.map(space => space.name), ['Office'])
+      assert.equal((await redeem(active.code)).statusCode, 422)
+    })
+
     await setupDb.query("UPDATE haku_v1.human_sessions SET created_at = now() - interval '2 days', last_seen_at = now() - interval '13 hours' WHERE account_id = $1", [editorId])
     assert.equal((await request('GET', '/spaces', { session: editorCookie })).statusCode, 401)
     const activeEditor = authCookie(await request('POST', '/auth/session', { payload: { username: 'Editor', password } }))

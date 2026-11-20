@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
+import { V1Problem } from '../../problem.ts'
 
 export async function createDefaultSpace(connection: PoolClient) {
   const spaceId = randomUUID()
@@ -11,6 +12,17 @@ export async function createDefaultSpace(connection: PoolClient) {
 }
 
 type Space = { id: string; name: string }
+
+export async function ensureActiveSpaces(db: PoolClient, spaceIds: string[]) {
+  // Space writes use the same per-Space lock. Sort when an operation covers multiple Spaces.
+  for (const id of [...spaceIds].sort()) {
+    await db.query("SELECT pg_advisory_xact_lock(hashtextextended('haku:space:' || $1::uuid::text, 0))", [id])
+  }
+  const { rows } = await db.query<{ id: string }>(
+    'SELECT id FROM haku_v1.spaces WHERE NOT archived AND id = ANY($1::uuid[])', [spaceIds],
+  )
+  if (!spaceIds.length || rows.length !== spaceIds.length) throw new V1Problem(422, 'SPACE_UNAVAILABLE', 'Unprocessable Content')
+}
 
 export async function listAccessibleSpaces(db: Pool | PoolClient, accountId: string, after: string | null = null, limit = 50) {
   const { rows } = await db.query<Space>(`
