@@ -1,13 +1,16 @@
-import { createHmac, timingSafeEqual } from 'node:crypto'
+import { timingSafeEqual } from 'node:crypto'
 import cookie from '@fastify/cookie'
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
+import type { FastifyInstance, FastifyReply } from 'fastify'
 import type { Pool } from 'pg'
 import { z } from 'zod'
 import { inV1Transaction } from '../../database.ts'
+import { createPaging, namedEntity, validate } from '../../http.ts'
 import { V1Problem } from '../../problem.ts'
+import { registerDisplayRoutes } from '../displays/routes.ts'
 import { archiveSpace, assignMember, createSpace, listMemberships, removeMember, renameSpace } from '../spaces/admin.ts'
 import { listAccessibleSpaces } from '../spaces/store.ts'
 import { disableEditor, listAccounts } from './accounts.ts'
+import { requireOwner, requireSession, sessionCookie } from './http.ts'
 import { initializeHousehold, normalizeUsername } from './bootstrap.ts'
 import { createEditorInvitation, redeemEditorInvitation, revokeEditorInvitation } from './invitations.ts'
 import { createAuthLimits } from './limits.ts'
@@ -18,7 +21,6 @@ import { accountPassword, changePassword } from './recovery.ts'
 import { bootstrapRequired, currentSession, digestToken, listSessions, loginCandidate, replaceSession, revokeSession } from './sessions.ts'
 import type { Account } from './sessions.ts'
 
-const sessionCookie = 'haku_session'
 const cookieOptions = { path: '/', httpOnly: true, secure: true, sameSite: 'lax' } as const
 const username = z.string().trim().min(1).max(64).refine(value => !/\p{Cc}/u.test(value))
 const credentials = z.strictObject({ username, password: z.string().min(1).max(256) })
@@ -29,14 +31,8 @@ const accountParams = z.strictObject({ userId: z.uuid().toLowerCase() })
 const spaceParams = z.strictObject({ spaceId: z.uuid().toLowerCase() })
 const membershipParams = spaceParams.extend({ userId: z.uuid().toLowerCase() })
 const passwordChange = z.strictObject({ currentPassword: z.string().min(1).max(256), newPassword: z.string().min(12).max(256) })
-const spaceInput = z.strictObject({ name: z.string().trim().min(1).max(120).refine(value => !/\p{Cc}/u.test(value)) })
 const invitationInput = z.strictObject({ spaceIds: z.array(z.uuid().toLowerCase()).min(1).max(32)
   .refine(ids => ids.length === new Set(ids).size) })
-const pageQuery = z.strictObject({
-  cursor: z.string().max(128).optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(50),
-})
-const cursorFormat = /^([a-f0-9-]{36})\.([A-Za-z0-9_-]{43})$/
 
 export type LocalIdentityOptions = {
   pool: Pool
@@ -47,18 +43,8 @@ export type LocalIdentityOptions = {
   oidcFetch?: OidcOptions['providerFetch']
 }
 
-function validate<T>(schema: z.ZodType<T>, data: unknown): T {
-  const result = schema.safeParse(data)
-  if (!result.success) throw new V1Problem(400, 'INVALID_INPUT', 'Bad Request')
-  return result.data
-}
-
 function setCookie(reply: FastifyReply, token: string) {
   reply.setCookie(sessionCookie, token, { ...cookieOptions, maxAge: 7 * 86400 })
-}
-
-function authenticationRequired() {
-  return new V1Problem(401, 'SESSION_REQUIRED', 'Unauthorized')
 }
 
 function throttle() {
@@ -80,44 +66,7 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
     }
   })
 
-  async function requireSession(request: FastifyRequest) {
-    const actor = await currentSession(pool, request.cookies[sessionCookie])
-    if (!actor) throw authenticationRequired()
-    return actor
-  }
-
-  async function requireOwner(request: FastifyRequest) {
-    const actor = await requireSession(request)
-    if (actor.role !== 'owner') throw new V1Problem(403, 'OWNER_REQUIRED', 'Forbidden')
-    return actor
-  }
-
-  function cursorMac(scope: string, id: string) {
-    return createHmac('sha256', cursorKey).update(`${scope}:${id}`).digest()
-  }
-
-  function readPage(scope: string, request: FastifyRequest) {
-    const query = validate(pageQuery, request.query)
-    let after: string | null = null
-    if (query.cursor) {
-      const cursor = cursorFormat.exec(query.cursor)
-      if (!cursor || !z.uuid().safeParse(cursor[1]).success
-        || !timingSafeEqual(cursorMac(scope, cursor[1]), Buffer.from(cursor[2], 'base64url'))) {
-        throw new V1Problem(400, 'INVALID_CURSOR', 'Bad Request')
-      }
-      after = cursor[1]
-    }
-    return { scope, after, count: query.limit + 1 }
-  }
-
-  function pageOf<T extends { id: string }>(page: ReturnType<typeof readPage>, rows: T[]) {
-    const items = rows.slice(0, page.count - 1)
-    const last = rows.length === page.count ? items.at(-1) : undefined
-    return {
-      items,
-      nextCursor: last ? last.id + '.' + cursorMac(page.scope, last.id).toString('base64url') : null,
-    }
-  }
+  const { readPage, pageOf } = createPaging(cursorKey)
 
   app.get('/api/v1/auth/state', async request => {
     const [needed, signedIn] = await Promise.all([
@@ -177,20 +126,20 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   })
 
   app.delete('/api/v1/auth/session', async (request, reply) => {
-    const actor = await requireSession(request)
+    const actor = await requireSession(pool, request)
     await revokeSession(pool, actor, actor.sessionId)
     return reply.clearCookie(sessionCookie, cookieOptions).code(204).send()
   })
 
   app.post('/api/v1/invitations', { bodyLimit: 4096 }, async (request, reply) => {
-    await requireOwner(request)
+    await requireOwner(pool, request)
     const { spaceIds } = validate(invitationInput, request.body)
     const invitation = await inV1Transaction(pool, db => createEditorInvitation(db, spaceIds))
     return reply.code(201).send(invitation)
   })
 
   app.delete('/api/v1/invitations/:invitationId', async (request, reply) => {
-    await requireOwner(request)
+    await requireOwner(pool, request)
     const { invitationId } = validate(invitationParams, request.params)
     if (!await revokeEditorInvitation(pool, invitationId)) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
     return reply.code(204).send()
@@ -210,10 +159,10 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
     } finally { release() }
   })
 
-  app.get('/api/v1/auth/sessions', async request => listSessions(pool, await requireSession(request)))
+  app.get('/api/v1/auth/sessions', async request => listSessions(pool, await requireSession(pool, request)))
 
   app.put('/api/v1/auth/password', { bodyLimit: 4096 }, async (request, reply) => {
-    const actor = await requireSession(request)
+    const actor = await requireSession(pool, request)
     const { currentPassword, newPassword } = validate(passwordChange, request.body)
     if (!limits.allow(`password:${actor.id}`, 8)) throw throttle()
     const release = limits.reserve()
@@ -231,7 +180,7 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   })
 
   app.delete('/api/v1/auth/sessions/:sessionId', async (request, reply) => {
-    const actor = await requireSession(request)
+    const actor = await requireSession(pool, request)
     const { sessionId } = validate(sessionParams, request.params)
     if (!await revokeSession(pool, actor, sessionId)) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
     if (actor.sessionId === sessionId) reply.clearCookie(sessionCookie, cookieOptions)
@@ -239,47 +188,47 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   })
 
   app.get('/api/v1/spaces', async request => {
-    const actor = await requireSession(request)
+    const actor = await requireSession(pool, request)
     const page = readPage(`spaces:${actor.id}`, request)
     const spaces = await listAccessibleSpaces(pool, actor.id, page.after, page.count)
     return pageOf(page, spaces.map(space => ({ ...space, archived: false })))
   })
 
   app.get('/api/v1/accounts', async request => {
-    const actor = await requireOwner(request)
+    const actor = await requireOwner(pool, request)
     const page = readPage(`accounts:${actor.id}`, request)
     return pageOf(page, await listAccounts(pool, page.after, page.count))
   })
 
   app.delete('/api/v1/accounts/:userId', async (request, reply) => {
-    await requireOwner(request)
+    await requireOwner(pool, request)
     const { userId } = validate(accountParams, request.params)
     await inV1Transaction(pool, db => disableEditor(db, userId))
     return reply.code(204).send()
   })
 
   app.post('/api/v1/spaces', { bodyLimit: 4096 }, async (request, reply) => {
-    await requireOwner(request)
-    const { name } = validate(spaceInput, request.body)
+    await requireOwner(pool, request)
+    const { name } = validate(namedEntity, request.body)
     return reply.code(201).send(await createSpace(pool, name))
   })
 
   app.patch('/api/v1/spaces/:spaceId', { bodyLimit: 4096 }, async request => {
-    await requireOwner(request)
+    await requireOwner(pool, request)
     const { spaceId } = validate(spaceParams, request.params)
-    const { name } = validate(spaceInput, request.body)
+    const { name } = validate(namedEntity, request.body)
     return inV1Transaction(pool, db => renameSpace(db, spaceId, name))
   })
 
   app.delete('/api/v1/spaces/:spaceId', async (request, reply) => {
-    await requireOwner(request)
+    await requireOwner(pool, request)
     const { spaceId } = validate(spaceParams, request.params)
     await inV1Transaction(pool, db => archiveSpace(db, spaceId))
     return reply.code(204).send()
   })
 
   app.get('/api/v1/spaces/:spaceId/members', async request => {
-    const actor = await requireOwner(request)
+    const actor = await requireOwner(pool, request)
     const { spaceId } = validate(spaceParams, request.params)
     const page = readPage(`members:${actor.id}:${spaceId}`, request)
     const result = pageOf(page, await inV1Transaction(pool, db => listMemberships(db, spaceId, page.after, page.count)))
@@ -287,18 +236,20 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   })
 
   app.put('/api/v1/spaces/:spaceId/members/:userId', async (request, reply) => {
-    await requireOwner(request)
+    await requireOwner(pool, request)
     const { spaceId, userId } = validate(membershipParams, request.params)
     await inV1Transaction(pool, db => assignMember(db, spaceId, userId))
     return reply.code(204).send()
   })
 
   app.delete('/api/v1/spaces/:spaceId/members/:userId', async (request, reply) => {
-    await requireOwner(request)
+    await requireOwner(pool, request)
     const { spaceId, userId } = validate(membershipParams, request.params)
     await inV1Transaction(pool, db => removeMember(db, spaceId, userId))
     return reply.code(204).send()
   })
+
+  registerDisplayRoutes(app, pool, cursorKey)
 
   registerOidcRoutes(app, {
     pool, origin, provider: options.oidc, providerFetch: options.oidcFetch, sessionCookie,
