@@ -6,6 +6,7 @@ workspace=$(mktemp -d)
 suffix=$(openssl rand -hex 6)
 project="haku-smoke-$suffix"
 restored="$project-restore"
+v1_container="$project-v1"
 proxy_pid=
 export HAKU_IMAGE="haku-compose-smoke:$suffix"
 original_image=$HAKU_IMAGE
@@ -38,6 +39,7 @@ cleanup() {
     kill "$proxy_pid" 2>/dev/null || true
     wait "$proxy_pid" 2>/dev/null || true
   fi
+  docker rm -f "$v1_container" >/dev/null 2>&1 || true
   compose down -v >/dev/null 2>&1 || true
   restore_compose down -v >/dev/null 2>&1 || true
   docker image rm "$upgrade_image" "$original_image" >/dev/null 2>&1 || true
@@ -161,3 +163,50 @@ restore_address=$(restore_compose port haku 8080)
 curl --fail --silent --show-error --max-time 15 "http://$restore_address/health/ready" >/dev/null
 node deploy/smoke.mjs verify
 echo 'Compose acceptance passed in the disposable stack.'
+
+echo 'Boot and restart the v1 shell using a fresh database and separate logins.'
+owner_password=$(openssl rand -hex 32)
+serving_password=$(openssl rand -hex 32)
+db_sql compose "CREATE ROLE haku_v1_migrator LOGIN PASSWORD '$owner_password'"
+db_sql compose "CREATE ROLE haku_v1_server LOGIN PASSWORD '$serving_password'"
+db_sql compose 'CREATE DATABASE haku_v1_shell OWNER haku_v1_migrator'
+
+v1_migrate() {
+  compose run --rm --no-deps \
+    -e HAKU_DB_NAME=haku_v1_shell -e HAKU_DB_USER=haku_v1_migrator \
+    -e HAKU_DB_PASSWORD_FILE= -e HAKU_DB_PASSWORD="$owner_password" \
+    -e HAKU_V1_SERVING_ROLE=haku_v1_server migrate migrate-v1
+}
+
+v1_ready() {
+  for attempt in {1..20}; do
+    if docker exec "$v1_container" node -e \
+      'fetch("http://127.0.0.1:8080/health/ready", { signal: AbortSignal.timeout(1000) }).then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))'; then
+      return
+    fi
+    sleep 1
+  done
+  docker logs "$v1_container"
+  return 1
+}
+
+v1_migrate
+compose run -d --name "$v1_container" --no-deps \
+  -e HAKU_DB_NAME=haku_v1_shell -e HAKU_DB_USER=haku_v1_server \
+  -e HAKU_DB_PASSWORD_FILE= -e HAKU_DB_PASSWORD="$serving_password" haku serve-v1
+docker update --restart=no "$v1_container" >/dev/null
+v1_ready
+if v1_migrate >"$workspace/v1-contention.log" 2>&1; then
+  echo 'Expected the running v1 server to exclude migrations.' >&2
+  exit 1
+fi
+grep -q 'Another Haku v1 server or migration owns this database' "$workspace/v1-contention.log"
+docker restart "$v1_container" >/dev/null
+v1_ready
+db_sql compose "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'haku_v1_shell' AND application_name = 'haku-v1-serve'"
+for attempt in {1..10}; do
+  [[ $(docker inspect -f '{{.State.Running}}' "$v1_container") == true ]] || break
+  sleep 1
+done
+test "$(docker inspect -f '{{.State.Running}} {{.State.ExitCode}}' "$v1_container")" = 'false 1'
+echo 'Fresh v1 shell startup, restart, migration exclusion, and lock-loss shutdown passed.'
