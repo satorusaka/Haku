@@ -16,6 +16,7 @@ type Job = {
   holdSeconds: number
   predicate: V1RuleDraft['predicate']
   eligible: boolean
+  manualOverride: boolean
 }
 type Run = { rule_id: string; rule_version: number; outcome: 'applied' | 'skipped' | 'expired' | 'superseded'; reason: string | null }
 
@@ -48,14 +49,14 @@ async function writeNavigation(db: PoolClient, eventId: string, job: Job) {
   return true
 }
 
-export async function evaluateNextContextEvent(pool: Pool) {
-  return inV1Transaction(pool, async db => {
+export async function evaluateNextContextEvent(pool: Pool, onNavigation = (_displayId: string) => {}) {
+  const changed = await inV1Transaction(pool, async db => {
     const { rows: [event] } = await db.query<Event>(`
       SELECT id, integration_id, generation, provider_instance_id, value, expires_at
       FROM haku_v1.context_events WHERE finished_at IS NULL
       ORDER BY received_at, id LIMIT 1 FOR UPDATE SKIP LOCKED
     `)
-    if (!event) return false
+    if (!event) return null
     const { rows: spaces } = await db.query<{ space_id: string }>(`
       SELECT DISTINCT display.space_id FROM haku_v1.context_event_jobs AS job
       JOIN haku_v1.displays AS display ON display.id = job.display_id WHERE job.event_id = $1 ORDER BY display.space_id
@@ -76,22 +77,26 @@ export async function evaluateNextContextEvent(pool: Pool) {
             WHERE revision.display_id = display.id AND revision.id = display.active_revision_id
               AND page ->> 'id' = definition.target_page_id::text
           )
-        ) AS eligible
+        ) AS eligible, COALESCE(manual.recorded_at >= event.received_at, false) AS "manualOverride"
       FROM haku_v1.context_event_jobs AS job
+      JOIN haku_v1.context_events AS event ON event.id = job.event_id
       JOIN haku_v1.context_rule_versions AS definition ON definition.rule_id = job.rule_id AND definition.version = job.rule_version
       JOIN haku_v1.displays AS display ON display.id = job.display_id
       JOIN haku_v1.spaces AS space ON space.id = display.space_id
       LEFT JOIN haku_v1.context_rule_activations AS active ON active.id = job.activation_id
+      LEFT JOIN haku_v1.context_manual_navigation AS manual ON manual.display_id = job.display_id
       WHERE job.event_id = $1 ORDER BY job.display_id, definition.priority DESC, job.rule_id
     `, [event.id])
     const results: Run[] = []
     const decided = new Set<string>()
+    const navigated = new Set<string>()
     for (const job of jobs) {
       let outcome: Run['outcome'] = 'skipped'
       let reason: string | null
       if (Date.now() >= event.expires_at.getTime()) { outcome = 'expired'; reason = 'event_expired' }
       else if (!source.rowCount) reason = 'provider_changed'
       else if (!job.eligible) reason = 'scope_changed'
+      else if (job.manualOverride) reason = 'manual_override'
       else if (!matches(event.value, job.predicate)) reason = 'predicate_false'
       else if (decided.has(job.displayId) || !await writeNavigation(db, event.id, job)) {
         outcome = 'superseded'
@@ -101,6 +106,7 @@ export async function evaluateNextContextEvent(pool: Pool) {
         outcome = 'applied'
         reason = null
         decided.add(job.displayId)
+        navigated.add(job.displayId)
       }
       results.push({ rule_id: job.ruleId, rule_version: job.version, outcome, reason })
     }
@@ -110,8 +116,11 @@ export async function evaluateNextContextEvent(pool: Pool) {
         AS run(rule_id uuid, rule_version integer, outcome text, reason text)
     `, [event.id, JSON.stringify(results)])
     await db.query('UPDATE haku_v1.context_events SET finished_at = clock_timestamp() WHERE id = $1', [event.id])
-    return true
+    return navigated
   })
+  if (!changed) return false
+  for (const displayId of changed) onNavigation(displayId)
+  return true
 }
 
 export function createContextEvaluator(pool: Pool, reportFailure: () => void) {
@@ -121,10 +130,15 @@ export function createContextEvaluator(pool: Pool, reportFailure: () => void) {
   let timer: NodeJS.Timeout | undefined
   let tick: Promise<void> | undefined
   let nextPrune = 0
+  const listeners = new Set<(displayId: string) => void>()
+
+  function notify(displayId: string) {
+    for (const listener of listeners) listener(displayId)
+  }
 
   async function drain() {
     for (let count = 0; count < 8 && !stopped; count++) {
-      if (!await evaluateNextContextEvent(pool)) break
+      if (!await evaluateNextContextEvent(pool, notify)) break
     }
     if (stopped || performance.now() < nextPrune) return
     await pool.query('DELETE FROM haku_v1.context_navigation_intents WHERE expires_at <= clock_timestamp()')
@@ -158,6 +172,10 @@ export function createContextEvaluator(pool: Pool, reportFailure: () => void) {
   }
 
   return {
+    subscribe(listener: (displayId: string) => void) {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
     wake,
     async close() {
       stopped = true

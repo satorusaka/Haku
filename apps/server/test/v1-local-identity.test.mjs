@@ -12,7 +12,7 @@ import { WebSocket, WebSocketServer } from 'ws'
 import { createV1App } from '../src/v1/app.ts'
 import { acquireV1Database, inV1Transaction } from '../src/v1/database.ts'
 import { createContextIngress } from '../src/v1/modules/context/events.ts'
-import { evaluateNextContextEvent } from '../src/v1/modules/context/evaluation.ts'
+import { createContextEvaluator, evaluateNextContextEvent } from '../src/v1/modules/context/evaluation.ts'
 import { hashPassword } from '../src/v1/modules/identity/password.ts'
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
 import { applyResourceChanges, beginCatalogConnection, registerIntegration, replaceResourceCatalog } from '../src/v1/modules/integrations/catalog.ts'
@@ -762,7 +762,8 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
 
       const lifecycle = createIntegrationLifecycle(pool, randomBytes(32), undefined, undefined, createContextIngress(pool))
       const commands = createRuntimeCommands(pool, lifecycle, () => assert.fail('Display command worker failed.'))
-      const server = createV1App(() => true, false, { pool, origin, cursorKey, integrations: lifecycle, commands })
+      const context = createContextEvaluator(pool, () => assert.fail('Context worker failed.'))
+      const server = createV1App(() => true, false, { pool, origin, cursorKey, integrations: lifecycle, commands, context })
       try {
         await commands.start()
         const owner = (method, path, payload) => request(method, path, { server, session: ownerSession, payload })
@@ -1299,12 +1300,139 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.notEqual(earlier.items[0].id, recent.items[0].id)
         })
 
+        await t.test('paired Context navigation expires safely, respects manual choices and fences provider reconnect', async t => {
+          const space = (await owner('POST', '/spaces', { name: 'Paired Context Space' })).json()
+          const spacePath = '/spaces/' + space.id
+          const share = spacePath + '/resources/' + resource.id
+          assert.equal((await owner('PUT', share)).statusCode, 204)
+          const display = (await owner('POST', spacePath + '/displays', { name: 'Context kiosk' })).json()
+          const displayPath = '/displays/' + display.id
+          const draft = (await owner('GET', displayPath + '/draft')).json().configuration
+          const quiet = 'quiet-room'
+          const alert = 'status/alert'
+          const configuration = structuredClone(draft)
+          configuration.pages.push({ ...draft.pages[0], id: quiet, name: 'Quiet room' }, { ...draft.pages[0], id: alert, name: 'Alert' })
+          configuration.pageOrder.push(quiet, alert)
+          assert.equal((await owner('PUT', displayPath + '/draft', { expectedVersion: 0, configuration })).statusCode, 200)
+          const published = await owner('POST', displayPath + '/publications', { expectedVersion: 1, expectedRevisionId: null })
+          assert.equal(published.statusCode, 201, published.body)
+          let revisionId = published.json().id
+          const definition = {
+            name: 'Show status alert', priority: 100, targetPageId: alert, resourceId: resource.id, capability: 'light.power.v1', eventName: 'changed',
+            predicate: null, holdSeconds: 2,
+          }
+          const rule = await owner('POST', displayPath + '/context-rules', definition)
+          assert.equal(rule.statusCode, 201, rule.body)
+          const rulePath = '/context-rules/' + rule.json().id
+          assert.equal((await owner('PUT', rulePath + '/enabled', { expectedVersion: 1, enabled: true })).statusCode, 200)
+          const otherDisplay = (await owner('POST', spacePath + '/displays', { name: 'Second Context kiosk' })).json()
+          const otherPublished = await owner('POST', '/displays/' + otherDisplay.id + '/publications', { expectedVersion: 0, expectedRevisionId: null })
+          assert.equal(otherPublished.statusCode, 201, otherPublished.body)
+          const otherRevisionId = otherPublished.json().id
+          async function pair(displayId) {
+            const link = await owner('POST', '/displays/' + displayId + '/pairing-links')
+            const code = new URLSearchParams(new URL(link.json().pairingUrl).hash.slice(1)).get('pair')
+            const pairResult = await request('POST', '/pairings/redeem', { server, payload: { displayId, code } })
+            assert.equal(pairResult.statusCode, 201, pairResult.body)
+            return authCookie(pairResult)
+          }
+          const cookie = await pair(display.id)
+          const otherCookie = await pair(otherDisplay.id)
+          const manual = (pageId, session = cookie, revision = revisionId) =>
+            request('POST', '/runtime/navigation', { server, session, payload: { revisionId: revision, pageId } })
+          const snapshot = async (session = cookie, revision = revisionId) => {
+            const result = await request('GET', '/runtime/snapshot?revisionId=' + revision, { server, session })
+            assert.equal(result.statusCode, 200, result.body)
+            return v1RuntimeSnapshotSchema.parse(result.json()).navigation
+          }
+          function connect(session) {
+            const port = server.server.address().port
+            const socket = new WebSocket('ws://127.0.0.1:' + port + '/api/v1/runtime/stream', v1DisplaySubprotocol, { headers: { cookie: session, origin } })
+            const frames = []
+            socket.on('message', bytes => frames.push(v1DisplayStreamSchema.parse(JSON.parse(bytes.toString()))))
+            t.after(() => socket.terminate())
+            return { frames, socket, wait: predicate => waitFor(() => frames.find(predicate), 225) }
+          }
+          const live = connect(cookie)
+          const unrelated = connect(otherCookie)
+          assert.equal((await live.wait(frame => frame.type === 'sync')).revisionId, revisionId)
+          assert.equal((await unrelated.wait(frame => frame.type === 'sync')).revisionId, otherRevisionId)
+          assert.equal((await manual(quiet, ownerSession)).statusCode, 401)
+          assert.equal((await manual(quiet, otherCookie)).statusCode, 409)
+          assert.equal((await manual('unpublished-page')).statusCode, 422)
+          assert.equal((await manual(quiet, cookie, randomUUID())).statusCode, 409)
+
+          const integrationId = path.split('/').at(-1)
+          const generation = async () => (await setupDb.query('SELECT connection_generation FROM haku_v1.integrations WHERE id = $1',
+            [integrationId])).rows[0].connection_generation
+          let eventClock = 0
+          const ingest = createContextIngress(pool, () => eventClock)
+          async function queue() {
+            eventClock += 1000
+            await ingest(integrationId, {
+              v: 1, seq: 1, type: 'event', eventId: randomUUID(), generation: await generation(), key: fixture.registryId,
+              capability: 'light.power.v1', name: 'changed', occurredAt: new Date().toISOString(), value: { isOn: true },
+            })
+          }
+          await queue()
+          assert.equal((await manual(quiet)).statusCode, 204)
+          context.wake()
+          await waitFor(async () => (await owner('GET', rulePath + '/runs')).json().items[0]?.reason === 'manual_override')
+          assert.equal(await snapshot(), null)
+
+          await queue()
+          context.wake()
+          const navigation = await live.wait(frame => frame.type === 'navigation')
+          assert.equal(navigation.pageId, alert)
+          assert.equal(navigation.returnPageId, quiet)
+          assert.equal((await snapshot()).navigationId, navigation.navigationId)
+          assert.equal(await snapshot(otherCookie, otherRevisionId), null)
+          assert.ok(unrelated.frames.every(frame => frame.type !== 'navigation'))
+          const restored = connect(cookie)
+          assert.equal((await restored.wait(frame => frame.type === 'navigation')).navigationId, navigation.navigationId)
+          restored.socket.terminate()
+          const expired = await live.wait(frame => frame.type === 'sync' && frame.seq > navigation.seq)
+          assert.equal(await snapshot(), null)
+
+          await queue()
+          context.wake()
+          const needsOverride = await live.wait(frame => frame.type === 'navigation' && frame.seq > expired.seq)
+          assert.equal((await manual(quiet)).statusCode, 204)
+          const overridden = await live.wait(frame => frame.type === 'sync' && frame.seq > needsOverride.seq)
+          assert.equal(await snapshot(), null)
+
+          configuration.pages = configuration.pages.filter(page => page.id !== quiet)
+          configuration.pageOrder = configuration.pageOrder.filter(page => page !== quiet)
+          assert.equal((await owner('PUT', displayPath + '/draft', { expectedVersion: 1, configuration })).statusCode, 200)
+          const changed = await owner('POST', displayPath + '/publications', { expectedVersion: 2, expectedRevisionId: revisionId })
+          assert.equal(changed.statusCode, 201, changed.body)
+          revisionId = changed.json().id
+          await live.wait(frame => frame.type === 'sync' && frame.revisionId === revisionId)
+          await queue()
+          context.wake()
+          const homeFallback = await live.wait(frame => frame.type === 'navigation' && frame.seq > overridden.seq)
+          assert.equal(homeFallback.returnPageId, configuration.homePageId)
+          const old = await generation()
+          assert.equal((await owner('POST', path + '/reconnect')).statusCode, 202)
+          await live.wait(frame => frame.type === 'sync' && frame.seq > homeFallback.seq)
+          assert.equal(await snapshot(), null)
+          await waitFor(async () => {
+            const next = await generation()
+            return next && next !== old && (await owner('GET', path)).json().status === 'ready'
+          })
+          assert.equal(await snapshot(), null)
+          assert.equal((await owner('DELETE', share)).statusCode, 204)
+          assert.equal(await snapshot(), null)
+          await context.close()
+        })
+
         fixture.accountId = randomUUID().replaceAll('-', '')
         assert.equal((await owner('PUT', path + '/credential', { credential: configuration.credential })).json().code, 'PROVIDER_CHANGED')
         assert.equal((await owner('POST', path + '/reconnect')).statusCode, 202)
         await available('incompatible')
         assert.equal((await resources())[0].id, resource.id)
       } finally {
+        await context.close()
         await commands.close()
         await lifecycle.close()
         await server.close()

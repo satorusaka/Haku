@@ -3949,7 +3949,7 @@
     "/api/v1/runtime/navigation": {
       "post": {
         "operationId": "recordManualNavigation",
-        "summary": "Record manual navigation for the current revision",
+        "summary": "Record manual navigation and suppress the current trigger for the current revision",
         "tags": [
           "runtime"
         ],
@@ -3993,6 +3993,9 @@
           },
           "415": {
             "$ref": "#/components/responses/Problem415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
           },
           "422": {
             "$ref": "#/components/responses/Problem422"
@@ -6262,8 +6265,7 @@
             ]
           },
           "targetPageId": {
-            "type": "string",
-            "format": "uuid"
+            "$ref": "#/components/schemas/PageId"
           },
           "priority": {
             "type": "integer",
@@ -6647,6 +6649,9 @@
           "pageId": {
             "$ref": "#/components/schemas/PageId"
           },
+          "returnPageId": {
+            "$ref": "#/components/schemas/PageId"
+          },
           "expiresAt": {
             "type": "string",
             "format": "date-time"
@@ -6656,6 +6661,7 @@
           "revisionId",
           "navigationId",
           "pageId",
+          "returnPageId",
           "expiresAt"
         ]
       },

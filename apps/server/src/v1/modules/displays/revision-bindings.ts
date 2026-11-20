@@ -114,7 +114,10 @@ export async function prepareRevisionBindings(
   const snapshot = {
     revisionId: sampleId, projectionVersion: Number.MAX_SAFE_INTEGER, configuration,
     definitions: versions, widgets: projectedStates,
-    navigation: { revisionId: sampleId, navigationId: sampleId, pageId: '\u0800'.repeat(128), expiresAt: sampleTime },
+    navigation: {
+      revisionId: sampleId, navigationId: sampleId, pageId: '\u0800'.repeat(128),
+      returnPageId: '\u0800'.repeat(128), expiresAt: sampleTime,
+    },
   }
   if (Buffer.byteLength(JSON.stringify(snapshot)) > v1SnapshotMaxBytes) {
     throw new V1Problem(422, 'PUBLICATION_TOO_LARGE', 'Unprocessable Content')

@@ -4,6 +4,7 @@ import type { V1RuntimeInputState, V1RuntimeSnapshot, V1RuntimeWidgetState } fro
 import type { Pool, PoolClient } from 'pg'
 import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
+import { readContextNavigation } from '../context/navigation.ts'
 import { powerControl } from '../displays/control-contract.ts'
 import { lockDisplaySession } from '../displays/pairings.ts'
 import { unavailableObservation } from '../integrations/observations.ts'
@@ -95,8 +96,9 @@ export function createRuntimeProjection(pool: Pool, observations?: ObservationCa
           widgets.push({ instanceId: instance.id, inputs: Object.fromEntries(inputs), grantedActions })
         }
       }
+      const context = await readContextNavigation(db, displayId, session.pairingId, revisionId, configuration)
       const view = {
-        revisionId, configuration, widgets, navigation: null,
+        revisionId, configuration, widgets, navigation: context?.navigation ?? null,
         definitions: packageVersions.map(version => ({ ...version, createdAt: version.createdAt.toISOString() })),
       }
       const digest = createHash('sha256').update(JSON.stringify(view)).digest('hex')
@@ -107,8 +109,10 @@ export function createRuntimeProjection(pool: Pool, observations?: ObservationCa
         throw new V1Problem(503, 'SNAPSHOT_TOO_LARGE', 'Service Unavailable')
       }
       versionsByDisplay.set(displayId, { digest, version: projectionVersion })
+      const integrationIds = new Set([...bindings.values()].map(binding => binding.integrationId))
+      if (context) integrationIds.add(context.integrationId)
       return {
-        session, snapshot, integrationIds: [...new Set([...bindings.values()].map(binding => binding.integrationId))],
+        session, snapshot, integrationIds: [...integrationIds],
         configurationDigest: createHash('sha256').update(JSON.stringify(configuration)).digest('hex'),
       }
     })

@@ -22,8 +22,10 @@ export {
   v1CommandRequestSchema, v1CommandSchema, v1DisplayFrameMaxBytes, v1DisplayStreamSchema,
   v1DisplaySubprotocol, v1RuntimeSnapshotSchema, v1SnapshotMaxBytes,
 } from './v1-runtime.ts'
-export type { V1Command, V1CommandRequest, V1DisplayStreamFrame, V1RuntimeInputState, V1RuntimeSnapshot, V1RuntimeWidgetState } from './v1-runtime.ts'
-export { v1RuleDraftSchema, v1RuleRunSchema, v1RuleSchema, v1RuleVersionSchema } from './v1-context.ts'
-export type { V1Rule, V1RuleDraft, V1RuleRun } from './v1-context.ts'
+export type {
+  V1Command, V1CommandRequest, V1DisplayStreamFrame, V1Navigation, V1RuntimeInputState, V1RuntimeSnapshot, V1RuntimeWidgetState,
+} from './v1-runtime.ts'
+export { v1ManualNavigationSchema, v1RuleDraftSchema, v1RuleRunSchema, v1RuleSchema, v1RuleVersionSchema } from './v1-context.ts'
+export type { V1ManualNavigation, V1Rule, V1RuleDraft, V1RuleRun } from './v1-context.ts'
 
 export const referenceProfile = { cols: 10, rows: 6, widthCssPx: 800, heightCssPx: 480, paddingCssPx: 12, gapCssPx: 8 }

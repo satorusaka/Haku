@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { v1PageIdSchema } from './v1-publication.ts'
 
 const id = z.uuid().toLowerCase()
 export const v1RuleVersionSchema = z.int().min(1).max(2147483647)
@@ -6,7 +7,7 @@ const ruleBase = z.strictObject({
   name: z.string().trim().min(1).max(120).refine(value => !/\p{Cc}/u.test(value)),
   resourceId: id,
   eventName: z.literal('changed'),
-  targetPageId: id,
+  targetPageId: v1PageIdSchema,
   priority: z.int().min(0).max(100),
   holdSeconds: z.int().min(1).max(300),
 })
@@ -28,6 +29,8 @@ export const v1RuleRunSchema = z.strictObject({
   outcome: z.enum(['applied', 'skipped', 'expired', 'superseded', 'failed']),
   reason: z.string().min(1).max(120).nullable(),
 })
+export const v1ManualNavigationSchema = z.strictObject({ revisionId: id, pageId: v1PageIdSchema })
 export type V1RuleDraft = z.infer<typeof v1RuleDraftSchema>
 export type V1Rule = z.infer<typeof v1RuleSchema>
 export type V1RuleRun = z.infer<typeof v1RuleRunSchema>
+export type V1ManualNavigation = z.infer<typeof v1ManualNavigationSchema>

@@ -13,13 +13,15 @@ Every frame has `v:1`, `seq` and `type`. Additional fields are defined by type.
 | `sync` | `revisionId` nullable, `projectionVersion` uint | Fetch the current snapshot if published. On every reconnect confirm both IDs through HTTP. |
 | `state` | `revisionId`, `projectionVersion`, `widgets` array of complete widget state entries | Apply the replacement state projection to the matching loaded revision. Ignore superseded versions. |
 | `command.result` | `revisionId`, `commandId`, `outcome` enum of confirmed, different, failed, unknown, canceled | Resolve pending UI without caching it. Use HTTP command retrieval after a disconnect. |
-| `navigation` | `revisionId`, `navigationId`, `pageId`, `expiresAt` | Apply only if current, loaded, within its lifetime and newer than the last applied intent. A duplicate ID has no effect. |
+| `navigation` | `revisionId`, `navigationId`, `pageId`, `returnPageId`, `expiresAt` | Apply only if current, loaded, within its lifetime and newer than the last applied intent. A duplicate ID has no effect. |
 | `revoked` | `pairingId` | Clear the scoped cache and return to pairing. |
 | `heartbeat` | none | Refresh connection liveness. |
 
 `projectionVersion` increases for each changed projection per active server process. It is paired with the connection generation and is never compared across connections. The server serializes snapshots and frames so a client that receives both can retain the highest applicable projection. HTTP snapshot responses contain `revisionId`, `projectionVersion`, full `configuration`, installed widget definitions, complete filtered widget projection, and an optional current navigation intent. The client requests the announced revision. An intervening publication returns 409 and the preferred revision ID. Applying a publication requires a complete matching document and state. Failures keep the last complete layout. Offline values are stale or unavailable. Live state comes from the latest eligible fresh provider report. A slow subscriber gets coalesced state and bounded reliable notices, then a close if it cannot catch up. Reconnect obtains current state without replaying history. The HTTP routes provide command submission, status, and manual navigation acknowledgment.
 
 The paired snapshot replaces a binding ID with `null` when the current Space share or capability is missing. Its input reports unavailable and its control approvals are omitted. Approved controls are projected only with fresh eligible data. The stored revision retains its original bindings for authorized Studio history.
+
+An active Context intent includes `returnPageId`, the pairing's last reported manual page if that page still exists in the active revision, or Home. An expired or invalidated intent prompts a `sync` and the next snapshot has `navigation: null`. The client restores that return page if it remains valid and the occupant has not picked a page in the meantime. The client reports manual navigation with `POST /api/v1/runtime/navigation` and the current revision and page. The server clears the intent and suppresses events already accepted for that display. Later provider events can still navigate. A replacement pairing starts with Home as its fallback until it reports a manual page.
 
 ```mermaid
 sequenceDiagram

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { v1ConfigurationSchema } from './v1-publication.ts'
+import { v1ConfigurationSchema, v1PageIdSchema } from './v1-publication.ts'
 import { v1WidgetPackageSchema } from './v1-widgets.ts'
 
 export const v1SnapshotMaxBytes = 512 * 1024
@@ -28,7 +28,9 @@ const version = z.strictObject({
   package: v1WidgetPackageSchema,
   createdAt: z.iso.datetime(),
 })
-const navigation = z.strictObject({ revisionId: id, navigationId: id, pageId: z.string().min(1).max(128), expiresAt: z.iso.datetime() })
+const navigation = z.strictObject({
+  revisionId: id, navigationId: id, pageId: v1PageIdSchema, returnPageId: v1PageIdSchema, expiresAt: z.iso.datetime(),
+})
 const counter = z.int().nonnegative()
 const frame = z.strictObject({ v: z.literal(1), seq: z.int().positive() })
 const commandOutcome = z.enum(['confirmed', 'different', 'failed', 'unknown', 'canceled'])
@@ -70,6 +72,7 @@ export const v1RuntimeSnapshotSchema = z.strictObject({
 })
 export type V1RuntimeSnapshot = z.infer<typeof v1RuntimeSnapshotSchema>
 export type V1RuntimeWidgetState = z.infer<typeof widgetState>
+export type V1Navigation = z.infer<typeof navigation>
 export type V1RuntimeInputState = z.infer<typeof inputState>
 export type V1DisplayStreamFrame = z.infer<typeof v1DisplayStreamSchema>
 export type V1CommandRequest = z.infer<typeof v1CommandRequestSchema>
