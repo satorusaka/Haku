@@ -44,7 +44,7 @@ Run `node apps/server/src/main.ts migrate-v1` with the migration database creden
 
 ### Target operations
 
-The household migration binds a v1 database to its provisioned PostgreSQL serving role. Use that login for serving and keep its database role name when changing its password. The first accounts and Spaces slice establishes the migration and internal operations only. Authentication routes and session handling are staged separately.
+The household migration binds a v1 database to its provisioned PostgreSQL serving role. Use that login for serving and keep its database role name when changing its password. The v1 serving path requires Node.js 24.7 or later for Argon2id. On a new installation it prints a one-time setup code to the host console. The code expires after ten minutes. Use the configured HTTPS origin for setup and local sign-in. Browser sessions expire after twelve hours of inactivity or seven days total. The preview entry points still use the preview’s separate identity model during cutover.
 
 The image runs as a nonroot user. Provide a migration-only database principal and a restricted serving principal. Keep DB and adapter networks separate, bind the app as configured behind trusted HTTPS, and expose generic liveness/readiness. Ready means the server owns its singleton lock and can use the current DB schema. Provider outages show in owner diagnostics and leave unrelated clients operational. Use structured bounded fields with correlation IDs, owner-only summaries for recent adapter health, display presence, command/rule failures, and local metrics for queue depth, socket count, timing and errors. Default logs go to stdout. Metrics export is optional and private.
 

@@ -1,0 +1,129 @@
+import assert from 'node:assert/strict'
+import { randomBytes, randomUUID } from 'node:crypto'
+import { test } from 'node:test'
+import pg from 'pg'
+import { createV1App } from '../src/v1/app.ts'
+import { acquireV1Database } from '../src/v1/database.ts'
+import { hashPassword } from '../src/v1/modules/identity/password.ts'
+import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
+import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
+
+const database = process.env.HAKU_V1_TEST_DATABASE_URL
+const origin = 'https://haku.test'
+const password = 'test-local-owner-password'
+
+test('v1 owner setup and local sessions enforce origin, scope and expiry', { skip: !database }, async (t) => {
+  const suffix = randomBytes(8).toString('hex')
+  const name = `haku_sessions_${suffix}`
+  const role = `haku_session_serve_${suffix}`
+  const rolePassword = randomBytes(24).toString('hex')
+  const admin = new pg.Client({ connectionString: database })
+  await admin.connect()
+  t.after(async () => {
+    try {
+      await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`)
+      await admin.query(`DROP ROLE IF EXISTS ${role}`)
+    } finally { await admin.end() }
+  })
+  await admin.query(`CREATE DATABASE ${name}`)
+  await admin.query(`CREATE ROLE ${role} LOGIN PASSWORD '${rolePassword}'`)
+  const db = new URL(database)
+  db.pathname = '/' + name
+  const migration = await acquireV1Database(db.href, 'migrate', () => undefined)
+  try { await migrateV1Schema(migration.client, await readV1Migrations(), role) }
+  finally { await migration.close() }
+
+  const serving = new URL(db)
+  serving.username = role
+  serving.password = rolePassword
+  const pool = new pg.Pool({ connectionString: serving.href })
+  const setupDb = new pg.Client({ connectionString: db.href })
+  await setupDb.connect()
+  const setupCode = opaqueToken()
+  const cursorKey = randomBytes(32)
+  const app = createV1App(() => true, false, { pool, origin, cursorKey, setup: { digest: digestToken(setupCode), expiresAt: Date.now() + 600000 } })
+  const expiredApp = createV1App(() => true, false, { pool, origin, cursorKey, setup: { digest: digestToken(setupCode), expiresAt: 1 } })
+  const request = (method, path, { session, payload, requestOrigin = origin, server = app } = {}) => server.inject({
+    method, url: '/api/v1' + path, payload,
+    headers: { origin: requestOrigin, ...(session ? { cookie: session } : {}) },
+  })
+  const authCookie = response => response.headers['set-cookie'].split(';')[0]
+  const bootstrapPayload = { username: 'HomeOwner', password, code: setupCode }
+  try {
+    assert.deepEqual((await request('GET', '/auth/state')).json(), { bootstrapRequired: true, oidcAvailable: false, account: null })
+    assert.equal((await request('POST', '/auth/bootstrap', { payload: bootstrapPayload, requestOrigin: 'https://wrong.test' })).statusCode, 403)
+    assert.equal((await request('POST', '/auth/bootstrap', { payload: bootstrapPayload, server: expiredApp })).statusCode, 403)
+    const raced = await Promise.all([
+      request('POST', '/auth/bootstrap', { payload: bootstrapPayload }),
+      request('POST', '/auth/bootstrap', { payload: bootstrapPayload }),
+    ])
+    assert.deepEqual(raced.map(response => response.statusCode).sort(), [201, 409])
+    const created = raced.find(response => response.statusCode === 201)
+    assert.match(created.headers['set-cookie'], /HttpOnly/)
+    assert.match(created.headers['set-cookie'], /Secure/)
+    assert.match(created.headers['set-cookie'], /SameSite=Lax/)
+    const owner = created.json()
+    const firstSession = authCookie(created)
+    assert.deepEqual((await request('GET', '/auth/state', { session: firstSession })).json().account, owner)
+    assert.deepEqual((await request('GET', '/spaces', { session: firstSession })).json().items.map(space => space.name), ['Home'])
+    const { rows: [stored] } = await setupDb.query('SELECT token_digest, password_hash FROM haku_v1.human_sessions JOIN haku_v1.accounts ON account_id = accounts.id')
+    assert.deepEqual(stored.token_digest, digestToken(firstSession.slice('haku_session='.length)))
+    assert.match(stored.password_hash, /^\$argon2id\$v=19\$/)
+    assert.ok(!JSON.stringify(owner).includes(stored.password_hash))
+
+    const mismatch = await request('POST', '/auth/session', { payload: { username: 'homeowner', password: 'wrong' } })
+    const absent = await request('POST', '/auth/session', { payload: { username: 'absent', password: 'wrong' } })
+    assert.equal(mismatch.statusCode, 401)
+    assert.equal(mismatch.json().code, absent.json().code)
+    const signedIn = await request('POST', '/auth/session', { session: firstSession, payload: { username: 'HOMEOWNER', password } })
+    assert.equal(signedIn.statusCode, 200, signedIn.body)
+    const ownerSession = authCookie(signedIn)
+    assert.notEqual(ownerSession, firstSession)
+    assert.equal((await request('GET', '/spaces', { session: firstSession })).statusCode, 401)
+    const sessions = (await request('GET', '/auth/sessions', { session: ownerSession })).json()
+    assert.equal(sessions.length, 1)
+    assert.equal(sessions[0].current, true)
+
+    const editorId = randomUUID()
+    const office = randomUUID()
+    await setupDb.query('INSERT INTO haku_v1.accounts (id, username, username_key, password_hash) VALUES ($1, $2, $3, $4)',
+      [editorId, 'Editor', 'editor', await hashPassword(password)])
+    await setupDb.query("INSERT INTO haku_v1.spaces (id, name) VALUES ($1, 'Office')", [office])
+    await setupDb.query('INSERT INTO haku_v1.space_memberships (account_id, space_id) VALUES ($1, $2)', [editorId, office])
+    const editorLogin = await request('POST', '/auth/session', { payload: { username: 'Editor', password } })
+    assert.equal(editorLogin.statusCode, 200, editorLogin.body)
+    assert.equal(editorLogin.json().role, 'editor')
+    const editorCookie = authCookie(editorLogin)
+    assert.equal((await request('DELETE', '/auth/sessions/' + sessions[0].id, { session: editorCookie })).statusCode, 404)
+    assert.deepEqual((await request('GET', '/spaces', { session: editorCookie })).json().items.map(space => space.name), ['Office'])
+    const page = (await request('GET', '/spaces?limit=1', { session: ownerSession })).json()
+    assert.equal(page.items.length, 1)
+    assert.ok(page.nextCursor)
+    const next = '/spaces?cursor=' + encodeURIComponent(page.nextCursor)
+    assert.equal((await request('GET', next, { session: editorCookie })).statusCode, 400)
+    assert.notEqual((await request('GET', next, { session: ownerSession })).json().items[0].id, page.items[0].id)
+
+    await setupDb.query("UPDATE haku_v1.human_sessions SET created_at = now() - interval '2 days', last_seen_at = now() - interval '13 hours' WHERE account_id = $1", [editorId])
+    assert.equal((await request('GET', '/spaces', { session: editorCookie })).statusCode, 401)
+    const activeEditor = authCookie(await request('POST', '/auth/session', { payload: { username: 'Editor', password } }))
+    await setupDb.query('UPDATE haku_v1.accounts SET enabled = false WHERE id = $1', [editorId])
+    assert.equal((await request('GET', '/spaces', { session: activeEditor })).statusCode, 401)
+    assert.equal((await request('POST', '/auth/session', { payload: { username: 'Editor', password } })).statusCode, 401)
+    await setupDb.query("UPDATE haku_v1.human_sessions SET created_at = now() - interval '8 days', last_seen_at = now() - interval '7 days', expires_at = now() - interval '1 day' WHERE account_id = $1", [owner.id])
+    assert.equal((await request('GET', '/spaces', { session: ownerSession })).statusCode, 401)
+    const renewed = authCookie(await request('POST', '/auth/session', { payload: { username: 'homeowner', password } }))
+    assert.equal((await request('DELETE', '/auth/session', { session: renewed })).statusCode, 204)
+    assert.equal((await request('GET', '/auth/sessions', { session: renewed })).statusCode, 401)
+
+    for (let attempt = 0; attempt < 8; attempt++) {
+      assert.equal((await request('POST', '/auth/session', { payload: { username: 'limited', password } })).statusCode, 401)
+    }
+    const limited = await request('POST', '/auth/session', { payload: { username: 'limited', password } })
+    assert.equal(limited.statusCode, 429)
+    assert.equal(limited.headers['retry-after'], '60')
+  } finally {
+    await Promise.all([expiredApp.close(), app.close()])
+    await pool.end()
+    await setupDb.end()
+  }
+})

@@ -12,7 +12,7 @@ export async function createDefaultSpace(connection: PoolClient) {
 
 type Space = { id: string; name: string }
 
-export async function listAccessibleSpaces(db: Pool | PoolClient, accountId: string, after: string | null = null) {
+export async function listAccessibleSpaces(db: Pool | PoolClient, accountId: string, after: string | null = null, limit = 50) {
   const { rows } = await db.query<Space>(`
     SELECT space.id, space.name
     FROM haku_v1.spaces AS space
@@ -28,7 +28,7 @@ export async function listAccessibleSpaces(db: Pool | PoolClient, accountId: str
         )
       )
     ORDER BY space.id
-    LIMIT 50
-  `, [accountId, after])
+    LIMIT $3
+  `, [accountId, after, limit])
   return rows
 }

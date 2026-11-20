@@ -196,6 +196,20 @@ compose run -d --name "$v1_container" --no-deps \
   -e HAKU_DB_PASSWORD_FILE= -e HAKU_DB_PASSWORD="$serving_password" haku serve-v1
 docker update --restart=no "$v1_container" >/dev/null
 v1_ready
+v1_setup_code=$(docker logs "$v1_container" | awk '/^One-time Haku v1 owner setup code/ { getline; print }')
+test -n "$v1_setup_code"
+v1_cookie=$(docker exec -i -e HAKU_SMOKE_SETUP_CODE="$v1_setup_code" "$v1_container" node --input-type=module - <<'NODE'
+import assert from 'node:assert/strict'
+const response = await fetch('http://127.0.0.1:8080/api/v1/auth/bootstrap', {
+  method: 'POST',
+  headers: { origin: process.env.HAKU_ORIGIN, 'content-type': 'application/json' },
+  body: JSON.stringify({ code: process.env.HAKU_SMOKE_SETUP_CODE, username: 'compose-owner', password: 'compose-only-owner-password' }),
+})
+assert.equal(response.status, 201)
+assert.equal((await response.json()).role, 'owner')
+console.log(response.headers.get('set-cookie').split(';')[0])
+NODE
+)
 if v1_migrate >"$workspace/v1-contention.log" 2>&1; then
   echo 'Expected the running v1 server to exclude migrations.' >&2
   exit 1
@@ -203,10 +217,18 @@ fi
 grep -q 'Another Haku v1 server or migration owns this database' "$workspace/v1-contention.log"
 docker restart "$v1_container" >/dev/null
 v1_ready
+docker exec -i -e HAKU_SMOKE_OWNER_COOKIE="$v1_cookie" "$v1_container" node --input-type=module - <<'NODE'
+import assert from 'node:assert/strict'
+const response = await fetch('http://127.0.0.1:8080/api/v1/spaces', {
+  headers: { cookie: process.env.HAKU_SMOKE_OWNER_COOKIE },
+})
+assert.equal(response.status, 200)
+assert.deepEqual((await response.json()).items.map(space => space.name), ['Home'])
+NODE
 db_sql compose "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'haku_v1_shell' AND application_name = 'haku-v1-serve'"
 for attempt in {1..10}; do
   [[ $(docker inspect -f '{{.State.Running}}' "$v1_container") == true ]] || break
   sleep 1
 done
 test "$(docker inspect -f '{{.State.Running}} {{.State.ExitCode}}' "$v1_container")" = 'false 1'
-echo 'Fresh v1 shell startup, restart, migration exclusion, and lock-loss shutdown passed.'
+echo 'Fresh v1 startup, Owner setup, session continuity across restart, migration exclusion, and lock-loss shutdown passed.'

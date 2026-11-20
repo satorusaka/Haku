@@ -1,0 +1,170 @@
+import { createHmac, timingSafeEqual } from 'node:crypto'
+import cookie from '@fastify/cookie'
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
+import type { Pool } from 'pg'
+import { z } from 'zod'
+import { inV1Transaction } from '../../database.ts'
+import { V1Problem } from '../../problem.ts'
+import { listAccessibleSpaces } from '../spaces/store.ts'
+import { initializeHousehold, normalizeUsername } from './bootstrap.ts'
+import { createAuthLimits } from './limits.ts'
+import { hashPassword, verifyPassword } from './password.ts'
+import { bootstrapRequired, currentSession, digestToken, listSessions, loginCandidate, replaceSession, revokeSession } from './sessions.ts'
+import type { Account } from './sessions.ts'
+
+const sessionCookie = 'haku_session'
+const cookieOptions = { path: '/', httpOnly: true, secure: true, sameSite: 'lax' } as const
+const username = z.string().trim().min(1).max(64).refine(value => !/\p{Cc}/u.test(value))
+const credentials = z.strictObject({ username, password: z.string().min(1).max(256) })
+const bootstrap = credentials.extend({ password: z.string().min(12).max(256), code: z.string().regex(/^[A-Za-z0-9_-]{43}$/) })
+const sessionParams = z.strictObject({ sessionId: z.uuid() })
+const spaceQuery = z.strictObject({
+  cursor: z.string().max(128).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+})
+const cursorFormat = /^([a-f0-9-]{36})\.([A-Za-z0-9_-]{43})$/
+
+export type LocalIdentityOptions = {
+  pool: Pool
+  origin: string
+  cursorKey: Buffer
+  setup?: { digest: Buffer; expiresAt: number }
+}
+
+function validate<T>(schema: z.ZodType<T>, data: unknown): T {
+  const result = schema.safeParse(data)
+  if (!result.success) throw new V1Problem(400, 'INVALID_INPUT', 'Bad Request')
+  return result.data
+}
+
+function setCookie(reply: FastifyReply, token: string) {
+  reply.setCookie(sessionCookie, token, { ...cookieOptions, maxAge: 7 * 86400 })
+}
+
+function authenticationRequired() {
+  return new V1Problem(401, 'SESSION_REQUIRED', 'Unauthorized')
+}
+
+function throttle() {
+  return new V1Problem(429, 'TRY_LATER', 'Too Many Requests', 60)
+}
+
+function presentAccount(id: string, name: string, role: Account['role']): Account {
+  return { id, username: name, role, active: true, oidcLinked: false }
+}
+
+export async function localIdentityRoutes(app: FastifyInstance, options: LocalIdentityOptions) {
+  const { pool, origin, cursorKey } = options
+  let setup = options.setup
+  const limits = createAuthLimits()
+  await app.register(cookie)
+  app.addHook('onRequest', async request => {
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method) && request.headers.origin !== origin) {
+      throw new V1Problem(403, 'ORIGIN_DENIED', 'Forbidden')
+    }
+  })
+
+  async function requireSession(request: FastifyRequest) {
+    const actor = await currentSession(pool, request.cookies[sessionCookie])
+    if (!actor) throw authenticationRequired()
+    return actor
+  }
+
+  function cursorMac(accountId: string, id: string) {
+    return createHmac('sha256', cursorKey).update(`spaces:${accountId}:${id}`).digest()
+  }
+
+  app.get('/api/v1/auth/state', async request => {
+    const [needed, signedIn] = await Promise.all([
+      bootstrapRequired(pool),
+      currentSession(pool, request.cookies[sessionCookie]),
+    ])
+    let account: Account | null = null
+    if (signedIn) account = presentAccount(signedIn.id, signedIn.username, signedIn.role)
+    return { bootstrapRequired: needed, oidcAvailable: false, account }
+  })
+
+  app.post('/api/v1/auth/bootstrap', { bodyLimit: 4096 }, async (request, reply) => {
+    const data = validate(bootstrap, request.body)
+    if (!limits.allow(`bootstrap:${request.ip}`, 10)) throw throttle()
+    if (!(await bootstrapRequired(pool))) throw new V1Problem(409, 'OWNER_EXISTS', 'Conflict')
+    const challenge = setup
+    if (!challenge || challenge.expiresAt <= Date.now() || !timingSafeEqual(challenge.digest, digestToken(data.code))) {
+      throw new V1Problem(403, 'INVALID_SETUP', 'Forbidden')
+    }
+    const release = limits.reserve()
+    if (!release) throw throttle()
+    try {
+      const hash = await hashPassword(data.password)
+      const result = await inV1Transaction(pool, async connection => {
+        const owner = await initializeHousehold(connection, data.username, hash, challenge.expiresAt)
+        if (!owner) {
+          if (challenge.expiresAt <= Date.now()) throw new V1Problem(403, 'INVALID_SETUP', 'Forbidden')
+          throw new V1Problem(409, 'OWNER_EXISTS', 'Conflict')
+        }
+        const token = await replaceSession(connection, owner.ownerId, hash, request.cookies[sessionCookie])
+        if (!token) throw new Error('Initial account session could not be stored.')
+        return { owner, token }
+      })
+      setup = undefined
+      setCookie(reply, result.token)
+      return reply.code(201).send(presentAccount(result.owner.ownerId, data.username, 'owner'))
+    } finally { release() }
+  })
+
+  app.post('/api/v1/auth/session', { bodyLimit: 4096 }, async (request, reply) => {
+    const data = validate(credentials, request.body)
+    const key = normalizeUsername(data.username)
+    if (!limits.allow(`login-client:${request.ip}`, 30) || !limits.allow(`login-account:${key}`, 8)) throw throttle()
+    const release = limits.reserve()
+    if (!release) throw throttle()
+    try {
+      const candidate = await loginCandidate(pool, key)
+      const matches = await verifyPassword(data.password, candidate?.password_hash)
+      if (!candidate?.enabled || !matches) throw new V1Problem(401, 'INVALID_CREDENTIALS', 'Unauthorized')
+      const token = await inV1Transaction(pool, connection => replaceSession(
+        connection, candidate.id, candidate.password_hash, request.cookies[sessionCookie],
+      ))
+      if (!token) throw new V1Problem(401, 'INVALID_CREDENTIALS', 'Unauthorized')
+      setCookie(reply, token)
+      return presentAccount(candidate.id, candidate.username, candidate.role)
+    } finally { release() }
+  })
+
+  app.delete('/api/v1/auth/session', async (request, reply) => {
+    const actor = await requireSession(request)
+    await revokeSession(pool, actor, actor.sessionId)
+    return reply.clearCookie(sessionCookie, cookieOptions).code(204).send()
+  })
+
+  app.get('/api/v1/auth/sessions', async request => listSessions(pool, await requireSession(request)))
+
+  app.delete('/api/v1/auth/sessions/:sessionId', async (request, reply) => {
+    const actor = await requireSession(request)
+    const { sessionId } = validate(sessionParams, request.params)
+    if (!await revokeSession(pool, actor, sessionId)) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+    if (actor.sessionId === sessionId) reply.clearCookie(sessionCookie, cookieOptions)
+    return reply.code(204).send()
+  })
+
+  app.get('/api/v1/spaces', async request => {
+    const actor = await requireSession(request)
+    const query = validate(spaceQuery, request.query)
+    let after = null
+    if (query.cursor) {
+      const cursor = cursorFormat.exec(query.cursor)
+      if (!cursor || !z.uuid().safeParse(cursor[1]).success
+        || !timingSafeEqual(cursorMac(actor.id, cursor[1]), Buffer.from(cursor[2], 'base64url'))) {
+        throw new V1Problem(400, 'INVALID_CURSOR', 'Bad Request')
+      }
+      after = cursor[1]
+    }
+    const spaces = await listAccessibleSpaces(pool, actor.id, after, query.limit + 1)
+    const items = spaces.slice(0, query.limit)
+    const nextId = spaces.length > query.limit ? items.at(-1)!.id : null
+    return {
+      items: items.map(space => ({ ...space, archived: false })),
+      nextCursor: nextId ? nextId + '.' + cursorMac(actor.id, nextId).toString('base64url') : null,
+    }
+  })
+}
