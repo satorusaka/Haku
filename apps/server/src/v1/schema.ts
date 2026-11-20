@@ -44,12 +44,14 @@ export async function checkV1Schema(client: Client, migrations: Migration[]) {
 
 export async function checkV1ServingPrivileges(client: Client) {
   const { rows: [role] } = await client.query<{ allowed: boolean }>(`
-    SELECT NOT has_database_privilege(current_database(), 'CREATE')
+    SELECT serving_role = current_user
+      AND NOT has_database_privilege(current_database(), 'CREATE')
       AND NOT has_schema_privilege('public', 'CREATE')
       AND NOT has_schema_privilege('haku_v1', 'CREATE')
       AND NOT has_table_privilege('haku_v1.migrations', 'INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER')
-      AND NOT has_table_privilege('haku_v1.schema_identity', 'INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER') AS allowed`)
-  if (!role.allowed) throw new V1StartupError('Haku v1 must serve with the restricted database login.')
+      AND NOT has_table_privilege('haku_v1.schema_identity', 'INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER') AS allowed
+    FROM haku_v1.schema_identity WHERE singleton`)
+  if (!role?.allowed) throw new V1StartupError('Haku v1 must serve with the restricted database login.')
 }
 
 async function checkRoleSeparation(client: Client, servingRole: string) {
@@ -76,6 +78,7 @@ export async function migrateV1Schema(client: Client, migrations: Migration[], s
     await client.query('SET LOCAL search_path TO pg_catalog')
     await verifyV1Lock(client)
     const role = await checkRoleSeparation(client, servingRole)
+    await client.query("SELECT set_config('haku_v1.serving_role', $1, true)", [servingRole])
     const { rows: [schema] } = await client.query<{ exists: boolean; occupied: boolean }>(`
       SELECT EXISTS (SELECT FROM pg_namespace WHERE nspname = 'haku_v1') AS exists,
         EXISTS (SELECT FROM pg_namespace
@@ -103,6 +106,10 @@ export async function migrateV1Schema(client: Client, migrations: Migration[], s
       await client.query('INSERT INTO haku_v1.migrations (name, checksum) VALUES ($1, $2)', [name, checksum])
     }
     await checkV1Schema(client, migrations)
+    const { rows: [binding] } = await client.query<{ matches: boolean }>(
+      'SELECT serving_role = $1::name AS matches FROM haku_v1.schema_identity WHERE singleton', [servingRole],
+    )
+    if (!binding?.matches) throw new V1StartupError('Use the PostgreSQL serving login bound to this Haku v1 database.')
     await client.query(`GRANT USAGE ON SCHEMA haku_v1 TO ${role}`)
     await client.query(`GRANT SELECT ON haku_v1.schema_identity, haku_v1.migrations TO ${role}`)
     await client.query('COMMIT')

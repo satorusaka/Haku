@@ -38,11 +38,13 @@ Activate tickets in Linear after architecture approval. The roadmap defines tick
 
 ### Server shell during implementation
 
-The bundled CLI currently has `migrate-v1` and `serve-v1` commands for the separate v1 shell. The existing application and Compose defaults continue to serve the preview reference during the staged cutover. Use a fresh, dedicated PostgreSQL database and two logins. The migration login owns the database and v1 schema. The serving login receives only schema usage and metadata reads at this stage.
+The bundled CLI currently has `migrate-v1` and `serve-v1` commands for the separate v1 shell. The existing application and Compose defaults continue to serve the preview reference during the staged cutover. Use a fresh, dedicated PostgreSQL database and two logins. The migration login owns the database and v1 schema. The serving login receives schema usage and table or column grants for the operations each slice adds.
 
 Run `node apps/server/src/main.ts migrate-v1` with the migration database credentials and `HAKU_V1_SERVING_ROLE` set to the restricted login name. Run `node apps/server/src/main.ts serve-v1` with the restricted login, a configured HTTPS `HAKU_ORIGIN` and a valid `HAKU_SECRET`. Database credentials can use `DATABASE_URL` or the existing `HAKU_DB_*` settings. The shell exposes `/health/live` and `/health/ready`. Use `bash deploy/check-compose.sh` for a disposable container rehearsal. The database integration test takes an optional `HAKU_V1_TEST_DATABASE_URL` with permission to create test databases and roles. Use it only with disposable PostgreSQL.
 
 ### Target operations
+
+The household migration binds a v1 database to its provisioned PostgreSQL serving role. Use that login for serving and keep its database role name when changing its password. The first accounts and Spaces slice establishes the migration and internal operations only. Authentication routes and session handling are staged separately.
 
 The image runs as a nonroot user. Provide a migration-only database principal and a restricted serving principal. Keep DB and adapter networks separate, bind the app as configured behind trusted HTTPS, and expose generic liveness/readiness. Ready means the server owns its singleton lock and can use the current DB schema. Provider outages show in owner diagnostics and leave unrelated clients operational. Use structured bounded fields with correlation IDs, owner-only summaries for recent adapter health, display presence, command/rule failures, and local metrics for queue depth, socket count, timing and errors. Default logs go to stdout. Metrics export is optional and private.
 
