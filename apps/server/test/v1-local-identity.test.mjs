@@ -300,6 +300,94 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.equal((await setupDb.query('SELECT count(*) FROM haku_v1.display_pairing_links WHERE display_id = $1', [primary.id])).rows[0].count, '0')
     })
 
+    await t.test('Editors publish immutable revisions only within their assigned Space', async () => {
+      const space = await request('POST', '/spaces', { session: ownerSession, payload: { name: 'Publication room' } })
+      assert.equal(space.statusCode, 201, space.body)
+      const spacePath = '/spaces/' + space.json().id
+      assert.equal((await request('PUT', spacePath + '/members/' + editorId, { session: ownerSession })).statusCode, 204)
+      const register = async (path, name) => {
+        const response = await request('POST', path + '/displays', { session: ownerSession, payload: { name } })
+        assert.equal(response.statusCode, 201, response.body)
+        return response.json()
+      }
+      const home = (await request('GET', '/spaces', { session: ownerSession })).json().items.find(item => item.name === 'Home')
+      const display = await register(spacePath, 'Shared dashboard')
+      const privateDisplay = await register('/spaces/' + home.id, 'Private dashboard')
+      const path = '/displays/' + display.id
+      const privatePath = '/displays/' + privateDisplay.id
+      const save = (expectedVersion, configuration, target = path) =>
+        request('PUT', target + '/draft', { session: editorCookie, payload: { expectedVersion, configuration } })
+      const publish = (expectedVersion, expectedRevisionId, target = path) =>
+        request('POST', target + '/publications', { session: editorCookie, payload: { expectedVersion, expectedRevisionId } })
+      const original = (await request('GET', path + '/draft', { session: editorCookie })).json().configuration
+      const renamed = name => ({ ...original, pages: [{ ...original.pages[0], name }] })
+      assert.equal((await save(0, { ...original, surprise: true })).statusCode, 400)
+      assert.equal((await save(0, original, privatePath)).statusCode, 404)
+      assert.equal((await publish(0, null, privatePath)).statusCode, 404)
+      const writers = await Promise.all([save(0, renamed('Kitchen')), save(0, renamed('Office'))])
+      assert.deepEqual(writers.map(response => response.statusCode).sort(), [200, 409])
+      const draft = writers.find(response => response.statusCode === 200).json()
+      assert.equal(draft.version, 1)
+      assert.equal((await publish(0, null)).json().code, 'DRAFT_CHANGED')
+      const publishers = await Promise.all([publish(1, null), publish(1, null)])
+      assert.deepEqual(publishers.map(response => response.statusCode).sort(), [201, 409])
+      const revision = publishers.find(response => response.statusCode === 201).json()
+      const conflict = publishers.find(response => response.statusCode === 409).json()
+      assert.deepEqual(revision.configuration, draft.configuration)
+      assert.equal(conflict.code, 'REVISION_CHANGED')
+      assert.equal(conflict.currentRevisionId, revision.id)
+
+      const link = await request('POST', path + '/pairing-links', { session: ownerSession })
+      const code = new URLSearchParams(new URL(link.json().pairingUrl).hash.slice(1)).get('pair')
+      const device = await request('POST', '/pairings/redeem', { payload: { displayId: display.id, code } })
+      assert.equal(device.statusCode, 201, device.body)
+      const deviceCookie = authCookie(device)
+      const activeRevision = async () => (await request('GET', '/runtime/session', { session: deviceCookie })).json().activeRevisionId
+      assert.equal(await activeRevision(), revision.id)
+      assert.equal((await request('GET', path + '/publications', { session: deviceCookie })).statusCode, 401)
+
+      const withWidget = structuredClone(draft.configuration)
+      const widgetId = randomUUID()
+      withWidget.pages[0].widgets.push({ id: widgetId, definitionId: randomUUID(), bindings: {}, settings: {} })
+      withWidget.pages[0].layouts.landscape.placements.push({ instanceId: widgetId, col: 0, row: 0, cols: 1, rows: 1 })
+      const incomplete = structuredClone(withWidget)
+      incomplete.homePageId = null
+      incomplete.pages[0].layouts.landscape.placements[0].col = 39
+      assert.equal((await save(1, incomplete)).statusCode, 200)
+      const invalid = await publish(2, revision.id)
+      assert.equal(invalid.statusCode, 422)
+      assert.deepEqual(invalid.json().issues.map(issue => [issue.code, issue.path]), [
+        ['INVALID_HOME', '/configuration/homePageId'],
+        ['OUT_OF_BOUNDS', '/configuration/pages/0/layouts/landscape/placements/0'],
+      ])
+      assert.equal((await save(2, withWidget)).statusCode, 200)
+      const missingCatalog = await publish(3, revision.id)
+      assert.equal(missingCatalog.statusCode, 422)
+      assert.equal(missingCatalog.json().code, 'WIDGET_CATALOG_REQUIRED')
+      assert.equal(await activeRevision(), revision.id)
+      const historyPath = path + '/publications'
+      const list = (await request('GET', historyPath, { session: editorCookie })).json()
+      assert.deepEqual(list, { items: [{ id: revision.id, displayId: display.id, publishedAt: revision.publishedAt }], nextCursor: null })
+      assert.equal((await request('GET', privatePath + '/publications', { session: editorCookie })).statusCode, 404)
+      assert.equal((await request('GET', privatePath + '/publications/' + revision.id, { session: ownerSession })).statusCode, 404)
+      await assert.rejects(setupDb.query('UPDATE haku_v1.displays SET active_revision_id = $1 WHERE id = $2', [revision.id, privateDisplay.id]),
+        { constraint: 'active_revision_belongs_to_display' })
+      await assert.rejects(pool.query('UPDATE haku_v1.display_revisions SET document = $1 WHERE display_id = $2', [{}, display.id]), { code: '42501' })
+      await assert.rejects(pool.query('DELETE FROM haku_v1.display_revisions WHERE display_id = $1', [display.id]), { code: '42501' })
+
+      assert.equal((await save(3, renamed('Second revision'))).statusCode, 200)
+      const second = await publish(4, revision.id)
+      assert.equal(second.statusCode, 201, second.body)
+      assert.equal(await activeRevision(), second.json().id)
+      assert.deepEqual((await request('GET', historyPath + '/' + revision.id, { session: editorCookie })).json(), revision)
+      const firstPage = (await request('GET', historyPath + '?limit=1', { session: editorCookie })).json()
+      assert.equal(firstPage.items.length, 1)
+      assert.ok(firstPage.nextCursor)
+      const nextPage = (await request('GET', historyPath + '?limit=1&cursor=' + firstPage.nextCursor, { session: editorCookie })).json()
+      assert.deepEqual(new Set([firstPage.items[0].id, nextPage.items[0].id]), new Set([revision.id, second.json().id]))
+      assert.equal(nextPage.nextCursor, null)
+    })
+
     await setupDb.query("UPDATE haku_v1.human_sessions SET created_at = now() - interval '2 days', last_seen_at = now() - interval '13 hours' WHERE account_id = $1", [editorId])
     assert.equal((await request('GET', '/spaces', { session: editorCookie })).statusCode, 401)
     const activeEditor = authCookie(await request('POST', '/auth/session', { payload: { username: 'Editor', password } }))
