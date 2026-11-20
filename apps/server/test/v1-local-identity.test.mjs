@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { v1DisplayFrameMaxBytes, v1DisplayStreamSchema, v1DisplaySubprotocol, v1RuntimeSnapshotSchema } from '@haku/contracts'
+import { v1CommandSchema, v1DisplayFrameMaxBytes, v1DisplayStreamSchema, v1DisplaySubprotocol, v1RuntimeSnapshotSchema } from '@haku/contracts'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { networkInterfaces } from 'node:os'
@@ -15,6 +15,8 @@ import { applyResourceChanges, beginCatalogConnection, registerIntegration, repl
 import { integrationCredentialCipher } from '../src/v1/modules/integrations/credentials.ts'
 import { connectHomeAssistant } from '../src/v1/modules/integrations/home-assistant-session.ts'
 import { createIntegrationLifecycle } from '../src/v1/modules/integrations/lifecycle.ts'
+import { createCommandStore } from '../src/v1/modules/runtime/command-store.ts'
+import { createRuntimeCommands } from '../src/v1/modules/runtime/commands.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { fakeOidcIssuer } from '../test-support/fake-oidc.mjs'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
@@ -648,11 +650,11 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
     })
 
     await t.test('Home Assistant enrollment and reports are scoped to the authenticated account and registered lights', {
-      skip: !testAdapterAddress, timeout: 10000,
+      skip: !testAdapterAddress, timeout: 18000,
     }, async t => {
       const fixture = await fakeHomeAssistant(t, testAdapterAddress)
-      const waitFor = async poll => {
-        for (let tick = 0; tick < 150; tick++) {
+      const waitFor = async (poll, attempts = 150) => {
+        for (let tick = 0; tick < attempts; tick++) {
           const result = await poll()
           if (result) return result
           await sleep(15)
@@ -696,8 +698,10 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       }
 
       const lifecycle = createIntegrationLifecycle(pool, randomBytes(32))
-      const server = createV1App(() => true, false, { pool, origin, cursorKey, integrations: lifecycle })
+      const commands = createRuntimeCommands(pool, lifecycle, () => assert.fail('Display command worker failed.'))
+      const server = createV1App(() => true, false, { pool, origin, cursorKey, integrations: lifecycle, commands })
       try {
+        await commands.start()
         const owner = (method, path, payload) => request(method, path, { server, session: ownerSession, payload })
         const configuration = { name: 'Fixture HA', kind: 'home-assistant', endpoint: fixture.origin, credential: fixture.credential }
         const denied = await owner('POST', '/integrations/test', { ...configuration, credential: 'bad fixture key' })
@@ -783,6 +787,18 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.deepEqual(projection.widgets[0].grantedActions, [])
           assert.equal((await snapshot()).json().projectionVersion, projection.projectionVersion)
 
+          const commandRequest = (isOn, overrides = {}) => ({
+            commandId: randomUUID(), revisionId, instanceId: widgetId, inputKey: 'light', action: 'setPower', args: { isOn }, ...overrides,
+          })
+          const send = (payload, session = cookie, requestOrigin = origin) =>
+            request('POST', '/runtime/commands', { server, payload, session, requestOrigin })
+          const result = (id, session = cookie) => request('GET', '/runtime/commands/' + id, { server, session })
+          assert.equal((await send(commandRequest(true), ownerSession)).statusCode, 401)
+          assert.equal((await send(commandRequest(true), cookie, 'https://outside.test')).statusCode, 403)
+          assert.equal((await send(commandRequest(true, { args: { isOn: true, other: 1 } }))).statusCode, 400)
+          assert.equal((await send(commandRequest(true))).json().code, 'CONTROL_NOT_GRANTED')
+          assert.equal((await send(commandRequest(true, { revisionId: randomUUID() }))).json().code, 'REVISION_CHANGED')
+
           const baseUrl = await server.listen({ host: '127.0.0.1', port: 0 })
           const streamUrl = 'ws' + baseUrl.slice(4) + '/api/v1/runtime/stream'
           const refused = (cookie, originHeader, protocol) => new Promise(resolve => {
@@ -817,7 +833,48 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.deepEqual(allowed.widgets[0].grantedActions, [{ inputKey: 'light', action: 'setPower' }])
           assert.equal((await live.wait(frame => frame.type === 'state' && frame.widgets[0].grantedActions.length)).projectionVersion,
             allowed.projectionVersion)
+          const startCommand = commandRequest(true)
+          const [accepted, retry] = await Promise.all([send(startCommand), send(startCommand)])
+          assert.equal(accepted.statusCode, 202, accepted.body)
+          assert.equal(retry.statusCode, 202, retry.body)
+          assert.equal(v1CommandSchema.parse(accepted.json()).commandId, startCommand.commandId)
+          assert.equal(v1CommandSchema.parse(retry.json()).expiresAt, accepted.json().expiresAt)
+          assert.equal((await result(startCommand.commandId, privateCookie)).statusCode, 404)
+          assert.equal((await send({ ...startCommand, args: { isOn: false } })).json().code, 'COMMAND_ID_REUSED')
+          await waitFor(() => fixture.serviceCalls.length === 1)
+          assert.deepEqual(fixture.serviceCalls[0], {
+            type: 'call_service', domain: 'light', service: 'turn_on', target: { entity_id: renamedEntity },
+          })
+          assert.equal((await result(startCommand.commandId)).json().status, 'dispatching')
+          assert.equal((await send(commandRequest(false))).statusCode, 429)
+          // An unchanged provider report cannot confirm an invocation.
+          fixture.stateChange(renamedEntity, fixture.states[0])
+          await sleep(30)
+          assert.equal((await result(startCommand.commandId)).json().status, 'dispatching')
           fixture.stateChange(renamedEntity, { ...fixture.states[0], state: 'on', last_updated: '2026-01-01T01:02:03.000005Z' })
+          await waitFor(async () => (await result(startCommand.commandId)).json().status === 'confirmed')
+          assert.equal((await send(startCommand)).json().status, 'confirmed')
+          const noOp = commandRequest(true)
+          assert.equal((await send(noOp)).statusCode, 202)
+          await waitFor(async () => (await result(noOp.commandId)).json().status === 'confirmed')
+          assert.equal(fixture.serviceCalls.length, 1)
+          fixture.serviceReply = () => ({ success: false, error: { code: 'unauthorized' } })
+          const rejected = commandRequest(false)
+          assert.equal((await send(rejected)).statusCode, 202)
+          await waitFor(async () => (await result(rejected.commandId)).json().status === 'failed')
+          fixture.serviceReply = () => ({ success: false, error: { code: 'home_assistant_error' } })
+          const uncertain = commandRequest(false)
+          assert.equal((await send(uncertain)).statusCode, 202)
+          await waitFor(async () => (await result(uncertain.commandId)).json().status === 'unknown')
+          assert.equal((await send(commandRequest(false))).json().code, 'RESOURCE_UNAVAILABLE')
+          fixture.serviceReply = () => ({ success: true, result: {} })
+          fixture.stateChange(renamedEntity, { ...fixture.states[0], state: 'on', last_updated: '2026-01-01T01:02:03.000006Z' })
+          await waitFor(async () => (await snapshot()).json().widgets[0].inputs.light.availability === 'ready')
+          const different = commandRequest(false)
+          assert.equal((await send(different)).statusCode, 202)
+          await waitFor(() => fixture.serviceCalls.length === 4)
+          fixture.stateChange(renamedEntity, { ...fixture.states[0], state: 'on', last_updated: '2026-01-01T01:02:03.000007Z' })
+          await waitFor(async () => (await result(different.commandId)).json().status === 'different', 650)
           const observed = await live.wait(frame => frame.type === 'state' && frame.widgets[0].inputs.light.value?.isOn)
           assert.ok(observed.projectionVersion > allowed.projectionVersion)
           assert.ok(privateStream.frames.every(frame => frame.type === 'sync' || frame.type === 'heartbeat'))
@@ -844,6 +901,8 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.deepEqual(live.frames.map(frame => frame.seq), live.frames.map((_frame, index) => index + 1))
           assert.equal((await snapshot(cookie)).statusCode, 410)
           assert.equal((await snapshot(renewed)).statusCode, 200)
+          assert.equal((await result(startCommand.commandId)).statusCode, 410)
+          assert.equal((await result(startCommand.commandId, renewed)).statusCode, 404)
           assert.equal((await owner('PUT', share)).statusCode, 204)
           assert.deepEqual((await snapshot(renewed)).json().widgets[0].grantedActions, [])
           const invalid = connect(renewed)
@@ -884,6 +943,40 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.equal(oversize.statusCode, 422, oversize.body)
           assert.equal(oversize.json().code, 'PUBLICATION_TOO_LARGE')
           assert.equal((await snapshot(renewed)).json().revisionId, revisionId)
+
+          // Freeze the worker to exercise exact interleavings without racing a polling timer.
+          await commands.close()
+          const commandStore = createCommandStore(pool, () => true)
+          const approve = enabled => owner('PUT', displayPath + '/control-grants', { expectedRevisionId: revisionId, grant, enabled })
+          const pairedToken = renewed.slice(renewed.indexOf('=') + 1)
+          const canceled = commandRequest(false)
+          assert.equal((await approve(true)).statusCode, 204)
+          await commandStore.submit(pairedToken, canceled)
+          const [queued] = await commandStore.queued()
+          assert.equal((await approve(false)).statusCode, 204)
+          assert.equal((await approve(true)).statusCode, 204)
+          assert.equal(await commandStore.claim(queued), undefined)
+          assert.equal((await result(canceled.commandId, renewed)).json().status, 'canceled')
+
+          const interrupted = commandRequest(false)
+          await commandStore.submit(pairedToken, interrupted)
+          const [interruption] = await commandStore.queued()
+          const claims = await Promise.all([commandStore.claim(interruption), commandStore.claim(interruption)])
+          assert.equal(claims.filter(Boolean).length, 1)
+          // Startup classifies an interrupted provider call separately from an unsent queued operation.
+          await commandStore.expire(true)
+          assert.equal((await result(interrupted.commandId, renewed)).json().status, 'unknown')
+          assert.equal(fixture.serviceCalls.length, 4)
+          const unsent = commandRequest(false)
+          await commandStore.submit(pairedToken, unsent)
+          await commandStore.expire(true)
+          assert.equal((await result(unsent.commandId, renewed)).json().status, 'canceled')
+          await setupDb.query(`
+            UPDATE haku_v1.runtime_commands SET created_at = statement_timestamp() - interval '25 hours' WHERE command_id = $1
+          `, [unsent.commandId])
+          assert.equal((await result(unsent.commandId, renewed)).statusCode, 404)
+          await commandStore.prune()
+          assert.equal((await setupDb.query('SELECT 1 FROM haku_v1.runtime_commands WHERE command_id = $1', [unsent.commandId])).rowCount, 0)
         })
 
         fixture.accountId = randomUUID().replaceAll('-', '')
@@ -892,6 +985,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         await available('incompatible')
         assert.equal((await resources())[0].id, resource.id)
       } finally {
+        await commands.close()
         await lifecycle.close()
         await server.close()
       }

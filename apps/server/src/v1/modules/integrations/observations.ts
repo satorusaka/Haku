@@ -2,7 +2,7 @@ import type { AdapterV1FromAdapter, V1RuntimeInputState } from '@haku/contracts'
 
 export type ProviderObservation = Extract<AdapterV1FromAdapter, { type: 'observations' }>['observations'][number]
 export type CatalogResourceIdentity = { id: string; key: string; capabilities: string[] }
-type Report = { value: ProviderObservation['value']; generation: string; sourceTime: string; receivedAt: string; acceptedAt: number }
+type Report = { value: ProviderObservation['value']; generation: string; sourceTime: string; receivedAt: string; acceptedAt: number; version: number }
 type Source = { generation: string; connected: boolean; byKey: Map<string, CatalogResourceIdentity>; reports: Map<string, Map<string, Report>> }
 const freshnessMs = 60000
 export const unavailableObservation: V1RuntimeInputState = { availability: 'unavailable', receivedAt: null, value: null }
@@ -15,6 +15,16 @@ function chronologicalTime(value: string) {
 
 export function createObservationCache(monotonic = () => performance.now(), wallClock = () => new Date()) {
   const sources = new Map<string, Source>()
+  let version = 0
+
+  function current(integrationId: string, generation: string | null, resourceId: string, capability: string, connected: boolean) {
+    const source = sources.get(integrationId)
+    const report = source?.reports.get(resourceId)?.get(capability)
+    const fresh = report && connected && source?.connected && generation === source.generation && report.generation === generation
+      && monotonic() - report.acceptedAt < freshnessMs
+    return { report, fresh }
+  }
+
   return {
     begin(integrationId: string, generation: string) {
       const reports = sources.get(integrationId)?.reports ?? new Map<string, Map<string, Report>>()
@@ -56,20 +66,29 @@ export function createObservationCache(monotonic = () => performance.now(), wall
         const previous = reports.get(observation.capability)
         const sourceTime = chronologicalTime(observation.reportedAt)
         if (previous?.generation === generation && sourceTime < previous.sourceTime) continue
-        reports.set(observation.capability, { value: observation.value, generation, sourceTime, receivedAt, acceptedAt })
+        const observationVersion = previous?.generation === generation && sourceTime === previous.sourceTime ? previous.version : ++version
+        reports.set(observation.capability, { value: observation.value, generation, sourceTime, receivedAt, acceptedAt, version: observationVersion })
         source.reports.set(identity.id, reports)
         recorded = true
       }
       return recorded
     },
     read(integrationId: string, generation: string | null, resourceId: string, capability: string, connected: boolean): V1RuntimeInputState {
-      const source = sources.get(integrationId)
-      const report = source?.reports.get(resourceId)?.get(capability)
+      const { report, fresh } = current(integrationId, generation, resourceId, capability, connected)
       if (!report) return unavailableObservation
       if (report.value === null) return { ...unavailableObservation, receivedAt: report.receivedAt }
-      const fresh = connected && source?.connected && generation === source.generation && report.generation === generation
-        && monotonic() - report.acceptedAt < freshnessMs
       return { availability: fresh ? 'ready' : 'stale', value: report.value, receivedAt: report.receivedAt }
+    },
+    readPower(integrationId: string, generation: string, resourceId: string) {
+      const { fresh, report } = current(integrationId, generation, resourceId, 'light.power.v1', true)
+      if (!fresh || !report?.value || !('isOn' in report.value)) return undefined
+      return { version: report.version, isOn: report.value.isOn, receivedAt: Date.parse(report.receivedAt) }
+    },
+    markPowerStale(integrationId: string, generation: string, resourceId: string) {
+      const { fresh, report } = current(integrationId, generation, resourceId, 'light.power.v1', true)
+      if (!fresh || !report) return false
+      report.acceptedAt = -Infinity
+      return true
     },
     forget(integrationId: string) {
       sources.delete(integrationId)

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { adapterV1CapabilitySchema } from '@haku/contracts'
+import type { AdapterV1Invocation } from '@haku/contracts'
 import type { Pool } from 'pg'
 import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
@@ -10,6 +11,7 @@ import { activeCatalogIdentities, applyResourceChanges, beginCatalogConnection, 
 import type { IntegrationConfiguration } from './catalog.ts'
 import { integrationCredentialCipher } from './credentials.ts'
 import { connectExternalAdapter } from './external-session.ts'
+import type { AdapterSessionUpdate } from './external-session.ts'
 import { connectHomeAssistant } from './home-assistant-session.ts'
 import {
   createIntegration, readIntegrationConfiguration, recordIntegrationStatus, replaceIntegrationConfiguration,
@@ -20,7 +22,13 @@ import { createObservationCache } from './observations.ts'
 import type { CatalogResourceIdentity } from './observations.ts'
 
 type SocketOptions = Parameters<typeof connectExternalAdapter>[2]
-type Session = Pick<Awaited<ReturnType<typeof connectExternalAdapter>>, 'close' | 'closed'>
+type Session = Awaited<ReturnType<typeof connectExternalAdapter>>
+type InvocationOutcome = Extract<AdapterSessionUpdate, { type: 'result' }>['outcome'] | 'unavailable'
+type Connected = {
+  generation: string
+  session: Session
+  pending: Map<string, (outcome: InvocationOutcome) => void>
+}
 type Worker = { interrupted: boolean; wake?: AbortController; done?: Promise<void> }
 type Probe = { capabilities: string[] } & (
   { result: 'ready'; providerInstanceId: string }
@@ -42,6 +50,7 @@ export function createIntegrationLifecycle(pool: Pool, key: Buffer, socketOption
   const observations = createObservationCache()
   const listeners = new Set<(integrationId: string) => void>()
   const workers = new Map<string, Worker>()
+  const connected = new Map<string, Connected>()
   const probes = new Set<Promise<Probe>>()
   const closing = new AbortController()
 
@@ -61,6 +70,7 @@ export function createIntegrationLifecycle(pool: Pool, key: Buffer, socketOption
     observations.begin(id, generation)
     let reachedBaseline = false
     let status: Status
+    const pending: Connected['pending'] = new Map()
     try {
       const session = await adapterFor(stored.kind)({ integrationId: id, ...stored }, async (update, sessionSignal) => {
         if (signal.aborted || sessionSignal.aborted) throw new Error('Integration was interrupted.')
@@ -80,6 +90,8 @@ export function createIntegrationLifecycle(pool: Pool, key: Buffer, socketOption
             (await applyResourceChanges(db, id, generation, update.seq, { upserts, retiredKeys })) ? activeCatalogIdentities(db, id) : null)
         } else if (update.type === 'observations') {
           if (observations.record(id, generation, update.observations)) changed(id)
+        } else if (update.type === 'result') {
+          pending.get(update.invocationId)?.(update.outcome)
         } else if (update.type === 'baseline.end') {
           current = await recordIntegrationStatus(pool, id, generation, 'ready')
           reachedBaseline = current
@@ -92,6 +104,7 @@ export function createIntegrationLifecycle(pool: Pool, key: Buffer, socketOption
           changed(id)
         }
       }, socketOptions)
+      connected.set(id, { generation, session, pending })
       if (signal.aborted) session.close()
       else signal.addEventListener('abort', session.close, { once: true })
       const outcome = await session.closed
@@ -100,6 +113,8 @@ export function createIntegrationLifecycle(pool: Pool, key: Buffer, socketOption
     } catch (error) {
       status = failure(error)
     } finally {
+      if (connected.get(id)?.generation === generation) connected.delete(id)
+      for (const finish of pending.values()) finish('unknown')
       observations.setConnected(id, generation, false)
       changed(id)
     }
@@ -220,6 +235,30 @@ export function createIntegrationLifecycle(pool: Pool, key: Buffer, socketOption
 
   return {
     observations,
+    markPowerStale(id: string, generation: string, resourceId: string) {
+      if (observations.markPowerStale(id, generation, resourceId)) changed(id)
+    },
+    invoke(id: string, generation: string, invocation: AdapterV1Invocation, signal: AbortSignal): Promise<InvocationOutcome> {
+      const connection = connected.get(id)
+      const remaining = Date.parse(invocation.expiresAt) - Date.now()
+      if (!connection || connection.generation !== generation || connection.pending.size >= 8
+        || connection.pending.has(invocation.invocationId) || signal.aborted || remaining <= 0 || closing.signal.aborted) {
+        return Promise.resolve('unavailable')
+      }
+      return new Promise(resolve => {
+        const interrupt = () => finish('unknown')
+        const timer = setTimeout(interrupt, remaining)
+        const finish = (outcome: InvocationOutcome) => {
+          clearTimeout(timer)
+          signal.removeEventListener('abort', interrupt)
+          connection.pending.delete(invocation.invocationId)
+          resolve(outcome)
+        }
+        signal.addEventListener('abort', interrupt, { once: true })
+        connection.pending.set(invocation.invocationId, finish)
+        if (!connection.session.invoke(invocation)) finish('unavailable')
+      })
+    },
     subscribe(listener: (integrationId: string) => void) {
       listeners.add(listener)
       return () => { listeners.delete(listener) }

@@ -3832,7 +3832,7 @@
           }
         ],
         "x-authorization": "Pairing",
-        "description": "An identical retry for the same pairing and command ID returns its stored outcome. Different arguments yield 409.",
+        "description": "Requires the configured Origin. An identical retry for the same pairing and retained command ID returns its stored status. A changed request yields 409. Commands expire after eight seconds and outcomes are retained for 24 hours.",
         "requestBody": {
           "required": true,
           "content": {
@@ -3918,6 +3918,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
           },
           "401": {
             "$ref": "#/components/responses/Problem401"
@@ -6692,13 +6695,11 @@
           },
           "instanceId": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 128
+            "format": "uuid"
           },
           "inputKey": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 128
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
           },
           "action": {
             "const": "setPower"
