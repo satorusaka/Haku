@@ -11,6 +11,7 @@ import pg from 'pg'
 import { WebSocket, WebSocketServer } from 'ws'
 import { createV1App } from '../src/v1/app.ts'
 import { acquireV1Database, inV1Transaction } from '../src/v1/database.ts'
+import { createContextIngress } from '../src/v1/modules/context/events.ts'
 import { hashPassword } from '../src/v1/modules/identity/password.ts'
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
 import { applyResourceChanges, beginCatalogConnection, registerIntegration, replaceResourceCatalog } from '../src/v1/modules/integrations/catalog.ts'
@@ -539,7 +540,9 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         if (name !== hostname) throw new Error('Unknown fixture hostname')
         return [{ address: testAdapterAddress, family: 4 }]
       } }
-      let lifecycle = createIntegrationLifecycle(pool, fixtureKey, options)
+      let eventClock = 0
+      const ingest = createContextIngress(pool, () => eventClock)
+      let lifecycle = createIntegrationLifecycle(pool, fixtureKey, options, undefined, ingest)
       let server = createV1App(() => true, false, { pool, origin, cursorKey, integrations: lifecycle })
       try {
         const endpoint = 'ws://' + hostname + ':' + peer.address().port
@@ -586,6 +589,50 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         assert.ok(!JSON.stringify(report).includes(credential))
         assert.ok(!JSON.stringify(report).includes(endpoint))
 
+        const eventSpace = (await owner('POST', '/spaces', { name: 'Sensor events Space' })).json()
+        const eventSpacePath = '/spaces/' + eventSpace.id
+        assert.equal((await owner('PUT', eventSpacePath + '/resources/' + resource.id)).statusCode, 204)
+        const eventDisplay = (await owner('POST', eventSpacePath + '/displays', { name: 'Sensor events' })).json()
+        const eventDisplayPath = '/displays/' + eventDisplay.id
+        const eventDraft = (await owner('GET', eventDisplayPath + '/draft')).json().configuration
+        assert.equal((await owner('POST', eventDisplayPath + '/publications', { expectedVersion: 0, expectedRevisionId: null })).statusCode, 201)
+        const rule = (await owner('POST', eventDisplayPath + '/context-rules', {
+          name: 'Temperature alert', resourceId: resource.id, capability: 'sensor.number.v1', eventName: 'changed',
+          predicate: { field: 'value', comparison: 'gt', value: 20 }, targetPageId: eventDraft.homePageId, priority: 0, holdSeconds: 20,
+        })).json()
+        const toggle = (expectedVersion, enabled) => owner('PUT', '/context-rules/' + rule.id + '/enabled', { expectedVersion, enabled })
+        assert.equal((await toggle(1, true)).statusCode, 200)
+        const eventRows = async () => (await setupDb.query(`
+          SELECT event.provider_event_id AS id, event.generation, event.value, job.rule_id, job.rule_version, job.activation_id
+          FROM haku_v1.context_events AS event JOIN haku_v1.context_event_jobs AS job ON job.event_id = event.id
+          WHERE event.integration_id = $1 ORDER BY event.received_at, event.id
+        `, [integration.id])).rows
+        const received = async expected => {
+          for (let tick = 0; tick < 150; tick++) {
+            const rows = await eventRows()
+            if (rows.length >= expected) {
+              assert.equal(rows.length, expected)
+              return rows
+            }
+            await sleep(10)
+          }
+          assert.fail('Context input was not persisted.')
+        }
+        const event = (overrides = {}) => ({
+          type: 'event', eventId: randomUUID(), key: sensor.key, capability: 'sensor.number.v1', name: 'changed',
+          occurredAt: new Date().toISOString(), value: { value: 22.5, unit: '°C' }, ...overrides,
+        })
+        const originalEvent = event()
+        first.send(originalEvent)
+        first.send(originalEvent)
+        first.send(event({ occurredAt: new Date(Date.now() - 60000).toISOString() }))
+        first.send(event({ occurredAt: new Date(Date.now() + 60000).toISOString() }))
+        const check = event()
+        first.send(check)
+        const initialEvents = await received(2)
+        assert.deepEqual(initialEvents.map(item => item.id), [originalEvent.eventId, check.eventId])
+        assert.ok(initialEvents.every(item => item.rule_id === rule.id && item.rule_version === 2))
+
         const disabled = await owner('PUT', path + '/enabled', { enabled: false })
         assert.equal(disabled.statusCode, 200, disabled.body)
         assert.equal(disabled.json().status, 'disabled')
@@ -597,6 +644,19 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         assert.equal((await owner('PUT', path + '/enabled', { enabled: true })).statusCode, 200)
         const second = await ready(first.generation)
         assert.equal((await resources())[0].id, resource.id)
+        assert.equal((await eventRows()).length, 2)
+        assert.equal((await toggle(2, false)).json().version, 3)
+        assert.equal((await toggle(3, true)).json().version, 4)
+        eventClock += 1000
+        await ingest(integration.id, { ...event(), v: 1, seq: 1, generation: first.generation })
+        second.send(originalEvent)
+        const later = event()
+        // Exercise concurrent duplicate ingress for the same provider and event ID.
+        await Promise.all([1, 2].map(seq => ingest(integration.id, { ...later, v: 1, seq, generation: second.generation })))
+        const last = (await received(3)).at(-1)
+        assert.equal(last.id, later.eventId)
+        assert.equal(last.rule_version, 4)
+        assert.notEqual(last.activation_id, initialEvents[0].activation_id)
         second.socket.terminate()
         const retried = await ready(second.generation)
         assert.equal((await resources())[0].id, resource.id)
@@ -639,7 +699,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
 
         await lifecycle.close()
         await server.close()
-        lifecycle = createIntegrationLifecycle(pool, fixtureKey, options)
+        lifecycle = createIntegrationLifecycle(pool, fixtureKey, options, undefined, ingest)
         server = createV1App(() => true, false, { pool, origin, cursorKey, integrations: lifecycle })
         await lifecycle.start()
         await ready(restored.generation)
@@ -699,7 +759,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         t.mock.timers.reset()
       }
 
-      const lifecycle = createIntegrationLifecycle(pool, randomBytes(32))
+      const lifecycle = createIntegrationLifecycle(pool, randomBytes(32), undefined, undefined, createContextIngress(pool))
       const commands = createRuntimeCommands(pool, lifecycle, () => assert.fail('Display command worker failed.'))
       const server = createV1App(() => true, false, { pool, origin, cursorKey, integrations: lifecycle, commands })
       try {
@@ -1051,6 +1111,21 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           rule = v1RuleSchema.parse(changes.find(change => change.statusCode === 200).json())
           assert.equal(rule.version, 2)
           assert.equal(rule.enabled, true)
+          const start = fixture.states[0]
+          const next = { ...start, state: 'on', last_updated: new Date().toISOString() }
+          const final = { ...next, state: 'off', last_updated: new Date(Date.parse(next.last_updated) + 1).toISOString() }
+          fixture.stateChange(renamedEntity, next, start)
+          fixture.stateChange(renamedEntity, next, start)
+          fixture.stateChange(renamedEntity, final, next)
+          const haEvents = await waitFor(async () => {
+            const { rows } = await setupDb.query(`
+              SELECT event.value, job.rule_version FROM haku_v1.context_event_jobs AS job
+              JOIN haku_v1.context_events AS event ON event.id = job.event_id
+              WHERE job.rule_id = $1 ORDER BY event.occurred_at
+            `, [rule.id])
+            return rows.length >= 2 ? rows : undefined
+          })
+          assert.deepEqual(haEvents, [{ value: { isOn: true }, rule_version: 2 }, { value: { isOn: false }, rule_version: 2 }])
           assert.deepEqual((await owner('GET', path + '/impact')).json().ruleIds, [rule.id])
           const dependency = await owner('DELETE', path)
           assert.equal(dependency.statusCode, 409, dependency.body)

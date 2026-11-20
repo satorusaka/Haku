@@ -12,7 +12,7 @@ export type { PowerIntent, ReportedLight, WidgetDefinitionV1, WidgetInstance, Wi
 export { v1ConfigurationSchema, v1PublicationIssues } from './v1-publication.ts'
 export type { V1Configuration } from './v1-publication.ts'
 export {
-  adapterV1BatchSize, adapterV1CapabilitySchema, adapterV1FrameBytes, adapterV1FromAdapterSchema, adapterV1FromHakuSchema,
+  adapterV1BatchSize, adapterV1CapabilitySchema, adapterV1EventSchema, adapterV1FrameBytes, adapterV1FromAdapterSchema, adapterV1FromHakuSchema,
   adapterV1InvocationSchema, adapterV1MaxResources, adapterV1ResourceKeySchema, adapterV1ResourceSchema, adapterV1Subprotocol,
 } from './v1-adapter.ts'
 export type { AdapterV1FromAdapter, AdapterV1FromHaku, AdapterV1Invocation, AdapterV1Resource } from './v1-adapter.ts'

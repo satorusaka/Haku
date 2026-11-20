@@ -12,6 +12,7 @@ const startupDeadlineMs = 8000
 const refreshIntervalMs = 20000
 const maximumHomeAssistantEntries = 10000
 const maximumInvocations = 8
+const maximumPendingEvents = 256
 const requestDeadlineMs = 4000
 const preDispatchRejections = new Set(['unauthorized', 'not_found', 'invalid_format'])
 const haId = z.string().regex(/^[0-9a-fA-F]{32}$/).toLowerCase()
@@ -28,11 +29,12 @@ const state = z.object({
 const statesSchema = z.array(state).max(maximumHomeAssistantEntries)
 const stateEvent = z.object({
   event_type: z.literal('state_changed'),
-  data: z.object({ entity_id: entityId, new_state: state.nullable() }),
+  data: z.object({ entity_id: entityId, new_state: state.nullable(), old_state: state.nullable().optional() }),
 })
 type HomeAssistantState = z.infer<typeof state>
 type Observation = Extract<AdapterV1FromAdapter, { type: 'observations' }>['observations'][number]
-type HomeAssistantResource = { descriptor: AdapterV1Resource; observedAt: string; available: boolean }
+type HomeAssistantResource = { descriptor: AdapterV1Resource; observedAt: string; eventAt: string; available: boolean }
+type LightEvent = Omit<Extract<AdapterV1FromAdapter, { type: 'event'; capability: typeof capability }>, 'v' | 'generation' | 'seq'>
 type InvocationOutcome = Extract<AdapterSessionUpdate, { type: 'result' }>['outcome']
 
 function isLight(id: string) {
@@ -73,6 +75,7 @@ export async function connectHomeAssistant(
   const known = new Map<string, HomeAssistantResource>()
   const readable = new Set<string>()
   const pending = new Map<string, { state: HomeAssistantState | null; refreshed: boolean }>()
+  const pendingEvents: LightEvent[] = []
   const invoking = new Set<string>()
   let status: AdapterSessionOutcome | undefined
   let live = false
@@ -86,6 +89,7 @@ export async function connectHomeAssistant(
     status = outcome
     lifetime.abort()
     pending.clear()
+    pendingEvents.length = 0
     clearTimeout(startupTimer)
     clearInterval(refreshTimer)
     channel.close()
@@ -97,6 +101,7 @@ export async function connectHomeAssistant(
         status = 'offline'
         lifetime.abort()
         pending.clear()
+        pendingEvents.length = 0
         clearTimeout(startupTimer)
         clearInterval(refreshTimer)
       }
@@ -118,11 +123,12 @@ export async function connectHomeAssistant(
   async function flushStates() {
     flushing = true
     try {
-      while (pending.size && !status) {
+      while ((pending.size || pendingEvents.length) && !status) {
         const batch = [...pending]
         pending.clear()
         const reports: Observation[] = []
         const updates: AdapterV1Resource[] = []
+        const events = pendingEvents.splice(0)
         for (const [entity, { state: next, refreshed }] of batch) {
           if ((!readable.has(entity) && next) || (known.has(entity) && !next)) {
             // Reconcile state membership with a fresh registry and state snapshot.
@@ -146,6 +152,7 @@ export async function connectHomeAssistant(
           await emit({ ...envelope(), type: 'resources.changed', upserts: updates.slice(start, start + adapterV1BatchSize), retiredKeys: [] })
         }
         await emitObservations(reports, false)
+        for (const event of events) await emit({ ...event, ...envelope() })
       }
     } catch {
       close('offline')
@@ -169,13 +176,27 @@ export async function connectHomeAssistant(
     if (status) return
     const event = stateEvent.safeParse(incoming)
     if (!event.success) return
-    const { entity_id: entity, new_state: next } = event.data.data
+    const { entity_id: entity, old_state: previous, new_state: next } = event.data.data
     if (!isLight(entity) || (next && next.entity_id !== entity)) return
     if (live && !next && known.has(entity)) {
       close('offline')
       return
     }
     queueState(entity, next)
+    const resource = known.get(entity)
+    if (live && resource && next) {
+      const at = reportedTime(next.last_updated)
+      if (at > resource.eventAt) {
+        resource.eventAt = at
+        if (previous?.entity_id === entity && reportsPower(previous) && reportsPower(next) && previous.state !== next.state) {
+          if (pendingEvents.length >= maximumPendingEvents) { close('overloaded'); return }
+          pendingEvents.push({
+            type: 'event', name: 'changed', capability, key: resource.descriptor.key,
+            eventId: randomUUID(), occurredAt: at, value: { isOn: next.state === 'on' },
+          })
+        }
+      }
+    }
     if (live && !flushing) void flushStates()
   }
 
@@ -228,7 +249,8 @@ export async function connectHomeAssistant(
         }
         resourceKeys.add(key)
         const descriptor: AdapterV1Resource = { key, label: entityLabel(item), capabilities: [capability] }
-        known.set(item.entity_id, { descriptor, observedAt: reportedTime(item.last_updated), available: reportsPower(item) })
+        const at = reportedTime(item.last_updated)
+        known.set(item.entity_id, { descriptor, observedAt: at, eventAt: at, available: reportsPower(item) })
         reports.push(observation(key, item))
       }
       const snapshotId = randomUUID()

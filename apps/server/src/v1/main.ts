@@ -4,6 +4,7 @@ import { databaseConnection, serverOptions } from '../config.ts'
 import { acquireV1Database, V1StartupError, verifyV1Lock } from './database.ts'
 import { checkV1Schema, checkV1ServingPrivileges, migrateV1Schema, readV1Migrations } from './schema.ts'
 import { createV1App } from './app.ts'
+import { createContextIngress } from './modules/context/events.ts'
 import { hashPassword, requireArgon2 } from './modules/identity/password.ts'
 import { recoverOwnerPassword, recoveryPasswordFromStdin } from './modules/identity/recovery.ts'
 import { bootstrapRequired, digestToken, opaqueToken } from './modules/identity/sessions.ts'
@@ -97,7 +98,7 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
     pool.on('error', () => app?.log.warn('An idle Haku v1 database connection closed'))
     const privateDockerHosts = new Set(env.HAKU_V1_PRIVATE_ADAPTER_HOSTS?.split(',').map(name => name.trim().toLowerCase()).filter(Boolean))
     integrations = createIntegrationLifecycle(pool, secret, { privateDockerHosts },
-      () => app?.log.warn('An integration worker could not update its state'))
+      () => app?.log.warn('An integration worker could not update its state'), createContextIngress(pool))
     commands = createRuntimeCommands(pool, integrations, () => app?.log.warn('A display command worker could not update its state'))
     app = createV1App(() => ready, true, {
       pool, origin, cursorKey: secret, trustedProxies, oidc, integrations, commands,
