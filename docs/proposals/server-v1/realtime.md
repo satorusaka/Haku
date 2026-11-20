@@ -46,6 +46,8 @@ The catalog accepts up to 2,000 active resources per integration. A complete sna
 
 The [shared wire schemas](../../../packages/contracts/src/v1-adapter.ts) cover both message directions. A nonfinal catalog batch must contain resources. Each resource must use supported capabilities advertised in `ready`. The server processes accepted frames in sequence and commits the complete catalog before accepting live changes. Observations received before `baseline.end` carry a baseline marker through the ingress boundary.
 
+After the upgrade, Haku waits up to five seconds for `ready` and 30 seconds for the complete baseline. It pauses reads during application of a frame and can hold up to 32 queued frames or 1 MiB, whichever is reached first. Invocation is enabled after the consumer applies the baseline. A sent invocation still needs a result and, for a device control, a confirming observation.
+
 | Direction and type | Additional fields and semantics |
 | --- | --- |
 | Haku → adapter `hello` | `integrationId`, `supportedMajors:[1]`. First Haku frame of a new generation. |
