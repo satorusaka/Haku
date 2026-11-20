@@ -513,6 +513,10 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
               capabilities: sensor.capabilities })
             const observedSensor = announcedProviderId === providerInstanceId ? sensor : { ...sensor, label: 'Replacement provider' }
             send({ type: 'catalog', snapshotId, batch: 0, final: true, resources: [observedSensor] })
+            send({ type: 'observations', observations: [{
+              key: sensor.key, capability: 'sensor.number.v1', reportedAt: '2026-01-01T00:00:00Z',
+              availability: 'ready', value: { value: 21.5, unit: '°C' },
+            }] })
             send({ type: 'baseline.end', snapshotId })
           }
           if (concurrentCredentials.has(token)) {
@@ -568,6 +572,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         const resources = async () => (await owner('GET', path + '/resources')).json().items
         const [resource] = await resources()
         assert.equal(resource.label, sensor.label)
+        assert.equal(resource.availability, 'ready')
         first.send({ type: 'resources.changed', upserts: [{ ...sensor, label: 'Updated temperature' }], retiredKeys: [] })
         for (let tick = 0; tick < 100 && (await resources())[0].label === sensor.label; tick++) await sleep(10)
         assert.equal((await resources())[0].label, 'Updated temperature')
@@ -579,6 +584,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         const disabled = await owner('PUT', path + '/enabled', { enabled: false })
         assert.equal(disabled.statusCode, 200, disabled.body)
         assert.equal(disabled.json().status, 'disabled')
+        assert.equal((await resources())[0].availability, 'unavailable')
         assert.equal(await inV1Transaction(pool, db => applyResourceChanges(db, integration.id, first.generation, 999, {
           upserts: [], retiredKeys: [sensor.key],
         })), false)
@@ -621,7 +627,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         assert.equal((await owner('POST', path + '/reconnect')).statusCode, 202)
         for (let tick = 0; tick < 100 && (await owner('GET', path)).json().status !== 'incompatible'; tick++) await sleep(10)
         assert.equal((await owner('GET', path)).json().status, 'incompatible')
-        assert.deepEqual((await resources())[0], resource)
+        assert.deepEqual((await resources())[0], { ...resource, availability: 'stale' })
         announcedProviderId = providerInstanceId
         assert.equal((await owner('POST', path + '/reconnect')).statusCode, 202)
         const restored = await ready(renamed.generation)
@@ -653,6 +659,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         assert.fail('Home Assistant fixture did not reach its expected state.')
       }
       const updates = []
+      t.mock.timers.enable({ apis: ['setInterval'] })
       const direct = await connectHomeAssistant({
         endpoint: fixture.origin, credential: fixture.credential, generation: randomUUID(),
       }, async update => { updates.push(update) })
@@ -676,9 +683,15 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           key: fixture.registryId, capability: 'light.power.v1', reportedAt: '2026-01-01T01:02:03.000004Z',
           availability: 'unavailable', value: null,
         })
+        fixture.states = [{ ...first, last_updated: '2026-01-01T01:02:03.000004Z', state: 'unavailable' }]
+        t.mock.timers.tick(20000)
+        await waitFor(() => updates.length > count + 1)
+        assert.deepEqual(updates.at(-1).observations[0], updates.at(-2).observations[0])
+        fixture.states = [first]
       } finally {
         direct.close()
         assert.equal(await direct.closed, 'stopped')
+        t.mock.timers.reset()
       }
 
       const lifecycle = createIntegrationLifecycle(pool, randomBytes(32))
@@ -697,6 +710,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         const [resource] = await resources()
         assert.equal((await resources()).length, 1)
         assert.equal(resource.label, 'Fixture front light')
+        assert.equal(resource.availability, 'ready')
         fixture.stateChange(fixture.entityId, { ...fixture.states[0], last_updated: '2026-01-01T01:02:03.000002Z',
           attributes: { friendly_name: 'Updated fixture light' } })
         await waitFor(async () => (await resources())[0]?.label === 'Updated fixture light')

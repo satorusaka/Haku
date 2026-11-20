@@ -1,5 +1,6 @@
 import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
+import type { ObservationCache } from '../integrations/observations.ts'
 import { requireSpaceAccess } from './store.ts'
 
 type ResourceSummary = {
@@ -7,33 +8,48 @@ type ResourceSummary = {
   integrationId: string
   label: string
   capabilities: string[]
-  availability: 'unavailable' | 'retired'
+  availability: 'ready' | 'stale' | 'unavailable' | 'retired'
 }
 
-// Live availability comes from a validated provider observation, never from catalog membership.
+type ResourceRow = Omit<ResourceSummary, 'availability'> & { retired: boolean; enabled: boolean; connected: boolean; generation: string | null }
 const resourceSummary = `resource.id, resource.integration_id AS "integrationId", resource.label, resource.capabilities,
-  CASE WHEN resource.retired_at IS NULL THEN 'unavailable' ELSE 'retired' END AS availability`
+  resource.retired_at IS NOT NULL AS retired, integration.enabled, integration.status = 'ready' AS connected,
+  integration.connection_generation AS generation`
 
-export async function listIntegrationResources(db: PoolClient, integrationId: string, after: string | null, limit: number) {
+function presentResource({ retired, enabled, connected, generation, ...resource }: ResourceRow, observations?: ObservationCache): ResourceSummary {
+  let availability: ResourceSummary['availability'] = retired ? 'retired' : 'unavailable'
+  if (observations && enabled && !retired) {
+    for (const capability of resource.capabilities) {
+      const value = observations.read(resource.integrationId, generation, resource.id, capability, connected)
+      if (value.availability === 'ready') return { ...resource, availability: 'ready' }
+      if (value.availability === 'stale') availability = 'stale'
+    }
+  }
+  return { ...resource, availability }
+}
+
+export async function listIntegrationResources(db: PoolClient, integrationId: string, after: string | null, limit: number, observations?: ObservationCache) {
   const integration = await db.query('SELECT 1 FROM haku_v1.integrations WHERE id = $1 AND retired_at IS NULL', [integrationId])
   if (!integration.rowCount) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
-  const { rows } = await db.query<ResourceSummary>(`
+  const { rows } = await db.query<ResourceRow>(`
     SELECT ${resourceSummary} FROM haku_v1.resources AS resource
+    JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id
     WHERE resource.integration_id = $1 AND ($2::uuid IS NULL OR resource.id > $2)
     ORDER BY resource.id LIMIT $3
   `, [integrationId, after, limit])
-  return rows
+  return rows.map(row => presentResource(row, observations))
 }
 
-export async function listSpaceResources(db: PoolClient, accountId: string, spaceId: string, after: string | null, limit: number) {
+export async function listSpaceResources(db: PoolClient, accountId: string, spaceId: string, after: string | null, limit: number, observations?: ObservationCache) {
   await requireSpaceAccess(db, accountId, spaceId)
-  const { rows } = await db.query<ResourceSummary>(`
+  const { rows } = await db.query<ResourceRow>(`
     SELECT ${resourceSummary} FROM haku_v1.resource_shares AS share
     JOIN haku_v1.resources AS resource ON resource.id = share.resource_id
+    JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id
     WHERE share.space_id = $1 AND ($2::uuid IS NULL OR share.resource_id > $2)
     ORDER BY share.resource_id LIMIT $3
   `, [spaceId, after, limit])
-  return rows
+  return rows.map(row => presentResource(row, observations))
 }
 
 export async function shareResource(db: PoolClient, ownerId: string, spaceId: string, resourceId: string) {

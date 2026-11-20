@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { createObservationCache } from '../src/v1/modules/integrations/observations.ts'
+
+test('v1 observations are bounded by catalog identity, generation and receipt freshness', () => {
+  const integration = 'fixture'
+  const key = 'sensor.temperature'
+  const resource = 'first-resource-id'
+  const capability = 'sensor.number.v1'
+  const receivedAt = '2026-01-01T01:02:03.000Z'
+  let now = 0
+  const observations = createObservationCache(() => now, () => new Date(receivedAt))
+  const catalog = [{ id: resource, key, capabilities: [capability] }]
+  const report = (value, tick) => ({
+    key, capability, value, availability: value ? 'ready' : 'unavailable',
+    reportedAt: '2026-01-01T01:02:03.00000' + tick + 'Z',
+  })
+  const unavailable = { availability: 'unavailable', value: null, receivedAt: null }
+  const read = (generation = 'a', id = resource) => observations.read(integration, generation, id, capability, true)
+  observations.begin(integration, 'a')
+  observations.record(integration, 'a', [report({ value: 18 }, 1)])
+  assert.deepEqual(read(), unavailable)
+  observations.setCatalog(integration, 'a', catalog)
+  observations.record(integration, 'a', [report({ value: 20 }, 3)])
+  observations.record(integration, 'a', [report({ value: 19 }, 2)])
+  assert.deepEqual(read(), { availability: 'stale', value: { value: 20 }, receivedAt })
+  observations.setConnected(integration, 'a', true)
+  assert.deepEqual(read(), { availability: 'ready', value: { value: 20 }, receivedAt })
+  now = 60000
+  assert.equal(read().availability, 'stale')
+  observations.record(integration, 'a', [report({ value: 20 }, 3)])
+  assert.equal(read().availability, 'ready')
+  observations.setConnected(integration, 'a', false)
+  assert.equal(read().availability, 'stale')
+
+  observations.begin(integration, 'b')
+  observations.setCatalog(integration, 'b', catalog)
+  observations.record(integration, 'a', [report({ value: 31 }, 4)])
+  assert.equal(read('b').value.value, 20)
+  observations.setConnected(integration, 'b', true)
+  assert.deepEqual(read('b'), unavailable)
+  observations.record(integration, 'b', [report({ value: 21 }, 5)])
+  assert.equal(read('b').value.value, 21)
+  observations.record(integration, 'b', [report(null, 6)])
+  assert.deepEqual(read('b'), { availability: 'unavailable', value: null, receivedAt })
+  observations.setCatalog(integration, 'b', [{ id: 'new-resource-id', key, capabilities: [capability] }])
+  assert.deepEqual(read('b'), unavailable)
+  assert.deepEqual(read('b', 'new-resource-id'), unavailable)
+  observations.record(integration, 'b', [report({ value: 22 }, 7)])
+  assert.equal(read('b', 'new-resource-id').value.value, 22)
+  observations.forget(integration)
+  assert.deepEqual(read('b', 'new-resource-id'), unavailable)
+})

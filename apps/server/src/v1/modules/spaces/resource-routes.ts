@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { inV1Transaction } from '../../database.ts'
 import { createPaging, validate } from '../../http.ts'
 import { requireOwner, requireSession } from '../identity/http.ts'
+import type { ObservationCache } from '../integrations/observations.ts'
 import { listIntegrationResources, listSpaceResources, revokeResourceShare, shareResource } from './resources.ts'
 
 const id = z.uuid().toLowerCase()
@@ -11,14 +12,14 @@ const spaceParams = z.strictObject({ spaceId: id })
 const shareParams = spaceParams.extend({ resourceId: id })
 const integrationParams = z.strictObject({ integrationId: id })
 
-export function registerResourceRoutes(app: FastifyInstance, pool: Pool, cursorKey: Buffer) {
+export function registerResourceRoutes(app: FastifyInstance, pool: Pool, cursorKey: Buffer, observations?: ObservationCache) {
   const { readPage, pageOf } = createPaging(cursorKey)
 
   app.get('/api/v1/integrations/:integrationId/resources', async request => {
     const owner = await requireOwner(pool, request)
     const { integrationId } = validate(integrationParams, request.params)
     const page = readPage(`catalog:${owner.id}:${integrationId}`, request)
-    const rows = await inV1Transaction(pool, db => listIntegrationResources(db, integrationId, page.after, page.count))
+    const rows = await inV1Transaction(pool, db => listIntegrationResources(db, integrationId, page.after, page.count, observations))
     return pageOf(page, rows)
   })
 
@@ -26,7 +27,7 @@ export function registerResourceRoutes(app: FastifyInstance, pool: Pool, cursorK
     const actor = await requireSession(pool, request)
     const { spaceId } = validate(spaceParams, request.params)
     const page = readPage(`resource-shares:${actor.id}:${spaceId}`, request)
-    const rows = await inV1Transaction(pool, db => listSpaceResources(db, actor.id, spaceId, page.after, page.count))
+    const rows = await inV1Transaction(pool, db => listSpaceResources(db, actor.id, spaceId, page.after, page.count, observations))
     return pageOf(page, rows)
   })
 
