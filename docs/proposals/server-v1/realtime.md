@@ -40,6 +40,8 @@ For v1, Haku dials a private WebSocket endpoint using subprotocol `haku.adapter.
 
 Start with a 5-second connect or handshake deadline, 30-second heartbeat timeout, 256 KiB frames, batched catalog/state messages of at most 100 entries, and bounded retry backoff. Each Haku connection has a fresh opaque `generation` UUID. Every frame includes `v:1`, `type`, `generation`, and a positive `seq` per direction. Ignore an old generation or duplicate sequence. On a sequence gap, reconnect and resync. Haku retains the prior catalog until it receives a validated complete new snapshot. The adapter sends the initial catalog and state, then explicit resource changes. The Owner can revoke the connection and rotate its credential. Haku must stop ingesting from the old generation at the access change and isolate errors to that integration.
 
+The catalog accepts up to 2,000 active resources per integration. A complete snapshot retires keys that are absent. When a resource is temporarily unavailable, keep it in the catalog and report its observation as unavailable. If a retired key returns, Haku allocates a new resource ID. Space shares and control grants refer to Haku resource IDs.
+
 | Direction and type | Additional fields and semantics |
 | --- | --- |
 | Haku → adapter `hello` | `integrationId`, `supportedMajors:[1]`. First Haku frame of a new generation. |
