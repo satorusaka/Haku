@@ -3,6 +3,7 @@ import type { Pool } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import { powerControl } from '../displays/control-contract.ts'
 import type { createIntegrationLifecycle } from '../integrations/lifecycle.ts'
+import type { CommandNotice } from './changes.ts'
 import { createCommandStore } from './command-store.ts'
 
 type Integrations = Pick<ReturnType<typeof createIntegrationLifecycle>, 'observations' | 'subscribe' | 'invoke' | 'markPowerStale'>
@@ -16,6 +17,7 @@ export function createRuntimeCommands(pool: Pool, integrations: Integrations, re
     Boolean(observations.readPower(integrationId, generation, resourceId)))
   const life = new AbortController()
   const running = new Map<string, Promise<void>>()
+  const listeners = new Set<(notice: CommandNotice) => void>()
   let ready = false
   let timer: NodeJS.Timeout | undefined
   let tick: Promise<void> | undefined
@@ -52,17 +54,23 @@ export function createRuntimeCommands(pool: Pool, integrations: Integrations, re
     })
   }
 
+  function notify(notice: CommandNotice | undefined) {
+    if (notice) for (const listener of listeners) listener(notice)
+  }
+
   async function run(command: Awaited<ReturnType<typeof store.queued>>[number]) {
-    const target = await store.claim(command)
-    if (!target) return
+    const claim = await store.claim(command)
+    if (!claim) return
+    if (claim.notice) { notify(claim.notice); return }
+    const { target } = claim
     const { integrationId, generation, resourceId, resourceKey } = target
     const snapshot = observations.readPower(integrationId, generation, resourceId)
     if (life.signal.aborted || !snapshot || Date.now() >= command.expiresAt.getTime()) {
-      await store.finish(command.id, 'canceled')
+      notify(await store.finish(command.id, 'canceled'))
       return
     }
     if (snapshot.isOn === command.desiredPower) {
-      await store.finish(command.id, 'confirmed')
+      notify(await store.finish(command.id, 'confirmed'))
       return
     }
     const result = await integrations.invoke(integrationId, generation, {
@@ -73,11 +81,11 @@ export function createRuntimeCommands(pool: Pool, integrations: Integrations, re
       ? await awaitPower(integrationId, generation, resourceId, command.desiredPower, snapshot.version, command.expiresAt)
       : result === 'declined' ? 'failed' : result === 'unavailable' ? 'canceled' : 'unknown'
     if (outcome === 'unknown') integrations.markPowerStale(integrationId, generation, resourceId)
-    await store.finish(command.id, outcome)
+    notify(await store.finish(command.id, outcome))
   }
 
   async function sweep() {
-    await store.expire()
+    for (const notice of await store.expire()) notify(notice)
     if (performance.now() >= nextPrune) {
       await store.prune()
       nextPrune = performance.now() + pruneIntervalMs
@@ -103,6 +111,10 @@ export function createRuntimeCommands(pool: Pool, integrations: Integrations, re
   }
 
   return {
+    subscribe(listener: (notice: CommandNotice) => void) {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
     async start() {
       await store.expire(true)
       if (life.signal.aborted) return

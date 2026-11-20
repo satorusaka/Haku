@@ -5,13 +5,14 @@ import type { Pool } from 'pg'
 import { WebSocket } from 'ws'
 import { V1Problem } from '../../problem.ts'
 import { displayCookie, readDisplaySession } from '../displays/pairings.ts'
-import type { RuntimeChanges } from './changes.ts'
+import type { CommandNotice, RuntimeChanges } from './changes.ts'
 import type { createRuntimeProjection } from './snapshot.ts'
 
 const heartbeatMs = 15000
 const coalesceMs = 25
 const sessionLimit = 32
 const closeWaitMs = 250
+const noticeLimit = 16
 type Outgoing<T = V1DisplayStreamFrame> = T extends V1DisplayStreamFrame ? Omit<T, 'v' | 'seq'> : never
 
 export function registerDisplayStream(
@@ -48,6 +49,7 @@ export function registerDisplayStream(
     let spaceId: string | undefined
     let integrationIds = new Set<string>()
     let latest: { revisionId: string | null; projectionVersion: number; digest: string } | undefined
+    const notices: CommandNotice[] = []
 
     function release() {
       if (stopped) return
@@ -55,6 +57,7 @@ export function registerDisplayStream(
       unsubscribe()
       clearTimeout(refresh)
       clearInterval(pulse)
+      notices.length = 0
     }
 
     function close(code: number) {
@@ -94,6 +97,7 @@ export function registerDisplayStream(
       const heartbeat = wantHeartbeat
       wantHeartbeat = false
       reading = true
+      const pendingNotices = notices.splice(0)
       try {
         const current = await projection.read(token)
         if (stopped) return
@@ -110,6 +114,9 @@ export function registerDisplayStream(
           send({ type: 'heartbeat' })
         }
         latest = { revisionId, projectionVersion, digest: configurationDigest }
+        for (const { revisionId: noticeRevision, commandId, outcome } of pendingNotices) {
+          if (noticeRevision === revisionId) send({ type: 'command.result', revisionId, commandId, outcome })
+        }
       } catch (error) {
         if (error instanceof V1Problem && error.status === 410) {
           send({ type: 'revoked', pairingId })
@@ -127,6 +134,11 @@ export function registerDisplayStream(
       if (change.type === 'display' && change.id === displayId) schedule()
       if (change.type === 'space' && (!spaceId || change.id === spaceId)) schedule()
       if (change.type === 'integration' && (!latest || integrationIds.has(change.id))) schedule()
+      if (change.type === 'command.result' && change.pairingId === pairingId) {
+        if (notices.length >= noticeLimit) { close(1013); return }
+        notices.push(change)
+        schedule()
+      }
     })
     const pulse = setInterval(() => schedule(true), heartbeatMs)
     socket.on('message', () => close(1008))
