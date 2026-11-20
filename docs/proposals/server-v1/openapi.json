@@ -571,6 +571,9 @@
           "400": {
             "$ref": "#/components/responses/Problem400"
           },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
           "409": {
             "$ref": "#/components/responses/Problem409"
           },
@@ -776,6 +779,9 @@
         "responses": {
           "204": {
             "description": "Completed"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
           },
           "401": {
             "$ref": "#/components/responses/Problem401"
