@@ -10,6 +10,7 @@ import { registerDisplayRoutes } from '../displays/routes.ts'
 import { registerPairingRoutes } from '../displays/pairing-routes.ts'
 import type { createIntegrationLifecycle } from '../integrations/lifecycle.ts'
 import { registerIntegrationRoutes } from '../integrations/routes.ts'
+import { registerRuntimeRoutes } from '../runtime/routes.ts'
 import { archiveSpace, assignMember, createSpace, listMemberships, removeMember, renameSpace } from '../spaces/admin.ts'
 import { registerResourceRoutes } from '../spaces/resource-routes.ts'
 import { listAccessibleSpaces } from '../spaces/store.ts'
@@ -259,6 +260,7 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   registerPairingRoutes(app, pool, origin, cursorKey)
   registerResourceRoutes(app, pool, cursorKey, options.integrations?.observations)
   registerWidgetRoutes(app, pool, cursorKey)
+  registerRuntimeRoutes(app, pool, options.integrations?.observations)
   if (options.integrations) registerIntegrationRoutes(app, pool, cursorKey, options.integrations)
 
   registerOidcRoutes(app, {

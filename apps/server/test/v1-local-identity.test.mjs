@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { v1RuntimeSnapshotSchema } from '@haku/contracts'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { networkInterfaces } from 'node:os'
@@ -722,6 +723,109 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         await available('ready')
         assert.equal((await resources())[0].id, resource.id)
 
+        await t.test('paired snapshots isolate revisions, current shares and fresh approved actions', async () => {
+          const space = (await owner('POST', '/spaces', { name: 'Snapshot space' })).json()
+          const spacePath = '/spaces/' + space.id
+          const share = spacePath + '/resources/' + resource.id
+          assert.equal((await owner('PUT', share)).statusCode, 204)
+          const display = (await owner('POST', spacePath + '/displays', { name: 'Snapshot screen' })).json()
+          const displayPath = '/displays/' + display.id
+          const registration = {
+            formatVersion: 1, key: 'fixture.snapshot-power', release: '1', title: 'Snapshot power',
+            footprints: [{ cols: 1, rows: 1 }], inputs: { light: 'light.power.v1' }, settingDefaults: {},
+            root: { type: 'powerControl', input: 'light', action: 'setPower' },
+          }
+          const stage = async packageData => {
+            const imported = await owner('POST', '/widgets/imports', packageData)
+            assert.equal(imported.statusCode, 201, imported.body)
+            const widget = imported.json()
+            assert.equal((await owner('PUT', '/widgets/' + widget.definitionId + '/active', {
+              versionId: widget.id, expectedActiveVersionId: null,
+            })).statusCode, 200)
+            return widget
+          }
+          const widget = await stage(registration)
+          const widgetId = randomUUID()
+          const draft = (await owner('GET', displayPath + '/draft')).json().configuration
+          draft.pages[0].widgets.push({ id: widgetId, definitionId: widget.definitionId, bindings: { light: resource.id }, settings: {} })
+          draft.pages[0].layouts.landscape.placements.push({ instanceId: widgetId, col: 0, row: 0, cols: 1, rows: 1 })
+          assert.equal((await owner('PUT', displayPath + '/draft', { expectedVersion: 0, configuration: draft })).statusCode, 200)
+          const published = await owner('POST', displayPath + '/publications', { expectedVersion: 1, expectedRevisionId: null })
+          assert.equal(published.statusCode, 201, published.body)
+          const revisionId = published.json().id
+          const pair = async displayId => {
+            const link = await owner('POST', '/displays/' + displayId + '/pairing-links')
+            const code = new URLSearchParams(new URL(link.json().pairingUrl).hash.slice(1)).get('pair')
+            const paired = await request('POST', '/pairings/redeem', { server, payload: { displayId, code } })
+            assert.equal(paired.statusCode, 201, paired.body)
+            return authCookie(paired)
+          }
+          const cookie = await pair(display.id)
+          const snapshot = (session = cookie, id = revisionId) =>
+            request('GET', '/runtime/snapshot?revisionId=' + id, { server, session })
+          assert.equal((await snapshot(ownerSession)).statusCode, 401)
+          const mismatch = await snapshot(cookie, randomUUID())
+          assert.equal(mismatch.statusCode, 409)
+          assert.equal(mismatch.json().currentRevisionId, revisionId)
+          const privateSpace = (await owner('POST', '/spaces', { name: 'Other snapshot Space' })).json()
+          const privateDisplay = (await owner('POST', '/spaces/' + privateSpace.id + '/displays', { name: 'Other screen' })).json()
+          const privateSnapshot = await snapshot(await pair(privateDisplay.id))
+          assert.equal(privateSnapshot.statusCode, 409)
+          assert.equal(privateSnapshot.json().currentRevisionId, null)
+          const first = await snapshot()
+          assert.equal(first.statusCode, 200, first.body)
+          const projection = v1RuntimeSnapshotSchema.parse(first.json())
+          assert.equal(projection.definitions[0].id, widget.id)
+          assert.equal(projection.widgets[0].inputs.light.availability, 'ready')
+          assert.deepEqual(projection.widgets[0].inputs.light.value, { isOn: false })
+          assert.deepEqual(projection.widgets[0].grantedActions, [])
+          assert.equal((await snapshot()).json().projectionVersion, projection.projectionVersion)
+          const grant = { instanceId: widgetId, inputKey: 'light', resourceId: resource.id, capability: 'light.power.v1', action: 'setPower' }
+          assert.equal((await owner('PUT', displayPath + '/control-grants', { expectedRevisionId: revisionId, grant, enabled: true })).statusCode, 204)
+          const allowed = v1RuntimeSnapshotSchema.parse((await snapshot()).json())
+          assert.ok(allowed.projectionVersion > projection.projectionVersion)
+          assert.deepEqual(allowed.widgets[0].grantedActions, [{ inputKey: 'light', action: 'setPower' }])
+          assert.equal((await owner('DELETE', share)).statusCode, 204)
+          const revoked = v1RuntimeSnapshotSchema.parse((await snapshot()).json())
+          assert.ok(revoked.projectionVersion > allowed.projectionVersion)
+          assert.deepEqual(revoked.widgets[0].grantedActions, [])
+          assert.deepEqual(revoked.widgets[0].inputs.light, { availability: 'unavailable', value: null, receivedAt: null })
+          assert.equal(revoked.configuration.pages[0].widgets[0].bindings.light, null)
+          assert.equal((await owner('GET', displayPath + '/publications/' + revisionId)).json().configuration.pages[0].widgets[0].bindings.light,
+            resource.id)
+          const renewed = await pair(display.id)
+          assert.equal((await snapshot(cookie)).statusCode, 410)
+          assert.equal((await snapshot(renewed)).statusCode, 200)
+          assert.equal((await owner('PUT', share)).statusCode, 204)
+          assert.deepEqual((await snapshot(renewed)).json().widgets[0].grantedActions, [])
+
+          const manyInputs = Object.fromEntries(Array.from({ length: 10 }, (_, index) => ['sensor' + index, 'light.power.v1']))
+          const defaults = { label: '', detail: '', hint: '' }
+          const large = await stage({
+            ...registration, key: 'fixture.snapshot-budget', inputs: manyInputs, settingDefaults: defaults, root: { type: 'text', setting: 'label' },
+          })
+          const tooBig = structuredClone(draft)
+          tooBig.profiles.landscape.rows = 10
+          const page = tooBig.pages[0]
+          page.widgets = []
+          page.layouts.landscape.placements = []
+          const long = '\u0800'.repeat(512)
+          for (let index = 0; index < 90; index++) {
+            const instanceId = randomUUID()
+            page.widgets.push({
+              id: instanceId, definitionId: large.definitionId, settings: { label: long, detail: long, hint: long },
+              bindings: Object.fromEntries(Object.keys(manyInputs).map(key => [key, resource.id])),
+            })
+            page.layouts.landscape.placements.push({ instanceId, col: index % 10, row: Math.floor(index / 10), cols: 1, rows: 1 })
+          }
+          const oversizeDraft = await owner('PUT', displayPath + '/draft', { expectedVersion: 1, configuration: tooBig })
+          assert.equal(oversizeDraft.statusCode, 200, oversizeDraft.body)
+          const oversize = await owner('POST', displayPath + '/publications', { expectedVersion: 2, expectedRevisionId: revisionId })
+          assert.equal(oversize.statusCode, 422, oversize.body)
+          assert.equal(oversize.json().code, 'PUBLICATION_TOO_LARGE')
+          assert.equal((await snapshot(renewed)).json().revisionId, revisionId)
+        })
+
         fixture.accountId = randomUUID().replaceAll('-', '')
         assert.equal((await owner('PUT', path + '/credential', { credential: configuration.credential })).json().code, 'PROVIDER_CHANGED')
         assert.equal((await owner('POST', path + '/reconnect')).statusCode, 202)
@@ -742,6 +846,8 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       }
       const stage = (candidate, session = ownerSession, requestOrigin = origin) =>
         request('POST', '/widgets/imports', { session, payload: candidate, requestOrigin })
+      const definitionCount = async () => (await setupDb.query('SELECT count(*)::int AS count FROM haku_v1.widget_definitions')).rows[0].count
+      const beforeImport = await definitionCount()
       assert.equal((await stage(manifest, editorCookie)).statusCode, 403)
       assert.equal((await stage(manifest, ownerSession, 'https://wrong.test')).statusCode, 403)
       const mismatch = await stage({ ...manifest, root: { type: 'powerControl', input: 'sensor', action: 'setPower' } })
@@ -762,7 +868,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.equal((await stage({ ...manifest, footprints: [manifest.footprints[0], manifest.footprints[0]] })).statusCode, 422)
       assert.equal((await stage({ ...manifest, key: 'haku.example' })).json().code, 'RESERVED_WIDGET_KEY')
       assert.equal((await stage({ ...manifest, title: 't'.repeat(256 * 1024) })).statusCode, 413)
-      assert.equal((await setupDb.query('SELECT count(*)::int AS count FROM haku_v1.widget_definitions')).rows[0].count, 0)
+      assert.equal(await definitionCount(), beforeImport)
 
       const competing = await Promise.all([stage(manifest), stage(manifest)])
       assert.deepEqual(competing.map(response => response.statusCode).sort(), [201, 409])
@@ -778,7 +884,8 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       const path = '/widgets/' + first.definitionId + '/versions'
       assert.equal((await request('GET', path, { session: editorCookie })).statusCode, 403)
       assert.equal((await request('GET', path + '/' + first.id, { session: editorCookie })).statusCode, 404)
-      assert.deepEqual((await request('GET', '/widgets', { session: editorCookie })).json().items, [])
+      const active = async () => (await request('GET', '/widgets', { session: editorCookie })).json().items
+      assert.ok(!(await active()).some(definition => definition.id === first.definitionId))
       const versions = await request('GET', path, { session: ownerSession })
       assert.deepEqual(new Set(versions.json().items.map(item => item.id)), new Set([first.id, second.id]))
       assert.deepEqual((await request('GET', path + '/' + first.id, { session: ownerSession })).json(), first)
@@ -798,9 +905,9 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.equal((await request('PUT', activation, {
         session: ownerSession, payload: { versionId: first.id, expectedActiveVersionId: null },
       })).statusCode, 200)
-      assert.deepEqual((await request('GET', '/widgets', { session: editorCookie })).json().items, [{
+      assert.deepEqual((await active()).find(definition => definition.id === first.definitionId), {
         id: first.definitionId, key: manifest.key, title: manifest.title, activeVersionId: first.id, retired: false,
-      }])
+      })
       assert.deepEqual((await request('GET', path + '/' + first.id, { session: editorCookie })).json(), first)
       assert.equal((await request('GET', path + '/' + second.id, { session: editorCookie })).statusCode, 404)
     })

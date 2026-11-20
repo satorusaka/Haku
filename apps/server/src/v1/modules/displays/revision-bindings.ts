@@ -1,4 +1,5 @@
-import type { FieldIssue, V1Configuration } from '@haku/contracts'
+import { v1SnapshotMaxBytes } from '@haku/contracts'
+import type { FieldIssue, V1Configuration, V1RuntimeInputState, V1RuntimeWidgetState } from '@haku/contracts'
 import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import type { WidgetVersion } from '../widgets/catalog.ts'
@@ -8,6 +9,9 @@ import type { ControlReference } from './control-contract.ts'
 type WidgetReference = { instance_id: string; definition_id: string; version_id: string }
 type ResourceBinding = { instance_id: string; input_key: string; resource_id: string }
 type RevisionBindings = { widgets: WidgetReference[]; resources: ResourceBinding[]; controls: ControlReference[] }
+const sampleId = '00000000-0000-4000-8000-000000000000'
+const sampleTime = '2026-01-01T00:00:00.000Z'
+const maximumUnit = '\u0800'.repeat(32)
 
 export async function prepareRevisionBindings(
   db: PoolClient, spaceId: string, configuration: V1Configuration, versions: WidgetVersion[],
@@ -41,6 +45,7 @@ export async function prepareRevisionBindings(
   const widgets: WidgetReference[] = []
   const bindings: ResourceBinding[] = []
   const controls: ControlReference[] = []
+  const projectedStates: V1RuntimeWidgetState[] = []
   const issues: FieldIssue[] = []
   function issue(path: string, code: string, message: string) {
     if (issues.length < 100) issues.push({ path, code, message })
@@ -64,6 +69,8 @@ export async function prepareRevisionBindings(
       }
       const manifest = version.package
       widgets.push({ instance_id: widget.id, definition_id: widget.definitionId, version_id: version.id })
+      const inputs: Array<[string, V1RuntimeInputState]> = []
+      const grantedActions: V1RuntimeWidgetState['grantedActions'] = []
       for (const placement of positions.get(widget.id) ?? []) {
         if (!manifest.footprints.some(size => size.cols === placement.cols && size.rows === placement.rows)) {
           issue(placement.path, 'UNSUPPORTED_FOOTPRINT', 'Choose a footprint supported by this widget.')
@@ -79,6 +86,10 @@ export async function prepareRevisionBindings(
         if (!Object.hasOwn(manifest.inputs, key)) issue(path + '/bindings/' + key, 'UNKNOWN_WIDGET_INPUT', 'Choose an input declared by this widget.')
       }
       for (const [key, capability] of Object.entries(manifest.inputs)) {
+        inputs.push([key, {
+          availability: 'stale', receivedAt: sampleTime,
+          value: capability === powerControl.capability ? { isOn: false } : { value: -Number.MAX_VALUE, unit: maximumUnit },
+        }])
         const id = widget.bindings[key]
         const available = id ? resources.get(id) : undefined
         const bindingPath = path + '/bindings/' + key
@@ -91,17 +102,21 @@ export async function prepareRevisionBindings(
           bindings.push(binding)
           if (declaresPowerControl(manifest, key)) {
             controls.push({ ...binding, capability, action: powerControl.action, action_contract: powerControl.contract })
+            grantedActions.push({ inputKey: key, action: powerControl.action })
           }
         }
       }
+      if (grantedActions.length > 16) issue(path, 'TOO_MANY_CONTROLS', 'A widget can expose up to 16 controls.')
+      projectedStates.push({ instanceId: widget.id, inputs: Object.fromEntries(inputs), grantedActions })
     }
   }
   if (issues.length) throw new V1Problem(422, 'INVALID_PUBLICATION', 'Unprocessable Content', undefined, { issues })
   const snapshot = {
-    revisionId: '00000000-0000-4000-8000-000000000000', projectionVersion: 0, configuration,
-    definitions: versions, widgets: [], navigation: null,
+    revisionId: sampleId, projectionVersion: Number.MAX_SAFE_INTEGER, configuration,
+    definitions: versions, widgets: projectedStates,
+    navigation: { revisionId: sampleId, navigationId: sampleId, pageId: '\u0800'.repeat(128), expiresAt: sampleTime },
   }
-  if (Buffer.byteLength(JSON.stringify(snapshot)) > 512 * 1024) {
+  if (Buffer.byteLength(JSON.stringify(snapshot)) > v1SnapshotMaxBytes) {
     throw new V1Problem(422, 'PUBLICATION_TOO_LARGE', 'Unprocessable Content')
   }
   return { widgets, resources: bindings, controls }

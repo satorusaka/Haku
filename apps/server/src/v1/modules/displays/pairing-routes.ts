@@ -7,9 +7,8 @@ import { V1Problem } from '../../problem.ts'
 import { requireOwner } from '../identity/http.ts'
 import { createAuthLimits } from '../identity/limits.ts'
 import { isOpaqueToken } from '../identity/sessions.ts'
-import { createPairingLink, listPairings, readDisplaySession, redeemPairingLink, revokePairing } from './pairings.ts'
+import { createPairingLink, displayCookie, listPairings, readDisplaySession, redeemPairingLink, revokePairing } from './pairings.ts'
 
-const displayCookie = 'haku_display'
 const cookieOptions = { path: '/', httpOnly: true, secure: true, sameSite: 'lax', maxAge: 365 * 86400 } as const
 const displayParams = z.strictObject({ displayId: z.uuid().toLowerCase() })
 const pairingParams = displayParams.extend({ pairingId: z.uuid().toLowerCase() })

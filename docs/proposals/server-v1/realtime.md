@@ -19,6 +19,8 @@ Every frame has `v:1`, `seq` and `type`. Additional fields are defined by type.
 
 `projectionVersion` increases for each changed projection per active server process. It is paired with the connection generation and is never compared across connections. The server serializes snapshots and frames so a client that receives both can retain the highest applicable projection. HTTP snapshot responses contain `revisionId`, `projectionVersion`, full `configuration`, installed widget definitions, complete filtered widget projection, and an optional current navigation intent. The client requests the announced revision. An intervening publication returns 409 and the preferred revision ID. Applying a publication requires a complete matching document and state. Failures keep the last complete layout. Offline values are stale or unavailable. Live state comes from the latest eligible fresh provider report. A slow subscriber gets coalesced state and bounded reliable notices, then a close if it cannot catch up. Reconnect obtains current state without replaying history. The HTTP routes provide command submission, status, and manual navigation acknowledgment.
 
+The paired snapshot replaces a binding ID with `null` when the current Space share or capability is missing. Its input reports unavailable and its control approvals are omitted. Approved controls are projected only with fresh eligible data. The stored revision retains its original bindings for authorized Studio history.
+
 ```mermaid
 sequenceDiagram
     participant K as Paired kiosk

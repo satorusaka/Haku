@@ -1,16 +1,11 @@
-import type { AdapterV1FromAdapter } from '@haku/contracts'
+import type { AdapterV1FromAdapter, V1RuntimeInputState } from '@haku/contracts'
 
 export type ProviderObservation = Extract<AdapterV1FromAdapter, { type: 'observations' }>['observations'][number]
-export type InputObservation = {
-  availability: 'ready' | 'stale' | 'unavailable'
-  value: ProviderObservation['value']
-  receivedAt: string | null
-}
 export type CatalogResourceIdentity = { id: string; key: string; capabilities: string[] }
 type Report = { value: ProviderObservation['value']; generation: string; sourceTime: string; receivedAt: string; acceptedAt: number }
 type Source = { generation: string; connected: boolean; byKey: Map<string, CatalogResourceIdentity>; reports: Map<string, Map<string, Report>> }
 const freshnessMs = 60000
-const unavailable: InputObservation = { availability: 'unavailable', receivedAt: null, value: null }
+export const unavailableObservation: V1RuntimeInputState = { availability: 'unavailable', receivedAt: null, value: null }
 
 function chronologicalTime(value: string) {
   const utc = new Date(value).toISOString().slice(0, -1)
@@ -64,11 +59,11 @@ export function createObservationCache(monotonic = () => performance.now(), wall
         source.reports.set(identity.id, reports)
       }
     },
-    read(integrationId: string, generation: string | null, resourceId: string, capability: string, connected: boolean): InputObservation {
+    read(integrationId: string, generation: string | null, resourceId: string, capability: string, connected: boolean): V1RuntimeInputState {
       const source = sources.get(integrationId)
       const report = source?.reports.get(resourceId)?.get(capability)
-      if (!report) return unavailable
-      if (report.value === null) return { ...unavailable, receivedAt: report.receivedAt }
+      if (!report) return unavailableObservation
+      if (report.value === null) return { ...unavailableObservation, receivedAt: report.receivedAt }
       const fresh = connected && source?.connected && generation === source.generation && report.generation === generation
         && monotonic() - report.acceptedAt < freshnessMs
       return { availability: fresh ? 'ready' : 'stale', value: report.value, receivedAt: report.receivedAt }
