@@ -197,6 +197,25 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
     assert.equal((await request('DELETE', '/auth/session', { session: renewed })).statusCode, 204)
     assert.equal((await request('GET', '/auth/sessions', { session: renewed })).statusCode, 401)
 
+    await t.test('password changes race safely and revoke every current session', async () => {
+      const options = { payload: { username: 'HomeOwner', password } }
+      const one = authCookie(await request('POST', '/auth/session', options))
+      const two = authCookie(await request('POST', '/auth/session', options))
+      const change = (session, currentPassword, newPassword, requestOrigin = origin) =>
+        request('PUT', '/auth/password', { session, payload: { currentPassword, newPassword }, requestOrigin })
+      assert.equal((await change(one, password, 'first-replacement-password', 'https://wrong.test')).statusCode, 403)
+      assert.equal((await change(one, 'wrong-password', 'first-replacement-password')).statusCode, 401)
+      const replacements = ['first-replacement-password', 'second-replacement-password']
+      const results = await Promise.all([change(one, password, replacements[0]), change(two, password, replacements[1])])
+      assert.equal(results.filter(response => response.statusCode === 204).length, 1)
+      assert.ok(results.every(response => [204, 401, 409].includes(response.statusCode)))
+      assert.equal((await request('GET', '/auth/sessions', { session: one })).statusCode, 401)
+      assert.equal((await request('GET', '/auth/sessions', { session: two })).statusCode, 401)
+      assert.equal((await request('POST', '/auth/session', options)).statusCode, 401)
+      const newPassword = replacements[results.findIndex(response => response.statusCode === 204)]
+      assert.equal((await request('POST', '/auth/session', { payload: { username: 'HomeOwner', password: newPassword } })).statusCode, 200)
+    })
+
     for (let attempt = 0; attempt < 8; attempt++) {
       assert.equal((await request('POST', '/auth/session', { payload: { username: 'limited', password } })).statusCode, 401)
     }

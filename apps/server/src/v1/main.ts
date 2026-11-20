@@ -4,12 +4,27 @@ import { databaseConnection, serverOptions } from '../config.ts'
 import { acquireV1Database, V1StartupError, verifyV1Lock } from './database.ts'
 import { checkV1Schema, checkV1ServingPrivileges, migrateV1Schema, readV1Migrations } from './schema.ts'
 import { createV1App } from './app.ts'
-import { requireArgon2 } from './modules/identity/password.ts'
+import { hashPassword, requireArgon2 } from './modules/identity/password.ts'
+import { recoverOwnerPassword, recoveryPasswordFromStdin } from './modules/identity/recovery.ts'
 import { bootstrapRequired, digestToken, opaqueToken } from './modules/identity/sessions.ts'
 
-export async function runV1(command: 'migrate-v1' | 'serve-v1', env: NodeJS.ProcessEnv) {
+export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-v1', env: NodeJS.ProcessEnv) {
   const migrations = await readV1Migrations()
   const connection = databaseConnection(env)
+  if (command === 'recover-owner-v1') {
+    requireArgon2()
+    const password = await recoveryPasswordFromStdin(process.stdin)
+    const lock = await acquireV1Database(connection, 'migrate', () => undefined)
+    try {
+      await checkV1Schema(lock.client, migrations)
+      await checkV1ServingPrivileges(lock.client)
+      await recoverOwnerPassword(lock.client, await hashPassword(password))
+      console.info('Haku v1 Owner password reset. All Owner sessions are revoked.')
+    } finally {
+      await lock.close()
+    }
+    return
+  }
   if (command === 'migrate-v1') {
     const servingRole = env.HAKU_V1_SERVING_ROLE
     if (!servingRole) throw new V1StartupError('Set HAKU_V1_SERVING_ROLE to the Haku v1 serving login.')

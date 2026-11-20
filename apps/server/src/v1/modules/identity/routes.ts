@@ -12,6 +12,7 @@ import { initializeHousehold, normalizeUsername } from './bootstrap.ts'
 import { createEditorInvitation, redeemEditorInvitation, revokeEditorInvitation } from './invitations.ts'
 import { createAuthLimits } from './limits.ts'
 import { hashPassword, verifyPassword } from './password.ts'
+import { accountPassword, changePassword } from './recovery.ts'
 import { bootstrapRequired, currentSession, digestToken, listSessions, loginCandidate, replaceSession, revokeSession } from './sessions.ts'
 import type { Account } from './sessions.ts'
 
@@ -25,6 +26,7 @@ const invitationParams = z.strictObject({ invitationId: z.uuid() })
 const accountParams = z.strictObject({ userId: z.uuid().toLowerCase() })
 const spaceParams = z.strictObject({ spaceId: z.uuid().toLowerCase() })
 const membershipParams = spaceParams.extend({ userId: z.uuid().toLowerCase() })
+const passwordChange = z.strictObject({ currentPassword: z.string().min(1).max(256), newPassword: z.string().min(12).max(256) })
 const spaceInput = z.strictObject({ name: z.string().trim().min(1).max(120).refine(value => !/\p{Cc}/u.test(value)) })
 const invitationInput = z.strictObject({ spaceIds: z.array(z.uuid().toLowerCase()).min(1).max(32)
   .refine(ids => ids.length === new Set(ids).size) })
@@ -205,6 +207,24 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   })
 
   app.get('/api/v1/auth/sessions', async request => listSessions(pool, await requireSession(request)))
+
+  app.put('/api/v1/auth/password', { bodyLimit: 4096 }, async (request, reply) => {
+    const actor = await requireSession(request)
+    const { currentPassword, newPassword } = validate(passwordChange, request.body)
+    if (!limits.allow(`password:${actor.id}`, 8)) throw throttle()
+    const release = limits.reserve()
+    if (!release) throw throttle()
+    try {
+      const previousHash = await accountPassword(pool, actor.id)
+      if (!await verifyPassword(currentPassword, previousHash) || !previousHash) {
+        throw new V1Problem(401, 'INVALID_CREDENTIALS', 'Unauthorized')
+      }
+      const nextHash = await hashPassword(newPassword)
+      const changed = await inV1Transaction(pool, db => changePassword(db, actor.id, nextHash, previousHash))
+      if (!changed) throw new V1Problem(409, 'CREDENTIALS_CHANGED', 'Conflict')
+      return reply.clearCookie(sessionCookie, cookieOptions).code(204).send()
+    } finally { release() }
+  })
 
   app.delete('/api/v1/auth/sessions/:sessionId', async (request, reply) => {
     const actor = await requireSession(request)

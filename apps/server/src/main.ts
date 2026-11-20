@@ -6,7 +6,7 @@ import { runV1 } from './v1/main.ts'
 import { V1StartupError } from './v1/database.ts'
 
 const command = process.argv[2] ?? 'develop'
-if (command === 'migrate-v1' || command === 'serve-v1') {
+if (command === 'migrate-v1' || command === 'serve-v1' || command === 'recover-owner-v1') {
   try {
     await runV1(command, process.env)
   } catch (error) {
@@ -20,7 +20,7 @@ if (command === 'migrate-v1' || command === 'serve-v1') {
 
 async function runPreview(command: string) {
   if (!['develop', 'migrate', 'serve', 'invalidate-restored-access'].includes(command)) {
-    throw new Error('Use develop, serve, migrate, invalidate-restored-access, serve-v1 or migrate-v1.')
+    throw new Error('Use develop, serve, migrate, invalidate-restored-access, serve-v1, migrate-v1 or recover-owner-v1.')
   }
 
   const pool = connectDatabase(databaseConnection(process.env))
