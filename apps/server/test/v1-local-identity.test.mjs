@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {
-  v1CommandSchema, v1DisplayFrameMaxBytes, v1DisplayStreamSchema, v1DisplaySubprotocol, v1RuleRunSchema, v1RuleSchema, v1RuntimeSnapshotSchema,
+  v1CommandSchema, v1DisplayFrameMaxBytes, v1DisplayStreamSchema, v1DisplaySubprotocol,
+  v1RuleRunSchema, v1RuleSchema, v1RuntimeSnapshotSchema, v1WidgetPackageSchema,
 } from '@haku/contracts'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
@@ -21,6 +22,7 @@ import { connectHomeAssistant } from '../src/v1/modules/integrations/home-assist
 import { createIntegrationLifecycle } from '../src/v1/modules/integrations/lifecycle.ts'
 import { createCommandStore } from '../src/v1/modules/runtime/command-store.ts'
 import { createRuntimeCommands } from '../src/v1/modules/runtime/commands.ts'
+import { widgetPackageDigest } from '../src/v1/modules/widgets/catalog.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { fakeOidcIssuer } from '../test-support/fake-oidc.mjs'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
@@ -812,11 +814,25 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
             })).statusCode, 200)
             return widget
           }
-          const widget = await stage(registration)
+          const builtin = (await owner('GET', '/widgets')).json().items.find(widget => widget.key === 'haku.light')
+          assert.ok(builtin)
+          const versionPath = '/widgets/' + builtin.id + '/versions/' + builtin.activeVersionId
+          const served = await request('GET', versionPath, { server, session: editorCookie })
+          assert.equal(served.statusCode, 200, served.body)
+          const widget = served.json()
+          assert.equal(widget.package.key, 'haku.light')
+          assert.equal(widget.digest, widgetPackageDigest(v1WidgetPackageSchema.parse(widget.package)))
+          assert.deepEqual(widget.package.footprints, [{ cols: 2, rows: 2 }])
+          assert.equal((await request('GET', '/widgets', { server, session: editorCookie })).json().items.find(widget => widget.key === 'haku.light').id,
+            builtin.id)
+          assert.equal((await owner('DELETE', '/widgets/' + builtin.id)).json().code, 'BUILTIN_WIDGET')
+          assert.equal((await owner('POST', '/widgets/imports', widget.package)).json().code, 'RESERVED_WIDGET_KEY')
+          await assert.rejects(pool.query('UPDATE haku_v1.widget_definitions SET active_version_id = NULL WHERE id = $1', [builtin.id]),
+            { code: '23514' })
           const widgetId = randomUUID()
           const draft = (await owner('GET', displayPath + '/draft')).json().configuration
           draft.pages[0].widgets.push({ id: widgetId, definitionId: widget.definitionId, bindings: { light: resource.id }, settings: {} })
-          draft.pages[0].layouts.landscape.placements.push({ instanceId: widgetId, col: 0, row: 0, cols: 1, rows: 1 })
+          draft.pages[0].layouts.landscape.placements.push({ instanceId: widgetId, col: 0, row: 0, cols: 2, rows: 2 })
           assert.equal((await owner('PUT', displayPath + '/draft', { expectedVersion: 0, configuration: draft })).statusCode, 200)
           const published = await owner('POST', displayPath + '/publications', { expectedVersion: 1, expectedRevisionId: null })
           assert.equal(published.statusCode, 201, published.body)

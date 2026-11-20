@@ -4,10 +4,11 @@ import type { Pool, PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 
 export type WidgetVersion = { id: string; definitionId: string; digest: string; package: V1WidgetPackage; createdAt: Date }
+export const builtInLightKey = 'haku.light'
 type Definition = { id: string; key: string; title: string; activeVersionId: string; retired: false }
 const columns = 'id, definition_id AS "definitionId", digest, artifact AS "package", created_at AS "createdAt"'
 
-function packageDigest(manifest: V1WidgetPackage) {
+export function widgetPackageDigest(manifest: V1WidgetPackage) {
   const canonical = JSON.stringify(manifest, (_key, value: unknown) => {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return value
     const fields = value as Record<string, unknown>
@@ -28,7 +29,7 @@ export async function stageWidgetVersion(db: PoolClient, manifest: V1WidgetPacka
   const { rows: [version] } = await db.query<WidgetVersion>(`
     INSERT INTO haku_v1.widget_versions (definition_id, id, digest, release, artifact)
     VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING RETURNING ${columns}
-  `, [definition.id, randomUUID(), packageDigest(manifest), manifest.release, manifest])
+  `, [definition.id, randomUUID(), widgetPackageDigest(manifest), manifest.release, manifest])
   if (!version) throw new V1Problem(409, 'WIDGET_VERSION_EXISTS', 'Conflict')
   return version
 }

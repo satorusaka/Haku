@@ -5,6 +5,7 @@ import { V1Problem } from '../../problem.ts'
 import { appendRevision } from '../displays/publications.ts'
 import { prepareRevisionBindings } from '../displays/revision-bindings.ts'
 import { lockSpace } from '../spaces/store.ts'
+import { builtInLightKey } from './catalog.ts'
 import type { WidgetVersion } from './catalog.ts'
 
 async function lockDefinition(db: PoolClient, id: string) {
@@ -97,7 +98,8 @@ export async function activateWidgetVersion(db: PoolClient, id: string, versionI
 }
 
 export async function retireWidgetDefinition(db: PoolClient, id: string) {
-  await lockDefinition(db, id)
+  const definition = await lockDefinition(db, id)
+  if (definition.key === builtInLightKey) throw new V1Problem(409, 'BUILTIN_WIDGET', 'Conflict')
   await requireUnreferencedDefinition(db, id)
   await db.query('UPDATE haku_v1.widget_definitions SET retired = true, active_version_id = NULL WHERE id = $1', [id])
 }
