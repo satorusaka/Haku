@@ -1241,6 +1241,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
           "401": {
             "$ref": "#/components/responses/Problem401"
           },
@@ -1259,7 +1262,8 @@
           "503": {
             "$ref": "#/components/responses/Problem503"
           }
-        }
+        },
+        "description": "Retired resources that are still shared are included with retired availability."
       }
     },
     "/api/v1/spaces/{spaceId}/resources/{resourceId}": {
@@ -1286,6 +1290,9 @@
         "responses": {
           "204": {
             "description": "Completed"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
           },
           "401": {
             "$ref": "#/components/responses/Problem401"
@@ -1334,6 +1341,9 @@
           "204": {
             "description": "Completed"
           },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
           "401": {
             "$ref": "#/components/responses/Problem401"
           },
@@ -1352,7 +1362,8 @@
           "503": {
             "$ref": "#/components/responses/Problem503"
           }
-        }
+        },
+        "description": "Removing an already absent share from an active Space succeeds."
       }
     },
     "/api/v1/spaces/{spaceId}/displays": {
@@ -2937,6 +2948,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
           },
           "401": {
             "$ref": "#/components/responses/Problem401"
