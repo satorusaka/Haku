@@ -2,7 +2,7 @@ import type { Client, Pool, PoolClient } from 'pg'
 import { V1StartupError } from '../../database.ts'
 import { lockAccount } from './sessions.ts'
 
-export async function accountPassword(pool: Pool, accountId: string) {
+export async function accountPassword(pool: Pool | PoolClient, accountId: string) {
   const { rows: [account] } = await pool.query<{ password_hash: string }>(
     'SELECT password_hash FROM haku_v1.accounts WHERE id = $1 AND enabled', [accountId],
   )

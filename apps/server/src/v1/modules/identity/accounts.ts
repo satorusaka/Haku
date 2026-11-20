@@ -5,7 +5,8 @@ import type { Account } from './sessions.ts'
 
 export async function listAccounts(pool: Pool, after: string | null, limit: number) {
   const { rows } = await pool.query<Account>(`
-    SELECT account.id, account.username, account.enabled AS active, false AS "oidcLinked",
+    SELECT account.id, account.username, account.enabled AS active,
+      EXISTS (SELECT FROM haku_v1.oidc_identities AS identity WHERE identity.account_id = account.id) AS "oidcLinked",
       CASE WHEN account.id = installation.owner_user_id THEN 'owner' ELSE 'editor' END AS role
     FROM haku_v1.accounts AS account JOIN haku_v1.installation AS installation ON installation.singleton
     WHERE $1::uuid IS NULL OR account.id > $1

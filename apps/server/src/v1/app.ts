@@ -24,6 +24,7 @@ export function createV1App(ready: () => boolean, logging = true, identity?: Loc
   app.addHook('onRequest', async (request, reply) => {
     reply.header('Cache-Control', 'no-store')
     reply.header('X-Content-Type-Options', 'nosniff')
+    reply.header('Referrer-Policy', 'no-referrer')
     reply.header('X-Request-Id', request.id)
     if (!ready() && !['/health/live', '/health/ready'].includes(request.url.split('?')[0])) {
       return problem(request, reply, 503, 'UNAVAILABLE', 'Service Unavailable')
