@@ -5,7 +5,9 @@ import type { Pool } from 'pg'
 import { z } from 'zod'
 import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
+import { archiveSpace, assignMember, createSpace, listMemberships, removeMember, renameSpace } from '../spaces/admin.ts'
 import { listAccessibleSpaces } from '../spaces/store.ts'
+import { disableEditor, listAccounts } from './accounts.ts'
 import { initializeHousehold, normalizeUsername } from './bootstrap.ts'
 import { createEditorInvitation, redeemEditorInvitation, revokeEditorInvitation } from './invitations.ts'
 import { createAuthLimits } from './limits.ts'
@@ -20,9 +22,13 @@ const credentials = z.strictObject({ username, password: z.string().min(1).max(2
 const bootstrap = credentials.extend({ password: z.string().min(12).max(256), code: z.string().regex(/^[A-Za-z0-9_-]{43}$/) })
 const sessionParams = z.strictObject({ sessionId: z.uuid() })
 const invitationParams = z.strictObject({ invitationId: z.uuid() })
+const accountParams = z.strictObject({ userId: z.uuid().toLowerCase() })
+const spaceParams = z.strictObject({ spaceId: z.uuid().toLowerCase() })
+const membershipParams = spaceParams.extend({ userId: z.uuid().toLowerCase() })
+const spaceInput = z.strictObject({ name: z.string().trim().min(1).max(120).refine(value => !/\p{Cc}/u.test(value)) })
 const invitationInput = z.strictObject({ spaceIds: z.array(z.uuid().toLowerCase()).min(1).max(32)
   .refine(ids => ids.length === new Set(ids).size) })
-const spaceQuery = z.strictObject({
+const pageQuery = z.strictObject({
   cursor: z.string().max(128).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
 })
@@ -77,10 +83,34 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   async function requireOwner(request: FastifyRequest) {
     const actor = await requireSession(request)
     if (actor.role !== 'owner') throw new V1Problem(403, 'OWNER_REQUIRED', 'Forbidden')
+    return actor
   }
 
-  function cursorMac(accountId: string, id: string) {
-    return createHmac('sha256', cursorKey).update(`spaces:${accountId}:${id}`).digest()
+  function cursorMac(scope: string, id: string) {
+    return createHmac('sha256', cursorKey).update(`${scope}:${id}`).digest()
+  }
+
+  function readPage(scope: string, request: FastifyRequest) {
+    const query = validate(pageQuery, request.query)
+    let after: string | null = null
+    if (query.cursor) {
+      const cursor = cursorFormat.exec(query.cursor)
+      if (!cursor || !z.uuid().safeParse(cursor[1]).success
+        || !timingSafeEqual(cursorMac(scope, cursor[1]), Buffer.from(cursor[2], 'base64url'))) {
+        throw new V1Problem(400, 'INVALID_CURSOR', 'Bad Request')
+      }
+      after = cursor[1]
+    }
+    return { scope, after, count: query.limit + 1 }
+  }
+
+  function pageOf<T extends { id: string }>(page: ReturnType<typeof readPage>, rows: T[]) {
+    const items = rows.slice(0, page.count - 1)
+    const last = rows.length === page.count ? items.at(-1) : undefined
+    return {
+      items,
+      nextCursor: last ? last.id + '.' + cursorMac(page.scope, last.id).toString('base64url') : null,
+    }
   }
 
   app.get('/api/v1/auth/state', async request => {
@@ -186,22 +216,63 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
 
   app.get('/api/v1/spaces', async request => {
     const actor = await requireSession(request)
-    const query = validate(spaceQuery, request.query)
-    let after = null
-    if (query.cursor) {
-      const cursor = cursorFormat.exec(query.cursor)
-      if (!cursor || !z.uuid().safeParse(cursor[1]).success
-        || !timingSafeEqual(cursorMac(actor.id, cursor[1]), Buffer.from(cursor[2], 'base64url'))) {
-        throw new V1Problem(400, 'INVALID_CURSOR', 'Bad Request')
-      }
-      after = cursor[1]
-    }
-    const spaces = await listAccessibleSpaces(pool, actor.id, after, query.limit + 1)
-    const items = spaces.slice(0, query.limit)
-    const nextId = spaces.length > query.limit ? items.at(-1)!.id : null
-    return {
-      items: items.map(space => ({ ...space, archived: false })),
-      nextCursor: nextId ? nextId + '.' + cursorMac(actor.id, nextId).toString('base64url') : null,
-    }
+    const page = readPage(`spaces:${actor.id}`, request)
+    const spaces = await listAccessibleSpaces(pool, actor.id, page.after, page.count)
+    return pageOf(page, spaces.map(space => ({ ...space, archived: false })))
+  })
+
+  app.get('/api/v1/accounts', async request => {
+    const actor = await requireOwner(request)
+    const page = readPage(`accounts:${actor.id}`, request)
+    return pageOf(page, await listAccounts(pool, page.after, page.count))
+  })
+
+  app.delete('/api/v1/accounts/:userId', async (request, reply) => {
+    await requireOwner(request)
+    const { userId } = validate(accountParams, request.params)
+    await inV1Transaction(pool, db => disableEditor(db, userId))
+    return reply.code(204).send()
+  })
+
+  app.post('/api/v1/spaces', { bodyLimit: 4096 }, async (request, reply) => {
+    await requireOwner(request)
+    const { name } = validate(spaceInput, request.body)
+    return reply.code(201).send(await createSpace(pool, name))
+  })
+
+  app.patch('/api/v1/spaces/:spaceId', { bodyLimit: 4096 }, async request => {
+    await requireOwner(request)
+    const { spaceId } = validate(spaceParams, request.params)
+    const { name } = validate(spaceInput, request.body)
+    return inV1Transaction(pool, db => renameSpace(db, spaceId, name))
+  })
+
+  app.delete('/api/v1/spaces/:spaceId', async (request, reply) => {
+    await requireOwner(request)
+    const { spaceId } = validate(spaceParams, request.params)
+    await inV1Transaction(pool, db => archiveSpace(db, spaceId))
+    return reply.code(204).send()
+  })
+
+  app.get('/api/v1/spaces/:spaceId/members', async request => {
+    const actor = await requireOwner(request)
+    const { spaceId } = validate(spaceParams, request.params)
+    const page = readPage(`members:${actor.id}:${spaceId}`, request)
+    const result = pageOf(page, await inV1Transaction(pool, db => listMemberships(db, spaceId, page.after, page.count)))
+    return { ...result, items: result.items.map(member => ({ spaceId, userId: member.id })) }
+  })
+
+  app.put('/api/v1/spaces/:spaceId/members/:userId', async (request, reply) => {
+    await requireOwner(request)
+    const { spaceId, userId } = validate(membershipParams, request.params)
+    await inV1Transaction(pool, db => assignMember(db, spaceId, userId))
+    return reply.code(204).send()
+  })
+
+  app.delete('/api/v1/spaces/:spaceId/members/:userId', async (request, reply) => {
+    await requireOwner(request)
+    const { spaceId, userId } = validate(membershipParams, request.params)
+    await inV1Transaction(pool, db => removeMember(db, spaceId, userId))
+    return reply.code(204).send()
   })
 }

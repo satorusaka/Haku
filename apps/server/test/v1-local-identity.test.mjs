@@ -143,10 +143,52 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.equal((await redeem(active.code)).statusCode, 422)
     })
 
+    await t.test('Owner manages Spaces and memberships while Editors remain scoped', async () => {
+      assert.equal((await request('GET', '/accounts', { session: editorCookie })).statusCode, 403)
+      const accounts = (await request('GET', '/accounts?limit=1', { session: ownerSession })).json()
+      assert.equal(accounts.items.length, 1)
+      assert.ok(accounts.nextCursor)
+      const reused = '/spaces?cursor=' + encodeURIComponent(accounts.nextCursor)
+      assert.equal((await request('GET', reused, { session: ownerSession })).statusCode, 400)
+      assert.equal((await request('DELETE', '/accounts/' + owner.id, { session: ownerSession })).statusCode, 409)
+
+      const payload = { name: 'Study' }
+      assert.equal((await request('POST', '/spaces', { session: editorCookie, payload })).statusCode, 403)
+      const createdSpace = await request('POST', '/spaces', { session: ownerSession, payload })
+      assert.equal(createdSpace.statusCode, 201, createdSpace.body)
+      const space = createdSpace.json()
+      const path = '/spaces/' + space.id
+      const memberships = path + '/members'
+      const member = memberships + '/' + editorId
+      assert.equal((await request('GET', memberships, { session: editorCookie })).statusCode, 403)
+      assert.equal((await request('PUT', memberships + '/' + owner.id, { session: ownerSession })).statusCode, 409)
+      assert.equal((await request('PUT', member, { session: ownerSession })).statusCode, 204)
+      assert.equal((await request('PUT', member, { session: ownerSession })).statusCode, 204)
+      assert.deepEqual((await request('GET', memberships, { session: ownerSession })).json().items,
+        [{ spaceId: space.id, userId: editorId }])
+      const renamed = await request('PATCH', path, { session: ownerSession, payload: { name: 'Music Room' } })
+      assert.equal(renamed.statusCode, 200)
+      assert.equal(renamed.json().name, 'Music Room')
+      assert.ok((await request('GET', '/spaces', { session: editorCookie })).json().items.some(item => item.id === space.id))
+      assert.equal((await request('DELETE', member, { session: ownerSession })).statusCode, 204)
+      assert.ok((await request('GET', '/spaces', { session: editorCookie })).json().items.every(item => item.id !== space.id))
+      const racing = await Promise.all([
+        request('PUT', member, { session: ownerSession }),
+        request('DELETE', path, { session: ownerSession }),
+      ])
+      assert.ok([204, 404].includes(racing[0].statusCode))
+      assert.equal(racing[1].statusCode, 204)
+      assert.equal((await request('GET', memberships, { session: ownerSession })).statusCode, 404)
+      const home = (await request('GET', '/spaces', { session: ownerSession })).json().items.find(item => item.name === 'Home')
+      assert.equal((await request('DELETE', '/spaces/' + home.id, { session: ownerSession })).statusCode, 409)
+    })
+
     await setupDb.query("UPDATE haku_v1.human_sessions SET created_at = now() - interval '2 days', last_seen_at = now() - interval '13 hours' WHERE account_id = $1", [editorId])
     assert.equal((await request('GET', '/spaces', { session: editorCookie })).statusCode, 401)
     const activeEditor = authCookie(await request('POST', '/auth/session', { payload: { username: 'Editor', password } }))
-    await setupDb.query('UPDATE haku_v1.accounts SET enabled = false WHERE id = $1', [editorId])
+    assert.equal((await request('DELETE', '/accounts/' + editorId, { session: activeEditor })).statusCode, 403)
+    assert.equal((await request('DELETE', '/accounts/' + editorId, { session: ownerSession })).statusCode, 204)
+    assert.equal((await setupDb.query('SELECT count(*) FROM haku_v1.human_sessions WHERE account_id = $1', [editorId])).rows[0].count, '0')
     assert.equal((await request('GET', '/spaces', { session: activeEditor })).statusCode, 401)
     assert.equal((await request('POST', '/auth/session', { payload: { username: 'Editor', password } })).statusCode, 401)
     await setupDb.query("UPDATE haku_v1.human_sessions SET created_at = now() - interval '8 days', last_seen_at = now() - interval '7 days', expires_at = now() - interval '1 day' WHERE account_id = $1", [owner.id])

@@ -9,6 +9,10 @@ const tokenFormat = /^[A-Za-z0-9_-]{43}$/
 export const opaqueToken = () => randomBytes(32).toString('base64url')
 export const digestToken = (token: string) => createHash('sha256').update(token).digest()
 
+export async function lockAccount(db: PoolClient, accountId: string) {
+  await db.query("SELECT pg_advisory_xact_lock(hashtextextended('haku:human-session:' || $1::uuid::text, 0))", [accountId])
+}
+
 export function isOpaqueToken(token: unknown): token is string {
   return typeof token === 'string' && tokenFormat.test(token)
 }
@@ -30,7 +34,7 @@ export async function loginCandidate(db: Db, usernameKey: string) {
 export async function replaceSession(db: PoolClient, accountId: string, passwordHash: string, previousToken?: string) {
   const token = opaqueToken()
   const sessionId = randomUUID()
-  await db.query("SELECT pg_advisory_xact_lock(hashtextextended('haku:human-session:' || $1::text, 0))", [accountId])
+  await lockAccount(db, accountId)
   const { rowCount } = await db.query(`
     INSERT INTO haku_v1.human_sessions (id, account_id, token_digest)
     SELECT $1, id, $2 FROM haku_v1.accounts WHERE id = $3 AND enabled AND password_hash = $4
