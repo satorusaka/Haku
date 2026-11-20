@@ -21,11 +21,45 @@ export async function readIntegration(db: Pool | PoolClient, id: string) {
   return integration
 }
 
-export async function createIntegration(db: PoolClient, cipher: Parameters<typeof registerIntegration>[1], input: IntegrationConfiguration) {
+export async function createIntegration(db: PoolClient, cipher: Parameters<typeof registerIntegration>[1], input: IntegrationConfiguration, providerInstanceId: string) {
   await db.query('SELECT pg_advisory_xact_lock(68426712::bigint)')
   const { rows: [capacity] } = await db.query<{ count: number }>('SELECT count(*)::int AS count FROM haku_v1.integrations')
   if (capacity.count >= maxIntegrations) throw new V1Problem(409, 'INTEGRATION_LIMIT', 'Conflict')
-  return readIntegration(db, (await registerIntegration(db, cipher, input)).id)
+  return readIntegration(db, (await registerIntegration(db, cipher, input, providerInstanceId)).id)
+}
+
+export async function readIntegrationConfiguration(pool: Pool, id: string) {
+  const { rows: [configuration] } = await pool.query<{
+    kind: IntegrationConfiguration['kind']; name: string; endpoint: string; providerInstanceId: string | null; version: string
+  }>(`
+    SELECT kind, name, endpoint, provider_instance_id AS "providerInstanceId", configuration_version AS version
+    FROM haku_v1.integrations WHERE id = $1
+  `, [id])
+  if (!configuration) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+  return configuration
+}
+
+export async function replaceIntegrationConfiguration(
+  db: PoolClient, id: string, version: string, providerInstanceId: string, name: string, endpoint: string, envelope: string,
+) {
+  const { rows: [integration] } = await db.query<Integration>(`
+    UPDATE haku_v1.integrations SET name = $4, endpoint = $5, secret_envelope = $6,
+      configuration_version = configuration_version + 1, connection_generation = NULL, catalog_sequence = 0,
+      status = CASE WHEN enabled THEN 'connecting' ELSE 'disabled' END
+    WHERE id = $1 AND configuration_version = $2 AND provider_instance_id = $3 RETURNING ${summary}
+  `, [id, version, providerInstanceId, name, endpoint, envelope])
+  if (!integration) throw new V1Problem(409, 'INTEGRATION_CHANGED', 'Conflict')
+  return integration
+}
+
+export async function requestIntegrationReconnect(db: PoolClient, id: string) {
+  const result = await db.query(`
+    UPDATE haku_v1.integrations SET status = 'connecting', connection_generation = NULL, catalog_sequence = 0
+    WHERE id = $1 AND enabled AND kind = 'external'
+  `, [id])
+  if (result.rowCount) return
+  await readIntegration(db, id)
+  throw new V1Problem(409, 'INTEGRATION_UNAVAILABLE', 'Conflict')
 }
 
 export async function setIntegrationEnabled(db: PoolClient, id: string, enabled: boolean) {

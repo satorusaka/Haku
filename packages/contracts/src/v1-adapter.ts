@@ -41,6 +41,7 @@ const events = z.discriminatedUnion('capability', [
 export const adapterV1FromAdapterSchema = z.discriminatedUnion('type', [
   frame.extend({
     type: z.literal('ready'), major: z.literal(1), adapterName: text(120), adapterVersion: text(64),
+    providerInstanceId: z.uuid().toLowerCase(),
     capabilities: z.array(capabilityId).max(64).refine(distinct),
   }),
   frame.extend({ type: z.literal('catalog'), snapshotId: z.uuid(), batch: z.int().nonnegative(), final: z.boolean(), resources: resourceBatch }),

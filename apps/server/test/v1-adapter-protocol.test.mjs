@@ -9,7 +9,8 @@ const snapshotId = randomUUID()
 const light = { key: 'light.kitchen', label: 'Kitchen light', capabilities: ['light.power.v1'] }
 const sensor = { key: 'sensor.kitchen', label: 'Kitchen temperature', capabilities: ['sensor.number.v1'] }
 const reportedAt = '2026-01-01T12:00:00Z'
-const ready = { type: 'ready', major: 1, adapterName: 'Example', adapterVersion: '1.0', capabilities: [...light.capabilities, ...sensor.capabilities] }
+const ready = { type: 'ready', major: 1, adapterName: 'Example', adapterVersion: '1.0', providerInstanceId: randomUUID(),
+  capabilities: [...light.capabilities, ...sensor.capabilities] }
 const catalog = { type: 'catalog', snapshotId, batch: 0, final: true, resources: [light, sensor] }
 const observation = { key: light.key, capability: 'light.power.v1', reportedAt, availability: 'ready', value: { isOn: true } }
 const event = { type: 'event', key: light.key, capability: observation.capability, name: 'changed',
@@ -22,6 +23,7 @@ test('v1 adapter schemas validate directions, enumerated capabilities and typed 
   assert.equal(adapterV1FromHakuSchema.safeParse(hello).success, true)
   assert.equal(adapterV1FromAdapterSchema.safeParse(hello).success, false)
   assert.equal(adapterV1FromHakuSchema.safeParse(envelope(1, ready)).success, false)
+  assert.equal(adapterV1FromAdapterSchema.safeParse(envelope(1, { ...ready, providerInstanceId: undefined })).success, false)
   assert.equal(adapterV1FromAdapterSchema.safeParse(envelope(1, { ...ready, capabilities: ['sensor.number.v2'] })).success, true)
   const invoke = envelope(2, { type: 'invoke', invocationId: randomUUID(), key: light.key, capability: 'light.power.v1',
     action: 'setPower', args: { isOn: false }, expiresAt: reportedAt })
