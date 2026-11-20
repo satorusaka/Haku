@@ -23,8 +23,9 @@ export async function bootstrapRequired(db: Db | Client) {
 }
 
 export async function loginCandidate(db: Db, usernameKey: string) {
-  const { rows: [row] } = await db.query<{ id: string; username: string; password_hash: string; enabled: boolean; role: Account['role'] }>(`
+  const { rows: [row] } = await db.query<{ id: string; username: string; password_hash: string; enabled: boolean; role: Account['role']; oidcLinked: boolean }>(`
     SELECT account.id, account.username, account.password_hash, account.enabled,
+      EXISTS (SELECT FROM haku_v1.oidc_identities AS identity WHERE identity.account_id = account.id) AS "oidcLinked",
       CASE WHEN account.id = installation.owner_user_id THEN 'owner' ELSE 'editor' END AS role
     FROM haku_v1.accounts AS account JOIN haku_v1.installation AS installation ON installation.singleton
     WHERE account.username_key = $1`, [usernameKey])
@@ -63,7 +64,8 @@ export async function currentSession(db: Db, token: string | undefined): Promise
     FROM haku_v1.accounts AS account, haku_v1.installation AS installation
     WHERE session.token_digest = $1 AND account.id = session.account_id AND account.enabled AND installation.singleton
       AND session.expires_at > statement_timestamp() AND session.last_seen_at > statement_timestamp() - interval '12 hours'
-    RETURNING session.id AS "sessionId", account.id, account.username, account.enabled AS active, false AS "oidcLinked",
+    RETURNING session.id AS "sessionId", account.id, account.username, account.enabled AS active,
+      EXISTS (SELECT FROM haku_v1.oidc_identities AS identity WHERE identity.account_id = account.id) AS "oidcLinked",
       CASE WHEN account.id = installation.owner_user_id THEN 'owner' ELSE 'editor' END AS role
   `, [digestToken(token)])
   return row ?? null

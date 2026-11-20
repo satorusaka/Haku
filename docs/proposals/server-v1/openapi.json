@@ -492,6 +492,16 @@
               "maxLength": 4096
             },
             "description": "OIDC callback error"
+          },
+          {
+            "name": "iss",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            "description": "Optional authorization response issuer"
           }
         ],
         "responses": {

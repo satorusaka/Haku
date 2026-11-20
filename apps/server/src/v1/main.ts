@@ -38,7 +38,7 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
     return
   }
 
-  const { host, port, origin, secret, trustedProxies } = serverOptions(env, true)
+  const { host, port, origin, secret, trustedProxies, oidc } = serverOptions(env, true)
   if (!secret) throw new V1StartupError('Configure an encryption key before serving Haku v1.')
   requireArgon2()
   let ready = false
@@ -91,7 +91,7 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
     pool = new pg.Pool({ ...config, max: 8, connectionTimeoutMillis: 5000, statement_timeout: 4000 })
     pool.on('error', () => app?.log.warn('An idle Haku v1 database connection closed'))
     app = createV1App(() => ready, true, {
-      pool, origin, cursorKey: secret, trustedProxies,
+      pool, origin, cursorKey: secret, trustedProxies, oidc,
       setup: code ? { digest: digestToken(code), expiresAt: Date.now() + 600000 } : undefined,
     })
     await app.listen({ host, port })

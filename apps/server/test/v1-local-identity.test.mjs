@@ -7,6 +7,7 @@ import { acquireV1Database } from '../src/v1/database.ts'
 import { hashPassword } from '../src/v1/modules/identity/password.ts'
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
+import { fakeOidcIssuer } from '../test-support/fake-oidc.mjs'
 
 const database = process.env.HAKU_V1_TEST_DATABASE_URL
 const origin = 'https://haku.test'
@@ -43,8 +44,8 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
   const cursorKey = randomBytes(32)
   const app = createV1App(() => true, false, { pool, origin, cursorKey, setup: { digest: digestToken(setupCode), expiresAt: Date.now() + 600000 } })
   const expiredApp = createV1App(() => true, false, { pool, origin, cursorKey, setup: { digest: digestToken(setupCode), expiresAt: 1 } })
-  const request = (method, path, { session, payload, requestOrigin = origin, server = app } = {}) => server.inject({
-    method, url: '/api/v1' + path, payload,
+  const request = (method, path, { session, payload, requestOrigin = origin, server = app, remoteAddress } = {}) => server.inject({
+    method, url: '/api/v1' + path, payload, remoteAddress,
     headers: { origin: requestOrigin, ...(session ? { cookie: session } : {}) },
   })
   const authCookie = response => response.headers['set-cookie'].split(';')[0]
@@ -197,6 +198,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
     assert.equal((await request('DELETE', '/auth/session', { session: renewed })).statusCode, 204)
     assert.equal((await request('GET', '/auth/sessions', { session: renewed })).statusCode, 401)
 
+    let currentOwnerPassword = password
     await t.test('password changes race safely and revoke every current session', async () => {
       const options = { payload: { username: 'HomeOwner', password } }
       const one = authCookie(await request('POST', '/auth/session', options))
@@ -214,6 +216,63 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.equal((await request('POST', '/auth/session', options)).statusCode, 401)
       const newPassword = replacements[results.findIndex(response => response.statusCode === 204)]
       assert.equal((await request('POST', '/auth/session', { payload: { username: 'HomeOwner', password: newPassword } })).statusCode, 200)
+      currentOwnerPassword = newPassword
+    })
+
+    await t.test('OIDC links existing accounts, validates the callback, and leaves local fallback available', async () => {
+      const issuer = fakeOidcIssuer()
+      const server = createV1App(() => true, false, { pool, origin, cursorKey, oidc: issuer.settings, oidcFetch: issuer.providerFetch })
+      const call = (method, path, options = {}) => request(method, path, { ...options, server })
+      const local = () => call('POST', '/auth/session', { payload: { username: 'HomeOwner', password: currentOwnerPassword } })
+      const cookieNamed = (response, name) => [response.headers['set-cookie']].flat()
+        .find(value => value?.startsWith(name + '='))?.split(';')[0]
+      try {
+        assert.equal((await call('GET', '/auth/state')).json().oidcAvailable, true)
+        const localCookie = authCookie(await local())
+        const linkPayload = { intent: 'link', password: currentOwnerPassword }
+        assert.equal((await call('POST', '/auth/oidc/start', { payload: linkPayload })).statusCode, 401)
+        assert.equal((await call('POST', '/auth/oidc/start', { session: localCookie, payload: { ...linkPayload, password: 'wrong' } })).statusCode, 401)
+
+        const complete = async (intent, override = {}, includeLocal = true, remoteAddress) => {
+          const start = await call('POST', '/auth/oidc/start', {
+            session: intent === 'link' ? localCookie : undefined,
+            payload: intent === 'link' ? linkPayload : { intent },
+            remoteAddress,
+          })
+          assert.equal(start.statusCode, 200, start.body)
+          const challengeCookie = cookieNamed(start, 'haku_oidc_challenge')
+          assert.ok(challengeCookie)
+          const browser = intent === 'link' && includeLocal ? localCookie + '; ' + challengeCookie : challengeCookie
+          const path = issuer.callback(start.json().redirectUrl, override)
+          const response = await call('GET', path, { session: browser, remoteAddress })
+          return { response, path, browser }
+        }
+
+        assert.equal((await complete('link', { wrongState: true })).response.statusCode, 401)
+        assert.equal((await complete('link', { wrongNonce: true })).response.statusCode, 401)
+        assert.equal((await complete('link', { wrongSignature: true }, true, '192.0.2.10')).response.statusCode, 401)
+        assert.equal((await complete('link', {}, false)).response.statusCode, 401)
+        assert.equal((await complete('sign-in')).response.statusCode, 401)
+        const linked = await complete('link')
+        assert.equal(linked.response.statusCode, 303, linked.response.body)
+        assert.equal((await call('GET', '/auth/state', { session: localCookie })).json().account.oidcLinked, true)
+        assert.equal((await call('GET', linked.path, { session: linked.browser })).statusCode, 401)
+        const oidcLogin = (await complete('sign-in')).response
+        assert.equal(oidcLogin.statusCode, 303, oidcLogin.body)
+        const oidcCookie = cookieNamed(oidcLogin, 'haku_session')
+        assert.equal((await call('GET', '/auth/state', { session: oidcCookie })).json().account.id, owner.id)
+
+        issuer.setOffline(true)
+        assert.equal((await call('POST', '/auth/oidc/start', { payload: { intent: 'sign-in' } })).statusCode, 503)
+        assert.equal((await local()).statusCode, 200)
+        issuer.setOffline(false)
+        assert.equal((await call('POST', '/auth/oidc/unlink', { session: oidcCookie, payload: { password: currentOwnerPassword } })).statusCode, 204)
+        assert.equal((await call('GET', '/auth/sessions', { session: localCookie })).statusCode, 401)
+        assert.equal((await call('GET', '/auth/sessions', { session: oidcCookie })).statusCode, 401)
+        assert.equal((await complete('sign-in', { subject: 'external-unlinked-account' })).response.statusCode, 401)
+        const { rows: [storedIdentities] } = await setupDb.query('SELECT count(*) FROM haku_v1.oidc_identities')
+        assert.equal(storedIdentities.count, '0')
+      } finally { await server.close() }
     })
 
     for (let attempt = 0; attempt < 8; attempt++) {

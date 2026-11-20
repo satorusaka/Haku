@@ -11,6 +11,8 @@ import { disableEditor, listAccounts } from './accounts.ts'
 import { initializeHousehold, normalizeUsername } from './bootstrap.ts'
 import { createEditorInvitation, redeemEditorInvitation, revokeEditorInvitation } from './invitations.ts'
 import { createAuthLimits } from './limits.ts'
+import { registerOidcRoutes } from './oidc.ts'
+import type { OidcOptions } from './oidc.ts'
 import { hashPassword, verifyPassword } from './password.ts'
 import { accountPassword, changePassword } from './recovery.ts'
 import { bootstrapRequired, currentSession, digestToken, listSessions, loginCandidate, replaceSession, revokeSession } from './sessions.ts'
@@ -41,6 +43,8 @@ export type LocalIdentityOptions = {
   origin: string
   cursorKey: Buffer
   setup?: { digest: Buffer; expiresAt: number }
+  oidc?: OidcOptions['provider']
+  oidcFetch?: OidcOptions['providerFetch']
 }
 
 function validate<T>(schema: z.ZodType<T>, data: unknown): T {
@@ -61,8 +65,8 @@ function throttle() {
   return new V1Problem(429, 'TRY_LATER', 'Too Many Requests', 60)
 }
 
-function presentAccount(id: string, name: string, role: Account['role']): Account {
-  return { id, username: name, role, active: true, oidcLinked: false }
+function presentAccount(id: string, name: string, role: Account['role'], oidcLinked = false): Account {
+  return { id, username: name, role, active: true, oidcLinked }
 }
 
 export async function localIdentityRoutes(app: FastifyInstance, options: LocalIdentityOptions) {
@@ -121,8 +125,8 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
       currentSession(pool, request.cookies[sessionCookie]),
     ])
     let account: Account | null = null
-    if (signedIn) account = presentAccount(signedIn.id, signedIn.username, signedIn.role)
-    return { bootstrapRequired: needed, oidcAvailable: false, account }
+    if (signedIn) account = presentAccount(signedIn.id, signedIn.username, signedIn.role, signedIn.oidcLinked)
+    return { bootstrapRequired: needed, oidcAvailable: Boolean(options.oidc), account }
   })
 
   app.post('/api/v1/auth/bootstrap', { bodyLimit: 4096 }, async (request, reply) => {
@@ -168,7 +172,7 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
       ))
       if (!token) throw new V1Problem(401, 'INVALID_CREDENTIALS', 'Unauthorized')
       setCookie(reply, token)
-      return presentAccount(candidate.id, candidate.username, candidate.role)
+      return presentAccount(candidate.id, candidate.username, candidate.role, candidate.oidcLinked)
     } finally { release() }
   })
 
@@ -294,5 +298,12 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
     const { spaceId, userId } = validate(membershipParams, request.params)
     await inV1Transaction(pool, db => removeMember(db, spaceId, userId))
     return reply.code(204).send()
+  })
+
+  registerOidcRoutes(app, {
+    pool, origin, provider: options.oidc, providerFetch: options.oidcFetch, sessionCookie,
+    passwordLimits: limits,
+    setSession: setCookie,
+    clearSession: reply => { reply.clearCookie(sessionCookie, cookieOptions) },
   })
 }
