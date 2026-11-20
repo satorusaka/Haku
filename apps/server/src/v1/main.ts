@@ -1,7 +1,11 @@
+import pg from 'pg'
+import type { FastifyInstance } from 'fastify'
 import { databaseConnection, serverOptions } from '../config.ts'
 import { acquireV1Database, V1StartupError, verifyV1Lock } from './database.ts'
 import { checkV1Schema, checkV1ServingPrivileges, migrateV1Schema, readV1Migrations } from './schema.ts'
 import { createV1App } from './app.ts'
+import { requireArgon2 } from './modules/identity/password.ts'
+import { bootstrapRequired, digestToken, opaqueToken } from './modules/identity/sessions.ts'
 
 export async function runV1(command: 'migrate-v1' | 'serve-v1', env: NodeJS.ProcessEnv) {
   const migrations = await readV1Migrations()
@@ -19,13 +23,16 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1', env: NodeJS.Proc
     return
   }
 
-  const { host, port } = serverOptions(env, true)
+  const { host, port, origin, secret, trustedProxies } = serverOptions(env, true)
+  if (!secret) throw new V1StartupError('Configure an encryption key before serving Haku v1.')
+  requireArgon2()
   let ready = false
   let timer: NodeJS.Timeout | undefined
   let closing: Promise<void> | undefined
-  const app = createV1App(() => ready)
+  let app: FastifyInstance | undefined
+  let pool: pg.Pool | undefined
   const lock = await acquireV1Database(connection, 'serve', () => {
-    app.log.error('Haku v1 database ownership connection closed')
+    app?.log.error('Haku v1 database ownership connection closed')
     stop(true)
   })
 
@@ -35,7 +42,9 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1', env: NodeJS.Proc
     if (failed) process.exitCode = 1
     if (closing) return
     const deadline = setTimeout(() => process.exit(failed ? 1 : 0), 5000)
-    closing = app.close().finally(() => lock.close()).finally(() => {
+    closing = (app?.close() ?? Promise.resolve()).finally(async () => {
+      try { await pool?.end() } finally { await lock.close() }
+    }).finally(() => {
       clearTimeout(deadline)
       process.off('SIGINT', shutdown)
       process.off('SIGTERM', shutdown)
@@ -51,7 +60,7 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1', env: NodeJS.Proc
       await checkV1Schema(lock.client, migrations)
       if (ready) timer = setTimeout(() => void probe(), 1000)
     } catch {
-      if (ready) app.log.error('Haku v1 database ownership or schema check failed')
+      if (ready) app?.log.error('Haku v1 database ownership or schema check failed')
       stop(true)
     }
   }
@@ -61,10 +70,19 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1', env: NodeJS.Proc
   try {
     await checkV1Schema(lock.client, migrations)
     await checkV1ServingPrivileges(lock.client)
+    const code = await bootstrapRequired(lock.client) ? opaqueToken() : undefined
     if (!lock.isHeld() || closing) throw new V1StartupError('Haku v1 cannot serve without database ownership.')
+    const config = typeof connection === 'string' ? { connectionString: connection } : connection
+    pool = new pg.Pool({ ...config, max: 8, connectionTimeoutMillis: 5000, statement_timeout: 4000 })
+    pool.on('error', () => app?.log.warn('An idle Haku v1 database connection closed'))
+    app = createV1App(() => ready, true, {
+      pool, origin, cursorKey: secret, trustedProxies,
+      setup: code ? { digest: digestToken(code), expiresAt: Date.now() + 600000 } : undefined,
+    })
     await app.listen({ host, port })
     if (!lock.isHeld() || closing) throw new V1StartupError('Haku v1 lost ownership during startup.')
     ready = true
+    if (code) console.info('One-time Haku v1 owner setup code (valid 10 minutes)\n' + code)
     timer = setTimeout(() => void probe(), 1000)
   } catch (error) {
     stop(true)

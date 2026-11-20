@@ -1,9 +1,24 @@
 import pg from 'pg'
-import type { Client, ClientConfig, PoolConfig } from 'pg'
+import type { Client, ClientConfig, Pool, PoolClient, PoolConfig } from 'pg'
 
 const serverLock = 68426711
 
 export class V1StartupError extends Error {}
+
+export async function inV1Transaction<T>(pool: Pool, work: (connection: PoolClient) => Promise<T>) {
+  const connection = await pool.connect()
+  try {
+    await connection.query('BEGIN')
+    const result = await work(connection)
+    await connection.query('COMMIT')
+    return result
+  } catch (error) {
+    await connection.query('ROLLBACK').catch(() => undefined)
+    throw error
+  } finally {
+    connection.release()
+  }
+}
 
 export async function acquireV1Database(
   connection: string | PoolConfig,

@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import Fastify from 'fastify'
 import type { FastifyReply, FastifyRequest } from 'fastify'
+import { localIdentityRoutes } from './modules/identity/routes.ts'
+import type { LocalIdentityOptions } from './modules/identity/routes.ts'
+import { V1Problem } from './problem.ts'
 
 function problem(request: FastifyRequest, reply: FastifyReply, status: number, code: string, title: string) {
   return reply.code(status).type('application/problem+json').send({
@@ -8,12 +11,13 @@ function problem(request: FastifyRequest, reply: FastifyReply, status: number, c
   })
 }
 
-export function createV1App(ready: () => boolean, logging = true) {
+export function createV1App(ready: () => boolean, logging = true, identity?: LocalIdentityOptions & { trustedProxies?: string[] }) {
   const app = Fastify({
     logger: logging,
     logController: new Fastify.LogController({ disableRequestLogging: true }),
     genReqId: () => randomUUID(),
     requestIdHeader: false,
+    trustProxy: identity?.trustedProxies ?? false,
     bodyLimit: 512 * 1024,
     requestTimeout: 10000,
   })
@@ -30,6 +34,10 @@ export function createV1App(ready: () => boolean, logging = true) {
   })
   app.setNotFoundHandler((request, reply) => problem(request, reply, 404, 'NOT_FOUND', 'Not Found'))
   app.setErrorHandler((error, request, reply) => {
+    if (error instanceof V1Problem) {
+      if (error.retryAfter) reply.header('Retry-After', error.retryAfter)
+      return problem(request, reply, error.status, error.code, error.title)
+    }
     const status = (error as { statusCode?: number } | undefined)?.statusCode
     if (status === 400) return problem(request, reply, 400, 'INVALID_INPUT', 'Bad Request')
     if (status === 413) return problem(request, reply, 413, 'BODY_TOO_LARGE', 'Content Too Large')
@@ -42,5 +50,6 @@ export function createV1App(ready: () => boolean, logging = true) {
     if (!ready()) return reply.code(503).send({ status: 'unavailable' })
     return { status: 'ok' }
   })
+  if (identity) app.register(localIdentityRoutes, identity)
   return app
 }

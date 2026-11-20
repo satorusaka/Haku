@@ -225,6 +225,9 @@
           "401": {
             "$ref": "#/components/responses/Problem401"
           },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
           "413": {
             "$ref": "#/components/responses/Problem413"
           },
@@ -346,7 +349,18 @@
         ],
         "responses": {
           "204": {
-            "description": "Completed"
+            "description": "Completed",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Sets or clears the route-specific secure session cookie."
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
           },
           "401": {
             "$ref": "#/components/responses/Problem401"
@@ -815,6 +829,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
           },
           "401": {
             "$ref": "#/components/responses/Problem401"

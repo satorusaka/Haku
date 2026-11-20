@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import pg from 'pg'
-import { acquireV1Database } from '../src/v1/database.ts'
+import { acquireV1Database, inV1Transaction } from '../src/v1/database.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { initializeHousehold } from '../src/v1/modules/identity/bootstrap.ts'
 import { listAccessibleSpaces } from '../src/v1/modules/spaces/store.ts'
@@ -52,11 +52,12 @@ test('v1 creates one household atomically and scopes Spaces to active accounts',
   await setup.connect()
   const app = new pg.Pool({ connectionString: servingUrl.href, max: 4 })
   try {
-    await assert.rejects(initializeHousehold(app, 'Failed attempt', ''), { code: '23514' })
+    const initialize = (name, hash) => inV1Transaction(app, db => initializeHousehold(db, name, hash))
+    await assert.rejects(initialize('Failed attempt', ''), { code: '23514' })
     assert.equal((await setup.query('SELECT count(*) FROM haku_v1.accounts')).rows[0].count, '0')
     const attempts = await Promise.all([
-      initializeHousehold(app, 'LocalOwner', fixtureHash),
-      initializeHousehold(app, 'OtherOwner', fixtureHash),
+      initialize('LocalOwner', fixtureHash),
+      initialize('OtherOwner', fixtureHash),
     ])
     const owner = attempts.find(Boolean)
     assert.equal(attempts.filter(Boolean).length, 1)
@@ -88,7 +89,7 @@ test('v1 creates one household atomically and scopes Spaces to active accounts',
 
     await assert.rejects(setup.query('UPDATE haku_v1.accounts SET enabled = false WHERE id = $1', [ownerId]), { code: '23503' })
     await assert.rejects(setup.query('UPDATE haku_v1.spaces SET archived = true WHERE id = $1', [defaultSpaceId]), { code: '23503' })
-    await assert.rejects(app.query('SELECT password_hash FROM haku_v1.accounts'), { code: '42501' })
+    await assert.rejects(app.query("UPDATE haku_v1.accounts SET password_hash = 'arbitrary'"), { code: '42501' })
     await assert.rejects(app.query('UPDATE haku_v1.accounts SET enabled = true WHERE id = $1', [editorId]), { code: '42501' })
     await assert.rejects(app.query('UPDATE haku_v1.schema_identity SET serving_role = current_user'), { code: '42501' })
   } finally {
