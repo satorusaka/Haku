@@ -76,6 +76,7 @@ export async function renameDisplay(db: PoolClient, accountId: string, displayId
 export async function archiveDisplay(db: PoolClient, accountId: string, displayId: string) {
   await readDisplay(db, accountId, displayId)
   await db.query('UPDATE haku_v1.displays SET archived = true WHERE id = $1', [displayId])
+  await db.query('DELETE FROM haku_v1.control_grants WHERE display_id = $1', [displayId])
   await db.query('DELETE FROM haku_v1.display_pairing_links WHERE display_id = $1', [displayId])
   await db.query('UPDATE haku_v1.display_pairings SET revoked_at = clock_timestamp() WHERE display_id = $1 AND revoked_at IS NULL', [displayId])
 }

@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { inV1Transaction } from '../../database.ts'
 import { createPaging, namedEntity, validate } from '../../http.ts'
 import { requireOwner, requireSession } from '../identity/http.ts'
+import { listControlGrants, setControlGrant } from './control-grants.ts'
 import { listRevisions, maximumDraftVersion, publishDisplay, readRevision, saveDraft } from './publications.ts'
 import { archiveDisplay, createDisplay, listDisplays, readDisplay, readDraft, renameDisplay } from './store.ts'
 
@@ -12,8 +13,20 @@ const spaceParams = z.strictObject({ spaceId: z.uuid().toLowerCase() })
 const displayParams = z.strictObject({ displayId: z.uuid().toLowerCase() })
 const revisionParams = displayParams.extend({ revisionId: z.uuid().toLowerCase() })
 const expectedVersion = z.int().min(0).max(maximumDraftVersion)
+const controlName = z.string().regex(/^[A-Za-z][A-Za-z0-9._-]{0,99}$/)
 const writeDraft = z.strictObject({ expectedVersion, configuration: v1ConfigurationSchema })
 const publicationRequest = z.strictObject({ expectedVersion, expectedRevisionId: z.uuid().toLowerCase().nullable() })
+const grantWrite = z.strictObject({
+  expectedRevisionId: z.uuid().toLowerCase(),
+  enabled: z.boolean(),
+  grant: z.strictObject({
+    instanceId: z.uuid().toLowerCase(),
+    inputKey: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/),
+    resourceId: z.uuid().toLowerCase(),
+    capability: controlName,
+    action: controlName,
+  }),
+})
 
 export function registerDisplayRoutes(app: FastifyInstance, pool: Pool, cursorKey: Buffer) {
   const { readPage, pageOf } = createPaging(cursorKey)
@@ -86,5 +99,22 @@ export function registerDisplayRoutes(app: FastifyInstance, pool: Pool, cursorKe
     const actor = await requireSession(pool, request)
     const { displayId, revisionId } = validate(revisionParams, request.params)
     return inV1Transaction(pool, db => readRevision(db, actor.id, displayId, revisionId))
+  })
+
+  app.get('/api/v1/displays/:displayId/control-grants', async request => {
+    const actor = await requireSession(pool, request)
+    const { displayId } = validate(displayParams, request.params)
+    const page = readPage(`control-grants:${actor.id}:${displayId}`, request)
+    const rows = await inV1Transaction(pool, db => listControlGrants(db, actor.id, displayId, page.after, page.count))
+    const { items, nextCursor } = pageOf(page, rows)
+    return { items: items.map(({ id: _id, ...grant }) => grant), nextCursor }
+  })
+
+  app.put('/api/v1/displays/:displayId/control-grants', { bodyLimit: 4096 }, async (request, reply) => {
+    const owner = await requireOwner(pool, request)
+    const { displayId } = validate(displayParams, request.params)
+    const { expectedRevisionId, grant, enabled } = validate(grantWrite, request.body)
+    await inV1Transaction(pool, db => setControlGrant(db, owner.id, displayId, expectedRevisionId, grant, enabled))
+    return reply.code(204).send()
   })
 }
