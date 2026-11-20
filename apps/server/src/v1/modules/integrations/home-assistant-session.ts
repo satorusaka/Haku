@@ -1,0 +1,206 @@
+import { randomUUID } from 'node:crypto'
+import { adapterV1BatchSize, adapterV1MaxResources, adapterV1ResourceSchema } from '@haku/contracts'
+import type { AdapterV1FromAdapter, AdapterV1Resource } from '@haku/contracts'
+import { z, ZodError } from 'zod'
+import { HaRejected, HaSocket } from '../../../ha-socket.ts'
+import { AdapterProtocolError } from './adapter-ingress.ts'
+import { dialAdapterSocket } from './adapter-socket.ts'
+import type { AdapterSessionOutcome, AdapterSessionUpdate } from './external-session.ts'
+
+const capability = 'light.power.v1'
+const startupDeadlineMs = 8000
+const maximumHomeAssistantEntries = 10000
+const haId = z.string().regex(/^[0-9a-fA-F]{32}$/).toLowerCase()
+const providerUser = z.object({ id: haId.transform(id => `${id.slice(0, 8)}-${id.slice(8, 12)}-${id.slice(12, 16)}-${id.slice(16, 20)}-${id.slice(20)}`).pipe(z.uuid()) })
+const entityId = z.string().max(255).regex(/^[a-z0-9_]+\.[a-z0-9_]+$/)
+const registrySchema = z.array(z.object({ id: haId, entity_id: entityId, disabled_by: z.string().nullable() })).max(maximumHomeAssistantEntries)
+const state = z.object({
+  entity_id: entityId,
+  state: z.string().max(255),
+  last_updated: z.iso.datetime({ offset: true }),
+  attributes: z.object({ friendly_name: z.unknown().optional() }),
+})
+const statesSchema = z.array(state).max(maximumHomeAssistantEntries)
+const stateEvent = z.object({
+  event_type: z.literal('state_changed'),
+  data: z.object({ entity_id: entityId, new_state: state.nullable() }),
+})
+type HomeAssistantState = z.infer<typeof state>
+type Observation = Extract<AdapterV1FromAdapter, { type: 'observations' }>['observations'][number]
+type HomeAssistantResource = { descriptor: AdapterV1Resource; observedAt: string }
+
+function isLight(id: string) {
+  return id.startsWith('light.')
+}
+
+function reportedTime(value: string) {
+  const milliseconds = new Date(value).toISOString().slice(0, -1)
+  const fraction = value.match(/\.(\d+)/)?.[1] ?? ''
+  return milliseconds + fraction.padEnd(6, '0').slice(3, 6) + 'Z'
+}
+
+function observation(key: string, value: HomeAssistantState): Observation {
+  const reportedAt = reportedTime(value.last_updated)
+  if (value.state === 'on' || value.state === 'off') {
+    return { key, capability, reportedAt, availability: 'ready', value: { isOn: value.state === 'on' } }
+  }
+  return { key, capability, reportedAt, availability: 'unavailable', value: null }
+}
+
+function entityLabel(item: HomeAssistantState) {
+  const label = adapterV1ResourceSchema.shape.label.safeParse(item.attributes.friendly_name)
+  return label.success ? label.data : item.entity_id.slice(0, 120)
+}
+
+export async function connectHomeAssistant(
+  connection: { generation: string; endpoint: string; credential: string },
+  onUpdate: (update: AdapterSessionUpdate, signal: AbortSignal) => Promise<void>,
+  socketOptions?: Parameters<typeof dialAdapterSocket>[3],
+) {
+  const { endpoint, credential, generation } = connection
+  const channel = new HaSocket(await dialAdapterSocket('home-assistant', endpoint, credential, socketOptions), credential)
+  const lifetime = new AbortController()
+  const known = new Map<string, HomeAssistantResource>()
+  const readable = new Set<string>()
+  const pending = new Map<string, HomeAssistantState | null>()
+  let status: AdapterSessionOutcome | undefined
+  let live = false
+  let flushing = false
+  let seq = 0
+  const startupTimer = setTimeout(() => close('offline'), startupDeadlineMs)
+
+  function close(outcome: AdapterSessionOutcome) {
+    if (status) return
+    status = outcome
+    lifetime.abort()
+    pending.clear()
+    clearTimeout(startupTimer)
+    channel.close()
+  }
+
+  const closed = new Promise<AdapterSessionOutcome>(resolve => {
+    channel.onClosed = () => {
+      if (!status) {
+        status = 'offline'
+        lifetime.abort()
+        pending.clear()
+        clearTimeout(startupTimer)
+      }
+      resolve(status)
+    }
+  })
+  const envelope = () => ({ v: 1 as const, generation, seq: ++seq })
+  async function emit(update: AdapterSessionUpdate) {
+    if (status) return
+    await onUpdate(update, lifetime.signal)
+  }
+
+  async function emitObservations(reports: Observation[], baseline: boolean) {
+    for (let start = 0; start < reports.length && !status; start += adapterV1BatchSize) {
+      await emit({ ...envelope(), type: 'observations', baseline, observations: reports.slice(start, start + adapterV1BatchSize) })
+    }
+  }
+
+  async function flushStates() {
+    flushing = true
+    try {
+      while (pending.size && !status) {
+        const batch = [...pending]
+        pending.clear()
+        const reports: Observation[] = []
+        const updates: AdapterV1Resource[] = []
+        for (const [entity, next] of batch) {
+          if ((!readable.has(entity) && next) || (known.has(entity) && !next)) {
+            // Reconcile state membership with a fresh registry and state snapshot.
+            close('offline')
+            return
+          }
+          const resource = known.get(entity)
+          if (!resource || !next) continue
+          const reportedAt = reportedTime(next.last_updated)
+          if (reportedAt <= resource.observedAt) continue
+          resource.observedAt = reportedAt
+          const label = entityLabel(next)
+          if (label !== resource.descriptor.label) {
+            resource.descriptor = { ...resource.descriptor, label }
+            updates.push(resource.descriptor)
+          }
+          reports.push(observation(resource.descriptor.key, next))
+        }
+        for (let start = 0; start < updates.length && !status; start += adapterV1BatchSize) {
+          await emit({ ...envelope(), type: 'resources.changed', upserts: updates.slice(start, start + adapterV1BatchSize), retiredKeys: [] })
+        }
+        await emitObservations(reports, false)
+      }
+    } catch {
+      close('offline')
+    } finally {
+      flushing = false
+    }
+  }
+
+  channel.onEvent = incoming => {
+    if (status) return
+    const event = stateEvent.safeParse(incoming)
+    if (!event.success) return
+    const { entity_id: entity, new_state: next } = event.data.data
+    if (!isLight(entity) || (next && next.entity_id !== entity)) return
+    if (!pending.has(entity) && pending.size >= adapterV1MaxResources) {
+      close('overloaded')
+      return
+    }
+    const prior = pending.get(entity)
+    if (!prior || !next || reportedTime(next.last_updated) >= reportedTime(prior.last_updated)) pending.set(entity, next)
+    if (live && !flushing) void flushStates()
+  }
+
+  async function initialize() {
+    try { await channel.authenticated }
+    catch (error) { close(error instanceof HaRejected ? 'invalidCredentials' : 'offline'); return }
+
+    try {
+      const account = providerUser.parse(await channel.request({ type: 'auth/current_user' }))
+      await emit({
+        ...envelope(), type: 'ready', major: 1, adapterName: 'Home Assistant', adapterVersion: '1',
+        providerInstanceId: account.id, capabilities: [capability],
+      })
+      if (status) return
+      await channel.request({ type: 'subscribe_events', event_type: 'state_changed' })
+      const [stateResult, registryResult] = await Promise.all([
+        channel.request({ type: 'get_states' }),
+        channel.request({ type: 'config/entity_registry/list' }),
+      ])
+      const registry = new Map(registrySchema.parse(registryResult).map(entry => [entry.entity_id, entry]))
+      const reports: Observation[] = []
+      const resourceKeys = new Set<string>()
+      for (const item of statesSchema.parse(stateResult)) {
+        if (!isLight(item.entity_id)) continue
+        if (readable.has(item.entity_id)) throw new AdapterProtocolError('Home Assistant state contains duplicate entities.')
+        readable.add(item.entity_id)
+        const entry = registry.get(item.entity_id)
+        if (!entry || entry.disabled_by) continue
+        const key = entry.id
+        if (resourceKeys.has(key) || resourceKeys.size >= adapterV1MaxResources) {
+          throw new AdapterProtocolError('Home Assistant light catalog is invalid.')
+        }
+        resourceKeys.add(key)
+        const descriptor: AdapterV1Resource = { key, label: entityLabel(item), capabilities: [capability] }
+        known.set(item.entity_id, { descriptor, observedAt: reportedTime(item.last_updated) })
+        reports.push(observation(key, item))
+      }
+      const snapshotId = randomUUID()
+      await emit({ type: 'catalog.complete', snapshotId, seq: ++seq, resources: [...known.values()].map(resource => resource.descriptor) })
+      await emitObservations(reports, true)
+      await emit({ ...envelope(), type: 'baseline.end', snapshotId })
+      clearTimeout(startupTimer)
+      if (status) return
+      live = true
+      await flushStates()
+    } catch (error) {
+      close(error instanceof AdapterProtocolError || error instanceof ZodError || error instanceof HaRejected ? 'incompatible' : 'offline')
+    }
+  }
+
+  void initialize()
+  return { closed, close: () => close('stopped') }
+}

@@ -4,6 +4,12 @@ export class HaRejected extends Error {}
 
 type Pending = { timer: NodeJS.Timeout; settle: (error: Error | null, result?: unknown) => void }
 
+function previewSocket(endpoint: string) {
+  const url = new URL('api/websocket', endpoint)
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+  return new WebSocket(url, { handshakeTimeout: 5000, maxPayload: 8 * 1024 * 1024, followRedirects: false })
+}
+
 export class HaSocket {
   private readonly socket: WebSocket
   private readonly pending = new Map<number, Pending>()
@@ -14,12 +20,12 @@ export class HaSocket {
   onEvent: (event: unknown) => void = () => {}
   onClosed: () => void = () => {}
 
-  constructor(endpoint: string, token: string) {
-    const url = new URL('api/websocket', endpoint)
-    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
-    const socket = new WebSocket(url, { handshakeTimeout: 5000, maxPayload: 8 * 1024 * 1024, followRedirects: false })
+  constructor(endpoint: string | WebSocket, token: string) {
+    const socket = typeof endpoint === 'string' ? previewSocket(endpoint) : endpoint
     this.socket = socket
     this.authenticated = new Promise((resolve, reject) => {
+      let authSent = false
+      let authenticated = false
       const timer = setTimeout(() => {
         reject(new Error('Home Assistant authentication timed out'))
         socket.terminate()
@@ -33,12 +39,20 @@ export class HaSocket {
         let frame: { type?: string; id?: number; success?: boolean; result?: unknown; event?: unknown }
         try { frame = JSON.parse(data.toString()) } catch { return }
         if (!frame || typeof frame !== 'object') return
-        if (frame.type === 'auth_required') socket.send(JSON.stringify({ type: 'auth', access_token: token }))
-        if (frame.type === 'auth_ok') { clearTimeout(timer); resolve() }
-        if (frame.type === 'auth_invalid') {
-          clearTimeout(timer)
-          reject(new HaRejected('Home Assistant rejected the token'))
-          socket.terminate()
+        if (!authenticated) {
+          if (frame.type === 'auth_required' && !authSent) {
+            authSent = true
+            socket.send(JSON.stringify({ type: 'auth', access_token: token }))
+          } else if (frame.type === 'auth_ok' && authSent) {
+            authenticated = true
+            clearTimeout(timer)
+            resolve()
+          } else if (frame.type === 'auth_invalid') {
+            clearTimeout(timer)
+            reject(new HaRejected('Home Assistant rejected the token'))
+            socket.terminate()
+          }
+          return
         }
         if (frame.type === 'event') this.onEvent(frame.event)
         if (frame.type === 'result' && typeof frame.id === 'number') {

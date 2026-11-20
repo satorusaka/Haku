@@ -12,9 +12,11 @@ import { hashPassword } from '../src/v1/modules/identity/password.ts'
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
 import { applyResourceChanges, beginCatalogConnection, registerIntegration, replaceResourceCatalog } from '../src/v1/modules/integrations/catalog.ts'
 import { integrationCredentialCipher } from '../src/v1/modules/integrations/credentials.ts'
+import { connectHomeAssistant } from '../src/v1/modules/integrations/home-assistant-session.ts'
 import { createIntegrationLifecycle } from '../src/v1/modules/integrations/lifecycle.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { fakeOidcIssuer } from '../test-support/fake-oidc.mjs'
+import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
 
 const database = process.env.HAKU_V1_TEST_DATABASE_URL
 const origin = 'https://haku.test'
@@ -629,6 +631,85 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         await ready(restored.generation)
         assert.equal((await resources())[0].id, resource.id)
         assert.ok((await owner('GET', integrations)).json().items.some(item => item.id === integration.id && item.enabled))
+      } finally {
+        await lifecycle.close()
+        await server.close()
+      }
+    })
+
+    await t.test('Home Assistant enrollment and reports are scoped to the authenticated account and registered lights', {
+      skip: !testAdapterAddress, timeout: 10000,
+    }, async t => {
+      const fixture = await fakeHomeAssistant(t, testAdapterAddress)
+      const waitFor = async poll => {
+        for (let tick = 0; tick < 150; tick++) {
+          const result = await poll()
+          if (result) return result
+          await sleep(15)
+        }
+        assert.fail('Home Assistant fixture did not reach its expected state.')
+      }
+      const updates = []
+      const direct = await connectHomeAssistant({
+        endpoint: fixture.origin, credential: fixture.credential, generation: randomUUID(),
+      }, async update => { updates.push(update) })
+      try {
+        await waitFor(() => updates.some(update => update.type === 'baseline.end'))
+        assert.deepEqual(updates[1].resources, [{
+          key: fixture.registryId, label: 'Fixture front light', capabilities: ['light.power.v1'],
+        }])
+        assert.equal(updates[2].baseline, true)
+        assert.deepEqual(updates[2].observations[0].value, { isOn: false })
+        const first = fixture.states[0]
+        fixture.stateChange(fixture.entityId, { ...first, last_updated: '2026-01-01T01:02:03.000003+00:00', state: 'on' })
+        const live = await waitFor(() => updates.find(update => update.type === 'observations' && !update.baseline))
+        assert.deepEqual(live.observations[0].value, { isOn: true })
+        const count = updates.length
+        fixture.stateChange(fixture.entityId, { ...first, last_updated: '2026-01-01T01:02:03.000002+00:00', state: 'off' })
+        fixture.stateChange(fixture.entityId, { ...first, last_updated: '2026-01-01T01:02:03.000004+00:00', state: 'unavailable' })
+        await waitFor(() => updates.length > count)
+        assert.equal(updates.length, count + 1)
+        assert.deepEqual(updates.at(-1).observations[0], {
+          key: fixture.registryId, capability: 'light.power.v1', reportedAt: '2026-01-01T01:02:03.000004Z',
+          availability: 'unavailable', value: null,
+        })
+      } finally {
+        direct.close()
+        assert.equal(await direct.closed, 'stopped')
+      }
+
+      const lifecycle = createIntegrationLifecycle(pool, randomBytes(32))
+      const server = createV1App(() => true, false, { pool, origin, cursorKey, integrations: lifecycle })
+      try {
+        const owner = (method, path, payload) => request(method, path, { server, session: ownerSession, payload })
+        const configuration = { name: 'Fixture HA', kind: 'home-assistant', endpoint: fixture.origin, credential: fixture.credential }
+        const denied = await owner('POST', '/integrations/test', { ...configuration, credential: 'bad fixture key' })
+        assert.deepEqual(denied.json(), { result: 'invalidCredentials', capabilities: [] })
+        const enrolled = await owner('POST', '/integrations', configuration)
+        assert.equal(enrolled.statusCode, 201, enrolled.body)
+        const path = '/integrations/' + enrolled.json().id
+        const available = async state => waitFor(async () => (await owner('GET', path)).json().status === state)
+        await available('ready')
+        const resources = async () => (await owner('GET', path + '/resources')).json().items
+        const [resource] = await resources()
+        assert.equal((await resources()).length, 1)
+        assert.equal(resource.label, 'Fixture front light')
+        fixture.stateChange(fixture.entityId, { ...fixture.states[0], last_updated: '2026-01-01T01:02:03.000002Z',
+          attributes: { friendly_name: 'Updated fixture light' } })
+        await waitFor(async () => (await resources())[0]?.label === 'Updated fixture light')
+        const renamedEntity = 'light.fixture_renamed'
+        fixture.states = [{ ...fixture.states[0], entity_id: renamedEntity, attributes: { friendly_name: 'Renamed fixture light' } }]
+        fixture.registry = fixture.registry.map(entry => entry.entity_id === fixture.entityId ? { ...entry, entity_id: renamedEntity } : entry)
+        fixture.stateChange(fixture.entityId, null)
+        await waitFor(async () => (await resources())[0]?.label === 'Renamed fixture light')
+        await available('ready')
+        assert.equal((await resources())[0].id, resource.id)
+
+        fixture.accountId = randomUUID().replaceAll('-', '')
+        assert.equal((await owner('PUT', path + '/credential', { credential: configuration.credential })).json().code, 'PROVIDER_CHANGED')
+        assert.equal((await owner('POST', path + '/reconnect')).statusCode, 202)
+        await available('incompatible')
+        assert.equal((await resources())[0].id, resource.id)
       } finally {
         await lifecycle.close()
         await server.close()
