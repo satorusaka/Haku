@@ -42,6 +42,8 @@ Start with a 5-second connect or handshake deadline, 30-second heartbeat timeout
 
 The catalog accepts up to 2,000 active resources per integration. A complete snapshot retires keys that are absent. When a resource is temporarily unavailable, keep it in the catalog and report its observation as unavailable. If a retired key returns, Haku allocates a new resource ID. Space shares and control grants refer to Haku resource IDs.
 
+The [shared wire schemas](../../../packages/contracts/src/v1-adapter.ts) cover both message directions. A nonfinal catalog batch must contain resources. Each resource must use supported capabilities advertised in `ready`. The server processes accepted frames in sequence and commits the complete catalog before accepting live changes. Observations received before `baseline.end` carry a baseline marker through the ingress boundary.
+
 | Direction and type | Additional fields and semantics |
 | --- | --- |
 | Haku → adapter `hello` | `integrationId`, `supportedMajors:[1]`. First Haku frame of a new generation. |

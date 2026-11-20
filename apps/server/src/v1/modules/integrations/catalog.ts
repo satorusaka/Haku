@@ -1,25 +1,18 @@
 import { randomUUID } from 'node:crypto'
+import { adapterV1BatchSize, adapterV1MaxResources, adapterV1ResourceKeySchema, adapterV1ResourceSchema } from '@haku/contracts'
+import type { AdapterV1Resource } from '@haku/contracts'
 import type { PoolClient } from 'pg'
 import { z } from 'zod'
 import type { integrationCredentialCipher } from './credentials.ts'
 
-const maxActiveResources = 2000
-const maxChanges = 100
 const displayText = z.string().min(1).max(120).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value))
-const resourceKey = z.string().min(1).refine(value => Buffer.byteLength(value) <= 128 && !/[\p{Cc}\p{Cs}]/u.test(value))
-const capability = z.enum(['light.power.v1', 'sensor.number.v1'])
-const descriptor = z.strictObject({
-  key: resourceKey,
-  label: displayText,
-  capabilities: z.array(capability).min(1).max(16).refine(ids => new Set(ids).size === ids.length),
-})
 const generationSchema = z.uuid()
 const sequenceSchema = z.int().positive()
-const snapshotSchema = z.array(descriptor).max(maxActiveResources)
+const snapshotSchema = z.array(adapterV1ResourceSchema).max(adapterV1MaxResources)
 const deltaSchema = z.strictObject({
-  upserts: z.array(descriptor).max(maxChanges),
-  retiredKeys: z.array(resourceKey).max(maxChanges),
-}).refine(delta => delta.upserts.length + delta.retiredKeys.length <= maxChanges)
+  upserts: z.array(adapterV1ResourceSchema).max(adapterV1BatchSize),
+  retiredKeys: z.array(adapterV1ResourceKeySchema).max(adapterV1BatchSize),
+}).refine(delta => delta.upserts.length + delta.retiredKeys.length <= adapterV1BatchSize)
 const configuration = z.strictObject({
   name: displayText,
   kind: z.enum(['home-assistant', 'external']),
@@ -32,7 +25,6 @@ const configuration = z.strictObject({
 })
 
 type CredentialCipher = ReturnType<typeof integrationCredentialCipher>
-type Descriptor = z.infer<typeof descriptor>
 type Delta = z.infer<typeof deltaSchema>
 type Configuration = z.infer<typeof configuration>
 
@@ -73,7 +65,7 @@ function verifyDistinctKeys(keys: string[]) {
   if (new Set(keys).size !== keys.length) throw new Error('Catalog update contains repeated resource keys.')
 }
 
-async function upsertResources(db: PoolClient, integrationId: string, resources: Descriptor[]) {
+async function upsertResources(db: PoolClient, integrationId: string, resources: AdapterV1Resource[]) {
   await db.query(`
     INSERT INTO haku_v1.resources (integration_id, external_key, label, capabilities)
     SELECT $1, item.key, item.label, item.capabilities
@@ -88,7 +80,7 @@ async function recordSequence(db: PoolClient, integrationId: string, sequence: n
 }
 
 // Call within a transaction after assembling a complete snapshot for this connection.
-export async function replaceResourceCatalog(db: PoolClient, integrationId: string, generation: string, sequence: number, input: Descriptor[]) {
+export async function replaceResourceCatalog(db: PoolClient, integrationId: string, generation: string, sequence: number, input: AdapterV1Resource[]) {
   if (await lockCatalog(db, integrationId, generation, sequence) !== 0) return false
   const resources = snapshotSchema.parse(input)
   const keys = resources.map(resource => resource.key)
@@ -114,7 +106,7 @@ export async function applyResourceChanges(db: PoolClient, integrationId: string
     SELECT count(*)::int AS count FROM haku_v1.resources
     WHERE integration_id = $1 AND retired_at IS NULL AND NOT (external_key = ANY($2::text[]))
   `, [integrationId, keys])
-  if (remaining.count + upserts.length > maxActiveResources) throw new Error('Integration resource limit exceeded.')
+  if (remaining.count + upserts.length > adapterV1MaxResources) throw new Error('Integration resource limit exceeded.')
   await db.query(`
     UPDATE haku_v1.resources SET retired_at = statement_timestamp()
     WHERE integration_id = $1 AND retired_at IS NULL AND external_key = ANY($2::text[])

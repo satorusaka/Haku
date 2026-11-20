@@ -11,5 +11,10 @@ export type { PowerIntent, ReportedLight, WidgetDefinitionV1, WidgetInstance, Wi
 
 export { v1ConfigurationSchema, v1PublicationIssues } from './v1-publication.ts'
 export type { V1Configuration } from './v1-publication.ts'
+export {
+  adapterV1BatchSize, adapterV1CapabilitySchema, adapterV1FrameBytes, adapterV1FromAdapterSchema, adapterV1FromHakuSchema,
+  adapterV1MaxResources, adapterV1ResourceKeySchema, adapterV1ResourceSchema, adapterV1Subprotocol,
+} from './v1-adapter.ts'
+export type { AdapterV1FromAdapter, AdapterV1FromHaku, AdapterV1Resource } from './v1-adapter.ts'
 
 export const referenceProfile = { cols: 10, rows: 6, widthCssPx: 800, heightCssPx: 480, paddingCssPx: 12, gapCssPx: 8 }
