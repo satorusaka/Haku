@@ -8,6 +8,7 @@ import { z } from 'zod'
 import { inV1Transaction } from '../../database.ts'
 import { createPaging, namedEntity, validate } from '../../http.ts'
 import { V1Problem } from '../../problem.ts'
+import { registerContextRoutes } from '../context/routes.ts'
 import { registerDisplayRoutes } from '../displays/routes.ts'
 import { registerPairingRoutes } from '../displays/pairing-routes.ts'
 import type { createIntegrationLifecycle } from '../integrations/lifecycle.ts'
@@ -283,6 +284,7 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   registerPairingRoutes(app, pool, origin, cursorKey, changes)
   registerResourceRoutes(app, pool, cursorKey, changes, options.integrations?.observations)
   registerWidgetRoutes(app, pool, cursorKey, changes)
+  registerContextRoutes(app, pool, cursorKey)
   registerRuntimeRoutes(app, pool, origin, changes, options.integrations?.observations, options.commands)
   if (options.integrations) registerIntegrationRoutes(app, pool, cursorKey, options.integrations)
 
