@@ -54,7 +54,7 @@ test('v1 PostgreSQL bootstraps atomically and keeps serving privileges separate'
   serverUrl.password = password
 
   const migrations = await readV1Migrations()
-  const broken = { name: '0002_break.sql', sql: 'CREATE TABLE haku_v1.incomplete (id integer); SELECT 1 / 0;', checksum: 'a'.repeat(64) }
+  const broken = { name: '9999_break.sql', sql: 'CREATE TABLE haku_v1.incomplete (id integer); SELECT 1 / 0;', checksum: 'a'.repeat(64) }
   const lock = await acquireV1Database(migratorUrl.href, 'migrate', () => undefined)
   try {
     await verifyV1Lock(lock.client)

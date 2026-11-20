@@ -1,0 +1,34 @@
+import { randomUUID } from 'node:crypto'
+import type { Pool, PoolClient } from 'pg'
+
+export async function createDefaultSpace(connection: PoolClient) {
+  const spaceId = randomUUID()
+  await connection.query(
+    "INSERT INTO haku_v1.spaces (id, name) VALUES ($1, 'Home')",
+    [spaceId],
+  )
+  return spaceId
+}
+
+type Space = { id: string; name: string }
+
+export async function listAccessibleSpaces(db: Pool | PoolClient, accountId: string, after: string | null = null) {
+  const { rows } = await db.query<Space>(`
+    SELECT space.id, space.name
+    FROM haku_v1.spaces AS space
+    JOIN haku_v1.accounts AS account ON account.id = $1 AND account.enabled
+    JOIN haku_v1.installation AS installation ON installation.singleton
+    WHERE NOT space.archived
+      AND ($2::uuid IS NULL OR space.id > $2)
+      AND (
+        installation.owner_user_id = account.id
+        OR EXISTS (
+          SELECT FROM haku_v1.space_memberships AS membership
+          WHERE membership.account_id = account.id AND membership.space_id = space.id
+        )
+      )
+    ORDER BY space.id
+    LIMIT 50
+  `, [accountId, after])
+  return rows
+}
