@@ -9,6 +9,7 @@ import { V1Problem } from '../../problem.ts'
 import { registerDisplayRoutes } from '../displays/routes.ts'
 import { registerPairingRoutes } from '../displays/pairing-routes.ts'
 import { archiveSpace, assignMember, createSpace, listMemberships, removeMember, renameSpace } from '../spaces/admin.ts'
+import { registerResourceRoutes } from '../spaces/resource-routes.ts'
 import { listAccessibleSpaces } from '../spaces/store.ts'
 import { disableEditor, listAccounts } from './accounts.ts'
 import { requireOwner, requireSession, sessionCookie } from './http.ts'
@@ -252,6 +253,7 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
 
   registerDisplayRoutes(app, pool, cursorKey)
   registerPairingRoutes(app, pool, origin, cursorKey)
+  registerResourceRoutes(app, pool, cursorKey)
 
   registerOidcRoutes(app, {
     pool, origin, provider: options.oidc, providerFetch: options.oidcFetch, sessionCookie,

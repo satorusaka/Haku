@@ -3,9 +3,11 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import pg from 'pg'
 import { createV1App } from '../src/v1/app.ts'
-import { acquireV1Database } from '../src/v1/database.ts'
+import { acquireV1Database, inV1Transaction } from '../src/v1/database.ts'
 import { hashPassword } from '../src/v1/modules/identity/password.ts'
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
+import { applyResourceChanges, beginCatalogConnection, registerIntegration, replaceResourceCatalog } from '../src/v1/modules/integrations/catalog.ts'
+import { integrationCredentialCipher } from '../src/v1/modules/integrations/credentials.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { fakeOidcIssuer } from '../test-support/fake-oidc.mjs'
 
@@ -386,6 +388,80 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       const nextPage = (await request('GET', historyPath + '?limit=1&cursor=' + firstPage.nextCursor, { session: editorCookie })).json()
       assert.deepEqual(new Set([firstPage.items[0].id, nextPage.items[0].id]), new Set([revision.id, second.json().id]))
       assert.equal(nextPage.nextCursor, null)
+    })
+
+    await t.test('only the Owner shares resources and Editors can see only their current Space shares', async () => {
+      const addSpace = async name => {
+        const response = await request('POST', '/spaces', { session: ownerSession, payload: { name } })
+        assert.equal(response.statusCode, 201, response.body)
+        return response.json()
+      }
+      const space = await addSpace('Shared resources room')
+      const other = await addSpace('Private resources room')
+      const spacePath = '/spaces/' + space.id
+      const shared = spacePath + '/resources'
+      const privateList = '/spaces/' + other.id + '/resources'
+      const member = spacePath + '/members/' + editorId
+      assert.equal((await request('PUT', member, { session: ownerSession })).statusCode, 204)
+      const cipher = integrationCredentialCipher(randomBytes(32))
+      const integration = await inV1Transaction(pool, db => registerIntegration(db, cipher, {
+        name: 'Fixture adapter', kind: 'external', endpoint: 'wss://adapter.test/ws', credential: 'test-only-provider-key',
+      }))
+      const { generation } = await inV1Transaction(pool, db => beginCatalogConnection(db, cipher, integration.id))
+      const sensor = { key: 'temperature', label: 'Temperature', capabilities: ['sensor.number.v1'] }
+      const light = { key: 'power', label: 'Light', capabilities: ['light.power.v1'] }
+      assert.equal(await inV1Transaction(pool, db => replaceResourceCatalog(db, integration.id, generation, 1, [sensor, light])), true)
+      const catalogPath = '/integrations/' + integration.id + '/resources'
+      const catalog = await request('GET', catalogPath, { session: ownerSession })
+      assert.equal(catalog.statusCode, 200, catalog.body)
+      const resource = catalog.json().items.find(item => item.label === sensor.label)
+      assert.deepEqual(resource, {
+        id: resource.id, integrationId: integration.id, label: sensor.label,
+        capabilities: sensor.capabilities, availability: 'unavailable',
+      })
+      assert.equal((await request('GET', catalogPath, { session: editorCookie })).statusCode, 403)
+      assert.equal((await request('GET', privateList, { session: editorCookie })).statusCode, 404)
+      const list = async () => (await request('GET', shared, { session: editorCookie })).json().items
+      assert.deepEqual(await list(), [])
+      const path = shared + '/' + resource.id
+      assert.equal((await request('PUT', path, { session: editorCookie })).statusCode, 403)
+      assert.equal((await request('PUT', path, { session: ownerSession, requestOrigin: 'https://wrong.test' })).statusCode, 403)
+      assert.equal((await request('PUT', shared + '/' + randomUUID(), { session: ownerSession })).statusCode, 404)
+      const shareId = async () => (await setupDb.query(
+        'SELECT id FROM haku_v1.resource_shares WHERE space_id = $1 AND resource_id = $2', [space.id, resource.id],
+      )).rows[0]?.id
+      assert.equal((await request('PUT', path, { session: ownerSession })).statusCode, 204)
+      const firstShare = await shareId()
+      assert.ok(firstShare)
+      assert.equal((await request('PUT', path, { session: ownerSession })).statusCode, 204)
+      assert.equal(await shareId(), firstShare)
+      assert.deepEqual(await list(), [resource])
+      assert.deepEqual((await request('GET', privateList, { session: ownerSession })).json().items, [])
+      assert.equal((await request('DELETE', path, { session: editorCookie })).statusCode, 403)
+      assert.equal((await request('DELETE', path, { session: ownerSession })).statusCode, 204)
+      assert.deepEqual(await list(), [])
+      assert.equal((await request('DELETE', path, { session: ownerSession })).statusCode, 204)
+      assert.equal((await request('PUT', path, { session: ownerSession })).statusCode, 204)
+      assert.notEqual(await shareId(), firstShare)
+
+      assert.equal(await inV1Transaction(pool, db => applyResourceChanges(db, integration.id, generation, 2, {
+        upserts: [], retiredKeys: [sensor.key],
+      })), true)
+      assert.deepEqual(await list(), [{ ...resource, availability: 'retired' }])
+      assert.equal((await request('PUT', privateList + '/' + resource.id, { session: ownerSession })).statusCode, 409)
+      assert.equal(await inV1Transaction(pool, db => applyResourceChanges(db, integration.id, generation, 3, {
+        upserts: [sensor], retiredKeys: [],
+      })), true)
+      const firstPage = (await request('GET', catalogPath + '?limit=1', { session: ownerSession })).json()
+      assert.ok(firstPage.nextCursor)
+      assert.equal((await request('GET', shared + '?cursor=' + firstPage.nextCursor, { session: ownerSession })).statusCode, 400)
+      assert.deepEqual(await list(), [{ ...resource, availability: 'retired' }])
+
+      assert.equal((await request('DELETE', member, { session: ownerSession })).statusCode, 204)
+      assert.equal((await request('GET', shared, { session: editorCookie })).statusCode, 404)
+      assert.equal((await request('DELETE', spacePath, { session: ownerSession })).statusCode, 204)
+      assert.equal(await shareId(), undefined)
+      assert.equal((await request('GET', shared, { session: ownerSession })).statusCode, 404)
     })
 
     await setupDb.query("UPDATE haku_v1.human_sessions SET created_at = now() - interval '2 days', last_seen_at = now() - interval '13 hours' WHERE account_id = $1", [editorId])

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { PoolClient } from 'pg'
 import { referenceProfile } from '@haku/contracts'
 import { V1Problem } from '../../problem.ts'
-import { lockSpace } from '../spaces/store.ts'
+import { requireSpaceAccess } from '../spaces/store.ts'
 
 export type Display = {
   id: string
@@ -23,28 +23,12 @@ function notFound() {
   return new V1Problem(404, 'NOT_FOUND', 'Not Found')
 }
 
-// Linearizes visibility with membership changes, display archive, and Space archive.
-export async function requireDisplaySpace(db: PoolClient, accountId: string, spaceId: string) {
-  await lockSpace(db, spaceId)
-  const result = await db.query(`
-    SELECT 1 FROM haku_v1.spaces AS space
-    JOIN haku_v1.accounts AS account ON account.id = $1 AND account.enabled
-    JOIN haku_v1.installation AS installation ON installation.singleton
-    WHERE space.id = $2 AND NOT space.archived AND (
-      installation.owner_user_id = account.id OR EXISTS (
-        SELECT FROM haku_v1.space_memberships AS membership
-        WHERE membership.account_id = account.id AND membership.space_id = space.id
-      )
-    )`, [accountId, spaceId])
-  if (!result.rowCount) throw notFound()
-}
-
 export async function readDisplay(db: PoolClient, accountId: string, displayId: string) {
   const { rows: [location] } = await db.query<{ space_id: string }>(
     'SELECT space_id FROM haku_v1.displays WHERE id = $1 AND NOT archived', [displayId],
   )
   if (!location) throw notFound()
-  await requireDisplaySpace(db, accountId, location.space_id)
+  await requireSpaceAccess(db, accountId, location.space_id)
   const { rows: [display] } = await db.query<Display>(
     `SELECT ${displayColumns} FROM haku_v1.displays WHERE id = $1 AND NOT archived`, [displayId],
   )
@@ -53,7 +37,7 @@ export async function readDisplay(db: PoolClient, accountId: string, displayId: 
 }
 
 export async function listDisplays(db: PoolClient, accountId: string, spaceId: string, after: string | null, limit: number) {
-  await requireDisplaySpace(db, accountId, spaceId)
+  await requireSpaceAccess(db, accountId, spaceId)
   const { rows } = await db.query<Display>(`
     SELECT ${displayColumns} FROM haku_v1.displays
     WHERE space_id = $1 AND NOT archived AND ($2::uuid IS NULL OR id > $2)
@@ -62,7 +46,7 @@ export async function listDisplays(db: PoolClient, accountId: string, spaceId: s
 }
 
 export async function createDisplay(db: PoolClient, accountId: string, spaceId: string, name: string) {
-  await requireDisplaySpace(db, accountId, spaceId)
+  await requireSpaceAccess(db, accountId, spaceId)
   const id = randomUUID()
   const pageId = randomUUID()
   const { rows: [display] } = await db.query<Display>(
