@@ -90,7 +90,7 @@ test('v1 creates one household atomically and scopes Spaces to active accounts',
     await assert.rejects(setup.query('UPDATE haku_v1.accounts SET enabled = false WHERE id = $1', [ownerId]), { code: '23503' })
     await assert.rejects(setup.query('UPDATE haku_v1.spaces SET archived = true WHERE id = $1', [defaultSpaceId]), { code: '23503' })
     await assert.rejects(app.query("UPDATE haku_v1.accounts SET password_hash = 'arbitrary'"), { code: '42501' })
-    await assert.rejects(app.query('UPDATE haku_v1.accounts SET enabled = true WHERE id = $1', [editorId]), { code: '42501' })
+    await assert.rejects(app.query('DELETE FROM haku_v1.accounts WHERE id = $1', [editorId]), { code: '42501' })
     await assert.rejects(app.query('UPDATE haku_v1.schema_identity SET serving_role = current_user'), { code: '42501' })
   } finally {
     await app.end()

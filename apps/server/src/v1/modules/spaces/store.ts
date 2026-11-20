@@ -13,10 +13,14 @@ export async function createDefaultSpace(connection: PoolClient) {
 
 type Space = { id: string; name: string }
 
+export async function lockSpace(db: PoolClient, id: string) {
+  await db.query("SELECT pg_advisory_xact_lock(hashtextextended('haku:space:' || $1::uuid::text, 0))", [id])
+}
+
 export async function ensureActiveSpaces(db: PoolClient, spaceIds: string[]) {
   // Space writes use the same per-Space lock. Sort when an operation covers multiple Spaces.
   for (const id of [...spaceIds].sort()) {
-    await db.query("SELECT pg_advisory_xact_lock(hashtextextended('haku:space:' || $1::uuid::text, 0))", [id])
+    await lockSpace(db, id)
   }
   const { rows } = await db.query<{ id: string }>(
     'SELECT id FROM haku_v1.spaces WHERE NOT archived AND id = ANY($1::uuid[])', [spaceIds],
