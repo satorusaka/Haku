@@ -55,7 +55,7 @@ export async function replaceIntegrationConfiguration(
 export async function requestIntegrationReconnect(db: PoolClient, id: string) {
   const result = await db.query(`
     UPDATE haku_v1.integrations SET status = 'connecting', connection_generation = NULL, catalog_sequence = 0
-    WHERE id = $1 AND enabled AND kind = 'external'
+    WHERE id = $1 AND enabled
   `, [id])
   if (result.rowCount) return
   await readIntegration(db, id)
@@ -80,10 +80,10 @@ export async function recordIntegrationStatus(db: Pool | PoolClient, id: string,
   return result.rowCount === 1
 }
 
-export async function resetExternalIntegrations(pool: Pool) {
+export async function resetIntegrations(pool: Pool) {
   const { rows } = await pool.query<{ id: string }>(`
     UPDATE haku_v1.integrations SET status = 'offline', connection_generation = NULL, catalog_sequence = 0
-    WHERE enabled AND kind = 'external' RETURNING id
+    WHERE enabled RETURNING id
   `)
   return rows.map(row => row.id)
 }

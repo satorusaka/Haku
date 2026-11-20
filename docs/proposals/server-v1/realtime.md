@@ -65,6 +65,8 @@ Support `light.power.v1` with a boolean `isOn` and `setPower {isOn:boolean}`, an
 
 `providerInstanceId` is a stable UUID that the adapter operator persists across restarts and software or credential changes for the same provider. Use a fresh UUID when the provider instance changes. Haku binds the UUID during enrollment and checks it before applying any catalog update on a new connection. A mismatch makes the integration incompatible. It preserves the old catalog and requires the Owner to enroll a replacement as a separate integration.
 
+The built-in Home Assistant adapter binds to the authenticated account returned by `auth/current_user`. It discovers readable lights that have an enabled entity registry entry and uses the registry ID as the catalog key. Entity names can change while the registry ID stays stable. The adapter subscribes to light state changes before fetching the baseline and discards reports older than the latest accepted update. A light entering or leaving the readable set prompts a fresh registry and state snapshot. Reconnecting with a different account cannot update an existing catalog. [Home Assistant WebSocket API](https://contributors.home-assistant.io/core/internals/websocket-api/) · [Account command](https://github.com/home-assistant/core/blob/dev/homeassistant/components/auth/__init__.py) · [Entity registry command](https://github.com/home-assistant/core/blob/dev/homeassistant/components/config/entity_registry.py)
+
 Example frames for contract fixtures
 
 ```json

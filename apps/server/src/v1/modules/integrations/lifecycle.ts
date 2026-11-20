@@ -10,14 +10,15 @@ import { applyResourceChanges, beginCatalogConnection, replaceResourceCatalog } 
 import type { IntegrationConfiguration } from './catalog.ts'
 import { integrationCredentialCipher } from './credentials.ts'
 import { connectExternalAdapter } from './external-session.ts'
+import { connectHomeAssistant } from './home-assistant-session.ts'
 import {
   createIntegration, readIntegrationConfiguration, recordIntegrationStatus, replaceIntegrationConfiguration,
-  requestIntegrationReconnect, resetExternalIntegrations, setIntegrationEnabled,
+  requestIntegrationReconnect, resetIntegrations, setIntegrationEnabled,
 } from './lifecycle-store.ts'
 import type { Status } from './lifecycle-store.ts'
 
 type SocketOptions = Parameters<typeof connectExternalAdapter>[2]
-type Session = Awaited<ReturnType<typeof connectExternalAdapter>>
+type Session = Pick<Awaited<ReturnType<typeof connectExternalAdapter>>, 'close' | 'closed'>
 type Worker = { interrupted: boolean; wake?: AbortController; done?: Promise<void> }
 type Probe = { capabilities: string[] } & (
   { result: 'ready'; providerInstanceId: string }
@@ -30,6 +31,10 @@ function failure(error: unknown): 'offline' | 'incompatible' {
   return error instanceof AdapterEndpointError && error.reason !== 'unreachable' ? 'incompatible' : 'offline'
 }
 
+function adapterFor(kind: IntegrationConfiguration['kind']) {
+  return kind === 'external' ? connectExternalAdapter : connectHomeAssistant
+}
+
 export function createIntegrationLifecycle(pool: Pool, key: Buffer, socketOptions?: SocketOptions, reportFailure = () => {}) {
   const cipher = integrationCredentialCipher(key)
   const workers = new Map<string, Worker>()
@@ -38,7 +43,7 @@ export function createIntegrationLifecycle(pool: Pool, key: Buffer, socketOption
 
   async function attempt(id: string, signal: AbortSignal) {
     const stored = await inV1Transaction(pool, db => beginCatalogConnection(db, cipher, id))
-    if (!stored || stored.kind !== 'external' || signal.aborted) return null
+    if (!stored || signal.aborted) return null
     const { generation, providerInstanceId } = stored
     if (!providerInstanceId) {
       await recordIntegrationStatus(pool, id, generation, 'incompatible')
@@ -47,7 +52,7 @@ export function createIntegrationLifecycle(pool: Pool, key: Buffer, socketOption
     let reachedBaseline = false
     let status: Status
     try {
-      const session = await connectExternalAdapter({ integrationId: id, ...stored }, async (update, sessionSignal) => {
+      const session = await adapterFor(stored.kind)({ integrationId: id, ...stored }, async (update, sessionSignal) => {
         if (signal.aborted || sessionSignal.aborted) throw new Error('Integration was interrupted.')
         let current = true
         if (update.type === 'ready') {
@@ -119,7 +124,6 @@ export function createIntegrationLifecycle(pool: Pool, key: Buffer, socketOption
 
   async function testConnection(input: IntegrationConfiguration): Promise<Probe> {
     const { kind, endpoint, credential } = input
-    if (kind !== 'external') return { result: 'incompatible', capabilities: [] }
     let capabilityIds: string[] = []
     let providerInstanceId: string | undefined
     let session: Session | undefined
@@ -133,7 +137,7 @@ export function createIntegrationLifecycle(pool: Pool, key: Buffer, socketOption
     try {
       closing.signal.addEventListener('abort', stop, { once: true })
       timer = setTimeout(stop, probeDeadlineMs)
-      session = await connectExternalAdapter({ endpoint, credential, integrationId: randomUUID(), generation: randomUUID() }, async update => {
+      session = await adapterFor(kind)({ endpoint, credential, integrationId: randomUUID(), generation: randomUUID() }, async update => {
         if (update.type === 'ready') {
           providerInstanceId = update.providerInstanceId
           capabilityIds = update.capabilities.filter(id => adapterV1CapabilitySchema.safeParse(id).success)
@@ -191,7 +195,7 @@ export function createIntegrationLifecycle(pool: Pool, key: Buffer, socketOption
 
   return {
     async start() {
-      for (const id of await resetExternalIntegrations(pool)) wake(id)
+      for (const id of await resetIntegrations(pool)) wake(id)
     },
     async close() {
       closing.abort()
@@ -221,7 +225,7 @@ export function createIntegrationLifecycle(pool: Pool, key: Buffer, socketOption
     },
     async setEnabled(id: string, enabled: boolean) {
       const { integration, changed } = await inV1Transaction(pool, db => setIntegrationEnabled(db, id, enabled))
-      if (changed && integration.kind === 'external') wake(id)
+      if (changed) wake(id)
       return integration
     },
   }

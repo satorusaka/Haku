@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
+import { WebSocketServer } from 'ws'
+
+export async function fakeHomeAssistant(t, address) {
+  const server = new WebSocketServer({ host: address, port: 0 })
+  t.after(async () => {
+    for (const socket of server.clients) socket.terminate()
+    await new Promise(resolve => server.close(resolve))
+  })
+  await once(server, 'listening')
+  const credential = 'disposable-home-assistant-key'
+  const accountId = randomUUID().replaceAll('-', '')
+  const entityId = 'light.fixture_front'
+  const registryId = randomUUID().replaceAll('-', '')
+  const original = {
+    entity_id: entityId, state: 'off', last_updated: '2026-01-01T01:02:03.000001+00:00', attributes: { friendly_name: 'Fixture front light' },
+  }
+  const fixture = {
+    accountId, credential, entityId, registryId,
+    origin: 'http://' + address + ':' + server.address().port,
+    states: [original],
+    registry: [
+      { id: registryId, entity_id: entityId, disabled_by: null },
+      { id: randomUUID().replaceAll('-', ''), entity_id: 'light.inaccessible', disabled_by: null },
+    ],
+  }
+  const subscribers = new Map()
+  server.on('connection', (socket, request) => {
+    assert.equal(request.url, '/api/websocket')
+    assert.equal(request.headers.authorization, undefined)
+    let authenticated = false
+    const send = message => socket.send(JSON.stringify(message))
+    send({ type: 'auth_required', ha_version: '2026.10.0' })
+    socket.on('close', () => { subscribers.delete(socket) })
+    socket.on('message', raw => {
+      const message = JSON.parse(raw.toString())
+      if (!authenticated) {
+        assert.equal(message.type, 'auth')
+        authenticated = message.access_token === fixture.credential
+        send({ type: authenticated ? 'auth_ok' : 'auth_invalid', ha_version: '2026.10.0' })
+        return
+      }
+      const { type, id } = message
+      const results = {
+        'auth/current_user': { id: fixture.accountId, is_admin: false },
+        get_states: fixture.states,
+        'config/entity_registry/list': fixture.registry,
+        subscribe_events: null,
+      }
+      assert.ok(Object.hasOwn(results, type), 'unexpected Home Assistant request: ' + type)
+      if (type === 'subscribe_events') {
+        assert.equal(message.event_type, 'state_changed')
+        subscribers.set(socket, { id, send })
+      }
+      send({ type: 'result', id, success: true, result: results[type] })
+    })
+  })
+  return Object.assign(fixture, {
+    stateChange(entity, next) {
+      for (const { id, send } of subscribers.values()) {
+        send({ id, type: 'event', event: { event_type: 'state_changed', data: { entity_id: entity, new_state: next } } })
+      }
+    },
+  })
+}

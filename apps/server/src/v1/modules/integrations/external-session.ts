@@ -14,9 +14,9 @@ const queueLimit = 32
 const queuedByteLimit = 4 * adapterV1FrameBytes
 const closeDeadlineMs = 250
 
-type Outcome = 'stopped' | 'offline' | 'invalidCredentials' | 'incompatible' | 'overloaded'
+export type AdapterSessionOutcome = 'stopped' | 'offline' | 'invalidCredentials' | 'incompatible' | 'overloaded'
 type Incoming = NonNullable<ReturnType<ReturnType<typeof createAdapterIngress>['accept']>>
-type Update = Exclude<Incoming, { type: 'ping' | 'pong' }>
+export type AdapterSessionUpdate = Exclude<Incoming, { type: 'ping' | 'pong' }>
 type WireFields<T = AdapterV1FromHaku> = T extends AdapterV1FromHaku ? Omit<T, 'v' | 'generation' | 'seq'> : never
 type Invocation = Omit<Extract<WireFields, { type: 'invoke' }>, 'type'>
 type Connection = {
@@ -28,7 +28,7 @@ type Connection = {
 
 export async function connectExternalAdapter(
   connection: Connection,
-  onUpdate: (update: Update, signal: AbortSignal) => Promise<void>,
+  onUpdate: (update: AdapterSessionUpdate, signal: AbortSignal) => Promise<void>,
   socketOptions?: Parameters<typeof dialAdapterSocket>[3],
 ) {
   const socket = await dialAdapterSocket('external', connection.endpoint, connection.credential, socketOptions)
@@ -40,14 +40,14 @@ export async function connectExternalAdapter(
   let processing = false
   let outgoingSeq = 0
   let baseline = false
-  let outcome: Outcome | undefined
+  let outcome: AdapterSessionOutcome | undefined
   let readyTimer: NodeJS.Timeout | undefined
   let baselineTimer: NodeJS.Timeout | undefined
   let heartbeat: NodeJS.Timeout | undefined
   let closingTimer: NodeJS.Timeout | undefined
   let waitingFor: { nonce: string; since: number } | undefined
 
-  function stop(result: Outcome) {
+  function stop(result: AdapterSessionOutcome) {
     if (outcome) return
     outcome = result
     clearTimeout(readyTimer)
@@ -58,7 +58,7 @@ export async function connectExternalAdapter(
     queuedBytes = 0
   }
 
-  function close(result: Outcome, code: number) {
+  function close(result: AdapterSessionOutcome, code: number) {
     if (outcome) return
     stop(result)
     if (socket.readyState === WebSocket.CLOSED) return
@@ -121,7 +121,7 @@ export async function connectExternalAdapter(
     }
   }
 
-  const closed = new Promise<Outcome>(resolve => {
+  const closed = new Promise<AdapterSessionOutcome>(resolve => {
     socket.once('close', () => {
       stop('offline')
       clearTimeout(closingTimer)
