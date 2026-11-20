@@ -1,0 +1,49 @@
+import { fieldIssues, v1WidgetPackageMaxBytes, v1WidgetPackageSchema } from '@haku/contracts'
+import type { FastifyInstance } from 'fastify'
+import type { Pool } from 'pg'
+import { z } from 'zod'
+import { inV1Transaction } from '../../database.ts'
+import { createPaging, validate } from '../../http.ts'
+import { V1Problem } from '../../problem.ts'
+import { requireOwner, requireSession } from '../identity/http.ts'
+import { listWidgets, listWidgetVersions, readWidgetVersion, stageWidgetVersion } from './catalog.ts'
+
+const id = z.uuid().toLowerCase()
+const definitionParams = z.strictObject({ definitionId: id })
+const versionParams = definitionParams.extend({ versionId: id })
+
+export function registerWidgetRoutes(app: FastifyInstance, pool: Pool, cursorKey: Buffer) {
+  const { readPage, pageOf } = createPaging(cursorKey)
+
+  app.get('/api/v1/widgets', async request => {
+    const actor = await requireSession(pool, request)
+    const page = readPage(`widgets:${actor.id}`, request)
+    return pageOf(page, await listWidgets(pool, page.after, page.count))
+  })
+
+  app.post('/api/v1/widgets/imports', { bodyLimit: v1WidgetPackageMaxBytes }, async (request, reply) => {
+    await requireOwner(pool, request)
+    const manifest = v1WidgetPackageSchema.safeParse(request.body)
+    if (!manifest.success) {
+      const issues = fieldIssues(manifest.error).slice(0, 100).map(issue => ({
+        ...issue, path: issue.path.slice(0, 512), message: issue.message.slice(0, 256),
+      }))
+      throw new V1Problem(422, 'INVALID_WIDGET_PACKAGE', 'Unprocessable Content', undefined, { issues })
+    }
+    const version = await inV1Transaction(pool, db => stageWidgetVersion(db, manifest.data))
+    return reply.code(201).send(version)
+  })
+
+  app.get('/api/v1/widgets/:definitionId/versions', async request => {
+    const owner = await requireOwner(pool, request)
+    const { definitionId } = validate(definitionParams, request.params)
+    const page = readPage(`widget-versions:${owner.id}:${definitionId}`, request)
+    return pageOf(page, await listWidgetVersions(pool, definitionId, page.after, page.count))
+  })
+
+  app.get('/api/v1/widgets/:definitionId/versions/:versionId', async request => {
+    const actor = await requireSession(pool, request)
+    const { definitionId, versionId } = validate(versionParams, request.params)
+    return readWidgetVersion(pool, definitionId, versionId, actor.role === 'owner')
+  })
+}

@@ -13,6 +13,7 @@ import { registerIntegrationRoutes } from '../integrations/routes.ts'
 import { archiveSpace, assignMember, createSpace, listMemberships, removeMember, renameSpace } from '../spaces/admin.ts'
 import { registerResourceRoutes } from '../spaces/resource-routes.ts'
 import { listAccessibleSpaces } from '../spaces/store.ts'
+import { registerWidgetRoutes } from '../widgets/routes.ts'
 import { disableEditor, listAccounts } from './accounts.ts'
 import { requireOwner, requireSession, sessionCookie } from './http.ts'
 import { initializeHousehold, normalizeUsername } from './bootstrap.ts'
@@ -257,6 +258,7 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   registerDisplayRoutes(app, pool, cursorKey)
   registerPairingRoutes(app, pool, origin, cursorKey)
   registerResourceRoutes(app, pool, cursorKey)
+  registerWidgetRoutes(app, pool, cursorKey)
   if (options.integrations) registerIntegrationRoutes(app, pool, cursorKey, options.integrations)
 
   registerOidcRoutes(app, {
