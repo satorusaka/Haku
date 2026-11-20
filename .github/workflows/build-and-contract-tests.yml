@@ -38,3 +38,4 @@ jobs:
       - run: npm test
         env:
           HAKU_TEST_DATABASE_URL: postgres://haku_test:haku-ci-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/haku_test
+          HAKU_V1_TEST_DATABASE_URL: postgres://haku_test:haku-ci-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/haku_test
