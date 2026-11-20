@@ -5,7 +5,7 @@ import { createPaging, validate } from '../../http.ts'
 import { requireOwner } from '../identity/http.ts'
 import { integrationConfigurationSchema, integrationCredentialSchema } from './catalog.ts'
 import type { createIntegrationLifecycle } from './lifecycle.ts'
-import { listIntegrations, readIntegration } from './lifecycle-store.ts'
+import { listIntegrations, readIntegration, readIntegrationImpact } from './lifecycle-store.ts'
 
 const params = z.strictObject({ integrationId: z.uuid().toLowerCase() })
 const enabledInput = z.strictObject({ enabled: z.boolean() })
@@ -62,5 +62,18 @@ export function registerIntegrationRoutes(app: FastifyInstance, pool: Pool, curs
     const { integrationId } = validate(params, request.params)
     await lifecycle.reconnect(integrationId)
     return reply.code(202).send()
+  })
+
+  app.get('/api/v1/integrations/:integrationId/impact', async request => {
+    await requireOwner(pool, request)
+    const { integrationId } = validate(params, request.params)
+    return readIntegrationImpact(pool, integrationId)
+  })
+
+  app.delete('/api/v1/integrations/:integrationId', async (request, reply) => {
+    await requireOwner(pool, request)
+    const { integrationId } = validate(params, request.params)
+    await lifecycle.retire(integrationId)
+    return reply.code(204).send()
   })
 }

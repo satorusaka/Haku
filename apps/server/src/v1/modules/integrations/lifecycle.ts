@@ -13,7 +13,7 @@ import { connectExternalAdapter } from './external-session.ts'
 import { connectHomeAssistant } from './home-assistant-session.ts'
 import {
   createIntegration, readIntegrationConfiguration, recordIntegrationStatus, replaceIntegrationConfiguration,
-  requestIntegrationReconnect, resetIntegrations, setIntegrationEnabled,
+  requestIntegrationReconnect, resetIntegrations, retireIntegration, setIntegrationEnabled,
 } from './lifecycle-store.ts'
 import type { Status } from './lifecycle-store.ts'
 
@@ -221,6 +221,10 @@ export function createIntegrationLifecycle(pool: Pool, key: Buffer, socketOption
     },
     async reconnect(id: string) {
       await inV1Transaction(pool, db => requestIntegrationReconnect(db, id))
+      wake(id)
+    },
+    async retire(id: string) {
+      await inV1Transaction(pool, db => retireIntegration(db, id))
       wake(id)
     },
     async setEnabled(id: string, enabled: boolean) {

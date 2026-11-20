@@ -10,20 +10,25 @@ const maxIntegrations = 16
 
 export async function listIntegrations(pool: Pool, after: string | null, limit: number) {
   const { rows } = await pool.query<Integration>(`
-    SELECT ${summary} FROM haku_v1.integrations WHERE ($1::uuid IS NULL OR id > $1) ORDER BY id LIMIT $2
+    SELECT ${summary} FROM haku_v1.integrations
+    WHERE retired_at IS NULL AND ($1::uuid IS NULL OR id > $1) ORDER BY id LIMIT $2
   `, [after, limit])
   return rows
 }
 
 export async function readIntegration(db: Pool | PoolClient, id: string) {
-  const { rows: [integration] } = await db.query<Integration>(`SELECT ${summary} FROM haku_v1.integrations WHERE id = $1`, [id])
+  const { rows: [integration] } = await db.query<Integration>(`
+    SELECT ${summary} FROM haku_v1.integrations WHERE id = $1 AND retired_at IS NULL
+  `, [id])
   if (!integration) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
   return integration
 }
 
 export async function createIntegration(db: PoolClient, cipher: Parameters<typeof registerIntegration>[1], input: IntegrationConfiguration, providerInstanceId: string) {
   await db.query('SELECT pg_advisory_xact_lock(68426712::bigint)')
-  const { rows: [capacity] } = await db.query<{ count: number }>('SELECT count(*)::int AS count FROM haku_v1.integrations')
+  const { rows: [capacity] } = await db.query<{ count: number }>(`
+    SELECT count(*)::int AS count FROM haku_v1.integrations WHERE retired_at IS NULL
+  `)
   if (capacity.count >= maxIntegrations) throw new V1Problem(409, 'INTEGRATION_LIMIT', 'Conflict')
   return readIntegration(db, (await registerIntegration(db, cipher, input, providerInstanceId)).id)
 }
@@ -33,7 +38,7 @@ export async function readIntegrationConfiguration(pool: Pool, id: string) {
     kind: IntegrationConfiguration['kind']; name: string; endpoint: string; providerInstanceId: string | null; version: string
   }>(`
     SELECT kind, name, endpoint, provider_instance_id AS "providerInstanceId", configuration_version AS version
-    FROM haku_v1.integrations WHERE id = $1
+    FROM haku_v1.integrations WHERE id = $1 AND retired_at IS NULL
   `, [id])
   if (!configuration) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
   return configuration
@@ -46,7 +51,7 @@ export async function replaceIntegrationConfiguration(
     UPDATE haku_v1.integrations SET name = $4, endpoint = $5, secret_envelope = $6,
       configuration_version = configuration_version + 1, connection_generation = NULL, catalog_sequence = 0,
       status = CASE WHEN enabled THEN 'connecting' ELSE 'disabled' END
-    WHERE id = $1 AND configuration_version = $2 AND provider_instance_id = $3 RETURNING ${summary}
+    WHERE id = $1 AND configuration_version = $2 AND provider_instance_id = $3 AND retired_at IS NULL RETURNING ${summary}
   `, [id, version, providerInstanceId, name, endpoint, envelope])
   if (!integration) throw new V1Problem(409, 'INTEGRATION_CHANGED', 'Conflict')
   return integration
@@ -55,7 +60,7 @@ export async function replaceIntegrationConfiguration(
 export async function requestIntegrationReconnect(db: PoolClient, id: string) {
   const result = await db.query(`
     UPDATE haku_v1.integrations SET status = 'connecting', connection_generation = NULL, catalog_sequence = 0
-    WHERE id = $1 AND enabled
+    WHERE id = $1 AND enabled AND retired_at IS NULL
   `, [id])
   if (result.rowCount) return
   await readIntegration(db, id)
@@ -66,7 +71,7 @@ export async function setIntegrationEnabled(db: PoolClient, id: string, enabled:
   const { rows: [changed] } = await db.query<Integration>(`
     UPDATE haku_v1.integrations SET enabled = $2, status = CASE WHEN $2 THEN 'connecting' ELSE 'disabled' END,
       connection_generation = NULL, catalog_sequence = 0
-    WHERE id = $1 AND enabled <> $2 RETURNING ${summary}
+    WHERE id = $1 AND enabled <> $2 AND retired_at IS NULL RETURNING ${summary}
   `, [id, enabled])
   return changed ? { integration: changed, changed: true } : { integration: await readIntegration(db, id), changed: false }
 }
@@ -75,7 +80,7 @@ export async function recordIntegrationStatus(db: Pool | PoolClient, id: string,
   const result = await db.query(`
     UPDATE haku_v1.integrations SET status = $3,
       last_good_at = CASE WHEN $3 = 'ready' THEN statement_timestamp() ELSE last_good_at END
-    WHERE id = $1 AND enabled AND connection_generation = $2
+    WHERE id = $1 AND enabled AND connection_generation = $2 AND retired_at IS NULL
   `, [id, generation, status])
   return result.rowCount === 1
 }
@@ -83,7 +88,44 @@ export async function recordIntegrationStatus(db: Pool | PoolClient, id: string,
 export async function resetIntegrations(pool: Pool) {
   const { rows } = await pool.query<{ id: string }>(`
     UPDATE haku_v1.integrations SET status = 'offline', connection_generation = NULL, catalog_sequence = 0
-    WHERE enabled RETURNING id
+    WHERE enabled AND retired_at IS NULL RETURNING id
   `)
   return rows.map(row => row.id)
+}
+
+export async function readIntegrationImpact(db: Pool | PoolClient, id: string) {
+  const { rows: [impact] } = await db.query<{ displayIds: string[]; resourceCount: number }>(`
+    SELECT ARRAY(
+      SELECT DISTINCT display.id FROM haku_v1.display_revision_bindings AS binding
+      JOIN haku_v1.resources AS resource ON resource.id = binding.resource_id
+      JOIN haku_v1.displays AS display ON display.id = binding.display_id AND display.active_revision_id = binding.revision_id
+      WHERE resource.integration_id = integration.id AND NOT display.archived ORDER BY display.id LIMIT 500
+    ) AS "displayIds", (
+      SELECT count(*)::int FROM haku_v1.resources AS resource
+      WHERE resource.integration_id = integration.id AND resource.retired_at IS NULL
+    ) AS "resourceCount"
+    FROM haku_v1.integrations AS integration WHERE integration.id = $1 AND integration.retired_at IS NULL
+  `, [id])
+  if (!impact) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+  return { ...impact, ruleIds: [] }
+}
+
+export async function retireIntegration(db: PoolClient, id: string) {
+  // Publication locks these same provider rows before validating bindings.
+  const { rowCount } = await db.query('SELECT 1 FROM haku_v1.integrations WHERE id = $1 AND retired_at IS NULL FOR UPDATE', [id])
+  if (!rowCount) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+  const { displayIds } = await readIntegrationImpact(db, id)
+  if (displayIds.length) throw new V1Problem(409, 'INTEGRATION_IN_USE', 'Conflict', undefined, { affectedDisplayIds: displayIds })
+  await db.query(`
+    UPDATE haku_v1.integrations SET enabled = false, status = 'disabled', retired_at = statement_timestamp(),
+      secret_envelope = NULL, connection_generation = NULL, catalog_sequence = 0
+    WHERE id = $1
+  `, [id])
+  await db.query(`
+    UPDATE haku_v1.resources SET retired_at = statement_timestamp() WHERE integration_id = $1 AND retired_at IS NULL
+  `, [id])
+  await db.query(`
+    DELETE FROM haku_v1.resource_shares AS share USING haku_v1.resources AS resource
+    WHERE share.resource_id = resource.id AND resource.integration_id = $1
+  `, [id])
 }
