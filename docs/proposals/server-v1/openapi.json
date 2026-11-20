@@ -2846,6 +2846,9 @@
           "202": {
             "description": "Accepted"
           },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
           "401": {
             "$ref": "#/components/responses/Problem401"
           },

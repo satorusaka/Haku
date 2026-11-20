@@ -51,7 +51,7 @@ After the upgrade, Haku waits up to five seconds for `ready` and 30 seconds for 
 | Direction and type | Additional fields and semantics |
 | --- | --- |
 | Haku → adapter `hello` | `integrationId`, `supportedMajors:[1]`. First Haku frame of a new generation. |
-| Adapter → Haku `ready` | `major:1`, `adapterName`, `adapterVersion`, `capabilities` array of supported IDs. Unknown capability versions are reported as unsupported. |
+| Adapter → Haku `ready` | `major:1`, `adapterName`, `adapterVersion`, `providerInstanceId`, `capabilities` array of supported IDs. Unknown capability versions are reported as unsupported. |
 | Adapter → Haku `catalog` | `snapshotId`, `batch` zero-based, `final` boolean, `resources` array of `key,label,capabilities`. Keys are provider-local stable strings (128 bytes max). Apply the assembled catalog atomically. |
 | Adapter → Haku `resources.changed` | `upserts` array of catalog entries and `retiredKeys` array of keys. Explicit retirement differs from temporary failure. |
 | Adapter → Haku `observations` | `observations` array of `key,capability,reportedAt,availability,value`. Availability is `ready` or `unavailable`. Value follows the named capability or is null if unavailable. Haku uses receipt time for expiry. Until `baseline.end`, observations initialize state and cannot initiate rules. |
@@ -63,6 +63,8 @@ After the upgrade, Haku waits up to five seconds for `ready` and 30 seconds for 
 
 Support `light.power.v1` with a boolean `isOn` and `setPower {isOn:boolean}`, and `sensor.number.v1` with a finite numeric `value` and optional unit of up to 32 characters. For both, `changed` is the event name and its value is the capability's reported object. Widget packages reference capabilities by version. New capabilities require a server contract decision. Durable rule input and effects use one bounded ingest/evaluation path. A rule may target a published page only in its display and Space. Resolve competing eligible rules by explicit priority then stable rule ID. Manual navigation suppresses the current trigger. Hold an intent only during its configured validity window, capped at five minutes in v1. A new snapshot after outage is a baseline. Deactivation or invalidation clears matching intent. Restore the previous page if it remains in the active revision, otherwise use Home. Record skip and expiry outcomes. Device actions are outside Context v1.
 
+`providerInstanceId` is a stable UUID that the adapter operator persists across restarts and software or credential changes for the same provider. Use a fresh UUID when the provider instance changes. Haku binds the UUID during enrollment and checks it before applying any catalog update on a new connection. A mismatch makes the integration incompatible. It preserves the old catalog and requires the Owner to enroll a replacement as a separate integration.
+
 Example frames for contract fixtures
 
 ```json
@@ -72,5 +74,5 @@ Example frames for contract fixtures
 
 ```json
 {"v":1,"type":"hello","generation":"1dc40fba-8cc4-446d-b73c-3bba60c1ad81","seq":1,"integrationId":"c7088292-50c1-40df-8e7d-2393e9080cee","supportedMajors":[1]}
-{"v":1,"type":"ready","generation":"1dc40fba-8cc4-446d-b73c-3bba60c1ad81","seq":1,"major":1,"adapterName":"Example sensor","adapterVersion":"1.0.0","capabilities":["sensor.number.v1"]}
+{"v":1,"type":"ready","generation":"1dc40fba-8cc4-446d-b73c-3bba60c1ad81","seq":1,"major":1,"adapterName":"Example sensor","adapterVersion":"1.0.0","providerInstanceId":"6d276a5b-e753-4598-b369-3ba287d0892d","capabilities":["sensor.number.v1"]}
 ```

@@ -13,6 +13,7 @@ const deltaSchema = z.strictObject({
   upserts: z.array(adapterV1ResourceSchema).max(adapterV1BatchSize),
   retiredKeys: z.array(adapterV1ResourceKeySchema).max(adapterV1BatchSize),
 }).refine(delta => delta.upserts.length + delta.retiredKeys.length <= adapterV1BatchSize)
+export const integrationCredentialSchema = z.string().min(1).max(4096).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value))
 export const integrationConfigurationSchema = z.strictObject({
   name: displayText,
   kind: z.enum(['home-assistant', 'external']),
@@ -21,34 +22,37 @@ export const integrationConfigurationSchema = z.strictObject({
     return ['http:', 'https:', 'ws:', 'wss:'].includes(url.protocol)
       && !url.username && !url.password && !url.search && !url.hash
   }),
-  credential: z.string().min(1).max(4096).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value)),
+  credential: integrationCredentialSchema,
 })
 
 type CredentialCipher = ReturnType<typeof integrationCredentialCipher>
 type Delta = z.infer<typeof deltaSchema>
 export type IntegrationConfiguration = z.infer<typeof integrationConfigurationSchema>
 
-export async function registerIntegration(db: PoolClient, cipher: CredentialCipher, input: IntegrationConfiguration) {
+export async function registerIntegration(db: PoolClient, cipher: CredentialCipher, input: IntegrationConfiguration, providerInstanceId: string | null = null) {
   const { name, kind, endpoint, credential } = integrationConfigurationSchema.parse(input)
   const id = randomUUID()
   const { rows: [created] } = await db.query<{ id: string; name: string; kind: IntegrationConfiguration['kind']; enabled: boolean }>(`
-    INSERT INTO haku_v1.integrations (id, name, kind, endpoint, secret_envelope)
-    VALUES ($1, $2, $3, $4, $5) RETURNING id, name, kind, enabled
-  `, [id, name, kind, endpoint, cipher.seal(id, credential)])
+    INSERT INTO haku_v1.integrations (id, name, kind, endpoint, secret_envelope, provider_instance_id)
+    VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, name, kind, enabled
+  `, [id, name, kind, endpoint, cipher.seal(id, credential), providerInstanceId])
   return created
 }
 
 export async function beginCatalogConnection(db: PoolClient, cipher: CredentialCipher, integrationId: string) {
   const generation = randomUUID()
-  const { rows: [connection] } = await db.query<{ kind: IntegrationConfiguration['kind']; endpoint: string; secret_envelope: string }>(`
+  const { rows: [connection] } = await db.query<{
+    kind: IntegrationConfiguration['kind']; endpoint: string; secret_envelope: string; provider_instance_id: string | null
+  }>(`
     UPDATE haku_v1.integrations SET connection_generation = $2, catalog_sequence = 0, status = 'connecting'
-    WHERE id = $1 AND enabled RETURNING kind, endpoint, secret_envelope
+    WHERE id = $1 AND enabled RETURNING kind, endpoint, secret_envelope, provider_instance_id
   `, [integrationId, generation])
   if (!connection) return null
   return {
     generation,
     kind: connection.kind,
     endpoint: connection.endpoint,
+    providerInstanceId: connection.provider_instance_id,
     credential: cipher.open(integrationId, connection.secret_envelope),
   }
 }

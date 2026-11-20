@@ -476,29 +476,48 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
     }, async t => {
       const hostname = 'external-fixture.test'
       const credential = 'disposable-enrollment-key'
+      const rotatedCredential = 'disposable-rotated-key'
+      const concurrentCredentials = new Set(['disposable-competing-key-a', 'disposable-competing-key-b'])
+      const acceptedCredentials = new Set([credential, rotatedCredential, ...concurrentCredentials])
+      const providerInstanceId = randomUUID()
+      let announcedProviderId = providerInstanceId
+      const pendingProbes = []
       const sensor = { key: 'temperature', label: 'Indoor temperature', capabilities: ['sensor.number.v1'] }
       const peer = new WebSocketServer({ host: testAdapterAddress, port: 0,
-        verifyClient: ({ req }, done) => done(req.headers.authorization === 'Bearer ' + credential, 401) })
+        verifyClient: ({ req }, done) => done(acceptedCredentials.has(req.headers.authorization?.slice(7)), 401) })
       t.after(async () => {
         for (const socket of peer.clients) socket.terminate()
         await new Promise(resolve => peer.close(resolve))
       })
       await once(peer, 'listening')
       const active = new Map()
-      peer.on('connection', socket => {
+      peer.on('connection', (socket, incoming) => {
         socket.once('message', data => {
           const { generation, integrationId, type } = JSON.parse(data.toString())
           assert.equal(type, 'hello')
           const snapshotId = randomUUID()
           let seq = 0
           const send = body => socket.send(JSON.stringify({ ...body, v: 1, generation, seq: ++seq }))
-          active.set(integrationId, { generation, send, socket })
+          const token = incoming.headers.authorization.slice(7)
+          active.set(integrationId, { generation, send, socket, token })
           socket.once('close', () => {
             if (active.get(integrationId)?.socket === socket) active.delete(integrationId)
           })
-          send({ type: 'ready', major: 1, adapterName: 'Fixture sensor', adapterVersion: '1.0', capabilities: sensor.capabilities })
-          send({ type: 'catalog', snapshotId, batch: 0, final: true, resources: [sensor] })
-          send({ type: 'baseline.end', snapshotId })
+          const announce = () => {
+            send({ type: 'ready', major: 1, adapterName: 'Fixture sensor', adapterVersion: '1.0', providerInstanceId: announcedProviderId,
+              capabilities: sensor.capabilities })
+            const observedSensor = announcedProviderId === providerInstanceId ? sensor : { ...sensor, label: 'Replacement provider' }
+            send({ type: 'catalog', snapshotId, batch: 0, final: true, resources: [observedSensor] })
+            send({ type: 'baseline.end', snapshotId })
+          }
+          if (concurrentCredentials.has(token)) {
+            pendingProbes.push(announce)
+            if (pendingProbes.length !== 2) return
+            concurrentCredentials.clear()
+            for (const queued of pendingProbes) queued()
+          } else {
+            announce()
+          }
         })
       })
       const fixtureKey = randomBytes(32)
@@ -528,6 +547,8 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         assert.equal(added.statusCode, 201, added.body)
         const integration = added.json()
         assert.deepEqual(Object.keys(integration).sort(), ['enabled', 'id', 'kind', 'lastGoodAt', 'name', 'status'])
+        await assert.rejects(pool.query('UPDATE haku_v1.integrations SET provider_instance_id = $1 WHERE id = $2',
+          [randomUUID(), integration.id]), { code: '42501' })
         const path = integrations + '/' + integration.id
         const ready = async (previousGeneration = null) => {
           for (let tick = 0; tick < 100; tick++) {
@@ -564,12 +585,48 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         const retried = await ready(second.generation)
         assert.equal((await resources())[0].id, resource.id)
 
+        const credentialPath = path + '/credential'
+        assert.equal((await request('PUT', credentialPath, { server, session: editorCookie, payload: { credential: rotatedCredential } })).statusCode, 403)
+        assert.equal((await owner('PUT', credentialPath, { credential: wrong.credential })).statusCode, 422)
+        const replacementId = randomUUID()
+        announcedProviderId = replacementId
+        const different = await owner('PUT', credentialPath, { credential: rotatedCredential })
+        assert.equal(different.statusCode, 409, different.body)
+        assert.equal(different.json().code, 'PROVIDER_CHANGED')
+        assert.equal(active.get(integration.id).generation, retried.generation)
+        announcedProviderId = providerInstanceId
+        assert.equal((await owner('PUT', credentialPath, { credential: rotatedCredential })).statusCode, 200)
+        const rotated = await ready(retried.generation)
+        assert.equal(rotated.token, rotatedCredential)
+        assert.equal((await resources())[0].id, resource.id)
+        assert.equal(await inV1Transaction(pool, db => applyResourceChanges(db, integration.id, retried.generation, 999, {
+          upserts: [], retiredKeys: [sensor.key],
+        })), false)
+
+        const competing = await Promise.all([...concurrentCredentials].map(candidate =>
+          owner('PUT', credentialPath, { credential: candidate })))
+        assert.deepEqual(competing.map(response => response.statusCode).sort(), [200, 409])
+        assert.equal(competing.find(response => response.statusCode === 409).json().code, 'INTEGRATION_CHANGED')
+        const competed = await ready(rotated.generation)
+        assert.notEqual(competed.token, rotatedCredential)
+        assert.equal((await owner('PUT', path, { ...config, name: 'Renamed sensor', credential: competed.token })).json().name, 'Renamed sensor')
+        const renamed = await ready(competed.generation)
+
+        announcedProviderId = replacementId
+        assert.equal((await owner('POST', path + '/reconnect')).statusCode, 202)
+        for (let tick = 0; tick < 100 && (await owner('GET', path)).json().status !== 'incompatible'; tick++) await sleep(10)
+        assert.equal((await owner('GET', path)).json().status, 'incompatible')
+        assert.deepEqual((await resources())[0], resource)
+        announcedProviderId = providerInstanceId
+        assert.equal((await owner('POST', path + '/reconnect')).statusCode, 202)
+        const restored = await ready(renamed.generation)
+
         await lifecycle.close()
         await server.close()
         lifecycle = createIntegrationLifecycle(pool, fixtureKey, options)
         server = createV1App(() => true, false, { pool, origin, cursorKey, integrations: lifecycle })
         await lifecycle.start()
-        await ready(retried.generation)
+        await ready(restored.generation)
         assert.equal((await resources())[0].id, resource.id)
         assert.ok((await owner('GET', integrations)).json().items.some(item => item.id === integration.id && item.enabled))
       } finally {

@@ -10,13 +10,19 @@ import { applyResourceChanges, beginCatalogConnection, replaceResourceCatalog } 
 import type { IntegrationConfiguration } from './catalog.ts'
 import { integrationCredentialCipher } from './credentials.ts'
 import { connectExternalAdapter } from './external-session.ts'
-import { createIntegration, recordIntegrationStatus, resetExternalIntegrations, setIntegrationEnabled } from './lifecycle-store.ts'
+import {
+  createIntegration, readIntegrationConfiguration, recordIntegrationStatus, replaceIntegrationConfiguration,
+  requestIntegrationReconnect, resetExternalIntegrations, setIntegrationEnabled,
+} from './lifecycle-store.ts'
 import type { Status } from './lifecycle-store.ts'
 
 type SocketOptions = Parameters<typeof connectExternalAdapter>[2]
 type Session = Awaited<ReturnType<typeof connectExternalAdapter>>
 type Worker = { interrupted: boolean; wake?: AbortController; done?: Promise<void> }
-type Probe = { result: 'ready' | 'unreachable' | 'invalidCredentials' | 'incompatible'; capabilities: string[] }
+type Probe = { capabilities: string[] } & (
+  { result: 'ready'; providerInstanceId: string }
+  | { result: 'unreachable' | 'invalidCredentials' | 'incompatible' }
+)
 const maximumProbes = 2
 const probeDeadlineMs = 8000
 
@@ -33,15 +39,22 @@ export function createIntegrationLifecycle(pool: Pool, key: Buffer, socketOption
   async function attempt(id: string, signal: AbortSignal) {
     const stored = await inV1Transaction(pool, db => beginCatalogConnection(db, cipher, id))
     if (!stored || stored.kind !== 'external' || signal.aborted) return null
-    const { generation } = stored
+    const { generation, providerInstanceId } = stored
+    if (!providerInstanceId) {
+      await recordIntegrationStatus(pool, id, generation, 'incompatible')
+      return { status: 'incompatible', reachedBaseline: false } as const
+    }
     let reachedBaseline = false
     let status: Status
     try {
       const session = await connectExternalAdapter({ integrationId: id, ...stored }, async (update, sessionSignal) => {
         if (signal.aborted || sessionSignal.aborted) throw new Error('Integration was interrupted.')
         let current = true
-        if (update.type === 'ready' && !update.capabilities.some(id => adapterV1CapabilitySchema.safeParse(id).success)) {
-          throw new AdapterProtocolError('Adapter advertises no supported capabilities.')
+        if (update.type === 'ready') {
+          if (update.providerInstanceId !== providerInstanceId
+            || !update.capabilities.some(id => adapterV1CapabilitySchema.safeParse(id).success)) {
+            throw new AdapterProtocolError('Adapter identity or capabilities do not match this integration.')
+          }
         } else if (update.type === 'catalog.complete') {
           current = await inV1Transaction(pool, db => replaceResourceCatalog(db, id, generation, update.seq, update.resources))
         } else if (update.type === 'resources.changed') {
@@ -108,6 +121,7 @@ export function createIntegrationLifecycle(pool: Pool, key: Buffer, socketOption
     const { kind, endpoint, credential } = input
     if (kind !== 'external') return { result: 'incompatible', capabilities: [] }
     let capabilityIds: string[] = []
+    let providerInstanceId: string | undefined
     let session: Session | undefined
     let timer: NodeJS.Timeout | undefined
     let resolveBaseline!: (probe: Probe) => void
@@ -120,9 +134,14 @@ export function createIntegrationLifecycle(pool: Pool, key: Buffer, socketOption
       closing.signal.addEventListener('abort', stop, { once: true })
       timer = setTimeout(stop, probeDeadlineMs)
       session = await connectExternalAdapter({ endpoint, credential, integrationId: randomUUID(), generation: randomUUID() }, async update => {
-        if (update.type === 'ready') capabilityIds = update.capabilities.filter(id => adapterV1CapabilitySchema.safeParse(id).success)
+        if (update.type === 'ready') {
+          providerInstanceId = update.providerInstanceId
+          capabilityIds = update.capabilities.filter(id => adapterV1CapabilitySchema.safeParse(id).success)
+        }
         if (update.type === 'baseline.end') {
-          resolveBaseline({ result: capabilityIds.length ? 'ready' : 'incompatible', capabilities: capabilityIds })
+          resolveBaseline(providerInstanceId && capabilityIds.length
+            ? { result: 'ready', providerInstanceId, capabilities: capabilityIds }
+            : { result: 'incompatible', capabilities: [] })
         }
       }, socketOptions)
       return await Promise.race([
@@ -144,12 +163,30 @@ export function createIntegrationLifecycle(pool: Pool, key: Buffer, socketOption
     }
   }
 
-  function test(input: IntegrationConfiguration) {
+  function probeCandidate(input: IntegrationConfiguration) {
     if (closing.signal.aborted) throw new V1Problem(503, 'UNAVAILABLE', 'Service Unavailable')
     if (probes.size >= maximumProbes) throw new V1Problem(429, 'TRY_LATER', 'Too Many Requests', 1)
     const probe = testConnection(input).finally(() => { probes.delete(probe) })
     probes.add(probe)
     return probe
+  }
+
+  async function requireTestedProvider(input: IntegrationConfiguration) {
+    const probe = await probeCandidate(input)
+    if (closing.signal.aborted) throw new V1Problem(503, 'UNAVAILABLE', 'Service Unavailable')
+    if (probe.result !== 'ready') throw new V1Problem(422, 'INTEGRATION_TEST_FAILED', 'Unprocessable Content')
+    return probe.providerInstanceId
+  }
+
+  async function reconfigure(id: string, current: Awaited<ReturnType<typeof readIntegrationConfiguration>>, input: IntegrationConfiguration) {
+    if (!current.providerInstanceId || input.kind !== current.kind) throw new V1Problem(409, 'PROVIDER_CHANGED', 'Conflict')
+    const providerInstanceId = await requireTestedProvider(input)
+    if (providerInstanceId !== current.providerInstanceId) throw new V1Problem(409, 'PROVIDER_CHANGED', 'Conflict')
+    const envelope = cipher.seal(id, input.credential)
+    const updated = await inV1Transaction(pool, db =>
+      replaceIntegrationConfiguration(db, id, current.version, providerInstanceId, input.name, input.endpoint, envelope))
+    if (updated.enabled) wake(id)
+    return updated
   }
 
   return {
@@ -161,14 +198,26 @@ export function createIntegrationLifecycle(pool: Pool, key: Buffer, socketOption
       for (const worker of workers.values()) worker.wake?.abort()
       await Promise.all([...probes, ...[...workers.values()].map(worker => worker.done)])
     },
-    test,
+    async test(input: IntegrationConfiguration) {
+      const { result, capabilities } = await probeCandidate(input)
+      return { result, capabilities }
+    },
     async create(input: IntegrationConfiguration) {
-      const { result } = await test(input)
-      if (closing.signal.aborted) throw new V1Problem(503, 'UNAVAILABLE', 'Service Unavailable')
-      if (result !== 'ready') throw new V1Problem(422, 'INTEGRATION_TEST_FAILED', 'Unprocessable Content')
-      const created = await inV1Transaction(pool, db => createIntegration(db, cipher, input))
+      const providerInstanceId = await requireTestedProvider(input)
+      const created = await inV1Transaction(pool, db => createIntegration(db, cipher, input, providerInstanceId))
       wake(created.id)
       return created
+    },
+    async update(id: string, input: IntegrationConfiguration) {
+      return reconfigure(id, await readIntegrationConfiguration(pool, id), input)
+    },
+    async rotate(id: string, credential: string) {
+      const current = await readIntegrationConfiguration(pool, id)
+      return reconfigure(id, current, { name: current.name, endpoint: current.endpoint, kind: current.kind, credential })
+    },
+    async reconnect(id: string) {
+      await inV1Transaction(pool, db => requestIntegrationReconnect(db, id))
+      wake(id)
     },
     async setEnabled(id: string, enabled: boolean) {
       const { integration, changed } = await inV1Transaction(pool, db => setIntegrationEnabled(db, id, enabled))

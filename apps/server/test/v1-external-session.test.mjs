@@ -43,7 +43,8 @@ async function fixture(t, onSession) {
   }
 }
 
-const ready = { type: 'ready', major: 1, adapterName: 'Fixture', adapterVersion: '1.0', capabilities: ['light.power.v1'] }
+const ready = { type: 'ready', major: 1, adapterName: 'Fixture', adapterVersion: '1.0', providerInstanceId: randomUUID(),
+  capabilities: ['light.power.v1'] }
 const light = { key: 'light.kitchen', label: 'Kitchen light', capabilities: ready.capabilities }
 
 test('v1 external adapter consumes updates in order and admits invocations after baseline', fixtureRequired, async t => {

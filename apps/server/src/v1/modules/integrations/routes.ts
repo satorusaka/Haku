@@ -3,12 +3,13 @@ import type { Pool } from 'pg'
 import { z } from 'zod'
 import { createPaging, validate } from '../../http.ts'
 import { requireOwner } from '../identity/http.ts'
-import { integrationConfigurationSchema } from './catalog.ts'
+import { integrationConfigurationSchema, integrationCredentialSchema } from './catalog.ts'
 import type { createIntegrationLifecycle } from './lifecycle.ts'
 import { listIntegrations, readIntegration } from './lifecycle-store.ts'
 
 const params = z.strictObject({ integrationId: z.uuid().toLowerCase() })
 const enabledInput = z.strictObject({ enabled: z.boolean() })
+const credentialInput = z.strictObject({ credential: integrationCredentialSchema })
 
 export function registerIntegrationRoutes(app: FastifyInstance, pool: Pool, cursorKey: Buffer, lifecycle: ReturnType<typeof createIntegrationLifecycle>) {
   const { readPage, pageOf } = createPaging(cursorKey)
@@ -36,10 +37,30 @@ export function registerIntegrationRoutes(app: FastifyInstance, pool: Pool, curs
     return readIntegration(pool, integrationId)
   })
 
+  app.put('/api/v1/integrations/:integrationId', { bodyLimit: 32768 }, async request => {
+    await requireOwner(pool, request)
+    const { integrationId } = validate(params, request.params)
+    return lifecycle.update(integrationId, validate(integrationConfigurationSchema, request.body))
+  })
+
+  app.put('/api/v1/integrations/:integrationId/credential', { bodyLimit: 32768 }, async request => {
+    await requireOwner(pool, request)
+    const { integrationId } = validate(params, request.params)
+    const { credential } = validate(credentialInput, request.body)
+    return lifecycle.rotate(integrationId, credential)
+  })
+
   app.put('/api/v1/integrations/:integrationId/enabled', { bodyLimit: 4096 }, async request => {
     await requireOwner(pool, request)
     const { integrationId } = validate(params, request.params)
     const { enabled } = validate(enabledInput, request.body)
     return lifecycle.setEnabled(integrationId, enabled)
+  })
+
+  app.post('/api/v1/integrations/:integrationId/reconnect', { bodyLimit: 4096 }, async (request, reply) => {
+    await requireOwner(pool, request)
+    const { integrationId } = validate(params, request.params)
+    await lifecycle.reconnect(integrationId)
+    return reply.code(202).send()
   })
 }
