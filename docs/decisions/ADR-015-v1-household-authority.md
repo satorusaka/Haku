@@ -1,6 +1,6 @@
 # ADR-015 · Owner, Editor and device authority
 
-**Status** · Proposed
+**Status** · Accepted on 20 November 2026
 
 One installation has one Owner and invited Editors assigned to flat Spaces. Editors can publish within their Spaces. The Owner shares resources, installs adapters and widgets, approves exact controls, manages pairings and enables Context rules. Keep browser device, human, rule and integration principals separate. Local owner recovery remains available independently of configured OIDC. Context v1 supports navigation through a published display and obeys current Space access.
 

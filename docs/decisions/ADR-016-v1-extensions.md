@@ -1,6 +1,6 @@
 # ADR-016 · External adapter and custom widget contracts
 
-**Status** · Proposed
+**Status** · Accepted on 20 November 2026
 
 Expose a versioned external adapter protocol for resource catalogs, reported values, events and typed actions. Ship Home Assistant with the same application-facing interface and a small independently runnable adapter example. The Owner registers and revokes external connections. The Owner imports bounded declarative widget packages against supported capabilities. Stage, validate, activate or roll back widget versions across published uses atomically. Preserve the shared definition semantics described in ADR-008. MCP is deferred beyond v1.
 

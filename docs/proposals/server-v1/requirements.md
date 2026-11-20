@@ -44,9 +44,9 @@ Targets are review inputs and release gates. Record image digest, host hardware,
 | Security | Every HTTP operation and realtime subscription maps to an actor and negative-access cases. Zero known unmitigated high or critical release findings. No secrets in response schemas, logs, socket frames, widget exports or diagnostics. Verify cross-Space, revocation, concurrent updates and recovery cases on real PostgreSQL. |
 | Maintainability | Shared schema compatibility and authorization checks run in CI. Module dependency checks guard ownership. Every release proves clean install and supported upgrade, plus both reference clients on at least one supported Chromium kiosk. Record the additional browser and architecture matrix in release notes. |
 
-## Decisions for review
+## Decisions and release gates
 
 - **Approved product rules.** Owner and Editor only, editor publication, owner-only device grants/rules/integration and widget installation, fresh preview cutover, no MCP in v1.
-- **Recommended defaults to approve.** Keep Space assignments flat. Defer moving an active display across Spaces to a future operation that can invalidate and reconcile its runtime privileges. Keep local Owner recovery even with OIDC. Use one adapter connection per integration and v1 document upload for widgets.
-- **Runtime policy to approve.** Context rules navigate one display at a time. Manual navigation suppresses the current trigger. Fresh state establishes a baseline after an outage. Keep these semantics deliberately small until household use shapes the policy.
-- **Release envelope to approve.** Confirm reference host and targets, Chromium as the mandatory kiosk baseline, and Compose on Linux amd64/arm64. Define any tighter platform requirement before selecting the release matrix.
+- **Approved defaults.** Keep Space assignments flat. Defer moving an active display across Spaces to a future operation that can invalidate and reconcile its runtime privileges. Keep local Owner recovery even with OIDC. Use one adapter connection per integration and v1 document upload for widgets.
+- **Approved runtime policy.** Context rules navigate one display at a time. Manual navigation suppresses the current trigger. Fresh state establishes a baseline after an outage. Keep these semantics deliberately small until household use shapes the policy.
+- **Approved reference platform.** Chromium is the mandatory kiosk baseline, with Compose on Linux amd64/arm64. The reference workload and proposed numeric targets still require measurement before release.

@@ -1,6 +1,6 @@
 # ADR-014 · V1 modular server and deployment
 
-**Status** · Proposed
+**Status** · Accepted on 20 November 2026
 
 Keep Node.js LTS, TypeScript, Fastify, PostgreSQL and Compose. Use a modular monolith with explicit application services, SQL ownership and a single process responsible for durable local work and realtime. Keep `pg` with short transactions and PostgreSQL constraints. Ship one image with matching reference clients, an explicit migration command and a documented fresh-install cutover from preview. Gate v1 release on the workload and recovery evidence in the proposal.
 

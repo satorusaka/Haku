@@ -1,6 +1,6 @@
 # Haku server v1 architecture
 
-**Status** · Proposed for review. Baseline `c3a34db`. This package authorizes design review. Implementation starts after approval.
+**Status** · Architecture and product defaults approved on 20 November 2026. Prototype baseline `c3a34db`. The API and protocol specifications are implementation targets.
 
 | Document | Scope |
 | --- | --- |
@@ -11,9 +11,9 @@
 | [Authorization and security](security.md) | Authorization matrix, trust boundaries, threat model and residual risks |
 | [Operations and delivery](delivery.md) | Fresh-start cutover, coordinated client changes, bounded work and release evidence |
 
-Proposed decision records cover the [server and deployment](../../decisions/ADR-014-v1-server-architecture.md), [household authority](../../decisions/ADR-015-v1-household-authority.md), and [adapter and widget extension contracts](../../decisions/ADR-016-v1-extensions.md). The [existing decision log](../../decisions/README.md) remains authoritative for the prototype.
+The accepted decision records cover the [server and deployment](../../decisions/ADR-014-v1-server-architecture.md), [household authority](../../decisions/ADR-015-v1-household-authority.md), and [adapter and widget extension contracts](../../decisions/ADR-016-v1-extensions.md). The [existing decision log](../../decisions/README.md) remains authoritative for the prototype.
 
-The proposed product is one self-hosted household installation with Owner and Editor roles, Spaces, paired displays, third-party integrations, owner-installed declarative widgets, and navigation rules. MCP is scheduled beyond v1. Phase 1 and 2 end with a decision on the proposed compatibility and policy defaults in the requirements. Phase 3 builds modules in dependency order. Phase 4 produces measured evidence and a release decision.
+The proposed product is one self-hosted household installation with Owner and Editor roles, Spaces, paired displays, third-party integrations, owner-installed declarative widgets, and navigation rules. MCP is scheduled beyond v1. The architecture review approved the household compatibility and policy defaults in the requirements. Implementation builds modules in dependency order. Verification produces measured evidence and a release decision.
 
 ## API review
 
