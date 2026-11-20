@@ -5,10 +5,28 @@ import pg from 'pg'
 import { acquireV1Database, inV1Transaction } from '../src/v1/database.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { initializeHousehold } from '../src/v1/modules/identity/bootstrap.ts'
+import { applyResourceChanges, beginCatalogConnection, registerIntegration, replaceResourceCatalog } from '../src/v1/modules/integrations/catalog.ts'
+import { integrationCredentialCipher } from '../src/v1/modules/integrations/credentials.ts'
 import { listAccessibleSpaces } from '../src/v1/modules/spaces/store.ts'
 
 const database = process.env.HAKU_V1_TEST_DATABASE_URL
 const fixtureHash = 'encoded-password-hash-for-test-only'
+
+test('v1 integration credentials authenticate their version, encryption key and integration ID', () => {
+  const cipher = integrationCredentialCipher(randomBytes(32))
+  const anotherKey = integrationCredentialCipher(randomBytes(32))
+  const id = randomUUID()
+  const credential = 'disposable integration credential'
+  const envelope = cipher.seal(id, credential)
+  assert.notEqual(cipher.seal(id, credential), envelope)
+  assert.equal(cipher.open(id, envelope), credential)
+  assert.throws(() => cipher.open(randomUUID(), envelope))
+  assert.throws(() => anotherKey.open(id, envelope))
+  assert.throws(() => cipher.open(id, envelope.replace('v1.', 'v2.')))
+  const tampered = Buffer.from(envelope.slice(3), 'base64url')
+  tampered[tampered.length - 1] ^= 1
+  assert.throws(() => cipher.open(id, 'v1.' + tampered.toString('base64url')))
+})
 
 test('v1 creates one household atomically and scopes Spaces to active accounts', { skip: !database }, async (t) => {
   const suffix = randomBytes(8).toString('hex')
@@ -92,6 +110,68 @@ test('v1 creates one household atomically and scopes Spaces to active accounts',
     await assert.rejects(app.query("UPDATE haku_v1.accounts SET username_key = 'arbitrary'"), { code: '42501' })
     await assert.rejects(app.query('DELETE FROM haku_v1.accounts WHERE id = $1', [editorId]), { code: '42501' })
     await assert.rejects(app.query('UPDATE haku_v1.schema_identity SET serving_role = current_user'), { code: '42501' })
+
+    await t.test('integration catalog fences generations and preserves identity only for live resources', async () => {
+      const cipher = integrationCredentialCipher(randomBytes(32))
+      const credential = 'disposable integration credential'
+      const add = (name, kind, endpoint) => inV1Transaction(app, db =>
+        registerIntegration(db, cipher, { name, kind, endpoint, credential }))
+      const begin = id => inV1Transaction(app, db => beginCatalogConnection(db, cipher, id))
+      const replace = (id, generation, sequence, descriptors) => inV1Transaction(app, db =>
+        replaceResourceCatalog(db, id, generation, sequence, descriptors))
+      const patch = (id, generation, sequence, upserts, retiredKeys) => inV1Transaction(app, db =>
+        applyResourceChanges(db, id, generation, sequence, { upserts, retiredKeys }))
+      const live = async id => (await app.query(`
+        SELECT id, external_key, label FROM haku_v1.resources
+        WHERE integration_id = $1 AND retired_at IS NULL ORDER BY external_key
+      `, [id])).rows
+      const sensor = { key: 'value', label: 'Temperature', capabilities: ['sensor.number.v1'] }
+      const home = await add('Home Assistant', 'home-assistant', 'http://home.test:8123')
+      const external = await add('External adapter', 'external', 'wss://adapter.test/ws')
+      assert.deepEqual(Object.keys(home).sort(), ['enabled', 'id', 'kind', 'name'])
+      const { rows: [record] } = await setup.query('SELECT secret_envelope FROM haku_v1.integrations WHERE id = $1', [home.id])
+      assert.match(record.secret_envelope, /^v1\./)
+      assert.ok(!record.secret_envelope.includes(credential))
+      const initial = await begin(home.id)
+      const other = await begin(external.id)
+      assert.equal(initial.credential, credential)
+      assert.equal(initial.endpoint, 'http://home.test:8123')
+      assert.equal(await patch(home.id, initial.generation, 1, [sensor], []), false)
+      assert.equal(await replace(home.id, initial.generation, 2, [sensor]), true)
+      assert.equal(await replace(external.id, other.generation, 3, [sensor]), true)
+      const [first] = await live(home.id)
+      const [distinct] = await live(external.id)
+      assert.notEqual(first.id, distinct.id)
+      assert.equal(await patch(home.id, initial.generation, 2, [], ['value']), false)
+      assert.equal(await patch(home.id, initial.generation, 4, [{ ...sensor, label: 'Indoor temperature' }], []), true)
+      assert.deepEqual((await live(home.id))[0], { ...first, label: 'Indoor temperature' })
+
+      const reconnect = await begin(home.id)
+      assert.equal(await patch(home.id, initial.generation, 5, [], ['value']), false)
+      await assert.rejects(replace(home.id, reconnect.generation, 2, [sensor, sensor]), /repeated resource keys/)
+      await assert.rejects(replace(home.id, reconnect.generation, 2, [{ ...sensor, key: 'é'.repeat(65) }]))
+      assert.equal((await live(home.id))[0].id, first.id)
+      assert.equal(await replace(home.id, reconnect.generation, 2, []), true)
+      assert.deepEqual(await live(home.id), [])
+      const retired = await setup.query('SELECT retired_at FROM haku_v1.resources WHERE id = $1', [first.id])
+      assert.ok(retired.rows[0].retired_at)
+      assert.equal(await patch(home.id, reconnect.generation, 4, [sensor], []), true)
+      const [reappeared] = await live(home.id)
+      assert.notEqual(reappeared.id, first.id)
+      await assert.rejects(patch(home.id, reconnect.generation, 5, [sensor], ['value']), /repeated resource keys/)
+      assert.equal((await live(home.id))[0].id, reappeared.id)
+      assert.equal((await live(external.id))[0].id, distinct.id)
+      assert.equal(await patch(home.id, reconnect.generation, 5, [], ['value']), true)
+      assert.deepEqual(await live(home.id), [])
+      await assert.rejects(app.query('DELETE FROM haku_v1.resources WHERE id = $1', [reappeared.id]), { code: '42501' })
+
+      await setup.query('UPDATE haku_v1.integrations SET secret_envelope = $2 WHERE id = $1', [external.id, record.secret_envelope])
+      await assert.rejects(begin(external.id))
+      assert.equal(await patch(external.id, other.generation, 4, [], ['value']), true)
+      await setup.query('UPDATE haku_v1.integrations SET enabled = false WHERE id = $1', [external.id])
+      assert.equal(await begin(external.id), null)
+      assert.equal(await patch(external.id, other.generation, 5, [sensor], []), false)
+    })
   } finally {
     await app.end()
     await setup.end()

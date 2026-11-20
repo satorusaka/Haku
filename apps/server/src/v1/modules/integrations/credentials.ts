@@ -1,0 +1,33 @@
+import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto'
+
+const nonceBytes = 12
+const tagBytes = 16
+const credentialMaxBytes = 4096 * 4
+const purpose = 'haku:v1:integration-credential'
+
+export function integrationCredentialCipher(primaryKey: Buffer) {
+  if (primaryKey.length !== 32) throw new Error('The Haku encryption key must be 32 bytes.')
+  const key = Buffer.from(hkdfSync('sha256', primaryKey, Buffer.alloc(0), purpose, 32))
+  const associatedData = (integrationId: string) => Buffer.from(`${purpose}:${integrationId}:v1`)
+  return {
+    seal(integrationId: string, credential: string) {
+      if (!credential || Buffer.byteLength(credential) > credentialMaxBytes) throw new Error('Invalid integration credential length.')
+      const nonce = randomBytes(nonceBytes)
+      const cipher = createCipheriv('aes-256-gcm', key, nonce)
+      cipher.setAAD(associatedData(integrationId))
+      const encrypted = Buffer.concat([cipher.update(credential, 'utf8'), cipher.final()])
+      return 'v1.' + Buffer.concat([nonce, cipher.getAuthTag(), encrypted]).toString('base64url')
+    },
+    open(integrationId: string, envelope: string) {
+      if (envelope.length > 21900 || !/^v1\.[\w-]+$/.test(envelope)) throw new Error('Invalid integration credential envelope.')
+      const raw = Buffer.from(envelope.slice(3), 'base64url')
+      if (raw.length <= nonceBytes + tagBytes || raw.length > nonceBytes + tagBytes + credentialMaxBytes) {
+        throw new Error('Invalid integration credential envelope.')
+      }
+      const cipher = createDecipheriv('aes-256-gcm', key, raw.subarray(0, nonceBytes))
+      cipher.setAAD(associatedData(integrationId))
+      cipher.setAuthTag(raw.subarray(nonceBytes, nonceBytes + tagBytes))
+      return Buffer.concat([cipher.update(raw.subarray(nonceBytes + tagBytes)), cipher.final()]).toString('utf8')
+    },
+  }
+}
