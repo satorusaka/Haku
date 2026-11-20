@@ -9,7 +9,7 @@ const tokenFormat = /^[A-Za-z0-9_-]{43}$/
 export const opaqueToken = () => randomBytes(32).toString('base64url')
 export const digestToken = (token: string) => createHash('sha256').update(token).digest()
 
-export async function lockAccount(db: PoolClient, accountId: string) {
+export async function lockAccount(db: PoolClient | Client, accountId: string) {
   await db.query("SELECT pg_advisory_xact_lock(hashtextextended('haku:human-session:' || $1::uuid::text, 0))", [accountId])
 }
 

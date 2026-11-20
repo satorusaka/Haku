@@ -232,3 +232,25 @@ for attempt in {1..10}; do
 done
 test "$(docker inspect -f '{{.State.Running}} {{.State.ExitCode}}' "$v1_container")" = 'false 1'
 echo 'Fresh v1 startup, Owner setup, session continuity across restart, migration exclusion, and lock-loss shutdown passed.'
+
+echo 'Recover the v1 Owner password on the host and verify old sessions are revoked.'
+recovered_password=$(openssl rand -hex 24)
+printf '%s\n' "$recovered_password" | compose run --rm --no-deps -T \
+  -e HAKU_DB_NAME=haku_v1_shell -e HAKU_DB_USER=haku_v1_server \
+  -e HAKU_DB_PASSWORD_FILE= -e HAKU_DB_PASSWORD="$serving_password" haku recover-owner-v1
+docker restart "$v1_container" >/dev/null
+v1_ready
+docker exec -i -e HAKU_SMOKE_OWNER_COOKIE="$v1_cookie" -e HAKU_SMOKE_OWNER_PASSWORD="$recovered_password" \
+  "$v1_container" node --input-type=module - <<'NODE'
+import assert from 'node:assert/strict'
+const old = await fetch('http://127.0.0.1:8080/api/v1/spaces', { headers: { cookie: process.env.HAKU_SMOKE_OWNER_COOKIE } })
+assert.equal(old.status, 401)
+const recovered = await fetch('http://127.0.0.1:8080/api/v1/auth/session', {
+  method: 'POST',
+  headers: { origin: process.env.HAKU_ORIGIN, 'content-type': 'application/json' },
+  body: JSON.stringify({ username: 'compose-owner', password: process.env.HAKU_SMOKE_OWNER_PASSWORD }),
+})
+assert.equal(recovered.status, 200)
+assert.equal((await recovered.json()).role, 'owner')
+NODE
+echo 'V1 host-side Owner recovery passed.'
