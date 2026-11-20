@@ -1,0 +1,68 @@
+# Realtime and adapter protocols
+
+This proposal governs messages after an authenticated [HTTP upgrade](openapi.json). All wire payloads are UTF-8 JSON objects. Parse with strict versioned schemas from `packages/contracts` in implementation. Strings, arrays, value trees and documents are bounded. Below, IDs are UUID strings unless noted, times are RFC 3339 UTC, protocol versions are integer majors, and omitted fields are disallowed unless stated. Validate capability-defined values and arguments against Haku's compiled capability catalog.
+
+## Display channel
+
+Connect to `GET /api/v1/runtime/stream` with the pairing cookie, the configured Origin and subprotocol `haku.display.v1`. Only Haku sends application data on this socket. Limit the HTTP snapshot to 512 KiB and WebSocket frames to 256 KiB. Oversized projections fall back to a snapshot invalidation. The initial `sync` is mandatory. Use safe positive `seq` counters per connection starting at 1 and close before wrap. Heartbeats are sent every 15 seconds. Reconnect after 45 seconds without server frames with capped jittered backoff. A malformed application frame or missing sequence requires a fresh connection and snapshot. Close codes are 1008 for policy violations, 1009 for excess payload, 1011 for server failure and 1013 for overload or restart. If a connected device is revoked, send `revoked` then close. If socket setup fails, use the HTTP session lookup to distinguish temporary failure and confirmed revocation.
+
+Every frame has `v:1`, `seq` and `type`. Additional fields are defined by type.
+
+| Type | Fields | Receiver |
+| --- | --- | --- |
+| `sync` | `revisionId` nullable, `projectionVersion` uint | Fetch the current snapshot if published. On every reconnect confirm both IDs through HTTP. |
+| `state` | `revisionId`, `projectionVersion`, `widgets` array of complete widget state entries | Apply the replacement state projection to the matching loaded revision. Ignore superseded versions. |
+| `command.result` | `revisionId`, `commandId`, `outcome` enum of confirmed, different, failed, unknown, canceled | Resolve pending UI without caching it. Use HTTP command retrieval after a disconnect. |
+| `navigation` | `revisionId`, `navigationId`, `pageId`, `expiresAt` | Apply only if current, loaded, within its lifetime and newer than the last applied intent. A duplicate ID has no effect. |
+| `revoked` | `pairingId` | Clear the scoped cache and return to pairing. |
+| `heartbeat` | none | Refresh connection liveness. |
+
+`projectionVersion` increases for each changed projection per active server process. It is paired with the connection generation and is never compared across connections. The server serializes snapshots and frames so a client that receives both can retain the highest applicable projection. HTTP snapshot responses contain `revisionId`, `projectionVersion`, full `configuration`, installed widget definitions, complete filtered widget projection, and an optional current navigation intent. The client requests the announced revision. An intervening publication returns 409 and the preferred revision ID. Applying a publication requires a complete matching document and state. Failures keep the last complete layout. Offline values are stale or unavailable. Live state comes from the latest eligible fresh provider report. A slow subscriber gets coalesced state and bounded reliable notices, then a close if it cannot catch up. Reconnect obtains current state without replaying history. The HTTP routes provide command submission, status, and manual navigation acknowledgment.
+
+```mermaid
+sequenceDiagram
+    participant K as Paired kiosk
+    participant S as Haku runtime
+    participant D as PostgreSQL
+    K->>S: Open authenticated WebSocket
+    S-->>K: sync with active revision
+    K->>S: GET snapshot for revision
+    S->>D: Read immutable revision and access state
+    S-->>K: Snapshot and current projection
+    S-->>K: state for same revision
+    Note over K,S: Network loss keeps complete offline layout
+    K->>S: Reconnect and obtain fresh snapshot
+```
+
+## External adapters
+
+For v1, Haku dials a private WebSocket endpoint using subprotocol `haku.adapter.v1` and an integration-specific bearer credential. An external adapter can run in a separate Compose service or host. Configure each endpoint and token through the Owner. Require TLS for connections outside the dedicated private Docker link and keep the adapter outside the database network. Home Assistant implements the same application-facing operations through an in-process adapter against its own upstream protocol. External adapter configuration and provider secrets live with the adapter operator.
+
+Start with a 5-second connect or handshake deadline, 30-second heartbeat timeout, 256 KiB frames, batched catalog/state messages of at most 100 entries, and bounded retry backoff. Each Haku connection has a fresh opaque `generation` UUID. Every frame includes `v:1`, `type`, `generation`, and a positive `seq` per direction. Ignore an old generation or duplicate sequence. On a sequence gap, reconnect and resync. Haku retains the prior catalog until it receives a validated complete new snapshot. The adapter sends the initial catalog and state, then explicit resource changes. The Owner can revoke the connection and rotate its credential. Haku must stop ingesting from the old generation at the access change and isolate errors to that integration.
+
+| Direction and type | Additional fields and semantics |
+| --- | --- |
+| Haku → adapter `hello` | `integrationId`, `supportedMajors:[1]`. First Haku frame of a new generation. |
+| Adapter → Haku `ready` | `major:1`, `adapterName`, `adapterVersion`, `capabilities` array of supported IDs. Unknown capability versions are reported as unsupported. |
+| Adapter → Haku `catalog` | `snapshotId`, `batch` zero-based, `final` boolean, `resources` array of `key,label,capabilities`. Keys are provider-local stable strings (128 bytes max). Apply the assembled catalog atomically. |
+| Adapter → Haku `resources.changed` | `upserts` array of catalog entries and `retiredKeys` array of keys. Explicit retirement differs from temporary failure. |
+| Adapter → Haku `observations` | `observations` array of `key,capability,reportedAt,availability,value`. Availability is `ready` or `unavailable`. Value follows the named capability or is null if unavailable. Haku uses receipt time for expiry. Until `baseline.end`, observations initialize state and cannot initiate rules. |
+| Adapter → Haku `baseline.end` | `snapshotId` matching the final catalog. Required once per generation before sending live events. Missing observations remain unavailable. |
+| Adapter → Haku `event` | `eventId,key,capability,name,occurredAt,value`. Event IDs are stable within one adapter instance across retries. Only events permitted by the capability are eligible. Haku assigns its own ingest-time deadline, bounds age and deduplicates by connection instance plus event ID. |
+| Haku → adapter `invoke` | `invocationId,key,capability,action,args,expiresAt`. Haku resolves keys and validates args. Adapter honors the deadline and rejects a reused ID with different payload. |
+| Adapter → Haku `result` | `invocationId,outcome` of `accepted`, `declined`, or `unknown`. Acceptance is distinct from a fresh provider observation confirming the intent. |
+| Either direction `ping` or `pong` | `nonce` UUID, copied into the response. |
+
+Support `light.power.v1` with a boolean `isOn` and `setPower {isOn:boolean}`, and `sensor.number.v1` with a finite numeric `value` and optional unit of up to 32 characters. For both, `changed` is the event name and its value is the capability's reported object. Widget packages reference capabilities by version. New capabilities require a server contract decision. Durable rule input and effects use one bounded ingest/evaluation path. A rule may target a published page only in its display and Space. Resolve competing eligible rules by explicit priority then stable rule ID. Manual navigation suppresses the current trigger. Hold an intent only during its configured validity window, capped at five minutes in v1. A new snapshot after outage is a baseline. Deactivation or invalidation clears matching intent. Restore the previous page if it remains in the active revision, otherwise use Home. Record skip and expiry outcomes. Device actions are outside Context v1.
+
+Example frames for contract fixtures
+
+```json
+{"v":1,"seq":1,"type":"sync","revisionId":null,"projectionVersion":0}
+{"v":1,"seq":2,"type":"heartbeat"}
+```
+
+```json
+{"v":1,"type":"hello","generation":"1dc40fba-8cc4-446d-b73c-3bba60c1ad81","seq":1,"integrationId":"c7088292-50c1-40df-8e7d-2393e9080cee","supportedMajors":[1]}
+{"v":1,"type":"ready","generation":"1dc40fba-8cc4-446d-b73c-3bba60c1ad81","seq":1,"major":1,"adapterName":"Example sensor","adapterVersion":"1.0.0","capabilities":["sensor.number.v1"]}
+```
