@@ -7,6 +7,9 @@ suffix=$(openssl rand -hex 6)
 project="haku-smoke-$suffix"
 restored="$project-restore"
 v1_container="$project-v1"
+adapter_container="$project-adapter"
+adapter_network="$project-adapters"
+adapter_image="haku-example-sensor:$suffix"
 proxy_pid=
 export HAKU_IMAGE="haku-compose-smoke:$suffix"
 original_image=$HAKU_IMAGE
@@ -40,9 +43,11 @@ cleanup() {
     wait "$proxy_pid" 2>/dev/null || true
   fi
   docker rm -f "$v1_container" >/dev/null 2>&1 || true
+  docker rm -f "$adapter_container" >/dev/null 2>&1 || true
+  docker network rm "$adapter_network" >/dev/null 2>&1 || true
   compose down -v >/dev/null 2>&1 || true
   restore_compose down -v >/dev/null 2>&1 || true
-  docker image rm "$upgrade_image" "$original_image" >/dev/null 2>&1 || true
+  docker image rm "$upgrade_image" "$original_image" "$adapter_image" >/dev/null 2>&1 || true
   rm -rf -- "$workspace"
 }
 trap cleanup EXIT
@@ -193,6 +198,7 @@ v1_ready() {
 v1_migrate
 compose run -d --name "$v1_container" --no-deps \
   -e HAKU_DB_NAME=haku_v1_shell -e HAKU_DB_USER=haku_v1_server \
+  -e HAKU_V1_PRIVATE_ADAPTER_HOSTS=sample-sensor \
   -e HAKU_DB_PASSWORD_FILE= -e HAKU_DB_PASSWORD="$serving_password" haku serve-v1
 docker update --restart=no "$v1_container" >/dev/null
 v1_ready
@@ -210,6 +216,74 @@ assert.equal((await response.json()).role, 'owner')
 console.log(response.headers.get('set-cookie').split(';')[0])
 NODE
 )
+echo 'Enroll a separate example sensor on an isolated Docker network and verify its catalog after restart.'
+adapter_token=$(openssl rand -hex 32)
+adapter_provider_id=$(node -e 'process.stdout.write(require("node:crypto").randomUUID())')
+docker build --tag "$adapter_image" examples/external-sensor
+docker network create --internal "$adapter_network" >/dev/null
+docker network connect "$adapter_network" "$v1_container"
+docker run -d --name "$adapter_container" --network "$adapter_network" --network-alias sample-sensor \
+  -e HAKU_SAMPLE_TOKEN="$adapter_token" -e HAKU_SAMPLE_PROVIDER_ID="$adapter_provider_id" "$adapter_image" >/dev/null
+
+adapter_check() {
+  docker exec -i -e HAKU_SMOKE_OWNER_COOKIE="$v1_cookie" -e HAKU_SMOKE_ADAPTER_TOKEN="$adapter_token" \
+    -e HAKU_SMOKE_ADAPTER_ID="${1:-}" -e HAKU_SMOKE_RESOURCE_ID="${2:-}" "$v1_container" node --input-type=module - <<'NODE'
+import assert from 'node:assert/strict'
+import { setTimeout as sleep } from 'node:timers/promises'
+
+async function waitFor(check) {
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const result = await check()
+    if (result) return result
+    await sleep(150)
+  }
+  throw new Error('The disposable adapter did not reach its expected state.')
+}
+
+const { HAKU_ORIGIN: origin, HAKU_SMOKE_OWNER_COOKIE: cookie, HAKU_SMOKE_ADAPTER_TOKEN: credential } = process.env
+const endpoint = 'ws://sample-sensor:8080/adapter'
+await waitFor(async () => {
+  try {
+    return (await fetch('http://sample-sensor:8080/ready', { signal: AbortSignal.timeout(500) })).status === 404
+  } catch {
+    return false
+  }
+})
+const request = (path, method = 'GET', input) => fetch('http://127.0.0.1:8080/api/v1' + path, {
+  method, headers: { cookie, origin, ...(input ? { 'content-type': 'application/json' } : {}) },
+  body: input ? JSON.stringify(input) : undefined, signal: AbortSignal.timeout(10000),
+})
+let id = process.env.HAKU_SMOKE_ADAPTER_ID
+if (!id) {
+  const input = { name: 'Compose sample sensor', kind: 'external', endpoint, credential }
+  const probe = await request('/integrations/test', 'POST', input)
+  assert.equal(probe.status, 200)
+  assert.deepEqual(await probe.json(), { result: 'ready', capabilities: ['sensor.number.v1'] })
+  const created = await request('/integrations', 'POST', input)
+  assert.equal(created.status, 201, await created.clone().text())
+  id = (await created.json()).id
+} else {
+  assert.equal((await request('/integrations/' + id + '/reconnect', 'POST')).status, 202)
+}
+await waitFor(async () => (await (await request('/integrations/' + id)).json()).status === 'ready')
+const catalog = await request('/integrations/' + id + '/resources')
+assert.equal(catalog.status, 200)
+const { items } = await catalog.json()
+assert.equal(items.length, 1)
+assert.equal(items[0].label, 'Example temperature')
+assert.deepEqual(items[0].capabilities, ['sensor.number.v1'])
+const previous = process.env.HAKU_SMOKE_RESOURCE_ID
+if (previous) assert.equal(items[0].id, previous)
+console.log(id, items[0].id)
+NODE
+}
+
+adapter_ids=$(adapter_check)
+read -r enrolled_adapter_id enrolled_resource_id <<< "$adapter_ids"
+docker restart "$adapter_container" >/dev/null
+adapter_check "$enrolled_adapter_id" "$enrolled_resource_id" >/dev/null
+echo 'The external sample adapter retained its resource ID across restart.'
+
 if v1_migrate >"$workspace/v1-contention.log" 2>&1; then
   echo 'Expected the running v1 server to exclude migrations.' >&2
   exit 1

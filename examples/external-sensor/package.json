@@ -1,0 +1,8 @@
+{
+  "name": "haku-example-external-sensor",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node server.mjs" },
+  "dependencies": { "ws": "8.23.0" }
+}
