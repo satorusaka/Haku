@@ -13,7 +13,11 @@ export type Display = {
   archived: boolean
 }
 
-const displayColumns = 'id, space_id AS "spaceId", name, active_revision_id AS "activeRevisionId", last_seen_at AS "lastSeenAt", archived'
+const displayColumns = `
+  id, space_id AS "spaceId", name, active_revision_id AS "activeRevisionId", archived,
+  GREATEST(last_seen_at, (SELECT max(pairing.last_seen_at)
+    FROM haku_v1.display_pairings AS pairing WHERE pairing.display_id = displays.id)) AS "lastSeenAt"
+`
 
 function notFound() {
   return new V1Problem(404, 'NOT_FOUND', 'Not Found')
@@ -88,6 +92,8 @@ export async function renameDisplay(db: PoolClient, accountId: string, displayId
 export async function archiveDisplay(db: PoolClient, accountId: string, displayId: string) {
   await readDisplay(db, accountId, displayId)
   await db.query('UPDATE haku_v1.displays SET archived = true WHERE id = $1', [displayId])
+  await db.query('DELETE FROM haku_v1.display_pairing_links WHERE display_id = $1', [displayId])
+  await db.query('UPDATE haku_v1.display_pairings SET revoked_at = clock_timestamp() WHERE display_id = $1 AND revoked_at IS NULL', [displayId])
 }
 
 export async function readDraft(db: PoolClient, accountId: string, displayId: string) {
