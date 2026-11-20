@@ -1,6 +1,13 @@
 import { WebSocket } from 'ws'
 
-export class HaRejected extends Error {}
+export class HaRejected extends Error {
+  readonly code: string | undefined
+
+  constructor(message: string, code?: string) {
+    super(message)
+    this.code = code
+  }
+}
 
 type Pending = { timer: NodeJS.Timeout; settle: (error: Error | null, result?: unknown) => void }
 
@@ -36,7 +43,7 @@ export class HaSocket {
       })
       socket.on('message', (data, binary) => {
         if (binary) return
-        let frame: { type?: string; id?: number; success?: boolean; result?: unknown; event?: unknown }
+        let frame: { type?: string; id?: number; success?: boolean; result?: unknown; event?: unknown; error?: { code?: unknown } }
         try { frame = JSON.parse(data.toString()) } catch { return }
         if (!frame || typeof frame !== 'object') return
         if (!authenticated) {
@@ -57,7 +64,9 @@ export class HaSocket {
         if (frame.type === 'event') this.onEvent(frame.event)
         if (frame.type === 'result' && typeof frame.id === 'number') {
           const entry = this.pending.get(frame.id)
-          entry?.settle(frame.success === true ? null : new HaRejected('Home Assistant rejected the request'), frame.result)
+          const code = frame.error?.code
+          entry?.settle(frame.success === true ? null : new HaRejected('Home Assistant rejected the request',
+            typeof code === 'string' && code.length <= 40 ? code : undefined), frame.result)
         }
       })
     })

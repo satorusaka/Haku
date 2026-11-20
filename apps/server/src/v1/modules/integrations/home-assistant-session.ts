@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { adapterV1BatchSize, adapterV1MaxResources, adapterV1ResourceSchema } from '@haku/contracts'
-import type { AdapterV1FromAdapter, AdapterV1Resource } from '@haku/contracts'
+import { adapterV1BatchSize, adapterV1InvocationSchema, adapterV1MaxResources, adapterV1ResourceSchema } from '@haku/contracts'
+import type { AdapterV1FromAdapter, AdapterV1Invocation, AdapterV1Resource } from '@haku/contracts'
 import { z, ZodError } from 'zod'
 import { HaRejected, HaSocket } from '../../../ha-socket.ts'
 import { AdapterProtocolError } from './adapter-ingress.ts'
@@ -11,10 +11,14 @@ const capability = 'light.power.v1'
 const startupDeadlineMs = 8000
 const refreshIntervalMs = 20000
 const maximumHomeAssistantEntries = 10000
+const maximumInvocations = 8
+const requestDeadlineMs = 4000
+const preDispatchRejections = new Set(['unauthorized', 'not_found', 'invalid_format'])
 const haId = z.string().regex(/^[0-9a-fA-F]{32}$/).toLowerCase()
 const providerUser = z.object({ id: haId.transform(id => `${id.slice(0, 8)}-${id.slice(8, 12)}-${id.slice(12, 16)}-${id.slice(16, 20)}-${id.slice(20)}`).pipe(z.uuid()) })
 const entityId = z.string().max(255).regex(/^[a-z0-9_]+\.[a-z0-9_]+$/)
-const registrySchema = z.array(z.object({ id: haId, entity_id: entityId, disabled_by: z.string().nullable() })).max(maximumHomeAssistantEntries)
+const registryEntry = z.object({ id: haId, entity_id: entityId, disabled_by: z.string().nullable() })
+const registrySchema = z.array(registryEntry).max(maximumHomeAssistantEntries)
 const state = z.object({
   entity_id: entityId,
   state: z.string().max(255),
@@ -28,10 +32,15 @@ const stateEvent = z.object({
 })
 type HomeAssistantState = z.infer<typeof state>
 type Observation = Extract<AdapterV1FromAdapter, { type: 'observations' }>['observations'][number]
-type HomeAssistantResource = { descriptor: AdapterV1Resource; observedAt: string }
+type HomeAssistantResource = { descriptor: AdapterV1Resource; observedAt: string; available: boolean }
+type InvocationOutcome = Extract<AdapterSessionUpdate, { type: 'result' }>['outcome']
 
 function isLight(id: string) {
   return id.startsWith('light.')
+}
+
+function reportsPower(value: HomeAssistantState | null) {
+  return value?.state === 'on' || value?.state === 'off'
 }
 
 function reportedTime(value: string) {
@@ -42,7 +51,7 @@ function reportedTime(value: string) {
 
 function observation(key: string, value: HomeAssistantState): Observation {
   const reportedAt = reportedTime(value.last_updated)
-  if (value.state === 'on' || value.state === 'off') {
+  if (reportsPower(value)) {
     return { key, capability, reportedAt, availability: 'ready', value: { isOn: value.state === 'on' } }
   }
   return { key, capability, reportedAt, availability: 'unavailable', value: null }
@@ -64,6 +73,7 @@ export async function connectHomeAssistant(
   const known = new Map<string, HomeAssistantResource>()
   const readable = new Set<string>()
   const pending = new Map<string, { state: HomeAssistantState | null; refreshed: boolean }>()
+  const invoking = new Set<string>()
   let status: AdapterSessionOutcome | undefined
   let live = false
   let flushing = false
@@ -124,6 +134,7 @@ export async function connectHomeAssistant(
           const reportedAt = reportedTime(next.last_updated)
           if (reportedAt < resource.observedAt || (reportedAt === resource.observedAt && !refreshed)) continue
           resource.observedAt = reportedAt
+          resource.available = reportsPower(next)
           const label = entityLabel(next)
           if (label !== resource.descriptor.label) {
             resource.descriptor = { ...resource.descriptor, label }
@@ -217,7 +228,7 @@ export async function connectHomeAssistant(
         }
         resourceKeys.add(key)
         const descriptor: AdapterV1Resource = { key, label: entityLabel(item), capabilities: [capability] }
-        known.set(item.entity_id, { descriptor, observedAt: reportedTime(item.last_updated) })
+        known.set(item.entity_id, { descriptor, observedAt: reportedTime(item.last_updated), available: reportsPower(item) })
         reports.push(observation(key, item))
       }
       const snapshotId = randomUUID()
@@ -234,6 +245,53 @@ export async function connectHomeAssistant(
     }
   }
 
+  function canInvoke(entity: string, resource: HomeAssistantResource) {
+    const queued = pending.get(entity)
+    return live && !status && channel.open && resource.available && (!queued || reportsPower(queued.state))
+  }
+
+  async function callLight(invocation: AdapterV1Invocation, entity: string, resource: HomeAssistantResource): Promise<InvocationOutcome> {
+    const remaining = () => Math.min(requestDeadlineMs, Date.parse(invocation.expiresAt) - Date.now())
+    try {
+      const entry = registryEntry.parse(await channel.request({ type: 'config/entity_registry/get', entity_id: entity }, remaining()))
+      // This API can only act on an entity name. Refuse a removed, disabled or reassigned name.
+      if (entry.id !== invocation.key || entry.entity_id !== entity || entry.disabled_by !== null) return 'declined'
+    } catch {
+      return 'declined'
+    }
+
+    const timeout = remaining()
+    if (timeout <= 0 || !canInvoke(entity, resource)) return 'declined'
+    try {
+      await channel.request({
+        type: 'call_service', domain: 'light', service: invocation.args.isOn ? 'turn_on' : 'turn_off',
+        target: { entity_id: entity },
+      }, timeout)
+      return 'accepted'
+    } catch (error) {
+      return error instanceof HaRejected && error.code && preDispatchRejections.has(error.code) ? 'declined' : 'unknown'
+    }
+  }
+
+  function invoke(input: AdapterV1Invocation) {
+    if (!live || status || invoking.size >= maximumInvocations) return false
+    const parsed = adapterV1InvocationSchema.safeParse(input)
+    if (!parsed.success) return false
+    const invocation = parsed.data
+    if (invoking.has(invocation.key) || Date.parse(invocation.expiresAt) <= Date.now()) return false
+    for (const [entity, resource] of known) {
+      if (resource.descriptor.key !== invocation.key) continue
+      if (!canInvoke(entity, resource)) return false
+      invoking.add(invocation.key)
+      void callLight(invocation, entity, resource)
+        .then(outcome => emit({ ...envelope(), type: 'result', invocationId: invocation.invocationId, outcome }))
+        .catch(() => close('offline'))
+        .finally(() => { invoking.delete(invocation.key) })
+      return true
+    }
+    return false
+  }
+
   void initialize()
-  return { closed, close: () => close('stopped') }
+  return { closed, invoke, close: () => close('stopped') }
 }
