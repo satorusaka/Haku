@@ -48,7 +48,9 @@ The household migration binds a v1 database to its provisioned PostgreSQL servin
 
 The Owner can issue and revoke Editor invitations for selected active Spaces. The invitation response returns the code once. Share it privately with the intended Editor. Redemption consumes the code and creates the account, memberships and local session together. Invitations expire after 24 hours and cannot be redeemed if any assigned Space is archived.
 
-The Owner creates, renames and archives Spaces, manages Editor memberships and can disable an Editor. Disabling an Editor revokes that account’s sessions in the same transaction. The Home Space created at installation remains active, and its visible name can be changed. Display registration will add the active-display constraint to Space archival when B3 introduces displays.
+The Owner creates, renames and archives Spaces, manages Editor memberships and can disable an Editor. Disabling an Editor revokes that account’s sessions in the same transaction. The Home Space created at installation remains active, and its visible name can be changed.
+
+The Owner registers displays in a Space and can rename or retire them. Registration creates the initial Home draft in the same transaction. Renaming preserves the display ID. Editors can read displays and their drafts within assigned Spaces. A Space cannot be archived while it has active displays.
 
 For local password recovery, stop the v1 server and run `node apps/server/src/main.ts recover-owner-v1` with the v1 serving database credentials. Supply the new password on standard input from a protected source. The command takes the same database lock as the server, changes the Owner password and revokes every Owner session. Then restart the server and sign in locally. Routine password changes use the current session and password and also revoke the account’s sessions.
 

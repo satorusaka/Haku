@@ -31,6 +31,8 @@ export async function renameSpace(db: PoolClient, id: string, name: string) {
 
 export async function archiveSpace(db: PoolClient, id: string) {
   if ((await activeSpace(db, id)).isDefault) throw new V1Problem(409, 'DEFAULT_SPACE_PROTECTED', 'Conflict')
+  const displays = await db.query('SELECT 1 FROM haku_v1.displays WHERE space_id = $1 AND NOT archived LIMIT 1', [id])
+  if (displays.rowCount) throw new V1Problem(409, 'SPACE_HAS_DISPLAYS', 'Conflict')
   await db.query('UPDATE haku_v1.spaces SET archived = true WHERE id = $1', [id])
 }
 

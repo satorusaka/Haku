@@ -184,6 +184,59 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.equal((await request('DELETE', '/spaces/' + home.id, { session: ownerSession })).statusCode, 409)
     })
 
+    await t.test('display registration creates a Home draft and respects the Space boundary', async () => {
+      const spaces = await request('GET', '/spaces', { session: ownerSession })
+      const homeId = spaces.json().items.find(space => space.name === 'Home').id
+      const officeDisplays = '/spaces/' + office + '/displays'
+      const homeDisplays = '/spaces/' + homeId + '/displays'
+      const add = (path, name, session = ownerSession) => request('POST', path, { session, payload: { name } })
+      assert.equal((await add(officeDisplays, 'Denied display', editorCookie)).statusCode, 403)
+      assert.equal((await request('GET', homeDisplays, { session: editorCookie })).statusCode, 404)
+      const privateDisplay = (await add(homeDisplays, 'Private screen')).json()
+      assert.equal((await request('GET', '/displays/' + privateDisplay.id, { session: editorCookie })).statusCode, 404)
+      const created = await add(officeDisplays, 'Desk screen')
+      assert.equal(created.statusCode, 201, created.body)
+      const display = created.json()
+      assert.equal(display.spaceId, office)
+      assert.equal(display.activeRevisionId, null)
+      const path = '/displays/' + display.id
+      const draft = (await request('GET', path + '/draft', { session: editorCookie })).json()
+      assert.equal(draft.version, 0)
+      assert.equal(draft.activeRevisionId, null)
+      assert.equal(draft.configuration.formatVersion, 1)
+      assert.equal(draft.configuration.pages[0].name, 'Home')
+      assert.equal(draft.configuration.homePageId, draft.configuration.pages[0].id)
+      assert.deepEqual(draft.configuration.pageOrder, [draft.configuration.homePageId])
+
+      await add(officeDisplays, 'Second screen')
+      const page = (await request('GET', officeDisplays + '?limit=1', { session: editorCookie })).json()
+      assert.equal(page.items.length, 1)
+      assert.ok(page.nextCursor)
+      const next = '?cursor=' + encodeURIComponent(page.nextCursor)
+      assert.equal((await request('GET', officeDisplays + next, { session: ownerSession })).statusCode, 400)
+      assert.notEqual((await request('GET', officeDisplays + next, { session: editorCookie })).json().items[0].id, page.items[0].id)
+      assert.equal((await request('DELETE', '/spaces/' + office, { session: ownerSession })).json().code, 'SPACE_HAS_DISPLAYS')
+      await assert.rejects(setupDb.query('UPDATE haku_v1.spaces SET archived = true WHERE id = $1', [office]),
+        { code: '23503', constraint: 'active_display_requires_active_space' })
+      assert.equal((await request('PATCH', path, { session: editorCookie, payload: { name: 'Denied rename' } })).statusCode, 403)
+      const renamed = await request('PATCH', path, { session: ownerSession, payload: { name: 'Renamed screen' } })
+      assert.equal(renamed.statusCode, 200)
+      assert.equal(renamed.json().id, display.id)
+      assert.equal(renamed.json().name, 'Renamed screen')
+      assert.equal((await request('DELETE', path, { session: ownerSession })).statusCode, 204)
+      assert.equal((await request('GET', path + '/draft', { session: ownerSession })).statusCode, 404)
+      assert.equal((await setupDb.query('SELECT count(*) FROM haku_v1.display_drafts WHERE display_id = $1', [display.id])).rows[0].count, '1')
+      assert.equal((await request('DELETE', '/spaces/' + office + '/members/' + editorId, { session: ownerSession })).statusCode, 204)
+      assert.equal((await request('GET', officeDisplays, { session: editorCookie })).statusCode, 404)
+
+      const room = (await request('POST', '/spaces', { session: ownerSession, payload: { name: 'Race room' } })).json()
+      const [displayRace, spaceRace] = await Promise.all([
+        add('/spaces/' + room.id + '/displays', 'Racing screen'),
+        request('DELETE', '/spaces/' + room.id, { session: ownerSession }),
+      ])
+      assert.ok([[201, 409], [404, 204]].some(([a, b]) => displayRace.statusCode === a && spaceRace.statusCode === b))
+    })
+
     await setupDb.query("UPDATE haku_v1.human_sessions SET created_at = now() - interval '2 days', last_seen_at = now() - interval '13 hours' WHERE account_id = $1", [editorId])
     assert.equal((await request('GET', '/spaces', { session: editorCookie })).statusCode, 401)
     const activeEditor = authCookie(await request('POST', '/auth/session', { payload: { username: 'Editor', password } }))
