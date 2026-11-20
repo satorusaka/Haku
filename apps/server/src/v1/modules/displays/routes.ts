@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { inV1Transaction } from '../../database.ts'
 import { createPaging, namedEntity, validate } from '../../http.ts'
 import { requireOwner, requireSession } from '../identity/http.ts'
+import type { RuntimeChanges } from '../runtime/changes.ts'
 import { listControlGrants, setControlGrant } from './control-grants.ts'
 import { listRevisions, maximumDraftVersion, publishDisplay, readRevision, saveDraft } from './publications.ts'
 import { archiveDisplay, createDisplay, listDisplays, readDisplay, readDraft, renameDisplay } from './store.ts'
@@ -28,7 +29,7 @@ const grantWrite = z.strictObject({
   }),
 })
 
-export function registerDisplayRoutes(app: FastifyInstance, pool: Pool, cursorKey: Buffer) {
+export function registerDisplayRoutes(app: FastifyInstance, pool: Pool, cursorKey: Buffer, changes: RuntimeChanges) {
   const { readPage, pageOf } = createPaging(cursorKey)
   app.get('/api/v1/spaces/:spaceId/displays', async request => {
     const actor = await requireSession(pool, request)
@@ -63,6 +64,7 @@ export function registerDisplayRoutes(app: FastifyInstance, pool: Pool, cursorKe
     const owner = await requireOwner(pool, request)
     const { displayId } = validate(displayParams, request.params)
     await inV1Transaction(pool, db => archiveDisplay(db, owner.id, displayId))
+    changes.emit('display', displayId)
     return reply.code(204).send()
   })
 
@@ -84,6 +86,7 @@ export function registerDisplayRoutes(app: FastifyInstance, pool: Pool, cursorKe
     const { displayId } = validate(displayParams, request.params)
     const { expectedVersion, expectedRevisionId } = validate(publicationRequest, request.body)
     const revision = await publishDisplay(pool, actor.id, displayId, expectedVersion, expectedRevisionId)
+    changes.emit('display', displayId)
     return reply.code(201).send(revision)
   })
 
@@ -115,6 +118,7 @@ export function registerDisplayRoutes(app: FastifyInstance, pool: Pool, cursorKe
     const { displayId } = validate(displayParams, request.params)
     const { expectedRevisionId, grant, enabled } = validate(grantWrite, request.body)
     await inV1Transaction(pool, db => setControlGrant(db, owner.id, displayId, expectedRevisionId, grant, enabled))
+    changes.emit('display', displayId)
     return reply.code(204).send()
   })
 }

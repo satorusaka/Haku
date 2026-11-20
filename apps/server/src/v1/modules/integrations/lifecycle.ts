@@ -40,14 +40,20 @@ function adapterFor(kind: IntegrationConfiguration['kind']) {
 export function createIntegrationLifecycle(pool: Pool, key: Buffer, socketOptions?: SocketOptions, reportFailure = () => {}) {
   const cipher = integrationCredentialCipher(key)
   const observations = createObservationCache()
+  const listeners = new Set<(integrationId: string) => void>()
   const workers = new Map<string, Worker>()
   const probes = new Set<Promise<Probe>>()
   const closing = new AbortController()
+
+  function changed(id: string) {
+    for (const listener of listeners) listener(id)
+  }
 
   async function attempt(id: string, signal: AbortSignal) {
     const stored = await inV1Transaction(pool, db => beginCatalogConnection(db, cipher, id))
     if (!stored || signal.aborted) return null
     const { generation, providerInstanceId } = stored
+    changed(id)
     if (!providerInstanceId) {
       await recordIntegrationStatus(pool, id, generation, 'incompatible')
       return { status: 'incompatible', reachedBaseline: false } as const
@@ -73,14 +79,18 @@ export function createIntegrationLifecycle(pool: Pool, key: Buffer, socketOption
           identities = await inV1Transaction(pool, async db =>
             (await applyResourceChanges(db, id, generation, update.seq, { upserts, retiredKeys })) ? activeCatalogIdentities(db, id) : null)
         } else if (update.type === 'observations') {
-          observations.record(id, generation, update.observations)
+          if (observations.record(id, generation, update.observations)) changed(id)
         } else if (update.type === 'baseline.end') {
           current = await recordIntegrationStatus(pool, id, generation, 'ready')
           reachedBaseline = current
           if (current && !signal.aborted && !sessionSignal.aborted) observations.setConnected(id, generation, true)
+          if (current) changed(id)
         }
         if (!current || identities === null) throw new Error('Integration generation was replaced.')
-        if (identities && !signal.aborted && !sessionSignal.aborted) observations.setCatalog(id, generation, identities)
+        if (identities && !signal.aborted && !sessionSignal.aborted) {
+          observations.setCatalog(id, generation, identities)
+          changed(id)
+        }
       }, socketOptions)
       if (signal.aborted) session.close()
       else signal.addEventListener('abort', session.close, { once: true })
@@ -91,6 +101,7 @@ export function createIntegrationLifecycle(pool: Pool, key: Buffer, socketOption
       status = failure(error)
     } finally {
       observations.setConnected(id, generation, false)
+      changed(id)
     }
     if (!signal.aborted) await recordIntegrationStatus(pool, id, generation, status)
     return { status, reachedBaseline }
@@ -202,12 +213,17 @@ export function createIntegrationLifecycle(pool: Pool, key: Buffer, socketOption
     const envelope = cipher.seal(id, input.credential)
     const updated = await inV1Transaction(pool, db =>
       replaceIntegrationConfiguration(db, id, current.version, providerInstanceId, input.name, input.endpoint, envelope))
+    changed(id)
     if (updated.enabled) wake(id)
     return updated
   }
 
   return {
     observations,
+    subscribe(listener: (integrationId: string) => void) {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
     async start() {
       for (const id of await resetIntegrations(pool)) wake(id)
     },
@@ -235,17 +251,22 @@ export function createIntegrationLifecycle(pool: Pool, key: Buffer, socketOption
     },
     async reconnect(id: string) {
       await inV1Transaction(pool, db => requestIntegrationReconnect(db, id))
+      changed(id)
       wake(id)
     },
     async retire(id: string) {
       await inV1Transaction(pool, db => retireIntegration(db, id))
       observations.forget(id)
+      changed(id)
       wake(id)
     },
     async setEnabled(id: string, enabled: boolean) {
-      const { integration, changed } = await inV1Transaction(pool, db => setIntegrationEnabled(db, id, enabled))
-      if (changed) wake(id)
-      return integration
+      const result = await inV1Transaction(pool, db => setIntegrationEnabled(db, id, enabled))
+      if (result.changed) {
+        changed(id)
+        wake(id)
+      }
+      return result.integration
     },
   }
 }

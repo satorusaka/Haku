@@ -5,6 +5,7 @@ import { inV1Transaction } from '../../database.ts'
 import { createPaging, validate } from '../../http.ts'
 import { requireOwner, requireSession } from '../identity/http.ts'
 import type { ObservationCache } from '../integrations/observations.ts'
+import type { RuntimeChanges } from '../runtime/changes.ts'
 import { listIntegrationResources, listSpaceResources, revokeResourceShare, shareResource } from './resources.ts'
 
 const id = z.uuid().toLowerCase()
@@ -12,7 +13,7 @@ const spaceParams = z.strictObject({ spaceId: id })
 const shareParams = spaceParams.extend({ resourceId: id })
 const integrationParams = z.strictObject({ integrationId: id })
 
-export function registerResourceRoutes(app: FastifyInstance, pool: Pool, cursorKey: Buffer, observations?: ObservationCache) {
+export function registerResourceRoutes(app: FastifyInstance, pool: Pool, cursorKey: Buffer, changes: RuntimeChanges, observations?: ObservationCache) {
   const { readPage, pageOf } = createPaging(cursorKey)
 
   app.get('/api/v1/integrations/:integrationId/resources', async request => {
@@ -35,6 +36,7 @@ export function registerResourceRoutes(app: FastifyInstance, pool: Pool, cursorK
     const owner = await requireOwner(pool, request)
     const { spaceId, resourceId } = validate(shareParams, request.params)
     await inV1Transaction(pool, db => shareResource(db, owner.id, spaceId, resourceId))
+    changes.emit('space', spaceId)
     return reply.code(204).send()
   })
 
@@ -42,6 +44,7 @@ export function registerResourceRoutes(app: FastifyInstance, pool: Pool, cursorK
     const owner = await requireOwner(pool, request)
     const { spaceId, resourceId } = validate(shareParams, request.params)
     await inV1Transaction(pool, db => revokeResourceShare(db, owner.id, spaceId, resourceId))
+    changes.emit('space', spaceId)
     return reply.code(204).send()
   })
 }

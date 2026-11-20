@@ -1,5 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import cookie from '@fastify/cookie'
+import websocket from '@fastify/websocket'
+import { v1DisplayFrameMaxBytes, v1DisplaySubprotocol } from '@haku/contracts'
 import type { FastifyInstance, FastifyReply } from 'fastify'
 import type { Pool } from 'pg'
 import { z } from 'zod'
@@ -11,6 +13,7 @@ import { registerPairingRoutes } from '../displays/pairing-routes.ts'
 import type { createIntegrationLifecycle } from '../integrations/lifecycle.ts'
 import { registerIntegrationRoutes } from '../integrations/routes.ts'
 import { registerRuntimeRoutes } from '../runtime/routes.ts'
+import { createRuntimeChanges } from '../runtime/changes.ts'
 import { archiveSpace, assignMember, createSpace, listMemberships, removeMember, renameSpace } from '../spaces/admin.ts'
 import { registerResourceRoutes } from '../spaces/resource-routes.ts'
 import { listAccessibleSpaces } from '../spaces/store.ts'
@@ -66,7 +69,24 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   const { pool, origin, cursorKey } = options
   let setup = options.setup
   const limits = createAuthLimits()
+  const changes = createRuntimeChanges()
+  const unsubscribe = options.integrations?.subscribe(id => changes.emit('integration', id))
+  if (unsubscribe) app.addHook('onClose', async () => { unsubscribe() })
   await app.register(cookie)
+  await app.register(websocket, {
+    options: {
+      maxPayload: v1DisplayFrameMaxBytes,
+      perMessageDeflate: false,
+      handleProtocols: protocols => protocols.has(v1DisplaySubprotocol) ? v1DisplaySubprotocol : false,
+    },
+    preClose(done) {
+      const server = this.websocketServer
+      for (const socket of server.clients) socket.close(1013)
+      const deadline = setTimeout(() => { for (const socket of server.clients) socket.terminate() }, 250)
+      deadline.unref()
+      server.close(error => { clearTimeout(deadline); done(error) })
+    },
+  })
   app.addHook('onRequest', async request => {
     if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method) && request.headers.origin !== origin) {
       throw new V1Problem(403, 'ORIGIN_DENIED', 'Forbidden')
@@ -256,11 +276,11 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
     return reply.code(204).send()
   })
 
-  registerDisplayRoutes(app, pool, cursorKey)
-  registerPairingRoutes(app, pool, origin, cursorKey)
-  registerResourceRoutes(app, pool, cursorKey, options.integrations?.observations)
-  registerWidgetRoutes(app, pool, cursorKey)
-  registerRuntimeRoutes(app, pool, options.integrations?.observations)
+  registerDisplayRoutes(app, pool, cursorKey, changes)
+  registerPairingRoutes(app, pool, origin, cursorKey, changes)
+  registerResourceRoutes(app, pool, cursorKey, changes, options.integrations?.observations)
+  registerWidgetRoutes(app, pool, cursorKey, changes)
+  registerRuntimeRoutes(app, pool, origin, changes, options.integrations?.observations)
   if (options.integrations) registerIntegrationRoutes(app, pool, cursorKey, options.integrations)
 
   registerOidcRoutes(app, {

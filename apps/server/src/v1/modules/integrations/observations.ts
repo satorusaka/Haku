@@ -45,9 +45,10 @@ export function createObservationCache(monotonic = () => performance.now(), wall
     },
     record(integrationId: string, generation: string, observations: ProviderObservation[]) {
       const source = sources.get(integrationId)
-      if (!source || source.generation !== generation || !observations.length) return
+      if (!source || source.generation !== generation || !observations.length) return false
       const acceptedAt = monotonic()
       const receivedAt = wallClock().toISOString()
+      let recorded = false
       for (const observation of observations) {
         const identity = source.byKey.get(observation.key)
         if (!identity || !identity.capabilities.includes(observation.capability)) continue
@@ -57,7 +58,9 @@ export function createObservationCache(monotonic = () => performance.now(), wall
         if (previous?.generation === generation && sourceTime < previous.sourceTime) continue
         reports.set(observation.capability, { value: observation.value, generation, sourceTime, receivedAt, acceptedAt })
         source.reports.set(identity.id, reports)
+        recorded = true
       }
+      return recorded
     },
     read(integrationId: string, generation: string | null, resourceId: string, capability: string, connected: boolean): V1RuntimeInputState {
       const source = sources.get(integrationId)
