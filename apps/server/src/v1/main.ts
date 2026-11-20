@@ -7,6 +7,7 @@ import { createV1App } from './app.ts'
 import { hashPassword, requireArgon2 } from './modules/identity/password.ts'
 import { recoverOwnerPassword, recoveryPasswordFromStdin } from './modules/identity/recovery.ts'
 import { bootstrapRequired, digestToken, opaqueToken } from './modules/identity/sessions.ts'
+import { createIntegrationLifecycle } from './modules/integrations/lifecycle.ts'
 
 export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-v1', env: NodeJS.ProcessEnv) {
   const migrations = await readV1Migrations()
@@ -46,6 +47,7 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
   let closing: Promise<void> | undefined
   let app: FastifyInstance | undefined
   let pool: pg.Pool | undefined
+  let integrations: ReturnType<typeof createIntegrationLifecycle> | undefined
   const lock = await acquireV1Database(connection, 'serve', () => {
     app?.log.error('Haku v1 database ownership connection closed')
     stop(true)
@@ -57,8 +59,9 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
     if (failed) process.exitCode = 1
     if (closing) return
     const deadline = setTimeout(() => process.exit(failed ? 1 : 0), 5000)
-    closing = (app?.close() ?? Promise.resolve()).finally(async () => {
+    closing = Promise.allSettled([app?.close(), integrations?.close()]).then(async results => {
       try { await pool?.end() } finally { await lock.close() }
+      if (results.some(result => result.status === 'rejected')) throw new Error('Haku v1 shutdown failed.')
     }).finally(() => {
       clearTimeout(deadline)
       process.off('SIGINT', shutdown)
@@ -90,11 +93,15 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
     const config = typeof connection === 'string' ? { connectionString: connection } : connection
     pool = new pg.Pool({ ...config, max: 8, connectionTimeoutMillis: 5000, statement_timeout: 4000 })
     pool.on('error', () => app?.log.warn('An idle Haku v1 database connection closed'))
+    const privateDockerHosts = new Set(env.HAKU_V1_PRIVATE_ADAPTER_HOSTS?.split(',').map(name => name.trim().toLowerCase()).filter(Boolean))
+    integrations = createIntegrationLifecycle(pool, secret, { privateDockerHosts },
+      () => app?.log.warn('An integration worker could not update its state'))
     app = createV1App(() => ready, true, {
-      pool, origin, cursorKey: secret, trustedProxies, oidc,
+      pool, origin, cursorKey: secret, trustedProxies, oidc, integrations,
       setup: code ? { digest: digestToken(code), expiresAt: Date.now() + 600000 } : undefined,
     })
     await app.listen({ host, port })
+    await integrations.start()
     if (!lock.isHeld() || closing) throw new V1StartupError('Haku v1 lost ownership during startup.')
     ready = true
     if (code) console.info('One-time Haku v1 owner setup code (valid 10 minutes)\n' + code)
