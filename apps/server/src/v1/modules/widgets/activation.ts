@@ -1,5 +1,11 @@
+import { v1ConfigurationSchema } from '@haku/contracts'
+import type { FieldIssue } from '@haku/contracts'
 import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
+import { appendRevision } from '../displays/publications.ts'
+import { prepareRevisionBindings } from '../displays/revision-bindings.ts'
+import { lockSpace } from '../spaces/store.ts'
+import type { WidgetVersion } from './catalog.ts'
 
 async function lockDefinition(db: PoolClient, id: string) {
   const { rows: [definition] } = await db.query<{ id: string; key: string; activeVersionId: string | null }>(`
@@ -10,31 +16,83 @@ async function lockDefinition(db: PoolClient, id: string) {
   return definition
 }
 
-async function requireUnreferencedDefinition(db: PoolClient, id: string, code: string) {
+const currentUse = `NOT display.archived AND EXISTS (
+  SELECT 1 FROM haku_v1.display_revision_widgets AS widget
+  WHERE widget.definition_id = $1 AND widget.display_id = display.id AND widget.revision_id = display.active_revision_id
+)`
+
+async function republishAffectedDisplays(db: PoolClient, target: WidgetVersion) {
+  const { rows: spaces } = await db.query<{ id: string }>(`
+    SELECT DISTINCT display.space_id AS id FROM haku_v1.displays AS display
+    WHERE ${currentUse} ORDER BY id
+  `, [target.definitionId])
+  for (const space of spaces) await lockSpace(db, space.id)
+
+  // The definition lock prevents new uses while the Space locks stabilize current uses.
+  const { rows: displays } = await db.query<{ id: string; space_id: string; active_revision_id: string }>(`
+    SELECT display.id, display.space_id, display.active_revision_id FROM haku_v1.displays AS display
+    WHERE ${currentUse} ORDER BY display.id FOR UPDATE OF display
+  `, [target.definitionId])
+  const incompatibleDisplays: string[] = []
+  const issues: FieldIssue[] = []
+  for (const display of displays) {
+    const { rows: [revision] } = await db.query<{ document: unknown }>(
+      'SELECT document FROM haku_v1.display_revisions WHERE display_id = $1 AND id = $2',
+      [display.id, display.active_revision_id],
+    )
+    const configuration = v1ConfigurationSchema.parse(revision.document)
+    // The other packages are immutable. Read those actually used by the current revision.
+    const { rows: versions } = await db.query<WidgetVersion>(`
+      SELECT DISTINCT version.id, version.definition_id AS "definitionId", version.digest,
+        version.artifact AS "package", version.created_at AS "createdAt"
+      FROM haku_v1.display_revision_widgets AS widget
+      JOIN haku_v1.widget_versions AS version ON version.definition_id = widget.definition_id AND version.id = widget.version_id
+      WHERE widget.display_id = $1 AND widget.revision_id = $2 AND widget.definition_id <> $3
+    `, [display.id, display.active_revision_id, target.definitionId])
+    try {
+      const bindings = await prepareRevisionBindings(db, display.space_id, configuration, [...versions, target])
+      await appendRevision(db, display.id, configuration, bindings)
+    } catch (error) {
+      if (!(error instanceof V1Problem) || error.status !== 422) throw error
+      if (incompatibleDisplays.length < 500) incompatibleDisplays.push(display.id)
+      const displayIssues = error.details?.issues ?? [{ path: '/configuration', code: error.code, message: 'Review this display configuration.' }]
+      for (const issue of displayIssues.slice(0, 100 - issues.length)) {
+        issues.push({ ...issue, path: '/displays/' + display.id + issue.path })
+      }
+    }
+  }
+  if (incompatibleDisplays.length) {
+    throw new V1Problem(422, 'INCOMPATIBLE_WIDGET_VERSION', 'Unprocessable Content', undefined, {
+      affectedDisplayIds: incompatibleDisplays, issues,
+    })
+  }
+}
+
+async function requireUnreferencedDefinition(db: PoolClient, id: string) {
   const { rows } = await db.query<{ id: string }>(`
-    SELECT DISTINCT display.id FROM haku_v1.display_revision_widgets AS widget
-    JOIN haku_v1.displays AS display ON display.id = widget.display_id AND display.active_revision_id = widget.revision_id
-    WHERE widget.definition_id = $1 AND NOT display.archived ORDER BY display.id LIMIT 500
+    SELECT display.id FROM haku_v1.displays AS display
+    WHERE ${currentUse} ORDER BY display.id LIMIT 500
   `, [id])
-  if (rows.length) throw new V1Problem(409, code, 'Conflict', undefined, { affectedDisplayIds: rows.map(display => display.id) })
+  if (rows.length) throw new V1Problem(409, 'WIDGET_IN_USE', 'Conflict', undefined, { affectedDisplayIds: rows.map(display => display.id) })
 }
 
 export async function activateWidgetVersion(db: PoolClient, id: string, versionId: string, expectedActiveVersionId: string | null) {
   const definition = await lockDefinition(db, id)
   if (definition.activeVersionId !== expectedActiveVersionId) throw new V1Problem(409, 'WIDGET_VERSION_CHANGED', 'Conflict')
-  const { rows: [target] } = await db.query<{ title: string }>(
-    `SELECT artifact->>'title' AS title FROM haku_v1.widget_versions WHERE definition_id = $1 AND id = $2`, [id, versionId],
-  )
+  const { rows: [target] } = await db.query<WidgetVersion>(`
+    SELECT id, definition_id AS "definitionId", digest, artifact AS "package", created_at AS "createdAt"
+    FROM haku_v1.widget_versions WHERE definition_id = $1 AND id = $2
+  `, [id, versionId])
   if (!target) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
   if (definition.activeVersionId !== versionId) {
-    await requireUnreferencedDefinition(db, id, 'WIDGET_UPGRADE_REQUIRED')
+    await republishAffectedDisplays(db, target)
     await db.query('UPDATE haku_v1.widget_definitions SET active_version_id = $2 WHERE id = $1', [id, versionId])
   }
-  return { ...definition, activeVersionId: versionId, title: target.title, retired: false }
+  return { ...definition, activeVersionId: versionId, title: target.package.title, retired: false }
 }
 
 export async function retireWidgetDefinition(db: PoolClient, id: string) {
   await lockDefinition(db, id)
-  await requireUnreferencedDefinition(db, id, 'WIDGET_IN_USE')
+  await requireUnreferencedDefinition(db, id)
   await db.query('UPDATE haku_v1.widget_definitions SET retired = true, active_version_id = NULL WHERE id = $1', [id])
 }
