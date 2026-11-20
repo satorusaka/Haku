@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {
-  v1CommandSchema, v1DisplayFrameMaxBytes, v1DisplayStreamSchema, v1DisplaySubprotocol, v1RuleSchema, v1RuntimeSnapshotSchema,
+  v1CommandSchema, v1DisplayFrameMaxBytes, v1DisplayStreamSchema, v1DisplaySubprotocol, v1RuleRunSchema, v1RuleSchema, v1RuntimeSnapshotSchema,
 } from '@haku/contracts'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
@@ -12,6 +12,7 @@ import { WebSocket, WebSocketServer } from 'ws'
 import { createV1App } from '../src/v1/app.ts'
 import { acquireV1Database, inV1Transaction } from '../src/v1/database.ts'
 import { createContextIngress } from '../src/v1/modules/context/events.ts'
+import { evaluateNextContextEvent } from '../src/v1/modules/context/evaluation.ts'
 import { hashPassword } from '../src/v1/modules/identity/password.ts'
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
 import { applyResourceChanges, beginCatalogConnection, registerIntegration, replaceResourceCatalog } from '../src/v1/modules/integrations/catalog.ts'
@@ -712,7 +713,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
     })
 
     await t.test('Home Assistant enrollment and reports are scoped to the authenticated account and registered lights', {
-      skip: !testAdapterAddress, timeout: 25000,
+      skip: !testAdapterAddress, timeout: 30000,
     }, async t => {
       const fixture = await fakeHomeAssistant(t, testAdapterAddress)
       const waitFor = async (poll, attempts = 150) => {
@@ -1177,6 +1178,125 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.equal((await activateSecond(2)).json().enabled, true)
           assert.equal((await owner('DELETE', displayPath)).statusCode, 204)
           assert.deepEqual((await owner('GET', path + '/impact')).json().ruleIds, [])
+        })
+
+        await t.test('Context evaluation fences captured activations and commits one ranked effect per display', async () => {
+          while (await evaluateNextContextEvent(pool)) { /* Drain earlier provider fixtures. */ }
+          const space = (await owner('POST', '/spaces', { name: 'Context evaluation Space' })).json()
+          const spacePath = '/spaces/' + space.id
+          assert.equal((await owner('PUT', spacePath + '/resources/' + resource.id)).statusCode, 204)
+          const display = (await owner('POST', spacePath + '/displays', { name: 'Context evaluation screen' })).json()
+          const displayPath = '/displays/' + display.id
+          const configuration = (await owner('GET', displayPath + '/draft')).json().configuration
+          for (const name of ['Alert A', 'Alert B']) {
+            const page = { ...configuration.pages[0], name, id: randomUUID() }
+            configuration.pages.push(page)
+            configuration.pageOrder.push(page.id)
+          }
+          assert.equal((await owner('PUT', displayPath + '/draft', { expectedVersion: 0, configuration })).statusCode, 200)
+          const published = await owner('POST', displayPath + '/publications', { expectedVersion: 1, expectedRevisionId: null })
+          assert.equal(published.statusCode, 201, published.body)
+          const revisionId = published.json().id
+          const setEnabled = (id, expectedVersion, enabled) =>
+            owner('PUT', '/context-rules/' + id + '/enabled', { expectedVersion, enabled })
+          async function newRule(name, priority, targetPageId) {
+            const created = await owner('POST', displayPath + '/context-rules', {
+              name, priority, targetPageId, resourceId: resource.id, capability: 'light.power.v1', eventName: 'changed',
+              predicate: { field: 'isOn', comparison: 'eq', value: true }, holdSeconds: 60,
+            })
+            assert.equal(created.statusCode, 201, created.body)
+            const enabled = await setEnabled(created.json().id, 1, true)
+            assert.equal(enabled.statusCode, 200, enabled.body)
+            return v1RuleSchema.parse(enabled.json())
+          }
+          const top = await Promise.all([
+            newRule('Alert A', 10, configuration.pages[1].id),
+            newRule('Alert B', 10, configuration.pages[2].id),
+          ])
+          const [winner, runnerUp] = top.sort((a, b) => a.id.localeCompare(b.id))
+          const low = await newRule('Default alert', 0, configuration.homePageId)
+          const integrationId = path.split('/').at(-1)
+          const generation = async () => (await setupDb.query(
+            'SELECT connection_generation FROM haku_v1.integrations WHERE id = $1', [integrationId],
+          )).rows[0].connection_generation
+          let eventClock = 0
+          const ingest = createContextIngress(pool, () => eventClock)
+          async function queue(isOn) {
+            const eventId = randomUUID()
+            eventClock += 1000
+            await ingest(integrationId, {
+              v: 1, seq: 1, type: 'event', eventId, generation: await generation(), key: fixture.registryId,
+              capability: 'light.power.v1', name: 'changed', occurredAt: new Date().toISOString(), value: { isOn },
+            })
+            return eventId
+          }
+          const runs = async id => (await owner('GET', '/context-rules/' + id + '/runs')).json().items.map(run => v1RuleRunSchema.parse(run))
+          const intent = async () => (await setupDb.query(`
+            SELECT intent.id, intent.revision_id, intent.page_id, active.rule_id
+            FROM haku_v1.context_navigation_intents AS intent
+            JOIN haku_v1.context_rule_activations AS active ON active.id = intent.activation_id WHERE intent.display_id = $1
+          `, [display.id])).rows[0]
+          await queue(true)
+          await setupDb.query(`
+            CREATE FUNCTION haku_v1.reject_test_run() RETURNS trigger LANGUAGE plpgsql AS
+            $$ BEGIN RAISE EXCEPTION 'Forced test rollback'; END $$;
+            CREATE TRIGGER reject_test_run BEFORE INSERT ON haku_v1.context_rule_runs
+            FOR EACH ROW EXECUTE FUNCTION haku_v1.reject_test_run();
+          `)
+          try {
+            await assert.rejects(evaluateNextContextEvent(pool), /Forced test rollback/)
+            assert.equal(await intent(), undefined)
+            assert.deepEqual(await runs(winner.id), [])
+          } finally {
+            await setupDb.query('DROP TRIGGER reject_test_run ON haku_v1.context_rule_runs')
+            await setupDb.query('DROP FUNCTION haku_v1.reject_test_run()')
+          }
+          const processed = await Promise.all([evaluateNextContextEvent(pool), evaluateNextContextEvent(pool)])
+          assert.deepEqual(processed.sort(), [false, true])
+          const firstIntent = await intent()
+          assert.deepEqual(firstIntent, {
+            id: firstIntent.id, revision_id: revisionId, page_id: winner.definition.targetPageId, rule_id: winner.id,
+          })
+          assert.deepEqual((await runs(winner.id)).map(run => run.outcome), ['applied'])
+          assert.deepEqual((await runs(runnerUp.id)).map(run => run.outcome), ['superseded'])
+          assert.deepEqual((await runs(low.id)).map(run => run.outcome), ['superseded'])
+          assert.equal((await request('GET', '/context-rules/' + winner.id + '/runs', { server, session: editorCookie })).statusCode, 403)
+
+          await queue(false)
+          assert.equal(await evaluateNextContextEvent(pool), true)
+          assert.equal((await runs(winner.id))[0].reason, 'predicate_false')
+          assert.equal((await intent()).id, firstIntent.id)
+          const expired = await queue(true)
+          await setupDb.query(`
+            UPDATE haku_v1.context_events SET received_at = statement_timestamp() - interval '20 seconds',
+              expires_at = statement_timestamp() - interval '10 seconds' WHERE provider_event_id = $1
+          `, [expired])
+          assert.equal(await evaluateNextContextEvent(pool), true)
+          assert.equal((await runs(winner.id))[0].outcome, 'expired')
+
+          await queue(true)
+          assert.equal((await setEnabled(winner.id, 2, false)).statusCode, 200)
+          assert.equal((await setEnabled(winner.id, 3, true)).statusCode, 200)
+          assert.equal(await intent(), undefined)
+          assert.equal(await evaluateNextContextEvent(pool), true)
+          assert.equal((await runs(winner.id))[0].reason, 'scope_changed')
+          assert.equal((await intent()).rule_id, runnerUp.id)
+
+          await queue(true)
+          const old = await generation()
+          assert.equal((await owner('POST', path + '/reconnect')).statusCode, 202)
+          await waitFor(async () => {
+            const replacement = await generation()
+            return replacement && replacement !== old && (await owner('GET', path)).json().status === 'ready'
+          })
+          assert.equal(await evaluateNextContextEvent(pool), true)
+          assert.equal((await runs(winner.id))[0].reason, 'provider_changed')
+          const pageOfRuns = '/context-rules/' + winner.id + '/runs?limit=1'
+          const recent = (await owner('GET', pageOfRuns)).json()
+          assert.equal(recent.items.length, 1)
+          assert.ok(recent.nextCursor)
+          const earlier = (await owner('GET', pageOfRuns + '&cursor=' + recent.nextCursor)).json()
+          assert.notEqual(earlier.items[0].id, recent.items[0].id)
         })
 
         fixture.accountId = randomUUID().replaceAll('-', '')

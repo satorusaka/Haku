@@ -7,7 +7,7 @@ const maxPending = 256
 const maxJobs = 8192
 const maxBurst = 8
 
-export function createContextIngress(pool: Pool, monotonic = () => performance.now()) {
+export function createContextIngress(pool: Pool, monotonic = () => performance.now(), onAccepted = () => {}) {
   const allowances = new Map<string, { tokens: number; at: number }>()
 
   function take(integrationId: string) {
@@ -29,7 +29,7 @@ export function createContextIngress(pool: Pool, monotonic = () => performance.n
     const event = parsed.data
     const age = Date.now() - Date.parse(event.occurredAt)
     if (!Number.isFinite(age) || age > 30000 || age < -5000) return
-    await inV1Transaction(pool, async db => {
+    const accepted = await inV1Transaction(pool, async db => {
       const { rows: [source] } = await db.query<{ provider_instance_id: string }>(`
         SELECT provider_instance_id FROM haku_v1.integrations
         WHERE id = $1 AND connection_generation = $2 AND provider_instance_id IS NOT NULL
@@ -53,7 +53,7 @@ export function createContextIngress(pool: Pool, monotonic = () => performance.n
       await db.query(`
         DELETE FROM haku_v1.context_events WHERE id IN (
           SELECT id FROM haku_v1.context_events WHERE received_at < statement_timestamp() - interval '10 minutes'
-          ORDER BY received_at, id LIMIT 100
+          ORDER BY received_at, id LIMIT 100 FOR UPDATE SKIP LOCKED
         )
       `)
       const { rows: [capacity] } = await db.query<{ full: boolean }>(`
@@ -77,6 +77,8 @@ export function createContextIngress(pool: Pool, monotonic = () => performance.n
         SELECT $1, activation_id, rule_id, rule_version, display_id FROM jsonb_to_recordset($2::jsonb)
           AS target(activation_id uuid, rule_id uuid, rule_version integer, display_id uuid)
       `, [received.id, JSON.stringify(targets)])
+      return true
     })
+    if (accepted) onAccepted()
   }
 }

@@ -5,6 +5,7 @@ import { acquireV1Database, V1StartupError, verifyV1Lock } from './database.ts'
 import { checkV1Schema, checkV1ServingPrivileges, migrateV1Schema, readV1Migrations } from './schema.ts'
 import { createV1App } from './app.ts'
 import { createContextIngress } from './modules/context/events.ts'
+import { createContextEvaluator } from './modules/context/evaluation.ts'
 import { hashPassword, requireArgon2 } from './modules/identity/password.ts'
 import { recoverOwnerPassword, recoveryPasswordFromStdin } from './modules/identity/recovery.ts'
 import { bootstrapRequired, digestToken, opaqueToken } from './modules/identity/sessions.ts'
@@ -51,6 +52,7 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
   let pool: pg.Pool | undefined
   let integrations: ReturnType<typeof createIntegrationLifecycle> | undefined
   let commands: ReturnType<typeof createRuntimeCommands> | undefined
+  let context: ReturnType<typeof createContextEvaluator> | undefined
   const lock = await acquireV1Database(connection, 'serve', () => {
     app?.log.error('Haku v1 database ownership connection closed')
     stop(true)
@@ -62,7 +64,7 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
     if (failed) process.exitCode = 1
     if (closing) return
     const deadline = setTimeout(() => process.exit(failed ? 1 : 0), 5000)
-    closing = Promise.allSettled([commands?.close(), app?.close(), integrations?.close()]).then(async results => {
+    closing = Promise.allSettled([commands?.close(), context?.close(), app?.close(), integrations?.close()]).then(async results => {
       try { await pool?.end() } finally { await lock.close() }
       if (results.some(result => result.status === 'rejected')) throw new Error('Haku v1 shutdown failed.')
     }).finally(() => {
@@ -97,8 +99,9 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
     pool = new pg.Pool({ ...config, max: 8, connectionTimeoutMillis: 5000, statement_timeout: 4000 })
     pool.on('error', () => app?.log.warn('An idle Haku v1 database connection closed'))
     const privateDockerHosts = new Set(env.HAKU_V1_PRIVATE_ADAPTER_HOSTS?.split(',').map(name => name.trim().toLowerCase()).filter(Boolean))
+    context = createContextEvaluator(pool, () => app?.log.warn('A Context worker could not evaluate an event'))
     integrations = createIntegrationLifecycle(pool, secret, { privateDockerHosts },
-      () => app?.log.warn('An integration worker could not update its state'), createContextIngress(pool))
+      () => app?.log.warn('An integration worker could not update its state'), createContextIngress(pool, undefined, context.wake))
     commands = createRuntimeCommands(pool, integrations, () => app?.log.warn('A display command worker could not update its state'))
     app = createV1App(() => ready, true, {
       pool, origin, cursorKey: secret, trustedProxies, oidc, integrations, commands,
@@ -107,6 +110,7 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
     await app.listen({ host, port })
     await integrations.start()
     await commands.start()
+    context.wake()
     if (!lock.isHeld() || closing) throw new V1StartupError('Haku v1 lost ownership during startup.')
     ready = true
     if (code) console.info('One-time Haku v1 owner setup code (valid 10 minutes)\n' + code)

@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { inV1Transaction } from '../../database.ts'
 import { createPaging, validate } from '../../http.ts'
 import { requireOwner } from '../identity/http.ts'
-import { createContextRule, enableContextRule, listContextRules, retireContextRule, updateContextRule } from './rules.ts'
+import { createContextRule, enableContextRule, listContextRules, listContextRuns, retireContextRule, updateContextRule } from './rules.ts'
 
 const displayParams = z.strictObject({ displayId: z.uuid().toLowerCase() })
 const ruleParams = z.strictObject({ ruleId: z.uuid().toLowerCase() })
@@ -50,5 +50,13 @@ export function registerContextRoutes(app: FastifyInstance, pool: Pool, cursorKe
     const { ruleId } = validate(ruleParams, request.params)
     await inV1Transaction(pool, db => retireContextRule(db, owner.id, ruleId))
     return reply.code(204).send()
+  })
+
+  app.get('/api/v1/context-rules/:ruleId/runs', async request => {
+    const owner = await requireOwner(pool, request)
+    const { ruleId } = validate(ruleParams, request.params)
+    const page = readPage(`context-runs:${owner.id}:${ruleId}`, request)
+    const rows = await inV1Transaction(pool, db => listContextRuns(db, owner.id, ruleId, page.after, page.count))
+    return pageOf(page, rows)
   })
 }
