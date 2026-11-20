@@ -1,0 +1,45 @@
+import type { FastifyInstance } from 'fastify'
+import type { Pool } from 'pg'
+import { z } from 'zod'
+import { createPaging, validate } from '../../http.ts'
+import { requireOwner } from '../identity/http.ts'
+import { integrationConfigurationSchema } from './catalog.ts'
+import type { createIntegrationLifecycle } from './lifecycle.ts'
+import { listIntegrations, readIntegration } from './lifecycle-store.ts'
+
+const params = z.strictObject({ integrationId: z.uuid().toLowerCase() })
+const enabledInput = z.strictObject({ enabled: z.boolean() })
+
+export function registerIntegrationRoutes(app: FastifyInstance, pool: Pool, cursorKey: Buffer, lifecycle: ReturnType<typeof createIntegrationLifecycle>) {
+  const { readPage, pageOf } = createPaging(cursorKey)
+
+  app.post('/api/v1/integrations/test', { bodyLimit: 32768 }, async request => {
+    await requireOwner(pool, request)
+    return lifecycle.test(validate(integrationConfigurationSchema, request.body))
+  })
+
+  app.get('/api/v1/integrations', async request => {
+    const owner = await requireOwner(pool, request)
+    const page = readPage(`integrations:${owner.id}`, request)
+    return pageOf(page, await listIntegrations(pool, page.after, page.count))
+  })
+
+  app.post('/api/v1/integrations', { bodyLimit: 32768 }, async (request, reply) => {
+    await requireOwner(pool, request)
+    const created = await lifecycle.create(validate(integrationConfigurationSchema, request.body))
+    return reply.code(201).send(created)
+  })
+
+  app.get('/api/v1/integrations/:integrationId', async request => {
+    await requireOwner(pool, request)
+    const { integrationId } = validate(params, request.params)
+    return readIntegration(pool, integrationId)
+  })
+
+  app.put('/api/v1/integrations/:integrationId/enabled', { bodyLimit: 4096 }, async request => {
+    await requireOwner(pool, request)
+    const { integrationId } = validate(params, request.params)
+    const { enabled } = validate(enabledInput, request.body)
+    return lifecycle.setEnabled(integrationId, enabled)
+  })
+}

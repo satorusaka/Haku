@@ -13,7 +13,7 @@ const deltaSchema = z.strictObject({
   upserts: z.array(adapterV1ResourceSchema).max(adapterV1BatchSize),
   retiredKeys: z.array(adapterV1ResourceKeySchema).max(adapterV1BatchSize),
 }).refine(delta => delta.upserts.length + delta.retiredKeys.length <= adapterV1BatchSize)
-const configuration = z.strictObject({
+export const integrationConfigurationSchema = z.strictObject({
   name: displayText,
   kind: z.enum(['home-assistant', 'external']),
   endpoint: z.string().max(2048).pipe(z.url()).refine(value => {
@@ -26,12 +26,12 @@ const configuration = z.strictObject({
 
 type CredentialCipher = ReturnType<typeof integrationCredentialCipher>
 type Delta = z.infer<typeof deltaSchema>
-type Configuration = z.infer<typeof configuration>
+export type IntegrationConfiguration = z.infer<typeof integrationConfigurationSchema>
 
-export async function registerIntegration(db: PoolClient, cipher: CredentialCipher, input: Configuration) {
-  const { name, kind, endpoint, credential } = configuration.parse(input)
+export async function registerIntegration(db: PoolClient, cipher: CredentialCipher, input: IntegrationConfiguration) {
+  const { name, kind, endpoint, credential } = integrationConfigurationSchema.parse(input)
   const id = randomUUID()
-  const { rows: [created] } = await db.query<{ id: string; name: string; kind: Configuration['kind']; enabled: boolean }>(`
+  const { rows: [created] } = await db.query<{ id: string; name: string; kind: IntegrationConfiguration['kind']; enabled: boolean }>(`
     INSERT INTO haku_v1.integrations (id, name, kind, endpoint, secret_envelope)
     VALUES ($1, $2, $3, $4, $5) RETURNING id, name, kind, enabled
   `, [id, name, kind, endpoint, cipher.seal(id, credential)])
@@ -40,8 +40,8 @@ export async function registerIntegration(db: PoolClient, cipher: CredentialCiph
 
 export async function beginCatalogConnection(db: PoolClient, cipher: CredentialCipher, integrationId: string) {
   const generation = randomUUID()
-  const { rows: [connection] } = await db.query<{ kind: Configuration['kind']; endpoint: string; secret_envelope: string }>(`
-    UPDATE haku_v1.integrations SET connection_generation = $2, catalog_sequence = 0
+  const { rows: [connection] } = await db.query<{ kind: IntegrationConfiguration['kind']; endpoint: string; secret_envelope: string }>(`
+    UPDATE haku_v1.integrations SET connection_generation = $2, catalog_sequence = 0, status = 'connecting'
     WHERE id = $1 AND enabled RETURNING kind, endpoint, secret_envelope
   `, [integrationId, generation])
   if (!connection) return null

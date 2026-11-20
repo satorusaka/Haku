@@ -1,19 +1,26 @@
 import assert from 'node:assert/strict'
 import { randomBytes, randomUUID } from 'node:crypto'
+import { once } from 'node:events'
+import { networkInterfaces } from 'node:os'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { test } from 'node:test'
 import pg from 'pg'
+import { WebSocketServer } from 'ws'
 import { createV1App } from '../src/v1/app.ts'
 import { acquireV1Database, inV1Transaction } from '../src/v1/database.ts'
 import { hashPassword } from '../src/v1/modules/identity/password.ts'
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
 import { applyResourceChanges, beginCatalogConnection, registerIntegration, replaceResourceCatalog } from '../src/v1/modules/integrations/catalog.ts'
 import { integrationCredentialCipher } from '../src/v1/modules/integrations/credentials.ts'
+import { createIntegrationLifecycle } from '../src/v1/modules/integrations/lifecycle.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { fakeOidcIssuer } from '../test-support/fake-oidc.mjs'
 
 const database = process.env.HAKU_V1_TEST_DATABASE_URL
 const origin = 'https://haku.test'
 const password = 'test-local-owner-password'
+const testAdapterAddress = Object.values(networkInterfaces()).flat().find(item =>
+  item?.family === 'IPv4' && /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(item.address))?.address
 
 test('v1 owner setup and local sessions enforce origin, scope and expiry', { skip: !database }, async (t) => {
   const suffix = randomBytes(8).toString('hex')
@@ -462,6 +469,113 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.equal((await request('DELETE', spacePath, { session: ownerSession })).statusCode, 204)
       assert.equal(await shareId(), undefined)
       assert.equal((await request('GET', shared, { session: ownerSession })).statusCode, 404)
+    })
+
+    await t.test('the Owner enrolls an external integration and its catalog survives disable, reconnect and restart', {
+      skip: !testAdapterAddress, timeout: 10000,
+    }, async t => {
+      const hostname = 'external-fixture.test'
+      const credential = 'disposable-enrollment-key'
+      const sensor = { key: 'temperature', label: 'Indoor temperature', capabilities: ['sensor.number.v1'] }
+      const peer = new WebSocketServer({ host: testAdapterAddress, port: 0,
+        verifyClient: ({ req }, done) => done(req.headers.authorization === 'Bearer ' + credential, 401) })
+      t.after(async () => {
+        for (const socket of peer.clients) socket.terminate()
+        await new Promise(resolve => peer.close(resolve))
+      })
+      await once(peer, 'listening')
+      const active = new Map()
+      peer.on('connection', socket => {
+        socket.once('message', data => {
+          const { generation, integrationId, type } = JSON.parse(data.toString())
+          assert.equal(type, 'hello')
+          const snapshotId = randomUUID()
+          let seq = 0
+          const send = body => socket.send(JSON.stringify({ ...body, v: 1, generation, seq: ++seq }))
+          active.set(integrationId, { generation, send, socket })
+          socket.once('close', () => {
+            if (active.get(integrationId)?.socket === socket) active.delete(integrationId)
+          })
+          send({ type: 'ready', major: 1, adapterName: 'Fixture sensor', adapterVersion: '1.0', capabilities: sensor.capabilities })
+          send({ type: 'catalog', snapshotId, batch: 0, final: true, resources: [sensor] })
+          send({ type: 'baseline.end', snapshotId })
+        })
+      })
+      const fixtureKey = randomBytes(32)
+      const options = { privateDockerHosts: new Set([hostname]), lookupAll: async name => {
+        if (name !== hostname) throw new Error('Unknown fixture hostname')
+        return [{ address: testAdapterAddress, family: 4 }]
+      } }
+      let lifecycle = createIntegrationLifecycle(pool, fixtureKey, options)
+      let server = createV1App(() => true, false, { pool, origin, cursorKey, integrations: lifecycle })
+      try {
+        const endpoint = 'ws://' + hostname + ':' + peer.address().port
+        const config = { name: 'Household sensor', kind: 'external', credential, endpoint }
+        const integrations = '/integrations'
+        const owner = (method, path, payload) => request(method, path, { server, session: ownerSession, payload })
+        const count = async () => (await setupDb.query('SELECT count(*)::int AS count FROM haku_v1.integrations')).rows[0].count
+        const before = await count()
+        assert.equal((await request('POST', integrations + '/test', { server, session: editorCookie, payload: config })).statusCode, 403)
+        const tested = await owner('POST', integrations + '/test', config)
+        assert.equal(tested.statusCode, 200, tested.body)
+        assert.deepEqual(tested.json(), { result: 'ready', capabilities: sensor.capabilities })
+        assert.equal(await count(), before)
+        const wrong = { ...config, credential: 'wrong fixture credential' }
+        assert.deepEqual((await owner('POST', integrations + '/test', wrong)).json(), { result: 'invalidCredentials', capabilities: [] })
+        assert.equal((await owner('POST', integrations, wrong)).statusCode, 422)
+        assert.equal(await count(), before)
+        const added = await owner('POST', integrations, config)
+        assert.equal(added.statusCode, 201, added.body)
+        const integration = added.json()
+        assert.deepEqual(Object.keys(integration).sort(), ['enabled', 'id', 'kind', 'lastGoodAt', 'name', 'status'])
+        const path = integrations + '/' + integration.id
+        const ready = async (previousGeneration = null) => {
+          for (let tick = 0; tick < 100; tick++) {
+            const report = (await owner('GET', path)).json()
+            const connection = active.get(integration.id)
+            if (report.status === 'ready' && connection && connection.generation !== previousGeneration) return connection
+            await sleep(20)
+          }
+          assert.fail('Integration did not reach a new baseline.')
+        }
+        const first = await ready()
+        const resources = async () => (await owner('GET', path + '/resources')).json().items
+        const [resource] = await resources()
+        assert.equal(resource.label, sensor.label)
+        first.send({ type: 'resources.changed', upserts: [{ ...sensor, label: 'Updated temperature' }], retiredKeys: [] })
+        for (let tick = 0; tick < 100 && (await resources())[0].label === sensor.label; tick++) await sleep(10)
+        assert.equal((await resources())[0].label, 'Updated temperature')
+        const report = (await owner('GET', path)).json()
+        assert.ok(report.lastGoodAt)
+        assert.ok(!JSON.stringify(report).includes(credential))
+        assert.ok(!JSON.stringify(report).includes(endpoint))
+
+        const disabled = await owner('PUT', path + '/enabled', { enabled: false })
+        assert.equal(disabled.statusCode, 200, disabled.body)
+        assert.equal(disabled.json().status, 'disabled')
+        assert.equal(await inV1Transaction(pool, db => applyResourceChanges(db, integration.id, first.generation, 999, {
+          upserts: [], retiredKeys: [sensor.key],
+        })), false)
+        assert.equal((await resources())[0].id, resource.id)
+        assert.equal((await owner('PUT', path + '/enabled', { enabled: true })).statusCode, 200)
+        const second = await ready(first.generation)
+        assert.equal((await resources())[0].id, resource.id)
+        second.socket.terminate()
+        const retried = await ready(second.generation)
+        assert.equal((await resources())[0].id, resource.id)
+
+        await lifecycle.close()
+        await server.close()
+        lifecycle = createIntegrationLifecycle(pool, fixtureKey, options)
+        server = createV1App(() => true, false, { pool, origin, cursorKey, integrations: lifecycle })
+        await lifecycle.start()
+        await ready(retried.generation)
+        assert.equal((await resources())[0].id, resource.id)
+        assert.ok((await owner('GET', integrations)).json().items.some(item => item.id === integration.id && item.enabled))
+      } finally {
+        await lifecycle.close()
+        await server.close()
+      }
     })
 
     await setupDb.query("UPDATE haku_v1.human_sessions SET created_at = now() - interval '2 days', last_seen_at = now() - interval '13 hours' WHERE account_id = $1", [editorId])

@@ -8,6 +8,8 @@ import { createPaging, namedEntity, validate } from '../../http.ts'
 import { V1Problem } from '../../problem.ts'
 import { registerDisplayRoutes } from '../displays/routes.ts'
 import { registerPairingRoutes } from '../displays/pairing-routes.ts'
+import type { createIntegrationLifecycle } from '../integrations/lifecycle.ts'
+import { registerIntegrationRoutes } from '../integrations/routes.ts'
 import { archiveSpace, assignMember, createSpace, listMemberships, removeMember, renameSpace } from '../spaces/admin.ts'
 import { registerResourceRoutes } from '../spaces/resource-routes.ts'
 import { listAccessibleSpaces } from '../spaces/store.ts'
@@ -43,6 +45,7 @@ export type LocalIdentityOptions = {
   setup?: { digest: Buffer; expiresAt: number }
   oidc?: OidcOptions['provider']
   oidcFetch?: OidcOptions['providerFetch']
+  integrations?: ReturnType<typeof createIntegrationLifecycle>
 }
 
 function setCookie(reply: FastifyReply, token: string) {
@@ -254,6 +257,7 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   registerDisplayRoutes(app, pool, cursorKey)
   registerPairingRoutes(app, pool, origin, cursorKey)
   registerResourceRoutes(app, pool, cursorKey)
+  if (options.integrations) registerIntegrationRoutes(app, pool, cursorKey, options.integrations)
 
   registerOidcRoutes(app, {
     pool, origin, provider: options.oidc, providerFetch: options.oidcFetch, sessionCookie,
