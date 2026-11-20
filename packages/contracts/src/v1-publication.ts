@@ -1,0 +1,111 @@
+import { z } from 'zod'
+import { gridProfileSchema, overlaps } from './display.ts'
+import type { FieldIssue } from './messages.ts'
+
+const orientation = z.enum(['landscape', 'portrait'])
+const uuid = z.uuid()
+const id = uuid.toLowerCase()
+const pageId = z.string().min(1).max(128).refine(value => !/\p{Cc}/u.test(value))
+const mapKey = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/)
+const setting = z.union([z.string().max(512).refine(value => !value.includes('\0')), z.number(), z.boolean(), z.null()])
+const profile = gridProfileSchema.strict().safeExtend({
+  paddingCssPx: z.int().min(0).max(1024),
+  gapCssPx: z.int().min(0).max(1024),
+})
+const placement = z.strictObject({
+  instanceId: pageId.transform(value => uuid.safeParse(value).success ? value.toLowerCase() : value),
+  col: z.int().min(0).max(39),
+  row: z.int().min(0).max(39),
+  cols: z.int().min(1).max(40),
+  rows: z.int().min(1).max(40),
+})
+const layout = z.strictObject({ type: z.literal('grid'), placements: z.array(placement).max(100) })
+const widget = z.strictObject({
+  id,
+  definitionId: id,
+  bindings: z.record(mapKey, id.nullable()).refine(value => Object.keys(value).length <= 32),
+  settings: z.record(mapKey, setting).refine(value => Object.keys(value).length <= 32),
+})
+const page = z.strictObject({
+  id: pageId,
+  name: z.string().min(1).max(120).refine(value => !/\p{Cc}/u.test(value)),
+  background: z.strictObject({ type: z.literal('solid'), color: z.string().regex(/^#[0-9a-fA-F]{6}$/) }).nullable(),
+  widgets: z.array(widget).max(100),
+  layouts: z.partialRecord(orientation, layout),
+})
+
+export const v1ConfigurationSchema = z.strictObject({
+  formatVersion: z.literal(1),
+  defaultOrientation: orientation,
+  profiles: z.partialRecord(orientation, profile),
+  pages: z.array(page).max(32),
+  pageOrder: z.array(pageId).max(32),
+  homePageId: pageId.nullable(),
+})
+
+export type V1Configuration = z.infer<typeof v1ConfigurationSchema>
+
+export function v1PublicationIssues(config: V1Configuration): FieldIssue[] {
+  const issues: FieldIssue[] = []
+  const add = (path: string, code: string, message: string) => {
+    if (issues.length < 100) issues.push({ path, code, message })
+  }
+  const pages = new Set(config.pages.map(page => page.id))
+  if (pages.size !== config.pages.length) add('/configuration/pages', 'DUPLICATE_PAGE', 'Page IDs must be unique.')
+  if (config.homePageId === null || !pages.has(config.homePageId)) {
+    add('/configuration/homePageId', 'INVALID_HOME', 'Select a Home page that exists in this display.')
+  }
+  if (config.pageOrder.length !== pages.size || new Set(config.pageOrder).size !== pages.size
+    || config.pageOrder.some(id => !pages.has(id))) {
+    add('/configuration/pageOrder', 'INVALID_PAGE_ORDER', 'Page order must contain each page exactly once.')
+  }
+  if (!config.profiles[config.defaultOrientation]) {
+    add('/configuration/defaultOrientation', 'MISSING_PROFILE', 'Define the grid profile for the default orientation.')
+  }
+
+  const instanceIds = new Set<string>()
+  let count = 0
+  for (const [pageIndex, page] of config.pages.entries()) {
+    const pagePath = `/configuration/pages/${pageIndex}`
+    const pageWidgets = new Set(page.widgets.map(widget => widget.id))
+    for (const [widgetIndex, widget] of page.widgets.entries()) {
+      count++
+      if (instanceIds.has(widget.id)) add(`${pagePath}/widgets/${widgetIndex}/id`, 'DUPLICATE_WIDGET', 'Widget IDs must be unique.')
+      instanceIds.add(widget.id)
+    }
+
+    for (const direction of orientation.options) {
+      const layout = page.layouts[direction]
+      const profile = config.profiles[direction]
+      const path = `${pagePath}/layouts/${direction}`
+      if (!layout) {
+        if (direction === config.defaultOrientation) add(path, 'MISSING_LAYOUT', 'Provide a layout for the default orientation.')
+        continue
+      }
+      if (!profile) {
+        add(path, 'MISSING_PROFILE', 'Provide a grid profile for this layout.')
+        continue
+      }
+      const placed = new Set<string>()
+      const inBounds: z.infer<typeof placement>[] = []
+      for (const [index, widget] of layout.placements.entries()) {
+        const location = `${path}/placements/${index}`
+        if (!pageWidgets.has(widget.instanceId) || placed.has(widget.instanceId)) {
+          add(location, 'INVALID_PLACEMENT', 'Place each widget on its own page once.')
+        }
+        placed.add(widget.instanceId)
+        if (widget.col + widget.cols > profile.cols || widget.row + widget.rows > profile.rows) {
+          add(location, 'OUT_OF_BOUNDS', 'Keep this placement within the grid.')
+        } else {
+          if (inBounds.some(other => overlaps(other, widget))) add(location, 'OVERLAPPING_PLACEMENT', 'Placements cannot overlap.')
+          inBounds.push(widget)
+        }
+      }
+      if (page.widgets.some(widget => !placed.has(widget.id))) {
+        add(path + '/placements', 'MISSING_PLACEMENT', 'Place every widget in this layout.')
+      }
+    }
+  }
+  if (count > 100) add('/configuration/pages', 'TOO_MANY_WIDGETS', 'A display can contain up to 100 widget instances.')
+  return issues
+}

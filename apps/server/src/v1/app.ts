@@ -4,10 +4,11 @@ import type { FastifyReply, FastifyRequest } from 'fastify'
 import { localIdentityRoutes } from './modules/identity/routes.ts'
 import type { LocalIdentityOptions } from './modules/identity/routes.ts'
 import { V1Problem } from './problem.ts'
+import type { ProblemDetails } from './problem.ts'
 
-function problem(request: FastifyRequest, reply: FastifyReply, status: number, code: string, title: string) {
+function problem(request: FastifyRequest, reply: FastifyReply, status: number, code: string, title: string, details?: ProblemDetails) {
   return reply.code(status).type('application/problem+json').send({
-    type: 'about:blank', title, status, requestId: request.id, code,
+    type: 'about:blank', title, status, requestId: request.id, code, ...details,
   })
 }
 
@@ -37,7 +38,7 @@ export function createV1App(ready: () => boolean, logging = true, identity?: Loc
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof V1Problem) {
       if (error.retryAfter) reply.header('Retry-After', error.retryAfter)
-      return problem(request, reply, error.status, error.code, error.title)
+      return problem(request, reply, error.status, error.code, error.title, error.details)
     }
     const status = (error as { statusCode?: number } | undefined)?.statusCode
     if (status === 400) return problem(request, reply, 400, 'INVALID_INPUT', 'Bad Request')

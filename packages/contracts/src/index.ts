@@ -9,4 +9,7 @@ export type { Command, CommandOutcome, DisplayFrame, DisplaySession, DisplaySumm
 export { powerIntentSchema, widgetDefinitionSchema, widgetStateSchema } from './widget.ts'
 export type { PowerIntent, ReportedLight, WidgetDefinitionV1, WidgetInstance, WidgetNode, WidgetState } from './widget.ts'
 
+export { v1ConfigurationSchema, v1PublicationIssues } from './v1-publication.ts'
+export type { V1Configuration } from './v1-publication.ts'
+
 export const referenceProfile = { cols: 10, rows: 6, widthCssPx: 800, heightCssPx: 480, paddingCssPx: 12, gapCssPx: 8 }
