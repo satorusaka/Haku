@@ -16,5 +16,7 @@ export {
   adapterV1MaxResources, adapterV1ResourceKeySchema, adapterV1ResourceSchema, adapterV1Subprotocol,
 } from './v1-adapter.ts'
 export type { AdapterV1FromAdapter, AdapterV1FromHaku, AdapterV1Resource } from './v1-adapter.ts'
+export { v1WidgetPackageMaxBytes, v1WidgetPackageSchema } from './v1-widgets.ts'
+export type { V1WidgetNode, V1WidgetPackage } from './v1-widgets.ts'
 
 export const referenceProfile = { cols: 10, rows: 6, widthCssPx: 800, heightCssPx: 480, paddingCssPx: 12, gapCssPx: 8 }

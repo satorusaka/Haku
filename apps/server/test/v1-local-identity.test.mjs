@@ -719,6 +719,69 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       }
     })
 
+    await t.test('the Owner stages immutable widget packages and Editors can read only active versions', async () => {
+      const manifest = {
+        formatVersion: 1, key: 'fixture.sensor-panel', release: '1.0.0', title: 'Fixture sensor panel',
+        footprints: [{ cols: 2, rows: 2 }],
+        inputs: { sensor: 'sensor.number.v1' }, settingDefaults: { label: 'Temperature' },
+        root: { type: 'stack', children: [{ type: 'text', setting: 'label' }, { type: 'value', input: 'sensor', field: 'value' }] },
+      }
+      const stage = (candidate, session = ownerSession, requestOrigin = origin) =>
+        request('POST', '/widgets/imports', { session, payload: candidate, requestOrigin })
+      assert.equal((await stage(manifest, editorCookie)).statusCode, 403)
+      assert.equal((await stage(manifest, ownerSession, 'https://wrong.test')).statusCode, 403)
+      const mismatch = await stage({ ...manifest, root: { type: 'powerControl', input: 'sensor', action: 'setPower' } })
+      assert.equal(mismatch.statusCode, 422)
+      assert.equal(mismatch.json().issues[0].path, '/root/input')
+      const invalidRoots = [
+        { type: 'script', source: 'example unsupported primitive' },
+        { type: 'value', input: 'sensor', field: 'isOn' },
+        { type: 'text', setting: 'missing' },
+        { type: 'stack', children: [] },
+      ]
+      const tooDeep = Array.from({ length: 9 }).reduce(child => ({ type: 'stack', children: [child] }), manifest.root)
+      invalidRoots.push(tooDeep)
+      for (const root of invalidRoots) {
+        assert.equal((await stage({ ...manifest, root })).statusCode, 422)
+      }
+      assert.equal((await stage({ ...manifest, inputs: { sensor: 'unknown.provider.v1' } })).statusCode, 422)
+      assert.equal((await stage({ ...manifest, footprints: [manifest.footprints[0], manifest.footprints[0]] })).statusCode, 422)
+      assert.equal((await stage({ ...manifest, key: 'haku.example' })).json().code, 'RESERVED_WIDGET_KEY')
+      assert.equal((await stage({ ...manifest, title: 't'.repeat(256 * 1024) })).statusCode, 413)
+      assert.equal((await setupDb.query('SELECT count(*)::int AS count FROM haku_v1.widget_definitions')).rows[0].count, 0)
+
+      const competing = await Promise.all([stage(manifest), stage(manifest)])
+      assert.deepEqual(competing.map(response => response.statusCode).sort(), [201, 409])
+      const first = competing.find(response => response.statusCode === 201).json()
+      assert.match(first.digest, /^[a-f0-9]{64}$/)
+      assert.deepEqual(first.package, manifest)
+      assert.equal((await stage({ ...manifest, title: 'Attempt to replace the same release' })).statusCode, 409)
+      const next = await stage({ ...manifest, release: '1.1.0', title: 'Next release' })
+      assert.equal(next.statusCode, 201, next.body)
+      const second = next.json()
+      assert.equal(first.definitionId, second.definitionId)
+      assert.notEqual(first.digest, second.digest)
+      const path = '/widgets/' + first.definitionId + '/versions'
+      assert.equal((await request('GET', path, { session: editorCookie })).statusCode, 403)
+      assert.equal((await request('GET', path + '/' + first.id, { session: editorCookie })).statusCode, 404)
+      assert.deepEqual((await request('GET', '/widgets', { session: editorCookie })).json().items, [])
+      const versions = await request('GET', path, { session: ownerSession })
+      assert.deepEqual(new Set(versions.json().items.map(item => item.id)), new Set([first.id, second.id]))
+      assert.deepEqual((await request('GET', path + '/' + first.id, { session: ownerSession })).json(), first)
+      await assert.rejects(pool.query('UPDATE haku_v1.widget_versions SET artifact = $1 WHERE id = $2', [manifest, first.id]), { code: '42501' })
+      await assert.rejects(pool.query('DELETE FROM haku_v1.widget_versions WHERE id = $1', [first.id]), { code: '42501' })
+      const unrelated = (await stage({ ...manifest, key: 'fixture.other-panel' })).json()
+      await assert.rejects(setupDb.query('UPDATE haku_v1.widget_definitions SET active_version_id = $1 WHERE id = $2', [unrelated.id, first.definitionId]),
+        { constraint: 'active_version_belongs_to_definition' })
+
+      await setupDb.query('UPDATE haku_v1.widget_definitions SET active_version_id = $1 WHERE id = $2', [first.id, first.definitionId])
+      assert.deepEqual((await request('GET', '/widgets', { session: editorCookie })).json().items, [{
+        id: first.definitionId, key: manifest.key, title: manifest.title, activeVersionId: first.id, retired: false,
+      }])
+      assert.deepEqual((await request('GET', path + '/' + first.id, { session: editorCookie })).json(), first)
+      assert.equal((await request('GET', path + '/' + second.id, { session: editorCookie })).statusCode, 404)
+    })
+
     await setupDb.query("UPDATE haku_v1.human_sessions SET created_at = now() - interval '2 days', last_seen_at = now() - interval '13 hours' WHERE account_id = $1", [editorId])
     assert.equal((await request('GET', '/spaces', { session: editorCookie })).statusCode, 401)
     const activeEditor = authCookie(await request('POST', '/auth/session', { payload: { username: 'Editor', password } }))

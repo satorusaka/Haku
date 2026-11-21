@@ -16,24 +16,23 @@ const nodeSchema: z.ZodType<WidgetNode> = z.lazy(() => z.discriminatedUnion('typ
   z.strictObject({ type: z.literal('powerControl'), input: z.literal('light'), action: z.literal('setPower') }),
 ]))
 
-const maxDepth = 8
-const maxNodes = 32
-
 // Bound traversal before running the recursive schema, including for malformed trees.
-const boundedTreeSchema = z.unknown().superRefine((value, ctx) => {
-  let nodeCount = 1
-  function visit(node: unknown, depth: number): boolean {
-    if (depth > maxDepth) return false
-    if (typeof node !== 'object' || node === null || !('type' in node) || node.type !== 'stack') return true
-    if (!('children' in node) || !Array.isArray(node.children)) return true
-    nodeCount += node.children.length
-    return nodeCount <= maxNodes && node.children.every((child: unknown) => visit(child, depth + 1))
-  }
-
-  if (!visit(value, 1)) {
-    ctx.addIssue({ code: 'custom', message: `A presentation must fit within ${maxNodes} nodes and ${maxDepth} levels.` })
-  }
-}).pipe(nodeSchema)
+export function boundedWidgetTree<T>(schema: z.ZodType<T>, maxNodes: number) {
+  const maxDepth = 8
+  return z.unknown().superRefine((value, ctx) => {
+    let nodeCount = 1
+    function visit(node: unknown, depth: number): boolean {
+      if (depth > maxDepth) return false
+      if (typeof node !== 'object' || node === null || !('type' in node) || node.type !== 'stack') return true
+      if (!('children' in node) || !Array.isArray(node.children)) return true
+      nodeCount += node.children.length
+      return nodeCount <= maxNodes && node.children.every((child: unknown) => visit(child, depth + 1))
+    }
+    if (!visit(value, 1)) {
+      ctx.addIssue({ code: 'custom', message: `A presentation must fit within ${maxNodes} nodes and ${maxDepth} levels.` })
+    }
+  }).pipe(schema)
+}
 
 export const widgetDefinitionSchema = z.strictObject({
   version: z.literal(1),
@@ -42,7 +41,7 @@ export const widgetDefinitionSchema = z.strictObject({
   footprints: z.array(footprintSchema).min(1).max(16),
   inputs: z.strictObject({ light: z.literal('light.v1') }),
   actions: z.strictObject({ setPower: z.strictObject({ type: z.literal('light.setPower'), input: z.literal('light') }) }),
-  root: boundedTreeSchema,
+  root: boundedWidgetTree(nodeSchema, 32),
 })
 
 export type WidgetDefinitionV1 = z.infer<typeof widgetDefinitionSchema>
