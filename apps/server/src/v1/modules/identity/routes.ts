@@ -14,6 +14,7 @@ import { registerDisplayRoutes } from '../displays/routes.ts'
 import { registerPairingRoutes } from '../displays/pairing-routes.ts'
 import type { createIntegrationLifecycle } from '../integrations/lifecycle.ts'
 import { registerIntegrationRoutes } from '../integrations/routes.ts'
+import { registerOwnerDiagnostics } from '../operations/diagnostics.ts'
 import { registerRuntimeRoutes } from '../runtime/routes.ts'
 import type { createRuntimeCommands } from '../runtime/commands.ts'
 import { createRuntimeChanges } from '../runtime/changes.ts'
@@ -50,6 +51,7 @@ export type LocalIdentityOptions = {
   pool: Pool
   origin: string
   cursorKey: Buffer
+  serverVersion?: string
   setup?: { digest: Buffer; expiresAt: number }
   oidc?: OidcOptions['provider']
   oidcFetch?: OidcOptions['providerFetch']
@@ -292,7 +294,8 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   registerResourceRoutes(app, pool, cursorKey, changes, options.integrations?.observations)
   registerWidgetRoutes(app, pool, cursorKey, changes)
   registerContextRoutes(app, pool, cursorKey, changes)
-  registerRuntimeRoutes(app, pool, origin, changes, options.integrations?.observations, options.commands)
+  const socketCount = registerRuntimeRoutes(app, pool, origin, changes, options.integrations?.observations, options.commands)
+  registerOwnerDiagnostics(app, pool, options.serverVersion ?? 'dev', socketCount)
   if (options.integrations) registerIntegrationRoutes(app, pool, cursorKey, options.integrations)
 
   registerOidcRoutes(app, {

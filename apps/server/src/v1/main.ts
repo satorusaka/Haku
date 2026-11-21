@@ -56,6 +56,8 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
 
   const { host, port, origin, secret, trustedProxies, oidc } = serverOptions(env, true)
   if (!secret) throw new V1StartupError('Configure an encryption key before serving Haku v1.')
+  const serverVersion = env.HAKU_BUILD_VERSION ?? 'dev'
+  if (!/^[a-z0-9][a-z0-9.+-]{0,63}$/i.test(serverVersion)) throw new V1StartupError('Invalid Haku build version.')
   requireArgon2()
   let ready = false
   let timer: NodeJS.Timeout | undefined
@@ -116,7 +118,7 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
       () => app?.log.warn('An integration worker could not update its state'), createContextIngress(pool, undefined, context.wake))
     commands = createRuntimeCommands(pool, integrations, () => app?.log.warn('A display command worker could not update its state'))
     app = createV1App(() => ready, true, {
-      pool, origin, cursorKey: secret, trustedProxies, oidc, integrations, commands, context,
+      pool, origin, cursorKey: secret, trustedProxies, oidc, integrations, commands, context, serverVersion,
       setup: code ? { digest: digestToken(code), expiresAt: Date.now() + 600000 } : undefined,
     })
     await app.listen({ host, port })

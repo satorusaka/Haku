@@ -19,7 +19,7 @@ export function registerRuntimeRoutes(
   commands?: ReturnType<typeof createRuntimeCommands>,
 ) {
   const projection = createRuntimeProjection(pool, observations)
-  registerDisplayStream(app, pool, origin, projection, changes)
+  const socketCount = registerDisplayStream(app, pool, origin, projection, changes)
 
   app.get('/api/v1/runtime/snapshot', async request => {
     const { revisionId } = validate(snapshotQuery, request.query)
@@ -42,4 +42,5 @@ export function registerRuntimeRoutes(
       return commands.get(request.cookies[displayCookie], commandId)
     })
   }
+  return socketCount
 }

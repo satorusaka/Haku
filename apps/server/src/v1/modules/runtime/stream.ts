@@ -160,4 +160,5 @@ export function registerDisplayStream(
     })
     schedule()
   })
+  return () => sockets.size
 }
