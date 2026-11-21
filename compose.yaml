@@ -1,42 +1,45 @@
 x-haku-db: &haku-db
   HAKU_DB_HOST: db
   HAKU_DB_PORT: "5432"
-  HAKU_DB_NAME: haku
-  HAKU_DB_USER: haku_app
-  HAKU_DB_PASSWORD_FILE: /run/secrets/db_app_password
+  HAKU_DB_NAME: haku_v1
 
 services:
   db:
-    image: postgres:18.7-bookworm
+    image: postgres:18.7-bookworm@sha256:1757c628698dd1ca67ff7a5fc386bfd91040afc62a45484c346c788b0cbe5402
     restart: unless-stopped
     environment:
-      POSTGRES_DB: haku
+      POSTGRES_DB: haku_v1
       POSTGRES_USER: haku_bootstrap
       POSTGRES_PASSWORD_FILE: /run/secrets/db_bootstrap_password
-    secrets: [db_bootstrap_password, db_app_password]
+    secrets: [db_bootstrap_password, db_migration_password, db_app_password]
     volumes:
-      - pg_data:/var/lib/postgresql
+      - v1_pg_data:/var/lib/postgresql
       - ./deploy/postgres-init:/docker-entrypoint-initdb.d:ro
     networks: [data]
     healthcheck:
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "haku_bootstrap", "-d", "haku"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "haku_bootstrap", "-d", "haku_v1"]
       interval: 3s
       timeout: 3s
       retries: 20
 
   migrate:
     image: ${HAKU_IMAGE:-haku:local}
-    command: ["migrate"]
+    command: ["migrate-v1"]
     restart: "no"
     depends_on:
       db:
         condition: service_healthy
-    environment: *haku-db
-    secrets: [db_app_password]
+    environment:
+      <<: *haku-db
+      HAKU_DB_USER: haku_migrator
+      HAKU_DB_PASSWORD_FILE: /run/secrets/db_migration_password
+      HAKU_V1_SERVING_ROLE: haku_app
+    secrets: [db_migration_password]
     networks: [data]
 
   haku:
     image: ${HAKU_IMAGE:-haku:local}
+    command: ["serve-v1"]
     restart: unless-stopped
     depends_on:
       db:
@@ -45,11 +48,13 @@ services:
         condition: service_completed_successfully
     environment:
       <<: *haku-db
+      HAKU_DB_USER: haku_app
+      HAKU_DB_PASSWORD_FILE: /run/secrets/db_app_password
       HAKU_ORIGIN: ${HAKU_ORIGIN:-}
+      HAKU_V1_PRIVATE_ADAPTER_HOSTS: ${HAKU_V1_PRIVATE_ADAPTER_HOSTS:-}
       HAKU_TRUSTED_PROXIES: ${HAKU_TRUSTED_PROXIES:-}
       HAKU_HOST: "0.0.0.0"
       HAKU_PORT: "8080"
-      HAKU_FIXTURE: ${HAKU_FIXTURE:-0}
       HAKU_SECRET_FILE: /run/secrets/haku_encryption_key
     secrets: [db_app_password, haku_encryption_key]
     healthcheck:
@@ -86,12 +91,14 @@ networks:
   egress: {}
 
 volumes:
-  pg_data: {}
+  v1_pg_data: {}
   haku-postgres: {}
 
 secrets:
   db_bootstrap_password:
     file: ./deploy/secrets/db-bootstrap-password
+  db_migration_password:
+    file: ./deploy/secrets/db-migration-password
   db_app_password:
     file: ./deploy/secrets/db-app-password
   haku_encryption_key:

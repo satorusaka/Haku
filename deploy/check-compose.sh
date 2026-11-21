@@ -6,29 +6,24 @@ workspace=$(mktemp -d)
 suffix=$(openssl rand -hex 6)
 project="haku-smoke-$suffix"
 restored="$project-restore"
-v1_container="$project-v1"
 adapter_container="$project-adapter"
 adapter_network="$project-adapters"
 adapter_image="haku-example-sensor:$suffix"
 proxy_pid=
+export HAKU_ORIGIN=https://haku-smoke.invalid HAKU_TRUSTED_PROXIES=
+export HAKU_BIND_ADDRESS=127.0.0.1 HAKU_HOST_PORT=0 HAKU_V1_PRIVATE_ADAPTER_HOSTS=sample-sensor
 export HAKU_IMAGE="haku-compose-smoke:$suffix"
 original_image=$HAKU_IMAGE
+bad_image="$original_image-failed-migration"
 upgrade_image="$original_image-upgrade"
-export HAKU_BIND_ADDRESS=127.0.0.1 HAKU_HOST_PORT=0 HAKU_FIXTURE=1 HAKU_TRUSTED_PROXIES=
 
 compose() {
-  docker compose --env-file /dev/null -p "$project" -f "$workspace/compose.yaml" "$@"
+  docker compose --env-file /dev/null -p "$project" -f "$workspace/source/compose.yaml" "$@"
 }
 
 restore_compose() {
-  HAKU_IMAGE="$original_image" HAKU_ORIGIN=https://haku-recovery.test \
-    docker compose --env-file /dev/null -p "$restored" -f "$workspace/compose.yaml" "$@"
-}
-
-refresh_upstream() {
-  app_address=$(compose port haku 8080)
-  [[ $app_address =~ ^127\.0\.0\.1:[1-9][0-9]*$ ]]
-  printf '%s\n' "${app_address##*:}" > "$workspace/upstream-port"
+  HAKU_IMAGE="$original_image" HAKU_ORIGIN=https://haku-recovery.invalid \
+    docker compose --env-file /dev/null -p "$restored" -f "$workspace/recovery/compose.yaml" "$@"
 }
 
 cleanup() {
@@ -36,37 +31,44 @@ cleanup() {
     compose ps -a || true
     restore_compose ps -a || true
     compose logs --no-color db migrate || true
+    restore_compose logs --no-color db migrate || true
     cat "$workspace/proxy.log" 2>/dev/null || true
   fi
   if [[ -n $proxy_pid ]]; then
     kill "$proxy_pid" 2>/dev/null || true
     wait "$proxy_pid" 2>/dev/null || true
   fi
-  docker rm -f "$v1_container" >/dev/null 2>&1 || true
   docker rm -f "$adapter_container" >/dev/null 2>&1 || true
-  docker network rm "$adapter_network" >/dev/null 2>&1 || true
   compose down -v >/dev/null 2>&1 || true
   restore_compose down -v >/dev/null 2>&1 || true
-  docker image rm "$upgrade_image" "$original_image" "$adapter_image" >/dev/null 2>&1 || true
+  docker network rm "$adapter_network" >/dev/null 2>&1 || true
+  docker volume rm "${project}_pg_data" >/dev/null 2>&1 || true
+  docker image rm "$bad_image" "$upgrade_image" "$original_image" "$adapter_image" >/dev/null 2>&1 || true
   rm -rf -- "$workspace"
 }
 trap cleanup EXIT
 
-cp compose.yaml "$workspace/"
-install -d -m 0700 "$workspace/deploy/secrets"
-cp -R deploy/postgres-init "$workspace/deploy/"
-(
-  umask 022
-  openssl rand -hex 32 > "$workspace/deploy/secrets/db-bootstrap-password"
-  openssl rand -hex 32 > "$workspace/deploy/secrets/db-app-password"
-  openssl rand -base64 32 > "$workspace/deploy/secrets/haku-encryption-key"
-)
-cp "$workspace/deploy/secrets/db-app-password" "$workspace/correct-password"
+for target in source recovery; do
+  install -d -m 0700 "$workspace/$target/deploy/secrets"
+  cp compose.yaml "$workspace/$target/"
+  cp -R deploy/postgres-init "$workspace/$target/deploy/"
+  (
+    umask 022
+    for role in bootstrap migration app; do
+      openssl rand -hex 32 > "$workspace/$target/deploy/secrets/db-$role-password"
+    done
+  )
+done
+(umask 022; openssl rand -base64 32 > "$workspace/source/deploy/secrets/haku-encryption-key")
+cp "$workspace/source/deploy/secrets/haku-encryption-key" "$workspace/recovery/deploy/secrets/"
+migration_secret="$workspace/source/deploy/secrets/db-migration-password"
+cp "$migration_secret" "$workspace/correct-password"
+
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=HakuComposeSmoke \
   -addext subjectAltName=IP:127.0.0.1 -keyout "$workspace/tls.key" -out "$workspace/tls.crt" 2>/dev/null
 
-echo 'Build the Haku image and start a disposable TLS proxy for the host port.'
-docker build --tag "$HAKU_IMAGE" .
+echo 'Build the v1 image and start a disposable HTTPS proxy for the published port.'
+docker build --tag "$original_image" .
 touch "$workspace/upstream-port"
 node deploy/smoke-proxy.mjs "$workspace" > "$workspace/proxy.log" 2>&1 &
 proxy_pid=$!
@@ -77,157 +79,110 @@ for attempt in {1..50}; do
 done
 test -s "$workspace/tls-port"
 export HAKU_ORIGIN="https://127.0.0.1:$(cat "$workspace/tls-port")"
-export NODE_EXTRA_CA_CERTS="$workspace/tls.crt" HAKU_SMOKE_STATE="$workspace/smoke-state.json"
+export NODE_EXTRA_CA_CERTS="$workspace/tls.crt"
 
-echo 'Verify a failed migration prevents Haku from starting.'
-compose config --quiet
-compose up -d --wait --wait-timeout 90 db
-printf '%s\n' incorrect > "$workspace/deploy/secrets/db-app-password"
-if compose up -d haku; then
-  echo 'Expected migration failure.' >&2
-  exit 1
-fi
-if compose ps --status running --services | grep -qx haku; then
-  echo 'Haku started after a failed migration.' >&2
-  exit 1
-fi
-cat "$workspace/correct-password" > "$workspace/deploy/secrets/db-app-password"
-compose rm -f haku migrate
-compose up -d --wait --wait-timeout 90
-refresh_upstream
+refresh_upstream() {
+  app_address=$(compose port haku 8080)
+  [[ $app_address =~ ^127\.0\.0\.1:[1-9][0-9]*$ ]]
+  printf '%s\n' "${app_address##*:}" > "$workspace/upstream-port"
+}
 
 db_sql() {
   local target=$1 query=$2
   "$target" exec -T db bash -ceu '
     export PGPASSWORD="$(cat /run/secrets/db_bootstrap_password)"
-    exec psql -X -h 127.0.0.1 -U haku_bootstrap -d haku -At -v ON_ERROR_STOP=1 -c "$1"
+    exec psql -X -h 127.0.0.1 -U haku_bootstrap -d haku_v1 -At -v ON_ERROR_STOP=1 -c "$1"
   ' _ "$query"
 }
 
-echo 'Verify isolation, the application role, Studio publication, and authenticated WSS.'
+verify_not_serving() {
+  if compose ps --status running --services | grep -qx haku; then
+    echo 'Haku served after a failed migration.' >&2
+    exit 1
+  fi
+}
+
+echo 'Verify a bad migration credential blocks serving, then start a fresh v1 installation.'
+compose config --quiet
+docker volume create --label haku.smoke=preview "${project}_pg_data" >/dev/null
+compose up -d --wait --wait-timeout 90 db
+printf '%s\n' incorrect > "$migration_secret"
+if compose up -d haku; then
+  echo 'Expected migration credential failure.' >&2
+  exit 1
+fi
+verify_not_serving
+cat "$workspace/correct-password" > "$migration_secret"
+compose rm -f haku migrate
+compose up -d --wait --wait-timeout 90
+refresh_upstream
+
+echo 'Verify service isolation, database privileges, and both client asset bundles over HTTPS.'
 app_id=$(compose ps -q haku)
 db_id=$(compose ps -q db)
-test "$(docker inspect -f '{{len .HostConfig.PortBindings}}' "$app_id" "$db_id")" = "$(printf '1\n0')"
+migrate_id=$(compose ps -aq migrate)
+test "$(docker inspect -f '{{len .HostConfig.PortBindings}}' "$app_id" "$db_id" "$migrate_id")" = "$(printf '1\n0\n0')"
 test "$(docker inspect -f '{{len .NetworkSettings.Networks}}' "$app_id" "$db_id")" = "$(printf '2\n1')"
-test "$(docker inspect -f '{{.Config.User}}' "$app_id")" = node
+test "$(docker inspect -f '{{.Config.User}}' "$app_id" "$migrate_id")" = "$(printf 'node\nnode')"
+test "$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql"}}{{.Name}}{{end}}{{end}}' "$db_id")" = "${project}_v1_pg_data"
+test "$(docker inspect -f '{{range .Mounts}}{{println .Destination}}{{end}}' "$app_id" | awk NF | LC_ALL=C sort)" = \
+  "$(printf '/run/secrets/db_app_password\n/run/secrets/haku_encryption_key')"
+test "$(docker inspect -f '{{range .Mounts}}{{println .Destination}}{{end}}' "$migrate_id")" = /run/secrets/db_migration_password
 compose exec -T haku cat /app/LICENSE | cmp LICENSE -
-test "$(db_sql compose "SELECT rolsuper, rolcreatedb, rolcreaterole FROM pg_roles WHERE rolname='haku_app'")" = 'f|f|f'
-migrations=(apps/server/migrations/*.sql)
+test "$(db_sql compose "SELECT count(*) FROM pg_roles WHERE rolname IN ('haku_app', 'haku_migrator') AND rolcanlogin AND NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls)")" = 2
+test "$(db_sql compose "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = 'haku_v1'")" = haku_migrator
+test "$(db_sql compose "SELECT has_database_privilege('haku_app', 'haku_v1', 'CREATE'), has_schema_privilege('haku_app', 'haku_v1', 'CREATE'), has_table_privilege('haku_app', 'haku_v1.migrations', 'UPDATE')")" = 'f|f|f'
+migrations=(apps/server/migrations/v1/*.sql)
 migration_count=${#migrations[@]}
-test "$(db_sql compose 'SELECT count(*) FROM haku_migration')" = "$migration_count"
-setup_code=$(compose logs --no-log-prefix --no-color haku | awk '/^One-time Haku owner setup code/ { getline; print }')
+test "$(db_sql compose 'SELECT count(*) FROM haku_v1.migrations')" = "$migration_count"
+
+setup_code=$(compose logs --no-log-prefix --no-color haku | awk '/^One-time Haku v1 owner setup code/ { getline; print }')
 test -n "$setup_code"
-HAKU_SMOKE_SETUP_CODE="$setup_code" node deploy/smoke.mjs seed
-
-echo 'Verify database readiness recovers and display state survives restart.'
-compose stop db
-test "$(curl -sS --max-time 15 --cacert "$NODE_EXTRA_CA_CERTS" -o /dev/null -w '%{http_code}' "$HAKU_ORIGIN/health/live")" = 200
-test "$(curl -sS --max-time 15 --cacert "$NODE_EXTRA_CA_CERTS" -o /dev/null -w '%{http_code}' "$HAKU_ORIGIN/health/ready")" = 503
-compose up -d --wait --wait-timeout 90 db
-compose restart haku
-compose up -d --wait --wait-timeout 90
-refresh_upstream
-node deploy/smoke.mjs verify
-
-echo 'Take a backup and rehearse an image upgrade with an additional migration.'
-compose exec -T db bash -ceu '
-  export PGPASSWORD="$(cat /run/secrets/db_bootstrap_password)"
-  exec pg_dump -h 127.0.0.1 -U haku_bootstrap -Fc haku
-' > "$workspace/haku.dump"
-mkdir "$workspace/upgrade"
-printf 'CREATE TABLE haku_smoke_upgrade (id integer PRIMARY KEY);\n' > "$workspace/upgrade/999999_compose_smoke_upgrade.sql"
-cat > "$workspace/upgrade/Dockerfile" <<'DOCKER'
-ARG BASE_IMAGE
-FROM ${BASE_IMAGE}
-COPY 999999_compose_smoke_upgrade.sql /app/apps/server/migrations/999999_compose_smoke_upgrade.sql
-DOCKER
-docker build --build-arg "BASE_IMAGE=$original_image" --tag "$upgrade_image" "$workspace/upgrade"
-compose stop haku
-export HAKU_IMAGE="$upgrade_image"
-compose up --no-deps --force-recreate --exit-code-from migrate migrate
-compose up -d --wait --wait-timeout 90
-refresh_upstream
-test "$(db_sql compose 'SELECT count(*) FROM haku_migration')" = "$((migration_count + 1))"
-node deploy/smoke.mjs verify
-
-echo 'Restore the old backup into an isolated project and invalidate restored access.'
-restore_compose up -d --wait --wait-timeout 90 db
-restore_compose exec -T db bash -ceu '
-  export PGPASSWORD="$(cat /run/secrets/db_bootstrap_password)"
-  exec pg_restore -h 127.0.0.1 -U haku_bootstrap -d haku --role=haku_app --no-owner --no-privileges --single-transaction
-' < "$workspace/haku.dump"
-restore_compose run --rm --no-deps migrate invalidate-restored-access
-test "$(db_sql restore_compose 'SELECT count(*) FROM haku_display WHERE active_revision_id IS NOT NULL')" = 1
-test "$(db_sql restore_compose 'SELECT count(*) FROM haku_pairing WHERE revoked_at IS NOT NULL')" = 1
-for table in haku_owner_session haku_pairing_link haku_control_grant; do
-  test "$(db_sql restore_compose "SELECT count(*) FROM $table")" = 0
-done
-restore_compose up -d --wait --wait-timeout 90 haku
-restore_address=$(restore_compose port haku 8080)
-[[ $restore_address =~ ^127\.0\.0\.1:[1-9][0-9]*$ && $restore_address != "$app_address" ]]
-curl --fail --silent --show-error --max-time 15 "http://$restore_address/health/ready" >/dev/null
-node deploy/smoke.mjs verify
-echo 'Compose acceptance passed in the disposable stack.'
-
-echo 'Boot and restart the v1 shell using a fresh database and separate logins.'
-owner_password=$(openssl rand -hex 32)
-serving_password=$(openssl rand -hex 32)
-db_sql compose "CREATE ROLE haku_v1_migrator LOGIN PASSWORD '$owner_password'"
-db_sql compose "CREATE ROLE haku_v1_server LOGIN PASSWORD '$serving_password'"
-db_sql compose 'CREATE DATABASE haku_v1_shell OWNER haku_v1_migrator'
-
-v1_migrate() {
-  compose run --rm --no-deps \
-    -e HAKU_DB_NAME=haku_v1_shell -e HAKU_DB_USER=haku_v1_migrator \
-    -e HAKU_DB_PASSWORD_FILE= -e HAKU_DB_PASSWORD="$owner_password" \
-    -e HAKU_V1_SERVING_ROLE=haku_v1_server migrate migrate-v1
-}
-
-v1_ready() {
-  for attempt in {1..20}; do
-    if docker exec "$v1_container" node -e \
-      'fetch("http://127.0.0.1:8080/health/ready", { signal: AbortSignal.timeout(1000) }).then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))'; then
-      return
-    fi
-    sleep 1
-  done
-  docker logs "$v1_container"
-  return 1
-}
-
-v1_migrate
-compose run -d --name "$v1_container" --no-deps \
-  -e HAKU_DB_NAME=haku_v1_shell -e HAKU_DB_USER=haku_v1_server \
-  -e HAKU_V1_PRIVATE_ADAPTER_HOSTS=sample-sensor \
-  -e HAKU_DB_PASSWORD_FILE= -e HAKU_DB_PASSWORD="$serving_password" haku serve-v1
-docker update --restart=no "$v1_container" >/dev/null
-v1_ready
-v1_setup_code=$(docker logs "$v1_container" | awk '/^One-time Haku v1 owner setup code/ { getline; print }')
-test -n "$v1_setup_code"
-v1_cookie=$(docker exec -i -e HAKU_SMOKE_SETUP_CODE="$v1_setup_code" "$v1_container" node --input-type=module - <<'NODE'
+HAKU_SMOKE_OWNER_PASSWORD=$(openssl rand -hex 24)
+export HAKU_SMOKE_OWNER_PASSWORD
+v1_cookie=$(HAKU_SMOKE_SETUP_CODE="$setup_code" node --input-type=module - <<'NODE'
 import assert from 'node:assert/strict'
-const response = await fetch('http://127.0.0.1:8080/api/v1/auth/bootstrap', {
+const origin = process.env.HAKU_ORIGIN
+const get = path => fetch(origin + path, { signal: AbortSignal.timeout(5000) })
+for (const path of ['/health/live', '/health/ready', '/display/sw.js']) {
+  assert.equal((await get(path)).status, 200, path)
+}
+for (const [page, prefix] of [['/studio/', '/studio/assets/'], ['/display/shell', '/display/assets/']]) {
+  const response = await get(page)
+  assert.equal(response.status, 200, page)
+  const asset = (await response.text()).match(/<script[^>]+src="([^"]+\.js)"/)?.[1]
+  assert.ok(asset?.startsWith(prefix), page)
+  assert.equal((await get(asset)).status, 200, asset)
+}
+assert.equal((await get('/api/v1/studio/auth/session')).status, 404)
+const response = await fetch(origin + '/api/v1/auth/bootstrap', {
   method: 'POST',
-  headers: { origin: process.env.HAKU_ORIGIN, 'content-type': 'application/json' },
-  body: JSON.stringify({ code: process.env.HAKU_SMOKE_SETUP_CODE, username: 'compose-owner', password: 'compose-only-owner-password' }),
+  headers: { origin, 'content-type': 'application/json' },
+  body: JSON.stringify({
+    code: process.env.HAKU_SMOKE_SETUP_CODE, username: 'compose-owner', password: process.env.HAKU_SMOKE_OWNER_PASSWORD,
+  }),
+  signal: AbortSignal.timeout(10000),
 })
 assert.equal(response.status, 201)
 assert.equal((await response.json()).role, 'owner')
+assert.match(response.headers.get('set-cookie'), /;\s*Secure/i)
 console.log(response.headers.get('set-cookie').split(';')[0])
 NODE
 )
-echo 'Enroll a separate example sensor on an isolated Docker network and verify its catalog after restart.'
+unset setup_code
+
+echo 'Enroll the separate example sensor on an isolated Docker network and verify reconnect.'
 adapter_token=$(openssl rand -hex 32)
 adapter_provider_id=$(node -e 'process.stdout.write(require("node:crypto").randomUUID())')
 docker build --tag "$adapter_image" examples/external-sensor
 docker network create --internal "$adapter_network" >/dev/null
-docker network connect "$adapter_network" "$v1_container"
+docker network connect "$adapter_network" "$app_id"
 docker run -d --name "$adapter_container" --network "$adapter_network" --network-alias sample-sensor \
   -e HAKU_SAMPLE_TOKEN="$adapter_token" -e HAKU_SAMPLE_PROVIDER_ID="$adapter_provider_id" "$adapter_image" >/dev/null
 
 adapter_check() {
-  docker exec -i -e HAKU_SMOKE_OWNER_COOKIE="$v1_cookie" -e HAKU_SMOKE_ADAPTER_TOKEN="$adapter_token" \
-    -e HAKU_SMOKE_ADAPTER_ID="${1:-}" -e HAKU_SMOKE_RESOURCE_ID="${2:-}" "$v1_container" node --input-type=module - <<'NODE'
+  compose exec -T -e HAKU_SMOKE_OWNER_COOKIE="$v1_cookie" -e HAKU_SMOKE_ADAPTER_TOKEN="$adapter_token" \
+    -e HAKU_SMOKE_ADAPTER_ID="${1:-}" -e HAKU_SMOKE_RESOURCE_ID="${2:-}" haku node --input-type=module - <<'NODE'
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
 
@@ -283,98 +238,95 @@ adapter_ids=$(adapter_check)
 read -r enrolled_adapter_id enrolled_resource_id <<< "$adapter_ids"
 docker restart "$adapter_container" >/dev/null
 adapter_check "$enrolled_adapter_id" "$enrolled_resource_id" >/dev/null
-echo 'The external sample adapter retained its resource ID across restart.'
 
-if v1_migrate >"$workspace/v1-contention.log" 2>&1; then
-  echo 'Expected the running v1 server to exclude migrations.' >&2
-  exit 1
-fi
-grep -q 'Another Haku v1 server or migration owns this database' "$workspace/v1-contention.log"
-docker restart "$v1_container" >/dev/null
-v1_ready
-docker exec -i -e HAKU_SMOKE_OWNER_COOKIE="$v1_cookie" "$v1_container" node --input-type=module - <<'NODE'
-import assert from 'node:assert/strict'
-const response = await fetch('http://127.0.0.1:8080/api/v1/spaces', {
-  headers: { cookie: process.env.HAKU_SMOKE_OWNER_COOKIE },
-})
-assert.equal(response.status, 200)
-assert.deepEqual((await response.json()).items.map(space => space.name), ['Home'])
-NODE
-db_sql compose "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'haku_v1_shell' AND application_name = 'haku-v1-serve'"
-for attempt in {1..10}; do
-  [[ $(docker inspect -f '{{.State.Running}}' "$v1_container") == true ]] || break
+echo 'Verify the serving lock protects migrations and restored-access invalidation.'
+for action in migrate-v1 invalidate-restored-access-v1; do
+  if compose run --rm --no-deps -T migrate "$action" >"$workspace/rejected.log" 2>&1; then
+    echo "Expected $action to refuse a database that is serving." >&2
+    exit 1
+  fi
+  grep -q 'Another Haku v1 server or migration owns this database' "$workspace/rejected.log"
+done
+
+echo 'Verify lock loss shuts down Haku, then recover the Owner password offline.'
+docker update --restart=no "$app_id" >/dev/null
+test "$(db_sql compose "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'haku_v1' AND application_name = 'haku-v1-serve'")" = t
+for attempt in {1..15}; do
+  [[ $(docker inspect -f '{{.State.Running}}' "$app_id") == true ]] || break
   sleep 1
 done
-test "$(docker inspect -f '{{.State.Running}} {{.State.ExitCode}}' "$v1_container")" = 'false 1'
-echo 'Fresh v1 startup, Owner setup, session continuity across restart, migration exclusion, and lock-loss shutdown passed.'
-
-echo 'Recover the v1 Owner password on the host and verify old sessions are revoked.'
-recovered_password=$(openssl rand -hex 24)
-printf '%s\n' "$recovered_password" | compose run --rm --no-deps -T \
-  -e HAKU_DB_NAME=haku_v1_shell -e HAKU_DB_USER=haku_v1_server \
-  -e HAKU_DB_PASSWORD_FILE= -e HAKU_DB_PASSWORD="$serving_password" haku recover-owner-v1
-docker restart "$v1_container" >/dev/null
-v1_ready
-docker exec -i -e HAKU_SMOKE_OWNER_COOKIE="$v1_cookie" -e HAKU_SMOKE_OWNER_PASSWORD="$recovered_password" \
-  "$v1_container" node --input-type=module - <<'NODE'
+test "$(docker inspect -f '{{.State.Running}} {{.State.ExitCode}}' "$app_id")" = 'false 1'
+HAKU_SMOKE_OWNER_PASSWORD=$(openssl rand -hex 24)
+printf '%s\n' "$HAKU_SMOKE_OWNER_PASSWORD" | compose run --rm --no-deps -T haku recover-owner-v1
+docker update --restart=unless-stopped "$app_id" >/dev/null
+compose up -d --wait --wait-timeout 90 haku
+refresh_upstream
+HAKU_SMOKE_OLD_COOKIE="$v1_cookie" node --input-type=module - <<'NODE'
 import assert from 'node:assert/strict'
-const old = await fetch('http://127.0.0.1:8080/api/v1/spaces', { headers: { cookie: process.env.HAKU_SMOKE_OWNER_COOKIE } })
-assert.equal(old.status, 401)
-const recovered = await fetch('http://127.0.0.1:8080/api/v1/auth/session', {
-  method: 'POST',
-  headers: { origin: process.env.HAKU_ORIGIN, 'content-type': 'application/json' },
-  body: JSON.stringify({ username: 'compose-owner', password: process.env.HAKU_SMOKE_OWNER_PASSWORD }),
+const response = await fetch(process.env.HAKU_ORIGIN + '/api/v1/spaces', {
+  headers: { cookie: process.env.HAKU_SMOKE_OLD_COOKIE }, signal: AbortSignal.timeout(5000),
 })
-assert.equal(recovered.status, 200)
-assert.equal((await recovered.json()).role, 'owner')
+assert.equal(response.status, 401)
 NODE
-echo 'V1 host-side Owner recovery passed.'
 
-echo 'Restore a populated v1 backup into the separate recovery project and invalidate restored access.'
-v1_restore_fixture=$(docker exec -i -e HAKU_SMOKE_OWNER_PASSWORD="$recovered_password" \
-  "$v1_container" node --input-type=module - prepare < deploy/smoke-v1-restore.mjs)
+echo 'Create a populated backup for recovery, then exercise failed and successful forward migrations.'
+v1_restore_fixture=$(compose exec -T -e HAKU_SMOKE_OWNER_PASSWORD haku node --input-type=module - prepare < deploy/smoke-v1-restore.mjs)
 compose exec -T db bash -ceu '
   export PGPASSWORD="$(cat /run/secrets/db_bootstrap_password)"
-  exec pg_dump -h 127.0.0.1 -U haku_bootstrap -d haku_v1_shell -Fc
+  exec pg_dump -h 127.0.0.1 -U haku_bootstrap -d haku_v1 -Fc
 ' > "$workspace/v1.dump"
+mkdir "$workspace/upgrade"
+printf 'FROM %s\nCOPY 9999_compose_smoke_upgrade.sql /app/apps/server/migrations/v1/9999_compose_smoke_upgrade.sql\n' \
+  "$original_image" > "$workspace/upgrade/Dockerfile"
+printf 'CREATE TABLE haku_v1.compose_upgrade (id integer PRIMARY KEY);\nSELECT 1/0;\n' > "$workspace/upgrade/9999_compose_smoke_upgrade.sql"
+docker build --tag "$bad_image" "$workspace/upgrade"
+printf 'CREATE TABLE haku_v1.compose_upgrade (id integer PRIMARY KEY);\n' > "$workspace/upgrade/9999_compose_smoke_upgrade.sql"
+docker build --tag "$upgrade_image" "$workspace/upgrade"
+compose stop haku
+export HAKU_IMAGE="$bad_image"
+if compose up -d haku; then
+  echo 'Expected fixture SQL failure.' >&2
+  exit 1
+fi
+verify_not_serving
+compose logs --no-color db | grep 'division by zero'
+test "$(db_sql compose 'SELECT count(*) FROM haku_v1.migrations')" = "$migration_count"
+test "$(db_sql compose "SELECT to_regclass('haku_v1.compose_upgrade') IS NULL")" = t
 
-db_sql restore_compose "CREATE ROLE haku_v1_migrator LOGIN PASSWORD '$owner_password'"
-db_sql restore_compose "CREATE ROLE haku_v1_server LOGIN PASSWORD '$serving_password'"
-db_sql restore_compose 'CREATE DATABASE haku_v1_restored OWNER haku_v1_migrator'
+export HAKU_IMAGE="$original_image"
+compose up -d --wait --wait-timeout 90 haku
+refresh_upstream
+HAKU_SMOKE_RESTORE_FIXTURE="$v1_restore_fixture" node deploy/smoke-v1-restore.mjs continuity
+
+compose stop haku
+export HAKU_IMAGE="$upgrade_image"
+compose up --no-deps --force-recreate --exit-code-from migrate migrate
+compose up -d --wait --wait-timeout 90 haku
+refresh_upstream
+test "$(db_sql compose 'SELECT count(*) FROM haku_v1.migrations')" = "$((migration_count + 1))"
+HAKU_SMOKE_RESTORE_FIXTURE="$v1_restore_fixture" node deploy/smoke-v1-restore.mjs continuity
+
+echo 'Restore the earlier archive into an independent v1 installation and invalidate restored access.'
+restore_compose up -d --wait --wait-timeout 90 db
 restore_compose exec -T db bash -ceu '
   export PGPASSWORD="$(cat /run/secrets/db_bootstrap_password)"
-  exec pg_restore -h 127.0.0.1 -U haku_bootstrap -d haku_v1_restored \
-    --role=haku_v1_migrator --no-owner --single-transaction
+  exec pg_restore -h 127.0.0.1 -U haku_bootstrap -d haku_v1 \
+    --role=haku_migrator --no-owner --single-transaction
 ' < "$workspace/v1.dump"
-
-v1_access_reset() {
-  local runner=$1 database=$2 username=$3 password=$4
-  "$runner" run --rm --no-deps -T \
-    -e HAKU_DB_NAME="$database" -e HAKU_DB_USER="$username" \
-    -e HAKU_DB_PASSWORD_FILE= -e HAKU_DB_PASSWORD="$password" migrate invalidate-restored-access-v1
-}
-if v1_access_reset compose haku_v1_shell haku_v1_migrator "$owner_password" >"$workspace/v1-restore-locked.log" 2>&1; then
-  echo 'Expected v1 access reset to refuse a database that is serving.' >&2
+if restore_compose run --rm --no-deps -T haku invalidate-restored-access-v1 >"$workspace/rejected.log" 2>&1; then
+  echo 'Expected restored-access invalidation to refuse the serving login.' >&2
   exit 1
 fi
-grep -q 'Another Haku v1 server or migration owns this database' "$workspace/v1-restore-locked.log"
-if v1_access_reset restore_compose haku_v1_restored haku_v1_server "$serving_password" >"$workspace/v1-restore-role.log" 2>&1; then
-  echo 'Expected v1 access reset to refuse the serving login.' >&2
-  exit 1
-fi
-grep -q 'Reset restored Haku v1 access with the schema migration login' "$workspace/v1-restore-role.log"
-v1_access_reset restore_compose haku_v1_restored haku_v1_migrator "$owner_password"
-v1_access_reset restore_compose haku_v1_restored haku_v1_migrator "$owner_password"
-
-docker rm -f "$v1_container" >/dev/null
-restore_compose run -d --name "$v1_container" --no-deps \
-  -e HAKU_DB_NAME=haku_v1_restored -e HAKU_DB_USER=haku_v1_server \
-  -e HAKU_V1_PRIVATE_ADAPTER_HOSTS=sample-sensor \
-  -e HAKU_DB_PASSWORD_FILE= -e HAKU_DB_PASSWORD="$serving_password" haku serve-v1
-docker update --restart=no "$v1_container" >/dev/null
-docker network connect "$adapter_network" "$v1_container"
-v1_ready
-docker exec -i -e HAKU_SMOKE_OWNER_PASSWORD="$recovered_password" -e HAKU_SMOKE_RESTORE_FIXTURE="$v1_restore_fixture" \
-  -e HAKU_SMOKE_ADAPTER_ID="$enrolled_adapter_id" -e HAKU_SMOKE_RESOURCE_ID="$enrolled_resource_id" \
-  -e HAKU_SMOKE_ADAPTER_TOKEN="$adapter_token" "$v1_container" node --input-type=module - verify < deploy/smoke-v1-restore.mjs
-echo 'V1 backup and restore preserved the publication and blocked restored sessions, pairings, links, invitations, and adapter credentials.'
+grep -q 'Reset restored Haku v1 access with the schema migration login' "$workspace/rejected.log"
+restore_compose run --rm --no-deps -T migrate invalidate-restored-access-v1
+restore_compose run --rm --no-deps -T migrate invalidate-restored-access-v1
+restore_compose up -d --wait --wait-timeout 90 haku
+restore_address=$(restore_compose port haku 8080)
+[[ $restore_address =~ ^127\.0\.0\.1:[1-9][0-9]*$ && $restore_address != "$app_address" ]]
+docker network connect "$adapter_network" "$(restore_compose ps -q haku)"
+HAKU_SMOKE_RESTORE_FIXTURE="$v1_restore_fixture" HAKU_SMOKE_ADAPTER_ID="$enrolled_adapter_id" \
+  HAKU_SMOKE_RESOURCE_ID="$enrolled_resource_id" HAKU_SMOKE_ADAPTER_TOKEN="$adapter_token" \
+  restore_compose exec -T -e HAKU_SMOKE_OWNER_PASSWORD -e HAKU_SMOKE_RESTORE_FIXTURE -e HAKU_SMOKE_ADAPTER_ID \
+  -e HAKU_SMOKE_RESOURCE_ID -e HAKU_SMOKE_ADAPTER_TOKEN haku node --input-type=module - verify < deploy/smoke-v1-restore.mjs
+test "$(docker volume inspect -f '{{index .Labels "haku.smoke"}}' "${project}_pg_data")" = preview
+echo 'V1 Compose install, upgrade, and isolated restoration passed.'

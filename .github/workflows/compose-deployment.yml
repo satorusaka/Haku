@@ -10,6 +10,7 @@ on:
       - 'compose.yaml'
       - 'apps/**'
       - 'deploy/**'
+      - 'examples/external-sensor/**'
       - 'packages/**'
       - 'package*.json'
       - 'tsconfig.json'
@@ -20,7 +21,16 @@ permissions:
 
 jobs:
   compose:
-    runs-on: ubuntu-latest
+    name: Compose (${{ matrix.architecture }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            architecture: amd64
+          - runner: ubuntu-24.04-arm
+            architecture: arm64
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
@@ -31,4 +41,5 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: bash deploy/check-compose.sh
-      - run: bash deploy/check-v1-clients.sh
+      - if: matrix.architecture == 'amd64'
+        run: bash deploy/check-v1-clients.sh
