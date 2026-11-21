@@ -1,0 +1,78 @@
+import type { V1DisplayStreamFrame, V1RuntimeSnapshot } from '@haku/contracts'
+
+type SyncFrame = Extract<V1DisplayStreamFrame, { type: 'sync' }>
+type StateFrame = Extract<V1DisplayStreamFrame, { type: 'state' }>
+type Pending = { revisionId: string; version: number; abort: AbortController; state?: StateFrame }
+
+export function v1Sync(options: {
+  load: (revisionId: string, signal: AbortSignal) => Promise<V1RuntimeSnapshot>
+  apply: (snapshot: V1RuntimeSnapshot | null) => void
+  loading: () => void
+  failed: (error?: unknown) => void
+}) {
+  let pending: Pending | undefined
+  let current: V1RuntimeSnapshot | undefined
+
+  function cancelLoad() {
+    pending?.abort.abort()
+    pending = undefined
+  }
+
+  function apply(snapshot: V1RuntimeSnapshot) {
+    current = snapshot
+    options.apply(snapshot)
+  }
+
+  return {
+    stop() {
+      cancelLoad()
+      current = undefined
+    },
+    receive(frame: SyncFrame | StateFrame) {
+      if (frame.type === 'state') {
+        if (pending) {
+          if (pending.revisionId === frame.revisionId && (!pending.state || pending.state.projectionVersion < frame.projectionVersion)) {
+            pending.state = frame
+          }
+        } else if (current?.revisionId === frame.revisionId && current.projectionVersion < frame.projectionVersion) {
+          apply({ ...current, projectionVersion: frame.projectionVersion, widgets: frame.widgets })
+        }
+        return
+      }
+
+      cancelLoad()
+      if (!frame.revisionId) {
+        current = undefined
+        options.apply(null)
+        return
+      }
+      const version = current?.revisionId === frame.revisionId
+        ? Math.max(current.projectionVersion, frame.projectionVersion)
+        : frame.projectionVersion
+      const loading: Pending = { revisionId: frame.revisionId, version, abort: new AbortController() }
+      pending = loading
+      options.loading()
+      void options.load(loading.revisionId, loading.abort.signal).then(snapshot => {
+        if (pending !== loading) return
+        pending = undefined
+        if (snapshot.revisionId !== loading.revisionId) {
+          options.failed()
+          return
+        }
+        const state = loading.state
+        const complete = state && state.projectionVersion > snapshot.projectionVersion
+          ? { ...snapshot, projectionVersion: state.projectionVersion, widgets: state.widgets }
+          : snapshot
+        if (complete.projectionVersion < loading.version) {
+          options.failed()
+          return
+        }
+        apply(complete)
+      }).catch(error => {
+        if (pending !== loading) return
+        pending = undefined
+        options.failed(error)
+      })
+    },
+  }
+}

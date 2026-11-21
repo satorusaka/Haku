@@ -125,6 +125,7 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
     commands = createRuntimeCommands(pool, integrations, () => app?.log.warn('A display command worker could not update its state'))
     app = createV1App(() => ready, true, {
       pool, origin, cursorKey: secret, trustedProxies, oidc, integrations, commands, context, serverVersion,
+      serveDisplay: env.HAKU_REFERENCE_DISPLAY_V1 === '1',
       setup: code ? { digest: digestToken(code), expiresAt: Date.now() + 600000 } : undefined,
     })
     await app.listen({ host, port })

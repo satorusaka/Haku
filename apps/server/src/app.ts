@@ -8,6 +8,7 @@ import type { Pool } from 'pg'
 import { ownerRoutes } from './auth.ts'
 import type { OidcSettings } from './auth.ts'
 import { checkMigrations } from './db.ts'
+import { registerDisplayAssets } from './display-assets.ts'
 import { displayRoutes } from './display.ts'
 import { HomeAssistant, integrationRoutes } from './home-assistant.ts'
 import { httpPolicy } from './http.ts'
@@ -51,16 +52,13 @@ export async function createApp(options: AppOptions) {
   displayRoutes(app, pool, lights, stream, origin)
   if (options.serveFrontend !== false) {
     const studio = fileURLToPath(new URL('../../studio/dist', import.meta.url))
-    const display = fileURLToPath(new URL('../../display/dist', import.meta.url))
     await app.register(staticFiles, { root: studio + '/assets', prefix: '/studio/assets/', immutable: true, maxAge: '1y' })
-    await app.register(staticFiles, { root: display + '/assets', prefix: '/display/assets/', immutable: true, maxAge: '1y', decorateReply: false })
+    await registerDisplayAssets(app, false)
     app.get('/', async (_request, reply) => reply.redirect('/studio/'))
     app.get('/studio', async (_request, reply) => reply.redirect('/studio/'))
     for (const path of ['/studio/', '/studio/fixture']) {
       app.get(path, async (_request, reply) => reply.header('Cache-Control', 'no-cache').sendFile('index.html', studio))
     }
-    app.get('/display/sw.js', async (_request, reply) => reply.header('Cache-Control', 'no-cache').sendFile('sw.js', display))
-    app.get('/display/:id', async (_request, reply) => reply.header('Cache-Control', 'no-cache').sendFile('index.html', display))
   }
   await adapter?.start()
   return { app, setupCode }

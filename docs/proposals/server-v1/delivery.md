@@ -13,6 +13,8 @@ The new contract keeps `/api/v1` for the first supported API and makes the previ
 | Display Runtime | Adapt pairing/session routes, snapshot and WebSocket envelope, command intake/outcome and manual navigation acknowledgment. Keep renderer behavior, revision-scoped stale cache, and existing widget UI. Use contract fixtures for additional v1 widgets and rule behavior. |
 | Release tooling | Update smoke flow, release docs and versioned client compatibility notes together. Keep preview published artifacts untouched. |
 
+The v1 Display Runtime verification builds the existing kiosk with `VITE_HAKU_REFERENCE_V1=1`. A local or CI runner with Node 24, Docker, OpenSSL and Chromium can run `bash deploy/check-v1-display.sh` after `npm ci`. Set `HAKU_CHROMIUM` to the installed browser executable when it is outside the path. The rehearsal uses a fresh browser profile, a fixture-only TLS certificate, disposable PostgreSQL, and a simulated Home Assistant light. It exercises pairing, publication, exact control approval, Context navigation, offline reload and revocation. The v1 kiosk uses a separate offline cache. It displays the bundled Light through the existing renderer and presents other packages as read-only labels.
+
 ## Bounded implementation work
 
 Activate tickets in Linear after architecture approval. The roadmap defines ticket acceptance and evidence. Split a slice if it cannot be reviewed independently.

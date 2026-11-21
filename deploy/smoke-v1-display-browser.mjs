@@ -1,0 +1,238 @@
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { createHash, randomBytes, randomUUID, X509Certificate } from 'node:crypto'
+import { once } from 'node:events'
+import { readFile } from 'node:fs/promises'
+import { connect } from 'node:net'
+import { networkInterfaces } from 'node:os'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { createServer } from 'node:tls'
+import pg from 'pg'
+import { createV1App } from '../apps/server/src/v1/app.ts'
+import { acquireV1Database } from '../apps/server/src/v1/database.ts'
+import { createContextIngress } from '../apps/server/src/v1/modules/context/events.ts'
+import { createContextEvaluator } from '../apps/server/src/v1/modules/context/evaluation.ts'
+import { digestToken, opaqueToken } from '../apps/server/src/v1/modules/identity/sessions.ts'
+import { createIntegrationLifecycle } from '../apps/server/src/v1/modules/integrations/lifecycle.ts'
+import { createRuntimeCommands } from '../apps/server/src/v1/modules/runtime/commands.ts'
+import { migrateV1Schema, readV1Migrations } from '../apps/server/src/v1/schema.ts'
+import { fakeHomeAssistant } from '../apps/server/test-support/fake-ha-v1.mjs'
+
+async function until(description, check, timeout = 12000) {
+  const end = Date.now() + timeout
+  let error
+  while (Date.now() < end) {
+    try {
+      const result = await check()
+      if (result) return result
+    } catch (failure) { error = failure }
+    await sleep(100)
+  }
+  throw new Error('Timed out waiting for ' + description, { cause: error })
+}
+function listen(server) {
+  const result = once(server, 'listening')
+  server.listen(0, '127.0.0.1')
+  return result
+}
+
+const root = process.env.HAKU_BROWSER_FIXTURE_DIR
+const cert = await readFile(root + '/tls.crt')
+const key = await readFile(root + '/tls.key')
+const digest = createHash('sha256').update(new X509Certificate(cert).publicKey.export({ type: 'spki', format: 'der' })).digest('base64')
+const database = new URL(process.env.HAKU_BROWSER_FIXTURE_DATABASE)
+const admin = new pg.Client({ connectionString: database.href })
+const rolePassword = randomBytes(18).toString('hex')
+let pool, app, server, chrome, websocket, integrations, commands, context, endProvider
+let appPort
+const clients = new Set()
+try {
+  await admin.connect()
+  await admin.query("CREATE ROLE v1_browser_serve LOGIN PASSWORD '" + rolePassword + "'")
+  const lock = await acquireV1Database(database.href, 'migrate', () => {})
+  try { await migrateV1Schema(lock.client, await readV1Migrations(), 'v1_browser_serve') }
+  finally { await lock.close() }
+  database.username = 'v1_browser_serve'
+  database.password = rolePassword
+  pool = new pg.Pool({ connectionString: database.href })
+  pool.on('error', () => {})
+  const lanAddress = Object.values(networkInterfaces()).flat().find(address =>
+    address?.family === 'IPv4' && /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(address.address))?.address
+  assert.ok(lanAddress, 'A private IPv4 interface is required for the simulated provider.')
+  const provider = await fakeHomeAssistant({ after(cleanup) { endProvider = cleanup } }, lanAddress)
+  context = createContextEvaluator(pool)
+  integrations = createIntegrationLifecycle(pool, randomBytes(32), undefined, undefined,
+    createContextIngress(pool, undefined, context.wake))
+  commands = createRuntimeCommands(pool, integrations)
+  server = createServer({ cert, key }, socket => {
+    const backend = connect(appPort, '127.0.0.1')
+    clients.add(socket)
+    socket.on('error', () => backend.destroy())
+    socket.on('close', () => { clients.delete(socket); backend.destroy() })
+    backend.on('error', () => socket.destroy())
+    backend.on('close', () => socket.destroy())
+    socket.pipe(backend).pipe(socket)
+  })
+  await listen(server)
+  const origin = 'https://127.0.0.1:' + server.address().port
+  const code = opaqueToken()
+  app = createV1App(() => true, false, { pool, origin, cursorKey: randomBytes(32), serveDisplay: true, integrations, commands, context,
+    setup: { digest: digestToken(code), expiresAt: Date.now() + 600000 } })
+  await app.listen({ host: '127.0.0.1', port: 0 })
+  await commands.start()
+  appPort = app.server.address().port
+  assert.equal((await fetch(origin + '/health/ready')).status, 200)
+  let ownerCookie
+  async function api(path, method = 'GET', body, status = 200) {
+    const response = await fetch(origin + '/api/v1' + path, {
+      method, headers: { origin, ...(ownerCookie ? { cookie: ownerCookie } : {}), ...(body ? { 'content-type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    })
+    assert.equal(response.status, status, await response.clone().text())
+    return response
+  }
+  const owner = await api('/auth/bootstrap', 'POST', { username: 'Fixture Owner', password: 'ephemeral-browser-fixture-password', code }, 201)
+  ownerCookie = owner.headers.get('set-cookie').split(';')[0]
+  const { items: [{ id: spaceId }] } = await (await api('/spaces')).json()
+  const adapter = await (await api('/integrations', 'POST', {
+    name: 'Simulated provider', endpoint: provider.origin, kind: 'home-assistant', credential: provider.credential,
+  }, 201)).json()
+  const resource = await until('a ready simulated light', async () => {
+    const { items } = await (await api('/integrations/' + adapter.id + '/resources')).json()
+    return items.find(item => item.availability === 'ready')
+  })
+  await api('/spaces/' + spaceId + '/resources/' + resource.id, 'PUT', undefined, 204)
+  const { items: definitions } = await (await api('/widgets')).json()
+  const light = definitions.find(item => item.key === 'haku.light')
+  assert.ok(light)
+  const display = await (await api('/spaces/' + spaceId + '/displays', 'POST', { name: 'Browser fixture' }, 201)).json()
+  const path = '/displays/' + display.id
+  const draft = await (await api(path + '/draft')).json()
+  const second = { ...structuredClone(draft.configuration.pages[0]), id: randomUUID(), name: 'Second fixture page' }
+  const instanceId = randomUUID()
+  const home = draft.configuration.pages[0]
+  home.widgets.push({ id: instanceId, definitionId: light.id, bindings: { light: resource.id }, settings: { label: 'Fixture light' } })
+  home.layouts.landscape.placements.push({ instanceId, col: 0, row: 0, cols: 2, rows: 2 })
+  draft.configuration.pages.push(second)
+  draft.configuration.pageOrder.push(second.id)
+  await api(path + '/draft', 'PUT', { expectedVersion: draft.version, configuration: draft.configuration })
+  const revision = await (await api(path + '/publications', 'POST', { expectedVersion: draft.version + 1, expectedRevisionId: null }, 201)).json()
+  const pairing = await (await api(path + '/pairing-links', 'POST', undefined, 201)).json()
+
+  chrome = spawn(process.env.HAKU_CHROMIUM, [
+    '--headless', '--no-first-run', '--no-default-browser-check', '--disable-background-networking',
+    '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', '--user-data-dir=' + root + '/chrome',
+    '--ignore-certificate-errors-spki-list=' + digest, 'about:blank',
+  ], { stdio: 'ignore' })
+  const debugPort = await until('Chromium DevTools', async () => (await readFile(root + '/chrome/DevToolsActivePort', 'utf8')).split('\n')[0])
+  const debuggerAddress = await until('a browser tab', async () => {
+    const tabs = await (await fetch('http://127.0.0.1:' + debugPort + '/json/list')).json()
+    return tabs.find(tab => tab.type === 'page')?.webSocketDebuggerUrl
+  })
+  websocket = new WebSocket(debuggerAddress)
+  await once(websocket, 'open')
+  const waiting = new Map()
+  let command = 0
+  websocket.addEventListener('message', ({ data }) => {
+    const message = JSON.parse(data)
+    if (!message.id) return
+    const reply = waiting.get(message.id)
+    waiting.delete(message.id)
+    if (message.error) reply.reject(new Error(message.error.message))
+    else reply.resolve(message.result)
+  })
+  function cdp(method, params = {}) {
+    const id = ++command
+    const result = Promise.withResolvers()
+    waiting.set(id, result)
+    websocket.send(JSON.stringify({ id, method, params }))
+    return result.promise
+  }
+  async function evaluate(expression) {
+    const r = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.text)
+    return r.result.value
+  }
+  const click = text => evaluate('Array.from(document.querySelectorAll("button")).find(button => button.textContent.trim() === ' + JSON.stringify(text) + ')?.click()')
+  const pageTitle = () => evaluate('document.querySelector("section.haku-grid")?.ariaLabel')
+  const bodyContains = text => evaluate('document.body?.innerText.includes(' + JSON.stringify(text) + ')')
+
+  await cdp('Network.enable')
+  await cdp('Page.navigate', { url: pairing.pairingUrl })
+  await until('the pairing confirmation', () => bodyContains('Confirm pairing'))
+  await click('Confirm pairing')
+  await until('the Home page through the v1 stream', async () => await pageTitle() === 'Home')
+  assert.equal(await evaluate('location.hash'), '')
+  const power = selector => evaluate('document.querySelector("[role=switch]")?.' + selector)
+  assert.equal(await power('disabled'), true)
+  const grant = { instanceId, inputKey: 'light', resourceId: resource.id, capability: 'light.power.v1', action: 'setPower' }
+  await api(path + '/control-grants', 'PUT', { expectedRevisionId: revision.id, grant, enabled: true }, 204)
+  await until('Owner-approved power control', async () => await power('disabled') === false)
+  await power('click()')
+  const call = await until('the simulated light invocation', () => provider.serviceCalls[0])
+  assert.deepEqual(call, { type: 'call_service', domain: 'light', service: 'turn_on', target: { entity_id: provider.entityId } })
+  const on = { ...provider.states[0], state: 'on', last_updated: '2026-01-01T01:02:03.000002+00:00' }
+  provider.stateChange(provider.entityId, on, provider.states[0])
+  provider.states = [on]
+  await until('confirmed provider state', async () => await bodyContains('On') && await power('disabled') === false)
+  await click('Next')
+  await until('browser navigation', async () => await pageTitle() === 'Second fixture page')
+  await until('the manual navigation acknowledgment', async () => {
+    const { rows: [row] } = await admin.query('SELECT page_id, revision_id FROM haku_v1.context_manual_navigation WHERE display_id = $1', [display.id])
+    return row?.page_id === second.id && row.revision_id === revision.id
+  })
+  await click('Home')
+  await until('manual return to Home', async () => {
+    const { rows: [row] } = await admin.query('SELECT page_id FROM haku_v1.context_manual_navigation WHERE display_id = $1', [display.id])
+    return row?.page_id === home.id && await pageTitle() === 'Home'
+  })
+  const rule = await (await api(path + '/context-rules', 'POST', {
+    name: 'Fixture alert page', resourceId: resource.id, targetPageId: second.id, capability: 'light.power.v1', eventName: 'changed',
+    predicate: { field: 'isOn', comparison: 'eq', value: false }, priority: 0, holdSeconds: 2,
+  }, 201)).json()
+  await api('/context-rules/' + rule.id + '/enabled', 'PUT', { expectedVersion: rule.version, enabled: true })
+  const off = { ...on, state: 'off', last_updated: new Date().toISOString() }
+  provider.stateChange(provider.entityId, off, on)
+  provider.states = [off]
+  await until('automatic Context navigation', async () => await pageTitle() === 'Second fixture page')
+  await until('return to the manual page after the Context intent expires', async () => await pageTitle() === 'Home')
+  await until('an active service worker and stored v1 shell', () => evaluate('Boolean(navigator.serviceWorker.controller)'))
+  console.log('Chromium paired, rendered the v1 publication, controlled one simulated light after approval, and exercised manual and Context navigation.')
+
+  const network = offline => cdp('Network.emulateNetworkConditions', { offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1 })
+  await network(true)
+  await cdp('Page.reload')
+  await until('offline reopen from the installed shell', async () => await pageTitle() === 'Home' && await bodyContains('Offline'))
+  assert.equal(await power('disabled'), true)
+  assert.equal(await power('getAttribute("aria-checked")'), 'false')
+  await network(false)
+  await until('reconnect to the current publication', async () => await pageTitle() === 'Home' && !await bodyContains('Offline'))
+  console.log('Chromium reopened the publication offline with power disabled, then reconnected.')
+
+  const { items: [live] } = await (await api(path + '/pairings')).json()
+  await api(path + '/pairings/' + live.id, 'DELETE', undefined, 204)
+  await until('live revocation', () => bodyContains('This pairing has ended'))
+  assert.equal(await pageTitle(), undefined)
+  await until('removal of the revoked display cache', () => evaluate(`
+    new Promise(resolve => {
+      const db = indexedDB.open('haku-display-v1', 1)
+      db.onsuccess = () => {
+        const row = db.result.transaction('display').objectStore('display').get('active')
+        row.onsuccess = () => { db.result.close(); resolve(row.result === undefined) }
+      }
+    })
+  `))
+  console.log('Chromium received pairing revocation and removed the saved display.')
+} finally {
+  websocket?.close()
+  if (chrome && chrome.exitCode === null) chrome.kill()
+  for (const socket of clients) socket.destroy()
+  if (server) await new Promise(resolve => server.close(resolve))
+  await context?.close()
+  await commands?.close()
+  await integrations?.close()
+  await endProvider?.()
+  await app?.close()
+  await pool?.end()
+  await admin.end()
+}

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import Fastify from 'fastify'
 import type { FastifyReply, FastifyRequest } from 'fastify'
+import { registerDisplayAssets } from '../display-assets.ts'
 import { localIdentityRoutes } from './modules/identity/routes.ts'
 import type { LocalIdentityOptions } from './modules/identity/routes.ts'
 import { V1Problem } from './problem.ts'
@@ -12,7 +13,9 @@ function problem(request: FastifyRequest, reply: FastifyReply, status: number, c
   })
 }
 
-export function createV1App(ready: () => boolean, logging = true, identity?: LocalIdentityOptions & { trustedProxies?: string[] }) {
+export function createV1App(
+  ready: () => boolean, logging = true, identity?: LocalIdentityOptions & { trustedProxies?: string[]; serveDisplay?: boolean },
+) {
   const app = Fastify({
     logger: logging,
     logController: new Fastify.LogController({ disableRequestLogging: true }),
@@ -53,5 +56,6 @@ export function createV1App(ready: () => boolean, logging = true, identity?: Loc
     return { status: 'ok' }
   })
   if (identity) app.register(localIdentityRoutes, identity)
+  if (identity?.serveDisplay) app.register(async web => { await registerDisplayAssets(web) })
   return app
 }

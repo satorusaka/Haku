@@ -1,4 +1,4 @@
-const prefix = 'haku-display-'
+const prefix = '__HAKU_CACHE_PREFIX__'
 const version = prefix + '__HAKU_VERSION__'
 const shell = '/display/shell'
 const assets = /* HAKU_ASSETS */ []
@@ -9,7 +9,9 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    await Promise.all((await caches.keys()).filter((key) => key.startsWith(prefix) && key !== version).map((key) => caches.delete(key)))
+    const known = key => /^haku-display-[a-f0-9]{16}$/.test(key)
+      || (prefix === 'haku-display-v1-' && /^haku-display-v1-[a-f0-9]{16}$/.test(key))
+    await Promise.all((await caches.keys()).filter(key => key !== version && known(key)).map(key => caches.delete(key)))
     await self.clients.claim()
   })())
 })

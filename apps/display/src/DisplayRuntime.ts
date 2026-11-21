@@ -2,6 +2,7 @@ import { computed, defineComponent, h, onMounted, onUnmounted, ref } from 'vue'
 import { CanvasFit, GridPage } from '@haku/renderer'
 import type { Orientation } from '@haku/contracts'
 import { useDisplay } from './useDisplay.ts'
+import { useDisplayV1 } from './useDisplayV1.ts'
 
 const action = (label: string, onClick: () => unknown, options: { disabled?: boolean; primary?: boolean } = {}) => h('button', {
   class: ['device-button', options.primary && 'primary'], type: 'button', onClick, disabled: options.disabled,
@@ -10,7 +11,7 @@ const action = (label: string, onClick: () => unknown, options: { disabled?: boo
 export const DisplayRuntime = defineComponent({
   props: { displayId: { type: String, required: true } },
   setup(props) {
-    const runtime = useDisplay(props.displayId)
+    const runtime = import.meta.env.VITE_HAKU_REFERENCE_V1 === '1' ? useDisplayV1(props.displayId) : useDisplay(props.displayId)
     const settings = ref<HTMLDialogElement>()
     const viewport = window.matchMedia('(orientation: portrait)')
     const detected = ref<Orientation>(viewport.matches ? 'portrait' : 'landscape')
@@ -29,9 +30,13 @@ export const DisplayRuntime = defineComponent({
       if (config.value?.profiles[wanted] && page.value?.layouts[wanted]) return wanted
       return config.value?.defaultOrientation ?? 'landscape'
     })
+    function navigate(next: string | undefined) {
+      if ('navigate' in runtime) runtime.navigate(next)
+      else runtime.pageId.value = next
+    }
     function move(step: number) {
       const next = order.value[pageIndex.value + step]
-      if (next) runtime.pageId.value = next
+      if (next) navigate(next)
     }
     function keypress(event: KeyboardEvent) {
       if (settings.value?.open || event.altKey || event.ctrlKey || event.metaKey || order.value.length < 2) return
@@ -59,9 +64,10 @@ export const DisplayRuntime = defineComponent({
     function messageScreen() {
       const mode = runtime.mode.value
       const title = { live: 'Haku display', offline: 'Haku is offline', waiting: 'Waiting for a publication', pairing: 'Pair this display', starting: 'Connecting to Haku' }[mode]
+      const offlineMessage = runtime.status.value === 'Offline' ? 'Connect to Haku to load this display.' : runtime.status.value
       return h('section', { class: 'kiosk-message' }, [h('i', { class: 'display-mark', 'aria-hidden': 'true' }), h('h1', title),
         h('p', mode === 'pairing' ? 'Open a pairing link from Studio on this browser.' : mode === 'waiting'
-          ? 'Publish a Grid page in Studio to show it here.' : mode === 'offline' ? 'Connect to Haku to load this display.' : 'Checking this browser’s pairing.'),
+          ? 'Publish a Grid page in Studio to show it here.' : mode === 'offline' ? offlineMessage : 'Checking this browser’s pairing.'),
         runtime.pairError.value ? h('p', { role: 'alert', class: 'device-error' }, runtime.pairError.value) : null,
         mode === 'pairing' && runtime.token.value ? action(runtime.pairing.value ? 'Pairing…' : 'Confirm pairing', runtime.redeem, { primary: true, disabled: runtime.pairing.value }) : null,
         mode === 'offline' ? action('Retry connection', runtime.connect) : null,
@@ -93,9 +99,9 @@ export const DisplayRuntime = defineComponent({
           onIntent: runtime.command, powerFeedback: runtime.feedback.value,
         }) }) : messageScreen(),
         h('nav', { class: 'device-nav', 'aria-label': 'Display controls' }, [
-          runtime.mode.value === 'offline' && snapshot ? h('span', { class: 'device-offline', role: 'status' }, 'Offline') : null,
+          runtime.mode.value === 'offline' && snapshot ? h('span', { class: 'device-offline', role: 'status' }, runtime.status.value) : null,
           order.value.length > 1 ? [action('Previous', () => move(-1), { disabled: pageIndex.value <= 0 }),
-            action('Home', () => { runtime.pageId.value = config.value?.homePageId }),
+            action('Home', () => navigate(config.value?.homePageId)),
             action('Next', () => move(1), { disabled: pageIndex.value >= order.value.length - 1 })] : null,
           action('Settings', () => settings.value?.showModal()),
         ]),
