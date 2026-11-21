@@ -7,6 +7,7 @@ import { readDisplay } from './store.ts'
 
 type Pairing = { id: string; displayId: string; createdAt: Date; lastSeenAt: Date; revokedAt: Date | null }
 type DisplaySession = { pairingId: string; displayId: string; activeRevisionId: string | null }
+export const displayCookie = 'haku_display'
 
 function invalidLink() {
   return new V1Problem(403, 'INVALID_PAIRING_LINK', 'Forbidden')
@@ -71,7 +72,7 @@ export async function revokePairing(db: PoolClient, accountId: string, displayId
   if (result.rowCount !== 1) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
 }
 
-export async function readDisplaySession(pool: Pool, token: string | undefined) {
+export async function readDisplaySession(pool: Pool | PoolClient, token: string | undefined) {
   if (!isOpaqueToken(token)) throw new V1Problem(401, 'PAIRING_REQUIRED', 'Unauthorized')
   const digest = digestToken(token)
   const { rows: [session] } = await pool.query<DisplaySession>(`
@@ -86,4 +87,17 @@ export async function readDisplaySession(pool: Pool, token: string | undefined) 
   const known = await pool.query('SELECT 1 FROM haku_v1.display_pairings WHERE token_digest = $1', [digest])
   if (known.rowCount) throw new V1Problem(410, 'PAIRING_REVOKED', 'Gone')
   throw new V1Problem(401, 'PAIRING_REQUIRED', 'Unauthorized')
+}
+
+export async function lockDisplaySession(db: PoolClient, token: string | undefined) {
+  if (!isOpaqueToken(token)) throw new V1Problem(401, 'PAIRING_REQUIRED', 'Unauthorized')
+  const { rows: [position] } = await db.query<{ space_id: string; revoked: boolean }>(`
+    SELECT display.space_id, (pairing.revoked_at IS NOT NULL OR display.archived) AS revoked
+    FROM haku_v1.display_pairings AS pairing JOIN haku_v1.displays AS display ON display.id = pairing.display_id
+    WHERE pairing.token_digest = $1
+  `, [digestToken(token)])
+  if (!position) throw new V1Problem(401, 'PAIRING_REQUIRED', 'Unauthorized')
+  if (position.revoked) throw new V1Problem(410, 'PAIRING_REVOKED', 'Gone')
+  await lockSpace(db, position.space_id)
+  return { ...await readDisplaySession(db, token), spaceId: position.space_id }
 }
