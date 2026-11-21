@@ -791,7 +791,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.equal((await request('GET', path + '/' + second.id, { session: editorCookie })).statusCode, 404)
     })
 
-    await t.test('an assigned Editor publishes an active widget with a compatible Space resource', async () => {
+    await t.test('an assigned Editor publishes an active widget with a compatible Space resource', async t => {
       const owner = (method, path, payload) => request(method, path, { session: ownerSession, payload })
       const manifest = {
         formatVersion: 1, key: 'fixture.binding-panel', release: '1.0.0', title: 'Binding panel',
@@ -825,6 +825,15 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         name: 'Binding fixture', kind: 'external', endpoint: 'wss://fixture.test/ws', credential: 'test-only-provider-key',
       }))
       const { generation } = await inV1Transaction(pool, db => beginCatalogConnection(db, cipher, integration.id))
+      const lifecycle = createIntegrationLifecycle(pool, randomBytes(32))
+      const integrationServer = createV1App(() => true, false, { pool, origin, cursorKey, integrations: lifecycle })
+      t.after(async () => {
+        await lifecycle.close()
+        await integrationServer.close()
+      })
+      const providerPath = '/integrations/' + integration.id
+      const provider = (method, suffix = '', session = ownerSession, payload) =>
+        request(method, providerPath + suffix, { session, server: integrationServer, payload })
       const light = { key: 'light', label: 'Test light', capabilities: ['light.power.v1'] }
       const sensor = { key: 'sensor', label: 'Test sensor', capabilities: ['sensor.number.v1'] }
       assert.equal(await inV1Transaction(pool, db => replaceResourceCatalog(db, integration.id, generation, 1, [light, sensor])), true)
@@ -861,6 +870,12 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       const published = await publish()
       assert.equal(published.statusCode, 201, published.body)
       const revision = published.json().id
+      assert.equal((await provider('GET', '/impact', editorCookie)).statusCode, 403)
+      assert.equal((await provider('DELETE', '', editorCookie)).statusCode, 403)
+      assert.deepEqual((await provider('GET', '/impact')).json(), { displayIds: [displayId], ruleIds: [], resourceCount: 2 })
+      const referenced = await provider('DELETE')
+      assert.equal(referenced.statusCode, 409, referenced.body)
+      assert.deepEqual(referenced.json().affectedDisplayIds, [displayId])
       const { rows: [normalized] } = await setupDb.query(`
         SELECT widget.definition_id, widget.version_id, binding.input_key, binding.resource_id
         FROM haku_v1.display_revision_widgets AS widget
@@ -885,11 +900,47 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       })), true)
       assert.equal((await publish(activeRevision)).json().issues[0].code, 'RESOURCE_NOT_SHARED')
 
-      const staticSave = await request('PUT', display + '/draft', {
-        session: editorCookie, payload: { expectedVersion: version, configuration: before },
-      })
-      version = staticSave.json().version
-      assert.equal((await publish(activeRevision)).statusCode, 201)
+      const publishStatic = async expectedRevisionId => {
+        const staticSave = await request('PUT', display + '/draft', {
+          session: editorCookie, payload: { expectedVersion: version, configuration: before },
+        })
+        assert.equal(staticSave.statusCode, 200, staticSave.body)
+        version = staticSave.json().version
+        const result = await publish(expectedRevisionId)
+        assert.equal(result.statusCode, 201, result.body)
+        return result.json().id
+      }
+      const staticRevision = await publishStatic(activeRevision)
+      assert.deepEqual((await provider('GET', '/impact')).json(), { displayIds: [], ruleIds: [], resourceCount: 1 })
+      const newLight = { ...light, key: 'replacement', label: 'Replacement fixture light' }
+      assert.equal(await inV1Transaction(pool, db => applyResourceChanges(db, integration.id, generation, 3, {
+        upserts: [newLight], retiredKeys: [],
+      })), true)
+      const newCatalog = (await provider('GET', '/resources')).json().items
+      const newLightId = newCatalog.find(item => item.label === newLight.label).id
+      assert.equal((await owner('PUT', space + '/resources/' + newLightId)).statusCode, 204)
+      await save(newLightId)
+      const [publishRace, retireRace] = await Promise.all([publish(staticRevision), provider('DELETE')])
+      assert.ok([[201, 409], [422, 204]].some(([a, b]) => publishRace.statusCode === a && retireRace.statusCode === b),
+        JSON.stringify([publishRace.json(), retireRace.statusCode]))
+      if (publishRace.statusCode === 201) {
+        await publishStatic(publishRace.json().id)
+        assert.equal((await provider('DELETE')).statusCode, 204)
+      }
+      assert.equal((await provider('GET')).statusCode, 404)
+      assert.equal((await provider('GET', '/resources')).statusCode, 404)
+      assert.equal((await provider('PUT', '/enabled', ownerSession, { enabled: true })).statusCode, 404)
+      assert.equal(await inV1Transaction(pool, db => applyResourceChanges(db, integration.id, generation, 4, {
+        upserts: [newLight], retiredKeys: [],
+      })), false)
+      const { rows: [retired] } = await setupDb.query(
+        'SELECT retired_at, secret_envelope, connection_generation FROM haku_v1.integrations WHERE id = $1', [integration.id],
+      )
+      assert.ok(retired.retired_at)
+      assert.equal(retired.secret_envelope, null)
+      assert.equal(retired.connection_generation, null)
+      assert.equal((await owner('GET', display + '/publications/' + revision)).statusCode, 200)
+      assert.deepEqual((await owner('GET', space + '/resources')).json().items, [])
       assert.equal((await owner('DELETE', definitionPath)).statusCode, 204)
       assert.equal((await owner('GET', definitionPath + '/versions/' + widget.id)).statusCode, 200)
       assert.equal((await request('GET', definitionPath + '/versions/' + widget.id, { session: editorCookie })).statusCode, 404)

@@ -15,7 +15,7 @@ const resourceSummary = `resource.id, resource.integration_id AS "integrationId"
   CASE WHEN resource.retired_at IS NULL THEN 'unavailable' ELSE 'retired' END AS availability`
 
 export async function listIntegrationResources(db: PoolClient, integrationId: string, after: string | null, limit: number) {
-  const integration = await db.query('SELECT 1 FROM haku_v1.integrations WHERE id = $1', [integrationId])
+  const integration = await db.query('SELECT 1 FROM haku_v1.integrations WHERE id = $1 AND retired_at IS NULL', [integrationId])
   if (!integration.rowCount) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
   const { rows } = await db.query<ResourceSummary>(`
     SELECT ${resourceSummary} FROM haku_v1.resources AS resource

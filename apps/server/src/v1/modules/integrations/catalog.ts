@@ -45,7 +45,7 @@ export async function beginCatalogConnection(db: PoolClient, cipher: CredentialC
     kind: IntegrationConfiguration['kind']; endpoint: string; secret_envelope: string; provider_instance_id: string | null
   }>(`
     UPDATE haku_v1.integrations SET connection_generation = $2, catalog_sequence = 0, status = 'connecting'
-    WHERE id = $1 AND enabled RETURNING kind, endpoint, secret_envelope, provider_instance_id
+    WHERE id = $1 AND enabled AND retired_at IS NULL RETURNING kind, endpoint, secret_envelope, provider_instance_id
   `, [integrationId, generation])
   if (!connection) return null
   return {
@@ -60,7 +60,7 @@ export async function beginCatalogConnection(db: PoolClient, cipher: CredentialC
 async function lockCatalog(db: PoolClient, integrationId: string, generation: string, sequence: number) {
   const { rows: [current] } = await db.query<{ catalog_sequence: string }>(`
     SELECT catalog_sequence FROM haku_v1.integrations
-    WHERE id = $1 AND connection_generation = $2 AND enabled FOR UPDATE
+    WHERE id = $1 AND connection_generation = $2 AND enabled AND retired_at IS NULL FOR UPDATE
   `, [integrationId, generationSchema.parse(generation)])
   return current && sequenceSchema.parse(sequence) > Number(current.catalog_sequence) ? Number(current.catalog_sequence) : null
 }
