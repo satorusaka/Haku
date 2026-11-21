@@ -26,7 +26,7 @@ const run = new AbortController()
 const delay = milliseconds => sleep(milliseconds, undefined, { signal: run.signal })
 process.once('SIGINT', () => run.abort())
 process.once('SIGTERM', () => run.abort())
-const samples = { read: [], save: [], lanRead: [], lanSave: [], publish100: [], projection: [], reconnect: [], commandIntake: [], commandConfirmed: [] }
+const samples = { read: [], save: [], saveQueue: [], lanRead: [], lanSave: [], publish100: [], projection: [], reconnect: [], commandIntake: [], commandConfirmed: [] }
 const errors = []
 const sockets = new Set()
 const resourceSamples = []
@@ -218,7 +218,7 @@ try {
 
   const slow = await attach(displays[2], { slow: true })
   const running = new Set()
-  const saves = new Set()
+  const saves = new Map()
   const delayUntil = seconds => delay(Math.max(0, start + seconds * 1000 - performance.now()))
   const watch = async operation => {
     try { await operation() } catch (error) { if (!run.signal.aborted) addError(error) }
@@ -256,29 +256,35 @@ try {
       addError('A scheduled request was skipped because 64 requests were still in flight.')
       continue
     }
-    if (isSave && saves.has(display)) {
-      addError('A scheduled draft save was skipped because the previous save for that display was still in flight.')
-      continue
-    }
-    if (isSave) saves.add(display)
-    offeredRequests++
+    const previousSave = isSave ? saves.get(display) : undefined
     const task = watch(async () => {
-      const elapsed = performance.now() - start
+      const elapsed = expected - start
       const lanWindow = quick || (elapsed >= 3 * 3600000 && elapsed < 3.5 * 3600000)
       const began = performance.now()
+      if (previousSave) {
+        await previousSave
+        if (run.signal.aborted) return
+        samples.saveQueue.push(performance.now() - began)
+      }
+      offeredRequests++
       if (isSave) {
         const configuration = structuredClone(display.configuration)
         configuration.pages[0].name = 'Draft ' + (display.version + 1)
-        const saved = await sample('save', () => owner(display.path + '/draft', {
+        const saved = await owner(display.path + '/draft', {
           method: 'PUT', body: { expectedVersion: display.version, configuration },
-        }))
+        })
         display.version = saved.version
+        samples.save.push(performance.now() - began)
       } else if (slot % 2 === 0) await sample('read', () => snapshot(display))
       else await sample('read', () => owner(display.path + '/draft'))
       if (lanWindow) samples[isSave ? 'lanSave' : 'lanRead'].push(performance.now() - began)
     })
+    if (isSave) saves.set(display, task)
     running.add(task)
-    void task.then(() => { running.delete(task); if (isSave) saves.delete(display) })
+    void task.then(() => {
+      running.delete(task)
+      if (saves.get(display) === task) saves.delete(display)
+    })
     if (tick % 600 === 0) {
       const progress = { type: 'progress', tick, errors: countErrors }
       console.log(JSON.stringify(progress))

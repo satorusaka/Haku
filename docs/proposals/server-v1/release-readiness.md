@@ -56,7 +56,7 @@ Haku uses one app process with one PostgreSQL database and a reverse proxy on th
 | Exact-commit build, PostgreSQL, OpenAPI and actor tests | Passed 59 tests with zero skips. [Candidate suite](https://github.com/satorusaka/Haku/actions/runs/44878874139) |
 | Exact-commit Compose on amd64 and arm64, with Chromium Studio and kiosk coverage on amd64 | Passed. [Candidate deployment suite](https://github.com/satorusaka/Haku/actions/runs/44878866010) |
 | Native artifact builds, scoped security scans and deployment from the scanned images | Passed on both architectures. [Candidate artifacts](https://github.com/satorusaka/Haku/actions/runs/44878868996) |
-| Settled 30-minute measurements, two-hour provider outage, eight-hour resource checks and timed isolated restoration | RC.1 passed the outage gate and stopped before the eight-hour qualification finished. The RC.2 short and driver-stall rehearsals passed their expected checks. The full RC.2 run is active. [Workload evidence](https://linear.app/haku-displays/issue/HAK-77) |
+| Settled 30-minute measurements, two-hour provider outage, eight-hour resource checks and timed isolated restoration | The RC.2 eight-hour run passed the measured service and restore gates. The overall runner verdict failed because it dispatched 287,998 of 288,000 scheduled requests. The skipped saves require a rerun with the corrected workload driver. [Workload evidence](https://linear.app/haku-displays/issue/HAK-77) |
 | Actual Home Assistant control and restoration of the starting state | Owner authorization and target verification pending. |
 | Stable publication | Owner approval pending. |
 
@@ -82,7 +82,21 @@ On the same reference VM, the checksum-verified RC.2 ARM64 images completed all 
 
 A separate rehearsal paused the test driver for two seconds and reproduced a 1.93 s scheduling delay. The runner offered 431 of 450 requests and reported all 19 missed slots. It returned exit status 1 and completed the independent isolated restore in 11.131 s.
 
-The eight-hour run began at 14:18 UTC on 21 November 2026. It uses the listed RC.2 ARM64 image digests and the workload runner from commit `2f4015633d06260d10bf03a40a07ff1f04921805`. The final report will record results against each release gate.
+The eight-hour run began at 14:18 UTC on 21 November 2026. It used the listed RC.2 ARM64 image digests and the workload runner from commit `2f4015633d06260d10bf03a40a07ff1f04921805`. The client completed all 18,000 scheduled requests in the settled window. Two saves were skipped later at approximately 6 h 40 min because their previous saves took more than the 500 ms spacing between slots for the same display. Haku logged successful responses in those intervals, with the preceding saves taking 649.62 ms and 597.29 ms. The underlying tail latency is undetermined. The runner dispatched 287,998 of 288,000 requested operations and exited with status 1. Its offered-rate and zero-error gates failed.
+
+| Service gate | Observed | Limit |
+| --- | --- | --- |
+| Settled read p95 | 19.04 ms | 200 ms |
+| Settled draft save p95 | 19.69 ms | 350 ms |
+| 100-widget publication p95 | 24.89 ms | 750 ms |
+| Provider projection p95 | 50 ms | 500 ms |
+| Display reconnect p95 | 160.05 ms | 5 s |
+| Haku RSS | 308.4 MiB | 512 MiB |
+| PostgreSQL RSS | 321.1 MiB | 1 GiB |
+| App database connections | 9 | 16 |
+| Isolated restore | 292,023 bytes in 11.228 s | 1 GiB in 30 min |
+
+The provider recovered in 14.18 s after a two-hour outage with 240 successful unaffected control checks. The database became ready in 1.134 s after restart, and the ten displays each loaded an authoritative snapshot. The restore passed with old access revoked and the original publication recovered. Raw measurements and both verdicts are attached to HAK-77.
 
 ## Remaining operational risks
 

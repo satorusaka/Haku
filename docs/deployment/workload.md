@@ -14,6 +14,8 @@ The release run lasts eight hours and reports a settled 30-minute window for HTT
 
 A client scheduling delay over 1.5 seconds records the missed request slots and fails the offered-rate gate. The run skips the elapsed slots and keeps collecting independent workload and recovery evidence.
 
+Scheduled saves for the same display wait for the latest draft version before sending. That wait counts toward client-observed save latency and is also reported as `saveQueue`. Waiting saves count toward the same 64-request in-flight limit as other requests. The offered-rate gate requires the runner to send every scheduled request.
+
 After the workload prepares the recovery fixture, the runner backs it up and times an independent restore, including when a workload threshold fails. It verifies revoked old access, same revision recovery, and re-enrollment of a fixture integration. The results report the actual compressed archive size. The runner exits with a failure if either check fails. The short run uses the full topology and shorter delays to check the test harness.
 
 Set `HAKU_WORKLOAD_TEST_IMAGE` and `HAKU_WORKLOAD_TEST_POSTGRES_IMAGE` to the exact local candidate images to validate those artifacts. Leave both unset to build from the checkout. Results include the Git revision and both image IDs. The main JSON records the verdict and percentile summaries, the adjacent `.samples.ndjson` records raw measurements and resource samples, and `.restore.json` records archive size, digest, restoration time, and its verdict.
