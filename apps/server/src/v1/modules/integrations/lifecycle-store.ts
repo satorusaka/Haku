@@ -68,12 +68,20 @@ export async function requestIntegrationReconnect(db: PoolClient, id: string) {
 }
 
 export async function setIntegrationEnabled(db: PoolClient, id: string, enabled: boolean) {
+  const { rows: [current] } = await db.query<Integration & { hasCredential: boolean }>(`
+    SELECT ${summary}, secret_envelope IS NOT NULL AS "hasCredential"
+    FROM haku_v1.integrations WHERE id = $1 AND retired_at IS NULL FOR UPDATE
+  `, [id])
+  if (!current) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+  const { hasCredential, ...integration } = current
+  if (enabled && !hasCredential) throw new V1Problem(409, 'INTEGRATION_CREDENTIAL_REQUIRED', 'Conflict')
+  if (integration.enabled === enabled) return { integration, changed: false }
   const { rows: [changed] } = await db.query<Integration>(`
     UPDATE haku_v1.integrations SET enabled = $2, status = CASE WHEN $2 THEN 'connecting' ELSE 'disabled' END,
       connection_generation = NULL, catalog_sequence = 0
-    WHERE id = $1 AND enabled <> $2 AND retired_at IS NULL RETURNING ${summary}
+    WHERE id = $1 RETURNING ${summary}
   `, [id, enabled])
-  return changed ? { integration: changed, changed: true } : { integration: await readIntegration(db, id), changed: false }
+  return { integration: changed, changed: true }
 }
 
 export async function recordIntegrationStatus(db: Pool | PoolClient, id: string, generation: string, status: Status) {

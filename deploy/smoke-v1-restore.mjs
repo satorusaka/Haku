@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict'
+import { setTimeout as sleep } from 'node:timers/promises'
+
+const { HAKU_ORIGIN: origin, HAKU_SMOKE_OWNER_PASSWORD: password } = process.env
+const fixtureName = 'Restore rehearsal'
+const request = (path, method = 'GET', input, cookie) => fetch('http://127.0.0.1:8080/api/v1' + path, {
+  method,
+  headers: { origin, ...(cookie ? { cookie } : {}), ...(input ? { 'content-type': 'application/json' } : {}) },
+  body: input ? JSON.stringify(input) : undefined,
+  signal: AbortSignal.timeout(10000),
+})
+async function expect(response, status) {
+  assert.equal(response.status, status, await response.clone().text())
+  return response.json()
+}
+const cookieFrom = response => response.headers.get('set-cookie').split(';')[0]
+const pairingCode = pairing => new URLSearchParams(new URL(pairing.pairingUrl).hash.slice(1)).get('pair')
+const signIn = async () => {
+  const response = await request('/auth/session', 'POST', { username: 'compose-owner', password })
+  assert.equal((await expect(response, 200)).role, 'owner')
+  return cookieFrom(response)
+}
+
+if (process.argv[2] === 'prepare') {
+  const ownerCookie = await signIn()
+  const owner = (path, method, input) => request(path, method, input, ownerCookie)
+  const { items: [{ id: spaceId }] } = await expect(await owner('/spaces'), 200)
+  const display = await expect(await owner('/spaces/' + spaceId + '/displays', 'POST', { name: fixtureName }), 201)
+  const path = '/displays/' + display.id
+  const draft = await expect(await owner(path + '/draft'), 200)
+  const revision = await expect(await owner(path + '/publications', 'POST',
+    { expectedVersion: draft.version, expectedRevisionId: null }), 201)
+  const issuePairing = async () => pairingCode(await expect(await owner(path + '/pairing-links', 'POST'), 201))
+  const redeemed = await request('/pairings/redeem', 'POST', { displayId: display.id, code: await issuePairing() })
+  assert.equal((await expect(redeemed, 201)).activeRevisionId, revision.id)
+  const unusedLink = await issuePairing()
+  const invitation = await expect(await owner('/invitations', 'POST', { spaceIds: [spaceId] }), 201)
+  console.log(JSON.stringify({ ownerCookie, displayCookie: cookieFrom(redeemed), displayId: display.id,
+    revisionId: revision.id, unusedLink, invitation: invitation.code }))
+} else {
+  assert.equal(process.argv[2], 'verify')
+  const { ownerCookie, displayCookie, displayId, revisionId, unusedLink, invitation } = JSON.parse(process.env.HAKU_SMOKE_RESTORE_FIXTURE)
+  assert.equal((await request('/spaces', 'GET', undefined, ownerCookie)).status, 401)
+  assert.equal((await request('/runtime/session', 'GET', undefined, displayCookie)).status, 410)
+  assert.equal((await request('/pairings/redeem', 'POST', { displayId, code: unusedLink })).status, 403)
+  const oldInvite = await request('/auth/invitations/redeem', 'POST',
+    { code: invitation, username: 'restored-editor', password: 'compose-only-editor-password' })
+  assert.equal(oldInvite.status, 422)
+
+  const cookie = await signIn()
+  const owner = (path, method, input) => request(path, method, input, cookie)
+  const path = '/displays/' + displayId
+  const display = await expect(await owner(path), 200)
+  assert.equal(display.name, fixtureName)
+  assert.equal(display.activeRevisionId, revisionId)
+  const link = await expect(await owner(path + '/pairing-links', 'POST'), 201)
+  const newPairing = await request('/pairings/redeem', 'POST', { displayId, code: pairingCode(link) })
+  assert.equal((await expect(newPairing, 201)).activeRevisionId, revisionId)
+  const snapshot = await expect(await request('/runtime/snapshot?revisionId=' + revisionId, 'GET', undefined, cookieFrom(newPairing)), 200)
+  assert.equal(snapshot.revisionId, revisionId)
+
+  const { HAKU_SMOKE_ADAPTER_ID: integrationId, HAKU_SMOKE_RESOURCE_ID: resourceId, HAKU_SMOKE_ADAPTER_TOKEN: credential } = process.env
+  const integration = '/integrations/' + integrationId
+  assert.equal((await expect(await owner(integration), 200)).status, 'disabled')
+  const failed = await expect(await owner(integration + '/enabled', 'PUT', { enabled: true }), 409)
+  assert.equal(failed.code, 'INTEGRATION_CREDENTIAL_REQUIRED')
+  assert.equal((await expect(await owner(integration + '/credential', 'PUT', { credential }), 200)).status, 'disabled')
+  assert.equal((await owner(integration + '/enabled', 'PUT', { enabled: true })).status, 200)
+  for (let attempt = 0; attempt < 60; attempt++) {
+    if ((await expect(await owner(integration), 200)).status === 'ready') break
+    await sleep(150)
+  }
+  assert.equal((await expect(await owner(integration), 200)).status, 'ready')
+  const catalog = await expect(await owner(integration + '/resources'), 200)
+  assert.equal(catalog.items[0].id, resourceId)
+}

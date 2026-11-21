@@ -1,0 +1,128 @@
+import assert from 'node:assert/strict'
+import { randomBytes, randomUUID } from 'node:crypto'
+import { test } from 'node:test'
+import pg from 'pg'
+import { acquireV1Database } from '../src/v1/database.ts'
+import { initializeHousehold } from '../src/v1/modules/identity/bootstrap.ts'
+import { invalidateV1RestoredAccess } from '../src/v1/restore.ts'
+import { checkV1Schema, migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
+
+const database = process.env.HAKU_V1_TEST_DATABASE_URL
+
+test('v1 forward migration preserves data and restore cancels prior authority and work atomically', { skip: !database }, async t => {
+  const suffix = randomBytes(8).toString('hex')
+  const databaseName = 'haku_restore_' + suffix
+  const role = 'haku_restore_serve_' + suffix
+  const admin = new pg.Client({ connectionString: database })
+  await admin.connect()
+  t.after(async () => {
+    try {
+      await admin.query(`DROP DATABASE IF EXISTS ${databaseName} WITH (FORCE)`)
+      await admin.query(`DROP ROLE IF EXISTS ${role}`)
+    } finally { await admin.end() }
+  })
+  await admin.query(`CREATE DATABASE ${databaseName}`)
+  await admin.query(`CREATE ROLE ${role} LOGIN`)
+  const target = new URL(database)
+  target.pathname = '/' + databaseName
+  const { client, close } = await acquireV1Database(target.href, 'migrate', () => undefined)
+  try {
+    const migrations = await readV1Migrations()
+    const previous = migrations.filter(migration => migration.name < '0025_')
+    await migrateV1Schema(client, previous, role)
+    await client.query('BEGIN')
+    const { ownerId, defaultSpaceId: space } = await initializeHousehold(client, 'Recovery Owner', 'test-hash')
+    await client.query('COMMIT')
+    const display = randomUUID()
+    const revision = randomUUID()
+    const pair = randomUUID()
+    const integration = randomUUID()
+    const provider = randomUUID()
+    const generation = randomUUID()
+    const rule = randomUUID()
+    const activation = randomUUID()
+    const event = randomUUID()
+    const instance = randomUUID()
+    const grant = randomUUID()
+    await client.query("INSERT INTO haku_v1.displays (id, space_id, name) VALUES ($1, $2, 'Kitchen')", [display, space])
+    await client.query(`INSERT INTO haku_v1.display_revisions (display_id, id, format_version, document)
+      VALUES ($1, $2, 1, '{"pages":[{"id":"home"}]}')`, [display, revision])
+    await client.query('UPDATE haku_v1.displays SET active_revision_id = $2 WHERE id = $1', [display, revision])
+    await client.query(`INSERT INTO haku_v1.display_pairings (id, display_id, token_digest) VALUES ($1, $2, $3)`,
+      [pair, display, randomBytes(32)])
+    await client.query('INSERT INTO haku_v1.human_sessions (id, account_id, token_digest) VALUES ($1, $2, $3)',
+      [randomUUID(), ownerId, randomBytes(32)])
+    await client.query(`INSERT INTO haku_v1.integrations
+      (id, name, kind, endpoint, secret_envelope, provider_instance_id, status, connection_generation, last_good_at)
+      VALUES ($1, 'Fixture', 'external', 'wss://example.test', 'v1.fixture', $2, 'ready', $3, now())`, [integration, provider, generation])
+    await client.query(`INSERT INTO haku_v1.display_revision_widgets (display_id, revision_id, instance_id, definition_id, version_id)
+      SELECT $1, $2, $3, id, active_version_id FROM haku_v1.widget_definitions WHERE key = 'haku.light'`, [display, revision, instance])
+    for (const [key, status] of [['dispatchingLight', 'dispatching'], ['queuedLight', 'accepted'], ['finishedLight', 'confirmed']]) {
+      const { rows: [{ id: resource }] } = await client.query(`INSERT INTO haku_v1.resources (integration_id, external_key, label, capabilities)
+        VALUES ($1, $2, 'Fixture light', ARRAY['light.power.v1']) RETURNING id`, [integration, key])
+      await client.query(`INSERT INTO haku_v1.display_revision_bindings (display_id, revision_id, instance_id, input_key, resource_id)
+        VALUES ($1, $2, $3, $4, $5)`, [display, revision, instance, key, resource])
+      await client.query(`INSERT INTO haku_v1.runtime_commands
+        (pairing_id, command_id, display_id, revision_id, instance_id, input_key, grant_id, generation, resource_id, desired_power, status)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true, $10)`, [pair, randomUUID(), display, revision, instance, key, grant, generation, resource, status])
+    }
+    const { rows: [{ id: resource }] } = await client.query("SELECT id FROM haku_v1.resources WHERE external_key = 'dispatchingLight'")
+    const { rows: [{ id: share }] } = await client.query('INSERT INTO haku_v1.resource_shares (space_id, resource_id) VALUES ($1, $2) RETURNING id',
+      [space, resource])
+    await client.query(`INSERT INTO haku_v1.control_grants
+      (id, display_id, space_id, instance_id, input_key, resource_id, share_id, capability, action, action_contract, approved_by)
+      VALUES ($1, $2, $3, $4, 'dispatchingLight', $5, $6, 'light.power.v1', 'setPower', 'light.power.v1/setPower@1', $7)`,
+    [grant, display, space, instance, resource, share, ownerId])
+    await client.query('BEGIN')
+    await client.query('INSERT INTO haku_v1.context_rules (id, display_id, space_id) VALUES ($1, $2, $3)', [rule, display, space])
+    await client.query(`INSERT INTO haku_v1.context_rule_versions
+      (rule_id, version, name, resource_id, capability, event_name, target_page_id, priority, hold_seconds)
+      VALUES ($1, 1, 'Fixture rule', $2, 'light.power.v1', 'changed', 'home', 0, 60)`, [rule, resource])
+    await client.query('COMMIT')
+    await client.query(`INSERT INTO haku_v1.context_rule_activations (id, rule_id, version, display_id, space_id, resource_id, share_id)
+      VALUES ($1, $2, 1, $3, $4, $5, $6)`, [activation, rule, display, space, resource, share])
+    await client.query(`INSERT INTO haku_v1.context_events
+      (id, integration_id, provider_instance_id, provider_event_id, generation, resource_id, capability, event_name, value, occurred_at)
+      VALUES ($1, $2, $3, $4, $5, $6, 'light.power.v1', 'changed', '{"isOn":true}', now())`,
+    [event, integration, provider, randomUUID(), generation, resource])
+    await client.query(`INSERT INTO haku_v1.context_event_jobs (event_id, activation_id, rule_id, rule_version, display_id)
+      VALUES ($1, $2, $3, 1, $4)`, [event, activation, rule, display])
+    await client.query(`INSERT INTO haku_v1.context_navigation_intents (display_id, activation_id, event_id, revision_id, page_id, expires_at)
+      VALUES ($1, $2, $3, $4, 'home', now() + interval '1 minute')`, [display, activation, event, revision])
+    await client.query(`INSERT INTO haku_v1.context_manual_navigation (display_id, pairing_id, revision_id, page_id)
+      VALUES ($1, $2, $3, 'home')`, [display, pair, revision])
+
+    await migrateV1Schema(client, migrations, role)
+    await checkV1Schema(client, migrations)
+    assert.equal((await client.query('SELECT secret_envelope FROM haku_v1.integrations')).rows[0].secret_envelope, 'v1.fixture')
+    const count = async table => (await client.query(`SELECT count(*)::int AS count FROM haku_v1.${table}`)).rows[0].count
+
+    // A late write failure must also roll back earlier invalidation.
+    await client.query('ALTER TABLE haku_v1.integrations ADD CONSTRAINT fixture_reject_reset CHECK (enabled)')
+    await assert.rejects(invalidateV1RestoredAccess(client), { code: '23514' })
+    assert.equal(await count('human_sessions'), 1)
+    assert.equal(await count('context_rule_activations'), 1)
+    assert.equal(await count('context_navigation_intents'), 1)
+    assert.equal(await count('context_rule_runs'), 0)
+    await client.query('ALTER TABLE haku_v1.integrations DROP CONSTRAINT fixture_reject_reset')
+
+    await invalidateV1RestoredAccess(client)
+    await invalidateV1RestoredAccess(client)
+    for (const table of ['human_sessions', 'control_grants', 'context_rule_activations', 'context_navigation_intents', 'context_manual_navigation']) {
+      assert.equal(await count(table), 0, table)
+    }
+    assert.deepEqual((await client.query('SELECT status FROM haku_v1.runtime_commands ORDER BY status')).rows.map(row => row.status),
+      ['canceled', 'confirmed', 'unknown'])
+    assert.deepEqual((await client.query('SELECT outcome, reason FROM haku_v1.context_rule_runs')).rows,
+      [{ outcome: 'skipped', reason: 'restored_backup' }])
+    assert.equal((await client.query('SELECT finished_at IS NOT NULL AS done FROM haku_v1.context_events')).rows[0].done, true)
+    assert.equal((await client.query('SELECT revoked_at IS NOT NULL AS revoked FROM haku_v1.display_pairings')).rows[0].revoked, true)
+    assert.deepEqual((await client.query(`SELECT id, status, secret_envelope, connection_generation, configuration_version
+      FROM haku_v1.integrations`)).rows, [{ id: integration, status: 'disabled', secret_envelope: null, connection_generation: null, configuration_version: '1' }])
+    assert.equal((await client.query('SELECT active_revision_id FROM haku_v1.displays')).rows[0].active_revision_id, revision)
+    assert.equal(await count('resource_shares'), 1)
+    assert.equal(await count('context_rule_versions'), 1)
+    assert.equal(await count('accounts'), 1)
+    await assert.rejects(client.query('UPDATE haku_v1.integrations SET enabled = true'), { code: '23514' })
+  } finally { await close() }
+})

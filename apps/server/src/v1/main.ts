@@ -11,10 +11,22 @@ import { recoverOwnerPassword, recoveryPasswordFromStdin } from './modules/ident
 import { bootstrapRequired, digestToken, opaqueToken } from './modules/identity/sessions.ts'
 import { createIntegrationLifecycle } from './modules/integrations/lifecycle.ts'
 import { createRuntimeCommands } from './modules/runtime/commands.ts'
+import { invalidateV1RestoredAccess } from './restore.ts'
 
-export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-v1', env: NodeJS.ProcessEnv) {
+export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-v1' | 'invalidate-restored-access-v1', env: NodeJS.ProcessEnv) {
   const migrations = await readV1Migrations()
   const connection = databaseConnection(env)
+  if (command === 'invalidate-restored-access-v1') {
+    const lock = await acquireV1Database(connection, 'migrate', () => undefined)
+    try {
+      await checkV1Schema(lock.client, migrations)
+      await invalidateV1RestoredAccess(lock.client)
+      console.info('Restored Haku v1 access invalidated. Re-pair displays, replace integration credentials, and review rules and controls.')
+    } finally {
+      await lock.close()
+    }
+    return
+  }
   if (command === 'recover-owner-v1') {
     requireArgon2()
     const password = await recoveryPasswordFromStdin(process.stdin)

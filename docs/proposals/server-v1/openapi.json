@@ -2762,6 +2762,7 @@
       "put": {
         "operationId": "setIntegrationEnabled",
         "summary": "Enable or disable provider access",
+        "description": "After database recovery, enabling a restored integration returns INTEGRATION_CREDENTIAL_REQUIRED until the Owner supplies a tested replacement credential.",
         "tags": [
           "integrations"
         ],
