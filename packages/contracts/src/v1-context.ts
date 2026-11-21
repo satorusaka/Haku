@@ -23,5 +23,11 @@ export const v1RuleDraftSchema = z.discriminatedUnion('capability', [
 export const v1RuleSchema = z.strictObject({
   id, displayId: id, version: v1RuleVersionSchema, enabled: z.boolean(), definition: v1RuleDraftSchema,
 })
+export const v1RuleRunSchema = z.strictObject({
+  id, ruleId: id, at: z.iso.datetime(),
+  outcome: z.enum(['applied', 'skipped', 'expired', 'superseded', 'failed']),
+  reason: z.string().min(1).max(120).nullable(),
+})
 export type V1RuleDraft = z.infer<typeof v1RuleDraftSchema>
 export type V1Rule = z.infer<typeof v1RuleSchema>
+export type V1RuleRun = z.infer<typeof v1RuleRunSchema>

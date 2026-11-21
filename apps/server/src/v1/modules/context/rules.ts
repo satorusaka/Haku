@@ -1,4 +1,4 @@
-import type { V1Rule, V1RuleDraft } from '@haku/contracts'
+import type { V1Rule, V1RuleDraft, V1RuleRun } from '@haku/contracts'
 import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import { readDisplay } from '../displays/store.ts'
@@ -134,4 +134,20 @@ export async function retireContextRule(db: PoolClient, ownerId: string, ruleId:
   await lockRule(db, ownerId, ruleId)
   await deactivate(db, ruleId)
   await db.query('UPDATE haku_v1.context_rules SET retired = true WHERE id = $1', [ruleId])
+}
+
+export async function listContextRuns(db: PoolClient, ownerId: string, ruleId: string, after: string | null, count: number) {
+  const { rows: [location] } = await db.query<{ display_id: string }>(
+    'SELECT display_id FROM haku_v1.context_rules WHERE id = $1', [ruleId],
+  )
+  if (!location) throw notFound()
+  await readDisplay(db, ownerId, location.display_id)
+  const { rows } = await db.query<Omit<V1RuleRun, 'at'> & { at: Date }>(`
+    SELECT id, rule_id AS "ruleId", at, outcome, reason FROM haku_v1.context_rule_runs
+    WHERE rule_id = $1 AND at >= statement_timestamp() - interval '7 days' AND (
+      $2::uuid IS NULL OR (at, id) < (SELECT at, id FROM haku_v1.context_rule_runs WHERE id = $2 AND rule_id = $1)
+    )
+    ORDER BY at DESC, id DESC LIMIT $3
+  `, [ruleId, after, count])
+  return rows.map(run => ({ ...run, at: run.at.toISOString() }))
 }
