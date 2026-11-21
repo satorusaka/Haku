@@ -329,3 +329,52 @@ assert.equal(recovered.status, 200)
 assert.equal((await recovered.json()).role, 'owner')
 NODE
 echo 'V1 host-side Owner recovery passed.'
+
+echo 'Restore a populated v1 backup into the separate recovery project and invalidate restored access.'
+v1_restore_fixture=$(docker exec -i -e HAKU_SMOKE_OWNER_PASSWORD="$recovered_password" \
+  "$v1_container" node --input-type=module - prepare < deploy/smoke-v1-restore.mjs)
+compose exec -T db bash -ceu '
+  export PGPASSWORD="$(cat /run/secrets/db_bootstrap_password)"
+  exec pg_dump -h 127.0.0.1 -U haku_bootstrap -d haku_v1_shell -Fc
+' > "$workspace/v1.dump"
+
+db_sql restore_compose "CREATE ROLE haku_v1_migrator LOGIN PASSWORD '$owner_password'"
+db_sql restore_compose "CREATE ROLE haku_v1_server LOGIN PASSWORD '$serving_password'"
+db_sql restore_compose 'CREATE DATABASE haku_v1_restored OWNER haku_v1_migrator'
+restore_compose exec -T db bash -ceu '
+  export PGPASSWORD="$(cat /run/secrets/db_bootstrap_password)"
+  exec pg_restore -h 127.0.0.1 -U haku_bootstrap -d haku_v1_restored \
+    --role=haku_v1_migrator --no-owner --single-transaction
+' < "$workspace/v1.dump"
+
+v1_access_reset() {
+  local runner=$1 database=$2 username=$3 password=$4
+  "$runner" run --rm --no-deps -T \
+    -e HAKU_DB_NAME="$database" -e HAKU_DB_USER="$username" \
+    -e HAKU_DB_PASSWORD_FILE= -e HAKU_DB_PASSWORD="$password" migrate invalidate-restored-access-v1
+}
+if v1_access_reset compose haku_v1_shell haku_v1_migrator "$owner_password" >"$workspace/v1-restore-locked.log" 2>&1; then
+  echo 'Expected v1 access reset to refuse a database that is serving.' >&2
+  exit 1
+fi
+grep -q 'Another Haku v1 server or migration owns this database' "$workspace/v1-restore-locked.log"
+if v1_access_reset restore_compose haku_v1_restored haku_v1_server "$serving_password" >"$workspace/v1-restore-role.log" 2>&1; then
+  echo 'Expected v1 access reset to refuse the serving login.' >&2
+  exit 1
+fi
+grep -q 'Reset restored Haku v1 access with the schema migration login' "$workspace/v1-restore-role.log"
+v1_access_reset restore_compose haku_v1_restored haku_v1_migrator "$owner_password"
+v1_access_reset restore_compose haku_v1_restored haku_v1_migrator "$owner_password"
+
+docker rm -f "$v1_container" >/dev/null
+restore_compose run -d --name "$v1_container" --no-deps \
+  -e HAKU_DB_NAME=haku_v1_restored -e HAKU_DB_USER=haku_v1_server \
+  -e HAKU_V1_PRIVATE_ADAPTER_HOSTS=sample-sensor \
+  -e HAKU_DB_PASSWORD_FILE= -e HAKU_DB_PASSWORD="$serving_password" haku serve-v1
+docker update --restart=no "$v1_container" >/dev/null
+docker network connect "$adapter_network" "$v1_container"
+v1_ready
+docker exec -i -e HAKU_SMOKE_OWNER_PASSWORD="$recovered_password" -e HAKU_SMOKE_RESTORE_FIXTURE="$v1_restore_fixture" \
+  -e HAKU_SMOKE_ADAPTER_ID="$enrolled_adapter_id" -e HAKU_SMOKE_RESOURCE_ID="$enrolled_resource_id" \
+  -e HAKU_SMOKE_ADAPTER_TOKEN="$adapter_token" "$v1_container" node --input-type=module - verify < deploy/smoke-v1-restore.mjs
+echo 'V1 backup and restore preserved the publication and blocked restored sessions, pairings, links, invitations, and adapter credentials.'
