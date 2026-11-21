@@ -25,6 +25,7 @@ import { createCommandStore } from '../src/v1/modules/runtime/command-store.ts'
 import { createRuntimeCommands } from '../src/v1/modules/runtime/commands.ts'
 import { widgetPackageDigest } from '../src/v1/modules/widgets/catalog.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
+import { collectV1Routes, verifyV1Authorization } from '../test-support/verify-v1-authorization.mjs'
 import { fakeOidcIssuer } from '../test-support/fake-oidc.mjs'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
 
@@ -770,6 +771,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       const server = createV1App(() => true, false, {
         pool, origin, cursorKey, integrations: lifecycle, commands, context, serverVersion: 'v1.0.0-test',
       })
+      const registered = collectV1Routes(server)
       try {
         await commands.start()
         const owner = (method, path, payload) => request(method, path, { server, session: ownerSession, payload })
@@ -868,6 +870,9 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
             return authCookie(paired)
           }
           const cookie = await pair(display.id)
+          await t.test('every v1 route matches OpenAPI and denies the wrong actor or origin', async () => {
+            await verifyV1Authorization(server, registered, { origin, owner: ownerSession, editor: editorCookie, pairing: cookie })
+          })
           assert.equal((await request('GET', diagnosticsPath, { server, session: cookie })).statusCode, 401)
           const originalPairing = (await request('GET', '/runtime/session', { server, session: cookie })).json().pairingId
           const snapshot = (session = cookie, id = revisionId) =>
@@ -910,7 +915,16 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
             socket.once('error', error => resolve(error.message))
           })
           assert.match(await refused(cookie, 'https://wrong.test', v1DisplaySubprotocol), /403/)
-          assert.match(await refused(cookie, origin, 'wrong-protocol'), /400/)
+          const incompatible = await new Promise((resolve, reject) => {
+            const socket = new WebSocket(streamUrl, 'wrong-protocol', { headers: { cookie, origin } })
+            socket.once('error', reject)
+            socket.once('unexpected-response', (request, response) => {
+              response.resume()
+              request.destroy()
+              resolve({ status: response.statusCode, protocol: response.headers['sec-websocket-protocol'], upgrade: response.headers.upgrade })
+            })
+          })
+          assert.deepEqual(incompatible, { status: 426, protocol: v1DisplaySubprotocol, upgrade: 'websocket' })
           assert.match(await refused(ownerSession, origin, v1DisplaySubprotocol), /401/)
           t.mock.timers.enable({ apis: ['setInterval'] })
           t.after(() => t.mock.timers.reset())

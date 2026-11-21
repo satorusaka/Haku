@@ -11,12 +11,6 @@ export class HaRejected extends Error {
 
 type Pending = { timer: NodeJS.Timeout; settle: (error: Error | null, result?: unknown) => void }
 
-function previewSocket(endpoint: string) {
-  const url = new URL('api/websocket', endpoint)
-  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
-  return new WebSocket(url, { handshakeTimeout: 5000, maxPayload: 8 * 1024 * 1024, followRedirects: false })
-}
-
 export class HaSocket {
   private readonly socket: WebSocket
   private readonly pending = new Map<number, Pending>()
@@ -27,8 +21,7 @@ export class HaSocket {
   onEvent: (event: unknown) => void = () => {}
   onClosed: () => void = () => {}
 
-  constructor(endpoint: string | WebSocket, token: string) {
-    const socket = typeof endpoint === 'string' ? previewSocket(endpoint) : endpoint
+  constructor(socket: WebSocket, token: string) {
     this.socket = socket
     this.authenticated = new Promise((resolve, reject) => {
       let authSent = false

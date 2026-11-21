@@ -23,11 +23,13 @@ export function registerDisplayStream(
 
   app.get('/api/v1/runtime/stream', {
     websocket: true,
-    preValidation: async request => {
+    preValidation: async (request, reply) => {
       if (request.headers.origin !== origin) throw new V1Problem(403, 'ORIGIN_DENIED', 'Forbidden')
       const protocols = request.headers['sec-websocket-protocol']
       if (typeof protocols !== 'string' || !protocols.split(',').map(value => value.trim()).includes(v1DisplaySubprotocol)) {
-        throw new V1Problem(400, 'INVALID_SUBPROTOCOL', 'Bad Request')
+        reply.header('Upgrade', 'websocket')
+        reply.header('Sec-WebSocket-Protocol', v1DisplaySubprotocol)
+        throw new V1Problem(426, 'UNSUPPORTED_PROTOCOL', 'Upgrade Required')
       }
       authenticated.set(request, await readDisplaySession(pool, request.cookies[displayCookie]))
     },
