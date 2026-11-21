@@ -240,8 +240,12 @@ try {
     const slot = tick++ % 10
     const display = displays[Math.floor((tick - 1) / 10) % displays.length]
     const isSave = slot === 0 || slot === 5
-    if (running.size >= 64 || (isSave && saves.has(display))) {
-      addError('A workload request exceeded the in-flight budget.')
+    if (running.size >= 64) {
+      addError('A scheduled request was skipped because 64 requests were still in flight.')
+      continue
+    }
+    if (isSave && saves.has(display)) {
+      addError('A scheduled draft save was skipped because the previous save for that display was still in flight.')
       continue
     }
     if (isSave) saves.add(display)

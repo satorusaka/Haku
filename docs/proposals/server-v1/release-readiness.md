@@ -74,7 +74,7 @@ The exact ARM64 candidate completed the short rehearsal on an isolated Debian 12
 
 The eight-hour run against the same two image digests started at 07:17 UTC on 21 November 2026. The short test established a baseline for the harness and candidate. The sustained run covers the approved 30-minute window, two-hour outage, and eight-hour resource-use gates.
 
-At the 13-minute progress sample, the driver recorded two errors. The service logged successful HTTP status codes during that interval. The run continues to collect measurements. The final harness output contains the individual errors needed to classify the result.
+The 13- and 19-minute samples recorded two and five new errors. Haku completed 118 and 115 of the 120 draft saves scheduled in those windows. The completed saves took up to 1.19 s and 1.88 s, respectively. Reads also slowed. Haku logged successful HTTP responses during both windows, and PostgreSQL's logged checkpoints fell outside the slow-save intervals. The missing saves are consistent with the per-display limit on in-flight saves. The driver still reported seven errors at 39 minutes. The run continues to collect evidence and will report its captured errors at completion. [Workload investigation](https://linear.app/haku-displays/issue/HAK-77/measure-v1-performance-provider-outage-and-restore-gates#comment-c3f6c670-3189-47f2-9ab4-828c041e5b34)
 
 ## Remaining operational risks
 
