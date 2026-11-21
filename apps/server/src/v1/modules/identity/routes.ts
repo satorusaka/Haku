@@ -9,6 +9,7 @@ import { inV1Transaction } from '../../database.ts'
 import { createPaging, namedEntity, validate } from '../../http.ts'
 import { V1Problem } from '../../problem.ts'
 import { registerContextRoutes } from '../context/routes.ts'
+import type { createContextEvaluator } from '../context/evaluation.ts'
 import { registerDisplayRoutes } from '../displays/routes.ts'
 import { registerPairingRoutes } from '../displays/pairing-routes.ts'
 import type { createIntegrationLifecycle } from '../integrations/lifecycle.ts'
@@ -54,6 +55,7 @@ export type LocalIdentityOptions = {
   oidcFetch?: OidcOptions['providerFetch']
   integrations?: ReturnType<typeof createIntegrationLifecycle>
   commands?: ReturnType<typeof createRuntimeCommands>
+  context?: ReturnType<typeof createContextEvaluator>
 }
 
 function setCookie(reply: FastifyReply, token: string) {
@@ -75,7 +77,12 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   const changes = createRuntimeChanges()
   const unsubscribe = options.integrations?.subscribe(id => changes.emit('integration', id))
   const unsubscribeCommands = options.commands?.subscribe(changes.commandResult)
-  app.addHook('onClose', async () => { unsubscribe?.(); unsubscribeCommands?.() })
+  const unsubscribeContext = options.context?.subscribe(id => changes.emit('display', id))
+  app.addHook('onClose', async () => {
+    unsubscribe?.()
+    unsubscribeCommands?.()
+    unsubscribeContext?.()
+  })
   await app.register(cookie)
   await app.register(websocket, {
     options: {
@@ -284,7 +291,7 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   registerPairingRoutes(app, pool, origin, cursorKey, changes)
   registerResourceRoutes(app, pool, cursorKey, changes, options.integrations?.observations)
   registerWidgetRoutes(app, pool, cursorKey, changes)
-  registerContextRoutes(app, pool, cursorKey)
+  registerContextRoutes(app, pool, cursorKey, changes)
   registerRuntimeRoutes(app, pool, origin, changes, options.integrations?.observations, options.commands)
   if (options.integrations) registerIntegrationRoutes(app, pool, cursorKey, options.integrations)
 

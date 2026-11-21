@@ -46,9 +46,10 @@ export function registerDisplayStream(
     let wantHeartbeat = false
     let reading = false
     let refresh: NodeJS.Timeout | undefined
+    let navigationExpiry: NodeJS.Timeout | undefined
     let spaceId: string | undefined
     let integrationIds = new Set<string>()
-    let latest: { revisionId: string | null; projectionVersion: number; digest: string } | undefined
+    let latest: { revisionId: string | null; projectionVersion: number; digest: string; navigationId: string | null } | undefined
     const notices: CommandNotice[] = []
 
     function release() {
@@ -56,6 +57,7 @@ export function registerDisplayStream(
       stopped = true
       unsubscribe()
       clearTimeout(refresh)
+      clearTimeout(navigationExpiry)
       clearInterval(pulse)
       notices.length = 0
     }
@@ -106,14 +108,23 @@ export function registerDisplayStream(
         integrationIds = new Set(current.integrationIds)
         const revisionId = session.activeRevisionId
         const projectionVersion = snapshot?.projectionVersion ?? 0
-        if (!latest || latest.revisionId !== revisionId || latest.digest !== configurationDigest) {
+        const navigation = snapshot?.navigation
+        const navigationId = navigation?.navigationId ?? null
+        const cleared = latest?.navigationId != null && !navigation
+        if (!latest || latest.revisionId !== revisionId || latest.digest !== configurationDigest || cleared) {
           send({ type: 'sync', revisionId, projectionVersion })
         } else if (snapshot && snapshot.projectionVersion !== latest.projectionVersion) {
           send({ type: 'state', revisionId: snapshot.revisionId, projectionVersion, widgets: snapshot.widgets })
         } else if (heartbeat) {
           send({ type: 'heartbeat' })
         }
-        latest = { revisionId, projectionVersion, digest: configurationDigest }
+        if (navigation && latest?.navigationId !== navigationId) send({ type: 'navigation', ...navigation })
+        clearTimeout(navigationExpiry)
+        if (navigation && !stopped) {
+          navigationExpiry = setTimeout(schedule, Math.max(0, Date.parse(navigation.expiresAt) - Date.now()))
+          navigationExpiry.unref()
+        }
+        latest = { revisionId, projectionVersion, digest: configurationDigest, navigationId }
         for (const { revisionId: noticeRevision, commandId, outcome } of pendingNotices) {
           if (noticeRevision === revisionId) send({ type: 'command.result', revisionId, commandId, outcome })
         }

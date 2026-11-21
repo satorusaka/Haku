@@ -131,9 +131,10 @@ export async function enableContextRule(db: PoolClient, ownerId: string, ruleId:
 }
 
 export async function retireContextRule(db: PoolClient, ownerId: string, ruleId: string) {
-  await lockRule(db, ownerId, ruleId)
+  const { display } = await lockRule(db, ownerId, ruleId)
   await deactivate(db, ruleId)
   await db.query('UPDATE haku_v1.context_rules SET retired = true WHERE id = $1', [ruleId])
+  return display.id
 }
 
 export async function listContextRuns(db: PoolClient, ownerId: string, ruleId: string, after: string | null, count: number) {

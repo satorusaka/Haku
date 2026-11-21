@@ -1,8 +1,9 @@
-import { v1CommandRequestSchema } from '@haku/contracts'
+import { v1CommandRequestSchema, v1ManualNavigationSchema } from '@haku/contracts'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import { z } from 'zod'
 import { validate } from '../../http.ts'
+import { recordManualNavigation } from '../context/navigation.ts'
 import { displayCookie } from '../displays/pairings.ts'
 import type { ObservationCache } from '../integrations/observations.ts'
 import type { RuntimeChanges } from './changes.ts'
@@ -23,6 +24,12 @@ export function registerRuntimeRoutes(
   app.get('/api/v1/runtime/snapshot', async request => {
     const { revisionId } = validate(snapshotQuery, request.query)
     return projection.snapshot(request.cookies[displayCookie], revisionId)
+  })
+  app.post('/api/v1/runtime/navigation', { bodyLimit: 2048 }, async (request, reply) => {
+    const navigation = validate(v1ManualNavigationSchema, request.body)
+    const displayId = await recordManualNavigation(pool, request.cookies[displayCookie], navigation)
+    changes.emit('display', displayId)
+    return reply.code(204).send()
   })
 
   if (commands) {

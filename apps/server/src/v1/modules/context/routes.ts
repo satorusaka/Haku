@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { inV1Transaction } from '../../database.ts'
 import { createPaging, validate } from '../../http.ts'
 import { requireOwner } from '../identity/http.ts'
+import type { RuntimeChanges } from '../runtime/changes.ts'
 import { createContextRule, enableContextRule, listContextRules, listContextRuns, retireContextRule, updateContextRule } from './rules.ts'
 
 const displayParams = z.strictObject({ displayId: z.uuid().toLowerCase() })
@@ -12,7 +13,7 @@ const ruleParams = z.strictObject({ ruleId: z.uuid().toLowerCase() })
 const ruleWrite = z.strictObject({ expectedVersion: v1RuleVersionSchema, definition: v1RuleDraftSchema })
 const ruleEnable = z.strictObject({ expectedVersion: v1RuleVersionSchema, enabled: z.boolean() })
 
-export function registerContextRoutes(app: FastifyInstance, pool: Pool, cursorKey: Buffer) {
+export function registerContextRoutes(app: FastifyInstance, pool: Pool, cursorKey: Buffer, changes: RuntimeChanges) {
   const { readPage, pageOf } = createPaging(cursorKey)
 
   app.get('/api/v1/displays/:displayId/context-rules', async request => {
@@ -35,20 +36,25 @@ export function registerContextRoutes(app: FastifyInstance, pool: Pool, cursorKe
     const owner = await requireOwner(pool, request)
     const { ruleId } = validate(ruleParams, request.params)
     const { expectedVersion, definition } = validate(ruleWrite, request.body)
-    return inV1Transaction(pool, db => updateContextRule(db, owner.id, ruleId, expectedVersion, definition))
+    const rule = await inV1Transaction(pool, db => updateContextRule(db, owner.id, ruleId, expectedVersion, definition))
+    changes.emit('display', rule.displayId)
+    return rule
   })
 
   app.put('/api/v1/context-rules/:ruleId/enabled', { bodyLimit: 4096 }, async request => {
     const owner = await requireOwner(pool, request)
     const { ruleId } = validate(ruleParams, request.params)
     const { expectedVersion, enabled } = validate(ruleEnable, request.body)
-    return inV1Transaction(pool, db => enableContextRule(db, owner.id, ruleId, expectedVersion, enabled))
+    const rule = await inV1Transaction(pool, db => enableContextRule(db, owner.id, ruleId, expectedVersion, enabled))
+    changes.emit('display', rule.displayId)
+    return rule
   })
 
   app.delete('/api/v1/context-rules/:ruleId', async (request, reply) => {
     const owner = await requireOwner(pool, request)
     const { ruleId } = validate(ruleParams, request.params)
-    await inV1Transaction(pool, db => retireContextRule(db, owner.id, ruleId))
+    const displayId = await inV1Transaction(pool, db => retireContextRule(db, owner.id, ruleId))
+    changes.emit('display', displayId)
     return reply.code(204).send()
   })
 
