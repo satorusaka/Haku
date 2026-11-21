@@ -13,6 +13,8 @@ const [mode, output, app, database] = process.argv.slice(2)
 const quick = mode === 'quick'
 const duration = quick ? 45000 : 8 * 3600000
 const outageDuration = quick ? 12000 : 2 * 3600000
+const requestIntervalMs = 100
+const scheduledRequests = duration / requestIntervalMs
 const host = { os: platform(), release: release(), arch: arch(), cpuCount: cpus().length, memoryBytes: totalmem() }
 if (!quick) {
   assert.equal(host.os, 'linux')
@@ -30,6 +32,8 @@ const sockets = new Set()
 const resourceSamples = []
 const faults = {}
 let countErrors = 0
+let offeredRequests = 0
+let pacingMissedRequests = 0
 let start
 let loadDurationSeconds
 let completed = false
@@ -76,6 +80,7 @@ async function attach(display, { slow = false, measure = false } = {}) {
   let snapshotReady = false
   const receipt = new Map()
   socket.on('message', raw => {
+    if (run.signal.aborted) return
     try {
       const frame = v1DisplayStreamSchema.parse(JSON.parse(raw))
       assert.equal(frame.seq, expected++)
@@ -96,10 +101,10 @@ async function attach(display, { slow = false, measure = false } = {}) {
       }
     } catch (error) { addError(error); socket.terminate() }
   })
-  socket.on('error', error => { if (!closing) addError(error) })
+  socket.on('error', error => { if (!run.signal.aborted && !closing) addError(error) })
   socket.once('close', () => {
     sockets.delete(socket)
-    if (!closing && !slow && snapshotReady) addError('Display socket closed outside a planned reconnect burst.')
+    if (!run.signal.aborted && !closing && !slow && snapshotReady) addError('Display socket closed outside a planned reconnect burst.')
   })
   const close = async () => {
     closing = true
@@ -233,10 +238,17 @@ try {
   })
   const writes = []
   let tick = 0
-  while (performance.now() - start < duration) {
-    const expected = start + tick * 100
+  while (tick < scheduledRequests) {
+    const expected = start + tick * requestIntervalMs
     if (expected > performance.now()) await delay(expected - performance.now())
-    if (performance.now() - expected > 1500) throw new Error('The benchmark client could not maintain the offered request rate.')
+    const lagMs = performance.now() - expected
+    if (lagMs > 1500) {
+      const missed = Math.min(Math.floor(lagMs / requestIntervalMs), scheduledRequests - tick)
+      tick += missed
+      pacingMissedRequests += missed
+      addError(`The benchmark client missed ${missed} scheduled requests after falling ${Math.round(lagMs)} ms behind.`)
+      continue
+    }
     const slot = tick++ % 10
     const display = displays[Math.floor((tick - 1) / 10) % displays.length]
     const isSave = slot === 0 || slot === 5
@@ -249,6 +261,7 @@ try {
       continue
     }
     if (isSave) saves.add(display)
+    offeredRequests++
     const task = watch(async () => {
       const elapsed = performance.now() - start
       const lanWindow = quick || (elapsed >= 3 * 3600000 && elapsed < 3.5 * 3600000)
@@ -272,13 +285,14 @@ try {
       writes.push(record(progress))
     }
   }
+  await delayUntil(duration / 1000)
   loadDurationSeconds = (performance.now() - start) / 1000
   await Promise.all([...running, faultsTask, resourcesTask, ...writes])
   finalStats = await providerFixture('stats')
   const slowOpen = slow.socket.readyState === WebSocket.OPEN
   await slow.close()
   await Promise.all(active.map(connection => connection.close()))
-  status = { offeredRequests: tick, expectedWidgets, slowClientStayedOpen: slowOpen }
+  status = { slowClientStayedOpen: slowOpen }
   const databaseRestart = performance.now()
   await docker('docker', ['restart', database], { timeout: 25000 })
   await until('database and provider readiness after the restart', async () => {
@@ -318,7 +332,7 @@ try {
   const durationSeconds = start ? (performance.now() - start) / 1000 : 0
   const observationsSent = finalStats?.reduce((sum, value, index) => sum + value.sent - baseline[index].sent, 0) ?? 0
   const gates = {
-    completed, requestRate: status?.offeredRequests >= duration / 100 - 1,
+    completed, requestRate: offeredRequests === scheduledRequests,
     read: timingsMs.lanRead.count >= (quick ? 1 : 14000) && timingsMs.lanRead.p95 <= 200,
     save: timingsMs.lanSave.count >= (quick ? 1 : 3400) && timingsMs.lanSave.p95 <= 350,
     publication: timingsMs.publish100.count >= (quick ? 5 : 30) && timingsMs.publish100.p95 <= 750,
@@ -335,7 +349,7 @@ try {
   const result = {
     mode, host, revision: process.env.HAKU_WORKLOAD_REVISION,
     appImageId: process.env.HAKU_WORKLOAD_IMAGE_ID, postgresImageId: process.env.HAKU_WORKLOAD_POSTGRES_ID,
-    durationSeconds, loadDurationSeconds, offeredRequests: status?.offeredRequests, observationsSent, timingsMs, peak,
+    durationSeconds, loadDurationSeconds, scheduledRequests, offeredRequests, pacingMissedRequests, observationsSent, timingsMs, peak,
     faults: { ...faults, slowClientStayedOpen: status?.slowClientStayedOpen },
     countErrors, errors, gates, passed: Object.values(gates).every(Boolean),
   }
