@@ -49,6 +49,9 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
   serving.username = role
   serving.password = rolePassword
   const pool = new pg.Pool({ connectionString: serving.href })
+  const poolConnections = new Set()
+  pool.on('connect', client => poolConnections.add(client))
+  pool.on('remove', client => poolConnections.delete(client))
   const setupDb = new pg.Client({ connectionString: db.href })
   await setupDb.connect()
   const setupCode = opaqueToken()
@@ -816,6 +819,9 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
   } finally {
     await Promise.all([expiredApp.close(), app.close()])
     await pool.end()
+    // pg can finish ending the pool before its idle sockets finish disconnecting.
+    // The forced database drop must wait for those clients to leave.
+    await Promise.all([...poolConnections].map(client => once(client, 'end')))
     await setupDb.end()
   }
 })
