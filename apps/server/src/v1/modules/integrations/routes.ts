@@ -3,6 +3,7 @@ import type { Pool } from 'pg'
 import { z } from 'zod'
 import { createPaging, validate } from '../../http.ts'
 import { requireOwner } from '../identity/http.ts'
+import { humanAudit } from '../operations/audit.ts'
 import { integrationConfigurationSchema, integrationCredentialSchema } from './catalog.ts'
 import type { createIntegrationLifecycle } from './lifecycle.ts'
 import { listIntegrations, readIntegration, readIntegrationImpact } from './lifecycle-store.ts'
@@ -26,8 +27,8 @@ export function registerIntegrationRoutes(app: FastifyInstance, pool: Pool, curs
   })
 
   app.post('/api/v1/integrations', { bodyLimit: 32768 }, async (request, reply) => {
-    await requireOwner(pool, request)
-    const created = await lifecycle.create(validate(integrationConfigurationSchema, request.body))
+    const owner = await requireOwner(pool, request)
+    const created = await lifecycle.create(validate(integrationConfigurationSchema, request.body), humanAudit(owner, request.id))
     return reply.code(201).send(created)
   })
 
@@ -38,29 +39,29 @@ export function registerIntegrationRoutes(app: FastifyInstance, pool: Pool, curs
   })
 
   app.put('/api/v1/integrations/:integrationId', { bodyLimit: 32768 }, async request => {
-    await requireOwner(pool, request)
+    const owner = await requireOwner(pool, request)
     const { integrationId } = validate(params, request.params)
-    return lifecycle.update(integrationId, validate(integrationConfigurationSchema, request.body))
+    return lifecycle.update(integrationId, validate(integrationConfigurationSchema, request.body), humanAudit(owner, request.id))
   })
 
   app.put('/api/v1/integrations/:integrationId/credential', { bodyLimit: 32768 }, async request => {
-    await requireOwner(pool, request)
+    const owner = await requireOwner(pool, request)
     const { integrationId } = validate(params, request.params)
     const { credential } = validate(credentialInput, request.body)
-    return lifecycle.rotate(integrationId, credential)
+    return lifecycle.rotate(integrationId, credential, humanAudit(owner, request.id))
   })
 
   app.put('/api/v1/integrations/:integrationId/enabled', { bodyLimit: 4096 }, async request => {
-    await requireOwner(pool, request)
+    const owner = await requireOwner(pool, request)
     const { integrationId } = validate(params, request.params)
     const { enabled } = validate(enabledInput, request.body)
-    return lifecycle.setEnabled(integrationId, enabled)
+    return lifecycle.setEnabled(integrationId, enabled, humanAudit(owner, request.id))
   })
 
   app.post('/api/v1/integrations/:integrationId/reconnect', { bodyLimit: 4096 }, async (request, reply) => {
-    await requireOwner(pool, request)
+    const owner = await requireOwner(pool, request)
     const { integrationId } = validate(params, request.params)
-    await lifecycle.reconnect(integrationId)
+    await lifecycle.reconnect(integrationId, humanAudit(owner, request.id))
     return reply.code(202).send()
   })
 
@@ -71,9 +72,9 @@ export function registerIntegrationRoutes(app: FastifyInstance, pool: Pool, curs
   })
 
   app.delete('/api/v1/integrations/:integrationId', async (request, reply) => {
-    await requireOwner(pool, request)
+    const owner = await requireOwner(pool, request)
     const { integrationId } = validate(params, request.params)
-    await lifecycle.retire(integrationId)
+    await lifecycle.retire(integrationId, humanAudit(owner, request.id))
     return reply.code(204).send()
   })
 }

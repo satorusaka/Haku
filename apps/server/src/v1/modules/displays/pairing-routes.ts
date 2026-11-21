@@ -8,6 +8,7 @@ import { requireOwner } from '../identity/http.ts'
 import { createAuthLimits } from '../identity/limits.ts'
 import { isOpaqueToken } from '../identity/sessions.ts'
 import type { RuntimeChanges } from '../runtime/changes.ts'
+import { auditedChange, humanAudit, recordAudit } from '../operations/audit.ts'
 import { createPairingLink, displayCookie, listPairings, readDisplaySession, redeemPairingLink, revokePairing } from './pairings.ts'
 
 const cookieOptions = { path: '/', httpOnly: true, secure: true, sameSite: 'lax', maxAge: 365 * 86400 } as const
@@ -22,7 +23,8 @@ export function registerPairingRoutes(app: FastifyInstance, pool: Pool, origin: 
   app.post('/api/v1/displays/:displayId/pairing-links', async (request, reply) => {
     const owner = await requireOwner(pool, request)
     const { displayId } = validate(displayParams, request.params)
-    const link = await inV1Transaction(pool, db => createPairingLink(db, owner.id, displayId, origin))
+    const link = await auditedChange(pool, humanAudit(owner, request.id), 'pairing.link', [displayId],
+      db => createPairingLink(db, owner.id, displayId, origin))
     return reply.code(201).send(link)
   })
 
@@ -36,7 +38,8 @@ export function registerPairingRoutes(app: FastifyInstance, pool: Pool, origin: 
   app.delete('/api/v1/displays/:displayId/pairings/:pairingId', async (request, reply) => {
     const owner = await requireOwner(pool, request)
     const { displayId, pairingId } = validate(pairingParams, request.params)
-    await inV1Transaction(pool, db => revokePairing(db, owner.id, displayId, pairingId))
+    await auditedChange(pool, humanAudit(owner, request.id), 'pairing.revoke', [displayId, pairingId],
+      db => revokePairing(db, owner.id, displayId, pairingId))
     changes.emit('display', displayId)
     return reply.code(204).send()
   })
@@ -44,7 +47,12 @@ export function registerPairingRoutes(app: FastifyInstance, pool: Pool, origin: 
   app.post('/api/v1/pairings/redeem', { bodyLimit: 4096 }, async (request, reply) => {
     if (!limits.allow(`pairing:${request.ip}`, 30)) throw new V1Problem(429, 'TRY_LATER', 'Too Many Requests', 60)
     const { displayId, code } = validate(redeemBody, request.body)
-    const result = await inV1Transaction(pool, db => redeemPairingLink(db, displayId, code))
+    const result = await inV1Transaction(pool, async db => {
+      const pairing = await redeemPairingLink(db, displayId, code)
+      await recordAudit(db, { actorType: 'pairing', actorId: pairing.session.pairingId, requestId: request.id },
+        'pairing.redeem', [displayId, pairing.session.pairingId])
+      return pairing
+    })
     changes.emit('display', displayId)
     return reply.code(201).setCookie(displayCookie, result.token, cookieOptions).send(result.session)
   })

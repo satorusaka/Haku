@@ -5,6 +5,7 @@ import { inV1Transaction } from '../../database.ts'
 import { createPaging, validate } from '../../http.ts'
 import { requireOwner, requireSession } from '../identity/http.ts'
 import type { ObservationCache } from '../integrations/observations.ts'
+import { auditedChange, humanAudit } from '../operations/audit.ts'
 import type { RuntimeChanges } from '../runtime/changes.ts'
 import { listIntegrationResources, listSpaceResources, revokeResourceShare, shareResource } from './resources.ts'
 
@@ -35,7 +36,8 @@ export function registerResourceRoutes(app: FastifyInstance, pool: Pool, cursorK
   app.put('/api/v1/spaces/:spaceId/resources/:resourceId', async (request, reply) => {
     const owner = await requireOwner(pool, request)
     const { spaceId, resourceId } = validate(shareParams, request.params)
-    await inV1Transaction(pool, db => shareResource(db, owner.id, spaceId, resourceId))
+    await auditedChange(pool, humanAudit(owner, request.id), 'resource.share', [spaceId, resourceId],
+      db => shareResource(db, owner.id, spaceId, resourceId))
     changes.emit('space', spaceId)
     return reply.code(204).send()
   })
@@ -43,7 +45,8 @@ export function registerResourceRoutes(app: FastifyInstance, pool: Pool, cursorK
   app.delete('/api/v1/spaces/:spaceId/resources/:resourceId', async (request, reply) => {
     const owner = await requireOwner(pool, request)
     const { spaceId, resourceId } = validate(shareParams, request.params)
-    await inV1Transaction(pool, db => revokeResourceShare(db, owner.id, spaceId, resourceId))
+    await auditedChange(pool, humanAudit(owner, request.id), 'resource.unshare', [spaceId, resourceId],
+      db => revokeResourceShare(db, owner.id, spaceId, resourceId))
     changes.emit('space', spaceId)
     return reply.code(204).send()
   })

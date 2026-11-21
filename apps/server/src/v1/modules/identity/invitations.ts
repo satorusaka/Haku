@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { Pool, PoolClient } from 'pg'
+import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import { ensureActiveSpaces } from '../spaces/store.ts'
 import { normalizeUsername } from './bootstrap.ts'
@@ -25,8 +25,8 @@ export async function createEditorInvitation(connection: PoolClient, spaceIds: s
   return { id, expiresAt: invitation.expiresAt, code }
 }
 
-export async function revokeEditorInvitation(pool: Pool, id: string) {
-  const { rowCount } = await pool.query('DELETE FROM haku_v1.editor_invitations WHERE id = $1', [id])
+export async function revokeEditorInvitation(db: PoolClient, id: string) {
+  const { rowCount } = await db.query('DELETE FROM haku_v1.editor_invitations WHERE id = $1', [id])
   return rowCount === 1
 }
 

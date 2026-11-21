@@ -1,5 +1,7 @@
+import { randomUUID } from 'node:crypto'
 import type { Client, Pool, PoolClient } from 'pg'
 import { V1StartupError } from '../../database.ts'
+import { recordAudit } from '../operations/audit.ts'
 import { lockAccount } from './sessions.ts'
 
 export async function accountPassword(pool: Pool | PoolClient, accountId: string) {
@@ -29,6 +31,7 @@ export async function recoverOwnerPassword(db: Client, passwordHash: string) {
     if (!installation?.owner_user_id || !await changePassword(db, installation.owner_user_id, passwordHash, null)) {
       throw new V1StartupError('Set up the Haku v1 Owner before recovering the password.')
     }
+    await recordAudit(db, { actorType: 'system', actorId: null, requestId: randomUUID() }, 'owner.recover', [installation.owner_user_id])
     await db.query('COMMIT')
   } catch (error) {
     await db.query('ROLLBACK').catch(() => undefined)

@@ -20,6 +20,7 @@ import { applyResourceChanges, beginCatalogConnection, registerIntegration, repl
 import { integrationCredentialCipher } from '../src/v1/modules/integrations/credentials.ts'
 import { connectHomeAssistant } from '../src/v1/modules/integrations/home-assistant-session.ts'
 import { createIntegrationLifecycle } from '../src/v1/modules/integrations/lifecycle.ts'
+import { pruneExpiredAudit } from '../src/v1/modules/operations/audit.ts'
 import { createCommandStore } from '../src/v1/modules/runtime/command-store.ts'
 import { createRuntimeCommands } from '../src/v1/modules/runtime/commands.ts'
 import { widgetPackageDigest } from '../src/v1/modules/widgets/catalog.ts'
@@ -365,6 +366,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       const device = await request('POST', '/pairings/redeem', { payload: { displayId: display.id, code } })
       assert.equal(device.statusCode, 201, device.body)
       const deviceCookie = authCookie(device)
+      assert.equal((await request('GET', '/owner/audit', { session: deviceCookie })).statusCode, 401)
       const activeRevision = async () => (await request('GET', '/runtime/session', { session: deviceCookie })).json().activeRevisionId
       assert.equal(await activeRevision(), revision.id)
       assert.equal((await request('GET', path + '/publications', { session: deviceCookie })).statusCode, 401)
@@ -1857,6 +1859,62 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         const history = await owner('GET', displayPath(id) + '/publications/' + initial[index].id)
         assert.deepEqual(history.json(), initial[index])
       }
+    })
+
+    await t.test('Owner audit history records authorized changes atomically and keeps bounded redacted pages', async () => {
+      const read = (query = '') => request('GET', '/owner/audit' + query, { session: ownerSession })
+      assert.equal((await request('GET', '/owner/audit')).statusCode, 401)
+      assert.equal((await request('GET', '/owner/audit', { session: editorCookie })).statusCode, 403)
+      const marker = 'Do not copy this Space label into diagnostics'
+      const create = () => request('POST', '/spaces', { session: ownerSession, payload: { name: marker } })
+
+      await setupDb.query(`
+        CREATE FUNCTION haku_v1.reject_test_audit() RETURNS trigger LANGUAGE plpgsql AS
+        $$ BEGIN RAISE EXCEPTION 'Forced audit write failure'; END $$;
+        CREATE TRIGGER reject_test_audit BEFORE INSERT ON haku_v1.audit_history FOR EACH ROW
+        WHEN (NEW.action = 'space.create') EXECUTE FUNCTION haku_v1.reject_test_audit();
+      `)
+      try {
+        const failed = await create()
+        assert.equal(failed.statusCode, 500)
+        assert.ok(!(await setupDb.query('SELECT id FROM haku_v1.spaces WHERE name = $1', [marker])).rowCount)
+        assert.ok(!(await setupDb.query('SELECT id FROM haku_v1.audit_history WHERE request_id = $1', [failed.headers['x-request-id']])).rowCount)
+      } finally {
+        await setupDb.query('DROP TRIGGER reject_test_audit ON haku_v1.audit_history')
+        await setupDb.query('DROP FUNCTION haku_v1.reject_test_audit()')
+      }
+
+      const created = await create()
+      assert.equal(created.statusCode, 201, created.body)
+      const page = await read('?limit=1')
+      assert.equal(page.statusCode, 200, page.body)
+      const { items: [entry], nextCursor } = page.json()
+      assert.deepEqual(Object.keys(entry).sort(), ['action', 'actorId', 'actorType', 'at', 'id', 'requestId', 'result', 'targetIds'])
+      assert.equal(entry.actorType, 'owner')
+      assert.equal(entry.actorId, owner.id)
+      assert.equal(entry.action, 'space.create')
+      assert.equal(entry.result, 'success')
+      assert.deepEqual(entry.targetIds, [created.json().id])
+      assert.equal(entry.requestId, created.headers['x-request-id'])
+      assert.ok(!page.body.includes(marker))
+      assert.ok(!page.body.includes(password))
+      const next = (await read('?limit=1&cursor=' + encodeURIComponent(nextCursor))).json()
+      assert.notEqual(next.items[0].id, entry.id)
+      const [id, mac] = nextCursor.split('.')
+      const invalidCursor = id + '.' + (mac.startsWith('A') ? 'B' : 'A') + mac.slice(1)
+      assert.equal((await read('?cursor=' + invalidCursor)).statusCode, 400)
+      assert.equal((await setupDb.query(`SELECT actor_id FROM haku_v1.audit_history
+        WHERE actor_type = 'editor' AND action = 'display.publish' AND actor_id = $1`, [editorId])).rowCount > 0, true)
+      await assert.rejects(pool.query('UPDATE haku_v1.audit_history SET result = $1 WHERE id = $2', ['tampered', entry.id]), { code: '42501' })
+
+      await setupDb.query("UPDATE haku_v1.audit_history SET at = now() - interval '31 days' WHERE id = $1", [entry.id])
+      assert.ok(!(await read()).json().items.some(item => item.id === entry.id))
+      await pruneExpiredAudit(pool)
+      assert.ok(!(await setupDb.query('SELECT id FROM haku_v1.audit_history WHERE id = $1', [entry.id])).rowCount)
+
+      await setupDb.query("SELECT setval(pg_get_serial_sequence('haku_v1.audit_history', 'sequence'), 100000)")
+      assert.equal((await create()).statusCode, 201)
+      assert.equal((await read()).json().items.length, 1)
     })
 
     await setupDb.query("UPDATE haku_v1.human_sessions SET created_at = now() - interval '2 days', last_seen_at = now() - interval '13 hours' WHERE account_id = $1", [editorId])
