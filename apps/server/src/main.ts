@@ -22,8 +22,8 @@ async function runPreview(command: string) {
   if (!['develop', 'migrate', 'serve', 'invalidate-restored-access'].includes(command)) {
     throw new Error('Use develop, serve, migrate, invalidate-restored-access, serve-v1, migrate-v1, recover-owner-v1 or invalidate-restored-access-v1.')
   }
-  if (['serve', 'develop'].includes(command) && process.env.HAKU_REFERENCE_DISPLAY_V1 === '1') {
-    throw new Error('Use serve-v1 with the v1 Display Runtime build.')
+  if (['serve', 'develop'].includes(command) && process.env.HAKU_REFERENCE_V1 === '1') {
+    throw new Error('Use serve-v1 with the v1 reference client build.')
   }
 
   const pool = connectDatabase(databaseConnection(process.env))

@@ -1,11 +1,14 @@
 import { defineComponent, h, onMounted, onUnmounted, ref } from 'vue'
 import { api, errorMessage, RequestError } from '@haku/browser'
+import { studioV1 } from '@haku/browser/v1'
 import type { DisplaySummary } from '@haku/contracts'
+import { authoringV1 } from './authoringV1.ts'
 import { DisplayEditor } from './DisplayEditor.ts'
-import { alert, badge, brand, button, field, status, textInput } from './ui.ts'
+import { alert, badge, brand, button, field, Modal, status, textInput } from './ui.ts'
 
-type Auth = { authenticated: boolean; needsSetup: boolean; oidcAvailable: boolean; oidcLinked: boolean; username: string | null }
-type Integration = { mode: 'fixture' | 'home-assistant'; status: 'unconfigured' | 'connecting' | 'ready' | 'offline'; count: number }
+type Auth = { authenticated: boolean; needsSetup: boolean; oidcAvailable: boolean; oidcLinked: boolean; username: string | null; role?: 'owner' | 'editor' }
+type Integration = { mode: 'fixture' | 'home-assistant'; status: 'unconfigured' | 'connecting' | 'ready' | 'offline'; count: number; id?: string }
+const usesV1 = import.meta.env.VITE_HAKU_REFERENCE_V1 === '1'
 
 export const Studio = defineComponent({
   name: 'Studio',
@@ -17,6 +20,10 @@ export const Studio = defineComponent({
     const username = ref('')
     const password = ref('')
     const setupCode = ref('')
+    const linkingIdentity = ref(false)
+    const linkPassword = ref('')
+    const spaces = ref<Awaited<ReturnType<typeof authoringV1.spaces>>>([])
+    const spaceId = ref<string>()
     const displays = ref<DisplaySummary[]>([])
     const selection = ref<string>()
     const section = ref<'displays' | 'integration'>('displays')
@@ -27,16 +34,31 @@ export const Studio = defineComponent({
     const endpoint = ref('')
     const token = ref('')
     const integrationPath = '/studio/integrations/home-assistant'
+    const canManage = () => !usesV1 || auth.value?.role === 'owner'
 
     let displaysRequest = 0
     async function refreshDisplays() {
       const generation = ++displaysRequest
-      const current = await api<DisplaySummary[]>('/studio/displays')
+      const current = usesV1 ? (spaceId.value ? await authoringV1.displays(spaceId.value) : []) : await api<DisplaySummary[]>('/studio/displays')
       if (generation === displaysRequest) displays.value = current
     }
-    async function refreshIntegration() { integration.value = await api(integrationPath) }
+    async function refreshIntegration() {
+      integration.value = usesV1 ? await authoringV1.homeAssistant() : await api(integrationPath)
+    }
+    async function readAuth(): Promise<Auth> {
+      if (!usesV1) return api('/studio/auth')
+      const { account, bootstrapRequired, oidcAvailable } = await studioV1.authState()
+      return {
+        authenticated: !!account, needsSetup: bootstrapRequired, oidcAvailable,
+        oidcLinked: account?.oidcLinked ?? false, username: account?.username ?? null, role: account?.role,
+      }
+    }
     async function loadAuth() {
-      auth.value = await api('/studio/auth')
+      auth.value = await readAuth()
+      if (usesV1) {
+        spaces.value = auth.value.authenticated ? await authoringV1.spaces() : []
+        if (!spaces.value.some(space => space.id === spaceId.value)) spaceId.value = spaces.value[0]?.id
+      }
       if (auth.value?.authenticated) await refreshDisplays()
     }
     async function work(action: () => Promise<void>) {
@@ -46,9 +68,9 @@ export const Studio = defineComponent({
       notice.value = ''
       try { await action() } catch (cause) {
         error.value = errorMessage(cause)
-        if (cause instanceof RequestError && cause.problem.code === 'OWNER_REQUIRED') {
+        if (cause instanceof RequestError && (cause.problem.code === 'OWNER_REQUIRED' || (cause.status === 401 && auth.value?.authenticated))) {
           selection.value = undefined
-          auth.value = await api<Auth>('/studio/auth').catch(() => undefined)
+          auth.value = await readAuth().catch(() => undefined)
         }
       } finally { pending.value = false }
     }
@@ -72,6 +94,12 @@ export const Studio = defineComponent({
       return (event: Event) => { event.preventDefault(); void work(action) }
     }
     async function startOidc(mode: 'link' | 'sign-in') {
+      if (usesV1) {
+        const { redirectUrl } = await studioV1.startOidc(mode === 'link' ? { intent: 'link', password: linkPassword.value } : { intent: 'sign-in' })
+        linkPassword.value = ''
+        location.assign(redirectUrl)
+        return
+      }
       const { url } = await api<{ url: string }>('/studio/auth/oidc/start', { method: 'POST', body: { mode } })
       location.assign(url)
     }
@@ -84,7 +112,9 @@ export const Studio = defineComponent({
           h('p', { class: 'muted' }, isSetup ? 'Create the local owner using the one-time code in the Haku server console.' : 'Manage your displays, pages, and integrations.'),
           alert(error.value),
           h('form', { class: 'form', onSubmit: submit(async () => {
-            await api(`/studio/auth/${isSetup ? 'setup' : 'sign-in'}`, {
+            if (usesV1 && isSetup) await studioV1.bootstrap(username.value, password.value, setupCode.value)
+            else if (usesV1) await studioV1.signIn(username.value, password.value)
+            else await api(`/studio/auth/${isSetup ? 'setup' : 'sign-in'}`, {
               method: 'POST', body: { username: username.value, password: password.value, ...(isSetup ? { code: setupCode.value } : {}) },
             })
             password.value = ''
@@ -107,9 +137,19 @@ export const Studio = defineComponent({
       const visible = displays.value.filter(({ name }) => name.toLowerCase().includes(search.value.trim().toLowerCase()))
       return [
         h('header', { class: 'page-header' }, [h('div', [h('h1', 'Displays'), h('p', { class: 'muted' }, 'Pair browsers, edit pages, and publish configurations.')]),
-          button('New display', () => { creating.value = !creating.value }, { kind: 'primary' })]),
+          canManage() && (!usesV1 || spaceId.value) ? button('New display', () => { creating.value = !creating.value }, { kind: 'primary' }) : null]),
+        usesV1 && spaces.value.length > 1 ? field('Space', h('select', {
+          value: spaceId.value, disabled: pending.value, onChange: (event: Event) => {
+            spaceId.value = (event.target as HTMLSelectElement).value
+            selection.value = undefined
+            creating.value = false
+            void work(refreshDisplays)
+          },
+        }, spaces.value.map(space => h('option', { value: space.id }, space.name)))) : null,
         creating.value ? h('form', { class: 'panel inline-form', onSubmit: submit(async () => {
-          const item = await api<DisplaySummary>('/studio/displays', { method: 'POST', body: { name: displayName.value.trim() } })
+          const name = displayName.value.trim()
+          const item = usesV1 && spaceId.value ? await authoringV1.createDisplay(spaceId.value, name)
+            : await api<DisplaySummary>('/studio/displays', { method: 'POST', body: { name } })
           displays.value = [...displays.value, item]
           selection.value = item.id
           displayName.value = ''
@@ -122,14 +162,17 @@ export const Studio = defineComponent({
             onInput: (event: Event) => { search.value = (event.target as HTMLInputElement).value },
           }), button('Refresh', () => work(refreshDisplays), { kind: 'quiet', disabled: pending.value })]),
           visible.length ? h('div', { class: 'table-scroll' }, [h('table', [
-            h('thead', [h('tr', ['Name', 'Pairing', 'Publication', 'Last seen', 'Actions'].map((label) => h('th', { scope: 'col' }, label)))]),
+            h('thead', [h('tr', (usesV1 ? ['Name', 'Publication', 'Last seen', 'Actions'] : ['Name', 'Pairing', 'Publication', 'Last seen', 'Actions'])
+              .map((label) => h('th', { scope: 'col' }, label)))]),
             h('tbody', visible.map((item) => h('tr', { key: item.id }, [
-              h('th', { scope: 'row' }, item.name), h('td', [badge(item.pairingId ? 'Paired' : 'Unpaired', item.pairingId ? 'success' : '')]),
+              h('th', { scope: 'row' }, item.name),
+              usesV1 ? null : h('td', [badge(item.pairingId ? 'Paired' : 'Unpaired', item.pairingId ? 'success' : '')]),
               h('td', [badge(item.activeRevisionId ? 'Published' : 'Draft')]),
               h('td', item.lastSeenAt ? new Date(item.lastSeenAt).toLocaleString() : '—'),
               h('td', [button('Manage', () => { selection.value = item.id }, { kind: 'quiet', title: `Manage ${item.name}` })]),
             ]))),
-          ])]) : h('div', { class: 'empty' }, displays.value.length ? 'No displays match your search.' : 'Create a display to start editing its Home page.'),
+          ])]) : h('div', { class: 'empty' }, displays.value.length ? 'No displays match your search.'
+            : canManage() ? 'Create a display to start editing its Home page.' : 'There are no displays in your assigned Space.'),
         ]),
       ]
     }
@@ -144,13 +187,16 @@ export const Studio = defineComponent({
           h('div', { class: 'panel-header' }, [h('h2', connection?.mode === 'fixture' ? 'Fixture lights' : 'Home Assistant'), badge(integrationStatus, connection?.status === 'ready' ? 'success' : 'warning')]),
           connection ? h('p', { class: 'muted' }, `${connection.count} light resources`) : null,
           connection?.mode === 'home-assistant' ? h('form', { class: 'form', onSubmit: submit(async () => {
-            integration.value = await api(integrationPath, { method: 'PUT', body: { endpoint: endpoint.value.trim(), token: token.value } })
+            if (usesV1) {
+              await authoringV1.saveHomeAssistant(endpoint.value.trim(), token.value, connection.id)
+              await refreshIntegration()
+            } else integration.value = await api(integrationPath, { method: 'PUT', body: { endpoint: endpoint.value.trim(), token: token.value } })
             token.value = ''
             notice.value = 'Home Assistant connected.'
           }) }, [
             field('Home Assistant URL', textInput(endpoint.value, (v) => { endpoint.value = v }, { type: 'url', required: true, placeholder: 'https://home-assistant.example' })),
             field('Long-lived access token', textInput(token.value, (v) => { token.value = v }, { type: 'password', required: true, autocomplete: 'off' }), 'Haku stores credentials on the server.'),
-            connection.status !== 'unconfigured' ? h('p', { class: 'muted' }, 'Saving a replacement connection requires rebinding its lights and granting control again.') : null,
+            !usesV1 && connection.status !== 'unconfigured' ? h('p', { class: 'muted' }, 'Saving a replacement connection requires rebinding its lights and granting control again.') : null,
             button('Test and connect', undefined, { kind: 'primary', disabled: pending.value }),
           ]) : null,
         ]),
@@ -167,26 +213,40 @@ export const Studio = defineComponent({
           h('button', { type: 'button', 'aria-current': section.value === 'displays' ? 'page' : undefined, onClick: () => {
             section.value = 'displays'; selection.value = undefined; void work(refreshDisplays)
           } }, 'Displays'),
-          h('button', { type: 'button', 'aria-current': section.value === 'integration' ? 'page' : undefined, onClick: () => {
+          canManage() ? h('button', { type: 'button', 'aria-current': section.value === 'integration' ? 'page' : undefined, onClick: () => {
             section.value = 'integration'; selection.value = undefined; void work(refreshIntegration)
-          } }, 'Integrations'),
+          } }, 'Integrations') : null,
         ])]),
         h('div', { class: 'workspace' }, [
           h('header', { class: 'topbar' }, [h('a', { href: '/studio/fixture' }, 'Fixture preview'), h('div', { class: 'account' }, [
             h('span', { class: 'muted account-name' }, auth.value.username ?? ''),
-            auth.value.oidcAvailable && !auth.value.oidcLinked ? button('Link identity', () => work(() => startOidc('link')), { kind: 'quiet', disabled: pending.value }) : null,
+            auth.value.oidcAvailable && !auth.value.oidcLinked ? button('Link identity', () => {
+              if (usesV1) linkingIdentity.value = true
+              else void work(() => startOidc('link'))
+            }, { kind: 'quiet', disabled: pending.value }) : null,
             button('Sign out', () => work(async () => {
-              await api('/studio/auth/sign-out', { method: 'POST' })
+              if (usesV1) await studioV1.signOut()
+              else await api('/studio/auth/sign-out', { method: 'POST' })
               selection.value = undefined
               section.value = 'displays'
               await loadAuth()
             }), { kind: 'quiet', disabled: pending.value }),
           ])]),
           h('main', { class: 'studio-main' }, [alert(error.value), status(notice.value),
-            ...(selected ? [h(DisplayEditor, { key: selected.id, display: selected, displays: displays.value, onBack: () => {
+            ...(selected ? [h(DisplayEditor, { key: selected.id, display: selected, displays: displays.value, spaceId: spaceId.value,
+              canManage: canManage(), onBack: () => {
               selection.value = undefined; void work(refreshDisplays)
             }, onUpdated: () => { void refreshDisplays().catch(() => undefined) } })] : section.value === 'displays' ? displaysPage() : integrationsPage()),
           ]),
+          linkingIdentity.value ? h(Modal, { title: 'Link OpenID Connect identity', onClose: () => {
+            linkingIdentity.value = false
+            linkPassword.value = ''
+          } }, { default: () => h('form', { onSubmit: submit(() => startOidc('link')) }, [
+            alert(error.value),
+            field('Current password', textInput(linkPassword.value, value => { linkPassword.value = value },
+              { type: 'password', required: true, autocomplete: 'current-password' })),
+            button('Continue', undefined, { kind: 'primary', disabled: pending.value }),
+          ]) }) : null,
         ]),
       ])
     }

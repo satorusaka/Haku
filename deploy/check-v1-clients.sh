@@ -9,7 +9,7 @@ if ! command -v "$HAKU_CHROMIUM" >/dev/null; then
 fi
 "$HAKU_CHROMIUM" --version
 
-VITE_HAKU_REFERENCE_V1=1 npm run build --workspace @haku/display
+VITE_HAKU_REFERENCE_V1=1 npm run build
 workspace=$(mktemp -d)
 container=
 cleanup() {
@@ -28,4 +28,4 @@ port=$(docker port "$container" 5432/tcp | sed 's/.*://')
 export HAKU_BROWSER_FIXTURE_DATABASE="postgres://postgres:disposable-browser-test@127.0.0.1:$port/haku_browser"
 export HAKU_BROWSER_FIXTURE_DIR="$workspace"
 export NODE_EXTRA_CA_CERTS="$workspace/tls.crt"
-node deploy/smoke-v1-display-browser.mjs
+node deploy/smoke-v1-clients.mjs

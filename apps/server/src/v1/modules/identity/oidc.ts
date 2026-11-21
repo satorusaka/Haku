@@ -41,6 +41,7 @@ export type OidcOptions = {
   provider?: ProviderSettings
   providerFetch?: client.CustomFetch
   sessionCookie: string
+  returnToStudio?: boolean
   passwordLimits: ReturnType<typeof createAuthLimits>
   setSession: (reply: FastifyReply, token: string) => void
   clearSession: (reply: FastifyReply) => void
@@ -209,7 +210,11 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcOptions) {
         const signedIn = await inV1Transaction(pool, db => signIn(db, claims.iss, claims.sub, session))
         options.setSession(reply, signedIn)
       }
-      return reply.redirect('/api/v1/auth/state', 303)
+      const destination = options.returnToStudio ? (challenge.link ? '/studio/?oidc=linked' : '/studio/') : '/api/v1/auth/state'
+      return reply.redirect(destination, 303)
+    } catch (error) {
+      if (options.returnToStudio && error instanceof V1Problem) return reply.redirect('/studio/?oidc=failed', 303)
+      throw error
     } finally { release() }
   })
 
