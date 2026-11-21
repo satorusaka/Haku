@@ -30,5 +30,9 @@ export type { V1ManualNavigation, V1Rule, V1RuleDraft, V1RuleRun } from './v1-co
 export {
   v1AccountSchema, v1AuthStateSchema, v1HttpProblemSchema, v1OidcRedirectSchema, v1PairingSessionSchema, v1SpacePageSchema,
 } from './v1-http.ts'
+export {
+  v1ControlGrantPageSchema, v1DisplayDraftSchema, v1DisplayPageSchema, v1DisplayRevisionSchema, v1DisplaySummarySchema,
+  v1InstalledWidgetPageSchema, v1IntegrationPageSchema, v1IntegrationSchema, v1PairingPageSchema, v1PairLinkSchema, v1ResourcePageSchema,
+} from './v1-studio.ts'
 
 export const referenceProfile = { cols: 10, rows: 6, widthCssPx: 800, heightCssPx: 480, paddingCssPx: 12, gapCssPx: 8 }

@@ -1,14 +1,12 @@
-import { fileURLToPath } from 'node:url'
 import Fastify from 'fastify'
 import cookie from '@fastify/cookie'
 import rateLimit from '@fastify/rate-limit'
-import staticFiles from '@fastify/static'
 import websocket from '@fastify/websocket'
 import type { Pool } from 'pg'
 import { ownerRoutes } from './auth.ts'
 import type { OidcSettings } from './auth.ts'
 import { checkMigrations } from './db.ts'
-import { registerDisplayAssets } from './display-assets.ts'
+import { registerDisplayAssets, registerStudioAssets } from './reference-assets.ts'
 import { displayRoutes } from './display.ts'
 import { HomeAssistant, integrationRoutes } from './home-assistant.ts'
 import { httpPolicy } from './http.ts'
@@ -51,14 +49,8 @@ export async function createApp(options: AppOptions) {
   pairingRoutes(app, pool, origin, stream.refresh)
   displayRoutes(app, pool, lights, stream, origin)
   if (options.serveFrontend !== false) {
-    const studio = fileURLToPath(new URL('../../studio/dist', import.meta.url))
-    await app.register(staticFiles, { root: studio + '/assets', prefix: '/studio/assets/', immutable: true, maxAge: '1y' })
+    await registerStudioAssets(app)
     await registerDisplayAssets(app, false)
-    app.get('/', async (_request, reply) => reply.redirect('/studio/'))
-    app.get('/studio', async (_request, reply) => reply.redirect('/studio/'))
-    for (const path of ['/studio/', '/studio/fixture']) {
-      app.get(path, async (_request, reply) => reply.header('Cache-Control', 'no-cache').sendFile('index.html', studio))
-    }
   }
   await adapter?.start()
   return { app, setupCode }

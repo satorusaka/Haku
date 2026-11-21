@@ -76,7 +76,7 @@ try {
   await listen(server)
   const origin = 'https://127.0.0.1:' + server.address().port
   const code = opaqueToken()
-  app = createV1App(() => true, false, { pool, origin, cursorKey: randomBytes(32), serveDisplay: true, integrations, commands, context,
+  app = createV1App(() => true, false, { pool, origin, cursorKey: randomBytes(32), serveDisplay: true, serveStudio: true, integrations, commands, context,
     setup: { digest: digestToken(code), expiresAt: Date.now() + 600000 } })
   await app.listen({ host: '127.0.0.1', port: 0 })
   await commands.start()
@@ -117,7 +117,6 @@ try {
   draft.configuration.pageOrder.push(second.id)
   await api(path + '/draft', 'PUT', { expectedVersion: draft.version, configuration: draft.configuration })
   const revision = await (await api(path + '/publications', 'POST', { expectedVersion: draft.version + 1, expectedRevisionId: null }, 201)).json()
-  const pairing = await (await api(path + '/pairing-links', 'POST', undefined, 201)).json()
 
   chrome = spawn(process.env.HAKU_CHROMIUM, [
     '--headless', '--no-first-run', '--no-default-browser-check', '--disable-background-networking',
@@ -174,9 +173,80 @@ try {
   const click = text => evaluate('Array.from(document.querySelectorAll("button")).find(button => button.textContent.trim() === ' + JSON.stringify(text) + ')?.click()')
   const pageTitle = () => evaluate('document.querySelector("section.haku-grid")?.ariaLabel')
   const bodyContains = text => evaluate('document.body?.innerText.includes(' + JSON.stringify(text) + ')')
+  const setField = (selector, value, event = 'input') => evaluate(`
+    (() => {
+      const element = document.querySelector(${JSON.stringify(selector)})
+      if (!element) throw new Error('Missing test input.')
+      element.value = ${JSON.stringify(value)}
+      element.dispatchEvent(new Event(${JSON.stringify(event)}, { bubbles: true }))
+    })()
+  `)
+  const manage = name => evaluate('Array.from(document.querySelectorAll("button[title]")).find(button => button.title === ' +
+    JSON.stringify('Manage ' + name) + ')?.click()')
+  async function signIn(username, password) {
+    await until('the Studio sign-in form', () => bodyContains('Sign in to Studio'))
+    await setField('input[autocomplete=username]', username)
+    await setField('input[autocomplete=current-password]', password)
+    await click('Sign in')
+    await until('the Studio display list', () => bodyContains('Displays ('))
+  }
 
   await cdp('Network.enable')
-  await cdp('Page.navigate', { url: pairing.pairingUrl })
+  await cdp('Page.navigate', { url: origin + '/studio/' })
+  await signIn('Fixture Owner', 'ephemeral-browser-fixture-password')
+  await click('New display')
+  await setField('input[placeholder="Kitchen display"]', 'Studio copy target')
+  await click('Create display')
+  await until('the newly created display draft', async () => await bodyContains('Studio copy target') && await bodyContains('Save draft'))
+  const { items: available } = await (await api('/spaces/' + spaceId + '/displays')).json()
+  const copy = available.find(item => item.name === 'Studio copy target')
+  assert.ok(copy)
+  await click('Displays')
+  await until('the display table after returning', () => bodyContains('Displays ('))
+  await manage('Browser fixture')
+  await until('the primary display’s Studio draft', () => bodyContains('Copy page'))
+  await setField('select:has(option[value="' + copy.id + '"])', copy.id, 'change')
+  await click('Copy page')
+  await until('the Studio copy confirmation', () => bodyContains('Page copied to the destination draft'))
+  const copied = await (await api('/displays/' + copy.id + '/draft')).json()
+  const copiedPage = copied.configuration.pages.find(page => page.name === 'Home (copy)')
+  assert.ok(copiedPage)
+  assert.equal(copied.activeRevisionId, null)
+  assert.notEqual(copiedPage.id, home.id)
+  assert.notEqual(copiedPage.widgets[0].id, instanceId)
+  assert.equal(copiedPage.widgets[0].bindings.light, resource.id)
+  assert.equal(copiedPage.layouts.landscape.placements[0].instanceId, copiedPage.widgets[0].id)
+  await click('Pair display')
+  await until('a Studio-generated pairing link', () => bodyContains('Open pairing link'))
+  const pairingUrl = await evaluate('Array.from(document.querySelectorAll("a")).find(link => link.textContent === "Open pairing link")?.href')
+  assert.equal(new URL(pairingUrl).pathname, '/display/' + display.id)
+
+  const privateSpace = await (await api('/spaces', 'POST', { name: 'Fixture private Space' }, 201)).json()
+  await api('/spaces/' + privateSpace.id + '/displays', 'POST', { name: 'Owner-only display' }, 201)
+  const invite = await (await api('/invitations', 'POST', { spaceIds: [spaceId] }, 201)).json()
+  const editorPassword = 'ephemeral-editor-fixture-password'
+  const redeemed = await fetch(origin + '/api/v1/auth/invitations/redeem', {
+    method: 'POST', headers: { origin, 'content-type': 'application/json' },
+    body: JSON.stringify({ code: invite.code, username: 'Fixture Editor', password: editorPassword }),
+  })
+  assert.equal(redeemed.status, 201, await redeemed.clone().text())
+  await cdp('Page.navigate', { url: origin + '/studio/' })
+  await until('the Owner session after returning to Studio', () => bodyContains('Sign out'))
+  await click('Sign out')
+  await signIn('Fixture Editor', editorPassword)
+  assert.equal(await bodyContains('Owner-only display'), false)
+  assert.equal(await bodyContains('New display'), false)
+  await manage('Studio copy target')
+  await until('an Editor’s draft controls', () => bodyContains('Save draft'))
+  assert.equal(await bodyContains('Pair display'), false)
+  await click('Publish')
+  await until('publication from the Editor’s Studio session', () => bodyContains('Published to the display'))
+  assert.equal(await bodyContains('Allow control'), false)
+  const editorPublication = await (await api('/displays/' + copy.id)).json()
+  assert.ok(editorPublication.activeRevisionId)
+  console.log('Studio signed in as Owner and Editor, copied the page with independent IDs, issued pairing, and published from the assigned Space.')
+
+  await cdp('Page.navigate', { url: pairingUrl })
   await until('the pairing confirmation', () => bodyContains('Confirm pairing'))
   await click('Confirm pairing')
   await until('the Home page through the v1 stream', async () => await pageTitle() === 'Home')

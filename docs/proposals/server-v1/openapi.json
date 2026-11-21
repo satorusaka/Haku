@@ -461,7 +461,7 @@
         ],
         "security": [],
         "x-authorization": "Public",
-        "description": "Requires bound one-time challenge. Accept code plus state or an issuer error with state.",
+        "description": "Requires a bound one-time challenge. Accept code plus state or an issuer error with state. Bundled Studio returns to a fixed Studio route after completion or rejected callbacks.",
         "parameters": [
           {
             "name": "code",

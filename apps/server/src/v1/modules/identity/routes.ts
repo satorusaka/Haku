@@ -52,6 +52,7 @@ export type LocalIdentityOptions = {
   pool: Pool
   origin: string
   cursorKey: Buffer
+  serveStudio?: boolean
   serverVersion?: string
   setup?: { digest: Buffer; expiresAt: number }
   oidc?: OidcOptions['provider']
@@ -322,6 +323,7 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
 
   registerOidcRoutes(app, {
     pool, origin, provider: options.oidc, providerFetch: options.oidcFetch, sessionCookie,
+    returnToStudio: options.serveStudio,
     passwordLimits: limits,
     setSession: setCookie,
     clearSession: reply => { reply.clearCookie(sessionCookie, cookieOptions) },

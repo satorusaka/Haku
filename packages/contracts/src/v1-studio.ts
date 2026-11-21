@@ -1,0 +1,39 @@
+import { z } from 'zod'
+import { adapterV1CapabilitySchema } from './v1-adapter.ts'
+import { v1ConfigurationSchema } from './v1-publication.ts'
+
+const id = z.uuid()
+const date = z.iso.datetime()
+const name = z.string().min(1).max(120)
+
+function page<T>(item: z.ZodType<T>) {
+  return z.object({ items: z.array(item).max(100), nextCursor: z.string().min(1).max(512).nullable() })
+}
+
+export const v1DisplaySummarySchema = z.object({
+  id, spaceId: id, name, activeRevisionId: id.nullable(), lastSeenAt: date.nullable(), archived: z.boolean(),
+})
+export const v1DisplayPageSchema = page(v1DisplaySummarySchema)
+export const v1DisplayDraftSchema = z.object({
+  version: z.int().nonnegative(), configuration: v1ConfigurationSchema, activeRevisionId: id.nullable(),
+})
+export const v1DisplayRevisionSchema = z.object({
+  id, displayId: id, publishedAt: date, configuration: v1ConfigurationSchema,
+})
+export const v1PairingPageSchema = page(z.object({ id, displayId: id, createdAt: date, revokedAt: date.nullable(), lastSeenAt: date }))
+export const v1PairLinkSchema = z.object({
+  launchUrl: z.url({ protocol: /^https$/ }), pairingUrl: z.url({ protocol: /^https$/ }), expiresAt: date,
+})
+export const v1ResourcePageSchema = page(z.object({
+  id, integrationId: id, label: name, capabilities: z.array(adapterV1CapabilitySchema).min(1).max(16),
+  availability: z.enum(['ready', 'stale', 'unavailable', 'retired']),
+}))
+export const v1InstalledWidgetPageSchema = page(z.object({ id, key: z.string(), title: name, activeVersionId: id, retired: z.literal(false) }))
+export const v1ControlGrantPageSchema = page(z.object({
+  instanceId: id, inputKey: z.string(), resourceId: id, capability: adapterV1CapabilitySchema, action: z.literal('setPower'),
+}))
+export const v1IntegrationSchema = z.object({
+  id, name, kind: z.enum(['home-assistant', 'external']), enabled: z.boolean(), lastGoodAt: date.nullable(),
+  status: z.enum(['connecting', 'ready', 'offline', 'invalidCredentials', 'incompatible', 'disabled']),
+})
+export const v1IntegrationPageSchema = page(v1IntegrationSchema)

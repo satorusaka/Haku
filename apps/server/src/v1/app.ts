@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import Fastify from 'fastify'
 import type { FastifyReply, FastifyRequest } from 'fastify'
-import { registerDisplayAssets } from '../display-assets.ts'
+import { registerDisplayAssets, registerStudioAssets } from '../reference-assets.ts'
 import { localIdentityRoutes } from './modules/identity/routes.ts'
 import type { LocalIdentityOptions } from './modules/identity/routes.ts'
 import { V1Problem } from './problem.ts'
@@ -56,6 +56,11 @@ export function createV1App(
     return { status: 'ok' }
   })
   if (identity) app.register(localIdentityRoutes, identity)
-  if (identity?.serveDisplay) app.register(async web => { await registerDisplayAssets(web) })
+  if (identity && (identity.serveDisplay || identity.serveStudio)) {
+    app.register(async web => {
+      if (identity.serveStudio) await registerStudioAssets(web)
+      if (identity.serveDisplay) await registerDisplayAssets(web, !identity.serveStudio)
+    })
+  }
   return app
 }

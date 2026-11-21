@@ -1954,14 +1954,17 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
 
     await t.test('OIDC links existing accounts, validates the callback, and leaves local fallback available', async () => {
       const issuer = fakeOidcIssuer()
-      const server = createV1App(() => true, false, { pool, origin, cursorKey, oidc: issuer.settings, oidcFetch: issuer.providerFetch })
+      const makeServer = (serveStudio = false) => createV1App(() => true, false, {
+        pool, origin, cursorKey, oidc: issuer.settings, oidcFetch: issuer.providerFetch, serveStudio,
+      })
+      let server = makeServer()
       const call = (method, path, options = {}) => request(method, path, { ...options, server })
       const local = () => call('POST', '/auth/session', { payload: { username: 'HomeOwner', password: currentOwnerPassword } })
       const cookieNamed = (response, name) => [response.headers['set-cookie']].flat()
         .find(value => value?.startsWith(name + '='))?.split(';')[0]
       try {
         assert.equal((await call('GET', '/auth/state')).json().oidcAvailable, true)
-        const localCookie = authCookie(await local())
+        let localCookie = authCookie(await local())
         const linkPayload = { intent: 'link', password: currentOwnerPassword }
         assert.equal((await call('POST', '/auth/oidc/start', { payload: linkPayload })).statusCode, 401)
         assert.equal((await call('POST', '/auth/oidc/start', { session: localCookie, payload: { ...linkPayload, password: 'wrong' } })).statusCode, 401)
@@ -2005,6 +2008,21 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         assert.equal((await complete('sign-in', { subject: 'external-unlinked-account' })).response.statusCode, 401)
         const { rows: [storedIdentities] } = await setupDb.query('SELECT count(*) FROM haku_v1.oidc_identities')
         assert.equal(storedIdentities.count, '0')
+
+        await server.close()
+        server = makeServer(true)
+        localCookie = authCookie(await local())
+        const completedInStudio = await complete('link')
+        assert.equal(completedInStudio.response.statusCode, 303)
+        assert.equal(completedInStudio.response.headers.location, '/studio/?oidc=linked')
+        const replayInStudio = await call('GET', completedInStudio.path, { session: completedInStudio.browser })
+        assert.equal(replayInStudio.statusCode, 303)
+        assert.equal(replayInStudio.headers.location, '/studio/?oidc=failed')
+        assert.equal(cookieNamed(replayInStudio, 'haku_session'), undefined)
+        const signInStudio = (await complete('sign-in')).response
+        assert.equal(signInStudio.statusCode, 303)
+        assert.equal(signInStudio.headers.location, '/studio/')
+        assert.ok(cookieNamed(signInStudio, 'haku_session'))
       } finally { await server.close() }
     })
 

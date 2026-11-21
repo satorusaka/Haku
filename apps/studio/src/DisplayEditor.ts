@@ -2,8 +2,9 @@ import { computed, defineComponent, h, onMounted, ref } from 'vue'
 import type { PropType } from 'vue'
 import { api, errorMessage, RequestError } from '@haku/browser'
 import { builtinLight, draftConfigSchema, fieldIssues, gridProfileSchema, overlaps, referenceProfile } from '@haku/contracts'
-import type { DisplayDraft, DisplaySummary, DraftPage, FieldIssue, GridProfile, Orientation, Placement, PowerIntent, PublishedDisplay, Resource, WidgetState } from '@haku/contracts'
+import type { DisplayDraft, DisplaySummary, DraftConfig, DraftPage, FieldIssue, GridProfile, Orientation, Placement, PowerIntent, Resource, WidgetState } from '@haku/contracts'
 import { CanvasFit, GridPage } from '@haku/renderer'
+import { authoringV1, studioDraftFromV1 } from './authoringV1.ts'
 import { alert, badge, button, field, Modal, status, textInput } from './ui.ts'
 
 const profiles: [keyof GridProfile, string][] = [
@@ -22,13 +23,15 @@ function placementProblem(p: Placement, profile: GridProfile, others: Placement[
   return ''
 }
 
-type PairLink = { launchUrl: string; url: string; expiresAt: string; qrSvg: string }
-type Publication = { display: PublishedDisplay | null; grants: string[] }
+type PairLink = { launchUrl: string; url: string; expiresAt: string; qrSvg?: string }
+type Publication = { display: { revisionId: string; config: DraftConfig } | null; grants: string[] }
 
 export const DisplayEditor = defineComponent({
   props: {
     display: { type: Object as PropType<DisplaySummary>, required: true },
     displays: { type: Array as PropType<DisplaySummary[]>, required: true },
+    spaceId: String,
+    canManage: { type: Boolean, default: true },
   },
   emits: ['back', 'updated'],
   setup(props, { emit }) {
@@ -48,6 +51,7 @@ export const DisplayEditor = defineComponent({
     const notice = ref('')
     const issues = ref<FieldIssue[]>([])
     const pairLink = ref<PairLink>()
+    const activePairing = ref<string>()
     const confirmRevoke = ref<string>()
     const simulated = ref<Record<string, boolean>>({})
     const config = computed(() => draft.value?.config)
@@ -58,6 +62,9 @@ export const DisplayEditor = defineComponent({
     const profile = computed(() => config.value?.profiles[orientation.value])
     const layout = computed(() => page.value?.layouts[orientation.value])
     const launchUrl = `${location.origin}/display/${props.display.id}`
+    const usesV1 = Boolean(props.spaceId)
+    const pairingId = computed(() => usesV1 ? activePairing.value : props.display.pairingId)
+    let lightDefinitionId = ''
 
     async function run(work: () => Promise<void>) {
       if (busy.value) return
@@ -78,10 +85,37 @@ export const DisplayEditor = defineComponent({
       pageId.value = id
       selectWidget(page.value?.widgets[0]?.id ?? '')
     }
-    async function load() {
-      const [saved, live, catalog] = await Promise.all([
-        api<DisplayDraft>(path + '/draft'), api<Publication>(path + '/published'), api<Resource[]>('/studio/resources?capability=light.v1'),
+    async function readPublication(revisionId: string | null) {
+      if (!usesV1) return api<Publication>(path + '/published')
+      if (!revisionId) return { display: null, grants: [] }
+      const [revision, approvals] = await Promise.all([
+        authoringV1.revision(props.display.id, revisionId), authoringV1.grants(props.display.id),
       ])
+      const config = studioDraftFromV1(revision.configuration, lightDefinitionId)
+      const references = new Map(config.pages.flatMap(page => page.widgets).map(widget => [widget.id, widget.bindings.light]))
+      const grants = approvals.filter(grant => grant.inputKey === 'light' && grant.capability === 'light.power.v1'
+        && references.get(grant.instanceId) === grant.resourceId).map(grant => grant.instanceId)
+      return { display: { revisionId: revision.id, config }, grants }
+    }
+    async function load() {
+      let saved: DisplayDraft
+      let live: Publication
+      let catalog: Resource[]
+      if (props.spaceId) {
+        lightDefinitionId ||= (await authoringV1.lightDefinition()).id
+        const [next, resources, currentPairing] = await Promise.all([
+          authoringV1.draft(props.display.id, lightDefinitionId), authoringV1.resources(props.spaceId),
+          props.canManage ? authoringV1.activePairing(props.display.id) : undefined,
+        ])
+        saved = next
+        live = await readPublication(saved.activeRevisionId)
+        catalog = resources
+        activePairing.value = currentPairing?.id
+      } else {
+        [saved, live, catalog] = await Promise.all([
+          api<DisplayDraft>(path + '/draft'), api<Publication>(path + '/published'), api<Resource[]>('/studio/resources?capability=light.v1'),
+        ])
+      }
       draft.value = saved
       signature.value = JSON.stringify(saved.config)
       published.value = live
@@ -98,9 +132,11 @@ export const DisplayEditor = defineComponent({
       const parsed = draftConfigSchema.safeParse(current.config)
       if (!parsed.success) throw new RequestError(400, { code: 'INVALID_DRAFT', message: 'Check the draft fields.', issues: fieldIssues(parsed.error) })
       const sent = JSON.stringify(current.config)
-      const saved = await api<DisplayDraft>(path + '/draft', { method: 'PUT', body: { expectedDraftVersion: current.draftVersion, config: parsed.data } })
+      const savedVersion = usesV1
+        ? (await authoringV1.save(props.display.id, current.draftVersion, parsed.data, lightDefinitionId)).version
+        : (await api<DisplayDraft>(path + '/draft', { method: 'PUT', body: { expectedDraftVersion: current.draftVersion, config: parsed.data } })).draftVersion
       // Keep edits entered while the request was running and track the exact saved snapshot.
-      current.draftVersion = saved.draftVersion
+      current.draftVersion = savedVersion
       signature.value = sent
     }
     async function publish() {
@@ -111,11 +147,13 @@ export const DisplayEditor = defineComponent({
         notice.value = 'The draft changed during the save. Review it and publish again.'
         return
       }
-      const result = await api<{ revisionId: string }>(path + '/publish', {
-        method: 'POST', body: { expectedDraftVersion: current.draftVersion, expectedActiveRevisionId: current.activeRevisionId },
-      })
-      current.activeRevisionId = result.revisionId
-      published.value = await api(path + '/published')
+      const revisionId = usesV1
+        ? (await authoringV1.publish(props.display.id, current.draftVersion, current.activeRevisionId)).id
+        : (await api<{ revisionId: string }>(path + '/publish', {
+          method: 'POST', body: { expectedDraftVersion: current.draftVersion, expectedActiveRevisionId: current.activeRevisionId },
+        })).revisionId
+      current.activeRevisionId = revisionId
+      published.value = await readPublication(revisionId)
       notice.value = 'Published to the display.'
       emit('updated')
     }
@@ -151,7 +189,7 @@ export const DisplayEditor = defineComponent({
       if (!page.value || !copyTo.value) return
       const source: DraftPage = JSON.parse(JSON.stringify(page.value))
       const destination = `/studio/displays/${copyTo.value}/draft`
-      const target = await api<DisplayDraft>(destination)
+      const target = usesV1 ? await authoringV1.draft(copyTo.value, lightDefinitionId) : await api<DisplayDraft>(destination)
       const widgetsById = new Map(source.widgets.map(({ id }) => [id, crypto.randomUUID()]))
       const enabled = Object.keys(target.config.profiles) as Orientation[]
       const copied: DraftPage = {
@@ -176,7 +214,8 @@ export const DisplayEditor = defineComponent({
       target.config.pages.push(copied)
       target.config.pageOrder.push(copied.id)
       target.config.homePageId ??= copied.id
-      await api(destination, { method: 'PUT', body: { expectedDraftVersion: target.draftVersion, config: target.config } })
+      if (usesV1) await authoringV1.save(target.displayId, target.draftVersion, target.config, lightDefinitionId)
+      else await api(destination, { method: 'PUT', body: { expectedDraftVersion: target.draftVersion, config: target.config } })
       notice.value = 'Page copied to the destination draft.'
       copyTo.value = ''
     }
@@ -285,13 +324,16 @@ export const DisplayEditor = defineComponent({
           const label = resources.value.find(({ id }) => id === item.bindings.light)?.label ?? 'Rebinding required'
           return h('div', { class: 'grant-row' }, [h('div', [h('strong', item.settings.label), h('small', label)]),
             badge(allowed ? 'Allowed' : 'Read only', allowed ? 'success' : ''),
-            button(allowed ? 'Remove control' : 'Allow control', () => run(async () => {
-              await api(`${path}/control-grants/${encodeURIComponent(item.id)}`, { method: 'PUT', body: {
+            props.canManage && item.bindings.light ? button(allowed ? 'Remove control' : 'Allow control', () => run(async () => {
+              const resource = item.bindings.light
+              if (!resource) return
+              if (usesV1) await authoringV1.setGrant(props.display.id, live.revisionId, item.id, resource, !allowed)
+              else await api(`${path}/control-grants/${encodeURIComponent(item.id)}`, { method: 'PUT', body: {
                 expectedActiveRevisionId: live.revisionId, resourceId: item.bindings.light, action: 'setPower', enabled: !allowed,
               } })
-              published.value = await api(path + '/published')
+              published.value = await readPublication(live.revisionId)
               notice.value = allowed ? 'Control removed.' : 'Control allowed for this light.'
-            }), { disabled: busy.value }),
+            }), { disabled: busy.value }) : null,
           ])
         }),
       ])
@@ -300,13 +342,14 @@ export const DisplayEditor = defineComponent({
     return () => h('div', { class: 'display-editor' }, [
       h('div', { class: 'breadcrumb' }, [button('Displays', () => emit('back'), { kind: 'quiet' }), h('span', { 'aria-hidden': 'true' }, '/'), props.display.name]),
       h('header', { class: 'page-header' }, [h('div', [h('h1', props.display.name),
-        h('p', { class: 'muted' }, [h('a', { href: launchUrl, target: '_blank', rel: 'noopener' }, 'Open display'), ' · ', props.display.pairingId ? 'Paired' : 'Unpaired'])]),
-        h('div', { class: 'actions' }, [
-          props.display.pairingId ? button('Revoke pairing', () => { confirmRevoke.value = props.display.pairingId ?? undefined }, { kind: 'danger quiet', disabled: busy.value }) : null,
-          button(props.display.pairingId ? 'Pair replacement' : 'Pair display', () => run(async () => {
-            pairLink.value = await api(path + '/pairing-links', { method: 'POST', body: {} })
+        h('p', { class: 'muted' }, [h('a', { href: launchUrl, target: '_blank', rel: 'noopener' }, 'Open display'),
+          props.canManage ? (pairingId.value ? ' · Paired' : ' · Unpaired') : null])]),
+        props.canManage ? h('div', { class: 'actions' }, [
+          pairingId.value ? button('Revoke pairing', () => { confirmRevoke.value = pairingId.value ?? undefined }, { kind: 'danger quiet', disabled: busy.value }) : null,
+          button(pairingId.value ? 'Pair replacement' : 'Pair display', () => run(async () => {
+            pairLink.value = usesV1 ? await authoringV1.issuePairing(props.display.id) : await api(path + '/pairing-links', { method: 'POST', body: {} })
           }), { disabled: busy.value }),
-        ]),
+        ]) : null,
       ]),
       alert(error.value), status(notice.value),
       issues.value.length ? h('ul', { class: 'notice issues' }, issues.value.map((issue) => h('li', [issue.message, ' ', h('code', issue.path)]))) : null,
@@ -350,7 +393,7 @@ export const DisplayEditor = defineComponent({
         const link = pairLink.value
         if (!link) return null
         return [h('p', { class: 'muted' }, 'Open this link on the target browser and confirm pairing.'),
-          h('img', { class: 'pair-qr', alt: 'QR code for the pairing link', src: 'data:image/svg+xml,' + encodeURIComponent(link.qrSvg) }),
+          link.qrSvg ? h('img', { class: 'pair-qr', alt: 'QR code for the pairing link', src: 'data:image/svg+xml,' + encodeURIComponent(link.qrSvg) }) : null,
           field('Pairing link', h('input', { readonly: true, value: link.url })), h('p', { class: 'muted' }, `Expires at ${new Date(link.expiresAt).toLocaleTimeString()}.`),
           h('div', { class: 'actions' }, [button('Copy link', async () => {
             try { await navigator.clipboard.writeText(link.url); notice.value = 'Pairing link copied.' } catch { error.value = 'Select and copy the pairing link above.' }
@@ -359,7 +402,10 @@ export const DisplayEditor = defineComponent({
       confirmRevoke.value ? h(Modal, { title: 'Revoke this browser pairing?', onClose: () => { confirmRevoke.value = undefined } }, { default: () => [
         h('p', { class: 'muted' }, 'The paired browser will lose access. The display and its publication will remain available for a new pairing.'),
         button('Revoke browser', () => run(async () => {
-          if (confirmRevoke.value) await api(`${path}/pairings/${confirmRevoke.value}`, { method: 'DELETE' })
+          if (confirmRevoke.value && usesV1) {
+            await authoringV1.revokePairing(props.display.id, confirmRevoke.value)
+            activePairing.value = undefined
+          } else if (confirmRevoke.value) await api(`${path}/pairings/${confirmRevoke.value}`, { method: 'DELETE' })
           confirmRevoke.value = undefined
           emit('updated')
           notice.value = 'Browser pairing revoked.'
