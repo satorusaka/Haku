@@ -1,4 +1,4 @@
-FROM node:24-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54 AS build
+FROM node:24-alpine3.24@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS build
 WORKDIR /app
 COPY package.json package-lock.json tsconfig.json ./
 COPY apps ./apps
@@ -9,10 +9,13 @@ RUN npm ci && VITE_HAKU_REFERENCE_V1="${HAKU_REFERENCE_V1}" npm run build
 FROM build AS dependencies
 RUN npm ci --omit=dev --workspace=@haku/server --workspace=@haku/contracts
 
-FROM node:24-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54 AS runtime
+FROM node:24-alpine3.24@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS runtime
 ARG HAKU_BUILD_VERSION=dev
 ARG HAKU_REFERENCE_V1=1
 ENV NODE_ENV=production HAKU_BUILD_VERSION=${HAKU_BUILD_VERSION} HAKU_REFERENCE_V1=${HAKU_REFERENCE_V1}
+# Build tooling and its transitive packages are unnecessary in the serving image.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx \
+    /opt/yarn-* /usr/local/bin/yarn /usr/local/bin/yarnpkg
 WORKDIR /app
 COPY LICENSE ./LICENSE
 COPY --from=dependencies /app/node_modules ./node_modules

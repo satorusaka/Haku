@@ -4,7 +4,14 @@ The [root Compose file](../../compose.yaml) publishes Haku at `127.0.0.1:3000` f
 
 ## Choose an image and configure the deployment
 
-For a source build, run `docker build -t haku:local .` from the repository root. The Dockerfile pins the Node base image and builds both v1 reference clients. Compose pins its PostgreSQL image. For a packaged v1 build, use its matching source checkout and set `HAKU_IMAGE` to the published image reference including its digest. Set the `HAKU_BUILD_VERSION` build argument when preparing a versioned image.
+For a source build, run both builds from the repository root. The Haku image includes both v1 reference clients. The PostgreSQL image starts from official PostgreSQL 18.7 with pinned Alpine security packages.
+
+```sh
+docker build -t haku:local .
+docker build -f deploy/postgres.Dockerfile -t haku-postgres:local .
+```
+
+For a packaged v1 build, use its matching source checkout and set `HAKU_IMAGE` and `HAKU_POSTGRES_IMAGE` to the release’s immutable image references. Set the `HAKU_BUILD_VERSION` build argument when preparing a versioned Haku image.
 
 From the repository root, copy the template and create the secret files for a fresh installation. Keep all secrets in protected host storage.
 
@@ -28,6 +35,7 @@ Edit `.env` to configure the deployment. The `DATABASE_URL`, `HAKU_HOST`, and `H
 | Setting | Value |
 | --- | --- |
 | `HAKU_IMAGE` | `haku:local` for the source build or the immutable image reference for a packaged v1 build. |
+| `HAKU_POSTGRES_IMAGE` | `haku-postgres:local` for the source build or the matching PostgreSQL image digest for a packaged v1 build. |
 | `HAKU_ORIGIN` | The stable trusted HTTPS origin for Studio, display launch, and OIDC |
 | `HAKU_BIND_ADDRESS` | Address on the Docker host for the published app port. Defaults to `127.0.0.1`. |
 | `HAKU_HOST_PORT` | Published app port on the Docker host. Defaults to `3000`. |

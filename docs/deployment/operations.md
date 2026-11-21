@@ -64,7 +64,7 @@ haku_recovery() {
 }
 ```
 
-In `$recovery_dir/.env`, set `HAKU_IMAGE` to the backed-up image version and `HAKU_ORIGIN` to a separate recovery HTTPS hostname. The recovery helper requests an unused loopback port. Use `haku_recovery config` to confirm the resolved project, image, and origin before importing data.
+In `$recovery_dir/.env`, set `HAKU_IMAGE` and `HAKU_POSTGRES_IMAGE` to the backed-up image references and `HAKU_ORIGIN` to a separate recovery HTTPS hostname. The recovery helper requests an unused loopback port. Use `haku_recovery config` to confirm the resolved project, image, and origin before importing data.
 
 Set the two paths below to your protected archive and its matching encryption key. Generate new database passwords for the recovery instance.
 

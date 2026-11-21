@@ -12,11 +12,12 @@ x-haku-logging: &haku-logging
 services:
   db:
     logging: *haku-logging
-    image: postgres:18.7-bookworm@sha256:1757c628698dd1ca67ff7a5fc386bfd91040afc62a45484c346c788b0cbe5402
+    image: ${HAKU_POSTGRES_IMAGE:-haku-postgres:local}
     restart: unless-stopped
     environment:
       POSTGRES_DB: haku_v1
       POSTGRES_USER: haku_bootstrap
+      POSTGRES_INITDB_ARGS: "--locale-provider=builtin --builtin-locale=C.UTF-8"
       POSTGRES_PASSWORD_FILE: /run/secrets/db_bootstrap_password
     secrets: [db_bootstrap_password, db_migration_password, db_app_password]
     volumes:
