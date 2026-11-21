@@ -272,6 +272,7 @@ const { items } = await catalog.json()
 assert.equal(items.length, 1)
 assert.equal(items[0].label, 'Example temperature')
 assert.deepEqual(items[0].capabilities, ['sensor.number.v1'])
+assert.equal(items[0].availability, 'ready')
 const previous = process.env.HAKU_SMOKE_RESOURCE_ID
 if (previous) assert.equal(items[0].id, previous)
 console.log(id, items[0].id)

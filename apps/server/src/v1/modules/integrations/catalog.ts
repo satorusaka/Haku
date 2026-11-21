@@ -4,6 +4,7 @@ import type { AdapterV1Resource } from '@haku/contracts'
 import type { PoolClient } from 'pg'
 import { z } from 'zod'
 import type { integrationCredentialCipher } from './credentials.ts'
+import type { CatalogResourceIdentity } from './observations.ts'
 
 const displayText = z.string().min(1).max(120).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value))
 const generationSchema = z.uuid()
@@ -81,6 +82,14 @@ async function upsertResources(db: PoolClient, integrationId: string, resources:
 
 async function recordSequence(db: PoolClient, integrationId: string, sequence: number) {
   await db.query('UPDATE haku_v1.integrations SET catalog_sequence = $2 WHERE id = $1', [integrationId, sequence])
+}
+
+export async function activeCatalogIdentities(db: PoolClient, integrationId: string) {
+  const { rows } = await db.query<CatalogResourceIdentity>(`
+    SELECT id, external_key AS key, capabilities FROM haku_v1.resources
+    WHERE integration_id = $1 AND retired_at IS NULL
+  `, [integrationId])
+  return rows
 }
 
 // Call within a transaction after assembling a complete snapshot for this connection.

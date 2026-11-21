@@ -6,7 +6,7 @@ import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
 import { AdapterProtocolError } from './adapter-ingress.ts'
 import { AdapterEndpointError } from './adapter-socket.ts'
-import { applyResourceChanges, beginCatalogConnection, replaceResourceCatalog } from './catalog.ts'
+import { activeCatalogIdentities, applyResourceChanges, beginCatalogConnection, replaceResourceCatalog } from './catalog.ts'
 import type { IntegrationConfiguration } from './catalog.ts'
 import { integrationCredentialCipher } from './credentials.ts'
 import { connectExternalAdapter } from './external-session.ts'
@@ -16,6 +16,8 @@ import {
   requestIntegrationReconnect, resetIntegrations, retireIntegration, setIntegrationEnabled,
 } from './lifecycle-store.ts'
 import type { Status } from './lifecycle-store.ts'
+import { createObservationCache } from './observations.ts'
+import type { CatalogResourceIdentity } from './observations.ts'
 
 type SocketOptions = Parameters<typeof connectExternalAdapter>[2]
 type Session = Pick<Awaited<ReturnType<typeof connectExternalAdapter>>, 'close' | 'closed'>
@@ -37,6 +39,7 @@ function adapterFor(kind: IntegrationConfiguration['kind']) {
 
 export function createIntegrationLifecycle(pool: Pool, key: Buffer, socketOptions?: SocketOptions, reportFailure = () => {}) {
   const cipher = integrationCredentialCipher(key)
+  const observations = createObservationCache()
   const workers = new Map<string, Worker>()
   const probes = new Set<Promise<Probe>>()
   const closing = new AbortController()
@@ -49,27 +52,35 @@ export function createIntegrationLifecycle(pool: Pool, key: Buffer, socketOption
       await recordIntegrationStatus(pool, id, generation, 'incompatible')
       return { status: 'incompatible', reachedBaseline: false } as const
     }
+    observations.begin(id, generation)
     let reachedBaseline = false
     let status: Status
     try {
       const session = await adapterFor(stored.kind)({ integrationId: id, ...stored }, async (update, sessionSignal) => {
         if (signal.aborted || sessionSignal.aborted) throw new Error('Integration was interrupted.')
         let current = true
+        let identities: CatalogResourceIdentity[] | null | undefined
         if (update.type === 'ready') {
           if (update.providerInstanceId !== providerInstanceId
             || !update.capabilities.some(id => adapterV1CapabilitySchema.safeParse(id).success)) {
             throw new AdapterProtocolError('Adapter identity or capabilities do not match this integration.')
           }
         } else if (update.type === 'catalog.complete') {
-          current = await inV1Transaction(pool, db => replaceResourceCatalog(db, id, generation, update.seq, update.resources))
+          identities = await inV1Transaction(pool, async db =>
+            (await replaceResourceCatalog(db, id, generation, update.seq, update.resources)) ? activeCatalogIdentities(db, id) : null)
         } else if (update.type === 'resources.changed') {
           const { upserts, retiredKeys } = update
-          current = await inV1Transaction(pool, db => applyResourceChanges(db, id, generation, update.seq, { upserts, retiredKeys }))
+          identities = await inV1Transaction(pool, async db =>
+            (await applyResourceChanges(db, id, generation, update.seq, { upserts, retiredKeys })) ? activeCatalogIdentities(db, id) : null)
+        } else if (update.type === 'observations') {
+          observations.record(id, generation, update.observations)
         } else if (update.type === 'baseline.end') {
           current = await recordIntegrationStatus(pool, id, generation, 'ready')
           reachedBaseline = current
+          if (current && !signal.aborted && !sessionSignal.aborted) observations.setConnected(id, generation, true)
         }
-        if (!current) throw new Error('Integration generation was replaced.')
+        if (!current || identities === null) throw new Error('Integration generation was replaced.')
+        if (identities && !signal.aborted && !sessionSignal.aborted) observations.setCatalog(id, generation, identities)
       }, socketOptions)
       if (signal.aborted) session.close()
       else signal.addEventListener('abort', session.close, { once: true })
@@ -78,6 +89,8 @@ export function createIntegrationLifecycle(pool: Pool, key: Buffer, socketOption
       status = outcome === 'invalidCredentials' || outcome === 'incompatible' ? outcome : 'offline'
     } catch (error) {
       status = failure(error)
+    } finally {
+      observations.setConnected(id, generation, false)
     }
     if (!signal.aborted) await recordIntegrationStatus(pool, id, generation, status)
     return { status, reachedBaseline }
@@ -194,6 +207,7 @@ export function createIntegrationLifecycle(pool: Pool, key: Buffer, socketOption
   }
 
   return {
+    observations,
     async start() {
       for (const id of await resetIntegrations(pool)) wake(id)
     },
@@ -225,6 +239,7 @@ export function createIntegrationLifecycle(pool: Pool, key: Buffer, socketOption
     },
     async retire(id: string) {
       await inV1Transaction(pool, db => retireIntegration(db, id))
+      observations.forget(id)
       wake(id)
     },
     async setEnabled(id: string, enabled: boolean) {

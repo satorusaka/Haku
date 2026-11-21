@@ -9,6 +9,7 @@ import type { AdapterSessionOutcome, AdapterSessionUpdate } from './external-ses
 
 const capability = 'light.power.v1'
 const startupDeadlineMs = 8000
+const refreshIntervalMs = 20000
 const maximumHomeAssistantEntries = 10000
 const haId = z.string().regex(/^[0-9a-fA-F]{32}$/).toLowerCase()
 const providerUser = z.object({ id: haId.transform(id => `${id.slice(0, 8)}-${id.slice(8, 12)}-${id.slice(12, 16)}-${id.slice(16, 20)}-${id.slice(20)}`).pipe(z.uuid()) })
@@ -62,11 +63,12 @@ export async function connectHomeAssistant(
   const lifetime = new AbortController()
   const known = new Map<string, HomeAssistantResource>()
   const readable = new Set<string>()
-  const pending = new Map<string, HomeAssistantState | null>()
+  const pending = new Map<string, { state: HomeAssistantState | null; refreshed: boolean }>()
   let status: AdapterSessionOutcome | undefined
   let live = false
   let flushing = false
   let seq = 0
+  let refreshTimer: NodeJS.Timeout | undefined
   const startupTimer = setTimeout(() => close('offline'), startupDeadlineMs)
 
   function close(outcome: AdapterSessionOutcome) {
@@ -75,6 +77,7 @@ export async function connectHomeAssistant(
     lifetime.abort()
     pending.clear()
     clearTimeout(startupTimer)
+    clearInterval(refreshTimer)
     channel.close()
   }
 
@@ -85,6 +88,7 @@ export async function connectHomeAssistant(
         lifetime.abort()
         pending.clear()
         clearTimeout(startupTimer)
+        clearInterval(refreshTimer)
       }
       resolve(status)
     }
@@ -109,7 +113,7 @@ export async function connectHomeAssistant(
         pending.clear()
         const reports: Observation[] = []
         const updates: AdapterV1Resource[] = []
-        for (const [entity, next] of batch) {
+        for (const [entity, { state: next, refreshed }] of batch) {
           if ((!readable.has(entity) && next) || (known.has(entity) && !next)) {
             // Reconcile state membership with a fresh registry and state snapshot.
             close('offline')
@@ -118,7 +122,7 @@ export async function connectHomeAssistant(
           const resource = known.get(entity)
           if (!resource || !next) continue
           const reportedAt = reportedTime(next.last_updated)
-          if (reportedAt <= resource.observedAt) continue
+          if (reportedAt < resource.observedAt || (reportedAt === resource.observedAt && !refreshed)) continue
           resource.observedAt = reportedAt
           const label = entityLabel(next)
           if (label !== resource.descriptor.label) {
@@ -139,19 +143,47 @@ export async function connectHomeAssistant(
     }
   }
 
+  function queueState(entity: string, next: HomeAssistantState | null, refreshed = false) {
+    if (!pending.has(entity) && pending.size >= adapterV1MaxResources) {
+      close('overloaded')
+      return
+    }
+    const prior = pending.get(entity)?.state
+    if (!prior || !next || reportedTime(next.last_updated) >= reportedTime(prior.last_updated)) {
+      pending.set(entity, { state: next, refreshed })
+    }
+  }
+
   channel.onEvent = incoming => {
     if (status) return
     const event = stateEvent.safeParse(incoming)
     if (!event.success) return
     const { entity_id: entity, new_state: next } = event.data.data
     if (!isLight(entity) || (next && next.entity_id !== entity)) return
-    if (!pending.has(entity) && pending.size >= adapterV1MaxResources) {
-      close('overloaded')
+    if (live && !next && known.has(entity)) {
+      close('offline')
       return
     }
-    const prior = pending.get(entity)
-    if (!prior || !next || reportedTime(next.last_updated) >= reportedTime(prior.last_updated)) pending.set(entity, next)
+    queueState(entity, next)
     if (live && !flushing) void flushStates()
+  }
+
+  async function refreshStates() {
+    try {
+      const lights = statesSchema.parse(await channel.request({ type: 'get_states' })).filter(item => isLight(item.entity_id))
+      if (status) return
+      if (lights.length !== readable.size || lights.some(item => !readable.has(item.entity_id))) {
+        close('offline')
+        return
+      }
+      for (const item of lights) {
+        if (known.has(item.entity_id)) queueState(item.entity_id, item, true)
+        if (status) return
+      }
+      if (!flushing) void flushStates()
+    } catch {
+      close('offline')
+    }
   }
 
   async function initialize() {
@@ -195,6 +227,7 @@ export async function connectHomeAssistant(
       clearTimeout(startupTimer)
       if (status) return
       live = true
+      refreshTimer = setInterval(() => void refreshStates(), refreshIntervalMs)
       await flushStates()
     } catch (error) {
       close(error instanceof AdapterProtocolError || error instanceof ZodError || error instanceof HaRejected ? 'incompatible' : 'offline')

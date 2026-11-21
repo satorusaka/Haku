@@ -257,7 +257,7 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
 
   registerDisplayRoutes(app, pool, cursorKey)
   registerPairingRoutes(app, pool, origin, cursorKey)
-  registerResourceRoutes(app, pool, cursorKey)
+  registerResourceRoutes(app, pool, cursorKey, options.integrations?.observations)
   registerWidgetRoutes(app, pool, cursorKey)
   if (options.integrations) registerIntegrationRoutes(app, pool, cursorKey, options.integrations)
 
