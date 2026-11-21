@@ -27,5 +27,8 @@ export type {
 } from './v1-runtime.ts'
 export { v1ManualNavigationSchema, v1RuleDraftSchema, v1RuleRunSchema, v1RuleSchema, v1RuleVersionSchema } from './v1-context.ts'
 export type { V1ManualNavigation, V1Rule, V1RuleDraft, V1RuleRun } from './v1-context.ts'
+export {
+  v1AccountSchema, v1AuthStateSchema, v1HttpProblemSchema, v1OidcRedirectSchema, v1PairingSessionSchema, v1SpacePageSchema,
+} from './v1-http.ts'
 
 export const referenceProfile = { cols: 10, rows: 6, widthCssPx: 800, heightCssPx: 480, paddingCssPx: 12, gapCssPx: 8 }

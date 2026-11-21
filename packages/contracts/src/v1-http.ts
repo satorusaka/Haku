@@ -1,0 +1,41 @@
+import { z } from 'zod'
+
+const uuid = z.uuid()
+const issue = z.object({
+  path: z.string().max(512), code: z.string().min(1).max(100), message: z.string().min(1).max(512),
+})
+
+export const v1HttpProblemSchema = z.object({
+  type: z.string(),
+  title: z.string().min(1).max(120),
+  status: z.int().min(400).max(599),
+  requestId: uuid,
+  code: z.string().min(1).max(100),
+  detail: z.string().min(1).max(512).optional(),
+  currentRevisionId: uuid.nullable().optional(),
+  issues: z.array(issue).max(100).optional(),
+  affectedDisplayIds: z.array(uuid).max(500).optional(),
+  affectedRuleIds: z.array(uuid).max(256).optional(),
+})
+
+export const v1AccountSchema = z.object({
+  id: uuid, username: z.string().min(1).max(64), role: z.enum(['owner', 'editor']),
+  active: z.boolean(), oidcLinked: z.boolean(),
+})
+
+export const v1AuthStateSchema = z.object({
+  bootstrapRequired: z.boolean(), oidcAvailable: z.boolean(), account: v1AccountSchema.nullable(),
+})
+
+export const v1OidcRedirectSchema = z.object({
+  redirectUrl: z.url({ protocol: /^https$/ }),
+})
+
+export const v1SpacePageSchema = z.object({
+  items: z.array(z.object({ id: uuid, name: z.string().min(1).max(120), archived: z.boolean() })).max(100),
+  nextCursor: z.string().min(1).max(512).nullable(),
+})
+
+export const v1PairingSessionSchema = z.object({
+  pairingId: uuid, displayId: uuid, activeRevisionId: uuid.nullable(),
+})
