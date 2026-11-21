@@ -69,8 +69,16 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=HakuComposeSmoke \
   -addext subjectAltName=IP:127.0.0.1 -keyout "$workspace/tls.key" -out "$workspace/tls.crt" 2>/dev/null
 
 echo 'Build the v1 image and start a disposable HTTPS proxy for the published port.'
-docker build --tag "$original_image" .
-docker build -f deploy/postgres.Dockerfile --tag "$HAKU_POSTGRES_IMAGE" .
+if [[ -n ${HAKU_VERIFY_APP_IMAGE:-} ]]; then
+  docker image tag "$HAKU_VERIFY_APP_IMAGE" "$original_image"
+else
+  docker build --tag "$original_image" .
+fi
+if [[ -n ${HAKU_VERIFY_POSTGRES_IMAGE:-} ]]; then
+  docker image tag "$HAKU_VERIFY_POSTGRES_IMAGE" "$HAKU_POSTGRES_IMAGE"
+else
+  docker build -f deploy/postgres.Dockerfile --tag "$HAKU_POSTGRES_IMAGE" .
+fi
 touch "$workspace/upstream-port"
 node deploy/smoke-proxy.mjs "$workspace" > "$workspace/proxy.log" 2>&1 &
 proxy_pid=$!
