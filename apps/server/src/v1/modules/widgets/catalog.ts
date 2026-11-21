@@ -26,6 +26,11 @@ export async function stageWidgetVersion(db: PoolClient, manifest: V1WidgetPacka
     'SELECT id, retired FROM haku_v1.widget_definitions WHERE key = $1 FOR UPDATE', [manifest.key],
   )
   if (definition.retired) throw new V1Problem(409, 'WIDGET_RETIRED', 'Conflict')
+  const reserved = await db.query(`
+    INSERT INTO haku_v1.widget_version_releases (definition_id, release)
+    VALUES ($1, $2) ON CONFLICT DO NOTHING
+  `, [definition.id, manifest.release])
+  if (!reserved.rowCount) throw new V1Problem(409, 'WIDGET_VERSION_EXISTS', 'Conflict')
   const { rows: [version] } = await db.query<WidgetVersion>(`
     INSERT INTO haku_v1.widget_versions (definition_id, id, digest, release, artifact)
     VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING RETURNING ${columns}

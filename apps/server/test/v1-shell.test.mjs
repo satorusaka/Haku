@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import pg from 'pg'
 import { createV1App } from '../src/v1/app.ts'
 import { acquireV1Database, verifyV1Lock } from '../src/v1/database.ts'
+import { verifyV1Retention } from '../test-support/verify-v1-retention.mjs'
 import { checkV1Schema, checkV1ServingPrivileges, migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 
 const testDatabase = process.env.HAKU_V1_TEST_DATABASE_URL
@@ -68,6 +69,7 @@ test('v1 PostgreSQL bootstraps atomically and keeps serving privileges separate'
     assert.equal((await lock.client.query('SELECT id FROM public.haku_owner')).rows[0].id, 1)
     await lock.client.query('DROP TABLE public.haku_owner')
 
+    await migrateV1Schema(lock.client, migrations.slice(0, -1), role)
     await migrateV1Schema(lock.client, migrations, role)
     await migrateV1Schema(lock.client, migrations, role)
     await assert.rejects(migrateV1Schema(lock.client, [...migrations, broken], role), { code: '22012' })
@@ -85,6 +87,12 @@ test('v1 PostgreSQL bootstraps atomically and keeps serving privileges separate'
     await assert.rejects(acquireV1Database(migratorUrl.href, 'migrate', () => undefined), /Another Haku v1/)
     await assert.rejects(server.client.query('DELETE FROM haku_v1.migrations'), { code: '42501' })
     await assert.rejects(server.client.query('CREATE TABLE haku_v1.forbidden (id integer)'), { code: '42501' })
+    await t.test('bounded history maintenance preserves protected records and leaves busy rows alone', async () => {
+      const fixture = new pg.Client({ connectionString: migratorUrl.href })
+      await fixture.connect()
+      try { await verifyV1Retention(fixture, server.client) }
+      finally { await fixture.end() }
+    })
     const { rows: [backend] } = await server.client.query('SELECT pg_backend_pid() AS pid')
     await admin.query('SELECT pg_terminate_backend($1)', [backend.pid])
     await lost

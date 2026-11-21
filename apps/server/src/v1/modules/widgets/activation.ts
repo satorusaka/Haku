@@ -89,7 +89,9 @@ export async function activateWidgetVersion(db: PoolClient, id: string, versionI
   let affectedDisplayIds: string[] = []
   if (definition.activeVersionId !== versionId) {
     affectedDisplayIds = await republishAffectedDisplays(db, target)
-    await db.query('UPDATE haku_v1.widget_definitions SET active_version_id = $2 WHERE id = $1', [id, versionId])
+    await db.query(`
+      UPDATE haku_v1.widget_definitions SET previous_version_id = active_version_id, active_version_id = $2 WHERE id = $1
+    `, [id, versionId])
   }
   return {
     definition: { ...definition, activeVersionId: versionId, title: target.package.title, retired: false },

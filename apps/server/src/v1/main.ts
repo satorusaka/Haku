@@ -61,7 +61,7 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
   if (!/^[a-z0-9][a-z0-9.+-]{0,63}$/i.test(serverVersion)) throw new V1StartupError('Invalid Haku build version.')
   requireArgon2()
   let ready = false
-  let auditPruneAt = 0
+  let maintenanceAt = 0
   let timer: NodeJS.Timeout | undefined
   let closing: Promise<void> | undefined
   let app: FastifyInstance | undefined
@@ -97,9 +97,10 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
     try {
       await verifyV1Lock(lock.client)
       await checkV1Schema(lock.client, migrations)
-      if (pool && ready && performance.now() >= auditPruneAt) {
-        auditPruneAt = performance.now() + 60000
-        await pruneExpiredAudit(pool).catch(() => app?.log.warn('Haku v1 could not prune expired audit records'))
+      if (pool && ready && performance.now() >= maintenanceAt) {
+        maintenanceAt = performance.now() + 60000
+        void pool.query('SELECT haku_v1.prune_history()').catch(() => app?.log.warn('Haku v1 could not prune expired history'))
+        void pruneExpiredAudit(pool).catch(() => app?.log.warn('Haku v1 could not prune expired audit records'))
       }
       if (ready) timer = setTimeout(() => void probe(), 1000)
     } catch {
