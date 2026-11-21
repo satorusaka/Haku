@@ -18,6 +18,8 @@ If Haku loses its PostgreSQL ownership connection, it stops serving and exits. C
 
 The reference services use Docker’s local log driver with five 20 MB segments per container. Use `haku_compose logs` to inspect them. Protect access to the startup logs because they contain the short-lived first-use code. [Docker log rotation](https://docs.docker.com/engine/logging/drivers/local/)
 
+Haku retains active publications and protects history referenced by retained commands, navigation and widget bindings. The history task keeps the newest 20 display revisions and up to 200 revisions from the last 30 days per display. It keeps the newest 10 widget versions and up to 128 versions from the last 90 days per widget, plus the active and previous versions. Take regular archives if you need older history.
+
 ## Upgrade and rollback
 
 Record the current image and PostgreSQL versions and take a verified backup. This procedure upgrades an existing v1 installation. Start a separate fresh installation when moving from the preview. Stop Haku during the migration. Update `HAKU_IMAGE` in `.env`, then run the one-shot job with the new image before starting the application.
