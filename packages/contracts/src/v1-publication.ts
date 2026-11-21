@@ -5,9 +5,9 @@ import type { FieldIssue } from './messages.ts'
 const orientation = z.enum(['landscape', 'portrait'])
 const uuid = z.uuid()
 const id = uuid.toLowerCase()
-const pageId = z.string().min(1).max(128).refine(value => !/\p{Cc}/u.test(value))
+const pageId = z.string().min(1).max(128).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value))
 const mapKey = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/)
-const setting = z.union([z.string().max(512).refine(value => !value.includes('\0')), z.number(), z.boolean(), z.null()])
+const setting = z.union([z.string().max(512).refine(value => !/[\p{Cs}\0]/u.test(value)), z.number(), z.boolean(), z.null()])
 const profile = gridProfileSchema.strict().safeExtend({
   paddingCssPx: z.int().min(0).max(1024),
   gapCssPx: z.int().min(0).max(1024),
@@ -28,7 +28,7 @@ const widget = z.strictObject({
 })
 const page = z.strictObject({
   id: pageId,
-  name: z.string().min(1).max(120).refine(value => !/\p{Cc}/u.test(value)),
+  name: z.string().min(1).max(120).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value)),
   background: z.strictObject({ type: z.literal('solid'), color: z.string().regex(/^#[0-9a-fA-F]{6}$/) }).nullable(),
   widgets: z.array(widget).max(100),
   layouts: z.partialRecord(orientation, layout),

@@ -3,7 +3,7 @@ import type { V1WidgetPackage } from '@haku/contracts'
 import type { Pool, PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 
-type Version = { id: string; definitionId: string; digest: string; package: V1WidgetPackage; createdAt: Date }
+export type WidgetVersion = { id: string; definitionId: string; digest: string; package: V1WidgetPackage; createdAt: Date }
 type Definition = { id: string; key: string; title: string; activeVersionId: string; retired: false }
 const columns = 'id, definition_id AS "definitionId", digest, artifact AS "package", created_at AS "createdAt"'
 
@@ -25,7 +25,7 @@ export async function stageWidgetVersion(db: PoolClient, manifest: V1WidgetPacka
     'SELECT id, retired FROM haku_v1.widget_definitions WHERE key = $1 FOR UPDATE', [manifest.key],
   )
   if (definition.retired) throw new V1Problem(409, 'WIDGET_RETIRED', 'Conflict')
-  const { rows: [version] } = await db.query<Version>(`
+  const { rows: [version] } = await db.query<WidgetVersion>(`
     INSERT INTO haku_v1.widget_versions (definition_id, id, digest, release, artifact)
     VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING RETURNING ${columns}
   `, [definition.id, randomUUID(), packageDigest(manifest), manifest.release, manifest])
@@ -48,7 +48,7 @@ export async function listWidgets(pool: Pool, after: string | null, limit: numbe
 export async function listWidgetVersions(pool: Pool, definitionId: string, after: string | null, limit: number) {
   const found = await pool.query('SELECT 1 FROM haku_v1.widget_definitions WHERE id = $1', [definitionId])
   if (!found.rowCount) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
-  const { rows } = await pool.query<Version>(`
+  const { rows } = await pool.query<WidgetVersion>(`
     SELECT ${columns} FROM haku_v1.widget_versions
     WHERE definition_id = $1 AND ($2::uuid IS NULL OR id > $2) ORDER BY id LIMIT $3
   `, [definitionId, after, limit])
@@ -56,7 +56,7 @@ export async function listWidgetVersions(pool: Pool, definitionId: string, after
 }
 
 export async function readWidgetVersion(pool: Pool, definitionId: string, versionId: string, owner: boolean) {
-  const { rows: [version] } = await pool.query<Version>(`
+  const { rows: [version] } = await pool.query<WidgetVersion>(`
     SELECT ${columns} FROM haku_v1.widget_versions AS version
     WHERE version.definition_id = $1 AND version.id = $2 AND ($3 OR EXISTS (
       SELECT 1 FROM haku_v1.widget_definitions AS definition
@@ -65,4 +65,18 @@ export async function readWidgetVersion(pool: Pool, definitionId: string, versio
   `, [definitionId, versionId, owner])
   if (!version) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
   return version
+}
+
+export async function lockActiveWidgetVersions(db: PoolClient, definitionIds: string[]) {
+  if (!definitionIds.length) return []
+  const { rows } = await db.query<WidgetVersion>(`
+    SELECT version.id, version.definition_id AS "definitionId", version.digest,
+      version.artifact AS "package", version.created_at AS "createdAt"
+    FROM haku_v1.widget_definitions AS definition
+    JOIN haku_v1.widget_versions AS version
+      ON version.definition_id = definition.id AND version.id = definition.active_version_id
+    WHERE definition.id = ANY($1::uuid[]) AND NOT definition.retired
+    ORDER BY definition.id FOR SHARE OF definition
+  `, [definitionIds])
+  return rows
 }
