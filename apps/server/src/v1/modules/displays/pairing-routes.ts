@@ -7,6 +7,7 @@ import { V1Problem } from '../../problem.ts'
 import { requireOwner } from '../identity/http.ts'
 import { createAuthLimits } from '../identity/limits.ts'
 import { isOpaqueToken } from '../identity/sessions.ts'
+import type { RuntimeChanges } from '../runtime/changes.ts'
 import { createPairingLink, displayCookie, listPairings, readDisplaySession, redeemPairingLink, revokePairing } from './pairings.ts'
 
 const cookieOptions = { path: '/', httpOnly: true, secure: true, sameSite: 'lax', maxAge: 365 * 86400 } as const
@@ -14,7 +15,7 @@ const displayParams = z.strictObject({ displayId: z.uuid().toLowerCase() })
 const pairingParams = displayParams.extend({ pairingId: z.uuid().toLowerCase() })
 const redeemBody = displayParams.extend({ code: z.string().refine(isOpaqueToken) })
 
-export function registerPairingRoutes(app: FastifyInstance, pool: Pool, origin: string, cursorKey: Buffer) {
+export function registerPairingRoutes(app: FastifyInstance, pool: Pool, origin: string, cursorKey: Buffer, changes: RuntimeChanges) {
   const { readPage, pageOf } = createPaging(cursorKey)
   const limits = createAuthLimits()
 
@@ -36,6 +37,7 @@ export function registerPairingRoutes(app: FastifyInstance, pool: Pool, origin: 
     const owner = await requireOwner(pool, request)
     const { displayId, pairingId } = validate(pairingParams, request.params)
     await inV1Transaction(pool, db => revokePairing(db, owner.id, displayId, pairingId))
+    changes.emit('display', displayId)
     return reply.code(204).send()
   })
 
@@ -43,6 +45,7 @@ export function registerPairingRoutes(app: FastifyInstance, pool: Pool, origin: 
     if (!limits.allow(`pairing:${request.ip}`, 30)) throw new V1Problem(429, 'TRY_LATER', 'Too Many Requests', 60)
     const { displayId, code } = validate(redeemBody, request.body)
     const result = await inV1Transaction(pool, db => redeemPairingLink(db, displayId, code))
+    changes.emit('display', displayId)
     return reply.code(201).setCookie(displayCookie, result.token, cookieOptions).send(result.session)
   })
 

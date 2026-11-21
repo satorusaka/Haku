@@ -3,6 +3,8 @@ import { v1ConfigurationSchema } from './v1-publication.ts'
 import { v1WidgetPackageSchema } from './v1-widgets.ts'
 
 export const v1SnapshotMaxBytes = 512 * 1024
+export const v1DisplayFrameMaxBytes = 256 * 1024
+export const v1DisplaySubprotocol = 'haku.display.v1'
 const id = z.uuid()
 const key = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/)
 const receivedAt = z.iso.datetime().nullable()
@@ -27,10 +29,24 @@ const version = z.strictObject({
   createdAt: z.iso.datetime(),
 })
 const navigation = z.strictObject({ revisionId: id, navigationId: id, pageId: z.string().min(1).max(128), expiresAt: z.iso.datetime() })
+const counter = z.int().nonnegative()
+const frame = z.strictObject({ v: z.literal(1), seq: z.int().positive() })
+
+export const v1DisplayStreamSchema = z.discriminatedUnion('type', [
+  frame.extend({ type: z.literal('sync'), revisionId: id.nullable(), projectionVersion: counter }),
+  frame.extend({ type: z.literal('state'), revisionId: id, projectionVersion: counter, widgets: z.array(widgetState).max(100) }),
+  frame.extend({ type: z.literal('heartbeat') }),
+  frame.extend({ type: z.literal('revoked'), pairingId: id }),
+  frame.extend({ type: z.literal('navigation'), ...navigation.shape }),
+  frame.extend({
+    type: z.literal('command.result'), revisionId: id, commandId: id,
+    outcome: z.enum(['confirmed', 'different', 'failed', 'unknown', 'canceled']),
+  }),
+])
 
 export const v1RuntimeSnapshotSchema = z.strictObject({
   revisionId: id,
-  projectionVersion: z.int().nonnegative(),
+  projectionVersion: counter,
   configuration: v1ConfigurationSchema,
   definitions: z.array(version).max(100),
   widgets: z.array(widgetState).max(100),
@@ -39,3 +55,4 @@ export const v1RuntimeSnapshotSchema = z.strictObject({
 export type V1RuntimeSnapshot = z.infer<typeof v1RuntimeSnapshotSchema>
 export type V1RuntimeWidgetState = z.infer<typeof widgetState>
 export type V1RuntimeInputState = z.infer<typeof inputState>
+export type V1DisplayStreamFrame = z.infer<typeof v1DisplayStreamSchema>

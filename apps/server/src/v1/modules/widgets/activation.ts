@@ -66,6 +66,7 @@ async function republishAffectedDisplays(db: PoolClient, target: WidgetVersion) 
       affectedDisplayIds: incompatibleDisplays, issues,
     })
   }
+  return displays.map(display => display.id)
 }
 
 async function requireUnreferencedDefinition(db: PoolClient, id: string) {
@@ -84,11 +85,15 @@ export async function activateWidgetVersion(db: PoolClient, id: string, versionI
     FROM haku_v1.widget_versions WHERE definition_id = $1 AND id = $2
   `, [id, versionId])
   if (!target) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+  let affectedDisplayIds: string[] = []
   if (definition.activeVersionId !== versionId) {
-    await republishAffectedDisplays(db, target)
+    affectedDisplayIds = await republishAffectedDisplays(db, target)
     await db.query('UPDATE haku_v1.widget_definitions SET active_version_id = $2 WHERE id = $1', [id, versionId])
   }
-  return { ...definition, activeVersionId: versionId, title: target.package.title, retired: false }
+  return {
+    definition: { ...definition, activeVersionId: versionId, title: target.package.title, retired: false },
+    affectedDisplayIds,
+  }
 }
 
 export async function retireWidgetDefinition(db: PoolClient, id: string) {

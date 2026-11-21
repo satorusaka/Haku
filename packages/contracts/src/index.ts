@@ -18,7 +18,7 @@ export {
 export type { AdapterV1FromAdapter, AdapterV1FromHaku, AdapterV1Resource } from './v1-adapter.ts'
 export { v1WidgetPackageMaxBytes, v1WidgetPackageSchema } from './v1-widgets.ts'
 export type { V1WidgetNode, V1WidgetPackage } from './v1-widgets.ts'
-export { v1RuntimeSnapshotSchema, v1SnapshotMaxBytes } from './v1-runtime.ts'
-export type { V1RuntimeInputState, V1RuntimeSnapshot, V1RuntimeWidgetState } from './v1-runtime.ts'
+export { v1DisplayFrameMaxBytes, v1DisplayStreamSchema, v1DisplaySubprotocol, v1RuntimeSnapshotSchema, v1SnapshotMaxBytes } from './v1-runtime.ts'
+export type { V1DisplayStreamFrame, V1RuntimeInputState, V1RuntimeSnapshot, V1RuntimeWidgetState } from './v1-runtime.ts'
 
 export const referenceProfile = { cols: 10, rows: 6, widthCssPx: 800, heightCssPx: 480, paddingCssPx: 12, gapCssPx: 8 }

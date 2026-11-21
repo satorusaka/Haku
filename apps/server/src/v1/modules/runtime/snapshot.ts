@@ -9,6 +9,12 @@ import { lockDisplaySession } from '../displays/pairings.ts'
 import { unavailableObservation } from '../integrations/observations.ts'
 import type { ObservationCache } from '../integrations/observations.ts'
 import type { WidgetVersion } from '../widgets/catalog.ts'
+type Projection = {
+  session: Awaited<ReturnType<typeof lockDisplaySession>>
+  snapshot: V1RuntimeSnapshot | null
+  integrationIds: string[]
+  configurationDigest: string
+}
 
 type Binding = {
   instanceId: string
@@ -45,63 +51,75 @@ async function readAuthorizedBindings(db: PoolClient, displayId: string, revisio
 export function createRuntimeProjection(pool: Pool, observations?: ObservationCache) {
   const versionsByDisplay = new Map<string, { digest: string; version: number }>()
 
-  return {
-    async snapshot(token: string | undefined, revisionId: string): Promise<V1RuntimeSnapshot> {
-      return inV1Transaction(pool, async db => {
-        const { displayId, activeRevisionId, spaceId } = await lockDisplaySession(db, token)
-        if (activeRevisionId !== revisionId) {
-          throw new V1Problem(409, 'REVISION_CHANGED', 'Conflict', undefined, { currentRevisionId: activeRevisionId })
-        }
-        const { rows: [revision] } = await db.query<{ document: unknown }>(
-          'SELECT document FROM haku_v1.display_revisions WHERE display_id = $1 AND id = $2', [displayId, revisionId],
-        )
-        const configuration = v1ConfigurationSchema.parse(revision.document)
-        const { rows: packageVersions } = await db.query<WidgetVersion>(`
-          SELECT DISTINCT version.id, version.definition_id AS "definitionId", version.digest,
-            version.artifact AS "package", version.created_at AS "createdAt"
-          FROM haku_v1.display_revision_widgets AS widget
-          JOIN haku_v1.widget_versions AS version ON version.definition_id = widget.definition_id AND version.id = widget.version_id
-          WHERE widget.display_id = $1 AND widget.revision_id = $2
-          ORDER BY "definitionId"
-        `, [displayId, revisionId])
-        const byDefinition = new Map(packageVersions.map(version => [version.definitionId, version.package]))
-        const bindings = await readAuthorizedBindings(db, displayId, revisionId, spaceId)
-        const widgets: V1RuntimeWidgetState[] = []
-        for (const page of configuration.pages) {
-          for (const instance of page.widgets) {
-            const manifest = byDefinition.get(instance.definitionId)
-            if (!manifest) throw new Error('Published widget is missing its definition.')
-            const inputs: Array<[string, V1RuntimeInputState]> = []
-            const grantedActions: V1RuntimeWidgetState['grantedActions'] = []
-            for (const [inputKey, capability] of Object.entries(manifest.inputs)) {
-              const binding = bindings.get(instance.id + ':' + inputKey)
-              const shared = binding && binding.capabilities.includes(capability)
-              instance.bindings[inputKey] = shared ? binding.resourceId : null
-              const state = shared && binding.enabled
-                ? observations?.read(binding.integrationId, binding.generation, binding.resourceId, capability, binding.connected)
-                : undefined
-              inputs.push([inputKey, state ?? unavailableObservation])
-              if (state?.availability === 'ready' && binding?.approved && capability === powerControl.capability) {
-                grantedActions.push({ inputKey, action: powerControl.action })
-              }
+  async function read(token: string | undefined, expectedRevisionId?: string): Promise<Projection> {
+    return inV1Transaction(pool, async db => {
+      const session = await lockDisplaySession(db, token)
+      const { displayId, activeRevisionId: revisionId, spaceId } = session
+      if (expectedRevisionId !== undefined && revisionId !== expectedRevisionId) {
+        throw new V1Problem(409, 'REVISION_CHANGED', 'Conflict', undefined, { currentRevisionId: revisionId })
+      }
+      if (!revisionId) return { session, snapshot: null, integrationIds: [], configurationDigest: '' }
+      const { rows: [revision] } = await db.query<{ document: unknown }>(
+        'SELECT document FROM haku_v1.display_revisions WHERE display_id = $1 AND id = $2', [displayId, revisionId],
+      )
+      const configuration = v1ConfigurationSchema.parse(revision.document)
+      const { rows: packageVersions } = await db.query<WidgetVersion>(`
+        SELECT DISTINCT version.id, version.definition_id AS "definitionId", version.digest,
+          version.artifact AS "package", version.created_at AS "createdAt"
+        FROM haku_v1.display_revision_widgets AS widget
+        JOIN haku_v1.widget_versions AS version ON version.definition_id = widget.definition_id AND version.id = widget.version_id
+        WHERE widget.display_id = $1 AND widget.revision_id = $2
+        ORDER BY "definitionId"
+      `, [displayId, revisionId])
+      const byDefinition = new Map(packageVersions.map(version => [version.definitionId, version.package]))
+      const bindings = await readAuthorizedBindings(db, displayId, revisionId, spaceId)
+      const widgets: V1RuntimeWidgetState[] = []
+      for (const page of configuration.pages) {
+        for (const instance of page.widgets) {
+          const manifest = byDefinition.get(instance.definitionId)
+          if (!manifest) throw new Error('Published widget is missing its definition.')
+          const inputs: Array<[string, V1RuntimeInputState]> = []
+          const grantedActions: V1RuntimeWidgetState['grantedActions'] = []
+          for (const [inputKey, capability] of Object.entries(manifest.inputs)) {
+            const binding = bindings.get(instance.id + ':' + inputKey)
+            const shared = binding && binding.capabilities.includes(capability)
+            instance.bindings[inputKey] = shared ? binding.resourceId : null
+            const state = shared && binding.enabled
+              ? observations?.read(binding.integrationId, binding.generation, binding.resourceId, capability, binding.connected)
+              : undefined
+            inputs.push([inputKey, state ?? unavailableObservation])
+            if (state?.availability === 'ready' && binding?.approved && capability === powerControl.capability) {
+              grantedActions.push({ inputKey, action: powerControl.action })
             }
-            widgets.push({ instanceId: instance.id, inputs: Object.fromEntries(inputs), grantedActions })
           }
+          widgets.push({ instanceId: instance.id, inputs: Object.fromEntries(inputs), grantedActions })
         }
-        const view = {
-          revisionId, configuration, widgets, navigation: null,
-          definitions: packageVersions.map(version => ({ ...version, createdAt: version.createdAt.toISOString() })),
-        }
-        const digest = createHash('sha256').update(JSON.stringify(view)).digest('hex')
-        const previous = versionsByDisplay.get(displayId)
-        const projectionVersion = previous?.digest === digest ? previous.version : (previous?.version ?? 0) + 1
-        const snapshot = { ...view, projectionVersion }
-        if (Buffer.byteLength(JSON.stringify(snapshot)) > v1SnapshotMaxBytes) {
-          throw new V1Problem(503, 'SNAPSHOT_TOO_LARGE', 'Service Unavailable')
-        }
-        versionsByDisplay.set(displayId, { digest, version: projectionVersion })
-        return snapshot
-      })
+      }
+      const view = {
+        revisionId, configuration, widgets, navigation: null,
+        definitions: packageVersions.map(version => ({ ...version, createdAt: version.createdAt.toISOString() })),
+      }
+      const digest = createHash('sha256').update(JSON.stringify(view)).digest('hex')
+      const previous = versionsByDisplay.get(displayId)
+      const projectionVersion = previous?.digest === digest ? previous.version : (previous?.version ?? 0) + 1
+      const snapshot = { ...view, projectionVersion }
+      if (Buffer.byteLength(JSON.stringify(snapshot)) > v1SnapshotMaxBytes) {
+        throw new V1Problem(503, 'SNAPSHOT_TOO_LARGE', 'Service Unavailable')
+      }
+      versionsByDisplay.set(displayId, { digest, version: projectionVersion })
+      return {
+        session, snapshot, integrationIds: [...new Set([...bindings.values()].map(binding => binding.integrationId))],
+        configurationDigest: createHash('sha256').update(JSON.stringify(configuration)).digest('hex'),
+      }
+    })
+  }
+
+  return {
+    read,
+    async snapshot(token: string | undefined, revisionId: string): Promise<V1RuntimeSnapshot> {
+      const { snapshot } = await read(token, revisionId)
+      if (!snapshot) throw new Error('A matched revision has no snapshot.')
+      return snapshot
     },
   }
 }

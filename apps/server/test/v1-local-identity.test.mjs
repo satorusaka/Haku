@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
-import { v1RuntimeSnapshotSchema } from '@haku/contracts'
+import { v1DisplayFrameMaxBytes, v1DisplayStreamSchema, v1DisplaySubprotocol, v1RuntimeSnapshotSchema } from '@haku/contracts'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { networkInterfaces } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { test } from 'node:test'
 import pg from 'pg'
-import { WebSocketServer } from 'ws'
+import { WebSocket, WebSocketServer } from 'ws'
 import { createV1App } from '../src/v1/app.ts'
 import { acquireV1Database, inV1Transaction } from '../src/v1/database.ts'
 import { hashPassword } from '../src/v1/modules/identity/password.ts'
@@ -723,7 +723,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         await available('ready')
         assert.equal((await resources())[0].id, resource.id)
 
-        await t.test('paired snapshots isolate revisions, current shares and fresh approved actions', async () => {
+        await t.test('paired snapshots and streams isolate revisions, current shares and approved actions', async t => {
           const space = (await owner('POST', '/spaces', { name: 'Snapshot space' })).json()
           const spacePath = '/spaces/' + space.id
           const share = spacePath + '/resources/' + resource.id
@@ -752,7 +752,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.equal((await owner('PUT', displayPath + '/draft', { expectedVersion: 0, configuration: draft })).statusCode, 200)
           const published = await owner('POST', displayPath + '/publications', { expectedVersion: 1, expectedRevisionId: null })
           assert.equal(published.statusCode, 201, published.body)
-          const revisionId = published.json().id
+          let revisionId = published.json().id
           const pair = async displayId => {
             const link = await owner('POST', '/displays/' + displayId + '/pairing-links')
             const code = new URLSearchParams(new URL(link.json().pairingUrl).hash.slice(1)).get('pair')
@@ -761,6 +761,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
             return authCookie(paired)
           }
           const cookie = await pair(display.id)
+          const originalPairing = (await request('GET', '/runtime/session', { server, session: cookie })).json().pairingId
           const snapshot = (session = cookie, id = revisionId) =>
             request('GET', '/runtime/snapshot?revisionId=' + id, { server, session })
           assert.equal((await snapshot(ownerSession)).statusCode, 401)
@@ -769,7 +770,8 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.equal(mismatch.json().currentRevisionId, revisionId)
           const privateSpace = (await owner('POST', '/spaces', { name: 'Other snapshot Space' })).json()
           const privateDisplay = (await owner('POST', '/spaces/' + privateSpace.id + '/displays', { name: 'Other screen' })).json()
-          const privateSnapshot = await snapshot(await pair(privateDisplay.id))
+          const privateCookie = await pair(privateDisplay.id)
+          const privateSnapshot = await snapshot(privateCookie)
           assert.equal(privateSnapshot.statusCode, 409)
           assert.equal(privateSnapshot.json().currentRevisionId, null)
           const first = await snapshot()
@@ -780,24 +782,82 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.deepEqual(projection.widgets[0].inputs.light.value, { isOn: false })
           assert.deepEqual(projection.widgets[0].grantedActions, [])
           assert.equal((await snapshot()).json().projectionVersion, projection.projectionVersion)
+
+          const baseUrl = await server.listen({ host: '127.0.0.1', port: 0 })
+          const streamUrl = 'ws' + baseUrl.slice(4) + '/api/v1/runtime/stream'
+          const refused = (cookie, originHeader, protocol) => new Promise(resolve => {
+            const socket = new WebSocket(streamUrl, protocol, { headers: { cookie, origin: originHeader } })
+            socket.once('error', error => resolve(error.message))
+          })
+          assert.match(await refused(cookie, 'https://wrong.test', v1DisplaySubprotocol), /403/)
+          assert.match(await refused(cookie, origin, 'wrong-protocol'), /400/)
+          assert.match(await refused(ownerSession, origin, v1DisplaySubprotocol), /401/)
+          t.mock.timers.enable({ apis: ['setInterval'] })
+          t.after(() => t.mock.timers.reset())
+          function connect(session) {
+            const socket = new WebSocket(streamUrl, v1DisplaySubprotocol, { headers: { cookie: session, origin } })
+            const frames = []
+            socket.on('message', data => frames.push(v1DisplayStreamSchema.parse(JSON.parse(data.toString()))))
+            t.after(() => socket.terminate())
+            return { socket, frames, wait: predicate => waitFor(() => frames.find(predicate)) }
+          }
+          const live = connect(cookie)
+          const privateStream = connect(privateCookie)
+          const initialSync = await live.wait(frame => frame.type === 'sync')
+          assert.equal((await privateStream.wait(frame => frame.type === 'sync')).revisionId, null)
+          assert.equal(live.socket.protocol, v1DisplaySubprotocol)
+          assert.deepEqual(initialSync, { type: 'sync', v: 1, seq: 1, revisionId, projectionVersion: projection.projectionVersion })
+          t.mock.timers.tick(15000)
+          assert.equal((await live.wait(frame => frame.type === 'heartbeat')).seq, 2)
+
           const grant = { instanceId: widgetId, inputKey: 'light', resourceId: resource.id, capability: 'light.power.v1', action: 'setPower' }
           assert.equal((await owner('PUT', displayPath + '/control-grants', { expectedRevisionId: revisionId, grant, enabled: true })).statusCode, 204)
           const allowed = v1RuntimeSnapshotSchema.parse((await snapshot()).json())
           assert.ok(allowed.projectionVersion > projection.projectionVersion)
           assert.deepEqual(allowed.widgets[0].grantedActions, [{ inputKey: 'light', action: 'setPower' }])
+          assert.equal((await live.wait(frame => frame.type === 'state' && frame.widgets[0].grantedActions.length)).projectionVersion,
+            allowed.projectionVersion)
+          fixture.stateChange(renamedEntity, { ...fixture.states[0], state: 'on', last_updated: '2026-01-01T01:02:03.000005Z' })
+          const observed = await live.wait(frame => frame.type === 'state' && frame.widgets[0].inputs.light.value?.isOn)
+          assert.ok(observed.projectionVersion > allowed.projectionVersion)
+          assert.ok(privateStream.frames.every(frame => frame.type === 'sync' || frame.type === 'heartbeat'))
+          const oldRevision = revisionId
+          const switched = await owner('POST', displayPath + '/publications', { expectedVersion: 1, expectedRevisionId: oldRevision })
+          assert.equal(switched.statusCode, 201, switched.body)
+          revisionId = switched.json().id
+          const revisionSync = await live.wait(frame => frame.type === 'sync' && frame.revisionId === revisionId)
+          assert.equal((await snapshot(cookie, oldRevision)).statusCode, 409)
           assert.equal((await owner('DELETE', share)).statusCode, 204)
           const revoked = v1RuntimeSnapshotSchema.parse((await snapshot()).json())
           assert.ok(revoked.projectionVersion > allowed.projectionVersion)
           assert.deepEqual(revoked.widgets[0].grantedActions, [])
           assert.deepEqual(revoked.widgets[0].inputs.light, { availability: 'unavailable', value: null, receivedAt: null })
           assert.equal(revoked.configuration.pages[0].widgets[0].bindings.light, null)
+          assert.equal((await live.wait(frame => frame.type === 'sync' && frame.seq > revisionSync.seq)).projectionVersion,
+            revoked.projectionVersion)
           assert.equal((await owner('GET', displayPath + '/publications/' + revisionId)).json().configuration.pages[0].widgets[0].bindings.light,
             resource.id)
+          const closed = once(live.socket, 'close')
           const renewed = await pair(display.id)
+          assert.equal((await live.wait(frame => frame.type === 'revoked')).pairingId, originalPairing)
+          assert.equal((await closed)[0], 1008)
+          assert.deepEqual(live.frames.map(frame => frame.seq), live.frames.map((_frame, index) => index + 1))
           assert.equal((await snapshot(cookie)).statusCode, 410)
           assert.equal((await snapshot(renewed)).statusCode, 200)
           assert.equal((await owner('PUT', share)).statusCode, 204)
           assert.deepEqual((await snapshot(renewed)).json().widgets[0].grantedActions, [])
+          const invalid = connect(renewed)
+          assert.equal((await invalid.wait(frame => frame.type === 'sync')).revisionId, revisionId)
+          const policyClose = once(invalid.socket, 'close')
+          invalid.socket.send('client application message')
+          assert.equal((await policyClose)[0], 1008)
+          const slow = connect(renewed)
+          await slow.wait(frame => frame.type === 'sync')
+          const backpressureClose = once(slow.socket, 'close')
+          const bufferedAmount = t.mock.getter(WebSocket.prototype, 'bufferedAmount', () => v1DisplayFrameMaxBytes)
+          t.mock.timers.tick(15000)
+          assert.equal((await backpressureClose)[0], 1013)
+          bufferedAmount.mock.restore()
 
           const manyInputs = Object.fromEntries(Array.from({ length: 10 }, (_, index) => ['sensor' + index, 'light.power.v1']))
           const defaults = { label: '', detail: '', hint: '' }
