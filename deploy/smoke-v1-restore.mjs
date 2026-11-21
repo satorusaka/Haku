@@ -3,7 +3,9 @@ import { setTimeout as sleep } from 'node:timers/promises'
 
 const { HAKU_ORIGIN: origin, HAKU_SMOKE_OWNER_PASSWORD: password } = process.env
 const fixtureName = 'Restore rehearsal'
-const request = (path, method = 'GET', input, cookie) => fetch('http://127.0.0.1:8080/api/v1' + path, {
+const mode = process.argv[2]
+const upstream = mode === 'continuity' ? origin : 'http://127.0.0.1:8080'
+const request = (path, method = 'GET', input, cookie) => fetch(upstream + '/api/v1' + path, {
   method,
   headers: { origin, ...(cookie ? { cookie } : {}), ...(input ? { 'content-type': 'application/json' } : {}) },
   body: input ? JSON.stringify(input) : undefined,
@@ -21,7 +23,7 @@ const signIn = async () => {
   return cookieFrom(response)
 }
 
-if (process.argv[2] === 'prepare') {
+if (mode === 'prepare') {
   const ownerCookie = await signIn()
   const owner = (path, method, input) => request(path, method, input, ownerCookie)
   const { items: [{ id: spaceId }] } = await expect(await owner('/spaces'), 200)
@@ -37,8 +39,14 @@ if (process.argv[2] === 'prepare') {
   const invitation = await expect(await owner('/invitations', 'POST', { spaceIds: [spaceId] }), 201)
   console.log(JSON.stringify({ ownerCookie, displayCookie: cookieFrom(redeemed), displayId: display.id,
     revisionId: revision.id, unusedLink, invitation: invitation.code }))
+} else if (mode === 'continuity') {
+  const { ownerCookie, displayCookie, displayId, revisionId } = JSON.parse(process.env.HAKU_SMOKE_RESTORE_FIXTURE)
+  const display = await expect(await request('/displays/' + displayId, 'GET', undefined, ownerCookie), 200)
+  assert.equal(display.activeRevisionId, revisionId)
+  const snapshot = await expect(await request('/runtime/snapshot?revisionId=' + revisionId, 'GET', undefined, displayCookie), 200)
+  assert.equal(snapshot.revisionId, revisionId)
 } else {
-  assert.equal(process.argv[2], 'verify')
+  assert.equal(mode, 'verify')
   const { ownerCookie, displayCookie, displayId, revisionId, unusedLink, invitation } = JSON.parse(process.env.HAKU_SMOKE_RESTORE_FIXTURE)
   assert.equal((await request('/spaces', 'GET', undefined, ownerCookie)).status, 401)
   assert.equal((await request('/runtime/session', 'GET', undefined, displayCookie)).status, 410)

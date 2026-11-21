@@ -38,9 +38,9 @@ Activate tickets in Linear after architecture approval. The roadmap defines tick
 
 ## Operator runbook design
 
-### Server shell during implementation
+### Reference server and database
 
-The bundled CLI currently has `migrate-v1` and `serve-v1` commands for the separate v1 shell. The existing application and Compose defaults continue to serve the preview reference during the staged cutover. Use a fresh, dedicated PostgreSQL database and two logins. The migration login owns the database and v1 schema. The serving login receives schema usage and table or column grants for the operations each slice adds.
+The root Compose deployment runs `migrate-v1` and `serve-v1` against a dedicated v1 database. It creates separate migration and serving logins and packages both v1 reference clients. The tagged preview remains independently recoverable. The migration login owns the database and v1 schema. The serving login receives schema usage and table or column grants for the operations each slice adds.
 
 Run `node apps/server/src/main.ts migrate-v1` with the migration database credentials and `HAKU_V1_SERVING_ROLE` set to the restricted login name. Run `node apps/server/src/main.ts serve-v1` with the restricted login, a configured HTTPS `HAKU_ORIGIN` and a valid `HAKU_SECRET`. Database credentials can use `DATABASE_URL` or the existing `HAKU_DB_*` settings. The shell exposes `/health/live` and `/health/ready`. Use `bash deploy/check-compose.sh` for a disposable container rehearsal. The database integration test takes an optional `HAKU_V1_TEST_DATABASE_URL` with permission to create test databases and roles. Use it only with disposable PostgreSQL.
 

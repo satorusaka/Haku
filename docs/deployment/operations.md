@@ -1,6 +1,6 @@
 # Deployment operations and recovery
 
-Use the [reference installation](compose.md) with a stable HTTPS origin, a versioned Haku image, and PostgreSQL 18. In the installation examples, `haku_compose` uses the repository's deployment file as its base. Include the same project name and override files you used when starting that installation.
+Use the [v1 reference installation](compose.md) with a stable HTTPS origin, a versioned Haku image, and PostgreSQL 18. In the installation examples, `haku_compose` uses the repository's deployment file as its base. Include the same project name and override files you used when starting that installation.
 
 ```sh
 haku_compose() {
@@ -14,11 +14,11 @@ haku_compose() {
 2. Check `/health/live` to see whether Haku answers and `/health/ready` to confirm that Haku can reach PostgreSQL and that the installed migrations match the running image.
 3. Create the local owner with the setup code, add a display, and pair a browser over the proxy. Verify Studio publication, WSS state updates, and offline reopening on the reference kiosk.
 
-A database outage makes readiness return HTTP 503. A missing Home Assistant or OIDC connection is handled in the relevant application workflow. Haku closes display WebSockets on shutdown so browsers can reconnect to the active publication.
+If Haku loses its PostgreSQL ownership connection, it stops serving and exits. Compose restarts the app after the database becomes available. A missing Home Assistant or OIDC connection is handled in the relevant application workflow. Haku closes display WebSockets on shutdown so browsers can reconnect to the active publication.
 
 ## Upgrade and rollback
 
-Record the current image and PostgreSQL versions and take a verified backup. Stop Haku during the migration. Update `HAKU_IMAGE` in `.env`, then run the one-shot job with the new image before starting the application.
+Record the current image and PostgreSQL versions and take a verified backup. This procedure upgrades an existing v1 installation. Start a separate fresh installation when moving from the preview. Stop Haku during the migration. Update `HAKU_IMAGE` in `.env`, then run the one-shot job with the new image before starting the application.
 
 ```sh
 haku_compose stop haku
@@ -27,7 +27,7 @@ haku_compose up --no-deps --force-recreate --exit-code-from migrate migrate
 haku_compose up -d --wait haku
 ```
 
-Check the stable launch URL, current owner and display sessions, and WebSocket reconnect. An image refuses to serve a schema with migrations it does not recognize. When an older image requires the old schema, restore the matching backup and encryption key using a fresh volume. Plan PostgreSQL major upgrades separately.
+Check the stable launch URL, current Owner and display sessions, and WebSocket reconnect. An image refuses to serve an unexpected migration history. A failed migration rolls back as one transaction. Verify the old image can start against the unchanged history if you need to resume service after a failure. When an older image requires the old schema, restore the matching backup and encryption key using a fresh volume. Plan PostgreSQL major upgrades separately.
 
 ## Backup and restore
 
@@ -37,7 +37,7 @@ Store a PostgreSQL logical archive, the matching Haku encryption key, and the im
 umask 077
 haku_compose exec -T db bash -ceu '
   export PGPASSWORD="$(cat /run/secrets/db_bootstrap_password)"
-  exec pg_dump -h 127.0.0.1 -U haku_bootstrap -Fc haku
+  exec pg_dump -h 127.0.0.1 -U haku_bootstrap -Fc haku_v1
 ' > haku.dump
 ```
 
@@ -73,16 +73,17 @@ backup_key=/path/to/haku-encryption-key
   set -eC
   umask 022
   openssl rand -hex 32 > "$recovery_dir/deploy/secrets/db-bootstrap-password"
+  openssl rand -hex 32 > "$recovery_dir/deploy/secrets/db-migration-password"
   openssl rand -hex 32 > "$recovery_dir/deploy/secrets/db-app-password"
   cat "$backup_key" > "$recovery_dir/deploy/secrets/haku-encryption-key"
 )
 ```
 
-Run recovery in a fresh database volume. The import runs as the application role in one transaction. Access invalidation and app startup run only after the import succeeds.
+Run recovery in a fresh database volume. The import runs as the migration role in one transaction and retains the schema grants for the serving role. Access invalidation and app startup run only after the import succeeds.
 
 ```sh
 (
-  if docker volume inspect "${recovery_project}_pg_data" >/dev/null 2>&1; then
+  if docker volume inspect "${recovery_project}_v1_pg_data" >/dev/null 2>&1; then
     printf 'The recovery volume already exists. Prepare a new recovery project.\n' >&2
     exit 1
   fi
@@ -90,10 +91,10 @@ Run recovery in a fresh database volume. The import runs as the application role
   haku_recovery up -d --wait db &&
     haku_recovery exec -T db bash -ceu '
       export PGPASSWORD="$(cat /run/secrets/db_bootstrap_password)"
-      exec pg_restore -h 127.0.0.1 -U haku_bootstrap -d haku \
-        --role=haku_app --no-owner --no-privileges --single-transaction
+      exec pg_restore -h 127.0.0.1 -U haku_bootstrap -d haku_v1 \
+        --role=haku_migrator --no-owner --single-transaction
     ' < "$backup_archive" &&
-    haku_recovery run --rm --no-deps migrate invalidate-restored-access &&
+    haku_recovery run --rm --no-deps migrate invalidate-restored-access-v1 &&
     haku_recovery up -d --wait haku
 )
 ```
@@ -102,15 +103,26 @@ If recovery fails, inspect that project's `db` and `migrate` logs and prepare a 
 
 After Haku starts, get its address with `haku_recovery port haku 8080`. Use a proxy on the Docker host to route the recovery HTTPS hostname to that HTTP upstream.
 
-The invalidation command removes owner sessions, unused pairing links, and control grants and revokes active display browser pairings. Display IDs and published revisions are preserved. Before reusing the original public origin, confirm you can sign in, re-pair displays, decrypt the Home Assistant credential, and grant only the controls you intend to restore.
+The reset revokes human and display sessions, pairing links, and invitations. It clears stored provider credentials and disables integrations, control approvals, and active Context rules. Haku preserves display IDs, published revisions, and resource identities. Sign in again, re-pair displays, and replace each integration credential before enabling it. Review resources before approving controls or activating Context rules.
 
-## Preview acceptance
+## Owner password recovery
 
-With Docker Compose, Node.js 24, and OpenSSL available, run the same disposable stack used by the Compose pull request check. It builds the image and exercises fresh install, migration failure, trusted HTTPS and WSS, network and role isolation, restart, a sample image upgrade, and restoration.
+Stop the app. Run the recovery command with the serving login, with the new password on standard input. It takes the same database lock as the app and revokes all Owner sessions. Restart the app and sign in with the new password.
+
+```sh
+haku_compose stop haku
+haku_compose run --rm --no-deps -T haku recover-owner-v1 < /path/to/protected/new-owner-password
+haku_compose up -d --wait haku
+```
+
+## Deployment acceptance
+
+Use Docker Compose, Node.js 24 and OpenSSL. The Compose check builds the reference image and tests fresh setup, the published HTTPS port, database restrictions, failed and successful migration, external adapter reconnect, Owner password recovery, and backup and restore. The client check uses an installed Chromium browser to verify Studio and the kiosk against disposable services.
 
 ```sh
 npm ci
 bash deploy/check-compose.sh
+bash deploy/check-v1-clients.sh
 ```
 
-Then exercise the browser's offline recovery and the actual Home Assistant and optional identity provider on the target installation.
+Record live Home Assistant and optional identity provider checks separately when authorized.

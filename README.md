@@ -4,9 +4,9 @@ An open-source, self-hosted platform for customizable smart displays and dashboa
 
 ## Self-hosted deployment
 
-The [v0.1.0-preview.1 prerelease](https://github.com/satorusaka/Haku/releases/tag/v0.1.0-preview.1) includes a setup guide and a private container image for repository collaborators. See the [Docker Compose reference](docs/deployment/README.md) for installation behind an existing HTTPS reverse proxy and for building from source.
+Build the v1 reference stack for a fresh installation behind your HTTPS proxy. The [Docker Compose reference](docs/deployment/README.md) explains setup and recovery. The [v0.1.0-preview.1 prerelease](https://github.com/satorusaka/Haku/releases/tag/v0.1.0-preview.1) includes a setup guide and a private container image for repository collaborators.
 
-## Run the app locally
+## Run the preview app locally
 
 Use Node.js 22.18+ (22.x) or Node.js 24+ and npm. Haku uses PostgreSQL and runs Studio and the display on the same application origin.
 
@@ -54,4 +54,4 @@ HAKU_TEST_DATABASE_URL=postgres://haku:haku-local-only@127.0.0.1:5432/haku npm t
 
 The last command also runs the two PostgreSQL-backed tests in temporary schemas. Use a local test database with permission to create schemas. See the [MVP handoff](docs/proposals/mvp-data-and-message-contracts.md) and [Design Language v0.1](docs/design/README.md).
 
-Every pull request runs [Build and contract tests](.github/workflows/build-and-contract-tests.yml) with Node.js 24. The check installs the locked dependencies, type-checks, builds, and runs the full test suite. GitHub Actions supplies `HAKU_TEST_DATABASE_URL` from a disposable PostgreSQL service. The check uses test fixtures and needs no repository secrets or external Home Assistant or OpenID Connect accounts. Relevant changes also run the separate [Compose deployment check](docs/deployment/operations.md#preview-acceptance).
+Every pull request runs [Build and contract tests](.github/workflows/build-and-contract-tests.yml) with Node.js 24. The check installs the locked dependencies, type-checks, builds, and runs the full test suite. GitHub Actions supplies `HAKU_TEST_DATABASE_URL` from a disposable PostgreSQL service. The check uses test fixtures and needs no repository secrets or external Home Assistant or OpenID Connect accounts. Relevant changes also run the separate [Compose deployment check](docs/deployment/operations.md#deployment-acceptance).

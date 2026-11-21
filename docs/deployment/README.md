@@ -1,6 +1,6 @@
-# MVP self-hosted deployment
+# Haku v1 self-hosted deployment
 
-The [v0.1.0-preview.1 prerelease](https://github.com/satorusaka/Haku/releases/tag/v0.1.0-preview.1) includes Linux `amd64` and `arm64` images at `ghcr.io/satorusaka/haku:v0.1.0-preview.1`. The release and image are private to repository collaborators. Use the [published setup guide](https://github.com/satorusaka/Haku/releases/download/v0.1.0-preview.1/haku-preview-setup.md) for a versioned install.
+Build the v1 reference deployment from this checkout. It includes the v1 API and its matching Studio and Display Runtime. The [Compose reference](compose.md) covers a fresh install behind your HTTPS reverse proxy.
 
 [ADR-010](../decisions/ADR-010-mvp-platform.md) defines one Haku application service, a separate PostgreSQL service, and a stable HTTPS address through the owner's reverse proxy. The Compose reference publishes Haku's HTTP upstream on the Docker host. The default binding is loopback, and an off-host proxy can use a private host address.
 
@@ -18,8 +18,8 @@ flowchart LR
 | Compose service | Responsibility |
 | --- | --- |
 | `haku` | The production image serves the built Studio and Display Runtime along with Fastify HTTP and WebSocket routes. The first Home Assistant adapter runs inside this service. |
-| `db` | An official PostgreSQL image on a private network with a named data volume. Studio and displays never connect to it directly. |
-| `migrate` | A one-shot job using the same Haku image and database connection as the app. It applies schema migrations and exits. Haku starts only after the job succeeds. |
+| `db` | Pinned PostgreSQL 18 on a private network with a dedicated `v1_pg_data` volume. |
+| `migrate` | A one-shot job using the same Haku image with its own database login. It applies schema migrations and exits. Haku starts only after the job succeeds. |
 
 The reverse proxy remains outside the Haku Compose project. It owns TLS and the public-facing address. Home Assistant and any OIDC provider remain external dependencies. The stack assumes a single Haku replica on one Docker host. A Haku container restart may disconnect live sockets. Displays recover from their cached pages and resynchronize when it returns.
 
@@ -27,8 +27,8 @@ The reverse proxy remains outside the Haku Compose project. It owns TLS and the 
 
 - [Compose and proxy reference](compose.md) covers networks, image and secret inputs, and the reference topology.
 - [Operations and recovery](operations.md) covers launch, health, upgrades, backup and restore, and acceptance checks.
-- [MVP data and message contracts](../proposals/mvp-data-and-message-contracts.md) defines the launch, pairing, command, and offline behavior the deployment must preserve.
+- [Server v1 delivery and operations](../proposals/server-v1/delivery.md) describes the API, recovery guarantees, and release gates.
 
-## Defaults to use for the first release
+## Preview installations
 
-The reference pins PostgreSQL 18.7. Set a specific Haku image tag for each deployed build and keep Haku upgrades separate from PostgreSQL major upgrades.
+The [v0.1.0-preview.1 prerelease](https://github.com/satorusaka/Haku/releases/tag/v0.1.0-preview.1) remains available to repository collaborators. Use its tagged source, matching image and [published setup guide](https://github.com/satorusaka/Haku/releases/download/v0.1.0-preview.1/haku-preview-setup.md) to run or recover the preview. Start v1 in a new Compose project with its own configuration and volume. Recreate setup, displays and pairings in v1.
