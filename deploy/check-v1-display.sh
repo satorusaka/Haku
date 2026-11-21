@@ -7,6 +7,7 @@ if ! command -v "$HAKU_CHROMIUM" >/dev/null; then
   echo 'Set HAKU_CHROMIUM to an installed Chromium browser executable.' >&2
   exit 1
 fi
+"$HAKU_CHROMIUM" --version
 
 VITE_HAKU_REFERENCE_V1=1 npm run build --workspace @haku/display
 workspace=$(mktemp -d)

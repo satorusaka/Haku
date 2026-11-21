@@ -123,10 +123,28 @@ try {
     '--headless', '--no-first-run', '--no-default-browser-check', '--disable-background-networking',
     '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', '--user-data-dir=' + root + '/chrome',
     '--ignore-certificate-errors-spki-list=' + digest, 'about:blank',
-  ], { stdio: 'ignore' })
-  const debugPort = await until('Chromium DevTools', async () => (await readFile(root + '/chrome/DevToolsActivePort', 'utf8')).split('\n')[0])
+  ], { stdio: ['ignore', 'ignore', 'pipe'] })
+  let launchError
+  let launchOutput = ''
+  let advertisedPort
+  chrome.on('error', error => { launchError = error })
+  chrome.stderr.setEncoding('utf8')
+  chrome.stderr.on('data', chunk => {
+    launchOutput = (launchOutput + chunk).slice(-4096)
+    advertisedPort ??= /DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//.exec(launchOutput)?.[1]
+  })
+  const debugPort = await until('Chromium DevTools', async () => {
+    if (launchError || chrome.exitCode !== null || chrome.signalCode !== null) return { exited: true }
+    const port = advertisedPort ?? (await readFile(root + '/chrome/DevToolsActivePort', 'utf8')).split('\n')[0]
+    if (/^\d+$/.test(port)) return { port }
+  }, 30000).catch(error => {
+    throw new Error('Chromium did not advertise its debugging port. ' + launchOutput, { cause: error })
+  })
+  if (debugPort.exited) {
+    throw new Error('Chromium exited before advertising its debugging port. ' + launchOutput, { cause: launchError })
+  }
   const debuggerAddress = await until('a browser tab', async () => {
-    const tabs = await (await fetch('http://127.0.0.1:' + debugPort + '/json/list')).json()
+    const tabs = await (await fetch('http://127.0.0.1:' + debugPort.port + '/json/list')).json()
     return tabs.find(tab => tab.type === 'page')?.webSocketDebuggerUrl
   })
   websocket = new WebSocket(debuggerAddress)
