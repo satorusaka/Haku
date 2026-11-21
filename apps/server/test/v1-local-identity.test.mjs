@@ -765,7 +765,9 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       const lifecycle = createIntegrationLifecycle(pool, randomBytes(32), undefined, undefined, createContextIngress(pool))
       const commands = createRuntimeCommands(pool, lifecycle, () => assert.fail('Display command worker failed.'))
       const context = createContextEvaluator(pool, () => assert.fail('Context worker failed.'))
-      const server = createV1App(() => true, false, { pool, origin, cursorKey, integrations: lifecycle, commands, context })
+      const server = createV1App(() => true, false, {
+        pool, origin, cursorKey, integrations: lifecycle, commands, context, serverVersion: 'v1.0.0-test',
+      })
       try {
         await commands.start()
         const owner = (method, path, payload) => request(method, path, { server, session: ownerSession, payload })
@@ -777,6 +779,25 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         const path = '/integrations/' + enrolled.json().id
         const available = async state => waitFor(async () => (await owner('GET', path)).json().status === state)
         await available('ready')
+        const diagnosticsPath = '/owner/diagnostics'
+        const diagnostics = async () => {
+          const response = await owner('GET', diagnosticsPath)
+          assert.equal(response.statusCode, 200, response.body)
+          return response.json()
+        }
+        assert.equal((await request('GET', diagnosticsPath, { server })).statusCode, 401)
+        assert.equal((await request('GET', diagnosticsPath, { server, session: editorCookie })).statusCode, 403)
+        const health = await diagnostics()
+        assert.deepEqual(Object.keys(health).sort(),
+          ['integrations', 'pendingCommands', 'pendingRules', 'schemaVersion', 'serverVersion', 'socketCount', 'storageReady'])
+        assert.equal(health.serverVersion, 'v1.0.0-test')
+        assert.equal(health.schemaVersion, Number((await readV1Migrations()).at(-1).name.slice(0, 4)))
+        assert.equal(health.socketCount, 0)
+        assert.equal(health.pendingCommands, 0)
+        assert.equal(health.storageReady, true)
+        assert.deepEqual(health.integrations.find(item => item.id === enrolled.json().id), (await owner('GET', path)).json())
+        assert.ok(!JSON.stringify(health).includes(fixture.credential))
+        assert.ok(!JSON.stringify(health).includes(fixture.origin))
         const resources = async () => (await owner('GET', path + '/resources')).json().items
         const [resource] = await resources()
         assert.equal((await resources()).length, 1)
@@ -845,6 +866,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
             return authCookie(paired)
           }
           const cookie = await pair(display.id)
+          assert.equal((await request('GET', diagnosticsPath, { server, session: cookie })).statusCode, 401)
           const originalPairing = (await request('GET', '/runtime/session', { server, session: cookie })).json().pairingId
           const snapshot = (session = cookie, id = revisionId) =>
             request('GET', '/runtime/snapshot?revisionId=' + id, { server, session })
@@ -901,6 +923,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           const privateStream = connect(privateCookie)
           const initialSync = await live.wait(frame => frame.type === 'sync')
           assert.equal((await privateStream.wait(frame => frame.type === 'sync')).revisionId, null)
+          assert.equal((await diagnostics()).socketCount, 2)
           assert.equal(live.socket.protocol, v1DisplaySubprotocol)
           assert.deepEqual(initialSync, { type: 'sync', v: 1, seq: 1, revisionId, projectionVersion: projection.projectionVersion })
           t.mock.timers.tick(15000)
@@ -926,6 +949,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
             type: 'call_service', domain: 'light', service: 'turn_on', target: { entity_id: renamedEntity },
           })
           assert.equal((await result(startCommand.commandId)).json().status, 'dispatching')
+          assert.equal((await diagnostics()).pendingCommands, 1)
           assert.equal((await send(commandRequest(false))).statusCode, 429)
           // An unchanged provider report cannot confirm an invocation.
           fixture.stateChange(renamedEntity, fixture.states[0])
@@ -936,6 +960,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.equal(commandNotice.revisionId, revisionId)
           assert.equal(commandNotice.outcome, 'confirmed')
           assert.equal((await result(startCommand.commandId)).json().status, 'confirmed')
+          assert.equal((await diagnostics()).pendingCommands, 0)
           assert.equal((await send(startCommand)).json().status, 'confirmed')
           const reconnected = connect(cookie)
           await reconnected.wait(frame => frame.type === 'sync')
@@ -1012,11 +1037,13 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.equal((await policyClose)[0], 1008)
           const slow = connect(renewed)
           await slow.wait(frame => frame.type === 'sync')
+          const socketCount = (await diagnostics()).socketCount
           const backpressureClose = once(slow.socket, 'close')
           const bufferedAmount = t.mock.getter(WebSocket.prototype, 'bufferedAmount', () => v1DisplayFrameMaxBytes)
           t.mock.timers.tick(15000)
           assert.equal((await backpressureClose)[0], 1013)
           bufferedAmount.mock.restore()
+          await waitFor(async () => (await diagnostics()).socketCount < socketCount)
 
           const manyInputs = Object.fromEntries(Array.from({ length: 10 }, (_, index) => ['sensor' + index, 'light.power.v1']))
           const defaults = { label: '', detail: '', hint: '' }
@@ -1254,6 +1281,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
             JOIN haku_v1.context_rule_activations AS active ON active.id = intent.activation_id WHERE intent.display_id = $1
           `, [display.id])).rows[0]
           await queue(true)
+          assert.equal((await diagnostics()).pendingRules, 3)
           await setupDb.query(`
             CREATE FUNCTION haku_v1.reject_test_run() RETURNS trigger LANGUAGE plpgsql AS
             $$ BEGIN RAISE EXCEPTION 'Forced test rollback'; END $$;
@@ -1270,6 +1298,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           }
           const processed = await Promise.all([evaluateNextContextEvent(pool), evaluateNextContextEvent(pool)])
           assert.deepEqual(processed.sort(), [false, true])
+          assert.equal((await diagnostics()).pendingRules, 0)
           const firstIntent = await intent()
           assert.deepEqual(firstIntent, {
             id: firstIntent.id, revision_id: revisionId, page_id: winner.definition.targetPageId, rule_id: winner.id,

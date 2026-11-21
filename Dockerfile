@@ -9,7 +9,8 @@ FROM build AS dependencies
 RUN npm ci --omit=dev --workspace=@haku/server --workspace=@haku/contracts
 
 FROM node:24-bookworm-slim AS runtime
-ENV NODE_ENV=production
+ARG HAKU_BUILD_VERSION=dev
+ENV NODE_ENV=production HAKU_BUILD_VERSION=${HAKU_BUILD_VERSION}
 WORKDIR /app
 COPY LICENSE ./LICENSE
 COPY --from=dependencies /app/node_modules ./node_modules
