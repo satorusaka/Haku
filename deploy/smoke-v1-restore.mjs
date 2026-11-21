@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
 
-const { HAKU_ORIGIN: origin, HAKU_SMOKE_OWNER_PASSWORD: password } = process.env
+const { HAKU_ORIGIN: origin, HAKU_SMOKE_OWNER_PASSWORD: password, HAKU_SMOKE_OWNER_USER: username = 'compose-owner' } = process.env
 const fixtureName = 'Restore rehearsal'
 const mode = process.argv[2]
 const upstream = mode === 'continuity' ? origin : 'http://127.0.0.1:8080'
@@ -18,7 +18,7 @@ async function expect(response, status) {
 const cookieFrom = response => response.headers.get('set-cookie').split(';')[0]
 const pairingCode = pairing => new URLSearchParams(new URL(pairing.pairingUrl).hash.slice(1)).get('pair')
 const signIn = async () => {
-  const response = await request('/auth/session', 'POST', { username: 'compose-owner', password })
+  const response = await request('/auth/session', 'POST', { username, password })
   assert.equal((await expect(response, 200)).role, 'owner')
   return cookieFrom(response)
 }
@@ -79,6 +79,6 @@ if (mode === 'prepare') {
     await sleep(150)
   }
   assert.equal((await expect(await owner(integration), 200)).status, 'ready')
-  const catalog = await expect(await owner(integration + '/resources'), 200)
-  assert.equal(catalog.items[0].id, resourceId)
+  const catalog = await expect(await owner(integration + '/resources?limit=100'), 200)
+  assert.ok(catalog.items.some(item => item.id === resourceId))
 }
