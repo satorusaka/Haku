@@ -18,12 +18,20 @@ export async function prepareRevisionBindings(
   }
   const resources = new Map<string, string[]>()
   if (resourceIds.size) {
+    const selectedResources = [...resourceIds]
+    // Hold the provider rows that serialize catalog writes, then read the committed catalog.
+    await db.query(`
+      SELECT integration.id FROM haku_v1.integrations AS integration
+      WHERE EXISTS (
+        SELECT 1 FROM haku_v1.resource_shares AS share JOIN haku_v1.resources AS resource ON resource.id = share.resource_id
+        WHERE share.space_id = $1 AND resource.id = ANY($2::uuid[]) AND resource.integration_id = integration.id
+      ) ORDER BY integration.id FOR SHARE OF integration
+    `, [spaceId, selectedResources])
     const { rows } = await db.query<{ id: string; capabilities: string[] }>(`
       SELECT resource.id, resource.capabilities FROM haku_v1.resource_shares AS share
       JOIN haku_v1.resources AS resource ON resource.id = share.resource_id
       WHERE share.space_id = $1 AND resource.id = ANY($2::uuid[]) AND resource.retired_at IS NULL
-      ORDER BY resource.id FOR SHARE OF resource
-    `, [spaceId, [...resourceIds]])
+    `, [spaceId, selectedResources])
     for (const resource of rows) resources.set(resource.id, resource.capabilities)
   }
 

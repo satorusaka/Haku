@@ -806,7 +806,9 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         owner('PUT', definitionPath + '/active', { versionId, expectedActiveVersionId })
       assert.equal((await activate(widget.id, randomUUID())).json().code, 'WIDGET_VERSION_CHANGED')
       assert.equal((await activate(widget.id, null)).statusCode, 200)
-      const updated = (await owner('POST', '/widgets/imports', { ...manifest, release: '2.0.0', title: 'Update candidate' })).json()
+      const updated = (await owner('POST', '/widgets/imports', {
+        ...manifest, release: '2.0.0', title: 'Update candidate', footprints: [{ cols: 3, rows: 2 }],
+      })).json()
 
       const firstSpace = (await owner('POST', '/spaces', { name: 'Binding room' })).json()
       const otherSpace = (await owner('POST', '/spaces', { name: 'Private binding room' })).json()
@@ -868,7 +870,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.deepEqual(normalized, { definition_id: widget.definitionId, version_id: widget.id, input_key: 'power', resource_id: lightId })
       await assert.rejects(pool.query('DELETE FROM haku_v1.display_revision_bindings WHERE revision_id = $1', [revision]), { code: '42501' })
       const inUse = await activate(updated.id, widget.id)
-      assert.equal(inUse.statusCode, 409)
+      assert.equal(inUse.statusCode, 422)
       assert.deepEqual(inUse.json().affectedDisplayIds, [displayId])
       assert.equal((await owner('DELETE', definitionPath)).json().code, 'WIDGET_IN_USE')
 
@@ -891,6 +893,87 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.equal((await owner('DELETE', definitionPath)).statusCode, 204)
       assert.equal((await owner('GET', definitionPath + '/versions/' + widget.id)).statusCode, 200)
       assert.equal((await request('GET', definitionPath + '/versions/' + widget.id, { session: editorCookie })).statusCode, 404)
+    })
+
+    await t.test('widget upgrade and rollback republish across Spaces atomically without editing drafts', async () => {
+      const owner = (method, path, payload) => request(method, path, { session: ownerSession, payload })
+      const manifest = {
+        formatVersion: 1, key: 'fixture.shared-caption', release: '1', title: 'First presentation',
+        footprints: [{ cols: 2, rows: 2 }, { cols: 3, rows: 2 }],
+        inputs: {}, settingDefaults: { caption: 'Default' }, root: { type: 'text', setting: 'caption' },
+      }
+      const stage = async payload => {
+        const response = await owner('POST', '/widgets/imports', payload)
+        assert.equal(response.statusCode, 201, response.body)
+        return response.json()
+      }
+      const v1 = await stage(manifest)
+      const v2 = await stage({ ...manifest, release: '2', title: 'Second presentation' })
+      const bad = await stage({ ...manifest, release: '3', footprints: [{ cols: 2, rows: 2 }] })
+      const activate = (versionId, expectedActiveVersionId) => owner('PUT', '/widgets/' + v1.definitionId + '/active', { versionId, expectedActiveVersionId })
+      assert.equal((await activate(v1.id, null)).statusCode, 200)
+
+      const ids = []
+      for (const name of ['Study upgrade', 'Kitchen upgrade']) {
+        const space = (await owner('POST', '/spaces', { name })).json()
+        const display = await owner('POST', '/spaces/' + space.id + '/displays', { name })
+        assert.equal(display.statusCode, 201, display.body)
+        ids.push(display.json().id)
+      }
+      ids.sort()
+      const displayPath = id => '/displays/' + id
+      const readDraft = async id => (await owner('GET', displayPath(id) + '/draft')).json()
+      const publish = (id, expectedVersion, expectedRevisionId) =>
+        owner('POST', displayPath(id) + '/publications', { expectedVersion, expectedRevisionId })
+      const initial = []
+      for (const [index, id] of ids.entries()) {
+        const draft = await readDraft(id)
+        const configuration = structuredClone(draft.configuration)
+        const instanceId = randomUUID()
+        configuration.pages[0].widgets = [{ id: instanceId, definitionId: v1.definitionId, settings: { caption: 'Display ' + index }, bindings: {} }]
+        configuration.pages[0].layouts.landscape.placements = [{ instanceId, col: 0, row: 0, cols: index + 2, rows: 2 }]
+        const saved = await owner('PUT', displayPath(id) + '/draft', { expectedVersion: 0, configuration })
+        assert.equal(saved.statusCode, 200, saved.body)
+        const published = await publish(id, 1, null)
+        assert.equal(published.statusCode, 201, published.body)
+        initial.push(published.json())
+      }
+      const state = async () => (await setupDb.query(`
+        SELECT display.id, display.active_revision_id, widget.version_id
+        FROM haku_v1.displays AS display JOIN haku_v1.display_revision_widgets AS widget
+          ON widget.display_id = display.id AND widget.revision_id = display.active_revision_id
+        WHERE display.id = ANY($1::uuid[]) ORDER BY display.id
+      `, [ids])).rows
+      const count = async () => (await setupDb.query(
+        'SELECT count(*)::int AS count FROM haku_v1.display_revisions WHERE display_id = ANY($1::uuid[])', [ids],
+      )).rows[0].count
+      const incompatible = await activate(bad.id, v1.id)
+      assert.equal(incompatible.statusCode, 422, incompatible.body)
+      assert.deepEqual(incompatible.json().affectedDisplayIds, [ids[1]])
+      assert.equal(incompatible.json().issues[0].code, 'UNSUPPORTED_FOOTPRINT')
+      assert.ok(incompatible.json().issues[0].path.startsWith('/displays/' + ids[1] + '/configuration'))
+      assert.deepEqual((await state()).map(row => row.active_revision_id), initial.map(revision => revision.id))
+      assert.equal(await count(), 2)
+
+      // Publish and global activation can serialize in either order, with v2 active on both displays.
+      const [publication, activated] = await Promise.all([publish(ids[0], 1, initial[0].id), activate(v2.id, v1.id)])
+      assert.ok([201, 409].includes(publication.statusCode), publication.body)
+      assert.equal(activated.statusCode, 200, activated.body)
+      const upgraded = await state()
+      assert.deepEqual(upgraded.map(row => row.version_id), [v2.id, v2.id])
+      assert.equal(await count(), publication.statusCode === 201 ? 5 : 4)
+      assert.equal((await activate(v1.id, v2.id)).statusCode, 200)
+      const reverted = await state()
+      assert.deepEqual(reverted.map(row => row.version_id), [v1.id, v1.id])
+      for (const [index, id] of ids.entries()) {
+        const draft = await readDraft(id)
+        assert.equal(draft.version, 1)
+        assert.deepEqual(draft.configuration, initial[index].configuration)
+        assert.notEqual(draft.activeRevisionId, initial[index].id)
+        assert.notEqual(draft.activeRevisionId, upgraded[index].active_revision_id)
+        const history = await owner('GET', displayPath(id) + '/publications/' + initial[index].id)
+        assert.deepEqual(history.json(), initial[index])
+      }
     })
 
     await setupDb.query("UPDATE haku_v1.human_sessions SET created_at = now() - interval '2 days', last_seen_at = now() - interval '13 hours' WHERE account_id = $1", [editorId])
