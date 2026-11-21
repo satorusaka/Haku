@@ -1,0 +1,81 @@
+name: Server v1 candidate
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/server-v1-candidate.yml'
+      - 'deploy/build-v1-candidate.sh'
+      - 'deploy/postgres.Dockerfile'
+      - 'Dockerfile'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Candidate version such as v1.0.0-rc.1
+        required: true
+        default: v1.0.0-rc.1
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  candidate:
+    name: Candidate (${{ matrix.architecture }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - architecture: amd64
+            runner: ubuntu-24.04
+            scanner: Linux-64bit
+            sha256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+          - architecture: arm64
+            runner: ubuntu-24.04-arm
+            scanner: Linux-ARM64
+            sha256: ab9d51f86e6a5fb936f605faff6b593ac51bc378fff4d3e8b9d58358b9c367c3
+    env:
+      CANDIDATE_VERSION: ${{ inputs.version || 'v1.0.0-rc.0' }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v4
+        with:
+          driver-opts: image=moby/buildkit:buildx-stable-1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Build both images for this architecture
+        run: bash deploy/build-v1-candidate.sh "$CANDIDATE_VERSION" "$RUNNER_TEMP/haku-candidate"
+      - name: Scan the images loaded from the archives
+        env:
+          SCANNER_PLATFORM: ${{ matrix.scanner }}
+          SCANNER_SHA256: ${{ matrix.sha256 }}
+        run: |
+          scanner_dir=$(mktemp -d "$RUNNER_TEMP/haku-scanner.XXXXXX")
+          tarball="trivy_0.76.2_$SCANNER_PLATFORM.tar.gz"
+          curl --fail --silent --show-error --location --max-time 90 \
+            "https://github.com/aquasecurity/trivy/releases/download/v0.76.2/$tarball" --output "$scanner_dir/$tarball"
+          printf '%s  %s\n' "$SCANNER_SHA256" "$scanner_dir/$tarball" | sha256sum -c -
+          tar -xzf "$scanner_dir/$tarball" -C "$scanner_dir" trivy
+          for image in haku haku-postgres; do
+            "$scanner_dir/trivy" image --cache-dir "$scanner_dir/cache" --scanners vuln --image-src docker \
+              --severity HIGH,CRITICAL --format json --output "$RUNNER_TEMP/haku-candidate/$image.scan.json" --exit-code 1 "$image:$CANDIDATE_VERSION"
+          done
+          cp "$scanner_dir/cache/db/metadata.json" "$RUNNER_TEMP/haku-candidate/vulnerability-db.json"
+      - name: Exercise the scanned images through Compose
+        run: |
+          HAKU_VERIFY_APP_IMAGE="haku:$CANDIDATE_VERSION" HAKU_VERIFY_POSTGRES_IMAGE="haku-postgres:$CANDIDATE_VERSION" \
+            bash deploy/check-compose.sh
+      - name: Save candidate artifacts
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7
+        with:
+          name: haku-${{ inputs.version }}-linux-${{ matrix.architecture }}
+          path: ${{ runner.temp }}/haku-candidate/
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error
