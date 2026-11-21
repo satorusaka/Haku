@@ -9,7 +9,8 @@ export default defineConfig(({ command }) => ({
     name: 'haku-offline-display', apply: 'build', enforce: 'post',
     generateBundle(_options, bundle) {
       const assets = Object.keys(bundle).filter((name) => name.startsWith('assets/')).map((name) => `/display/${name}`)
-      const source = readFileSync(new URL('./src/sw.js', import.meta.url), 'utf8')
+      const prefix = process.env.VITE_HAKU_REFERENCE_V1 === '1' ? 'haku-display-v1-' : 'haku-display-'
+      const source = readFileSync(new URL('./src/sw.js', import.meta.url), 'utf8').replace('__HAKU_CACHE_PREFIX__', prefix)
       const version = createHash('sha256').update(source).update(JSON.stringify(assets)).digest('hex').slice(0, 16)
       this.emitFile({ type: 'asset', fileName: 'sw.js', source: source.replace('__HAKU_VERSION__', version).replace('/* HAKU_ASSETS */ []', JSON.stringify(assets)) })
     },

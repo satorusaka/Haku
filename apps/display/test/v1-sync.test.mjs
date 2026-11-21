@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { test } from 'node:test'
+import { v1Sync } from '../src/v1Sync.ts'
+
+const tick = () => new Promise(resolve => setImmediate(resolve))
+const syncFrame = (revisionId, projectionVersion = 0) => ({ type: 'sync', revisionId, projectionVersion })
+const stateFrame = (revisionId, projectionVersion, widgets) => ({ type: 'state', revisionId, projectionVersion, widgets })
+const snapshot = (revisionId, projectionVersion, widgets = []) => ({ revisionId, projectionVersion, widgets, navigation: null })
+
+function fixture() {
+  const views = []
+  const loads = []
+  let failures = 0
+  const sync = v1Sync({
+    load(revisionId, signal) {
+      const result = Promise.withResolvers()
+      loads.push({ revisionId, signal, ...result })
+      return result.promise
+    },
+    loading() {},
+    failed() { failures++ },
+    apply(view) { views.push(view) },
+  })
+  return { sync, views, loads, failures: () => failures }
+}
+
+test('v1 display synchronization combines the published revision with only its newest projection', async () => {
+  const { sync, views, loads } = fixture()
+  const previous = randomUUID()
+  const current = randomUUID()
+  sync.receive(syncFrame(previous, 10))
+  sync.receive(syncFrame(current, 11))
+  assert.equal(loads[0].signal.aborted, true)
+  sync.receive(stateFrame(current, 13, ['new']))
+  sync.receive(stateFrame(current, 12, ['old']))
+  sync.receive(stateFrame(previous, 40, ['wrong revision']))
+  loads[0].resolve(snapshot(previous, 10))
+  loads[1].resolve(snapshot(current, 11))
+  await tick()
+  assert.deepEqual(views, [snapshot(current, 13, ['new'])])
+  sync.receive(stateFrame(current, 12, ['older']))
+  assert.equal(views.length, 1)
+  sync.receive(stateFrame(current, 14, ['current']))
+  assert.deepEqual(views.at(-1), snapshot(current, 14, ['current']))
+  sync.receive(syncFrame(previous, 15))
+  sync.receive(stateFrame(current, 20, ['superseded']))
+  assert.deepEqual(views.at(-1), snapshot(current, 14, ['current']))
+})
+
+test('v1 display synchronization reloads the same revision, fences stale loads, and resets across a connection', async () => {
+  const { sync, views, loads, failures } = fixture()
+  const revision = randomUUID()
+  sync.receive(syncFrame(revision, 5))
+  loads[0].resolve(snapshot(revision, 4))
+  await tick()
+  assert.equal(failures(), 1)
+
+  sync.receive(syncFrame(revision, 5))
+  loads[1].resolve(snapshot(revision, 6))
+  await tick()
+  sync.receive(syncFrame(revision, 6))
+  assert.equal(loads[2].revisionId, revision)
+  sync.stop()
+  assert.equal(loads[2].signal.aborted, true)
+  loads[2].resolve(snapshot(revision, 7))
+  await tick()
+  assert.equal(views.length, 1)
+
+  sync.receive(syncFrame(revision, 1))
+  loads[3].resolve(snapshot(revision, 1))
+  await tick()
+  assert.deepEqual(views.at(-1), snapshot(revision, 1))
+  sync.receive(syncFrame(null))
+  assert.equal(views.at(-1), null)
+})

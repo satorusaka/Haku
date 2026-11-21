@@ -29,6 +29,6 @@ export const displayV1 = {
   }),
   command: (commandId: string, signal?: AbortSignal) =>
     apiV1('/runtime/commands/' + encodeURIComponent(commandId), v1CommandSchema, { signal }),
-  navigate: (navigation: V1ManualNavigation) =>
-    api<void>('/runtime/navigation', { method: 'POST', body: v1ManualNavigationSchema.parse(navigation) }),
+  navigate: (navigation: V1ManualNavigation, signal?: AbortSignal) =>
+    api<void>('/runtime/navigation', { method: 'POST', body: v1ManualNavigationSchema.parse(navigation), signal }),
 }

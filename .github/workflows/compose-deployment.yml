@@ -31,3 +31,4 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: bash deploy/check-compose.sh
+      - run: bash deploy/check-v1-display.sh

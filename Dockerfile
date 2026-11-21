@@ -3,14 +3,16 @@ WORKDIR /app
 COPY package.json package-lock.json tsconfig.json ./
 COPY apps ./apps
 COPY packages ./packages
-RUN npm ci && npm run build
+ARG HAKU_REFERENCE_DISPLAY_V1=0
+RUN npm ci && VITE_HAKU_REFERENCE_V1="${HAKU_REFERENCE_DISPLAY_V1}" npm run build
 
 FROM build AS dependencies
 RUN npm ci --omit=dev --workspace=@haku/server --workspace=@haku/contracts
 
 FROM node:24-bookworm-slim AS runtime
 ARG HAKU_BUILD_VERSION=dev
-ENV NODE_ENV=production HAKU_BUILD_VERSION=${HAKU_BUILD_VERSION}
+ARG HAKU_REFERENCE_DISPLAY_V1=0
+ENV NODE_ENV=production HAKU_BUILD_VERSION=${HAKU_BUILD_VERSION} HAKU_REFERENCE_DISPLAY_V1=${HAKU_REFERENCE_DISPLAY_V1}
 WORKDIR /app
 COPY LICENSE ./LICENSE
 COPY --from=dependencies /app/node_modules ./node_modules

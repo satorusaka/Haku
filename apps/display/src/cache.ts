@@ -4,26 +4,26 @@ import type { DisplayView } from './revisionSync.ts'
 export type SavedDisplay = DisplayView & { pairingId: string }
 type StoredDisplay = { displayId: string; pairingId: string; view?: DisplayView }
 
-let connection: Promise<IDBDatabase> | undefined
-function openCache() {
-  connection ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open('haku-display', 1)
-    request.onupgradeneeded = () => request.result.createObjectStore('display')
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error)
-  })
-  return connection
+export function createCacheAccess(databaseName: string) {
+  let connection: Promise<IDBDatabase> | undefined
+  return async function access<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+    connection ??= new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open(databaseName, 1)
+      request.onupgradeneeded = () => request.result.createObjectStore('display')
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    const db = await connection
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('display', mode)
+      const request = action(tx.objectStore('display'))
+      tx.oncomplete = () => resolve(request.result)
+      tx.onabort = () => reject(tx.error)
+    })
+  }
 }
 
-async function access<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  const db = await openCache()
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction('display', mode)
-    const request = action(tx.objectStore('display'))
-    tx.oncomplete = () => resolve(request.result)
-    tx.onabort = () => reject(tx.error)
-  })
-}
+const access = createCacheAccess('haku-display')
 
 export async function loadDisplay(displayId: string): Promise<SavedDisplay | undefined> {
   const record: StoredDisplay | undefined = await access('readonly', (store) => store.get('active'))
