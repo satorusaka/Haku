@@ -15,6 +15,17 @@ An [independent RC.1 rebuild](https://github.com/satorusaka/Haku/actions/runs/44
 | Linux arm64 | Haku | `sha256:0e52f66403ea4c57a001670dd47d30f4cbea474a420feff20b7760e412fd5289` |
 | Linux arm64 | PostgreSQL | `sha256:1d14cdfd0c2782f0279b9c1c18d53cd66f75ab695eda1ddea4c266458a2441b6` |
 
+## Reproducible RC.2 archives
+
+RC.2 uses commit `2095410ab0fd45bd6f2c1dd777ecb00960c2bc23`. Compared with RC.1, its only source change removes the timestamped PostgreSQL build log. The [primary RC.2 build](https://github.com/satorusaka/Haku/actions/runs/44881069197) and [independent repeat](https://github.com/satorusaka/Haku/actions/runs/44881174873) matched all four OCI manifests and config digests. Each run passed native amd64 and arm64 image scans and the Compose rehearsal against its own extracted archives.
+
+| Architecture | Image | OCI manifest digest |
+| --- | --- | --- |
+| Linux amd64 | Haku | `sha256:bd862ca9e4178bf6bb211563e11ae12b306da4e4447b705a3bc21d4d6c05c64f` |
+| Linux amd64 | PostgreSQL | `sha256:e8c0ba7f3a78dcc3a10e763eed45c640b64bbabbf6cd166a703db7ccd8ffe769` |
+| Linux arm64 | Haku | `sha256:b70c5ee7e71972abbd3d43890a0012d993d0d6a732efd26a24a19efcb8ad1cdb` |
+| Linux arm64 | PostgreSQL | `sha256:10db9b7e3489aee7439bc074e1cdc218ec254d27ecfba3e5b11070be000e45d0` |
+
 Release qualification is in progress. Stable publication requires the Owner’s approval after the outstanding gates are resolved.
 
 ## Product and delivery evidence
