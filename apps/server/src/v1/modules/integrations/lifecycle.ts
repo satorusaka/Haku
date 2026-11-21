@@ -5,6 +5,7 @@ import type { AdapterV1Invocation } from '@haku/contracts'
 import type { Pool } from 'pg'
 import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
+import type { createContextIngress } from '../context/events.ts'
 import { AdapterProtocolError } from './adapter-ingress.ts'
 import { AdapterEndpointError } from './adapter-socket.ts'
 import { activeCatalogIdentities, applyResourceChanges, beginCatalogConnection, replaceResourceCatalog } from './catalog.ts'
@@ -45,7 +46,10 @@ function adapterFor(kind: IntegrationConfiguration['kind']) {
   return kind === 'external' ? connectExternalAdapter : connectHomeAssistant
 }
 
-export function createIntegrationLifecycle(pool: Pool, key: Buffer, socketOptions?: SocketOptions, reportFailure = () => {}) {
+export function createIntegrationLifecycle(
+  pool: Pool, key: Buffer, socketOptions?: SocketOptions, reportFailure = () => {},
+  onEvent?: ReturnType<typeof createContextIngress>,
+) {
   const cipher = integrationCredentialCipher(key)
   const observations = createObservationCache()
   const listeners = new Set<(integrationId: string) => void>()
@@ -92,6 +96,8 @@ export function createIntegrationLifecycle(pool: Pool, key: Buffer, socketOption
           if (observations.record(id, generation, update.observations)) changed(id)
         } else if (update.type === 'result') {
           pending.get(update.invocationId)?.(update.outcome)
+        } else if (update.type === 'event' && reachedBaseline) {
+          await onEvent?.(id, update)
         } else if (update.type === 'baseline.end') {
           current = await recordIntegrationStatus(pool, id, generation, 'ready')
           reachedBaseline = current

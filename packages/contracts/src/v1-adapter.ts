@@ -37,7 +37,7 @@ const observations = z.discriminatedUnion('capability', [
 const changeEvent = frame.extend({
   type: z.literal('event'), key: adapterV1ResourceKeySchema, eventId: z.uuid(), occurredAt: z.iso.datetime(), name: z.literal('changed'),
 })
-const events = z.discriminatedUnion('capability', [
+export const adapterV1EventSchema = z.discriminatedUnion('capability', [
   changeEvent.extend({ capability: z.literal('light.power.v1'), value: light }),
   changeEvent.extend({ capability: z.literal('sensor.number.v1'), value: sensor }),
 ])
@@ -54,7 +54,7 @@ export const adapterV1FromAdapterSchema = z.discriminatedUnion('type', [
   }).refine(delta => delta.upserts.length + delta.retiredKeys.length <= adapterV1BatchSize),
   frame.extend({ type: z.literal('observations'), observations: z.array(observations).max(adapterV1BatchSize) }),
   frame.extend({ type: z.literal('baseline.end'), snapshotId: z.uuid() }),
-  events,
+  adapterV1EventSchema,
   frame.extend({ type: z.literal('result'), invocationId: z.uuid(), outcome: z.enum(['accepted', 'declined', 'unknown']) }),
   heartbeat,
 ])

@@ -80,9 +80,9 @@ export async function fakeHomeAssistant(t, address) {
     disconnect() {
       for (const socket of server.clients) socket.terminate()
     },
-    stateChange(entity, next) {
+    stateChange(entity, next, prior) {
       for (const { id, send } of subscribers.values()) {
-        send({ id, type: 'event', event: { event_type: 'state_changed', data: { entity_id: entity, new_state: next } } })
+        send({ id, type: 'event', event: { event_type: 'state_changed', data: { entity_id: entity, new_state: next, old_state: prior } } })
       }
     },
   })
