@@ -14,6 +14,7 @@ export HAKU_ORIGIN=https://haku-smoke.invalid HAKU_TRUSTED_PROXIES=
 export HAKU_BIND_ADDRESS=127.0.0.1 HAKU_HOST_PORT=0 HAKU_V1_PRIVATE_ADAPTER_HOSTS=sample-sensor
 export HAKU_IMAGE="haku-compose-smoke:$suffix"
 original_image=$HAKU_IMAGE
+export HAKU_POSTGRES_IMAGE="haku-postgres-smoke:$suffix"
 bad_image="$original_image-failed-migration"
 upgrade_image="$original_image-upgrade"
 
@@ -43,7 +44,7 @@ cleanup() {
   restore_compose down -v >/dev/null 2>&1 || true
   docker network rm "$adapter_network" >/dev/null 2>&1 || true
   docker volume rm "${project}_pg_data" >/dev/null 2>&1 || true
-  docker image rm "$bad_image" "$upgrade_image" "$original_image" "$adapter_image" >/dev/null 2>&1 || true
+  docker image rm "$bad_image" "$upgrade_image" "$original_image" "$adapter_image" "$HAKU_POSTGRES_IMAGE" >/dev/null 2>&1 || true
   rm -rf -- "$workspace"
 }
 trap cleanup EXIT
@@ -69,6 +70,7 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=HakuComposeSmoke \
 
 echo 'Build the v1 image and start a disposable HTTPS proxy for the published port.'
 docker build --tag "$original_image" .
+docker build -f deploy/postgres.Dockerfile --tag "$HAKU_POSTGRES_IMAGE" .
 touch "$workspace/upstream-port"
 node deploy/smoke-proxy.mjs "$workspace" > "$workspace/proxy.log" 2>&1 &
 proxy_pid=$!
@@ -129,6 +131,8 @@ test "$(docker inspect -f '{{range .Mounts}}{{println .Destination}}{{end}}' "$a
   "$(printf '/run/secrets/db_app_password\n/run/secrets/haku_encryption_key')"
 test "$(docker inspect -f '{{range .Mounts}}{{println .Destination}}{{end}}' "$migrate_id")" = /run/secrets/db_migration_password
 test "$(docker inspect -f '{{.HostConfig.LogConfig.Type}}' "$app_id" "$db_id" "$migrate_id")" = "$(printf 'local\nlocal\nlocal')"
+compose exec -T haku sh -ceu 'command -v node && ! command -v npm && ! command -v yarn' >/dev/null
+compose exec -T db sh -ceu 'test ! -e /usr/local/bin/gosu && command -v su-exec && apk --no-network info -e libxml2=2.13.9-r3' >/dev/null
 compose exec -T haku cat /app/LICENSE | cmp LICENSE -
 test "$(db_sql compose "SELECT count(*) FROM pg_roles WHERE rolname IN ('haku_app', 'haku_migrator') AND rolcanlogin AND NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls)")" = 2
 test "$(db_sql compose "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = 'haku_v1'")" = haku_migrator
