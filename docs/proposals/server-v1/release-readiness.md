@@ -6,6 +6,8 @@ Candidate version `v1.0.0-rc.1` uses source commit `35d43f09ed154ae3bc7dd792b834
 
 Both archives passed checksum verification. Trivy 0.76.2 returned zero high and critical findings for the four candidate images. Both jobs used the vulnerability database updated on 21 November 2026 at 01:10 UTC.
 
+An [independent RC.1 rebuild](https://github.com/satorusaka/Haku/actions/runs/44879927855) matched the Haku server image digests on both architectures. Comparing the two ARM64 PostgreSQL archives traced their differing digests to the package installation log. [PR #84](https://github.com/satorusaka/Haku/pull/84) removes that timestamped build log from the shipped layer. The [first PR build](https://github.com/satorusaka/Haku/actions/runs/44880416302/attempts/1) and [repeat build](https://github.com/satorusaka/Haku/actions/runs/44880416302/attempts/2) matched all four image manifests and config digests and passed the native scans and Compose checks. The [RC.2 archives](https://github.com/satorusaka/Haku/actions/runs/44881069197) use the merged fix. The active workload uses the original RC.1 archive pair listed below.
+
 | Architecture | Image | OCI manifest digest |
 | --- | --- | --- |
 | Linux amd64 | Haku | `sha256:91caa6864cbccb67e68637a176642663d69fde1a86c53fef6edc6b4ca76b6d1b` |
@@ -26,7 +28,7 @@ Release qualification is in progress. Stable publication requires the Owner’s 
 | R5 and B5 | Owner installation of declarative widget packages and exact control grants. PostgreSQL exercises cross-Space activation, rollback, incompatible updates, control revocation and reference retention. |
 | R6 and B6 | Owner-enabled navigation rules with revision, Space and resource boundaries. PostgreSQL checks bounded evaluation and safe expiry. Chromium verifies navigation, manual acknowledgement and return from a Context intent. |
 | R7 and B1/B7 | Native Linux Compose, pinned image inputs, separate database roles, migrations, diagnosis, Owner password recovery and isolated restoration. The reference deployment exercises failed migration rollback, a synthetic v1-forward upgrade and re-enrollment after restore. Sustained workload and timed candidate restore evidence remain open. |
-| R8 and B7 | Matched Studio and Display Runtime are packaged together. The preview remains recoverable using its versioned setup and image. V1 initializes separately and uses a documented fresh cutover. The [reference runbook](../../deployment/operations.md) covers upgrade, backup and restore. |
+| R8 and B7 | Matched Studio and Display Runtime are packaged together. V1 initializes in a separate Compose project with a fresh database. The preview has its own [versioned setup and image](https://github.com/satorusaka/Haku/releases/tag/v0.1.0-preview.1). The [preview recovery rehearsal](https://linear.app/haku-displays/issue/HAK-28/exercise-compose-upgrade-and-backup-restoration#comment-341253d8-1761-4a8d-ae8c-ac638759b817) verified retained publications, sign-in, re-pairing and access invalidation from a protected archive in a separate volume. |
 
 ## Security and operations
 
@@ -60,6 +62,8 @@ The exact ARM64 candidate completed the short rehearsal on an isolated Debian 12
 | Ten-display reconnect | 132.23 ms |
 
 The eight-hour run against the same two image digests started at 07:17 UTC on 21 November 2026. The short test established a baseline for the harness and candidate. The sustained run covers the approved 30-minute window, two-hour outage, and eight-hour resource-use gates.
+
+At the 13-minute progress sample, the driver recorded two errors. The service logged successful HTTP status codes during that interval. The run continues to collect measurements. The final harness output contains the individual errors needed to classify the result.
 
 ## Remaining operational risks
 

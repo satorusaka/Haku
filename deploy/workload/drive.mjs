@@ -38,7 +38,11 @@ let finalStats
 let status
 const addError = error => {
   countErrors++
-  if (errors.length < 30) errors.push(error instanceof Error ? error.message : String(error))
+  if (errors.length < 30) {
+    const message = error instanceof Error ? error.message : String(error)
+    errors.push(message)
+    console.error(JSON.stringify({ type: 'error', time: new Date().toISOString(), message, code: error?.cause?.code }))
+  }
 }
 const sample = async (category, task) => {
   const begin = performance.now()
