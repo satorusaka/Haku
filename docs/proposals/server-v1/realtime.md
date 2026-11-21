@@ -71,6 +71,12 @@ The built-in Home Assistant adapter binds to the authenticated account returned 
 
 For `setPower`, the adapter checks the registry ID and enabled status immediately before submitting one `light.turn_on` or `light.turn_off` call with a single entity name. Home Assistant's WebSocket service call uses the entity name as its target. A registry change between that check and service execution remains a provider-side race. A missing or reassigned entry declines the command. A service acknowledgment says Home Assistant accepted the call. Observations remain the source of light state. A timeout or loss after submission leaves the result uncertain. [Service command](https://github.com/home-assistant/core/blob/dev/homeassistant/components/websocket_api/commands.py) · [Target validation](https://github.com/home-assistant/core/blob/dev/homeassistant/helpers/config_validation.py)
 
+### Paired display commands
+
+Commands expire eight seconds after acceptance and outcomes are retrievable for 24 hours. A pairing can submit up to 60 new commands a minute. The server retains at most 10,000 rows, admits up to 32 pending commands with one per resource, and runs four at a time. Identical retries for a retained ID return its stored status. After expiry or restart, an unsent command is canceled and a call that may have reached its provider is marked unknown. The server rechecks the original grant and provider generation immediately before entering dispatch.
+
+With a fresh matching value at dispatch, an explicit power setter can complete without a service call. Otherwise the server waits for provider acknowledgment and a fresh observation newer than the dispatch baseline. A matching value confirms the command. An eligible opposite value at expiry records a different outcome. Other uncertain outcomes require a fresh provider report before the resource can accept another command. An observation confirms reported state and may reflect other actors acting on the same light. The HTTP status endpoint serves the durable result after a disconnect. WebSocket result notices are tracked separately.
+
 The server tracks observations in memory by resource ID, capability and connection generation. A known value becomes stale when the connection closes or after 60 seconds without an accepted report. During reconnect, the completed baseline replaces the prior observations. Resource removal and capability changes discard affected reports. Home Assistant refreshes readable light state every 20 seconds.
 
 Example frames for contract fixtures

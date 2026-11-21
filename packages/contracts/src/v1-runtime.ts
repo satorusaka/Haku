@@ -31,6 +31,22 @@ const version = z.strictObject({
 const navigation = z.strictObject({ revisionId: id, navigationId: id, pageId: z.string().min(1).max(128), expiresAt: z.iso.datetime() })
 const counter = z.int().nonnegative()
 const frame = z.strictObject({ v: z.literal(1), seq: z.int().positive() })
+const commandOutcome = z.enum(['confirmed', 'different', 'failed', 'unknown', 'canceled'])
+
+export const v1CommandRequestSchema = z.strictObject({
+  commandId: id.toLowerCase(),
+  revisionId: id.toLowerCase(),
+  instanceId: id.toLowerCase(),
+  inputKey: key,
+  action: z.literal('setPower'),
+  args: z.strictObject({ isOn: z.boolean() }),
+})
+export const v1CommandSchema = z.strictObject({
+  commandId: id,
+  revisionId: id,
+  status: z.enum(['accepted', 'dispatching', ...commandOutcome.options]),
+  expiresAt: z.iso.datetime(),
+})
 
 export const v1DisplayStreamSchema = z.discriminatedUnion('type', [
   frame.extend({ type: z.literal('sync'), revisionId: id.nullable(), projectionVersion: counter }),
@@ -40,7 +56,7 @@ export const v1DisplayStreamSchema = z.discriminatedUnion('type', [
   frame.extend({ type: z.literal('navigation'), ...navigation.shape }),
   frame.extend({
     type: z.literal('command.result'), revisionId: id, commandId: id,
-    outcome: z.enum(['confirmed', 'different', 'failed', 'unknown', 'canceled']),
+    outcome: commandOutcome,
   }),
 ])
 
@@ -56,3 +72,5 @@ export type V1RuntimeSnapshot = z.infer<typeof v1RuntimeSnapshotSchema>
 export type V1RuntimeWidgetState = z.infer<typeof widgetState>
 export type V1RuntimeInputState = z.infer<typeof inputState>
 export type V1DisplayStreamFrame = z.infer<typeof v1DisplayStreamSchema>
+export type V1CommandRequest = z.infer<typeof v1CommandRequestSchema>
+export type V1Command = z.infer<typeof v1CommandSchema>

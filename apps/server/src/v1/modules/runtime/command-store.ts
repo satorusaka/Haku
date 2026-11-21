@@ -1,0 +1,172 @@
+import type { V1Command, V1CommandRequest } from '@haku/contracts'
+import type { Pool, PoolClient } from 'pg'
+import { inV1Transaction } from '../../database.ts'
+import { V1Problem } from '../../problem.ts'
+import { powerControl } from '../displays/control-contract.ts'
+import { lockDisplaySession, readDisplaySession } from '../displays/pairings.ts'
+import { lockSpace } from '../spaces/store.ts'
+
+type Command = Omit<V1Command, 'expiresAt'> & {
+  id: string
+  pairingId: string
+  displayId: string
+  instanceId: string
+  inputKey: string
+  resourceId: string
+  grantId: string
+  generation: string
+  desiredPower: boolean
+  expiresAt: Date
+}
+type Target = { resourceId: string; resourceKey: string; integrationId: string; grantId: string; generation: string | null; online: boolean }
+const columns = `id, pairing_id AS "pairingId", command_id AS "commandId", display_id AS "displayId", revision_id AS "revisionId",
+  instance_id AS "instanceId", input_key AS "inputKey", resource_id AS "resourceId", grant_id AS "grantId",
+  generation, desired_power AS "desiredPower", status, expires_at AS "expiresAt"`
+const intakeLock = 68426713
+const maximumQueued = 32
+const maximumRetained = 10000
+const maximumPerMinute = 60
+
+function present(command: Command): V1Command {
+  const { commandId, revisionId, status, expiresAt } = command
+  return { commandId, revisionId, status, expiresAt: expiresAt.toISOString() }
+}
+
+async function readCommand(db: PoolClient, pairingId: string, commandId: string) {
+  const { rows: [row] } = await db.query<Command>(`
+    SELECT ${columns} FROM haku_v1.runtime_commands
+    WHERE pairing_id = $1 AND command_id = $2 AND created_at >= statement_timestamp() - interval '24 hours'
+  `, [pairingId, commandId])
+  return row
+}
+
+async function lockTarget(db: PoolClient, displayId: string, spaceId: string, scope: Pick<Command, 'revisionId' | 'instanceId' | 'inputKey'>) {
+  const ids = [displayId, scope.revisionId, scope.instanceId, scope.inputKey]
+  // Provider changes and catalog reconciliation lock this row before writing integration or resource state.
+  await db.query(`
+    SELECT integration.id FROM haku_v1.display_revision_bindings AS binding
+    JOIN haku_v1.resources AS resource ON resource.id = binding.resource_id
+    JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id
+    WHERE binding.display_id = $1 AND binding.revision_id = $2 AND binding.instance_id = $3 AND binding.input_key = $4
+    FOR SHARE OF integration
+  `, ids)
+  const { rows: [target] } = await db.query<Target>(`
+    SELECT resource.id AS "resourceId", resource.external_key AS "resourceKey", integration.id AS "integrationId",
+      integration.connection_generation AS generation, (integration.enabled AND integration.status = 'ready') AS online,
+      approval.id AS "grantId"
+    FROM haku_v1.display_revision_bindings AS binding
+    JOIN haku_v1.resources AS resource ON resource.id = binding.resource_id AND resource.retired_at IS NULL
+    JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id AND integration.retired_at IS NULL
+    JOIN haku_v1.resource_shares AS share ON share.resource_id = resource.id AND share.space_id = $5
+    JOIN haku_v1.spaces AS space ON space.id = share.space_id AND NOT space.archived
+    JOIN haku_v1.control_grants AS approval ON approval.display_id = binding.display_id AND approval.instance_id = binding.instance_id
+      AND approval.input_key = binding.input_key AND approval.resource_id = resource.id AND approval.share_id = share.id
+      AND approval.capability = $6 AND approval.action = $7 AND approval.action_contract = $8
+    WHERE binding.display_id = $1 AND binding.revision_id = $2 AND binding.instance_id = $3 AND binding.input_key = $4
+      AND $6 = ANY(resource.capabilities)
+  `, [...ids, spaceId, powerControl.capability, powerControl.action, powerControl.contract])
+  return target
+}
+
+type LiveTarget = Target & { generation: string }
+type IsReady = (target: LiveTarget) => boolean
+type TerminalStatus = Exclude<V1Command['status'], 'accepted' | 'dispatching'>
+const unavailable = () => new V1Problem(409, 'RESOURCE_UNAVAILABLE', 'Conflict')
+const busy = () => new V1Problem(429, 'TRY_LATER', 'Too Many Requests', 1)
+
+export function createCommandStore(pool: Pool, isReady: IsReady) {
+  return {
+    submit(token: string | undefined, request: V1CommandRequest) {
+      return inV1Transaction(pool, async db => {
+        const { pairingId, displayId, spaceId, activeRevisionId } = await lockDisplaySession(db, token)
+        const { commandId, revisionId, instanceId, inputKey, args } = request
+        const prior = await readCommand(db, pairingId, commandId)
+        if (prior) {
+          if (prior.revisionId !== revisionId || prior.instanceId !== instanceId || prior.inputKey !== inputKey || prior.desiredPower !== args.isOn) {
+            throw new V1Problem(409, 'COMMAND_ID_REUSED', 'Conflict')
+          }
+          return present(prior)
+        }
+        if (activeRevisionId !== revisionId) {
+          throw new V1Problem(409, 'REVISION_CHANGED', 'Conflict', undefined, { currentRevisionId: activeRevisionId })
+        }
+        const target = await lockTarget(db, displayId, spaceId, request)
+        if (!target) throw new V1Problem(403, 'CONTROL_NOT_GRANTED', 'Forbidden')
+        await db.query('SELECT pg_advisory_xact_lock($1::bigint)', [intakeLock])
+        const generation = target.generation
+        if (!generation || !target.online || !isReady({ ...target, generation })) throw unavailable()
+        const { rows: [capacity] } = await db.query<{ full: boolean }>(`
+          SELECT count(*) >= $1 OR count(*) FILTER (WHERE status IN ('accepted', 'dispatching')) >= $2
+            OR count(*) FILTER (WHERE pairing_id = $3 AND created_at >= statement_timestamp() - interval '1 minute') >= $4 AS full
+          FROM haku_v1.runtime_commands
+        `, [maximumRetained, maximumQueued, pairingId, maximumPerMinute])
+        if (capacity.full) throw busy()
+        const { rows: [command] } = await db.query<Command>(`
+          INSERT INTO haku_v1.runtime_commands (pairing_id, command_id, display_id, revision_id, instance_id, input_key,
+            grant_id, generation, resource_id, desired_power)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+          ON CONFLICT DO NOTHING RETURNING ${columns}
+        `, [pairingId, commandId, displayId, revisionId, instanceId, inputKey, target.grantId, generation, target.resourceId, args.isOn])
+        if (!command) throw busy()
+        return present(command)
+      })
+    },
+    async get(token: string | undefined, commandId: string) {
+      return inV1Transaction(pool, async db => {
+        const { pairingId } = await readDisplaySession(db, token)
+        const command = await readCommand(db, pairingId, commandId)
+        if (!command) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+        return present(command)
+      })
+    },
+    async queued() {
+      const { rows } = await pool.query<Command>(`
+        SELECT ${columns} FROM haku_v1.runtime_commands WHERE status = 'accepted'
+        ORDER BY created_at, id LIMIT $1
+      `, [maximumQueued])
+      return rows
+    },
+    async claim(command: Command) {
+      return inV1Transaction(pool, async db => {
+        const { rows: [position] } = await db.query<{ id: string }>(
+          'SELECT space_id AS id FROM haku_v1.displays WHERE id = $1', [command.displayId],
+        )
+        await lockSpace(db, position.id)
+        const { rows: [authority] } = await db.query<{ active: boolean }>(`
+          SELECT pairing.revoked_at IS NULL AND NOT display.archived AND display.active_revision_id = $3 AS active
+          FROM haku_v1.display_pairings AS pairing
+          JOIN haku_v1.displays AS display ON display.id = pairing.display_id
+          WHERE pairing.id = $1 AND display.id = $2 FOR SHARE OF pairing
+        `, [command.pairingId, command.displayId, command.revisionId])
+        const target = authority?.active ? await lockTarget(db, command.displayId, position.id, command) : undefined
+        const current = target && target.grantId === command.grantId && target.generation === command.generation && target.online
+          && isReady({ ...target, generation: command.generation }) ? { ...target, generation: command.generation } : undefined
+        const { rows: [updated] } = await db.query<{ status: V1Command['status'] }>(`
+          UPDATE haku_v1.runtime_commands
+          SET status = CASE WHEN $2::boolean AND expires_at > clock_timestamp() THEN 'dispatching' ELSE 'canceled' END
+          WHERE id = $1 AND status = 'accepted' RETURNING status
+        `, [command.id, Boolean(current)])
+        return updated?.status === 'dispatching' ? current : undefined
+      })
+    },
+    async finish(id: string, status: TerminalStatus) {
+      await pool.query(`UPDATE haku_v1.runtime_commands SET status = $2 WHERE id = $1 AND status = 'dispatching'`, [id, status])
+    },
+    async expire(restarting = false) {
+      await pool.query(`
+        UPDATE haku_v1.runtime_commands SET status = CASE WHEN status = 'accepted' THEN 'canceled' ELSE 'unknown' END
+        WHERE status IN ('accepted', 'dispatching') AND (
+          $1::boolean OR expires_at <= clock_timestamp() - CASE WHEN status = 'dispatching' THEN interval '2 seconds' ELSE interval '0 seconds' END
+        )
+      `, [restarting])
+    },
+    async prune() {
+      await pool.query(`
+        DELETE FROM haku_v1.runtime_commands WHERE id IN (
+          SELECT id FROM haku_v1.runtime_commands WHERE created_at < statement_timestamp() - interval '24 hours'
+          ORDER BY created_at, id LIMIT 500
+        )
+      `)
+    },
+  }
+}

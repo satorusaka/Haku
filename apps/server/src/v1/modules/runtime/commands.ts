@@ -1,0 +1,127 @@
+import type { V1CommandRequest } from '@haku/contracts'
+import type { Pool } from 'pg'
+import { V1Problem } from '../../problem.ts'
+import { powerControl } from '../displays/control-contract.ts'
+import type { createIntegrationLifecycle } from '../integrations/lifecycle.ts'
+import { createCommandStore } from './command-store.ts'
+
+type Integrations = Pick<ReturnType<typeof createIntegrationLifecycle>, 'observations' | 'subscribe' | 'invoke' | 'markPowerStale'>
+const pollIntervalMs = 250
+const pruneIntervalMs = 60000
+const maxRunning = 4
+
+export function createRuntimeCommands(pool: Pool, integrations: Integrations, reportFailure: () => void = () => {}) {
+  const { observations } = integrations
+  const store = createCommandStore(pool, ({ integrationId, generation, resourceId }) =>
+    Boolean(observations.readPower(integrationId, generation, resourceId)))
+  const life = new AbortController()
+  const running = new Map<string, Promise<void>>()
+  let ready = false
+  let timer: NodeJS.Timeout | undefined
+  let tick: Promise<void> | undefined
+  let nextPrune = 0
+
+  function awaitPower(
+    integrationId: string, generation: string, resourceId: string, desired: boolean, afterVersion: number, expiresAt: Date,
+  ): Promise<'confirmed' | 'different' | 'unknown'> {
+    return new Promise(resolve => {
+      function observed() {
+        const current = observations.readPower(integrationId, generation, resourceId)
+        return current && current.version > afterVersion && current.receivedAt <= expiresAt.getTime() ? current : undefined
+      }
+      function finish(outcome: 'confirmed' | 'different' | 'unknown') {
+        unsubscribe()
+        clearTimeout(timeout)
+        life.signal.removeEventListener('abort', interrupt)
+        resolve(outcome)
+      }
+      function interrupt() { finish('unknown') }
+      function update() {
+        if (Date.now() < expiresAt.getTime() && observed()?.isOn === desired) finish('confirmed')
+      }
+      const unsubscribe = integrations.subscribe(id => { if (id === integrationId) update() })
+      const timeout = setTimeout(() => {
+        const state = observed()
+        finish(state === undefined ? 'unknown' : state.isOn === desired ? 'confirmed' : 'different')
+      }, Math.max(0, expiresAt.getTime() - Date.now()))
+      if (life.signal.aborted) interrupt()
+      else {
+        life.signal.addEventListener('abort', interrupt, { once: true })
+        update()
+      }
+    })
+  }
+
+  async function run(command: Awaited<ReturnType<typeof store.queued>>[number]) {
+    const target = await store.claim(command)
+    if (!target) return
+    const { integrationId, generation, resourceId, resourceKey } = target
+    const snapshot = observations.readPower(integrationId, generation, resourceId)
+    if (life.signal.aborted || !snapshot || Date.now() >= command.expiresAt.getTime()) {
+      await store.finish(command.id, 'canceled')
+      return
+    }
+    if (snapshot.isOn === command.desiredPower) {
+      await store.finish(command.id, 'confirmed')
+      return
+    }
+    const result = await integrations.invoke(integrationId, generation, {
+      invocationId: command.id, key: resourceKey, capability: powerControl.capability, action: powerControl.action,
+      args: { isOn: command.desiredPower }, expiresAt: command.expiresAt.toISOString(),
+    }, life.signal)
+    const outcome = result === 'accepted'
+      ? await awaitPower(integrationId, generation, resourceId, command.desiredPower, snapshot.version, command.expiresAt)
+      : result === 'declined' ? 'failed' : result === 'unavailable' ? 'canceled' : 'unknown'
+    if (outcome === 'unknown') integrations.markPowerStale(integrationId, generation, resourceId)
+    await store.finish(command.id, outcome)
+  }
+
+  async function sweep() {
+    await store.expire()
+    if (performance.now() >= nextPrune) {
+      await store.prune()
+      nextPrune = performance.now() + pruneIntervalMs
+    }
+    if (running.size >= maxRunning || life.signal.aborted) return
+    for (const command of await store.queued()) {
+      if (life.signal.aborted || running.size >= maxRunning) break
+      if (running.has(command.resourceId)) continue
+      running.set(command.resourceId, run(command).catch(reportFailure).finally(() => { running.delete(command.resourceId) }))
+    }
+  }
+
+  function kick() {
+    if (!ready || tick || life.signal.aborted) return
+    clearTimeout(timer)
+    tick = sweep().catch(reportFailure).finally(() => {
+      tick = undefined
+      if (!life.signal.aborted) {
+        timer = setTimeout(kick, pollIntervalMs)
+        timer.unref()
+      }
+    })
+  }
+
+  return {
+    async start() {
+      await store.expire(true)
+      if (life.signal.aborted) return
+      ready = true
+      kick()
+    },
+    async close() {
+      ready = false
+      life.abort()
+      clearTimeout(timer)
+      await tick
+      await Promise.all(running.values())
+    },
+    async submit(token: string | undefined, request: V1CommandRequest) {
+      if (!ready) throw new V1Problem(503, 'UNAVAILABLE', 'Service Unavailable')
+      const command = await store.submit(token, request)
+      kick()
+      return command
+    },
+    get: store.get,
+  }
+}

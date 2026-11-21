@@ -13,6 +13,7 @@ import { registerPairingRoutes } from '../displays/pairing-routes.ts'
 import type { createIntegrationLifecycle } from '../integrations/lifecycle.ts'
 import { registerIntegrationRoutes } from '../integrations/routes.ts'
 import { registerRuntimeRoutes } from '../runtime/routes.ts'
+import type { createRuntimeCommands } from '../runtime/commands.ts'
 import { createRuntimeChanges } from '../runtime/changes.ts'
 import { archiveSpace, assignMember, createSpace, listMemberships, removeMember, renameSpace } from '../spaces/admin.ts'
 import { registerResourceRoutes } from '../spaces/resource-routes.ts'
@@ -51,6 +52,7 @@ export type LocalIdentityOptions = {
   oidc?: OidcOptions['provider']
   oidcFetch?: OidcOptions['providerFetch']
   integrations?: ReturnType<typeof createIntegrationLifecycle>
+  commands?: ReturnType<typeof createRuntimeCommands>
 }
 
 function setCookie(reply: FastifyReply, token: string) {
@@ -280,7 +282,7 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   registerPairingRoutes(app, pool, origin, cursorKey, changes)
   registerResourceRoutes(app, pool, cursorKey, changes, options.integrations?.observations)
   registerWidgetRoutes(app, pool, cursorKey, changes)
-  registerRuntimeRoutes(app, pool, origin, changes, options.integrations?.observations)
+  registerRuntimeRoutes(app, pool, origin, changes, options.integrations?.observations, options.commands)
   if (options.integrations) registerIntegrationRoutes(app, pool, cursorKey, options.integrations)
 
   registerOidcRoutes(app, {
