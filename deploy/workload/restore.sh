@@ -6,7 +6,8 @@ setup_project() {
   cp compose.yaml "$directory/"
   (
     umask 022
-    cp -R deploy/postgres-init "$directory/deploy/"
+    install -d -m 0755 "$directory/deploy/postgres-init"
+    install -m 0755 deploy/postgres-init/*.sh "$directory/deploy/postgres-init/"
     for role in bootstrap migration app; do
       openssl rand -hex 32 > "$directory/deploy/secrets/db-$role-password"
     done

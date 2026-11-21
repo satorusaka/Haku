@@ -35,7 +35,7 @@ Check the stable launch URL, current Owner and display sessions, and WebSocket r
 
 ## Backup and restore
 
-Store a PostgreSQL logical archive, the matching Haku encryption key, and the image versions, HTTPS origin, and proxy settings. The archive does not carry cluster roles. The reference bootstrap script provisions them in a fresh volume. Keep a protected copy of the encryption key and archive off the Docker host.
+Store a PostgreSQL logical archive, the matching Haku encryption key, and the image versions, HTTPS origin, and proxy settings. The archive does not carry cluster roles. The reference bootstrap script provisions them in a fresh volume. Keep protected copies off the Docker host in separate locations. Take a daily archive and record its checksum. The last completed archive is the recovery point.
 
 ```sh
 umask 077
@@ -57,7 +57,8 @@ recovery_dir=$(mktemp -d "$recovery_root/restore.XXXXXX")
 cp compose.yaml "$recovery_dir/"
 cp .env.example "$recovery_dir/.env"
 install -d -m 0700 "$recovery_dir/deploy/secrets"
-cp -R deploy/postgres-init "$recovery_dir/deploy/"
+install -d -m 0755 "$recovery_dir/deploy/postgres-init"
+install -m 0755 deploy/postgres-init/*.sh "$recovery_dir/deploy/postgres-init/"
 
 haku_recovery() {
   HAKU_BIND_ADDRESS=127.0.0.1 HAKU_HOST_PORT=0 \

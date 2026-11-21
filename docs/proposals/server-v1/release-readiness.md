@@ -1,0 +1,69 @@
+# Haku Server v1 release readiness
+
+## Candidate
+
+Candidate version `v1.0.0-rc.1` uses source commit `35d43f09ed154ae3bc7dd792b83455830ce1c7fe`. The [candidate run](https://github.com/satorusaka/Haku/actions/runs/44878868996) builds separate amd64 and arm64 archives from that commit. The [candidate guide](../../deployment/candidate.md) explains the image checksums, the rebuild, and how to load the images in a disposable deployment.
+
+Both archives passed checksum verification. Trivy 0.76.2 returned zero high and critical findings for the four candidate images. Both jobs used the vulnerability database updated on 21 November 2026 at 01:10 UTC.
+
+| Architecture | Image | OCI manifest digest |
+| --- | --- | --- |
+| Linux amd64 | Haku | `sha256:91caa6864cbccb67e68637a176642663d69fde1a86c53fef6edc6b4ca76b6d1b` |
+| Linux amd64 | PostgreSQL | `sha256:9fb8a0e023e18b16bb4a52c286a725c5be1e381e5396c46abcca6ef6e9bb4402` |
+| Linux arm64 | Haku | `sha256:0e52f66403ea4c57a001670dd47d30f4cbea474a420feff20b7760e412fd5289` |
+| Linux arm64 | PostgreSQL | `sha256:1d14cdfd0c2782f0279b9c1c18d53cd66f75ab695eda1ddea4c266458a2441b6` |
+
+Release qualification is in progress. Stable publication requires the Owner’s approval after the outstanding gates are resolved.
+
+## Product and delivery evidence
+
+| Requirement | Implemented behavior and evidence |
+| --- | --- |
+| R1 and B2 | Local Owner setup and host recovery, Editor invitations, scoped memberships, revocable sessions and optional linked OIDC. The PostgreSQL suite checks invitation races, recovery, expiry and the simulated OIDC callback. |
+| R2 and B2–B3 | Space-scoped display ownership, shared resources and independent paired-device credentials. PostgreSQL tests check cross-Space reads, publication and resource revocation. |
+| R3 and B3/B6 | Stable kiosk URLs, one-time pairing and replacement, version-checked drafts, immutable publications and revision-aware offline reopening. Linux Chromium exercises Editor publishing, pairing, the published layout, offline reopening with controls disabled, reconnection and cache removal on revocation. |
+| R4 and B4/B6 | Multiple external adapters, built-in Home Assistant, typed resources and command outcomes. Adapter protocol tests and the Compose external sensor verify lifecycle and catalog identity. The Home Assistant fixture verifies scoped updates and approved commands. Actual Home Assistant acceptance remains open. |
+| R5 and B5 | Owner installation of declarative widget packages and exact control grants. PostgreSQL exercises cross-Space activation, rollback, incompatible updates, control revocation and reference retention. |
+| R6 and B6 | Owner-enabled navigation rules with revision, Space and resource boundaries. PostgreSQL checks bounded evaluation and safe expiry. Chromium verifies navigation, manual acknowledgement and return from a Context intent. |
+| R7 and B1/B7 | Native Linux Compose, pinned image inputs, separate database roles, migrations, diagnosis, Owner password recovery and isolated restoration. The reference deployment exercises failed migration rollback, a synthetic v1-forward upgrade and re-enrollment after restore. Sustained workload and timed candidate restore evidence remain open. |
+| R8 and B7 | Matched Studio and Display Runtime are packaged together. The preview remains recoverable using its versioned setup and image. V1 initializes separately and uses a documented fresh cutover. The [reference runbook](../../deployment/operations.md) covers upgrade, backup and restore. |
+
+## Security and operations
+
+The [authorization and threat model](security.md) is the policy for the signed-in Owner and Editor, paired display and adapter. The PostgreSQL suite maps all v1 operations to OpenAPI and verifies wrong-actor and wrong-Origin requests. WebSocket tests exercise the subprotocol, invalid credentials, authorized revision state and revoked pairings. Build verification checks module boundaries. Compose inspects actual role grants and tests that fixture passwords and provider credentials stay out of logs and database exports.
+
+The initial Debian-based scans found high and critical dependencies. The patched images use maintained pinned Alpine bases, a fixed XML package, and a native PostgreSQL privilege helper. Both native candidate workflow scan steps passed on the [packaging review](https://github.com/satorusaka/Haku/actions/runs/44878349469). The run for the final candidate supplies its own scan records and vulnerability database timestamp.
+
+Haku uses one app process with one PostgreSQL database and a reverse proxy on the owner’s host. Diagnose failures with the health routes, Owner diagnostics, structured local logs and Owner audit history. Limit log access to operators because setup uses a short-lived console code. Keep the archive and encryption key in protected separate backup locations. Protect live state and approvals through the documented [recovery procedure](../../deployment/operations.md#backup-and-restore).
+
+## Qualification evidence
+
+| Gate | Status |
+| --- | --- |
+| Exact-commit build, PostgreSQL, OpenAPI and actor tests | Passed 59 tests with zero skips. [Candidate suite](https://github.com/satorusaka/Haku/actions/runs/44878874139) |
+| Exact-commit Compose on amd64 and arm64, with Chromium Studio and kiosk coverage on amd64 | Passed. [Candidate deployment suite](https://github.com/satorusaka/Haku/actions/runs/44878866010) |
+| Native artifact builds, scoped security scans and deployment from the scanned images | Passed on both architectures. [Candidate artifacts](https://github.com/satorusaka/Haku/actions/runs/44878868996) |
+| Settled 30-minute measurements, two-hour provider outage, eight-hour resource checks and timed isolated restoration | [Workload evidence](https://linear.app/haku-displays/issue/HAK-77). The short rehearsal verified instrumentation and the household topology. |
+| Actual Home Assistant control and restoration of the starting state | Owner authorization and target verification pending. |
+| Stable publication | Owner approval pending. |
+
+## Workload baseline
+
+The exact ARM64 candidate completed the short rehearsal on an isolated Debian 12 Linux VM with 2 vCPUs, 4 GiB allocated RAM and SSD backing. The driver offered 451 requests over 45 seconds with zero errors. The same images restored a 239,796-byte archive in 11.071 seconds and verified the published revision, rejected old access, and re-enrolled a test provider.
+
+| Sample | p95 |
+| --- | --- |
+| Mixed reads | 17.06 ms |
+| Draft saves | 20.83 ms |
+| 100-widget publication | 14.75 ms |
+| Provider projection | 46 ms |
+| Ten-display reconnect | 132.23 ms |
+
+The eight-hour run against the same two image digests started at 07:17 UTC on 21 November 2026. The short test established a baseline for the harness and candidate. The sustained run covers the approved 30-minute window, two-hour outage, and eight-hour resource-use gates.
+
+## Remaining operational risks
+
+- The reference UI serves the built-in Light renderer. Custom packages remain available through the v1 API and display as read-only labels in the reference kiosk. The separate UI work covers expanded package rendering and authoring.
+- Home Assistant checks the expected entity identity immediately before it submits an approved command. A provider-side registry change between lookup and execution can still affect the outcome. If acknowledgment is lost after dispatch, Haku surfaces an unknown result and waits for fresh provider state.
+- A paired browser can retain data already served while it is offline. It disables control until the current authorized projection is available. If its credential is revoked, the browser clears the cached publication after it reconnects.
+- The supported design is a single household and one active app instance. Recovery after storage loss depends on the last completed off-host backup.
