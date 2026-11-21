@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { adapterV1FrameBytes, adapterV1FromHakuSchema } from '@haku/contracts'
-import type { AdapterV1FromHaku } from '@haku/contracts'
+import type { AdapterV1FromHaku, AdapterV1Invocation } from '@haku/contracts'
 import { WebSocket } from 'ws'
 import type { RawData } from 'ws'
 import { AdapterProtocolError, createAdapterIngress } from './adapter-ingress.ts'
@@ -18,7 +18,6 @@ export type AdapterSessionOutcome = 'stopped' | 'offline' | 'invalidCredentials'
 type Incoming = NonNullable<ReturnType<ReturnType<typeof createAdapterIngress>['accept']>>
 export type AdapterSessionUpdate = Exclude<Incoming, { type: 'ping' | 'pong' }>
 type WireFields<T = AdapterV1FromHaku> = T extends AdapterV1FromHaku ? Omit<T, 'v' | 'generation' | 'seq'> : never
-type Invocation = Omit<Extract<WireFields, { type: 'invoke' }>, 'type'>
 type Connection = {
   integrationId: string
   generation: string
@@ -159,7 +158,7 @@ export async function connectExternalAdapter(
 
   return {
     closed,
-    invoke: (invocation: Invocation) => baseline
+    invoke: (invocation: AdapterV1Invocation) => baseline
       && Date.parse(invocation.expiresAt) > Date.now()
       && send({ ...invocation, type: 'invoke' }),
     close: () => close('stopped', 1000),

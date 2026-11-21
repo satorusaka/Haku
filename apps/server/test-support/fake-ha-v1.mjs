@@ -25,6 +25,9 @@ export async function fakeHomeAssistant(t, address) {
       { id: registryId, entity_id: entityId, disabled_by: null },
       { id: randomUUID().replaceAll('-', ''), entity_id: 'light.inaccessible', disabled_by: null },
     ],
+    serviceCalls: [],
+    beforeRegistryReply: async () => {},
+    serviceReply: () => ({ success: true, result: {} }),
   }
   const subscribers = new Map()
   server.on('connection', (socket, request) => {
@@ -34,7 +37,7 @@ export async function fakeHomeAssistant(t, address) {
     const send = message => socket.send(JSON.stringify(message))
     send({ type: 'auth_required', ha_version: '2026.10.0' })
     socket.on('close', () => { subscribers.delete(socket) })
-    socket.on('message', raw => {
+    socket.on('message', async raw => {
       const message = JSON.parse(raw.toString())
       if (!authenticated) {
         assert.equal(message.type, 'auth')
@@ -43,6 +46,22 @@ export async function fakeHomeAssistant(t, address) {
         return
       }
       const { type, id } = message
+      if (type === 'config/entity_registry/get') {
+        await fixture.beforeRegistryReply()
+        if (socket.readyState !== socket.OPEN) return
+        const entry = fixture.registry.find(item => item.entity_id === message.entity_id)
+        send(entry
+          ? { type: 'result', id, success: true, result: entry }
+          : { type: 'result', id, success: false, error: { code: 'not_found' } })
+        return
+      }
+      if (type === 'call_service') {
+        const { id: _id, ...call } = message
+        fixture.serviceCalls.push(call)
+        const reply = fixture.serviceReply()
+        if (reply) send({ type: 'result', id, ...reply })
+        return
+      }
       const results = {
         'auth/current_user': { id: fixture.accountId, is_admin: false },
         get_states: fixture.states,
@@ -58,6 +77,9 @@ export async function fakeHomeAssistant(t, address) {
     })
   })
   return Object.assign(fixture, {
+    disconnect() {
+      for (const socket of server.clients) socket.terminate()
+    },
     stateChange(entity, next) {
       for (const { id, send } of subscribers.values()) {
         send({ id, type: 'event', event: { event_type: 'state_changed', data: { entity_id: entity, new_state: next } } })

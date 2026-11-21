@@ -21,6 +21,10 @@ const resourceBatch = z.array(adapterV1ResourceSchema).max(adapterV1BatchSize)
 const frame = z.strictObject({ v: z.literal(1), generation: z.uuid().toLowerCase(), seq: z.int().positive() })
 const heartbeat = frame.extend({ type: z.enum(['ping', 'pong']), nonce: z.uuid() })
 const light = z.strictObject({ isOn: z.boolean() })
+export const adapterV1InvocationSchema = z.strictObject({
+  invocationId: z.uuid(), key: adapterV1ResourceKeySchema, capability: z.literal('light.power.v1'),
+  action: z.literal('setPower'), args: light, expiresAt: z.iso.datetime(),
+})
 const sensor = z.strictObject({ value: z.number(), unit: text(32).optional() })
 const key = z.strictObject({ key: adapterV1ResourceKeySchema })
 const observation = key.extend({ reportedAt: z.iso.datetime(), availability: z.enum(['ready', 'unavailable']) })
@@ -58,8 +62,7 @@ export const adapterV1FromAdapterSchema = z.discriminatedUnion('type', [
 export const adapterV1FromHakuSchema = z.discriminatedUnion('type', [
   frame.extend({ type: z.literal('hello'), integrationId: z.uuid(), supportedMajors: z.tuple([z.literal(1)]) }),
   frame.extend({
-    type: z.literal('invoke'), invocationId: z.uuid(), key: adapterV1ResourceKeySchema, capability: z.literal('light.power.v1'),
-    action: z.literal('setPower'), args: light, expiresAt: z.iso.datetime(),
+    type: z.literal('invoke'), ...adapterV1InvocationSchema.shape,
   }),
   heartbeat,
 ])
@@ -67,3 +70,4 @@ export const adapterV1FromHakuSchema = z.discriminatedUnion('type', [
 export type AdapterV1FromAdapter = z.infer<typeof adapterV1FromAdapterSchema>
 export type AdapterV1FromHaku = z.infer<typeof adapterV1FromHakuSchema>
 export type AdapterV1Resource = z.infer<typeof adapterV1ResourceSchema>
+export type AdapterV1Invocation = z.infer<typeof adapterV1InvocationSchema>

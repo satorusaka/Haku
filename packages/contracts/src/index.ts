@@ -13,9 +13,9 @@ export { v1ConfigurationSchema, v1PublicationIssues } from './v1-publication.ts'
 export type { V1Configuration } from './v1-publication.ts'
 export {
   adapterV1BatchSize, adapterV1CapabilitySchema, adapterV1FrameBytes, adapterV1FromAdapterSchema, adapterV1FromHakuSchema,
-  adapterV1MaxResources, adapterV1ResourceKeySchema, adapterV1ResourceSchema, adapterV1Subprotocol,
+  adapterV1InvocationSchema, adapterV1MaxResources, adapterV1ResourceKeySchema, adapterV1ResourceSchema, adapterV1Subprotocol,
 } from './v1-adapter.ts'
-export type { AdapterV1FromAdapter, AdapterV1FromHaku, AdapterV1Resource } from './v1-adapter.ts'
+export type { AdapterV1FromAdapter, AdapterV1FromHaku, AdapterV1Invocation, AdapterV1Resource } from './v1-adapter.ts'
 export { v1WidgetPackageMaxBytes, v1WidgetPackageSchema } from './v1-widgets.ts'
 export type { V1WidgetNode, V1WidgetPackage } from './v1-widgets.ts'
 export { v1DisplayFrameMaxBytes, v1DisplayStreamSchema, v1DisplaySubprotocol, v1RuntimeSnapshotSchema, v1SnapshotMaxBytes } from './v1-runtime.ts'
