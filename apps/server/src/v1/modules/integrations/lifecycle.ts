@@ -5,6 +5,8 @@ import type { AdapterV1Invocation } from '@haku/contracts'
 import type { Pool } from 'pg'
 import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
+import { auditedChange, recordAudit } from '../operations/audit.ts'
+import type { AuditActor } from '../operations/audit.ts'
 import type { createContextIngress } from '../context/events.ts'
 import { AdapterProtocolError } from './adapter-ingress.ts'
 import { AdapterEndpointError } from './adapter-socket.ts'
@@ -227,12 +229,15 @@ export function createIntegrationLifecycle(
     return probe.providerInstanceId
   }
 
-  async function reconfigure(id: string, current: Awaited<ReturnType<typeof readIntegrationConfiguration>>, input: IntegrationConfiguration) {
+  async function reconfigure(
+    id: string, current: Awaited<ReturnType<typeof readIntegrationConfiguration>>, input: IntegrationConfiguration,
+    audit: AuditActor, action: 'integration.update' | 'integration.credential',
+  ) {
     if (!current.providerInstanceId || input.kind !== current.kind) throw new V1Problem(409, 'PROVIDER_CHANGED', 'Conflict')
     const providerInstanceId = await requireTestedProvider(input)
     if (providerInstanceId !== current.providerInstanceId) throw new V1Problem(409, 'PROVIDER_CHANGED', 'Conflict')
     const envelope = cipher.seal(id, input.credential)
-    const updated = await inV1Transaction(pool, db =>
+    const updated = await auditedChange(pool, audit, action, [id], db =>
       replaceIntegrationConfiguration(db, id, current.version, providerInstanceId, input.name, input.endpoint, envelope))
     changed(id)
     if (updated.enabled) wake(id)
@@ -281,32 +286,41 @@ export function createIntegrationLifecycle(
       const { result, capabilities } = await probeCandidate(input)
       return { result, capabilities }
     },
-    async create(input: IntegrationConfiguration) {
+    async create(input: IntegrationConfiguration, audit: AuditActor) {
       const providerInstanceId = await requireTestedProvider(input)
-      const created = await inV1Transaction(pool, db => createIntegration(db, cipher, input, providerInstanceId))
+      const created = await inV1Transaction(pool, async db => {
+        const integration = await createIntegration(db, cipher, input, providerInstanceId)
+        await recordAudit(db, audit, 'integration.create', [integration.id])
+        return integration
+      })
       wake(created.id)
       return created
     },
-    async update(id: string, input: IntegrationConfiguration) {
-      return reconfigure(id, await readIntegrationConfiguration(pool, id), input)
+    async update(id: string, input: IntegrationConfiguration, audit: AuditActor) {
+      return reconfigure(id, await readIntegrationConfiguration(pool, id), input, audit, 'integration.update')
     },
-    async rotate(id: string, credential: string) {
+    async rotate(id: string, credential: string, audit: AuditActor) {
       const current = await readIntegrationConfiguration(pool, id)
-      return reconfigure(id, current, { name: current.name, endpoint: current.endpoint, kind: current.kind, credential })
+      return reconfigure(id, current, { name: current.name, endpoint: current.endpoint, kind: current.kind, credential },
+        audit, 'integration.credential')
     },
-    async reconnect(id: string) {
-      await inV1Transaction(pool, db => requestIntegrationReconnect(db, id))
+    async reconnect(id: string, audit: AuditActor) {
+      await auditedChange(pool, audit, 'integration.reconnect', [id], db => requestIntegrationReconnect(db, id))
       changed(id)
       wake(id)
     },
-    async retire(id: string) {
-      await inV1Transaction(pool, db => retireIntegration(db, id))
+    async retire(id: string, audit: AuditActor) {
+      await auditedChange(pool, audit, 'integration.retire', [id], db => retireIntegration(db, id))
       observations.forget(id)
       changed(id)
       wake(id)
     },
-    async setEnabled(id: string, enabled: boolean) {
-      const result = await inV1Transaction(pool, db => setIntegrationEnabled(db, id, enabled))
+    async setEnabled(id: string, enabled: boolean, audit: AuditActor) {
+      const result = await inV1Transaction(pool, async db => {
+        const change = await setIntegrationEnabled(db, id, enabled)
+        if (change.changed) await recordAudit(db, audit, enabled ? 'integration.enable' : 'integration.disable', [id])
+        return change
+      })
       if (result.changed) {
         changed(id)
         wake(id)

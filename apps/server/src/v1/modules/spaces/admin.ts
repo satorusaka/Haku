@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto'
-import type { Pool, PoolClient } from 'pg'
+import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import { requireEditorAccount } from '../identity/accounts.ts'
 import { lockSpace } from './store.ts'
 
 type Space = { id: string; name: string; archived: boolean }
 
-export async function createSpace(pool: Pool, name: string) {
-  const { rows: [space] } = await pool.query<Space>('INSERT INTO haku_v1.spaces (id, name) VALUES ($1, $2) RETURNING id, name, archived', [randomUUID(), name])
+export async function createSpace(db: PoolClient, name: string) {
+  const { rows: [space] } = await db.query<Space>('INSERT INTO haku_v1.spaces (id, name) VALUES ($1, $2) RETURNING id, name, archived', [randomUUID(), name])
   return space
 }
 

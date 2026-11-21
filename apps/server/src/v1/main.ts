@@ -11,6 +11,7 @@ import { recoverOwnerPassword, recoveryPasswordFromStdin } from './modules/ident
 import { bootstrapRequired, digestToken, opaqueToken } from './modules/identity/sessions.ts'
 import { createIntegrationLifecycle } from './modules/integrations/lifecycle.ts'
 import { createRuntimeCommands } from './modules/runtime/commands.ts'
+import { pruneExpiredAudit } from './modules/operations/audit.ts'
 import { invalidateV1RestoredAccess } from './restore.ts'
 
 export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-v1' | 'invalidate-restored-access-v1', env: NodeJS.ProcessEnv) {
@@ -60,6 +61,7 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
   if (!/^[a-z0-9][a-z0-9.+-]{0,63}$/i.test(serverVersion)) throw new V1StartupError('Invalid Haku build version.')
   requireArgon2()
   let ready = false
+  let auditPruneAt = 0
   let timer: NodeJS.Timeout | undefined
   let closing: Promise<void> | undefined
   let app: FastifyInstance | undefined
@@ -95,6 +97,10 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
     try {
       await verifyV1Lock(lock.client)
       await checkV1Schema(lock.client, migrations)
+      if (pool && ready && performance.now() >= auditPruneAt) {
+        auditPruneAt = performance.now() + 60000
+        await pruneExpiredAudit(pool).catch(() => app?.log.warn('Haku v1 could not prune expired audit records'))
+      }
       if (ready) timer = setTimeout(() => void probe(), 1000)
     } catch {
       if (ready) app?.log.error('Haku v1 database ownership or schema check failed')

@@ -6,6 +6,7 @@ import { inV1Transaction } from '../../database.ts'
 import { createPaging, namedEntity, validate } from '../../http.ts'
 import { requireOwner, requireSession } from '../identity/http.ts'
 import type { RuntimeChanges } from '../runtime/changes.ts'
+import { auditedChange, humanAudit, recordAudit } from '../operations/audit.ts'
 import { listControlGrants, setControlGrant } from './control-grants.ts'
 import { listRevisions, maximumDraftVersion, publishDisplay, readRevision, saveDraft } from './publications.ts'
 import { archiveDisplay, createDisplay, listDisplays, readDisplay, readDraft, renameDisplay } from './store.ts'
@@ -43,7 +44,11 @@ export function registerDisplayRoutes(app: FastifyInstance, pool: Pool, cursorKe
     const owner = await requireOwner(pool, request)
     const { spaceId } = validate(spaceParams, request.params)
     const { name } = validate(namedEntity, request.body)
-    const display = await inV1Transaction(pool, db => createDisplay(db, owner.id, spaceId, name))
+    const display = await inV1Transaction(pool, async db => {
+      const created = await createDisplay(db, owner.id, spaceId, name)
+      await recordAudit(db, humanAudit(owner, request.id), 'display.create', [created.id, spaceId])
+      return created
+    })
     return reply.code(201).send(display)
   })
 
@@ -57,13 +62,14 @@ export function registerDisplayRoutes(app: FastifyInstance, pool: Pool, cursorKe
     const owner = await requireOwner(pool, request)
     const { displayId } = validate(displayParams, request.params)
     const { name } = validate(namedEntity, request.body)
-    return inV1Transaction(pool, db => renameDisplay(db, owner.id, displayId, name))
+    return auditedChange(pool, humanAudit(owner, request.id), 'display.rename', [displayId],
+      db => renameDisplay(db, owner.id, displayId, name))
   })
 
   app.delete('/api/v1/displays/:displayId', async (request, reply) => {
     const owner = await requireOwner(pool, request)
     const { displayId } = validate(displayParams, request.params)
-    await inV1Transaction(pool, db => archiveDisplay(db, owner.id, displayId))
+    await auditedChange(pool, humanAudit(owner, request.id), 'display.archive', [displayId], db => archiveDisplay(db, owner.id, displayId))
     changes.emit('display', displayId)
     return reply.code(204).send()
   })
@@ -85,7 +91,7 @@ export function registerDisplayRoutes(app: FastifyInstance, pool: Pool, cursorKe
     const actor = await requireSession(pool, request)
     const { displayId } = validate(displayParams, request.params)
     const { expectedVersion, expectedRevisionId } = validate(publicationRequest, request.body)
-    const revision = await publishDisplay(pool, actor.id, displayId, expectedVersion, expectedRevisionId)
+    const revision = await publishDisplay(pool, actor.id, displayId, expectedVersion, expectedRevisionId, humanAudit(actor, request.id))
     changes.emit('display', displayId)
     return reply.code(201).send(revision)
   })
@@ -117,7 +123,9 @@ export function registerDisplayRoutes(app: FastifyInstance, pool: Pool, cursorKe
     const owner = await requireOwner(pool, request)
     const { displayId } = validate(displayParams, request.params)
     const { expectedRevisionId, grant, enabled } = validate(grantWrite, request.body)
-    await inV1Transaction(pool, db => setControlGrant(db, owner.id, displayId, expectedRevisionId, grant, enabled))
+    await auditedChange(pool, humanAudit(owner, request.id), enabled ? 'control.grant' : 'control.revoke',
+      [displayId, expectedRevisionId, grant.instanceId, grant.resourceId],
+      db => setControlGrant(db, owner.id, displayId, expectedRevisionId, grant, enabled))
     changes.emit('display', displayId)
     return reply.code(204).send()
   })

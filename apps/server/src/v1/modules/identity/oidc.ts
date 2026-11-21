@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { Pool, PoolClient } from 'pg'
 import { z } from 'zod'
 import { inV1Transaction } from '../../database.ts'
+import { humanAudit, recordAudit } from '../operations/audit.ts'
 import { V1Problem } from '../../problem.ts'
 import { createAuthLimits } from './limits.ts'
 import { verifyPassword } from './password.ts'
@@ -83,12 +84,13 @@ async function linkAccount(
     INSERT INTO haku_v1.oidc_identities (account_id, issuer, subject)
     VALUES ($1, $2, $3) ON CONFLICT DO NOTHING
   `, [actor.id, issuer, subject])
-  if (result.rowCount === 1) return
+  if (result.rowCount === 1) return actor
   const match = await connection.query(
     'SELECT 1 FROM haku_v1.oidc_identities WHERE account_id = $1 AND issuer = $2 AND subject = $3',
     [actor.id, issuer, subject],
   )
   if (!match.rowCount) throw rejected()
+  return actor
 }
 
 async function signIn(connection: PoolClient, issuer: string, subject: string, previousToken: string | undefined) {
@@ -199,7 +201,10 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcOptions) {
       const session = request.cookies[sessionCookie]
       if (challenge.link) {
         const link = challenge.link
-        await inV1Transaction(pool, db => linkAccount(db, link, session, claims.iss, claims.sub))
+        await inV1Transaction(pool, async db => {
+          const actor = await linkAccount(db, link, session, claims.iss, claims.sub)
+          await recordAudit(db, humanAudit(actor, request.id), 'account.oidc.link', [actor.id])
+        })
       } else {
         const signedIn = await inV1Transaction(pool, db => signIn(db, claims.iss, claims.sub, session))
         options.setSession(reply, signedIn)
@@ -218,6 +223,7 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcOptions) {
       if (current?.sessionId !== actor.sessionId || await accountPassword(db, actor.id) !== hash) throw rejected()
       await db.query('DELETE FROM haku_v1.oidc_identities WHERE account_id = $1', [actor.id])
       await db.query('DELETE FROM haku_v1.human_sessions WHERE account_id = $1', [actor.id])
+      await recordAudit(db, humanAudit(actor, request.id), 'account.oidc.unlink', [actor.id])
     })
     options.clearSession(reply)
     return reply.code(204).send()

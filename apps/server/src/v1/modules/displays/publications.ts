@@ -5,6 +5,8 @@ import type { V1Configuration } from '@haku/contracts'
 import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
 import { lockActiveWidgetVersions } from '../widgets/catalog.ts'
+import { recordAudit } from '../operations/audit.ts'
+import type { AuditActor } from '../operations/audit.ts'
 import { reconcileControlGrants } from './control-grants.ts'
 import { prepareRevisionBindings, writeRevisionBindings } from './revision-bindings.ts'
 import { readDisplay, readDraft } from './store.ts'
@@ -32,7 +34,9 @@ function checkPublicationVersion(activeRevisionId: string | null, currentVersion
   if (currentVersion !== expectedVersion) throw new V1Problem(409, 'DRAFT_CHANGED', 'Conflict')
 }
 
-export async function publishDisplay(pool: Pool, accountId: string, displayId: string, expectedVersion: number, expectedRevisionId: string | null) {
+export async function publishDisplay(
+  pool: Pool, accountId: string, displayId: string, expectedVersion: number, expectedRevisionId: string | null, audit: AuditActor,
+) {
   // Authorize and read the candidate before opening the transaction that locks definitions before the Space.
   const draft = await inV1Transaction(pool, db => readDraft(db, accountId, displayId))
   checkPublicationVersion(draft.activeRevisionId, draft.version, expectedRevisionId, expectedVersion)
@@ -49,7 +53,9 @@ export async function publishDisplay(pool: Pool, accountId: string, displayId: s
     if (!stored) throw new Error('Registered display has no draft.')
     checkPublicationVersion(activeRevisionId, stored.version, expectedRevisionId, expectedVersion)
     const bindings = await prepareRevisionBindings(db, spaceId, configuration, versions)
-    return appendRevision(db, displayId, configuration, bindings)
+    const revision = await appendRevision(db, displayId, configuration, bindings)
+    await recordAudit(db, audit, 'display.publish', [displayId, revision.id])
+    return revision
   })
 }
 

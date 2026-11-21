@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { inV1Transaction } from '../../database.ts'
 import { createPaging, validate } from '../../http.ts'
 import { requireOwner } from '../identity/http.ts'
+import { auditedChange, humanAudit, recordAudit } from '../operations/audit.ts'
 import type { RuntimeChanges } from '../runtime/changes.ts'
 import { createContextRule, enableContextRule, listContextRules, listContextRuns, retireContextRule, updateContextRule } from './rules.ts'
 
@@ -28,7 +29,11 @@ export function registerContextRoutes(app: FastifyInstance, pool: Pool, cursorKe
     const owner = await requireOwner(pool, request)
     const { displayId } = validate(displayParams, request.params)
     const definition = validate(v1RuleDraftSchema, request.body)
-    const created = await inV1Transaction(pool, db => createContextRule(db, owner.id, displayId, definition))
+    const created = await inV1Transaction(pool, async db => {
+      const rule = await createContextRule(db, owner.id, displayId, definition)
+      await recordAudit(db, humanAudit(owner, request.id), 'rule.create', [rule.id, displayId])
+      return rule
+    })
     return reply.code(201).send(created)
   })
 
@@ -36,7 +41,8 @@ export function registerContextRoutes(app: FastifyInstance, pool: Pool, cursorKe
     const owner = await requireOwner(pool, request)
     const { ruleId } = validate(ruleParams, request.params)
     const { expectedVersion, definition } = validate(ruleWrite, request.body)
-    const rule = await inV1Transaction(pool, db => updateContextRule(db, owner.id, ruleId, expectedVersion, definition))
+    const rule = await auditedChange(pool, humanAudit(owner, request.id), 'rule.revise', [ruleId],
+      db => updateContextRule(db, owner.id, ruleId, expectedVersion, definition))
     changes.emit('display', rule.displayId)
     return rule
   })
@@ -45,7 +51,8 @@ export function registerContextRoutes(app: FastifyInstance, pool: Pool, cursorKe
     const owner = await requireOwner(pool, request)
     const { ruleId } = validate(ruleParams, request.params)
     const { expectedVersion, enabled } = validate(ruleEnable, request.body)
-    const rule = await inV1Transaction(pool, db => enableContextRule(db, owner.id, ruleId, expectedVersion, enabled))
+    const rule = await auditedChange(pool, humanAudit(owner, request.id), enabled ? 'rule.enable' : 'rule.disable', [ruleId],
+      db => enableContextRule(db, owner.id, ruleId, expectedVersion, enabled))
     changes.emit('display', rule.displayId)
     return rule
   })
@@ -53,7 +60,8 @@ export function registerContextRoutes(app: FastifyInstance, pool: Pool, cursorKe
   app.delete('/api/v1/context-rules/:ruleId', async (request, reply) => {
     const owner = await requireOwner(pool, request)
     const { ruleId } = validate(ruleParams, request.params)
-    const displayId = await inV1Transaction(pool, db => retireContextRule(db, owner.id, ruleId))
+    const displayId = await auditedChange(pool, humanAudit(owner, request.id), 'rule.retire', [ruleId],
+      db => retireContextRule(db, owner.id, ruleId))
     changes.emit('display', displayId)
     return reply.code(204).send()
   })

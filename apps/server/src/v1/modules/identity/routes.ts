@@ -14,6 +14,7 @@ import { registerDisplayRoutes } from '../displays/routes.ts'
 import { registerPairingRoutes } from '../displays/pairing-routes.ts'
 import type { createIntegrationLifecycle } from '../integrations/lifecycle.ts'
 import { registerIntegrationRoutes } from '../integrations/routes.ts'
+import { auditedChange, humanAudit, recordAudit, registerOwnerAudit } from '../operations/audit.ts'
 import { registerOwnerDiagnostics } from '../operations/diagnostics.ts'
 import { registerRuntimeRoutes } from '../runtime/routes.ts'
 import type { createRuntimeCommands } from '../runtime/commands.ts'
@@ -138,6 +139,8 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
         }
         const token = await replaceSession(connection, owner.ownerId, hash, request.cookies[sessionCookie])
         if (!token) throw new Error('Initial account session could not be stored.')
+        await recordAudit(connection, { actorType: 'owner', actorId: owner.ownerId, requestId: request.id },
+          'owner.bootstrap', [owner.ownerId, owner.defaultSpaceId])
         return { owner, token }
       })
       setup = undefined
@@ -172,16 +175,22 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   })
 
   app.post('/api/v1/invitations', { bodyLimit: 4096 }, async (request, reply) => {
-    await requireOwner(pool, request)
+    const owner = await requireOwner(pool, request)
     const { spaceIds } = validate(invitationInput, request.body)
-    const invitation = await inV1Transaction(pool, db => createEditorInvitation(db, spaceIds))
+    const invitation = await inV1Transaction(pool, async db => {
+      const created = await createEditorInvitation(db, spaceIds)
+      await recordAudit(db, humanAudit(owner, request.id), 'invitation.issue', [created.id])
+      return created
+    })
     return reply.code(201).send(invitation)
   })
 
   app.delete('/api/v1/invitations/:invitationId', async (request, reply) => {
-    await requireOwner(pool, request)
+    const owner = await requireOwner(pool, request)
     const { invitationId } = validate(invitationParams, request.params)
-    if (!await revokeEditorInvitation(pool, invitationId)) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+    await auditedChange(pool, humanAudit(owner, request.id), 'invitation.revoke', [invitationId], async db => {
+      if (!await revokeEditorInvitation(db, invitationId)) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+    })
     return reply.code(204).send()
   })
 
@@ -192,8 +201,12 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
     if (!release) throw throttle()
     try {
       const passwordHash = await hashPassword(password)
-      const result = await inV1Transaction(pool, db =>
-        redeemEditorInvitation(db, code, name, passwordHash, request.cookies[sessionCookie]))
+      const result = await inV1Transaction(pool, async db => {
+        const redeemed = await redeemEditorInvitation(db, code, name, passwordHash, request.cookies[sessionCookie])
+        await recordAudit(db, { actorType: 'editor', actorId: redeemed.accountId, requestId: request.id },
+          'invitation.redeem', [redeemed.accountId])
+        return redeemed
+      })
       setCookie(reply, result.token)
       return reply.code(201).send(presentAccount(result.accountId, name, 'editor'))
     } finally { release() }
@@ -213,8 +226,9 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
         throw new V1Problem(401, 'INVALID_CREDENTIALS', 'Unauthorized')
       }
       const nextHash = await hashPassword(newPassword)
-      const changed = await inV1Transaction(pool, db => changePassword(db, actor.id, nextHash, previousHash))
-      if (!changed) throw new V1Problem(409, 'CREDENTIALS_CHANGED', 'Conflict')
+      await auditedChange(pool, humanAudit(actor, request.id), 'account.password', [actor.id], async db => {
+        if (!await changePassword(db, actor.id, nextHash, previousHash)) throw new V1Problem(409, 'CREDENTIALS_CHANGED', 'Conflict')
+      })
       return reply.clearCookie(sessionCookie, cookieOptions).code(204).send()
     } finally { release() }
   })
@@ -241,29 +255,34 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   })
 
   app.delete('/api/v1/accounts/:userId', async (request, reply) => {
-    await requireOwner(pool, request)
+    const owner = await requireOwner(pool, request)
     const { userId } = validate(accountParams, request.params)
-    await inV1Transaction(pool, db => disableEditor(db, userId))
+    await auditedChange(pool, humanAudit(owner, request.id), 'account.disable', [userId], db => disableEditor(db, userId))
     return reply.code(204).send()
   })
 
   app.post('/api/v1/spaces', { bodyLimit: 4096 }, async (request, reply) => {
-    await requireOwner(pool, request)
+    const owner = await requireOwner(pool, request)
     const { name } = validate(namedEntity, request.body)
-    return reply.code(201).send(await createSpace(pool, name))
+    const space = await inV1Transaction(pool, async db => {
+      const created = await createSpace(db, name)
+      await recordAudit(db, humanAudit(owner, request.id), 'space.create', [created.id])
+      return created
+    })
+    return reply.code(201).send(space)
   })
 
   app.patch('/api/v1/spaces/:spaceId', { bodyLimit: 4096 }, async request => {
-    await requireOwner(pool, request)
+    const owner = await requireOwner(pool, request)
     const { spaceId } = validate(spaceParams, request.params)
     const { name } = validate(namedEntity, request.body)
-    return inV1Transaction(pool, db => renameSpace(db, spaceId, name))
+    return auditedChange(pool, humanAudit(owner, request.id), 'space.rename', [spaceId], db => renameSpace(db, spaceId, name))
   })
 
   app.delete('/api/v1/spaces/:spaceId', async (request, reply) => {
-    await requireOwner(pool, request)
+    const owner = await requireOwner(pool, request)
     const { spaceId } = validate(spaceParams, request.params)
-    await inV1Transaction(pool, db => archiveSpace(db, spaceId))
+    await auditedChange(pool, humanAudit(owner, request.id), 'space.archive', [spaceId], db => archiveSpace(db, spaceId))
     return reply.code(204).send()
   })
 
@@ -276,16 +295,18 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   })
 
   app.put('/api/v1/spaces/:spaceId/members/:userId', async (request, reply) => {
-    await requireOwner(pool, request)
+    const owner = await requireOwner(pool, request)
     const { spaceId, userId } = validate(membershipParams, request.params)
-    await inV1Transaction(pool, db => assignMember(db, spaceId, userId))
+    await auditedChange(pool, humanAudit(owner, request.id), 'membership.assign', [spaceId, userId],
+      db => assignMember(db, spaceId, userId))
     return reply.code(204).send()
   })
 
   app.delete('/api/v1/spaces/:spaceId/members/:userId', async (request, reply) => {
-    await requireOwner(pool, request)
+    const owner = await requireOwner(pool, request)
     const { spaceId, userId } = validate(membershipParams, request.params)
-    await inV1Transaction(pool, db => removeMember(db, spaceId, userId))
+    await auditedChange(pool, humanAudit(owner, request.id), 'membership.remove', [spaceId, userId],
+      db => removeMember(db, spaceId, userId))
     return reply.code(204).send()
   })
 
@@ -293,6 +314,7 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   registerPairingRoutes(app, pool, origin, cursorKey, changes)
   registerResourceRoutes(app, pool, cursorKey, changes, options.integrations?.observations)
   registerWidgetRoutes(app, pool, cursorKey, changes)
+  registerOwnerAudit(app, pool, cursorKey)
   registerContextRoutes(app, pool, cursorKey, changes)
   const socketCount = registerRuntimeRoutes(app, pool, origin, changes, options.integrations?.observations, options.commands)
   registerOwnerDiagnostics(app, pool, options.serverVersion ?? 'dev', socketCount)

@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import { z } from 'zod'
 import { inV1Transaction } from '../../database.ts'
+import { auditedChange, humanAudit, recordAudit } from '../operations/audit.ts'
 import { createPaging, validate } from '../../http.ts'
 import { V1Problem } from '../../problem.ts'
 import { requireOwner, requireSession } from '../identity/http.ts'
@@ -25,7 +26,7 @@ export function registerWidgetRoutes(app: FastifyInstance, pool: Pool, cursorKey
   })
 
   app.post('/api/v1/widgets/imports', { bodyLimit: v1WidgetPackageMaxBytes }, async (request, reply) => {
-    await requireOwner(pool, request)
+    const owner = await requireOwner(pool, request)
     const manifest = v1WidgetPackageSchema.safeParse(request.body)
     if (!manifest.success) {
       const issues = fieldIssues(manifest.error).slice(0, 100).map(issue => ({
@@ -33,7 +34,11 @@ export function registerWidgetRoutes(app: FastifyInstance, pool: Pool, cursorKey
       }))
       throw new V1Problem(422, 'INVALID_WIDGET_PACKAGE', 'Unprocessable Content', undefined, { issues })
     }
-    const version = await inV1Transaction(pool, db => stageWidgetVersion(db, manifest.data))
+    const version = await inV1Transaction(pool, async db => {
+      const staged = await stageWidgetVersion(db, manifest.data)
+      await recordAudit(db, humanAudit(owner, request.id), 'widget.stage', [staged.definitionId, staged.id])
+      return staged
+    })
     return reply.code(201).send(version)
   })
 
@@ -51,18 +56,19 @@ export function registerWidgetRoutes(app: FastifyInstance, pool: Pool, cursorKey
   })
 
   app.put('/api/v1/widgets/:definitionId/active', { bodyLimit: 4096 }, async request => {
-    await requireOwner(pool, request)
+    const owner = await requireOwner(pool, request)
     const { definitionId } = validate(definitionParams, request.params)
     const { versionId, expectedActiveVersionId } = validate(activationRequest, request.body)
-    const result = await inV1Transaction(pool, db => activateWidgetVersion(db, definitionId, versionId, expectedActiveVersionId))
+    const result = await auditedChange(pool, humanAudit(owner, request.id), 'widget.activate', [definitionId, versionId],
+      db => activateWidgetVersion(db, definitionId, versionId, expectedActiveVersionId))
     for (const displayId of result.affectedDisplayIds) changes.emit('display', displayId)
     return result.definition
   })
 
   app.delete('/api/v1/widgets/:definitionId', async (request, reply) => {
-    await requireOwner(pool, request)
+    const owner = await requireOwner(pool, request)
     const { definitionId } = validate(definitionParams, request.params)
-    await inV1Transaction(pool, db => retireWidgetDefinition(db, definitionId))
+    await auditedChange(pool, humanAudit(owner, request.id), 'widget.retire', [definitionId], db => retireWidgetDefinition(db, definitionId))
     return reply.code(204).send()
   })
 }

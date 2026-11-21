@@ -1,5 +1,7 @@
+import { randomUUID } from 'node:crypto'
 import type { Client } from 'pg'
 import { V1StartupError, verifyV1Lock } from './database.ts'
+import { recordAudit } from './modules/operations/audit.ts'
 
 export async function invalidateV1RestoredAccess(client: Client) {
   await client.query('BEGIN')
@@ -35,6 +37,7 @@ export async function invalidateV1RestoredAccess(client: Client) {
         configuration_version = configuration_version + 1
         WHERE retired_at IS NULL AND secret_envelope IS NOT NULL;
     `)
+    await recordAudit(client, { actorType: 'system', actorId: null, requestId: randomUUID() }, 'installation.restore', [])
     await client.query('COMMIT')
   } catch (error) {
     await client.query('ROLLBACK').catch(() => undefined)
