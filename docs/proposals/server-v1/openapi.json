@@ -4382,7 +4382,15 @@
               "format": "uuid"
             },
             "minItems": 0,
-            "maxItems": 100
+            "maxItems": 500
+          },
+          "affectedRuleIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 256
           }
         },
         "required": [
@@ -6195,16 +6203,16 @@
             "format": "uuid"
           },
           "capability": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 100
+            "enum": [
+              "light.power.v1",
+              "sensor.number.v1"
+            ]
           },
           "eventName": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 100
+            "const": "changed"
           },
           "predicate": {
+            "description": "For light.power.v1 use isOn with boolean eq. For sensor.number.v1 use value with numeric eq, gt or lt, or unit with string eq.",
             "anyOf": [
               {
                 "type": "object",
@@ -6212,8 +6220,11 @@
                 "properties": {
                   "field": {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 100
+                    "enum": [
+                      "isOn",
+                      "value",
+                      "unit"
+                    ]
                   },
                   "comparison": {
                     "type": "string",
@@ -6234,7 +6245,7 @@
                       {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 128
+                        "maxLength": 32
                       }
                     ]
                   }
@@ -6251,7 +6262,8 @@
             ]
           },
           "targetPageId": {
-            "$ref": "#/components/schemas/PageId"
+            "type": "string",
+            "format": "uuid"
           },
           "priority": {
             "type": "integer",
@@ -6264,6 +6276,36 @@
             "maximum": 300
           }
         },
+        "allOf": [
+          {
+            "if": { "properties": { "capability": { "const": "light.power.v1" } } },
+            "then": {
+              "properties": {
+                "predicate": {
+                  "properties": {
+                    "field": { "const": "isOn" },
+                    "comparison": { "const": "eq" },
+                    "value": { "type": "boolean" }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": { "properties": { "capability": { "const": "sensor.number.v1" } } },
+            "then": {
+              "properties": {
+                "predicate": {
+                  "anyOf": [
+                    { "type": "null" },
+                    { "properties": { "field": { "const": "value" }, "value": { "type": "number" } } },
+                    { "properties": { "field": { "const": "unit" }, "comparison": { "const": "eq" }, "value": { "type": "string" } } }
+                  ]
+                }
+              }
+            }
+          }
+        ],
         "required": [
           "name",
           "resourceId",
@@ -6288,7 +6330,8 @@
             "format": "uuid"
           },
           "version": {
-            "$ref": "#/components/schemas/Version"
+            "$ref": "#/components/schemas/Version",
+            "minimum": 1
           },
           "enabled": {
             "type": "boolean"
@@ -6340,7 +6383,8 @@
         "additionalProperties": false,
         "properties": {
           "expectedVersion": {
-            "$ref": "#/components/schemas/Version"
+            "$ref": "#/components/schemas/Version",
+            "minimum": 1
           },
           "definition": {
             "$ref": "#/components/schemas/RuleDraft"
@@ -6356,7 +6400,8 @@
         "additionalProperties": false,
         "properties": {
           "expectedVersion": {
-            "$ref": "#/components/schemas/Version"
+            "$ref": "#/components/schemas/Version",
+            "minimum": 1
           },
           "enabled": {
             "type": "boolean"
