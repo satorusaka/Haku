@@ -56,7 +56,7 @@ Haku uses one app process with one PostgreSQL database and a reverse proxy on th
 | Exact-commit build, PostgreSQL, OpenAPI and actor tests | Passed 59 tests with zero skips. [Candidate suite](https://github.com/satorusaka/Haku/actions/runs/44878874139) |
 | Exact-commit Compose on amd64 and arm64, with Chromium Studio and kiosk coverage on amd64 | Passed. [Candidate deployment suite](https://github.com/satorusaka/Haku/actions/runs/44878866010) |
 | Native artifact builds, scoped security scans and deployment from the scanned images | Passed on both architectures. [Candidate artifacts](https://github.com/satorusaka/Haku/actions/runs/44878868996) |
-| Settled 30-minute measurements, two-hour provider outage, eight-hour resource checks and timed isolated restoration | [Workload evidence](https://linear.app/haku-displays/issue/HAK-77). The short rehearsal verified instrumentation and the household topology. |
+| Settled 30-minute measurements, two-hour provider outage, eight-hour resource checks and timed isolated restoration | RC.1 passed the outage gate and stopped before the eight-hour qualification finished. The RC.2 short and driver-stall rehearsals passed their expected checks. The full RC.2 run is active. [Workload evidence](https://linear.app/haku-displays/issue/HAK-77) |
 | Actual Home Assistant control and restoration of the starting state | Owner authorization and target verification pending. |
 | Stable publication | Owner approval pending. |
 
@@ -75,6 +75,14 @@ The exact ARM64 candidate completed the short rehearsal on an isolated Debian 12
 The sustained RC.1 run started at 07:17 UTC on 21 November 2026 and stopped after 2 h 7 min. The driver reported eight in-flight-budget errors and stopped after its scheduler fell more than 1.5 s behind. The underlying scheduling delay remains undetermined. Slow draft responses coincided with the first seven missed requests. PostgreSQL's logged checkpoints fell outside those intervals. [Workload investigation](https://linear.app/haku-displays/issue/HAK-77/measure-v1-performance-provider-outage-and-restore-gates#comment-c3f6c670-3189-47f2-9ab4-828c041e5b34)
 
 The outage gate passed after 7,200 seconds offline, 239 successful checks of an unaffected display and its controls, and 19.37 s to recover the affected provider. The 30 publications had a p95 of 22.8 ms. Partial readings reached 305.7 MiB app RSS, 310.5 MiB PostgreSQL RSS, and nine application connections. The run stopped before the settled window, full resource sample, database restart, and timed restore. Its report lists those gates as failed or incomplete.
+
+### RC.2 qualification
+
+On the same reference VM, the checksum-verified RC.2 ARM64 images completed all 450 scheduled requests over 45 seconds with zero errors. The p95 measurements were 23.2 ms for reads, 28.95 ms for saves, 20.87 ms for publication, 52 ms for projection, and 148.18 ms for reconnect. The isolated restore took 11.213 s for a 239,660-byte archive.
+
+A separate rehearsal paused the test driver for two seconds and reproduced a 1.93 s scheduling delay. The runner offered 431 of 450 requests and reported all 19 missed slots. It returned exit status 1 and completed the independent isolated restore in 11.131 s.
+
+The eight-hour run began at 14:18 UTC on 21 November 2026. It uses the listed RC.2 ARM64 image digests and the workload runner from commit `2f4015633d06260d10bf03a40a07ff1f04921805`. The final report will record results against each release gate.
 
 ## Remaining operational risks
 
