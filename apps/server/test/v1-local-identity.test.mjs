@@ -870,6 +870,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       const published = await publish()
       assert.equal(published.statusCode, 201, published.body)
       const revision = published.json().id
+      let currentRevision = revision
       assert.equal((await provider('GET', '/impact', editorCookie)).statusCode, 403)
       assert.equal((await provider('DELETE', '', editorCookie)).statusCode, 403)
       assert.deepEqual((await provider('GET', '/impact')).json(), { displayIds: [displayId], ruleIds: [], resourceCount: 2 })
@@ -883,21 +884,84 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         WHERE widget.display_id = $1 AND widget.revision_id = $2 AND widget.instance_id = $3
       `, [displayId, revision, instanceId])
       assert.deepEqual(normalized, { definition_id: widget.definitionId, version_id: widget.id, input_key: 'power', resource_id: lightId })
+      const grantPath = display + '/control-grants'
+      const target = { instanceId, inputKey: 'power', resourceId: lightId, capability: 'light.power.v1', action: 'setPower' }
+      const setGrant = (expectedRevisionId, grant = target, enabled = true, session = ownerSession) =>
+        request('PUT', grantPath, { session, payload: { expectedRevisionId, grant, enabled } })
+      const grants = async () => (await request('GET', grantPath, { session: editorCookie })).json().items
+      assert.deepEqual(await grants(), [])
+      assert.equal((await setGrant(currentRevision, target, true, editorCookie)).statusCode, 403)
+      assert.equal((await setGrant(randomUUID())).statusCode, 409)
+      assert.equal((await setGrant(currentRevision, { ...target, resourceId: sensorId })).statusCode, 422)
+      assert.equal((await setGrant(currentRevision, { ...target, instanceId: randomUUID() })).statusCode, 422)
+      assert.equal((await setGrant(currentRevision, { ...target, inputKey: 'other' })).statusCode, 422)
+      assert.equal((await setGrant(currentRevision, { ...target, action: 'toggle' })).statusCode, 422)
+      const outside = (await owner('POST', '/spaces/' + otherSpace.id + '/displays', { name: 'Private grants fixture' })).json()
+      assert.equal((await request('GET', '/displays/' + outside.id + '/control-grants', { session: editorCookie })).statusCode, 404)
+      const approvals = await Promise.all([setGrant(currentRevision), setGrant(currentRevision)])
+      assert.deepEqual(approvals.map(result => result.statusCode), [204, 204])
+      assert.deepEqual(await grants(), [target])
+      const repeated = await publish(currentRevision)
+      assert.equal(repeated.statusCode, 201, repeated.body)
+      currentRevision = repeated.json().id
+      assert.deepEqual(await grants(), [target])
+      assert.equal((await setGrant(revision, target, false)).statusCode, 409)
+      assert.equal((await setGrant(currentRevision, target, false)).statusCode, 204)
+      assert.deepEqual(await grants(), [])
+      assert.equal((await setGrant(currentRevision)).statusCode, 204)
+
+      const archived = (await owner('POST', space + '/displays', { name: 'Archived approval fixture' })).json()
+      const archivedDisplay = '/displays/' + archived.id
+      const configuration = (await owner('GET', display + '/draft')).json().configuration
+      assert.equal((await owner('PUT', archivedDisplay + '/draft', { expectedVersion: 0, configuration })).statusCode, 200)
+      const archivalPublication = await owner('POST', archivedDisplay + '/publications', { expectedVersion: 1, expectedRevisionId: null })
+      assert.equal(archivalPublication.statusCode, 201, archivalPublication.body)
+      assert.equal((await owner('PUT', archivedDisplay + '/control-grants', {
+        expectedRevisionId: archivalPublication.json().id, grant: target, enabled: true,
+      })).statusCode, 204)
+      assert.equal((await owner('DELETE', archivedDisplay)).statusCode, 204)
+      const archivedGrants = await setupDb.query('SELECT id FROM haku_v1.control_grants WHERE display_id = $1', [archived.id])
+      assert.deepEqual(archivedGrants.rows, [])
+
+      const readOnly = (await owner('POST', '/widgets/imports', {
+        ...manifest, release: '1.1.0', root: { type: 'value', input: 'power', field: 'isOn' },
+      })).json()
+      assert.equal((await activate(readOnly.id, widget.id)).statusCode, 200)
+      currentRevision = (await owner('GET', display)).json().activeRevisionId
+      assert.deepEqual(await grants(), [])
+      assert.equal((await setGrant(currentRevision)).statusCode, 422)
+      assert.equal((await activate(widget.id, readOnly.id)).statusCode, 200)
+      currentRevision = (await owner('GET', display)).json().activeRevisionId
+      assert.deepEqual(await grants(), [])
+      assert.equal((await setGrant(currentRevision)).statusCode, 204)
+      assert.equal(await inV1Transaction(pool, db => applyResourceChanges(db, integration.id, generation, 2, {
+        upserts: [{ ...light, capabilities: sensor.capabilities }], retiredKeys: [],
+      })), true)
+      assert.deepEqual(await grants(), [])
+      assert.equal(await inV1Transaction(pool, db => applyResourceChanges(db, integration.id, generation, 3, {
+        upserts: [light], retiredKeys: [],
+      })), true)
+      assert.deepEqual(await grants(), [])
+      assert.equal((await setGrant(currentRevision)).statusCode, 204)
       await assert.rejects(pool.query('DELETE FROM haku_v1.display_revision_bindings WHERE revision_id = $1', [revision]), { code: '42501' })
       const inUse = await activate(updated.id, widget.id)
       assert.equal(inUse.statusCode, 422)
       assert.deepEqual(inUse.json().affectedDisplayIds, [displayId])
       assert.equal((await owner('DELETE', definitionPath)).json().code, 'WIDGET_IN_USE')
 
-      const [raced, revoked] = await Promise.all([publish(revision), owner('DELETE', sharePath)])
+      const [raced, revoked] = await Promise.all([publish(currentRevision), owner('DELETE', sharePath)])
       assert.ok([201, 422].includes(raced.statusCode), raced.body)
       assert.equal(revoked.statusCode, 204)
-      const activeRevision = raced.statusCode === 201 ? raced.json().id : revision
+      const activeRevision = raced.statusCode === 201 ? raced.json().id : currentRevision
+      assert.deepEqual(await grants(), [])
       assert.equal((await publish(activeRevision)).json().issues[0].code, 'RESOURCE_NOT_SHARED')
       assert.equal((await owner('PUT', sharePath)).statusCode, 204)
-      assert.equal(await inV1Transaction(pool, db => applyResourceChanges(db, integration.id, generation, 2, {
+      assert.deepEqual(await grants(), [])
+      assert.equal((await setGrant(activeRevision)).statusCode, 204)
+      assert.equal(await inV1Transaction(pool, db => applyResourceChanges(db, integration.id, generation, 4, {
         upserts: [], retiredKeys: [light.key],
       })), true)
+      assert.deepEqual(await grants(), [])
       assert.equal((await publish(activeRevision)).json().issues[0].code, 'RESOURCE_NOT_SHARED')
 
       const publishStatic = async expectedRevisionId => {
@@ -913,7 +977,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       const staticRevision = await publishStatic(activeRevision)
       assert.deepEqual((await provider('GET', '/impact')).json(), { displayIds: [], ruleIds: [], resourceCount: 1 })
       const newLight = { ...light, key: 'replacement', label: 'Replacement fixture light' }
-      assert.equal(await inV1Transaction(pool, db => applyResourceChanges(db, integration.id, generation, 3, {
+      assert.equal(await inV1Transaction(pool, db => applyResourceChanges(db, integration.id, generation, 5, {
         upserts: [newLight], retiredKeys: [],
       })), true)
       const newCatalog = (await provider('GET', '/resources')).json().items
@@ -930,7 +994,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.equal((await provider('GET')).statusCode, 404)
       assert.equal((await provider('GET', '/resources')).statusCode, 404)
       assert.equal((await provider('PUT', '/enabled', ownerSession, { enabled: true })).statusCode, 404)
-      assert.equal(await inV1Transaction(pool, db => applyResourceChanges(db, integration.id, generation, 4, {
+      assert.equal(await inV1Transaction(pool, db => applyResourceChanges(db, integration.id, generation, 6, {
         upserts: [newLight], retiredKeys: [],
       })), false)
       const { rows: [retired] } = await setupDb.query(

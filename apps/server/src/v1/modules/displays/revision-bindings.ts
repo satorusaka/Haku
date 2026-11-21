@@ -2,10 +2,12 @@ import type { FieldIssue, V1Configuration } from '@haku/contracts'
 import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import type { WidgetVersion } from '../widgets/catalog.ts'
+import { declaresPowerControl, powerControl } from './control-contract.ts'
+import type { ControlReference } from './control-contract.ts'
 
 type WidgetReference = { instance_id: string; definition_id: string; version_id: string }
 type ResourceBinding = { instance_id: string; input_key: string; resource_id: string }
-type RevisionBindings = { widgets: WidgetReference[]; resources: ResourceBinding[] }
+type RevisionBindings = { widgets: WidgetReference[]; resources: ResourceBinding[]; controls: ControlReference[] }
 
 export async function prepareRevisionBindings(
   db: PoolClient, spaceId: string, configuration: V1Configuration, versions: WidgetVersion[],
@@ -38,6 +40,7 @@ export async function prepareRevisionBindings(
   const definitions = new Map(versions.map(version => [version.definitionId, version]))
   const widgets: WidgetReference[] = []
   const bindings: ResourceBinding[] = []
+  const controls: ControlReference[] = []
   const issues: FieldIssue[] = []
   function issue(path: string, code: string, message: string) {
     if (issues.length < 100) issues.push({ path, code, message })
@@ -84,7 +87,11 @@ export async function prepareRevisionBindings(
         } else if (!available.includes(capability)) {
           issue(bindingPath, 'INCOMPATIBLE_RESOURCE', 'Choose a resource with the capability required by this input.')
         } else {
-          bindings.push({ instance_id: widget.id, input_key: key, resource_id: id })
+          const binding = { instance_id: widget.id, input_key: key, resource_id: id }
+          bindings.push(binding)
+          if (declaresPowerControl(manifest, key)) {
+            controls.push({ ...binding, capability, action: powerControl.action, action_contract: powerControl.contract })
+          }
         }
       }
     }
@@ -97,7 +104,7 @@ export async function prepareRevisionBindings(
   if (Buffer.byteLength(JSON.stringify(snapshot)) > 512 * 1024) {
     throw new V1Problem(422, 'PUBLICATION_TOO_LARGE', 'Unprocessable Content')
   }
-  return { widgets, resources: bindings }
+  return { widgets, resources: bindings, controls }
 }
 
 export async function writeRevisionBindings(db: PoolClient, displayId: string, revisionId: string, bindings: RevisionBindings) {

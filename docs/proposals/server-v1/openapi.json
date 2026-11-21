@@ -2237,6 +2237,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
           "401": {
             "$ref": "#/components/responses/Problem401"
           },
@@ -5505,13 +5508,13 @@
         "properties": {
           "instanceId": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 128
+            "format": "uuid"
           },
           "inputKey": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
           },
           "resourceId": {
             "type": "string",
@@ -5520,12 +5523,14 @@
           "capability": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 100
+            "maxLength": 100,
+            "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,99}$"
           },
           "action": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 100
+            "maxLength": 100,
+            "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,99}$"
           }
         },
         "required": [
