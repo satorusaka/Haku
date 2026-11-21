@@ -128,6 +128,7 @@ test "$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/var/lib/postg
 test "$(docker inspect -f '{{range .Mounts}}{{println .Destination}}{{end}}' "$app_id" | awk NF | LC_ALL=C sort)" = \
   "$(printf '/run/secrets/db_app_password\n/run/secrets/haku_encryption_key')"
 test "$(docker inspect -f '{{range .Mounts}}{{println .Destination}}{{end}}' "$migrate_id")" = /run/secrets/db_migration_password
+test "$(docker inspect -f '{{.HostConfig.LogConfig.Type}}' "$app_id" "$db_id" "$migrate_id")" = "$(printf 'local\nlocal\nlocal')"
 compose exec -T haku cat /app/LICENSE | cmp LICENSE -
 test "$(db_sql compose "SELECT count(*) FROM pg_roles WHERE rolname IN ('haku_app', 'haku_migrator') AND rolcanlogin AND NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls)")" = 2
 test "$(db_sql compose "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = 'haku_v1'")" = haku_migrator
@@ -275,6 +276,14 @@ compose exec -T db bash -ceu '
   export PGPASSWORD="$(cat /run/secrets/db_bootstrap_password)"
   exec pg_dump -h 127.0.0.1 -U haku_bootstrap -d haku_v1 -Fc
 ' > "$workspace/v1.dump"
+compose logs --no-color haku db migrate > "$workspace/source.log"
+compose exec -T db pg_restore --no-owner --data-only --file=- < "$workspace/v1.dump" > "$workspace/archive.sql"
+for sentinel in "$adapter_token" "$HAKU_SMOKE_OWNER_PASSWORD" "${v1_cookie#*=}"; do
+  if grep -Fq -- "$sentinel" "$workspace/source.log" "$workspace/archive.sql"; then
+    echo 'A plaintext credential appeared in a log or the database archive.' >&2
+    exit 1
+  fi
+done
 mkdir "$workspace/upgrade"
 printf 'FROM %s\nCOPY 9999_compose_smoke_upgrade.sql /app/apps/server/migrations/v1/9999_compose_smoke_upgrade.sql\n' \
   "$original_image" > "$workspace/upgrade/Dockerfile"

@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict'
+import { readdir, readFile } from 'node:fs/promises'
+import { dirname, relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { test } from 'node:test'
+import ts from 'typescript'
+
+const source = fileURLToPath(new URL('../src/', import.meta.url))
+const v1 = resolve(source, 'v1')
+const modules = resolve(v1, 'modules')
+const integrations = resolve(modules, 'integrations')
+const transports = new Set(['adapter-ingress.ts', 'adapter-socket.ts', 'external-session.ts', 'home-assistant-session.ts'])
+const sharedChannel = resolve(source, 'platform/home-assistant-socket.ts')
+const transportPackages = new Set(['@haku/contracts', 'ws', 'zod'])
+
+test('v1 domain modules stay below composition and provider transports stay independent of application storage', async () => {
+  const files = await readdir(modules, { recursive: true })
+  for (const file of files.filter(name => name.endsWith('.ts'))) {
+    const filename = resolve(modules, file)
+    const code = await readFile(filename, 'utf8')
+    const imports = ts.preProcessFile(code, true).importedFiles.map(dependency => dependency.fileName)
+    const isTransport = dirname(filename) === integrations && transports.has(relative(integrations, filename))
+    for (const specifier of imports) {
+      const message = file + ' depends on ' + specifier
+      if (!specifier.startsWith('.')) {
+        if (isTransport) assert.ok(specifier.startsWith('node:') || transportPackages.has(specifier), message)
+        continue
+      }
+      const destination = resolve(dirname(filename), specifier)
+      if (destination === sharedChannel && file === 'integrations/home-assistant-session.ts') continue
+      assert.ok(destination.startsWith(v1 + '/'), message)
+      assert.ok(![resolve(v1, 'app.ts'), resolve(v1, 'main.ts')].includes(destination), message)
+      if (isTransport) assert.ok(dirname(destination) === integrations && transports.has(relative(integrations, destination)), message)
+    }
+  }
+})

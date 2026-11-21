@@ -7,7 +7,8 @@ import type { CommandOutcome, ReportedLight, Resource } from '@haku/contracts'
 import { requireOwner } from './auth.ts'
 import { transaction } from './db.ts'
 import type { Connection } from './db.ts'
-import { HaRejected, HaSocket } from './ha-socket.ts'
+import { WebSocket } from 'ws'
+import { HaRejected, HaSocket } from './platform/home-assistant-socket.ts'
 import { ApiError, input } from './http.ts'
 import { unavailable } from './lights.ts'
 import type { Lights } from './lights.ts'
@@ -127,7 +128,10 @@ export class HomeAssistant implements Lights {
   }
 
   private async open(active: Binding) {
-    const channel = new HaSocket(active.endpoint, active.token)
+    const url = new URL('api/websocket', active.endpoint)
+    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+    const socket = new WebSocket(url, { handshakeTimeout: 5000, maxPayload: 8 * 1024 * 1024, followRedirects: false })
+    const channel = new HaSocket(socket, active.token)
     active.channel = channel
     const buffering: z.infer<typeof stateEvent>[] = []
     let synchronized = false

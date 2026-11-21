@@ -16,6 +16,8 @@ haku_compose() {
 
 If Haku loses its PostgreSQL ownership connection, it stops serving and exits. Compose restarts the app after the database becomes available. A missing Home Assistant or OIDC connection is handled in the relevant application workflow. Haku closes display WebSockets on shutdown so browsers can reconnect to the active publication.
 
+The reference services use Docker’s local log driver with five 20 MB segments per container. Use `haku_compose logs` to inspect them. Protect access to the startup logs because they contain the short-lived first-use code. [Docker log rotation](https://docs.docker.com/engine/logging/drivers/local/)
+
 ## Upgrade and rollback
 
 Record the current image and PostgreSQL versions and take a verified backup. This procedure upgrades an existing v1 installation. Start a separate fresh installation when moving from the preview. Stop Haku during the migration. Update `HAKU_IMAGE` in `.env`, then run the one-shot job with the new image before starting the application.

@@ -35,7 +35,14 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
-      - run: npm test
+      - name: Validate the v1 OpenAPI specification
+        run: |
+          python3 -m venv "$RUNNER_TEMP/haku-openapi"
+          "$RUNNER_TEMP/haku-openapi/bin/python" -m pip install openapi-spec-validator==0.7.2
+          "$RUNNER_TEMP/haku-openapi/bin/python" -m openapi_spec_validator docs/proposals/server-v1/openapi.json
+      - run: |
+          test -n "$HAKU_TEST_DATABASE_URL" && test -n "$HAKU_V1_TEST_DATABASE_URL"
+          npm test
         env:
           HAKU_TEST_DATABASE_URL: postgres://haku_test:haku-ci-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/haku_test
           HAKU_V1_TEST_DATABASE_URL: postgres://haku_test:haku-ci-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/haku_test

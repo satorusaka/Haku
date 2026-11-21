@@ -3,8 +3,15 @@ x-haku-db: &haku-db
   HAKU_DB_PORT: "5432"
   HAKU_DB_NAME: haku_v1
 
+x-haku-logging: &haku-logging
+  driver: local
+  options:
+    max-size: 20m
+    max-file: "5"
+
 services:
   db:
+    logging: *haku-logging
     image: postgres:18.7-bookworm@sha256:1757c628698dd1ca67ff7a5fc386bfd91040afc62a45484c346c788b0cbe5402
     restart: unless-stopped
     environment:
@@ -23,6 +30,7 @@ services:
       retries: 20
 
   migrate:
+    logging: *haku-logging
     image: ${HAKU_IMAGE:-haku:local}
     command: ["migrate-v1"]
     restart: "no"
@@ -38,6 +46,7 @@ services:
     networks: [data]
 
   haku:
+    logging: *haku-logging
     image: ${HAKU_IMAGE:-haku:local}
     command: ["serve-v1"]
     restart: unless-stopped
