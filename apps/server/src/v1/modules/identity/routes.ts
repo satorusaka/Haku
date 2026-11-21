@@ -73,7 +73,8 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   const limits = createAuthLimits()
   const changes = createRuntimeChanges()
   const unsubscribe = options.integrations?.subscribe(id => changes.emit('integration', id))
-  if (unsubscribe) app.addHook('onClose', async () => { unsubscribe() })
+  const unsubscribeCommands = options.commands?.subscribe(changes.commandResult)
+  app.addHook('onClose', async () => { unsubscribe?.(); unsubscribeCommands?.() })
   await app.register(cookie)
   await app.register(websocket, {
     options: {

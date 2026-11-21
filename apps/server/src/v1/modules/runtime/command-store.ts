@@ -5,6 +5,7 @@ import { V1Problem } from '../../problem.ts'
 import { powerControl } from '../displays/control-contract.ts'
 import { lockDisplaySession, readDisplaySession } from '../displays/pairings.ts'
 import { lockSpace } from '../spaces/store.ts'
+import type { CommandNotice } from './changes.ts'
 
 type Command = Omit<V1Command, 'expiresAt'> & {
   id: string
@@ -22,6 +23,7 @@ type Target = { resourceId: string; resourceKey: string; integrationId: string; 
 const columns = `id, pairing_id AS "pairingId", command_id AS "commandId", display_id AS "displayId", revision_id AS "revisionId",
   instance_id AS "instanceId", input_key AS "inputKey", resource_id AS "resourceId", grant_id AS "grantId",
   generation, desired_power AS "desiredPower", status, expires_at AS "expiresAt"`
+const noticeColumns = 'pairing_id AS "pairingId", command_id AS "commandId", revision_id AS "revisionId", status AS outcome'
 const intakeLock = 68426713
 const maximumQueued = 32
 const maximumRetained = 10000
@@ -146,19 +148,29 @@ export function createCommandStore(pool: Pool, isReady: IsReady) {
           SET status = CASE WHEN $2::boolean AND expires_at > clock_timestamp() THEN 'dispatching' ELSE 'canceled' END
           WHERE id = $1 AND status = 'accepted' RETURNING status
         `, [command.id, Boolean(current)])
-        return updated?.status === 'dispatching' ? current : undefined
+        if (updated?.status === 'canceled') {
+          const { pairingId, commandId, revisionId } = command
+          return { notice: { pairingId, commandId, revisionId, outcome: 'canceled' } satisfies CommandNotice }
+        }
+        return updated?.status === 'dispatching' && current ? { target: current } : undefined
       })
     },
     async finish(id: string, status: TerminalStatus) {
-      await pool.query(`UPDATE haku_v1.runtime_commands SET status = $2 WHERE id = $1 AND status = 'dispatching'`, [id, status])
+      const { rows: [notice] } = await pool.query<CommandNotice>(`
+        UPDATE haku_v1.runtime_commands SET status = $2 WHERE id = $1 AND status = 'dispatching'
+        RETURNING ${noticeColumns}
+      `, [id, status])
+      return notice
     },
     async expire(restarting = false) {
-      await pool.query(`
+      const { rows } = await pool.query<CommandNotice>(`
         UPDATE haku_v1.runtime_commands SET status = CASE WHEN status = 'accepted' THEN 'canceled' ELSE 'unknown' END
         WHERE status IN ('accepted', 'dispatching') AND (
           $1::boolean OR expires_at <= clock_timestamp() - CASE WHEN status = 'dispatching' THEN interval '2 seconds' ELSE interval '0 seconds' END
         )
+        RETURNING ${noticeColumns}
       `, [restarting])
+      return rows
     },
     async prune() {
       await pool.query(`
