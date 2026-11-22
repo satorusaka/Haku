@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { appendFile, readFile, writeFile } from 'node:fs/promises'
-import { arch, cpus, platform, release, totalmem } from 'node:os'
+import { arch, platform } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { WebSocket } from 'ws'
@@ -15,13 +15,18 @@ const duration = quick ? 45000 : 8 * 3600000
 const outageDuration = quick ? 12000 : 2 * 3600000
 const requestIntervalMs = 100
 const scheduledRequests = duration / requestIntervalMs
-const host = { os: platform(), release: release(), arch: arch(), cpuCount: cpus().length, memoryBytes: totalmem() }
+const docker = promisify(execFile)
+const { stdout: hostInfo } = await docker('docker', ['info', '--format',
+  '{"os":{{json .OSType}},"release":{{json .KernelVersion}},"arch":{{json .Architecture}},"cpuCount":{{.NCPU}},"memoryBytes":{{.MemTotal}}}',
+], { timeout: 7000 })
+const host = JSON.parse(hostInfo)
+host.arch = { aarch64: 'arm64', x86_64: 'amd64' }[host.arch] ?? host.arch
+const clientHost = { os: platform(), arch: arch(), node: process.version }
 if (!quick) {
   assert.equal(host.os, 'linux')
   assert.equal(host.cpuCount, 2)
   assert.ok(host.memoryBytes >= 3.5 * 1024 ** 3 && host.memoryBytes <= 4 * 1024 ** 3, 'Use a 4 GiB reference host.')
 }
-const docker = promisify(execFile)
 const run = new AbortController()
 const delay = milliseconds => sleep(milliseconds, undefined, { signal: run.signal })
 process.once('SIGINT', () => run.abort())
@@ -40,6 +45,7 @@ let completed = false
 let baseline
 let finalStats
 let status
+let projectionClock
 const addError = error => {
   countErrors++
   if (errors.length < 30) {
@@ -55,6 +61,22 @@ const sample = async (category, task) => {
   return value
 }
 const record = entry => appendFile(output + '.samples.ndjson', JSON.stringify({ time: new Date().toISOString(), ...entry }) + '\n')
+
+async function measureProjectionClock() {
+  let lowerOffsetMs = -Infinity
+  let upperOffsetMs = Infinity
+  // Provider and Haku share the Docker host clock. Bound the clock difference without assuming symmetric network latency.
+  for (let index = 0; index < 5; index++) {
+    const sent = Date.now()
+    const { now } = await providerFixture('clock')
+    const received = Date.now()
+    assert.ok(Number.isSafeInteger(now))
+    lowerOffsetMs = Math.max(lowerOffsetMs, now - received - 1)
+    upperOffsetMs = Math.min(upperOffsetMs, now - sent + 1)
+  }
+  assert.ok(lowerOffsetMs <= upperOffsetMs, 'The provider and driver clocks changed while estimating projection latency.')
+  return { lowerOffsetMs, upperOffsetMs }
+}
 
 function snapshot(display) {
   return api('/runtime/snapshot?revisionId=' + display.revision, { cookie: display.cookie }).then(({ result }) => {
@@ -97,7 +119,7 @@ async function attach(display, { slow = false, measure = false } = {}) {
         const seen = receipt.get(widget.instanceId)
         if (report.availability !== 'ready' || !report.receivedAt || (seen && report.receivedAt <= seen)) continue
         receipt.set(widget.instanceId, report.receivedAt)
-        if (seen && start) samples.projection.push(Date.now() - Date.parse(report.receivedAt))
+        if (seen && start) samples.projection.push(Date.now() + projectionClock.upperOffsetMs - Date.parse(report.receivedAt))
       }
     } catch (error) { addError(error); socket.terminate() }
   })
@@ -136,7 +158,7 @@ async function resourceObservation(owner) {
     assert.ok(sizes.length && sizes.every(Number.isFinite))
     return sizes.reduce((total, size) => total + size, 0) * 1024
   }
-  const [[appRss, pgRss], diagnostics, connections, cpu] = await Promise.all([
+  const [[appRss, pgRss], diagnostics, connections, cpu, clock] = await Promise.all([
     Promise.all([rss(app), rss(database)]),
     owner('/owner/diagnostics'),
     docker('docker', ['exec', database, 'sh', '-ceu', `
@@ -145,11 +167,14 @@ async function resourceObservation(owner) {
         -c "SELECT count(*) FROM pg_stat_activity WHERE usename = 'haku_app' AND backend_type = 'client backend'"
     `], { timeout: 7000 }),
     docker('docker', ['stats', '--no-stream', '--format', '{{.CPUPerc}}', app, database], { timeout: 7000 }),
+    measureProjectionClock(),
   ])
+  projectionClock = clock
   const entry = {
     elapsedSeconds: (performance.now() - start) / 1000, appRss, pgRss,
     appConnections: Number(connections.stdout.trim()), cpu: cpu.stdout.trim().split('\n'),
     socketCount: diagnostics.socketCount, pendingCommands: diagnostics.pendingCommands, pendingRules: diagnostics.pendingRules,
+    projectionClock,
   }
   resourceSamples.push(entry)
   await record({ type: 'resources', ...entry })
@@ -208,6 +233,7 @@ try {
   for (let index = 0; index < (quick ? 5 : 30); index++) await sample('publish100', () => publish(large))
   await owner(large.path, { method: 'DELETE', status: 204 })
   baseline = await providerFixture('stats')
+  projectionClock = await measureProjectionClock()
   start = performance.now()
   console.log(mode + ' reference workload started at ' + new Date().toISOString())
 
@@ -353,7 +379,7 @@ try {
     noErrors: countErrors === 0,
   }
   const result = {
-    mode, host, revision: process.env.HAKU_WORKLOAD_REVISION,
+    mode, host, clientHost, revision: process.env.HAKU_WORKLOAD_REVISION,
     appImageId: process.env.HAKU_WORKLOAD_IMAGE_ID, postgresImageId: process.env.HAKU_WORKLOAD_POSTGRES_ID,
     durationSeconds, loadDurationSeconds, scheduledRequests, offeredRequests, pacingMissedRequests, observationsSent, timingsMs, peak,
     faults: { ...faults, slowClientStayedOpen: status?.slowClientStayedOpen },

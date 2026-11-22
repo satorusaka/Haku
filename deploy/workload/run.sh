@@ -6,7 +6,7 @@ mode=${1:-quick}
 output=${2:?Usage: bash deploy/workload/run.sh quick-or-release /path/to/result.json}
 [[ $mode == quick || $mode == release ]]
 source deploy/workload/restore.sh
-workspace=$(mktemp -d)
+workspace=$(mktemp -d "${TMPDIR:-/tmp}/haku-load.XXXXXXXX")
 suffix=$(openssl rand -hex 6)
 project="haku-load-$suffix"
 network="$project-provider"
