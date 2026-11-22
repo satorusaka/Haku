@@ -30,6 +30,9 @@ const server = createServer((request, response) => {
       sent: provider.sent, offline: provider.offline, connected: provider.sockets.size,
     }))))
   }
+  if (request.method === 'GET' && request.url === '/fixture/clock') {
+    return response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ now: Date.now() }))
+  }
   response.writeHead(404).end()
 })
 const websocket = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024, perMessageDeflate: false })

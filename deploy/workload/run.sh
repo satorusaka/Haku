@@ -6,7 +6,7 @@ mode=${1:-quick}
 output=${2:?Usage: bash deploy/workload/run.sh quick-or-release /path/to/result.json}
 [[ $mode == quick || $mode == release ]]
 source deploy/workload/restore.sh
-workspace=$(mktemp -d)
+workspace=$(mktemp -d "${TMPDIR:-/tmp}/haku-load.XXXXXXXX")
 suffix=$(openssl rand -hex 6)
 project="haku-load-$suffix"
 network="$project-provider"
@@ -100,7 +100,12 @@ provider_address=$(docker port "$provider" 8080/tcp)
 setup_code=$(compose logs --no-log-prefix --no-color haku | awk '/^One-time Haku v1 owner setup code/ { getline; print }')
 test -n "$setup_code"
 
+workload_status=0
 HAKU_WORKLOAD_RESTORE_PARAMETERS="$workspace/restore-parameters" HAKU_WORKLOAD_SETUP_CODE="$setup_code" HAKU_WORKLOAD_PROVIDER="http://$provider_address" HAKU_WORKLOAD_REVISION="$revision" \
-  node deploy/workload/drive.mjs "$mode" "$output" "$app" "$db"
+  node deploy/workload/drive.mjs "$mode" "$output" "$app" "$db" || workload_status=$?
 unset setup_code
+if (( workload_status != 0 )) && [[ ! -s $workspace/restore-parameters ]]; then
+  exit "$workload_status"
+fi
 measure_restore
+exit "$workload_status"

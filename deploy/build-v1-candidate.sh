@@ -19,7 +19,7 @@ mkdir -m 0700 "$output"
 output=$(cd "$output" && pwd)
 source_dir=$(mktemp -d)
 trap 'rm -rf -- "$source_dir"' EXIT
-git archive "$revision" | tar -x -C "$source_dir"
+git archive "$revision" | tar -xp -C "$source_dir"
 
 build() {
   local image=$1 dockerfile=$2 tag=$1:$version

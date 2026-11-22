@@ -1,15 +1,16 @@
 # Haku server v1 architecture
 
-**Status** · Architecture and product defaults approved on 20 November 2026. Prototype baseline `c3a34db`. The API and protocol specifications are implementation targets.
+**Status** · Architecture and product defaults approved on 20 November 2026. Prototype baseline `c3a34db`. The server v1 candidate implements the API and protocol described here.
 
 | Document | Scope |
 | --- | --- |
 | [Discovery and requirements](requirements.md) | Prototype capabilities, findings, deployment envelope, measurable release targets and product decisions |
 | [Architecture and data](architecture.md) | Module, deployment and sequence diagrams, data ownership and concurrency |
-| [HTTP contract](openapi.json) | Proposed OpenAPI 3.1 specification and endpoint inventory. Each operation identifies its actor in `x-authorization`. |
+| [HTTP contract](openapi.json) | OpenAPI 3.1 specification and endpoint inventory. Each operation identifies its actor in `x-authorization`. |
 | [Realtime and adapters](realtime.md) | Display WebSocket and third-party adapter protocols, recovery, ordering and examples |
 | [Authorization and security](security.md) | Authorization matrix, trust boundaries, threat model and residual risks |
 | [Operations and delivery](delivery.md) | Fresh-start cutover, coordinated client changes, bounded work and release evidence |
+| [Release readiness](release-readiness.md) | Exact candidate, verification results and outstanding qualification gates |
 
 The accepted decision records cover the [server and deployment](../../decisions/ADR-014-v1-server-architecture.md), [household authority](../../decisions/ADR-015-v1-household-authority.md), and [adapter and widget extension contracts](../../decisions/ADR-016-v1-extensions.md). The [existing decision log](../../decisions/README.md) remains authoritative for the prototype.
 
