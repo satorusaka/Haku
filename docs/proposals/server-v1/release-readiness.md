@@ -1,6 +1,6 @@
 # Haku Server v1 release readiness
 
-RC.2 passed the full eight-hour workload and recovery qualification on the reference ARM64 host. The separate driver dispatched all 288,000 scheduled requests with zero errors. Actual Home Assistant acceptance remains open. Stable publication requires Owner approval.
+RC.2 passed the full eight-hour workload and recovery qualification on the reference ARM64 host. The separate driver dispatched all 288,000 scheduled requests with zero errors. The authorized live Home Assistant acceptance also passed. Stable publication requires Owner approval.
 
 ## Candidate
 
@@ -26,7 +26,7 @@ The first workload used ARM64 Haku digest `sha256:0e52f66403ea4c57a001670dd47d30
 | R1 and B2 | Local Owner setup and host recovery, Editor invitations, scoped memberships, revocable sessions and optional linked OIDC. The PostgreSQL suite checks invitation races, recovery, expiry and the simulated OIDC callback. |
 | R2 and B2–B3 | Space-scoped display ownership, shared resources and independent paired-device credentials. PostgreSQL tests check cross-Space reads, publication and resource revocation. |
 | R3 and B3/B6 | Stable kiosk URLs, one-time pairing and replacement, version-checked drafts, immutable publications and revision-aware offline reopening. Linux Chromium exercises Editor publishing, pairing, the published layout, offline reopening with controls disabled, reconnection and cache removal on revocation. |
-| R4 and B4/B6 | Multiple external adapters, built-in Home Assistant, typed resources and command outcomes. Adapter protocol tests and the Compose external sensor verify lifecycle and catalog identity. The Home Assistant fixture verifies scoped updates and approved commands. Actual Home Assistant acceptance remains open. |
+| R4 and B4/B6 | Multiple external adapters, built-in Home Assistant, typed resources and command outcomes. Adapter protocol tests and the Compose external sensor verify lifecycle and catalog identity. The fixture verifies scoped updates and approved commands. Live Home Assistant acceptance verified the approved control and restoration of the original state. |
 | R5 and B5 | Owner installation of declarative widget packages and exact control grants. PostgreSQL exercises cross-Space activation, rollback, incompatible updates, control revocation and reference retention. |
 | R6 and B6 | Owner-enabled navigation rules with revision, Space and resource boundaries. PostgreSQL checks bounded evaluation and safe expiry. Chromium verifies navigation, manual acknowledgement and return from a Context intent. |
 | R7 and B1/B7 | Native Linux Compose, pinned image inputs, separate database roles, migrations, diagnosis, Owner password recovery and isolated restoration. The reference deployment exercises failed migration rollback, a synthetic v1-forward upgrade and re-enrollment after restore. The final eight-hour workload and timed isolated restore passed on RC.2. |
@@ -50,7 +50,7 @@ Haku uses one app process with one PostgreSQL database and a reverse proxy on th
 | Packaged RC.2 clients in local Chrome | Passed setup rendering over isolated HTTPS and one-time display pairing on the archived ARM64 server. [Browser preflight](https://linear.app/haku-displays/issue/HAK-71#comment-c218a129-08af-4e03-924e-5fcceb94c0d6) |
 | Settled 30-minute measurements, two-hour provider outage, eight-hour resource checks and timed isolated restoration | Passed on the exact RC.2 images. The separate driver sent all 18,000 settled requests, recorded 480 resource samples, and restored the separate archive in 11.289 s. [Workload evidence](https://linear.app/haku-displays/issue/HAK-77) |
 | Strict runner delivery and error checks across all eight hours | Passed with all 288,000 requests dispatched and zero errors. The trial history below records skipped saves and scheduler stalls with the earlier shared-host driver. [Workload evidence](https://linear.app/haku-displays/issue/HAK-77) |
-| Actual Home Assistant control and restoration of the starting state | Owner authorization and target verification pending. |
+| Actual Home Assistant control and restoration of the starting state | Passed through the packaged RC.2 Display Runtime. The authorized light went on → off → on, and Home Assistant independently confirmed the restored state after the test stack was shut down. [Live acceptance](https://linear.app/haku-displays/issue/HAK-71) |
 | Stable publication | Owner approval pending. |
 
 ## Workload baseline
@@ -130,6 +130,12 @@ The short rehearsal sent all 450 requests. A separate rehearsal paused the dispo
 | Isolated restore | 292,274 bytes in 11.289 s, with prior access revoked and the original publication recovered |
 
 Both the workload and restore verdicts passed with exit status `0`. The deliberately slow client stayed connected, and sampled pending command and rule counts stayed at zero. The final result, raw percentiles, clock and resource traces, and restore digest are attached to [HAK-77](https://linear.app/haku-displays/issue/HAK-77).
+
+## Live Home Assistant acceptance
+
+On 22 November 2026, the authorized rehearsal used the archived RC.2 ARM64 Haku and PostgreSQL images, a disposable Compose project and a temporary Chromium profile over local HTTPS. The Home Assistant registry identified Living Room Front as a single enabled ZHA on/off device. The rehearsal bound only that light to the paired display.
+
+The paired display initially showed the light as on with control disabled. After the Owner approved the exact grant, the browser sent one off command and confirmed the resulting Home Assistant state. It then sent one on command to restore the starting state. The browser and Home Assistant both showed on. After the grant was removed and the disposable project was shut down, an independent Home Assistant read again reported on with the original power mode. [Acceptance record](https://linear.app/haku-displays/issue/HAK-71)
 
 ## Remaining operational risks
 
