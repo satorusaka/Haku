@@ -1,6 +1,6 @@
 # Haku Server v1 release readiness
 
-RC.2 meets the measured service targets on the reference ARM64 host. The strict eight-hour runner verdict failed because two client scheduling delays missed requests outside the settled HTTP window. Actual Home Assistant acceptance remains open. Stable publication requires Owner approval.
+RC.2 passed the full eight-hour workload and recovery qualification on the reference ARM64 host. The separate driver dispatched all 288,000 scheduled requests with zero errors. Actual Home Assistant acceptance remains open. Stable publication requires Owner approval.
 
 ## Candidate
 
@@ -40,7 +40,7 @@ Release qualification is in progress. Stable publication requires the Owner’s 
 | R4 and B4/B6 | Multiple external adapters, built-in Home Assistant, typed resources and command outcomes. Adapter protocol tests and the Compose external sensor verify lifecycle and catalog identity. The Home Assistant fixture verifies scoped updates and approved commands. Actual Home Assistant acceptance remains open. |
 | R5 and B5 | Owner installation of declarative widget packages and exact control grants. PostgreSQL exercises cross-Space activation, rollback, incompatible updates, control revocation and reference retention. |
 | R6 and B6 | Owner-enabled navigation rules with revision, Space and resource boundaries. PostgreSQL checks bounded evaluation and safe expiry. Chromium verifies navigation, manual acknowledgement and return from a Context intent. |
-| R7 and B1/B7 | Native Linux Compose, pinned image inputs, separate database roles, migrations, diagnosis, Owner password recovery and isolated restoration. The reference deployment exercises failed migration rollback, a synthetic v1-forward upgrade and re-enrollment after restore. The workload and recovery evidence below includes both successful service measurements and the failed runner verdict. |
+| R7 and B1/B7 | Native Linux Compose, pinned image inputs, separate database roles, migrations, diagnosis, Owner password recovery and isolated restoration. The reference deployment exercises failed migration rollback, a synthetic v1-forward upgrade and re-enrollment after restore. The final eight-hour workload and timed isolated restore passed on RC.2. |
 | R8 and B7 | Matched Studio and Display Runtime are packaged together. V1 initializes in a separate Compose project with a fresh database. The preview has its own [versioned setup and image](https://github.com/satorusaka/Haku/releases/tag/v0.1.0-preview.1). The [preview recovery rehearsal](https://linear.app/haku-displays/issue/HAK-28/exercise-compose-upgrade-and-backup-restoration#comment-341253d8-1761-4a8d-ae8c-ac638759b817) verified retained publications, sign-in, re-pairing and access invalidation from a protected archive in a separate volume. |
 
 ## Security and operations
@@ -58,8 +58,8 @@ Haku uses one app process with one PostgreSQL database and a reverse proxy on th
 | Exact-commit build, PostgreSQL, OpenAPI and actor tests | Passed 59 tests with zero skips. [Candidate suite](https://github.com/satorusaka/Haku/actions/runs/44878874139) |
 | Exact-commit Compose on amd64 and arm64, with Chromium Studio and kiosk coverage on amd64 | Passed. [Candidate deployment suite](https://github.com/satorusaka/Haku/actions/runs/44878866010) |
 | Native artifact builds, scoped security scans and deployment from the scanned images | Passed on both architectures. [Candidate artifacts](https://github.com/satorusaka/Haku/actions/runs/44878868996) |
-| Settled 30-minute measurements, two-hour provider outage, eight-hour resource checks and timed isolated restoration | Passed on both RC.2 eight-hour runs. The corrected runner sent all 18,000 requests in the settled window, recorded 480 resource samples over eight hours, and restored the separate archive in 11.25 s. [Workload evidence](https://linear.app/haku-displays/issue/HAK-77) |
-| Strict runner delivery and error checks across all eight hours | Failed on both RC.2 runs. The first dropped two saves while waiting for earlier versions. The corrected runner waited for those versions and dispatched 287,967 of 288,000 requests. The 33 missed slots came from two pacing delays outside the settled window. [Workload evidence](https://linear.app/haku-displays/issue/HAK-77) |
+| Settled 30-minute measurements, two-hour provider outage, eight-hour resource checks and timed isolated restoration | Passed on the exact RC.2 images. The separate driver sent all 18,000 settled requests, recorded 480 resource samples, and restored the separate archive in 11.289 s. [Workload evidence](https://linear.app/haku-displays/issue/HAK-77) |
+| Strict runner delivery and error checks across all eight hours | Passed with all 288,000 requests dispatched and zero errors. The trial history below records skipped saves and scheduler stalls with the earlier shared-host driver. [Workload evidence](https://linear.app/haku-displays/issue/HAK-77) |
 | Actual Home Assistant control and restoration of the starting state | Owner authorization and target verification pending. |
 | Stable publication | Owner approval pending. |
 
@@ -120,6 +120,26 @@ The eight-hour rerun on the same RC.2 images recorded six waits for prior draft 
 | Isolated restore | 292,716 bytes in 11.25 s, with prior access revoked and the original publication recovered |
 
 The [workload issue](https://linear.app/haku-displays/issue/HAK-77) contains the raw percentiles, resource and queue samples, restore verdict, and timestamped scheduling errors from both eight-hour runs.
+
+### RC.2 qualification with a separate client
+
+The final run used commit `54bb011685fe93486e4830eeae6444a2551f37af` for the workload driver and the same archived RC.2 application and PostgreSQL images. It started at 07:12 UTC on 22 November 2026. The test server was the isolated Debian 12 ARM64 VM with kernel `6.1.0-56-cloud-arm64`, two vCPUs, 4 GiB allocated RAM and SSD backing. An ARM64 Mac process ran the driver with Node `24.22.3`. The VM and client shared the physical Mac. The driver measured clock-offset bounds of −31 ms to 6 ms across 480 samples and used the upper bound to calculate projection latency.
+
+The short rehearsal sent all 450 requests. A separate rehearsal paused the disposable Haku process for 1.8 s. It still sent all 450 requests and completed the restore. The delayed reads and saves remained in the latency samples. The full run sent all 288,000 requests with zero errors, including all 18,000 in the required settled window. It waited for earlier draft versions 34 times and recorded those waits in the load results.
+
+| Service gate | Final result |
+| --- | --- |
+| Settled read / draft save p95 | 15.00 ms / 16.80 ms |
+| 100-widget publication p95 | 19.19 ms |
+| Provider projection p95 | 47 ms |
+| Display reconnect p95 | 181.96 ms |
+| Peak Haku / PostgreSQL RSS | 305.1 MiB / 323.6 MiB |
+| Peak app database connections | 9 |
+| Provider outage and recovery | 7,200 s of outage, 241 successful unaffected checks, 9.33 s to recover |
+| Database restart | Ready in 1.442 s, followed by ten authoritative display snapshots |
+| Isolated restore | 292,274 bytes in 11.289 s, with prior access revoked and the original publication recovered |
+
+Both the workload and restore verdicts passed with exit status `0`. The deliberately slow client stayed connected, and sampled pending command and rule counts stayed at zero. The final result, raw percentiles, clock and resource traces, and restore digest are attached to [HAK-77](https://linear.app/haku-displays/issue/HAK-77).
 
 ## Remaining operational risks
 
