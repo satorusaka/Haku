@@ -4,22 +4,7 @@ RC.2 passed the full eight-hour workload and recovery qualification on the refer
 
 ## Candidate
 
-Candidate version `v1.0.0-rc.1` uses source commit `35d43f09ed154ae3bc7dd792b83455830ce1c7fe`. The [candidate run](https://github.com/satorusaka/Haku/actions/runs/44878868996) builds separate amd64 and arm64 archives from that commit. The [candidate guide](../../deployment/candidate.md) explains the image checksums, the rebuild, and how to load the images in a disposable deployment.
-
-Both archives passed checksum verification. Trivy 0.76.2 returned zero high and critical findings for the four candidate images. Both jobs used the vulnerability database updated on 21 November 2026 at 01:10 UTC.
-
-An [independent RC.1 rebuild](https://github.com/satorusaka/Haku/actions/runs/44879927855) matched the Haku server image digests on both architectures. Comparing the two ARM64 PostgreSQL archives traced their differing digests to the package installation log. [PR #84](https://github.com/satorusaka/Haku/pull/84) removes that timestamped build log from the shipped layer. The [first PR build](https://github.com/satorusaka/Haku/actions/runs/44880416302/attempts/1) and [repeat build](https://github.com/satorusaka/Haku/actions/runs/44880416302/attempts/2) matched all four image manifests and config digests and passed the native scans and Compose checks. The [RC.2 archives](https://github.com/satorusaka/Haku/actions/runs/44881069197) use the merged fix. The first sustained workload used the original RC.1 archive pair listed below.
-
-| Architecture | Image | OCI manifest digest |
-| --- | --- | --- |
-| Linux amd64 | Haku | `sha256:91caa6864cbccb67e68637a176642663d69fde1a86c53fef6edc6b4ca76b6d1b` |
-| Linux amd64 | PostgreSQL | `sha256:9fb8a0e023e18b16bb4a52c286a725c5be1e381e5396c46abcca6ef6e9bb4402` |
-| Linux arm64 | Haku | `sha256:0e52f66403ea4c57a001670dd47d30f4cbea474a420feff20b7760e412fd5289` |
-| Linux arm64 | PostgreSQL | `sha256:1d14cdfd0c2782f0279b9c1c18d53cd66f75ab695eda1ddea4c266458a2441b6` |
-
-## Reproducible RC.2 archives
-
-RC.2 uses commit `2095410ab0fd45bd6f2c1dd777ecb00960c2bc23`. Compared with RC.1, its only source change removes the timestamped PostgreSQL build log. The [primary RC.2 build](https://github.com/satorusaka/Haku/actions/runs/44881069197) and [independent repeat](https://github.com/satorusaka/Haku/actions/runs/44881174873) matched all four OCI manifests and config digests. Each run passed native amd64 and arm64 image scans and the Compose rehearsal against its own extracted archives.
+`v1.0.0-rc.2` uses source commit `2095410ab0fd45bd6f2c1dd777ecb00960c2bc23`. Two independent builds matched all four OCI manifests and config digests. Each passed native amd64 and arm64 image scans and the Compose rehearsal against its own extracted archives. [Primary build](https://github.com/satorusaka/Haku/actions/runs/44881069197) · [Independent rebuild](https://github.com/satorusaka/Haku/actions/runs/44881174873) · [Candidate verification guide](../../deployment/candidate.md)
 
 | Architecture | Image | OCI manifest digest |
 | --- | --- | --- |
@@ -28,7 +13,11 @@ RC.2 uses commit `2095410ab0fd45bd6f2c1dd777ecb00960c2bc23`. Compared with RC.1,
 | Linux arm64 | Haku | `sha256:b70c5ee7e71972abbd3d43890a0012d993d0d6a732efd26a24a19efcb8ad1cdb` |
 | Linux arm64 | PostgreSQL | `sha256:10db9b7e3489aee7439bc074e1cdc218ec254d27ecfba3e5b11070be000e45d0` |
 
-Release qualification is in progress. Stable publication requires the Owner’s approval after the outstanding gates are resolved.
+### RC.1 build history
+
+RC.1 used `35d43f09ed154ae3bc7dd792b83455830ce1c7fe`. Its independent rebuild matched the Haku server images on both architectures. An archive comparison traced the differing ARM64 PostgreSQL image digest to the timestamped package installation log. The RC.2 source change removes that log from the shipped layer. [RC.1 artifacts](https://github.com/satorusaka/Haku/actions/runs/44878868996) · [Independent RC.1 rebuild](https://github.com/satorusaka/Haku/actions/runs/44879927855) · [PostgreSQL change](https://github.com/satorusaka/Haku/pull/84)
+
+The first workload used ARM64 Haku digest `sha256:0e52f66403ea4c57a001670dd47d30f4cbea474a420feff20b7760e412fd5289` and PostgreSQL digest `sha256:1d14cdfd0c2782f0279b9c1c18d53cd66f75ab695eda1ddea4c266458a2441b6`.
 
 ## Product and delivery evidence
 
@@ -47,7 +36,7 @@ Release qualification is in progress. Stable publication requires the Owner’s 
 
 The [authorization and threat model](security.md) is the policy for the signed-in Owner and Editor, paired display and adapter. The PostgreSQL suite maps all v1 operations to OpenAPI and verifies wrong-actor and wrong-Origin requests. WebSocket tests exercise the subprotocol, invalid credentials, authorized revision state and revoked pairings. Build verification checks module boundaries. Compose inspects actual role grants and tests that fixture passwords and provider credentials stay out of logs and database exports.
 
-The initial Debian-based scans found high and critical dependencies. The patched images use maintained pinned Alpine bases, a fixed XML package, and a native PostgreSQL privilege helper. Both native candidate workflow scan steps passed on the [packaging review](https://github.com/satorusaka/Haku/actions/runs/44878349469). The run for the final candidate supplies its own scan records and vulnerability database timestamp.
+The initial Debian-based scans found high and critical dependencies. The patched images use pinned Alpine bases, a fixed XML package, and a native PostgreSQL privilege helper. The archived RC.2 images passed the high and critical scan on both architectures. The artifacts include the Trivy results and vulnerability database metadata. [Exact RC.2 scans](https://github.com/satorusaka/Haku/actions/runs/44881069197)
 
 Haku uses one app process with one PostgreSQL database and a reverse proxy on the owner’s host. Diagnose failures with the health routes, Owner diagnostics, structured local logs and Owner audit history. Limit log access to operators because setup uses a short-lived console code. Keep the archive and encryption key in protected separate backup locations. Protect live state and approvals through the documented [recovery procedure](../../deployment/operations.md#backup-and-restore).
 
@@ -55,9 +44,10 @@ Haku uses one app process with one PostgreSQL database and a reverse proxy on th
 
 | Gate | Status |
 | --- | --- |
-| Exact-commit build, PostgreSQL, OpenAPI and actor tests | Passed 59 tests with zero skips. [Candidate suite](https://github.com/satorusaka/Haku/actions/runs/44878874139) |
-| Exact-commit Compose on amd64 and arm64, with Chromium Studio and kiosk coverage on amd64 | Passed. [Candidate deployment suite](https://github.com/satorusaka/Haku/actions/runs/44878866010) |
-| Native artifact builds, scoped security scans and deployment from the scanned images | Passed on both architectures. [Candidate artifacts](https://github.com/satorusaka/Haku/actions/runs/44878868996) |
+| Exact-commit build, PostgreSQL, OpenAPI and actor tests | RC.2 passed OpenAPI validation and all 59 tests with zero skips. [RC.2 contract suite](https://github.com/satorusaka/Haku/actions/runs/45038345193) |
+| Exact-commit Compose on amd64 and arm64, with Chromium Studio and kiosk coverage on amd64 | RC.2 passed the native Compose checks on both architectures and the amd64 Chromium reference-client rehearsal. [RC.2 deployment suite](https://github.com/satorusaka/Haku/actions/runs/45038345076) |
+| Native artifact builds, scoped security scans and deployment from the scanned images | Passed on both architectures for the archived RC.2 images. [Candidate artifacts](https://github.com/satorusaka/Haku/actions/runs/44881069197) |
+| Packaged RC.2 clients in local Chrome | Passed setup rendering over isolated HTTPS and one-time display pairing on the archived ARM64 server. [Browser preflight](https://linear.app/haku-displays/issue/HAK-71#comment-c218a129-08af-4e03-924e-5fcceb94c0d6) |
 | Settled 30-minute measurements, two-hour provider outage, eight-hour resource checks and timed isolated restoration | Passed on the exact RC.2 images. The separate driver sent all 18,000 settled requests, recorded 480 resource samples, and restored the separate archive in 11.289 s. [Workload evidence](https://linear.app/haku-displays/issue/HAK-77) |
 | Strict runner delivery and error checks across all eight hours | Passed with all 288,000 requests dispatched and zero errors. The trial history below records skipped saves and scheduler stalls with the earlier shared-host driver. [Workload evidence](https://linear.app/haku-displays/issue/HAK-77) |
 | Actual Home Assistant control and restoration of the starting state | Owner authorization and target verification pending. |
