@@ -47,7 +47,7 @@ When a viewport differs slightly from calibration, preserve its placements, allo
 
 Users place components manually on snapped grid cells. Empty cells persist and removing a component leaves its neighbors in place. Check grid bounds, overlap, supported footprints, minimum usable size, and presentation compatibility for both editor changes and stored layouts. Examples of candidate footprints are 1×1, 2×1, 2×2, 4×2, 4×4, and 6×4. Explicit swapping or arranging commands remain proposals.
 
-A page starts with one orientation. An explicitly enabled second variant can hold independent placements and footprints for the same instances. A 10×6 landscape placement can have a 6×10 portrait counterpart. A generated starting layout is a draft, and invalid or missing placements appear as **Unplaced** in the editor. Configuration and bindings stay shared. Switching orientations uses the applicable configured variant without automatic reflow.
+Under the proposed [ADR-019](../decisions/ADR-019-display-level-orientation.md), the display profile sets which orientations a display supports, and every page has a layout for each of them. A 10×6 landscape placement can have a 6×10 portrait counterpart for the same instances. Enabling a second orientation generates a draft layout for every page. Invalid or missing placements appear as **Unplaced** in the editor, where they can be parked anywhere on the canvas, and block publication until resolved. Configuration and bindings stay shared. The display uses the layout that matches its viewport, without automatic reflow. Until ADR-019 is accepted, [ADR-003](../decisions/ADR-003-orientation-variants.md) applies: a page starts with one orientation and can explicitly enable a second variant.
 
 ## Page layout families
 

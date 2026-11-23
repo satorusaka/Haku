@@ -4,7 +4,7 @@
 | --- | --- |
 | [ADR-001 · Fixed calibrated display layouts](ADR-001-fixed-grid.md) | Accepted |
 | [ADR-002 · Persistent manual grid placement](ADR-002-manual-placement.md) | Accepted |
-| [ADR-003 · Orientation-specific layout variants](ADR-003-orientation-variants.md) | Accepted |
+| [ADR-003 · Orientation-specific layout variants](ADR-003-orientation-variants.md) | Accepted. Per-page enablement superseded by ADR-019 if accepted. |
 | [ADR-004 · Display pages and Home navigation](ADR-004-page-navigation.md) | Accepted |
 | [ADR-005 · Backgrounds as a separate capability](ADR-005-backgrounds.md) | Accepted |
 | [ADR-006 · Monorepo with documentation](ADR-006-monorepo.md) | Accepted |
@@ -20,6 +20,7 @@
 | [ADR-016 · External adapter and custom widget contracts](ADR-016-v1-extensions.md) | Accepted |
 | [ADR-017 · Production frontend stack](ADR-017-production-frontend.md) | Accepted |
 | [ADR-018 · Integration-level write permission for published widgets](ADR-018-integration-write-policy.md) | Accepted. Implementation pending. |
+| [ADR-019 · Display-level orientation](ADR-019-display-level-orientation.md) | Proposed |
 
 **Proposed** awaits a decision. **Accepted** records a decision approved by the project owner. **Superseded** remains as history and links to its replacement. **Rejected** records a considered decision that was declined.
 

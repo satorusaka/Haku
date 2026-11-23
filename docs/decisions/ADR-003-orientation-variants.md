@@ -1,6 +1,6 @@
 # ADR-003 · Orientation-specific layout variants
 
-**Status:** Accepted
+**Status:** Accepted. Per-page enablement of a second orientation would be superseded by the proposed [ADR-019](ADR-019-display-level-orientation.md).
 
 ## Context
 
