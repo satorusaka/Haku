@@ -36,3 +36,9 @@ export {
 } from './v1-studio.ts'
 
 export const referenceProfile = { cols: 10, rows: 6, widthCssPx: 800, heightCssPx: 480, paddingCssPx: 12, gapCssPx: 8 }
+
+export {
+  extensionDigestSchema, extensionIdSchema, extensionLabelSchema, extensionRepositorySchema, extensionVersionSchema,
+  v1ExtensionCatalogSchema, v1ExtensionManifestSchema, v1JsonConnectorSchema,
+} from './v1-extensions.ts'
+export type { V1ExtensionManifest, V1JsonConnector } from './v1-extensions.ts'

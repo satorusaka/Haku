@@ -39,6 +39,8 @@ The ADR-018 migration preserves accounts, integrations, Space shares, and public
 
 Use the updated Server, Studio, and Display Runtime together. Reload open clients after upgrading. Older local snapshots remain readable offline with controls disabled. In Studio, open Integrations and choose **Review device controls** on each connection the household should control. Review the affected published controls before choosing **Allow device control**. Existing displays pick up the change without a new publication.
 
+Installed extension metadata, declarative artifacts and connection identities live in the database backup. A restored HTTP JSON connection is disabled and requires the Owner to re-enter its token or confirm tokenless configuration at the original destination. The active and rollback releases are usable without GitHub. [Extension package guide](../sdk/extensions.md)
+
 ## Backup and restore
 
 Store a PostgreSQL logical archive, the matching Haku encryption key, and the image versions, HTTPS origin, and proxy settings. The archive does not carry cluster roles. The reference bootstrap script provisions them in a fresh volume. Keep protected copies off the Docker host in separate locations. Take a daily archive and record its checksum. The last completed archive is the recovery point.

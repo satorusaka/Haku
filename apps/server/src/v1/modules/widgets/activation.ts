@@ -9,31 +9,34 @@ import { builtInLightKey } from './catalog.ts'
 import type { WidgetVersion } from './catalog.ts'
 
 async function lockDefinition(db: PoolClient, id: string) {
-  const { rows: [definition] } = await db.query<{ id: string; key: string; activeVersionId: string | null }>(`
-    SELECT id, key, active_version_id AS "activeVersionId"
+  const { rows: [definition] } = await db.query<{ id: string; key: string; activeVersionId: string | null; extensionId: string | null }>(`
+    SELECT id, key, active_version_id AS "activeVersionId", extension_id AS "extensionId"
     FROM haku_v1.widget_definitions WHERE id = $1 AND NOT retired FOR UPDATE
   `, [id])
   if (!definition) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+  if (definition.extensionId !== null) throw new V1Problem(409, 'WIDGET_MANAGED_BY_EXTENSION', 'Conflict')
   return definition
 }
 
 const currentUse = `NOT display.archived AND EXISTS (
   SELECT 1 FROM haku_v1.display_revision_widgets AS widget
-  WHERE widget.definition_id = $1 AND widget.display_id = display.id AND widget.revision_id = display.active_revision_id
+  WHERE widget.definition_id = ANY($1::uuid[]) AND widget.display_id = display.id AND widget.revision_id = display.active_revision_id
 )`
 
-async function republishAffectedDisplays(db: PoolClient, target: WidgetVersion) {
+async function republishAffectedDisplays(db: PoolClient, targets: WidgetVersion[]) {
+  if (!targets.length) return []
+  const definitionIds = targets.map(target => target.definitionId)
   const { rows: spaces } = await db.query<{ id: string }>(`
     SELECT DISTINCT display.space_id AS id FROM haku_v1.displays AS display
     WHERE ${currentUse} ORDER BY id
-  `, [target.definitionId])
+  `, [definitionIds])
   for (const space of spaces) await lockSpace(db, space.id)
 
   // The definition lock prevents new uses while the Space locks stabilize current uses.
   const { rows: displays } = await db.query<{ id: string; space_id: string; active_revision_id: string }>(`
     SELECT display.id, display.space_id, display.active_revision_id FROM haku_v1.displays AS display
     WHERE ${currentUse} ORDER BY display.id FOR UPDATE OF display
-  `, [target.definitionId])
+  `, [definitionIds])
   const incompatibleDisplays: string[] = []
   const issues: FieldIssue[] = []
   for (const display of displays) {
@@ -42,16 +45,17 @@ async function republishAffectedDisplays(db: PoolClient, target: WidgetVersion) 
       [display.id, display.active_revision_id],
     )
     const configuration = v1ConfigurationSchema.parse(revision.document)
-    // The other packages are immutable. Read those actually used by the current revision.
-    const { rows: versions } = await db.query<WidgetVersion>(`
+    const { rows: pinned } = await db.query<WidgetVersion>(`
       SELECT DISTINCT version.id, version.definition_id AS "definitionId", version.digest,
         version.artifact AS "package", version.created_at AS "createdAt"
       FROM haku_v1.display_revision_widgets AS widget
       JOIN haku_v1.widget_versions AS version ON version.definition_id = widget.definition_id AND version.id = widget.version_id
-      WHERE widget.display_id = $1 AND widget.revision_id = $2 AND widget.definition_id <> $3
-    `, [display.id, display.active_revision_id, target.definitionId])
+      WHERE widget.display_id = $1 AND widget.revision_id = $2
+    `, [display.id, display.active_revision_id])
+    const versions = new Map(pinned.map(version => [version.definitionId, version]))
+    for (const target of targets) if (versions.has(target.definitionId)) versions.set(target.definitionId, target)
     try {
-      const bindings = await prepareRevisionBindings(db, display.space_id, configuration, [...versions, target])
+      const bindings = await prepareRevisionBindings(db, display.space_id, configuration, [...versions.values()])
       await appendRevision(db, display.id, configuration, bindings)
     } catch (error) {
       if (!(error instanceof V1Problem) || error.status !== 422) throw error
@@ -70,33 +74,70 @@ async function republishAffectedDisplays(db: PoolClient, target: WidgetVersion) 
   return displays.map(display => display.id)
 }
 
-async function requireUnreferencedDefinition(db: PoolClient, id: string) {
+export async function widgetUsage(db: PoolClient, id: string) {
   const { rows } = await db.query<{ id: string }>(`
     SELECT display.id FROM haku_v1.displays AS display
     WHERE ${currentUse} ORDER BY display.id LIMIT 500
-  `, [id])
-  if (rows.length) throw new V1Problem(409, 'WIDGET_IN_USE', 'Conflict', undefined, { affectedDisplayIds: rows.map(display => display.id) })
+  `, [[id]])
+  return rows.map(display => display.id)
+}
+
+async function requireUnreferencedDefinition(db: PoolClient, id: string) {
+  const affectedDisplayIds = await widgetUsage(db, id)
+  if (affectedDisplayIds.length) throw new V1Problem(409, 'WIDGET_IN_USE', 'Conflict', undefined, { affectedDisplayIds })
 }
 
 export async function activateWidgetVersion(db: PoolClient, id: string, versionId: string, expectedActiveVersionId: string | null) {
   const definition = await lockDefinition(db, id)
   if (definition.activeVersionId !== expectedActiveVersionId) throw new V1Problem(409, 'WIDGET_VERSION_CHANGED', 'Conflict')
+  const target = await loadVersion(db, id, versionId)
+  let affectedDisplayIds: string[] = []
+  if (definition.activeVersionId !== versionId) {
+    affectedDisplayIds = await republishAffectedDisplays(db, [target])
+    await db.query(`
+      UPDATE haku_v1.widget_definitions SET previous_version_id = active_version_id, active_version_id = $2 WHERE id = $1
+    `, [id, versionId])
+  }
+  const { extensionId: _extensionId, ...summary } = definition
+  return {
+    definition: { ...summary, activeVersionId: versionId, title: target.package.title, retired: false },
+    affectedDisplayIds,
+  }
+}
+
+async function loadVersion(db: PoolClient, id: string, versionId: string) {
   const { rows: [target] } = await db.query<WidgetVersion>(`
     SELECT id, definition_id AS "definitionId", digest, artifact AS "package", created_at AS "createdAt"
     FROM haku_v1.widget_versions WHERE definition_id = $1 AND id = $2
   `, [id, versionId])
   if (!target) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
-  let affectedDisplayIds: string[] = []
-  if (definition.activeVersionId !== versionId) {
-    affectedDisplayIds = await republishAffectedDisplays(db, target)
+  return target
+}
+
+export async function activateExtensionWidgets(
+  db: PoolClient, extensionId: string, current: Map<string, string>, next: Map<string, string>, rollback: Map<string, string>,
+) {
+  const changes: WidgetVersion[] = []
+  for (const [id, versionId] of next) {
+    if (current.get(id) !== versionId) changes.push(await loadVersion(db, id, versionId))
+  }
+  for (const id of current.keys()) {
+    if (!next.has(id)) await requireUnreferencedDefinition(db, id)
+  }
+  const affectedDisplayIds = await republishAffectedDisplays(db, changes)
+  const ids = new Set([...current.keys(), ...next.keys(), ...rollback.keys()])
+  await db.query(`
+    UPDATE haku_v1.widget_definitions SET active_version_id = NULL, previous_version_id = NULL
+    WHERE extension_id = $1 AND (active_version_id IS NOT NULL OR previous_version_id IS NOT NULL)
+      AND NOT (id = ANY($2::uuid[]))
+  `, [extensionId, [...ids]])
+  for (const id of ids) {
     await db.query(`
-      UPDATE haku_v1.widget_definitions SET previous_version_id = active_version_id, active_version_id = $2 WHERE id = $1
-    `, [id, versionId])
+      UPDATE haku_v1.widget_definitions SET active_version_id = $2, previous_version_id = $3
+      WHERE extension_id = $4 AND id = $1
+    `, [id, next.get(id) ?? null, rollback.get(id) ?? null, extensionId])
   }
-  return {
-    definition: { ...definition, activeVersionId: versionId, title: target.package.title, retired: false },
-    affectedDisplayIds,
-  }
+  return affectedDisplayIds
 }
 
 export async function retireWidgetDefinition(db: PoolClient, id: string) {

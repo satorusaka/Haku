@@ -1,0 +1,67 @@
+import { request as httpRequest } from 'node:http'
+import { request as httpsRequest } from 'node:https'
+import { AdapterEndpointError, resolveHttpDestination } from './adapter-socket.ts'
+import type { SocketOptions } from './adapter-socket.ts'
+
+export class HttpReadError extends Error {
+  readonly code: 'unreachable' | 'incompatible' | 'restrictedEndpoint' | 'httpStatus'
+  readonly status?: number
+
+  constructor(code: HttpReadError['code'], status?: number) {
+    super('The HTTP response could not be used.')
+    this.code = code
+    this.status = status
+  }
+}
+
+export async function readHttpJson(url: URL, options: {
+  limit: number
+  privateEndpoint?: boolean
+  headers?: Record<string, string>
+  signal: AbortSignal
+  socketOptions?: SocketOptions
+}): Promise<unknown> {
+  let lookup
+  try {
+    lookup = await resolveHttpDestination(url, options.privateEndpoint ?? false, options.socketOptions)
+  } catch (error) {
+    if (error instanceof AdapterEndpointError && error.reason !== 'unreachable') throw new HttpReadError('restrictedEndpoint')
+    throw new HttpReadError('unreachable')
+  }
+  const signal = AbortSignal.any([options.signal, AbortSignal.timeout(5000)])
+  if (signal.aborted) throw new HttpReadError('unreachable')
+  const send = url.protocol === 'https:' ? httpsRequest : httpRequest
+  return new Promise((resolve, reject) => {
+    const req = send(url, { method: 'GET', agent: false, lookup, signal, headers: { Accept: 'application/json', ...options.headers } }, response => {
+      const status = response.statusCode ?? 0
+      if (status !== 200) {
+        response.destroy()
+        reject(new HttpReadError('httpStatus', status))
+        return
+      }
+      if (!/^application\/(?:json|[a-z0-9.+-]+\+json)(?:\s*;|$)/i.test(response.headers['content-type'] ?? '')
+        || (response.headers['content-encoding'] && response.headers['content-encoding'] !== 'identity')
+        || Number(response.headers['content-length']) > options.limit) {
+        response.destroy()
+        reject(new HttpReadError('incompatible'))
+        return
+      }
+      const chunks: Buffer[] = []
+      let bytes = 0
+      response.on('error', () => reject(new HttpReadError('unreachable')))
+      response.on('data', (chunk: Buffer) => {
+        bytes += chunk.length
+        if (bytes > options.limit) {
+          reject(new HttpReadError('incompatible'))
+          response.destroy()
+        } else chunks.push(chunk)
+      })
+      response.on('end', () => {
+        try { resolve(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)))) }
+        catch { reject(new HttpReadError('incompatible')) }
+      })
+    })
+    req.on('error', () => reject(new HttpReadError('unreachable')))
+    req.end()
+  })
+}

@@ -24,6 +24,7 @@ The proposed product is one self-hosted household installation with Owner and Ed
 | `/api/v1/auth`, `/accounts`, `/invitations` | Bootstrap, local and OIDC sessions, password change, invitations and deactivation. |
 | `/api/v1/spaces`, `/displays`, `/pairings` | Memberships, shares, displays, pairing, drafts, and whole-display publications. |
 | `/api/v1/integrations`, `/widgets`, `/context-rules` | Owner lifecycle and integration write-policy operations, the installed widget catalog and Context run history. |
+| `/api/v1/extensions` | Owner catalog discovery, package lifecycle, and read-only JSON connector configuration. |
 | `/api/v1/runtime` | Pairing session, revision snapshot, WebSocket, command intake and outcomes, and manual navigation. |
 
 Use `application/problem+json` with a stable application code and request ID. `409` indicates stale expected state or a lifecycle conflict. `422` provides field or dependency diagnostics for a structurally valid command. Machine consumers use codes and fields rather than message text. Ship the ADR-018 change to `availableActions` together with the bundled reference clients during the v1 prerelease. After the stable release, apply additive compatible changes within the first API major. A breaking change needs a new major and explicit client coordination. [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457.html) · [OpenAPI 3.1](https://spec.openapis.org/oas/v3.1.1.html)

@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify'
 import { databaseConnection, serverOptions } from '../config.ts'
 import { acquireV1Database, V1StartupError, verifyV1Lock } from './database.ts'
 import { checkV1Schema, checkV1ServingPrivileges, migrateV1Schema, readV1Migrations } from './schema.ts'
+import { parseRepositoryUrl } from './modules/extensions/github.ts'
 import { createV1App } from './app.ts'
 import { createContextIngress } from './modules/context/events.ts'
 import { createContextEvaluator } from './modules/context/evaluation.ts'
@@ -124,8 +125,12 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
     integrations = createIntegrationLifecycle(pool, secret, { privateDockerHosts },
       () => app?.log.warn('An integration worker could not update its state'), createContextIngress(pool, undefined, context.wake))
     commands = createRuntimeCommands(pool, integrations, () => app?.log.warn('A display command worker could not update its state'))
+    const catalogUrl = env.HAKU_V1_EXTENSION_CATALOG
+    let curatedRepository: string | undefined
+    try { curatedRepository = catalogUrl ? parseRepositoryUrl(catalogUrl) : undefined }
+    catch { throw new V1StartupError('HAKU_V1_EXTENSION_CATALOG must be a public GitHub repository URL.') }
     app = createV1App(() => ready, true, {
-      pool, origin, cursorKey: secret, trustedProxies, oidc, integrations, commands, context, serverVersion,
+      pool, origin, cursorKey: secret, trustedProxies, oidc, integrations, commands, context, serverVersion, extensions: { curatedRepository },
       serveDisplay: env.HAKU_REFERENCE_V1 === '1', serveStudio: env.HAKU_REFERENCE_V1 === '1',
       setup: code ? { digest: digestToken(code), expiresAt: Date.now() + 600000 } : undefined,
     })

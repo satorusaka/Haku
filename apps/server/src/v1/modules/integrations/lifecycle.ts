@@ -7,6 +7,7 @@ import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
 import { auditedChange, recordAudit } from '../operations/audit.ts'
 import type { AuditActor } from '../operations/audit.ts'
+import { getExtension, getExtensionRelease, lockExtensions } from '../extensions/store.ts'
 import type { createContextIngress } from '../context/events.ts'
 import { AdapterProtocolError } from './adapter-ingress.ts'
 import { AdapterEndpointError } from './adapter-socket.ts'
@@ -21,6 +22,8 @@ import {
   requestIntegrationReconnect, resetIntegrations, retireIntegration, setIntegrationEnabled,
 } from './lifecycle-store.ts'
 import type { Status } from './lifecycle-store.ts'
+import { createJsonConnectorTransport } from './json-connector.ts'
+import type { JsonConnectionInput } from './json-connector.ts'
 import { createObservationCache } from './observations.ts'
 import type { CatalogResourceIdentity } from './observations.ts'
 
@@ -54,6 +57,7 @@ export function createIntegrationLifecycle(
 ) {
   const cipher = integrationCredentialCipher(key)
   const observations = createObservationCache()
+  const json = createJsonConnectorTransport(socketOptions)
   const listeners = new Set<(integrationId: string) => void>()
   const workers = new Map<string, Worker>()
   const connected = new Map<string, Connected>()
@@ -78,7 +82,7 @@ export function createIntegrationLifecycle(
     let status: Status
     const pending: Connected['pending'] = new Map()
     try {
-      const session = await adapterFor(stored.kind)({ integrationId: id, ...stored }, async (update, sessionSignal) => {
+      const onUpdate = async (update: AdapterSessionUpdate, sessionSignal: AbortSignal) => {
         if (signal.aborted || sessionSignal.aborted) throw new Error('Integration was interrupted.')
         let current = true
         let identities: CatalogResourceIdentity[] | null | undefined
@@ -111,7 +115,16 @@ export function createIntegrationLifecycle(
           observations.setCatalog(id, generation, identities)
           changed(id)
         }
-      }, socketOptions)
+      }
+      let session: Session
+      if (stored.kind === 'http-json') {
+        if (!stored.connector) throw new AdapterProtocolError('The installed connector is unavailable.')
+        const token: string | null = JSON.parse(stored.credential)
+        session = json.connect({ endpoint: stored.endpoint, allowPrivateEndpoint: stored.allowPrivateEndpoint, token: token ?? undefined },
+          stored.connector, providerInstanceId, generation, onUpdate)
+      } else {
+        session = await adapterFor(stored.kind)({ integrationId: id, ...stored }, onUpdate, socketOptions)
+      }
       connected.set(id, { generation, session, pending })
       if (signal.aborted) session.close()
       else signal.addEventListener('abort', session.close, { once: true })
@@ -244,6 +257,47 @@ export function createIntegrationLifecycle(
     return updated
   }
 
+  async function installedConnector(packageId: string) {
+    const extension = await getExtension(pool, packageId)
+    const release = await getExtensionRelease(pool, packageId, extension.activeVersion)
+    if (!release?.connector) throw new V1Problem(422, 'EXTENSION_HAS_NO_CONNECTOR', 'Unprocessable Content')
+    return { version: release.version, connector: release.connector }
+  }
+
+  async function probeJson(packageId: string, input: JsonConnectionInput) {
+    const installed = await installedConnector(packageId)
+    const result = await json.probe(input, installed.connector, closing.signal)
+    return { ...installed, result }
+  }
+
+  async function saveJson(packageId: string, input: JsonConnectionInput, audit: AuditActor, integrationId?: string) {
+    const current = integrationId ? await readIntegrationConfiguration(pool, integrationId) : undefined
+    if (current && (current.kind !== 'http-json' || !current.providerInstanceId || current.extensionId !== packageId
+      || current.endpoint !== input.endpoint || current.allowPrivateEndpoint !== input.allowPrivateEndpoint)) {
+      throw new V1Problem(409, 'PROVIDER_CHANGED', 'Conflict')
+    }
+    const { version, result } = await probeJson(packageId, input)
+    if (result.result !== 'ready') throw new V1Problem(422, 'CONNECTOR_TEST_FAILED', 'Unprocessable Content')
+    const credential = JSON.stringify(input.token ?? null)
+    const integration = await inV1Transaction(pool, async db => {
+      await lockExtensions(db)
+      if ((await getExtension(db, packageId)).activeVersion !== version) throw new V1Problem(409, 'EXTENSION_VERSION_CHANGED', 'Conflict')
+      if (current && integrationId && current.providerInstanceId) {
+        const updated = await replaceIntegrationConfiguration(db, integrationId, current.version, current.providerInstanceId,
+          input.name, input.endpoint, cipher.seal(integrationId, credential), input.allowPrivateEndpoint)
+        await recordAudit(db, audit, 'integration.update', [integrationId, packageId])
+        return updated
+      }
+      const created = await createIntegration(db, cipher, { kind: 'http-json', name: input.name, endpoint: input.endpoint,
+        credential, extensionId: packageId, allowPrivateEndpoint: input.allowPrivateEndpoint }, randomUUID())
+      await recordAudit(db, audit, 'integration.create', [created.id, packageId])
+      return created
+    })
+    changed(integration.id)
+    if (integration.enabled) wake(integration.id)
+    return integration
+  }
+
   return {
     observations,
     markPowerStale(id: string, generation: string, resourceId: string) {
@@ -282,6 +336,18 @@ export function createIntegrationLifecycle(
       for (const worker of workers.values()) worker.wake?.abort()
       await Promise.all([...probes, ...[...workers.values()].map(worker => worker.done)])
     },
+    async testJson(packageId: string, input: JsonConnectionInput) {
+      return (await probeJson(packageId, input)).result
+    },
+    async configureJson(packageId: string, input: JsonConnectionInput, audit: AuditActor, integrationId?: string) {
+      return saveJson(packageId, input, audit, integrationId)
+    },
+    refreshExtension(integrationIds: string[]) {
+      for (const id of integrationIds) {
+        changed(id)
+        wake(id)
+      }
+    },
     async test(input: IntegrationConfiguration) {
       const { result, capabilities } = await probeCandidate(input)
       return { result, capabilities }
@@ -301,6 +367,7 @@ export function createIntegrationLifecycle(
     },
     async rotate(id: string, credential: string, audit: AuditActor) {
       const current = await readIntegrationConfiguration(pool, id)
+      if (current.kind === 'http-json') throw new V1Problem(409, 'CONNECTOR_CONFIGURATION_REQUIRED', 'Conflict')
       return reconfigure(id, current, { name: current.name, endpoint: current.endpoint, kind: current.kind, credential },
         audit, 'integration.credential')
     },

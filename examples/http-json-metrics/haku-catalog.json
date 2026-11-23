@@ -1,0 +1,10 @@
+{
+  "formatVersion": 1,
+  "repositories": [
+    {
+      "repository": "example-public/haku-sample-metrics",
+      "title": "Sample storage metrics",
+      "version": "1.1.0"
+    }
+  ]
+}

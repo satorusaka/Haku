@@ -10,6 +10,8 @@ import { createPaging, namedEntity, validate } from '../../http.ts'
 import { V1Problem } from '../../problem.ts'
 import { registerContextRoutes } from '../context/routes.ts'
 import type { createContextEvaluator } from '../context/evaluation.ts'
+import { registerExtensionRoutes } from '../extensions/routes.ts'
+import type { ExtensionOptions } from '../extensions/routes.ts'
 import { registerDisplayRoutes } from '../displays/routes.ts'
 import { registerPairingRoutes } from '../displays/pairing-routes.ts'
 import type { createIntegrationLifecycle } from '../integrations/lifecycle.ts'
@@ -60,6 +62,7 @@ export type LocalIdentityOptions = {
   integrations?: ReturnType<typeof createIntegrationLifecycle>
   commands?: ReturnType<typeof createRuntimeCommands>
   context?: ReturnType<typeof createContextEvaluator>
+  extensions?: ExtensionOptions
 }
 
 function setCookie(reply: FastifyReply, token: string) {
@@ -315,6 +318,7 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   registerPairingRoutes(app, pool, origin, cursorKey, changes)
   registerResourceRoutes(app, pool, cursorKey, changes, options.integrations?.observations)
   registerWidgetRoutes(app, pool, cursorKey, changes)
+  registerExtensionRoutes(app, pool, changes, options.extensions, options.integrations)
   registerOwnerAudit(app, pool, cursorKey)
   registerContextRoutes(app, pool, cursorKey, changes)
   const socketCount = registerRuntimeRoutes(app, pool, origin, changes, options.integrations?.observations, options.commands)

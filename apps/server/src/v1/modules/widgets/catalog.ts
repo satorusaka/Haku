@@ -17,15 +17,23 @@ export function widgetPackageDigest(manifest: V1WidgetPackage) {
   return createHash('sha256').update(canonical).digest('hex')
 }
 
-export async function stageWidgetVersion(db: PoolClient, manifest: V1WidgetPackage) {
+export async function stageWidgetVersion(db: PoolClient, manifest: V1WidgetPackage, extensionId: string | null = null) {
   if (/^haku[.-]/.test(manifest.key)) throw new V1Problem(422, 'RESERVED_WIDGET_KEY', 'Unprocessable Content')
   await db.query(`
-    INSERT INTO haku_v1.widget_definitions (id, key) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING
-  `, [randomUUID(), manifest.key])
-  const { rows: [definition] } = await db.query<{ id: string; retired: boolean }>(
-    'SELECT id, retired FROM haku_v1.widget_definitions WHERE key = $1 FOR UPDATE', [manifest.key],
+    INSERT INTO haku_v1.widget_definitions (id, key, extension_id) VALUES ($1, $2, $3) ON CONFLICT (key) DO NOTHING
+  `, [randomUUID(), manifest.key, extensionId])
+  const { rows: [definition] } = await db.query<{ id: string; retired: boolean; extensionId: string | null }>(
+    'SELECT id, retired, extension_id AS "extensionId" FROM haku_v1.widget_definitions WHERE key = $1 FOR UPDATE', [manifest.key],
   )
+  if (definition.extensionId !== extensionId) throw new V1Problem(409, 'WIDGET_SOURCE_CONFLICT', 'Conflict')
   if (definition.retired) throw new V1Problem(409, 'WIDGET_RETIRED', 'Conflict')
+  const digest = widgetPackageDigest(manifest)
+  if (extensionId) {
+    const { rows: [existing] } = await db.query<WidgetVersion>(`
+      SELECT ${columns} FROM haku_v1.widget_versions WHERE definition_id = $1 AND release = $2
+    `, [definition.id, manifest.release])
+    if (existing?.digest === digest) return existing
+  }
   const reserved = await db.query(`
     INSERT INTO haku_v1.widget_version_releases (definition_id, release)
     VALUES ($1, $2) ON CONFLICT DO NOTHING
@@ -34,7 +42,7 @@ export async function stageWidgetVersion(db: PoolClient, manifest: V1WidgetPacka
   const { rows: [version] } = await db.query<WidgetVersion>(`
     INSERT INTO haku_v1.widget_versions (definition_id, id, digest, release, artifact)
     VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING RETURNING ${columns}
-  `, [definition.id, randomUUID(), widgetPackageDigest(manifest), manifest.release, manifest])
+  `, [definition.id, randomUUID(), digest, manifest.release, manifest])
   if (!version) throw new V1Problem(409, 'WIDGET_VERSION_EXISTS', 'Conflict')
   return version
 }
