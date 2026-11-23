@@ -7,7 +7,6 @@ import { V1Problem } from '../../problem.ts'
 import { lockActiveWidgetVersions } from '../widgets/catalog.ts'
 import { recordAudit } from '../operations/audit.ts'
 import type { AuditActor } from '../operations/audit.ts'
-import { reconcileControlGrants } from './control-grants.ts'
 import { prepareRevisionBindings, writeRevisionBindings } from './revision-bindings.ts'
 import { readDisplay, readDraft } from './store.ts'
 
@@ -67,7 +66,6 @@ export async function appendRevision(db: PoolClient, displayId: string, configur
     RETURNING ${revisionColumns}, document AS configuration
   `, [displayId, id, configuration.formatVersion, configuration])
   await writeRevisionBindings(db, displayId, id, bindings)
-  await reconcileControlGrants(db, displayId, bindings.controls)
   await db.query('UPDATE haku_v1.displays SET active_revision_id = $2 WHERE id = $1', [displayId, id])
   return revision
 }

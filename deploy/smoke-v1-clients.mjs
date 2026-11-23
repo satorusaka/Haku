@@ -60,6 +60,11 @@ try {
     address?.family === 'IPv4' && /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(address.address))?.address
   assert.ok(lanAddress, 'A private IPv4 interface is required for the simulated provider.')
   const provider = await fakeHomeAssistant({ after(cleanup) { endProvider = cleanup } }, lanAddress)
+  const secondEntity = 'light.fixture_rebind'
+  const secondLabel = 'Fixture rebind light'
+  const secondLight = { ...provider.states[0], entity_id: secondEntity, attributes: { friendly_name: secondLabel } }
+  provider.states.push(secondLight)
+  provider.registry.push({ id: randomUUID().replaceAll('-', ''), entity_id: secondEntity, disabled_by: null })
   context = createContextEvaluator(pool)
   integrations = createIntegrationLifecycle(pool, randomBytes(32), undefined, undefined,
     createContextIngress(pool, undefined, context.wake))
@@ -97,11 +102,14 @@ try {
   const adapter = await (await api('/integrations', 'POST', {
     name: 'Simulated provider', endpoint: provider.origin, kind: 'home-assistant', credential: provider.credential,
   }, 201)).json()
-  const resource = await until('a ready simulated light', async () => {
+  assert.equal(adapter.allowDeviceControl, false)
+  const readyResources = await until('both simulated lights', async () => {
     const { items } = await (await api('/integrations/' + adapter.id + '/resources')).json()
-    return items.find(item => item.availability === 'ready')
+    return items.length === 2 && items.every(item => item.availability === 'ready') && items
   })
-  await api('/spaces/' + spaceId + '/resources/' + resource.id, 'PUT', undefined, 204)
+  const resource = readyResources.find(item => item.label === 'Fixture front light')
+  const rebind = readyResources.find(item => item.label === secondLabel)
+  for (const light of [resource, rebind]) await api('/spaces/' + spaceId + '/resources/' + light.id, 'PUT', undefined, 204)
   const { items: definitions } = await (await api('/widgets')).json()
   const light = definitions.find(item => item.key === 'haku.light')
   assert.ok(light)
@@ -205,17 +213,6 @@ try {
   await until('the display table after returning', () => bodyContains('Displays ('))
   await manage('Browser fixture')
   await until('the primary display’s Studio draft', () => bodyContains('Copy page'))
-  await setField('select:has(option[value="' + copy.id + '"])', copy.id, 'change')
-  await click('Copy page')
-  await until('the Studio copy confirmation', () => bodyContains('Page copied to the destination draft'))
-  const copied = await (await api('/displays/' + copy.id + '/draft')).json()
-  const copiedPage = copied.configuration.pages.find(page => page.name === 'Home (copy)')
-  assert.ok(copiedPage)
-  assert.equal(copied.activeRevisionId, null)
-  assert.notEqual(copiedPage.id, home.id)
-  assert.notEqual(copiedPage.widgets[0].id, instanceId)
-  assert.equal(copiedPage.widgets[0].bindings.light, resource.id)
-  assert.equal(copiedPage.layouts.landscape.placements[0].instanceId, copiedPage.widgets[0].id)
   await click('Pair display')
   await until('a Studio-generated pairing link', () => bodyContains('Open pairing link'))
   const pairingUrl = await evaluate('Array.from(document.querySelectorAll("a")).find(link => link.textContent === "Open pairing link")?.href')
@@ -236,15 +233,60 @@ try {
   await signIn('Fixture Editor', editorPassword)
   assert.equal(await bodyContains('Owner-only display'), false)
   assert.equal(await bodyContains('New display'), false)
+  assert.equal(await bodyContains('Integrations'), false)
+  await manage('Browser fixture')
+  await until('the Editor can copy a page', () => bodyContains('Copy page'))
+  await setField('select:has(option[value="' + copy.id + '"])', copy.id, 'change')
+  await click('Copy page')
+  await until('the Studio copy confirmation', () => bodyContains('Page copied to the destination draft'))
+  const copied = await (await api('/displays/' + copy.id + '/draft')).json()
+  const copiedPage = copied.configuration.pages.find(page => page.name === 'Home (copy)')
+  assert.ok(copiedPage)
+  assert.equal(copied.activeRevisionId, null)
+  assert.notEqual(copiedPage.id, home.id)
+  assert.notEqual(copiedPage.widgets[0].id, instanceId)
+  assert.equal(copiedPage.widgets[0].bindings.light, resource.id)
+  assert.equal(copiedPage.layouts.landscape.placements[0].instanceId, copiedPage.widgets[0].id)
+  await click('Displays')
+  await until('the Editor’s display list', () => bodyContains('Displays ('))
   await manage('Studio copy target')
   await until('an Editor’s draft controls', () => bodyContains('Save draft'))
   assert.equal(await bodyContains('Pair display'), false)
+  await click('Home (copy)')
+  await setField('select:has(option[value="' + rebind.id + '"])', rebind.id, 'change')
+  await click('Save draft')
+  await until('the Editor’s rebound draft', () => bodyContains('Draft saved.'))
   await click('Publish')
   await until('publication from the Editor’s Studio session', () => bodyContains('Published to the display'))
   assert.equal(await bodyContains('Allow control'), false)
   const editorPublication = await (await api('/displays/' + copy.id)).json()
   assert.ok(editorPublication.activeRevisionId)
-  console.log('Studio signed in as Owner and Editor, copied the page with independent IDs, issued pairing, and published from the assigned Space.')
+  const editorRevision = await (await api('/displays/' + copy.id + '/publications/' + editorPublication.activeRevisionId)).json()
+  assert.equal(editorRevision.configuration.pages.find(page => page.id === copiedPage.id).widgets[0].bindings.light, rebind.id)
+  assert.equal(await bodyContains('Read only'), true)
+
+  await click('Sign out')
+  await signIn('Fixture Owner', 'ephemeral-browser-fixture-password')
+  await click('Integrations')
+  await until('Owner integration settings', () => bodyContains('Review device controls'))
+  await click('Review device controls')
+  await until('the Owner impact preview', async () => await bodyContains('Affected published controls')
+    && await bodyContains('Browser fixture') && await bodyContains('Studio copy target') && await bodyContains(secondLabel))
+  await click('Close')
+  assert.equal((await (await api('/integrations/' + adapter.id)).json()).allowDeviceControl, false)
+  console.log('The Editor copied, rebound, and published a shared light while writes were off. The Owner preview listed both affected displays.')
+
+  const copyLink = await (await api('/displays/' + copy.id + '/pairing-links', 'POST', undefined, 201)).json()
+  const copyCode = new URLSearchParams(new URL(copyLink.pairingUrl).hash.slice(1)).get('pair')
+  const copyPair = await api('/pairings/redeem', 'POST', { displayId: copy.id, code: copyCode }, 201)
+  const copyCookie = copyPair.headers.get('set-cookie').split(';')[0]
+  async function copyWidget() {
+    const response = await fetch(origin + '/api/v1/runtime/snapshot?revisionId=' + editorRevision.id, { headers: { cookie: copyCookie } })
+    assert.equal(response.status, 200, await response.clone().text())
+    return (await response.json()).widgets.find(widget => widget.instanceId === copiedPage.widgets[0].id)
+  }
+  assert.deepEqual((await copyWidget()).availableActions, [])
+  assert.deepEqual((await copyWidget()).inputs.light.value, { isOn: false })
 
   await cdp('Page.navigate', { url: pairingUrl })
   await until('the pairing confirmation', () => bodyContains('Confirm pairing'))
@@ -253,15 +295,24 @@ try {
   assert.equal(await evaluate('location.hash'), '')
   const power = selector => evaluate('document.querySelector("[role=switch]")?.' + selector)
   assert.equal(await power('disabled'), true)
-  const grant = { instanceId, inputKey: 'light', resourceId: resource.id, capability: 'light.power.v1', action: 'setPower' }
-  await api(path + '/control-grants', 'PUT', { expectedRevisionId: revision.id, grant, enabled: true }, 204)
-  await until('Owner-approved power control', async () => await power('disabled') === false)
+  await cdp('Page.navigate', { url: origin + '/studio/' })
+  await until('the Owner’s display list', () => bodyContains('Displays ('))
+  await click('Integrations')
+  await until('Owner integration settings', () => bodyContains('Review device controls'))
+  await click('Review device controls')
+  await until('the enable confirmation', () => bodyContains('Affected published controls'))
+  await click('Allow device control')
+  await until('device control enabled in Studio', () => bodyContains('Device control on'))
+  assert.deepEqual((await copyWidget()).availableActions, [{ inputKey: 'light', action: 'setPower' }])
+  await cdp('Page.navigate', { url: origin + '/display/' + display.id })
+  await until('power control on the existing publication', async () => await power('disabled') === false)
+  assert.equal((await (await api(path)).json()).activeRevisionId, revision.id)
   await power('click()')
   const call = await until('the simulated light invocation', () => provider.serviceCalls[0])
   assert.deepEqual(call, { type: 'call_service', domain: 'light', service: 'turn_on', target: { entity_id: provider.entityId } })
   const on = { ...provider.states[0], state: 'on', last_updated: '2026-01-01T01:02:03.000002+00:00' }
   provider.stateChange(provider.entityId, on, provider.states[0])
-  provider.states = [on]
+  provider.states = [on, secondLight]
   await until('confirmed provider state', async () => await bodyContains('On') && await power('disabled') === false)
   await click('Next')
   await until('browser navigation', async () => await pageTitle() === 'Second fixture page')
@@ -281,11 +332,15 @@ try {
   await api('/context-rules/' + rule.id + '/enabled', 'PUT', { expectedVersion: rule.version, enabled: true })
   const off = { ...on, state: 'off', last_updated: new Date().toISOString() }
   provider.stateChange(provider.entityId, off, on)
-  provider.states = [off]
+  provider.states = [off, secondLight]
   await until('automatic Context navigation', async () => await pageTitle() === 'Second fixture page')
   await until('return to the manual page after the Context intent expires', async () => await pageTitle() === 'Home')
   await until('an active service worker and stored v1 shell', () => evaluate('Boolean(navigator.serviceWorker.controller)'))
-  console.log('Chromium paired, rendered the v1 publication, controlled one simulated light after approval, and exercised manual and Context navigation.')
+  await api('/integrations/' + adapter.id + '/write-policy', 'PUT', { allowDeviceControl: false })
+  await until('live policy revocation with state still visible', async () => await power('disabled') === true
+    && await power('getAttribute("aria-checked")') === 'false')
+  assert.equal((await (await api(path)).json()).activeRevisionId, revision.id)
+  console.log('Chromium rendered state with writes off, controlled one simulated light after enablement, and received revocation without republishing.')
 
   const network = offline => cdp('Network.emulateNetworkConditions', { offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1 })
   await network(true)

@@ -441,7 +441,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       const resource = catalog.json().items.find(item => item.label === sensor.label)
       assert.deepEqual(resource, {
         id: resource.id, integrationId: integration.id, label: sensor.label,
-        capabilities: sensor.capabilities, availability: 'unavailable',
+        capabilities: sensor.capabilities, availability: 'unavailable', allowDeviceControl: false,
       })
       assert.equal((await request('GET', catalogPath, { session: editorCookie })).statusCode, 403)
       assert.equal((await request('GET', privateList, { session: editorCookie })).statusCode, 404)
@@ -569,7 +569,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         const added = await owner('POST', integrations, config)
         assert.equal(added.statusCode, 201, added.body)
         const integration = added.json()
-        assert.deepEqual(Object.keys(integration).sort(), ['enabled', 'id', 'kind', 'lastGoodAt', 'name', 'status'])
+        assert.deepEqual(Object.keys(integration).sort(), ['allowDeviceControl', 'enabled', 'id', 'kind', 'lastGoodAt', 'name', 'status'])
         await assert.rejects(pool.query('UPDATE haku_v1.integrations SET provider_instance_id = $1 WHERE id = $2',
           [randomUUID(), integration.id]), { code: '42501' })
         const path = integrations + '/' + integration.id
@@ -818,7 +818,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         await available('ready')
         assert.equal((await resources())[0].id, resource.id)
 
-        await t.test('paired snapshots and streams isolate revisions, current shares and approved actions', async t => {
+        await t.test('paired snapshots and streams isolate revisions, current shares and integration write policy', async t => {
           const space = (await owner('POST', '/spaces', { name: 'Snapshot space' })).json()
           const spacePath = '/spaces/' + space.id
           const share = spacePath + '/resources/' + resource.id
@@ -893,7 +893,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.equal(projection.definitions[0].id, widget.id)
           assert.equal(projection.widgets[0].inputs.light.availability, 'ready')
           assert.deepEqual(projection.widgets[0].inputs.light.value, { isOn: false })
-          assert.deepEqual(projection.widgets[0].grantedActions, [])
+          assert.deepEqual(projection.widgets[0].availableActions, [])
           assert.equal((await snapshot()).json().projectionVersion, projection.projectionVersion)
 
           const commandRequest = (isOn, overrides = {}) => ({
@@ -905,7 +905,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.equal((await send(commandRequest(true), ownerSession)).statusCode, 401)
           assert.equal((await send(commandRequest(true), cookie, 'https://outside.test')).statusCode, 403)
           assert.equal((await send(commandRequest(true, { args: { isOn: true, other: 1 } }))).statusCode, 400)
-          assert.equal((await send(commandRequest(true))).json().code, 'CONTROL_NOT_GRANTED')
+          assert.equal((await send(commandRequest(true))).json().code, 'CONTROL_NOT_ALLOWED')
           assert.equal((await send(commandRequest(true, { revisionId: randomUUID() }))).json().code, 'REVISION_CHANGED')
 
           const baseUrl = await server.listen({ host: '127.0.0.1', port: 0 })
@@ -945,13 +945,21 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           t.mock.timers.tick(15000)
           assert.equal((await live.wait(frame => frame.type === 'heartbeat')).seq, 2)
 
-          const grant = { instanceId: widgetId, inputKey: 'light', resourceId: resource.id, capability: 'light.power.v1', action: 'setPower' }
-          assert.equal((await owner('PUT', displayPath + '/control-grants', { expectedRevisionId: revisionId, grant, enabled: true })).statusCode, 204)
+          const policy = enabled => owner('PUT', path + '/write-policy', { allowDeviceControl: enabled })
+          assert.equal((await policy(true)).statusCode, 200)
           const allowed = v1RuntimeSnapshotSchema.parse((await snapshot()).json())
           assert.ok(allowed.projectionVersion > projection.projectionVersion)
-          assert.deepEqual(allowed.widgets[0].grantedActions, [{ inputKey: 'light', action: 'setPower' }])
-          assert.equal((await live.wait(frame => frame.type === 'state' && frame.widgets[0].grantedActions.length)).projectionVersion,
+          assert.deepEqual(allowed.widgets[0].availableActions, [{ inputKey: 'light', action: 'setPower' }])
+          assert.equal((await live.wait(frame => frame.type === 'state' && frame.widgets[0].availableActions.length)).projectionVersion,
             allowed.projectionVersion)
+          assert.equal((await policy(false)).statusCode, 200)
+          const disabled = await live.wait(frame => frame.type === 'state' && frame.projectionVersion > allowed.projectionVersion)
+          assert.deepEqual(disabled.widgets[0].availableActions, [])
+          assert.deepEqual(disabled.widgets[0].inputs.light.value, { isOn: false })
+          assert.equal((await send(commandRequest(true))).json().code, 'CONTROL_NOT_ALLOWED')
+          assert.equal((await policy(true)).statusCode, 200)
+          const writes = (await owner('GET', '/owner/audit')).json().items.filter(item => item.action.startsWith('integration.write.'))
+          assert.deepEqual(writes.slice(0, 3).map(item => item.action), ['integration.write.enable', 'integration.write.disable', 'integration.write.enable'])
           const startCommand = commandRequest(true)
           const [accepted, retry] = await Promise.all([send(startCommand), send(startCommand)])
           assert.equal(accepted.statusCode, 202, accepted.body)
@@ -1028,7 +1036,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.equal((await owner('DELETE', share)).statusCode, 204)
           const revoked = v1RuntimeSnapshotSchema.parse((await snapshot()).json())
           assert.ok(revoked.projectionVersion > allowed.projectionVersion)
-          assert.deepEqual(revoked.widgets[0].grantedActions, [])
+          assert.deepEqual(revoked.widgets[0].availableActions, [])
           assert.deepEqual(revoked.widgets[0].inputs.light, { availability: 'unavailable', value: null, receivedAt: null })
           assert.equal(revoked.configuration.pages[0].widgets[0].bindings.light, null)
           assert.equal((await live.wait(frame => frame.type === 'sync' && frame.seq > revisionSync.seq)).projectionVersion,
@@ -1045,7 +1053,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.equal((await result(startCommand.commandId)).statusCode, 410)
           assert.equal((await result(startCommand.commandId, renewed)).statusCode, 404)
           assert.equal((await owner('PUT', share)).statusCode, 204)
-          assert.deepEqual((await snapshot(renewed)).json().widgets[0].grantedActions, [])
+          assert.deepEqual((await snapshot(renewed)).json().widgets[0].availableActions, [{ inputKey: 'light', action: 'setPower' }])
           const invalid = connect(renewed)
           assert.equal((await invalid.wait(frame => frame.type === 'sync')).revisionId, revisionId)
           const policyClose = once(invalid.socket, 'close')
@@ -1090,16 +1098,27 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           // Freeze the worker to exercise exact interleavings without racing a polling timer.
           await commands.close()
           const commandStore = createCommandStore(pool, () => true)
-          const approve = enabled => owner('PUT', displayPath + '/control-grants', { expectedRevisionId: revisionId, grant, enabled })
           const pairedToken = renewed.slice(renewed.indexOf('=') + 1)
           const canceled = commandRequest(false)
-          assert.equal((await approve(true)).statusCode, 204)
+          assert.equal((await policy(true)).statusCode, 200)
           await commandStore.submit(pairedToken, canceled)
           const [queued] = await commandStore.queued()
-          assert.equal((await approve(false)).statusCode, 204)
-          assert.equal((await approve(true)).statusCode, 204)
-          assert.equal((await commandStore.claim(queued)).notice.outcome, 'canceled')
+          assert.equal((await policy(false)).statusCode, 200)
+          assert.deepEqual((await snapshot(renewed)).json().widgets[0].availableActions, [])
+          assert.equal((await policy(true)).statusCode, 200)
+          const revokedClaim = await commandStore.claim(queued)
+          assert.equal(revokedClaim.notice.outcome, 'canceled')
+          assert.equal(revokedClaim.target, undefined)
           assert.equal((await result(canceled.commandId, renewed)).json().status, 'canceled')
+          assert.equal(fixture.serviceCalls.length, 5)
+
+          const reShared = commandRequest(false)
+          await commandStore.submit(pairedToken, reShared)
+          const [queuedBeforeUnshare] = await commandStore.queued()
+          assert.equal((await owner('DELETE', share)).statusCode, 204)
+          assert.equal((await owner('PUT', share)).statusCode, 204)
+          assert.equal((await commandStore.claim(queuedBeforeUnshare)).notice.outcome, 'canceled')
+          assert.equal(fixture.serviceCalls.length, 5)
 
           const interrupted = commandRequest(false)
           await commandStore.submit(pairedToken, interrupted)
@@ -1668,65 +1687,43 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         WHERE widget.display_id = $1 AND widget.revision_id = $2 AND widget.instance_id = $3
       `, [displayId, revision, instanceId])
       assert.deepEqual(normalized, { definition_id: widget.definitionId, version_id: widget.id, input_key: 'power', resource_id: lightId })
-      const grantPath = display + '/control-grants'
-      const target = { instanceId, inputKey: 'power', resourceId: lightId, capability: 'light.power.v1', action: 'setPower' }
-      const setGrant = (expectedRevisionId, grant = target, enabled = true, session = ownerSession) =>
-        request('PUT', grantPath, { session, payload: { expectedRevisionId, grant, enabled } })
-      const grants = async () => (await request('GET', grantPath, { session: editorCookie })).json().items
-      assert.deepEqual(await grants(), [])
-      assert.equal((await setGrant(currentRevision, target, true, editorCookie)).statusCode, 403)
-      assert.equal((await setGrant(randomUUID())).statusCode, 409)
-      assert.equal((await setGrant(currentRevision, { ...target, resourceId: sensorId })).statusCode, 422)
-      assert.equal((await setGrant(currentRevision, { ...target, instanceId: randomUUID() })).statusCode, 422)
-      assert.equal((await setGrant(currentRevision, { ...target, inputKey: 'other' })).statusCode, 422)
-      assert.equal((await setGrant(currentRevision, { ...target, action: 'toggle' })).statusCode, 422)
-      const outside = (await owner('POST', '/spaces/' + otherSpace.id + '/displays', { name: 'Private grants fixture' })).json()
-      assert.equal((await request('GET', '/displays/' + outside.id + '/control-grants', { session: editorCookie })).statusCode, 404)
-      const approvals = await Promise.all([setGrant(currentRevision), setGrant(currentRevision)])
-      assert.deepEqual(approvals.map(result => result.statusCode), [204, 204])
-      assert.deepEqual(await grants(), [target])
-      const repeated = await publish(currentRevision)
-      assert.equal(repeated.statusCode, 201, repeated.body)
-      currentRevision = repeated.json().id
-      assert.deepEqual(await grants(), [target])
-      assert.equal((await setGrant(revision, target, false)).statusCode, 409)
-      assert.equal((await setGrant(currentRevision, target, false)).statusCode, 204)
-      assert.deepEqual(await grants(), [])
-      assert.equal((await setGrant(currentRevision)).statusCode, 204)
+      const setPolicy = (allowDeviceControl, session = ownerSession) => provider('PUT', '/write-policy', session, { allowDeviceControl })
+      const impact = async () => (await provider('GET', '/write-impact')).json().items
+      const target = { instanceId, inputKey: 'power', resourceId: lightId, resourceLabel: light.label, action: 'setPower' }
+      assert.equal((await provider('GET')).json().allowDeviceControl, false)
+      assert.equal((await provider('GET', '/write-impact', editorCookie)).statusCode, 403)
+      assert.equal((await setPolicy(true, editorCookie)).statusCode, 403)
+      assert.equal((await request('GET', display + '/control-grants', { session: ownerSession })).statusCode, 404)
+      assert.deepEqual(await impact(), [{ id: displayId, displayName: 'Binding display', spaceName: 'Binding room', controls: [target] }])
+      assert.equal((await setPolicy(true)).json().allowDeviceControl, true)
+      assert.equal((await owner('GET', display)).json().activeRevisionId, revision)
 
-      const archived = (await owner('POST', space + '/displays', { name: 'Archived approval fixture' })).json()
+      const archived = (await owner('POST', space + '/displays', { name: 'Archived control fixture' })).json()
       const archivedDisplay = '/displays/' + archived.id
       const configuration = (await owner('GET', display + '/draft')).json().configuration
       assert.equal((await owner('PUT', archivedDisplay + '/draft', { expectedVersion: 0, configuration })).statusCode, 200)
       const archivalPublication = await owner('POST', archivedDisplay + '/publications', { expectedVersion: 1, expectedRevisionId: null })
       assert.equal(archivalPublication.statusCode, 201, archivalPublication.body)
-      assert.equal((await owner('PUT', archivedDisplay + '/control-grants', {
-        expectedRevisionId: archivalPublication.json().id, grant: target, enabled: true,
-      })).statusCode, 204)
+      assert.equal((await impact()).length, 2)
       assert.equal((await owner('DELETE', archivedDisplay)).statusCode, 204)
-      const archivedGrants = await setupDb.query('SELECT id FROM haku_v1.control_grants WHERE display_id = $1', [archived.id])
-      assert.deepEqual(archivedGrants.rows, [])
+      assert.deepEqual((await impact()).map(item => item.id), [displayId])
 
       const readOnly = (await owner('POST', '/widgets/imports', {
         ...manifest, release: '1.1.0', root: { type: 'value', input: 'power', field: 'isOn' },
       })).json()
       assert.equal((await activate(readOnly.id, widget.id)).statusCode, 200)
-      currentRevision = (await owner('GET', display)).json().activeRevisionId
-      assert.deepEqual(await grants(), [])
-      assert.equal((await setGrant(currentRevision)).statusCode, 422)
+      assert.deepEqual(await impact(), [])
       assert.equal((await activate(widget.id, readOnly.id)).statusCode, 200)
       currentRevision = (await owner('GET', display)).json().activeRevisionId
-      assert.deepEqual(await grants(), [])
-      assert.equal((await setGrant(currentRevision)).statusCode, 204)
+      assert.deepEqual((await impact())[0].controls, [target])
       assert.equal(await inV1Transaction(pool, db => applyResourceChanges(db, integration.id, generation, 2, {
         upserts: [{ ...light, capabilities: sensor.capabilities }], retiredKeys: [],
       })), true)
-      assert.deepEqual(await grants(), [])
+      assert.deepEqual(await impact(), [])
       assert.equal(await inV1Transaction(pool, db => applyResourceChanges(db, integration.id, generation, 3, {
         upserts: [light], retiredKeys: [],
       })), true)
-      assert.deepEqual(await grants(), [])
-      assert.equal((await setGrant(currentRevision)).statusCode, 204)
+      assert.deepEqual((await impact())[0].controls, [target])
       await assert.rejects(pool.query('DELETE FROM haku_v1.display_revision_bindings WHERE revision_id = $1', [revision]), { code: '42501' })
       const inUse = await activate(updated.id, widget.id)
       assert.equal(inUse.statusCode, 422)
@@ -1737,15 +1734,14 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.ok([201, 422].includes(raced.statusCode), raced.body)
       assert.equal(revoked.statusCode, 204)
       const activeRevision = raced.statusCode === 201 ? raced.json().id : currentRevision
-      assert.deepEqual(await grants(), [])
+      assert.deepEqual(await impact(), [])
       assert.equal((await publish(activeRevision)).json().issues[0].code, 'RESOURCE_NOT_SHARED')
       assert.equal((await owner('PUT', sharePath)).statusCode, 204)
-      assert.deepEqual(await grants(), [])
-      assert.equal((await setGrant(activeRevision)).statusCode, 204)
+      assert.deepEqual((await impact())[0].controls, [target])
       assert.equal(await inV1Transaction(pool, db => applyResourceChanges(db, integration.id, generation, 4, {
         upserts: [], retiredKeys: [light.key],
       })), true)
-      assert.deepEqual(await grants(), [])
+      assert.deepEqual(await impact(), [])
       assert.equal((await publish(activeRevision)).json().issues[0].code, 'RESOURCE_NOT_SHARED')
 
       const publishStatic = async expectedRevisionId => {

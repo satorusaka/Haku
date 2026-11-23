@@ -112,9 +112,7 @@ export async function seed() {
       await publish(display)
       await pair(display)
       if (provider <= 1 && index === 0) {
-        const widget = display.configuration.pages[0].widgets[0]
-        const grant = { instanceId: widget.id, inputKey: 'light', resourceId: widget.bindings.light, capability: 'light.power.v1', action: 'setPower' }
-        await owner(display.path + '/control-grants', write('PUT', { expectedRevisionId: display.revision, grant, enabled: true }, 204))
+        await owner('/integrations/' + integrations[provider] + '/write-policy', write('PUT', { allowDeviceControl: true }))
       }
       displays.push(display)
     }

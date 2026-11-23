@@ -319,7 +319,7 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   registerContextRoutes(app, pool, cursorKey, changes)
   const socketCount = registerRuntimeRoutes(app, pool, origin, changes, options.integrations?.observations, options.commands)
   registerOwnerDiagnostics(app, pool, options.serverVersion ?? 'dev', socketCount)
-  if (options.integrations) registerIntegrationRoutes(app, pool, cursorKey, options.integrations)
+  if (options.integrations) registerIntegrationRoutes(app, pool, cursorKey, options.integrations, changes)
 
   registerOidcRoutes(app, {
     pool, origin, provider: options.oidc, providerFetch: options.oidcFetch, sessionCookie,

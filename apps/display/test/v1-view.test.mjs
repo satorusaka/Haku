@@ -27,7 +27,7 @@ test('the reference Display Runtime presents the v1 Light and treats other widge
     },
     widgets: instances.map(({ id }) => ({
       instanceId: id, inputs: { light: { availability: 'ready', value: { isOn: true }, receivedAt: createdAt } },
-      grantedActions: [{ inputKey: 'light', action: 'setPower' }],
+      availableActions: [{ inputKey: 'light', action: 'setPower' }],
     })),
   })
   const displayId = randomUUID()

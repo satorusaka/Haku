@@ -4,8 +4,8 @@ import { registerIntegration } from './catalog.ts'
 import type { IntegrationConfiguration } from './catalog.ts'
 
 export type Status = 'connecting' | 'ready' | 'offline' | 'invalidCredentials' | 'incompatible' | 'disabled'
-type Integration = { id: string; name: string; kind: IntegrationConfiguration['kind']; enabled: boolean; status: Status; lastGoodAt: Date | null }
-const summary = 'id, name, kind, enabled, status, last_good_at AS "lastGoodAt"'
+type Integration = { id: string; name: string; kind: IntegrationConfiguration['kind']; enabled: boolean; allowDeviceControl: boolean; status: Status; lastGoodAt: Date | null }
+const summary = 'id, name, kind, enabled, write_policy_id IS NOT NULL AS "allowDeviceControl", status, last_good_at AS "lastGoodAt"'
 const maxIntegrations = 16
 
 export async function listIntegrations(pool: Pool, after: string | null, limit: number) {
@@ -131,7 +131,7 @@ export async function retireIntegration(db: PoolClient, id: string) {
     throw new V1Problem(409, 'INTEGRATION_IN_USE', 'Conflict', undefined, { affectedDisplayIds: displayIds, affectedRuleIds: ruleIds })
   }
   await db.query(`
-    UPDATE haku_v1.integrations SET enabled = false, status = 'disabled', retired_at = statement_timestamp(),
+    UPDATE haku_v1.integrations SET enabled = false, write_policy_id = NULL, status = 'disabled', retired_at = statement_timestamp(),
       secret_envelope = NULL, connection_generation = NULL, catalog_sequence = 0
     WHERE id = $1
   `, [id])
