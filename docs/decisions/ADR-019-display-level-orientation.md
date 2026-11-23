@@ -1,6 +1,6 @@
 # ADR-019 · Display-level orientation
 
-**Status** · Proposed on 23 November 2026. Partly supersedes [ADR-003](ADR-003-orientation-variants.md): which orientations exist becomes a display setting instead of a per-page choice.
+**Status** · Accepted on 23 November 2026. Partly supersedes [ADR-003](ADR-003-orientation-variants.md): which orientations exist becomes a display setting instead of a per-page choice.
 
 ## Context
 
@@ -23,4 +23,4 @@ The display profile already records orientation and the grid for each orientatio
 
 Keeping per-page variants (ADR-003) gives the most control but leaves rotating displays with a mix of fitted and scaled pages. Automatic reflow was already ruled out because it changes arrangements. Requiring a layout for every page in every enabled orientation removes the scaled-fallback case and the per-page setting, at the cost of placing widgets for each orientation before the first portrait publication.
 
-Server v1 publication validation must check each page against the display's enabled orientations rather than only the layouts a page happens to have. The page and profile shapes in the [MVP contracts](../proposals/mvp-data-and-message-contracts.md) and the v1 OpenAPI remain compatible. The draft needs a place to keep editor-only canvas positions for unplaced widgets. Update the [display system](../architecture/display-system.md), the Studio editor, and the Server v1 validation together when this is accepted.
+Server v1 publication validation must check each page against the display's enabled orientations rather than only the layouts a page happens to have. The page and profile shapes in the [MVP contracts](../proposals/mvp-data-and-message-contracts.md) and the v1 OpenAPI remain compatible. The draft needs a place to keep editor-only canvas positions for unplaced widgets. The [display system](../architecture/display-system.md) reflects this decision. Update the Studio editor and the Server v1 validation together at implementation.
