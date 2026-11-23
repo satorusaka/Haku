@@ -161,7 +161,7 @@ Example definition shared by Studio preview and the display:
 }
 ```
 
-Limit supported node types, document size, and depth. Interpret only declared settings, input references, and action intents. The renderer draws the widget and emits an intent; Studio previews with fixtures and a simulated handler. The display app handles real commands. Vue and UI SDK stay outside the JSON contract.
+Limit supported node types, document size, and depth. Interpret only declared settings, input references, and action intents. The renderer draws the widget and emits an intent; Studio previews with fixtures and a simulated handler. The display app handles real commands. The JSON contract is independent of frontend frameworks and component libraries.
 
 Published responses embed the resolved definitions used by that revision, so offline rendering remains reproducible. Instances reference the stable definition ID in the catalog. For future shared definition updates, validate all published uses and activate newly composed revisions across affected displays together. This preserves [the agreed MCP and shared definition behavior](../decisions/ADR-008-mcp-authoring.md), including all-or-nothing compatibility and rollback. Packaging, agent authoring, and this cross-display activation path are outside the first light slice.
 

@@ -22,9 +22,11 @@ The [reference Compose deployment](../deployment/README.md) packages the MVP wor
 
 A possible repository map is `apps/` for the server, Admin Studio, and runtime, `packages/` for shared contracts and engines, `extensions/` for first-party extensions, and `examples/` for independently usable samples. Add packages when their responsibilities warrant it. Release boundaries can differ from workspace boundaries.
 
-## MVP frontend
+## Frontend architecture
 
-[ADR-011](../decisions/ADR-011-mvp-frontend-display-authoring.md) selects Vue 3, Vite, and TypeScript for Studio and the display runtime. Both share Haku's layout and widget renderer. UI SDK can supply app controls such as menus, dialogs, and settings. The renderer consumes Haku's versioned presentation data, independent of UI SDK.
+The Server v1 deployment packages the Vue reference clients described in [ADR-011](../decisions/ADR-011-mvp-frontend-display-authoring.md). They provide the behavioral baseline for the production clients.
+
+[ADR-017](../decisions/ADR-017-production-frontend.md) selects React, TypeScript, Vite, and Tailwind CSS for both production clients. Studio uses shadcn/ui with Base UI. Display Runtime uses Base UI directly. Both share design tokens and the Haku React renderer for versioned widget presentations.
 
 Studio owns draft authoring and publication. The display owns its session, device settings, and live operation. The proposed preview flow uses the same renderer with a test action handler so it can show interactions without controlling a real device.
 

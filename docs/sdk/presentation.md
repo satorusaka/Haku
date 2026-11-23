@@ -6,7 +6,7 @@ SDK builders and [MCP authoring](../architecture/mcp-authoring.md) target the sa
 
 ## Built-in MVP widgets
 
-[ADR-011](../decisions/ADR-011-mvp-frontend-display-authoring.md) adopts a small, versioned declarative format from the first built-in widgets. Studio preview and the display use the same renderer. The format describes Haku primitives and typed bindings independently of Vue and UI SDK.
+[ADR-011](../decisions/ADR-011-mvp-frontend-display-authoring.md) adopts a small, versioned declarative format from the first built-in widgets. Studio preview and the display use the same renderer. The format describes Haku primitives and typed bindings independently of the frontend framework and component libraries.
 
 [ADR-013](../decisions/ADR-013-mvp-widget-format-and-identity.md) selects composition from a small set of Haku primitives. A stack, text, a status indicator, and a power control are the starting set for the light example. The definition declares supported footprints, typed resource inputs, and an on/off action intent. The instance carries its resource binding and settings. The page owns placement. Live values and command progress change independently of the definition, and control grants remain server-side.
 

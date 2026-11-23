@@ -1,6 +1,6 @@
 # ADR-011 · MVP frontend, page ownership, and widget rendering
 
-**Status:** Accepted
+**Status:** Accepted. The frontend stack decision for the production clients is superseded by [ADR-017](ADR-017-production-frontend.md). This record still describes the Vue reference clients and the accepted page ownership, authoring, and widget rendering model.
 
 ## Context
 
