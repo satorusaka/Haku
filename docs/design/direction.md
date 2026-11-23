@@ -1,6 +1,6 @@
 # Haku design direction
 
-**Status:** Draft direction, agreed in planning on 21 November 2026. It replaces the Design Language v0.1 look (charcoal and apricot). The working design system is built in Sketch (`Haku DS`). The Codex "Haku Design System" file is a reference for flows and states only.
+**Status:** Draft direction, agreed in planning on 21 November 2026 and last updated on 23 November 2026. It replaces the Design Language v0.1 look (charcoal and apricot). The working design system is built in Sketch (`Haku DS`). The Codex "Haku Design System" file is a reference for flows and states only.
 
 ## Summary
 
@@ -76,11 +76,19 @@ Files are in `haku-working-dir/design/`:
 | Page | Screens |
 | --- | --- |
 | 00 Flow index | Summary of every flow |
-| 01 Onboarding | Initial setup, sign in, wrong password (3) |
-| 02 Fleet & pairing | Displays, new display, pair display (link + QR), display detail, pair replacement, revoke; display side: confirm pairing, no link, link ended, waiting for a publication (10) |
-| 03 Authoring | Add widgets, bind widget, drag between pages, review & publish, published (5) |
-| 04 Integrations | Setup required, connect Home Assistant, can't reach, connected, offline (5) |
-| 05 Runtime states | Live Hardware and Glass, command pending, offline with cached pages, no data + locked, offline with no cache, connecting (7) |
+| 01 Onboarding | O1–O6: initial setup, sign in, wrong password, session ended, invitation |
+| 02 Fleet & pairing | F1–F10: displays, new display, pair display (link + QR), display detail, pair replacement, revoke; display side: confirm pairing, no link, link ended, waiting for a publication |
+| 03 Authoring | E1–E7 as Mika (Editor): add widgets, bind widget, drag between pages, review & publish, published, empty page, bind to a read-only integration |
+| 05 Runtime states | R1–R20: live Hardware and Glass, command outcomes, offline and connecting, runtime chrome (Phase H) |
+| 06 Layout families (proposal) | L codes |
+| 07 Household | H codes: people, invitations, Spaces, accounts |
+| 08 Sharing & device control | S1–S7 Spaces and sharing; A1–A2 display Controls tab; D1–D4 kiosk control states |
+| 09 Integrations | I1–I21: list, Add integration page, setup, detail, device control |
+| 10 Display depth | X1–X10: Pages, Diagnostics, profile and orientations, editor in portrait, Overview, theme |
+| 11 Narrow Studio | N1–N9: phone 390 and tablet |
+| 12 Empty states | Z1–Z9 |
+
+Page 04 (pre-v1 integrations) was removed in the 2026-11-23 cleanup.
 
 Screen copy follows the current Studio and display apps and the ADRs (pairing link = permanent launch URL + one-time `#pair=` code; replacement keeps the old browser paired until the new link is redeemed; revocation clears the cache and returns to pairing).
 
@@ -101,7 +109,7 @@ Screen copy follows the current Studio and display apps and the ADRs (pairing li
   - Display · Landscape Hardware / Landscape Glass / Portrait Hardware
 
   Each display template has a hidden, locked "Grid overlay": turn it on while placing widgets. A template is copied when inserted, so anything that must stay in sync (sidebar, top bar, page header) is a component inside it.
-- **Widget states:**
+- **Widget states** (Denied was renamed Read-only on 2026-11-23; see the ADR-018 rework below):
   - Light 2×2 State: On, Off, Stale, Pending, Unavailable, Denied.
   - Value 2×2 State: Live, Stale, Unavailable.
   - Keycap 2×1 State: Off, On, Pressed, Pending, Denied.
@@ -110,7 +118,7 @@ Screen copy follows the current Studio and display apps and the ADRs (pairing li
 - **Color:**
   - Only color variables are applied; Theme is never a variant property.
   - `Control/Field` sets the fill of inputs, the segmented track and the off checkbox: near-black in dark, white in light. `Control/Knob` is white in both themes.
-  - Dark-theme Glass is a frosted near-black (`#1012168c`) so labels keep contrast over bright wallpapers.
+  - Dark-theme Glass is a frosted near-black (`#101216a8`, raised from `#1012168c` in the contrast pass) so labels keep contrast over bright wallpapers.
 - **Primitives:** there's no primitive color scale. Theme variables hold their values directly, which keeps them readable and is enough for two themes plus key presets. If a third theme ever arrives, extract primitives then.
 - **Radius rule:**
   - Studio: badge 4, control 6, panel/card 10, dialog 14.
@@ -288,7 +296,7 @@ Source for the v1 revision: `docs/proposals/server-v1/` and ADR-014 to ADR-016 (
 Built in order I-a household → I-b sharing and approval → I-c integrations → I-d display depth, checking in after each part.
 
 - **Spaces:** no global switcher. Displays and other Space-scoped tables get a Space column and a Space filter. A Spaces page (Owner) lists Spaces, and each Space's detail has Displays, Members and Shared resources tabs. Editors see only their Spaces' displays.
-- **Control approval:** publishing is never blocked. New controls stay LOCKED (Denied) on the display until the Owner enables the exact grant. The Owner approves from an Approvals item in the sidebar with a count (all waiting controls across displays) and from each display's Controls tab; display detail shows a banner linking there. Removing and re-adding a share doesn't restore earlier approvals.
+- **Control approval** (superseded on 2026-11-23 by [ADR-018](../decisions/ADR-018-integration-write-policy.md); see "Device control rework" below): publishing is never blocked. New controls stay LOCKED (Denied) on the display until the Owner enables the exact grant. The Owner approves from an Approvals item in the sidebar with a count (all waiting controls across displays) and from each display's Controls tab; display detail shows a banner linking there. Removing and re-adding a share doesn't restore earlier approvals.
 - **Editor view:** Owner-only areas (Integrations, Widgets, People, Approvals, Diagnostics) are hidden for Editors. On shared screens, Owner-only actions are disabled with a tooltip ("Only the Owner can pair displays"), and locked controls say they're waiting for the Owner.
 
 - **I-a · household (done 2026-11-22).**
@@ -327,7 +335,7 @@ Built in order I-a household → I-b sharing and approval → I-c integrations �
   - Decisions from the review are listed in the Phase I review below.
 
 - **Phase I review · decisions (user, 2026-11-23).**
-  - Approvals: Approve is one click with an Undo toast. "Approve all" stays in v1, behind a confirmation dialog that lists every request it will approve.
+  - Approvals (superseded by ADR-018; the Approvals queue was removed): Approve is one click with an Undo toast. "Approve all" stays in v1, behind a confirmation dialog that lists every request it will approve.
   - Integrations:
     - Disable pauses the integration and keeps its resources, shares and grants; values show Unavailable.
     - Adapter token: the Owner pastes it by default, with a "Generate" button next to the field.
@@ -336,7 +344,7 @@ Built in order I-a household → I-b sharing and approval → I-c integrations �
   - Display profile:
     - Owner and Editors can edit it (not Owner-only).
     - Changes apply right away.
-    - The display uses the portrait variant whenever its live viewport is portrait. A page without one shows its landscape layout scaled, with a warning in Studio.
+    - Orientation: superseded by [ADR-019](../decisions/ADR-019-display-level-orientation.md). The earlier decision showed a page without a portrait variant as its landscape layout, scaled. Now orientations are a display setting, every page has a layout for each enabled orientation, and the display uses the one that matches its viewport.
   - Theme:
     - Set per display; surface is still chosen per page.
     - Changes apply right away.
@@ -373,6 +381,66 @@ Built in order I-a household → I-b sharing and approval → I-c integrations �
   - DS: deleted 07 Template · Display detail, Template · Integrations, Template · Integrations · Connect Home Assistant, and the empty 09 Playground. The 05 Patterns list page uses the Displays/Owner sidebar and the shared cast. The Top bar defaults to KA.
   - Kept by decision (user, 2026-11-23): Studio / Segmented, Toggle group, Toggle and Display / Button stay in the DS even though Flows doesn't use them yet.
 
+## Design gaps (done 2026-11-23)
+
+Covers the open design items on Linear HAK-9, HAK-10 and HAK-19, in that order. The HAK-23 handoff package is next.
+
+- **Contrast and focus (HAK-9).** Every text role was checked against every surface it sits on, in dark and light, plus the key LED colors against the readout well; non-text elements were checked at 3:1. All 198 pairs pass WCAG AA.
+  - Token changes:
+    - `Border/Control` raised to `#ffffff57` (dark) and `#10121474` (light).
+    - New `Border/Control hover` (`#ffffff7a` / `#10121499`).
+    - New `Control/Knob on` (`#0b0c0e` / `#ffffff`).
+    - `Display/Well text dim` raised to `#ffffff74`.
+    - `Display/Glass` raised to `#101216a8` (dark) and `#ffffffa6` (light).
+    - `Key/On LED` for Signal and Violet is `#0b0c0e`, and the LED gets a socket ring.
+  - Glass labels also rely on an adaptive scrim at runtime, which the renderer applies over bright wallpapers (user decision).
+  - New Focus variants: Tab, Segmented item, Toggle and Accordion (inset ring), Secret input, Copy field and Slider. Symbol masters clip their content, so the rings are inset.
+  - DS boards: 01 Foundations · "Foundations · Contrast" and "Foundations · Focus states".
+- **Widget library (HAK-10).**
+  - New widgets: Weather 4×4 and Agenda 4×2, Hardware and Glass.
+  - 06 Display Kit samples: the `validation.md` grid, a packed Homelab 10×6, long values and formats (German names, 9 → 10 → 100, 12- and 24-hour time, truncation per footprint), and an empty page. Flows adds E6 · Editor · empty page.
+  - "Widget catalog · status" tags each widget Implemented or Recipe. Only Light 2×2 is Implemented (the Server v1 bundled light).
+  - Display grid at 800 × 480: cell 68 px, gap 10, origin (15, 11). A widget at column c, row r with footprint w × h sits at (15 + 78c, 11 + 78r) and measures (78w − 10) × (78h − 10).
+- **Narrow Studio (HAK-19).** A phone (390) is for monitoring, device control, pairing and integrations. The editor needs a tablet or desktop; on a phone it shows a read-only page preview and "Open on a larger screen to edit". Breakpoints are 390, 768 and 1440, and the editor runs in tablet landscape at 1024.
+  - New DS components: Studio / Top bar · Compact (menu button), Nav drawer, Mobile list row (name, status, ⋮), Bottom sheet (dialogs become sheets on a phone) and Toolbar · Compact (search and filter as icon buttons).
+  - Flows page "11 Narrow Studio": N1–N7 on a phone (Displays, drawer, display detail, the device control sheet, pair display, integrations, editor preview), N8 Displays at 768, N9 editor at 1024.
+
+## Device control rework (ADR-018, done 2026-11-23)
+
+[ADR-018](../decisions/ADR-018-integration-write-policy.md) replaces per-control approvals with one Owner setting per integration. Backups are in `design/backups/` (`… pre-ADR-018.sketch`).
+
+- **No per-widget approvals anywhere.** The Approvals sidebar item, its count and the Approvals queue are removed. Editors can bind and publish controls for resources shared with their Space; nothing waits for the Owner.
+- **Owner setting.** "Allow device control" on each integration is off by default, and off again after an upgrade or restore. Before turning it on, the Owner sees which published controls become active. Turning it off names what becomes read-only. Changes apply without republishing.
+  - Flows 09: I1 adds a Device control column. I14 off, I15 confirm with impact, I16 on, I17 turn-off impact, I18 upgrade notice.
+  - Flows 11: N4 is the same setting as a bottom sheet.
+- **Display Controls tab.** A1 (Owner) and A2 (Editor) list each published control with its status: Enabled, Waiting for state, or Read-only (device control off).
+- **Editor flow.** E1–E7 run as Mika. E7 binds a control to a read-only integration: the inspector says it will show state only until the Owner allows device control. Publishing isn't blocked.
+- **Kiosk.** D1 enabled, D2 read-only, D3 waiting for state, D4 share removed (Unavailable). With writes off, a control still shows its live state as a readout, without a pressable look.
+  - DS: the Light and Keycap `Denied` variants are renamed `Read-only` and styled as readouts; Status tag Denied is renamed Read-only.
+- Sample cast: Home Assistant · Home allows device control; Home Assistant · Cabin is read-only (Porch light).
+- Flows page 08 is renamed "08 Sharing & device control". The frame templates' grant toggles became status badges.
+
+## Integrations and empty states (done 2026-11-23)
+
+- **Add integration is a page, not a dialog** (I2 grid, I19 list, I20 Community filter, I21 no results).
+  - Toolbar: search, an Official / Community filter and a grid/list view switch (icon toggles).
+  - Each item shows the integration's logo, name, a one-line description and an Official or Community badge.
+  - Sample set (13): Home Assistant, iCal calendar, Jellyfin, Plex and Proxmox (Official); Immich, Beszel, Seerr, TrueNAS, Synology DSM, OpenCloud, Nextcloud and ownCloud (Community). The grid has 5 columns.
+  - Logos come from Dashboard Icons (Apache-2.0); the marks belong to their owners. Files and source notes are in `design/assets/integrations/`.
+  - This sample list is a design placeholder. Which integrations ship, and what makes one Official, aren't decided.
+- **Top bar without a sidebar.** `Studio / Top bar · No sidebar` puts the page title right next to the logo. With a sidebar, the title aligns to the content edge.
+- **Empty states.** Flows page "12 Empty states", Z1–Z9, covering the sidebar pages: Overview on first run, no displays yet, only the Home Space, no backgrounds, no Context rules, no extensions installed, People with just the Owner, no activity, and a Displays search with no results. Integrations with none yet is I12. Each has a short reason and one primary action.
+
+## Orientation per display (ADR-019, done 2026-11-23)
+
+[ADR-019](../decisions/ADR-019-display-level-orientation.md) makes orientation a display setting and partly supersedes [ADR-003](../decisions/ADR-003-orientation-variants.md).
+
+- **Display profile.** X5 has an Orientations setting: Landscape only, or Landscape + portrait. Turning portrait on opens X10 "Add portrait layouts?", which generates a draft portrait layout for every page.
+- **Unplaced blocks publishing.** Widgets that don't fit the generated layout go to Unplaced, and Review & Publish lists them until they're placed or removed.
+- **Editor.** A Landscape / Portrait segmented control at the top left switches the whole canvas, every page at once (X6 shows portrait). It replaces the per-page Portrait variant switch from Phase I-d.
+- **Unplaced widgets float.** There's no "Unplaced" header or tray. Unplaced widgets sit anywhere on the canvas outside the pages; their position is kept in the draft only.
+- X1 Pages tab shows each page's portrait layout status. Every editor screen in Flows has the toggle and floating unplaced widgets.
+
 ## Proposal · Multi-page editor canvas (2026-11-21)
 
 Designed in Sketch (`Template · Display editor · v2`). It needs an ADR before it changes product behavior.
@@ -390,11 +458,12 @@ Designed in Sketch (`Template · Display editor · v2`). It needs an ADR before 
   - unplaced widgets are kept in the draft and excluded from publication;
   - Review & Publish should list them.
 
-  This extends ADR-002 (persistent manual placement), which currently assumes every instance has a grid position.
+  This extends ADR-002 (persistent manual placement), which currently assumes every instance has a grid position. ADR-019 now covers Unplaced for orientation layouts: unplaced widgets float on the canvas and block publishing.
 - Open questions:
   - zoom levels and what a "fit pages" view shows;
-  - how portrait variants line up next to landscape pages;
   - whether unplaced widgets are scoped to one display or shared across displays.
+- Answered by ADR-019: portrait layouts aren't shown next to landscape pages. The orientation toggle switches the whole canvas.
+- The canvas library is decided by a throwaway spike (React Flow 13 as the shell, with dnd-kit as the fallback), per [ADR-017](../decisions/ADR-017-production-frontend.md).
 
 ## Decisions log
 
@@ -402,3 +471,7 @@ Designed in Sketch (`Template · Display editor · v2`). It needs an ADR before 
 - **2026-11-21 · Default display key:** Cyan (`#54d8f4`), for now. Presets are Signal, Amber, Phosphor, Cyan and Violet. Cyan is close to Info, so info states also need an icon or label.
 - **2026-11-21 · Theme mechanism:** verified. Color variables live in the `Haku Theme · Dark` / `Light` and `Haku Key · *` libraries, and Edit → Replace Library swaps them.
 - **2026-11-21 · Icons:** Hugeicons free set (MIT, Stroke Rounded). Pro styles are not available yet.
+- **2026-11-23 · Device control:** per-control approvals are replaced by the Owner's per-integration "Allow device control" setting ([ADR-018](../decisions/ADR-018-integration-write-policy.md)).
+- **2026-11-23 · Orientation:** a display setting with a layout per enabled orientation, switched in the editor by a canvas toggle ([ADR-019](../decisions/ADR-019-display-level-orientation.md)).
+- **2026-11-23 · Glass contrast:** Glass tiles use a higher-opacity fill plus a runtime adaptive scrim over bright wallpapers.
+- **2026-11-23 · Narrow Studio:** phones cover monitoring, device control, pairing and integrations; editing needs a tablet or desktop.
