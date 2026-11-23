@@ -21,6 +21,10 @@ This proposal adds a visual language. It leaves the [accepted decision log](../d
 
 Palette values, typography, screen and navigation structures, component names, recipes, and visual QA scenarios below are candidates. The brief's pairing sketch is adapted to the accepted Studio-issued link or QR flow. Full Page compositions and typed slots remain a proposed direction.
 
+## Production implementation
+
+Implement approved Sketch designs using shared semantic tokens. Studio themes shadcn/ui’s Base UI components with those tokens. Display Runtime styles Base UI controls directly for the calibrated kiosk. Both clients use the shared renderer for widget presentations. [ADR-017](../decisions/ADR-017-production-frontend.md) records the stack and the review and release sequence.
+
 ## Studio reference
 
 Use NetBird’s grouped navigation, compact administration surfaces, concise headers, filter chips, and contextual row menus as reference patterns. Haku has its own colors, icons, typography, layout details, and content. The reference is based on NetBird’s public materials. [Sidebar redesign](https://netbird.io/knowledge-hub/dashboard-sidebar-redesign) · [Table and layout update](https://netbird.io/knowledge-hub/dashboard-simplified-layout)
