@@ -178,7 +178,15 @@ try {
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.text)
     return r.result.value
   }
-  const click = text => evaluate('Array.from(document.querySelectorAll("button")).find(button => button.textContent.trim() === ' + JSON.stringify(text) + ')?.click()')
+  const click = text => until('the enabled ' + text + ' button', () => evaluate(`
+    (() => {
+      const button = Array.from(document.querySelectorAll('button:enabled'))
+        .find(button => button.textContent.trim() === ${JSON.stringify(text)})
+      if (!button) return false
+      button.click()
+      return true
+    })()
+  `))
   const pageTitle = () => evaluate('document.querySelector("section.haku-grid")?.ariaLabel')
   const bodyContains = text => evaluate('document.body?.innerText.includes(' + JSON.stringify(text) + ')')
   const setField = (selector, value, event = 'input') => evaluate(`
