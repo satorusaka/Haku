@@ -18,7 +18,7 @@ const displays = [
 
 type Display = (typeof displays)[number]
 
-const outlineControl = "h-8 rounded-[var(--haku-control-radius)] border-haku-control bg-haku-raised text-haku-primary shadow-none before:shadow-none hover:border-haku-control-hover dark:bg-haku-raised dark:before:shadow-none"
+const outlineControl = "h-8 rounded-[var(--haku-control-radius)] border-haku-control bg-haku-raised text-haku-primary shadow-none before:hidden hover:border-haku-control-hover dark:bg-haku-raised"
 const iconControl = cn(outlineControl, "size-8 max-md:size-10")
 const labelStyle = "font-mono text-xs font-normal tracking-[0.1em] text-haku-tertiary uppercase"
 
@@ -113,7 +113,7 @@ export function DisplaysPreview({ isOwner }: { isOwner: boolean }) {
           <div className={cn("relative order-last w-full md:order-none md:block md:w-80", !searchOpen && "hidden")}>
             <Input ref={searchInput} type="search" aria-label="Search displays" placeholder="Search displays" aria-keyshortcuts="Meta+K Control+K"
               value={search} onChange={event => setSearch(event.target.value)}
-              className="h-8 rounded-[var(--haku-control-radius)] border-haku-control bg-haku-field py-0 pr-9 pl-6 shadow-none before:shadow-none hover:border-haku-control-hover dark:bg-haku-field dark:before:shadow-none [&_input]:h-full [&_input]:text-sm [&_input]:placeholder:text-haku-tertiary" />
+              className="h-8 rounded-[var(--haku-control-radius)] border-haku-control bg-haku-field py-0 pr-9 pl-6 shadow-none before:hidden hover:border-haku-control-hover dark:bg-haku-field [&_input]:h-full [&_input]:text-sm [&_input]:placeholder:text-haku-tertiary" />
             <Search className="pointer-events-none absolute start-2.5 top-2 size-4 text-haku-tertiary" strokeWidth={1.5} aria-hidden />
             <kbd className="pointer-events-none absolute end-2 top-1.5 hidden rounded-sm bg-haku-raised px-1 font-mono text-[11px] leading-5 text-haku-secondary md:block">⌘K</kbd>
           </div>

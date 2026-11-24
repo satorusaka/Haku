@@ -88,7 +88,7 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
         {desktop && status && <span role="status"><StatusBadge tone={status === "online" ? "positive" : status === "offline" ? "danger" : "neutral"}>{status === "checking" ? "Checking" : "Server " + status}</StatusBadge></span>}
         {showNotifications && <Button variant="ghost" size="icon" disabled aria-label="Notifications unavailable"><Bell strokeWidth={1.5} /></Button>}
         <Menu>
-          <MenuTrigger render={<Button variant="outline" size="icon" className={cn("rounded-full", account && "size-8 border-haku-divider bg-haku-raised font-mono text-xs font-normal text-haku-secondary shadow-none before:shadow-none dark:bg-haku-raised dark:before:shadow-none")} aria-label="Studio preferences" />}>{account || <SunMoon />}</MenuTrigger>
+          <MenuTrigger render={<Button variant="outline" size="icon" className={cn("rounded-full before:hidden", account && "size-8 border-haku-divider bg-haku-raised font-mono text-xs font-normal text-haku-secondary shadow-none dark:bg-haku-raised")} aria-label="Studio preferences" />}>{account || <SunMoon />}</MenuTrigger>
           <MenuPopup align="end"><MenuItem onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>Switch to {theme === "dark" ? "light" : "dark"} theme</MenuItem></MenuPopup>
         </Menu>
       </div>

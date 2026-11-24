@@ -74,7 +74,8 @@
   --color-cta-foreground: var(--haku-studio-primary-cta-foreground);
 }
 
-[data-haku-studio] {
+/* Tailwind emits the Coss radius aliases on the Studio document root. */
+:root {
   --radius: 0.625rem;
 }
 

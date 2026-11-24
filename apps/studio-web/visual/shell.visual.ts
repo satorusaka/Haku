@@ -1,4 +1,15 @@
-import { expect, test } from "@playwright/test"
+import { expect, test, type Locator } from "@playwright/test"
+
+async function expectRoundedHighlight(surface: Locator) {
+  await expect(surface).toBeVisible()
+  const highlight = await surface.evaluate(element => {
+    const style = getComputedStyle(element, "::before")
+    return { radius: style.borderRadius, shadow: style.boxShadow }
+  })
+  await expect(surface).toHaveCSS("border-radius", "10px")
+  expect(highlight.radius).toBe("9px")
+  expect(highlight.shadow).not.toBe("none")
+}
 
 for (const theme of ["dark", "light"] as const) {
   test(`owner shell in ${theme}`, async ({ page }, info) => {
@@ -41,6 +52,33 @@ for (const theme of ["dark", "light"] as const) {
       await expect(drawer).toBeHidden()
       await expect(page.getByRole("heading", {name:"Spaces"})).toBeVisible()
     }
+  })
+
+  test(`control highlights follow their borders in ${theme}`, async ({ page }, info) => {
+    await page.addInitScript(value => localStorage.setItem("haku.studio.theme", value), theme)
+    await page.goto("__shell/displays")
+    const phone = info.project.name === "phone-390"
+    const avatar = page.getByRole("button", { name: "Studio preferences" })
+    const refresh = page.getByRole("button", { name: "Refresh displays" })
+    const filter = page.getByRole(phone ? "button" : "combobox", { name: "Filter by Space" })
+    for (const control of [avatar, refresh, filter]) {
+      await expect(control).toBeVisible()
+      expect(await control.evaluate(element => getComputedStyle(element, "::before").display)).toBe("none")
+    }
+
+    await filter.click()
+    const filterPopup = phone
+      ? page.getByRole("menu")
+      : page.locator('[data-slot="select-list"]').locator("..")
+    await expectRoundedHighlight(filterPopup)
+    await page.keyboard.press("Escape")
+    await expect(filterPopup).toBeHidden()
+
+    await page.getByRole("button", { name: "Actions for Bedroom" }).click()
+    await expectRoundedHighlight(page.getByRole("menu"))
+    await page.getByRole("menuitem", { name: "View display details" }).click()
+    const close = page.locator('[data-slot="dialog-footer"]').getByRole("button", { name: "Close" })
+    await expectRoundedHighlight(close)
   })
 }
 
