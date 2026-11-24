@@ -1,30 +1,23 @@
 # Haku design direction
 
-**Status:** Current design direction, agreed in planning from 21 November 2026 and last updated on 24 November 2026. It replaces the Design Language v0.1 look (charcoal and apricot). The design is built in Sketch: the **Haku DS** library and the **Haku Flows** file in the Haku Sketch workspace. Code uses the [implementation handoff](handoff/README.md). The dated record of how the Sketch files were built is in the [Sketch build log](sketch-log.md).
+**Status:** Current design direction, updated 25 November 2026 for [ADR-022](../decisions/ADR-022-studio-component-system.md). The [implementation handoff](handoff/README.md) carries the patterns, tokens and references. The [Sketch build log](sketch-log.md) records the earlier design work.
 
-Accepted ADRs stay authoritative. Where this page and an ADR disagree, the ADR wins and this page needs fixing.
+Accepted ADRs govern the architecture and product contracts.
 
 ## Summary
 
-Haku is one system with two expressions, connected by the dot and the tick.
-
-- **Studio** is a precise instrument for the owner: flat, dense and quiet.
-- **Display** is an instrument in the room. Each widget has a tactile body with a high-contrast readout, so it reads at a glance.
-- **Shared:** Geist and Geist Mono, semantic colour tokens (dark and light), Hugeicons Stroke Rounded, a 4 px spacing base, and a calibration motif of dots for data and state and ticks for measurement and editing.
+Studio is a precise, dense administration tool. Display Runtime is a tactile, glanceable instrument. The dot marks data and state, and the tick marks measurement and editing.
 
 ## Studio
 
-References: NetBird, Cloudflare dashboard, Linear, Vercel. Borrow their structure, never their identity. No orange accent.
+[Coss UI](https://coss.com/ui) is the default for Studio components, including typography, spacing within controls, neutral colours, surfaces, borders, radii, shadows, focus, selection and semantic feedback. Use Haku DS for the retained patterns below and Haku Flows for page composition, hierarchy, interactions and states.
 
-- **Accent:** Jade (dark `#4cd2ab`, light `#008668`), used only for actions, selection and focus. Text and borders use an opacity-based hierarchy.
-- **Shell:** top bar (logo, breadcrumb, server status, notifications, avatar) and a grouped, collapsible sidebar (Workspace, Connect, Administration). Editor screens use the top bar without a sidebar, with the title next to the logo.
-- **Page header:** breadcrumb → title → one-line description with "Learn more" → toolbar (search with a ⌘K hint, filters, refresh, primary action on the right).
-- **Tables:** header and toolbar keep the content padding; the table runs edge to edge with a tinted header band, uppercase sortable mono labels, compact cells (tags, status dots, toggles) and a ⋮ menu per row.
-- **Detail pages:** tabs under the header, cards of key-value rows, actions in the header.
-- **Overlays:** dialogs for short decisions, named destructive confirmations, sheets for side editing, bottom sheets on phones.
-- **Radius:** badge 4, control 6, panel 10, dialog 14.
-- **Breakpoints:** 1440, 768 and 390. Phones cover monitoring, device control, pairing and integrations; the editor needs at least a tablet in landscape (1024) and is a read-only preview on a phone.
-- **Empty states:** a short reason and one primary action for every list page.
+- **Shell and canvas.** Keep the Haku top bar and grouped, collapsible sidebar (Workspace, Connect, Administration), with the inset main canvas inside them. Use the exact Haku shell token for the chrome, dark `#0b0c0e` and light `#f6f7f8`. Use Coss neutrals for the canvas fill, cards, dialogs and other surfaces. Keep selection in the shell neutral. The editor swaps the sidebar for the full canvas and places the title beside the logo.
+- **Primary CTA.** Use a dedicated Jade variant, dark `#4cd2ab` and light `#008668`. Secondary actions and generic controls use Coss. Keep Jade out of the global primary token, tab selection, checkboxes, radio buttons, switches, focus rings, links, semantic success and chart palettes.
+- **Badges.** Keep Haku’s compact status badge anatomy, with a thin colour bar and readable text. Use status meaning and a non-colour cue. The Display status tag is separately implemented.
+- **Page header and tables.** Keep the breadcrumb, title, concise context and action hierarchy. Where the design uses an edge-to-edge table, align the header and toolbar to the content inset, and carry the table to the canvas edges. Use Coss controls for sorting, filtering, toggles and row actions. Preserve meaningful empty, error and no-results states.
+- **Detail and authentication.** Retain the detail tabs and key-value grouping, and the Sketch authentication composition, hierarchy and states. Use Coss cards, fields, buttons, menus and feedback. Use Coss dialogs, sheets and drawers for the Haku overlay patterns.
+- **Responsive layout.** Review 1440, 768 and 390 px widths. Phones cover monitoring, device control, pairing and integrations. The editor needs tablet landscape (1024 px) or desktop for editing, with a read-only preview on phones.
 
 ### Roles and household
 
@@ -46,18 +39,18 @@ References: NetBird, Cloudflare dashboard, Linear, Vercel. Borrow their structur
 - Floating bottom toolbar: Add widget · Add page │ select / hand │ undo / redo │ zoom │ fit. Top right: Cancel · **Review & publish (n)** · **Live | Draft**.
 - The widget picker follows the macOS Control Center editor: categories on the left, live previews at real footprints on the right, multi-select, and a "From extensions" category.
 - The grid (hairlines and intersection dots) shows only on the page being edited or dragged onto.
-- The canvas is React Flow, used as a shell around Haku's own model and shared grid rules, with dnd-kit as the fallback ([ADR-021](../decisions/ADR-021-editor-canvas.md)).
+- The canvas is React Flow, used as a shell around Haku's own model and shared grid rules, with dnd-kit as the fallback ([ADR-021](../decisions/ADR-021-editor-canvas.md)). Coss supplies the toolbar, palette, inspector and menu controls. Canvas widgets use the shared Haku renderer.
 
 ## Display runtime
 
-Primary reference: SPEC-01/HARDWARE. Learn its principles; never recreate its components.
+The Display design uses Geist and Geist Mono, Hugeicons Stroke Rounded, and a 4 px spacing base. Use SPEC-01/HARDWARE as inspiration for original Haku components.
 
 - **Widget anatomy:** body (chassis) → content → **readout well** (a recessed, high-contrast area for the key value) → controls → **LED indicator**.
 - **The accent is an LED, not a fill.** "On" means something lights up: a lit dot, lit segments, or lit numerals. Whole tiles aren't tinted.
 - **Motifs:** dot-matrix for meters, progress, bar graphs and calendars; tick rulers for sliders, scales and calibration.
 - **Type:** uppercase mono labels with wide tracking, big light-weight numerals for values. Labels stay at least 13–14 px at 800 × 480 with AA contrast.
 - **Tactile controls:** keycap buttons with visible pressed depth, plus sliders, steppers and dials sized for touch (44 × 44 CSS px target).
-- **Status tags:** a thin coloured bar plus mono text (STALE, SENDING, NO DATA, FAILED, NO REPLY, MISMATCH, CANCELED, SETUP, READ-ONLY), short enough to fit a 2×2 header. Never colour alone. Stale and unavailable values dim to 45%. Studio's status badge is the same design.
+- **Status tags:** a thin coloured bar plus mono text (STALE, SENDING, NO DATA, FAILED, NO REPLY, MISMATCH, CANCELED, SETUP, READ-ONLY), short enough to fit a 2×2 header. Never colour alone. Stale and unavailable values dim to 45%. The Studio badge shares the anatomy through a separate Studio implementation.
 - **Grid:** 800 × 480 reference, 10 × 6, cell 68, gap 10, origin (15, 11). Footprints: 1×1, 2×1, 2×2, 4×2, 4×4, 6×4.
 - **Long values:** values never wrap; labels stay on one line with an ellipsis; titles get two lines; readouts keep at most 4 characters plus a unit and scale the unit (W → kW) rather than shrinking type; follow the display locale for 12/24-hour time.
 - **Chrome:** the page indicator is hidden at rest and appears only while changing pages. Notices (Reconnecting, Offline, Catching up, Rule, Idle return, Calibration) are a glass pill at the top centre. Device settings open with a swipe down from a thin top-edge zone. Keyboard focus is a 2 px key-coloured ring 4 px outside the widget.
@@ -91,13 +84,15 @@ Grid is the confirmed layout. Full Page faces with named slots, Composed and Spl
 
 ## Sketch files
 
-In the Haku Sketch workspace:
+| Sketch resource | Role |
+| --- | --- |
+| **Haku DS** | Retained Studio brand and application patterns. Generic Studio symbols remain available for assembling wireframes. |
+| **Haku Flows** | Studio page layout, navigation, hierarchy, interactions and states. Display frames remain high-fidelity design references. |
+| **Haku Theme · Dark / Light** | Display theme foundations and source of the retained Studio shell and Jade values. |
+| **Haku Key · Signal / Amber / Phosphor / Cyan / Violet** | Display instrument key colours. |
+| **Display Kit** | High-fidelity Runtime, controls, instruments and widgets. |
 
-- **Haku DS:** the library. Pages: Cover & Direction, Foundations, Building Blocks, Icons, Components, Patterns, Display Kit, Reference screens, Frame templates, Proposal · Layout families, Symbols.
-- **Haku Theme · Dark / Light** and **Haku Key · Signal / Amber / Phosphor / Cyan / Violet:** colour libraries. Haku DS and Haku Flows use Theme · Dark and Key · Cyan by default.
-- **Haku Flows:** the flows, built from Haku DS. Each page has a prototype start point.
-
-To switch the theme, use Edit → Replace Library in **both** Haku DS and Haku Flows: Haku DS drives the components, Haku Flows its own layers.
+In Sketch, use Edit → Replace Library in both Haku DS and Haku Flows to compare themes. The files default to Theme · Dark and Key · Cyan.
 
 | Flows page | Screens |
 | --- | --- |
@@ -125,6 +120,8 @@ Shared sample cast: workspace "Home lab"; Kai (KA) is the Owner and Mika (MI) an
 
 ## Decisions log
 
+Earlier entries record the decisions in effect at the time. The current Studio rules are above.
+
 - **2026-11-21 · Studio accent:** Jade. Dark `#4cd2ab`, light `#008668`. Success was shifted toward a yellower green (`#79d157` / `#397f19`) so it stays distinct from the accent.
 - **2026-11-21 · Default display key:** Cyan (`#54d8f4`). Presets are Signal, Amber, Phosphor, Cyan and Violet. Cyan is close to Info, so info states also need an icon or label.
 - **2026-11-21 · Theme mechanism:** colour variables live in the `Haku Theme · Dark` / `Light` and `Haku Key · *` libraries, and Edit → Replace Library swaps them.
@@ -137,3 +134,4 @@ Shared sample cast: workspace "Home lab"; Kai (KA) is the Owner and Mika (MI) an
 - **2026-11-23 · Narrow Studio:** phones cover monitoring, device control, pairing and integrations; editing needs a tablet or desktop.
 - **2026-11-23 · Extensions:** one catalog in Extensions › Browse (Curated / Custom); Add integration shows built-in kinds plus installed connectors (HAK-88).
 - **2026-11-24 · Handoff decisions:** Studio/Body strong is Geist Medium (500). Motion durations stay provisional until the frontend refines them. The frontend chooses the QR generator. Glass readability uses the per-tile adaptive scrim in [`handoff/glass-scrim.md`](handoff/glass-scrim.md) (proposed). Charts: shadcn/ui Chart (Recharts) in Studio and hand-built SVG primitives in the shared renderer.
+- **2026-11-25 · Studio component system.** Coss UI becomes the default. The deep-black Haku shell and Jade primary CTA remain, with Coss styling for generic Studio states and surfaces. See [ADR-022](../decisions/ADR-022-studio-component-system.md).

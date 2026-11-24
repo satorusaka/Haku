@@ -1,8 +1,24 @@
-/* Generated from docs/design/handoff/tokens.json. Do not edit by hand. */
+/* Design handoff reference. See tokens.json for source values and scope. */
 
-/* Haku semantic tokens. Dark is the default theme. */
-:root,
-[data-theme="dark"] {
+/* Studio overrides. Coss owns the generic component roles. */
+:where([data-haku-studio]) {
+  --haku-studio-shell-background: #0b0c0e;
+  --haku-studio-primary-cta: #4cd2ab;
+  --haku-studio-primary-cta-hover: #6fe4bf;
+  --haku-studio-primary-cta-pressed: #31be98;
+  --haku-studio-primary-cta-foreground: #0b0c0e;
+}
+
+:where([data-haku-studio][data-theme="light"]) {
+  --haku-studio-shell-background: #f6f7f8;
+  --haku-studio-primary-cta: #008668;
+  --haku-studio-primary-cta-hover: #00755a;
+  --haku-studio-primary-cta-pressed: #046850;
+  --haku-studio-primary-cta-foreground: #ffffff;
+}
+
+/* Haku Display and shared widget renderer. Dark is the default theme. */
+:where([data-haku-display-theme]) {
   --haku-surface-canvas: #0b0c0e;
   --haku-surface-sidebar: #0b0c0e;
   --haku-surface-panel: #121314;
@@ -13,7 +29,6 @@
   --haku-text-secondary: #ffffffa3;
   --haku-text-tertiary: #ffffff7a;
   --haku-text-disabled: #ffffff47;
-  --haku-text-on-accent: #0b0c0e;
   --haku-border-subtle: #ffffff12;
   --haku-border-default: #ffffff1a;
   --haku-border-strong: #ffffff29;
@@ -22,12 +37,6 @@
   --haku-state-hover: #ffffff0d;
   --haku-state-pressed: #ffffff17;
   --haku-state-selected: #ffffff12;
-  --haku-accent-solid: #4cd2ab;
-  --haku-accent-hover: #6fe4bf;
-  --haku-accent-pressed: #31be98;
-  --haku-accent-subtle: #4cd2ab24;
-  --haku-accent-text: #68ddb8;
-  --haku-focus-ring: #4cd2ab;
   --haku-status-success: #79d157;
   --haku-status-success-subtle: #79d15724;
   --haku-status-warning: #f7b83d;
@@ -50,7 +59,7 @@
   --haku-control-knob-on: #0b0c0e;
 }
 
-[data-theme="light"] {
+:where([data-haku-display-theme][data-theme="light"]) {
   --haku-surface-canvas: #f9fafb;
   --haku-surface-sidebar: #f6f7f8;
   --haku-surface-panel: #ffffff;
@@ -61,7 +70,6 @@
   --haku-text-secondary: #101214a3;
   --haku-text-tertiary: #10121499;
   --haku-text-disabled: #1012144d;
-  --haku-text-on-accent: #ffffff;
   --haku-border-subtle: #10121414;
   --haku-border-default: #1012141f;
   --haku-border-strong: #10121433;
@@ -70,12 +78,6 @@
   --haku-state-hover: #1012140a;
   --haku-state-pressed: #10121414;
   --haku-state-selected: #1012140f;
-  --haku-accent-solid: #008668;
-  --haku-accent-hover: #00755a;
-  --haku-accent-pressed: #046850;
-  --haku-accent-subtle: #0086681a;
-  --haku-accent-text: #00755a;
-  --haku-focus-ring: #008668;
   --haku-status-success: #397f19;
   --haku-status-success-subtle: #397f1914;
   --haku-status-warning: #a46311;
@@ -99,32 +101,31 @@
 }
 
 /* Display key colour (LED accent). Cyan is the default; set data-key on the display root. */
-:root,
-[data-key="cyan"] {
+:where([data-haku-display-theme]) {
   --haku-key-led: #54d8f4;
   --haku-key-led-dim: #54d8f43d;
   --haku-key-glow: #54d8f466;
   --haku-key-on-led: #0b0c0e;
 }
-[data-key="signal"] {
+:where([data-haku-display-theme][data-key="signal"]) {
   --haku-key-led: #ff2019;
   --haku-key-led-dim: #ff20193d;
   --haku-key-glow: #ff201966;
   --haku-key-on-led: #0b0c0e;
 }
-[data-key="amber"] {
+:where([data-haku-display-theme][data-key="amber"]) {
   --haku-key-led: #ffb330;
   --haku-key-led-dim: #ffb3303d;
   --haku-key-glow: #ffb33066;
   --haku-key-on-led: #0b0c0e;
 }
-[data-key="phosphor"] {
+:where([data-haku-display-theme][data-key="phosphor"]) {
   --haku-key-led: #59de65;
   --haku-key-led-dim: #59de653d;
   --haku-key-glow: #59de6566;
   --haku-key-on-led: #0b0c0e;
 }
-[data-key="violet"] {
+:where([data-haku-display-theme][data-key="violet"]) {
   --haku-key-led: #9874ff;
   --haku-key-led-dim: #9874ff3d;
   --haku-key-glow: #9874ff66;
@@ -132,7 +133,7 @@
 }
 
 /* Radius, spacing, motion, shadow */
-:root {
+:where([data-haku-display-theme]) {
   --haku-radius-badge: 4px;
   --haku-radius-control: 6px;
   --haku-radius-panel: 10px;
@@ -150,44 +151,11 @@
   --haku-shadow-chassis: inset 0 1px 0 0 #ffffff1a, 0 6px 14px -4px #00000059, 0 1px 2px 0 #00000033;
   --haku-shadow-keycap: inset 0 1px 0 0 #ffffff1f, inset 0 -3px 0 0 #00000040, 0 6px 14px -4px #00000059, 0 1px 2px 0 #00000033;
   --haku-shadow-well: inset 0 2px 6px 0 #000000b3;
-  --haku-shadow-focus: 0 0 0 2px var(--haku-surface-canvas), 0 0 0 4px var(--haku-focus-ring);
   --haku-font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
   --haku-font-mono: "Geist Mono", ui-monospace, monospace;
 }
 
-/* shadcn/ui roles mapped onto Haku tokens (Studio only). */
-:root {
-  --background: var(--haku-surface-canvas);
-  --foreground: var(--haku-text-primary);
-  --card: var(--haku-surface-panel);
-  --card-foreground: var(--haku-text-primary);
-  --popover: var(--haku-surface-overlay);
-  --popover-foreground: var(--haku-text-primary);
-  --primary: var(--haku-accent-solid);
-  --primary-foreground: var(--haku-text-on-accent);
-  --secondary: var(--haku-surface-raised);
-  --secondary-foreground: var(--haku-text-primary);
-  --muted: var(--haku-surface-raised);
-  --muted-foreground: var(--haku-text-secondary);
-  --accent: var(--haku-state-hover);
-  --accent-foreground: var(--haku-text-primary);
-  --destructive: var(--haku-status-danger);
-  --destructive-foreground: var(--haku-text-on-accent);
-  --border: var(--haku-border-default);
-  --input: var(--haku-border-control);
-  --ring: var(--haku-focus-ring);
-  --sidebar: var(--haku-surface-sidebar);
-  --sidebar-foreground: var(--haku-text-secondary);
-  --sidebar-primary: var(--haku-accent-solid);
-  --sidebar-primary-foreground: var(--haku-text-on-accent);
-  --sidebar-accent: var(--haku-state-selected);
-  --sidebar-accent-foreground: var(--haku-text-primary);
-  --sidebar-border: var(--haku-border-subtle);
-  --sidebar-ring: var(--haku-focus-ring);
-  --radius: 6px; /* controls; panels use --haku-radius-panel */
-}
-
-/* Tailwind v4: expose tokens as utilities (bg-canvas, text-secondary, border-default, rounded-panel...). */
+/* Tailwind v4 utilities for the Display styling path. */
 @theme inline {
   --color-surface-canvas: var(--haku-surface-canvas);
   --color-surface-sidebar: var(--haku-surface-sidebar);
@@ -199,7 +167,6 @@
   --color-text-secondary: var(--haku-text-secondary);
   --color-text-tertiary: var(--haku-text-tertiary);
   --color-text-disabled: var(--haku-text-disabled);
-  --color-text-on-accent: var(--haku-text-on-accent);
   --color-border-subtle: var(--haku-border-subtle);
   --color-border-default: var(--haku-border-default);
   --color-border-strong: var(--haku-border-strong);
@@ -208,12 +175,6 @@
   --color-state-hover: var(--haku-state-hover);
   --color-state-pressed: var(--haku-state-pressed);
   --color-state-selected: var(--haku-state-selected);
-  --color-accent-solid: var(--haku-accent-solid);
-  --color-accent-hover: var(--haku-accent-hover);
-  --color-accent-pressed: var(--haku-accent-pressed);
-  --color-accent-subtle: var(--haku-accent-subtle);
-  --color-accent-text: var(--haku-accent-text);
-  --color-focus-ring: var(--haku-focus-ring);
   --color-status-success: var(--haku-status-success);
   --color-status-success-subtle: var(--haku-status-success-subtle);
   --color-status-warning: var(--haku-status-warning);
@@ -238,33 +199,6 @@
   --color-key-led-dim: var(--haku-key-led-dim);
   --color-key-glow: var(--haku-key-glow);
   --color-key-on-led: var(--haku-key-on-led);
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
   --radius-badge: var(--haku-radius-badge);
   --radius-control: var(--haku-radius-control);
   --radius-panel: var(--haku-radius-panel);
@@ -275,28 +209,6 @@
   --radius-well: var(--haku-radius-well);
   --font-sans: var(--haku-font-sans);
   --font-mono: var(--haku-font-mono);
-  --text-studio-display: 32px;
-  --text-studio-display--line-height: 40px;
-  --text-studio-title: 24px;
-  --text-studio-title--line-height: 32px;
-  --text-studio-heading: 20px;
-  --text-studio-heading--line-height: 28px;
-  --text-studio-subheading: 16px;
-  --text-studio-subheading--line-height: 24px;
-  --text-studio-body: 14px;
-  --text-studio-body--line-height: 20px;
-  --text-studio-body-strong: 14px;
-  --text-studio-body-strong--line-height: 20px;
-  --text-studio-body-strong--font-weight: 500;
-  --text-studio-small: 13px;
-  --text-studio-small--line-height: 18px;
-  --text-studio-caption: 12px;
-  --text-studio-caption--line-height: 16px;
-  --text-studio-label: 12px;
-  --text-studio-label--line-height: 16px;
-  --text-studio-label--letter-spacing: 1.2px;
-  --text-studio-code: 13px;
-  --text-studio-code--line-height: 20px;
   --text-display-numeral-xl: 96px;
   --text-display-numeral-xl--line-height: 100px;
   --text-display-numeral-xl--font-weight: 100;
