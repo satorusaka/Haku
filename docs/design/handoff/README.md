@@ -43,11 +43,16 @@ The tokens and component names here replace the v0.1 palette in [`tokens.md`](..
 
 Sign in (`o2`) → Displays (`f1`) → New display (`f2`) → Pair display (`f3`) → on the display: confirm pairing (`f7`) and waiting for a publication (`f10`) → Display detail (`f4`) → editor: add widgets (`e1`), bind (`e2`), place (`e3`), review & publish (`e4`), published (`e5`) → display live (`r1`). The editor canvas depends on the separate canvas spike.
 
-## Open questions for review
+## Decisions (project owner, 24 November 2026)
 
-1. `Studio/Body strong` has the same weight as `Studio/Body` in Sketch (Geist Regular 14). Should it be 500?
-2. Motion durations are unvalidated proposals.
-3. The QR code in Sketch is a placeholder image; production needs a real generator.
-4. Glass labels rely on a runtime adaptive scrim over bright wallpapers. The scrim rule isn't specified yet.
-5. Charting library for the Overview stat charts isn't chosen.
-6. Long values: labels and titles end in an ellipsis in code (CSS `text-overflow`), which Sketch can only show with pre-truncated strings. See `screens/` and the Display Kit board "Sample · Long values & formats".
+- **Body strong** is Geist Medium (500), 14/20. Updated in Sketch and in the tokens.
+- **Motion** durations are provisional. Refine them while building the frontend and feed the final values back into Sketch and `tokens.json`.
+- **QR codes:** the implementing agent chooses the generator. It must produce a real, scannable code for the pairing link, render crisply at any size (SVG preferred), and work offline.
+- **Glass scrim:** see [`glass-scrim.md`](glass-scrim.md) (proposed; validate on the reference display).
+- **Charts (recommended, pending confirmation):**
+  - Studio uses shadcn/ui's Chart component, which wraps Recharts, themed with the tokens. It covers the Overview stat-and-area rows.
+  - The shared renderer doesn't use a chart library. The display's dot-matrix bars, step lines, sparklines and dot rings are small, fixed-size SVG primitives in `packages/renderer`, using `d3-shape` and `d3-scale` only if the maths needs them. This keeps shadcn/ui and Recharts out of the renderer and the kiosk bundle small.
+
+## Open questions
+
+1. Long values: labels and titles end in an ellipsis in code (CSS `text-overflow`), which Sketch can only show with pre-truncated strings. See `screens/` and the Display Kit board "Sample · Long values & formats".

@@ -22,7 +22,7 @@ text = {
   "studio-heading":   ["Geist", 20, 28, 400, 0, "none"],
   "studio-subheading":["Geist", 16, 24, 400, 0, "none"],
   "studio-body":      ["Geist", 14, 20, 400, 0, "none"],
-  "studio-body-strong":["Geist", 14, 20, 400, 0, "none"],
+  "studio-body-strong":["Geist", 14, 20, 500, 0, "none"],
   "studio-small":     ["Geist", 13, 18, 400, 0, "none"],
   "studio-caption":   ["Geist", 12, 16, 400, 0, "none"],
   "studio-label":     ["Geist Mono", 12, 16, 400, 1.2, "uppercase"],

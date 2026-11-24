@@ -475,3 +475,4 @@ Designed in Sketch (`Template · Display editor · v2`). It needs an ADR before 
 - **2026-11-23 · Orientation:** a display setting with a layout per enabled orientation, switched in the editor by a canvas toggle ([ADR-019](../decisions/ADR-019-display-level-orientation.md)).
 - **2026-11-23 · Glass contrast:** Glass tiles use a higher-opacity fill plus a runtime adaptive scrim over bright wallpapers.
 - **2026-11-23 · Narrow Studio:** phones cover monitoring, device control, pairing and integrations; editing needs a tablet or desktop.
+- **2026-11-24 · Handoff decisions:** Studio/Body strong is Geist Medium (500). Motion durations stay provisional until the frontend refines them. The frontend chooses the QR generator. Glass readability uses the per-tile adaptive scrim in [`handoff/glass-scrim.md`](handoff/glass-scrim.md) (proposed). Charts: shadcn/ui Chart (Recharts) in Studio and hand-built SVG primitives in the shared renderer (recommended, pending confirmation).
