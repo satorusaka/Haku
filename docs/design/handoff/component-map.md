@@ -4,7 +4,7 @@ Use [Coss UI](https://coss.com/ui) for generic Studio controls and compose the H
 
 | Haku pattern | Composition and behavior |
 | --- | --- |
-| Application shell and inset canvas | Keep the top bar, breadcrumb, status badge and grouped navigation. Keep Owner and Editor visibility rules and a narrow-screen navigation drawer. The Haku shell colour frames the inset content canvas, whose fill comes from Coss. |
+| Application shell and canvas | Keep the top bar, breadcrumb, status badge and grouped navigation. Keep Owner and Editor visibility rules and a narrow-screen navigation drawer. Match the flush canvas shape, Haku Shell and Surface/Canvas colours, Geist typography and separators in Haku Flows. |
 | Primary CTA | Use a dedicated Jade variant of the Coss Button for the screen or form’s main action. Keep Coss focus and accessible states. Use the [Studio overrides](tokens.json) for the Haku colours. |
 | Compact status badge | Keep the thin 2 px semantic colour bar and short uppercase mono label. Use the text or an icon to communicate the status. Keep small status text readable on the composited surface. The Display tag is styled by the Display system. |
 | Edge-to-edge table and responsive list | Use a Coss table and controls with the Haku full-width composition where specified. Align first and last cells with the padded page controls. Preserve sorting, named row actions, loading, empty, no-results and error states. Use the narrow list composition where the flow calls for it. |
