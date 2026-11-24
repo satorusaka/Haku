@@ -1,0 +1,58 @@
+import { RequestError } from "@haku/browser"
+
+export type ProblemContext = "sign-in" | "load" | "create-display" | "pairing-link"
+
+/**
+ * Studio copy for Server v1 Problem codes: what happened and how to fix it. The server's detail
+ * text is generic ("Conflict"), so machine codes drive the message, never the text.
+ */
+export function problemMessage(error: unknown, context: ProblemContext = "load"): string {
+  if (!(error instanceof RequestError)) return "Can’t reach Haku. Check the connection and try again."
+  const { status } = error
+  const code = error.problem.code
+  switch (code) {
+    case "INVALID_CREDENTIALS":
+      return "That username and password don’t match. Check them and try again."
+    case "TRY_LATER":
+      return context === "sign-in"
+        ? "Too many sign-in attempts. Wait a minute, then try again."
+        : "Haku is busy. Wait a moment, then try again."
+    case "SESSION_REQUIRED":
+      return "Your session ended. Sign in again."
+    case "ORIGIN_DENIED":
+      return "Haku refused this request because Studio isn’t on Haku’s configured address. Open Studio from that address."
+    case "OIDC_UNAVAILABLE":
+      return "Your identity provider isn’t available. Sign in with your Haku username and password."
+    case "INCOMPATIBLE_SERVER":
+    case "UNSUPPORTED_PROTOCOL":
+      return "This version of Studio doesn’t match the server. Reload the page to update it."
+    case "SPACE_UNAVAILABLE":
+      return "That Space is archived or no longer available. Choose another Space."
+    case "NOT_FOUND":
+      return context === "pairing-link"
+        ? "This display no longer exists. Go back to Displays."
+        : "This item doesn’t exist or isn’t in your Spaces."
+    case "INVALID_INPUT":
+      return "Some details aren’t valid. Check the highlighted fields."
+    case "UNAVAILABLE":
+      return "Haku is starting or restarting. Wait a moment, then try again."
+  }
+  if (status === 403) return "Only the Owner can do this."
+  if (status >= 500) {
+    return context === "pairing-link"
+      ? "Haku couldn’t create a pairing link. Try again."
+      : "Haku couldn’t complete the request. Try again; nothing was lost."
+  }
+  return error.problem.message || "Haku couldn’t complete the request. Try again."
+}
+
+export const isUnauthorized = (error: unknown) =>
+  error instanceof RequestError && error.status === 401 && error.problem.code !== "INVALID_CREDENTIALS"
+
+export const isNotFound = (error: unknown) => error instanceof RequestError && error.status === 404
+
+/** Field issues from a 422/400 Problem, keyed by the last JSON-pointer segment ("/name" → "name"). */
+export function fieldIssues(error: unknown): Record<string, string> {
+  if (!(error instanceof RequestError) || !error.problem.issues) return {}
+  return Object.fromEntries(error.problem.issues.map(issue => [issue.path.split("/").filter(Boolean).at(-1) ?? "", issue.message]))
+}

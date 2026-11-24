@@ -26,7 +26,7 @@ export const sampleDisplays: SampleDisplay[] = [
   { id: "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e10", spaceId: kitchen.id, name: "Kitchen panel", activeRevisionId: "9a1f4c2e-5b6d-4e7f-8a9b-0c1d2e3f4a19", lastSeenAt: ago(0), archived: false },
   { id: "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c07", spaceId: home.id, name: "Hallway clock", activeRevisionId: "9a1f4c2e-5b6d-4e7f-8a9b-0c1d2e3f4a07", lastSeenAt: ago(180), archived: false },
   { id: "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d03", spaceId: home.id, name: "Bedroom", activeRevisionId: "9a1f4c2e-5b6d-4e7f-8a9b-0c1d2e3f4a03", lastSeenAt: ago(60 * 26), archived: false },
-  { id: "3c4d5e6f-7a8b-4c9d-0e1f-2a3b4c5d6e02", spaceId: studioFlat.id, name: "Office portrait", activeRevisionId: null, lastSeenAt: null, archived: false },
+  { id: "3c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e02", spaceId: studioFlat.id, name: "Office portrait", activeRevisionId: null, lastSeenAt: null, archived: false },
 ]
 
 export const spaceName = (spaceId: string) => sampleSpaces.find(space => space.id === spaceId)?.name ?? "Unknown Space"

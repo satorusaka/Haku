@@ -1,6 +1,10 @@
 import { lazy, Suspense, type ComponentType, type LazyExoticComponent } from "react"
-import { Route, Routes } from "react-router"
+import { Navigate, Route, Routes } from "react-router"
 
+import { AuthGate } from "@/features/auth/auth-gate"
+import { SignInPage } from "@/features/auth/sign-in"
+import { DisplayDetailPage } from "@/features/displays/display-detail-page"
+import { DisplaysPage } from "@/features/displays/displays-page"
 import { NotFound } from "@/routes/not-found"
 
 // The kit ships only in dev builds, or when VITE_HAKU_KIT=1 for visual review.
@@ -28,6 +32,24 @@ export function App() {
           }
         />
       ))}
+      <Route path="/sign-in" element={<SignInPage />} />
+      <Route path="/" element={<Navigate to="/displays" replace />} />
+      <Route
+        path="/displays"
+        element={
+          <AuthGate>
+            <DisplaysPage />
+          </AuthGate>
+        }
+      />
+      <Route
+        path="/displays/:displayId"
+        element={
+          <AuthGate>
+            <DisplayDetailPage />
+          </AuthGate>
+        }
+      />
       <Route path="*" element={<NotFound />} />
     </Routes>
   )

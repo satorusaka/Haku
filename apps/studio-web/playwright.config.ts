@@ -3,7 +3,7 @@ import { defineConfig } from "@playwright/test"
 // Visual checks for every new screen at 1440 and 390, in dark and light.
 // Uses the installed Google Chrome (or HAKU_CHROMIUM) so no browser download is needed.
 const executablePath = process.env.HAKU_CHROMIUM
-const port = 5175
+const port = Number(process.env.HAKU_VISUAL_PORT ?? 5195)
 
 export default defineConfig({
   testDir: "./visual",
@@ -17,6 +17,8 @@ export default defineConfig({
     baseURL: `http://127.0.0.1:${port}/studio/`,
     ...(executablePath ? { launchOptions: { executablePath } } : { channel: "chrome" }),
     reducedMotion: "reduce",
+    locale: "en-GB",
+    timezoneId: "UTC",
   },
   projects: [
     { name: "desktop-1440", use: { viewport: { width: 1440, height: 900 } } },

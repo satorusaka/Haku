@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit -p .",
     "test": "vitest run",
     "ui:add": "node scripts/ui-add.mjs",
-    "test:visual": "playwright test"
+    "test:visual": "playwright test",
+    "test:e2e": "playwright test -c playwright.e2e.config.ts"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",
@@ -20,6 +21,7 @@
     "@haku/tokens": "*",
     "@hugeicons/core-free-icons": "4.4.0",
     "@hugeicons/react": "1.1.10",
+    "@tanstack/react-query": "5.108.4",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "react": "19.3.1",

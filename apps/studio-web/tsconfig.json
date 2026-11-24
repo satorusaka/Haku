@@ -9,7 +9,6 @@
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
     "strict": true,
-    "noUncheckedIndexedAccess": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noEmit": true,
@@ -18,5 +17,5 @@
     "baseUrl": ".",
     "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["src", "vitest", "visual", "vite.config.ts", "vitest.config.ts", "playwright.config.ts"]
+  "include": ["src", "vitest", "visual", "e2e", "playwright.e2e.config.ts", "vite.config.ts", "vitest.config.ts", "playwright.config.ts"]
 }

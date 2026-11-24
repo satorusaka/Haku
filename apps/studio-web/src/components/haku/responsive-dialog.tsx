@@ -8,8 +8,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { Cancel01Icon } from "@hugeicons/core-free-icons"
+
+import { Icon } from "@/components/icon"
+import { Button } from "@/components/ui/button"
 import {
   Drawer,
+  DrawerClose,
   DrawerContent,
   DrawerDescription,
   DrawerFooter,
@@ -56,9 +61,14 @@ export function ResponsiveDialog({ open, onOpenChange, title, description, child
   return (
     <Drawer open={open} onOpenChange={next => onOpenChange(next)}>
       <DrawerContent>
-        <DrawerHeader className="text-left">
-          <DrawerTitle>{title}</DrawerTitle>
-          {description ? <DrawerDescription>{description}</DrawerDescription> : null}
+        <DrawerHeader className="flex-row items-start justify-between gap-4 text-left group-data-[swipe-axis=y]/drawer-popup:text-left">
+          <div className="grid min-w-0 gap-1.5">
+            <DrawerTitle>{title}</DrawerTitle>
+            {description ? <DrawerDescription>{description}</DrawerDescription> : null}
+          </div>
+          <DrawerClose render={<Button variant="ghost" size="icon-m" aria-label="Close" className="-mt-1 -mr-2 shrink-0" />}>
+            <Icon icon={Cancel01Icon} size={20} />
+          </DrawerClose>
         </DrawerHeader>
         <div className={cn("grid gap-4 overflow-y-auto px-4 py-4")}>{children}</div>
         {footer ? <DrawerFooter className="flex-col-reverse *:w-full">{footer}</DrawerFooter> : null}
