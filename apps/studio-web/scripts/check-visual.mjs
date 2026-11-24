@@ -11,6 +11,25 @@ await mkdir(output, { recursive: true })
 const macChrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 const executablePath = process.env.HAKU_CHROMIUM ?? (existsSync(macChrome) ? macChrome : undefined)
 const server = await createServer({ server: { host: '127.0.0.1', port: 0 } })
+
+async function assertDefaultBorder(locator, side) {
+  const { color, expected, width } = await locator.evaluate((element, side) => {
+    const probe = document.createElement('span')
+    probe.style.color = 'var(--haku-border-default)'
+    element.append(probe)
+    const expected = getComputedStyle(probe).color
+    probe.remove()
+    const style = getComputedStyle(element)
+    return {
+      color: style.getPropertyValue(`border-${side}-color`),
+      expected,
+      width: style.getPropertyValue(`border-${side}-width`),
+    }
+  }, side)
+  assert.equal(color, expected)
+  assert.equal(width, '1px')
+}
+
 let browser
 try {
   await server.listen()
@@ -42,11 +61,45 @@ try {
           if (document.activeElement !== element) throw new Error('Dialog did not return focus to its trigger.')
         })
         const select = page.getByRole('combobox', { name: 'Select', exact: true })
+        await select.evaluate(element => element.scrollIntoView({ block: 'center' }))
         await select.focus()
         await page.keyboard.press('Space')
-        await page.getByRole('option', { name: 'Kitchen' }).focus()
+        const options = page.locator('[data-slot="select-content"]')
+        await options.waitFor()
+        const anchor = await select.boundingBox()
+        const popup = await options.boundingBox()
+        const item = await page.getByRole('option', { name: 'Home' }).boundingBox()
+        assert.ok(Math.abs(popup.x - anchor.x) <= 1, 'Select popup starts at the trigger edge')
+        assert.ok(Math.abs(popup.width - anchor.width) <= 1, 'Select popup matches the trigger width')
+        assert.ok(popup.y > anchor.y + anchor.height, 'Select popup clears the trigger below it')
+        assert.ok(item.x - popup.x >= 4 && item.y - popup.y >= 4, 'Select items are inset from the popup edges')
+        await page.screenshot({ path: join(output, `kit-select-${width}-${theme}.png`), animations: 'disabled' })
+        await page.keyboard.press('ArrowDown')
         await page.keyboard.press('Enter')
         await select.getByText('Kitchen', { exact: true }).waitFor()
+        await options.waitFor({ state: 'hidden' })
+        assert.equal(await select.evaluate(element => document.activeElement === element), true)
+        await select.click()
+        await options.waitFor()
+        await page.keyboard.press('Escape')
+        await options.waitFor({ state: 'hidden' })
+
+        await page.getByRole('button', { name: 'Open alert dialog' }).click()
+        const alert = page.getByRole('alertdialog', { name: 'Remove Desk clock?' })
+        await alert.waitFor()
+        await assertDefaultBorder(alert.locator('[data-slot="alert-dialog-footer"]'), 'top')
+        await page.screenshot({ path: join(output, `kit-alert-dialog-${width}-${theme}.png`), animations: 'disabled' })
+        await alert.getByRole('button', { name: 'Cancel' }).click()
+        await alert.waitFor({ state: 'hidden' })
+        await page.getByRole('button', { name: 'Open sheet' }).click()
+        const sheet = page.getByRole('dialog', { name: 'Display details' })
+        await sheet.waitFor()
+        await page.locator('[data-slot="sheet-content"]:not([data-starting-style])').waitFor()
+        await assertDefaultBorder(sheet, 'left')
+        await page.screenshot({ path: join(output, `kit-sheet-${width}-${theme}.png`), animations: 'disabled' })
+        await page.keyboard.press('Escape')
+        await sheet.waitFor({ state: 'hidden' })
+
         assert.equal(await page.getByRole('checkbox', { name: 'Mixed' }).getAttribute('aria-checked'), 'mixed')
         await page.getByRole('button', { name: 'Show secret' }).click()
         assert.equal(await page.getByLabel('Secret input').getAttribute('type'), 'text')
