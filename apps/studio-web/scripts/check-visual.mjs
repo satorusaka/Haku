@@ -21,6 +21,7 @@ try {
       const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' })
       try {
         await page.goto(new URL('__kit', origin).href)
+        await page.getByRole('heading', { name: 'Studio kit' }).waitFor()
         if (theme === 'light') await page.getByRole('button', { name: 'Use light theme' }).click()
         assert.equal(await page.locator('html').getAttribute('data-theme'), theme)
         await page.evaluate(() => document.fonts.ready)
@@ -40,6 +41,15 @@ try {
         await trigger.evaluate(element => {
           if (document.activeElement !== element) throw new Error('Dialog did not return focus to its trigger.')
         })
+        const select = page.getByRole('combobox', { name: 'Select', exact: true })
+        await select.focus()
+        await page.keyboard.press('Space')
+        await page.getByRole('option', { name: 'Kitchen' }).focus()
+        await page.keyboard.press('Enter')
+        await select.getByText('Kitchen', { exact: true }).waitFor()
+        assert.equal(await page.getByRole('checkbox', { name: 'Mixed' }).getAttribute('aria-checked'), 'mixed')
+        await page.getByRole('button', { name: 'Show secret' }).click()
+        assert.equal(await page.getByLabel('Secret input').getAttribute('type'), 'text')
       } finally {
         await page.close()
       }

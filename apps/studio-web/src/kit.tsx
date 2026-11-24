@@ -6,6 +6,8 @@ import {
   Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from '@studio/components/ui/dialog'
 import { readTheme, saveTheme } from './theme.ts'
+import { KitControls } from './kit-controls.tsx'
+import { Toaster } from '@studio/components/ui/sonner'
 
 const surfaces = [
   ['Canvas', 'bg-surface-canvas'],
@@ -56,7 +58,7 @@ export function Kit() {
 
       <section aria-labelledby="controls" className="py-8">
         <h2 id="controls" className="mb-4 text-studio-heading">Controls</h2>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="mb-6 flex flex-wrap items-center gap-3">
           <Dialog>
             <DialogTrigger render={<Button />}>Open dialog</DialogTrigger>
             <DialogContent>
@@ -69,9 +71,10 @@ export function Kit() {
               </DialogFooter>
             </DialogContent>
           </Dialog>
-          <Button disabled>Save changes</Button>
         </div>
+        <KitControls />
       </section>
+      <Toaster theme={theme} />
     </main>
   )
 }

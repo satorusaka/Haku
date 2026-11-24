@@ -1,6 +1,8 @@
 import { Button as ButtonPrimitive } from "@base-ui/react/button"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
+import { Loading03Icon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/react'
 
 const buttonVariants = cva(
   "group/button inline-flex shrink-0 items-center justify-center gap-2 rounded-control border border-transparent bg-clip-padding text-studio-small whitespace-nowrap select-none transition-colors duration-(--haku-motion-feedback) ease-(--haku-motion-ease-out) disabled:cursor-not-allowed disabled:bg-surface-raised disabled:text-text-disabled [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
@@ -31,14 +33,26 @@ function Button({
   className,
   variant = "default",
   size = "default",
+  loading = false,
+  children,
+  disabled,
   ...props
-}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
+}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants> & { loading?: boolean }) {
   return (
     <ButtonPrimitive
       data-slot="button"
-      className={cn(buttonVariants({ variant, size, className }))}
       {...props}
-    />
+      className={cn(buttonVariants({ variant, size, className }), loading && 'relative')}
+      aria-busy={loading || props['aria-busy']}
+      disabled={loading || disabled}
+    >
+      {loading ? (
+        <>
+          <span className="inline-flex items-center gap-2 opacity-0">{children}</span>
+          <HugeiconsIcon icon={Loading03Icon} className="absolute size-4 animate-spin text-text-secondary" aria-hidden="true" />
+        </>
+      ) : children}
+    </ButtonPrimitive>
   )
 }
 
