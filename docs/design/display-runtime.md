@@ -1,47 +1,55 @@
 # Display Runtime
 
-**Proposed presentation ·** [Design Language v0.1](README.md)
+**Status:** Current presentation guidance, updated 24 November 2026. It follows the [design direction](direction.md); geometry and behaviour come from the [display system](../architecture/display-system.md) and the accepted ADRs.
 
-Give the calibrated page to the widgets. Keep page navigation, connection status, and settings available without a permanent Studio-style shell. Use the shared theme roles with type and target sizes chosen for the viewing distance, pixel density, and input method. A large wall screen needs hierarchy and breathing room. A compact touchscreen needs usable controls and carefully limited content.
+Give the calibrated page to the widgets. Keep page navigation, connection status and settings available without a permanent Studio-style shell. Choose type and target sizes for the viewing distance, pixel density and input method: a wall screen needs hierarchy and breathing room, a compact touchscreen needs usable controls and limited content.
 
-## Fixed grid and density
+## Grid and footprints
 
-The [display system](../architecture/display-system.md) owns geometry. Its 800×480 CSS px reference uses 10 columns × 6 rows. The illustration below assumes 12 px outer padding and 8 px gaps. A placement keeps its geometry during loading, offline states, errors, resizing of the actual viewport, and changes in the values it shows. Follow the accepted calibration behavior when the viewport differs.
+The [display system](../architecture/display-system.md) owns geometry. The 800 × 480 CSS px reference uses 10 columns × 6 rows with 68 px cells, 10 px gaps and an origin at (15, 11). A widget at column c, row r with footprint w × h sits at (15 + 78c, 11 + 78r) and measures (78w − 10) × (78h − 10). Placements keep their geometry through loading, offline states, errors, viewport changes and changing values. Portrait displays use their own layout under [ADR-019](../decisions/ADR-019-display-level-orientation.md).
 
-| Candidate footprint | Approx. reference size | Useful content |
+| Footprint | Size at 800 × 480 | Useful content |
 | --- | --- | --- |
-| XS · 1×1 | 70×69 px | A short value, binary state, or one action |
-| XS Wide · 2×1 | 149×69 px | Icon, concise label and value, or a single control |
-| Small · 2×2 | 149×147 px | Identity, primary value or state, and one action or supporting item |
-| Medium · 4×2 | 306×147 px | A primary value with a few supporting rows or one small chart |
-| Large · 4×4 | 306×301 px | More detailed but bounded list, chart, artwork, or controls |
-| XL · 6×4 | 462×301 px | A focal composition with distinct regions |
+| XS · 1×1 | 68 × 68 | A short value, a binary state or one action |
+| XS wide · 2×1 | 146 × 68 | Icon, short label and value, or a single control |
+| S · 2×2 | 146 × 146 | Identity, primary value or state, and one action or supporting item |
+| M · 4×2 | 302 × 146 | A primary value with a few supporting rows or one small chart |
+| L · 4×4 | 302 × 302 | A bounded list, chart, artwork or set of controls |
+| XL · 6×4 | 458 × 302 | A focal composition with distinct regions |
 
-Try 14–22 px for compact primary values, 22–32 px in Small, 24–42 px in Medium, and 32–56 px in Large. Supporting labels typically start between 11 and 18 px. These ranges are mockup starting points. Test actual screens and trim secondary content when it crowds the focal content. Preserve identity and units where omission would change the meaning. [Full Page](full-page.md) has a separate composition model.
+Type comes from the `Display/*` text styles in the [tokens](handoff/tokens.json): numerals at 40, 64 and 96 px, body 18, title 24, mono labels 14 and captions 13. Follow the long-value rules in the [design direction](direction.md#display-runtime): values never wrap, labels truncate on one line, titles get two lines, and units scale instead of the type shrinking.
 
 ## Tile anatomy and surfaces
 
-A tile can contain identity, a focal value or control, supporting content, and metadata or an action. A small tile may only need one or two zones. Use an obvious touch target for the primary action, keep metrics aligned as digits change, and give important labels explicit line limits. A widget declares which footprints it supports.
+A tile is a chassis with content, a recessed readout well for the key value, controls and an LED. Small tiles may only need the well and a label. Give the primary action an obvious touch target (44 × 44 CSS px or a profile-tested equivalent), keep digits aligned as they change, and give labels explicit line limits. A widget declares the footprints it supports.
 
-| Surface | Proposed use |
+| Surface | Use |
 | --- | --- |
-| Card | Quiet neutral backing for controls and high-information content |
-| Glass | Translucent backing for images when contrast and performance permit, with an opaque fallback |
-| Clear | Minimal backing for clock, weather, or ambient layouts. Use local scrims or text backings when needed. |
+| Hardware | Light or dark chassis tiles with readout wells. The default. |
+| Glass | Translucent blurred tiles over a background, with opaque wells. Readability follows the [Glass scrim rules](handoff/glass-scrim.md), including the opaque fallback. |
 
-A page-level default and compatible widget override are candidates. Keep themes, page backgrounds, and widget content separate. Optional Ambient and Interactive presentations belong to the component. Ambient favors focal content and stillness. Interactive adds visible affordances and clear feedback where useful.
+The surface is chosen per page. Themes, page backgrounds and widget content stay separate.
 
 ## Data and command states
 
 | State | Treatment |
 | --- | --- |
-| Loading or refreshing | Reserve the final layout. Use a quiet skeleton for first load and keep prior content when refreshing. |
-| Ready | Show reported data and authorized actions. Use words or meaningful icons with color. |
-| Stale | Preserve the last reported value, label it Stale, and show freshness when useful. After an offline restart this follows the accepted cache behavior. |
-| Unavailable | Show short explanatory text in the same footprint when usable data is absent. A device outage keeps the widget in place. |
-| Error or setup required | Show a specific local reason or a Studio setup hint. Keep editing in Studio. |
-| Action pending or failed | Present alongside data state. For the MVP light, reflect the requested state immediately, show Pending only after a delay, and correct the control if the reported outcome differs. Show failure or an unconfirmed result locally. |
+| Loading | Keep the final layout and show a quiet skeleton on first load. Keep prior content when refreshing. |
+| Live | Show reported data and the controls the integration allows. |
+| Stale | Keep the last reported value, dim it to 45% and show the STALE tag. After an offline restart this follows the accepted cache behaviour. |
+| Unavailable | Show NO DATA in the same footprint. A device outage keeps the widget in place. |
+| Setup required | Show SETUP and a short hint to finish in Studio. |
+| Read-only | When the Owner hasn't allowed device control ([ADR-018](../decisions/ADR-018-integration-write-policy.md)), show live state as a readout without a pressable look. |
+| Command pending | Reflect the requested state immediately; show SENDING only after a short delay. |
+| Command outcome | FAILED (danger), NO REPLY (outcome unknown), MISMATCH (the reported state differs) and CANCELED (expired after 8 s; keep the last reported state). |
 
-The [display contract](../decisions/ADR-012-mvp-display-contract.md) governs cache, readiness, and commands. Do not re-enable a control until the display has matching fresh state and the server-authorized interaction is available. Expose device settings over the page. Keep modal focus, keyboard navigation, touch targets, and gestures consistent with the [interaction patterns](interaction-patterns.md).
+The [display contract](../decisions/ADR-012-mvp-display-contract.md) governs cache, readiness and commands. Don't re-enable a control until the display has fresh state and the server allows the action. Status always carries a word or icon, never colour alone.
 
-Test bright and dark imagery, low-powered devices, and the intended viewing distance. Favor stable values and restrained animation. Avoid relying on high-cost blur or background effects for legibility.
+## Chrome
+
+- The page indicator is hidden at rest and appears only while changing pages.
+- Notices (Reconnecting, Offline, Catching up, Rule, Idle return, Calibration) are a glass pill at the top centre over the widgets.
+- Device settings open with a swipe down from a thin top-edge zone, or from a keyboard shortcut.
+- Keyboard and remote focus is a 2 px key-coloured ring 4 px outside the widget.
+
+Test bright and dark imagery, low-powered devices and the intended viewing distance. Favour stable values and restrained animation, and keep an opaque fallback for blur.

@@ -1,6 +1,6 @@
 # Full Page composition
 
-**Proposed ·** [Design Language v0.1](README.md)
+**Status:** Proposed. Sketch proposals of Full Page faces, Composed and Split are on Haku DS page "10 Proposal · Layout families" and Haku Flows page 06; open questions are in the [design direction](direction.md#open-questions).
 
 Full Page is a proposed layout family. A **Page** is the navigable screen. A **Full Page layout** hosts a **Full Page component**, which can propose named complication slots. Use curated zones that retain contrast, scale, and legibility.
 

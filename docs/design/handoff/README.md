@@ -4,7 +4,7 @@
 
 The approved designs live in Sketch: the **Haku DS** library and the **Haku Flows** file in the Haku Sketch workspace ([Haku Flows](https://sketch.com/s/3ad934b8-360d-4bf5-86ac-77a68cd41526)). This folder carries what code needs from them. The design direction behind them is [`direction.md`](../direction.md).
 
-The tokens and component names here replace the v0.1 palette in [`tokens.md`](../tokens.md) and the candidate names in [`admin-studio.md`](../admin-studio.md). Where they disagree, this folder wins.
+The tokens and component names here replace the Design Language v0.1 palette and Admin Studio candidates, which were removed on 24 November 2026.
 
 ## Contents
 

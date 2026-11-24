@@ -1,6 +1,6 @@
 # Declarative presentation design
 
-**Proposed beyond the accepted MVP scope ·** [Design Language v0.1](README.md)
+**Status:** Proposed beyond the accepted MVP scope. See the [design direction](direction.md) for the visual language.
 
 A definition declares supported footprints, expected inputs, presentation, and actions. A widget instance binds the definition to configuration and resources. The grid or slot owns placement. The renderer owns layout, visual tokens, interaction feedback, and accessibility. Built-in MVP definitions already use a versioned composable format under [ADR-013](../decisions/ADR-013-mvp-widget-format-and-identity.md). Use the [MVP data contracts](../proposals/mvp-data-and-message-contracts.md#first-widget-definition) for exact first-slice field names. The wider public builder and third-party model remain proposed under [ADR-007](../decisions/ADR-007-presentation-runtime.md).
 
