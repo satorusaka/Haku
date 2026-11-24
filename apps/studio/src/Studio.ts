@@ -216,8 +216,9 @@ export const Studio = defineComponent({
         ...(usesV1 ? connections.value.map(item =>
           h('section', { key: item.id, class: 'panel integration-panel' }, [
             h('div', { class: 'panel-header' }, [h('h2', item.name), badge(item.allowDeviceControl ? 'Device control on' : 'Read only')]),
-            h('p', { class: 'muted' }, 'Shared resources can show state. With device control on, published controls can operate those resources from paired displays.'),
-            item.allowDeviceControl
+            h('p', { class: 'muted' }, item.kind === 'http-json' ? 'This connector supplies read-only measurements.'
+              : 'Shared resources can show state. With device control on, published controls can operate those resources from paired displays.'),
+            item.kind === 'http-json' ? null : item.allowDeviceControl
               ? button('Turn off device control', () => work(() => setControl(item.id, false)), { disabled: pending.value })
               : button('Review device controls', () => work(async () => {
                 const impact = await authoringV1.writeImpact(item.id)

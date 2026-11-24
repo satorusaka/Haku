@@ -1,0 +1,38 @@
+# Server v1 extension packages
+
+An extension release contains widgets, one read-only JSON connector, or both. The Owner manages source and release lifecycle. Editors can publish compatible widgets and shared resources in their assigned Spaces. Installation records the source, commit, manifest hash and artifact hashes. [Widget and adapter contracts](../decisions/ADR-016-v1-extensions.md) · [Extensions delivery plan](https://github.com/satorusaka/Haku/pull/91)
+
+## GitHub layout and verification
+
+Use a public GitHub repository and create a tag named `v<version>` for each release. Put `haku-extension.json` at the repository root. It declares manifest format 1, a stable namespaced package ID, the canonical lowercase `owner/repo`, a release version, Server major 1 compatibility, and relative JSON paths with SHA-256 digests. Widget keys must start with the package ID and a dot. Use the existing declarative widget schema. Use a new widget release ID whenever its content changes.
+
+GitHub resolves the tag to a commit before Haku reads artifacts. The preview includes the repository's numeric GitHub ID, pinned commit, exact manifest digest and the verified package contents. Confirm the repository and those identifiers on install or update. A repository rename or different numeric ID must be reviewed separately. Haku checks artifact digests as integrity evidence for the selected source. Add only repositories you trust. [GitHub Git references](https://docs.github.com/en/rest/git/refs#get-a-reference) · [GitHub repository contents](https://docs.github.com/en/rest/repos/contents#get-repository-content)
+
+Optionally set `HAKU_V1_EXTENSION_CATALOG` to a public GitHub repository URL. Haku reads `haku-catalog.json` from its default branch and caches discovery results. The catalog lists recommended public repositories and versions. Owners can add sources through the API with or without a curated catalog. A custom repository can publish a GitHub release to make its latest version discoverable. Owners can also inspect a specific tagged version.
+
+## Owner API
+
+Use the same-origin authenticated API. The OpenAPI document specifies request and response shapes. [OpenAPI](../proposals/server-v1/openapi.json)
+
+| Method and path under `/api/v1/extensions` | Purpose |
+| --- | --- |
+| `GET /catalog` | Browse curated and custom repositories with the curated availability status. |
+| `GET /sources`, `POST /sources`, `DELETE /sources/{sourceId}` | List sources, add a verified public GitHub URL, or remove it from discovery. |
+| `GET /catalog/release` | Inspect a repository's recommended, latest, or explicitly versioned release. |
+| `GET /installed`, `GET /installed/{packageId}` | Read the local installation and retained rollback metadata. |
+| `POST /installed` | Install using the preview's repository, version, GitHub ID, commit and manifest digest. |
+| `GET /installed/{packageId}/release`, `PUT /installed/{packageId}/release` | Preview an update and apply it with the preview identifiers and expected active version. |
+| `POST /installed/{packageId}/rollback` | Activate the retained local release using the expected active version. |
+| `GET /installed/{packageId}/impact`, `DELETE /installed/{packageId}` | See attached connections and affected published displays, or remove an unused extension. |
+
+The package lifecycle validates all artifacts before staging. Activation republishes affected displays atomically after checking layout and binding compatibility. A failed update preserves the active release and the rollback release. An extension keeps one locally activatable rollback version. Installed metadata, the active widget definitions, running connections, and local rollback work during a GitHub outage. Remove dependent published uses and configured connections before uninstalling. Use the extension lifecycle for its managed widgets.
+
+## Read-only HTTP JSON
+
+An Owner configures one endpoint per connection. Test it at `POST /installed/{packageId}/connections/test`, create it at `POST /installed/{packageId}/connections`, and read or reconfigure it at `/installed/{packageId}/connections/{integrationId}`. The destination remains fixed for the connection's identity. Use a new connection for a different endpoint. Supply a bearer token if required. Haku encrypts the configuration credential using its existing connection credential mechanism. Document and configure tokens separately from package files.
+
+Public endpoints require HTTPS and public DNS addresses. Explicitly approved LAN endpoints use private IP literals and support HTTP or HTTPS. Prefer HTTPS for credentials. Haku pins the checked destination for each direct GET, validates TLS, rejects redirects, blocks loopback and link-local addresses, and bounds response size, runtime and polling concurrency. Installations restored from backup retain connection and resource identities. Re-enter the token or confirm the tokenless setup and enable the connection after recovery.
+
+Format 1 accepts a single numeric field with a static key or a JSON array that maps objects to keyed resources. Select fields using arrays of property names and numeric indexes. A list response can contain up to 100 entries. Keys must be unique and stable across reports. A complete list defines the current catalog. A null measurement is unavailable, and a failed poll leaves the last value stale while Haku reconnects. Conversion can preserve the value, convert bytes to GiB, or convert milliseconds to seconds. Credentials, hosts and URL paths come from Owner configuration.
+
+An update with active connections must preserve the connector's capability and identity selection. Keep the static key or the list path and key path stable. A renamed label or new numeric value field can preserve published bindings if the provider returns the same keys. The connector reports `sensor.number.v1`, and paired displays receive the normal typed observation through their Space share. [Sample bundle](../../examples/http-json-metrics/README.md)

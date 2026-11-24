@@ -1,10 +1,10 @@
 import type { Pool, PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import { registerIntegration } from './catalog.ts'
-import type { IntegrationConfiguration } from './catalog.ts'
+import type { IntegrationEnrollment, IntegrationKind } from './catalog.ts'
 
 export type Status = 'connecting' | 'ready' | 'offline' | 'invalidCredentials' | 'incompatible' | 'disabled'
-type Integration = { id: string; name: string; kind: IntegrationConfiguration['kind']; enabled: boolean; allowDeviceControl: boolean; status: Status; lastGoodAt: Date | null }
+type Integration = { id: string; name: string; kind: IntegrationKind; enabled: boolean; allowDeviceControl: boolean; status: Status; lastGoodAt: Date | null }
 const summary = 'id, name, kind, enabled, write_policy_id IS NOT NULL AS "allowDeviceControl", status, last_good_at AS "lastGoodAt"'
 const maxIntegrations = 16
 
@@ -24,7 +24,7 @@ export async function readIntegration(db: Pool | PoolClient, id: string) {
   return integration
 }
 
-export async function createIntegration(db: PoolClient, cipher: Parameters<typeof registerIntegration>[1], input: IntegrationConfiguration, providerInstanceId: string) {
+export async function createIntegration(db: PoolClient, cipher: Parameters<typeof registerIntegration>[1], input: IntegrationEnrollment, providerInstanceId: string) {
   await db.query('SELECT pg_advisory_xact_lock(68426712::bigint)')
   const { rows: [capacity] } = await db.query<{ count: number }>(`
     SELECT count(*)::int AS count FROM haku_v1.integrations WHERE retired_at IS NULL
@@ -35,9 +35,10 @@ export async function createIntegration(db: PoolClient, cipher: Parameters<typeo
 
 export async function readIntegrationConfiguration(pool: Pool, id: string) {
   const { rows: [configuration] } = await pool.query<{
-    kind: IntegrationConfiguration['kind']; name: string; endpoint: string; providerInstanceId: string | null; version: string
+    kind: IntegrationKind; name: string; endpoint: string; providerInstanceId: string | null; version: string; extensionId: string | null; allowPrivateEndpoint: boolean
   }>(`
-    SELECT kind, name, endpoint, provider_instance_id AS "providerInstanceId", configuration_version AS version
+    SELECT kind, name, endpoint, provider_instance_id AS "providerInstanceId", configuration_version AS version,
+      extension_id AS "extensionId", allow_private_endpoint AS "allowPrivateEndpoint"
     FROM haku_v1.integrations WHERE id = $1 AND retired_at IS NULL
   `, [id])
   if (!configuration) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
@@ -45,14 +46,14 @@ export async function readIntegrationConfiguration(pool: Pool, id: string) {
 }
 
 export async function replaceIntegrationConfiguration(
-  db: PoolClient, id: string, version: string, providerInstanceId: string, name: string, endpoint: string, envelope: string,
+  db: PoolClient, id: string, version: string, providerInstanceId: string, name: string, endpoint: string, envelope: string, allowPrivateEndpoint = false,
 ) {
   const { rows: [integration] } = await db.query<Integration>(`
-    UPDATE haku_v1.integrations SET name = $4, endpoint = $5, secret_envelope = $6,
+    UPDATE haku_v1.integrations SET name = $4, endpoint = $5, secret_envelope = $6, allow_private_endpoint = $7,
       configuration_version = configuration_version + 1, connection_generation = NULL, catalog_sequence = 0,
       status = CASE WHEN enabled THEN 'connecting' ELSE 'disabled' END
     WHERE id = $1 AND configuration_version = $2 AND provider_instance_id = $3 AND retired_at IS NULL RETURNING ${summary}
-  `, [id, version, providerInstanceId, name, endpoint, envelope])
+  `, [id, version, providerInstanceId, name, endpoint, envelope, allowPrivateEndpoint])
   if (!integration) throw new V1Problem(409, 'INTEGRATION_CHANGED', 'Conflict')
   return integration
 }

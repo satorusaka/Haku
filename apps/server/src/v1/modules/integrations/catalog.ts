@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { adapterV1BatchSize, adapterV1MaxResources, adapterV1ResourceKeySchema, adapterV1ResourceSchema } from '@haku/contracts'
-import type { AdapterV1Resource } from '@haku/contracts'
+import type { AdapterV1Resource, V1JsonConnector } from '@haku/contracts'
 import type { PoolClient } from 'pg'
 import { z } from 'zod'
 import type { integrationCredentialCipher } from './credentials.ts'
@@ -29,28 +29,45 @@ export const integrationConfigurationSchema = z.strictObject({
 type CredentialCipher = ReturnType<typeof integrationCredentialCipher>
 type Delta = z.infer<typeof deltaSchema>
 export type IntegrationConfiguration = z.infer<typeof integrationConfigurationSchema>
+type JsonIntegrationConfiguration = {
+  name: string; kind: 'http-json'; endpoint: string; credential: string; extensionId: string; allowPrivateEndpoint: boolean
+}
+export type IntegrationEnrollment = IntegrationConfiguration | JsonIntegrationConfiguration
+export type IntegrationKind = IntegrationEnrollment['kind']
 
-export async function registerIntegration(db: PoolClient, cipher: CredentialCipher, input: IntegrationConfiguration, providerInstanceId: string | null = null) {
-  const { name, kind, endpoint, credential } = integrationConfigurationSchema.parse(input)
+export async function registerIntegration(db: PoolClient, cipher: CredentialCipher, input: IntegrationEnrollment, providerInstanceId: string | null = null) {
+  const { name, kind, endpoint, credential } = input.kind === 'http-json' ? input : integrationConfigurationSchema.parse(input)
   const id = randomUUID()
-  const { rows: [created] } = await db.query<{ id: string; name: string; kind: IntegrationConfiguration['kind']; enabled: boolean }>(`
-    INSERT INTO haku_v1.integrations (id, name, kind, endpoint, secret_envelope, provider_instance_id)
-    VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, name, kind, enabled
-  `, [id, name, kind, endpoint, cipher.seal(id, credential), providerInstanceId])
+  const { rows: [created] } = await db.query<{ id: string; name: string; kind: IntegrationKind; enabled: boolean }>(`
+    INSERT INTO haku_v1.integrations (id, name, kind, endpoint, secret_envelope, provider_instance_id, extension_id, allow_private_endpoint)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, name, kind, enabled
+  `, [id, name, kind, endpoint, cipher.seal(id, credential), providerInstanceId,
+    input.kind === 'http-json' ? input.extensionId : null, input.kind === 'http-json' && input.allowPrivateEndpoint])
   return created
 }
 
 export async function beginCatalogConnection(db: PoolClient, cipher: CredentialCipher, integrationId: string) {
   const generation = randomUUID()
   const { rows: [connection] } = await db.query<{
-    kind: IntegrationConfiguration['kind']; endpoint: string; secret_envelope: string; provider_instance_id: string | null
+    kind: IntegrationKind; endpoint: string; secret_envelope: string; provider_instance_id: string | null
+    extension_id: string | null; allow_private_endpoint: boolean
   }>(`
     UPDATE haku_v1.integrations SET connection_generation = $2, catalog_sequence = 0, status = 'connecting'
-    WHERE id = $1 AND enabled AND retired_at IS NULL RETURNING kind, endpoint, secret_envelope, provider_instance_id
+    WHERE id = $1 AND enabled AND retired_at IS NULL RETURNING kind, endpoint, secret_envelope, provider_instance_id, extension_id, allow_private_endpoint
   `, [integrationId, generation])
   if (!connection) return null
+  let connector: V1JsonConnector | undefined
+  if (connection.kind === 'http-json') {
+    const { rows: [release] } = await db.query<{ connector: V1JsonConnector }>(`
+      SELECT release.connector FROM haku_v1.extensions AS extension
+      JOIN haku_v1.extension_releases AS release
+        ON release.extension_id = extension.id AND release.version = extension.active_version
+      WHERE extension.id = $1 AND release.connector IS NOT NULL
+    `, [connection.extension_id])
+    connector = release?.connector
+  }
   return {
-    generation,
+    generation, connector, allowPrivateEndpoint: connection.allow_private_endpoint,
     kind: connection.kind,
     endpoint: connection.endpoint,
     providerInstanceId: connection.provider_instance_id,

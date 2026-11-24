@@ -14,3 +14,5 @@ Ordinary component authors choose standard templates or compose approved primiti
 | [Developer tooling](developer-tooling.md) | Preview, validation, and reference components |
 
 Schema syntax, builder signatures, names, and package boundaries are provisional. See the [presentation runtime proposal](../proposals/presentation-runtime.md) for concrete examples and acceptance questions.
+
+See the [Server v1 extension package guide](extensions.md) for GitHub releases, validation, and read-only JSON connectors.

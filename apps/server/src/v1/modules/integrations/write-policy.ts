@@ -4,6 +4,9 @@ import { powerControl } from '../displays/control-contract.ts'
 import { readIntegration } from './lifecycle-store.ts'
 
 export async function setIntegrationWritePolicy(db: PoolClient, id: string, allowDeviceControl: boolean) {
+  if (allowDeviceControl && (await readIntegration(db, id)).kind === 'http-json') {
+    throw new V1Problem(409, 'INTEGRATION_READ_ONLY', 'Conflict')
+  }
   const result = await db.query(`
     UPDATE haku_v1.integrations
     SET write_policy_id = CASE WHEN $2 THEN COALESCE(write_policy_id, gen_random_uuid()) ELSE NULL END

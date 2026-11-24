@@ -1,0 +1,20 @@
+{
+  "formatVersion": 1,
+  "id": "example.metrics",
+  "title": "Sample storage metrics",
+  "repository": "example-public/haku-sample-metrics",
+  "version": "1.1.0",
+  "compatibility": {
+    "serverMajor": 1
+  },
+  "widgets": [
+    {
+      "path": "storage.widget.json",
+      "sha256": "178c56bfb59d38fe225aefc8ddca4e60277bc4bc8bae38b9f93f70eee6fe3626"
+    }
+  ],
+  "connector": {
+    "path": "metrics.connector.json",
+    "sha256": "aca24ef12a4306635b3c6b8a7e6600dfb096fc599028d60c09912738148d1520"
+  }
+}
