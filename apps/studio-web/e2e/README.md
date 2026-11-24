@@ -7,6 +7,17 @@ rehearsal runs on an isolated HTTPS origin:
 - Every other path reaches Server v1, so `/api/v1`, `/health` and `/display/:id` (the Vue Display
   Runtime) work, and the existing OIDC callback to `/studio/` lands on the React app unchanged.
 
+## Try Studio by hand (Docker)
+
+```bash
+npm run serve:disposable -w @haku/studio-web
+```
+
+This starts the same disposable server as the rehearsal on `https://127.0.0.1:8443/studio/` and
+keeps it running, with an Owner (`kai`), an Editor (`mika`, Home only) and one display in each
+Space. Press Ctrl+C to stop it; the database container and certificate are deleted. Set
+`HAKU_REHEARSAL_PORT` to use another port.
+
 ## Run it locally (Docker)
 
 ```bash

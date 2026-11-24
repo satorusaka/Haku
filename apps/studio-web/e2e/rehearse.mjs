@@ -73,7 +73,10 @@ try {
     backend.on('error', () => socket.destroy())
     socket.on('error', () => backend.destroy())
   })
-  await new Promise(resolve => front.listen(0, '127.0.0.1', resolve))
+  // Serve mode uses a fixed port (HAKU_REHEARSAL_PORT, default 8443) so the address stays the same.
+  const serve = process.env.HAKU_REHEARSAL_SERVE === '1'
+  const port = serve ? Number(process.env.HAKU_REHEARSAL_PORT ?? 8443) : 0
+  await new Promise((resolve, reject) => { front.once('error', reject); front.listen(port, '127.0.0.1', resolve) })
   const origin = 'https://127.0.0.1:' + front.address().port
 
   const context = createContextEvaluator(pool)
@@ -109,23 +112,42 @@ try {
   await call('/auth/invitations/redeem', { method: 'POST', body: { ...accounts.editor, code: invitation.code }, status: 201 })
   console.log('Rehearsal server ready at', origin)
 
-  const exitCode = await new Promise(resolve => {
-    const child = spawn('npx', ['playwright', 'test', '-c', 'playwright.e2e.config.ts', ...process.argv.slice(2)], {
-      cwd: fileURLToPath(new URL('..', import.meta.url)),
-      stdio: 'inherit',
-      env: {
-        ...process.env,
-        HAKU_E2E_ORIGIN: origin,
-        HAKU_E2E_INSECURE_TLS: '1',
-        HAKU_E2E_OWNER_USERNAME: accounts.owner.username,
-        HAKU_E2E_OWNER_PASSWORD: accounts.owner.password,
-        HAKU_E2E_EDITOR_USERNAME: accounts.editor.username,
-        HAKU_E2E_EDITOR_PASSWORD: accounts.editor.password,
-      },
+  if (serve) {
+    console.log(`
+Disposable Haku is running. Everything is deleted when you press Ctrl+C.
+
+  Studio            ${origin}/studio/
+  Owner             ${accounts.owner.username} / ${accounts.owner.password}
+  Editor (Home)     ${accounts.editor.username} / ${accounts.editor.password}
+  Spaces            Home (with Hallway clock), Studio flat (with Office portrait)
+
+To pair a display, open a pairing link from Studio in a separate browser window
+(a private window or another browser profile) and select Confirm pairing.
+`)
+    await new Promise(resolve => {
+      process.once('SIGINT', resolve)
+      process.once('SIGTERM', resolve)
     })
-    child.on('exit', resolve)
-  })
-  process.exitCode = exitCode ?? 1
+    console.log('Stopping and deleting the disposable server…')
+  } else {
+    const exitCode = await new Promise(resolve => {
+      const child = spawn('npx', ['playwright', 'test', '-c', 'playwright.e2e.config.ts', ...process.argv.slice(2)], {
+        cwd: fileURLToPath(new URL('..', import.meta.url)),
+        stdio: 'inherit',
+        env: {
+          ...process.env,
+          HAKU_E2E_ORIGIN: origin,
+          HAKU_E2E_INSECURE_TLS: '1',
+          HAKU_E2E_OWNER_USERNAME: accounts.owner.username,
+          HAKU_E2E_OWNER_PASSWORD: accounts.owner.password,
+          HAKU_E2E_EDITOR_USERNAME: accounts.editor.username,
+          HAKU_E2E_EDITOR_PASSWORD: accounts.editor.password,
+        },
+      })
+      child.on('exit', resolve)
+    })
+    process.exitCode = exitCode ?? 1
+  }
 } finally {
   await commands?.close?.()
   await app?.close()
