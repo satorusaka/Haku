@@ -94,6 +94,42 @@ try {
       }
     }
   }
+  for (const [width, height] of [[1440, 900], [768, 900], [390, 844]]) {
+    for (const theme of ['dark', 'light']) {
+      const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' })
+      try {
+        await page.addInitScript(theme => localStorage.setItem('haku.studio.theme', theme), theme)
+        await page.goto(new URL('__kit/templates', origin).href)
+        await page.getByRole('link', { name: 'Kitchen panel' }).waitFor()
+        await page.evaluate(() => document.fonts.ready)
+        await page.screenshot({ path: join(output, `table-${width}-${theme}.png`), animations: 'disabled' })
+        const trigger = page.getByRole('button', { name: 'New display' })
+        await trigger.click()
+        const dialog = page.getByRole('dialog', { name: 'New display' })
+        await dialog.waitFor()
+        const bounds = await dialog.boundingBox()
+        if (width < 768) assert.ok(Math.abs(bounds.y + bounds.height - height) < 2)
+        await page.screenshot({ path: join(output, `template-dialog-${width}-${theme}.png`), animations: 'disabled' })
+        await page.keyboard.press('Escape')
+        await dialog.waitFor({ state: 'hidden' })
+        assert.equal(await trigger.evaluate(element => element === document.activeElement), true)
+        await page.getByRole('textbox', { name: 'Search displays' }).fill('xyz')
+        await page.getByRole('heading', { name: 'No matching displays' }).waitFor()
+        await page.getByRole('button', { name: 'Clear search' }).click()
+        await page.getByRole('link', { name: 'Kitchen panel' }).click()
+        await page.getByRole('heading', { name: 'Kitchen panel' }).waitFor()
+        await page.screenshot({ path: join(output, `detail-${width}-${theme}.png`), animations: 'disabled' })
+        await page.getByRole('tab', { name: 'Pages' }).click()
+        await page.getByRole('tabpanel', { name: 'Pages' }).waitFor()
+        await page.goto(new URL('__kit/templates?state=loading', origin).href)
+        await page.getByRole('status').filter({ hasText: 'Loading displays' }).waitFor({ state: 'attached' })
+        await page.goto(new URL('__kit/templates?state=empty', origin).href)
+        await page.getByRole('heading', { name: 'No displays yet' }).waitFor()
+      } finally {
+        await page.close()
+      }
+    }
+  }
   console.log(`Studio screenshots: ${output}`)
 } finally {
   await browser?.close()
