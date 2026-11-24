@@ -21,6 +21,7 @@
 | [ADR-017 · Production frontend stack](ADR-017-production-frontend.md) | Accepted |
 | [ADR-018 · Integration-level write permission for published widgets](ADR-018-integration-write-policy.md) | Accepted |
 | [ADR-019 · Display-level orientation](ADR-019-display-level-orientation.md) | Accepted. Implementation pending. |
+| [ADR-021 · Studio editor canvas on React Flow](ADR-021-editor-canvas.md) | Proposed |
 
 **Proposed** awaits a decision. **Accepted** records a decision approved by the project owner. **Superseded** remains as history and links to its replacement. **Rejected** records a considered decision that was declined.
 
