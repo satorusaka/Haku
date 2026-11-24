@@ -1,0 +1,51 @@
+import { z } from 'zod'
+import {
+  extensionDigestSchema, extensionIdSchema, extensionLabelSchema, extensionRepositorySchema,
+  extensionVersionSchema, v1ExtensionManifestSchema, v1JsonConnectorSchema,
+} from './v1-extensions.ts'
+
+const repository = extensionRepositorySchema
+const version = extensionVersionSchema
+const githubId = z.string().regex(/^[1-9][0-9]{0,15}$/)
+const releasePin = z.object({
+  version, githubId,
+  commit: z.string().regex(/^[a-f0-9]{40}$/),
+  manifestDigest: extensionDigestSchema,
+})
+
+export const v1ExtensionBrowseSchema = z.object({
+  curatedStatus: z.enum(['unconfigured', 'ready', 'stale', 'unavailable']),
+  items: z.array(z.object({
+    repository, curated: z.boolean(), title: extensionLabelSchema, version: version.nullable(),
+  })).max(132),
+})
+
+export const v1ExtensionSourceSchema = z.object({ id: z.uuid(), repository, githubId })
+export const v1ExtensionSourceListSchema = z.object({ items: z.array(v1ExtensionSourceSchema).max(32) })
+
+export const v1ExtensionPreviewSchema = releasePin.extend({
+  repository,
+  curated: z.boolean(),
+  manifest: v1ExtensionManifestSchema,
+  widgets: z.array(z.object({ key: z.string().min(1).max(128), title: extensionLabelSchema, release: z.string().min(1).max(64) })).max(8),
+  hasConnector: z.boolean(),
+}).refine(release => release.version === release.manifest.version && release.repository === release.manifest.repository)
+
+const installation = releasePin.pick({ githubId: true }).extend({
+  id: z.uuid(), packageKey: extensionIdSchema, repository, curated: z.boolean(),
+  activeVersion: version, previousVersion: version.nullable(),
+})
+const storedRelease = releasePin.omit({ githubId: true }).extend({
+  manifest: v1ExtensionManifestSchema, connector: v1JsonConnectorSchema.nullable(),
+})
+
+export const v1ExtensionInstalledListSchema = z.object({
+  items: z.array(installation.extend(storedRelease.pick({ manifest: true, commit: true, manifestDigest: true }).shape)).max(32),
+})
+
+export const v1ExtensionActivationSchema = z.object({
+  extension: installation, release: storedRelease,
+  affectedDisplayIds: z.array(z.uuid()), integrationIds: z.array(z.uuid()).max(16),
+})
+
+export type V1ExtensionPreview = z.infer<typeof v1ExtensionPreviewSchema>

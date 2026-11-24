@@ -42,3 +42,9 @@ export {
   v1ExtensionCatalogSchema, v1ExtensionManifestSchema, v1JsonConnectorSchema,
 } from './v1-extensions.ts'
 export type { V1ExtensionManifest, V1JsonConnector } from './v1-extensions.ts'
+
+export {
+  v1ExtensionActivationSchema, v1ExtensionBrowseSchema, v1ExtensionInstalledListSchema, v1ExtensionPreviewSchema,
+  v1ExtensionSourceListSchema, v1ExtensionSourceSchema,
+} from './v1-extension-studio.ts'
+export type { V1ExtensionPreview } from './v1-extension-studio.ts'
