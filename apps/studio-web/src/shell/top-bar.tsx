@@ -106,7 +106,8 @@ export function TopBar({ variant, crumbs, workspaceName, serverStatus, showNotif
       <div
         className={cn(
           "flex h-full shrink-0 items-center gap-2.5 px-4",
-          variant === "sidebar" && "border-r border-border-default transition-[width] duration-(--haku-motion-panel-in) ease-haku",
+          // Sketch draws a short 20 px divider between the logo column and the breadcrumb, not a full-height rule.
+          variant === "sidebar" && "relative transition-[width] duration-(--haku-motion-panel-in) ease-haku after:absolute after:top-1/2 after:right-0 after:h-5 after:w-px after:-translate-y-1/2 after:bg-border-default",
           variant === "sidebar" && (sidebarCollapsed ? "w-14 justify-center px-0" : "w-60"),
           variant === "editor" && "pr-0"
         )}
