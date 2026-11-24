@@ -6,7 +6,7 @@ Give the calibrated page to the widgets. Keep page navigation, connection status
 
 ## Grid and footprints
 
-The [display system](../architecture/display-system.md) owns geometry. The 800 × 480 CSS px reference uses 10 columns × 6 rows with 68 px cells, 10 px gaps and an origin at (15, 11). A widget at column c, row r with footprint w × h sits at (15 + 78c, 11 + 78r) and measures (78w − 10) × (78h − 10). Placements keep their geometry through loading, offline states, errors, viewport changes and changing values. Portrait displays use their own layout under [ADR-019](../decisions/ADR-019-display-level-orientation.md).
+The [display system](../architecture/display-system.md) owns geometry. In the designs, the 800 × 480 CSS px reference uses 10 columns × 6 rows with 68 px cells, 10 px gaps and an origin at (15, 11). The current profile contract uses one 12 px padding and 8 px gaps instead; the difference is an [open item in the display system](../architecture/display-system.md#calibration-and-reference-grid). A widget at column c, row r with footprint w × h sits at (15 + 78c, 11 + 78r) and measures (78w − 10) × (78h − 10). Placements keep their geometry through loading, offline states, errors, viewport changes and changing values. Portrait displays use their own layout under [ADR-019](../decisions/ADR-019-display-level-orientation.md).
 
 | Footprint | Size at 800 × 480 | Useful content |
 | --- | --- | --- |

@@ -36,7 +36,7 @@ The tokens and component names here replace the Design Language v0.1 palette and
 ## Breakpoints and screens
 
 - Studio: 1440 desktop, 768 tablet, 390 phone. The editor needs at least tablet landscape (1024); on a phone it's a read-only preview (N7).
-- Display reference: 800 × 480 CSS px, 10 × 6 grid, cell 68, gap 10, origin (15, 11). A widget at column c, row r with footprint w × h sits at (15 + 78c, 11 + 78r) and measures (78w − 10) × (78h − 10).
+- Display reference in the designs: 800 × 480 CSS px, 10 × 6 grid, cell 68, gap 10, origin (15, 11). The profile contract currently uses one 12 px padding and 8 px gaps; until that open item in the [display system](../../architecture/display-system.md#calibration-and-reference-grid) is decided, code follows the contract. A widget at column c, row r with footprint w × h sits at (15 + 78c, 11 + 78r) and measures (78w − 10) × (78h − 10).
 - Screen codes in file names match Haku Flows: O onboarding, F fleet and pairing, E editor, R runtime, I integrations, N narrow Studio, Z empty states, K extensions.
 
 ## First flow (HAK-84)
@@ -49,7 +49,7 @@ Sign in (`o2`) → Displays (`f1`) → New display (`f2`) → Pair display (`f3`
 - **Motion** durations are provisional. Refine them while building the frontend and feed the final values back into Sketch and `tokens.json`.
 - **QR codes:** the implementing agent chooses the generator. It must produce a real, scannable code for the pairing link, render crisply at any size (SVG preferred), and work offline.
 - **Glass scrim:** see [`glass-scrim.md`](glass-scrim.md) (proposed; validate on the reference display).
-- **Charts (recommended, pending confirmation):**
+- **Charts (decided):**
   - Studio uses shadcn/ui's Chart component, which wraps Recharts, themed with the tokens. It covers the Overview stat-and-area rows.
   - The shared renderer doesn't use a chart library. The display's dot-matrix bars, step lines, sparklines and dot rings are small, fixed-size SVG primitives in `packages/renderer`, using `d3-shape` and `d3-scale` only if the maths needs them. This keeps shadcn/ui and Recharts out of the renderer and the kiosk bundle small.
 
