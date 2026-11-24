@@ -27,7 +27,7 @@ try {
         await page.evaluate(() => document.fonts.ready)
         assert.equal(await page.evaluate(() => document.fonts.check('14px Geist')), true)
         assert.equal(await page.evaluate(() => document.fonts.check('13px "Geist Mono"')), true)
-        assert.equal(await page.getByText('Each display belongs to one Space.').evaluate(element => getComputedStyle(element).fontWeight), '500')
+        assert.equal(await page.getByText('Each display belongs to one Space.', { exact: true }).evaluate(element => getComputedStyle(element).fontWeight), '500')
         await page.screenshot({ path: join(output, `kit-${width}-${theme}.png`), fullPage: true })
         const trigger = page.getByRole('button', { name: 'Open dialog' })
         await trigger.click()
@@ -50,6 +50,13 @@ try {
         assert.equal(await page.getByRole('checkbox', { name: 'Mixed' }).getAttribute('aria-checked'), 'mixed')
         await page.getByRole('button', { name: 'Show secret' }).click()
         assert.equal(await page.getByLabel('Secret input').getAttribute('type'), 'text')
+        const compositeLink = page.getByRole('textbox', { name: 'Pairing link' })
+        await compositeLink.waitFor()
+        assert.match(await compositeLink.inputValue(), /#pair=fixture-only$/)
+        await page.getByRole('button', { name: 'Copy pairing link' }).click()
+        await page.getByText(/Pairing link copied|Copy the selected pairing link manually/).waitFor()
+        await page.getByRole('button', { name: 'Actions for Desk clock' }).click()
+        await page.getByRole('menuitem', { name: 'View display details' }).waitFor()
       } finally {
         await page.close()
       }

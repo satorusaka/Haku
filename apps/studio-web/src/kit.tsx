@@ -7,7 +7,9 @@ import {
 } from '@studio/components/ui/dialog'
 import { readTheme, saveTheme } from './theme.ts'
 import { KitControls } from './kit-controls.tsx'
+import { KitComposites } from './kit-composites.tsx'
 import { Toaster } from '@studio/components/ui/sonner'
+import { TooltipProvider } from '@studio/components/ui/tooltip'
 
 const surfaces = [
   ['Canvas', 'bg-surface-canvas'],
@@ -28,6 +30,7 @@ export function Kit() {
   }
 
   return (
+    <TooltipProvider>
     <main className="mx-auto max-w-5xl px-4 py-8 sm:px-10 sm:py-12">
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border-default pb-5">
         <h1 className="text-studio-display">Studio kit</h1>
@@ -74,7 +77,9 @@ export function Kit() {
         </div>
         <KitControls />
       </section>
+      <KitComposites />
       <Toaster theme={theme} />
     </main>
+    </TooltipProvider>
   )
 }
