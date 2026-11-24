@@ -77,3 +77,34 @@ for (const theme of ["dark", "light"] as const) {
     await expect(dialog).toHaveScreenshot(`dialog-${theme}.png`)
   })
 }
+
+test("responsive dialog is a dialog at 1440 and a bottom sheet at 390", async ({ page }, info) => {
+  await openKit(page, "dark")
+  const trigger = page.getByRole("button", { name: "Open responsive dialog" })
+  await trigger.click()
+  const surface = page.getByRole("dialog", { name: "New display" })
+  await expect(surface).toBeVisible()
+  const box = (await surface.boundingBox())!
+  const viewport = page.viewportSize()!
+  if (info.project.name.startsWith("phone")) {
+    expect(Math.round(box.width)).toBe(viewport.width)
+    expect(Math.round(box.y + box.height)).toBeGreaterThanOrEqual(viewport.height - 1)
+  } else {
+    expect(box.width).toBeLessThanOrEqual(520)
+  }
+  await page.keyboard.press("Escape")
+  await expect(surface).toBeHidden()
+  await expect(trigger).toBeFocused()
+})
+
+test("composites: the QR code decodes to the full pairing link in both themes", async ({ page }) => {
+  const { PNG } = await import("pngjs")
+  const jsQR = (await import("jsqr")).default
+  for (const theme of ["dark", "light"] as const) {
+    await openKit(page, theme)
+    const qr = page.getByRole("img", { name: "QR code for the pairing link" })
+    const png = PNG.sync.read(await qr.screenshot())
+    const decoded = jsQR(new Uint8ClampedArray(png.data), png.width, png.height)
+    expect(decoded?.data).toBe("https://haku.example/display/0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e10#pair=7Q4M-NV2K-81XD-QF6T")
+  }
+})

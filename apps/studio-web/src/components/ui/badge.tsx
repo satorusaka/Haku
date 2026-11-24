@@ -30,6 +30,9 @@ function Badge({
   render,
   ...props
 }: useRender.ComponentProps<"span"> & VariantProps<typeof badgeVariants>) {
+  if (import.meta.env.DEV && typeof props.children === "string" && props.children.length > 12) {
+    console.warn(`Badge text "${props.children}" is longer than 12 characters; shorten it to fit a 2×2 header.`)
+  }
   return useRender({
     defaultTagName: "span",
     props: mergeProps<"span">(

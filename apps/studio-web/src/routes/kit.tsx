@@ -5,6 +5,7 @@ import tokens from "@haku/tokens/tokens.json"
 
 import { Icon } from "@/components/icon"
 import { Button } from "@/components/ui/button"
+import { KitComposites } from "@/routes/kit-composites"
 import { KitPrimitives } from "@/routes/kit-primitives"
 import { cn } from "@/lib/utils"
 import { useTheme, type Theme } from "@/theme/theme"
@@ -258,6 +259,7 @@ export default function Kit() {
           </div>
         </Section>
         <KitPrimitives />
+        <KitComposites />
       </main>
     </div>
   )
