@@ -27,10 +27,15 @@ const badgeVariants = cva(
 function Badge({
   className,
   tone = "neutral",
+  allowLong = false,
   render,
   ...props
-}: useRender.ComponentProps<"span"> & VariantProps<typeof badgeVariants>) {
-  if (import.meta.env.DEV && typeof props.children === "string" && props.children.length > 12) {
+}: useRender.ComponentProps<"span"> &
+  VariantProps<typeof badgeVariants> & {
+    /** Skip the 12-character check. Only for Studio chrome that isn't a widget tag ("Server online"). */
+    allowLong?: boolean
+  }) {
+  if (import.meta.env.DEV && !allowLong && typeof props.children === "string" && props.children.length > 12) {
     console.warn(`Badge text "${props.children}" is longer than 12 characters; shorten it to fit a 2×2 header.`)
   }
   return useRender({

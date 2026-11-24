@@ -11,7 +11,7 @@ export default defineConfig({
   snapshotPathTemplate: "{testDir}/__screenshots__/{testFilePath}/{arg}-{projectName}{ext}",
   fullyParallel: true,
   reporter: [["list"]],
-  expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.01, animations: "disabled" } },
+  expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.002, animations: "disabled" } },
   use: {
     // Production build under the real /studio/ base. Tests use relative paths ("__kit"), not "/__kit".
     baseURL: `http://127.0.0.1:${port}/studio/`,
@@ -20,6 +20,8 @@ export default defineConfig({
   },
   projects: [
     { name: "desktop-1440", use: { viewport: { width: 1440, height: 900 } } },
+    // Shell and page templates are also checked at 768 (tests tagged @tablet).
+    { name: "tablet-768", grep: /@tablet/, use: { viewport: { width: 768, height: 1024 }, hasTouch: true } },
     { name: "phone-390", use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } },
   ],
   webServer: {
