@@ -147,7 +147,7 @@ export function AppShell({
       </TopBar>
       <div className="flex">
         {layout === "sidebar" ? <Sidebar groups={groups} activeId={activeNav} counts={counts} collapsed={collapsed} onToggle={toggleSidebar} /> : null}
-        <main id="main" tabIndex={-1} className="min-w-0 flex-1 px-6 pt-10 pb-16 outline-none lg:px-10">
+        <main id="main" tabIndex={-1} className="min-w-0 flex-1 px-6 pt-7 pb-16 outline-none lg:px-10">
           {children}
         </main>
       </div>
