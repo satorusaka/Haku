@@ -83,8 +83,8 @@ export async function verifyV1Retention(setup, serving) {
   }
   await setup.query(`
     INSERT INTO haku_v1.runtime_commands (pairing_id, command_id, display_id, revision_id, instance_id,
-      input_key, grant_id, generation, resource_id, desired_power, status)
-    VALUES ($1, gen_random_uuid(), $2, $3, $4, 'light', gen_random_uuid(), gen_random_uuid(), $5, false, 'confirmed')
+      input_key, generation, resource_id, desired_power, status)
+    VALUES ($1, gen_random_uuid(), $2, $3, $4, 'light', gen_random_uuid(), $5, false, 'confirmed')
   `, [pairing, display, historyCommand, instance, resource])
 
   const ids = async (table, field, value) => (await setup.query(

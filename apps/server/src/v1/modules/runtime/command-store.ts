@@ -14,14 +14,15 @@ type Command = Omit<V1Command, 'expiresAt'> & {
   instanceId: string
   inputKey: string
   resourceId: string
-  grantId: string
+  shareId: string | null
+  writePolicyId: string | null
   generation: string
   desiredPower: boolean
   expiresAt: Date
 }
-type Target = { resourceId: string; resourceKey: string; integrationId: string; grantId: string; generation: string | null; online: boolean }
+type Target = { resourceId: string; resourceKey: string; integrationId: string; shareId: string; writePolicyId: string; generation: string | null; online: boolean }
 const columns = `id, pairing_id AS "pairingId", command_id AS "commandId", display_id AS "displayId", revision_id AS "revisionId",
-  instance_id AS "instanceId", input_key AS "inputKey", resource_id AS "resourceId", grant_id AS "grantId",
+  instance_id AS "instanceId", input_key AS "inputKey", resource_id AS "resourceId", share_id AS "shareId", write_policy_id AS "writePolicyId",
   generation, desired_power AS "desiredPower", status, expires_at AS "expiresAt"`
 const noticeColumns = 'pairing_id AS "pairingId", command_id AS "commandId", revision_id AS "revisionId", status AS outcome'
 const intakeLock = 68426713
@@ -55,18 +56,15 @@ async function lockTarget(db: PoolClient, displayId: string, spaceId: string, sc
   const { rows: [target] } = await db.query<Target>(`
     SELECT resource.id AS "resourceId", resource.external_key AS "resourceKey", integration.id AS "integrationId",
       integration.connection_generation AS generation, (integration.enabled AND integration.status = 'ready') AS online,
-      approval.id AS "grantId"
+      share.id AS "shareId", integration.write_policy_id AS "writePolicyId"
     FROM haku_v1.display_revision_bindings AS binding
     JOIN haku_v1.resources AS resource ON resource.id = binding.resource_id AND resource.retired_at IS NULL
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id AND integration.retired_at IS NULL
     JOIN haku_v1.resource_shares AS share ON share.resource_id = resource.id AND share.space_id = $5
     JOIN haku_v1.spaces AS space ON space.id = share.space_id AND NOT space.archived
-    JOIN haku_v1.control_grants AS approval ON approval.display_id = binding.display_id AND approval.instance_id = binding.instance_id
-      AND approval.input_key = binding.input_key AND approval.resource_id = resource.id AND approval.share_id = share.id
-      AND approval.capability = $6 AND approval.action = $7 AND approval.action_contract = $8
     WHERE binding.display_id = $1 AND binding.revision_id = $2 AND binding.instance_id = $3 AND binding.input_key = $4
-      AND $6 = ANY(resource.capabilities)
-  `, [...ids, spaceId, powerControl.capability, powerControl.action, powerControl.contract])
+      AND binding.power_control AND integration.write_policy_id IS NOT NULL AND $6 = ANY(resource.capabilities)
+  `, [...ids, spaceId, powerControl.capability])
   return target
 }
 
@@ -93,7 +91,7 @@ export function createCommandStore(pool: Pool, isReady: IsReady) {
           throw new V1Problem(409, 'REVISION_CHANGED', 'Conflict', undefined, { currentRevisionId: activeRevisionId })
         }
         const target = await lockTarget(db, displayId, spaceId, request)
-        if (!target) throw new V1Problem(403, 'CONTROL_NOT_GRANTED', 'Forbidden')
+        if (!target) throw new V1Problem(403, 'CONTROL_NOT_ALLOWED', 'Forbidden')
         await db.query('SELECT pg_advisory_xact_lock($1::bigint)', [intakeLock])
         const generation = target.generation
         if (!generation || !target.online || !isReady({ ...target, generation })) throw unavailable()
@@ -105,10 +103,10 @@ export function createCommandStore(pool: Pool, isReady: IsReady) {
         if (capacity.full) throw busy()
         const { rows: [command] } = await db.query<Command>(`
           INSERT INTO haku_v1.runtime_commands (pairing_id, command_id, display_id, revision_id, instance_id, input_key,
-            grant_id, generation, resource_id, desired_power)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+            share_id, write_policy_id, generation, resource_id, desired_power)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
           ON CONFLICT DO NOTHING RETURNING ${columns}
-        `, [pairingId, commandId, displayId, revisionId, instanceId, inputKey, target.grantId, generation, target.resourceId, args.isOn])
+        `, [pairingId, commandId, displayId, revisionId, instanceId, inputKey, target.shareId, target.writePolicyId, generation, target.resourceId, args.isOn])
         if (!command) throw busy()
         return present(command)
       })
@@ -141,8 +139,9 @@ export function createCommandStore(pool: Pool, isReady: IsReady) {
           WHERE pairing.id = $1 AND display.id = $2 FOR SHARE OF pairing
         `, [command.pairingId, command.displayId, command.revisionId])
         const target = authority?.active ? await lockTarget(db, command.displayId, position.id, command) : undefined
-        const current = target && target.grantId === command.grantId && target.generation === command.generation && target.online
-          && isReady({ ...target, generation: command.generation }) ? { ...target, generation: command.generation } : undefined
+        const current = target && target.shareId === command.shareId && target.writePolicyId === command.writePolicyId
+          && target.generation === command.generation && target.online && isReady({ ...target, generation: command.generation })
+          ? { ...target, generation: command.generation } : undefined
         const { rows: [updated] } = await db.query<{ status: V1Command['status'] }>(`
           UPDATE haku_v1.runtime_commands
           SET status = CASE WHEN $2::boolean AND expires_at > clock_timestamp() THEN 'dispatching' ELSE 'canceled' END

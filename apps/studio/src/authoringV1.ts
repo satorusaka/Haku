@@ -1,10 +1,13 @@
 import { api, apiV1, RequestError } from '@haku/browser'
 import {
-  builtinLight, draftConfigSchema, v1ConfigurationSchema, v1ControlGrantPageSchema, v1DisplayDraftSchema, v1DisplayPageSchema,
-  v1DisplayRevisionSchema, v1DisplaySummarySchema, v1InstalledWidgetPageSchema, v1IntegrationPageSchema, v1IntegrationSchema,
+  builtinLight, draftConfigSchema, v1ConfigurationSchema, v1DisplayDraftSchema, v1DisplayPageSchema,
+  v1DisplayRevisionSchema, v1DisplaySummarySchema, v1InstalledWidgetPageSchema, v1IntegrationPageSchema, v1IntegrationSchema, v1IntegrationWriteImpactPageSchema,
   v1PairingPageSchema, v1PairLinkSchema, v1ResourcePageSchema, v1SpacePageSchema,
 } from '@haku/contracts'
 import type { DisplayDraft, DisplaySummary, DraftConfig, Resource, V1Configuration } from '@haku/contracts'
+
+type Integration = ReturnType<typeof v1IntegrationSchema.parse>
+export type AuthoringResource = Resource & Pick<ReturnType<typeof v1ResourcePageSchema.parse>['items'][number], 'allowDeviceControl' | 'availability'>
 
 type Page<T> = { items: T[]; nextCursor: string | null }
 type ResponseSchema<T> = { parse(value: unknown): T }
@@ -80,10 +83,10 @@ export const authoringV1 = {
     if (!light) throw new RequestError(422, { code: 'WIDGET_UNAVAILABLE', message: 'The bundled Light widget is unavailable.' })
     return light
   },
-  async resources(spaceId: string): Promise<Resource[]> {
+  async resources(spaceId: string): Promise<AuthoringResource[]> {
     const resources = await list(spacePath(spaceId) + '/resources', v1ResourcePageSchema)
     return resources.filter(resource => resource.availability !== 'retired' && resource.capabilities.includes('light.power.v1'))
-      .map(resource => ({ id: resource.id, label: resource.label, capability: 'light.v1' }))
+      .map(resource => ({ id: resource.id, label: resource.label, capability: 'light.v1', allowDeviceControl: resource.allowDeviceControl, availability: resource.availability }))
   },
   async draft(displayId: string, lightDefinitionId: string): Promise<DisplayDraft> {
     const draft = await apiV1(displayPath(displayId) + '/draft', v1DisplayDraftSchema)
@@ -108,15 +111,14 @@ export const authoringV1 = {
   },
   revokePairing: (displayId: string, pairingId: string) =>
     api<void>(displayPath(displayId) + '/pairings/' + encodeURIComponent(pairingId), { method: 'DELETE' }),
-  grants: (displayId: string) => list(displayPath(displayId) + '/control-grants', v1ControlGrantPageSchema),
-  setGrant: (displayId: string, expectedRevisionId: string, instanceId: string, resourceId: string, enabled: boolean) =>
-    api<void>(displayPath(displayId) + '/control-grants', {
-      method: 'PUT', body: {
-        expectedRevisionId, enabled, grant: { instanceId, inputKey: 'light', resourceId, capability: 'light.power.v1', action: 'setPower' },
-      },
-    }),
-  async homeAssistant() {
-    const integration = (await list('/integrations', v1IntegrationPageSchema)).find(item => item.kind === 'home-assistant')
+  integrations: () => list('/integrations', v1IntegrationPageSchema),
+  writeImpact: (id: string) => list('/integrations/' + encodeURIComponent(id) + '/write-impact', v1IntegrationWriteImpactPageSchema),
+  setWritePolicy: (id: string, allowDeviceControl: boolean) => apiV1(
+    '/integrations/' + encodeURIComponent(id) + '/write-policy', v1IntegrationSchema,
+    { method: 'PUT', body: { allowDeviceControl } },
+  ),
+  async homeAssistant(integrations: Integration[]) {
+    const integration = integrations.find(item => item.kind === 'home-assistant')
     if (!integration) return { mode: 'home-assistant' as const, status: 'unconfigured' as const, count: 0 }
     const resources = await list('/integrations/' + encodeURIComponent(integration.id) + '/resources', v1ResourcePageSchema)
     const count = resources.filter(resource => resource.availability !== 'retired' && resource.capabilities.includes('light.power.v1')).length

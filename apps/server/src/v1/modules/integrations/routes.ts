@@ -3,16 +3,19 @@ import type { Pool } from 'pg'
 import { z } from 'zod'
 import { createPaging, validate } from '../../http.ts'
 import { requireOwner } from '../identity/http.ts'
-import { humanAudit } from '../operations/audit.ts'
+import { auditedChange, humanAudit } from '../operations/audit.ts'
+import type { RuntimeChanges } from '../runtime/changes.ts'
+import { listIntegrationWriteImpact, setIntegrationWritePolicy } from './write-policy.ts'
 import { integrationConfigurationSchema, integrationCredentialSchema } from './catalog.ts'
 import type { createIntegrationLifecycle } from './lifecycle.ts'
 import { listIntegrations, readIntegration, readIntegrationImpact } from './lifecycle-store.ts'
 
 const params = z.strictObject({ integrationId: z.uuid().toLowerCase() })
+const writePolicyInput = z.strictObject({ allowDeviceControl: z.boolean() })
 const enabledInput = z.strictObject({ enabled: z.boolean() })
 const credentialInput = z.strictObject({ credential: integrationCredentialSchema })
 
-export function registerIntegrationRoutes(app: FastifyInstance, pool: Pool, cursorKey: Buffer, lifecycle: ReturnType<typeof createIntegrationLifecycle>) {
+export function registerIntegrationRoutes(app: FastifyInstance, pool: Pool, cursorKey: Buffer, lifecycle: ReturnType<typeof createIntegrationLifecycle>, changes: RuntimeChanges) {
   const { readPage, pageOf } = createPaging(cursorKey)
 
   app.post('/api/v1/integrations/test', { bodyLimit: 32768 }, async request => {
@@ -63,6 +66,25 @@ export function registerIntegrationRoutes(app: FastifyInstance, pool: Pool, curs
     const { integrationId } = validate(params, request.params)
     await lifecycle.reconnect(integrationId, humanAudit(owner, request.id))
     return reply.code(202).send()
+  })
+
+  app.get('/api/v1/integrations/:integrationId/write-impact', async request => {
+    const owner = await requireOwner(pool, request)
+    const { integrationId } = validate(params, request.params)
+    const page = readPage(`write-impact:${owner.id}:${integrationId}`, request)
+    page.count = Math.min(page.count, 11)
+    return pageOf(page, await listIntegrationWriteImpact(pool, integrationId, page.after, page.count))
+  })
+
+  app.put('/api/v1/integrations/:integrationId/write-policy', { bodyLimit: 4096 }, async request => {
+    const owner = await requireOwner(pool, request)
+    const { integrationId } = validate(params, request.params)
+    const { allowDeviceControl } = validate(writePolicyInput, request.body)
+    const integration = await auditedChange(pool, humanAudit(owner, request.id),
+      allowDeviceControl ? 'integration.write.enable' : 'integration.write.disable', [integrationId],
+      db => setIntegrationWritePolicy(db, integrationId, allowDeviceControl))
+    changes.emit('integration', integrationId)
+    return integration
   })
 
   app.get('/api/v1/integrations/:integrationId/impact', async request => {

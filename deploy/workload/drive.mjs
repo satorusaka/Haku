@@ -187,13 +187,13 @@ async function exerciseOutage(owner, integrations, failed, unaffected) {
     await until('provider loss and disabled affected controls', async () => {
       const [integration, state] = await Promise.all([owner('/integrations/' + integrations[0]), snapshot(failed)])
       const bound = state.widgets[0]
-      return integration.status === 'offline' && bound.inputs.light.availability !== 'ready' && !bound.grantedActions.length
+      return integration.status === 'offline' && bound.inputs.light.availability !== 'ready' && !bound.availableActions.length
     }, 15000)
     let checks = 0
     do {
       const state = await snapshot(unaffected)
       assert.ok(state.widgets.every(widget => widget.inputs.light.availability === 'ready'))
-      assert.ok(state.widgets[0].grantedActions.some(grant => grant.action === 'setPower'))
+      assert.ok(state.widgets[0].availableActions.some(grant => grant.action === 'setPower'))
       const planned = state.widgets[0]
       const commandId = randomUUID()
       await sample('commandIntake', () => api('/runtime/commands', {

@@ -19,7 +19,7 @@ const inputState = z.discriminatedUnion('availability', [
 const widgetState = z.strictObject({
   instanceId: id,
   inputs: z.record(key, inputState).refine(inputs => Object.keys(inputs).length <= 32),
-  grantedActions: z.array(z.strictObject({ inputKey: key, action: z.literal('setPower') })).max(16),
+  availableActions: z.array(z.strictObject({ inputKey: key, action: z.literal('setPower') })).max(16),
 })
 const version = z.strictObject({
   id,

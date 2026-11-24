@@ -14,6 +14,7 @@ type Action =
   | 'display.create' | 'display.rename' | 'display.archive' | 'display.publish'
   | 'pairing.link' | 'pairing.redeem' | 'pairing.revoke' | 'control.grant' | 'control.revoke'
   | 'integration.create' | 'integration.update' | 'integration.credential' | 'integration.enable'
+  | 'integration.write.enable' | 'integration.write.disable'
   | 'integration.disable' | 'integration.reconnect' | 'integration.retire'
   | 'widget.stage' | 'widget.activate' | 'widget.retire'
   | 'rule.create' | 'rule.revise' | 'rule.enable' | 'rule.disable' | 'rule.retire'

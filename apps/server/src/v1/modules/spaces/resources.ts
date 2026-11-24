@@ -8,11 +8,13 @@ type ResourceSummary = {
   integrationId: string
   label: string
   capabilities: string[]
+  allowDeviceControl: boolean
   availability: 'ready' | 'stale' | 'unavailable' | 'retired'
 }
 
 type ResourceRow = Omit<ResourceSummary, 'availability'> & { retired: boolean; enabled: boolean; connected: boolean; generation: string | null }
 const resourceSummary = `resource.id, resource.integration_id AS "integrationId", resource.label, resource.capabilities,
+  integration.write_policy_id IS NOT NULL AS "allowDeviceControl",
   resource.retired_at IS NOT NULL AS retired, integration.enabled, integration.status = 'ready' AS connected,
   integration.connection_generation AS generation`
 

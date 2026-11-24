@@ -45,7 +45,7 @@ export function v1DisplayView(displayId: string, snapshot: V1RuntimeSnapshot): V
     }
     widgets.push({
       instanceId: state.instanceId,
-      powerAllowed: input.availability === 'ready' && state.grantedActions.some(grant => grant.inputKey === 'light' && grant.action === 'setPower'),
+      powerAllowed: input.availability === 'ready' && state.availableActions.some(grant => grant.inputKey === 'light' && grant.action === 'setPower'),
       light: { availability: input.availability, report: { isOn: input.value.isOn, receivedAt: input.receivedAt } },
     })
   }

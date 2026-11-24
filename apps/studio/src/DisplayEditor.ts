@@ -5,6 +5,7 @@ import { builtinLight, draftConfigSchema, fieldIssues, gridProfileSchema, overla
 import type { DisplayDraft, DisplaySummary, DraftConfig, DraftPage, FieldIssue, GridProfile, Orientation, Placement, PowerIntent, Resource, WidgetState } from '@haku/contracts'
 import { CanvasFit, GridPage } from '@haku/renderer'
 import { authoringV1, studioDraftFromV1 } from './authoringV1.ts'
+import type { AuthoringResource } from './authoringV1.ts'
 import { alert, badge, button, field, Modal, status, textInput } from './ui.ts'
 
 const profiles: [keyof GridProfile, string][] = [
@@ -24,6 +25,7 @@ function placementProblem(p: Placement, profile: GridProfile, others: Placement[
 }
 
 type PairLink = { launchUrl: string; url: string; expiresAt: string; qrSvg?: string }
+type CatalogResource = Resource & Partial<Pick<AuthoringResource, 'allowDeviceControl' | 'availability'>>
 type Publication = { display: { revisionId: string; config: DraftConfig } | null; grants: string[] }
 
 export const DisplayEditor = defineComponent({
@@ -39,7 +41,7 @@ export const DisplayEditor = defineComponent({
     const draft = ref<DisplayDraft>()
     const signature = ref('')
     const published = ref<Publication>()
-    const resources = ref<Resource[]>([])
+    const resources = ref<CatalogResource[]>([])
     const pageId = ref('')
     const widgetId = ref('')
     const orientation = ref<Orientation>('landscape')
@@ -88,19 +90,14 @@ export const DisplayEditor = defineComponent({
     async function readPublication(revisionId: string | null) {
       if (!usesV1) return api<Publication>(path + '/published')
       if (!revisionId) return { display: null, grants: [] }
-      const [revision, approvals] = await Promise.all([
-        authoringV1.revision(props.display.id, revisionId), authoringV1.grants(props.display.id),
-      ])
+      const revision = await authoringV1.revision(props.display.id, revisionId)
       const config = studioDraftFromV1(revision.configuration, lightDefinitionId)
-      const references = new Map(config.pages.flatMap(page => page.widgets).map(widget => [widget.id, widget.bindings.light]))
-      const grants = approvals.filter(grant => grant.inputKey === 'light' && grant.capability === 'light.power.v1'
-        && references.get(grant.instanceId) === grant.resourceId).map(grant => grant.instanceId)
-      return { display: { revisionId: revision.id, config }, grants }
+      return { display: { revisionId: revision.id, config }, grants: [] }
     }
     async function load() {
       let saved: DisplayDraft
       let live: Publication
-      let catalog: Resource[]
+      let catalog: CatalogResource[]
       if (props.spaceId) {
         lightDefinitionId ||= (await authoringV1.lightDefinition()).id
         const [next, resources, currentPairing] = await Promise.all([
@@ -318,18 +315,23 @@ export const DisplayEditor = defineComponent({
       const bound = live.config.pages.flatMap((item) => item.widgets)
       if (!bound.length) return null
       return h('section', { class: 'panel grant-panel' }, [h('h2', 'Published controls'),
-        h('p', { class: 'muted' }, 'Grant device control for a specific published widget and light.'),
+        h('p', { class: 'muted' }, usesV1
+          ? 'Published lights show state. Paired displays can use controls when the integration allows device control and the state is current.'
+          : 'Grant device control for a specific published widget and light.'),
         ...bound.map((item) => {
           const allowed = published.value?.grants.includes(item.id)
-          const label = resources.value.find(({ id }) => id === item.bindings.light)?.label ?? 'Rebinding required'
+          const resource = resources.value.find(({ id }) => id === item.bindings.light)
+          const label = resource?.label ?? 'Rebinding required'
+          const controlStatus = usesV1
+            ? resource?.allowDeviceControl ? (resource.availability === 'ready' ? 'Control allowed' : 'Waiting for fresh state') : 'Read only'
+            : allowed ? 'Allowed' : 'Read only'
           return h('div', { class: 'grant-row' }, [h('div', [h('strong', item.settings.label), h('small', label)]),
-            badge(allowed ? 'Allowed' : 'Read only', allowed ? 'success' : ''),
-            props.canManage && item.bindings.light ? button(allowed ? 'Remove control' : 'Allow control', () => run(async () => {
+            badge(controlStatus, controlStatus === 'Control allowed' || allowed ? 'success' : ''),
+            !usesV1 && props.canManage && item.bindings.light ? button(allowed ? 'Remove control' : 'Allow control', () => run(async () => {
               const resource = item.bindings.light
               if (!resource) return
-              if (usesV1) await authoringV1.setGrant(props.display.id, live.revisionId, item.id, resource, !allowed)
-              else await api(`${path}/control-grants/${encodeURIComponent(item.id)}`, { method: 'PUT', body: {
-                expectedActiveRevisionId: live.revisionId, resourceId: item.bindings.light, action: 'setPower', enabled: !allowed,
+              await api(`${path}/control-grants/${encodeURIComponent(item.id)}`, { method: 'PUT', body: {
+                expectedActiveRevisionId: live.revisionId, resourceId: resource, action: 'setPower', enabled: !allowed,
               } })
               published.value = await readPublication(live.revisionId)
               notice.value = allowed ? 'Control removed.' : 'Control allowed for this light.'

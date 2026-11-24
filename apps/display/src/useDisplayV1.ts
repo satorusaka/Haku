@@ -312,7 +312,7 @@ export function useDisplayV1(displayId: string) {
       if (commands.get(instanceId)?.id !== id || !(error instanceof RequestError)) return
       if (error.status === 410) void requirePairing(true)
       else if (error.problem.code === 'REVISION_CHANGED') reconnect()
-      else if (error.status < 500) finish(instanceId, id, error.problem.code === 'CONTROL_NOT_GRANTED' ? 'Control not allowed.' : 'Command rejected.')
+      else if (error.status < 500) finish(instanceId, id, error.problem.code === 'CONTROL_NOT_ALLOWED' ? 'Control not allowed.' : 'Command rejected.')
     }
   }
 

@@ -22,3 +22,9 @@ Under [ADR-012](../decisions/ADR-012-mvp-display-contract.md), a light command i
 Show the requested state immediately. Delay the Pending indicator long enough for quick confirmations to finish without flashing it. An HTTP acknowledgment confirms Haku accepted the request. The final displayed state comes from Home Assistant's report. If Home Assistant reports a different outcome, correct the control to the reported value. If confirmation times out, show that the result could not be confirmed and refresh the state. Retain only provider-reported values for offline display.
 
 The [MVP implementation handoff](../proposals/mvp-data-and-message-contracts.md#5-light-command-from-tap-to-reported-result) specifies the first request and result shapes, deduplication, and proposed timing defaults. Verify the timing on the reference display. Permissions for later action types remain open.
+
+## Server v1 published authority
+
+In Server v1, the Owner enables **Allow device control** per integration and decides which resources to share with each Space. Editors can publish, copy, or rebind declarative controls for resources shared with their assigned Spaces. Read-only integrations still report state.
+
+The runtime snapshot and state frames expose `availableActions` for fresh inputs that can be controlled. A command identifies the active revision, widget instance, typed input and action. Server v1 resolves the bound resource and rechecks pairing, current share, write policy, capability, provider generation and freshness before dispatch. Disabling writes does not require a new publication. Re-enabling cannot revive a previously accepted command. [ADR-018](../decisions/ADR-018-integration-write-policy.md) · [Server v1 realtime contract](../proposals/server-v1/realtime.md)

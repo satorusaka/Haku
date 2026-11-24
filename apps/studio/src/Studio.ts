@@ -31,6 +31,8 @@ export const Studio = defineComponent({
     const displayName = ref('')
     const search = ref('')
     const integration = ref<Integration>()
+    const connections = ref<Awaited<ReturnType<typeof authoringV1.integrations>>>([])
+    const controlConfirmation = ref<{ id: string; name: string; impact: Awaited<ReturnType<typeof authoringV1.writeImpact>> }>()
     const endpoint = ref('')
     const token = ref('')
     const integrationPath = '/studio/integrations/home-assistant'
@@ -43,7 +45,18 @@ export const Studio = defineComponent({
       if (generation === displaysRequest) displays.value = current
     }
     async function refreshIntegration() {
-      integration.value = usesV1 ? await authoringV1.homeAssistant() : await api(integrationPath)
+      if (!usesV1) {
+        integration.value = await api(integrationPath)
+        return
+      }
+      connections.value = await authoringV1.integrations()
+      integration.value = await authoringV1.homeAssistant(connections.value)
+    }
+    async function setControl(id: string, enabled: boolean) {
+      const updated = await authoringV1.setWritePolicy(id, enabled)
+      connections.value = connections.value.map(item => item.id === id ? updated : item)
+      controlConfirmation.value = undefined
+      notice.value = enabled ? 'Device control enabled.' : 'Device control disabled.'
     }
     async function readAuth(): Promise<Auth> {
       if (!usesV1) return api('/studio/auth')
@@ -200,6 +213,17 @@ export const Studio = defineComponent({
             button('Test and connect', undefined, { kind: 'primary', disabled: pending.value }),
           ]) : null,
         ]),
+        ...(usesV1 ? connections.value.map(item =>
+          h('section', { key: item.id, class: 'panel integration-panel' }, [
+            h('div', { class: 'panel-header' }, [h('h2', item.name), badge(item.allowDeviceControl ? 'Device control on' : 'Read only')]),
+            h('p', { class: 'muted' }, 'Shared resources can show state. With device control on, published controls can operate those resources from paired displays.'),
+            item.allowDeviceControl
+              ? button('Turn off device control', () => work(() => setControl(item.id, false)), { disabled: pending.value })
+              : button('Review device controls', () => work(async () => {
+                const impact = await authoringV1.writeImpact(item.id)
+                controlConfirmation.value = { id: item.id, name: item.name, impact }
+              }), { disabled: pending.value }),
+          ])) : []),
       ]
     }
 
@@ -238,6 +262,25 @@ export const Studio = defineComponent({
               selection.value = undefined; void work(refreshDisplays)
             }, onUpdated: () => { void refreshDisplays().catch(() => undefined) } })] : section.value === 'displays' ? displaysPage() : integrationsPage()),
           ]),
+          controlConfirmation.value ? h(Modal, { title: 'Allow device control', onClose: () => {
+            controlConfirmation.value = undefined
+          } }, { default: () => {
+            const confirmation = controlConfirmation.value
+            if (!confirmation) return null
+            return [
+              alert(error.value),
+              h('p', `Allow published controls to operate devices connected through ${confirmation.name}.`),
+              h('p', { class: 'muted' }, 'Editors can publish new controls for resources shared with their Spaces. Anyone using a paired display can use its active controls.'),
+              h('h3', 'Affected published controls'),
+              confirmation.impact.length ? h('ul', confirmation.impact.map(display =>
+                h('li', { key: display.id }, [
+                  h('strong', `${display.displayName} · ${display.spaceName}`),
+                  h('ul', display.controls.map(control =>
+                    h('li', { key: control.instanceId + ':' + control.inputKey }, `${control.resourceLabel} · Power`))),
+                ]))) : h('p', { class: 'muted' }, 'There are currently no eligible published controls.'),
+              button('Allow device control', () => work(() => setControl(confirmation.id, true)), { kind: 'primary', disabled: pending.value }),
+            ]
+          } }) : null,
           linkingIdentity.value ? h(Modal, { title: 'Link OpenID Connect identity', onClose: () => {
             linkingIdentity.value = false
             linkPassword.value = ''

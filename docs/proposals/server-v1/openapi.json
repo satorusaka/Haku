@@ -2202,131 +2202,6 @@
         }
       }
     },
-    "/api/v1/displays/{displayId}/control-grants": {
-      "get": {
-        "operationId": "listControlGrants",
-        "summary": "List active publication grants",
-        "tags": [
-          "displays"
-        ],
-        "security": [
-          {
-            "humanSession": []
-          }
-        ],
-        "x-authorization": "Owner or Editor in the target Space",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/PathDisplayId"
-          },
-          {
-            "$ref": "#/components/parameters/QueryCursor"
-          },
-          {
-            "$ref": "#/components/parameters/QueryLimit"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ControlGrantPage"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Problem400"
-          },
-          "401": {
-            "$ref": "#/components/responses/Problem401"
-          },
-          "403": {
-            "$ref": "#/components/responses/Problem403"
-          },
-          "404": {
-            "$ref": "#/components/responses/Problem404"
-          },
-          "429": {
-            "$ref": "#/components/responses/Problem429"
-          },
-          "500": {
-            "$ref": "#/components/responses/Problem500"
-          },
-          "503": {
-            "$ref": "#/components/responses/Problem503"
-          }
-        }
-      },
-      "put": {
-        "operationId": "setControlGrant",
-        "summary": "Enable or disable an exact published grant",
-        "tags": [
-          "displays"
-        ],
-        "security": [
-          {
-            "humanSession": []
-          }
-        ],
-        "x-authorization": "Owner",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/PathDisplayId"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ControlWrite"
-              }
-            }
-          }
-        },
-        "responses": {
-          "204": {
-            "description": "Completed"
-          },
-          "400": {
-            "$ref": "#/components/responses/Problem400"
-          },
-          "401": {
-            "$ref": "#/components/responses/Problem401"
-          },
-          "403": {
-            "$ref": "#/components/responses/Problem403"
-          },
-          "404": {
-            "$ref": "#/components/responses/Problem404"
-          },
-          "409": {
-            "$ref": "#/components/responses/Problem409"
-          },
-          "413": {
-            "$ref": "#/components/responses/Problem413"
-          },
-          "415": {
-            "$ref": "#/components/responses/Problem415"
-          },
-          "422": {
-            "$ref": "#/components/responses/Problem422"
-          },
-          "429": {
-            "$ref": "#/components/responses/Problem429"
-          },
-          "500": {
-            "$ref": "#/components/responses/Problem500"
-          },
-          "503": {
-            "$ref": "#/components/responses/Problem503"
-          }
-        }
-      }
-    },
     "/api/v1/integrations/test": {
       "post": {
         "operationId": "testIntegration",
@@ -2920,6 +2795,136 @@
           },
           "404": {
             "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
+    "/api/v1/integrations/{integrationId}/write-impact": {
+      "get": {
+        "operationId": "listIntegrationWriteImpact",
+        "summary": "Preview the published controls affected by enabling writes",
+        "tags": [
+          "integrations"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PathIntegrationId"
+          },
+          {
+            "$ref": "#/components/parameters/QueryCursor"
+          },
+          {
+            "$ref": "#/components/parameters/QueryLimit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationWriteImpactPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "description": "Owner-only. Lists active published controls with compatible resources shared to each display’s Space. A page contains up to ten displays. Actual use also requires an active pairing and fresh eligible state."
+      }
+    },
+    "/api/v1/integrations/{integrationId}/write-policy": {
+      "put": {
+        "operationId": "setIntegrationWritePolicy",
+        "summary": "Set Allow device control for an integration",
+        "description": "Owner-only. Turning writes off blocks new commands and cancels submissions that have yet to dispatch. Changing policy refreshes paired displays without a new publication.",
+        "tags": [
+          "integrations"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PathIntegrationId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IntegrationWritePolicy"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Integration"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
           },
           "429": {
             "$ref": "#/components/responses/Problem429"
@@ -3833,7 +3838,7 @@
           }
         ],
         "x-authorization": "Pairing",
-        "description": "Requires the configured Origin. An identical retry for the same pairing and retained command ID returns its stored status. A changed request yields 409. Commands expire after eight seconds and outcomes are retained for 24 hours.",
+        "description": "Requires the configured Origin. An identical retry for the same pairing and retained command ID returns its stored status. A changed request yields 409. Commands expire after eight seconds and outcomes are retained for 24 hours. CONTROL_NOT_ALLOWED indicates that the active published binding, its current Space share, or the integration write policy does not permit the action.",
         "requestBody": {
           "required": true,
           "content": {
@@ -3994,9 +3999,6 @@
           },
           "415": {
             "$ref": "#/components/responses/Problem415"
-          },
-          "422": {
-            "$ref": "#/components/responses/Problem422"
           },
           "422": {
             "$ref": "#/components/responses/Problem422"
@@ -4856,6 +4858,10 @@
               "unavailable",
               "retired"
             ]
+          },
+          "allowDeviceControl": {
+            "type": "boolean",
+            "description": "The Owner has allowed device control for this integration. Defaults to false on enrollment, migration, and restore."
           }
         },
         "required": [
@@ -4863,7 +4869,8 @@
           "integrationId",
           "label",
           "capabilities",
-          "availability"
+          "availability",
+          "allowDeviceControl"
         ]
       },
       "ResourcePage": {
@@ -5517,96 +5524,6 @@
           "nextCursor"
         ]
       },
-      "ControlGrant": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "instanceId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "inputKey": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
-          },
-          "resourceId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "capability": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 100,
-            "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,99}$"
-          },
-          "action": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 100,
-            "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,99}$"
-          }
-        },
-        "required": [
-          "instanceId",
-          "inputKey",
-          "resourceId",
-          "capability",
-          "action"
-        ]
-      },
-      "ControlWrite": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "expectedRevisionId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "grant": {
-            "$ref": "#/components/schemas/ControlGrant"
-          },
-          "enabled": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "expectedRevisionId",
-          "grant",
-          "enabled"
-        ]
-      },
-      "ControlGrantPage": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ControlGrant"
-            },
-            "minItems": 0,
-            "maxItems": 100
-          },
-          "nextCursor": {
-            "anyOf": [
-              {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 512
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
-      },
       "IntegrationConfig": {
         "oneOf": [
           {
@@ -5715,6 +5632,10 @@
                 "type": "null"
               }
             ]
+          },
+          "allowDeviceControl": {
+            "type": "boolean",
+            "description": "The Owner has allowed device control for this integration. Defaults to false on enrollment, migration, and restore."
           }
         },
         "required": [
@@ -5723,7 +5644,8 @@
           "kind",
           "enabled",
           "status",
-          "lastGoodAt"
+          "lastGoodAt",
+          "allowDeviceControl"
         ]
       },
       "IntegrationPage": {
@@ -6281,28 +6203,69 @@
         },
         "allOf": [
           {
-            "if": { "properties": { "capability": { "const": "light.power.v1" } } },
+            "if": {
+              "properties": {
+                "capability": {
+                  "const": "light.power.v1"
+                }
+              }
+            },
             "then": {
               "properties": {
                 "predicate": {
                   "properties": {
-                    "field": { "const": "isOn" },
-                    "comparison": { "const": "eq" },
-                    "value": { "type": "boolean" }
+                    "field": {
+                      "const": "isOn"
+                    },
+                    "comparison": {
+                      "const": "eq"
+                    },
+                    "value": {
+                      "type": "boolean"
+                    }
                   }
                 }
               }
             }
           },
           {
-            "if": { "properties": { "capability": { "const": "sensor.number.v1" } } },
+            "if": {
+              "properties": {
+                "capability": {
+                  "const": "sensor.number.v1"
+                }
+              }
+            },
             "then": {
               "properties": {
                 "predicate": {
                   "anyOf": [
-                    { "type": "null" },
-                    { "properties": { "field": { "const": "value" }, "value": { "type": "number" } } },
-                    { "properties": { "field": { "const": "unit" }, "comparison": { "const": "eq" }, "value": { "type": "string" } } }
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "properties": {
+                        "field": {
+                          "const": "value"
+                        },
+                        "value": {
+                          "type": "number"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "field": {
+                          "const": "unit"
+                        },
+                        "comparison": {
+                          "const": "eq"
+                        },
+                        "value": {
+                          "type": "string"
+                        }
+                      }
+                    }
                   ]
                 }
               }
@@ -6603,7 +6566,7 @@
               "$ref": "#/components/schemas/WidgetInputState"
             }
           },
-          "grantedActions": {
+          "availableActions": {
             "type": "array",
             "items": {
               "type": "object",
@@ -6632,7 +6595,7 @@
         "required": [
           "instanceId",
           "inputs",
-          "grantedActions"
+          "availableActions"
         ]
       },
       "Navigation": {
@@ -7058,6 +7021,105 @@
         "type": "integer",
         "minimum": 0,
         "maximum": 9007199254740991
+      },
+      "IntegrationWritePolicy": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "allowDeviceControl": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "allowDeviceControl"
+        ]
+      },
+      "IntegrationWriteImpactPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "displayName": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "spaceName": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "controls": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "instanceId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "inputKey": {
+                        "type": "string"
+                      },
+                      "resourceId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "resourceLabel": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 120
+                      },
+                      "action": {
+                        "const": "setPower"
+                      }
+                    },
+                    "required": [
+                      "instanceId",
+                      "inputKey",
+                      "resourceId",
+                      "resourceLabel",
+                      "action"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "displayName",
+                "spaceName",
+                "controls"
+              ]
+            }
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
       }
     },
     "parameters": {

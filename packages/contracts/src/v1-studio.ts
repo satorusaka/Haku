@@ -25,15 +25,16 @@ export const v1PairLinkSchema = z.object({
   launchUrl: z.url({ protocol: /^https$/ }), pairingUrl: z.url({ protocol: /^https$/ }), expiresAt: date,
 })
 export const v1ResourcePageSchema = page(z.object({
-  id, integrationId: id, label: name, capabilities: z.array(adapterV1CapabilitySchema).min(1).max(16),
+  id, integrationId: id, label: name, allowDeviceControl: z.boolean(), capabilities: z.array(adapterV1CapabilitySchema).min(1).max(16),
   availability: z.enum(['ready', 'stale', 'unavailable', 'retired']),
 }))
 export const v1InstalledWidgetPageSchema = page(z.object({ id, key: z.string(), title: name, activeVersionId: id, retired: z.literal(false) }))
-export const v1ControlGrantPageSchema = page(z.object({
-  instanceId: id, inputKey: z.string(), resourceId: id, capability: adapterV1CapabilitySchema, action: z.literal('setPower'),
+export const v1IntegrationWriteImpactPageSchema = page(z.object({
+  id, displayName: name, spaceName: name,
+  controls: z.array(z.object({ instanceId: id, inputKey: z.string(), resourceId: id, resourceLabel: name, action: z.literal('setPower') })),
 }))
 export const v1IntegrationSchema = z.object({
-  id, name, kind: z.enum(['home-assistant', 'external']), enabled: z.boolean(), lastGoodAt: date.nullable(),
+  id, name, kind: z.enum(['home-assistant', 'external']), enabled: z.boolean(), allowDeviceControl: z.boolean(), lastGoodAt: date.nullable(),
   status: z.enum(['connecting', 'ready', 'offline', 'invalidCredentials', 'incompatible', 'disabled']),
 })
 export const v1IntegrationPageSchema = page(v1IntegrationSchema)

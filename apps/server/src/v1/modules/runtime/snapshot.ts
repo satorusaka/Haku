@@ -26,7 +26,7 @@ type Binding = {
   enabled: boolean
   connected: boolean
   generation: string | null
-  approved: boolean
+  allowsPower: boolean
 }
 
 async function readAuthorizedBindings(db: PoolClient, displayId: string, revisionId: string, spaceId: string) {
@@ -34,18 +34,13 @@ async function readAuthorizedBindings(db: PoolClient, displayId: string, revisio
     SELECT binding.instance_id AS "instanceId", binding.input_key AS "inputKey", resource.id AS "resourceId",
       integration.id AS "integrationId", resource.capabilities, integration.enabled,
       integration.status = 'ready' AS connected, integration.connection_generation AS generation,
-      EXISTS (
-        SELECT 1 FROM haku_v1.control_grants AS approval
-        WHERE approval.display_id = binding.display_id AND approval.instance_id = binding.instance_id
-          AND approval.input_key = binding.input_key AND approval.resource_id = binding.resource_id
-          AND approval.share_id = share.id AND approval.capability = $4 AND approval.action = $5 AND approval.action_contract = $6
-      ) AS approved
+      (binding.power_control AND integration.write_policy_id IS NOT NULL) AS "allowsPower"
     FROM haku_v1.display_revision_bindings AS binding
     JOIN haku_v1.resource_shares AS share ON share.space_id = $3 AND share.resource_id = binding.resource_id
     JOIN haku_v1.resources AS resource ON resource.id = binding.resource_id AND resource.retired_at IS NULL
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id AND integration.retired_at IS NULL
     WHERE binding.display_id = $1 AND binding.revision_id = $2
-  `, [displayId, revisionId, spaceId, powerControl.capability, powerControl.action, powerControl.contract])
+  `, [displayId, revisionId, spaceId])
   return new Map(rows.map(row => [row.instanceId + ':' + row.inputKey, row]))
 }
 
@@ -80,7 +75,7 @@ export function createRuntimeProjection(pool: Pool, observations?: ObservationCa
           const manifest = byDefinition.get(instance.definitionId)
           if (!manifest) throw new Error('Published widget is missing its definition.')
           const inputs: Array<[string, V1RuntimeInputState]> = []
-          const grantedActions: V1RuntimeWidgetState['grantedActions'] = []
+          const availableActions: V1RuntimeWidgetState['availableActions'] = []
           for (const [inputKey, capability] of Object.entries(manifest.inputs)) {
             const binding = bindings.get(instance.id + ':' + inputKey)
             const shared = binding && binding.capabilities.includes(capability)
@@ -89,11 +84,11 @@ export function createRuntimeProjection(pool: Pool, observations?: ObservationCa
               ? observations?.read(binding.integrationId, binding.generation, binding.resourceId, capability, binding.connected)
               : undefined
             inputs.push([inputKey, state ?? unavailableObservation])
-            if (state?.availability === 'ready' && binding?.approved && capability === powerControl.capability) {
-              grantedActions.push({ inputKey, action: powerControl.action })
+            if (state?.availability === 'ready' && binding?.allowsPower && capability === powerControl.capability) {
+              availableActions.push({ inputKey, action: powerControl.action })
             }
           }
-          widgets.push({ instanceId: instance.id, inputs: Object.fromEntries(inputs), grantedActions })
+          widgets.push({ instanceId: instance.id, inputs: Object.fromEntries(inputs), availableActions })
         }
       }
       const context = await readContextNavigation(db, displayId, session.pairingId, revisionId, configuration)

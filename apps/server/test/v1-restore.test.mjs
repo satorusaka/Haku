@@ -57,7 +57,7 @@ test('v1 forward migration preserves data and restore cancels prior authority an
       VALUES ($1, 'Fixture', 'external', 'wss://example.test', 'v1.fixture', $2, 'ready', $3, now())`, [integration, provider, generation])
     await client.query(`INSERT INTO haku_v1.display_revision_widgets (display_id, revision_id, instance_id, definition_id, version_id)
       SELECT $1, $2, $3, id, active_version_id FROM haku_v1.widget_definitions WHERE key = 'haku.light'`, [display, revision, instance])
-    for (const [key, status] of [['dispatchingLight', 'dispatching'], ['queuedLight', 'accepted'], ['finishedLight', 'confirmed']]) {
+    for (const [key, status] of [['light', 'dispatching'], ['queuedLight', 'accepted'], ['finishedLight', 'confirmed']]) {
       const { rows: [{ id: resource }] } = await client.query(`INSERT INTO haku_v1.resources (integration_id, external_key, label, capabilities)
         VALUES ($1, $2, 'Fixture light', ARRAY['light.power.v1']) RETURNING id`, [integration, key])
       await client.query(`INSERT INTO haku_v1.display_revision_bindings (display_id, revision_id, instance_id, input_key, resource_id)
@@ -66,12 +66,12 @@ test('v1 forward migration preserves data and restore cancels prior authority an
         (pairing_id, command_id, display_id, revision_id, instance_id, input_key, grant_id, generation, resource_id, desired_power, status)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true, $10)`, [pair, randomUUID(), display, revision, instance, key, grant, generation, resource, status])
     }
-    const { rows: [{ id: resource }] } = await client.query("SELECT id FROM haku_v1.resources WHERE external_key = 'dispatchingLight'")
+    const { rows: [{ id: resource }] } = await client.query("SELECT id FROM haku_v1.resources WHERE external_key = 'light'")
     const { rows: [{ id: share }] } = await client.query('INSERT INTO haku_v1.resource_shares (space_id, resource_id) VALUES ($1, $2) RETURNING id',
       [space, resource])
     await client.query(`INSERT INTO haku_v1.control_grants
       (id, display_id, space_id, instance_id, input_key, resource_id, share_id, capability, action, action_contract, approved_by)
-      VALUES ($1, $2, $3, $4, 'dispatchingLight', $5, $6, 'light.power.v1', 'setPower', 'light.power.v1/setPower@1', $7)`,
+      VALUES ($1, $2, $3, $4, 'light', $5, $6, 'light.power.v1', 'setPower', 'light.power.v1/setPower@1', $7)`,
     [grant, display, space, instance, resource, share, ownerId])
     await client.query('BEGIN')
     await client.query('INSERT INTO haku_v1.context_rules (id, display_id, space_id) VALUES ($1, $2, $3)', [rule, display, space])
@@ -92,9 +92,23 @@ test('v1 forward migration preserves data and restore cancels prior authority an
     await client.query(`INSERT INTO haku_v1.context_manual_navigation (display_id, pairing_id, revision_id, page_id)
       VALUES ($1, $2, $3, 'home')`, [display, pair, revision])
 
+    await migrateV1Schema(client, migrations.filter(migration => migration.name < '0028_'), role)
+    assert.equal((await client.query('SELECT count(*)::int AS count FROM haku_v1.control_grants')).rows[0].count, 1)
     await migrateV1Schema(client, migrations, role)
     await checkV1Schema(client, migrations)
-    assert.equal((await client.query('SELECT secret_envelope FROM haku_v1.integrations')).rows[0].secret_envelope, 'v1.fixture')
+    assert.deepEqual((await client.query('SELECT secret_envelope, write_policy_id FROM haku_v1.integrations')).rows,
+      [{ secret_envelope: 'v1.fixture', write_policy_id: null }])
+    assert.deepEqual((await client.query('SELECT input_key, power_control FROM haku_v1.display_revision_bindings ORDER BY input_key')).rows,
+      [{ input_key: 'finishedLight', power_control: false }, { input_key: 'light', power_control: true }, { input_key: 'queuedLight', power_control: false }])
+    const commandStatuses = async () => (await client.query('SELECT status FROM haku_v1.runtime_commands ORDER BY status')).rows.map(row => row.status)
+    assert.deepEqual(await commandStatuses(), ['canceled', 'confirmed', 'unknown'])
+
+    // Seed post-migration authority and work to exercise the restore independently of the forward migration.
+    const policy = randomUUID()
+    await client.query('UPDATE haku_v1.integrations SET write_policy_id = $1 WHERE id = $2', [policy, integration])
+    await client.query(`UPDATE haku_v1.runtime_commands SET write_policy_id = $1, share_id = $2,
+      status = CASE status WHEN 'unknown' THEN 'dispatching' ELSE 'accepted' END WHERE status IN ('unknown', 'canceled')`, [policy, share])
+
     const count = async table => (await client.query(`SELECT count(*)::int AS count FROM haku_v1.${table}`)).rows[0].count
 
     // A late write failure must also roll back earlier invalidation.
@@ -108,17 +122,16 @@ test('v1 forward migration preserves data and restore cancels prior authority an
 
     await invalidateV1RestoredAccess(client)
     await invalidateV1RestoredAccess(client)
-    for (const table of ['human_sessions', 'control_grants', 'context_rule_activations', 'context_navigation_intents', 'context_manual_navigation']) {
+    for (const table of ['human_sessions', 'context_rule_activations', 'context_navigation_intents', 'context_manual_navigation']) {
       assert.equal(await count(table), 0, table)
     }
-    assert.deepEqual((await client.query('SELECT status FROM haku_v1.runtime_commands ORDER BY status')).rows.map(row => row.status),
-      ['canceled', 'confirmed', 'unknown'])
+    assert.deepEqual(await commandStatuses(), ['canceled', 'confirmed', 'unknown'])
     assert.deepEqual((await client.query('SELECT outcome, reason FROM haku_v1.context_rule_runs')).rows,
       [{ outcome: 'skipped', reason: 'restored_backup' }])
     assert.equal((await client.query('SELECT finished_at IS NOT NULL AS done FROM haku_v1.context_events')).rows[0].done, true)
     assert.equal((await client.query('SELECT revoked_at IS NOT NULL AS revoked FROM haku_v1.display_pairings')).rows[0].revoked, true)
-    assert.deepEqual((await client.query(`SELECT id, status, secret_envelope, connection_generation, configuration_version
-      FROM haku_v1.integrations`)).rows, [{ id: integration, status: 'disabled', secret_envelope: null, connection_generation: null, configuration_version: '1' }])
+    assert.deepEqual((await client.query(`SELECT id, status, secret_envelope, connection_generation, configuration_version, write_policy_id
+      FROM haku_v1.integrations`)).rows, [{ id: integration, status: 'disabled', secret_envelope: null, connection_generation: null, configuration_version: '1', write_policy_id: null }])
     assert.equal((await client.query('SELECT active_revision_id FROM haku_v1.displays')).rows[0].active_revision_id, revision)
     assert.equal(await count('resource_shares'), 1)
     assert.equal(await count('context_rule_versions'), 1)

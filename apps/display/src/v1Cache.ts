@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { v1RuntimeSnapshotSchema } from '@haku/contracts'
 import type { V1RuntimeSnapshot } from '@haku/contracts'
 import { createCacheAccess } from './cache.ts'
@@ -5,12 +6,19 @@ import { createCacheAccess } from './cache.ts'
 type Identity = { displayId: string; pairingId: string }
 type StoredDisplay = Identity & { snapshot?: V1RuntimeSnapshot }
 const access = createCacheAccess('haku-display-v1')
+const legacySnapshot = v1RuntimeSnapshotSchema.extend({
+  widgets: v1RuntimeSnapshotSchema.shape.widgets.element.omit({ availableActions: true })
+    .extend({ grantedActions: z.array(z.unknown()).max(16) }).array().max(100),
+}).transform(snapshot => ({
+  ...snapshot,
+  widgets: snapshot.widgets.map(({ grantedActions: _, ...widget }) => ({ ...widget, availableActions: [] })),
+}))
 
 function offlineSnapshot(snapshot: V1RuntimeSnapshot): V1RuntimeSnapshot {
   return {
     ...snapshot, navigation: null,
     widgets: snapshot.widgets.map(widget => ({
-      instanceId: widget.instanceId, grantedActions: [],
+      instanceId: widget.instanceId, availableActions: [],
       inputs: Object.fromEntries(Object.entries(widget.inputs).map(([key, input]) =>
         [key, input.availability === 'ready' ? { ...input, availability: 'stale' } : input])),
     })),
@@ -20,7 +28,7 @@ function offlineSnapshot(snapshot: V1RuntimeSnapshot): V1RuntimeSnapshot {
 export async function loadV1Display(displayId: string) {
   const record: StoredDisplay | undefined = await access('readonly', store => store.get('active'))
   if (record?.displayId !== displayId || typeof record.pairingId !== 'string') return
-  const snapshot = v1RuntimeSnapshotSchema.safeParse(record.snapshot)
+  const snapshot = v1RuntimeSnapshotSchema.or(legacySnapshot).safeParse(record.snapshot)
   if (!snapshot.success) return
   return { pairingId: record.pairingId, snapshot: offlineSnapshot(snapshot.data) }
 }

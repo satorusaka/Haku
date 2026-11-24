@@ -33,6 +33,12 @@ haku_compose up -d --wait haku
 
 Check the stable launch URL, current Owner and display sessions, and WebSocket reconnect. An image refuses to serve an unexpected migration history. A failed migration rolls back as one transaction. Verify the old image can start against the unchanged history if you need to resume service after a failure. When an older image requires the old schema, restore the matching backup and encryption key using a fresh volume. Plan PostgreSQL major upgrades separately.
 
+## Upgrading from v1 release candidates
+
+The ADR-018 migration preserves accounts, integrations, Space shares, and publications. Every existing connection starts with device control off. Previous widget approvals are discarded. Pending commands become canceled and commands that may already have reached a provider become unknown.
+
+Use the updated Server, Studio, and Display Runtime together. Reload open clients after upgrading. Older local snapshots remain readable offline with controls disabled. In Studio, open Integrations and choose **Review device controls** on each connection the household should control. Review the affected published controls before choosing **Allow device control**. Existing displays pick up the change without a new publication.
+
 ## Backup and restore
 
 Store a PostgreSQL logical archive, the matching Haku encryption key, and the image versions, HTTPS origin, and proxy settings. The archive does not carry cluster roles. The reference bootstrap script provisions them in a fresh volume. Keep protected copies off the Docker host in separate locations. Take a daily archive and record its checksum. The last completed archive is the recovery point.
@@ -108,7 +114,7 @@ If recovery fails, inspect that project's `db` and `migrate` logs and prepare a 
 
 After Haku starts, get its address with `haku_recovery port haku 8080`. Use a proxy on the Docker host to route the recovery HTTPS hostname to that HTTP upstream.
 
-The reset revokes human and display sessions, pairing links, and invitations. It clears stored provider credentials and disables integrations, control approvals, and active Context rules. Haku preserves display IDs, published revisions, and resource identities. Sign in again, re-pair displays, and replace each integration credential before enabling it. Review resources before approving controls or activating Context rules.
+The reset revokes human and display sessions, pairing links, and invitations. It clears stored provider credentials and disables integrations, integration writes, and active Context rules. Haku preserves display IDs, published revisions, and resource identities. Sign in again, re-pair displays, and replace each integration credential before enabling it. Review affected publications in Studio before enabling device control. Review shared resources before activating Context rules.
 
 ## Owner password recovery
 
