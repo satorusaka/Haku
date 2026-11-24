@@ -46,7 +46,13 @@ export function DisplaysPreview({ isOwner }: { isOwner: boolean }) {
   const [ascending, setAscending] = useState(true)
   const [notice, setNotice] = useState("")
   const [preview, setPreview] = useState<Display | "new" | null>(null)
+  const [previewOpen, setPreviewOpen] = useState(false)
   const searchInput = useRef<HTMLInputElement>(null)
+
+  function openPreview(next: Display | "new") {
+    setPreview(next)
+    setPreviewOpen(true)
+  }
 
   useEffect(() => {
     if (searchOpen) searchInput.current?.focus()
@@ -114,7 +120,7 @@ export function DisplaysPreview({ isOwner }: { isOwner: boolean }) {
           <Button variant="outline" size="icon" aria-label="Refresh displays" className={iconControl} onClick={() => setNotice("Display preview refreshed.")}>
             <RotateCw strokeWidth={1.5} />
           </Button>
-          <Button variant="jade" className="ml-auto h-8 rounded-[var(--haku-control-radius)] px-3 text-[13px] max-md:h-10" disabled={!isOwner} onClick={() => setPreview("new")}>
+          <Button variant="jade" className="ml-auto h-8 rounded-[var(--haku-control-radius)] px-3 text-[13px] max-md:h-10" disabled={!isOwner} onClick={() => openPreview("new")}>
             <Plus strokeWidth={1.5} />New display
           </Button>
           <span className="sr-only" role="status">{notice}</span>
@@ -146,7 +152,7 @@ export function DisplaysPreview({ isOwner }: { isOwner: boolean }) {
                   <td>{display.space}</td>
                   <td><DisplayStatus display={display} /></td>
                   <td className="text-haku-secondary">{display.lastSeen}</td>
-                  <td className="pr-4 text-end"><DisplayActions display={display} onDetails={setPreview} /></td>
+                  <td className="pr-4 text-end"><DisplayActions display={display} onDetails={openPreview} /></td>
                 </tr>
               ))}
             </tbody>
@@ -159,13 +165,15 @@ export function DisplaysPreview({ isOwner }: { isOwner: boolean }) {
                   <div className="truncate text-[13px] text-haku-secondary">{display.space} · {display.lastSeen}</div>
                 </div>
                 <DisplayStatus display={display} />
-                <DisplayActions display={display} onDetails={setPreview} />
+                <DisplayActions display={display} onDetails={openPreview} />
               </li>
             ))}
           </ul>
         </>
       )}
-      <Dialog open={preview !== null} onOpenChange={open => !open && setPreview(null)}>
+      <Dialog open={previewOpen} onOpenChange={setPreviewOpen} onOpenChangeComplete={open => {
+        if (!open) setPreview(null)
+      }}>
         <DialogPopup className="studio-shell-type sm:max-w-sm">
           <DialogHeader>
             <DialogTitle>{preview === "new" ? "New display" : preview?.name}</DialogTitle>

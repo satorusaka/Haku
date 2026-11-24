@@ -68,3 +68,18 @@ test("the Displays toolbar filters the responsive fixture", async ({ page }, inf
   await expect(list.getByText("Hallway clock", { exact: true })).toBeVisible()
   await expect(list.getByText("Bedroom", { exact: true })).toHaveCount(0)
 })
+
+test("the preview dialog keeps its title and description while closing", async ({ page }) => {
+  await page.goto("__shell/displays")
+  await page.addStyleTag({
+    content: '[data-slot="dialog-popup"][data-ending-style] { transition-duration: 1s !important; }',
+  })
+  await page.getByRole("button", { name: "New display" }).click()
+  await expect(page.getByRole("dialog", { name: "New display" })).toHaveCSS("opacity", "1")
+  await page.keyboard.press("Escape")
+
+  const closing = page.locator('[data-slot="dialog-popup"][data-ending-style]')
+  await expect(closing.locator('[data-slot="dialog-title"]')).toHaveText("New display")
+  await expect(closing.locator('[data-slot="dialog-description"]')).toHaveText("Display creation is available in the reference Studio.")
+  await expect(page.locator('[data-slot="dialog-popup"]')).toHaveCount(0)
+})
