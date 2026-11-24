@@ -1,5 +1,6 @@
 @import "tailwindcss" source(none);
 @import "@fontsource-variable/inter/wght.css";
+@import "@fontsource-variable/geist/wght.css";
 @import "@fontsource-variable/geist-mono/wght.css";
 @source "./";
 
@@ -8,6 +9,7 @@
 /* Coss registry style, scoped to the Studio document and its body portals. */
 @theme inline {
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-haku: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, monospace;
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
@@ -55,13 +57,22 @@
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
   --color-shell: var(--haku-studio-shell-background);
+  --color-haku-canvas: var(--haku-studio-canvas);
+  --color-haku-raised: var(--haku-studio-raised);
+  --color-haku-primary: var(--haku-studio-text-primary);
+  --color-haku-secondary: var(--haku-studio-text-secondary);
+  --color-haku-tertiary: var(--haku-studio-text-tertiary);
+  --color-haku-divider: var(--haku-studio-divider);
+  --color-haku-divider-subtle: var(--haku-studio-divider-subtle);
+  --color-haku-positive: var(--haku-studio-positive);
   --color-cta: var(--haku-studio-primary-cta);
   --color-cta-hover: var(--haku-studio-primary-cta-hover);
   --color-cta-pressed: var(--haku-studio-primary-cta-pressed);
   --color-cta-foreground: var(--haku-studio-primary-cta-foreground);
 }
 
-[data-haku-studio] {
+/* Tailwind emits the Coss radius aliases on the Studio document root. */
+:root {
   --radius: 0.625rem;
 }
 
@@ -158,6 +169,14 @@
 /* Studio overrides. Coss owns the generic component roles. */
 :where([data-haku-studio]) {
   --haku-studio-shell-background: #0b0c0e;
+  --haku-studio-canvas: #0b0c0e;
+  --haku-studio-raised: #18191c;
+  --haku-studio-text-primary: #fffffff5;
+  --haku-studio-text-secondary: #ffffffa3;
+  --haku-studio-text-tertiary: #ffffff7a;
+  --haku-studio-divider: #ffffff1a;
+  --haku-studio-divider-subtle: #ffffff12;
+  --haku-studio-positive: #79d157;
   --haku-studio-primary-cta: #4cd2ab;
   --haku-studio-primary-cta-hover: #6fe4bf;
   --haku-studio-primary-cta-pressed: #31be98;
@@ -166,6 +185,14 @@
 
 :where([data-haku-studio][data-theme="light"]) {
   --haku-studio-shell-background: #f6f7f8;
+  --haku-studio-canvas: #f9fafb;
+  --haku-studio-raised: #f2f3f5;
+  --haku-studio-text-primary: #101214;
+  --haku-studio-text-secondary: #101214a3;
+  --haku-studio-text-tertiary: #10121499;
+  --haku-studio-divider: #1012141f;
+  --haku-studio-divider-subtle: #10121414;
+  --haku-studio-positive: #397f19;
   --haku-studio-primary-cta: #008668;
   --haku-studio-primary-cta-hover: #00755a;
   --haku-studio-primary-cta-pressed: #046850;
@@ -180,6 +207,11 @@
   [data-haku-studio], [data-haku-studio] * {
     @apply border-border outline-ring/50;
   }
+}
+
+@utility studio-shell-type {
+  @apply font-haku antialiased;
+  font-feature-settings: "ss01";
 }
 
 @theme {

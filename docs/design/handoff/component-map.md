@@ -4,10 +4,11 @@ Use [Coss UI](https://coss.com/ui) for generic Studio controls and compose the H
 
 | Haku pattern | Composition and behavior |
 | --- | --- |
-| Application shell and inset canvas | Keep the top bar, breadcrumb, status badge and grouped navigation. Keep Owner and Editor visibility rules and a narrow-screen navigation drawer. The Haku shell colour frames the inset content canvas, whose fill comes from Coss. |
+| Application shell and canvas | Keep the top bar, breadcrumb, status badge and grouped navigation. Keep Owner and Editor visibility rules and a narrow-screen navigation drawer. Match the flush canvas shape, Haku Shell and Surface/Canvas colours, Geist typography and separators in Haku Flows. |
 | Primary CTA | Use a dedicated Jade variant of the Coss Button for the screen or form’s main action. Keep Coss focus and accessible states. Use the [Studio overrides](tokens.json) for the Haku colours. |
 | Compact status badge | Keep the thin 2 px semantic colour bar and short uppercase mono label. Use the text or an icon to communicate the status. Keep small status text readable on the composited surface. The Display tag is styled by the Display system. |
 | Edge-to-edge table and responsive list | Use a Coss table and controls with the Haku full-width composition where specified. Align first and last cells with the padded page controls. Preserve sorting, named row actions, loading, empty, no-results and error states. Use the narrow list composition where the flow calls for it. |
+| Displays toolbar | Keep the Space filter, search, refresh and primary action in the placement and responsive flow shown in Haku Flows. Use Coss Button, Input, Select and Menu defaults, with the Jade Button variant for New display. |
 | Page and detail layouts | Keep the breadcrumb, title, summary and action placement. Compose tabs, cards and key-value groups with Coss. Use the Haku empty-state structure with a clear recovery action. |
 | Display editor | Keep the dotted React Flow workspace, page bezels and labels, fixed grids, widget picker, inspector, parked widgets and publish workflow. Compose the toolbar and control chrome with Coss Buttons, Toolbar, menus and segmented controls. Render widgets at display scale through the shared renderer inside their own theme boundary. |
 | Authentication | Keep the Haku framing, primary action hierarchy, preview mark and phone layouts in the flow. Compose fields, validation and notices with Coss and preserve the recorded sign-in and invitation behaviors. |

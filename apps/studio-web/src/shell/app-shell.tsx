@@ -1,0 +1,106 @@
+import { useEffect, useState, type ReactNode } from "react"
+import { Bell, PanelLeft, SunMoon, X } from "lucide-react"
+import { Link } from "react-router"
+import { Button } from "@/components/ui/button"
+import { Drawer, DrawerPopup, DrawerTrigger, DrawerTitle, DrawerClose } from "@/components/ui/drawer"
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu"
+import { useTheme } from "@/theme/theme"
+import { cn } from "@/lib/utils"
+import { StatusBadge } from "./status-badge"
+import { useMediaQuery } from "./use-media-query"
+import { visibleNav, type NavGroup } from "./nav"
+import mark from "./mark.png"
+
+interface ShellProps {
+  children: ReactNode
+  groups: NavGroup[]
+  role?: "owner" | "editor"
+  preview?: boolean
+  title: string
+  workspace?: string
+  active?: string
+  counts?: Record<string, number>
+  account?: string
+  status?: "online" | "offline" | "checking"
+  showNotifications?: boolean
+}
+
+const preference = "haku.studio.sidebar"
+
+function Brand({ label }: { label?: string }) {
+  return <span className="inline-flex items-center gap-2.5 text-base font-normal"><img src={mark} width="24" height="24" alt={label ? "" : "Haku"} />{label}</span>
+}
+
+export function AppShell({ children, groups, role = "editor", preview = false, title, workspace = "Haku", active, counts, account, status, showNotifications }: ShellProps) {
+  const desktop = useMediaQuery("(min-width: 1024px)")
+  const [open, setOpen] = useState(false)
+  const [collapsed, setCollapsed] = useState(() => {
+    try { return localStorage.getItem(preference) === "collapsed" } catch { return false }
+  })
+  const { theme, setTheme } = useTheme()
+  function toggle() { setCollapsed(value => !value) }
+  useEffect(() => {
+    try { localStorage.setItem(preference, collapsed ? "collapsed" : "expanded") } catch { /* Optional preference storage. */ }
+  }, [collapsed])
+  useEffect(() => {
+    if (!desktop) return
+    setOpen(false)
+    function shortcut(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "b") {
+        event.preventDefault()
+        toggle()
+      }
+    }
+    window.addEventListener("keydown", shortcut)
+    return () => window.removeEventListener("keydown", shortcut)
+  }, [desktop])
+  const rail = desktop && collapsed
+  const width = rail ? "w-14" : "w-60"
+  const navigation = <nav aria-label="Main" className="flex flex-1 flex-col gap-5 overflow-y-auto px-2 py-6">
+    {visibleNav(groups, role, preview).map(group => <section key={group.id} aria-label={group.label}>
+      <h2 className={cn("mb-2 px-2.5 font-mono text-xs font-normal tracking-[0.1em] text-haku-tertiary uppercase", rail && "sr-only")}>{group.label}</h2>
+      {group.items.map(item => <Button key={item.id} render={<Link to={item.to} />} variant="ghost"
+        aria-current={active === item.id ? "page" : undefined} aria-label={item.label} title={rail ? item.label : undefined}
+        onClick={() => setOpen(false)} className={cn("mb-0.5 flex h-8 w-full justify-start px-2.5 text-sm font-normal text-haku-secondary hover:text-haku-primary aria-[current=page]:bg-accent aria-[current=page]:text-haku-primary", rail && "justify-center px-0")}>
+        <item.icon strokeWidth={1.5} aria-hidden />{!rail && <>{item.label}<span className="ml-auto font-mono text-xs text-haku-tertiary">{counts?.[item.id]}</span></>}
+      </Button>)}
+    </section>)}
+  </nav>
+  return <div className="studio-shell-type flex min-h-dvh flex-col text-sm text-haku-primary">
+    <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:bg-popover focus:p-2">Skip to content</a>
+    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center border-b border-haku-divider-subtle bg-shell pr-3 lg:pr-5">
+      {desktop ? <>
+        <div className={cn("relative flex shrink-0 px-[18px] after:absolute after:top-1/2 after:right-0 after:h-5 after:w-px after:-translate-y-1/2 after:bg-haku-divider", width)}><Brand label={rail ? undefined : "Haku"} /></div>
+        <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 px-4 text-[13px]"><span className="truncate text-haku-secondary">{workspace}</span><span aria-hidden className="text-haku-tertiary">/</span><span aria-current="page">{title}</span></nav>
+      </> : <>
+        <Drawer open={open} onOpenChange={setOpen} position="left">
+          <DrawerTrigger render={<Button variant="ghost" size="icon" className="ml-2 mr-2 size-10" aria-label="Open navigation" />}><PanelLeft strokeWidth={1.5} /></DrawerTrigger>
+          <DrawerPopup variant="straight" className="studio-shell-type w-[min(300px,90vw)] border-haku-divider bg-shell text-sm text-haku-primary shadow-none" backdropClassName="bg-black/60 backdrop-blur-none">
+            <div className="flex h-14 shrink-0 items-center justify-between border-b border-haku-divider-subtle pl-[18px] pr-2">
+              <DrawerTitle><Brand label="Haku" /></DrawerTitle>
+              <DrawerClose render={<Button variant="ghost" size="icon" aria-label="Close navigation" />}><X strokeWidth={1.5} /></DrawerClose>
+            </div>{navigation}
+          </DrawerPopup>
+        </Drawer>
+        <Brand label={workspace} />
+      </>}
+      <div className="ml-auto flex items-center gap-2">
+        {desktop && status && <span role="status"><StatusBadge tone={status === "online" ? "positive" : status === "offline" ? "danger" : "neutral"}>{status === "checking" ? "Checking" : "Server " + status}</StatusBadge></span>}
+        {showNotifications && <Button variant="ghost" size="icon" disabled aria-label="Notifications unavailable"><Bell strokeWidth={1.5} /></Button>}
+        <Menu>
+          <MenuTrigger render={<Button variant="outline" size="icon" className={cn("rounded-full before:hidden", account && "size-8 border-haku-divider bg-haku-raised font-mono text-xs font-normal text-haku-secondary shadow-none dark:bg-haku-raised")} aria-label="Studio preferences" />}>{account || <SunMoon />}</MenuTrigger>
+          <MenuPopup align="end"><MenuItem onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>Switch to {theme === "dark" ? "light" : "dark"} theme</MenuItem></MenuPopup>
+        </Menu>
+      </div>
+    </header>
+    <div className="flex flex-1">
+      {desktop && <aside className={cn("sticky top-14 flex h-[calc(100dvh-3.5rem)] shrink-0 flex-col border-r border-haku-divider", width)}>
+        {navigation}
+        <div className={cn("border-t border-haku-divider p-2", rail && "text-center")}>
+          <Button variant="secondary" size="icon" aria-expanded={!rail} aria-label={rail ? "Expand sidebar" : "Collapse sidebar"} title={rail ? "Expand sidebar" : "Collapse sidebar"} onClick={toggle}><PanelLeft strokeWidth={1.5} /></Button>
+        </div>
+      </aside>}
+      <main id="main" tabIndex={-1} className="min-w-0 flex-1 bg-haku-canvas">{children}</main>
+    </div>
+  </div>
+}

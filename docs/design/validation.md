@@ -21,7 +21,7 @@ After reconciliation and foundation work, the owner approves these four screens 
 
 | Screen | Evidence to review |
 | --- | --- |
-| Integrations list (I1) | Deep-black Haku shell, inset Coss canvas, full-width table, filters, empty and error states, and Haku status badges. |
+| Integrations list (I1) | Deep-black Haku shell, flush square Haku canvas, full-width table, Coss filters, empty and error states, and Haku status badges. |
 | Display detail (F4 and N3) | Information hierarchy, Coss cards, paired and unpaired states, and accessible actions. |
 | Display editor (E1–E5) | Haku canvas and grid, placement feedback, picker and inspector, Coss chrome, and matching widget appearance inside the preview. |
 | Authentication (O2) | Haku page composition, Coss credentials form and feedback, and the dedicated Jade CTA in both themes. |

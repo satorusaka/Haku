@@ -14,7 +14,8 @@ Use the [design direction](../direction.md) with [Haku Flows](https://sketch.com
 ## Studio component adoption
 
 - Use the [official Coss UI registry](https://coss.com/ui) on demand. Keep a single collection of adopted Studio components and preserve Coss styling, accessibility and interaction defaults. Compose Haku patterns from these components. Use a small development gallery to verify variants and interaction states.
-- Use Coss’s light and dark themes as the baseline. Apply the Haku shell token to the Studio chrome and the Jade tokens through a dedicated primary CTA variant. Use Coss tokens for the inset content canvas, cards, overlays, typography, borders, radius, shadow and generic feedback. Keep Coss focus and selection neutral, including shell navigation. Keep success and data visualisation palettes independent of Jade.
+- Use Haku DS for the brand, shell typography and separators, Shell and Surface/Canvas colours, compact status badges, and Jade primary CTA colour. Follow Haku Flows for the square canvas, navigation, page hierarchy, edge-to-edge tables, toolbar placement, and responsive workflow and state changes.
+- Use Coss’s light and dark themes and registry styling for generic components. On Displays, use the Coss Button, Input, Select and Menu with their built-in sizing, radius, borders, shadows and states. Apply Jade through the dedicated primary CTA variant. Keep Coss focus and selection neutral, including shell navigation. Keep success and data visualisation palettes independent of Jade.
 - The Studio override declarations in the token references are scoped to the Studio application root. Use a separate Display theme boundary for rendered widgets inside the preview, palette and canvas. The renderer owns the widget’s theme and typography. Check that changing Studio’s theme or styling leaves the widget appearance governed by its selected Display theme.
 
 ## Display tokens and references
