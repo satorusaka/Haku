@@ -1,45 +1,43 @@
-# Haku Design Language v0.1
+# Haku design
 
-**Status:** Proposed visual design · **Source:** Project-owner design brief, 19 November 2026
+**Status:** Index of the design documentation, updated 24 November 2026.
 
-Haku should feel like a quiet control room: precise enough for managing infrastructure and warm enough to live on a screen all day. Use a charcoal foundation, a restrained warm accent, and clear typography. Give each screen one visual hierarchy and each control an understandable state.
+Haku should feel like a quiet control room: precise enough for managing infrastructure and calm enough to live on a screen all day. Studio is a flat, dense admin tool for the owner. The display is an instrument in the room, read at a glance and used by touch or keyboard.
 
-| Surface | Design intent |
+The approved designs live in Sketch (the **Haku DS** library and the **Haku Flows** file). These pages describe the direction and carry what code needs from Sketch. The [accepted decision log](../decisions/README.md) stays authoritative over all of them.
+
+## Start here
+
+| Page | Use it for |
 | --- | --- |
-| Admin Studio | A compact workspace for finding displays, managing integrations, editing pages, and publishing changes. Lead with clear navigation, tables, and contextual controls. |
-| Display Runtime | A calibrated screen designed to be read at a glance and used by touch or keyboard. Give widgets room, keep navigation quiet, and put device settings in an overlay. |
-| First-party and community widgets | Express identity through the same semantic roles, supported footprints, and Haku-rendered presentation primitives. |
+| [Design direction](direction.md) | The current design: Studio, the display, themes, the Sketch files and the decisions log. |
+| [Implementation handoff](handoff/README.md) | Generated tokens (CSS, shadcn/ui roles, Tailwind), the Haku DS → shadcn/ui component map, Glass scrim rules and reference screens for [ADR-017](../decisions/ADR-017-production-frontend.md). |
 
-## What is already decided
+## Supporting pages
 
-This proposal adds a visual language. It leaves the [accepted decision log](../decisions/README.md) authoritative.
+| Page | Status and scope |
+| --- | --- |
+| [Display Runtime](display-runtime.md) | Grid geometry, footprints, surfaces and data and command states on the display. |
+| [Interaction patterns](interaction-patterns.md) | Placement, publishing, pairing, navigation, device settings, focus and touch targets. |
+| [Widget catalog](widget-catalog.md) | Proposed templates and recipes by use case and footprint, with what's implemented today. |
+| [Presentation design](presentation-design.md) | Proposed declarative primitives, theme roles and extension boundaries for the widget SDK. |
+| [Full Page](full-page.md) | Proposed Full Page layouts and complication slots. |
+| [Visual validation](validation.md) | Reference views and review checks for real screens. |
+| [Sketch build log](sketch-log.md) | History: how the Sketch files were built and reviewed, 21–23 November 2026. Several entries are superseded. |
 
-- Displays use [calibrated fixed grids](../decisions/ADR-001-fixed-grid.md) and [persistent manual placement](../decisions/ADR-002-manual-placement.md). [Orientation variants](../decisions/ADR-003-orientation-variants.md) share instances. Displays have their own ordered pages and designated Home under [ADR-004](../decisions/ADR-004-page-navigation.md).
+## What's already decided elsewhere
+
+- Displays use [calibrated fixed grids](../decisions/ADR-001-fixed-grid.md) and [persistent manual placement](../decisions/ADR-002-manual-placement.md). Orientation is a display setting under [ADR-019](../decisions/ADR-019-display-level-orientation.md). Displays have their own ordered pages and a designated Home under [ADR-004](../decisions/ADR-004-page-navigation.md).
 - [Backgrounds](../decisions/ADR-005-backgrounds.md) are separate from widget placement.
-- [ADR-009](../decisions/ADR-009-mvp-display-lifecycle.md) defines the launch URL, pairing, whole-display publication, and control grants. [ADR-012](../decisions/ADR-012-mvp-display-contract.md) defines stale values, command feedback, and revocation.
-- [ADR-011](../decisions/ADR-011-mvp-frontend-display-authoring.md) defines the shared renderer, device-settings boundary, and Studio editing. [ADR-013](../decisions/ADR-013-mvp-widget-format-and-identity.md) accepts a small, composable widget format. The [broader SDK runtime](../decisions/ADR-007-presentation-runtime.md) remains proposed.
+- [ADR-009](../decisions/ADR-009-mvp-display-lifecycle.md) and [ADR-012](../decisions/ADR-012-mvp-display-contract.md) define pairing, publication, stale values, command feedback and revocation.
+- [ADR-011](../decisions/ADR-011-mvp-frontend-display-authoring.md) defines the shared renderer, the device-settings boundary and Studio editing. [ADR-013](../decisions/ADR-013-mvp-widget-format-and-identity.md) defines the widget format. The [broader SDK runtime](../decisions/ADR-007-presentation-runtime.md) remains proposed.
+- [ADR-015](../decisions/ADR-015-v1-household-authority.md) defines Owner and Editor; [ADR-018](../decisions/ADR-018-integration-write-policy.md) moves device control to a per-integration Owner setting.
+- [ADR-017](../decisions/ADR-017-production-frontend.md) sets the production stack: React, TypeScript, Vite and Tailwind; shadcn/ui (Base UI) in Studio; Base UI directly on the display; one shared renderer without shadcn/ui.
 
-Palette values, typography, screen and navigation structures, component names, recipes, and visual QA scenarios below are candidates. The brief's pairing sketch is adapted to the accepted Studio-issued link or QR flow. Full Page compositions and typed slots remain a proposed direction.
+## Superseded
 
-## Production implementation
-
-Implement approved Sketch designs using shared semantic tokens. Studio themes shadcn/ui’s Base UI components with those tokens. Display Runtime styles Base UI controls directly for the calibrated kiosk. Both clients use the shared renderer for widget presentations. [ADR-017](../decisions/ADR-017-production-frontend.md) records the stack and the review and release sequence.
+The Design Language v0.1 proposal (charcoal and apricot, 19 November 2026) is replaced by the [design direction](direction.md). Its token page and Admin Studio page were removed on 24 November 2026; the generated tokens and the component map in the [handoff](handoff/README.md) replace them. Earlier versions remain in git history.
 
 ## Studio reference
 
-Use NetBird’s grouped navigation, compact administration surfaces, concise headers, filter chips, and contextual row menus as reference patterns. Haku has its own colors, icons, typography, layout details, and content. The reference is based on NetBird’s public materials. [Sidebar redesign](https://netbird.io/knowledge-hub/dashboard-sidebar-redesign) · [Table and layout update](https://netbird.io/knowledge-hub/dashboard-simplified-layout)
-
-## Design sections
-
-| Section | Scope |
-| --- | --- |
-| [Tokens](tokens.md) | Colors, typography, density, spacing, motion, and contrast |
-| [Admin Studio](admin-studio.md) | Shell, reusable interface components, tables, forms, and editor |
-| [Display Runtime](display-runtime.md) | Calibrated layouts, surface treatments, widget anatomy, and states |
-| [Interactions](interaction-patterns.md) | Publishing, pairing, keyboard and touch, navigation, and overlays |
-| [Widget catalog](widget-catalog.md) | Proposed templates and recipes by use case and footprint |
-| [Implementation handoff](handoff/README.md) | Generated tokens, the DS → shadcn/ui component map and reference screens for ADR-017 |
-| [Sketch direction](direction.md) | Draft direction for the Haku DS and Haku Flows Sketch files: system structure, review decisions, sample cast and cleanup log |
-| [Presentation design](presentation-design.md) | Declarative primitives, theme roles, and extension boundaries |
-| [Full Page](full-page.md) | Curated compositions, complications, and readability |
-| [Visual validation](validation.md) | Reference views, MVP design checks, and choices to review |
+NetBird's grouped navigation, compact administration surfaces, concise headers, filter chips and contextual row menus are reference patterns. Haku has its own colours, icons, typography, layout details and content. [Sidebar redesign](https://netbird.io/knowledge-hub/dashboard-sidebar-redesign) · [Table and layout update](https://netbird.io/knowledge-hub/dashboard-simplified-layout)

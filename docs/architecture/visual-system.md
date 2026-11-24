@@ -10,8 +10,8 @@ The preferred configuration model has a display default and an optional page ove
 
 The preferred theme system owns typography, color, spacing, radius, elevation, state treatment, and touch target expectations. Components describe semantic emphasis and structure. The renderer applies theme rules across first-party and community components.
 
-Card, Glass, and Clear are proposed surface treatments. A page default with a configurable component override has been discussed. Scrims, blur, contrast-aware text, backings, and safe zones can improve legibility over image backgrounds. Token names, light and dark appearance policies, and readability rules need validation on real screens.
+The design direction uses two surface modes, Hardware and Glass, chosen per page; LCD is deferred. Glass readability over images uses a per-tile adaptive scrim with an opaque fallback (proposed). Token names come from the generated design tokens. Light and dark appearance and the readability thresholds need validation on real screens.
 
-Icon libraries remain unselected. Small-size legibility, visual weight, smart-home coverage, and redistribution terms matter to that choice. Scoped custom CSS is a future proposal with isolation, reset, and compatibility questions.
+The design direction uses Hugeicons Stroke Rounded (free set, MIT). Small-size legibility, smart-home coverage and redistribution terms should be rechecked as icons are added. Scoped custom CSS is a future proposal with isolation, reset, and compatibility questions.
 
-See the proposed [Design Language v0.1](../design/README.md) for candidate theme roles, display surfaces, and visual validation.
+See the [design direction](../design/direction.md) for theme roles and display surfaces, the [Glass scrim rules](../design/handoff/glass-scrim.md) for readability over images, and [visual validation](../design/validation.md).

@@ -36,6 +36,8 @@ The confirmed design uses a fixed CSS viewport with a logical grid of near-squar
 
 The reference landscape viewport is 800 × 480 CSS pixels with 10 columns and 6 rows. Using illustrative padding of 12 px on each edge and gaps of 8 px gives cells about 70.4 × 69.3 px. These dimensions illustrate the calculation and can vary by profile.
 
+**Open · design and contract differ.** The approved Sketch designs use 15 px left and right padding, 11 px top and bottom padding and 10 px gaps, which gives square 68 × 68 px cells at 800 × 480 (the same values transposed for 480 × 800 portrait). The current profile contract (`referenceProfile` in `packages/contracts`, the fixture, the Server v1 OpenAPI and the Studio editor) has a single padding value for all edges, set to 12 px, with 8 px gaps. Until this is decided, code follows the contract and the designs remain the visual reference; see the [design direction](../design/direction.md#display-runtime).
+
 ```text
 cellWidth  = (viewportWidth  - 2 × horizontalPadding - (columns - 1) × horizontalGap) / columns
 cellHeight = (viewportHeight - 2 × verticalPadding   - (rows    - 1) × verticalGap) / rows

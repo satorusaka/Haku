@@ -4,7 +4,7 @@
 
 The approved designs live in Sketch: the **Haku DS** library and the **Haku Flows** file in the Haku Sketch workspace ([Haku Flows](https://sketch.com/s/3ad934b8-360d-4bf5-86ac-77a68cd41526)). This folder carries what code needs from them. The design direction behind them is [`direction.md`](../direction.md).
 
-The tokens and component names here replace the v0.1 palette in [`tokens.md`](../tokens.md) and the candidate names in [`admin-studio.md`](../admin-studio.md). Where they disagree, this folder wins.
+The tokens and component names here replace the Design Language v0.1 palette and Admin Studio candidates, which were removed on 24 November 2026.
 
 ## Contents
 
@@ -36,18 +36,23 @@ The tokens and component names here replace the v0.1 palette in [`tokens.md`](..
 ## Breakpoints and screens
 
 - Studio: 1440 desktop, 768 tablet, 390 phone. The editor needs at least tablet landscape (1024); on a phone it's a read-only preview (N7).
-- Display reference: 800 × 480 CSS px, 10 × 6 grid, cell 68, gap 10, origin (15, 11). A widget at column c, row r with footprint w × h sits at (15 + 78c, 11 + 78r) and measures (78w − 10) × (78h − 10).
+- Display reference in the designs: 800 × 480 CSS px, 10 × 6 grid, cell 68, gap 10, origin (15, 11). The profile contract currently uses one 12 px padding and 8 px gaps; until that open item in the [display system](../../architecture/display-system.md#calibration-and-reference-grid) is decided, code follows the contract. A widget at column c, row r with footprint w × h sits at (15 + 78c, 11 + 78r) and measures (78w − 10) × (78h − 10).
 - Screen codes in file names match Haku Flows: O onboarding, F fleet and pairing, E editor, R runtime, I integrations, N narrow Studio, Z empty states, K extensions.
 
 ## First flow (HAK-84)
 
 Sign in (`o2`) → Displays (`f1`) → New display (`f2`) → Pair display (`f3`) → on the display: confirm pairing (`f7`) and waiting for a publication (`f10`) → Display detail (`f4`) → editor: add widgets (`e1`), bind (`e2`), place (`e3`), review & publish (`e4`), published (`e5`) → display live (`r1`). The editor canvas depends on the separate canvas spike.
 
-## Open questions for review
+## Decisions (project owner, 24 November 2026)
 
-1. `Studio/Body strong` has the same weight as `Studio/Body` in Sketch (Geist Regular 14). Should it be 500?
-2. Motion durations are unvalidated proposals.
-3. The QR code in Sketch is a placeholder image; production needs a real generator.
-4. Glass labels rely on a runtime adaptive scrim over bright wallpapers. The scrim rule isn't specified yet.
-5. Charting library for the Overview stat charts isn't chosen.
-6. Long values: labels and titles end in an ellipsis in code (CSS `text-overflow`), which Sketch can only show with pre-truncated strings. See `screens/` and the Display Kit board "Sample · Long values & formats".
+- **Body strong** is Geist Medium (500), 14/20. Updated in Sketch and in the tokens.
+- **Motion** durations are provisional. Refine them while building the frontend and feed the final values back into Sketch and `tokens.json`.
+- **QR codes:** the implementing agent chooses the generator. It must produce a real, scannable code for the pairing link, render crisply at any size (SVG preferred), and work offline.
+- **Glass scrim:** see [`glass-scrim.md`](glass-scrim.md) (proposed; validate on the reference display).
+- **Charts (decided):**
+  - Studio uses shadcn/ui's Chart component, which wraps Recharts, themed with the tokens. It covers the Overview stat-and-area rows.
+  - The shared renderer doesn't use a chart library. The display's dot-matrix bars, step lines, sparklines and dot rings are small, fixed-size SVG primitives in `packages/renderer`, using `d3-shape` and `d3-scale` only if the maths needs them. This keeps shadcn/ui and Recharts out of the renderer and the kiosk bundle small.
+
+## Open questions
+
+1. Long values: labels and titles end in an ellipsis in code (CSS `text-overflow`), which Sketch can only show with pre-truncated strings. See `screens/` and the Display Kit board "Sample · Long values & formats".

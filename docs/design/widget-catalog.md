@@ -1,6 +1,6 @@
 # Widget templates and catalog
 
-**Proposed ·** [Design Language v0.1](README.md)
+**Status:** Proposed reference. **Implemented today:** only the Light 2×2 (the Server v1 bundled `haku.light`); every other entry is a recipe. Haku DS "Widget catalog · status" tags each designed widget as Implemented or Recipe.
 
 Templates are reusable compositions. Recipes describe what a widget could show and which sizes to evaluate. Both inventories are reference material, with no promise of implementation or integration support. Studio should only show footprints declared by an actual definition.
 

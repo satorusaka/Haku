@@ -1,6 +1,6 @@
 # Visual validation and reference views
 
-**Proposed ·** [Design Language v0.1](README.md)
+**Status:** Proposed review checks, updated 24 November 2026.
 
 Use these briefs to review actual screens and shared components. The first light fixture is the first milestone in the broader [MVP development path](../proposals/mvp-data-and-message-contracts.md#6-first-development-slice-and-acceptance-checks). The visual references can grow alongside on-device pairing, publication, offline recovery, Studio editing, and the real Home Assistant integration.
 
@@ -13,7 +13,7 @@ Use these briefs to review actual screens and shared components. The first light
 | 800×480 Grid | Legibility at calibrated size, light states and touch, mixed tile sizes, stable geometry, and deliberate gaps |
 | 800×480 Full Page clock | Time and date hierarchy, contrast over imagery, safe areas, and proposed named slots |
 
-For a multi-widget Grid concept, use zero-based columns and rows from the handoff. Try weather at `(0,0)` at 4×4, agenda at `(4,0)` at 4×2, the light at `(8,0)` at 2×2, and two 2×2 status tiles at `(4,2)` and `(6,2)`. Leave the other cells open. Weather, agenda, and the status tiles here are visual samples. A Media Composed layout and an information-dense Homelab grid are additional exploration targets. The [Full Page clock](full-page.md) is a concept rather than a first-slice requirement.
+For a multi-widget Grid concept, use zero-based columns and rows from the handoff. The Sketch sample "Sample · Validation grid" on Haku DS page 06 shows this layout. Try weather at `(0,0)` at 4×4, agenda at `(4,0)` at 4×2, the light at `(8,0)` at 2×2, and two 2×2 status tiles at `(4,2)` and `(6,2)`. Leave the other cells open. Weather, agenda, and the status tiles here are visual samples. A Media Composed layout and an information-dense Homelab grid are additional exploration targets. The [Full Page clock](full-page.md) is a concept rather than a first-slice requirement.
 
 ## Review checks
 
@@ -26,4 +26,4 @@ For a multi-widget Grid concept, use zero-based columns and rows from the handof
 
 ## Choices for design review
 
-Review the warm accent and neutral palette against real states. Compare the type and icon candidates. Review Studio navigation groups, placement feedback, and dense table behavior. Review the device settings entry, gesture rules, and which surface treatments work well on the reference display. Full Page slots, template names, expansion of the widget catalog, and the wider public SDK can be refined after those core views.
+The palette (Jade accent, Cyan default key), type (Geist, Geist Mono) and icons (Hugeicons) are decided in the [design direction](direction.md). Review them against real states on real screens, along with Studio navigation groups, placement feedback and dense table behavior. Review the device settings entry, gesture rules, and which surface treatments work well on the reference display. Full Page slots, template names, expansion of the widget catalog, and the wider public SDK can be refined after those core views.
