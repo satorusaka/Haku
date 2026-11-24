@@ -480,7 +480,8 @@ export function KitPrimitives() {
 
       <KitSection title="Table" description="Tinted header band, uppercase mono labels and 56 px rows. Page templates add edge-to-edge layout in a later slice.">
         <div className="overflow-hidden rounded-lg border border-border-default">
-          <Table>
+          {/* Inside a bordered container the header's own top rule would double up. */}
+          <Table className="[&_thead_tr]:border-t-0">
             <TableHeader>
               <TableRow>
                 <TableHead>Name</TableHead>
