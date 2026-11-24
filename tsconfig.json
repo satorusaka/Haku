@@ -7,9 +7,11 @@
     "resolveJsonModule": true,
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
+    "jsx": "react-jsx",
+    "paths": { "@studio/*": ["./apps/studio-web/src/*"] },
     "strict": true,
     "noEmit": true,
     "types": ["vite/client", "node"]
   },
-  "include": ["apps/**/*.ts", "packages/**/*.ts"]
+  "include": ["apps/**/*.ts", "apps/studio-web/**/*.tsx", "packages/**/*.ts"]
 }

@@ -11,6 +11,7 @@
   },
   "scripts": {
     "dev:studio": "npm run dev --workspace @haku/studio",
+    "dev:studio-web": "npm run dev --workspace @haku/studio-web",
     "dev:display": "npm run dev --workspace @haku/display",
     "typecheck": "tsc --noEmit",
     "build": "npm run build --workspaces --if-present",

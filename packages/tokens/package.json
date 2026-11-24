@@ -1,0 +1,6 @@
+{
+  "name": "@haku/tokens",
+  "private": true,
+  "type": "module",
+  "exports": { "./tokens.css": "./tokens.css" }
+}

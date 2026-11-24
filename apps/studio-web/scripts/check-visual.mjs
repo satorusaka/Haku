@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
+import { mkdir, mkdtemp } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { chromium } from 'playwright'
+import { createServer } from 'vite'
+
+const output = process.env.HAKU_STUDIO_SCREENSHOTS ?? await mkdtemp(join(tmpdir(), 'haku-studio-'))
+await mkdir(output, { recursive: true })
+const macChrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+const executablePath = process.env.HAKU_CHROMIUM ?? (existsSync(macChrome) ? macChrome : undefined)
+const server = await createServer({ server: { host: '127.0.0.1', port: 0 } })
+let browser
+try {
+  await server.listen()
+  const origin = server.resolvedUrls.local[0]
+  browser = await chromium.launch({ executablePath })
+  for (const [width, height] of [[1440, 900], [390, 844]]) {
+    for (const theme of ['dark', 'light']) {
+      const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' })
+      try {
+        await page.goto(new URL('__kit', origin).href)
+        if (theme === 'light') await page.getByRole('button', { name: 'Use light theme' }).click()
+        assert.equal(await page.locator('html').getAttribute('data-theme'), theme)
+        await page.evaluate(() => document.fonts.ready)
+        assert.equal(await page.evaluate(() => document.fonts.check('14px Geist')), true)
+        assert.equal(await page.evaluate(() => document.fonts.check('13px "Geist Mono"')), true)
+        assert.equal(await page.getByText('Each display belongs to one Space.').evaluate(element => getComputedStyle(element).fontWeight), '500')
+        await page.screenshot({ path: join(output, `kit-${width}-${theme}.png`), fullPage: true })
+        const trigger = page.getByRole('button', { name: 'Open dialog' })
+        await trigger.click()
+        const dialog = page.getByRole('dialog', { name: 'Studio theme' })
+        await dialog.waitFor()
+        const color = await dialog.evaluate(element => getComputedStyle(element).backgroundColor)
+        assert.equal(color, theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(30, 31, 34)')
+        await page.screenshot({ path: join(output, `kit-dialog-${width}-${theme}.png`), animations: 'disabled' })
+        await page.keyboard.press('Escape')
+        await dialog.waitFor({ state: 'hidden' })
+        await trigger.evaluate(element => {
+          if (document.activeElement !== element) throw new Error('Dialog did not return focus to its trigger.')
+        })
+      } finally {
+        await page.close()
+      }
+    }
+  }
+  console.log(`Studio screenshots: ${output}`)
+} finally {
+  await browser?.close()
+  await server.close()
+}
