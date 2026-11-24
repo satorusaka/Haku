@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   Activity01Icon, DashboardSquare01Icon, Home01Icon, Image01Icon, Moon02Icon, Notification03Icon,
@@ -75,11 +75,12 @@ function Navigation({ role, displaysHref, displayCount, fixture, compact }: { ro
 }
 
 export function OwnerAction({ role, children, ...props }: React.ComponentProps<typeof Button> & { role: Role }) {
+  const description = useId()
   if (role === 'owner') return <Button {...props}>{children}</Button>
   return (
     <span className="group/permission relative inline-flex">
-      <Button aria-disabled="true" aria-label={typeof children === 'string' ? `${children}. Ask the Owner.` : undefined} variant="secondary" className="cursor-default opacity-65">{children}</Button>
-      <span role="tooltip" className="pointer-events-none absolute top-full right-0 z-10 mt-1 w-max max-w-48 rounded-control bg-foreground px-2 py-1 text-studio-caption text-background opacity-0 group-hover/permission:opacity-100 group-focus-within/permission:opacity-100">Ask the Owner</span>
+      <Button type="button" aria-disabled="true" aria-describedby={description} aria-label={typeof children === 'string' ? `${children}. Ask the Owner.` : undefined} variant="secondary" className="cursor-default opacity-65" onClick={event => event.currentTarget.focus()}>{children}</Button>
+      <span id={description} role="tooltip" className="pointer-events-none absolute top-full right-0 z-10 mt-1 w-max max-w-48 rounded-control bg-foreground px-2 py-1 text-studio-caption text-background opacity-0 group-hover/permission:opacity-100 group-focus-within/permission:opacity-100">Ask the Owner</span>
     </span>
   )
 }

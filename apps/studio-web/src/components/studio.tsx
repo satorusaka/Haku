@@ -40,7 +40,7 @@ export function IconButton({ label, shortcut, children, ...props }: ComponentPro
 
 export function KeyValueRow({ label, value, meta, mono = false }: { label: string; value: ReactNode; meta?: ReactNode; mono?: boolean }) {
   return (
-    <div className="grid min-h-11 grid-cols-[minmax(0,38%)_minmax(0,1fr)] items-center gap-3 border-b border-border-subtle px-4 py-2 last:border-b-0">
+    <div className="grid min-h-11 grid-cols-[minmax(0,min(38%,9rem))_minmax(0,1fr)] items-center gap-3 border-b border-border-subtle px-4 py-2 last:border-b-0">
       <dt className="truncate text-studio-small text-text-secondary" title={label}>{label}</dt>
       <dd className="flex min-w-0 items-center gap-3">
         <span className={cn('min-w-0 truncate', mono && 'font-mono text-studio-code')} title={typeof value === 'string' ? value : undefined}>{value}</span>
@@ -50,11 +50,11 @@ export function KeyValueRow({ label, value, meta, mono = false }: { label: strin
   )
 }
 
-export function Card({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+export function Card({ title, action, children, flatOnPhone }: { title: string; action?: ReactNode; children: ReactNode; flatOnPhone?: boolean }) {
   return (
-    <section className="min-w-0 overflow-hidden rounded-panel border border-border-default bg-surface-panel">
-      <header className="flex min-h-11 items-center justify-between gap-3 border-b border-border-default px-4 py-2">
-        <h2 className="line-clamp-2 text-studio-subheading">{title}</h2>
+    <section className={cn('min-w-0 rounded-panel border border-border-default bg-surface-panel', flatOnPhone && 'max-md:rounded-none max-md:border-0 max-md:bg-surface-canvas')}>
+      <header className={cn('flex min-h-11 items-center justify-between gap-3 border-b border-border-default px-4 py-2', flatOnPhone && 'max-md:min-h-0 max-md:border-b-0 max-md:px-0')}>
+        <h2 className={cn('line-clamp-2 text-studio-subheading', flatOnPhone && 'max-md:font-mono max-md:text-studio-label max-md:text-text-secondary max-md:uppercase')}>{title}</h2>
         {action}
       </header>
       {children}

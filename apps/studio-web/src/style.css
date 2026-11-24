@@ -85,6 +85,11 @@
 }
 
 @layer components {
+  .studio-auth {
+    background-image: radial-gradient(circle, var(--haku-border-strong) 1px, transparent 1px);
+    background-size: 20px 20px;
+  }
+
   .studio-backdrop {
     background: color-mix(in srgb, var(--haku-text-on-accent) 55%, transparent);
   }

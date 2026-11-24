@@ -6,19 +6,24 @@
     "dev": "vite --host 127.0.0.1 --port 5175 --strictPort",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1 --port 4175 --strictPort",
-    "test:visual": "node scripts/check-visual.mjs"
+    "test:visual": "node scripts/check-visual.mjs",
+    "test:v1": "node scripts/check-v1.mjs"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",
     "@fontsource-variable/geist": "5.3.0",
     "@fontsource-variable/geist-mono": "5.3.0",
+    "@haku/browser": "*",
+    "@haku/contracts": "*",
     "@haku/tokens": "*",
     "@hugeicons/core-free-icons": "4.4.0",
     "@hugeicons/react": "1.1.10",
     "class-variance-authority": "0.7.1",
     "cn": "0.5.2",
+    "qrcode.react": "4.2.0",
     "react": "19.2.0",
     "react-dom": "19.2.0",
+    "react-router-dom": "7.18.6",
     "sonner": "2.0.8",
     "tailwindcss": "4.3.5"
   },
@@ -27,6 +32,8 @@
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.7",
     "@vitejs/plugin-react": "6.3.0",
-    "playwright": "1.65.1"
+    "jsqr": "1.4.0",
+    "playwright": "1.65.1",
+    "pngjs": "7.0.0"
   }
 }
