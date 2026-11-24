@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { test } from 'node:test'
+import { extensionsV1 } from '@haku/browser/v1'
+
+const repository = 'satorusaka/haku-sample-metrics'
+const pin = { version: '1.1.0', githubId: '1001', commit: 'a'.repeat(40), manifestDigest: 'b'.repeat(64) }
+const manifest = {
+  formatVersion: 1, id: 'example.metrics', title: 'Sample storage metrics', repository, version: pin.version,
+  compatibility: { serverMajor: 1 }, widgets: [{ path: 'storage.widget.json', sha256: 'c'.repeat(64) }],
+  connector: { path: 'metrics.connector.json', sha256: 'd'.repeat(64) },
+}
+const preview = {
+  ...pin, repository, curated: true, manifest, hasConnector: true,
+  widgets: [{ key: 'example.metrics.storage', title: 'Available storage', release: pin.version }],
+}
+const connector = {
+  formatVersion: 1, kind: 'http-json', capability: 'sensor.number.v1', pollSeconds: 5,
+  mapping: { type: 'single', key: 'fixture.storage', label: 'Storage', value: ['availableBytes'], conversion: 'bytesToGiB' },
+}
+const installed = {
+  id: randomUUID(), packageKey: manifest.id, repository, curated: true, githubId: pin.githubId,
+  activeVersion: pin.version, previousVersion: null,
+}
+const response = (value, status = 200, type = 'application/json') =>
+  new Response(JSON.stringify(value), { status, headers: { 'content-type': type } })
+
+test('the Extensions browser client discovers and installs only the inspected release', async t => {
+  const reads = []
+  const writes = []
+  const signal = new AbortController().signal
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    assert.equal(options.cache, 'no-store')
+    assert.equal(options.credentials, 'same-origin')
+    assert.equal(options.signal, signal)
+    const { pathname, searchParams } = new URL(path, 'https://haku.test')
+    if (options.method === 'GET') reads.push(pathname)
+    if (pathname.endsWith('/catalog')) {
+      return response({ curatedStatus: 'ready', items: [{ repository, curated: true, version: pin.version, title: manifest.title }] })
+    }
+    if (pathname.endsWith('/catalog/release')) {
+      assert.equal(searchParams.get('repository'), repository)
+      assert.equal(searchParams.get('version'), pin.version)
+      return response(preview)
+    }
+    assert.equal(pathname, '/api/v1/extensions/installed')
+    if (options.method === 'POST') {
+      writes.push(JSON.parse(options.body))
+      const { githubId: _, ...release } = pin
+      return response({ extension: installed, release: { ...release, manifest, connector }, affectedDisplayIds: [], integrationIds: [] }, 201)
+    }
+    return response({ items: [{ ...installed, manifest, commit: pin.commit, manifestDigest: pin.manifestDigest }] })
+  })
+  const catalog = await extensionsV1.browse(signal)
+  const found = catalog.items[0]
+  const inspected = await extensionsV1.preview(found.repository, found.version, signal)
+  const activation = await extensionsV1.install(inspected, signal)
+  assert.deepEqual(writes, [{ repository, ...pin }])
+  assert.equal(activation.release.connector.capability, 'sensor.number.v1')
+  assert.equal(activation.extension.activeVersion, pin.version)
+  assert.equal((await extensionsV1.installed(signal)).items[0].id, installed.id)
+  assert.deepEqual(reads, ['/api/v1/extensions/catalog', '/api/v1/extensions/catalog/release', '/api/v1/extensions/installed'])
+})
+
+test('the browser preserves the catalog outage state and refuses mismatched release metadata', async t => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => response({
+    curatedStatus: 'stale', items: [{ repository, curated: true, version: pin.version, title: manifest.title }],
+  }))
+  assert.equal((await extensionsV1.browse()).curatedStatus, 'stale')
+  fetch.mock.mockImplementation(async () => response({ ...preview, manifest: { ...manifest, version: '1.0.0' } }))
+  await assert.rejects(extensionsV1.preview(repository), { status: 426 })
+  fetch.mock.mockImplementation(async () => response({
+    type: 'about:blank', title: 'Conflict', status: 409, code: 'EXTENSION_RELEASE_CHANGED', requestId: randomUUID(),
+  }, 409, 'application/problem+json'))
+  await assert.rejects(extensionsV1.install(preview), error =>
+    error.status === 409 && error.problem.code === 'EXTENSION_RELEASE_CHANGED')
+})
+
+test('the Extensions browser client manages Owner-added sources through the same-origin API', async t => {
+  const source = { id: randomUUID(), repository, githubId: pin.githubId }
+  const url = 'https://github.com/' + repository
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (path, { method, body }) => {
+    calls.push([method, path, body && JSON.parse(body)])
+    if (method === 'POST') return response(source, 201)
+    if (method === 'DELETE') return new Response(null, { status: 204 })
+    return response({ items: [source] })
+  })
+  assert.deepEqual(await extensionsV1.addSource(url), source)
+  assert.deepEqual(await extensionsV1.sources(), { items: [source] })
+  assert.equal(await extensionsV1.removeSource(source.id), undefined)
+  assert.deepEqual(calls, [
+    ['POST', '/api/v1/extensions/sources', { url }],
+    ['GET', '/api/v1/extensions/sources', undefined],
+    ['DELETE', '/api/v1/extensions/sources/' + source.id, undefined],
+  ])
+})

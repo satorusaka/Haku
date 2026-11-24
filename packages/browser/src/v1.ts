@@ -32,3 +32,5 @@ export const displayV1 = {
   navigate: (navigation: V1ManualNavigation, signal?: AbortSignal) =>
     api<void>('/runtime/navigation', { method: 'POST', body: v1ManualNavigationSchema.parse(navigation), signal }),
 }
+
+export { extensionsV1 } from './extensions-v1.ts'
