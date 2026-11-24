@@ -38,6 +38,8 @@ Use NetBird’s grouped navigation, compact administration surfaces, concise hea
 | [Display Runtime](display-runtime.md) | Calibrated layouts, surface treatments, widget anatomy, and states |
 | [Interactions](interaction-patterns.md) | Publishing, pairing, keyboard and touch, navigation, and overlays |
 | [Widget catalog](widget-catalog.md) | Proposed templates and recipes by use case and footprint |
+| [Implementation handoff](handoff/README.md) | Generated tokens, the DS → shadcn/ui component map and reference screens for ADR-017 |
+| [Sketch direction](direction.md) | Draft direction for the Haku DS and Haku Flows Sketch files: system structure, review decisions, sample cast and cleanup log |
 | [Presentation design](presentation-design.md) | Declarative primitives, theme roles, and extension boundaries |
 | [Full Page](full-page.md) | Curated compositions, complications, and readability |
 | [Visual validation](validation.md) | Reference views, MVP design checks, and choices to review |

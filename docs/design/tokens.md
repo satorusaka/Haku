@@ -2,6 +2,8 @@
 
 **Proposed ·** [Design Language v0.1](README.md)
 
+> **Superseded for implementation.** The palette below is the v0.1 candidate (charcoal and apricot). Production clients use the Sketch-derived tokens in [`handoff/tokens.json`](handoff/tokens.json) and [`handoff/tokens.css`](handoff/tokens.css), per [`direction.md`](direction.md). The role names here are kept for reference.
+
 Define semantic roles shared by Studio and the display. Use density and type roles appropriate to each surface. Component styles should reference roles such as `text.secondary` or `surface.raised`, so palette changes stay in the theme. These names are design roles and future CSS or SDK mappings can use their own structure.
 
 ## Dark palette

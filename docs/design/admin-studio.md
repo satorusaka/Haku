@@ -2,6 +2,8 @@
 
 **Proposed ·** [Design Language v0.1](README.md)
 
+> For implementation, use the component names and mapping in [`handoff/component-map.md`](handoff/component-map.md) and the reference screens in [`handoff/screens/`](handoff/screens/).
+
 Studio uses a charcoal workspace with a compact header, grouped sidebar, and a wide content area. Use compact information density and purposeful space between workflows. Show one primary action for the current task.
 
 ## Shell and reusable components
