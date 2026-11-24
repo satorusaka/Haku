@@ -14,6 +14,7 @@ const rules: Array<[string, RegExp]> = [
     "raw palette class",
     /\b(?:bg|text|border|ring|fill|stroke|outline|divide|from|via|to|shadow|decoration|caret|accent|placeholder)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/,
   ],
+  ["dark: variant (themes come from the tokens)", /(?:^|[\s"'`])dark:[\w\[]/],
   ["arbitrary colour value", /\b(?:bg|text|border|ring|fill|stroke|outline|from|via|to|decoration|caret|accent)-\[(?:#|rgb|hsl|oklch|color:)/],
 ]
 

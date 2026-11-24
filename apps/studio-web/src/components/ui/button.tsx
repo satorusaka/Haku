@@ -1,8 +1,7 @@
 import { Button as ButtonPrimitive } from "@base-ui/react/button"
 import { cva, type VariantProps } from "class-variance-authority"
-import { Loading03Icon } from "@hugeicons/core-free-icons"
 
-import { Icon } from "@/components/icon"
+import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
 
 // Haku DS · Studio / Button. Type → variant, Size → size. Behaviour is Base UI's; only styling changes.
@@ -55,9 +54,9 @@ function Button({ className, variant, size, loading = false, children, disabled,
     >
       {loading ? (
         <>
-          <span className="invisible inline-flex items-center gap-1.5">{children}</span>
+          <span className="inline-flex items-center gap-1.5 opacity-0">{children}</span>
           <span className="absolute inset-0 inline-flex items-center justify-center">
-            <Icon icon={Loading03Icon} size={16} className="animate-spin motion-reduce:animate-none" />
+            <Spinner />
           </span>
         </>
       ) : (

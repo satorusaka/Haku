@@ -5,6 +5,7 @@ import tokens from "@haku/tokens/tokens.json"
 
 import { Icon } from "@/components/icon"
 import { Button } from "@/components/ui/button"
+import { KitPrimitives } from "@/routes/kit-primitives"
 import { cn } from "@/lib/utils"
 import { useTheme, type Theme } from "@/theme/theme"
 
@@ -134,7 +135,7 @@ export default function Kit() {
                 <p className="mt-2 text-text-primary">Primary · Kitchen panel</p>
                 <p className="text-text-secondary">Secondary · Last seen 3 h ago</p>
                 <p className="text-text-tertiary">Tertiary · 800 × 480 · Landscape</p>
-                <p className="text-text-disabled">Disabled · Not available</p>
+                <p className="text-text-disabled" data-kit-disabled-sample>Disabled · Not available</p>
                 <p className="text-accent-text">Accent text · Learn more</p>
               </div>
             ))}
@@ -240,6 +241,7 @@ export default function Kit() {
                       {variant === "danger" ? "Revoke pairing" : "New display"}
                     </Button>
                     <Button variant={variant} size={size} loading>
+                      <Icon icon={variant === "danger" ? Delete02Icon : Add01Icon} />
                       {variant === "danger" ? "Revoke pairing" : "New display"}
                     </Button>
                     <Button
@@ -255,6 +257,7 @@ export default function Kit() {
             ))}
           </div>
         </Section>
+        <KitPrimitives />
       </main>
     </div>
   )
