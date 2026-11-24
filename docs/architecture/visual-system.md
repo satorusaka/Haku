@@ -10,7 +10,7 @@ The preferred configuration model has a display default and an optional page ove
 
 The preferred theme system owns typography, color, spacing, radius, elevation, state treatment, and touch target expectations. Components describe semantic emphasis and structure. The renderer applies theme rules across first-party and community components.
 
-The design direction uses two surface modes, Hardware and Glass, chosen per page; LCD is deferred. Glass readability over images uses a per-tile adaptive scrim with an opaque fallback (proposed). Token names come from the generated design tokens. Light and dark appearance and the readability thresholds need validation on real screens.
+The design direction uses two surface modes, Hardware and Glass, chosen per page; LCD is deferred. Glass readability over images uses a per-tile adaptive scrim with an opaque fallback (proposed). Display Runtime and the shared widget renderer use the Haku Display values in the [token handoff](../design/handoff/tokens.json). Studio's Coss theme is scoped to its application UI. Light and dark appearance and the readability thresholds need validation on real screens.
 
 The design direction uses Hugeicons Stroke Rounded (free set, MIT). Small-size legibility, smart-home coverage and redistribution terms should be rechecked as icons are added. Scoped custom CSS is a future proposal with isolation, reset, and compatibility questions.
 

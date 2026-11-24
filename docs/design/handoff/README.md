@@ -1,58 +1,44 @@
 # Design handoff · Studio and Display Runtime
 
-**Status:** Handoff for implementation under [ADR-017](../../decisions/ADR-017-production-frontend.md), 24 November 2026. Tracks Linear HAK-23.
+**Status:** Updated 25 November 2026 for [ADR-022](../../decisions/ADR-022-studio-component-system.md) and the [Studio transition](https://linear.app/haku-displays/issue/HAK-93/adopt-the-revised-studio-design-direction).
 
-The approved designs live in Sketch: the **Haku DS** library and the **Haku Flows** file in the Haku Sketch workspace ([Haku Flows](https://sketch.com/s/3ad934b8-360d-4bf5-86ac-77a68cd41526)). This folder carries what code needs from them. The design direction behind them is [`direction.md`](../direction.md).
+Use the [design direction](../direction.md) with [Haku Flows](https://sketch.com/s/3ad934b8-360d-4bf5-86ac-77a68cd41526). Studio inherits its generic component styling from Coss UI. Sketch specifies layout, hierarchy, navigation, interactions, states and the Haku patterns in the [component map](component-map.md). The Display Kit and runtime frames remain high-fidelity references for the bespoke Display Runtime and widget renderer.
 
-The tokens and component names here replace the Design Language v0.1 palette and Admin Studio candidates, which were removed on 24 November 2026.
-
-## Contents
-
-| File | What it is |
+| Reference | Use |
 | --- | --- |
-| [`tokens.json`](tokens.json) | Every token: colour for dark, light and the five display key presets, typography, radius, spacing, shadow, motion. Generated. |
-| [`tokens.css`](tokens.css) | The same tokens as CSS variables (`--haku-*`), the shadcn/ui role mapping (`--background`, `--primary`, `--border`, `--ring`…) and a Tailwind v4 `@theme inline` block. Generated. |
-| [`component-map.md`](component-map.md) | Haku DS components → shadcn/ui (Base UI) components, with the Haku components that need building. |
-| [`screens/`](screens/) | Reference PNGs at 1× of the first flow, the shell, page templates, display states, narrow Studio and the design-system boards. |
-| [`source/`](source/) | The Sketch swatch export and the script that generates `tokens.json` and `tokens.css`. |
+| [`tokens.json`](tokens.json) and [`tokens.css`](tokens.css) | Haku Display theme and renderer values, plus separately scoped Studio shell and Jade CTA overrides. |
+| [Component map](component-map.md) | Haku-specific Studio patterns and their behavior. |
+| [Screens](screens/) | First flow, shell, page templates, narrow Studio, Display Runtime and design-system boards. Studio frames describe composition and states. Generic Sketch component boards are historical. |
+| [Glass scrim rules](glass-scrim.md) | Proposed Display Runtime readability treatment to validate on the reference hardware. |
 
-## Using the tokens
+## Studio component adoption
 
-- Copy `tokens.css` into the tokens package, or import it, and keep it generated. Don't hand-edit values.
-- Dark is the default. Set `data-theme="light"` on `<html>` (the root element, so the shadcn role variables resolve against the right theme).
-- Display key colour: set `data-key="cyan|signal|amber|phosphor|violet"` on the display root. Cyan is the default. Studio never uses key colours for UI; the Studio accent is Jade (`Accent/*`).
-- Tailwind v4 utilities come from the `@theme inline` block: `bg-surface-canvas`, `text-text-secondary`, `border-border-default`, `rounded-panel`, `text-studio-body`, plus the shadcn names (`bg-background`, `bg-primary`…).
-- Fonts: Geist and Geist Mono. Icons: Hugeicons Stroke Rounded (free set, MIT), 16 and 20 px.
-- Radius: badge 4, control 6, panel/card 10, dialog 14, editor bezel 16. Display tiles: 1-row 16, 2-row 20, wells 12, all multiplied by the display theme's corner scale.
-- Spacing: 4 px base.
-- Motion: direct feedback 120–180 ms ease-out; panels in 200 ms, out 140 ms; display page swipe 280 ms; reduced motion crossfades only. These durations are proposals that haven't been validated.
+- Use the [official Coss UI registry](https://coss.com/ui) on demand. Keep a single collection of adopted Studio components and preserve Coss styling, accessibility and interaction defaults. Compose Haku patterns from these components. Use a small development gallery to verify variants and interaction states.
+- Use Coss’s light and dark themes as the baseline. Apply the Haku shell token to the Studio chrome and the Jade tokens through a dedicated primary CTA variant. Use Coss tokens for the inset content canvas, cards, overlays, typography, borders, radius, shadow and generic feedback. Keep Coss focus and selection neutral, including shell navigation. Keep success and data visualisation palettes independent of Jade.
+- The Studio override declarations in the token references are scoped to the Studio application root. Use a separate Display theme boundary for rendered widgets inside the preview, palette and canvas. The renderer owns the widget’s theme and typography. Check that changing Studio’s theme or styling leaves the widget appearance governed by its selected Display theme.
 
-## Regenerating from Sketch
+## Display tokens and references
 
-1. In Sketch, read the swatches of the `Haku Theme · Dark`, `Haku Theme · Light` and `Haku Key · *` libraries into `source/sketch-swatches.json` (name → `#rrggbbaa`). The Sketch MCP `run_code` tool can do this with `library.getDocument().swatches`.
-2. Run `python3 docs/design/handoff/source/generate_tokens.py docs/design/handoff docs/design/handoff/source/sketch-swatches.json`.
-3. Text styles, radius, shadow and motion are listed in the script. Update them there when the Sketch text styles change.
+- Display tokens preserve the Haku Theme and Haku Key values for the bespoke Display Runtime and shared renderer. Apply them at each Display theme boundary, including Studio preview. Display key names are Cyan (default), Signal, Amber, Phosphor and Violet. Display focus uses its key colour.
+- The stylesheet documents the separate boundaries using `data-haku-studio` and `data-haku-display-theme`. `data-theme="light"` selects the light values on the relevant boundary, and `data-key` selects the LED preset on the Display boundary. Keep the Display utilities in the Display styling path.
+- Display uses Geist, Geist Mono, Hugeicons Stroke Rounded, a 4 px spacing base and themed tile and well radii. The Display timing and Glass readability proposals still need validation on hardware.
 
-## Breakpoints and screens
+## Breakpoints and first flow
 
-- Studio: 1440 desktop, 768 tablet, 390 phone. The editor needs at least tablet landscape (1024); on a phone it's a read-only preview (N7).
-- Display reference in the designs: 800 × 480 CSS px, 10 × 6 grid, cell 68, gap 10, origin (15, 11). The profile contract currently uses one 12 px padding and 8 px gaps; until that open item in the [display system](../../architecture/display-system.md#calibration-and-reference-grid) is decided, code follows the contract. A widget at column c, row r with footprint w × h sits at (15 + 78c, 11 + 78r) and measures (78w − 10) × (78h − 10).
-- Screen codes in file names match Haku Flows: O onboarding, F fleet and pairing, E editor, R runtime, I integrations, N narrow Studio, Z empty states, K extensions.
+- Studio review widths are 1440, 768 and 390 px. The editor supports editing from 1024 px in tablet landscape, with a read-only preview on phones.
+- The 800 × 480 Display design uses the 10 × 6 Sketch grid with 68 px cells, 10 px gaps and origin (15, 11). Implementation uses the contract profile with 12 px padding and 8 px gaps pending the [calibration decision](../../architecture/display-system.md#calibration-and-reference-grid).
+- Screen codes follow Haku Flows. O is onboarding, F fleet and pairing, E editor, R Runtime, I integrations, N narrow Studio, Z empty states and K Extensions.
+- The [first flow](https://linear.app/haku-displays/issue/HAK-84/deliver-the-first-studio-to-display-flow) runs from sign-in (O2), Displays (F1), creation (F2) and pairing (F3, F7, F10) to detail (F4), editor and publication (E1–E5), and the live display (R1). The editor follows [ADR-021](../../decisions/ADR-021-editor-canvas.md). Generate a scannable QR code for the exact pairing link without a network dependency for generation. Preserve the recorded [Studio owner decisions](https://linear.app/haku-displays/document/studio-frontend-owner-decisions-6ebefad4169b) on the first flow.
+- Use the Display’s existing dot-matrix bars, step lines, sparklines and dot rings for widget charts. Those are small SVG primitives in the shared renderer. Studio Overview charts use a dedicated data palette and follow the Coss-based Studio composition.
 
-## First flow (HAK-84)
+## Transition sequence
 
-Sign in (`o2`) → Displays (`f1`) → New display (`f2`) → Pair display (`f3`) → on the display: confirm pairing (`f7`) and waiting for a publication (`f10`) → Display detail (`f4`) → editor: add widgets (`e1`), bind (`e2`), place (`e3`), review & publish (`e4`), published (`e5`) → display live (`r1`). The editor canvas depends on the separate canvas spike.
+1. Review and merge the transition documentation linked from the [design adoption issue](https://linear.app/haku-displays/issue/HAK-93/adopt-the-revised-studio-design-direction).
+2. [Reconcile the Studio PRs](https://linear.app/haku-displays/issue/HAK-94/reconcile-existing-studio-implementation-with-coss-ui). Review slices [#103](https://github.com/satorusaka/Haku/pull/103) through [#108](https://github.com/satorusaka/Haku/pull/108) and [Extensions #95](https://github.com/satorusaka/Haku/pull/95). Preserve functional work and decide how to integrate it before changing the stack.
+3. Establish the [Coss-based Studio foundation](https://linear.app/haku-displays/issue/HAK-82/build-the-shared-haku-ui-foundation).
+4. Get owner approval of the [four representative screens](../validation.md#studio-visual-approval). Use them as the baseline for the remaining Studio workflows, including Extensions, household management, Spaces and settings.
+5. Continue the bespoke Display Runtime and shared renderer in parallel. Use the original [browser and physical kiosk cutover gates](../../decisions/ADR-017-production-frontend.md#delivery-and-cutover). Pending real-server sign-in and pairing verification remains on the [owner’s hold](https://linear.app/haku-displays/issue/HAK-92/verify-pending-studio-sign-in-and-pairing-cases-against-server-v1).
 
-## Decisions (project owner, 24 November 2026)
+## Historical handoff
 
-- **Body strong** is Geist Medium (500), 14/20. Updated in Sketch and in the tokens.
-- **Motion** durations are provisional. Refine them while building the frontend and feed the final values back into Sketch and `tokens.json`.
-- **QR codes:** the implementing agent chooses the generator. It must produce a real, scannable code for the pairing link, render crisply at any size (SVG preferred), and work offline.
-- **Glass scrim:** see [`glass-scrim.md`](glass-scrim.md) (proposed; validate on the reference display).
-- **Charts (decided):**
-  - Studio uses shadcn/ui's Chart component, which wraps Recharts, themed with the tokens. It covers the Overview stat-and-area rows.
-  - The shared renderer doesn't use a chart library. The display's dot-matrix bars, step lines, sparklines and dot rings are small, fixed-size SVG primitives in `packages/renderer`, using `d3-shape` and `d3-scale` only if the maths needs them. This keeps shadcn/ui and Recharts out of the renderer and the kiosk bundle small.
-
-## Open questions
-
-1. Long values: labels and titles end in an ellipsis in code (CSS `text-overflow`), which Sketch can only show with pre-truncated strings. See `screens/` and the Display Kit board "Sample · Long values & formats".
+The [24 November handoff for HAK-23](https://github.com/satorusaka/Haku/tree/ad32eba9623bd6c89ef3cfffd17a8c101146110f/docs/design/handoff) preserves the full earlier component map, token exports, Sketch swatches, generator and screenshots. The `source/` files here reproduce that original export. They are useful for tracing values and should be run into a separate directory when revisiting the historical snapshot. The current references document the narrower scope agreed in ADR-022.

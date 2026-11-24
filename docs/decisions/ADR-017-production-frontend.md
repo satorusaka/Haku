@@ -1,6 +1,8 @@
 # ADR-017 · Production frontend stack
 
-**Status:** Accepted
+**Status:** Accepted. [ADR-022](ADR-022-studio-component-system.md) supersedes the Studio component choice, the Studio token scope, and the Studio visual acceptance guidance in this record. The production stack, shared renderer, Server v1 baseline, and cutover criteria continue to apply.
+
+The original decision is preserved below for context. Follow [ADR-022](ADR-022-studio-component-system.md) and the [current handoff](../design/handoff/README.md) for Studio implementation.
 
 ## Context
 
