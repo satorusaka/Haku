@@ -1,0 +1,223 @@
+import type { V1ExtensionManifest, V1JsonConnector } from '@haku/contracts'
+import type { Pool, PoolClient } from 'pg'
+import { V1Problem } from '../../problem.ts'
+import { activateExtensionWidgets, widgetUsage } from '../widgets/activation.ts'
+import { stageWidgetVersion } from '../widgets/catalog.ts'
+import type { StagedExtension } from './github.ts'
+
+type Source = { id: string; repository: string; githubId: string }
+type Installed = { id: string; packageKey: string; repository: string; githubId: string; curated: boolean; activeVersion: string | null; previousVersion: string | null }
+type Release = { version: string; manifest: V1ExtensionManifest; connector: V1JsonConnector | null; commit: string; manifestDigest: string }
+type WidgetReference = { definitionId: string; versionId: string }
+const extensionFields = `id, package_key AS "packageKey", repository, github_id AS "githubId", curated,
+  active_version AS "activeVersion", previous_version AS "previousVersion"`
+const sourceFields = 'id, repository, github_id AS "githubId"'
+const notFound = () => new V1Problem(404, 'NOT_FOUND', 'Not Found')
+const conflict = (code: string) => new V1Problem(409, code, 'Conflict')
+
+export async function listExtensionSources(db: Pool | PoolClient) {
+  return (await db.query<Source>(`SELECT ${sourceFields} FROM haku_v1.extension_sources ORDER BY repository`)).rows
+}
+
+export async function addExtensionSource(db: PoolClient, input: Pick<Source, 'repository' | 'githubId'>) {
+  await lockExtensions(db)
+  const sources = await listExtensionSources(db)
+  const existing = sources.find(source => source.repository === input.repository || source.githubId === input.githubId)
+  if (existing) {
+    if (existing.repository !== input.repository || existing.githubId !== input.githubId) throw conflict('EXTENSION_SOURCE_CONFLICT')
+    return existing
+  }
+  if (sources.length >= 32) throw conflict('EXTENSION_SOURCE_LIMIT')
+  return (await db.query<Source>(`
+    INSERT INTO haku_v1.extension_sources (repository, github_id) VALUES ($1, $2) RETURNING ${sourceFields}
+  `, [input.repository, input.githubId])).rows[0]
+}
+
+export async function removeExtensionSource(db: PoolClient, id: string) {
+  await lockExtensions(db)
+  if (!(await db.query('DELETE FROM haku_v1.extension_sources WHERE id = $1', [id])).rowCount) throw notFound()
+}
+
+export async function lockExtensions(db: PoolClient) {
+  await db.query('SELECT pg_advisory_xact_lock(68426716::bigint)')
+}
+
+export async function getExtension(db: Pool | PoolClient, id: string) {
+  const { rows: [extension] } = await db.query<Installed>(`
+    SELECT ${extensionFields} FROM haku_v1.extensions WHERE id = $1 AND active_version IS NOT NULL
+  `, [id])
+  if (!extension) throw notFound()
+  return extension
+}
+
+export async function getExtensionRelease(db: Pool | PoolClient, id: string, version: string | null) {
+  const { rows: [release] } = await db.query<Release>(`
+    SELECT version, manifest, connector, commit_sha AS commit, manifest_digest AS "manifestDigest"
+    FROM haku_v1.extension_releases WHERE extension_id = $1 AND version = $2
+  `, [id, version])
+  return release
+}
+
+export async function listInstalledExtensions(db: Pool) {
+  const { rows } = await db.query<Installed & { manifest: V1ExtensionManifest; manifestDigest: string; commit: string }>(`
+    SELECT extension.id, extension.repository, extension.github_id AS "githubId", extension.curated, extension.package_key AS "packageKey",
+      extension.active_version AS "activeVersion", extension.previous_version AS "previousVersion", release.manifest,
+      release.manifest_digest AS "manifestDigest", release.commit_sha AS commit
+    FROM haku_v1.extensions AS extension JOIN haku_v1.extension_releases AS release
+      ON release.extension_id = extension.id AND release.version = extension.active_version
+    ORDER BY extension.package_key
+  `)
+  return rows
+}
+
+async function widgetReferences(db: PoolClient, id: string, version: string | null) {
+  return (await db.query<WidgetReference>(`
+    SELECT definition_id AS "definitionId", widget_version_id AS "versionId" FROM haku_v1.extension_release_widgets
+    WHERE extension_id = $1 AND release_version = $2 ORDER BY definition_id
+  `, [id, version])).rows
+}
+
+async function lockExtensionWidgets(db: PoolClient, id: string) {
+  await db.query('SELECT id FROM haku_v1.widget_definitions WHERE extension_id = $1 ORDER BY id FOR UPDATE', [id])
+}
+
+async function connections(db: PoolClient, id: string) {
+  return (await db.query<{ id: string; name: string }>(`
+    SELECT id, name FROM haku_v1.integrations WHERE extension_id = $1 AND retired_at IS NULL ORDER BY id
+  `, [id])).rows
+}
+
+export async function extensionImpact(db: PoolClient, extension: Installed) {
+  const attached = await connections(db, extension.id)
+  const widgets = await widgetReferences(db, extension.id, extension.activeVersion)
+  const used = await Promise.all(widgets.map(widget => widgetUsage(db, widget.definitionId)))
+  const { rows } = await db.query<{ id: string }>(`
+    SELECT DISTINCT display.id FROM haku_v1.display_revision_bindings AS binding
+    JOIN haku_v1.resources AS resource ON resource.id = binding.resource_id
+    JOIN haku_v1.displays AS display ON display.id = binding.display_id AND display.active_revision_id = binding.revision_id
+    WHERE resource.integration_id = ANY($1::uuid[]) AND NOT display.archived ORDER BY display.id LIMIT 500
+  `, [attached.map(connection => connection.id)])
+  return { connections: attached, displayIds: [...new Set([...used.flat(), ...rows.map(row => row.id)])].sort().slice(0, 500) }
+}
+
+function connectorIdentity(connector: V1JsonConnector) {
+  const mapping = connector.mapping
+  return JSON.stringify(mapping.type === 'single'
+    ? [connector.capability, mapping.type, mapping.key]
+    : [connector.capability, mapping.type, mapping.list, mapping.key])
+}
+
+async function activateRelease(db: PoolClient, extension: Installed, next: string | null, previous: string | null) {
+  const id = extension.id
+  const current = await getExtensionRelease(db, id, extension.activeVersion)
+  const release = await getExtensionRelease(db, id, next)
+  const attached = await connections(db, id)
+  const connector = current?.connector
+  if (attached.length && (!next || !connector || !release?.connector || connectorIdentity(connector) !== connectorIdentity(release.connector))) {
+    throw conflict(next ? 'INCOMPATIBLE_CONNECTOR_IDENTITY' : 'EXTENSION_IN_USE')
+  }
+  const before = await widgetReferences(db, id, extension.activeVersion)
+  const after = await widgetReferences(db, id, next)
+  const rollback = await widgetReferences(db, id, previous)
+  const index = (widgets: WidgetReference[]) => new Map(widgets.map(widget => [widget.definitionId, widget.versionId]))
+  const affectedDisplayIds = await activateExtensionWidgets(db, id, index(before), index(after), index(rollback))
+
+  if (attached.length) {
+    // Fence old reports in the transaction. Workers restart only after commit.
+    await db.query(`
+      UPDATE haku_v1.integrations
+      SET connection_generation = NULL, catalog_sequence = 0, status = 'connecting'
+      WHERE extension_id = $1 AND enabled AND retired_at IS NULL
+    `, [id])
+  }
+  await db.query(`
+    UPDATE haku_v1.extensions SET active_version = $2, previous_version = $3, updated_at = statement_timestamp() WHERE id = $1
+  `, [id, next, previous])
+  return {
+    extension: { ...extension, activeVersion: next, previousVersion: previous },
+    release, affectedDisplayIds, integrationIds: attached.map(connection => connection.id),
+  }
+}
+
+async function knownOrStageRelease(db: PoolClient, extension: Installed, staged: StagedExtension) {
+  const { id } = extension
+  const { version } = staged.manifest
+  const prior = await getExtensionRelease(db, id, version)
+  if (prior) {
+    if (prior.manifestDigest !== staged.manifestDigest || prior.commit !== staged.commit) throw conflict('EXTENSION_RELEASE_CHANGED')
+    if (version !== extension.previousVersion && version !== extension.activeVersion) throw conflict('EXTENSION_OUTSIDE_ROLLBACK_WINDOW')
+    return
+  }
+  await db.query(`
+    INSERT INTO haku_v1.extension_releases (extension_id, version, commit_sha, manifest_digest, manifest, connector)
+    VALUES ($1, $2, $3, $4, $5, $6)
+  `, [id, version, staged.commit, staged.manifestDigest, staged.manifest, staged.connector ?? null])
+  for (const widget of staged.widgets.slice().sort((a, b) => a.key.localeCompare(b.key))) {
+    const stored = await stageWidgetVersion(db, widget, id)
+    await db.query(`
+      INSERT INTO haku_v1.extension_release_widgets (extension_id, release_version, definition_id, widget_version_id)
+      VALUES ($1, $2, $3, $4)
+    `, [id, version, stored.definitionId, stored.id])
+  }
+}
+
+export async function installExtension(db: PoolClient, staged: StagedExtension, sourceId?: string) {
+  await lockExtensions(db)
+  if (sourceId) {
+    const sources = await listExtensionSources(db)
+    if (!sources.some(source => source.id === sourceId && source.repository === staged.source.repository && source.githubId === staged.source.githubId)) {
+      throw conflict('EXTENSION_SOURCE_CHANGED')
+    }
+  }
+  const key = staged.manifest.id
+  const { rows: [existing] } = await db.query<Installed>(`SELECT ${extensionFields} FROM haku_v1.extensions WHERE package_key = $1`, [key])
+  if (existing && (existing.githubId !== staged.source.githubId || existing.repository !== staged.source.repository)) {
+    throw conflict('EXTENSION_SOURCE_CONFLICT')
+  }
+  if (existing?.activeVersion) throw conflict('EXTENSION_ALREADY_INSTALLED')
+  const { rows: [{ count }] } = await db.query<{ count: number }>('SELECT count(*)::int AS count FROM haku_v1.extensions WHERE active_version IS NOT NULL')
+  if (count >= 32) throw conflict('EXTENSION_INSTALL_LIMIT')
+  const extension = existing ?? (await db.query<Installed>(`
+    INSERT INTO haku_v1.extensions (package_key, repository, github_id, curated) VALUES ($1, $2, $3, $4) RETURNING ${extensionFields}
+  `, [key, staged.source.repository, staged.source.githubId, !sourceId])).rows[0]
+  await lockExtensionWidgets(db, extension.id)
+  await knownOrStageRelease(db, extension, staged)
+  const version = staged.manifest.version
+  return activateRelease(db, extension, version, version === extension.previousVersion ? null : extension.previousVersion)
+}
+
+export async function updateExtension(db: PoolClient, id: string, expectedVersion: string, staged: StagedExtension) {
+  await lockExtensions(db)
+  const extension = await getExtension(db, id)
+  if (extension.activeVersion !== expectedVersion) throw conflict('EXTENSION_VERSION_CHANGED')
+  if (extension.githubId !== staged.source.githubId || extension.repository !== staged.source.repository || extension.packageKey !== staged.manifest.id) {
+    throw conflict('EXTENSION_SOURCE_CONFLICT')
+  }
+  await lockExtensionWidgets(db, id)
+  await knownOrStageRelease(db, extension, staged)
+  const next = staged.manifest.version
+  if (next === expectedVersion) return {
+    extension, release: await getExtensionRelease(db, id, next), affectedDisplayIds: [], integrationIds: [],
+  }
+  return activateRelease(db, extension, next, expectedVersion)
+}
+
+export async function rollbackExtension(db: PoolClient, id: string, expectedVersion: string) {
+  await lockExtensions(db)
+  const extension = await getExtension(db, id)
+  if (extension.activeVersion !== expectedVersion) throw conflict('EXTENSION_VERSION_CHANGED')
+  if (!extension.previousVersion) throw conflict('EXTENSION_NO_ROLLBACK')
+  await lockExtensionWidgets(db, id)
+  return activateRelease(db, extension, extension.previousVersion, expectedVersion)
+}
+
+export async function removeExtension(db: PoolClient, id: string) {
+  await lockExtensions(db)
+  const extension = await getExtension(db, id)
+  await lockExtensionWidgets(db, id)
+  const impact = await extensionImpact(db, extension)
+  if (impact.connections.length || impact.displayIds.length) {
+    throw new V1Problem(409, 'EXTENSION_IN_USE', 'Conflict', undefined, { affectedDisplayIds: impact.displayIds })
+  }
+  await activateRelease(db, extension, null, extension.activeVersion)
+}

@@ -16,6 +16,7 @@ type Action =
   | 'integration.create' | 'integration.update' | 'integration.credential' | 'integration.enable'
   | 'integration.write.enable' | 'integration.write.disable'
   | 'integration.disable' | 'integration.reconnect' | 'integration.retire'
+  | 'extension.source.add' | 'extension.source.remove' | 'extension.install' | 'extension.update' | 'extension.rollback' | 'extension.remove'
   | 'widget.stage' | 'widget.activate' | 'widget.retire'
   | 'rule.create' | 'rule.revise' | 'rule.enable' | 'rule.disable' | 'rule.retire'
 

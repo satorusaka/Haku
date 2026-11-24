@@ -18,6 +18,11 @@ blockedV4.addSubnet('169.254.0.0', 16)
 blockedV4.addAddress('100.100.100.200')
 blockedV4.addSubnet('224.0.0.0', 4)
 blockedV4.addSubnet('240.0.0.0', 4)
+const nonPublicV4 = new BlockList()
+for (const [address, prefix] of [
+  ['100.64.0.0', 10], ['192.0.0.0', 24], ['192.0.2.0', 24], ['198.18.0.0', 15],
+  ['198.51.100.0', 24], ['203.0.113.0', 24],
+] as const) nonPublicV4.addSubnet(address, prefix)
 const globalV6 = new BlockList()
 globalV6.addSubnet('2000::', 3, 'ipv6')
 const blockedV6 = new BlockList()
@@ -25,7 +30,7 @@ blockedV6.addSubnet('2002::', 16, 'ipv6')
 blockedV6.addSubnet('2001::', 32, 'ipv6')
 
 type AdapterKind = 'home-assistant' | 'external'
-type SocketOptions = {
+export type SocketOptions = {
   privateDockerHosts?: ReadonlySet<string>
   lookupAll?: (hostname: string) => Promise<LookupAddress[]>
 }
@@ -97,14 +102,26 @@ export async function resolveAdapterEndpoint(kind: AdapterKind, endpoint: string
   return { url, hostname, address: addresses[0] }
 }
 
-// Construct the socket after checking its resolved addresses. Attach transport listeners
-// immediately after awaiting this function. The socket has not completed its handshake yet.
-export async function dialAdapterSocket(kind: AdapterKind, endpoint: string, credential: string, options: SocketOptions = {}) {
-  const deadline = performance.now() + connectDeadlineMs
-  const { url, hostname, address } = await resolveAdapterEndpoint(kind, endpoint, options)
-  const remaining = Math.floor(deadline - performance.now())
-  if (remaining <= 0) throw new AdapterEndpointError('unreachable')
-  const pinnedLookup: LookupFunction = (host, request, done) => {
+export async function resolveHttpDestination(url: URL, privateEndpoint: boolean, options: SocketOptions = {}) {
+  const hostname = url.hostname.replace(/^\[|\]$/g, '')
+  if (privateEndpoint ? !isIP(hostname) || !['http:', 'https:'].includes(url.protocol) : url.protocol !== 'https:') {
+    throw new AdapterEndpointError('restrictedEndpoint')
+  }
+  const addresses = await resolveAll(hostname, options.lookupAll ?? (name => lookup(name, { all: true })))
+  if (!addresses.length) throw new AdapterEndpointError('unreachable')
+  const allowed = (address: LookupAddress) => {
+    if (!allowedAddress(address, privateEndpoint)) return false
+    if (privateEndpoint) return true
+    return address.family === 4
+      ? !lan.check(address.address) && !nonPublicV4.check(address.address)
+      : !lan.check(address.address, 'ipv6')
+  }
+  if (!addresses.every(allowed)) throw new AdapterEndpointError('restrictedEndpoint')
+  return pinnedLookup(hostname, addresses[0])
+}
+
+function pinnedLookup(hostname: string, address: LookupAddress): LookupFunction {
+  return (host, request, done) => {
     if (host !== hostname) {
       done(new AdapterEndpointError('restrictedEndpoint'), '', 0)
       return
@@ -112,10 +129,19 @@ export async function dialAdapterSocket(kind: AdapterKind, endpoint: string, cre
     if (request.all) done(null, [address])
     else done(null, address.address, address.family)
   }
+}
+
+// Construct the socket after checking its resolved addresses. Attach transport listeners
+// immediately after awaiting this function. The socket has not completed its handshake yet.
+export async function dialAdapterSocket(kind: AdapterKind, endpoint: string, credential: string, options: SocketOptions = {}) {
+  const deadline = performance.now() + connectDeadlineMs
+  const { url, hostname, address } = await resolveAdapterEndpoint(kind, endpoint, options)
+  const remaining = Math.floor(deadline - performance.now())
+  if (remaining <= 0) throw new AdapterEndpointError('unreachable')
   // Use a fresh direct connection and keep the configured hostname for Host and TLS verification.
   const socketOptions = {
     agent: false as const,
-    lookup: pinnedLookup,
+    lookup: pinnedLookup(hostname, address),
     family: address.family,
     followRedirects: false,
     rejectUnauthorized: true,

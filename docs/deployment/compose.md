@@ -36,6 +36,7 @@ Edit `.env` to configure the deployment. The `DATABASE_URL`, `HAKU_HOST`, and `H
 | --- | --- |
 | `HAKU_IMAGE` | `haku:local` for the source build or the immutable image reference for a packaged v1 build. |
 | `HAKU_POSTGRES_IMAGE` | `haku-postgres:local` for the source build or the matching PostgreSQL image digest for a packaged v1 build. |
+| `HAKU_V1_EXTENSION_CATALOG` | Optional public GitHub repository URL for the curated extension catalog |
 | `HAKU_ORIGIN` | The stable trusted HTTPS origin for Studio, display launch, and OIDC |
 | `HAKU_BIND_ADDRESS` | Address on the Docker host for the published app port. Defaults to `127.0.0.1`. |
 | `HAKU_HOST_PORT` | Published app port on the Docker host. Defaults to `3000`. |

@@ -1,0 +1,224 @@
+import { extensionDigestSchema, extensionRepositorySchema, extensionVersionSchema } from '@haku/contracts'
+import type { FastifyInstance } from 'fastify'
+import type { Pool } from 'pg'
+import { z } from 'zod'
+import { inV1Transaction } from '../../database.ts'
+import { validate } from '../../http.ts'
+import { V1Problem } from '../../problem.ts'
+import { requireOwner } from '../identity/http.ts'
+import { jsonConnectionInput } from '../integrations/json-connector.ts'
+import type { createIntegrationLifecycle } from '../integrations/lifecycle.ts'
+import { readIntegrationConfiguration } from '../integrations/lifecycle-store.ts'
+import { auditedChange, humanAudit, recordAudit } from '../operations/audit.ts'
+import type { RuntimeChanges } from '../runtime/changes.ts'
+import { createGitHubExtensions, parseRepositoryUrl } from './github.ts'
+import type { GitHubReader, StagedExtension } from './github.ts'
+import {
+  addExtensionSource, extensionImpact, getExtension, getExtensionRelease, installExtension, listExtensionSources,
+  listInstalledExtensions, removeExtension, removeExtensionSource, rollbackExtension, updateExtension,
+} from './store.ts'
+
+const base = '/api/v1/extensions'
+const id = z.uuid().toLowerCase()
+const packageParams = z.strictObject({ packageId: id })
+const connectionParams = packageParams.extend({ integrationId: id })
+const sourceParams = z.strictObject({ sourceId: id })
+const sourceRequest = z.strictObject({ url: z.string().max(160) })
+const versionQuery = z.strictObject({ version: extensionVersionSchema.optional() })
+const releaseQuery = versionQuery.extend({ repository: extensionRepositorySchema })
+const approval = z.strictObject({
+  version: extensionVersionSchema, manifestDigest: extensionDigestSchema,
+  commit: z.string().regex(/^[a-f0-9]{40}$/), githubId: z.string().regex(/^[1-9][0-9]{0,15}$/),
+})
+const installRequest = approval.extend({ repository: extensionRepositorySchema })
+const expected = z.strictObject({ expectedVersion: extensionVersionSchema })
+const updateRequest = approval.extend(expected.shape)
+
+export type ExtensionOptions = { curatedRepository?: string; githubRead?: GitHubReader }
+
+function presentRelease(staged: StagedExtension, curated: boolean) {
+  const { manifest, manifestDigest, commit, source, widgets, connector } = staged
+  return {
+    manifest, manifestDigest, commit, version: manifest.version, githubId: source.githubId, repository: source.repository, curated,
+    widgets: widgets.map(widget => ({ key: widget.key, title: widget.title, release: widget.release })),
+    hasConnector: Boolean(connector),
+  }
+}
+
+export function registerExtensionRoutes(
+  app: FastifyInstance, pool: Pool, changes: RuntimeChanges, options: ExtensionOptions = {},
+  integrations?: ReturnType<typeof createIntegrationLifecycle>,
+) {
+  const github = createGitHubExtensions(options.curatedRepository, options.githubRead)
+  const conflict = () => new V1Problem(409, 'EXTENSION_SOURCE_CHANGED', 'Conflict')
+  function connectorService() {
+    if (!integrations) throw new V1Problem(503, 'UNAVAILABLE', 'Service Unavailable')
+    return integrations
+  }
+
+  async function sourceFor(repository: string) {
+    const custom = (await listExtensionSources(pool)).find(source => source.repository === repository)
+    if (custom) return { ...custom, curated: false as const }
+    const catalog = await github.browse()
+    if (catalog.curatedStatus === 'unavailable') throw new V1Problem(503, 'EXTENSION_CATALOG_UNAVAILABLE', 'Service Unavailable')
+    const entry = catalog.items.find(item => item.repository === repository)
+    if (!entry) throw new V1Problem(404, 'EXTENSION_SOURCE_NOT_REGISTERED', 'Not Found')
+    return { ...entry, curated: true as const }
+  }
+
+  function verifyApproval(staged: StagedExtension, input: z.infer<typeof approval>) {
+    if (input.githubId !== staged.source.githubId) throw conflict()
+    if (input.commit !== staged.commit) throw new V1Problem(409, 'EXTENSION_RELEASE_CHANGED', 'Conflict')
+  }
+
+  function notify(result: Awaited<ReturnType<typeof updateExtension>>) {
+    for (const id of result.affectedDisplayIds) changes.emit('display', id)
+    integrations?.refreshExtension(result.integrationIds)
+    return result
+  }
+
+  app.get(base + '/sources', async request => {
+    await requireOwner(pool, request)
+    return { items: await listExtensionSources(pool) }
+  })
+
+  app.post(base + '/sources', { bodyLimit: 4096 }, async (request, reply) => {
+    const owner = await requireOwner(pool, request)
+    const { url } = validate(sourceRequest, request.body)
+    const verified = await github.lookupRepository(parseRepositoryUrl(url))
+    const source = await inV1Transaction(pool, async db => {
+      const added = await addExtensionSource(db, verified)
+      await recordAudit(db, humanAudit(owner, request.id), 'extension.source.add', [added.id])
+      return added
+    })
+    return reply.code(201).send(source)
+  })
+
+  app.delete(base + '/sources/:sourceId', async (request, reply) => {
+    const owner = await requireOwner(pool, request)
+    const { sourceId } = validate(sourceParams, request.params)
+    await auditedChange(pool, humanAudit(owner, request.id), 'extension.source.remove', [sourceId], db => removeExtensionSource(db, sourceId))
+    return reply.code(204).send()
+  })
+
+  app.get(base + '/catalog', async request => {
+    await requireOwner(pool, request)
+    const [catalog, sources] = await Promise.all([github.browse(), listExtensionSources(pool)])
+    return {
+      curatedStatus: catalog.curatedStatus,
+      items: [...catalog.items.filter(item => !sources.some(source => source.repository === item.repository)).map(item => ({ ...item, curated: true })),
+        ...sources.map(source => ({ repository: source.repository, curated: false, title: source.repository, version: null }))],
+    }
+  })
+
+  app.get(base + '/catalog/release', async request => {
+    await requireOwner(pool, request)
+    const { repository, version } = validate(releaseQuery, request.query)
+    const source = await sourceFor(repository)
+    const resolvedVersion = version ?? (source.curated ? source.version : await github.latestVersion(repository))
+    const staged = await github.stage(repository, resolvedVersion)
+    if (!source.curated && source.githubId !== staged.source.githubId) throw conflict()
+    return presentRelease(staged, source.curated)
+  })
+
+  app.get(base + '/installed', async request => {
+    await requireOwner(pool, request)
+    return { items: await listInstalledExtensions(pool) }
+  })
+
+  app.post(base + '/installed', { bodyLimit: 4096 }, async (request, reply) => {
+    const owner = await requireOwner(pool, request)
+    const input = validate(installRequest, request.body)
+    const source = await sourceFor(input.repository)
+    const staged = await github.stage(input.repository, input.version, input.manifestDigest)
+    verifyApproval(staged, input)
+    if (!source.curated && source.githubId !== staged.source.githubId) throw conflict()
+    const result = await inV1Transaction(pool, async db => {
+      const installed = await installExtension(db, staged, source.curated ? undefined : source.id)
+      await recordAudit(db, humanAudit(owner, request.id), 'extension.install', [installed.extension.id])
+      return installed
+    })
+    return reply.code(201).send(notify(result))
+  })
+
+  app.get(base + '/installed/:packageId', async request => {
+    await requireOwner(pool, request)
+    const { packageId } = validate(packageParams, request.params)
+    const extension = await getExtension(pool, packageId)
+    const [release, rollback] = await Promise.all([
+      getExtensionRelease(pool, packageId, extension.activeVersion),
+      getExtensionRelease(pool, packageId, extension.previousVersion),
+    ])
+    return { extension, release, rollback: rollback ?? null }
+  })
+
+  app.get(base + '/installed/:packageId/release', async request => {
+    await requireOwner(pool, request)
+    const { packageId } = validate(packageParams, request.params)
+    const { version } = validate(versionQuery, request.query)
+    const extension = await getExtension(pool, packageId)
+    const staged = await github.stage(extension.repository, version ?? await github.latestVersion(extension.repository))
+    if (staged.source.githubId !== extension.githubId || staged.manifest.id !== extension.packageKey) throw conflict()
+    return presentRelease(staged, extension.curated)
+  })
+
+  app.put(base + '/installed/:packageId/release', { bodyLimit: 4096 }, async request => {
+    const owner = await requireOwner(pool, request)
+    const { packageId } = validate(packageParams, request.params)
+    const input = validate(updateRequest, request.body)
+    const extension = await getExtension(pool, packageId)
+    if (extension.activeVersion !== input.expectedVersion) throw new V1Problem(409, 'EXTENSION_VERSION_CHANGED', 'Conflict')
+    const staged = await github.stage(extension.repository, input.version, input.manifestDigest)
+    verifyApproval(staged, input)
+    return notify(await auditedChange(pool, humanAudit(owner, request.id), 'extension.update', [packageId],
+      db => updateExtension(db, packageId, input.expectedVersion, staged)))
+  })
+
+  app.post(base + '/installed/:packageId/rollback', { bodyLimit: 4096 }, async request => {
+    const owner = await requireOwner(pool, request)
+    const { packageId } = validate(packageParams, request.params)
+    const { expectedVersion } = validate(expected, request.body)
+    return notify(await auditedChange(pool, humanAudit(owner, request.id), 'extension.rollback', [packageId],
+      db => rollbackExtension(db, packageId, expectedVersion)))
+  })
+
+  app.get(base + '/installed/:packageId/impact', async request => {
+    await requireOwner(pool, request)
+    const { packageId } = validate(packageParams, request.params)
+    return inV1Transaction(pool, async db => extensionImpact(db, await getExtension(db, packageId)))
+  })
+
+  app.delete(base + '/installed/:packageId', async (request, reply) => {
+    const owner = await requireOwner(pool, request)
+    const { packageId } = validate(packageParams, request.params)
+    await auditedChange(pool, humanAudit(owner, request.id), 'extension.remove', [packageId], db => removeExtension(db, packageId))
+    return reply.code(204).send()
+  })
+
+  app.post(base + '/installed/:packageId/connections/test', { bodyLimit: 8192 }, async request => {
+    await requireOwner(pool, request)
+    const { packageId } = validate(packageParams, request.params)
+    return connectorService().testJson(packageId, validate(jsonConnectionInput, request.body))
+  })
+
+  app.post(base + '/installed/:packageId/connections', { bodyLimit: 8192 }, async (request, reply) => {
+    const owner = await requireOwner(pool, request)
+    const { packageId } = validate(packageParams, request.params)
+    const result = await connectorService().configureJson(packageId, validate(jsonConnectionInput, request.body), humanAudit(owner, request.id))
+    return reply.code(201).send(result)
+  })
+
+  app.get(base + '/installed/:packageId/connections/:integrationId', async request => {
+    await requireOwner(pool, request)
+    const { packageId, integrationId } = validate(connectionParams, request.params)
+    const current = await readIntegrationConfiguration(pool, integrationId)
+    if (current.extensionId !== packageId) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+    return { id: integrationId, name: current.name, endpoint: current.endpoint, allowPrivateEndpoint: current.allowPrivateEndpoint }
+  })
+
+  app.put(base + '/installed/:packageId/connections/:integrationId', { bodyLimit: 8192 }, async request => {
+    const owner = await requireOwner(pool, request)
+    const { packageId, integrationId } = validate(connectionParams, request.params)
+    return connectorService().configureJson(packageId, validate(jsonConnectionInput, request.body), humanAudit(owner, request.id), integrationId)
+  })
+}
