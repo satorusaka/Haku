@@ -1,12 +1,17 @@
-import { StrictMode } from 'react'
+import { lazy, StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Kit } from './kit.tsx'
 import { applyTheme, readTheme } from './theme.ts'
 import './style.css'
 
 applyTheme(readTheme())
 
+const Kit = lazy(() => import('./kit.tsx').then(module => ({ default: module.Kit })))
+const KitShell = lazy(() => import('./kit-shell.tsx').then(module => ({ default: module.KitShell })))
+const path = location.pathname.slice(import.meta.env.BASE_URL.length)
+
 const container = document.getElementById('root')
 if (!container) throw new Error('Studio root is missing.')
 
-createRoot(container).render(<StrictMode><Kit /></StrictMode>)
+createRoot(container).render(
+  <StrictMode><Suspense>{path === '__kit/shell' ? <KitShell /> : <Kit />}</Suspense></StrictMode>,
+)

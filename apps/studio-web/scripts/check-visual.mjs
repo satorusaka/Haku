@@ -62,6 +62,38 @@ try {
       }
     }
   }
+  for (const [width, height] of [[1440, 900], [768, 900], [390, 844]]) {
+    for (const theme of ['dark', 'light']) {
+      const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' })
+      try {
+        await page.addInitScript(theme => localStorage.setItem('haku.studio.theme', theme), theme)
+        await page.goto(new URL('__kit/shell', origin).href)
+        await page.getByRole('heading', { name: 'Displays' }).waitFor()
+        await page.evaluate(() => document.fonts.ready)
+        await page.screenshot({ path: join(output, `shell-${width}-${theme}.png`), animations: 'disabled' })
+        if (width < 768) {
+          const trigger = page.getByRole('button', { name: 'Open navigation' })
+          await trigger.click()
+          await page.getByRole('navigation', { name: 'Studio navigation' }).waitFor()
+          await page.screenshot({ path: join(output, `shell-drawer-${width}-${theme}.png`), animations: 'disabled' })
+          await page.keyboard.press('Escape')
+          await page.getByRole('dialog').waitFor({ state: 'hidden' })
+          assert.equal(await trigger.evaluate(element => element === document.activeElement), true)
+        }
+        await page.getByRole('link', { name: 'Editor view' }).click()
+        await page.getByRole('button', { name: 'New display. Ask the Owner.' }).focus()
+        assert.equal(await page.getByRole('button', { name: 'New display. Ask the Owner.' }).getAttribute('aria-disabled'), 'true')
+        assert.equal(await page.getByText('Integrations', { exact: true }).count(), 0)
+        await page.screenshot({ path: join(output, `shell-editor-role-${width}-${theme}.png`), animations: 'disabled' })
+        await page.getByRole('link', { name: 'Editor top bar' }).click()
+        await page.getByRole('heading', { name: 'Kitchen panel' }).waitFor()
+        assert.equal(await page.getByRole('navigation', { name: 'Studio navigation' }).count(), 0)
+        await page.screenshot({ path: join(output, `shell-editor-layout-${width}-${theme}.png`), animations: 'disabled' })
+      } finally {
+        await page.close()
+      }
+    }
+  }
   console.log(`Studio screenshots: ${output}`)
 } finally {
   await browser?.close()
