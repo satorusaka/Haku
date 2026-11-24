@@ -46,7 +46,7 @@ References: NetBird, Cloudflare dashboard, Linear, Vercel. Borrow their structur
 - Floating bottom toolbar: Add widget · Add page │ select / hand │ undo / redo │ zoom │ fit. Top right: Cancel · **Review & publish (n)** · **Live | Draft**.
 - The widget picker follows the macOS Control Center editor: categories on the left, live previews at real footprints on the right, multi-select, and a "From extensions" category.
 - The grid (hairlines and intersection dots) shows only on the page being edited or dragged onto.
-- The canvas is React Flow, used as a shell around Haku's own model and shared grid rules, with dnd-kit as the fallback ([ADR-021](../decisions/ADR-021-editor-canvas.md), proposed after a successful spike).
+- The canvas is React Flow, used as a shell around Haku's own model and shared grid rules, with dnd-kit as the fallback ([ADR-021](../decisions/ADR-021-editor-canvas.md)).
 
 ## Display runtime
 

@@ -1,6 +1,6 @@
 # ADR-021 · Studio editor canvas on React Flow
 
-**Status** · Proposed on 24 November 2026, after a spike the project owner judged successful.
+**Status** · Accepted on 24 November 2026, after a spike the project owner judged successful.
 
 ## Context
 
@@ -15,6 +15,7 @@ A throwaway spike built this editor on React Flow 13.0.3 with Zustand and the 80
 - **Grid rules are pure, tested functions** in a shared package, so the server and the MCP authoring path can apply the same checks: cell geometry, point-to-cell, fit, overlap, single and group placement checks, allowed footprints, first free cell (including after a given cell), unplaced widgets per orientation, publishability, and layout generation for a newly enabled orientation. Grid geometry comes from the display profile contract.
 - **Widgets render through the shared renderer** inside canvas nodes, at true display pixels. shadcn/ui stays in the editor chrome (toolbar, inspector, palette, menus), never in the renderer.
 - **The editor is a lazy-loaded Studio route.** React Flow adds about 85 KB gzipped, so only the editor loads it.
+- **Hide React Flow's attribution** on the canvas (project owner's decision). React Flow asks projects that hide it to subscribe to React Flow Pro; its MIT licence doesn't require the attribution.
 - **Fallback:** if React Flow blocks a required behaviour, use dnd-kit with react-zoom-pan-pinch. The model, store and grid rules don't depend on React Flow and carry over unchanged.
 
 ## Alternatives and consequences
@@ -29,7 +30,5 @@ React Flow's own model is a graph of nodes and edges. Haku uses it as a canvas s
 - Fit padding numbers are pixels, so use percentage strings.
 - Selected nodes are lifted in z-order, so overlays such as target footprints need a higher z-index.
 - The background pattern scales with zoom, so constant-spacing canvas dots are drawn separately.
-
-React Flow asks projects that hide its attribution to subscribe to React Flow Pro. The licence doesn't require it. Keeping the attribution in a corner or subscribing is open for the project owner.
 
 Text in widgets is unreadable at low zoom (labels at about 7 px at 55%), as in any design tool. The editor offers a 100% "zoom to display" view where one display pixel is one CSS pixel. Drag smoothness and text crispness should be rechecked on 1× screens during implementation.
