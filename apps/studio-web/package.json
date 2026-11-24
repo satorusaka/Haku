@@ -10,7 +10,8 @@
     "test": "vitest run",
     "ui:add": "node scripts/ui-add.mjs",
     "test:visual": "playwright test",
-    "test:e2e": "playwright test -c playwright.e2e.config.ts"
+    "test:e2e": "playwright test -c playwright.e2e.config.ts",
+    "rehearse": "bash e2e/rehearse.sh"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",

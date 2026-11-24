@@ -19,7 +19,12 @@ async function redeem(browser: Browser, pairingUrl: string) {
   const kiosk = await browser.newContext({ ignoreHTTPSErrors: process.env.HAKU_E2E_INSECURE_TLS === "1" })
   const page = await kiosk.newPage()
   await page.goto(pairingUrl)
-  await page.getByRole("button", { name: "Confirm pairing" }).click()
+  const confirm = page.getByRole("button", { name: "Confirm pairing" })
+  await confirm.waitFor({ timeout: 15_000 }).catch(async error => {
+    console.log("Display runtime showed:", (await page.locator("body").innerText()).slice(0, 400))
+    throw error
+  })
+  await confirm.click()
   await expect(page.getByRole("button", { name: "Confirm pairing" })).toHaveCount(0, { timeout: 15_000 })
   return kiosk
 }
@@ -77,11 +82,16 @@ test("replacement keeps the current pairing until the new link is redeemed", asy
 test("Editors see only their Spaces and can't create or pair", async ({ page }) => {
   test.skip(!editor.username, "Set the Editor credentials to check Space isolation.")
   await signIn(page, editor)
-  const spaces = await page.request.get(new URL("/api/v1/spaces", process.env.HAKU_E2E_ORIGIN).href)
-  const visible = ((await spaces.json()) as { items: Array<{ name: string }> }).items.map(s => s.name)
+  // The rehearsal seeds Hallway clock in the Editor's Space and Office portrait in a Space they aren't in.
+  await expect(page.getByRole("link", { name: "Hallway clock" })).toBeVisible()
+  await expect(page.getByText("Office portrait")).toHaveCount(0)
   await expect(page.getByRole("button", { name: "New display" })).toHaveAttribute("aria-disabled", "true")
-  const shown = await page.locator("tbody td:nth-child(2)").allInnerTexts()
-  for (const spaceName of shown) expect(visible).toContain(spaceName.trim())
+  await page.getByRole("button", { name: "Actions for Hallway clock" }).click()
+  await expect(page.getByRole("menuitem", { name: /Pair display/ })).toHaveAttribute("aria-disabled", "true")
+  await page.keyboard.press("Escape")
+  await page.getByRole("link", { name: "Hallway clock" }).click()
+  await expect(page.getByRole("heading", { name: "Status" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Pairing" })).toHaveCount(0)
 })
 
 test("OpenID Connect hands off to the configured issuer", async ({ page }) => {

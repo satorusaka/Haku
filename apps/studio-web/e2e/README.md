@@ -7,6 +7,24 @@ rehearsal runs on an isolated HTTPS origin:
 - Every other path reaches Server v1, so `/api/v1`, `/health` and `/display/:id` (the Vue Display
   Runtime) work, and the existing OIDC callback to `/studio/` lands on the React app unchanged.
 
+## Run it locally (Docker)
+
+```bash
+npm run rehearse -w @haku/studio-web
+```
+
+`e2e/rehearse.sh` does the following, then tears everything down:
+
+1. Builds the display runtime in v1 mode and Studio.
+2. Creates throwaway TLS and a disposable `postgres:18.7-bookworm` container.
+3. Migrates and starts Server v1 in-process.
+4. Fronts it with an HTTPS origin that serves `/studio/` from this build.
+5. Bootstraps the Owner (`kai`), creates a second Space and seeds one display in each Space.
+6. Invites and redeems an Editor (`mika`, Home only) through the v1 invitation flow.
+7. Runs the suite below against it.
+
+## Run it against your own disposable server
+
 Provision accounts with the existing v1 flows: bootstrap the Owner with the console setup code, and
 invite an Editor to some Spaces but not all. Never point this at a production install.
 

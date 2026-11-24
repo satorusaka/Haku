@@ -1,0 +1,135 @@
+// Disposable Server v1 rehearsal for the React Studio (D5). Run through e2e/rehearse.sh, which
+// provides throwaway TLS and PostgreSQL. Serves /studio/ from this app's build and proxies every
+// other path (API, /health, /display/:id and its WebSocket) to an in-process Server v1.
+import { spawn } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { readFile, stat } from 'node:fs/promises'
+import { request as httpRequest } from 'node:http'
+import { createServer } from 'node:https'
+import { connect } from 'node:net'
+import { extname, join, normalize } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import pg from 'pg'
+import { createV1App } from '../../../apps/server/src/v1/app.ts'
+import { acquireV1Database } from '../../../apps/server/src/v1/database.ts'
+import { createContextEvaluator } from '../../../apps/server/src/v1/modules/context/evaluation.ts'
+import { digestToken, opaqueToken } from '../../../apps/server/src/v1/modules/identity/sessions.ts'
+import { createIntegrationLifecycle } from '../../../apps/server/src/v1/modules/integrations/lifecycle.ts'
+import { createRuntimeCommands } from '../../../apps/server/src/v1/modules/runtime/commands.ts'
+import { migrateV1Schema, readV1Migrations } from '../../../apps/server/src/v1/schema.ts'
+
+const root = process.env.HAKU_REHEARSAL_DIR
+const dist = fileURLToPath(new URL('../dist/', import.meta.url))
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' }
+const accounts = {
+  owner: { username: 'kai', password: 'rehearsal-owner-password' },
+  editor: { username: 'mika', password: 'rehearsal-editor-password' },
+}
+
+const database = new URL(process.env.HAKU_REHEARSAL_DATABASE)
+const admin = new pg.Client({ connectionString: database.href })
+const rolePassword = randomBytes(18).toString('hex')
+let pool, app, front, commands
+try {
+  await admin.connect()
+  await admin.query("CREATE ROLE v1_rehearsal_serve LOGIN PASSWORD '" + rolePassword + "'")
+  const lock = await acquireV1Database(database.href, 'migrate', () => {})
+  try { await migrateV1Schema(lock.client, await readV1Migrations(), 'v1_rehearsal_serve') } finally { await lock.close() }
+  database.username = 'v1_rehearsal_serve'
+  database.password = rolePassword
+  pool = new pg.Pool({ connectionString: database.href })
+  pool.on('error', () => {})
+
+  const [cert, key] = await Promise.all([readFile(root + '/tls.crt'), readFile(root + '/tls.key')])
+  let appPort
+  front = createServer({ cert, key }, async (req, res) => {
+    const url = new URL(req.url, 'https://rehearsal')
+    if (url.pathname === '/studio' || url.pathname.startsWith('/studio/')) {
+      // The React build, with the SPA fallback for client routes.
+      const relative = normalize(url.pathname.replace(/^\/studio\/?/, '')).replace(/^(\.\.[/\\])+/, '')
+      let file = join(dist, relative)
+      try {
+        if (!(await stat(file)).isFile()) throw new Error('not a file')
+      } catch {
+        file = join(dist, 'index.html')
+      }
+      res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' })
+      return res.end(await readFile(file))
+    }
+    const upstream = httpRequest({ host: '127.0.0.1', port: appPort, method: req.method, path: req.url, headers: req.headers }, reply => {
+      res.writeHead(reply.statusCode ?? 502, reply.headers)
+      reply.pipe(res)
+    })
+    upstream.on('error', () => { res.writeHead(502); res.end() })
+    req.pipe(upstream)
+  })
+  // Display runtime WebSocket.
+  front.on('upgrade', (req, socket, head) => {
+    const backend = connect(appPort, '127.0.0.1', () => {
+      backend.write(`${req.method} ${req.url} HTTP/1.1\r\n` + Object.entries(req.headers).map(([k, v]) => `${k}: ${v}`).join('\r\n') + '\r\n\r\n')
+      if (head.length) backend.write(head)
+      socket.pipe(backend).pipe(socket)
+    })
+    backend.on('error', () => socket.destroy())
+    socket.on('error', () => backend.destroy())
+  })
+  await new Promise(resolve => front.listen(0, '127.0.0.1', resolve))
+  const origin = 'https://127.0.0.1:' + front.address().port
+
+  const context = createContextEvaluator(pool)
+  const integrations = createIntegrationLifecycle(pool, randomBytes(32))
+  commands = createRuntimeCommands(pool, integrations)
+  const code = opaqueToken()
+  app = createV1App(() => true, false, {
+    pool, origin, cursorKey: randomBytes(32), serveDisplay: true, serveStudio: false, integrations, commands, context,
+    setup: { digest: digestToken(code), expiresAt: Date.now() + 600000 },
+  })
+  await app.listen({ host: '127.0.0.1', port: 0 })
+  await commands.start()
+  appPort = app.server.address().port
+
+  // Provision accounts through the existing v1 setup and invitation flows (D5).
+  const call = async (path, { method = 'GET', body, cookie, status } = {}) => {
+    const response = await fetch(origin + '/api/v1' + path, {
+      method,
+      headers: { origin, ...(cookie ? { cookie } : {}), ...(body ? { 'content-type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    })
+    if (status && response.status !== status) throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`)
+    return response
+  }
+  const bootstrap = await call('/auth/bootstrap', { method: 'POST', body: { ...accounts.owner, code }, status: 201 })
+  const cookie = bootstrap.headers.get('set-cookie').split(';')[0]
+  const { items: [home] } = await (await call('/spaces', { cookie })).json()
+  const studioFlat = await (await call('/spaces', { method: 'POST', body: { name: 'Studio flat' }, cookie, status: 201 })).json()
+  // One display in each Space, so Editor isolation has something to see and something to miss.
+  await call(`/spaces/${home.id}/displays`, { method: 'POST', body: { name: 'Hallway clock' }, cookie, status: 201 })
+  await call(`/spaces/${studioFlat.id}/displays`, { method: 'POST', body: { name: 'Office portrait' }, cookie, status: 201 })
+  const invitation = await (await call('/invitations', { method: 'POST', body: { spaceIds: [home.id] }, cookie, status: 201 })).json()
+  await call('/auth/invitations/redeem', { method: 'POST', body: { ...accounts.editor, code: invitation.code }, status: 201 })
+  console.log('Rehearsal server ready at', origin)
+
+  const exitCode = await new Promise(resolve => {
+    const child = spawn('npx', ['playwright', 'test', '-c', 'playwright.e2e.config.ts', ...process.argv.slice(2)], {
+      cwd: fileURLToPath(new URL('..', import.meta.url)),
+      stdio: 'inherit',
+      env: {
+        ...process.env,
+        HAKU_E2E_ORIGIN: origin,
+        HAKU_E2E_INSECURE_TLS: '1',
+        HAKU_E2E_OWNER_USERNAME: accounts.owner.username,
+        HAKU_E2E_OWNER_PASSWORD: accounts.owner.password,
+        HAKU_E2E_EDITOR_USERNAME: accounts.editor.username,
+        HAKU_E2E_EDITOR_PASSWORD: accounts.editor.password,
+      },
+    })
+    child.on('exit', resolve)
+  })
+  process.exitCode = exitCode ?? 1
+} finally {
+  await commands?.close?.()
+  await app?.close()
+  front?.close()
+  await pool?.end()
+  await admin.end().catch(() => {})
+}
