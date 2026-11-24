@@ -1,0 +1,17 @@
+# Haku Studio foundation
+
+From the repository root, run `npm ci` and `npm run dev:studio-web`, then open [the development gallery](http://127.0.0.1:5176/studio/__kit). The regular production build serves the scaffold at `/studio/`. The gallery and Vue fixture entry are included in development and the separate Playwright build.
+
+## Components and styling
+
+Install components on demand from the [Coss registry](https://coss.com/ui) into `src/components/ui`. The initial collection contains Button, Dialog, Menu and Toast, plus the Spinner and ScrollArea dependencies. Imported paths use the Studio aliases in `components.json`. Keep registry color additions in the scoped Studio theme. The upstream MIT notice accompanies the component sources.
+
+The Studio document body owns the theme, including Coss portals mounted to the body. The saved preference applies before React mounts. Coss supplies the generic roles, Inter and Geist Mono. The Haku shell frames the inset Coss canvas. Use `Button variant="jade"` for the main action. See [ADR-022](../../docs/decisions/ADR-022-studio-component-system.md) and the [scoped color references](../../docs/design/handoff/tokens.css).
+
+Each widget preview needs its own Display styling boundary. The gallery frames the existing light fixture at its native pixel size in a separate document. That entry imports the fixture and its renderer stylesheet. The packaged Vue clients continue to serve the reference workflows.
+
+## Checks
+
+Run `npm run typecheck`, `npm run build` and `npm test` from the root. Run `npm run test:visual -w @haku/studio-web` with Google Chrome installed, or set `HAKU_CHROMIUM` to a Chromium executable. Playwright starts both the Studio visual build and the reference Display fixture. It checks the gallery at 1440, 768 and 390 px in both themes, exercises the overlays by keyboard and compares the preview widget with the 800 × 480 Runtime fixture.
+
+The snapshots cover the development gallery. Owner approval of the four representative screens follows [the Studio visual gate](../../docs/design/validation.md#studio-visual-approval).
