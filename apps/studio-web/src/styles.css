@@ -59,14 +59,11 @@
   --color-shell: var(--haku-studio-shell-background);
   --color-haku-canvas: var(--haku-studio-canvas);
   --color-haku-raised: var(--haku-studio-raised);
-  --color-haku-field: var(--haku-studio-field);
   --color-haku-primary: var(--haku-studio-text-primary);
   --color-haku-secondary: var(--haku-studio-text-secondary);
   --color-haku-tertiary: var(--haku-studio-text-tertiary);
   --color-haku-divider: var(--haku-studio-divider);
   --color-haku-divider-subtle: var(--haku-studio-divider-subtle);
-  --color-haku-control: var(--haku-studio-control);
-  --color-haku-control-hover: var(--haku-studio-control-hover);
   --color-haku-positive: var(--haku-studio-positive);
   --color-cta: var(--haku-studio-primary-cta);
   --color-cta-hover: var(--haku-studio-primary-cta-hover);
@@ -172,17 +169,13 @@
 /* Studio overrides. Coss owns the generic component roles. */
 :where([data-haku-studio]) {
   --haku-studio-shell-background: #0b0c0e;
-  --haku-control-radius: 6px;
   --haku-studio-canvas: #0b0c0e;
   --haku-studio-raised: #18191c;
-  --haku-studio-field: #08090a;
   --haku-studio-text-primary: #fffffff5;
   --haku-studio-text-secondary: #ffffffa3;
   --haku-studio-text-tertiary: #ffffff7a;
   --haku-studio-divider: #ffffff1a;
   --haku-studio-divider-subtle: #ffffff12;
-  --haku-studio-control: #ffffff57;
-  --haku-studio-control-hover: #ffffff7a;
   --haku-studio-positive: #79d157;
   --haku-studio-primary-cta: #4cd2ab;
   --haku-studio-primary-cta-hover: #6fe4bf;
@@ -194,14 +187,11 @@
   --haku-studio-shell-background: #f6f7f8;
   --haku-studio-canvas: #f9fafb;
   --haku-studio-raised: #f2f3f5;
-  --haku-studio-field: #ffffff;
   --haku-studio-text-primary: #101214;
   --haku-studio-text-secondary: #101214a3;
   --haku-studio-text-tertiary: #10121499;
   --haku-studio-divider: #1012141f;
   --haku-studio-divider-subtle: #10121414;
-  --haku-studio-control: #10121474;
-  --haku-studio-control-hover: #10121499;
   --haku-studio-positive: #397f19;
   --haku-studio-primary-cta: #008668;
   --haku-studio-primary-cta-hover: #00755a;

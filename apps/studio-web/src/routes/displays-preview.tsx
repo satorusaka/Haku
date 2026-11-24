@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, ChevronDown, EllipsisVertical, Filter, Plus, RotateCw, Search } from "lucide-react"
+import { ArrowDown, ArrowUp, EllipsisVertical, Filter, Plus, RotateCw, Search } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "@/components/ui/dialog"
@@ -18,8 +18,6 @@ const displays = [
 
 type Display = (typeof displays)[number]
 
-const outlineControl = "h-8 rounded-[var(--haku-control-radius)] border-haku-control bg-haku-raised text-haku-primary shadow-none before:hidden hover:border-haku-control-hover dark:bg-haku-raised"
-const iconControl = cn(outlineControl, "size-8 max-md:size-10")
 const labelStyle = "font-mono text-xs font-normal tracking-[0.1em] text-haku-tertiary uppercase"
 
 function DisplayStatus({ display }: { display: Display }) {
@@ -29,7 +27,7 @@ function DisplayStatus({ display }: { display: Display }) {
 function DisplayActions({ display, onDetails }: { display: Display; onDetails: (display: Display) => void }) {
   return (
     <Menu>
-      <MenuTrigger render={<Button variant="ghost" size="icon" className="size-8 rounded-[var(--haku-control-radius)] text-haku-secondary" aria-label={`Actions for ${display.name}`} />}>
+      <MenuTrigger render={<Button variant="ghost" size="icon" className="size-8 text-haku-secondary" aria-label={`Actions for ${display.name}`} />}>
         <EllipsisVertical strokeWidth={1.5} />
       </MenuTrigger>
       <MenuPopup align="end" className="studio-shell-type">
@@ -83,27 +81,27 @@ export function DisplaysPreview({ isOwner }: { isOwner: boolean }) {
           Screens you pair with Haku. Each display belongs to one Space.{" "}
           <a className="text-haku-primary underline underline-offset-2" href="https://github.com/satorusaka/Haku/blob/main/docs/architecture/display-system.md">Learn more</a>
         </p>
-        <div className="mt-3 flex flex-wrap items-center gap-2 md:mt-6" aria-label="Display controls">
+        <div className="mt-3 flex flex-wrap items-center gap-2 font-sans [font-feature-settings:normal] md:mt-6" aria-label="Display controls">
           <div className="hidden w-[200px] md:block">
             <Select items={spaces.map(value => ({ value, label: value }))} value={space} onValueChange={value => value !== null && setSpace(value)}>
-              <SelectTrigger aria-label="Filter by Space" indicator={<ChevronDown strokeWidth={1.5} />} className={cn(outlineControl, "min-h-8 gap-1 px-2.5 text-[13px]")}>
-                <span className="text-haku-secondary">Space:</span>
+              <SelectTrigger aria-label="Filter by Space">
+                <span className="text-muted-foreground">Space:</span>
                 <SelectValue />
               </SelectTrigger>
-              <SelectPopup alignItemWithTrigger={false} className="studio-shell-type">
+              <SelectPopup alignItemWithTrigger={false}>
                 {spaces.map(value => <SelectItem key={value} value={value}>{value}</SelectItem>)}
               </SelectPopup>
             </Select>
           </div>
-          <Button variant="outline" size="icon" aria-label="Search displays" aria-expanded={searchOpen} className={cn(iconControl, "md:hidden")} onClick={() => setSearchOpen(open => !open)}>
-            <Search strokeWidth={1.5} />
+          <Button variant="outline" size="icon" aria-label="Search displays" aria-expanded={searchOpen} className="md:hidden" onClick={() => setSearchOpen(open => !open)}>
+            <Search aria-hidden />
           </Button>
           <div className="md:hidden">
             <Menu>
-              <MenuTrigger render={<Button variant="outline" size="icon" className={iconControl} aria-label="Filter by Space" />}>
-                <Filter strokeWidth={1.5} />
+              <MenuTrigger render={<Button variant="outline" size="icon" aria-label="Filter by Space" />}>
+                <Filter aria-hidden />
               </MenuTrigger>
-              <MenuPopup align="start" className="studio-shell-type">
+              <MenuPopup align="start">
                 <MenuRadioGroup value={space} onValueChange={setSpace}>
                   {spaces.map(value => <MenuRadioItem key={value} value={value} closeOnClick>{value}</MenuRadioItem>)}
                 </MenuRadioGroup>
@@ -113,15 +111,15 @@ export function DisplaysPreview({ isOwner }: { isOwner: boolean }) {
           <div className={cn("relative order-last w-full md:order-none md:block md:w-80", !searchOpen && "hidden")}>
             <Input ref={searchInput} type="search" aria-label="Search displays" placeholder="Search displays" aria-keyshortcuts="Meta+K Control+K"
               value={search} onChange={event => setSearch(event.target.value)}
-              className="h-8 rounded-[var(--haku-control-radius)] border-haku-control bg-haku-field py-0 pr-9 pl-6 shadow-none before:hidden hover:border-haku-control-hover dark:bg-haku-field [&_input]:h-full [&_input]:text-sm [&_input]:placeholder:text-haku-tertiary" />
-            <Search className="pointer-events-none absolute start-2.5 top-2 size-4 text-haku-tertiary" strokeWidth={1.5} aria-hidden />
-            <kbd className="pointer-events-none absolute end-2 top-1.5 hidden rounded-sm bg-haku-raised px-1 font-mono text-[11px] leading-5 text-haku-secondary md:block">⌘K</kbd>
+              className="[&_input]:ps-8 md:[&_input]:pe-10" />
+            <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+            <kbd className="pointer-events-none absolute end-2 top-1/2 hidden -translate-y-1/2 rounded-sm bg-muted px-1 font-mono text-xs text-muted-foreground md:block">⌘K</kbd>
           </div>
-          <Button variant="outline" size="icon" aria-label="Refresh displays" className={iconControl} onClick={() => setNotice("Display preview refreshed.")}>
-            <RotateCw strokeWidth={1.5} />
+          <Button variant="outline" size="icon" aria-label="Refresh displays" onClick={() => setNotice("Display preview refreshed.")}>
+            <RotateCw aria-hidden />
           </Button>
-          <Button variant="jade" className="ml-auto h-8 rounded-[var(--haku-control-radius)] px-3 text-[13px] max-md:h-10" disabled={!isOwner} onClick={() => openPreview("new")}>
-            <Plus strokeWidth={1.5} />New display
+          <Button variant="jade" className="ms-auto" disabled={!isOwner} onClick={() => openPreview("new")}>
+            <Plus aria-hidden />New display
           </Button>
           <span className="sr-only" role="status">{notice}</span>
         </div>
@@ -135,7 +133,7 @@ export function DisplaysPreview({ isOwner }: { isOwner: boolean }) {
             <thead className="border-y border-haku-divider bg-haku-raised">
               <tr className="h-14">
                 <th scope="col" aria-sort={ascending ? "ascending" : "descending"} className="pl-6 lg:pl-10">
-                  <Button variant="ghost" size="sm" className={cn(labelStyle, "-ml-2 rounded-sm px-2")} onClick={() => setAscending(value => !value)}>
+                  <Button variant="ghost" size="sm" className={cn(labelStyle, "-ml-2 px-2")} onClick={() => setAscending(value => !value)}>
                     Name {ascending ? <ArrowUp /> : <ArrowDown />}
                   </Button>
                 </th>

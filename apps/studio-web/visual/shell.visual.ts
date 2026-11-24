@@ -4,9 +4,10 @@ async function expectRoundedHighlight(surface: Locator) {
   await expect(surface).toBeVisible()
   const highlight = await surface.evaluate(element => {
     const style = getComputedStyle(element, "::before")
-    return { radius: style.borderRadius, shadow: style.boxShadow }
+    return { display: style.display, radius: style.borderRadius, shadow: style.boxShadow }
   })
   await expect(surface).toHaveCSS("border-radius", "10px")
+  expect(highlight.display).not.toBe("none")
   expect(highlight.radius).toBe("9px")
   expect(highlight.shadow).not.toBe("none")
 }
@@ -22,8 +23,10 @@ for (const theme of ["dark", "light"] as const) {
     await expect(page.locator("body")).toHaveAttribute("data-theme", theme)
     await expect(page.locator("main")).toHaveCSS("background-color", theme === "dark" ? "rgb(11, 12, 14)" : "rgb(249, 250, 251)")
     await expect(page.locator("main")).toHaveCSS("border-radius", "0px")
-    await expect(page.getByRole("button", { name: "New display" })).toHaveCSS("height", phone ? "40px" : "32px")
-    await expect(page.getByRole("button", { name: "New display" })).toHaveCSS("border-radius", "6px")
+    const create = page.getByRole("button", { name: "New display" })
+    await expect(create).toHaveCSS("height", phone ? "36px" : "32px")
+    await expect(create).toHaveCSS("border-radius", "10px")
+    await expect(create).toHaveCSS("background-color", theme === "dark" ? "rgb(76, 210, 171)" : "rgb(0, 134, 104)")
     if (desktop) {
       await expect(page.getByRole("combobox", { name: "Filter by Space" })).toHaveCSS("width", "200px")
       await expect(page.getByRole("searchbox", { name: "Search displays" }).locator("xpath=..")).toHaveCSS("width", "320px")
@@ -59,12 +62,21 @@ for (const theme of ["dark", "light"] as const) {
     await page.goto("__shell/displays")
     const phone = info.project.name === "phone-390"
     const avatar = page.getByRole("button", { name: "Studio preferences" })
-    const refresh = page.getByRole("button", { name: "Refresh displays" })
     const filter = page.getByRole(phone ? "button" : "combobox", { name: "Filter by Space" })
-    for (const control of [avatar, refresh, filter]) {
-      await expect(control).toBeVisible()
-      expect(await control.evaluate(element => getComputedStyle(element, "::before").display)).toBe("none")
+    await expect(avatar).toBeVisible()
+    expect(await avatar.evaluate(element => getComputedStyle(element, "::before").display)).toBe("none")
+    await expectRoundedHighlight(page.getByRole("button", { name: "Refresh displays" }))
+    await expectRoundedHighlight(filter)
+
+    const search = page.getByRole("searchbox", { name: "Search displays" })
+    if (phone) {
+      const openSearch = page.getByRole("button", { name: "Search displays" })
+      await expectRoundedHighlight(openSearch)
+      await openSearch.click()
+      await expect(search).toBeFocused()
+      await search.blur()
     }
+    await expectRoundedHighlight(search.locator(".."))
 
     await filter.click()
     const filterPopup = phone

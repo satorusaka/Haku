@@ -34,10 +34,9 @@ export function SelectTrigger({
   className,
   size = "default",
   children,
-  indicator,
   ...props
 }: SelectPrimitive.Trigger.Props &
-  VariantProps<typeof selectTriggerVariants> & { indicator?: React.ReactNode }): React.ReactElement {
+  VariantProps<typeof selectTriggerVariants>): React.ReactElement {
   return (
     <SelectPrimitive.Trigger
       className={cn(selectTriggerVariants({ size }), className)}
@@ -46,7 +45,7 @@ export function SelectTrigger({
     >
       {children}
       <SelectPrimitive.Icon data-slot="select-icon">
-        {indicator ?? <ChevronsUpDownIcon className={selectTriggerIconClassName} />}
+        <ChevronsUpDownIcon className={selectTriggerIconClassName} />
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
   );

@@ -61,7 +61,7 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
       <h2 className={cn("mb-2 px-2.5 font-mono text-xs font-normal tracking-[0.1em] text-haku-tertiary uppercase", rail && "sr-only")}>{group.label}</h2>
       {group.items.map(item => <Button key={item.id} render={<Link to={item.to} />} variant="ghost"
         aria-current={active === item.id ? "page" : undefined} aria-label={item.label} title={rail ? item.label : undefined}
-        onClick={() => setOpen(false)} className={cn("mb-0.5 flex h-8 w-full justify-start rounded-[var(--haku-control-radius)] px-2.5 text-sm font-normal text-haku-secondary hover:text-haku-primary aria-[current=page]:bg-accent aria-[current=page]:text-haku-primary", rail && "justify-center px-0")}>
+        onClick={() => setOpen(false)} className={cn("mb-0.5 flex h-8 w-full justify-start px-2.5 text-sm font-normal text-haku-secondary hover:text-haku-primary aria-[current=page]:bg-accent aria-[current=page]:text-haku-primary", rail && "justify-center px-0")}>
         <item.icon strokeWidth={1.5} aria-hidden />{!rail && <>{item.label}<span className="ml-auto font-mono text-xs text-haku-tertiary">{counts?.[item.id]}</span></>}
       </Button>)}
     </section>)}
@@ -74,7 +74,7 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
         <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 px-4 text-[13px]"><span className="truncate text-haku-secondary">{workspace}</span><span aria-hidden className="text-haku-tertiary">/</span><span aria-current="page">{title}</span></nav>
       </> : <>
         <Drawer open={open} onOpenChange={setOpen} position="left">
-          <DrawerTrigger render={<Button variant="ghost" size="icon" className="ml-2 mr-2 size-10 rounded-[var(--haku-control-radius)]" aria-label="Open navigation" />}><PanelLeft strokeWidth={1.5} /></DrawerTrigger>
+          <DrawerTrigger render={<Button variant="ghost" size="icon" className="ml-2 mr-2 size-10" aria-label="Open navigation" />}><PanelLeft strokeWidth={1.5} /></DrawerTrigger>
           <DrawerPopup variant="straight" className="studio-shell-type w-[min(300px,90vw)] border-haku-divider bg-shell text-sm text-haku-primary shadow-none" backdropClassName="bg-black/60 backdrop-blur-none">
             <div className="flex h-14 shrink-0 items-center justify-between border-b border-haku-divider-subtle pl-[18px] pr-2">
               <DrawerTitle><Brand label="Haku" /></DrawerTitle>
@@ -97,7 +97,7 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
       {desktop && <aside className={cn("sticky top-14 flex h-[calc(100dvh-3.5rem)] shrink-0 flex-col border-r border-haku-divider", width)}>
         {navigation}
         <div className={cn("border-t border-haku-divider p-2", rail && "text-center")}>
-          <Button variant="secondary" size="icon" className="rounded-[var(--haku-control-radius)]" aria-expanded={!rail} aria-label={rail ? "Expand sidebar" : "Collapse sidebar"} title={rail ? "Expand sidebar" : "Collapse sidebar"} onClick={toggle}><PanelLeft strokeWidth={1.5} /></Button>
+          <Button variant="secondary" size="icon" aria-expanded={!rail} aria-label={rail ? "Expand sidebar" : "Collapse sidebar"} title={rail ? "Expand sidebar" : "Collapse sidebar"} onClick={toggle}><PanelLeft strokeWidth={1.5} /></Button>
         </div>
       </aside>}
       <main id="main" tabIndex={-1} className="min-w-0 flex-1 bg-haku-canvas">{children}</main>
