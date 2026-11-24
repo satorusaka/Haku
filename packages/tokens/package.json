@@ -1,0 +1,13 @@
+{
+  "name": "@haku/tokens",
+  "private": true,
+  "type": "module",
+  "description": "Haku semantic design tokens generated from Sketch. Do not edit by hand; run `npm run tokens:sync`.",
+  "exports": {
+    "./tokens.css": "./tokens.css",
+    "./tokens.json": "./tokens.json"
+  },
+  "scripts": {
+    "sync": "node scripts/sync.mjs"
+  }
+}

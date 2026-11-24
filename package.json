@@ -12,9 +12,11 @@
   "scripts": {
     "dev:studio": "npm run dev --workspace @haku/studio",
     "dev:display": "npm run dev --workspace @haku/display",
-    "typecheck": "tsc --noEmit",
+    "dev:studio-web": "npm run dev --workspace @haku/studio-web",
+    "typecheck": "tsc --noEmit && npm run typecheck --workspace @haku/studio-web",
     "build": "npm run build --workspaces --if-present",
-    "test": "node --test",
+    "test": "node --test && npm run test --workspace @haku/studio-web",
+    "tokens:sync": "npm run sync --workspace @haku/tokens",
     "start": "npm run start --workspace @haku/server"
   },
   "devDependencies": {
