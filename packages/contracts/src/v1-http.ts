@@ -23,8 +23,12 @@ export const v1AccountSchema = z.object({
   active: z.boolean(), oidcLinked: z.boolean(),
 })
 
+export const v1HouseholdAccountSchema = v1AccountSchema.extend({
+  spaceIds: z.array(uuid).optional(),
+})
+
 export const v1AccountPageSchema = z.object({
-  items: z.array(v1AccountSchema).max(100),
+  items: z.array(v1HouseholdAccountSchema).max(100),
   nextCursor: z.string().min(1).max(512).nullable(),
 })
 
@@ -35,6 +39,15 @@ export const v1SpaceMemberPageSchema = z.object({
 
 export const v1InvitationSchema = z.object({
   id: uuid, code: z.string().regex(/^[A-Za-z0-9_-]{43}$/), expiresAt: z.iso.datetime(),
+})
+
+export const v1PendingInvitationSchema = z.object({
+  id: uuid, expiresAt: z.iso.datetime(), spaceIds: z.array(uuid).min(1).max(32),
+})
+
+export const v1PendingInvitationPageSchema = z.object({
+  items: z.array(v1PendingInvitationSchema).max(100),
+  nextCursor: z.string().min(1).max(512).nullable(),
 })
 
 export const v1AuthStateSchema = z.object({
