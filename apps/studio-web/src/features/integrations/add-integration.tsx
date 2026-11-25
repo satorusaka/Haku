@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import {
+  Add01Icon,
   AlertCircleIcon as CircleAlertIcon,
   CheckmarkCircle02Icon as CircleCheckIcon,
   Home01Icon as HomeIcon,
@@ -45,7 +46,9 @@ export default function AddIntegration() {
         </CardHeader>
         <CardFooter className="justify-end">
           <Button variant="outline" aria-label={`Add ${provider.title}`}
-            onClick={event => { trigger.current = event.currentTarget; setKind(provider.kind); setOpen(true) }}>Add</Button>
+            onClick={event => { trigger.current = event.currentTarget; setKind(provider.kind); setOpen(true) }}>
+            <StudioIcon icon={Add01Icon} />Add
+          </Button>
         </CardFooter>
       </Card>)}
     </div>

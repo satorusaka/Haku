@@ -1,3 +1,4 @@
+import { ReloadIcon } from "@hugeicons/core-free-icons"
 import { useEffect, type ReactNode } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Navigate, Outlet, useLocation, useNavigate } from "react-router"
@@ -5,6 +6,7 @@ import { studioApi } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { useAuthState } from "@/api/queries"
 import { onSessionEnded } from "@/api/query-client"
+import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { SessionProvider } from "@/session/session"
@@ -42,7 +44,7 @@ export function AuthGate() {
   if (auth.isPending) return <AuthMessage title="Loading Studio"><Spinner /></AuthMessage>
   if (auth.isError) return <AuthMessage title="Couldn’t reach Haku">
     <p>{problemMessage(auth.error)}</p>
-    <Button variant="outline" onClick={() => void auth.refetch()}>Try again</Button>
+    <Button variant="outline" onClick={() => void auth.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>
   </AuthMessage>
   if (auth.data.bootstrapRequired) return <AuthMessage title="Haku needs its first Owner">
     <p>Use the one-time code from the server console to set up the first Owner in the reference Studio.</p>

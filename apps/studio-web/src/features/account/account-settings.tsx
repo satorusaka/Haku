@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { ArrowRight02Icon, Logout01Icon, ReloadIcon } from "@hugeicons/core-free-icons"
 import { useId, useRef, useState, type FormEvent } from "react"
 import { useNavigate, useSearchParams } from "react-router"
 import { studioApi } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { useAuthState } from "@/api/queries"
 import { DetailRow, DetailSection } from "@/components/haku/detail-section"
+import { StudioIcon } from "@/components/haku/icon"
 import { PageHeader } from "@/components/haku/page-header"
 import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
 import { Alert } from "@/components/ui/alert"
@@ -66,13 +68,13 @@ export default function AccountSettings() {
       <DetailSection title="Sign-in methods" compact={phone}>
         <dl>
           <DetailRow label="Local password">
-            <Button variant="outline" size="sm" onClick={event => show({ kind: "password" }, event.currentTarget)}>Change password</Button>
+            <Button variant="outline" size="sm" onClick={event => show({ kind: "password" }, event.currentTarget)}>Change password…</Button>
           </DetailRow>
           <DetailRow label="OpenID Connect">
             <span className="me-2 text-sm">{linked ? "Linked" : auth.data?.oidcAvailable ? "Not linked" : "Unavailable"}</span>
             {(linked || auth.data?.oidcAvailable) && <Button variant={linked ? "destructive-outline" : "outline"} size="sm"
               onClick={event => show({ kind: linked ? "unlink" : "link" }, event.currentTarget)}>
-              {linked ? "Unlink OpenID Connect" : "Link OpenID Connect"}
+              {linked ? "Unlink OpenID Connect…" : "Link OpenID Connect…"}
             </Button>}
           </DetailRow>
         </dl>
@@ -81,7 +83,7 @@ export default function AccountSettings() {
         <div className="flex flex-wrap items-center justify-between gap-3 pb-2">
           <h2 id="account-sessions" ref={heading} tabIndex={-1} className="font-medium outline-none">Browser sessions</h2>
           <Button variant="outline" size="sm" loading={sessions.isFetching}
-            onClick={() => void sessions.refetch()}>Refresh sessions</Button>
+            onClick={() => void sessions.refetch()}><StudioIcon icon={ReloadIcon} />Refresh sessions</Button>
         </div>
         <p role="status" className={notice ? "pb-2 text-sm text-haku-secondary" : "sr-only"}>{notice}</p>
         {sessions.isPending ? <p role="status" className="text-sm text-haku-secondary">Loading sessions…</p> :
@@ -96,7 +98,7 @@ export default function AccountSettings() {
               <Button variant="destructive-outline" size="sm"
                 aria-label={session.current ? "Sign out this session" : `Revoke session ${session.id.slice(0, 8)}`}
                 onClick={event => show({ kind: "session", session }, event.currentTarget)}>
-                {session.current ? "Sign out" : "Revoke"}
+                <StudioIcon icon={Logout01Icon} />{session.current ? "Sign out" : "Revoke"}
               </Button>
             </li>)}
           </ul> : <p className="text-sm text-haku-secondary">No active sessions found.</p>}
@@ -201,7 +203,7 @@ function SecurityDialog({ action, open, setOpen, phone, onDismissed, finalFocus,
     footer={<>
       <Button variant="ghost" disabled={busy} onClick={() => setOpen(false)}>Cancel</Button>
       <Button type="submit" form={formId} loading={busy} variant={action === "unlink" ? "destructive-outline" : "jade"}>
-        {action === "link" ? "Continue to provider" : detail.title}
+        {action === "link" ? <>Continue to provider<StudioIcon icon={ArrowRight02Icon} /></> : detail.title}
       </Button>
     </>}>
     <form id={formId} className="grid gap-4" onSubmit={submit} noValidate>

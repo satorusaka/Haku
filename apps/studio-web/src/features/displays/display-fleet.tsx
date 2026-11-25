@@ -3,6 +3,7 @@ import {
   ArrowUp02Icon as ArrowUpIcon,
   Search01Icon as SearchIcon,
   Tv02Icon as DisplayIcon,
+  ReloadIcon,
 } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { useRef, useState } from "react"
@@ -108,7 +109,7 @@ export function DisplayFleet() {
       ) : fleet.error ? (
         <EmptyState icon={<StudioIcon icon={DisplayIcon} />} title="Couldn’t load displays"
           description={problemMessage(fleet.error)}
-          action={<Button variant="outline" onClick={() => void fleet.refetch()}>Try again</Button>} />
+          action={<Button variant="outline" onClick={() => void fleet.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>} />
       ) : firstRun ? (
         <EmptyState icon={<StudioIcon icon={DisplayIcon} />} title="No displays yet"
           description={isOwner ? "Create a display, then pair a browser to it with a link or QR code." : "Displays shared with your Spaces will appear here."}

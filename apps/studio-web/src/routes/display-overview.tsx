@@ -1,8 +1,8 @@
 import {
+  ArrowRight02Icon,
   ArrowUpRight01Icon as ArrowUpRightIcon,
-  Edit02Icon as EditIcon,
+  LinkOffIcon,
   QrCode01Icon as QrCodeIcon,
-  Delete02Icon as TrashIcon,
 } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { useEffect, useRef, useState } from "react"
@@ -76,7 +76,7 @@ function DisplayPairing({ display, compact, onRevoke }: {
         <StudioIcon icon={QrCodeIcon} aria-hidden />{display.paired ? "Pair replacement" : "Pair display"}
       </Button>
       {display.paired && <AlertDialogTrigger render={<Button ref={revokeButton} variant="destructive-outline" size={compact ? "default" : "sm"} aria-label="Revoke pairing" />}>
-        <StudioIcon icon={TrashIcon} aria-hidden />{compact ? "Revoke" : "Revoke pairing"}
+        <StudioIcon icon={LinkOffIcon} />{compact ? "Revoke" : "Revoke pairing"}
       </AlertDialogTrigger>}
     </div>
   )
@@ -172,10 +172,10 @@ export function DisplayOverview({ display, displaysPath, isOwner, onRevoke }: {
         </div>
         <div className="mt-1.5 grid grid-cols-2 gap-4 sm:mt-0 sm:flex sm:shrink-0 sm:gap-2">
           <Button variant="outline" render={<a href={fixtureLaunchUrl(display)} target="_blank" rel="noreferrer" />}>
-            <StudioIcon icon={ArrowUpRightIcon} aria-hidden />Open display
+            Open display<StudioIcon icon={ArrowUpRightIcon} />
           </Button>
-          {compact ? <Button variant="outline" disabled>Preview pages</Button> :
-            <Button variant="jade" disabled><StudioIcon icon={EditIcon} aria-hidden />Open editor</Button>}
+          {compact ? <Button variant="outline" disabled>Preview pages<StudioIcon icon={ArrowRight02Icon} /></Button> :
+            <Button variant="jade" disabled>Open editor<StudioIcon icon={ArrowRight02Icon} /></Button>}
         </div>
       </header>
       <Tabs defaultValue="overview" className="gap-0">

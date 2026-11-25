@@ -13,7 +13,7 @@ const display = { id: "00000000-0000-4000-8000-000000000031", spaceId: home.id, 
   activeRevisionId: null, lastSeenAt: null, archived: false }
 const invitation = { id: "00000000-0000-4000-8000-000000000041", expiresAt: "2026-11-28T04:00:00.000Z", spaceIds: [studio.id] }
 
-async function mockSpaces(page: Page, mode: "owner" | "editor" | "default" = "owner") {
+async function mockSpaces(page: Page, mode: "owner" | "editor" | "default" = "owner", defaultName = home.name) {
   const state = { accountReads: 0, invitationReads: 0, spaceReads: 0 }
   const list = (items: unknown[]) => ({ items, nextCursor: null })
   await page.route("**/health/ready", route => route.fulfill({ status: 200 }))
@@ -24,7 +24,7 @@ async function mockSpaces(page: Page, mode: "owner" | "editor" | "default" = "ow
     } })
     if (path === "/spaces") {
       state.spaceReads++
-      return route.fulfill({ json: list(mode === "default" ? [home] : mode === "editor" ? [home, kitchen] : [home, kitchen, studio]) })
+      return route.fulfill({ json: list(mode === "default" ? [{ ...home, name: defaultName }] : mode === "editor" ? [home, kitchen] : [home, kitchen, studio]) })
     }
     if (path === "/accounts") {
       state.accountReads++
@@ -107,4 +107,20 @@ test("Spaces search, sort and refresh work for Editors without Owner-only reads"
   await expect.poll(() => state.spaceReads).toBeGreaterThan(reads)
   expect(state.accountReads).toBe(0)
   expect(state.invitationReads).toBe(0)
+})
+
+test("the default Space link fits a long name with its trailing arrow", async ({ page }) => {
+  const name = "A".repeat(120)
+  await mockSpaces(page, "default", name)
+  await page.goto("spaces")
+  const open = page.getByRole("link", { name: `Open ${name}`, exact: true })
+  await expect(open.locator(":scope > span + svg")).toBeVisible()
+  const { left, right, viewport } = await open.evaluate(link => {
+    const { left, right } = link.getBoundingClientRect()
+    return { left, right, viewport: document.documentElement.clientWidth }
+  })
+  expect(left).toBeGreaterThanOrEqual(0)
+  expect(right).toBeLessThanOrEqual(viewport)
+  await open.click()
+  await expect(page.getByRole("heading", { name, exact: true })).toBeFocused()
 })

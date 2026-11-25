@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { HistoryIcon, LayoutPanelTopIcon as PagesIcon } from "@hugeicons/core-free-icons"
+import { ArrowDown01Icon, ArrowUp01Icon, HistoryIcon, LayoutPanelTopIcon as PagesIcon, ReloadIcon } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { useState } from "react"
 import { studioApi, type Configuration, type Display } from "@/api/client"
@@ -30,7 +30,7 @@ export function DisplayPages({ display }: { display: Display }) {
     </div>
     {selected.isPending ? <p role="status" className="text-sm text-haku-secondary">Loading pages…</p> :
       selected.isError ? <Alert variant="error"><p>{problemMessage(selected.error)}</p>
-        <Button variant="outline" onClick={() => void selected.refetch()}>Retry pages</Button></Alert> :
+        <Button variant="outline" onClick={() => void selected.refetch()}><StudioIcon icon={ReloadIcon} />Retry pages</Button></Alert> :
       <PageList configuration={selected.data.configuration} />}
   </section>
 }
@@ -44,7 +44,7 @@ export function PublicationHistory({ display }: { display: Display }) {
   const entries = [...(history.data ?? [])].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt) || a.id.localeCompare(b.id))
   if (history.isPending) return <p role="status" className="py-3 text-sm text-haku-secondary">Loading publication history…</p>
   if (history.isError) return <EmptyState icon={<StudioIcon icon={HistoryIcon} />} title="Couldn’t load publication history"
-    description={problemMessage(history.error)} action={<Button variant="outline" onClick={() => void history.refetch()}>Try again</Button>} />
+    description={problemMessage(history.error)} action={<Button variant="outline" onClick={() => void history.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>} />
   if (!entries.length) return <EmptyState icon={<StudioIcon icon={HistoryIcon} />} title="No publications yet"
     description="Revisions appear here when this display is published." />
 
@@ -54,15 +54,15 @@ export function PublicationHistory({ display }: { display: Display }) {
         <div className="flex min-h-10 flex-wrap items-center gap-3 text-sm">
           <time className="flex-1" dateTime={item.publishedAt}>{lastSeenLabel(item.publishedAt)}</time>
           {item.id === display.activeRevisionId && <StatusBadge tone="positive">Active</StatusBadge>}
-          <Button variant="outline" size="sm" aria-label={`View pages from revision ${item.id.slice(0, 8)}`}
+          <Button variant="outline" size="sm" aria-label={`${selected === item.id ? "Hide" : "View"} pages from revision ${item.id.slice(0, 8)}`}
             aria-expanded={selected === item.id} onClick={() => setSelected(selected === item.id ? null : item.id)}>
-            {selected === item.id ? "Hide pages" : "View pages"}
+            {selected === item.id ? "Hide pages" : "View pages"}<StudioIcon icon={selected === item.id ? ArrowUp01Icon : ArrowDown01Icon} />
           </Button>
         </div>
         {selected === item.id && <div className="py-2">
           {revision.isPending ? <p role="status" className="text-sm text-haku-secondary">Loading revision pages…</p> :
             revision.isError ? <Alert variant="error"><p>{problemMessage(revision.error)}</p>
-              <Button variant="outline" onClick={() => void revision.refetch()}>Retry revision</Button></Alert> :
+              <Button variant="outline" onClick={() => void revision.refetch()}><StudioIcon icon={ReloadIcon} />Retry revision</Button></Alert> :
             <PageList configuration={revision.data.configuration} />}
         </div>}
       </li>)}

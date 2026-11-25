@@ -1,9 +1,11 @@
 import { useQueries } from "@tanstack/react-query"
 import {
   ArrowDown02Icon as ArrowDownIcon,
+  ArrowRight02Icon,
   ArrowUp02Icon as ArrowUpIcon,
   Home01Icon as HomeIcon,
   Search01Icon as SearchIcon,
+  ReloadIcon,
 } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { useRef, useState } from "react"
@@ -105,11 +107,14 @@ export function Spaces() {
     </PageHeader>
     {spaces.isPending ? <p role="status" className="px-4 py-4 sm:px-6 lg:px-10">Loading Spaces…</p> :
       spaces.isError ? <EmptyState icon={<StudioIcon icon={HomeIcon} />} title="Couldn’t load Spaces" description={problemMessage(spaces.error)}
-        action={<Button variant="outline" onClick={refresh}>Try again</Button>} /> :
+        action={<Button variant="outline" onClick={refresh}><StudioIcon icon={ReloadIcon} />Try again</Button>} /> :
       onlyDefault ? <EmptyState icon={<StudioIcon icon={HomeIcon} />} title="Only the default Space so far"
         description="Add a Space for each room or household you want to manage separately."
         action={<div className="flex flex-wrap justify-center gap-2">
-          <Button variant="outline" render={<Link to={spaceHref(active[0]!)} />}>Open {active[0]!.name}</Button>
+          <Button variant="outline" className="h-auto min-h-9 max-w-full whitespace-normal py-1.5 text-start sm:h-auto sm:min-h-8"
+            render={<Link to={spaceHref(active[0]!)} />}>
+            <span className="min-w-0 wrap-anywhere">Open {active[0]!.name}</span><StudioIcon icon={ArrowRight02Icon} />
+          </Button>
           <ManageSpace />
         </div>} /> :
       !active.length ? <EmptyState icon={<StudioIcon icon={HomeIcon} />} title="No Spaces available"
