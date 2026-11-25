@@ -7,6 +7,7 @@ import { readFile, stat } from 'node:fs/promises'
 import { request as httpRequest } from 'node:http'
 import { createServer } from 'node:https'
 import { connect } from 'node:net'
+import { networkInterfaces } from 'node:os'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
@@ -18,6 +19,7 @@ import { digestToken, opaqueToken } from '../../../apps/server/src/v1/modules/id
 import { createIntegrationLifecycle } from '../../../apps/server/src/v1/modules/integrations/lifecycle.ts'
 import { createRuntimeCommands } from '../../../apps/server/src/v1/modules/runtime/commands.ts'
 import { migrateV1Schema, readV1Migrations } from '../../../apps/server/src/v1/schema.ts'
+import { fakeHomeAssistant } from '../../../apps/server/test-support/fake-ha-v1.mjs'
 
 const root = process.env.HAKU_REHEARSAL_DIR
 const dist = fileURLToPath(new URL('../dist/', import.meta.url))
@@ -30,7 +32,7 @@ const accounts = {
 const database = new URL(process.env.HAKU_REHEARSAL_DATABASE)
 const admin = new pg.Client({ connectionString: database.href })
 const rolePassword = randomBytes(18).toString('hex')
-let pool, app, front, issuerServer, commands
+let pool, app, front, issuerServer, commands, integrations, closeHomeAssistant
 try {
   await admin.connect()
   await admin.query("CREATE ROLE v1_rehearsal_serve LOGIN PASSWORD '" + rolePassword + "'")
@@ -131,7 +133,7 @@ try {
 
 
   const context = createContextEvaluator(pool)
-  const integrations = createIntegrationLifecycle(pool, randomBytes(32))
+  integrations = createIntegrationLifecycle(pool, randomBytes(32))
   commands = createRuntimeCommands(pool, integrations)
   const code = opaqueToken()
   app = createV1App(() => true, false, {
@@ -162,6 +164,16 @@ try {
   await call(`/spaces/${studioFlat.id}/displays`, { method: 'POST', body: { name: 'Office portrait' }, cookie, status: 201 })
   const invitation = await (await call('/invitations', { method: 'POST', body: { spaceIds: [home.id] }, cookie, status: 201 })).json()
   await call('/auth/invitations/redeem', { method: 'POST', body: { ...accounts.editor, code: invitation.code }, status: 201 })
+  // The Home Assistant connector permits cleartext only to private addresses.
+  const fixtureAddress = Object.values(networkInterfaces()).flat().find(item =>
+    item?.family === 'IPv4' && /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(item.address))?.address
+  const homeAssistant = fixtureAddress
+    ? await fakeHomeAssistant({ after: cleanup => { closeHomeAssistant = cleanup } }, fixtureAddress)
+    : null
+  if (homeAssistant) {
+    homeAssistant.credential = randomBytes(24).toString('hex')
+    homeAssistant.states[0].last_updated = new Date().toISOString()
+  }
   console.log('Rehearsal server ready at', origin)
 
   if (serve) {
@@ -195,6 +207,8 @@ To pair a display, open a pairing link from Studio in a separate browser window
           HAKU_E2E_OWNER_PASSWORD: accounts.owner.password,
           HAKU_E2E_EDITOR_USERNAME: accounts.editor.username,
           HAKU_E2E_EDITOR_PASSWORD: accounts.editor.password,
+          HAKU_E2E_HOME_ASSISTANT_ORIGIN: homeAssistant?.origin ?? '',
+          HAKU_E2E_HOME_ASSISTANT_TOKEN: homeAssistant?.credential ?? '',
         },
       })
       child.on('exit', resolve)
@@ -203,6 +217,8 @@ To pair a display, open a pairing link from Studio in a separate browser window
   }
 } finally {
   await commands?.close?.()
+  await integrations?.close()
+  await closeHomeAssistant?.()
   await app?.close()
   front?.close()
   issuerServer?.close()

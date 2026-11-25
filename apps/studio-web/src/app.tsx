@@ -4,6 +4,7 @@ import { Navigate, Route, Routes, useLocation } from "react-router"
 import { AuthGate } from "@/features/auth/auth-gate"
 import { SignInPage } from "@/features/auth/sign-in"
 import { NotFound } from "@/routes/not-found"
+import { useIsOwner } from "@/session/session"
 
 // The kit ships only in dev builds, or when using the visual test mode for visual review.
 export const kitEnabled = import.meta.env.DEV || import.meta.env.MODE === "visual"
@@ -12,6 +13,14 @@ const Kit = kitEnabled ? lazy(() => import("@/routes/kit")) : null
 const ShellFixture = kitEnabled ? lazy(() => import("@/routes/shell-fixture")) : null
 const DisplayFleet = lazy(() => import("@/features/displays/display-fleet").then(module => ({ default: module.DisplayFleet })))
 const LiveDisplayOverview = lazy(() => import("@/features/displays/live-overview").then(module => ({ default: module.LiveDisplayOverview })))
+const Integrations = lazy(() => import("@/features/integrations/integration-list"))
+const IntegrationDetail = lazy(() => import("@/features/integrations/integration-detail"))
+const AddIntegration = lazy(() => import("@/features/integrations/add-integration"))
+
+function OwnerRoute({ screen: Screen }: { screen: typeof Integrations }) {
+  const isOwner = useIsOwner()
+  return isOwner ? <Suspense fallback={null}><Screen /></Suspense> : <Navigate to="/displays" replace />
+}
 
 function StudioIndex() {
   const { search } = useLocation()
@@ -37,6 +46,9 @@ export function App() {
       <Route element={<AuthGate />}>
         <Route path="/displays" element={<Suspense fallback={null}><DisplayFleet /></Suspense>} />
         <Route path="/displays/:displayId" element={<Suspense fallback={null}><LiveDisplayOverview /></Suspense>} />
+        <Route path="/integrations" element={<OwnerRoute screen={Integrations} />} />
+        <Route path="/integrations/new" element={<OwnerRoute screen={AddIntegration} />} />
+        <Route path="/integrations/:integrationId" element={<OwnerRoute screen={IntegrationDetail} />} />
       </Route>
       <Route path="*" element={<NotFound />} />
     </Routes>

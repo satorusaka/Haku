@@ -1,0 +1,174 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { CircleAlert, CircleCheck, House, Plug } from "lucide-react"
+import { useId, useRef, useState, type FormEvent } from "react"
+import { Link, useNavigate } from "react-router"
+import { studioApi, type ConnectionConfig, type ConnectionKind } from "@/api/client"
+import { problemMessage } from "@/api/errors"
+import { PageHeader } from "@/components/haku/page-header"
+import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Button } from "@/components/ui/button"
+import { Card, CardFooter, CardHeader, CardDescription, CardTitle } from "@/components/ui/card"
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
+import { LiveShell } from "@/features/live-shell"
+import { useMediaQuery } from "@/shell/use-media-query"
+import { integrationKeys, refreshIntegrations } from "./data"
+
+const providers = [
+  { kind: "home-assistant", title: "Home Assistant", detail: "Connect lights from a Home Assistant server.", icon: House },
+  { kind: "external", title: "External adapter", detail: "Connect an adapter you run using the Haku adapter protocol.", icon: Plug },
+] as const
+
+export default function AddIntegration() {
+  const [kind, setKind] = useState<ConnectionKind | null>(null)
+  const [open, setOpen] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const added = useRef<string | null>(null)
+  const navigate = useNavigate()
+  const phone = useMediaQuery("(width < 768px)")
+
+  return <LiveShell section="integrations" title="Add integration" detail>
+    <PageHeader title="Add integration" description={<p>Each connection is its own integration with its own resources.</p>}>
+      <Link className="mt-3 inline-block text-sm underline underline-offset-2 lg:hidden" to="/integrations">Back to Integrations</Link>
+    </PageHeader>
+    <div className="grid max-w-[720px] gap-4 px-4 pb-8 sm:grid-cols-2 sm:px-6 lg:px-10">
+      {providers.map(provider => <Card key={provider.kind}>
+        <CardHeader>
+          <provider.icon aria-hidden className="mb-2 size-5 text-haku-secondary" />
+          <CardTitle render={<h2 />}>{provider.title}</CardTitle>
+          <CardDescription>{provider.detail}</CardDescription>
+        </CardHeader>
+        <CardFooter className="justify-end">
+          <Button variant="outline" aria-label={`Add ${provider.title}`}
+            onClick={event => { trigger.current = event.currentTarget; setKind(provider.kind); setOpen(true) }}>Add</Button>
+        </CardFooter>
+      </Card>)}
+    </div>
+    {kind && <Connect key={kind} kind={kind} phone={phone} open={open} onOpenChange={setOpen}
+      finalFocus={() => added.current ? false : trigger.current}
+      onAdded={id => { added.current = id; setOpen(false) }}
+      onDismissed={() => {
+        setKind(null)
+        if (added.current) navigate(`/integrations/${added.current}`, { replace: true })
+      }} />}
+  </LiveShell>
+}
+
+function validEndpoint(endpoint: string, homeAssistant: boolean) {
+  try {
+    const url = new URL(endpoint)
+    const protocols = homeAssistant ? ["http:", "https:"] : ["ws:", "wss:"]
+    return Boolean(url.hostname) && protocols.includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash
+  } catch {
+    return false
+  }
+}
+
+function Connect({ kind, phone, open, onOpenChange, finalFocus, onAdded, onDismissed }: {
+  kind: ConnectionKind
+  phone: boolean
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  finalFocus: () => HTMLButtonElement | false | null
+  onAdded: (id: string) => void
+  onDismissed: () => void
+}) {
+  const homeAssistant = kind === "home-assistant"
+  const formId = useId()
+  const name = useRef<HTMLInputElement>(null)
+  const endpoint = useRef<HTMLInputElement>(null)
+  const credential = useRef<HTMLInputElement>(null)
+  const pending = useRef(false)
+  const [submitted, setSubmitted] = useState(false)
+  const [config, setConfig] = useState<ConnectionConfig>({ kind, name: "", endpoint: "", credential: "" })
+  const client = useQueryClient()
+  const test = useMutation({ gcTime: 0, mutationFn: () => studioApi.testIntegration(normalized) })
+  const create = useMutation({
+    gcTime: 0,
+    mutationFn: () => studioApi.createIntegration(normalized),
+    onSuccess: integration => {
+      client.setQueryData(integrationKeys.detail(integration.id), integration)
+      void refreshIntegrations(client)
+      setConfig(current => ({ ...current, credential: "" }))
+      onAdded(integration.id)
+    },
+  })
+  const normalized = { ...config, name: config.name.trim(), endpoint: config.endpoint.trim() }
+  const validName = Boolean(normalized.name) && !/[\p{Cc}\p{Cs}]/u.test(normalized.name)
+  const validUrl = validEndpoint(normalized.endpoint, homeAssistant)
+  const validCredential = Boolean(config.credential.trim()) && !/[\p{Cc}\p{Cs}]/u.test(config.credential)
+  const busy = test.isPending || create.isPending
+  const verified = test.data?.result === "ready"
+  const failure = test.error ?? create.error
+  const testFailure = test.data && test.data.result !== "ready" ? {
+    unreachable: "Couldn’t reach the provider. Check its address and availability.",
+    invalidCredentials: "The provider rejected the token. Check it and try again.",
+    incompatible: "The provider is incompatible with this version of Haku.",
+  }[test.data.result] : null
+
+  function change(field: "name" | "endpoint" | "credential", value: string) {
+    setConfig(current => ({ ...current, [field]: value }))
+    test.reset()
+    create.reset()
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (pending.current) return
+    setSubmitted(true)
+    if (!validName) return name.current?.focus()
+    if (!validUrl) return endpoint.current?.focus()
+    if (!validCredential) return credential.current?.focus()
+    pending.current = true
+    try {
+      if (verified) await create.mutateAsync()
+      else await test.mutateAsync()
+    } catch {
+      // The mutation renders its Problem Details.
+    } finally {
+      pending.current = false
+    }
+  }
+
+  const title = homeAssistant ? "Connect Home Assistant" : "Connect external adapter"
+  return <ResponsiveOverlay phone={phone} open={open} onOpenChange={next => { if (!pending.current) onOpenChange(next) }}
+    onOpenChangeComplete={next => { if (!next) onDismissed() }} title={title}
+    description={homeAssistant ? "Each Home Assistant server is its own integration." : "Haku connects to your adapter and reads the resources it reports."}
+    initialFocus={phone ? undefined : name} finalFocus={finalFocus}
+    footer={<>
+      <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>Cancel</Button>
+      <Button variant="jade" type="submit" form={formId} loading={busy}>{verified ? "Add integration" : "Test connection"}</Button>
+    </>}>
+    <form id={formId} onSubmit={event => void submit(event)} className="grid gap-4" noValidate>
+      <Field invalid={submitted && !validName}>
+        <FieldLabel>Name</FieldLabel>
+        <Input ref={name} value={config.name} onChange={event => change("name", event.target.value)}
+          maxLength={120} placeholder={homeAssistant ? "Home Assistant · Home" : "Weather station"} disabled={busy} required />
+        {submitted && !validName && <FieldError match>Enter a connection name.</FieldError>}
+      </Field>
+      <Field invalid={submitted && !validUrl}>
+        <FieldLabel>{homeAssistant ? "Base URL" : "Adapter endpoint"}</FieldLabel>
+        <Input ref={endpoint} type="url" value={config.endpoint} onChange={event => change("endpoint", event.target.value)}
+          placeholder={homeAssistant ? "https://home-assistant.example" : "wss://adapter.example/haku"}
+          maxLength={2048} spellCheck={false} autoCapitalize="off" disabled={busy} required />
+        {submitted && !validUrl ? <FieldError match>{homeAssistant ? "Enter an HTTP or HTTPS base URL." : "Enter a WS or WSS endpoint."}</FieldError>
+          : <FieldDescription>{homeAssistant ? "Plain HTTP is allowed only on your private network." : "Use WSS unless the server allows this private adapter host."}</FieldDescription>}
+      </Field>
+      <Field invalid={submitted && !validCredential}>
+        <FieldLabel>{homeAssistant ? "Long-lived access token" : "Adapter token"}</FieldLabel>
+        <Input ref={credential} type="password" value={config.credential} onChange={event => change("credential", event.target.value)}
+          autoComplete="off" maxLength={4096} disabled={busy} required />
+        {submitted && !validCredential ? <FieldError match>Enter a valid token.</FieldError>
+          : <FieldDescription>Haku stores this token encrypted on the server.</FieldDescription>}
+      </Field>
+      {(failure || testFailure) && <Alert variant="error" role="alert">
+        <CircleAlert aria-hidden /><AlertTitle>{testFailure ?? problemMessage(failure)}</AlertTitle>
+      </Alert>}
+      {verified && !failure && <Alert variant="success" role="status">
+        <CircleCheck aria-hidden /><AlertTitle>Connection is ready.</AlertTitle>
+        {test.data?.capabilities.length ? <AlertDescription>{test.data.capabilities.join(", ")}</AlertDescription> : null}
+      </Alert>}
+    </form>
+  </ResponsiveOverlay>
+}

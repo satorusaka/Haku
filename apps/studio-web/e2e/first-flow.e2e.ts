@@ -275,3 +275,123 @@ test("HAK-92: a browser completes OIDC hand-off, consent and Server v1 callback"
     await guest.close()
   }
 })
+
+test("Owner tests and adds an integration, inspects resources, and reviews device control before enabling it", async ({ page }, info) => {
+  const endpoint = env("HAKU_E2E_HOME_ASSISTANT_ORIGIN")
+  const credential = env("HAKU_E2E_HOME_ASSISTANT_TOKEN")
+  test.skip(!endpoint || !credential, "The disposable provider needs a private IPv4 interface.")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await signIn(page)
+  await page.getByRole("link", { name: "Integrations" }).click()
+  await expect(page.getByRole("heading", { name: "No integrations yet" })).toBeVisible()
+  await page.getByRole("link", { name: "Add integration" }).click()
+  await page.getByRole("button", { name: "Add Home Assistant" }).click()
+
+  const setup = page.getByRole("dialog", { name: "Connect Home Assistant" })
+  await expect(setup).toBeVisible()
+  await capture(page, info, "I3-home-assistant-setup")
+  const name = "Rehearsal connection"
+  await setup.getByLabel("Name", { exact: true }).fill(name)
+  await setup.getByLabel("Base URL").fill(endpoint)
+  await setup.getByLabel("Long-lived access token").fill("incorrect-fixture-token")
+  await setup.getByRole("button", { name: "Test connection" }).click()
+  await expect(setup.getByText("The provider rejected the token.", { exact: false })).toBeVisible()
+  const api = `${origin}/api/v1`
+  const list = await page.request.get(`${api}/integrations`)
+  expect(list.ok()).toBe(true)
+  expect((await list.json()).items).toHaveLength(0)
+
+  await setup.getByLabel("Long-lived access token").fill(credential)
+  await setup.getByRole("button", { name: "Test connection" }).click()
+  await expect(setup.getByText("Connection is ready.")).toBeVisible()
+  const createResponse = page.waitForResponse(response => response.url() === `${api}/integrations` && response.request().method() === "POST")
+  await setup.getByRole("button", { name: "Add integration", exact: true }).click()
+  const created = await createResponse
+  expect(created.status()).toBe(201)
+  const { id, allowDeviceControl } = await created.json()
+  expect(allowDeviceControl).toBe(false)
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeFocused()
+
+  // Prepare publication and sharing through Server v1. The UI under test is integration management.
+  const send = async (method: string, path: string, status: number, data?: unknown) => {
+    const response = await page.request.fetch(api + path, { method, headers: { Origin: origin }, data })
+    expect(response.status(), `${method} ${path}`).toBe(status)
+    return status === 204 ? undefined : response.json()
+  }
+  const provider = `/integrations/${id}`
+  await expect.poll(async () => (await send("GET", provider, 200)).status).toBe("ready")
+  const { items: [resource] } = await send("GET", provider + "/resources", 200)
+  expect(resource.label).toBe("Fixture front light")
+  const { items: spaces } = await send("GET", "/spaces", 200)
+  const home = spaces.find((space: { name: string }) => space.name === "Home")
+  expect(home).toBeDefined()
+  await send("PUT", `/spaces/${home.id}/resources/${resource.id}`, 204)
+  const { items: widgets } = await send("GET", "/widgets", 200)
+  const light = widgets.find((widget: { key: string }) => widget.key === "haku.light")
+  const display = await send("POST", `/spaces/${home.id}/displays`, 201, { name: "Control rehearsal" })
+  const displayPath = `/displays/${display.id}`
+  const draft = await send("GET", displayPath + "/draft", 200)
+  const instanceId = "f0b04bea-2013-4eaf-9ff8-561a5d4dce11"
+  const homePage = draft.configuration.pages[0]
+  homePage.widgets = [{ id: instanceId, definitionId: light.id, settings: { label: "Front light" }, bindings: { light: resource.id } }]
+  homePage.layouts.landscape.placements = [{ instanceId, row: 0, col: 0, rows: 2, cols: 2 }]
+  const saved = await send("PUT", displayPath + "/draft", 200, { expectedVersion: draft.version, configuration: draft.configuration })
+  const revision = await send("POST", displayPath + "/publications", 201, { expectedVersion: saved.version, expectedRevisionId: null })
+
+  await page.getByRole("tab", { name: "Resources" }).click()
+  await page.getByRole("button", { name: "Refresh resources" }).click()
+  const row = page.getByRole("row").filter({ hasText: "Fixture front light" })
+  await expect(row).toContainText("Home")
+  await expect(row).toContainText("Ready")
+  await capture(page, info, "I7-shared-resources")
+  await page.getByRole("link", { name: "Integrations" }).first().click()
+  await expect(page.getByRole("row").filter({ hasText: name })).toContainText("Read-only")
+  await capture(page, info, "I1-live-integrations")
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  const connection = page.getByRole("button", { name: `View ${name}` })
+  await connection.click()
+  const sheet = page.getByRole("dialog", { name, exact: true })
+  await expect(sheet.getByText("Home", { exact: true })).toBeVisible()
+  await capture(page, info, "N6-integration-detail-sheet")
+  await page.keyboard.press("Escape")
+  await expect(connection).toBeFocused()
+  await connection.click()
+  await sheet.getByRole("button", { name: "Reconnect" }).click()
+  await expect(sheet.getByText("Reconnect requested.")).toBeVisible()
+  await sheet.getByRole("button", { name: "Open details" }).click()
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeFocused()
+
+  await page.getByRole("button", { name: "Review device controls" }).click()
+  const policy = page.getByRole("dialog", { name: `Allow device control for ${name}?` })
+  await expect(policy.getByText("Control rehearsal", { exact: false })).toBeVisible()
+  await expect(policy.getByText("Fixture front light")).toBeVisible()
+  await capture(page, info, "N4-review-device-control")
+  await policy.getByRole("button", { name: "Cancel" }).click()
+  expect((await send("GET", provider, 200)).allowDeviceControl).toBe(false)
+  await page.getByRole("button", { name: "Review device controls" }).click()
+  await policy.getByRole("button", { name: "Allow device control", exact: true }).click()
+  await expect(page.getByRole("button", { name: "Turn off device control" })).toBeVisible()
+  expect((await send("GET", provider, 200)).allowDeviceControl).toBe(true)
+  expect((await send("GET", displayPath, 200)).activeRevisionId).toBe(revision.id)
+
+  await page.getByRole("button", { name: "Turn off device control" }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Turn off device control" }).click()
+  await expect(page.getByRole("button", { name: "Review device controls" })).toBeVisible()
+  expect((await send("GET", provider, 200)).allowDeviceControl).toBe(false)
+})
+
+test("Editor navigation and Server v1 keep integrations Owner-only", async ({ page }) => {
+  test.skip(!editor.username, "Set the Editor credentials.")
+  await signIn(page, editor)
+  await expect(page.getByRole("link", { name: "Integrations" })).toHaveCount(0)
+  const requests: string[] = []
+  page.on("request", request => {
+    if (request.url().includes("/api/v1/integrations")) requests.push(request.url())
+  })
+  await page.goto("integrations")
+  await expect(page).toHaveURL(/\/studio\/displays$/)
+  await expect(page.getByRole("heading", { name: "Displays", exact: true })).toBeVisible()
+  expect(requests).toHaveLength(0)
+  expect((await page.request.get(`${origin}/api/v1/integrations`)).status()).toBe(403)
+})

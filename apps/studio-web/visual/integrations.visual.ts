@@ -1,0 +1,144 @@
+import { expect, test, type Page } from "@playwright/test"
+
+const owner = { id: "00000000-0000-4000-8000-00000000000a", username: "kai", role: "owner", active: true, oidcLinked: false }
+const home = { id: "5b0c6a8e-1f2d-4c3b-9a7e-000000000001", name: "Home", archived: false }
+const lastGoodAt = "2026-11-24T14:22:00Z"
+const incumbent = "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e10"
+const weather = "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e11"
+const cabin = "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e12"
+const garage = "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e13"
+const storage = "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e14"
+const resourceId = "b4ffb968-75ff-40f1-ad0f-621984ef9001"
+
+async function mockIntegrations(page: Page) {
+  const active = { id: incumbent, name: "Home Assistant · Home", kind: "home-assistant", enabled: true, status: "ready", allowDeviceControl: false, lastGoodAt }
+  const list = [
+    active,
+    { ...active, id: cabin, name: "Home Assistant · Cabin", status: "offline" },
+    { ...active, id: weather, name: "Weather station", kind: "external" },
+    { ...active, id: garage, name: "Garage sensors", kind: "external", status: "incompatible" },
+    { ...active, id: storage, name: "Storage metrics", kind: "http-json", enabled: false, status: "disabled" },
+  ]
+  const power = { id: resourceId, integrationId: incumbent, label: "Front light", capabilities: ["light.power.v1"], availability: "ready", allowDeviceControl: false }
+  const weatherResources = [{ ...power, id: "b4ffb968-75ff-40f1-ad0f-621984ef9002", integrationId: weather,
+    label: "Outdoor temperature", capabilities: ["sensor.number.v1"], availability: "stale" }]
+  const state = { unavailable: false, testRequests: 0, addRequests: 0 }
+  const paged = (items: unknown[]) => ({ items, nextCursor: null })
+  await page.route("**/health/ready", route => route.fulfill({ status: 200 }))
+  await page.route("**/api/v1/**", async route => {
+    const path = new URL(route.request().url()).pathname.replace(/^\/api\/v1/, "")
+    const method = route.request().method()
+    const ok = (json: unknown, status = 200) => route.fulfill({ json, status })
+    const failure = (status: number, code: string) => route.fulfill({
+      status, contentType: "application/problem+json",
+      body: JSON.stringify({ type: "about:blank", title: "Request failed", status, code }),
+    })
+    if (path === "/auth/state") return ok({ bootstrapRequired: false, account: owner, oidcAvailable: false })
+    if (path === "/spaces") return ok(paged([home]))
+    if (path === `/spaces/${home.id}/resources`) return ok(paged([power]))
+    if (path === "/integrations/test") {
+      state.testRequests++
+      return ok({ result: state.testRequests === 1 ? "unreachable" : "ready", capabilities: ["sensor.number.v1"] })
+    }
+    if (path === "/integrations" && method === "POST") {
+      state.addRequests++
+      const added = { ...active, id: "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e15", name: route.request().postDataJSON().name, kind: "external" }
+      list.push(added)
+      return ok(added, 201)
+    }
+    if (path === "/integrations") return state.unavailable ? failure(500, "INTERNAL") : ok(paged(list))
+    const item = list.find(row => path.startsWith(`/integrations/${row.id}`))
+    if (!item) return failure(404, "NOT_FOUND")
+    if (path.endsWith("/resources")) return ok(paged(item.id === incumbent ? [power] : item.id === weather ? weatherResources : []))
+    if (path.endsWith("/write-impact")) return ok(paged([{
+      id: "67cadc45-e21b-4288-bec2-5b00b3a32d21", displayName: "Hallway clock", spaceName: "Home",
+      controls: [{ instanceId: "0ebdd035-68ca-4d3b-b5b0-9395aabc0134", inputKey: "light", resourceId,
+        resourceLabel: "Front light", action: "setPower" }],
+    }]))
+    return ok(item)
+  })
+  return state
+}
+
+test.use({ locale: "en-GB", timezoneId: "Asia/Singapore" })
+
+for (const theme of ["dark", "light"] as const) {
+  test(`live Integrations list, detail and resources in ${theme}`, async ({ page }, info) => {
+    await page.addInitScript(value => localStorage.setItem("haku.studio.theme", value), theme)
+    await mockIntegrations(page)
+    await page.goto("integrations")
+    const list = page.getByRole(info.project.name === "phone-390" ? "list" : "table", { name: "Integrations", exact: true })
+    await expect(list.getByText("1 resource").first()).toBeVisible()
+    await expect(page).toHaveScreenshot(`I1-${theme}.png`, { scale: "css" })
+    if (info.project.name === "phone-390") {
+      await page.getByRole("button", { name: "View Home Assistant · Home" }).click()
+      const sheet = page.getByRole("dialog", { name: "Home Assistant · Home", exact: true })
+      await expect(sheet.getByText("Home", { exact: true })).toBeVisible()
+      await expect(page).toHaveScreenshot(`N6-${theme}.png`, { scale: "css" })
+      await sheet.getByRole("button", { name: "Open details" }).click()
+    } else {
+      await page.getByRole("link", { name: "Home Assistant · Home" }).click()
+    }
+    await expect(page.getByRole("heading", { name: "Home Assistant · Home", level: 1 })).toBeFocused()
+    await expect(page.getByText("Home", { exact: true })).toBeVisible()
+    await expect(page).toHaveScreenshot(`I6-${theme}.png`, { scale: "css" })
+    await page.getByRole("button", { name: "Review device controls" }).click()
+    const confirmation = page.getByRole("dialog", { name: "Allow device control for Home Assistant · Home?" })
+    await expect(confirmation.getByText("Hallway clock", { exact: false })).toBeVisible()
+    await expect(page).toHaveScreenshot(`I15-${theme}.png`, { scale: "css" })
+    await confirmation.getByRole("button", { name: "Cancel" }).click()
+    await expect(page.getByRole("button", { name: "Review device controls" })).toBeFocused()
+    await page.getByRole("tab", { name: "Resources" }).click()
+    const catalog = page.getByRole(info.project.name === "phone-390" ? "list" : "table", { name: "Resources", exact: true })
+    await expect(catalog.getByText("Front light", { exact: true })).toBeVisible()
+    await expect(page).toHaveScreenshot(`I7-${theme}.png`, { scale: "css" })
+  })
+}
+
+test("integration filters use the URL and list errors can retry", async ({ page }, info) => {
+  const state = await mockIntegrations(page)
+  state.unavailable = true
+  await page.goto("integrations")
+  await expect(page.getByRole("heading", { name: "Couldn’t load integrations" })).toBeVisible()
+  state.unavailable = false
+  await page.getByRole("button", { name: "Try again" }).click()
+  const list = page.getByRole(info.project.name === "phone-390" ? "list" : "table", { name: "Integrations", exact: true })
+  await expect(list.getByText("Home Assistant · Home", { exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "Filter by status" }).click()
+  await page.getByRole("menuitemradio", { name: "Offline" }).click()
+  await expect(page).toHaveURL(/status=offline/)
+  await expect(list.getByText("Home Assistant · Home", { exact: true })).toHaveCount(0)
+  if (info.project.name === "phone-390") await page.getByRole("button", { name: "Search integrations" }).click()
+  await page.getByRole("searchbox", { name: "Search integrations" }).fill("unknown")
+  await expect(page).toHaveURL(/q=unknown/)
+  await expect(page.getByRole("heading", { name: "No integrations match your filters" })).toBeVisible()
+  await page.getByRole("button", { name: "Clear filters" }).click()
+  await expect(list.getByText("Home Assistant · Home", { exact: true })).toBeVisible()
+})
+
+test("external adapter forms require a successful test of the current settings", async ({ page }) => {
+  const state = await mockIntegrations(page)
+  await page.goto("integrations/new")
+  await page.getByRole("button", { name: "Add External adapter" }).click()
+  const dialog = page.getByRole("dialog", { name: "Connect external adapter" })
+  await dialog.getByLabel("Name", { exact: true }).fill("North sensor")
+  await dialog.getByLabel("Adapter endpoint").fill("https://adapter.example/haku")
+  await dialog.getByLabel("Adapter token").fill("fixture-credential")
+  const check = dialog.getByRole("button", { name: "Test connection" })
+  await check.click()
+  await expect(dialog.getByText("Enter a WS or WSS endpoint.")).toBeVisible()
+  expect(state.testRequests).toBe(0)
+  await dialog.getByLabel("Adapter endpoint").fill("wss://adapter.example/haku")
+  await check.click()
+  await expect(dialog.getByRole("alert")).toContainText("Couldn’t reach the provider")
+  expect(state.addRequests).toBe(0)
+  await check.click()
+  await expect(dialog.getByText("Connection is ready.")).toBeVisible()
+  await dialog.getByLabel("Name", { exact: true }).fill("North weather sensor")
+  await expect(check).toBeVisible()
+  await expect(dialog.getByRole("button", { name: "Add integration" })).toHaveCount(0)
+  await check.click()
+  await dialog.getByRole("button", { name: "Add integration" }).click()
+  await expect(page.getByRole("heading", { name: "North weather sensor", level: 1 })).toBeVisible()
+  expect(state.addRequests).toBe(1)
+})
