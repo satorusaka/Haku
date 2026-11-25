@@ -227,6 +227,7 @@ test("Owner revokes and re-pairs a published display without changing its public
       await route.fulfill({ status: 503 })
     }, { times: 1 })
     await revoke.click()
+    await expect(confirmation).toHaveCSS("opacity", "1")
     await capture(page, info, "F6-revoke-confirmation-dark-phone")
     try {
       await confirm.click()
@@ -290,7 +291,7 @@ test("revocation still targets the reviewed pairing after a different browser pa
     const [firstId] = await activePairings(page, displayId)
     await page.getByRole("button", { name: "Revoke pairing" }).click()
     const confirmation = page.getByRole("alertdialog", { name: "Revoke this browser pairing?" })
-    await expect(confirmation).toBeVisible()
+    await expect(confirmation).toHaveCSS("opacity", "1")
     await capture(page, info, "F6-revoke-confirmation-light-desktop")
 
     const link = await page.request.post(`${origin}/api/v1/displays/${displayId}/pairing-links`, { headers: { Origin: origin } })
