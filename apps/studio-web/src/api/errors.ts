@@ -34,6 +34,14 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
       return "This Space still has an active display. Retire its displays before archiving the Space."
     case "RESOURCE_RETIRED":
       return "This resource has been retired. Choose another resource."
+    case "INVALID_INVITATION":
+      return "This invitation is invalid or expired. Ask the Owner for a new code."
+    case "INVITATION_LIMIT":
+      return "The server has reached its invitation limit. Wait for an invitation to expire or be used."
+    case "USERNAME_IN_USE":
+      return "That username is already in use. Choose another."
+    case "ACCOUNT_DISABLED":
+      return "This Editor’s account has been disabled."
     case "INTEGRATION_TEST_FAILED":
       return "The connection couldn’t be verified again. Check the provider and try again."
     case "INTEGRATION_READ_ONLY":

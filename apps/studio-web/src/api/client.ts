@@ -1,6 +1,7 @@
 import { api, apiNoContent, apiV1, RequestError } from "@haku/browser"
 import {
   v1AccountSchema,
+  v1AccountPageSchema,
   v1AuthStateSchema,
   v1DisplayDraftSchema,
   v1DisplayPageSchema,
@@ -11,10 +12,12 @@ import {
   v1IntegrationSchema,
   v1IntegrationTestSchema,
   v1IntegrationWriteImpactPageSchema,
+  v1InvitationSchema,
   v1OidcRedirectSchema,
   v1PairingPageSchema,
   v1PairLinkSchema,
   v1ResourcePageSchema,
+  v1SpaceMemberPageSchema,
   v1SpacePageSchema,
   v1SpaceSchema,
 } from "@haku/contracts"
@@ -72,6 +75,17 @@ export const studioApi = {
   createSpace: (name: string) => apiV1("/spaces", v1SpaceSchema, { method: "POST", body: { name } }),
   renameSpace: (id: string, name: string) => apiV1(`/spaces/${path(id)}`, v1SpaceSchema, { method: "PATCH", body: { name } }),
   archiveSpace: (id: string) => apiNoContent(`/spaces/${path(id)}`, { method: "DELETE" }),
+  accounts: (signal?: AbortSignal) => all("/accounts", v1AccountPageSchema, signal),
+  disableEditor: (id: string) => apiNoContent(`/accounts/${path(id)}`, { method: "DELETE" }),
+  createInvitation: (spaceIds: string[]) => apiV1("/invitations", v1InvitationSchema, { method: "POST", body: { spaceIds } }),
+  revokeInvitation: (id: string) => apiNoContent(`/invitations/${path(id)}`, { method: "DELETE" }),
+  redeemInvitation: (code: string, username: string, password: string) =>
+    apiV1("/auth/invitations/redeem", v1AccountSchema, { method: "POST", body: { code, username, password } }),
+  spaceMembers: (id: string, signal?: AbortSignal) => all(`/spaces/${path(id)}/members`, v1SpaceMemberPageSchema, signal),
+  assignSpaceMember: (spaceId: string, userId: string) =>
+    apiNoContent(`/spaces/${path(spaceId)}/members/${path(userId)}`, { method: "PUT" }),
+  removeSpaceMember: (spaceId: string, userId: string) =>
+    apiNoContent(`/spaces/${path(spaceId)}/members/${path(userId)}`, { method: "DELETE" }),
   displays: (spaceId: string, signal?: AbortSignal) => all(`/spaces/${path(spaceId)}/displays`, v1DisplayPageSchema, signal),
   createDisplay: (spaceId: string, name: string) =>
     apiV1(`/spaces/${path(spaceId)}/displays`, v1DisplaySummarySchema, { method: "POST", body: { name } }),

@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from "react"
 import { CircleAlert, Eye, EyeOff, Info } from "lucide-react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { Navigate, useLocation, useSearchParams } from "react-router"
+import { Link, Navigate, useLocation, useSearchParams } from "react-router"
 import { studioApi } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { keys, useAuthState } from "@/api/queries"
@@ -29,7 +29,7 @@ export function SignInPage() {
   const passwordRef = useRef<HTMLInputElement>(null)
 
   const from = (location.state as { from?: string } | null)?.from
-  const destination = from && /^\/(?:displays|integrations|spaces)(?:[/?]|$)/.test(from) ? from : "/displays"
+  const destination = from && /^\/(?:displays|integrations|spaces|people)(?:[/?]|$)/.test(from) ? from : "/displays"
 
   const signIn = useMutation({
     mutationFn: () => studioApi.signIn(username.trim(), password),
@@ -126,6 +126,7 @@ export function SignInPage() {
             <Button variant="outline" className="w-full" loading={oidc.isPending || oidc.isSuccess} disabled={pending}
               onClick={() => { signIn.reset(); oidc.mutate() }}>Continue with OpenID Connect</Button>
           </div>}
+          <Link className="mt-5 inline-block text-sm underline underline-offset-4" to="/join">Join with an invitation</Link>
         </CardPanel>
       </Card>
     </main>

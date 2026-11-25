@@ -18,6 +18,8 @@ const IntegrationDetail = lazy(() => import("@/features/integrations/integration
 const AddIntegration = lazy(() => import("@/features/integrations/add-integration"))
 const Spaces = lazy(() => import("@/features/spaces/spaces").then(module => ({ default: module.Spaces })))
 const SpaceDetail = lazy(() => import("@/features/spaces/spaces").then(module => ({ default: module.SpaceDetail })))
+const People = lazy(() => import("@/features/people/people"))
+const JoinStudio = lazy(() => import("@/features/auth/join-studio"))
 
 function OwnerRoute({ screen: Screen }: { screen: typeof Integrations }) {
   const isOwner = useIsOwner()
@@ -45,11 +47,13 @@ export function App() {
       {ShellFixture && <Route path="/__shell/:destination?/:displayId?" element={<Suspense fallback={null}><ShellFixture /></Suspense>} />}
       <Route path="/" element={<StudioIndex />} />
       <Route path="/sign-in" element={<SignInPage />} />
+      <Route path="/join" element={<Suspense fallback={null}><JoinStudio /></Suspense>} />
       <Route element={<AuthGate />}>
         <Route path="/displays" element={<Suspense fallback={null}><DisplayFleet /></Suspense>} />
         <Route path="/displays/:displayId" element={<Suspense fallback={null}><LiveDisplayOverview /></Suspense>} />
         <Route path="/spaces" element={<Suspense fallback={null}><Spaces /></Suspense>} />
         <Route path="/spaces/:spaceId" element={<Suspense fallback={null}><SpaceDetail /></Suspense>} />
+        <Route path="/people" element={<OwnerRoute screen={People} />} />
         <Route path="/integrations" element={<OwnerRoute screen={Integrations} />} />
         <Route path="/integrations/new" element={<OwnerRoute screen={AddIntegration} />} />
         <Route path="/integrations/:integrationId" element={<OwnerRoute screen={IntegrationDetail} />} />

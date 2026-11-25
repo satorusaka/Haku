@@ -23,6 +23,20 @@ export const v1AccountSchema = z.object({
   active: z.boolean(), oidcLinked: z.boolean(),
 })
 
+export const v1AccountPageSchema = z.object({
+  items: z.array(v1AccountSchema).max(100),
+  nextCursor: z.string().min(1).max(512).nullable(),
+})
+
+export const v1SpaceMemberPageSchema = z.object({
+  items: z.array(z.object({ spaceId: uuid, userId: uuid })).max(100),
+  nextCursor: z.string().min(1).max(512).nullable(),
+})
+
+export const v1InvitationSchema = z.object({
+  id: uuid, code: z.string().regex(/^[A-Za-z0-9_-]{43}$/), expiresAt: z.iso.datetime(),
+})
+
 export const v1AuthStateSchema = z.object({
   bootstrapRequired: z.boolean(), oidcAvailable: z.boolean(), account: v1AccountSchema.nullable(),
 })

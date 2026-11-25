@@ -1,0 +1,95 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useRef, useState, type FormEvent } from "react"
+import { Link, Navigate, useNavigate } from "react-router"
+import { studioApi } from "@/api/client"
+import { problemMessage } from "@/api/errors"
+import { keys, useAuthState } from "@/api/queries"
+import { Alert } from "@/components/ui/alert"
+import { Button } from "@/components/ui/button"
+import { Card, CardHeader, CardPanel } from "@/components/ui/card"
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
+import { Brand } from "@/shell/app-shell"
+import { AuthMessage } from "./auth-gate"
+
+export default function JoinStudio() {
+  const auth = useAuthState()
+  const client = useQueryClient()
+  const navigate = useNavigate()
+  const [code, setCode] = useState("")
+  const [username, setUsername] = useState("")
+  const [password, setPassword] = useState("")
+  const [submitted, setSubmitted] = useState(false)
+  const codeInput = useRef<HTMLInputElement>(null)
+  const nameInput = useRef<HTMLInputElement>(null)
+  const passwordInput = useRef<HTMLInputElement>(null)
+  const pending = useRef(false)
+  const validCode = /^[A-Za-z0-9_-]{43}$/.test(code.trim())
+  const validName = Boolean(username.trim()) && !/\p{Cc}/u.test(username.trim())
+  const validPassword = password.length >= 12
+  const join = useMutation({
+    gcTime: 0,
+    mutationFn: () => studioApi.redeemInvitation(code.trim(), username.trim(), password),
+    onSuccess: async account => {
+      await client.cancelQueries()
+      client.clear()
+      client.setQueryData(keys.auth, { bootstrapRequired: false, oidcAvailable: auth.data?.oidcAvailable ?? false, account })
+      navigate("/spaces", { replace: true })
+    },
+    onSettled: () => { pending.current = false },
+  })
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (pending.current) return
+    setSubmitted(true)
+    if (!validCode) return codeInput.current?.focus()
+    if (!validName) return nameInput.current?.focus()
+    if (!validPassword) return passwordInput.current?.focus()
+    pending.current = true
+    join.mutate()
+  }
+
+  if (auth.isPending) return <AuthMessage title="Loading Studio" />
+  if (auth.isError) return <AuthMessage title="Couldn’t reach Haku">
+    <p>{problemMessage(auth.error)}</p><Button variant="outline" onClick={() => void auth.refetch()}>Try again</Button>
+  </AuthMessage>
+  if (auth.data.account) return <Navigate to="/spaces" replace />
+  if (auth.data.bootstrapRequired) return <Navigate to="/sign-in" replace />
+
+  return <main className="grid min-h-dvh place-items-center bg-haku-canvas bg-[radial-gradient(var(--haku-studio-divider)_1px,transparent_1px)] bg-size-[20px_20px] px-4 py-8">
+    <Card className="w-full max-w-[400px]">
+      <CardHeader className="gap-4 px-6 pt-6 sm:px-8 sm:pt-8">
+        <Brand label="Haku" />
+        <h1 className="text-2xl font-normal">Join Haku Studio</h1>
+        <p className="text-sm text-muted-foreground">Enter the invitation code from the Owner to create your Editor account.</p>
+      </CardHeader>
+      <CardPanel className="px-6 pb-6 sm:px-8 sm:pb-8">
+        <form className="grid gap-5" onSubmit={submit} noValidate>
+          <Field invalid={submitted && !validCode}>
+            <FieldLabel>Invitation code</FieldLabel>
+            <Input ref={codeInput} value={code} onChange={event => setCode(event.target.value)} autoComplete="off"
+              autoCapitalize="off" spellCheck={false} maxLength={64} disabled={join.isPending} required />
+            {submitted && !validCode && <FieldError match>Enter the invitation code from the Owner.</FieldError>}
+          </Field>
+          <Field invalid={submitted && !validName}>
+            <FieldLabel>Username</FieldLabel>
+            <Input ref={nameInput} value={username} onChange={event => setUsername(event.target.value)} autoComplete="username"
+              autoCapitalize="off" spellCheck={false} maxLength={64} disabled={join.isPending} required />
+            {submitted && !validName && <FieldError match>Enter a valid username.</FieldError>}
+          </Field>
+          <Field invalid={submitted && !validPassword}>
+            <FieldLabel>Password</FieldLabel>
+            <Input ref={passwordInput} value={password} onChange={event => setPassword(event.target.value)} autoComplete="new-password"
+              type="password" maxLength={256} disabled={join.isPending} required />
+            {submitted && !validPassword ? <FieldError match>Use at least 12 characters.</FieldError> :
+              <FieldDescription>At least 12 characters.</FieldDescription>}
+          </Field>
+          {join.isError && <Alert variant="error">{problemMessage(join.error)}</Alert>}
+          <Button type="submit" variant="jade" loading={join.isPending}>Join Studio</Button>
+        </form>
+        <Link className="mt-5 inline-block text-sm underline underline-offset-4" to="/sign-in">Back to sign in</Link>
+      </CardPanel>
+    </Card>
+  </main>
+}

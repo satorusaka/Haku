@@ -5,7 +5,7 @@ import { useSession, initials } from "@/session/session"
 import { AppShell } from "@/shell/app-shell"
 import { navGroups } from "@/shell/nav"
 
-const sectionLabels = { displays: "Displays", integrations: "Integrations", spaces: "Spaces" }
+const sectionLabels = { displays: "Displays", integrations: "Integrations", spaces: "Spaces", people: "People" }
 
 const groups = navGroups.map(group => ({
   ...group,
