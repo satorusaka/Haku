@@ -110,9 +110,10 @@ test("a failed fleet read can retry, and an expired session clears the live view
 })
 
 test("live sidebar counts and collapsed tooltips follow collection totals", async ({ page }, info) => {
-  test.skip(info.project.name !== "desktop-1440", "Only the desktop sidebar collapses.")
   await mockStudio(page, true)
   await page.goto("displays")
+  const desktop = info.project.name === "desktop-1440"
+  if (!desktop) await page.getByRole("button", { name: "Open navigation" }).click()
   const nav = page.getByRole("navigation", { name: "Main" })
   const spaces = nav.getByRole("link", { name: "Spaces", exact: true })
   await expect(spaces).toHaveAccessibleDescription("1")
@@ -120,6 +121,7 @@ test("live sidebar counts and collapsed tooltips follow collection totals", asyn
   await expect(nav.getByRole("link", { name: "Integrations", exact: true })).toHaveAccessibleDescription("0")
   await expect(nav.getByRole("link", { name: "People", exact: true })).toHaveAccessibleDescription("2")
   await expect(nav.getByRole("link", { name: "Activity", exact: true })).not.toHaveAttribute("aria-describedby")
+  if (!desktop) return
   await page.getByRole("button", { name: "Collapse sidebar" }).click()
   const bounds = await spaces.boundingBox()
   expect(bounds).toMatchObject({ width: 40, height: 40 })

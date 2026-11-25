@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type ReactNode } from "react"
 import { Bell, PanelLeft, SunMoon, X } from "lucide-react"
 import { Link } from "react-router"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Drawer, DrawerPopup, DrawerTrigger, DrawerTitle, DrawerClose } from "@/components/ui/drawer"
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu"
 import { Tooltip, TooltipPopup, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
@@ -67,20 +67,20 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
       {group.items.map(item => {
         const count = counts?.[item.id]
         const countId = `${countPrefix}-${item.id}-count`
-        const link = <Button key={item.id} render={<Link to={item.to} />} variant="ghost"
+        const link = <Link key={item.id} to={item.to}
           aria-current={active === item.id ? "page" : undefined} aria-label={item.label}
-          aria-describedby={!rail && count !== undefined ? countId : undefined}
-          onClick={() => setOpen(false)} className={cn(
+          aria-describedby={count !== undefined ? countId : undefined}
+          onClick={() => setOpen(false)} className={cn(buttonVariants({ variant: "ghost" }),
             "mb-0.5 flex text-sm font-normal text-haku-secondary hover:text-haku-primary aria-[current=page]:bg-accent aria-[current=page]:text-haku-primary",
-            rail ? "size-10 justify-center px-0" : "h-8 w-full justify-start px-2.5",
+            rail ? "size-10 justify-center px-0 sm:h-10" : "h-8 w-full justify-start px-2.5",
           )}>
           <item.icon strokeWidth={1.5} aria-hidden />
-          {!rail && <>{item.label}{count !== undefined &&
-            <span id={countId} className="ml-auto font-mono text-xs text-haku-tertiary">{count}</span>}</>}
-        </Button>
+          {!rail && item.label}
+          {count !== undefined && <span id={countId} className={rail ? "sr-only" : "ml-auto font-mono text-xs text-haku-tertiary"}>{count}</span>}
+        </Link>
         return rail ? <Tooltip key={item.id}>
           <TooltipTrigger render={link} />
-          <TooltipPopup side="right" sideOffset={10}>{item.label}{count !== undefined ? ` · ${count}` : ""}</TooltipPopup>
+          <TooltipPopup role="tooltip" side="right" sideOffset={10}>{count === undefined ? item.label : `${item.label} · ${count}`}</TooltipPopup>
         </Tooltip> : link
       })}
     </section>)}
@@ -130,7 +130,7 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
         <div className={cn("border-t border-haku-divider p-2", rail && "text-center")}>
           {rail ? <Tooltip>
             <TooltipTrigger render={toggleButton} />
-            <TooltipPopup side="right" sideOffset={10}>Expand sidebar</TooltipPopup>
+            <TooltipPopup role="tooltip" side="right" sideOffset={10}>Expand sidebar</TooltipPopup>
           </Tooltip> : toggleButton}
         </div>
       </aside></TooltipProvider>}
