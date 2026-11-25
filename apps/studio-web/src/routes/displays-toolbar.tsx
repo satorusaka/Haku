@@ -1,5 +1,5 @@
 import { Filter, Plus, RotateCw, Search } from "lucide-react"
-import { useEffect, useRef, useState, type RefObject } from "react"
+import { useEffect, useId, useRef, useState, type RefObject } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu"
@@ -8,14 +8,15 @@ import { cn } from "@/lib/utils"
 
 export const allSpaces = "All Spaces"
 
-export function NewDisplayButton({ buttonRef, disabled, onClick, className }: {
+export function NewDisplayButton({ buttonRef, disabled, onClick, className, describedBy }: {
   buttonRef: RefObject<HTMLButtonElement | null>
   disabled: boolean
   onClick: () => void
   className?: string
+  describedBy?: string
 }) {
   return (
-    <Button ref={buttonRef} variant="jade" className={className} disabled={disabled} onClick={onClick}>
+    <Button ref={buttonRef} variant="jade" className={className} disabled={disabled} onClick={onClick} aria-describedby={describedBy}>
       <Plus aria-hidden />New display
     </Button>
   )
@@ -36,6 +37,7 @@ export function DisplaysToolbar({ space, setSpace, search, setSearch, isOwner, c
 }) {
   const [searchOpen, setSearchOpen] = useState(Boolean(search))
   const [notice, setNotice] = useState("")
+  const createDescription = useId()
   const searchInput = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -95,7 +97,11 @@ export function DisplaysToolbar({ space, setSpace, search, setSearch, isOwner, c
       }}>
         <RotateCw aria-hidden />
       </Button>
-      <NewDisplayButton buttonRef={create} disabled={!isOwner || Boolean(createDisabled)} onClick={openCreate} className="ms-auto" />
+      <NewDisplayButton buttonRef={create} disabled={!isOwner || Boolean(createDisabled)} onClick={openCreate} className="ms-auto"
+        describedBy={isOwner ? undefined : createDescription} />
+      {!isOwner && <p id={createDescription} className="order-last w-full text-end text-xs text-haku-secondary">
+        Only the Owner can create displays.
+      </p>}
       <span className="sr-only" role="status">{notice}</span>
     </div>
   )

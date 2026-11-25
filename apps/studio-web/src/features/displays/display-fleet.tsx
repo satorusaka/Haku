@@ -38,12 +38,15 @@ function DisplayActions({ display, isOwner, onPair }: {
     </MenuTrigger>
     <MenuPopup align="end">
       <MenuLinkItem render={<Link to={`/displays/${display.id}`} />}>View display details</MenuLinkItem>
-      <MenuItem disabled={!isOwner} onClick={() => onPair(display, trigger.current)}>Pair display</MenuItem>
+      <MenuItem disabled={!isOwner} onClick={() => onPair(display, trigger.current)}>
+        Pair display
+        {!isOwner && <span className="ms-auto text-xs">Owner only</span>}
+      </MenuItem>
     </MenuPopup>
   </Menu>
 }
 
-type Overlay = { kind: "new"; space: string | null } | { kind: "pair"; display: Display; created: boolean }
+type Overlay = { kind: "new"; space: string | null } | { kind: "pair"; display: Display }
 
 export function DisplayFleet() {
   const fleet = useFleet()
@@ -82,7 +85,7 @@ export function DisplayFleet() {
 
   function openPair(display: Display, trigger: HTMLButtonElement | null) {
     returnFocus.current = trigger
-    setOverlay({ kind: "pair", display, created: false })
+    setOverlay({ kind: "pair", display })
     setOpen(true)
   }
 
@@ -91,7 +94,7 @@ export function DisplayFleet() {
       setOverlay(null)
       return
     }
-    setOverlay({ kind: "pair", display: created, created: true })
+    setOverlay({ kind: "pair", display: created })
     setCreated(null)
     setOpen(true)
   }
@@ -174,7 +177,7 @@ export function DisplayFleet() {
         onCreated={display => { setCreated(display); setOpen(false) }} />}
       {overlay?.kind === "pair" && <PairDialog display={overlay.display} open={open} onOpenChange={setOpen}
         onDismissed={() => setOverlay(null)} finalFocus={focusTrigger}
-        onViewDetails={overlay.created ? () => navigate(`/displays/${overlay.display.id}`) : undefined} />}
+        onViewDetails={() => navigate(`/displays/${overlay.display.id}`)} />}
     </LiveShell>
   )
 }

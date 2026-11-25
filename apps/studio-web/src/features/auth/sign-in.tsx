@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from "react"
-import { CircleAlert, Info } from "lucide-react"
+import { CircleAlert, Eye, EyeOff, Info } from "lucide-react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Navigate, useLocation, useSearchParams } from "react-router"
 import { studioApi } from "@/api/client"
@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardHeader, CardPanel } from "@/components/ui/card"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
 import { Spinner } from "@/components/ui/spinner"
 import { Brand } from "@/shell/app-shell"
 import { AuthMessage } from "./auth-gate"
@@ -21,6 +22,7 @@ export function SignInPage() {
   const [params] = useSearchParams()
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
+  const [passwordVisible, setPasswordVisible] = useState(false)
   const [touched, setTouched] = useState({ username: false, password: false })
   const [submitted, setSubmitted] = useState(false)
   const usernameRef = useRef<HTMLInputElement>(null)
@@ -38,6 +40,7 @@ export function SignInPage() {
     },
     onError: () => {
       setPassword("")
+      setPasswordVisible(false)
       setSubmitted(false)
       setTouched(t => ({ ...t, password: false }))
       passwordRef.current?.focus()
@@ -103,9 +106,18 @@ export function SignInPage() {
             </Field>
             <Field invalid={passwordError}>
               <FieldLabel>Password</FieldLabel>
-              <Input ref={passwordRef} type="password" name="password" autoComplete="current-password" maxLength={256}
-                value={password} onChange={event => setPassword(event.target.value)}
-                onBlur={() => setTouched(value => ({ ...value, password: true }))} required />
+              <InputGroup>
+                <InputGroupInput ref={passwordRef} type={passwordVisible ? "text" : "password"} name="password"
+                  autoComplete="current-password" autoCapitalize="off" spellCheck={false} maxLength={256}
+                  value={password} onChange={event => setPassword(event.target.value)}
+                  onBlur={() => setTouched(value => ({ ...value, password: true }))} required />
+                <InputGroupAddon align="inline-end">
+                  <Button type="button" variant="ghost" size="icon-xs" aria-label={passwordVisible ? "Hide password" : "Show password"}
+                    onClick={() => setPasswordVisible(visible => !visible)}>
+                    {passwordVisible ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
+                  </Button>
+                </InputGroupAddon>
+              </InputGroup>
               {passwordError && <FieldError match>Enter your password.</FieldError>}
             </Field>
             <Button variant="jade" type="submit" loading={signIn.isPending} disabled={pending}>Sign in</Button>
