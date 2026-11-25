@@ -82,7 +82,7 @@ test('v1 creates one household atomically and scopes Spaces to active accounts',
     assert.equal((await setup.query('SELECT count(*) FROM haku_v1.accounts')).rows[0].count, '1')
     assert.equal((await setup.query('SELECT count(*) FROM haku_v1.spaces')).rows[0].count, '1')
     const { ownerId, defaultSpaceId } = owner
-    assert.deepEqual(await listAccessibleSpaces(app, ownerId), [{ id: defaultSpaceId, name: 'Home' }])
+    assert.deepEqual(await listAccessibleSpaces(app, ownerId), [{ id: defaultSpaceId, name: 'Home', isDefault: true }])
     assert.deepEqual(await listAccessibleSpaces(app, randomUUID()), [])
 
     const editorId = randomUUID()
@@ -96,7 +96,7 @@ test('v1 creates one household atomically and scopes Spaces to active accounts',
     assert.deepEqual(await listAccessibleSpaces(app, editorId), [])
     await setup.query('INSERT INTO haku_v1.space_memberships (account_id, space_id) VALUES ($1, $2), ($1, $3)', [editorId, secondSpace, archivedSpace])
     assert.deepEqual((await listAccessibleSpaces(app, ownerId)).map(space => space.id).sort(), [defaultSpaceId, secondSpace].sort())
-    assert.deepEqual(await listAccessibleSpaces(app, editorId), [{ id: secondSpace, name: 'Office' }])
+    assert.deepEqual(await listAccessibleSpaces(app, editorId), [{ id: secondSpace, name: 'Office', isDefault: false }])
     assert.deepEqual(await listAccessibleSpaces(app, editorId, secondSpace), [])
 
     await setup.query('DELETE FROM haku_v1.space_memberships WHERE account_id = $1 AND space_id = $2', [editorId, secondSpace])
