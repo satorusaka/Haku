@@ -1,6 +1,6 @@
 import { RequestError } from "@haku/browser"
 
-export type ProblemContext = "sign-in" | "load" | "create-display" | "pairing-link" | "revoke-pairing"
+export type ProblemContext = "sign-in" | "load" | "create-display" | "pairing-link" | "revoke-pairing" | "current-password"
 
 /**
  * Studio copy for Server v1 Problem codes: what happened and how to fix it. The server's detail
@@ -12,7 +12,10 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
   const code = error.problem.code
   switch (code) {
     case "INVALID_CREDENTIALS":
+      if (context === "current-password") return "The current password is incorrect. Check it and try again."
       return "That username and password don’t match. Check them and try again."
+    case "CREDENTIALS_CHANGED":
+      return "Your sign-in details changed. Enter the current password and try again."
     case "TRY_LATER":
       return context === "sign-in"
         ? "Too many sign-in attempts. Wait a minute, then try again."
