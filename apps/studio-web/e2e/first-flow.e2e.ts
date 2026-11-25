@@ -23,6 +23,16 @@ async function signIn(page: Page, account = owner) {
   await expect(page.getByRole("heading", { name: "Displays", level: 1 })).toBeVisible()
 }
 
+async function openOwnerStudio(page: Page) {
+  const session = env("HAKU_E2E_OWNER_SESSION")
+  if (!session) return signIn(page)
+
+  // The disposable rehearsal already created a session during bootstrap.
+  await page.context().addCookies([{ name: "haku_session", value: session, url: origin, secure: true, httpOnly: true }])
+  await page.goto("displays")
+  await expect(page.getByRole("heading", { name: "Displays", level: 1 })).toBeVisible()
+}
+
 async function openCreate(page: Page, name: string) {
   await page.getByRole("button", { name: "New display" }).click()
   const create = page.getByRole("dialog", { name: "New display" })
@@ -154,7 +164,7 @@ test("pairing from a fleet row opens Overview, and replacement preserves the pre
 
 test("Owner revokes and re-pairs a published display without changing its publication", async ({ page, browser }, info) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await signIn(page)
+  await openOwnerStudio(page)
   const name = "Revocation rehearsal"
   const pair = await createDisplay(page, name)
   const link = new URL(await pair.getByRole("textbox", { name: "Pairing link" }).inputValue())
@@ -268,7 +278,7 @@ test("Owner revokes and re-pairs a published display without changing its public
 test("revocation still targets the reviewed pairing after a different browser pairs", async ({ page, browser }, info) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.addInitScript(() => localStorage.setItem("haku.studio.theme", "light"))
-  await signIn(page)
+  await openOwnerStudio(page)
   const name = "Pairing change rehearsal"
   const pair = await createDisplay(page, name)
   const firstUrl = await pair.getByRole("textbox", { name: "Pairing link" }).inputValue()

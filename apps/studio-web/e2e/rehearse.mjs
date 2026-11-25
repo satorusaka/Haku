@@ -205,6 +205,7 @@ To pair a display, open a pairing link from Studio in a separate browser window
           HAKU_E2E_INSECURE_TLS: '1',
           HAKU_E2E_OWNER_USERNAME: accounts.owner.username,
           HAKU_E2E_OWNER_PASSWORD: accounts.owner.password,
+          HAKU_E2E_OWNER_SESSION: cookie.slice(cookie.indexOf('=') + 1),
           HAKU_E2E_EDITOR_USERNAME: accounts.editor.username,
           HAKU_E2E_EDITOR_PASSWORD: accounts.editor.password,
           HAKU_E2E_HOME_ASSISTANT_ORIGIN: homeAssistant?.origin ?? '',
