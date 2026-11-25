@@ -197,7 +197,7 @@ function InviteEditor({ open, setOpen, onDismissed, finalFocus }: OverlayState) 
     description={invitation ? "Share this link privately. It works once and is shown only here." :
       "They choose their own username when they join."}
     footer={<>
-      {!invitation && <Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>Cancel</Button>}
+      {!invitation && <Button variant="ghost" disabled={busy} onClick={() => setOpen(false)}>Cancel</Button>}
       {invitation ? <><Button variant="destructive-outline" loading={revoke.isPending} onClick={() => {
         if (pending.current) return
         pending.current = true
@@ -265,7 +265,7 @@ function EditorAccessDialog({ account, enable, open, setOpen, onDismissed, final
     description={enable ? "This Editor can sign in again and access the active Spaces they still belong to." :
       "This Editor is signed out everywhere and can no longer sign in. Pages they published stay live."}
     footer={<>
-      <Button ref={cancel} variant="outline" disabled={change.isPending} onClick={() => setOpen(false)}>Cancel</Button>
+      <Button ref={cancel} variant="ghost" disabled={change.isPending} onClick={() => setOpen(false)}>Cancel</Button>
       <Button variant={enable ? "jade" : "destructive-outline"} loading={change.isPending} onClick={() => {
         if (pending.current) return
         pending.current = true
@@ -305,7 +305,7 @@ function RevokeInvitation({ invitation, spaces, open, setOpen, onDismissed, fina
     onOpenChangeComplete={next => { if (!next) onDismissed() }} initialFocus={cancel} finalFocus={finalFocus}
     title="Revoke this invitation?" description={`The link for ${spaces} will stop working.`}
     footer={<>
-      <Button ref={cancel} variant="outline" disabled={revoke.isPending} onClick={() => setOpen(false)}>Cancel</Button>
+      <Button ref={cancel} variant="ghost" disabled={revoke.isPending} onClick={() => setOpen(false)}>Cancel</Button>
       <Button variant="destructive-outline" loading={revoke.isPending} onClick={() => {
         if (pending.current) return
         pending.current = true

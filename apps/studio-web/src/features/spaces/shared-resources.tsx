@@ -106,7 +106,7 @@ function SharingDialog({ space, action, resourceIds, open, setOpen, onDismissed,
     description={action.kind === "share" ? `Choose a resource to share with ${space.name}.` :
       `Displays in ${space.name} lose this resource’s values and device controls immediately.`}
     footer={<>
-      <Button ref={cancel} variant="outline" disabled={change.isPending} onClick={() => setOpen(false)}>Cancel</Button>
+      <Button ref={cancel} variant="ghost" disabled={change.isPending} onClick={() => setOpen(false)}>Cancel</Button>
       {action.kind === "unshare" && <Button variant="destructive-outline" loading={change.isPending}
         onClick={() => submit(action.resource)}>Stop sharing</Button>}
     </>}>

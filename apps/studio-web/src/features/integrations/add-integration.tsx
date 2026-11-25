@@ -133,7 +133,7 @@ function Connect({ kind, phone, open, onOpenChange, finalFocus, onDismissed }: {
       homeAssistant ? "Each Home Assistant server is its own integration." : "Haku connects to your adapter and reads the resources it reports."}
     initialFocus={phone ? undefined : name} finalFocus={finalFocus} showCloseButton={!added}
     footer={added ? <Button ref={close} variant="jade" onClick={() => onOpenChange(false)}>Close</Button> : <>
-      <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>Cancel</Button>
+      <Button variant="ghost" disabled={busy} onClick={() => onOpenChange(false)}>Cancel</Button>
       <Button variant="jade" type="submit" form={formId} loading={busy}>{verified ? "Add integration" : "Test connection"}</Button>
     </>}>
     {!added && <form id={formId} onSubmit={event => void submit(event)} className="grid gap-4" noValidate>

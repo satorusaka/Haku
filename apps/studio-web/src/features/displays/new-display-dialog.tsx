@@ -61,7 +61,7 @@ export function NewDisplayDialog({ spaces, defaultSpace, open, onOpenChange, onD
       title="New display" description="Name the screen. You can pair a browser next."
       initialFocus={phone ? undefined : input} finalFocus={finalFocus}
       footer={<>
-        <Button variant="outline" disabled={create.isPending} onClick={() => onOpenChange(false)}>Cancel</Button>
+        <Button variant="ghost" disabled={create.isPending} onClick={() => onOpenChange(false)}>Cancel</Button>
         <Button variant="jade" type="submit" form={formId} loading={create.isPending}>Create display</Button>
       </>}
     >

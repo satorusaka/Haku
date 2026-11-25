@@ -4,25 +4,29 @@ import { useNavigate } from "react-router"
 import { studioApi, type Display } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { keys } from "@/api/queries"
+import { ActionMenu } from "@/components/haku/action-menu"
 import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { MenuItem, MenuSeparator } from "@/components/ui/menu"
 import { useMediaQuery } from "@/shell/use-media-query"
 
 export function DisplayActions({ display }: { display: Display }) {
   const [action, setAction] = useState<"rename" | "retire" | null>(null)
   const [open, setOpen] = useState(false)
-  const trigger = useRef<HTMLButtonElement | null>(null)
-  function show(next: "rename" | "retire", button: HTMLButtonElement) {
-    trigger.current = button
+  const trigger = useRef<HTMLButtonElement>(null)
+  function show(next: "rename" | "retire") {
     setAction(next)
     setOpen(true)
   }
   return <>
-    <Button variant="outline" onClick={event => show("rename", event.currentTarget)}>Rename display</Button>
-    <Button variant="destructive-outline" onClick={event => show("retire", event.currentTarget)}>Retire display</Button>
+    <ActionMenu label="Display actions" triggerRef={trigger}>
+      <MenuItem closeOnClick onClick={() => show("rename")}>Rename display</MenuItem>
+      <MenuSeparator />
+      <MenuItem closeOnClick variant="destructive" onClick={() => show("retire")}>Retire display</MenuItem>
+    </ActionMenu>
     {action && <DisplayActionDialog display={display} retire={action === "retire"} open={open}
       setOpen={setOpen} onDismissed={() => setAction(null)} finalFocus={() => trigger.current} />}
   </>
@@ -92,7 +96,7 @@ function DisplayActionDialog({ display, retire, open, setOpen, onDismissed, fina
     description={retire ? "Haku removes this display from the fleet, revokes browser access, and invalidates unused pairing links."
       : "The new name appears in Studio. The launch URL and browser pairing stay the same."}
     footer={<>
-      <Button ref={cancel} variant="outline" disabled={change.isPending} onClick={() => setOpen(false)}>Cancel</Button>
+      <Button ref={cancel} variant="ghost" disabled={change.isPending} onClick={() => setOpen(false)}>Cancel</Button>
       <Button type="submit" form={formId} loading={change.isPending} variant={retire ? "destructive-outline" : "jade"}>
         {retire ? "Retire display" : "Save name"}
       </Button>
