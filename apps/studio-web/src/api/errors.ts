@@ -1,6 +1,6 @@
 import { RequestError } from "@haku/browser"
 
-export type ProblemContext = "sign-in" | "load" | "create-display" | "pairing-link"
+export type ProblemContext = "sign-in" | "load" | "create-display" | "pairing-link" | "revoke-pairing"
 
 /**
  * Studio copy for Server v1 Problem codes: what happened and how to fix it. The server's detail
@@ -43,6 +43,7 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
   }
   if (status === 403) return "Only the Owner can do this."
   if (status >= 500) {
+    if (context === "revoke-pairing") return "Haku couldn’t revoke the pairing. Try again."
     return context === "pairing-link"
       ? "Haku couldn’t create a pairing link. Try again."
       : "Haku couldn’t complete the request. Try again; nothing was lost."

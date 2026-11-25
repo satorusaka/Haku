@@ -79,6 +79,9 @@ export const studioApi = {
   pairings: (displayId: string, signal?: AbortSignal) => all(`/displays/${path(displayId)}/pairings`, v1PairingPageSchema, signal),
   /** Owner only. Creating a link leaves the current browser paired until the link is redeemed. */
   createPairingLink: (displayId: string) => apiV1(`/displays/${path(displayId)}/pairing-links`, v1PairLinkSchema, { method: "POST" }),
+  /** Owner only. Revokes the selected browser's pairing. */
+  revokePairing: (displayId: string, pairingId: string) =>
+    apiNoContent(`/displays/${path(displayId)}/pairings/${path(pairingId)}`, { method: "DELETE" }),
 
   integrations: (signal?: AbortSignal) => all("/integrations", v1IntegrationPageSchema, signal),
   integration: (id: string, signal?: AbortSignal) => apiV1(integrationPath(id), v1IntegrationSchema, { signal }),
