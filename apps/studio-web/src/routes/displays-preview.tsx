@@ -115,7 +115,7 @@ export function DisplaysPreview({ isOwner, displays, onDisplayCreated }: {
           action={<Button variant="outline" onClick={() => { setSearch(""); setSpace(allSpaces) }}>Clear filters</Button>} />
       ) : (
         <>
-          <Table aria-label="Displays" render={<div className="hidden md:block" />} className="table-fixed border-collapse text-left">
+          <Table aria-label="Displays" render={<div className="hidden md:block" />} className="table-fixed border-separate border-spacing-0 border-t border-haku-divider-subtle text-left">
             <colgroup>
               <col className="w-[46.5%] lg:w-[41%]" />
               <col className="w-[19.5%] lg:w-auto" />
@@ -124,8 +124,8 @@ export function DisplaysPreview({ isOwner, displays, onDisplayCreated }: {
               <col className="lg:w-28" />
               <col className="w-24 lg:w-20" />
             </colgroup>
-            <TableHeader className="border-y border-haku-divider bg-haku-raised">
-              <TableRow className="h-14 border-haku-divider">
+            <TableHeader className="bg-haku-raised [&_th]:border-b [&_th]:border-haku-divider-subtle">
+              <TableRow className="h-14">
                 <TableHead scope="col" aria-sort={sort} className="ps-10">
                   <Button variant="ghost" size="sm" className={cn(labelStyle, "-ms-2.5")} onClick={() => setSort(value => value === "ascending" ? "descending" : "ascending")}>
                     Name {sort === "ascending" ? <ArrowUp aria-hidden /> : <ArrowDown aria-hidden />}
@@ -138,9 +138,9 @@ export function DisplaysPreview({ isOwner, displays, onDisplayCreated }: {
                 <TableHead scope="col"><span className="sr-only">Actions</span></TableHead>
               </TableRow>
             </TableHeader>
-            <TableBody className="border-b border-haku-divider">
+            <TableBody className="[&_td]:border-b [&_td]:border-haku-divider-subtle">
               {rows.map(display => (
-                <TableRow key={display.id} className="h-14 border-haku-divider">
+                <TableRow key={display.id} className="h-14">
                   <TableCell className="ps-10"><DisplayName display={display} /></TableCell>
                   <TableCell className="truncate text-haku-secondary">{display.space}</TableCell>
                   <TableCell className="hidden text-haku-secondary lg:table-cell">{display.pages} {display.pages === 1 ? "page" : "pages"}</TableCell>
@@ -153,7 +153,7 @@ export function DisplaysPreview({ isOwner, displays, onDisplayCreated }: {
           </Table>
           <ul aria-label="Displays" className="px-4 md:hidden">
             {rows.map(display => (
-              <li key={display.id} className="flex min-h-16 items-center gap-3 border-b border-haku-divider">
+              <li key={display.id} className="flex min-h-16 items-center gap-3 border-b border-haku-divider-subtle">
                 <div className="min-w-0 flex-1"><DisplayName display={display} compact /></div>
                 <PairingStatus display={display} />
                 <DisplayActions display={display} isOwner={isOwner} openOverlay={openOverlay} />

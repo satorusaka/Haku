@@ -135,3 +135,35 @@ test("the pairing field copies, falls back to selection, and restores row focus"
   await expect(pairing).toBeHidden()
   await expect(actions).toBeFocused()
 })
+
+test("the full pairing title fits with a long display name", async ({ page }) => {
+  const displayName = `Home office ${"W".repeat(108)}`
+  await page.goto("__shell/displays")
+  const form = await openCreation(page)
+  await form.getByRole("textbox", { name: "Display name" }).fill(displayName)
+  await form.getByRole("button", { name: "Create display" }).click()
+
+  const title = `Pair ${displayName}`
+  const pairing = page.getByRole("dialog", { name: title, exact: true })
+  const heading = pairing.getByRole("heading", { name: title, exact: true })
+  await expect(heading).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  const layout = await heading.evaluate(element => {
+    const range = document.createRange()
+    range.selectNodeContents(element.firstElementChild ?? element)
+    const lines = [...range.getClientRects()]
+    const { left, right, top, bottom } = element.getBoundingClientRect()
+    return {
+      lineCount: lines.length,
+      fits: lines.every(line => line.left >= left && line.right <= right && line.top >= top && line.bottom <= bottom),
+      overlaps: lines.some((line, index) => index > 0 && lines[index - 1]!.bottom > line.top),
+    }
+  })
+  expect(layout.lineCount).toBeGreaterThan(1)
+  expect(layout.fits).toBe(true)
+  expect(layout.overlaps).toBe(false)
+  const qr = pairing.getByRole("img", { name: "QR code for the pairing link" })
+  await qr.scrollIntoViewIfNeeded()
+  await expect(qr).toBeInViewport({ ratio: 1 })
+  await expect(pairing.getByRole("button", { name: "Done" })).toBeInViewport()
+})

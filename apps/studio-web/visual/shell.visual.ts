@@ -31,6 +31,18 @@ for (const theme of ["dark", "light"] as const) {
       await expect(page.getByRole("combobox", { name: "Filter by Space" })).toHaveCSS("width", "200px")
       await expect(page.getByRole("searchbox", { name: "Search displays" }).locator("xpath=..")).toHaveCSS("width", "320px")
     }
+    const shellDivider = await page.locator("header.sticky").evaluate(header => getComputedStyle(header).borderBottomColor)
+    if (phone) {
+      const row = page.getByRole("list", { name: "Displays", exact: true }).getByRole("listitem").first()
+      await expect(row).toHaveCSS("border-bottom", `1px solid ${shellDivider}`)
+    } else {
+      const table = page.getByRole("table", { name: "Displays", exact: true })
+      await expect(table).toHaveCSS("border-collapse", "separate")
+      await expect(table).toHaveCSS("border-top", `1px solid ${shellDivider}`)
+      const dividers = await table.locator("th:visible, td:visible").evaluateAll(cells =>
+        [...new Set(cells.map(cell => getComputedStyle(cell).borderBottom))])
+      expect(dividers).toEqual([`1px solid ${shellDivider}`])
+    }
     await expect(page).toHaveScreenshot(frame + "-" + theme + ".png", {scale: "css"})
     if (desktop) {
       await expect(page.locator("aside")).toHaveCSS("width", "240px")

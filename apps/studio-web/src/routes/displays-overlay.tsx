@@ -142,7 +142,7 @@ export function DisplaysOverlay({ overlay, phone, open, onOpenChange, onDismisse
       open={open}
       onOpenChange={onOpenChange}
       onOpenChangeComplete={next => { if (!next) onDismissed() }}
-      title={<span className="wrap-anywhere outline-none" tabIndex={-1} ref={heading}>{title}</span>}
+      title={<span className="block outline-none" tabIndex={-1} ref={heading}>{title}</span>}
       description={description}
       initialFocus={overlay.kind === "new" && !phone ? nameInput : heading}
       finalFocus={finalFocus}

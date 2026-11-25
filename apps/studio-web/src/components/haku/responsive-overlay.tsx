@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode } from "react"
 import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "@/components/ui/dialog"
 import { Drawer, DrawerDescription, DrawerFooter, DrawerHeader, DrawerPanel, DrawerPopup, DrawerTitle } from "@/components/ui/drawer"
+import { cn } from "@/lib/utils"
 
 type PopupProps = ComponentProps<typeof DialogPopup>
 
@@ -20,15 +21,28 @@ export function ResponsiveOverlay({ phone, open, onOpenChange, onOpenChangeCompl
 }) {
   const rootProps = { open, onOpenChange, onOpenChangeComplete }
   const popupProps = { initialFocus, finalFocus }
+  const titleClass = cn("wrap-anywhere", pairing && "leading-tight")
   if (phone) {
+    const header = (
+      <DrawerHeader className={pairing ? "gap-7 px-5 pt-10 pe-14" : "pe-14"}>
+        <DrawerTitle className={titleClass}>{title}</DrawerTitle>
+        <DrawerDescription>{description}</DrawerDescription>
+      </DrawerHeader>
+    )
     return (
       <Drawer {...rootProps}>
         <DrawerPopup {...popupProps} showBar showCloseButton className={pairing ? "h-[600px]" : undefined}>
-          <DrawerHeader className={pairing ? "gap-7 px-5 pt-10 pe-14" : "pe-14"}>
-            <DrawerTitle>{title}</DrawerTitle>
-            <DrawerDescription>{description}</DrawerDescription>
-          </DrawerHeader>
-          <DrawerPanel className={pairing ? "px-5" : undefined}>{children}</DrawerPanel>
+          {pairing ? (
+            <DrawerPanel className="p-0!">
+              {header}
+              <div className="px-5 py-1">{children}</div>
+            </DrawerPanel>
+          ) : (
+            <>
+              {header}
+              <DrawerPanel>{children}</DrawerPanel>
+            </>
+          )}
           <DrawerFooter variant={pairing ? "bare" : "default"} className={pairing
             ? "flex-col gap-3 px-5 pb-[calc(env(safe-area-inset-bottom,0px)+--spacing(9))] sm:flex-col"
             : "flex-col sm:flex-col"}>
@@ -43,7 +57,7 @@ export function ResponsiveOverlay({ phone, open, onOpenChange, onOpenChangeCompl
     <Dialog {...rootProps}>
       <DialogPopup {...popupProps} data-displays-overlay bottomStickOnMobile={false} className={pairing ? "max-w-[600px]" : "max-w-[520px]"}>
         <DialogHeader className="pe-14">
-          <DialogTitle>{title}</DialogTitle>
+          <DialogTitle className={titleClass}>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <DialogPanel>{children}</DialogPanel>
