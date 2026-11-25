@@ -1,9 +1,25 @@
 import { randomUUID } from 'node:crypto'
-import type { PoolClient } from 'pg'
+import type { Pool, PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import { ensureActiveSpaces } from '../spaces/store.ts'
 import { normalizeUsername } from './bootstrap.ts'
 import { digestToken, opaqueToken, replaceSession } from './sessions.ts'
+
+export async function listEditorInvitations(db: Pool, after: string | null, limit: number) {
+  const { rows } = await db.query<{ id: string; expiresAt: Date; spaceIds: string[] }>(`
+    SELECT invitation.id, invitation.expires_at AS "expiresAt",
+      ARRAY(
+        SELECT assignment.space_id FROM haku_v1.editor_invitation_spaces AS assignment
+        WHERE assignment.invitation_id = invitation.id
+        ORDER BY assignment.space_id
+      ) AS "spaceIds"
+    FROM haku_v1.editor_invitations AS invitation
+    WHERE invitation.expires_at > statement_timestamp()
+      AND ($1::uuid IS NULL OR invitation.id > $1)
+    ORDER BY invitation.id LIMIT $2
+  `, [after, limit])
+  return rows
+}
 
 export async function createEditorInvitation(connection: PoolClient, spaceIds: string[]) {
   await connection.query('SELECT singleton FROM haku_v1.installation WHERE singleton FOR UPDATE')

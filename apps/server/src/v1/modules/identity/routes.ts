@@ -28,7 +28,7 @@ import { registerWidgetRoutes } from '../widgets/routes.ts'
 import { disableEditor, enableEditor, listAccounts } from './accounts.ts'
 import { requireOwner, requireSession, sessionCookie } from './http.ts'
 import { initializeHousehold, normalizeUsername } from './bootstrap.ts'
-import { createEditorInvitation, redeemEditorInvitation, revokeEditorInvitation } from './invitations.ts'
+import { createEditorInvitation, listEditorInvitations, redeemEditorInvitation, revokeEditorInvitation } from './invitations.ts'
 import { createAuthLimits } from './limits.ts'
 import { registerOidcRoutes } from './oidc.ts'
 import type { OidcOptions } from './oidc.ts'
@@ -176,6 +176,12 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
     const actor = await requireSession(pool, request)
     await revokeSession(pool, actor, actor.sessionId)
     return reply.clearCookie(sessionCookie, cookieOptions).code(204).send()
+  })
+
+  app.get('/api/v1/invitations', async request => {
+    const owner = await requireOwner(pool, request)
+    const page = readPage(`invitations:${owner.id}`, request)
+    return pageOf(page, await listEditorInvitations(pool, page.after, page.count))
   })
 
   app.post('/api/v1/invitations', { bodyLimit: 4096 }, async (request, reply) => {

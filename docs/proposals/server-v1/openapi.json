@@ -761,6 +761,57 @@
       }
     },
     "/api/v1/invitations": {
+      "get": {
+        "operationId": "listEditorInvitations",
+        "summary": "List unexpired Editor invitations",
+        "tags": [
+          "accounts"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/QueryCursor"
+          },
+          {
+            "$ref": "#/components/parameters/QueryLimit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingInvitationPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      },
       "post": {
         "operationId": "createInvitation",
         "summary": "Invite an Editor to Spaces",
@@ -5820,6 +5871,109 @@
           "redirectUrl"
         ]
       },
+    "HouseholdAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "owner",
+            "editor"
+          ]
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "oidcLinked": {
+          "type": "boolean"
+        },
+        "spaceIds": {
+          "type": "array",
+          "description": "Explicit memberships in active Spaces, including those retained by disabled Editors. The Owner also has implicit access to all active Spaces.",
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "username",
+        "role",
+        "active",
+        "oidcLinked",
+        "spaceIds"
+      ]
+    },
+    "PendingInvitation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "spaceIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "minItems": 1,
+          "maxItems": 32,
+          "description": "Assigned Spaces, including archived ones if an assignment became unavailable after issue."
+        }
+      },
+      "required": [
+        "id",
+        "expiresAt",
+        "spaceIds"
+      ]
+    },
+    "PendingInvitationPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/PendingInvitation"
+          },
+          "minItems": 0,
+          "maxItems": 100
+        },
+        "nextCursor": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "items",
+        "nextCursor"
+      ]
+    },
       "AccountPage": {
         "type": "object",
         "additionalProperties": false,
@@ -5827,7 +5981,7 @@
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Account"
+              "$ref": "#/components/schemas/HouseholdAccount"
             },
             "minItems": 0,
             "maxItems": 100
