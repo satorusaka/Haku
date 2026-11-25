@@ -1,15 +1,23 @@
 import type { ReactNode } from "react"
+import { Stethoscope } from "lucide-react"
 import { useServerReady } from "@/api/queries"
 import { Alert } from "@/components/ui/alert"
 import { useSession, initials } from "@/session/session"
 import { AppShell } from "@/shell/app-shell"
-import { navGroups } from "@/shell/nav"
+import { navGroups, type NavItem } from "@/shell/nav"
 
-const sectionLabels = { displays: "Displays", integrations: "Integrations", spaces: "Spaces", people: "People", account: "Account settings" }
+const sectionLabels = {
+  displays: "Displays", integrations: "Integrations", spaces: "Spaces", people: "People", account: "Account settings",
+  activity: "Activity", diagnostics: "Diagnostics",
+}
+const diagnostics: NavItem = { id: "diagnostics", label: "Diagnostics", to: "/diagnostics", icon: Stethoscope, ownerOnly: true, available: true }
 
 const groups = navGroups.map(group => ({
   ...group,
-  items: group.items.map(item => Object.hasOwn(sectionLabels, item.id) ? { ...item, available: true } : item),
+  items: [
+    ...group.items.map(item => Object.hasOwn(sectionLabels, item.id) ? { ...item, available: true } : item),
+    ...(group.id === "administration" ? [diagnostics] : []),
+  ],
 }))
 
 export function LiveShell({ title, displayCount, detail, section = "displays", children }: {

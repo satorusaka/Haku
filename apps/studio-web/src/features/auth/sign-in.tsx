@@ -29,7 +29,7 @@ export function SignInPage() {
   const passwordRef = useRef<HTMLInputElement>(null)
 
   const { from, accountNotice } = (location.state as { from?: string; accountNotice?: string } | null) ?? {}
-  const destination = from && /^\/(?:displays|integrations|spaces|people|account)(?:[/?]|$)/.test(from) ? from : "/displays"
+  const destination = from && /^\/(?:displays|integrations|spaces|people|account|diagnostics|activity)(?:[/?]|$)/.test(from) ? from : "/displays"
 
   const signIn = useMutation({
     mutationFn: () => studioApi.signIn(username.trim(), password),

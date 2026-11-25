@@ -22,6 +22,8 @@ const SpaceDetail = lazy(() => import("@/features/spaces/spaces").then(module =>
 const People = lazy(() => import("@/features/people/people"))
 const JoinStudio = lazy(() => import("@/features/auth/join-studio"))
 const AccountSettings = lazy(() => import("@/features/account/account-settings"))
+const OwnerDiagnostics = lazy(() => import("@/features/operations/diagnostics"))
+const OwnerActivity = lazy(() => import("@/features/operations/activity"))
 
 function OwnerRoute({ screen: Screen }: { screen: typeof Integrations }) {
   const isOwner = useIsOwner()
@@ -66,6 +68,8 @@ export function App() {
         <Route path="/spaces/:spaceId" element={<Suspense fallback={null}><SpaceDetail /></Suspense>} />
         <Route path="/people" element={<OwnerRoute screen={People} />} />
         <Route path="/account" element={<Suspense fallback={null}><AccountSettings /></Suspense>} />
+        <Route path="/diagnostics" element={<OwnerRoute screen={OwnerDiagnostics} />} />
+        <Route path="/activity" element={<OwnerRoute screen={OwnerActivity} />} />
         <Route path="/integrations" element={<OwnerRoute screen={Integrations} />} />
         <Route path="/integrations/new" element={<OwnerRoute screen={AddIntegration} />} />
         <Route path="/integrations/:integrationId" element={<OwnerRoute screen={IntegrationDetail} />} />

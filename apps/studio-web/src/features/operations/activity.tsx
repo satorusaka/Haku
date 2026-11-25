@@ -1,0 +1,128 @@
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query"
+import { ActivityIcon, ChevronRight, RefreshCw } from "lucide-react"
+import { studioApi } from "@/api/client"
+import { problemMessage } from "@/api/errors"
+import { EmptyState } from "@/components/haku/empty-state"
+import { PageHeader } from "@/components/haku/page-header"
+import { Alert } from "@/components/ui/alert"
+import { Button } from "@/components/ui/button"
+import { LiveShell } from "@/features/live-shell"
+import { lastSeenLabel } from "@/lib/display-profile"
+
+const key = ["owner", "activity"] as const
+type Event = Awaited<ReturnType<typeof studioApi.ownerActivity>>["items"][number]
+const actorLabels = {
+  owner: "Owner", editor: "Editor", pairing: "Display browser", rule: "Context rule", integration: "Integration", system: "System",
+}
+const actionLabels: Record<string, string> = {
+  "owner.bootstrap": "Owner set up",
+  "owner.recover": "Owner account recovered",
+  "installation.restore": "Installation access reset",
+  "account.disable": "Editor disabled",
+  "account.password": "Password changed",
+  "account.oidc.link": "OpenID Connect linked",
+  "account.oidc.unlink": "OpenID Connect unlinked",
+  "invitation.issue": "Invitation created",
+  "invitation.redeem": "Invitation accepted",
+  "invitation.revoke": "Invitation revoked",
+  "space.create": "Space created",
+  "space.rename": "Space renamed",
+  "space.archive": "Space archived",
+  "membership.assign": "Space member added",
+  "membership.remove": "Space member removed",
+  "resource.share": "Resource shared",
+  "resource.unshare": "Resource sharing stopped",
+  "display.create": "Display created",
+  "display.rename": "Display renamed",
+  "display.archive": "Display retired",
+  "display.publish": "Display published",
+  "pairing.link": "Pairing link created",
+  "pairing.redeem": "Display paired",
+  "pairing.revoke": "Pairing revoked",
+  "control.grant": "Control granted",
+  "control.revoke": "Control revoked",
+  "integration.create": "Integration added",
+  "integration.update": "Integration updated",
+  "integration.credential": "Integration credential rotated",
+  "integration.enable": "Integration enabled",
+  "integration.disable": "Integration disabled",
+  "integration.reconnect": "Integration reconnect requested",
+  "integration.retire": "Integration retired",
+  "integration.write.enable": "Device control enabled",
+  "integration.write.disable": "Device control disabled",
+  "extension.source.add": "Extension source added",
+  "extension.source.remove": "Extension source removed",
+  "extension.install": "Extension installed",
+  "extension.update": "Extension updated",
+  "extension.rollback": "Extension rolled back",
+  "extension.remove": "Extension removed",
+  "widget.stage": "Widget staged",
+  "widget.activate": "Widget version activated",
+  "widget.retire": "Widget retired",
+  "rule.create": "Context rule created",
+  "rule.revise": "Context rule updated",
+  "rule.enable": "Context rule enabled",
+  "rule.disable": "Context rule disabled",
+  "rule.retire": "Context rule retired",
+}
+
+export default function OwnerActivity() {
+  const client = useQueryClient()
+  const query = useInfiniteQuery({
+    queryKey: key,
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam, signal }) => studioApi.ownerActivity(pageParam, signal),
+    getNextPageParam: last => last.nextCursor ?? undefined,
+  })
+  const events = query.data?.pages.flatMap(page => page.items) ?? []
+  const error = query.isError && !query.isFetchNextPageError
+  return <LiveShell title="Activity" section="activity">
+    <PageHeader title="Activity" description="Recorded changes from the last 30 days.">
+      <div className="mt-4">
+        <Button variant="outline" loading={query.isFetching && !query.isFetchingNextPage}
+          disabled={query.isFetchingNextPage} onClick={() => void client.resetQueries({ queryKey: key, exact: true })}>
+          <RefreshCw aria-hidden />Refresh activity
+        </Button>
+      </div>
+    </PageHeader>
+    {query.isPending ? <p role="status" className="px-4 py-4 sm:px-6 lg:px-10">Loading activity…</p> :
+      error && !events.length ? <EmptyState icon={<ActivityIcon />} title="Couldn’t load activity" description={problemMessage(query.error)} /> :
+      !events.length ? <EmptyState icon={<ActivityIcon />} title="No recorded activity" description="Changes will appear here as they occur." /> :
+      <>
+        {error && <Alert variant="error" className="mx-4 mb-4 w-auto sm:mx-6 lg:mx-10">{problemMessage(query.error)}</Alert>}
+        <ul aria-label="Audit events" className="divide-y border-y border-haku-divider-subtle">
+          {events.map(event => <li key={event.id}><ActivityEntry event={event} /></li>)}
+        </ul>
+        {(query.hasNextPage || query.isFetchNextPageError) && <div className="grid justify-items-start gap-3 px-4 py-4 sm:px-6 lg:px-10">
+          {query.isFetchNextPageError && <Alert variant="error">Couldn’t load older activity. Try again.</Alert>}
+          <Button variant="outline" loading={query.isFetchingNextPage} disabled={query.isFetching && !query.isFetchingNextPage}
+            onClick={() => void query.fetchNextPage()}>{query.isFetchNextPageError ? "Retry older activity" : "Load older activity"}</Button>
+        </div>}
+      </>}
+  </LiveShell>
+}
+
+function ActivityEntry({ event }: { event: Event }) {
+  return <details className="group">
+    <summary className="flex min-h-14 cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-[-2px] sm:px-6 lg:px-10 [&::-webkit-details-marker]:hidden">
+      <span className="min-w-32 flex-1 wrap-anywhere font-medium">{Object.hasOwn(actionLabels, event.action) ? actionLabels[event.action] : event.action}</span>
+      <span className="text-xs text-haku-secondary">{actorLabels[event.actorType]}</span>
+      <time dateTime={event.at} className="text-xs text-haku-secondary">{lastSeenLabel(event.at)}</time>
+      <ChevronRight aria-hidden className="size-4 shrink-0 text-haku-secondary group-open:rotate-90" />
+    </summary>
+    <dl className="grid gap-2 px-4 pt-1 pb-4 text-xs sm:px-6 lg:px-10">
+      <EventField label="Action code" value={event.action} />
+      <EventField label="Result" value={event.result} />
+      {event.actorId && <EventField label="Actor ID" value={event.actorId} />}
+      {event.targetIds.length > 0 && <EventField label="Target IDs" value={event.targetIds.join(", ")} />}
+      <EventField label="Request ID" value={event.requestId} />
+    </dl>
+  </details>
+}
+
+function EventField({ label, value }: { label: string; value: string }) {
+  return <div className="grid gap-1 sm:grid-cols-[7rem_minmax(0,1fr)]">
+    <dt className="text-haku-secondary">{label}</dt>
+    <dd className="wrap-anywhere font-mono">{value}</dd>
+  </div>
+}

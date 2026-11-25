@@ -954,3 +954,72 @@ test("Account Settings revokes browser sessions and manages password and OpenID 
     await remote.close()
   }
 })
+
+test("Owner can inspect diagnostics and page through activity while Editors are denied", async ({ page, browser }, info) => {
+  await openOwnerStudio(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const api = `${origin}/api/v1`
+  const headers = { Origin: origin }
+  const { items: spaces } = await (await page.request.get(api + "/spaces")).json()
+  const home = spaces.find((space: { name: string }) => space.name === "Home")
+  const display = await page.request.post(`${api}/spaces/${home.id}/displays`, { headers, data: { name: "Operations rehearsal" } })
+  expect(display.status()).toBe(201)
+  const { id: displayId } = await display.json()
+  for (let index = 1; index <= 22; index++) {
+    const renamed = await page.request.patch(`${api}/displays/${displayId}`, { headers, data: { name: `Operations rehearsal ${index}` } })
+    expect(renamed.ok()).toBe(true)
+  }
+  const endpoint = env("HAKU_E2E_HOME_ASSISTANT_ORIGIN")
+  const credential = env("HAKU_E2E_HOME_ASSISTANT_TOKEN")
+  let { items: integrations } = await (await page.request.get(api + "/integrations")).json()
+  if (!integrations.length && endpoint && credential) {
+    const response = await page.request.post(api + "/integrations", { headers,
+      data: { name: "Diagnostics provider", kind: "home-assistant", endpoint, credential } })
+    expect(response.status()).toBe(201)
+    integrations = [await response.json()]
+  }
+
+  await page.getByRole("link", { name: "Diagnostics", exact: true }).click()
+  await expect(page.getByRole("heading", { name: "Diagnostics", level: 1 })).toBeVisible()
+  const report = await (await page.request.get(api + "/owner/diagnostics")).json()
+  await expect(page.getByText(report.serverVersion, { exact: true })).toBeVisible()
+  await expect(page.getByText("Active display connections", { exact: true })).toBeVisible()
+  if (integrations.length) await expect(page.getByRole("list", { name: "Integration health" })
+    .getByRole("link", { name: integrations[0].name, exact: true })).toBeVisible()
+  await capture(page, info, "owner-diagnostics-desktop")
+
+  await page.getByRole("link", { name: "Activity", exact: true }).click()
+  const events = page.getByRole("list", { name: "Audit events" }).getByRole("listitem")
+  await expect(events).toHaveCount(20)
+  const { items } = await (await page.request.get(api + "/owner/audit?limit=20")).json()
+  const rename = items.find((entry: { action: string }) => entry.action === "display.rename")
+  expect(rename.targetIds).toEqual([displayId])
+  const row = events.filter({ hasText: "Display renamed" }).first()
+  await row.locator("summary").click()
+  await expect(row.getByText(rename.requestId, { exact: true })).toBeVisible()
+  await expect(row.getByText(displayId, { exact: true })).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await capture(page, info, "owner-activity-phone")
+  await page.getByRole("button", { name: "Load older activity" }).click()
+  await expect.poll(() => events.count()).toBeGreaterThan(20)
+  await page.getByRole("button", { name: "Refresh activity" }).click()
+  await expect(events).toHaveCount(20)
+
+  if (editor.username) {
+    const context = await browser.newContext({ baseURL: new URL("/studio/", origin).href, ignoreHTTPSErrors: insecure })
+    try {
+      const editorPage = await context.newPage()
+      await signIn(editorPage, editor)
+      for (const name of ["Diagnostics", "Activity"]) {
+        await expect(editorPage.getByRole("link", { name, exact: true })).toHaveCount(0)
+        await editorPage.goto(name.toLowerCase())
+        await expect(editorPage).toHaveURL(/\/studio\/displays$/)
+      }
+      for (const endpoint of ["/owner/diagnostics", "/owner/audit"]) {
+        expect((await editorPage.request.get(api + endpoint)).status()).toBe(403)
+      }
+    } finally {
+      await context.close()
+    }
+  }
+})

@@ -41,6 +41,16 @@ export const v1IntegrationSchema = z.object({
   status: z.enum(['connecting', 'ready', 'offline', 'invalidCredentials', 'incompatible', 'disabled']),
 })
 export const v1IntegrationPageSchema = page(v1IntegrationSchema)
+export const v1OwnerDiagnosticsSchema = z.object({
+  serverVersion: z.string().min(1).max(64), schemaVersion: z.int().nonnegative(), storageReady: z.boolean(),
+  socketCount: z.int().nonnegative(), pendingCommands: z.int().nonnegative(), pendingRules: z.int().nonnegative(),
+  integrations: z.array(v1IntegrationSchema).max(100),
+})
+export const v1OwnerAuditPageSchema = page(z.object({
+  id, at: date, actorType: z.enum(["owner", "editor", "pairing", "rule", "integration", "system"]),
+  actorId: id.nullable(), action: name, targetIds: z.array(id).max(32),
+  result: z.string().min(1).max(100), requestId: id,
+}))
 export const v1IntegrationTestSchema = z.object({
   result: z.enum(['ready', 'unreachable', 'invalidCredentials', 'incompatible']),
   capabilities: z.array(z.string().min(1).max(100)).max(64),
