@@ -1,8 +1,9 @@
+import { RequestError } from "@haku/browser"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { Ellipsis, UserPlus, Users } from "lucide-react"
+import { Search, UserPlus, Users } from "lucide-react"
 import { useId, useRef, useState, type FormEvent } from "react"
-import { useHref } from "react-router"
-import { studioApi, type Account } from "@/api/client"
+import { useHref, useSearchParams } from "react-router"
+import { studioApi, type HouseholdAccount, type PendingInvitation } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { keys, useSpaces } from "@/api/queries"
 import { CopyField, copyFieldValue } from "@/components/haku/copy-field"
@@ -11,25 +12,54 @@ import { PageHeader } from "@/components/haku/page-header"
 import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu"
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { LiveShell } from "@/features/live-shell"
-import { StatusBadge } from "@/shell/status-badge"
 import { useMediaQuery } from "@/shell/use-media-query"
-import { peopleKeys, useAccounts } from "./data"
+import { peopleKeys, useAccounts, usePendingInvitations } from "./data"
+import { PeopleRoster, PeopleToolbar, type Person } from "./people-roster"
 
-type Action = { kind: "invite" } | { kind: "disable" | "enable"; account: Account }
+type Action = { kind: "invite" } | { kind: "disable" | "enable"; account: HouseholdAccount } |
+  { kind: "revoke"; invitation: PendingInvitation; spaces: string }
 
 export default function People() {
   const accounts = useAccounts()
+  const invitations = usePendingInvitations()
+  const spaces = useSpaces()
   const client = useQueryClient()
+  const [params, setParams] = useSearchParams()
+  const [sort, setSort] = useState<"ascending" | "descending">("ascending")
   const [action, setAction] = useState<Action | null>(null)
   const [open, setOpen] = useState(false)
   const [notice, setNotice] = useState("")
   const trigger = useRef<HTMLButtonElement | null>(null)
   const invite = useRef<HTMLButtonElement>(null)
-  const people = [...(accounts.data ?? [])].sort((a, b) => a.role === b.role
-    ? a.username.localeCompare(b.username) : a.role === "owner" ? -1 : 1)
+  const search = params.get("q") ?? ""
+  const names = new Map(spaces.data?.map(space => [space.id, space.name]))
+  const people: Person[] = [
+    ...(accounts.data ?? []).map(account => ({
+      kind: "account" as const, account, name: account.username,
+      spaces: account.role === "owner" ? "All Spaces" : describeSpaces(account.spaceIds),
+    })),
+    ...(invitations.data ?? []).map(invitation => ({
+      kind: "invitation" as const, invitation, name: "Pending invitation", spaces: describeSpaces(invitation.spaceIds),
+    })),
+  ]
+  const visible = people.filter(person => person.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))
+    .sort((a, b) => (sort === "ascending" ? 1 : -1) * a.name.localeCompare(b.name))
+  const loading = accounts.isPending || invitations.isPending
+  const ownerOnly = accounts.isSuccess && invitations.isSuccess && people.every(person =>
+    person.kind === "account" && person.account.role === "owner")
+
+  function describeSpaces(ids: string[] | undefined) {
+    if (!ids) return "Unavailable"
+    if (!ids.length) return "No Spaces"
+    if (spaces.isPending) return "Loading…"
+    if (!spaces.isSuccess) return "Unavailable"
+    const available = ids.flatMap(id => names.get(id) ?? []).sort((a, b) => a.localeCompare(b))
+    if (available.length !== ids.length) available.push("Unavailable Space")
+    return available.join(", ")
+  }
 
   function show(next: Action, button: HTMLButtonElement) {
     if (next.kind === "invite") void client.invalidateQueries({ queryKey: keys.spaces, exact: true })
@@ -39,53 +69,69 @@ export default function People() {
     setOpen(true)
   }
 
-  const finalFocus = () => trigger.current?.isConnected ? trigger.current : invite.current
-  return <LiveShell title="People" section="people">
-    <PageHeader title="People" description="Invite Editors and manage access to your household.">
-      <div className="mt-4 flex flex-wrap items-center gap-3">
-        <Button ref={invite} variant="jade" onClick={event => show({ kind: "invite" }, event.currentTarget)}><UserPlus aria-hidden />Invite Editor</Button>
-        <p role="status" className={notice ? "text-sm text-haku-secondary" : "sr-only"}>{notice}</p>
-      </div>
-    </PageHeader>
-    {accounts.isPending ? <p role="status" className="px-4 py-4 sm:px-6 lg:px-10">Loading people…</p> :
-      accounts.isError ? <EmptyState icon={<Users />} title="Couldn’t load people" description={problemMessage(accounts.error)}
-        action={<Button variant="outline" onClick={() => void accounts.refetch()}>Try again</Button>} /> :
-      <ul aria-label="People" className="divide-y border-y border-haku-divider-subtle">
-        {people.map(account => <li key={account.id} className="flex min-h-14 flex-wrap items-center gap-3 px-4 py-2 text-sm sm:px-6 lg:px-10">
-          <div className="min-w-24 flex-1 wrap-anywhere">
-            <p className="font-medium">{account.username}</p>
-            <p className="text-xs text-haku-secondary">{account.role === "owner" ? "Owner" : "Editor"}</p>
-          </div>
-          <StatusBadge tone={account.active ? "positive" : "neutral"}>{account.active ? "Active" : "Disabled"}</StatusBadge>
-          {account.role === "editor" && account.active && <Button variant="destructive-outline" size="sm" aria-label={`Disable ${account.username}`}
-            onClick={event => show({ kind: "disable", account }, event.currentTarget)}>Disable</Button>}
-          {account.role === "editor" && !account.active && <DisabledEditorActions username={account.username}
-            onEnable={button => show({ kind: "enable", account }, button)} />}
-        </li>)}
-      </ul>}
-    {action?.kind === "invite" && <InviteEditor open={open} setOpen={setOpen} onDismissed={() => setAction(null)} finalFocus={finalFocus} />}
-    {action && action.kind !== "invite" && <EditorAccessDialog account={action.account} enable={action.kind === "enable"}
-      open={open} setOpen={setOpen} onDismissed={() => setAction(null)} finalFocus={finalFocus}
-      onDone={() => {
-        setNotice(`${action.account.username} was ${action.kind === "enable" ? "re-enabled" : "disabled"}.`)
-        setOpen(false)
-      }} />}
-  </LiveShell>
-}
+  function chooseAction(person: Person, button: HTMLButtonElement) {
+    if (person.kind === "invitation") show({ kind: "revoke", invitation: person.invitation, spaces: person.spaces }, button)
+    else show({ kind: person.account.active ? "disable" : "enable", account: person.account }, button)
+  }
 
-function DisabledEditorActions({ username, onEnable }: {
-  username: string
-  onEnable: (button: HTMLButtonElement) => void
-}) {
-  const trigger = useRef<HTMLButtonElement>(null)
-  return <Menu>
-    <MenuTrigger ref={trigger} render={<Button variant="outline" size="icon-sm" aria-label={`Actions for ${username}`} />}>
-      <Ellipsis aria-hidden />
-    </MenuTrigger>
-    <MenuPopup align="end">
-      <MenuItem onClick={() => { if (trigger.current) onEnable(trigger.current) }}>Re-enable account</MenuItem>
-    </MenuPopup>
-  </Menu>
+  function setSearch(value: string) {
+    const next = new URLSearchParams(params)
+    if (value) next.set("q", value)
+    else next.delete("q")
+    setParams(next, { replace: true })
+  }
+
+  function refresh() {
+    void accounts.refetch()
+    void invitations.refetch()
+    void spaces.refetch()
+  }
+
+  function finish(message: string) {
+    setNotice(message)
+    setOpen(false)
+  }
+
+  const finalFocus = () => trigger.current?.isConnected ? trigger.current : invite.current
+  const closeOverlay = () => setAction(null)
+  const toggleSort = () => setSort(value => value === "ascending" ? "descending" : "ascending")
+  const inviteButton = (className?: string) => <Button ref={invite} className={className} variant="jade"
+    onClick={event => show({ kind: "invite" }, event.currentTarget)}><UserPlus aria-hidden />Invite Editor</Button>
+
+  return <LiveShell title="People" section="people">
+    <PageHeader title="People" description={<p>
+      The Owner and the Editors who can change displays in their Spaces.{" "}
+      <a className="text-haku-secondary underline underline-offset-4 hover:text-haku-primary"
+        href="https://github.com/satorusaka/Haku/blob/main/docs/decisions/ADR-015-v1-household-authority.md">Learn more</a>
+    </p>}>
+      {!ownerOnly && <PeopleToolbar search={search} onSearch={setSearch} sort={sort} onSort={toggleSort}
+        isRefreshing={accounts.isFetching || invitations.isFetching || spaces.isFetching} onRefresh={refresh}
+        action={inviteButton("ms-auto")} />}
+      <p role="status" className={notice ? "mt-3 text-sm text-haku-secondary" : "sr-only"}>{notice}</p>
+    </PageHeader>
+    {loading ? <p role="status" className="px-4 py-4 sm:px-6 lg:px-10">Loading people…</p> :
+      accounts.isError ? <EmptyState icon={<Users />} title="Couldn’t load people" description={problemMessage(accounts.error)}
+        action={<Button variant="outline" onClick={refresh}>Try again</Button>} /> :
+      ownerOnly ? <EmptyState icon={<Users />} title="Just you so far"
+        description="Invite Editors to arrange displays in the Spaces you choose." action={inviteButton()} /> : <>
+        {invitations.isError && <Alert variant="error" className="mx-4 mb-4 sm:mx-6 lg:mx-10">
+          Couldn’t load pending invitations. Use Refresh people to try again.
+        </Alert>}
+        {spaces.isError && <Alert variant="error" className="mx-4 mb-4 sm:mx-6 lg:mx-10">
+          Couldn’t load Space names. Use Refresh people to try again.
+        </Alert>}
+        {visible.length ? <PeopleRoster people={visible} sort={sort} onSort={toggleSort} onAction={chooseAction} /> :
+          <EmptyState icon={<Search />} title="No people match your search" description="Check the spelling or clear your search."
+            action={<Button variant="outline" onClick={() => setSearch("")}>Clear search</Button>} />}
+      </>}
+    {action?.kind === "invite" && <InviteEditor open={open} setOpen={setOpen} onDismissed={closeOverlay} finalFocus={finalFocus} />}
+    {action?.kind === "revoke" && <RevokeInvitation invitation={action.invitation} spaces={action.spaces}
+      open={open} setOpen={setOpen} onDismissed={closeOverlay} finalFocus={finalFocus} onDone={finish} />}
+    {action && (action.kind === "enable" || action.kind === "disable") &&
+      <EditorAccessDialog account={action.account} enable={action.kind === "enable"}
+        open={open} setOpen={setOpen} onDismissed={closeOverlay} finalFocus={finalFocus}
+        onDone={() => finish(`${action.account.username} was ${action.kind === "enable" ? "re-enabled" : "disabled"}.`)} />}
+  </LiveShell>
 }
 
 type OverlayState = {
@@ -97,26 +143,31 @@ type OverlayState = {
 
 function InviteEditor({ open, setOpen, onDismissed, finalFocus }: OverlayState) {
   const phone = useMediaQuery("(width < 768px)")
+  const client = useQueryClient()
   const spaces = useSpaces()
   const active = spaces.data?.filter(space => !space.archived) ?? []
   const [selected, setSelected] = useState<string[]>([])
-  const [submitted, setSubmitted] = useState(false)
   const [feedback, setFeedback] = useState("")
   const formId = useId()
   const pending = useRef(false)
-  const field = useRef<HTMLElement>(null)
+  const field = useRef<HTMLButtonElement>(null)
   const linkField = useRef<HTMLInputElement>(null)
   const joinHref = useHref("/join")
-  const spaceIds = selected.filter(id => active.some(space => space.id === id))
+  const picked = active.filter(space => selected.includes(space.id))
+  const items = active.map(space => ({ value: space.id, label: space.name }))
+  const [issuedSpaces, setIssuedSpaces] = useState<string[]>([])
+  const refreshInvitations = () => client.invalidateQueries({ queryKey: peopleKeys.invitations })
   const create = useMutation({
     gcTime: 0,
-    mutationFn: () => studioApi.createInvitation(spaceIds),
+    mutationFn: (spaceIds: string[]) => studioApi.createInvitation(spaceIds),
+    onSuccess: () => { void refreshInvitations() },
     onSettled: () => { pending.current = false },
   })
   const revoke = useMutation({
     gcTime: 0,
     mutationFn: studioApi.revokeInvitation,
-    onSuccess: () => { create.reset(); setFeedback("Invitation revoked."); setSubmitted(false) },
+    onSuccess: () => { create.reset(); setFeedback("Invitation revoked."); void refreshInvitations() },
+    onError: error => { if (error instanceof RequestError && error.status === 404) void refreshInvitations() },
     onSettled: () => { pending.current = false },
   })
   const invitation = create.data
@@ -124,54 +175,62 @@ function InviteEditor({ open, setOpen, onDismissed, finalFocus }: OverlayState) 
   if (invitationUrl) invitationUrl.hash = new URLSearchParams({ invite: invitation.code }).toString()
   const invitationLink = invitationUrl?.href
   const busy = create.isPending || revoke.isPending
-  const invalid = submitted && spaceIds.length === 0
+  const [invalid, setInvalid] = useState(false)
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (pending.current || !spaces.isSuccess) return
-    setSubmitted(true)
-    if (!spaceIds.length) return field.current?.focus()
+    if (!picked.length) {
+      setInvalid(true)
+      return field.current?.focus()
+    }
     pending.current = true
     setFeedback("")
     revoke.reset()
-    create.mutate()
+    setIssuedSpaces(picked.map(space => space.name))
+    create.mutate(picked.map(space => space.id))
   }
 
   return <ResponsiveOverlay phone={phone} open={open} onOpenChange={next => { if (!pending.current) setOpen(next) }}
     onOpenChangeComplete={next => { if (!next) onDismissed() }} finalFocus={finalFocus}
     title={invitation ? "Invitation ready" : "Invite an Editor"}
-    description={invitation ? "Share this one-time link privately. It opens the Studio join page with the invitation code filled in." :
-      "Choose which Spaces the Editor can access when they join."}
+    description={invitation ? "Share this link privately. It works once and is shown only here." :
+      "They choose their own username when they join."}
     footer={<>
-      <Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>{invitation ? "Done" : "Cancel"}</Button>
-      {invitation ? <Button variant="destructive-outline" loading={revoke.isPending} onClick={() => {
+      {!invitation && <Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>Cancel</Button>}
+      {invitation ? <><Button variant="destructive-outline" loading={revoke.isPending} onClick={() => {
         if (pending.current) return
         pending.current = true
         revoke.mutate(invitation.id)
-      }}>Revoke invitation</Button> :
-        <Button variant="jade" type="submit" form={formId} loading={create.isPending} disabled={!spaces.isSuccess || !active.length}>Create invitation</Button>}
+      }}>Revoke invitation</Button><Button variant="jade" disabled={busy} onClick={() => setOpen(false)}>Done</Button></> :
+        <Button variant="jade" type="submit" form={formId} loading={create.isPending}
+          disabled={!spaces.isSuccess || !active.length}>Create invitation</Button>}
     </>}>
     {invitation ? <div className="grid gap-3">
       {invitationLink && <CopyField value={invitationLink} label="Invitation link" input={linkField} onCopy={() => {
         void copyFieldValue(invitationLink, linkField).then(copied =>
           setFeedback(copied ? "Invitation link copied." : "Link selected. Copy it to share."))
       }} />}
-      <p className="text-sm text-haku-secondary">Expires {new Date(invitation.expiresAt).toLocaleString()}.</p>
+      <p className="wrap-anywhere text-sm text-haku-secondary">Joins {issuedSpaces.join(", ")} · expires {new Date(invitation.expiresAt).toLocaleString()}.</p>
       {revoke.isError && <Alert variant="error">{problemMessage(revoke.error)}</Alert>}
     </div> : <form id={formId} className="grid gap-3" onSubmit={submit}>
       {spaces.isPending && <p role="status">Loading Spaces…</p>}
       {spaces.isError && <Alert variant="error"><p>{problemMessage(spaces.error)}</p>
         <Button variant="outline" onClick={() => void spaces.refetch()}>Retry Spaces</Button></Alert>}
-      {spaces.isSuccess && active.length > 0 && <fieldset className="grid gap-1" aria-describedby={invalid ? `${formId}-error` : undefined}>
-        <legend className="pb-1 text-sm font-medium">Spaces</legend>
-        {active.map((space, index) => <label key={space.id} className="flex min-h-10 items-center gap-3 text-sm">
-          <Checkbox ref={index === 0 ? field : undefined} aria-label={space.name}
-            checked={selected.includes(space.id)} disabled={busy || (!selected.includes(space.id) && spaceIds.length >= 32)}
-            onCheckedChange={checked => setSelected(current => checked ? [...current, space.id] : current.filter(id => id !== space.id))} />
-          <span className="wrap-anywhere">{space.name}</span>
-        </label>)}
-      </fieldset>}
-      {invalid && <p id={`${formId}-error`} role="alert" className="text-sm text-destructive-foreground">Choose at least one Space.</p>}
+      {spaces.isSuccess && active.length > 0 && <Field invalid={invalid && !picked.length}>
+        <FieldLabel>Spaces</FieldLabel>
+        <Select multiple items={items} value={picked.map(space => space.id)} onValueChange={setSelected} disabled={busy}>
+          <SelectTrigger ref={field}>
+            <SelectValue placeholder="Choose Spaces">{() => picked.map(space => space.name).join(", ") || "Choose Spaces"}</SelectValue>
+          </SelectTrigger>
+          <SelectPopup alignItemWithTrigger={false}>
+            {items.map(item => <SelectItem key={item.value} value={item.value}
+              disabled={picked.length >= 32 && !selected.includes(item.value)}>{item.label}</SelectItem>)}
+          </SelectPopup>
+        </Select>
+        <FieldDescription>They can edit and publish displays in these Spaces.</FieldDescription>
+        {invalid && !picked.length && <FieldError match>Choose at least one Space.</FieldError>}
+      </Field>}
       {create.isError && <Alert variant="error">{problemMessage(create.error)}</Alert>}
     </form>}
     <p role="status" className={feedback ? "mt-3 text-sm text-haku-secondary" : "sr-only"}>{feedback}</p>
@@ -179,7 +238,7 @@ function InviteEditor({ open, setOpen, onDismissed, finalFocus }: OverlayState) 
 }
 
 function EditorAccessDialog({ account, enable, open, setOpen, onDismissed, finalFocus, onDone }: OverlayState & {
-  account: Account
+  account: HouseholdAccount
   enable: boolean
   onDone: () => void
 }) {
@@ -191,7 +250,7 @@ function EditorAccessDialog({ account, enable, open, setOpen, onDismissed, final
     mutationFn: () => enable ? studioApi.enableEditor(account.id) : studioApi.disableEditor(account.id),
     onSuccess: async () => {
       await client.cancelQueries({ queryKey: peopleKeys.accounts })
-      client.setQueryData<Account[]>(peopleKeys.accounts, current =>
+      client.setQueryData<HouseholdAccount[]>(peopleKeys.accounts, current =>
         current?.map(item => item.id === account.id ? { ...item, active: enable } : item))
       void client.invalidateQueries({ queryKey: peopleKeys.accounts })
       void client.invalidateQueries({ queryKey: peopleKeys.memberships })
@@ -204,7 +263,7 @@ function EditorAccessDialog({ account, enable, open, setOpen, onDismissed, final
     onOpenChangeComplete={next => { if (!next) onDismissed() }} initialFocus={cancel} finalFocus={finalFocus}
     title={`${enable ? "Re-enable" : "Disable"} ${account.username}?`}
     description={enable ? "This Editor can sign in again and access the active Spaces they still belong to." :
-      "Haku signs this Editor out and ends their access to all Spaces."}
+      "This Editor is signed out everywhere and can no longer sign in. Pages they published stay live."}
     footer={<>
       <Button ref={cancel} variant="outline" disabled={change.isPending} onClick={() => setOpen(false)}>Cancel</Button>
       <Button variant={enable ? "jade" : "destructive-outline"} loading={change.isPending} onClick={() => {
@@ -214,5 +273,45 @@ function EditorAccessDialog({ account, enable, open, setOpen, onDismissed, final
       }}>{enable ? "Re-enable account" : "Disable Editor"}</Button>
     </>}>
     {change.isError && <Alert variant="error">{problemMessage(change.error)}</Alert>}
+  </ResponsiveOverlay>
+}
+
+
+function RevokeInvitation({ invitation, spaces, open, setOpen, onDismissed, finalFocus, onDone }: OverlayState & {
+  invitation: PendingInvitation
+  spaces: string
+  onDone: (message: string) => void
+}) {
+  const phone = useMediaQuery("(width < 768px)")
+  const client = useQueryClient()
+  const cancel = useRef<HTMLButtonElement>(null)
+  const pending = useRef(false)
+  const revoke = useMutation({
+    mutationFn: () => studioApi.revokeInvitation(invitation.id),
+    onSuccess: () => finish("Invitation revoked."),
+    onError: error => {
+      if (error instanceof RequestError && error.status === 404) finish("This invitation is no longer pending.")
+    },
+    onSettled: () => { pending.current = false },
+  })
+
+  function finish(message: string) {
+    client.setQueryData<PendingInvitation[]>(peopleKeys.invitations, current => current?.filter(item => item.id !== invitation.id))
+    void client.invalidateQueries({ queryKey: peopleKeys.invitations })
+    onDone(message)
+  }
+
+  return <ResponsiveOverlay phone={phone} open={open} onOpenChange={next => { if (!pending.current) setOpen(next) }}
+    onOpenChangeComplete={next => { if (!next) onDismissed() }} initialFocus={cancel} finalFocus={finalFocus}
+    title="Revoke this invitation?" description={`The link for ${spaces} will stop working.`}
+    footer={<>
+      <Button ref={cancel} variant="outline" disabled={revoke.isPending} onClick={() => setOpen(false)}>Cancel</Button>
+      <Button variant="destructive-outline" loading={revoke.isPending} onClick={() => {
+        if (pending.current) return
+        pending.current = true
+        revoke.mutate()
+      }}>Revoke invitation</Button>
+    </>}>
+    {revoke.isError && <Alert variant="error">{problemMessage(revoke.error)}</Alert>}
   </ResponsiveOverlay>
 }

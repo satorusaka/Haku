@@ -1,5 +1,6 @@
+import { RequestError } from "@haku/browser"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { useRef, useState, type FormEvent } from "react"
+import { useEffect, useRef, useState, type FormEvent } from "react"
 import { Link, Navigate, useLocation, useNavigate } from "react-router"
 import { studioApi } from "@/api/client"
 import { problemMessage } from "@/api/errors"
@@ -62,6 +63,17 @@ function JoinForm({ initialCode, oidcAvailable }: { initialCode: string; oidcAva
     onSettled: () => { pending.current = false },
   })
 
+  const problemCode = join.error instanceof RequestError ? join.error.problem.code : undefined
+  const invitationProblem = problemCode === "SPACE_UNAVAILABLE"
+    ? "An assigned Space is no longer available. Ask the Owner for a new invitation."
+    : problemCode === "INVALID_INVITATION" ? problemMessage(join.error) : undefined
+  const usernameProblem = problemCode === "USERNAME_IN_USE" ? problemMessage(join.error) : undefined
+
+  useEffect(() => {
+    if (invitationProblem) codeInput.current?.focus()
+    else if (usernameProblem) nameInput.current?.focus()
+  }, [invitationProblem, usernameProblem])
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (pending.current) return
@@ -79,21 +91,29 @@ function JoinForm({ initialCode, oidcAvailable }: { initialCode: string; oidcAva
       <CardHeader className="gap-4 px-6 pt-6 sm:px-8 sm:pt-8">
         <Brand label="Haku" />
         <h1 className="text-2xl font-normal">Join Haku Studio</h1>
-        <p className="text-sm text-muted-foreground">Use an invitation from the Owner to create your Editor account.</p>
+        <p className="text-sm text-muted-foreground">Use an invitation from the Owner to create your Editor account. Invitations work once and expire after 24 hours.</p>
       </CardHeader>
       <CardPanel className="px-6 pb-6 sm:px-8 sm:pb-8">
         <form className="grid gap-5" onSubmit={submit} noValidate>
-          <Field invalid={submitted && !validCode}>
+          <Field invalid={Boolean(invitationProblem) || (submitted && !validCode)}>
             <FieldLabel>Invitation code</FieldLabel>
-            <Input ref={codeInput} value={code} onChange={event => setCode(event.target.value)} autoComplete="off"
+            <Input ref={codeInput} value={code} onChange={event => {
+              setCode(event.target.value)
+              if (invitationProblem) join.reset()
+            }} autoComplete="off"
               autoCapitalize="off" spellCheck={false} maxLength={64} disabled={join.isPending} required />
-            {submitted && !validCode && <FieldError match>Enter the invitation code from the Owner.</FieldError>}
+            {invitationProblem ? <FieldError match role="alert">{invitationProblem}</FieldError> :
+              submitted && !validCode && <FieldError match>Enter the invitation code from the Owner.</FieldError>}
           </Field>
-          <Field invalid={submitted && !validName}>
+          <Field invalid={Boolean(usernameProblem) || (submitted && !validName)}>
             <FieldLabel>Username</FieldLabel>
-            <Input ref={nameInput} value={username} onChange={event => setUsername(event.target.value)} autoComplete="username"
+            <Input ref={nameInput} value={username} onChange={event => {
+              setUsername(event.target.value)
+              if (usernameProblem) join.reset()
+            }} autoComplete="username"
               autoCapitalize="off" spellCheck={false} maxLength={64} disabled={join.isPending} required />
-            {submitted && !validName && <FieldError match>Enter a valid username.</FieldError>}
+            {usernameProblem ? <FieldError match role="alert">{usernameProblem}</FieldError> :
+              submitted && !validName && <FieldError match>Enter a valid username.</FieldError>}
           </Field>
           <Field invalid={submitted && !validPassword}>
             <FieldLabel>Password</FieldLabel>
@@ -108,7 +128,7 @@ function JoinForm({ initialCode, oidcAvailable }: { initialCode: string; oidcAva
               autoComplete="new-password" type="password" maxLength={256} disabled={join.isPending} required />
             {submitted && validPassword && !passwordsMatch && <FieldError match>Passwords must match.</FieldError>}
           </Field>
-          {join.isError && <Alert variant="error">{problemMessage(join.error)}</Alert>}
+          {join.isError && !invitationProblem && !usernameProblem && <Alert variant="error">{problemMessage(join.error)}</Alert>}
           <Button type="submit" variant="jade" loading={join.isPending}>Join Studio</Button>
         </form>
         <Link className="mt-5 inline-block text-sm underline underline-offset-4" to="/sign-in">Back to sign in</Link>

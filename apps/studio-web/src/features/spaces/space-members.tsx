@@ -40,6 +40,7 @@ export function SpaceMembers({ space }: { space: Space }) {
         return remove ? others : [...others, { spaceId: space.id, userId: account.id }]
       })
       void client.invalidateQueries({ queryKey: peopleKeys.members(space.id) })
+      void client.invalidateQueries({ queryKey: peopleKeys.accounts })
       setNotice(remove ? `Removed ${account.username} from ${space.name}.` : `Added ${account.username} to ${space.name}.`)
       setOpen(false)
     },

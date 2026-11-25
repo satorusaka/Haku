@@ -15,6 +15,7 @@ import {
   v1IntegrationWriteImpactPageSchema,
   v1InvitationSchema,
   v1OidcRedirectSchema,
+  v1PendingInvitationPageSchema,
   v1OwnerAuditPageSchema,
   v1OwnerDiagnosticsSchema,
   v1PairingPageSchema,
@@ -31,6 +32,8 @@ import {
 
 export type AuthState = ReturnType<typeof v1AuthStateSchema.parse>
 export type Account = ReturnType<typeof v1AccountSchema.parse>
+export type HouseholdAccount = ReturnType<typeof v1AccountPageSchema.parse>["items"][number]
+export type PendingInvitation = ReturnType<typeof v1PendingInvitationPageSchema.parse>["items"][number]
 export type Space = ReturnType<typeof v1SpacePageSchema.parse>["items"][number]
 export type Display = ReturnType<typeof v1DisplaySummarySchema.parse>
 export type Draft = ReturnType<typeof v1DisplayDraftSchema.parse>
@@ -88,6 +91,7 @@ export const studioApi = {
   accounts: (signal?: AbortSignal) => all("/accounts", v1AccountPageSchema, signal),
   disableEditor: (id: string) => apiNoContent(`/accounts/${path(id)}`, { method: "DELETE" }),
   enableEditor: (id: string) => apiNoContent(`/accounts/${path(id)}/enable`, { method: "POST" }),
+  pendingInvitations: (signal?: AbortSignal) => all("/invitations", v1PendingInvitationPageSchema, signal),
   createInvitation: (spaceIds: string[]) => apiV1("/invitations", v1InvitationSchema, { method: "POST", body: { spaceIds } }),
   revokeInvitation: (id: string) => apiNoContent(`/invitations/${path(id)}`, { method: "DELETE" }),
   redeemInvitation: (code: string, username: string, password: string) =>
