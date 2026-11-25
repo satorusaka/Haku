@@ -1,6 +1,11 @@
 import { RequestError } from "@haku/browser"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { Search, UserPlus, Users } from "lucide-react"
+import {
+  Search01Icon as SearchIcon,
+  UserAdd02Icon as UserPlusIcon,
+  UserMultiple02Icon as UsersIcon,
+} from "@hugeicons/core-free-icons"
+import { StudioIcon } from "@/components/haku/icon"
 import { useId, useRef, useState, type FormEvent } from "react"
 import { useHref, useSearchParams } from "react-router"
 import { studioApi, type HouseholdAccount, type PendingInvitation } from "@/api/client"
@@ -97,7 +102,7 @@ export default function People() {
   const closeOverlay = () => setAction(null)
   const toggleSort = () => setSort(value => value === "ascending" ? "descending" : "ascending")
   const inviteButton = (className?: string) => <Button ref={invite} className={className} variant="jade"
-    onClick={event => show({ kind: "invite" }, event.currentTarget)}><UserPlus aria-hidden />Invite Editor</Button>
+    onClick={event => show({ kind: "invite" }, event.currentTarget)}><StudioIcon icon={UserPlusIcon} aria-hidden />Invite Editor</Button>
 
   return <LiveShell title="People" section="people">
     <PageHeader title="People" description={<p>
@@ -111,9 +116,9 @@ export default function People() {
       <p role="status" className={notice ? "mt-3 text-sm text-haku-secondary" : "sr-only"}>{notice}</p>
     </PageHeader>
     {loading ? <p role="status" className="px-4 py-4 sm:px-6 lg:px-10">Loading people…</p> :
-      accounts.isError ? <EmptyState icon={<Users />} title="Couldn’t load people" description={problemMessage(accounts.error)}
+      accounts.isError ? <EmptyState icon={<StudioIcon icon={UsersIcon} />} title="Couldn’t load people" description={problemMessage(accounts.error)}
         action={<Button variant="outline" onClick={refresh}>Try again</Button>} /> :
-      ownerOnly ? <EmptyState icon={<Users />} title="Just you so far"
+      ownerOnly ? <EmptyState icon={<StudioIcon icon={UsersIcon} />} title="Just you so far"
         description="Invite Editors to arrange displays in the Spaces you choose." action={inviteButton()} /> : <>
         {invitations.isError && <Alert variant="error" className="mx-4 mb-4 sm:mx-6 lg:mx-10">
           Couldn’t load pending invitations. Use Refresh people to try again.
@@ -122,7 +127,7 @@ export default function People() {
           Couldn’t load Space names. Use Refresh people to try again.
         </Alert>}
         {visible.length ? <PeopleRoster people={visible} sort={sort} onSort={toggleSort} onAction={chooseAction} /> :
-          <EmptyState icon={<Search />} title="No people match your search" description="Check the spelling or clear your search."
+          <EmptyState icon={<StudioIcon icon={SearchIcon} />} title="No people match your search" description="Check the spelling or clear your search."
             action={<Button variant="outline" onClick={() => setSearch("")}>Clear search</Button>} />}
       </>}
     {action?.kind === "invite" && <InviteEditor open={open} setOpen={setOpen} onDismissed={closeOverlay} finalFocus={finalFocus} />}

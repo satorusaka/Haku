@@ -1,4 +1,9 @@
-import { ArrowDown, ArrowUp, Search } from "lucide-react"
+import {
+  ArrowDown02Icon as ArrowDownIcon,
+  ArrowUp02Icon as ArrowUpIcon,
+  Search01Icon as SearchIcon,
+} from "@hugeicons/core-free-icons"
+import { StudioIcon } from "@/components/haku/icon"
 import { useRef, useState, type ReactNode } from "react"
 import { ActionMenu } from "@/components/haku/action-menu"
 import { EmptyState } from "@/components/haku/empty-state"
@@ -50,7 +55,7 @@ export function SpaceRoster<Item extends Row>({ label, primaryLabel, items, colu
           <TableRow>
             <TableHead scope="col" aria-sort={sort} className={inset}>
               <Button variant="ghost" size="sm" className={`-ms-2.5 ${columnLabel}`} onClick={toggleSort}>
-                {primaryLabel} {sort === "ascending" ? <ArrowUp aria-hidden /> : <ArrowDown aria-hidden />}
+                {primaryLabel} {sort === "ascending" ? <StudioIcon icon={ArrowUpIcon} aria-hidden /> : <StudioIcon icon={ArrowDownIcon} aria-hidden />}
               </Button>
             </TableHead>
             {columns.map(column => <TableHead key={column.label} scope="col"
@@ -81,7 +86,7 @@ export function SpaceRoster<Item extends Row>({ label, primaryLabel, items, colu
           </dl>
         </li>)}
       </ul>
-    </> : <EmptyState icon={<Search />} title={`No ${label.toLocaleLowerCase()} match your search`}
+    </> : <EmptyState icon={<StudioIcon icon={SearchIcon} />} title={`No ${label.toLocaleLowerCase()} match your search`}
       description="Check the spelling or clear your search."
       action={<Button variant="outline" onClick={() => { setSearch(""); input.current?.focus() }}>Clear search</Button>} />)}
   </>

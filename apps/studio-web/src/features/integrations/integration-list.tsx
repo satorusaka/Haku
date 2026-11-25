@@ -1,4 +1,12 @@
-import { ArrowDown, ArrowUp, Filter, Plug, Plus, Search } from "lucide-react"
+import {
+  ArrowDown02Icon as ArrowDownIcon,
+  ArrowUp02Icon as ArrowUpIcon,
+  FilterIcon,
+  Plug01Icon as PlugIcon,
+  Add01Icon as PlusIcon,
+  Search01Icon as SearchIcon,
+} from "@hugeicons/core-free-icons"
+import { StudioIcon } from "@/components/haku/icon"
 import { useQueries } from "@tanstack/react-query"
 import { useRef, useState } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router"
@@ -66,7 +74,7 @@ export default function IntegrationList() {
 
   function add(className?: string) {
     return <Button variant="jade" className={className} render={<Link to={addPath} />}>
-      <Plus aria-hidden />Add integration
+      <StudioIcon icon={PlusIcon} aria-hidden />Add integration
     </Button>
   }
 
@@ -76,7 +84,7 @@ export default function IntegrationList() {
         refreshing={integrations.isFetching} onRefresh={refresh} action={add("ms-auto")}
         filter={<Menu>
           <MenuTrigger render={<Button variant="outline" size="icon" aria-label="Filter by status" aria-pressed={Boolean(activeStatus)} />}>
-            <Filter aria-hidden />
+            <StudioIcon icon={FilterIcon} aria-hidden />
           </MenuTrigger>
           <MenuPopup align="start">
             <MenuRadioGroup value={activeStatus} onValueChange={value => setFilter("status", value)}>
@@ -87,11 +95,11 @@ export default function IntegrationList() {
         </Menu>} />}
     </PageHeader>
     {integrations.isPending ? <p role="status" className="flex items-center gap-2 px-4 py-6 sm:px-6 lg:px-10"><Spinner />Loading integrations…</p>
-      : integrations.isError ? <EmptyState icon={<Plug />} title="Couldn’t load integrations" description={problemMessage(integrations.error)}
+      : integrations.isError ? <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="Couldn’t load integrations" description={problemMessage(integrations.error)}
         action={<Button variant="outline" onClick={refresh}>Try again</Button>} />
-      : !items.length ? <EmptyState icon={<Plug />} title="No integrations yet"
+      : !items.length ? <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="No integrations yet"
         description="Add a connection to bring resources into Haku." action={add()} />
-      : !visible.length ? <EmptyState icon={<Search />} title="No integrations match your filters"
+      : !visible.length ? <EmptyState icon={<StudioIcon icon={SearchIcon} />} title="No integrations match your filters"
         description="Check the spelling or clear the filters."
         action={<Button variant="outline" onClick={() => setParams({}, { replace: true })}>Clear filters</Button>} />
       : <>
@@ -101,7 +109,7 @@ export default function IntegrationList() {
               <TableHead scope="col" aria-sort={sort} className="w-2/5 ps-6 lg:ps-10">
                 <Button variant="ghost" size="sm" className={`-ms-2.5 ${columnLabel}`}
                   onClick={() => setSort(value => value === "ascending" ? "descending" : "ascending")}>
-                  Name {sort === "ascending" ? <ArrowUp aria-hidden /> : <ArrowDown aria-hidden />}
+                  Name {sort === "ascending" ? <StudioIcon icon={ArrowUpIcon} aria-hidden /> : <StudioIcon icon={ArrowDownIcon} aria-hidden />}
                 </Button>
               </TableHead>
               <TableHead scope="col" className={columnLabel}>Kind</TableHead>

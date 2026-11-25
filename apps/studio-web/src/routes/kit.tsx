@@ -1,4 +1,9 @@
-import { ChevronDownIcon, MoonIcon, SunIcon } from "lucide-react"
+import {
+  ArrowDown01Icon as ChevronDownIcon,
+  Moon02Icon as MoonIcon,
+  Sun01Icon as SunIcon,
+} from "@hugeicons/core-free-icons"
+import { StudioIcon } from "@/components/haku/icon"
 import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
@@ -9,11 +14,11 @@ import { useTheme } from "@/theme/theme"
 
 function ThemeMenu() {
   const { theme, setTheme } = useTheme()
-  const Icon = theme === "dark" ? MoonIcon : SunIcon
+  const themeIcon = theme === "dark" ? MoonIcon : SunIcon
   return (
     <Menu>
       <MenuTrigger render={<Button variant="outline" />}>
-        <Icon aria-hidden /> Appearance <ChevronDownIcon aria-hidden />
+        <StudioIcon icon={themeIcon} aria-hidden /> Appearance <StudioIcon icon={ChevronDownIcon} aria-hidden />
       </MenuTrigger>
       <MenuPopup align="end" aria-label="Appearance">
         <MenuRadioGroup value={theme} onValueChange={setTheme}>

@@ -1,4 +1,9 @@
-import { ArrowDown, ArrowUp, Ellipsis } from "lucide-react"
+import {
+  ArrowDown02Icon as ArrowDownIcon,
+  ArrowUp02Icon as ArrowUpIcon,
+  MoreHorizontalIcon as EllipsisIcon,
+} from "@hugeicons/core-free-icons"
+import { StudioIcon } from "@/components/haku/icon"
 import { useRef } from "react"
 import type { HouseholdAccount, PendingInvitation } from "@/api/client"
 import { Button } from "@/components/ui/button"
@@ -30,7 +35,7 @@ export function PeopleRoster({ people, sort, onSort, onAction }: {
         <TableRow>
           <TableHead scope="col" aria-sort={sort} className="w-[27%] ps-6 lg:w-[40%] lg:ps-10">
             <Button variant="ghost" size="sm" className={cn("-ms-2.5", column)} onClick={onSort}>
-              Name {sort === "ascending" ? <ArrowUp aria-hidden /> : <ArrowDown aria-hidden />}
+              Name {sort === "ascending" ? <StudioIcon icon={ArrowUpIcon} aria-hidden /> : <StudioIcon icon={ArrowDownIcon} aria-hidden />}
             </Button>
           </TableHead>
           <TableHead scope="col" className={cn("w-[12%]", column)}>Role</TableHead>
@@ -106,7 +111,7 @@ function PersonMenu({ person, onAction }: {
     <MenuTrigger ref={trigger} render={<Button variant="ghost" size="icon" aria-label={
       person.kind === "invitation" ? `Actions for invitation to ${person.spaces}` : `Actions for ${person.name}`
     } />}>
-      <Ellipsis aria-hidden />
+      <StudioIcon icon={EllipsisIcon} aria-hidden />
     </MenuTrigger>
     <MenuPopup align="end">
       <MenuItem variant={action === "enable" ? "default" : "destructive"}

@@ -1,4 +1,5 @@
-import { Copy } from "lucide-react"
+import { Copy01Icon as CopyIcon } from "@hugeicons/core-free-icons"
+import { StudioIcon } from "@/components/haku/icon"
 import type { RefObject } from "react"
 import { Button } from "@/components/ui/button"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
@@ -42,7 +43,7 @@ export function CopyField({ value, label, input, onCopy }: {
       />
       <InputGroupAddon align="inline-end">
         <Button type="button" variant="ghost" size="icon-xs" aria-label={`Copy ${label.toLowerCase()}`} onClick={onCopy}>
-          <Copy aria-hidden />
+          <StudioIcon icon={CopyIcon} aria-hidden />
         </Button>
       </InputGroupAddon>
     </InputGroup>

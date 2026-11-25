@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
-import { History, PanelsTopLeft } from "lucide-react"
+import { HistoryIcon, LayoutPanelTopIcon as PagesIcon } from "@hugeicons/core-free-icons"
+import { StudioIcon } from "@/components/haku/icon"
 import { useState } from "react"
 import { studioApi, type Configuration, type Display } from "@/api/client"
 import { problemMessage } from "@/api/errors"
@@ -42,9 +43,9 @@ export function PublicationHistory({ display }: { display: Display }) {
     queryFn: ({ signal }) => studioApi.revision(display.id, selected!, signal), enabled: selected !== null })
   const entries = [...(history.data ?? [])].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt) || a.id.localeCompare(b.id))
   if (history.isPending) return <p role="status" className="py-3 text-sm text-haku-secondary">Loading publication history…</p>
-  if (history.isError) return <EmptyState icon={<History />} title="Couldn’t load publication history"
+  if (history.isError) return <EmptyState icon={<StudioIcon icon={HistoryIcon} />} title="Couldn’t load publication history"
     description={problemMessage(history.error)} action={<Button variant="outline" onClick={() => void history.refetch()}>Try again</Button>} />
-  if (!entries.length) return <EmptyState icon={<History />} title="No publications yet"
+  if (!entries.length) return <EmptyState icon={<StudioIcon icon={HistoryIcon} />} title="No publications yet"
     description="Revisions appear here when this display is published." />
 
   return <section aria-label="Publication history" className="grid gap-4 py-3">
@@ -76,7 +77,7 @@ function PageList({ configuration }: { configuration: Configuration }) {
     const page = byId.get(id)
     return page ? [page] : []
   })
-  if (!pages.length) return <EmptyState icon={<PanelsTopLeft />} title="No pages" description="This version has no pages to inspect." />
+  if (!pages.length) return <EmptyState icon={<StudioIcon icon={PagesIcon} />} title="No pages" description="This version has no pages to inspect." />
   return <ul aria-label="Display pages" className="divide-y border-y border-haku-divider-subtle">
     {pages.map(page => <li key={page.id} className="flex min-h-14 flex-wrap items-center gap-3 py-2 text-sm">
       <div className="min-w-0 flex-1">

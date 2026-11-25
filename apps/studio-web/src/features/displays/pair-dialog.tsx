@@ -1,4 +1,9 @@
-import { CircleAlert, CircleCheck, Info } from "lucide-react"
+import {
+  AlertCircleIcon as CircleAlertIcon,
+  CheckmarkCircle02Icon as CircleCheckIcon,
+  InformationCircleIcon as InfoIcon,
+} from "@hugeicons/core-free-icons"
+import { StudioIcon } from "@/components/haku/icon"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { studioApi, type Display, type Pairing, type PairLink } from "@/api/client"
@@ -136,16 +141,16 @@ export function PairDialog({ display, replacement, open, onOpenChange, onDismiss
     >
       {attempt.kind === "loading" && <p role="status" className="flex items-center gap-2"><Spinner />Creating a pairing link…</p>}
       {attempt.kind === "error" && <Alert variant="error">
-        <CircleAlert aria-hidden />
+        <StudioIcon icon={CircleAlertIcon} aria-hidden />
         <AlertTitle>{problemMessage(attempt.error, "pairing-link")}</AlertTitle>
         {!replacement && <AlertDescription>{display.name} is saved. Try again to create its pairing link.</AlertDescription>}
       </Alert>}
       {paired ? <Alert role="status" variant="success">
-        <CircleCheck aria-hidden />
+        <StudioIcon icon={CircleCheckIcon} aria-hidden />
         <AlertTitle>{display.name} is paired.</AlertTitle>
         <AlertDescription>{display.activeRevisionId ? "It shows its published pages now." : "It shows its pages after the first publication."}</AlertDescription>
       </Alert> : expired ? <Alert role="status" variant="warning">
-        <CircleAlert aria-hidden />
+        <StudioIcon icon={CircleAlertIcon} aria-hidden />
         <AlertTitle>This pairing link expired.</AlertTitle>
         <AlertDescription>Create a new link to pair {display.name}.</AlertDescription>
       </Alert> : null}
@@ -160,7 +165,7 @@ export function PairDialog({ display, replacement, open, onOpenChange, onDismiss
           </p>
           <Alert variant={pairings.isError ? "error" : "info"} role={pairings.isError ? "alert" : "status"}
             className={pairings.isError ? undefined : "hidden md:grid"}>
-            <Info aria-hidden />
+            <StudioIcon icon={InfoIcon} aria-hidden />
             <AlertTitle>{pairings.isError ? "Couldn’t check the pairing status." : "Waiting for the display to confirm."}</AlertTitle>
             <AlertDescription>{pairings.isError ? "Studio will keep checking while the link is active." : "This updates when the browser confirms pairing."}</AlertDescription>
           </Alert>

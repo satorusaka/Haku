@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
-import { RefreshCw, Stethoscope } from "lucide-react"
+import { ReloadIcon as RefreshIcon, StethoscopeIcon as DiagnosticsIcon } from "@hugeicons/core-free-icons"
+import { StudioIcon } from "@/components/haku/icon"
 import { Link } from "react-router"
 import { studioApi } from "@/api/client"
 import { problemMessage } from "@/api/errors"
@@ -24,7 +25,7 @@ export default function Diagnostics() {
     <PageHeader title="Diagnostics" description="Installation health, connected displays, and pending work.">
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <Button variant="outline" loading={query.isFetching} onClick={() => void query.refetch()}>
-          <RefreshCw aria-hidden />Refresh diagnostics
+          <StudioIcon icon={RefreshIcon} aria-hidden />Refresh diagnostics
         </Button>
         {query.dataUpdatedAt > 0 && <p role="status" className="text-sm text-haku-secondary">
           Checked {lastSeenLabel(new Date(query.dataUpdatedAt).toISOString())}
@@ -32,7 +33,7 @@ export default function Diagnostics() {
       </div>
     </PageHeader>
     {!report ? query.isPending ? <p role="status" className="px-4 py-4 sm:px-6 lg:px-10">Loading diagnostics…</p> :
-      <EmptyState icon={<Stethoscope />} title="Couldn’t load diagnostics" description={problemMessage(query.error)} /> :
+      <EmptyState icon={<StudioIcon icon={DiagnosticsIcon} />} title="Couldn’t load diagnostics" description={problemMessage(query.error)} /> :
       <div className="grid gap-5 px-4 pb-8 sm:px-6 lg:px-10">
         {query.isError && <Alert variant="error">Couldn’t refresh diagnostics. The last report is still shown.</Alert>}
         <div className="grid items-start gap-5 md:grid-cols-2">

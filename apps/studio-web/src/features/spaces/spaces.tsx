@@ -1,4 +1,5 @@
-import { House } from "lucide-react"
+import { Home01Icon as HomeIcon } from "@hugeicons/core-free-icons"
+import { StudioIcon } from "@/components/haku/icon"
 import { useEffect, useRef } from "react"
 import { Link, useParams, useSearchParams } from "react-router"
 import type { Space } from "@/api/client"
@@ -28,9 +29,9 @@ function SpaceDetailContent({ id }: { id: string }) {
 
   if (!space) return <LiveShell title="Space" section="spaces" detail>
     {spaces.isPending ? <p role="status" className="px-4 py-6 sm:px-6 lg:px-10">Loading Space…</p> :
-      spaces.isError ? <EmptyState icon={<House />} title="Couldn’t load this Space" description={problemMessage(spaces.error)}
+      spaces.isError ? <EmptyState icon={<StudioIcon icon={HomeIcon} />} title="Couldn’t load this Space" description={problemMessage(spaces.error)}
         action={<Button variant="outline" onClick={() => void spaces.refetch()}>Try again</Button>} /> :
-      <EmptyState icon={<House />} title="Space unavailable" description="Choose a Space you have access to."
+      <EmptyState icon={<StudioIcon icon={HomeIcon} />} title="Space unavailable" description="Choose a Space you have access to."
         action={<Button variant="outline" render={<Link to="/spaces" />}>Back to Spaces</Button>} />}
   </LiveShell>
 

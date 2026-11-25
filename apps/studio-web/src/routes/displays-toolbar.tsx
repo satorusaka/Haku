@@ -1,4 +1,10 @@
-import { Filter, Plus, RotateCw, Search } from "lucide-react"
+import {
+  FilterIcon,
+  Add01Icon as PlusIcon,
+  ReloadIcon as RefreshIcon,
+  Search01Icon as SearchIcon,
+} from "@hugeicons/core-free-icons"
+import { StudioIcon } from "@/components/haku/icon"
 import { useEffect, useId, useRef, useState, type RefObject } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -17,7 +23,7 @@ export function NewDisplayButton({ buttonRef, disabled, onClick, className, desc
 }) {
   return (
     <Button ref={buttonRef} variant="jade" className={className} disabled={disabled} onClick={onClick} aria-describedby={describedBy}>
-      <Plus aria-hidden />New display
+      <StudioIcon icon={PlusIcon} aria-hidden />New display
     </Button>
   )
 }
@@ -70,12 +76,12 @@ export function DisplaysToolbar({ space, setSpace, search, setSearch, isOwner, c
         </Select>
       </div>
       <Button variant="outline" size="icon" aria-label="Search displays" aria-expanded={searchOpen} className="lg:hidden" onClick={() => setSearchOpen(open => !open)}>
-        <Search aria-hidden />
+        <StudioIcon icon={SearchIcon} aria-hidden />
       </Button>
       <div className="lg:hidden">
         <Menu>
           <MenuTrigger render={<Button variant="outline" size="icon" aria-label="Filter by Space" />}>
-            <Filter aria-hidden />
+            <StudioIcon icon={FilterIcon} aria-hidden />
           </MenuTrigger>
           <MenuPopup align="start">
             <MenuRadioGroup value={space} onValueChange={setSpace}>
@@ -88,14 +94,14 @@ export function DisplaysToolbar({ space, setSpace, search, setSearch, isOwner, c
         <Input ref={searchInput} type="search" aria-label="Search displays" placeholder="Search displays" aria-keyshortcuts="Meta+K Control+K"
           value={search} onChange={event => setSearch(event.target.value)}
           className="[&_input]:ps-8 lg:[&_input]:pe-10" />
-        <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+        <StudioIcon icon={SearchIcon} className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
         <kbd className="pointer-events-none absolute end-2 top-1/2 hidden -translate-y-1/2 rounded-sm bg-muted px-1 font-mono text-xs text-muted-foreground lg:block">⌘K</kbd>
       </div>
       <Button variant="outline" size="icon" aria-label="Refresh displays" loading={refreshing} onClick={() => {
         if (onRefresh) void onRefresh()
         else setNotice("Display preview refreshed.")
       }}>
-        <RotateCw aria-hidden />
+        <StudioIcon icon={RefreshIcon} aria-hidden />
       </Button>
       <NewDisplayButton buttonRef={create} disabled={!isOwner || Boolean(createDisabled)} onClick={openCreate} className="ms-auto"
         describedBy={isOwner ? undefined : createDescription} />

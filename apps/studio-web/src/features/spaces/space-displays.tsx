@@ -1,4 +1,5 @@
-import { TvMinimal } from "lucide-react"
+import { Tv02Icon as DisplayIcon } from "@hugeicons/core-free-icons"
+import { StudioIcon } from "@/components/haku/icon"
 import { useRef, useState } from "react"
 import { Link, useNavigate } from "react-router"
 import type { Display, Space } from "@/api/client"
@@ -46,9 +47,9 @@ export function SpaceDisplays({ space, owner, displays }: {
       renderActions={display => <DisplayRowActions display={display} isOwner={owner}
         onPair={(item, trigger) => { returnFocus.current = trigger; setOverlay(item); setOpen(true) }} />}>
       {displays.isPending ? <p role="status" className="px-4 py-6 sm:px-6 lg:px-10">Loading displays…</p> :
-        displays.isError ? <EmptyState icon={<TvMinimal />} title="Couldn’t load displays" description={problemMessage(displays.error)}
+        displays.isError ? <EmptyState icon={<StudioIcon icon={DisplayIcon} />} title="Couldn’t load displays" description={problemMessage(displays.error)}
           action={<Button variant="outline" onClick={() => void displays.refetch()}>Try again</Button>} /> :
-        !active.length && <EmptyState icon={<TvMinimal />} title="No displays in this Space"
+        !active.length && <EmptyState icon={<StudioIcon icon={DisplayIcon} />} title="No displays in this Space"
           description="Displays in this Space will appear here."
           action={<Button variant="outline" render={<Link to={`/displays?space=${space.id}`} />}>Go to Displays</Button>} />}
     </SpaceRoster>

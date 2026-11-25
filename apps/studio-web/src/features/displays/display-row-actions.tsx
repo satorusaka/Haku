@@ -1,4 +1,5 @@
-import { EllipsisVertical } from "lucide-react"
+import { MoreVerticalIcon as EllipsisVerticalIcon } from "@hugeicons/core-free-icons"
+import { StudioIcon } from "@/components/haku/icon"
 import { useRef } from "react"
 import { Link } from "react-router"
 import type { Display } from "@/api/client"
@@ -13,7 +14,7 @@ export function DisplayRowActions({ display, isOwner, onPair }: {
   const trigger = useRef<HTMLButtonElement>(null)
   return <Menu>
     <MenuTrigger render={<Button ref={trigger} variant="ghost" size="icon" aria-label={`Actions for ${display.name}`} />}>
-      <EllipsisVertical aria-hidden />
+      <StudioIcon icon={EllipsisVerticalIcon} aria-hidden />
     </MenuTrigger>
     <MenuPopup align="end">
       <MenuLinkItem render={<Link to={`/displays/${display.id}`} />}>View display details</MenuLinkItem>

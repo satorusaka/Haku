@@ -1,5 +1,11 @@
 import { useEffect, useId, useState, type ReactNode } from "react"
-import { Bell, PanelLeft, SunMoon, X } from "lucide-react"
+import {
+  Notification02Icon as BellIcon,
+  PanelLeftIcon as SidebarIcon,
+  SunMoonIcon as ThemeIcon,
+  Cancel01Icon as CloseIcon,
+} from "@hugeicons/core-free-icons"
+import { StudioIcon } from "@/components/haku/icon"
 import { Link } from "react-router"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Drawer, DrawerPopup, DrawerTrigger, DrawerTitle, DrawerClose } from "@/components/ui/drawer"
@@ -74,7 +80,7 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
             "mb-0.5 flex text-sm font-normal text-haku-secondary hover:text-haku-primary aria-[current=page]:bg-accent aria-[current=page]:text-haku-primary",
             rail ? "size-10 justify-center px-0 sm:h-10" : "h-8 w-full justify-start px-2.5",
           )}>
-          <item.icon strokeWidth={1.5} aria-hidden />
+          <StudioIcon icon={item.icon} strokeWidth={1.5} aria-hidden />
           {!rail && item.label}
           {count !== undefined && <span id={countId} className={rail ? "sr-only" : "ml-auto font-mono text-xs text-haku-tertiary"}>{count}</span>}
         </Link>
@@ -86,7 +92,7 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
     </section>)}
   </nav>
   const toggleButton = <Button variant="secondary" size="icon" aria-expanded={!rail}
-    aria-label={rail ? "Expand sidebar" : "Collapse sidebar"} onClick={toggle}><PanelLeft strokeWidth={1.5} /></Button>
+    aria-label={rail ? "Expand sidebar" : "Collapse sidebar"} onClick={toggle}><StudioIcon icon={SidebarIcon} strokeWidth={1.5} /></Button>
   return <div className="studio-shell-type flex min-h-dvh flex-col text-sm text-haku-primary">
     <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:bg-popover focus:p-2">Skip to content</a>
     <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center border-b border-haku-divider-subtle bg-shell pr-3 lg:pr-5">
@@ -101,11 +107,11 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
         </nav>
       </> : <>
         <Drawer open={open} onOpenChange={setOpen} position="left">
-          <DrawerTrigger render={<Button variant="ghost" size="icon" className="ml-2 mr-2 size-10" aria-label="Open navigation" />}><PanelLeft strokeWidth={1.5} /></DrawerTrigger>
+          <DrawerTrigger render={<Button variant="ghost" size="icon" className="ml-2 mr-2 size-10" aria-label="Open navigation" />}><StudioIcon icon={SidebarIcon} strokeWidth={1.5} /></DrawerTrigger>
           <DrawerPopup variant="straight" className="studio-shell-type w-[min(300px,90vw)] border-haku-divider bg-shell text-sm text-haku-primary shadow-none" backdropClassName="bg-black/60 backdrop-blur-none">
             <div className="flex h-14 shrink-0 items-center justify-between border-b border-haku-divider-subtle pl-[18px] pr-2">
               <DrawerTitle><Brand label="Haku" /></DrawerTitle>
-              <DrawerClose render={<Button variant="ghost" size="icon" aria-label="Close navigation" />}><X strokeWidth={1.5} /></DrawerClose>
+              <DrawerClose render={<Button variant="ghost" size="icon" aria-label="Close navigation" />}><StudioIcon icon={CloseIcon} strokeWidth={1.5} /></DrawerClose>
             </div>{navigation}
           </DrawerPopup>
         </Drawer>
@@ -113,9 +119,9 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
       </>}
       <div className="ml-auto flex items-center gap-2">
         {desktop && status && <span role="status"><StatusBadge tone={status === "online" ? "positive" : status === "offline" ? "danger" : "neutral"}>{status === "checking" ? "Checking" : "Server " + status}</StatusBadge></span>}
-        {showNotifications && <Button variant="ghost" size="icon" disabled aria-label="Notifications unavailable"><Bell strokeWidth={1.5} /></Button>}
+        {showNotifications && <Button variant="ghost" size="icon" disabled aria-label="Notifications unavailable"><StudioIcon icon={BellIcon} strokeWidth={1.5} /></Button>}
         <Menu>
-          <MenuTrigger render={<Button variant="outline" size="icon" className={cn("rounded-full before:hidden", account && "size-8 border-haku-divider bg-haku-raised font-mono text-xs font-normal text-haku-secondary shadow-none dark:bg-haku-raised")} aria-label="Studio preferences" />}>{account || <SunMoon />}</MenuTrigger>
+          <MenuTrigger render={<Button variant="outline" size="icon" className={cn("rounded-full before:hidden", account && "size-8 border-haku-divider bg-haku-raised font-mono text-xs font-normal text-haku-secondary shadow-none dark:bg-haku-raised")} aria-label="Studio preferences" />}>{account || <StudioIcon icon={ThemeIcon} />}</MenuTrigger>
           <MenuPopup align="end">
             {accountSettings && <MenuItem render={<Link to="/account" />}>Account settings</MenuItem>}
             <MenuItem onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>Switch to {theme === "dark" ? "light" : "dark"} theme</MenuItem>

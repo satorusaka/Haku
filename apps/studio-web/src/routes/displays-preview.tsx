@@ -1,4 +1,11 @@
-import { ArrowDown, ArrowUp, EllipsisVertical, Search, TvMinimal } from "lucide-react"
+import {
+  ArrowDown02Icon as ArrowDownIcon,
+  ArrowUp02Icon as ArrowUpIcon,
+  MoreVerticalIcon as EllipsisVerticalIcon,
+  Search01Icon as SearchIcon,
+  Tv02Icon as DisplayIcon,
+} from "@hugeicons/core-free-icons"
+import { StudioIcon } from "@/components/haku/icon"
 import { useRef, useState } from "react"
 import { Link } from "react-router"
 import { EmptyState } from "@/components/haku/empty-state"
@@ -26,7 +33,7 @@ function DisplayActions({ display, to, isOwner, openOverlay }: {
   return (
     <Menu>
       <MenuTrigger render={<Button ref={trigger} variant="ghost" size="icon" aria-label={`Actions for ${display.name}`} />}>
-        <EllipsisVertical strokeWidth={1.5} aria-hidden />
+        <StudioIcon icon={EllipsisVerticalIcon} strokeWidth={1.5} aria-hidden />
       </MenuTrigger>
       <MenuPopup align="end">
         <MenuLinkItem render={<Link to={to} />}>View display details</MenuLinkItem>
@@ -111,11 +118,11 @@ export function DisplaysPreview({ isOwner, displays, createDisplay, view, onView
           isOwner={isOwner} create={create} openCreate={openCreate} />}
       </PageHeader>
       {displays.length === 0 ? (
-        <EmptyState icon={<TvMinimal strokeWidth={1.5} />} title="No displays yet"
+        <EmptyState icon={<StudioIcon icon={DisplayIcon} strokeWidth={1.5} />} title="No displays yet"
           description="Create a display, then pair a browser to it with a link or QR code."
           action={isOwner && <NewDisplayButton buttonRef={create} disabled={false} onClick={openCreate} />} />
       ) : rows.length === 0 ? (
-        <EmptyState icon={<Search strokeWidth={1.5} />} title={query ? `No displays match “${query}”` : "No displays in this Space"}
+        <EmptyState icon={<StudioIcon icon={SearchIcon} strokeWidth={1.5} />} title={query ? `No displays match “${query}”` : "No displays in this Space"}
           description="Check the spelling or clear the filters."
           action={<Button variant="outline" onClick={() => onViewChange({ ...view, search: "", space: allSpaces })}>Clear filters</Button>} />
       ) : (
@@ -133,7 +140,7 @@ export function DisplaysPreview({ isOwner, displays, createDisplay, view, onView
               <TableRow className="h-14">
                 <TableHead scope="col" aria-sort={sort} className="ps-10">
                   <Button variant="ghost" size="sm" className={cn(labelStyle, "-ms-2.5")} onClick={() => onViewChange({ ...view, sort: sort === "ascending" ? "descending" : "ascending" })}>
-                    Name {sort === "ascending" ? <ArrowUp aria-hidden /> : <ArrowDown aria-hidden />}
+                    Name {sort === "ascending" ? <StudioIcon icon={ArrowUpIcon} aria-hidden /> : <StudioIcon icon={ArrowDownIcon} aria-hidden />}
                   </Button>
                 </TableHead>
                 <TableHead scope="col" className={labelStyle}>Space</TableHead>
