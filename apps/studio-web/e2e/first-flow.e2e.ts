@@ -796,6 +796,12 @@ test("Editor navigation and Server v1 keep integrations Owner-only", async ({ pa
 })
 
 test("Owner invites, manages Space access, and re-enables a disabled Editor", async ({ page, browser }, info) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (value: string) => sessionStorage.setItem("copiedInvitationLink", value) },
+    })
+  })
   await openOwnerStudio(page)
   const api = `${origin}/api/v1`
   const createdSpace = await page.request.post(`${api}/spaces`, { headers: { Origin: origin }, data: { name: "People workshop" } })
@@ -813,7 +819,17 @@ test("Owner invites, manages Space access, and re-enables a disabled Editor", as
     await capture(page, info, "H2-invite-editor")
     await form.getByRole("button", { name: "Create invitation" }).click()
     const ready = page.getByRole("dialog", { name: "Invitation ready" })
-    return { ready, code: await ready.getByRole("textbox", { name: "Invitation code" }).inputValue() }
+    const field = ready.getByRole("textbox", { name: "Invitation link" })
+    const link = await field.inputValue()
+    const url = new URL(link)
+    expect(url.origin).toBe(origin)
+    expect(url.pathname).toBe("/studio/join")
+    expect(url.search).toBe("")
+    expect(new URLSearchParams(url.hash.slice(1)).get("invite")).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    await ready.getByRole("button", { name: "Copy invitation link" }).click()
+    await expect(ready.getByRole("status")).toHaveText("Invitation link copied.")
+    expect(await page.evaluate(() => sessionStorage.getItem("copiedInvitationLink"))).toBe(link)
+    return { ready, field, url }
   }
 
   const first = await issueInvitation()
@@ -824,21 +840,64 @@ test("Owner invites, manages Space access, and re-enables a disabled Editor", as
   await expect(form).toBeHidden()
 
   const second = await issueInvitation()
+  await page.screenshot({ path: info.outputPath("invitation-link-desktop.png"), animations: "disabled", scale: "css",
+    mask: [second.field], maskColor: "#777" })
   await second.ready.getByRole("button", { name: "Done" }).click()
   await expect(second.ready).toBeHidden()
+  await page.goto(second.url.href)
+  await expect(page.getByRole("heading", { name: "You’re already signed in" })).toBeVisible()
+  await expect(page.getByText(/where you’re signed out of Studio/)).toBeVisible()
+  await page.getByRole("link", { name: "Back to Spaces" }).click()
+  await expect(page.getByRole("heading", { name: "Spaces", level: 1 })).toBeVisible()
+
   const guest = await browser.newContext({ baseURL: new URL("/studio/", origin).href, ignoreHTTPSErrors: insecure })
   const username = "InvitedEditor"
+  const password = "disposable-invitation-password"
   try {
     const editorPage = await guest.newPage()
     await editorPage.goto("sign-in")
     await editorPage.getByRole("link", { name: "Join with an invitation" }).click()
-    await editorPage.getByLabel("Invitation code").fill(first.code)
+    const code = editorPage.getByLabel("Invitation code")
+    const confirmation = editorPage.getByLabel("Confirm password")
+    const submit = editorPage.getByRole("button", { name: "Join Studio" })
+    await expect(code).toHaveValue("")
+    await code.fill("invalid")
+    await submit.click()
+    await expect(code).toBeFocused()
+    await expect(editorPage.getByText("Enter the invitation code from the Owner.")).toBeVisible()
+    // Legacy codes can still be entered directly without a link.
+    await code.fill(new URLSearchParams(first.url.hash.slice(1)).get("invite")!)
     await editorPage.getByLabel("Username").fill(username)
-    await editorPage.getByLabel("Password").fill("disposable-invitation-password")
-    await editorPage.getByRole("button", { name: "Join Studio" }).click()
+    await editorPage.getByLabel("Password", { exact: true }).fill(password)
+    await confirmation.fill(password)
+    await submit.click()
     await expect(editorPage.getByRole("alert")).toContainText("invitation is invalid or expired")
-    await editorPage.getByLabel("Invitation code").fill(second.code)
-    await editorPage.getByRole("button", { name: "Join Studio" }).click()
+
+    await editorPage.goto(second.url.href)
+    await expect(code).toHaveValue(new URLSearchParams(second.url.hash.slice(1)).get("invite")!)
+    await editorPage.setViewportSize({ width: 390, height: 844 })
+    await expect(confirmation).toHaveAttribute("type", "password")
+    await editorPage.screenshot({ path: info.outputPath("join-with-invitation-phone.png"), animations: "disabled", scale: "css",
+      mask: [code], maskColor: "#777" })
+    await editorPage.getByLabel("Username").fill(username)
+    await editorPage.getByLabel("Password", { exact: true }).fill(password)
+    await confirmation.fill(`${password}!`)
+    const redemptions: unknown[] = []
+    editorPage.on("request", request => {
+      if (request.method() === "POST" && request.url() === `${api}/auth/invitations/redeem`) {
+        redemptions.push(request.postDataJSON())
+      }
+    })
+    await submit.click()
+    await expect(editorPage.getByText("Passwords must match.")).toBeVisible()
+    await expect(confirmation).toBeFocused()
+    expect(redemptions).toHaveLength(0)
+    await confirmation.fill(password)
+    await submit.click()
+    await expect(editorPage).toHaveURL(/\/studio\/spaces$/)
+    expect(redemptions).toHaveLength(1)
+    expect(redemptions[0]).toEqual({ code: new URLSearchParams(second.url.hash.slice(1)).get("invite"), username, password })
+    await editorPage.setViewportSize({ width: 1440, height: 900 })
     await expect(editorPage.getByRole("heading", { name: "Spaces", level: 1 })).toBeVisible()
     await expect(editorPage.getByRole("link", { name: "Home", exact: true })).toBeVisible()
     await expect(editorPage.getByRole("link", { name: "People workshop" })).toHaveCount(0)
@@ -855,7 +914,7 @@ test("Owner invites, manages Space access, and re-enables a disabled Editor", as
     expect(enableOwner.status()).toBe(409)
     expect((await enableOwner.json()).code).toBe("OWNER_PROTECTED")
 
-    await page.reload()
+    await page.goto("people")
     await expect(page.getByText(username, { exact: true })).toBeVisible()
     await capture(page, info, "H1-live-people")
     await page.goto(`spaces/${spaceId}?tab=members`)
@@ -905,7 +964,7 @@ test("Owner invites, manages Space access, and re-enables a disabled Editor", as
     await expect(page.getByRole("status").filter({ hasText: `${username} was re-enabled.` })).toBeVisible()
     expect((await editorPage.request.get(`${api}/spaces`)).status()).toBe(401)
     expect((await page.request.post(enableUrl, { headers })).status()).toBe(204)
-    await signIn(editorPage, { username, password: "disposable-invitation-password" })
+    await signIn(editorPage, { username, password })
     await editorPage.goto("spaces")
     await expect(editorPage.getByRole("link", { name: "Home", exact: true })).toBeVisible()
     await expect(editorPage.getByRole("link", { name: "People workshop" })).toHaveCount(0)

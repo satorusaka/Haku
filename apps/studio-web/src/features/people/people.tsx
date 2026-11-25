@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Ellipsis, UserPlus, Users } from "lucide-react"
 import { useId, useRef, useState, type FormEvent } from "react"
+import { useHref } from "react-router"
 import { studioApi, type Account } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { keys, useSpaces } from "@/api/queries"
@@ -104,7 +105,8 @@ function InviteEditor({ open, setOpen, onDismissed, finalFocus }: OverlayState) 
   const formId = useId()
   const pending = useRef(false)
   const field = useRef<HTMLElement>(null)
-  const codeField = useRef<HTMLInputElement>(null)
+  const linkField = useRef<HTMLInputElement>(null)
+  const joinHref = useHref("/join")
   const spaceIds = selected.filter(id => active.some(space => space.id === id))
   const create = useMutation({
     gcTime: 0,
@@ -118,6 +120,9 @@ function InviteEditor({ open, setOpen, onDismissed, finalFocus }: OverlayState) 
     onSettled: () => { pending.current = false },
   })
   const invitation = create.data
+  const invitationUrl = invitation && new URL(joinHref, window.location.origin)
+  if (invitationUrl) invitationUrl.hash = new URLSearchParams({ invite: invitation.code }).toString()
+  const invitationLink = invitationUrl?.href
   const busy = create.isPending || revoke.isPending
   const invalid = submitted && spaceIds.length === 0
 
@@ -135,7 +140,7 @@ function InviteEditor({ open, setOpen, onDismissed, finalFocus }: OverlayState) 
   return <ResponsiveOverlay phone={phone} open={open} onOpenChange={next => { if (!pending.current) setOpen(next) }}
     onOpenChangeComplete={next => { if (!next) onDismissed() }} finalFocus={finalFocus}
     title={invitation ? "Invitation ready" : "Invite an Editor"}
-    description={invitation ? "Share this one-time code privately. The Editor can enter it from the Studio sign-in page." :
+    description={invitation ? "Share this one-time link privately. It opens the Studio join page with the invitation code filled in." :
       "Choose which Spaces the Editor can access when they join."}
     footer={<>
       <Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>{invitation ? "Done" : "Cancel"}</Button>
@@ -147,9 +152,10 @@ function InviteEditor({ open, setOpen, onDismissed, finalFocus }: OverlayState) 
         <Button variant="jade" type="submit" form={formId} loading={create.isPending} disabled={!spaces.isSuccess || !active.length}>Create invitation</Button>}
     </>}>
     {invitation ? <div className="grid gap-3">
-      <CopyField value={invitation.code} label="Invitation code" input={codeField} onCopy={() => {
-        void copyFieldValue(invitation.code, codeField).then(copied => setFeedback(copied ? "Invitation code copied." : "Code selected. Copy it to share."))
-      }} />
+      {invitationLink && <CopyField value={invitationLink} label="Invitation link" input={linkField} onCopy={() => {
+        void copyFieldValue(invitationLink, linkField).then(copied =>
+          setFeedback(copied ? "Invitation link copied." : "Link selected. Copy it to share."))
+      }} />}
       <p className="text-sm text-haku-secondary">Expires {new Date(invitation.expiresAt).toLocaleString()}.</p>
       {revoke.isError && <Alert variant="error">{problemMessage(revoke.error)}</Alert>}
     </div> : <form id={formId} className="grid gap-3" onSubmit={submit}>
