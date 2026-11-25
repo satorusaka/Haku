@@ -39,8 +39,8 @@ export async function archiveSpace(db: PoolClient, id: string) {
 
 export async function listMemberships(db: PoolClient, spaceId: string, after: string | null, limit: number) {
   await activeSpace(db, spaceId)
-  const { rows } = await db.query<{ id: string }>(`
-    SELECT membership.account_id AS id
+  const { rows } = await db.query<{ id: string; joinedAt: Date | null }>(`
+    SELECT membership.account_id AS id, membership.joined_at AS "joinedAt"
     FROM haku_v1.space_memberships AS membership
     JOIN haku_v1.accounts AS account ON account.id = membership.account_id AND account.enabled
     WHERE membership.space_id = $1 AND ($2::uuid IS NULL OR membership.account_id > $2)

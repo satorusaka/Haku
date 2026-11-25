@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, EllipsisVertical, Search, TvMinimal } from "lucide-react"
+import { ArrowDown, ArrowUp, Search, TvMinimal } from "lucide-react"
 import { useRef, useState } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router"
 import type { Display } from "@/api/client"
@@ -7,7 +7,6 @@ import { useFleet } from "@/api/queries"
 import { EmptyState } from "@/components/haku/empty-state"
 import { PageHeader } from "@/components/haku/page-header"
 import { Button } from "@/components/ui/button"
-import { Menu, MenuItem, MenuLinkItem, MenuPopup, MenuTrigger } from "@/components/ui/menu"
 import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { lastSeenLabel } from "@/lib/display-profile"
@@ -15,6 +14,7 @@ import { LiveShell } from "@/features/live-shell"
 import { useIsOwner } from "@/session/session"
 import { StatusBadge } from "@/shell/status-badge"
 import { allSpaces, DisplaysToolbar, NewDisplayButton } from "@/routes/displays-toolbar"
+import { DisplayRowActions } from "./display-row-actions"
 import { NewDisplayDialog } from "./new-display-dialog"
 import { PairDialog } from "./pair-dialog"
 
@@ -24,26 +24,6 @@ function Published({ display }: { display: Display }) {
   return <StatusBadge tone={display.activeRevisionId ? "positive" : "neutral"}>
     {display.activeRevisionId ? "Published" : "Unpublished"}
   </StatusBadge>
-}
-
-function DisplayActions({ display, isOwner, onPair }: {
-  display: Display
-  isOwner: boolean
-  onPair: (display: Display, trigger: HTMLButtonElement | null) => void
-}) {
-  const trigger = useRef<HTMLButtonElement>(null)
-  return <Menu>
-    <MenuTrigger render={<Button ref={trigger} variant="ghost" size="icon" aria-label={`Actions for ${display.name}`} />}>
-      <EllipsisVertical aria-hidden />
-    </MenuTrigger>
-    <MenuPopup align="end">
-      <MenuLinkItem render={<Link to={`/displays/${display.id}`} />}>View display details</MenuLinkItem>
-      <MenuItem disabled={!isOwner} onClick={() => onPair(display, trigger.current)}>
-        Pair display
-        {!isOwner && <span className="ms-auto text-xs">Owner only</span>}
-      </MenuItem>
-    </MenuPopup>
-  </Menu>
 }
 
 type Overlay = { kind: "new"; space: string | null } | { kind: "pair"; display: Display }
@@ -156,7 +136,7 @@ export function DisplayFleet() {
                 <TableCell className="truncate text-haku-secondary">{spaceNames.get(display.spaceId)}</TableCell>
                 <TableCell><Published display={display} /></TableCell>
                 <TableCell className="truncate text-haku-secondary">{lastSeenLabel(display.lastSeenAt)}</TableCell>
-                <TableCell className="pe-6 text-end lg:pe-10"><DisplayActions display={display} isOwner={isOwner} onPair={openPair} /></TableCell>
+                  <TableCell className="pe-6 text-end lg:pe-10"><DisplayRowActions display={display} isOwner={isOwner} onPair={openPair} /></TableCell>
               </TableRow>)}
             </TableBody>
           </Table>
@@ -167,7 +147,7 @@ export function DisplayFleet() {
                 <div className="truncate text-xs text-haku-secondary">{spaceNames.get(display.spaceId)} · {lastSeenLabel(display.lastSeenAt)}</div>
               </div>
               <Published display={display} />
-              <DisplayActions display={display} isOwner={isOwner} onPair={openPair} />
+              <DisplayRowActions display={display} isOwner={isOwner} onPair={openPair} />
             </li>)}
           </ul>
         </>

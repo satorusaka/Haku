@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { gridProfileSchema } from './display.ts'
 import { adapterV1CapabilitySchema } from './v1-adapter.ts'
 import { v1ConfigurationSchema } from './v1-publication.ts'
 
@@ -12,6 +13,8 @@ function page<T>(item: z.ZodType<T>) {
 
 export const v1DisplaySummarySchema = z.object({
   id, spaceId: id, name, activeRevisionId: id.nullable(), lastSeenAt: date.nullable(), archived: z.boolean(),
+  publishedAt: date.nullable().optional(), profile: gridProfileSchema.nullable().optional(),
+  publishedControlCount: z.int().nonnegative().optional(),
 })
 export const v1DisplayPageSchema = page(v1DisplaySummarySchema)
 export const v1DisplayDraftSchema = z.object({
@@ -24,9 +27,13 @@ export const v1PairingPageSchema = page(z.object({ id, displayId: id, createdAt:
 export const v1PairLinkSchema = z.object({
   launchUrl: z.url({ protocol: /^https$/ }), pairingUrl: z.url({ protocol: /^https$/ }), expiresAt: date,
 })
-export const v1ResourcePageSchema = page(z.object({
+const resourceSummary = z.object({
   id, integrationId: id, label: name, allowDeviceControl: z.boolean(), capabilities: z.array(adapterV1CapabilitySchema).min(1).max(16),
   availability: z.enum(['ready', 'stale', 'unavailable', 'retired']),
+})
+export const v1ResourcePageSchema = page(resourceSummary)
+export const v1SpaceResourcePageSchema = page(resourceSummary.extend({
+  integrationName: name.optional(), sharedAt: date.nullable().optional(), publishedWidgetCount: z.int().nonnegative().optional(),
 }))
 export const v1InstalledWidgetPageSchema = page(z.object({ id, key: z.string(), title: name, activeVersionId: id, retired: z.literal(false) }))
 export const v1IntegrationWriteImpactPageSchema = page(z.object({

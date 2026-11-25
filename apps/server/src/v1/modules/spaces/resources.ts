@@ -13,17 +13,18 @@ type ResourceSummary = {
 }
 
 type ResourceRow = Omit<ResourceSummary, 'availability'> & { retired: boolean; enabled: boolean; connected: boolean; generation: string | null }
+type SharedResourceRow = ResourceRow & { integrationName: string; sharedAt: Date | null; publishedWidgetCount: number }
 const resourceSummary = `resource.id, resource.integration_id AS "integrationId", resource.label, resource.capabilities,
   integration.write_policy_id IS NOT NULL AS "allowDeviceControl",
   resource.retired_at IS NOT NULL AS retired, integration.enabled, integration.status = 'ready' AS connected,
   integration.connection_generation AS generation`
 
-function presentResource({ retired, enabled, connected, generation, ...resource }: ResourceRow, observations?: ObservationCache): ResourceSummary {
+function presentResource<Row extends ResourceRow>({ retired, enabled, connected, generation, ...resource }: Row, observations?: ObservationCache) {
   let availability: ResourceSummary['availability'] = retired ? 'retired' : 'unavailable'
   if (observations && enabled && !retired) {
     for (const capability of resource.capabilities) {
       const value = observations.read(resource.integrationId, generation, resource.id, capability, connected)
-      if (value.availability === 'ready') return { ...resource, availability: 'ready' }
+      if (value.availability === 'ready') return { ...resource, availability: 'ready' as const }
       if (value.availability === 'stale') availability = 'stale'
     }
   }
@@ -44,8 +45,14 @@ export async function listIntegrationResources(db: PoolClient, integrationId: st
 
 export async function listSpaceResources(db: PoolClient, accountId: string, spaceId: string, after: string | null, limit: number, observations?: ObservationCache) {
   await requireSpaceAccess(db, accountId, spaceId)
-  const { rows } = await db.query<ResourceRow>(`
-    SELECT ${resourceSummary} FROM haku_v1.resource_shares AS share
+  const { rows } = await db.query<SharedResourceRow>(`
+    SELECT ${resourceSummary}, integration.name AS "integrationName", share.shared_at AS "sharedAt", (
+      SELECT count(DISTINCT (binding.display_id, binding.instance_id))::integer
+      FROM haku_v1.display_revision_bindings AS binding
+      JOIN haku_v1.displays AS display ON display.id = binding.display_id AND display.active_revision_id = binding.revision_id
+      WHERE binding.resource_id = share.resource_id AND display.space_id = share.space_id AND NOT display.archived
+    ) AS "publishedWidgetCount"
+    FROM haku_v1.resource_shares AS share
     JOIN haku_v1.resources AS resource ON resource.id = share.resource_id
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id
     WHERE share.space_id = $1 AND ($2::uuid IS NULL OR share.resource_id > $2)

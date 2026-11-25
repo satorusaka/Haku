@@ -23,6 +23,7 @@ import {
   v1ResourcePageSchema,
   v1SessionListSchema,
   v1SpaceMemberPageSchema,
+  v1SpaceResourcePageSchema,
   v1SpacePageSchema,
   v1SpaceSchema,
 } from "@haku/contracts"
@@ -43,6 +44,7 @@ export type PairLink = ReturnType<typeof v1PairLinkSchema.parse>
 export type Configuration = Draft["configuration"]
 export type Integration = ReturnType<typeof v1IntegrationSchema.parse>
 export type IntegrationResource = ReturnType<typeof v1ResourcePageSchema.parse>["items"][number]
+export type SpaceResource = ReturnType<typeof v1SpaceResourcePageSchema.parse>["items"][number]
 export type ConnectionKind = "home-assistant" | "external"
 export type ConnectionConfig = { kind: ConnectionKind; name: string; endpoint: string; credential: string }
 
@@ -123,7 +125,7 @@ export const studioApi = {
   integrations: (signal?: AbortSignal) => all("/integrations", v1IntegrationPageSchema, signal),
   integration: (id: string, signal?: AbortSignal) => apiV1(integrationPath(id), v1IntegrationSchema, { signal }),
   integrationResources: (id: string, signal?: AbortSignal) => all(`${integrationPath(id)}/resources`, v1ResourcePageSchema, signal),
-  spaceResources: (id: string, signal?: AbortSignal) => all(`/spaces/${path(id)}/resources`, v1ResourcePageSchema, signal),
+  spaceResources: (id: string, signal?: AbortSignal) => all(`/spaces/${path(id)}/resources`, v1SpaceResourcePageSchema, signal),
   shareSpaceResource: (spaceId: string, resourceId: string) =>
     apiNoContent(`/spaces/${path(spaceId)}/resources/${path(resourceId)}`, { method: "PUT" }),
   unshareSpaceResource: (spaceId: string, resourceId: string) =>

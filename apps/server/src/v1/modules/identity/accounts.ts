@@ -4,7 +4,7 @@ import { lockAccount } from './sessions.ts'
 import type { Account } from './sessions.ts'
 
 export async function listAccounts(pool: Pool, after: string | null, limit: number) {
-  const { rows } = await pool.query<Account & { spaceIds: string[] }>(`
+  const { rows } = await pool.query<Account & { spaceIds: string[]; lastSeenAt: Date | null }>(`
     SELECT account.id, account.username, account.enabled AS active,
       EXISTS (SELECT FROM haku_v1.oidc_identities AS identity WHERE identity.account_id = account.id) AS "oidcLinked",
       CASE WHEN account.id = installation.owner_user_id THEN 'owner' ELSE 'editor' END AS role,
@@ -14,7 +14,9 @@ export async function listAccounts(pool: Pool, after: string | null, limit: numb
         JOIN haku_v1.spaces AS space ON space.id = membership.space_id AND NOT space.archived
         WHERE membership.account_id = account.id
         ORDER BY membership.space_id
-      ) AS "spaceIds"
+      ) AS "spaceIds",
+      (SELECT max(session.last_seen_at) FROM haku_v1.human_sessions AS session
+        WHERE session.account_id = account.id) AS "lastSeenAt"
     FROM haku_v1.accounts AS account JOIN haku_v1.installation AS installation ON installation.singleton
     WHERE $1::uuid IS NULL OR account.id > $1
     ORDER BY account.id LIMIT $2

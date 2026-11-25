@@ -204,12 +204,15 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.equal((await request('GET', memberships, { session: editorCookie })).statusCode, 403)
       assert.equal((await request('PUT', memberships + '/' + owner.id, { session: ownerSession })).statusCode, 409)
       assert.equal((await request('PUT', member, { session: ownerSession })).statusCode, 204)
+      const { items: [assigned] } = (await request('GET', memberships, { session: ownerSession })).json()
+      assert.ok(Number.isFinite(Date.parse(assigned.joinedAt)))
       assert.equal((await request('PUT', member, { session: ownerSession })).statusCode, 204)
       const household = (await request('GET', '/accounts', { session: ownerSession })).json().items
       assert.deepEqual(household.find(item => item.id === editorId).spaceIds, [office, space.id].sort())
       assert.deepEqual(household.find(item => item.id === owner.id).spaceIds, [])
+      assert.ok(Number.isFinite(Date.parse(household.find(item => item.id === owner.id).lastSeenAt)))
       assert.deepEqual((await request('GET', memberships, { session: ownerSession })).json().items,
-        [{ spaceId: space.id, userId: editorId }])
+        [{ spaceId: space.id, userId: editorId, joinedAt: assigned.joinedAt }])
       const renamed = await request('PATCH', path, { session: ownerSession, payload: { name: 'Music Room' } })
       assert.equal(renamed.statusCode, 200)
       assert.equal(renamed.json().name, 'Music Room')
@@ -266,6 +269,9 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       const page = (await request('GET', officeDisplays + '?limit=1', { session: editorCookie })).json()
       assert.equal(page.items.length, 1)
       assert.ok(page.nextCursor)
+      assert.deepEqual(page.items[0].profile, draft.configuration.profiles.landscape)
+      assert.equal(page.items[0].publishedAt, null)
+      assert.equal(page.items[0].publishedControlCount, 0)
       const next = '?cursor=' + encodeURIComponent(page.nextCursor)
       assert.equal((await request('GET', officeDisplays + next, { session: ownerSession })).statusCode, 400)
       assert.notEqual((await request('GET', officeDisplays + next, { session: editorCookie })).json().items[0].id, page.items[0].id)
@@ -486,9 +492,12 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.equal((await request('PUT', path, { session: ownerSession })).statusCode, 204)
       const firstShare = await shareId()
       assert.ok(firstShare)
+      const { sharedAt } = (await list())[0]
+      assert.ok(Number.isFinite(Date.parse(sharedAt)))
+      const metadata = { integrationName: 'Fixture adapter', publishedWidgetCount: 0 }
       assert.equal((await request('PUT', path, { session: ownerSession })).statusCode, 204)
       assert.equal(await shareId(), firstShare)
-      assert.deepEqual(await list(), [resource])
+      assert.deepEqual(await list(), [{ ...resource, ...metadata, sharedAt }])
       assert.deepEqual((await request('GET', privateList, { session: ownerSession })).json().items, [])
       assert.equal((await request('DELETE', path, { session: editorCookie })).statusCode, 403)
       assert.equal((await request('DELETE', path, { session: ownerSession })).statusCode, 204)
@@ -496,11 +505,12 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.equal((await request('DELETE', path, { session: ownerSession })).statusCode, 204)
       assert.equal((await request('PUT', path, { session: ownerSession })).statusCode, 204)
       assert.notEqual(await shareId(), firstShare)
+      const restored = { ...resource, ...metadata, sharedAt: (await list())[0].sharedAt, availability: 'retired' }
 
       assert.equal(await inV1Transaction(pool, db => applyResourceChanges(db, integration.id, generation, 2, {
         upserts: [], retiredKeys: [sensor.key],
       })), true)
-      assert.deepEqual(await list(), [{ ...resource, availability: 'retired' }])
+      assert.deepEqual(await list(), [restored])
       assert.equal((await request('PUT', privateList + '/' + resource.id, { session: ownerSession })).statusCode, 409)
       assert.equal(await inV1Transaction(pool, db => applyResourceChanges(db, integration.id, generation, 3, {
         upserts: [sensor], retiredKeys: [],
@@ -508,7 +518,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       const firstPage = (await request('GET', catalogPath + '?limit=1', { session: ownerSession })).json()
       assert.ok(firstPage.nextCursor)
       assert.equal((await request('GET', shared + '?cursor=' + firstPage.nextCursor, { session: ownerSession })).statusCode, 400)
-      assert.deepEqual(await list(), [{ ...resource, availability: 'retired' }])
+      assert.deepEqual(await list(), [restored])
 
       assert.equal((await request('DELETE', member, { session: ownerSession })).statusCode, 204)
       assert.equal((await request('GET', shared, { session: editorCookie })).statusCode, 404)
@@ -1703,6 +1713,13 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.equal(published.statusCode, 201, published.body)
       const revision = published.json().id
       let currentRevision = revision
+      const publishedDisplay = (await owner('GET', space + '/displays')).json().items.find(item => item.id === displayId)
+      assert.equal(publishedDisplay.publishedAt, published.json().publishedAt)
+      assert.equal(publishedDisplay.publishedControlCount, 1)
+      const usage = async path => (await owner('GET', path + '/resources')).json().items
+        .find(item => item.id === lightId).publishedWidgetCount
+      assert.equal(await usage(space), 1)
+      assert.equal(await usage('/spaces/' + otherSpace.id), 0)
       assert.equal((await provider('GET', '/impact', editorCookie)).statusCode, 403)
       assert.equal((await provider('DELETE', '', editorCookie)).statusCode, 403)
       assert.deepEqual((await provider('GET', '/impact')).json(), { displayIds: [displayId], ruleIds: [], resourceCount: 2 })
@@ -1734,8 +1751,10 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       const archivalPublication = await owner('POST', archivedDisplay + '/publications', { expectedVersion: 1, expectedRevisionId: null })
       assert.equal(archivalPublication.statusCode, 201, archivalPublication.body)
       assert.equal((await impact()).length, 2)
+      assert.equal(await usage(space), 2)
       assert.equal((await owner('DELETE', archivedDisplay)).statusCode, 204)
       assert.deepEqual((await impact()).map(item => item.id), [displayId])
+      assert.equal(await usage(space), 1)
 
       const readOnly = (await owner('POST', '/widgets/imports', {
         ...manifest, release: '1.1.0', root: { type: 'value', input: 'power', field: 'isOn' },
