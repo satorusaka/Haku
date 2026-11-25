@@ -710,6 +710,56 @@
         }
       }
     },
+    "/api/v1/accounts/{userId}/enable": {
+      "post": {
+        "operationId": "enableEditor",
+        "summary": "Re-enable an Editor account",
+        "description": "Re-enables an Editor’s account. The Editor must sign in again to use their existing active Space memberships. Requests for an already-enabled Editor are idempotent.",
+        "tags": [
+          "accounts"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PathUserId"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Completed"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
     "/api/v1/invitations": {
       "post": {
         "operationId": "createInvitation",

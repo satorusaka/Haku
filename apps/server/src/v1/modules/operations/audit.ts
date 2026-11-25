@@ -7,7 +7,7 @@ import { requireOwner } from '../identity/http.ts'
 type ActorType = 'owner' | 'editor' | 'pairing' | 'rule' | 'integration' | 'system'
 type Action =
   | 'owner.bootstrap' | 'owner.recover' | 'installation.restore'
-  | 'account.disable' | 'account.password' | 'account.oidc.link' | 'account.oidc.unlink'
+  | 'account.disable' | 'account.enable' | 'account.password' | 'account.oidc.link' | 'account.oidc.unlink'
   | 'invitation.issue' | 'invitation.redeem' | 'invitation.revoke'
   | 'space.create' | 'space.rename' | 'space.archive' | 'membership.assign' | 'membership.remove'
   | 'resource.share' | 'resource.unshare'
