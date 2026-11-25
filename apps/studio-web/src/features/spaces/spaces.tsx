@@ -17,6 +17,7 @@ import { LiveShell } from "@/features/live-shell"
 import { useIsOwner } from "@/session/session"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { SharedResources } from "./shared-resources"
+import { SpaceMembers } from "./space-members"
 
 export function Spaces() {
   const spaces = useSpaces()
@@ -53,7 +54,8 @@ function SpaceDetailContent({ id }: { id: string }) {
   const space = spaces.data?.find(item => item.id === id && !item.archived)
   const heading = useRef<HTMLHeadingElement>(null)
   const ready = Boolean(space)
-  const tab = params.get("tab") === "resources" ? "resources" : "displays"
+  const requested = params.get("tab")
+  const tab = requested === "resources" || (requested === "members" && owner) ? requested : "displays"
   useEffect(() => { if (ready) heading.current?.focus() }, [ready])
 
   if (!space) return <LiveShell title="Space" section="spaces" detail>
@@ -78,10 +80,12 @@ function SpaceDetailContent({ id }: { id: string }) {
       <div className="mx-4 border-b border-haku-divider-subtle sm:mx-6 lg:mx-10">
         <TabsList variant="underline" aria-label="Space details">
           <TabsTab value="displays">Displays</TabsTab>
+          {owner && <TabsTab value="members">Members</TabsTab>}
           <TabsTab value="resources">Shared resources</TabsTab>
         </TabsList>
       </div>
       <TabsPanel value="displays"><SpaceDisplays id={space.id} /></TabsPanel>
+      {owner && <TabsPanel value="members"><SpaceMembers space={space} /></TabsPanel>}
       <TabsPanel value="resources"><SharedResources space={space} owner={owner} /></TabsPanel>
     </Tabs>
   </LiveShell>
