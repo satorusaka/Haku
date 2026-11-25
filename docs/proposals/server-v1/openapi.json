@@ -6059,12 +6059,17 @@
           },
           "archived": {
             "type": "boolean"
+          },
+          "isDefault": {
+            "type": "boolean",
+            "description": "Whether this is the installation’s default Space, independent of its name."
           }
         },
         "required": [
           "id",
           "name",
-          "archived"
+          "archived",
+          "isDefault"
         ]
       },
       "SpacePage": {

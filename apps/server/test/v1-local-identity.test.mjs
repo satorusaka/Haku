@@ -197,6 +197,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       const createdSpace = await request('POST', '/spaces', { session: ownerSession, payload })
       assert.equal(createdSpace.statusCode, 201, createdSpace.body)
       const space = createdSpace.json()
+      assert.equal(space.isDefault, false)
       const path = '/spaces/' + space.id
       const memberships = path + '/members'
       const member = memberships + '/' + editorId
@@ -212,6 +213,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       const renamed = await request('PATCH', path, { session: ownerSession, payload: { name: 'Music Room' } })
       assert.equal(renamed.statusCode, 200)
       assert.equal(renamed.json().name, 'Music Room')
+      assert.equal(renamed.json().isDefault, false)
       assert.ok((await request('GET', '/spaces', { session: editorCookie })).json().items.some(item => item.id === space.id))
       assert.equal((await request('DELETE', member, { session: ownerSession })).statusCode, 204)
       assert.ok((await request('GET', '/spaces', { session: editorCookie })).json().items.every(item => item.id !== space.id))
@@ -225,7 +227,15 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       const afterArchive = (await request('GET', '/accounts', { session: ownerSession })).json().items.find(item => item.id === editorId)
       assert.deepEqual(afterArchive.spaceIds, [office])
       const home = (await request('GET', '/spaces', { session: ownerSession })).json().items.find(item => item.name === 'Home')
-      assert.equal((await request('DELETE', '/spaces/' + home.id, { session: ownerSession })).statusCode, 409)
+      assert.equal(home.isDefault, true)
+      const homePath = '/spaces/' + home.id
+      const renamedHome = await request('PATCH', homePath, { session: ownerSession, payload: { name: 'Home renamed' } })
+      assert.equal(renamedHome.statusCode, 200)
+      assert.equal(renamedHome.json().isDefault, true)
+      const afterRename = (await request('GET', '/spaces', { session: ownerSession })).json().items.find(item => item.isDefault)
+      assert.deepEqual(afterRename, { id: home.id, name: 'Home renamed', archived: false, isDefault: true })
+      assert.equal((await request('DELETE', homePath, { session: ownerSession })).statusCode, 409)
+      assert.equal((await request('PATCH', homePath, { session: ownerSession, payload: { name: home.name } })).statusCode, 200)
     })
 
     await t.test('display registration creates a Home draft and respects the Space boundary', async () => {

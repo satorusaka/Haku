@@ -8,7 +8,7 @@ type Space = { id: string; name: string; archived: boolean }
 
 export async function createSpace(db: PoolClient, name: string) {
   const { rows: [space] } = await db.query<Space>('INSERT INTO haku_v1.spaces (id, name) VALUES ($1, $2) RETURNING id, name, archived', [randomUUID(), name])
-  return space
+  return { ...space, isDefault: false }
 }
 
 async function activeSpace(db: PoolClient, id: string) {
@@ -22,11 +22,11 @@ async function activeSpace(db: PoolClient, id: string) {
 }
 
 export async function renameSpace(db: PoolClient, id: string, name: string) {
-  await activeSpace(db, id)
+  const { isDefault } = await activeSpace(db, id)
   const { rows: [space] } = await db.query<Space>(
     'UPDATE haku_v1.spaces SET name = $2 WHERE id = $1 RETURNING id, name, archived', [id, name],
   )
-  return space
+  return { ...space, isDefault }
 }
 
 export async function archiveSpace(db: PoolClient, id: string) {

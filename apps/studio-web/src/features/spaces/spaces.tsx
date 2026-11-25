@@ -1,48 +1,20 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ChevronRight, House, Plus, TvMinimal } from "lucide-react"
-import { useEffect, useId, useRef, useState, type FormEvent } from "react"
-import { Link, useNavigate, useParams, useSearchParams } from "react-router"
-import { studioApi, type Space } from "@/api/client"
+import { useQuery } from "@tanstack/react-query"
+import { ChevronRight, House, TvMinimal } from "lucide-react"
+import { useEffect, useRef } from "react"
+import { Link, useParams, useSearchParams } from "react-router"
+import { studioApi } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { keys, useSpaces } from "@/api/queries"
 import { EmptyState } from "@/components/haku/empty-state"
-import { PageHeader } from "@/components/haku/page-header"
-import { ActionMenu } from "@/components/haku/action-menu"
-import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
-import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { Field, FieldError, FieldLabel } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
-import { MenuItem, MenuSeparator } from "@/components/ui/menu"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 import { LiveShell } from "@/features/live-shell"
 import { useIsOwner } from "@/session/session"
-import { useMediaQuery } from "@/shell/use-media-query"
+import { ManageSpace } from "./space-actions"
 import { SharedResources } from "./shared-resources"
 import { SpaceMembers } from "./space-members"
 
-export function Spaces() {
-  const spaces = useSpaces()
-  const owner = useIsOwner()
-  const active = spaces.data?.filter(space => !space.archived).sort((a, b) => a.name.localeCompare(b.name)) ?? []
-  return <LiveShell title="Spaces" section="spaces">
-    <PageHeader title="Spaces" description="Manage which displays and resources belong together.">
-      {owner && <div className="mt-4"><ManageSpace /></div>}
-    </PageHeader>
-    {spaces.isPending ? <p role="status" className="px-4 sm:px-6 lg:px-10">Loading Spaces…</p> :
-      spaces.isError ? <EmptyState icon={<House />} title="Couldn’t load Spaces" description={problemMessage(spaces.error)}
-        action={<Button variant="outline" onClick={() => void spaces.refetch()}>Try again</Button>} /> :
-      active.length ? <ul aria-label="Spaces" className="divide-y border-y border-haku-divider-subtle">
-        {active.map(space => <li key={space.id}>
-          <Link to={`/spaces/${space.id}`} className="flex min-h-14 items-center gap-3 px-4 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-[-2px] sm:px-6 lg:px-10">
-            <House aria-hidden className="size-4 shrink-0 text-haku-secondary" />
-            <span className="min-w-0 flex-1 wrap-anywhere font-medium">{space.name}</span>
-            <ChevronRight aria-hidden className="size-4 shrink-0 text-haku-secondary" />
-          </Link>
-        </li>)}
-      </ul> : <EmptyState icon={<House />} title="No Spaces available" description="Ask the Owner to add you to a Space." />}
-  </LiveShell>
-}
+export { Spaces } from "./spaces-index"
 
 export function SpaceDetail() {
   const { spaceId = "" } = useParams()
@@ -111,122 +83,4 @@ function SpaceDisplays({ id }: { id: string }) {
       </Link>
     </li>)}
   </ul>
-}
-
-type SpaceAction = { action: "create"; space?: never } | { action: "rename" | "archive"; space: Space }
-
-const actionLabel = { create: "New Space", rename: "Rename Space", archive: "Archive Space" }
-
-function ManageSpace({ space }: { space?: Space }) {
-  const [dialog, setDialog] = useState<SpaceAction | null>(null)
-  const [open, setOpen] = useState(false)
-  const trigger = useRef<HTMLButtonElement>(null)
-  const destination = useRef<string | null>(null)
-  const navigate = useNavigate()
-
-  function show(next: SpaceAction) {
-    destination.current = null
-    setDialog(next)
-    setOpen(true)
-  }
-
-  return <>
-    {space ? <ActionMenu label="Space actions" triggerRef={trigger}>
-      <MenuItem closeOnClick onClick={() => show({ action: "rename", space })}>Rename Space</MenuItem>
-      <MenuSeparator />
-      <MenuItem closeOnClick variant="destructive" onClick={() => show({ action: "archive", space })}>Archive Space</MenuItem>
-    </ActionMenu> : <Button ref={trigger} variant="jade" onClick={() => show({ action: "create" })}>
-      <Plus aria-hidden />New Space
-    </Button>}
-    {dialog && <SpaceDialog {...dialog} open={open} setOpen={setOpen}
-      onDone={path => { destination.current = path; setOpen(false) }}
-      onDismissed={() => {
-        setDialog(null)
-        if (destination.current) navigate(destination.current)
-      }}
-      finalFocus={() => destination.current ? false : trigger.current} />}
-  </>
-}
-
-function SpaceDialog(props: SpaceAction & {
-  open: boolean
-  setOpen: (open: boolean) => void
-  onDone: (path: string | null) => void
-  onDismissed: () => void
-  finalFocus: () => HTMLButtonElement | false | null
-}) {
-  const { action, space, open, setOpen, onDone, onDismissed, finalFocus } = props
-  const phone = useMediaQuery("(width < 768px)")
-  const [name, setName] = useState(space?.name ?? "")
-  const [submitted, setSubmitted] = useState(false)
-  const formId = useId()
-  const nameInput = useRef<HTMLInputElement>(null)
-  const cancel = useRef<HTMLButtonElement>(null)
-  const pending = useRef(false)
-  const client = useQueryClient()
-  const normalized = name.trim()
-  const valid = Boolean(normalized) && !/[\p{Cc}\p{Cs}]/u.test(normalized)
-  const change = useMutation({
-    mutationFn: async () => {
-      if (action === "create") return studioApi.createSpace(normalized)
-      if (action === "rename") return studioApi.renameSpace(space.id, normalized)
-      await studioApi.archiveSpace(space.id)
-      return null
-    },
-    onSuccess: async result => {
-      await client.cancelQueries({ queryKey: keys.spaces })
-      if (result) {
-        client.setQueryData<Space[]>(keys.spaces, current => [...(current ?? []).filter(item => item.id !== result.id), result])
-      }
-      if (action === "archive") {
-        // Keep the current detail and dialog mounted until navigation finishes.
-        onDone("/spaces")
-        return
-      }
-      void client.invalidateQueries({ queryKey: keys.spaces })
-      onDone(action === "create" && result ? `/spaces/${result.id}` : null)
-    },
-  })
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (pending.current) return
-    setSubmitted(true)
-    if (action !== "archive" && !valid) return nameInput.current?.focus()
-    pending.current = true
-    try {
-      await change.mutateAsync()
-    } catch {
-      // The dialog renders the server error and allows retry.
-    } finally {
-      pending.current = false
-    }
-  }
-
-  return <ResponsiveOverlay phone={phone} open={open} onOpenChange={next => { if (!pending.current) setOpen(next) }}
-    onOpenChangeComplete={next => { if (!next) {
-      onDismissed()
-      if (action === "archive" && change.isSuccess) {
-        client.setQueryData<Space[]>(keys.spaces, current => current?.filter(item => item.id !== space.id))
-        void client.invalidateQueries({ queryKey: keys.spaces })
-      }
-    } }} title={action === "archive" ? `Archive ${space.name}?` : actionLabel[action]}
-    description={action === "archive" ? "Archiving removes this Space from Studio and stops its resource shares." :
-      action === "create" ? "Use a Space to group displays and shared resources." : "The new name appears wherever this Space is listed."}
-    initialFocus={action === "archive" ? cancel : nameInput} finalFocus={finalFocus}
-    footer={<>
-      <Button ref={cancel} variant="ghost" disabled={change.isPending} onClick={() => setOpen(false)}>Cancel</Button>
-      <Button type="submit" form={formId} variant={action === "archive" ? "destructive-outline" : "jade"}
-        loading={change.isPending}>{action === "create" ? "Create Space" : action === "rename" ? "Save name" : "Archive Space"}</Button>
-    </>}>
-    <form id={formId} className="grid gap-4" onSubmit={event => void submit(event)} noValidate>
-      {action !== "archive" && <Field invalid={submitted && !valid}>
-        <FieldLabel>Space name</FieldLabel>
-        <Input ref={nameInput} value={name} onChange={event => { setName(event.target.value); change.reset() }}
-          maxLength={120} disabled={change.isPending} required />
-        {submitted && !valid && <FieldError match>Enter a valid Space name.</FieldError>}
-      </Field>}
-      {change.isError && <Alert variant="error">{problemMessage(change.error)}</Alert>}
-    </form>
-  </ResponsiveOverlay>
 }

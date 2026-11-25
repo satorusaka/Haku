@@ -1,8 +1,7 @@
-import { ArrowDown, ArrowUp, Ellipsis, RotateCw, Search } from "lucide-react"
-import { useRef, type ReactNode } from "react"
+import { ArrowDown, ArrowUp, Ellipsis } from "lucide-react"
+import { useRef } from "react"
 import type { HouseholdAccount, PendingInvitation } from "@/api/client"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { cn } from "@/lib/utils"
@@ -17,30 +16,6 @@ type Sort = "ascending" | "descending"
 
 const column = "font-mono text-xs font-normal uppercase tracking-[0.1em] text-haku-tertiary"
 const cell = "whitespace-normal wrap-anywhere text-haku-secondary"
-
-export function PeopleToolbar({ search, onSearch, isRefreshing, onRefresh, sort, onSort, action }: {
-  search: string
-  onSearch: (value: string) => void
-  isRefreshing: boolean
-  onRefresh: () => void
-  sort: Sort
-  onSort: () => void
-  action: ReactNode
-}) {
-  return <div className="mt-4 flex flex-wrap items-center gap-2 sm:mt-6">
-    <div className="relative order-last w-full md:order-none md:w-80">
-      <Input type="search" aria-label="Search people" placeholder="Search people" value={search}
-        onChange={event => onSearch(event.currentTarget.value)} className="[&_input]:ps-8" />
-      <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-haku-secondary" aria-hidden />
-    </div>
-    <Button variant="outline" size="icon" loading={isRefreshing} onClick={onRefresh} aria-label="Refresh people"><RotateCw aria-hidden /></Button>
-    <Button variant="outline" size="icon" className="md:hidden" onClick={onSort}
-      aria-label={sort === "ascending" ? "Sort names descending" : "Sort names ascending"}>
-      {sort === "ascending" ? <ArrowUp aria-hidden /> : <ArrowDown aria-hidden />}
-    </Button>
-    {action}
-  </div>
-}
 
 export function PeopleRoster({ people, sort, onSort, onAction }: {
   people: Person[]
