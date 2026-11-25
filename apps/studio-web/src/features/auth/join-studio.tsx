@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { useEffect, useRef, useState, type FormEvent } from "react"
+import { useRef, useState, type FormEvent } from "react"
 import { Link, Navigate, useLocation, useNavigate } from "react-router"
 import { studioApi } from "@/api/client"
 import { problemMessage } from "@/api/errors"
@@ -14,12 +14,29 @@ import { AuthMessage } from "./auth-gate"
 
 export default function JoinStudio() {
   const auth = useAuthState()
-  const client = useQueryClient()
-  const navigate = useNavigate()
   const { hash } = useLocation()
   const invitationCode = new URLSearchParams(hash.slice(1)).get("invite")
-  const [code, setCode] = useState(invitationCode ?? "")
-  useEffect(() => { setCode(invitationCode ?? "") }, [invitationCode])
+  if (auth.isPending) return <AuthMessage title="Loading Studio" />
+  if (auth.isError) return <AuthMessage title="Couldn’t reach Haku">
+    <p>{problemMessage(auth.error)}</p><Button variant="outline" onClick={() => void auth.refetch()}>Try again</Button>
+  </AuthMessage>
+  if (auth.data.account) {
+    if (invitationCode === null) return <Navigate to="/spaces" replace />
+    return <AuthMessage title="You’re already signed in">
+      <p>Open the invitation link in a browser where you’re signed out of Studio to create an Editor account.</p>
+      <Button variant="outline" render={<Link to="/spaces" replace />}>Back to Spaces</Button>
+    </AuthMessage>
+  }
+  if (auth.data.bootstrapRequired) return <Navigate to="/sign-in" replace />
+
+  return <JoinForm key={hash} initialCode={invitationCode ?? ""}
+    oidcAvailable={auth.data.oidcAvailable} />
+}
+
+function JoinForm({ initialCode, oidcAvailable }: { initialCode: string; oidcAvailable: boolean }) {
+  const client = useQueryClient()
+  const navigate = useNavigate()
+  const [code, setCode] = useState(initialCode)
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
   const [confirmation, setConfirmation] = useState("")
@@ -39,7 +56,7 @@ export default function JoinStudio() {
     onSuccess: async account => {
       await client.cancelQueries()
       client.clear()
-      client.setQueryData(keys.auth, { bootstrapRequired: false, oidcAvailable: auth.data?.oidcAvailable ?? false, account })
+      client.setQueryData(keys.auth, { bootstrapRequired: false, oidcAvailable, account })
       navigate("/spaces", { replace: true })
     },
     onSettled: () => { pending.current = false },
@@ -56,19 +73,6 @@ export default function JoinStudio() {
     pending.current = true
     join.mutate()
   }
-
-  if (auth.isPending) return <AuthMessage title="Loading Studio" />
-  if (auth.isError) return <AuthMessage title="Couldn’t reach Haku">
-    <p>{problemMessage(auth.error)}</p><Button variant="outline" onClick={() => void auth.refetch()}>Try again</Button>
-  </AuthMessage>
-  if (auth.data.account) {
-    if (invitationCode === null) return <Navigate to="/spaces" replace />
-    return <AuthMessage title="You’re already signed in">
-      <p>Open the invitation link in a browser where you’re signed out of Studio to create an Editor account.</p>
-      <Button variant="outline" render={<Link to="/spaces" replace />}>Back to Spaces</Button>
-    </AuthMessage>
-  }
-  if (auth.data.bootstrapRequired) return <Navigate to="/sign-in" replace />
 
   return <main className="grid min-h-dvh place-items-center bg-haku-canvas bg-[radial-gradient(var(--haku-studio-divider)_1px,transparent_1px)] bg-size-[20px_20px] px-4 py-8">
     <Card className="w-full max-w-[400px]">

@@ -875,6 +875,7 @@ test("Owner invites, manages Space access, and re-enables a disabled Editor", as
 
     await editorPage.goto(second.url.href)
     await expect(code).toHaveValue(new URLSearchParams(second.url.hash.slice(1)).get("invite")!)
+    await expect(editorPage.getByRole("alert")).toHaveCount(0)
     await editorPage.setViewportSize({ width: 390, height: 844 })
     await expect(confirmation).toHaveAttribute("type", "password")
     await editorPage.screenshot({ path: info.outputPath("join-with-invitation-phone.png"), animations: "disabled", scale: "css",
