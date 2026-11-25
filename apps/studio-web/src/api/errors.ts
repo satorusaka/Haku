@@ -38,7 +38,7 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
     case "RESOURCE_RETIRED":
       return "This resource has been retired. Choose another resource."
     case "INVALID_INVITATION":
-      return "This invitation is invalid or expired. Ask the Owner for a new code."
+      return "This invitation is invalid or expired. Ask the Owner for a new invitation."
     case "INVITATION_LIMIT":
       return "The server has reached its invitation limit. Wait for an invitation to expire or be used."
     case "USERNAME_IN_USE":
