@@ -19,6 +19,7 @@ const actionLabels: Record<string, string> = {
   "owner.recover": "Owner account recovered",
   "installation.restore": "Installation access reset",
   "account.disable": "Editor disabled",
+  "account.enable": "Editor re-enabled",
   "account.password": "Password changed",
   "account.oidc.link": "OpenID Connect linked",
   "account.oidc.unlink": "OpenID Connect unlinked",

@@ -25,7 +25,7 @@ import { archiveSpace, assignMember, createSpace, listMemberships, removeMember,
 import { registerResourceRoutes } from '../spaces/resource-routes.ts'
 import { listAccessibleSpaces } from '../spaces/store.ts'
 import { registerWidgetRoutes } from '../widgets/routes.ts'
-import { disableEditor, listAccounts } from './accounts.ts'
+import { disableEditor, enableEditor, listAccounts } from './accounts.ts'
 import { requireOwner, requireSession, sessionCookie } from './http.ts'
 import { initializeHousehold, normalizeUsername } from './bootstrap.ts'
 import { createEditorInvitation, redeemEditorInvitation, revokeEditorInvitation } from './invitations.ts'
@@ -262,6 +262,17 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
     const owner = await requireOwner(pool, request)
     const { userId } = validate(accountParams, request.params)
     await auditedChange(pool, humanAudit(owner, request.id), 'account.disable', [userId], db => disableEditor(db, userId))
+    return reply.code(204).send()
+  })
+
+  app.post('/api/v1/accounts/:userId/enable', async (request, reply) => {
+    const owner = await requireOwner(pool, request)
+    const { userId } = validate(accountParams, request.params)
+    await inV1Transaction(pool, async db => {
+      if (await enableEditor(db, userId)) {
+        await recordAudit(db, humanAudit(owner, request.id), 'account.enable', [userId])
+      }
+    })
     return reply.code(204).send()
   })
 

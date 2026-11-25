@@ -87,6 +87,7 @@ export const studioApi = {
   archiveSpace: (id: string) => apiNoContent(`/spaces/${path(id)}`, { method: "DELETE" }),
   accounts: (signal?: AbortSignal) => all("/accounts", v1AccountPageSchema, signal),
   disableEditor: (id: string) => apiNoContent(`/accounts/${path(id)}`, { method: "DELETE" }),
+  enableEditor: (id: string) => apiNoContent(`/accounts/${path(id)}/enable`, { method: "POST" }),
   createInvitation: (spaceIds: string[]) => apiV1("/invitations", v1InvitationSchema, { method: "POST", body: { spaceIds } }),
   revokeInvitation: (id: string) => apiNoContent(`/invitations/${path(id)}`, { method: "DELETE" }),
   redeemInvitation: (code: string, username: string, password: string) =>

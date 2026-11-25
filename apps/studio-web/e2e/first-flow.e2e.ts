@@ -795,7 +795,7 @@ test("Editor navigation and Server v1 keep integrations Owner-only", async ({ pa
   expect((await page.request.get(`${origin}/api/v1/integrations`)).status()).toBe(403)
 })
 
-test("Owner invites, manages Space access, and disables an Editor", async ({ page, browser }, info) => {
+test("Owner invites, manages Space access, and re-enables a disabled Editor", async ({ page, browser }, info) => {
   await openOwnerStudio(page)
   const api = `${origin}/api/v1`
   const createdSpace = await page.request.post(`${api}/spaces`, { headers: { Origin: origin }, data: { name: "People workshop" } })
@@ -846,6 +846,14 @@ test("Owner invites, manages Space access, and disables an Editor", async ({ pag
     await editorPage.goto("people")
     await expect(editorPage).toHaveURL(/\/studio\/displays$/)
     expect((await editorPage.request.get(`${api}/accounts`)).status()).toBe(403)
+    const headers = { Origin: origin }
+    const { account: invitedAccount } = await (await editorPage.request.get(`${api}/auth/state`)).json()
+    const enableUrl = `${api}/accounts/${invitedAccount.id}/enable`
+    expect((await editorPage.request.post(enableUrl, { headers })).status()).toBe(403)
+    const { account: ownerAccount } = await (await page.request.get(`${api}/auth/state`)).json()
+    const enableOwner = await page.request.post(`${api}/accounts/${ownerAccount.id}/enable`, { headers })
+    expect(enableOwner.status()).toBe(409)
+    expect((await enableOwner.json()).code).toBe("OWNER_PROTECTED")
 
     await page.reload()
     await expect(page.getByText(username, { exact: true })).toBeVisible()
@@ -879,6 +887,37 @@ test("Owner invites, manages Space access, and disables an Editor", async ({ pag
     await expect(disable).toBeHidden()
     await expect(page.getByRole("list", { name: "People" }).getByText("Disabled", { exact: true })).toBeVisible()
     expect((await editorPage.request.get(`${api}/spaces`)).status()).toBe(401)
+
+    const actions = page.getByRole("button", { name: `Actions for ${username}` })
+    await actions.click()
+    const enableAction = page.getByRole("menuitem", { name: "Re-enable account" })
+    await expect(enableAction).toBeVisible()
+    await capture(page, info, "disabled-editor-actions-phone")
+    await enableAction.click()
+    const enable = page.getByRole("dialog", { name: `Re-enable ${username}?` })
+    await expect(enable).toHaveCSS("opacity", "1")
+    await expect(enable.getByRole("button", { name: "Cancel" })).toBeFocused()
+    await capture(page, info, "reenable-editor-phone")
+    await enable.getByRole("button", { name: "Re-enable account" }).click()
+    await expect(enable).toBeHidden()
+    const row = page.getByRole("list", { name: "People" }).getByRole("listitem").filter({ hasText: username })
+    await expect(row.getByText("Active", { exact: true })).toBeVisible()
+    await expect(page.getByRole("status").filter({ hasText: `${username} was re-enabled.` })).toBeVisible()
+    expect((await editorPage.request.get(`${api}/spaces`)).status()).toBe(401)
+    expect((await page.request.post(enableUrl, { headers })).status()).toBe(204)
+    await signIn(editorPage, { username, password: "disposable-invitation-password" })
+    await editorPage.goto("spaces")
+    await expect(editorPage.getByRole("link", { name: "Home", exact: true })).toBeVisible()
+    await expect(editorPage.getByRole("link", { name: "People workshop" })).toHaveCount(0)
+
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.getByRole("link", { name: "Activity", exact: true }).click()
+    const audit = page.getByRole("list", { name: "Audit events" }).getByRole("listitem").filter({ hasText: "Editor re-enabled" })
+    await expect(audit.first()).toBeVisible()
+    const { items } = await (await page.request.get(`${api}/owner/audit?limit=50`)).json()
+    expect(items.filter((entry: { action: string; targetIds: string[] }) =>
+      entry.action === "account.enable" && entry.targetIds.includes(invitedAccount.id))).toHaveLength(1)
+    await capture(page, info, "reenable-editor-activity-desktop")
   } finally {
     await guest.close()
   }

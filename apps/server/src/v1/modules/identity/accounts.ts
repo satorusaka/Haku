@@ -31,3 +31,10 @@ export async function disableEditor(connection: PoolClient, accountId: string) {
   await connection.query('UPDATE haku_v1.accounts SET enabled = false WHERE id = $1', [accountId])
   await connection.query('DELETE FROM haku_v1.human_sessions WHERE account_id = $1', [accountId])
 }
+
+export async function enableEditor(connection: PoolClient, accountId: string) {
+  const account = await requireEditorAccount(connection, accountId)
+  if (account.enabled) return false
+  await connection.query('UPDATE haku_v1.accounts SET enabled = true WHERE id = $1', [accountId])
+  return true
+}

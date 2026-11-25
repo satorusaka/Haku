@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { UserPlus, Users } from "lucide-react"
+import { Ellipsis, UserPlus, Users } from "lucide-react"
 import { useId, useRef, useState, type FormEvent } from "react"
 import { studioApi, type Account } from "@/api/client"
 import { problemMessage } from "@/api/errors"
@@ -11,12 +11,13 @@ import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu"
 import { LiveShell } from "@/features/live-shell"
 import { StatusBadge } from "@/shell/status-badge"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { peopleKeys, useAccounts } from "./data"
 
-type Action = { kind: "invite" } | { kind: "disable"; account: Account }
+type Action = { kind: "invite" } | { kind: "disable" | "enable"; account: Account }
 
 export default function People() {
   const accounts = useAccounts()
@@ -57,13 +58,33 @@ export default function People() {
           <StatusBadge tone={account.active ? "positive" : "neutral"}>{account.active ? "Active" : "Disabled"}</StatusBadge>
           {account.role === "editor" && account.active && <Button variant="destructive-outline" size="sm" aria-label={`Disable ${account.username}`}
             onClick={event => show({ kind: "disable", account }, event.currentTarget)}>Disable</Button>}
+          {account.role === "editor" && !account.active && <DisabledEditorActions username={account.username}
+            onEnable={button => show({ kind: "enable", account }, button)} />}
         </li>)}
       </ul>}
     {action?.kind === "invite" && <InviteEditor open={open} setOpen={setOpen} onDismissed={() => setAction(null)} finalFocus={finalFocus} />}
-    {action?.kind === "disable" && <DisableEditor account={action.account} open={open} setOpen={setOpen}
-      onDismissed={() => setAction(null)} finalFocus={finalFocus}
-      onDone={() => { setNotice(`${action.account.username} was disabled.`); setOpen(false) }} />}
+    {action && action.kind !== "invite" && <EditorAccessDialog account={action.account} enable={action.kind === "enable"}
+      open={open} setOpen={setOpen} onDismissed={() => setAction(null)} finalFocus={finalFocus}
+      onDone={() => {
+        setNotice(`${action.account.username} was ${action.kind === "enable" ? "re-enabled" : "disabled"}.`)
+        setOpen(false)
+      }} />}
   </LiveShell>
+}
+
+function DisabledEditorActions({ username, onEnable }: {
+  username: string
+  onEnable: (button: HTMLButtonElement) => void
+}) {
+  const trigger = useRef<HTMLButtonElement>(null)
+  return <Menu>
+    <MenuTrigger ref={trigger} render={<Button variant="outline" size="icon-sm" aria-label={`Actions for ${username}`} />}>
+      <Ellipsis aria-hidden />
+    </MenuTrigger>
+    <MenuPopup align="end">
+      <MenuItem onClick={() => { if (trigger.current) onEnable(trigger.current) }}>Re-enable account</MenuItem>
+    </MenuPopup>
+  </Menu>
 }
 
 type OverlayState = {
@@ -151,8 +172,9 @@ function InviteEditor({ open, setOpen, onDismissed, finalFocus }: OverlayState) 
   </ResponsiveOverlay>
 }
 
-function DisableEditor({ account, open, setOpen, onDismissed, finalFocus, onDone }: OverlayState & {
+function EditorAccessDialog({ account, enable, open, setOpen, onDismissed, finalFocus, onDone }: OverlayState & {
   account: Account
+  enable: boolean
   onDone: () => void
 }) {
   const phone = useMediaQuery("(width < 768px)")
@@ -160,11 +182,11 @@ function DisableEditor({ account, open, setOpen, onDismissed, finalFocus, onDone
   const cancel = useRef<HTMLButtonElement>(null)
   const pending = useRef(false)
   const change = useMutation({
-    mutationFn: () => studioApi.disableEditor(account.id),
+    mutationFn: () => enable ? studioApi.enableEditor(account.id) : studioApi.disableEditor(account.id),
     onSuccess: async () => {
       await client.cancelQueries({ queryKey: peopleKeys.accounts })
       client.setQueryData<Account[]>(peopleKeys.accounts, current =>
-        current?.map(item => item.id === account.id ? { ...item, active: false } : item))
+        current?.map(item => item.id === account.id ? { ...item, active: enable } : item))
       void client.invalidateQueries({ queryKey: peopleKeys.accounts })
       void client.invalidateQueries({ queryKey: peopleKeys.memberships })
       onDone()
@@ -174,14 +196,16 @@ function DisableEditor({ account, open, setOpen, onDismissed, finalFocus, onDone
 
   return <ResponsiveOverlay phone={phone} open={open} onOpenChange={next => { if (!pending.current) setOpen(next) }}
     onOpenChangeComplete={next => { if (!next) onDismissed() }} initialFocus={cancel} finalFocus={finalFocus}
-    title={`Disable ${account.username}?`} description="Haku signs this Editor out and ends their access to all Spaces."
+    title={`${enable ? "Re-enable" : "Disable"} ${account.username}?`}
+    description={enable ? "This Editor can sign in again and access the active Spaces they still belong to." :
+      "Haku signs this Editor out and ends their access to all Spaces."}
     footer={<>
       <Button ref={cancel} variant="outline" disabled={change.isPending} onClick={() => setOpen(false)}>Cancel</Button>
-      <Button variant="destructive-outline" loading={change.isPending} onClick={() => {
+      <Button variant={enable ? "jade" : "destructive-outline"} loading={change.isPending} onClick={() => {
         if (pending.current) return
         pending.current = true
         change.mutate()
-      }}>Disable Editor</Button>
+      }}>{enable ? "Re-enable account" : "Disable Editor"}</Button>
     </>}>
     {change.isError && <Alert variant="error">{problemMessage(change.error)}</Alert>}
   </ResponsiveOverlay>

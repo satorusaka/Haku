@@ -50,7 +50,7 @@ The household migration binds a v1 database to its provisioned PostgreSQL servin
 
 The Owner can issue and revoke Editor invitations for selected active Spaces. The invitation response returns the code once. Share it privately with the intended Editor. Redemption consumes the code and creates the account, memberships and local session together. Invitations expire after 24 hours and cannot be redeemed if any assigned Space is archived.
 
-The Owner creates, renames and archives Spaces, manages Editor memberships and can disable an Editor. Disabling an Editor revokes that account’s sessions in the same transaction. The Home Space created at installation remains active, and its visible name can be changed.
+The Owner creates, renames and archives Spaces, manages Editor memberships and can disable an Editor. Disabling an Editor revokes that account’s sessions in the same transaction. The Owner can re-enable a disabled Editor. Once the Editor signs in again, their existing memberships in active Spaces grant access. A repeated request to enable an active Editor succeeds without an additional audit event. The Home Space created at installation remains active, and its visible name can be changed.
 
 The Owner registers displays in a Space and can rename or retire them. Registration creates the initial Home draft in the same transaction. Renaming preserves the display ID. Editors can read displays and their drafts within assigned Spaces. A Space cannot be archived while it has active displays.
 
