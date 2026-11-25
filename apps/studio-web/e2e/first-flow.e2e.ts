@@ -503,7 +503,9 @@ test("HAK-92: a browser completes OIDC hand-off, consent and Server v1 callback"
   expect(linked.ok()).toBe(true)
   await page.goto((await linked.json()).redirectUrl)
   await completeProvider(page)
-  await expect(page.getByRole("heading", { name: "Displays", level: 1 })).toBeVisible()
+  await expect(page).toHaveURL(`${origin}/studio/account?oidc=linked`)
+  await expect(page.getByRole("heading", { name: "Account settings", level: 1 })).toBeVisible()
+  await expect(page.getByText("OpenID Connect linked.", { exact: true })).toBeVisible()
   const state = await page.request.get(`${origin}/api/v1/auth/state`)
   expect((await state.json()).account.oidcLinked).toBe(true)
 
