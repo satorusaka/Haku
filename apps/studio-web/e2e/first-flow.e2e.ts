@@ -586,6 +586,7 @@ test("Owner tests and adds an integration, inspects resources, and reviews devic
   const retire = page.getByRole("dialog", { name: `Retire connection for ${name}?` })
   await expect(retire.getByRole("link", { name: "Control rehearsal" })).toBeVisible()
   await expect(retire.getByRole("button", { name: "Retire connection" })).toBeDisabled()
+  await expect(retire).toHaveCSS("opacity", "1")
   await capture(page, info, "I9-retirement-blocked-phone")
   await retire.getByRole("button", { name: "Cancel" }).click()
   await expect(retire).toBeHidden()

@@ -3,7 +3,7 @@ import { useId, useRef, useState, type FormEvent, type RefObject } from "react"
 import { Link, useNavigate } from "react-router"
 import { studioApi, type Integration } from "@/api/client"
 import { problemMessage } from "@/api/errors"
-import { useFleet } from "@/api/queries"
+import { keys, useFleet } from "@/api/queries"
 import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -31,8 +31,10 @@ export function IntegrationLifecycle({ integration, phone, fallbackFocus }: {
   const trigger = useRef<HTMLButtonElement | null>(null)
   const retired = useRef(false)
   const navigate = useNavigate()
+  const client = useQueryClient()
 
   function show(next: Action, button: HTMLButtonElement) {
+    if (next === "retire") void client.invalidateQueries({ queryKey: keys.spaces })
     trigger.current = button
     setNotice("")
     setAction(next)
