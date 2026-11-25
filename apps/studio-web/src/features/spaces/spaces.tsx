@@ -7,11 +7,13 @@ import { problemMessage } from "@/api/errors"
 import { keys, useSpaces } from "@/api/queries"
 import { EmptyState } from "@/components/haku/empty-state"
 import { PageHeader } from "@/components/haku/page-header"
+import { ActionMenu } from "@/components/haku/action-menu"
 import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { MenuItem, MenuSeparator } from "@/components/ui/menu"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 import { LiveShell } from "@/features/live-shell"
 import { useIsOwner } from "@/session/session"
@@ -25,7 +27,7 @@ export function Spaces() {
   const active = spaces.data?.filter(space => !space.archived).sort((a, b) => a.name.localeCompare(b.name)) ?? []
   return <LiveShell title="Spaces" section="spaces">
     <PageHeader title="Spaces" description="Manage which displays and resources belong together.">
-      {owner && <div className="mt-4"><ManageSpace action="create" /></div>}
+      {owner && <div className="mt-4"><ManageSpace /></div>}
     </PageHeader>
     {spaces.isPending ? <p role="status" className="px-4 sm:px-6 lg:px-10">Loading Spaces…</p> :
       spaces.isError ? <EmptyState icon={<House />} title="Couldn’t load Spaces" description={problemMessage(spaces.error)}
@@ -73,7 +75,7 @@ function SpaceDetailContent({ id }: { id: string }) {
       </nav>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <h1 tabIndex={-1} ref={heading} className="min-w-0 wrap-anywhere text-2xl font-normal outline-none">{space.name}</h1>
-        {owner && <div className="flex flex-wrap gap-2"><ManageSpace action="rename" space={space} /><ManageSpace action="archive" space={space} /></div>}
+        {owner && <ManageSpace space={space} />}
       </div>
     </header>
     <Tabs value={tab} onValueChange={value => setParams(value === "displays" ? {} : { tab: value }, { replace: true })}>
@@ -115,22 +117,31 @@ type SpaceAction = { action: "create"; space?: never } | { action: "rename" | "a
 
 const actionLabel = { create: "New Space", rename: "Rename Space", archive: "Archive Space" }
 
-function ManageSpace(props: SpaceAction) {
-  const [mounted, setMounted] = useState(false)
+function ManageSpace({ space }: { space?: Space }) {
+  const [dialog, setDialog] = useState<SpaceAction | null>(null)
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const destination = useRef<string | null>(null)
   const navigate = useNavigate()
-  const label = actionLabel[props.action]
+
+  function show(next: SpaceAction) {
+    destination.current = null
+    setDialog(next)
+    setOpen(true)
+  }
+
   return <>
-    <Button ref={trigger} variant={props.action === "create" ? "jade" : props.action === "archive" ? "destructive-outline" : "outline"}
-      onClick={() => { destination.current = null; setMounted(true); setOpen(true) }}>
-      {props.action === "create" && <Plus aria-hidden />}{label}
-    </Button>
-    {mounted && <SpaceDialog {...props} open={open} setOpen={setOpen}
+    {space ? <ActionMenu label="Space actions" triggerRef={trigger}>
+      <MenuItem closeOnClick onClick={() => show({ action: "rename", space })}>Rename Space</MenuItem>
+      <MenuSeparator />
+      <MenuItem closeOnClick variant="destructive" onClick={() => show({ action: "archive", space })}>Archive Space</MenuItem>
+    </ActionMenu> : <Button ref={trigger} variant="jade" onClick={() => show({ action: "create" })}>
+      <Plus aria-hidden />New Space
+    </Button>}
+    {dialog && <SpaceDialog {...dialog} open={open} setOpen={setOpen}
       onDone={path => { destination.current = path; setOpen(false) }}
       onDismissed={() => {
-        setMounted(false)
+        setDialog(null)
         if (destination.current) navigate(destination.current)
       }}
       finalFocus={() => destination.current ? false : trigger.current} />}
@@ -204,7 +215,7 @@ function SpaceDialog(props: SpaceAction & {
       action === "create" ? "Use a Space to group displays and shared resources." : "The new name appears wherever this Space is listed."}
     initialFocus={action === "archive" ? cancel : nameInput} finalFocus={finalFocus}
     footer={<>
-      <Button ref={cancel} variant="outline" disabled={change.isPending} onClick={() => setOpen(false)}>Cancel</Button>
+      <Button ref={cancel} variant="ghost" disabled={change.isPending} onClick={() => setOpen(false)}>Cancel</Button>
       <Button type="submit" form={formId} variant={action === "archive" ? "destructive-outline" : "jade"}
         loading={change.isPending}>{action === "create" ? "Create Space" : action === "rename" ? "Save name" : "Archive Space"}</Button>
     </>}>

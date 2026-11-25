@@ -76,7 +76,7 @@ export function DisplaysOverlay({ overlay, phone, open, onOpenChange, onDismisse
       </form>
     )
     footer = <>
-      <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+      <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
       <Button type="submit" variant="jade" form={formId} disabled={!name.trim()}>Create display</Button>
     </>
   } else {

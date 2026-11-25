@@ -133,7 +133,7 @@ function ActionDialog({ action, integration, phone, open, onOpenChange, onDone, 
     onOpenChangeComplete={next => { if (!next) onDismissed() }} title={`${label} for ${integration.name}?`}
     description={description} initialFocus={isRotate && !phone ? input : cancel} finalFocus={finalFocus}
     footer={<>
-      <Button ref={cancel} variant="outline" disabled={change.isPending} onClick={() => onOpenChange(false)}>Cancel</Button>
+      <Button ref={cancel} variant="ghost" disabled={change.isPending} onClick={() => onOpenChange(false)}>Cancel</Button>
       <Button type="submit" form={formId} loading={change.isPending} disabled={blocked}
         variant={isRetire || action === "disable" ? "destructive-outline" : "jade"}>{label}</Button>
     </>}>

@@ -88,7 +88,7 @@ export function SpaceMembers({ space }: { space: Space }) {
       description={action.kind === "add" ? `Choose an Editor to give access to ${space.name}.` :
         `This Editor loses access to ${space.name} and its displays and resources.`}
       footer={<>
-        <Button ref={cancel} variant="outline" disabled={change.isPending} onClick={() => setOpen(false)}>Cancel</Button>
+        <Button ref={cancel} variant="ghost" disabled={change.isPending} onClick={() => setOpen(false)}>Cancel</Button>
         {action.kind === "remove" && <Button variant="destructive-outline" loading={change.isPending}
           onClick={() => submit(action.account, true)}>Remove member</Button>}
       </>}>

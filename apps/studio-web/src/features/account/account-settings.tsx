@@ -144,7 +144,7 @@ function RevokeSession({ session, open, setOpen, phone, onDismissed, finalFocus,
     description={session.current ? "You’ll need to sign in again to use Studio here." :
       `The browser that signed in on ${lastSeenLabel(session.createdAt)} will lose access.`}
     footer={<>
-      <Button ref={cancel} variant="outline" disabled={change.isPending} onClick={() => setOpen(false)}>Cancel</Button>
+      <Button ref={cancel} variant="ghost" disabled={change.isPending} onClick={() => setOpen(false)}>Cancel</Button>
       <Button variant="destructive-outline" loading={change.isPending} onClick={() => {
         if (pending.current) return
         pending.current = true
@@ -199,7 +199,7 @@ function SecurityDialog({ action, open, setOpen, phone, onDismissed, finalFocus,
     onOpenChangeComplete={value => { if (!value) onDismissed() }} initialFocus={phone ? undefined : passwordInput} finalFocus={finalFocus}
     title={detail.title} description={detail.description}
     footer={<>
-      <Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>Cancel</Button>
+      <Button variant="ghost" disabled={busy} onClick={() => setOpen(false)}>Cancel</Button>
       <Button type="submit" form={formId} loading={busy} variant={action === "unlink" ? "destructive-outline" : "jade"}>
         {action === "link" ? "Continue to provider" : detail.title}
       </Button>

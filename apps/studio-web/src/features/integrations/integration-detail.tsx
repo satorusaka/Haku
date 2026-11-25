@@ -6,9 +6,11 @@ import { studioApi, type Integration, type IntegrationResource } from "@/api/cli
 import { isNotFound, problemMessage } from "@/api/errors"
 import { DetailRow, DetailSection } from "@/components/haku/detail-section"
 import { EmptyState } from "@/components/haku/empty-state"
+import { ActionMenu } from "@/components/haku/action-menu"
 import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { MenuItem } from "@/components/ui/menu"
 import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
@@ -83,8 +85,11 @@ function IntegrationContent({ integration, heading, error }: {
           <h1 ref={heading} tabIndex={-1} className="wrap-anywhere text-2xl leading-8 font-normal outline-none">{integration.name}</h1>
           <p className="mt-2 text-sm text-haku-secondary">{kindLabel[integration.kind]}</p>
         </div>
-        {integration.enabled && <Button variant="outline" loading={reconnect.isPending}
-          onClick={() => reconnect.mutate()}><RotateCw aria-hidden />Reconnect</Button>}
+        {integration.enabled && <ActionMenu label="Integration actions">
+          <MenuItem closeOnClick disabled={reconnect.isPending} onClick={() => reconnect.mutate()}>
+            <RotateCw aria-hidden />Reconnect
+          </MenuItem>
+        </ActionMenu>}
       </div>
       {error && <Alert variant="error" className="mt-3">Couldn’t refresh connection status.</Alert>}
       {reconnect.isError && <Alert variant="error" className="mt-3">{problemMessage(reconnect.error)}</Alert>}
@@ -219,7 +224,7 @@ function PolicyDialog({ integration, enabled, phone, open, onOpenChange, afterCl
     onSettled: () => { pending.current = false },
   })
   const action = enabled ? "Allow device control" : "Turn off device control"
-  const cancel = <Button variant="outline" disabled={change.isPending} onClick={() => onOpenChange(false)}>Cancel</Button>
+  const cancel = <Button variant="ghost" disabled={change.isPending} onClick={() => onOpenChange(false)}>Cancel</Button>
   const confirm = <Button variant={enabled ? "jade" : "destructive-outline"} loading={change.isPending}
     disabled={enabled && (!impact.isSuccess || impact.isFetching)} onClick={() => {
       if (pending.current) return
