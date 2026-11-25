@@ -34,6 +34,7 @@ export function useFleet() {
   const displays: Display[] = lists.flatMap(list => list.data ?? []).filter(display => !display.archived)
   return {
     spaces: active,
+    spaceCount: spaces.isSuccess ? active.length : undefined,
     displays,
     pending,
     error,

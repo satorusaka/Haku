@@ -41,6 +41,10 @@ async function mockStudio(page: Page, signedIn = false) {
     }
     if (!state.signedIn) return fail(401, "SESSION_REQUIRED")
     if (path === "/spaces") return ok(list([space]))
+    if (path === "/integrations") return ok(list([]))
+    if (path === "/accounts") return ok(list([owner, {
+      id: "00000000-0000-4000-8000-00000000000b", username: "mika", role: "editor", active: false, oidcLinked: false,
+    }]))
     if (path === `/spaces/${space.id}/displays`) return state.displayError ? fail(500, "UNAVAILABLE") : ok(list([display]))
     if (path === `/displays/${display.id}`) return ok(display)
     if (path === `/displays/${display.id}/publications/${display.activeRevisionId}`) {
@@ -103,4 +107,31 @@ test("a failed fleet read can retry, and an expired session clears the live view
   await expect(page.getByText("Your session ended.")).toBeVisible()
   await expect(page.getByRole("link", { name: "Kitchen panel" })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Continue with OpenID Connect" })).toHaveCount(0)
+})
+
+test("live sidebar counts and collapsed tooltips follow collection totals", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop-1440", "Only the desktop sidebar collapses.")
+  await mockStudio(page, true)
+  await page.goto("displays")
+  const nav = page.getByRole("navigation", { name: "Main" })
+  const spaces = nav.getByRole("link", { name: "Spaces", exact: true })
+  await expect(spaces).toHaveAccessibleDescription("1")
+  await expect(nav.getByRole("link", { name: "Displays", exact: true })).toHaveAccessibleDescription("1")
+  await expect(nav.getByRole("link", { name: "Integrations", exact: true })).toHaveAccessibleDescription("0")
+  await expect(nav.getByRole("link", { name: "People", exact: true })).toHaveAccessibleDescription("2")
+  await expect(nav.getByRole("link", { name: "Activity", exact: true })).not.toHaveAttribute("aria-describedby")
+  await page.getByRole("button", { name: "Collapse sidebar" }).click()
+  const bounds = await spaces.boundingBox()
+  expect(bounds).toMatchObject({ width: 40, height: 40 })
+  await spaces.hover()
+  await expect(page.getByRole("tooltip")).toHaveText("Spaces · 1")
+  await page.screenshot({ path: info.outputPath("collapsed-sidebar-tooltip.png"), animations: "disabled", scale: "css" })
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("tooltip")).toBeHidden()
+  await page.mouse.move(300, 0)
+  await page.keyboard.press("Tab")
+  await spaces.focus()
+  await expect(page.getByRole("tooltip")).toHaveText("Spaces · 1")
+  await page.getByRole("button", { name: "Expand sidebar" }).hover()
+  await expect(page.getByRole("tooltip")).toHaveText("Expand sidebar")
 })

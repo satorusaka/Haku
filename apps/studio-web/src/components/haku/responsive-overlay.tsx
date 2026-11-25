@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils"
 type PopupProps = ComponentProps<typeof DialogPopup>
 
 export function ResponsiveOverlay({ phone, open, onOpenChange, onOpenChangeComplete, title, description,
-  initialFocus, finalFocus, pairing, children, footer }: {
+  initialFocus, finalFocus, pairing, showCloseButton = true, children, footer }: {
   phone: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -16,6 +16,7 @@ export function ResponsiveOverlay({ phone, open, onOpenChange, onOpenChangeCompl
   initialFocus?: PopupProps["initialFocus"]
   finalFocus: PopupProps["finalFocus"]
   pairing?: boolean
+  showCloseButton?: boolean
   children: ReactNode
   footer: ReactNode
 }) {
@@ -31,7 +32,7 @@ export function ResponsiveOverlay({ phone, open, onOpenChange, onOpenChangeCompl
     )
     return (
       <Drawer {...rootProps}>
-        <DrawerPopup {...popupProps} showBar showCloseButton className={pairing ? "h-[600px]" : undefined}>
+        <DrawerPopup {...popupProps} showBar showCloseButton={showCloseButton} className={pairing ? "h-[600px]" : undefined}>
           {pairing ? (
             <DrawerPanel className="p-0!">
               {header}
@@ -55,7 +56,7 @@ export function ResponsiveOverlay({ phone, open, onOpenChange, onOpenChangeCompl
 
   return (
     <Dialog {...rootProps}>
-      <DialogPopup {...popupProps} data-displays-overlay bottomStickOnMobile={false} className={pairing ? "max-w-[600px]" : "max-w-[520px]"}>
+      <DialogPopup {...popupProps} data-displays-overlay bottomStickOnMobile={false} showCloseButton={showCloseButton} className={pairing ? "max-w-[600px]" : "max-w-[520px]"}>
         <DialogHeader className="pe-14">
           <DialogTitle className={titleClass}>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>

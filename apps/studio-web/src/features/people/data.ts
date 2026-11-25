@@ -7,7 +7,8 @@ export const peopleKeys = {
   members: (spaceId: string) => ["space-members", spaceId] as const,
 }
 
-export const useAccounts = () => useQuery({
+export const useAccounts = (enabled = true) => useQuery({
   queryKey: peopleKeys.accounts,
   queryFn: ({ signal }) => studioApi.accounts(signal),
+  enabled,
 })
