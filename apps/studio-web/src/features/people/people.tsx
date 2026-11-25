@@ -10,6 +10,7 @@ import { CopyField, copyFieldValue } from "@/components/haku/copy-field"
 import { EmptyState } from "@/components/haku/empty-state"
 import { PageHeader } from "@/components/haku/page-header"
 import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
+import { SearchToolbar } from "@/components/haku/search-toolbar"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
@@ -17,7 +18,7 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/c
 import { LiveShell } from "@/features/live-shell"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { peopleKeys, useAccounts, usePendingInvitations } from "./data"
-import { PeopleRoster, PeopleToolbar, type Person } from "./people-roster"
+import { PeopleRoster, type Person } from "./people-roster"
 
 type Action = { kind: "invite" } | { kind: "disable" | "enable"; account: HouseholdAccount } |
   { kind: "revoke"; invitation: PendingInvitation; spaces: string }
@@ -104,7 +105,7 @@ export default function People() {
       <a className="text-haku-secondary underline underline-offset-4 hover:text-haku-primary"
         href="https://github.com/satorusaka/Haku/blob/main/docs/decisions/ADR-015-v1-household-authority.md">Learn more</a>
     </p>}>
-      {!ownerOnly && <PeopleToolbar search={search} onSearch={setSearch} sort={sort} onSort={toggleSort}
+      {!ownerOnly && <SearchToolbar searchLabel="Search people" refreshLabel="Refresh people" sortLabel="Sort names" search={search} onSearch={setSearch} sort={sort} onSort={toggleSort}
         isRefreshing={accounts.isFetching || invitations.isFetching || spaces.isFetching} onRefresh={refresh}
         action={inviteButton("ms-auto")} />}
       <p role="status" className={notice ? "mt-3 text-sm text-haku-secondary" : "sr-only"}>{notice}</p>

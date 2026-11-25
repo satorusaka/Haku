@@ -14,7 +14,8 @@ export const useAccounts = (enabled = true) => useQuery({
   enabled,
 })
 
-export const usePendingInvitations = () => useQuery({
+export const usePendingInvitations = (enabled = true) => useQuery({
+  enabled,
   queryKey: peopleKeys.invitations,
   queryFn: ({ signal }) => studioApi.pendingInvitations(signal),
   refetchInterval: 30_000,

@@ -11,7 +11,7 @@ export async function createDefaultSpace(connection: PoolClient) {
   return spaceId
 }
 
-type Space = { id: string; name: string }
+type Space = { id: string; name: string; isDefault: boolean }
 
 export async function lockSpace(db: PoolClient, id: string) {
   await db.query("SELECT pg_advisory_xact_lock(hashtextextended('haku:space:' || $1::uuid::text, 0))", [id])
@@ -46,7 +46,7 @@ export async function ensureActiveSpaces(db: PoolClient, spaceIds: string[]) {
 
 export async function listAccessibleSpaces(db: Pool | PoolClient, accountId: string, after: string | null = null, limit = 50) {
   const { rows } = await db.query<Space>(`
-    SELECT space.id, space.name
+    SELECT space.id, space.name, space.id = installation.default_space_id AS "isDefault"
     FROM haku_v1.spaces AS space
     JOIN haku_v1.accounts AS account ON account.id = $1 AND account.enabled
     JOIN haku_v1.installation AS installation ON installation.singleton
