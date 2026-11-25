@@ -1,21 +1,23 @@
 import { ArrowDown, ArrowUp, EllipsisVertical, Search, TvMinimal } from "lucide-react"
 import { useRef, useState } from "react"
+import { Link } from "react-router"
 import { EmptyState } from "@/components/haku/empty-state"
 import { PageHeader } from "@/components/haku/page-header"
 import { Button } from "@/components/ui/button"
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu"
+import { Menu, MenuItem, MenuLinkItem, MenuPopup, MenuTrigger } from "@/components/ui/menu"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { cn } from "@/lib/utils"
 import { useMediaQuery } from "@/shell/use-media-query"
-import { newFixtureDisplay, type DisplayFixture } from "./displays-fixture-data"
+import type { DisplayFixture } from "./displays-fixture-data"
 import { DisplaysOverlay, PairingStatus, type DisplayOverlay } from "./displays-overlay"
 import { allSpaces, DisplaysToolbar, NewDisplayButton } from "./displays-toolbar"
 
 const labelStyle = "font-mono text-xs font-normal tracking-[0.1em] text-haku-tertiary uppercase"
 type OpenOverlay = (overlay: DisplayOverlay, trigger: HTMLElement | null) => void
 
-function DisplayActions({ display, isOwner, openOverlay }: {
+function DisplayActions({ display, to, isOwner, openOverlay }: {
   display: DisplayFixture
+  to: string
   isOwner: boolean
   openOverlay: OpenOverlay
 }) {
@@ -26,7 +28,7 @@ function DisplayActions({ display, isOwner, openOverlay }: {
         <EllipsisVertical strokeWidth={1.5} aria-hidden />
       </MenuTrigger>
       <MenuPopup align="end">
-        <MenuItem onClick={() => openOverlay({ kind: "details", display }, trigger.current)}>View display details</MenuItem>
+        <MenuLinkItem render={<Link to={to} />}>View display details</MenuLinkItem>
         {isOwner && (
           <MenuItem onClick={() => openOverlay({ kind: "pair", display }, trigger.current)}>
             {display.paired ? "Pair replacement" : "Pair display"}
@@ -37,7 +39,7 @@ function DisplayActions({ display, isOwner, openOverlay }: {
   )
 }
 
-function DisplayName({ display, compact = false }: { display: DisplayFixture; compact?: boolean }) {
+function DisplayName({ display, to, compact = false }: { display: DisplayFixture; to: string; compact?: boolean }) {
   const meta = compact
     ? [display.space, display.profile?.size, display.published].filter(Boolean).join(" · ")
     : display.profile ? `${display.profile.size} · ${display.profile.orientation}` : "Profile pending"
@@ -45,22 +47,25 @@ function DisplayName({ display, compact = false }: { display: DisplayFixture; co
     <div className="flex min-w-0 items-center gap-2.5">
       <span className={cn("size-1.5 shrink-0 rounded-full", display.online ? "bg-haku-positive" : "bg-haku-tertiary")} aria-hidden />
       <div className="min-w-0">
-        <div className="truncate leading-5">{display.name}</div>
+        <Link to={to} className="block truncate rounded-sm leading-5 hover:underline focus-visible:ring-2 focus-visible:ring-ring">{display.name}</Link>
         <div className="truncate text-xs leading-4 text-haku-secondary">{meta}</div>
       </div>
     </div>
   )
 }
 
-export function DisplaysPreview({ isOwner, displays, onDisplayCreated }: {
+export type DisplaysView = { space: string; search: string; sort: "ascending" | "descending" | "none" }
+
+export function DisplaysPreview({ isOwner, displays, createDisplay, view, onViewChange, detailPath }: {
   isOwner: boolean
   displays: DisplayFixture[]
-  onDisplayCreated: (display: DisplayFixture) => void
+  createDisplay: (name: string, space: string) => DisplayFixture
+  view: DisplaysView
+  onViewChange: (view: DisplaysView) => void
+  detailPath: (id: string) => string
 }) {
   const phone = useMediaQuery("(width < 768px)")
-  const [space, setSpace] = useState(allSpaces)
-  const [search, setSearch] = useState("")
-  const [sort, setSort] = useState<"ascending" | "descending" | "none">("none")
+  const { space, search, sort } = view
   const [overlay, setOverlay] = useState<DisplayOverlay | null>(null)
   const [overlayOpen, setOverlayOpen] = useState(false)
   const create = useRef<HTMLButtonElement>(null)
@@ -73,15 +78,14 @@ export function DisplaysPreview({ isOwner, displays, onDisplayCreated }: {
   }
 
   function openCreate() {
-    openOverlay({ kind: "new" }, create.current)
-  }
-
-  function createDisplay(name: string) {
-    const sequence = displays.filter(display => !display.paired).length
-    const display = newFixtureDisplay(name, space === allSpaces ? "Home" : space, sequence)
-    onDisplayCreated(display)
-    setSearch("")
-    setOverlay({ kind: "pair", display })
+    openOverlay({
+      kind: "new",
+      onCreate: name => {
+        const display = createDisplay(name, space)
+        onViewChange({ ...view, search: "" })
+        setOverlay({ kind: "pair", display })
+      },
+    }, create.current)
   }
 
   const query = search.trim()
@@ -102,7 +106,7 @@ export function DisplaysPreview({ isOwner, displays, onDisplayCreated }: {
           <a className="hidden text-haku-primary underline lg:inline underline-offset-2" href="https://github.com/satorusaka/Haku/blob/main/docs/architecture/display-system.md">Learn more</a>
         </p>
       }>
-        {displays.length > 0 && <DisplaysToolbar space={space} setSpace={setSpace} search={search} setSearch={setSearch}
+        {displays.length > 0 && <DisplaysToolbar space={space} setSpace={space => onViewChange({ ...view, space })} search={search} setSearch={search => onViewChange({ ...view, search })}
           isOwner={isOwner} create={create} openCreate={openCreate} />}
       </PageHeader>
       {displays.length === 0 ? (
@@ -112,7 +116,7 @@ export function DisplaysPreview({ isOwner, displays, onDisplayCreated }: {
       ) : rows.length === 0 ? (
         <EmptyState icon={<Search strokeWidth={1.5} />} title={query ? `No displays match “${query}”` : "No displays in this Space"}
           description="Check the spelling or clear the filters."
-          action={<Button variant="outline" onClick={() => { setSearch(""); setSpace(allSpaces) }}>Clear filters</Button>} />
+          action={<Button variant="outline" onClick={() => onViewChange({ ...view, search: "", space: allSpaces })}>Clear filters</Button>} />
       ) : (
         <>
           <Table aria-label="Displays" render={<div className="hidden md:block" />} className="table-fixed border-separate border-spacing-0 border-t border-haku-divider-subtle text-left">
@@ -127,7 +131,7 @@ export function DisplaysPreview({ isOwner, displays, onDisplayCreated }: {
             <TableHeader className="bg-haku-raised [&_th]:border-b [&_th]:border-haku-divider-subtle">
               <TableRow className="h-14">
                 <TableHead scope="col" aria-sort={sort} className="ps-10">
-                  <Button variant="ghost" size="sm" className={cn(labelStyle, "-ms-2.5")} onClick={() => setSort(value => value === "ascending" ? "descending" : "ascending")}>
+                  <Button variant="ghost" size="sm" className={cn(labelStyle, "-ms-2.5")} onClick={() => onViewChange({ ...view, sort: sort === "ascending" ? "descending" : "ascending" })}>
                     Name {sort === "ascending" ? <ArrowUp aria-hidden /> : <ArrowDown aria-hidden />}
                   </Button>
                 </TableHead>
@@ -141,12 +145,12 @@ export function DisplaysPreview({ isOwner, displays, onDisplayCreated }: {
             <TableBody className="[&_td]:border-b [&_td]:border-haku-divider-subtle">
               {rows.map(display => (
                 <TableRow key={display.id} className="h-14">
-                  <TableCell className="ps-10"><DisplayName display={display} /></TableCell>
+                  <TableCell className="ps-10"><DisplayName display={display} to={detailPath(display.id)} /></TableCell>
                   <TableCell className="truncate text-haku-secondary">{display.space}</TableCell>
                   <TableCell className="hidden text-haku-secondary lg:table-cell">{display.pages} {display.pages === 1 ? "page" : "pages"}</TableCell>
                   <TableCell className="hidden font-mono text-haku-secondary lg:table-cell">{display.published ?? "—"}</TableCell>
                   <TableCell><PairingStatus display={display} /></TableCell>
-                  <TableCell className="pe-10 text-end"><DisplayActions display={display} isOwner={isOwner} openOverlay={openOverlay} /></TableCell>
+                  <TableCell className="pe-10 text-end"><DisplayActions display={display} to={detailPath(display.id)} isOwner={isOwner} openOverlay={openOverlay} /></TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -154,9 +158,9 @@ export function DisplaysPreview({ isOwner, displays, onDisplayCreated }: {
           <ul aria-label="Displays" className="px-4 md:hidden">
             {rows.map(display => (
               <li key={display.id} className="flex min-h-16 items-center gap-3 border-b border-haku-divider-subtle">
-                <div className="min-w-0 flex-1"><DisplayName display={display} compact /></div>
+                <div className="min-w-0 flex-1"><DisplayName display={display} to={detailPath(display.id)} compact /></div>
                 <PairingStatus display={display} />
-                <DisplayActions display={display} isOwner={isOwner} openOverlay={openOverlay} />
+                <DisplayActions display={display} to={detailPath(display.id)} isOwner={isOwner} openOverlay={openOverlay} />
               </li>
             ))}
           </ul>
@@ -169,7 +173,6 @@ export function DisplaysPreview({ isOwner, displays, onDisplayCreated }: {
         onOpenChange={setOverlayOpen}
         onDismissed={() => setOverlay(null)}
         finalFocus={() => returnFocus.current?.getClientRects().length ? returnFocus.current : create.current}
-        onCreate={createDisplay}
       />}
     </>
   )

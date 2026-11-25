@@ -18,6 +18,7 @@ interface ShellProps {
   preview?: boolean
   title: string
   workspace?: string
+  parentCrumb?: { label: string; to: string }
   active?: string
   counts?: Record<string, number>
   account?: string
@@ -31,7 +32,7 @@ function Brand({ label }: { label?: string }) {
   return <span className="inline-flex items-center gap-2.5 text-base font-normal"><img src={mark} width="24" height="24" alt={label ? "" : "Haku"} />{label}</span>
 }
 
-export function AppShell({ children, groups, role = "editor", preview = false, title, workspace = "Haku", active, counts, account, status, showNotifications }: ShellProps) {
+export function AppShell({ children, groups, role = "editor", preview = false, title, workspace = "Haku", active, counts, account, status, showNotifications, parentCrumb }: ShellProps) {
   const desktop = useMediaQuery("(min-width: 1024px)")
   const [open, setOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(() => {
@@ -71,7 +72,13 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
     <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center border-b border-haku-divider-subtle bg-shell pr-3 lg:pr-5">
       {desktop ? <>
         <div className={cn("relative flex shrink-0 px-[18px] after:absolute after:top-1/2 after:right-0 after:h-5 after:w-px after:-translate-y-1/2 after:bg-haku-divider", width)}><Brand label={rail ? undefined : "Haku"} /></div>
-        <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 px-4 text-[13px]"><span className="truncate text-haku-secondary">{workspace}</span><span aria-hidden className="text-haku-tertiary">/</span><span aria-current="page">{title}</span></nav>
+        <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 px-4 text-[13px]">
+          {parentCrumb
+            ? <Link to={parentCrumb.to} className="shrink-0 rounded-sm text-haku-secondary hover:underline focus-visible:ring-2 focus-visible:ring-ring">{parentCrumb.label}</Link>
+            : <span className="truncate text-haku-secondary">{workspace}</span>}
+          <span aria-hidden className="text-haku-tertiary">/</span>
+          <span aria-current="page" className="truncate">{title}</span>
+        </nav>
       </> : <>
         <Drawer open={open} onOpenChange={setOpen} position="left">
           <DrawerTrigger render={<Button variant="ghost" size="icon" className="ml-2 mr-2 size-10" aria-label="Open navigation" />}><PanelLeft strokeWidth={1.5} /></DrawerTrigger>

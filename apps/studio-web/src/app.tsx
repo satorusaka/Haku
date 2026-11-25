@@ -27,7 +27,7 @@ export function App() {
           }
         />
       ) : null}
-      {ShellFixture && <Route path="/__shell/:destination?" element={<Suspense fallback={null}><ShellFixture /></Suspense>} />}
+      {ShellFixture && <Route path="/__shell/:destination?/:displayId?" element={<Suspense fallback={null}><ShellFixture /></Suspense>} />}
       <Route path="/" element={<AppShell groups={studioNav} active="studio" title="Studio"><NotFound embedded /></AppShell>} />
       <Route path="*" element={<NotFound />} />
     </Routes>
