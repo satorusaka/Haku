@@ -22,4 +22,6 @@ Open [the shell fixture](http://127.0.0.1:5176/studio/__shell/displays) for Owne
 
 ## Displays and pairing fixture
 
-Use **New display** to create a fixture display and open pairing. The row menu reopens pairing and shows display details. Open [the empty Displays fixture](http://127.0.0.1:5176/studio/__shell/displays?empty=1) to start with no displays. Created rows last for the current fixture visit. The pairing link uses the reserved `haku.example` host.
+Use **New display** to create a fixture display and open pairing. The row menu reopens pairing and links to Display Overview. Open [the empty Displays fixture](http://127.0.0.1:5176/studio/__shell/displays?empty=1) to start with no displays. Created rows last for the current fixture visit. The pairing link uses the reserved `haku.example` host.
+
+Open [Kitchen panel Overview](http://127.0.0.1:5176/studio/__shell/displays/kitchen-panel) for a paired display. Display names and the row menu both open the Overview. Owners can copy the fixture launch URL, open pairing, or revoke the fixture pairing. Append `?role=editor` for the Editor view. Controls, Pages, Diagnostics, and the editor/preview actions are disabled in this fixture.

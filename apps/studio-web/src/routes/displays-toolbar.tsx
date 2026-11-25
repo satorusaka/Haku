@@ -32,7 +32,7 @@ export function DisplaysToolbar({ space, setSpace, search, setSearch, isOwner, c
   create: RefObject<HTMLButtonElement | null>
   openCreate: () => void
 }) {
-  const [searchOpen, setSearchOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(Boolean(search))
   const [notice, setNotice] = useState("")
   const searchInput = useRef<HTMLInputElement>(null)
 

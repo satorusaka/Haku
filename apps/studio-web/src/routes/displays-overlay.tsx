@@ -5,49 +5,26 @@ import { QrCode } from "@/components/haku/qr-code"
 import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { StatusBadge } from "@/shell/status-badge"
-import { fixtureLaunchUrl, fixturePairingUrl, type DisplayFixture } from "./displays-fixture-data"
+import { fixturePairingUrl, type DisplayFixture } from "./displays-fixture-data"
 
 export type DisplayOverlay =
-  | { kind: "new" }
-  | { kind: "details" | "pair"; display: DisplayFixture }
+  | { kind: "new"; onCreate: (name: string) => void }
+  | { kind: "pair"; display: DisplayFixture }
 
 export function PairingStatus({ display }: { display: DisplayFixture }) {
   return <StatusBadge tone={display.paired ? "positive" : "neutral"}>{display.paired ? "Paired" : "Unpaired"}</StatusBadge>
 }
 
-function PairingDetails({ display }: { display: DisplayFixture }) {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Pairing</CardTitle>
-        <CardDescription>The browser this display runs in.</CardDescription>
-      </CardHeader>
-      <CardPanel>
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-5 gap-y-3 text-sm">
-          <dt className="text-muted-foreground">Status</dt>
-          <dd><PairingStatus display={display} /></dd>
-          <dt className="text-muted-foreground">Last seen</dt>
-          <dd>{display.lastSeen}</dd>
-          <dt className="text-muted-foreground">Launch URL</dt>
-          <dd className="wrap-anywhere font-mono text-xs">{new URL(fixtureLaunchUrl(display)).pathname}</dd>
-        </dl>
-      </CardPanel>
-    </Card>
-  )
-}
-
-export function DisplaysOverlay({ overlay, phone, open, onOpenChange, onDismissed, finalFocus, onCreate }: {
+export function DisplaysOverlay({ overlay, phone, open, onOpenChange, onDismissed, finalFocus }: {
   overlay: DisplayOverlay
   phone: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
   onDismissed: () => void
   finalFocus: () => HTMLElement | null
-  onCreate: (name: string) => void
 }) {
   const [name, setName] = useState("")
   const [feedback, setFeedback] = useState("")
@@ -65,7 +42,7 @@ export function DisplaysOverlay({ overlay, phone, open, onOpenChange, onDismisse
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (name.trim()) onCreate(name.trim())
+    if (overlay.kind === "new" && name.trim()) overlay.onCreate(name.trim())
   }
 
   async function copyLink() {
@@ -102,7 +79,7 @@ export function DisplaysOverlay({ overlay, phone, open, onOpenChange, onDismisse
       <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
       <Button type="submit" variant="jade" form={formId} disabled={!name.trim()}>Create display</Button>
     </>
-  } else if (pairing) {
+  } else {
     title = `Pair ${overlay.display.name}`
     description = phone
       ? "Open this link on the display’s browser, or scan the code with it."
@@ -129,11 +106,6 @@ export function DisplaysOverlay({ overlay, phone, open, onOpenChange, onDismisse
     footer = phone
       ? <><Button type="button" variant="jade" onClick={shareLink}>Share link</Button>{done}</>
       : <><Button variant="outline" render={<a href={url} target="_blank" rel="noreferrer" />}>Open pairing link</Button>{done}</>
-  } else {
-    title = overlay.display.name
-    description = `${overlay.display.space} · ${overlay.display.lastSeen}`
-    content = <PairingDetails display={overlay.display} />
-    footer = <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Close</Button>
   }
 
   return (

@@ -101,9 +101,11 @@ for (const theme of ["dark", "light"] as const) {
 
     await page.getByRole("button", { name: "Actions for Bedroom" }).click()
     await expectRoundedHighlight(page.getByRole("menu"))
-    await page.getByRole("menuitem", { name: "View display details" }).click()
-    const close = page.locator(phone ? '[data-slot="drawer-footer"]' : '[data-slot="dialog-footer"]').getByRole("button", { name: "Close" })
-    await expectRoundedHighlight(close)
+    await page.getByRole("menuitem", { name: "Pair replacement" }).click()
+    const overlay = page.getByRole("dialog", { name: "Pair Bedroom" })
+    await expectRoundedHighlight(phone
+      ? overlay.getByRole("button", { name: "Done" })
+      : overlay.getByRole("link", { name: "Open pairing link" }))
   })
 }
 
