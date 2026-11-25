@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { ArrowUpRight, QrCode, Trash2, TvMinimal } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
-import { Link, useParams } from "react-router"
+import { Link, useParams, useSearchParams } from "react-router"
 import { launchUrl, studioApi } from "@/api/client"
 import { isNotFound, problemMessage } from "@/api/errors"
 import { keys, useDisplay, useDisplayConfiguration, useFleet, usePairings } from "@/api/queries"
@@ -15,11 +15,14 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 import { LiveShell } from "@/features/live-shell"
 import { describeConfiguration, lastSeenLabel } from "@/lib/display-profile"
 import { useIsOwner } from "@/session/session"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { PairDialog } from "./pair-dialog"
+import { DisplayActions } from "./display-actions"
+import { DisplayPages, PublicationHistory } from "./display-publications"
 
 export function LiveDisplayOverview() {
   const { displayId = "" } = useParams()
@@ -35,6 +38,7 @@ function DisplayOverview({ displayId }: { displayId: string }) {
   const fleet = useFleet()
   const pairings = usePairings(displayId, isOwner && display.isSuccess)
   const queryClient = useQueryClient()
+  const [params, setParams] = useSearchParams()
   const [open, setOpen] = useState(false)
   const [overlay, setOverlay] = useState<{ replacement: boolean } | null>(null)
   const [copyFeedback, setCopyFeedback] = useState("")
@@ -70,6 +74,8 @@ function DisplayOverview({ displayId }: { displayId: string }) {
   }
 
   const current = display.data
+  const requested = params.get("tab")
+  const tab = requested === "pages" || requested === "history" ? requested : "overview"
   const facts = config.data ? describeConfiguration(config.data.configuration) : null
   const space = fleet.spaces.find(item => item.id === current.spaceId)?.name
   const summary = [facts?.orientationLabel, facts?.size, facts?.grid, space].filter(Boolean).join(" · ")
@@ -119,61 +125,76 @@ function DisplayOverview({ displayId }: { displayId: string }) {
             <h1 tabIndex={-1} ref={heading} className="wrap-anywhere text-2xl leading-8 font-normal outline-none">{current.name}</h1>
             {summary && <p className="mt-1 text-sm text-haku-secondary sm:mt-2">{summary}</p>}
           </div>
-          <Button variant="outline" className="mt-3 sm:mt-0" render={<a href={url} target="_blank" rel="noreferrer" />}>
-            <ArrowUpRight aria-hidden />Open display
-          </Button>
+          <div className="mt-3 flex shrink-0 flex-wrap gap-2 sm:mt-0">
+            <Button variant="outline" render={<a href={url} target="_blank" rel="noreferrer" />}>
+              <ArrowUpRight aria-hidden />Open display
+            </Button>
+            {isOwner && <DisplayActions display={current} />}
+          </div>
         </header>
-        <div className="mb-6 border-b border-haku-divider-subtle pb-2 text-sm">Overview</div>
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)]">
-          <DetailSection title="Status" compact={compact}>
-            <dl>
-              <DetailRow label="Space">{space ?? "—"}</DetailRow>
-              <DetailRow label="Published" meta={config.data?.publishedAt ? lastSeenLabel(config.data.publishedAt) : undefined}>
-                {current.activeRevisionId ? "Published" : "Not published"}
-              </DetailRow>
-              <DetailRow label="Last seen">{lastSeenLabel(current.lastSeenAt)}</DetailRow>
-              <DetailRow label="Profile" mono={Boolean(facts)}>{facts?.profileLine ?? (config.isError ? "Profile unavailable" : "Loading…")}</DetailRow>
-              <DetailRow label="Pages">{facts?.pagesLine ?? (config.isError ? "Pages unavailable" : "Loading…")}</DetailRow>
-            </dl>
-            {config.isError && <div className="grid gap-2 px-4 py-3">
-              <Alert variant="error">{problemMessage(config.error)}</Alert>
-              <Button variant="outline" className="justify-self-start" onClick={() => void config.refetch()}>Try again</Button>
-            </div>}
-          </DetailSection>
-          {isOwner && <AlertDialog open={revokeTarget !== null} onOpenChange={changeRevokeOpen}>
-            <DetailSection title="Pairing" compact={compact} footer={pairings.isSuccess ? pairActions : undefined}>
-              {pairings.isError ? <div className="grid gap-2 px-4 py-3">
-                <Alert variant="error">{problemMessage(pairings.error)}</Alert>
-                <Button variant="outline" className="justify-self-start" onClick={() => void pairings.refetch()}>Try again</Button>
-              </div> : <dl>
-                <DetailRow label="Status">
-                  <span role="status">{pairings.isPending ? "Checking…" : paired ? "Paired" : "Unpaired"}</span>
-                </DetailRow>
-                {paired && <DetailRow label="Paired since">{lastSeenLabel(paired.createdAt)}</DetailRow>}
-                <div className="grid gap-2 px-4 py-3">
-                  <dt className="text-xs text-haku-secondary">Launch URL</dt>
-                  <dd><CopyField label="Launch URL" value={url} input={launchInput} onCopy={() => void copyLaunch()} /></dd>
-                  <dd role="status" className={copyFeedback ? "text-xs text-haku-secondary" : "sr-only"}>{copyFeedback}</dd>
-                </div>
-              </dl>}
-            </DetailSection>
-            <AlertDialogPopup initialFocus={cancelRevokeButton}
-              finalFocus={() => (revocationComplete.current ? pairButton.current : revokeButton.current) ?? heading.current}>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Revoke this browser pairing?</AlertDialogTitle>
-                <AlertDialogDescription className="wrap-anywhere">
-                  The browser for {current.name} loses access and returns to pairing when it next reaches Haku.
-                  The display and its publication stay ready for a new pairing.
-                </AlertDialogDescription>
-                {revoke.isError && <Alert variant="error">{problemMessage(revoke.error, "revoke-pairing")}</Alert>}
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogClose render={<Button ref={cancelRevokeButton} variant="ghost" disabled={revoke.isPending} />}>Cancel</AlertDialogClose>
-                <Button variant="destructive-outline" loading={revoke.isPending} onClick={confirmRevoke}>Revoke browser</Button>
-              </AlertDialogFooter>
-            </AlertDialogPopup>
-          </AlertDialog>}
-        </div>
+        <Tabs value={tab} onValueChange={value => setParams(value === "overview" ? {} : { tab: value }, { replace: true })}>
+          <div className="border-b border-haku-divider-subtle">
+            <TabsList variant="underline" aria-label="Display details">
+              <TabsTab value="overview">Overview</TabsTab>
+              <TabsTab value="pages">Pages</TabsTab>
+              <TabsTab value="history">Publication history</TabsTab>
+            </TabsList>
+          </div>
+          <TabsPanel value="overview">
+            <div className="mt-3 grid items-start gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)]">
+              <DetailSection title="Status" compact={compact}>
+                <dl>
+                  <DetailRow label="Space">{space ?? "—"}</DetailRow>
+                  <DetailRow label="Published" meta={config.data?.publishedAt ? lastSeenLabel(config.data.publishedAt) : undefined}>
+                    {current.activeRevisionId ? "Published" : "Not published"}
+                  </DetailRow>
+                  <DetailRow label="Last seen">{lastSeenLabel(current.lastSeenAt)}</DetailRow>
+                  <DetailRow label="Profile" mono={Boolean(facts)}>{facts?.profileLine ?? (config.isError ? "Profile unavailable" : "Loading…")}</DetailRow>
+                  <DetailRow label="Pages">{facts?.pagesLine ?? (config.isError ? "Pages unavailable" : "Loading…")}</DetailRow>
+                </dl>
+                {config.isError && <div className="grid gap-2 px-4 py-3">
+                  <Alert variant="error">{problemMessage(config.error)}</Alert>
+                  <Button variant="outline" className="justify-self-start" onClick={() => void config.refetch()}>Try again</Button>
+                </div>}
+              </DetailSection>
+              {isOwner && <AlertDialog open={revokeTarget !== null} onOpenChange={changeRevokeOpen}>
+                <DetailSection title="Pairing" compact={compact} footer={pairings.isSuccess ? pairActions : undefined}>
+                  {pairings.isError ? <div className="grid gap-2 px-4 py-3">
+                    <Alert variant="error">{problemMessage(pairings.error)}</Alert>
+                    <Button variant="outline" className="justify-self-start" onClick={() => void pairings.refetch()}>Try again</Button>
+                  </div> : <dl>
+                    <DetailRow label="Status">
+                      <span role="status">{pairings.isPending ? "Checking…" : paired ? "Paired" : "Unpaired"}</span>
+                    </DetailRow>
+                    {paired && <DetailRow label="Paired since">{lastSeenLabel(paired.createdAt)}</DetailRow>}
+                    <div className="grid gap-2 px-4 py-3">
+                      <dt className="text-xs text-haku-secondary">Launch URL</dt>
+                      <dd><CopyField label="Launch URL" value={url} input={launchInput} onCopy={() => void copyLaunch()} /></dd>
+                      <dd role="status" className={copyFeedback ? "text-xs text-haku-secondary" : "sr-only"}>{copyFeedback}</dd>
+                    </div>
+                  </dl>}
+                </DetailSection>
+                <AlertDialogPopup initialFocus={cancelRevokeButton}
+                  finalFocus={() => (revocationComplete.current ? pairButton.current : revokeButton.current) ?? heading.current}>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Revoke this browser pairing?</AlertDialogTitle>
+                    <AlertDialogDescription className="wrap-anywhere">
+                      The browser for {current.name} loses access and returns to pairing when it next reaches Haku.
+                      The display and its publication stay ready for a new pairing.
+                    </AlertDialogDescription>
+                    {revoke.isError && <Alert variant="error">{problemMessage(revoke.error, "revoke-pairing")}</Alert>}
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogClose render={<Button ref={cancelRevokeButton} variant="ghost" disabled={revoke.isPending} />}>Cancel</AlertDialogClose>
+                    <Button variant="destructive-outline" loading={revoke.isPending} onClick={confirmRevoke}>Revoke browser</Button>
+                  </AlertDialogFooter>
+                </AlertDialogPopup>
+              </AlertDialog>}
+            </div>
+          </TabsPanel>
+          <TabsPanel value="pages"><DisplayPages display={current} /></TabsPanel>
+          <TabsPanel value="history"><PublicationHistory display={current} /></TabsPanel>
+        </Tabs>
       </div>
       {overlay && <PairDialog display={current} replacement={overlay.replacement} open={open} onOpenChange={setOpen}
         onDismissed={() => setOverlay(null)} finalFocus={() => pairButton.current} />}

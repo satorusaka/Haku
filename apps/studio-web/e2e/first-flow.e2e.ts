@@ -348,6 +348,83 @@ test("Editors only see their Spaces and have no pairing access", async ({ page }
   await expect(page.getByRole("heading", { name: "Sign in to Haku" })).toBeVisible()
 })
 
+test("Owner manages a display while Editors can inspect its pages and publication history", async ({ page, browser }, info) => {
+  await openOwnerStudio(page)
+  const original = "Display management rehearsal"
+  const renamed = "Studio rehearsal panel"
+  const pair = await createDisplay(page, original)
+  const pairingUrl = await pair.getByRole("textbox", { name: "Pairing link" }).inputValue()
+  const launch = new URL(pairingUrl)
+  launch.hash = ""
+  const id = launch.pathname.split("/").at(-1)!
+  const api = `${origin}/api/v1/displays/${id}`
+  const headers = { Origin: origin }
+  const first = await page.request.post(api + "/publications", { headers, data: { expectedVersion: 0, expectedRevisionId: null } })
+  expect(first.status()).toBe(201)
+  const { id: firstRevision } = await first.json()
+  const { version, configuration } = await (await page.request.get(api + "/draft")).json()
+  configuration.pages[0].name = "Draft schedule"
+  const saved = await page.request.put(api + "/draft", { headers, data: { expectedVersion: version, configuration } })
+  expect(saved.status()).toBe(200)
+  const kiosk = await pairInSeparateBrowser(browser, pairingUrl)
+  try {
+    await pair.getByRole("button", { name: "View display details" }).click({ timeout: 15_000 })
+    await page.getByRole("button", { name: "Rename display" }).click()
+    const rename = page.getByRole("dialog", { name: "Rename display" })
+    await rename.getByLabel("Display name").fill(renamed)
+    await rename.getByRole("button", { name: "Save name" }).click()
+    await expect(rename).toBeHidden()
+    await expect(page.getByRole("heading", { name: renamed, level: 1 })).toBeVisible()
+    await expect(page.getByRole("textbox", { name: "Launch URL" })).toHaveValue(launch.href)
+    const session = await kiosk.request.get(`${origin}/api/v1/runtime/session`)
+    expect((await session.json()).activeRevisionId).toBe(firstRevision)
+
+    await page.getByRole("tab", { name: "Pages", exact: true }).click()
+    await expect(page.getByRole("heading", { name: "Published pages" })).toBeVisible()
+    await expect(page.getByRole("list", { name: "Display pages" })).toContainText("Home")
+    await page.getByRole("button", { name: "Show draft pages" }).click()
+    await expect(page.getByRole("list", { name: "Display pages" })).toContainText("Draft schedule")
+    await capture(page, info, "X1-display-draft-pages")
+    await page.getByRole("tab", { name: "Publication history" }).click()
+    await expect(page.getByRole("list", { name: "Published revisions" })).toContainText("Active")
+    await page.getByRole("button", { name: /View pages from revision/ }).click()
+    await expect(page.getByRole("list", { name: "Display pages" })).toContainText("Home")
+    await capture(page, info, "display-publication-history")
+
+    if (editor.username) {
+      const context = await browser.newContext({ baseURL: new URL("/studio/", origin).href, ignoreHTTPSErrors: insecure })
+      try {
+        const editorPage = await context.newPage()
+        await signIn(editorPage, editor)
+        await editorPage.goto(`displays/${id}?tab=history`)
+        await expect(editorPage.getByRole("list", { name: "Published revisions" })).toBeVisible()
+        await expect(editorPage.getByRole("button", { name: "Rename display" })).toHaveCount(0)
+        await expect(editorPage.getByRole("button", { name: "Retire display" })).toHaveCount(0)
+        expect((await editorPage.request.delete(api, { headers })).status()).toBe(403)
+      } finally {
+        await context.close()
+      }
+    }
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.getByRole("button", { name: "Retire display" }).click()
+    const retire = page.getByRole("dialog", { name: `Retire ${renamed}?` })
+    await expect(retire).toHaveCSS("opacity", "1")
+    await capture(page, info, "retire-display-phone")
+    await retire.getByRole("button", { name: "Cancel" }).click()
+    await expect(retire).toBeHidden()
+    expect((await kiosk.request.get(`${origin}/api/v1/runtime/session`)).status()).toBe(200)
+    await page.getByRole("button", { name: "Retire display" }).click()
+    await retire.getByRole("button", { name: "Retire display" }).click()
+    await expect(page.getByRole("heading", { name: "Displays", level: 1 })).toBeVisible()
+    await expect(page.getByRole("link", { name: renamed })).toHaveCount(0)
+    expect((await page.request.get(api)).status()).toBe(404)
+    expect((await kiosk.request.get(`${origin}/api/v1/runtime/session`)).status()).toBe(410)
+  } finally {
+    await kiosk.close()
+  }
+})
+
 test("HAK-92: a real link expires and a reissued link pairs the same display", async ({ page, browser }, info) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.addInitScript(() => localStorage.setItem("haku.studio.theme", "light"))

@@ -17,9 +17,9 @@ export const v1DisplayPageSchema = page(v1DisplaySummarySchema)
 export const v1DisplayDraftSchema = z.object({
   version: z.int().nonnegative(), configuration: v1ConfigurationSchema, activeRevisionId: id.nullable(),
 })
-export const v1DisplayRevisionSchema = z.object({
-  id, displayId: id, publishedAt: date, configuration: v1ConfigurationSchema,
-})
+const revisionSummary = z.object({ id, displayId: id, publishedAt: date })
+export const v1DisplayRevisionPageSchema = page(revisionSummary)
+export const v1DisplayRevisionSchema = revisionSummary.extend({ configuration: v1ConfigurationSchema })
 export const v1PairingPageSchema = page(z.object({ id, displayId: id, createdAt: date, revokedAt: date.nullable(), lastSeenAt: date }))
 export const v1PairLinkSchema = z.object({
   launchUrl: z.url({ protocol: /^https$/ }), pairingUrl: z.url({ protocol: /^https$/ }), expiresAt: date,
