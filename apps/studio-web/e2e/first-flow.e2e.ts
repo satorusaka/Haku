@@ -602,6 +602,86 @@ test("Owner tests and adds an integration, inspects resources, and reviews devic
   expect((await send("GET", `/spaces/${home.id}/resources`, 200)).items).toHaveLength(0)
 })
 
+test("Owner manages Spaces and shares resources while Editors see only their Spaces", async ({ page, browser }, info) => {
+  await openOwnerStudio(page)
+  const api = `${origin}/api/v1`
+  await page.getByRole("link", { name: "Spaces", exact: true }).click()
+  await expect(page.getByRole("heading", { name: "Spaces", level: 1 })).toBeVisible()
+  await capture(page, info, "H5-live-spaces")
+  await page.getByRole("button", { name: "New Space" }).click()
+  const create = page.getByRole("dialog", { name: "New Space" })
+  await create.getByRole("button", { name: "Create Space" }).click()
+  await expect(create.getByText("Enter a valid Space name.")).toBeVisible()
+  await create.getByLabel("Space name").fill("Sharing rehearsal")
+  await create.getByRole("button", { name: "Create Space" }).click()
+  await expect(page.getByRole("heading", { name: "Sharing rehearsal", level: 1 })).toBeFocused()
+  const spaceId = new URL(page.url()).pathname.split("/").at(-1)!
+  const resourceUrl = `${api}/spaces/${spaceId}/resources`
+
+  await page.getByRole("button", { name: "Rename Space" }).click()
+  const rename = page.getByRole("dialog", { name: "Rename Space" })
+  await rename.getByLabel("Space name").fill("Studio workshop")
+  await rename.getByRole("button", { name: "Save name" }).click()
+  await expect(rename).toBeHidden()
+  await expect(page.getByRole("heading", { name: "Studio workshop", level: 1 })).toBeVisible()
+
+  const endpoint = env("HAKU_E2E_HOME_ASSISTANT_ORIGIN")
+  const credential = env("HAKU_E2E_HOME_ASSISTANT_TOKEN")
+  if (endpoint && credential) {
+    const response = await page.request.post(`${api}/integrations`, { headers: { Origin: origin },
+      data: { name: "Space sharing provider", kind: "home-assistant", endpoint, credential } })
+    expect(response.status()).toBe(201)
+    const { id } = await response.json()
+    await expect.poll(async () => (await (await page.request.get(`${api}/integrations/${id}/resources`)).json()).items.length).toBeGreaterThan(0)
+    await page.getByRole("tab", { name: "Shared resources" }).click()
+    const shared = page.getByRole("tabpanel", { name: "Shared resources" })
+    await shared.getByRole("button", { name: "Share resources" }).click()
+    const select = page.getByRole("dialog", { name: "Share resources" })
+    await select.getByRole("searchbox", { name: "Search resources to share" }).fill("front light")
+    await select.getByRole("button", { name: "Share Fixture front light from Space sharing provider" }).click()
+    await expect(select).toBeHidden()
+    await expect(shared.getByText("Fixture front light", { exact: true })).toBeVisible()
+    expect((await (await page.request.get(resourceUrl)).json()).items).toHaveLength(1)
+    await capture(page, info, "S3-live-shared-resources")
+    await page.setViewportSize({ width: 390, height: 844 })
+    await shared.getByRole("button", { name: "Stop sharing Fixture front light" }).click()
+    const remove = page.getByRole("dialog", { name: "Stop sharing Fixture front light?" })
+    await expect(remove).toHaveCSS("opacity", "1")
+    await capture(page, info, "S5-stop-sharing-phone")
+    await remove.getByRole("button", { name: "Stop sharing", exact: true }).click()
+    await expect(remove).toBeHidden()
+    await expect(shared.getByRole("heading", { name: "No shared resources" })).toBeVisible()
+    expect((await (await page.request.get(resourceUrl)).json()).items).toHaveLength(0)
+  }
+
+  if (editor.username) {
+    const editorContext = await browser.newContext({ baseURL: new URL("/studio/", origin).href, ignoreHTTPSErrors: insecure })
+    try {
+      const editorPage = await editorContext.newPage()
+      await signIn(editorPage, editor)
+      await editorPage.goto("spaces")
+      await expect(editorPage.getByRole("link", { name: "Home", exact: true })).toBeVisible()
+      await expect(editorPage.getByRole("link", { name: "Studio workshop" })).toHaveCount(0)
+      await expect(editorPage.getByRole("button", { name: "New Space" })).toHaveCount(0)
+      await editorPage.goto(`spaces/${spaceId}`)
+      await expect(editorPage.getByRole("heading", { name: "Space unavailable" })).toBeVisible()
+      expect((await editorPage.request.get(resourceUrl)).status()).toBe(404)
+    } finally {
+      await editorContext.close()
+    }
+  }
+
+  await page.getByRole("button", { name: "Archive Space" }).click()
+  await page.getByRole("dialog", { name: "Archive Studio workshop?" }).getByRole("button", { name: "Archive Space" }).click()
+  await expect(page.getByRole("heading", { name: "Spaces", level: 1 })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Studio workshop" })).toHaveCount(0)
+  await page.getByRole("link", { name: "Home", exact: true }).click()
+  await page.getByRole("button", { name: "Archive Space" }).click()
+  const protectedSpace = page.getByRole("dialog", { name: "Archive Home?" })
+  await protectedSpace.getByRole("button", { name: "Archive Space" }).click()
+  await expect(protectedSpace.getByRole("alert")).toContainText("default Space must stay active")
+})
+
 test("Editor navigation and Server v1 keep integrations Owner-only", async ({ page }) => {
   test.skip(!editor.username, "Set the Editor credentials.")
   await signIn(page, editor)

@@ -16,6 +16,7 @@ import {
   v1PairLinkSchema,
   v1ResourcePageSchema,
   v1SpacePageSchema,
+  v1SpaceSchema,
 } from "@haku/contracts"
 
 // Studio talks only to the Server v1 API (docs/proposals/server-v1/openapi.json). Every response is
@@ -68,6 +69,9 @@ export const studioApi = {
   startOidc: () => apiV1("/auth/oidc/start", v1OidcRedirectSchema, { method: "POST", body: { intent: "sign-in" } }),
 
   spaces: (signal?: AbortSignal) => all("/spaces", v1SpacePageSchema, signal),
+  createSpace: (name: string) => apiV1("/spaces", v1SpaceSchema, { method: "POST", body: { name } }),
+  renameSpace: (id: string, name: string) => apiV1(`/spaces/${path(id)}`, v1SpaceSchema, { method: "PATCH", body: { name } }),
+  archiveSpace: (id: string) => apiNoContent(`/spaces/${path(id)}`, { method: "DELETE" }),
   displays: (spaceId: string, signal?: AbortSignal) => all(`/spaces/${path(spaceId)}/displays`, v1DisplayPageSchema, signal),
   createDisplay: (spaceId: string, name: string) =>
     apiV1(`/spaces/${path(spaceId)}/displays`, v1DisplaySummarySchema, { method: "POST", body: { name } }),
@@ -88,6 +92,10 @@ export const studioApi = {
   integration: (id: string, signal?: AbortSignal) => apiV1(integrationPath(id), v1IntegrationSchema, { signal }),
   integrationResources: (id: string, signal?: AbortSignal) => all(`${integrationPath(id)}/resources`, v1ResourcePageSchema, signal),
   spaceResources: (id: string, signal?: AbortSignal) => all(`/spaces/${path(id)}/resources`, v1ResourcePageSchema, signal),
+  shareSpaceResource: (spaceId: string, resourceId: string) =>
+    apiNoContent(`/spaces/${path(spaceId)}/resources/${path(resourceId)}`, { method: "PUT" }),
+  unshareSpaceResource: (spaceId: string, resourceId: string) =>
+    apiNoContent(`/spaces/${path(spaceId)}/resources/${path(resourceId)}`, { method: "DELETE" }),
   testIntegration: (body: ConnectionConfig) => apiV1("/integrations/test", v1IntegrationTestSchema, { method: "POST", body }),
   createIntegration: (body: ConnectionConfig) => apiV1("/integrations", v1IntegrationSchema, { method: "POST", body }),
   reconnectIntegration: (id: string) => apiNoContent(`${integrationPath(id)}/reconnect`, { method: "POST" }),

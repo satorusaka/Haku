@@ -5,23 +5,25 @@ import { useSession, initials } from "@/session/session"
 import { AppShell } from "@/shell/app-shell"
 import { navGroups } from "@/shell/nav"
 
+const sectionLabels = { displays: "Displays", integrations: "Integrations", spaces: "Spaces" }
+
 const groups = navGroups.map(group => ({
   ...group,
-  items: group.items.map(item => ["displays", "integrations"].includes(item.id) ? { ...item, available: true } : item),
+  items: group.items.map(item => Object.hasOwn(sectionLabels, item.id) ? { ...item, available: true } : item),
 }))
 
 export function LiveShell({ title, displayCount, detail, section = "displays", children }: {
   title: string
   displayCount?: number
   detail?: boolean
-  section?: "displays" | "integrations"
+  section?: keyof typeof sectionLabels
   children: ReactNode
 }) {
   const session = useSession()
   const ready = useServerReady()
   return (
     <AppShell title={title} groups={groups} active={section} role={session.account.role}
-      parentCrumb={detail ? { label: section === "integrations" ? "Integrations" : "Displays", to: `/${section}` } : undefined}
+      parentCrumb={detail ? { label: sectionLabels[section], to: `/${section}` } : undefined}
       counts={displayCount ? { displays: displayCount } : undefined}
       status={ready.isPending ? "checking" : ready.data ? "online" : "offline"}
       account={initials(session.account.username)} onSignOut={session.signOut}>
