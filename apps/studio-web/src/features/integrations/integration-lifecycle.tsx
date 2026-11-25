@@ -29,7 +29,6 @@ export function IntegrationLifecycle({ integration, phone, fallbackFocus }: {
   const [open, setOpen] = useState(false)
   const [notice, setNotice] = useState("")
   const trigger = useRef<HTMLButtonElement | null>(null)
-  const retired = useRef(false)
   const navigate = useNavigate()
   const client = useQueryClient()
 
@@ -49,15 +48,15 @@ export function IntegrationLifecycle({ integration, phone, fallbackFocus }: {
     <p role="status" className={notice ? "w-full text-sm text-haku-secondary" : "sr-only"}>{notice}</p>
     {action && <ActionDialog key={action} action={action} integration={integration} phone={phone} open={open}
       onOpenChange={setOpen} onDone={message => {
-        retired.current = action === "retire"
+        if (action === "retire") {
+          navigate("/integrations", { replace: true })
+          return
+        }
         setNotice(message)
         setOpen(false)
       }}
-      onDismissed={() => {
-        setAction(null)
-        if (retired.current) navigate("/integrations", { replace: true })
-      }}
-      finalFocus={() => retired.current ? false : trigger.current ?? fallbackFocus.current} />}
+      onDismissed={() => setAction(null)}
+      finalFocus={() => trigger.current ?? fallbackFocus.current} />}
   </div>
 }
 

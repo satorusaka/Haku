@@ -63,7 +63,7 @@ export function useResourceShares() {
 
 export function refreshIntegrations(client: QueryClient) {
   return Promise.all([
-    client.invalidateQueries({ queryKey: integrationKeys.list }),
+    client.invalidateQueries({ queryKey: integrationKeys.list, exact: true }),
     client.invalidateQueries({ queryKey: ["integration-space-resources"] }),
   ])
 }
