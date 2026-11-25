@@ -1,29 +1,28 @@
 import { Filter, Plus, RotateCw, Search } from "lucide-react"
-import { useEffect, useRef, useState, type RefObject } from "react"
+import { useEffect, useId, useRef, useState, type RefObject } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
-import { displaySpaces } from "./displays-fixture-data"
 
 export const allSpaces = "All Spaces"
-const spaces = [allSpaces, ...displaySpaces]
 
-export function NewDisplayButton({ buttonRef, disabled, onClick, className }: {
+export function NewDisplayButton({ buttonRef, disabled, onClick, className, describedBy }: {
   buttonRef: RefObject<HTMLButtonElement | null>
   disabled: boolean
   onClick: () => void
   className?: string
+  describedBy?: string
 }) {
   return (
-    <Button ref={buttonRef} variant="jade" className={className} disabled={disabled} onClick={onClick}>
+    <Button ref={buttonRef} variant="jade" className={className} disabled={disabled} onClick={onClick} aria-describedby={describedBy}>
       <Plus aria-hidden />New display
     </Button>
   )
 }
 
-export function DisplaysToolbar({ space, setSpace, search, setSearch, isOwner, create, openCreate }: {
+export function DisplaysToolbar({ space, setSpace, search, setSearch, isOwner, create, openCreate, options, onRefresh, refreshing, createDisabled }: {
   space: string
   setSpace: (space: string) => void
   search: string
@@ -31,9 +30,14 @@ export function DisplaysToolbar({ space, setSpace, search, setSearch, isOwner, c
   isOwner: boolean
   create: RefObject<HTMLButtonElement | null>
   openCreate: () => void
+  options: { value: string; label: string }[]
+  onRefresh?: () => Promise<void>
+  refreshing?: boolean
+  createDisabled?: boolean
 }) {
   const [searchOpen, setSearchOpen] = useState(Boolean(search))
   const [notice, setNotice] = useState("")
+  const createDescription = useId()
   const searchInput = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -55,13 +59,13 @@ export function DisplaysToolbar({ space, setSpace, search, setSearch, isOwner, c
   return (
     <div className="mt-3 flex flex-wrap items-center gap-2 font-sans [font-feature-settings:normal] sm:mt-7 sm:max-w-[358px] lg:mt-6 lg:max-w-none" aria-label="Display controls">
       <div className="hidden w-[200px] lg:block">
-        <Select items={spaces.map(value => ({ value, label: value }))} value={space} onValueChange={value => value !== null && setSpace(value)}>
+        <Select items={options} value={space} onValueChange={value => value !== null && setSpace(value)}>
           <SelectTrigger aria-label="Filter by Space">
             <span className="text-muted-foreground">Space:</span>
             <SelectValue />
           </SelectTrigger>
           <SelectPopup alignItemWithTrigger={false}>
-            {spaces.map(value => <SelectItem key={value} value={value}>{value}</SelectItem>)}
+            {options.map(({ value, label }) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
           </SelectPopup>
         </Select>
       </div>
@@ -75,7 +79,7 @@ export function DisplaysToolbar({ space, setSpace, search, setSearch, isOwner, c
           </MenuTrigger>
           <MenuPopup align="start">
             <MenuRadioGroup value={space} onValueChange={setSpace}>
-              {spaces.map(value => <MenuRadioItem key={value} value={value} closeOnClick>{value}</MenuRadioItem>)}
+              {options.map(({ value, label }) => <MenuRadioItem key={value} value={value} closeOnClick>{label}</MenuRadioItem>)}
             </MenuRadioGroup>
           </MenuPopup>
         </Menu>
@@ -87,10 +91,17 @@ export function DisplaysToolbar({ space, setSpace, search, setSearch, isOwner, c
         <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
         <kbd className="pointer-events-none absolute end-2 top-1/2 hidden -translate-y-1/2 rounded-sm bg-muted px-1 font-mono text-xs text-muted-foreground lg:block">⌘K</kbd>
       </div>
-      <Button variant="outline" size="icon" aria-label="Refresh displays" onClick={() => setNotice("Display preview refreshed.")}>
+      <Button variant="outline" size="icon" aria-label="Refresh displays" loading={refreshing} onClick={() => {
+        if (onRefresh) void onRefresh()
+        else setNotice("Display preview refreshed.")
+      }}>
         <RotateCw aria-hidden />
       </Button>
-      <NewDisplayButton buttonRef={create} disabled={!isOwner} onClick={openCreate} className="ms-auto" />
+      <NewDisplayButton buttonRef={create} disabled={!isOwner || Boolean(createDisabled)} onClick={openCreate} className="ms-auto"
+        describedBy={isOwner ? undefined : createDescription} />
+      {!isOwner && <p id={createDescription} className="order-last w-full text-end text-xs text-haku-secondary">
+        Only the Owner can create displays.
+      </p>}
       <span className="sr-only" role="status">{notice}</span>
     </div>
   )

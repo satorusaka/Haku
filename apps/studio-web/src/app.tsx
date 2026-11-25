@@ -1,8 +1,8 @@
 import { lazy, Suspense } from "react"
-import { Route, Routes } from "react-router"
+import { Navigate, Route, Routes, useLocation } from "react-router"
 
-import { AppShell } from "@/shell/app-shell"
-import { LayoutDashboard } from "lucide-react"
+import { AuthGate } from "@/features/auth/auth-gate"
+import { SignInPage } from "@/features/auth/sign-in"
 import { NotFound } from "@/routes/not-found"
 
 // The kit ships only in dev builds, or when using the visual test mode for visual review.
@@ -10,9 +10,13 @@ export const kitEnabled = import.meta.env.DEV || import.meta.env.MODE === "visua
 const Kit = kitEnabled ? lazy(() => import("@/routes/kit")) : null
 
 const ShellFixture = kitEnabled ? lazy(() => import("@/routes/shell-fixture")) : null
-const studioNav = [{ id: "workspace", label: "Workspace", items: [
-  { id: "studio", label: "Studio", icon: LayoutDashboard, to: "/", available: true, ownerOnly: false },
-] }]
+const DisplayFleet = lazy(() => import("@/features/displays/display-fleet").then(module => ({ default: module.DisplayFleet })))
+const LiveDisplayOverview = lazy(() => import("@/features/displays/live-overview").then(module => ({ default: module.LiveDisplayOverview })))
+
+function StudioIndex() {
+  const { search } = useLocation()
+  return <Navigate to={new URLSearchParams(search).get("oidc") === "failed" ? "/sign-in?oidc=failed" : "/displays"} replace />
+}
 
 export function App() {
   return (
@@ -28,7 +32,12 @@ export function App() {
         />
       ) : null}
       {ShellFixture && <Route path="/__shell/:destination?/:displayId?" element={<Suspense fallback={null}><ShellFixture /></Suspense>} />}
-      <Route path="/" element={<AppShell groups={studioNav} active="studio" title="Studio"><NotFound embedded /></AppShell>} />
+      <Route path="/" element={<StudioIndex />} />
+      <Route path="/sign-in" element={<SignInPage />} />
+      <Route element={<AuthGate />}>
+        <Route path="/displays" element={<Suspense fallback={null}><DisplayFleet /></Suspense>} />
+        <Route path="/displays/:displayId" element={<Suspense fallback={null}><LiveDisplayOverview /></Suspense>} />
+      </Route>
       <Route path="*" element={<NotFound />} />
     </Routes>
   )

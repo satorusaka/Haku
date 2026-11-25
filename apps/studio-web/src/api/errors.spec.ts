@@ -1,0 +1,62 @@
+import { RequestError } from "@haku/browser"
+import { describe, expect, it } from "vitest"
+
+import { fieldIssues, isUnauthorized, problemMessage } from "@/api/errors"
+import { describeConfiguration } from "@/lib/display-profile"
+
+const problem = (status: number, code: string, extra = {}) => new RequestError(status, { code, message: "Conflict", ...extra })
+
+describe("problemMessage", () => {
+  it("never shows the server's generic title", () => {
+    expect(problemMessage(problem(401, "INVALID_CREDENTIALS"), "sign-in")).toBe(
+      "That username and password don’t match. Check them and try again."
+    )
+    expect(problemMessage(problem(429, "TRY_LATER"), "sign-in")).toMatch(/Wait a minute/)
+    expect(problemMessage(problem(500, "INTERNAL"), "pairing-link")).toBe("Haku couldn’t create a pairing link. Try again.")
+    expect(problemMessage(problem(426, "INCOMPATIBLE_SERVER"))).toMatch(/Reload the page/)
+  })
+
+  it("explains network failures", () => {
+    expect(problemMessage(new TypeError("Failed to fetch"))).toBe("Can’t reach Haku. Check the connection and try again.")
+  })
+
+  it("treats a wrong password as a form error, not an ended session", () => {
+    expect(isUnauthorized(problem(401, "INVALID_CREDENTIALS"))).toBe(false)
+    expect(isUnauthorized(problem(401, "SESSION_REQUIRED"))).toBe(true)
+  })
+
+  it("maps field issues by their last JSON-pointer segment", () => {
+    const error = problem(422, "INVALID_INPUT", { issues: [{ path: "/name", code: "too_big", message: "Use 120 characters or fewer." }] })
+    expect(fieldIssues(error)).toEqual({ name: "Use 120 characters or fewer." })
+  })
+})
+
+describe("describeConfiguration", () => {
+  const base = {
+    formatVersion: 1 as const,
+    defaultOrientation: "landscape" as const,
+    profiles: { landscape: { cols: 10, rows: 6, widthCssPx: 800, heightCssPx: 480, paddingCssPx: 12, gapCssPx: 8 } },
+    pages: [
+      { id: "a", name: "Today", background: null, widgets: [], layouts: {} },
+      { id: "b", name: "Lights", background: null, widgets: [], layouts: {} },
+    ],
+    pageOrder: ["a", "b"],
+    homePageId: "a",
+  }
+
+  it("describes the profile from the contract's grid (12 px padding, 8 px gaps)", () => {
+    const facts = describeConfiguration(base)
+    expect(facts.size).toBe("800 × 480")
+    expect(facts.grid).toBe("10 × 6")
+    expect(facts.profileLine).toBe("800 × 480 · landscape · 10 × 6")
+    expect(facts.pagesLine).toBe("2 pages · Home is Today")
+  })
+
+  it("names both orientations when the display enables them (ADR-019)", () => {
+    const both = describeConfiguration({
+      ...base,
+      profiles: { ...base.profiles, portrait: { cols: 6, rows: 10, widthCssPx: 480, heightCssPx: 800, paddingCssPx: 12, gapCssPx: 8 } },
+    })
+    expect(both.orientationLabel).toBe("Landscape + Portrait")
+  })
+})

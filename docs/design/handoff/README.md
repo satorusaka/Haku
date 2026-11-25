@@ -38,7 +38,7 @@ Use the [design direction](../direction.md) with [Haku Flows](https://sketch.com
 2. [Reconcile the Studio PRs](https://linear.app/haku-displays/issue/HAK-94/reconcile-existing-studio-implementation-with-coss-ui). Review slices [#103](https://github.com/satorusaka/Haku/pull/103) through [#108](https://github.com/satorusaka/Haku/pull/108) and [Extensions #95](https://github.com/satorusaka/Haku/pull/95). Preserve functional work and decide how to integrate it before changing the stack.
 3. Establish the [Coss-based Studio foundation](https://linear.app/haku-displays/issue/HAK-82/build-the-shared-haku-ui-foundation).
 4. Get owner approval of the [four representative screens](../validation.md#studio-visual-approval). Use them as the baseline for the remaining Studio workflows, including Extensions, household management, Spaces and settings.
-5. Continue the bespoke Display Runtime and shared renderer in parallel. Use the original [browser and physical kiosk cutover gates](../../decisions/ADR-017-production-frontend.md#delivery-and-cutover). Pending real-server sign-in and pairing verification remains on the [owner’s hold](https://linear.app/haku-displays/issue/HAK-92/verify-pending-studio-sign-in-and-pairing-cases-against-server-v1).
+5. Continue the bespoke Display Runtime and shared renderer in parallel. Use the original [browser and physical kiosk cutover gates](../../decisions/ADR-017-production-frontend.md#delivery-and-cutover). Run the pending Server v1 sign-in and pairing verification in [HAK-92](https://linear.app/haku-displays/issue/HAK-92/verify-pending-studio-sign-in-and-pairing-cases-against-server-v1). The owner lifted its hold on 25 November 2026.
 
 ## Historical handoff
 

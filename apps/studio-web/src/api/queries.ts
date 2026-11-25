@@ -1,0 +1,78 @@
+import { useQueries, useQuery } from "@tanstack/react-query"
+
+import { serverReady, studioApi, type Display } from "@/api/client"
+
+export const keys = {
+  auth: ["auth"] as const,
+  spaces: ["spaces"] as const,
+  displays: (spaceId: string) => ["spaces", spaceId, "displays"] as const,
+  display: (displayId: string) => ["displays", displayId] as const,
+  configuration: (displayId: string, revisionId: string | null) => ["displays", displayId, "configuration", revisionId] as const,
+  pairings: (displayId: string) => ["displays", displayId, "pairings"] as const,
+  health: ["health"] as const,
+}
+
+export const useAuthState = () => useQuery({ queryKey: keys.auth, queryFn: ({ signal }) => studioApi.authState(signal), staleTime: 60_000 })
+
+export const useSpaces = () => useQuery({ queryKey: keys.spaces, queryFn: ({ signal }) => studioApi.spaces(signal) })
+
+/**
+ * Every display the actor can see. The API lists displays per Space, so Studio reads each Space
+ * (in parallel) and merges them for the fleet's Space column and filter.
+ */
+export function useFleet() {
+  const spaces = useSpaces()
+  const active = (spaces.data ?? []).filter(space => !space.archived)
+  const lists = useQueries({
+    queries: active.map(space => ({
+      queryKey: keys.displays(space.id),
+      queryFn: ({ signal }: { signal: AbortSignal }) => studioApi.displays(space.id, signal),
+    })),
+  })
+  const error = spaces.error ?? lists.find(list => list.error)?.error ?? null
+  const pending = spaces.isPending || lists.some(list => list.isPending)
+  const displays: Display[] = lists.flatMap(list => list.data ?? []).filter(display => !display.archived)
+  return {
+    spaces: active,
+    displays,
+    pending,
+    error,
+    fetching: spaces.isFetching || lists.some(list => list.isFetching),
+    refetch: async () => {
+      await spaces.refetch()
+      await Promise.all(lists.map(list => list.refetch()))
+    },
+  }
+}
+
+export const useDisplay = (displayId: string) =>
+  useQuery({ queryKey: keys.display(displayId), queryFn: ({ signal }) => studioApi.display(displayId, signal) })
+
+/** The published configuration when there is one, otherwise the draft (created with the display). */
+export function useDisplayConfiguration(display: Display | undefined) {
+  return useQuery({
+    enabled: Boolean(display),
+    queryKey: keys.configuration(display?.id ?? "", display?.activeRevisionId ?? null),
+    queryFn: async ({ signal }) => {
+      const d = display!
+      if (d.activeRevisionId) {
+        const revision = await studioApi.revision(d.id, d.activeRevisionId, signal)
+        return { source: "published" as const, configuration: revision.configuration, publishedAt: revision.publishedAt }
+      }
+      const draft = await studioApi.draft(d.id, signal)
+      return { source: "draft" as const, configuration: draft.configuration, publishedAt: null }
+    },
+  })
+}
+
+/** Owner only. The pairing overlay owns its polling lifecycle. */
+export const usePairings = (displayId: string, enabled: boolean) =>
+  useQuery({
+    enabled,
+    queryKey: keys.pairings(displayId),
+    queryFn: ({ signal }) => studioApi.pairings(displayId, signal),
+
+  })
+
+export const useServerReady = () =>
+  useQuery({ queryKey: keys.health, queryFn: ({ signal }) => serverReady(signal), refetchInterval: 30_000, staleTime: 25_000, retry: false })
