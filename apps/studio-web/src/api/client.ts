@@ -6,6 +6,7 @@ import {
   v1DisplayPageSchema,
   v1DisplayRevisionSchema,
   v1DisplaySummarySchema,
+  v1IntegrationImpactSchema,
   v1IntegrationPageSchema,
   v1IntegrationSchema,
   v1IntegrationTestSchema,
@@ -90,6 +91,12 @@ export const studioApi = {
   testIntegration: (body: ConnectionConfig) => apiV1("/integrations/test", v1IntegrationTestSchema, { method: "POST", body }),
   createIntegration: (body: ConnectionConfig) => apiV1("/integrations", v1IntegrationSchema, { method: "POST", body }),
   reconnectIntegration: (id: string) => apiNoContent(`${integrationPath(id)}/reconnect`, { method: "POST" }),
+  setIntegrationEnabled: (id: string, enabled: boolean) =>
+    apiV1(`${integrationPath(id)}/enabled`, v1IntegrationSchema, { method: "PUT", body: { enabled } }),
+  rotateIntegrationCredential: (id: string, credential: string) =>
+    apiV1(`${integrationPath(id)}/credential`, v1IntegrationSchema, { method: "PUT", body: { credential } }),
+  integrationImpact: (id: string, signal?: AbortSignal) => apiV1(`${integrationPath(id)}/impact`, v1IntegrationImpactSchema, { signal }),
+  retireIntegration: (id: string) => apiNoContent(integrationPath(id), { method: "DELETE" }),
   integrationWriteImpact: (id: string, signal?: AbortSignal) => all(`${integrationPath(id)}/write-impact`, v1IntegrationWriteImpactPageSchema, signal),
   setIntegrationWritePolicy: (id: string, allowDeviceControl: boolean) =>
     apiV1(`${integrationPath(id)}/write-policy`, v1IntegrationSchema, { method: "PUT", body: { allowDeviceControl } }),

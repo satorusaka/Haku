@@ -33,6 +33,9 @@ export const v1IntegrationWriteImpactPageSchema = page(z.object({
   id, displayName: name, spaceName: name,
   controls: z.array(z.object({ instanceId: id, inputKey: z.string(), resourceId: id, resourceLabel: name, action: z.literal('setPower') })),
 }))
+export const v1IntegrationImpactSchema = z.object({
+  displayIds: z.array(id).max(500), ruleIds: z.array(id).max(256), resourceCount: z.int().nonnegative(),
+})
 export const v1IntegrationSchema = z.object({
   id, name, kind: z.enum(['home-assistant', 'external', 'http-json']), enabled: z.boolean(), allowDeviceControl: z.boolean(), lastGoodAt: date.nullable(),
   status: z.enum(['connecting', 'ready', 'offline', 'invalidCredentials', 'incompatible', 'disabled']),

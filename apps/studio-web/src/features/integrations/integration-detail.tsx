@@ -20,6 +20,7 @@ import {
   columnLabel, ConnectionStatus, IntegrationToolbar, kindLabel, lastContact, resourceCount, ResourceStatus,
   tableBodyClasses, tableClasses, tableHeadClasses,
 } from "./integration-state"
+import { IntegrationLifecycle } from "./integration-lifecycle"
 
 export default function IntegrationDetail() {
   const { integrationId = "" } = useParams()
@@ -99,7 +100,7 @@ function IntegrationContent({ integration, heading, error }: {
       </div>
       <TabsPanel value="overview">
         <div className="grid items-start gap-5 px-4 pt-3 pb-8 sm:px-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)] lg:px-10">
-          <DetailSection title="Connection" compact={phone}>
+          <DetailSection title="Connection" compact={phone} footer={<IntegrationLifecycle integration={integration} phone={phone} fallbackFocus={heading} />}>
             <dl>
               <DetailRow label="Status"><ConnectionStatus status={integration.status} /></DetailRow>
               <DetailRow label="Last contact">{lastContact(integration.lastGoodAt)}</DetailRow>
