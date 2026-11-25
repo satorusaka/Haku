@@ -32,7 +32,7 @@ export {
   v1PairingSessionSchema, v1SpaceMemberPageSchema, v1SpacePageSchema, v1SpaceSchema,
 } from './v1-http.ts'
 export {
-  v1DisplayDraftSchema, v1DisplayPageSchema, v1DisplayRevisionSchema, v1DisplaySummarySchema,
+  v1DisplayDraftSchema, v1DisplayPageSchema, v1DisplayRevisionPageSchema, v1DisplayRevisionSchema, v1DisplaySummarySchema,
   v1InstalledWidgetPageSchema, v1IntegrationImpactSchema, v1IntegrationPageSchema, v1IntegrationSchema, v1IntegrationTestSchema, v1IntegrationWriteImpactPageSchema, v1PairingPageSchema, v1PairLinkSchema, v1ResourcePageSchema,
 } from './v1-studio.ts'
 

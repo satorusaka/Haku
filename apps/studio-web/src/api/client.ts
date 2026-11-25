@@ -6,6 +6,7 @@ import {
   v1DisplayDraftSchema,
   v1DisplayPageSchema,
   v1DisplayRevisionSchema,
+  v1DisplayRevisionPageSchema,
   v1DisplaySummarySchema,
   v1IntegrationImpactSchema,
   v1IntegrationPageSchema,
@@ -90,9 +91,12 @@ export const studioApi = {
   createDisplay: (spaceId: string, name: string) =>
     apiV1(`/spaces/${path(spaceId)}/displays`, v1DisplaySummarySchema, { method: "POST", body: { name } }),
   display: (displayId: string, signal?: AbortSignal) => apiV1(`/displays/${path(displayId)}`, v1DisplaySummarySchema, { signal }),
+  renameDisplay: (id: string, name: string) => apiV1(`/displays/${path(id)}`, v1DisplaySummarySchema, { method: "PATCH", body: { name } }),
+  retireDisplay: (id: string) => apiNoContent(`/displays/${path(id)}`, { method: "DELETE" }),
   draft: (displayId: string, signal?: AbortSignal) => apiV1(`/displays/${path(displayId)}/draft`, v1DisplayDraftSchema, { signal }),
   revision: (displayId: string, revisionId: string, signal?: AbortSignal) =>
     apiV1(`/displays/${path(displayId)}/publications/${path(revisionId)}`, v1DisplayRevisionSchema, { signal }),
+  revisions: (id: string, signal?: AbortSignal) => all(`/displays/${path(id)}/publications`, v1DisplayRevisionPageSchema, signal),
 
   /** Owner only. */
   pairings: (displayId: string, signal?: AbortSignal) => all(`/displays/${path(displayId)}/pairings`, v1PairingPageSchema, signal),
