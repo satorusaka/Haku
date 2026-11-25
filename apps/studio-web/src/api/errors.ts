@@ -28,6 +28,12 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
       return "This version of Studio doesn’t match the server. Reload the page to update it."
     case "SPACE_UNAVAILABLE":
       return "That Space is archived or no longer available. Choose another Space."
+    case "DEFAULT_SPACE_PROTECTED":
+      return "The installation’s default Space must stay active."
+    case "SPACE_HAS_DISPLAYS":
+      return "This Space still has an active display. Retire its displays before archiving the Space."
+    case "RESOURCE_RETIRED":
+      return "This resource has been retired. Choose another resource."
     case "INTEGRATION_TEST_FAILED":
       return "The connection couldn’t be verified again. Check the provider and try again."
     case "INTEGRATION_READ_ONLY":

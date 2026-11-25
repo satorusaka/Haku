@@ -16,6 +16,8 @@ const LiveDisplayOverview = lazy(() => import("@/features/displays/live-overview
 const Integrations = lazy(() => import("@/features/integrations/integration-list"))
 const IntegrationDetail = lazy(() => import("@/features/integrations/integration-detail"))
 const AddIntegration = lazy(() => import("@/features/integrations/add-integration"))
+const Spaces = lazy(() => import("@/features/spaces/spaces").then(module => ({ default: module.Spaces })))
+const SpaceDetail = lazy(() => import("@/features/spaces/spaces").then(module => ({ default: module.SpaceDetail })))
 
 function OwnerRoute({ screen: Screen }: { screen: typeof Integrations }) {
   const isOwner = useIsOwner()
@@ -46,6 +48,8 @@ export function App() {
       <Route element={<AuthGate />}>
         <Route path="/displays" element={<Suspense fallback={null}><DisplayFleet /></Suspense>} />
         <Route path="/displays/:displayId" element={<Suspense fallback={null}><LiveDisplayOverview /></Suspense>} />
+        <Route path="/spaces" element={<Suspense fallback={null}><Spaces /></Suspense>} />
+        <Route path="/spaces/:spaceId" element={<Suspense fallback={null}><SpaceDetail /></Suspense>} />
         <Route path="/integrations" element={<OwnerRoute screen={Integrations} />} />
         <Route path="/integrations/new" element={<OwnerRoute screen={AddIntegration} />} />
         <Route path="/integrations/:integrationId" element={<OwnerRoute screen={IntegrationDetail} />} />
