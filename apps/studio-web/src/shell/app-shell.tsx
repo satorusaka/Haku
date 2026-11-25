@@ -24,15 +24,16 @@ interface ShellProps {
   account?: string
   status?: "online" | "offline" | "checking"
   showNotifications?: boolean
+  onSignOut?: () => void
 }
 
 const preference = "haku.studio.sidebar"
 
-function Brand({ label }: { label?: string }) {
+export function Brand({ label }: { label?: string }) {
   return <span className="inline-flex items-center gap-2.5 text-base font-normal"><img src={mark} width="24" height="24" alt={label ? "" : "Haku"} />{label}</span>
 }
 
-export function AppShell({ children, groups, role = "editor", preview = false, title, workspace = "Haku", active, counts, account, status, showNotifications, parentCrumb }: ShellProps) {
+export function AppShell({ children, groups, role = "editor", preview = false, title, workspace = "Haku", active, counts, account, status, showNotifications, parentCrumb, onSignOut }: ShellProps) {
   const desktop = useMediaQuery("(min-width: 1024px)")
   const [open, setOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(() => {
@@ -96,7 +97,7 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
         {showNotifications && <Button variant="ghost" size="icon" disabled aria-label="Notifications unavailable"><Bell strokeWidth={1.5} /></Button>}
         <Menu>
           <MenuTrigger render={<Button variant="outline" size="icon" className={cn("rounded-full before:hidden", account && "size-8 border-haku-divider bg-haku-raised font-mono text-xs font-normal text-haku-secondary shadow-none dark:bg-haku-raised")} aria-label="Studio preferences" />}>{account || <SunMoon />}</MenuTrigger>
-          <MenuPopup align="end"><MenuItem onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>Switch to {theme === "dark" ? "light" : "dark"} theme</MenuItem></MenuPopup>
+          <MenuPopup align="end"><MenuItem onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>Switch to {theme === "dark" ? "light" : "dark"} theme</MenuItem>{onSignOut && <MenuItem onClick={onSignOut}>Sign out</MenuItem>}</MenuPopup>
         </Menu>
       </div>
     </header>

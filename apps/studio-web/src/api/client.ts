@@ -1,0 +1,86 @@
+import { api, apiV1, RequestError } from "@haku/browser"
+import {
+  v1AccountSchema,
+  v1AuthStateSchema,
+  v1DisplayDraftSchema,
+  v1DisplayPageSchema,
+  v1DisplayRevisionSchema,
+  v1DisplaySummarySchema,
+  v1OidcRedirectSchema,
+  v1PairingPageSchema,
+  v1PairLinkSchema,
+  v1SpacePageSchema,
+} from "@haku/contracts"
+
+// Studio talks only to the Server v1 API (docs/proposals/server-v1/openapi.json). Every response is
+// validated with the shared schemas in @haku/contracts; a mismatch surfaces as INCOMPATIBLE_SERVER.
+
+export type AuthState = ReturnType<typeof v1AuthStateSchema.parse>
+export type Account = ReturnType<typeof v1AccountSchema.parse>
+export type Space = ReturnType<typeof v1SpacePageSchema.parse>["items"][number]
+export type Display = ReturnType<typeof v1DisplaySummarySchema.parse>
+export type Draft = ReturnType<typeof v1DisplayDraftSchema.parse>
+export type Revision = ReturnType<typeof v1DisplayRevisionSchema.parse>
+export type Pairing = ReturnType<typeof v1PairingPageSchema.parse>["items"][number]
+export type PairLink = ReturnType<typeof v1PairLinkSchema.parse>
+export type Configuration = Draft["configuration"]
+
+type Page<T> = { items: T[]; nextCursor: string | null }
+
+const path = (...parts: string[]) => parts.map(encodeURIComponent).join("/")
+
+/** Reads every page of a cursor-paginated list. A repeated cursor means an incompatible server. */
+async function all<T>(base: string, schema: { parse(value: unknown): Page<T> }, signal?: AbortSignal): Promise<T[]> {
+  const rows: T[] = []
+  const seen = new Set<string>()
+  let cursor: string | null = null
+  do {
+    const query: string = cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""
+    const page: Page<T> = await apiV1(base + query, schema, { signal })
+    rows.push(...page.items)
+    cursor = page.nextCursor
+    if (cursor !== null) {
+      if (seen.has(cursor)) {
+        throw new RequestError(426, { code: "INCOMPATIBLE_SERVER", message: "Reload Studio to update the Haku client." })
+      }
+      seen.add(cursor)
+    }
+  } while (cursor !== null)
+  return rows
+}
+
+export const studioApi = {
+  authState: (signal?: AbortSignal) => apiV1("/auth/state", v1AuthStateSchema, { signal }),
+  signIn: (username: string, password: string) =>
+    apiV1("/auth/session", v1AccountSchema, { method: "POST", body: { username, password } }),
+  signOut: () => api<void>("/auth/session", { method: "DELETE" }),
+  startOidc: () => apiV1("/auth/oidc/start", v1OidcRedirectSchema, { method: "POST", body: { intent: "sign-in" } }),
+
+  spaces: (signal?: AbortSignal) => all("/spaces", v1SpacePageSchema, signal),
+  displays: (spaceId: string, signal?: AbortSignal) => all(`/spaces/${path(spaceId)}/displays`, v1DisplayPageSchema, signal),
+  createDisplay: (spaceId: string, name: string) =>
+    apiV1(`/spaces/${path(spaceId)}/displays`, v1DisplaySummarySchema, { method: "POST", body: { name } }),
+  display: (displayId: string, signal?: AbortSignal) => apiV1(`/displays/${path(displayId)}`, v1DisplaySummarySchema, { signal }),
+  draft: (displayId: string, signal?: AbortSignal) => apiV1(`/displays/${path(displayId)}/draft`, v1DisplayDraftSchema, { signal }),
+  revision: (displayId: string, revisionId: string, signal?: AbortSignal) =>
+    apiV1(`/displays/${path(displayId)}/publications/${path(revisionId)}`, v1DisplayRevisionSchema, { signal }),
+
+  /** Owner only. */
+  pairings: (displayId: string, signal?: AbortSignal) => all(`/displays/${path(displayId)}/pairings`, v1PairingPageSchema, signal),
+  /** Owner only. Creating a link leaves the current browser paired until the link is redeemed. */
+  createPairingLink: (displayId: string) => apiV1(`/displays/${path(displayId)}/pairing-links`, v1PairLinkSchema, { method: "POST" }),
+}
+
+/** GET /health/ready: true when Haku owns its lock and can use the database. */
+export async function serverReady(signal?: AbortSignal) {
+  try {
+    const response = await fetch("/health/ready", { cache: "no-store", signal })
+    return response.ok
+  } catch (error) {
+    if (signal?.aborted) throw error
+    return false
+  }
+}
+
+/** The stable display address. The server builds the same URL for pairing links. */
+export const launchUrl = (displayId: string) => new URL(`/display/${encodeURIComponent(displayId)}`, window.location.origin).href

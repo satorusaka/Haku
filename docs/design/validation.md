@@ -30,7 +30,7 @@ After reconciliation and foundation work, the owner approves these four screens 
 - Check Coss typography, surfaces, borders, focus and interaction states. Confirm the Haku shell shades and the Jade primary CTA. Check that tabs, selection, other controls, success and charts use their own roles.
 - Exercise keyboard navigation, visible focus, focus restoration, contrast, reduced motion, validation, disabled, empty and error states. Review the composition and function against Haku Flows and the generic controls against Coss.
 - Compare a widget in Studio preview and the Display Runtime at the same calibrated profile and Display theme. Changing the Studio theme must leave widget presentation stable. Check that Display Runtime and the shared renderer load without Studio dependencies or styles.
-- Treat this review as the visual gate. The existing Server v1 and physical kiosk cutover requirements still apply. Real-server checks listed in [HAK-92](https://linear.app/haku-displays/issue/HAK-92/verify-pending-studio-sign-in-and-pairing-cases-against-server-v1) remain on hold until the owner lifts it.
+- Treat this review as the visual gate. The existing Server v1 and physical kiosk cutover requirements still apply. The owner lifted the [HAK-92 hold](https://linear.app/haku-displays/issue/HAK-92/verify-pending-studio-sign-in-and-pairing-cases-against-server-v1) on 25 November 2026. Run its Server v1 verification independently of this visual gate.
 
 ## Display and shared renderer checks
 

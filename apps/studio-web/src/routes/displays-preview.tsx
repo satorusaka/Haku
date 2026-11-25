@@ -8,10 +8,11 @@ import { Menu, MenuItem, MenuLinkItem, MenuPopup, MenuTrigger } from "@/componen
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { cn } from "@/lib/utils"
 import { useMediaQuery } from "@/shell/use-media-query"
-import type { DisplayFixture } from "./displays-fixture-data"
+import { displaySpaces, type DisplayFixture } from "./displays-fixture-data"
 import { DisplaysOverlay, PairingStatus, type DisplayOverlay } from "./displays-overlay"
 import { allSpaces, DisplaysToolbar, NewDisplayButton } from "./displays-toolbar"
 
+const spaceOptions = [allSpaces, ...displaySpaces].map(value => ({ value, label: value }))
 const labelStyle = "font-mono text-xs font-normal tracking-[0.1em] text-haku-tertiary uppercase"
 type OpenOverlay = (overlay: DisplayOverlay, trigger: HTMLElement | null) => void
 
@@ -106,7 +107,7 @@ export function DisplaysPreview({ isOwner, displays, createDisplay, view, onView
           <a className="hidden text-haku-primary underline lg:inline underline-offset-2" href="https://github.com/satorusaka/Haku/blob/main/docs/architecture/display-system.md">Learn more</a>
         </p>
       }>
-        {displays.length > 0 && <DisplaysToolbar space={space} setSpace={space => onViewChange({ ...view, space })} search={search} setSearch={search => onViewChange({ ...view, search })}
+        {displays.length > 0 && <DisplaysToolbar options={spaceOptions} space={space} setSpace={space => onViewChange({ ...view, space })} search={search} setSearch={search => onViewChange({ ...view, search })}
           isOwner={isOwner} create={create} openCreate={openCreate} />}
       </PageHeader>
       {displays.length === 0 ? (

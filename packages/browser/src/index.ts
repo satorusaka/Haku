@@ -31,7 +31,7 @@ async function request(path: string, options: RequestOptions) {
   })
   if (!response.ok) {
     const failed: unknown = await response.json().catch(() => undefined)
-    const contentType = response.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase()
+    const contentType = response.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase()
     if (contentType === 'application/problem+json') {
       const parsed = v1HttpProblemSchema.safeParse(failed)
       if (parsed.success && parsed.data.status === response.status) {

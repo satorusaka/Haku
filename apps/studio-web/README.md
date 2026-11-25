@@ -1,6 +1,6 @@
 # Haku Studio foundation
 
-From the repository root, run `npm ci` and `npm run dev:studio-web`, then open [the development gallery](http://127.0.0.1:5176/studio/__kit). The regular production build serves the scaffold at `/studio/`. The gallery and Vue fixture entry are included in development and the separate Playwright build.
+From the repository root, run `npm ci` and `npm run dev:studio-web`, then open [the development gallery](http://127.0.0.1:5176/studio/__kit). The production build serves sign-in, Displays, and Display Overview under `/studio/` when deployed on the configured Server v1 HTTPS origin. The gallery and Vue fixture entry are included in development and the separate Playwright build.
 
 ## Components and styling
 
@@ -18,10 +18,14 @@ The snapshots cover the development gallery, Displays, and the creation and pair
 
 ## Shell review
 
-Open [the shell fixture](http://127.0.0.1:5176/studio/__shell/displays) for Owner navigation or append `?role=editor` for the Editor view. At desktop widths, collapse the 240 px sidebar with its footer button or Ctrl/⌘+B. At widths below 1024 px, use the compact header to open navigation. The account button switches themes. The fixture uses sample displays and keeps its links within the gallery. Production navigation exposes shipped destinations.
+Open [the shell fixture](http://127.0.0.1:5176/studio/__shell/displays) for Owner navigation or append `?role=editor` for the Editor view. At desktop widths, collapse the 240 px sidebar with its footer button or Ctrl/⌘+B. At widths below 1024 px, use the compact header to open navigation. The account button switches themes. The fixture uses sample displays and keeps its links within the gallery. Production navigation exposes Displays.
 
 ## Displays and pairing fixture
 
 Use **New display** to create a fixture display and open pairing. The row menu reopens pairing and links to Display Overview. Open [the empty Displays fixture](http://127.0.0.1:5176/studio/__shell/displays?empty=1) to start with no displays. Created rows last for the current fixture visit. The pairing link uses the reserved `haku.example` host.
 
 Open [Kitchen panel Overview](http://127.0.0.1:5176/studio/__shell/displays/kitchen-panel) for a paired display. Display names and the row menu both open the Overview. Owners can copy the fixture launch URL, open pairing, or revoke the fixture pairing. Append `?role=editor` for the Editor view. Controls, Pages, Diagnostics, and the editor/preview actions are disabled in this fixture.
+
+## Live Server v1 flow
+
+Run `npm run rehearse --workspace @haku/studio-web` to verify local and OIDC sign-in, display creation, pairing and Overview against a disposable server. See the [rehearsal guide](e2e/README.md) for the interactive preview and HAK-92 cases. The Server v1 reference-client deployment remains the entry point for bootstrap, invitations and OIDC account linking.
