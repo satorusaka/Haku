@@ -1,4 +1,4 @@
-import { api, apiV1, RequestError } from "@haku/browser"
+import { api, apiNoContent, apiV1, RequestError } from "@haku/browser"
 import {
   v1AccountSchema,
   v1AuthStateSchema,
@@ -6,9 +6,14 @@ import {
   v1DisplayPageSchema,
   v1DisplayRevisionSchema,
   v1DisplaySummarySchema,
+  v1IntegrationPageSchema,
+  v1IntegrationSchema,
+  v1IntegrationTestSchema,
+  v1IntegrationWriteImpactPageSchema,
   v1OidcRedirectSchema,
   v1PairingPageSchema,
   v1PairLinkSchema,
+  v1ResourcePageSchema,
   v1SpacePageSchema,
 } from "@haku/contracts"
 
@@ -24,10 +29,15 @@ export type Revision = ReturnType<typeof v1DisplayRevisionSchema.parse>
 export type Pairing = ReturnType<typeof v1PairingPageSchema.parse>["items"][number]
 export type PairLink = ReturnType<typeof v1PairLinkSchema.parse>
 export type Configuration = Draft["configuration"]
+export type Integration = ReturnType<typeof v1IntegrationSchema.parse>
+export type IntegrationResource = ReturnType<typeof v1ResourcePageSchema.parse>["items"][number]
+export type ConnectionKind = "home-assistant" | "external"
+export type ConnectionConfig = { kind: ConnectionKind; name: string; endpoint: string; credential: string }
 
 type Page<T> = { items: T[]; nextCursor: string | null }
 
 const path = (...parts: string[]) => parts.map(encodeURIComponent).join("/")
+const integrationPath = (id: string) => `/integrations/${path(id)}`
 
 /** Reads every page of a cursor-paginated list. A repeated cursor means an incompatible server. */
 async function all<T>(base: string, schema: { parse(value: unknown): Page<T> }, signal?: AbortSignal): Promise<T[]> {
@@ -69,6 +79,17 @@ export const studioApi = {
   pairings: (displayId: string, signal?: AbortSignal) => all(`/displays/${path(displayId)}/pairings`, v1PairingPageSchema, signal),
   /** Owner only. Creating a link leaves the current browser paired until the link is redeemed. */
   createPairingLink: (displayId: string) => apiV1(`/displays/${path(displayId)}/pairing-links`, v1PairLinkSchema, { method: "POST" }),
+
+  integrations: (signal?: AbortSignal) => all("/integrations", v1IntegrationPageSchema, signal),
+  integration: (id: string, signal?: AbortSignal) => apiV1(integrationPath(id), v1IntegrationSchema, { signal }),
+  integrationResources: (id: string, signal?: AbortSignal) => all(`${integrationPath(id)}/resources`, v1ResourcePageSchema, signal),
+  spaceResources: (id: string, signal?: AbortSignal) => all(`/spaces/${path(id)}/resources`, v1ResourcePageSchema, signal),
+  testIntegration: (body: ConnectionConfig) => apiV1("/integrations/test", v1IntegrationTestSchema, { method: "POST", body }),
+  createIntegration: (body: ConnectionConfig) => apiV1("/integrations", v1IntegrationSchema, { method: "POST", body }),
+  reconnectIntegration: (id: string) => apiNoContent(`${integrationPath(id)}/reconnect`, { method: "POST" }),
+  integrationWriteImpact: (id: string, signal?: AbortSignal) => all(`${integrationPath(id)}/write-impact`, v1IntegrationWriteImpactPageSchema, signal),
+  setIntegrationWritePolicy: (id: string, allowDeviceControl: boolean) =>
+    apiV1(`${integrationPath(id)}/write-policy`, v1IntegrationSchema, { method: "PUT", body: { allowDeviceControl } }),
 }
 
 /** GET /health/ready: true when Haku owns its lock and can use the database. */

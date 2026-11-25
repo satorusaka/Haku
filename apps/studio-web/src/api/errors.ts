@@ -28,6 +28,10 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
       return "This version of Studio doesn’t match the server. Reload the page to update it."
     case "SPACE_UNAVAILABLE":
       return "That Space is archived or no longer available. Choose another Space."
+    case "INTEGRATION_TEST_FAILED":
+      return "The connection couldn’t be verified again. Check the provider and try again."
+    case "INTEGRATION_READ_ONLY":
+      return "This connection supplies read-only measurements."
     case "NOT_FOUND":
       return context === "pairing-link"
         ? "This display no longer exists. Go back to Displays."

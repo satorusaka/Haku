@@ -38,3 +38,7 @@ export const v1IntegrationSchema = z.object({
   status: z.enum(['connecting', 'ready', 'offline', 'invalidCredentials', 'incompatible', 'disabled']),
 })
 export const v1IntegrationPageSchema = page(v1IntegrationSchema)
+export const v1IntegrationTestSchema = z.object({
+  result: z.enum(['ready', 'unreachable', 'invalidCredentials', 'incompatible']),
+  capabilities: z.array(z.string().min(1).max(100)).max(64),
+})

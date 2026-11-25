@@ -56,6 +56,10 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
   return response.status === 204 ? undefined as T : response.json()
 }
 
+export async function apiNoContent(path: string, options: RequestOptions): Promise<void> {
+  await request(path, options)
+}
+
 export async function apiV1<T>(path: string, schema: { parse(value: unknown): T }, options: RequestOptions = {}): Promise<T> {
   const response = await request(path, options)
   try {

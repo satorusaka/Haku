@@ -7,20 +7,21 @@ import { navGroups } from "@/shell/nav"
 
 const groups = navGroups.map(group => ({
   ...group,
-  items: group.items.map(item => item.id === "displays" ? { ...item, available: true } : item),
+  items: group.items.map(item => ["displays", "integrations"].includes(item.id) ? { ...item, available: true } : item),
 }))
 
-export function LiveShell({ title, displayCount, detail, children }: {
+export function LiveShell({ title, displayCount, detail, section = "displays", children }: {
   title: string
   displayCount?: number
   detail?: boolean
+  section?: "displays" | "integrations"
   children: ReactNode
 }) {
   const session = useSession()
   const ready = useServerReady()
   return (
-    <AppShell title={title} groups={groups} active="displays" role={session.account.role}
-      parentCrumb={detail ? { label: "Displays", to: "/displays" } : undefined}
+    <AppShell title={title} groups={groups} active={section} role={session.account.role}
+      parentCrumb={detail ? { label: section === "integrations" ? "Integrations" : "Displays", to: `/${section}` } : undefined}
       counts={displayCount ? { displays: displayCount } : undefined}
       status={ready.isPending ? "checking" : ready.data ? "online" : "offline"}
       account={initials(session.account.username)} onSignOut={session.signOut}>

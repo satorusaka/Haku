@@ -1,0 +1,75 @@
+import { RotateCw, Search } from "lucide-react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
+import type { Integration, IntegrationResource } from "@/api/client"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { StatusBadge } from "@/shell/status-badge"
+
+export const kindLabel: Record<Integration["kind"], string> = {
+  "home-assistant": "Built-in",
+  external: "External adapter",
+  "http-json": "Extension",
+}
+
+export const statusLabel: Record<Integration["status"], string> = {
+  connecting: "Connecting",
+  ready: "Connected",
+  offline: "Offline",
+  invalidCredentials: "Invalid credentials",
+  incompatible: "Incompatible",
+  disabled: "Disabled",
+}
+
+export function ConnectionStatus({ status }: { status: Integration["status"] }) {
+  const tone = status === "ready" ? "positive" : status === "offline" ? "warning"
+    : status === "invalidCredentials" || status === "incompatible" ? "danger" : "neutral"
+  return <StatusBadge tone={tone}>{statusLabel[status]}</StatusBadge>
+}
+
+export function ResourceStatus({ availability }: { availability: IntegrationResource["availability"] }) {
+  const label = { ready: "Ready", stale: "Stale", unavailable: "Unavailable", retired: "Retired" }[availability]
+  const tone = availability === "ready" ? "positive" : availability === "retired" ? "neutral" : "warning"
+  return <StatusBadge tone={tone}>{label}</StatusBadge>
+}
+
+export function resourceCount(resources: IntegrationResource[] | undefined) {
+  if (!resources) return "—"
+  const active = resources.filter(resource => resource.availability !== "retired")
+  return `${active.length} ${active.length === 1 ? "resource" : "resources"}`
+}
+
+export const lastContact = (timestamp: string | null) => timestamp
+  ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(timestamp))
+  : "Never"
+
+export const columnLabel = "font-mono text-xs font-normal tracking-[0.1em] text-haku-tertiary uppercase"
+export const tableClasses = "border-separate border-spacing-0 border-t border-haku-divider-subtle text-left"
+export const tableHeadClasses = "bg-haku-raised [&_th]:h-14 [&_th]:border-b [&_th]:border-haku-divider-subtle"
+export const tableBodyClasses = "[&_td]:h-14 [&_td]:border-b [&_td]:border-haku-divider-subtle"
+
+export function IntegrationToolbar({ label, search, onSearch, refreshing, onRefresh, filter, action }: {
+  label: string
+  search: string
+  onSearch: (value: string) => void
+  refreshing: boolean
+  onRefresh: () => void
+  filter?: ReactNode
+  action?: ReactNode
+}) {
+  const [showSearch, setShowSearch] = useState(Boolean(search))
+  const searchInput = useRef<HTMLInputElement>(null)
+  useEffect(() => { if (showSearch) searchInput.current?.focus() }, [showSearch])
+  return <div className="mt-4 flex flex-wrap items-center gap-2 sm:mt-6">
+    <Button className="md:hidden" size="icon" variant="outline" aria-label={label} aria-expanded={showSearch}
+      onClick={() => setShowSearch(show => !show)}><Search aria-hidden /></Button>
+    <div className={`relative order-last w-full md:order-none md:block md:w-80 ${showSearch ? "" : "hidden"}`}>
+      <Input ref={searchInput} type="search" aria-label={label} placeholder={label} value={search}
+        onChange={event => onSearch(event.currentTarget.value)} className="[&_input]:ps-8" />
+      <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-haku-secondary" aria-hidden />
+    </div>
+    {filter}
+    <Button variant="outline" size="icon" loading={refreshing} onClick={onRefresh}
+      aria-label={label.replace("Search", "Refresh")}><RotateCw aria-hidden /></Button>
+    {action}
+  </div>
+}

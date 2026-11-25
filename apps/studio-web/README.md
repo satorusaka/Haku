@@ -28,4 +28,4 @@ Open [Kitchen panel Overview](http://127.0.0.1:5176/studio/__shell/displays/kitc
 
 ## Live Server v1 flow
 
-Run `npm run rehearse --workspace @haku/studio-web` to verify local and OIDC sign-in, display creation, pairing and Overview against a disposable server. See the [rehearsal guide](e2e/README.md) for the interactive preview and HAK-92 cases. The Server v1 reference-client deployment remains the entry point for bootstrap, invitations and OIDC account linking.
+Run `npm run rehearse --workspace @haku/studio-web` to verify local and OIDC sign-in, display creation, pairing and Overview, and Owner Integrations against a disposable server. See the [rehearsal guide](e2e/README.md) for the interactive preview, HAK-92 cases, and Home Assistant test provider. The Server v1 reference-client deployment remains the entry point for bootstrap, invitations and OIDC account linking.
