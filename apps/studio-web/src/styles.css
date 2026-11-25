@@ -181,6 +181,8 @@
   --haku-studio-primary-cta-hover: #6fe4bf;
   --haku-studio-primary-cta-pressed: #31be98;
   --haku-studio-primary-cta-foreground: #0b0c0e;
+  --haku-studio-qr-surface: #fff;
+  --haku-studio-qr-ink: #000;
 }
 
 :where([data-haku-studio][data-theme="light"]) {
@@ -245,4 +247,8 @@
     75% { translate: -3px 0; }
     100% { translate: 0 0; }
   }
+}
+
+:where([data-haku-studio]) [data-slot="dialog-viewport"]:has([data-displays-overlay]) {
+  grid-template-rows: minmax(0, 1fr) auto minmax(0, 2fr);
 }

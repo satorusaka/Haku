@@ -14,8 +14,12 @@ Each widget preview needs its own Display styling boundary. The gallery frames t
 
 Run `npm run typecheck`, `npm run build` and `npm test` from the root. Run `npm run test:visual -w @haku/studio-web` with Google Chrome installed, or set `HAKU_CHROMIUM` to a Chromium executable. Playwright starts both the Studio visual build and the reference Display fixture. It checks the gallery at 1440, 768 and 390 px in both themes, exercises the overlays by keyboard and compares the preview widget with the 800 × 480 Runtime fixture.
 
-The snapshots cover the development gallery. Owner approval of the four representative screens follows [the Studio visual gate](../../docs/design/validation.md#studio-visual-approval).
+The snapshots cover the development gallery, Displays, and the creation and pairing overlays. The pairing checks decode the rendered QR with Chrome offline and exercise clipboard fallback, focus return, and dismissal. Owner approval of the four representative screens follows [the Studio visual gate](../../docs/design/validation.md#studio-visual-approval).
 
 ## Shell review
 
 Open [the shell fixture](http://127.0.0.1:5176/studio/__shell/displays) for Owner navigation or append `?role=editor` for the Editor view. At desktop widths, collapse the 240 px sidebar with its footer button or Ctrl/⌘+B. At widths below 1024 px, use the compact header to open navigation. The account button switches themes. The fixture uses sample displays and keeps its links within the gallery. Production navigation exposes shipped destinations.
+
+## Displays and pairing fixture
+
+Use **New display** to create a fixture display and open pairing. The row menu reopens pairing and shows display details. Open [the empty Displays fixture](http://127.0.0.1:5176/studio/__shell/displays?empty=1) to start with no displays. Created rows last for the current fixture visit. The pairing link uses the reserved `haku.example` host.
