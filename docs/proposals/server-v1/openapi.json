@@ -5904,6 +5904,11 @@
             "type": "string",
             "format": "uuid"
           }
+        },
+        "lastSeenAt": {
+          "type": ["string", "null"],
+          "format": "date-time",
+          "description": "Latest activity on a retained browser session."
         }
       },
       "required": [
@@ -5912,7 +5917,8 @@
         "role",
         "active",
         "oidcLinked",
-        "spaceIds"
+        "spaceIds",
+        "lastSeenAt"
       ]
     },
     "PendingInvitation": {
@@ -6113,11 +6119,17 @@
           "userId": {
             "type": "string",
             "format": "uuid"
+          },
+          "joinedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "Time the retained membership was created, if recorded."
           }
         },
         "required": [
           "spaceId",
-          "userId"
+          "userId",
+          "joinedAt"
         ]
       },
       "MembershipPage": {
@@ -6189,6 +6201,22 @@
           "allowDeviceControl": {
             "type": "boolean",
             "description": "The Owner has allowed device control for this integration. Defaults to false on enrollment, migration, and restore."
+          },
+          "integrationName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Integration display name, included for Space resource shares."
+          },
+          "sharedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "Time the current Space share was created, if recorded."
+          },
+          "publishedWidgetCount": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Distinct widgets that use this resource in active revisions of displays in the Space."
           }
         },
         "required": [
@@ -6271,6 +6299,23 @@
           },
           "archived": {
             "type": "boolean"
+          },
+          "publishedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "Publication time of the active revision, included in Space display listings."
+          },
+          "profile": {
+            "description": "Default-orientation profile from the active revision, or draft before first publication. Included in Space display listings.",
+            "anyOf": [
+              { "$ref": "#/components/schemas/Profile" },
+              { "type": "null" }
+            ]
+          },
+          "publishedControlCount": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Control bindings in the active revision. Availability remains subject to the integration write policy, Space share, pairing, and resource state."
           }
         },
         "required": [

@@ -33,6 +33,9 @@ test('v1 forward migration preserves data and restore cancels prior authority an
     await client.query('BEGIN')
     const { ownerId, defaultSpaceId: space } = await initializeHousehold(client, 'Recovery Owner', 'test-hash')
     await client.query('COMMIT')
+    const editor = randomUUID()
+    await client.query("INSERT INTO haku_v1.accounts (id, username, username_key, password_hash) VALUES ($1, 'Editor', 'editor', 'test-hash')", [editor])
+    await client.query('INSERT INTO haku_v1.space_memberships (account_id, space_id) VALUES ($1, $2)', [editor, space])
     const display = randomUUID()
     const revision = randomUUID()
     const pair = randomUUID()
@@ -96,6 +99,8 @@ test('v1 forward migration preserves data and restore cancels prior authority an
     assert.equal((await client.query('SELECT count(*)::int AS count FROM haku_v1.control_grants')).rows[0].count, 1)
     await migrateV1Schema(client, migrations, role)
     await checkV1Schema(client, migrations)
+    assert.equal((await client.query('SELECT joined_at FROM haku_v1.space_memberships WHERE account_id = $1', [editor])).rows[0].joined_at, null)
+    assert.equal((await client.query('SELECT shared_at FROM haku_v1.resource_shares WHERE id = $1', [share])).rows[0].shared_at, null)
     assert.deepEqual((await client.query('SELECT secret_envelope, write_policy_id FROM haku_v1.integrations')).rows,
       [{ secret_envelope: 'v1.fixture', write_policy_id: null }])
     assert.deepEqual((await client.query('SELECT input_key, power_control FROM haku_v1.display_revision_bindings ORDER BY input_key')).rows,
@@ -135,7 +140,7 @@ test('v1 forward migration preserves data and restore cancels prior authority an
     assert.equal((await client.query('SELECT active_revision_id FROM haku_v1.displays')).rows[0].active_revision_id, revision)
     assert.equal(await count('resource_shares'), 1)
     assert.equal(await count('context_rule_versions'), 1)
-    assert.equal(await count('accounts'), 1)
+    assert.equal(await count('accounts'), 2)
     await assert.rejects(client.query('UPDATE haku_v1.integrations SET enabled = true'), { code: '23514' })
   } finally { await close() }
 })

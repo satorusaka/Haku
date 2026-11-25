@@ -2,7 +2,7 @@
 // provides throwaway TLS and PostgreSQL. Serves /studio/ from this app's build and proxies every
 // other path (API, /health, /display/:id and its WebSocket) to an in-process Server v1.
 import { spawn } from 'node:child_process'
-import { generateKeyPairSync, randomBytes } from 'node:crypto'
+import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import { request as httpRequest } from 'node:http'
 import { createServer } from 'node:https'
@@ -173,6 +173,9 @@ try {
   if (homeAssistant) {
     homeAssistant.credential = randomBytes(24).toString('hex')
     homeAssistant.states[0].last_updated = new Date().toISOString()
+    homeAssistant.states.push({ ...homeAssistant.states[0], entity_id: 'light.fixture_desk',
+      attributes: { friendly_name: 'Fixture desk light' } })
+    homeAssistant.registry.push({ id: randomUUID().replaceAll('-', ''), entity_id: 'light.fixture_desk', disabled_by: null })
   }
   console.log('Rehearsal server ready at', origin)
 

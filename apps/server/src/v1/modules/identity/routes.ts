@@ -312,7 +312,7 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
     const { spaceId } = validate(spaceParams, request.params)
     const page = readPage(`members:${actor.id}:${spaceId}`, request)
     const result = pageOf(page, await inV1Transaction(pool, db => listMemberships(db, spaceId, page.after, page.count)))
-    return { ...result, items: result.items.map(member => ({ spaceId, userId: member.id })) }
+    return { ...result, items: result.items.map(({ id, joinedAt }) => ({ spaceId, userId: id, joinedAt })) }
   })
 
   app.put('/api/v1/spaces/:spaceId/members/:userId', async (request, reply) => {

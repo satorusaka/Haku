@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { PoolClient } from 'pg'
-import { referenceProfile } from '@haku/contracts'
+import { referenceProfile, type GridProfile } from '@haku/contracts'
 import { V1Problem } from '../../problem.ts'
 import { requireSpaceAccess } from '../spaces/store.ts'
 
@@ -38,10 +38,24 @@ export async function readDisplay(db: PoolClient, accountId: string, displayId: 
 
 export async function listDisplays(db: PoolClient, accountId: string, spaceId: string, after: string | null, limit: number) {
   await requireSpaceAccess(db, accountId, spaceId)
-  const { rows } = await db.query<Display>(`
-    SELECT ${displayColumns} FROM haku_v1.displays
-    WHERE space_id = $1 AND NOT archived AND ($2::uuid IS NULL OR id > $2)
-    ORDER BY id LIMIT $3`, [spaceId, after, limit])
+  const { rows } = await db.query<Display & {
+    publishedAt: Date | null; profile: GridProfile | null; publishedControlCount: number
+  }>(`
+    WITH selected AS (
+      SELECT ${displayColumns} FROM haku_v1.displays
+      WHERE space_id = $1 AND NOT archived AND ($2::uuid IS NULL OR id > $2)
+      ORDER BY id LIMIT $3
+    )
+    SELECT selected.*, revision.published_at AS "publishedAt",
+      config.document #> ARRAY['profiles', config.document->>'defaultOrientation'] AS profile,
+      (SELECT count(*)::integer FROM haku_v1.display_revision_bindings AS binding
+        WHERE binding.display_id = selected.id AND binding.revision_id = selected."activeRevisionId"
+          AND binding.power_control) AS "publishedControlCount"
+    FROM selected
+    LEFT JOIN haku_v1.display_drafts AS draft ON draft.display_id = selected.id
+    LEFT JOIN haku_v1.display_revisions AS revision ON revision.display_id = selected.id AND revision.id = selected."activeRevisionId"
+    CROSS JOIN LATERAL (SELECT COALESCE(revision.document, draft.document) AS document) AS config
+    ORDER BY selected.id`, [spaceId, after, limit])
   return rows
 }
 

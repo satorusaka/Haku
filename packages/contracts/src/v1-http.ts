@@ -25,6 +25,7 @@ export const v1AccountSchema = z.object({
 
 export const v1HouseholdAccountSchema = v1AccountSchema.extend({
   spaceIds: z.array(uuid).optional(),
+  lastSeenAt: z.iso.datetime().nullable().optional(),
 })
 
 export const v1AccountPageSchema = z.object({
@@ -33,7 +34,7 @@ export const v1AccountPageSchema = z.object({
 })
 
 export const v1SpaceMemberPageSchema = z.object({
-  items: z.array(z.object({ spaceId: uuid, userId: uuid })).max(100),
+  items: z.array(z.object({ spaceId: uuid, userId: uuid, joinedAt: z.iso.datetime().nullable().optional() })).max(100),
   nextCursor: z.string().min(1).max(512).nullable(),
 })
 
