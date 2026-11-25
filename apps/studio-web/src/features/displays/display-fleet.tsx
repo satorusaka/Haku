@@ -106,7 +106,7 @@ export function DisplayFleet() {
   const firstRun = !fleet.pending && !fleet.error && fleet.displays.length === 0
 
   return (
-    <LiveShell title="Displays" displayCount={fleet.displays.length}>
+    <LiveShell title="Displays">
       <PageHeader title="Displays" description={<p>
         Screens you pair with Haku. Each display belongs to one Space.{" "}
         <a className="hidden text-haku-primary underline underline-offset-2 lg:inline"

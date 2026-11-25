@@ -115,7 +115,7 @@ function DisplayOverview({ displayId }: { displayId: string }) {
   }
 
   return (
-    <LiveShell title={current.name} displayCount={fleet.displays.length} detail>
+    <LiveShell title={current.name} detail>
       <div className="px-4 pt-4 pb-10 sm:px-6 lg:px-10 lg:pt-7">
         {!desktop && <nav aria-label="Breadcrumb" className="mb-2 text-xs text-haku-secondary">
           <Link to="/displays" className="hover:underline">Displays</Link><span aria-hidden className="ms-2">/</span>

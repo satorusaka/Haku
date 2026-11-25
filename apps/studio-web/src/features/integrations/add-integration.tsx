@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { CircleAlert, CircleCheck, House, Plug } from "lucide-react"
-import { useId, useRef, useState, type FormEvent } from "react"
-import { Link, useNavigate } from "react-router"
+import { useEffect, useId, useRef, useState, type FormEvent } from "react"
+import { Link } from "react-router"
 import { studioApi, type ConnectionConfig, type ConnectionKind } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { PageHeader } from "@/components/haku/page-header"
@@ -24,8 +24,6 @@ export default function AddIntegration() {
   const [kind, setKind] = useState<ConnectionKind | null>(null)
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
-  const added = useRef<string | null>(null)
-  const navigate = useNavigate()
   const phone = useMediaQuery("(width < 768px)")
 
   return <LiveShell section="integrations" title="Add integration" detail>
@@ -46,12 +44,7 @@ export default function AddIntegration() {
       </Card>)}
     </div>
     {kind && <Connect key={kind} kind={kind} phone={phone} open={open} onOpenChange={setOpen}
-      finalFocus={() => added.current ? false : trigger.current}
-      onAdded={id => { added.current = id; setOpen(false) }}
-      onDismissed={() => {
-        setKind(null)
-        if (added.current) navigate(`/integrations/${added.current}`, { replace: true })
-      }} />}
+      finalFocus={() => trigger.current} onDismissed={() => setKind(null)} />}
   </LiveShell>
 }
 
@@ -65,13 +58,12 @@ function validEndpoint(endpoint: string, homeAssistant: boolean) {
   }
 }
 
-function Connect({ kind, phone, open, onOpenChange, finalFocus, onAdded, onDismissed }: {
+function Connect({ kind, phone, open, onOpenChange, finalFocus, onDismissed }: {
   kind: ConnectionKind
   phone: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
-  finalFocus: () => HTMLButtonElement | false | null
-  onAdded: (id: string) => void
+  finalFocus: () => HTMLButtonElement | null
   onDismissed: () => void
 }) {
   const homeAssistant = kind === "home-assistant"
@@ -79,6 +71,7 @@ function Connect({ kind, phone, open, onOpenChange, finalFocus, onAdded, onDismi
   const name = useRef<HTMLInputElement>(null)
   const endpoint = useRef<HTMLInputElement>(null)
   const credential = useRef<HTMLInputElement>(null)
+  const close = useRef<HTMLButtonElement>(null)
   const pending = useRef(false)
   const [submitted, setSubmitted] = useState(false)
   const [config, setConfig] = useState<ConnectionConfig>({ kind, name: "", endpoint: "", credential: "" })
@@ -91,7 +84,6 @@ function Connect({ kind, phone, open, onOpenChange, finalFocus, onAdded, onDismi
       client.setQueryData(integrationKeys.detail(integration.id), integration)
       void refreshIntegrations(client)
       setConfig(current => ({ ...current, credential: "" }))
-      onAdded(integration.id)
     },
   })
   const normalized = { ...config, name: config.name.trim(), endpoint: config.endpoint.trim() }
@@ -99,6 +91,7 @@ function Connect({ kind, phone, open, onOpenChange, finalFocus, onAdded, onDismi
   const validUrl = validEndpoint(normalized.endpoint, homeAssistant)
   const validCredential = Boolean(config.credential.trim()) && !/[\p{Cc}\p{Cs}]/u.test(config.credential)
   const busy = test.isPending || create.isPending
+  const added = create.data
   const verified = test.data?.result === "ready"
   const failure = test.error ?? create.error
   const testFailure = test.data && test.data.result !== "ready" ? {
@@ -106,6 +99,8 @@ function Connect({ kind, phone, open, onOpenChange, finalFocus, onAdded, onDismi
     invalidCredentials: "The provider rejected the token. Check it and try again.",
     incompatible: "The provider is incompatible with this version of Haku.",
   }[test.data.result] : null
+
+  useEffect(() => { if (added) close.current?.focus() }, [added])
 
   function change(field: "name" | "endpoint" | "credential", value: string) {
     setConfig(current => ({ ...current, [field]: value }))
@@ -115,7 +110,7 @@ function Connect({ kind, phone, open, onOpenChange, finalFocus, onAdded, onDismi
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (pending.current) return
+    if (pending.current || added) return
     setSubmitted(true)
     if (!validName) return name.current?.focus()
     if (!validUrl) return endpoint.current?.focus()
@@ -133,14 +128,15 @@ function Connect({ kind, phone, open, onOpenChange, finalFocus, onAdded, onDismi
 
   const title = homeAssistant ? "Connect Home Assistant" : "Connect external adapter"
   return <ResponsiveOverlay phone={phone} open={open} onOpenChange={next => { if (!pending.current) onOpenChange(next) }}
-    onOpenChangeComplete={next => { if (!next) onDismissed() }} title={title}
-    description={homeAssistant ? "Each Home Assistant server is its own integration." : "Haku connects to your adapter and reads the resources it reports."}
-    initialFocus={phone ? undefined : name} finalFocus={finalFocus}
-    footer={<>
+    onOpenChangeComplete={next => { if (!next) onDismissed() }} title={added ? "Integration added" : title}
+    description={added ? `${added.name} is available in Integrations.` :
+      homeAssistant ? "Each Home Assistant server is its own integration." : "Haku connects to your adapter and reads the resources it reports."}
+    initialFocus={phone ? undefined : name} finalFocus={finalFocus} showCloseButton={!added}
+    footer={added ? <Button ref={close} variant="jade" onClick={() => onOpenChange(false)}>Close</Button> : <>
       <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>Cancel</Button>
       <Button variant="jade" type="submit" form={formId} loading={busy}>{verified ? "Add integration" : "Test connection"}</Button>
     </>}>
-    <form id={formId} onSubmit={event => void submit(event)} className="grid gap-4" noValidate>
+    {!added && <form id={formId} onSubmit={event => void submit(event)} className="grid gap-4" noValidate>
       <Field invalid={submitted && !validName}>
         <FieldLabel>Name</FieldLabel>
         <Input ref={name} value={config.name} onChange={event => change("name", event.target.value)}
@@ -169,6 +165,6 @@ function Connect({ kind, phone, open, onOpenChange, finalFocus, onAdded, onDismi
         <CircleCheck aria-hidden /><AlertTitle>Connection is ready.</AlertTitle>
         {test.data?.capabilities.length ? <AlertDescription>{test.data.capabilities.join(", ")}</AlertDescription> : null}
       </Alert>}
-    </form>
+    </form>}
   </ResponsiveOverlay>
 }

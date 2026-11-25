@@ -1,9 +1,10 @@
-import { useEffect, useState, type ReactNode } from "react"
+import { useEffect, useId, useState, type ReactNode } from "react"
 import { Bell, PanelLeft, SunMoon, X } from "lucide-react"
 import { Link } from "react-router"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Drawer, DrawerPopup, DrawerTrigger, DrawerTitle, DrawerClose } from "@/components/ui/drawer"
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu"
+import { Tooltip, TooltipPopup, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { useTheme } from "@/theme/theme"
 import { cn } from "@/lib/utils"
 import { StatusBadge } from "./status-badge"
@@ -20,7 +21,7 @@ interface ShellProps {
   workspace?: string
   parentCrumb?: { label: string; to: string }
   active?: string
-  counts?: Record<string, number>
+  counts?: Record<string, number | undefined>
   account?: string
   accountSettings?: boolean
   status?: "online" | "offline" | "checking"
@@ -41,6 +42,7 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
     try { return localStorage.getItem(preference) === "collapsed" } catch { return false }
   })
   const { theme, setTheme } = useTheme()
+  const countPrefix = useId()
   function toggle() { setCollapsed(value => !value) }
   useEffect(() => {
     try { localStorage.setItem(preference, collapsed ? "collapsed" : "expanded") } catch { /* Optional preference storage. */ }
@@ -62,13 +64,29 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
   const navigation = <nav aria-label="Main" className="flex flex-1 flex-col gap-5 overflow-y-auto px-2 py-6">
     {visibleNav(groups, role, preview).map(group => <section key={group.id} aria-label={group.label}>
       <h2 className={cn("mb-2 px-2.5 font-mono text-xs font-normal tracking-[0.1em] text-haku-tertiary uppercase", rail && "sr-only")}>{group.label}</h2>
-      {group.items.map(item => <Button key={item.id} render={<Link to={item.to} />} variant="ghost"
-        aria-current={active === item.id ? "page" : undefined} aria-label={item.label} title={rail ? item.label : undefined}
-        onClick={() => setOpen(false)} className={cn("mb-0.5 flex h-8 w-full justify-start px-2.5 text-sm font-normal text-haku-secondary hover:text-haku-primary aria-[current=page]:bg-accent aria-[current=page]:text-haku-primary", rail && "justify-center px-0")}>
-        <item.icon strokeWidth={1.5} aria-hidden />{!rail && <>{item.label}<span className="ml-auto font-mono text-xs text-haku-tertiary">{counts?.[item.id]}</span></>}
-      </Button>)}
+      {group.items.map(item => {
+        const count = counts?.[item.id]
+        const countId = `${countPrefix}-${item.id}-count`
+        const link = <Link key={item.id} to={item.to}
+          aria-current={active === item.id ? "page" : undefined} aria-label={item.label}
+          aria-describedby={count !== undefined ? countId : undefined}
+          onClick={() => setOpen(false)} className={cn(buttonVariants({ variant: "ghost" }),
+            "mb-0.5 flex text-sm font-normal text-haku-secondary hover:text-haku-primary aria-[current=page]:bg-accent aria-[current=page]:text-haku-primary",
+            rail ? "size-10 justify-center px-0 sm:h-10" : "h-8 w-full justify-start px-2.5",
+          )}>
+          <item.icon strokeWidth={1.5} aria-hidden />
+          {!rail && item.label}
+          {count !== undefined && <span id={countId} className={rail ? "sr-only" : "ml-auto font-mono text-xs text-haku-tertiary"}>{count}</span>}
+        </Link>
+        return rail ? <Tooltip key={item.id}>
+          <TooltipTrigger render={link} />
+          <TooltipPopup role="tooltip" side="right" sideOffset={10}>{count === undefined ? item.label : `${item.label} · ${count}`}</TooltipPopup>
+        </Tooltip> : link
+      })}
     </section>)}
   </nav>
+  const toggleButton = <Button variant="secondary" size="icon" aria-expanded={!rail}
+    aria-label={rail ? "Expand sidebar" : "Collapse sidebar"} onClick={toggle}><PanelLeft strokeWidth={1.5} /></Button>
   return <div className="studio-shell-type flex min-h-dvh flex-col text-sm text-haku-primary">
     <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:bg-popover focus:p-2">Skip to content</a>
     <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center border-b border-haku-divider-subtle bg-shell pr-3 lg:pr-5">
@@ -107,12 +125,15 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
       </div>
     </header>
     <div className="flex flex-1">
-      {desktop && <aside className={cn("sticky top-14 flex h-[calc(100dvh-3.5rem)] shrink-0 flex-col border-r border-haku-divider", width)}>
+      {desktop && <TooltipProvider delay={250}><aside className={cn("sticky top-14 flex h-[calc(100dvh-3.5rem)] shrink-0 flex-col border-r border-haku-divider", width)}>
         {navigation}
         <div className={cn("border-t border-haku-divider p-2", rail && "text-center")}>
-          <Button variant="secondary" size="icon" aria-expanded={!rail} aria-label={rail ? "Expand sidebar" : "Collapse sidebar"} title={rail ? "Expand sidebar" : "Collapse sidebar"} onClick={toggle}><PanelLeft strokeWidth={1.5} /></Button>
+          {rail ? <Tooltip>
+            <TooltipTrigger render={toggleButton} />
+            <TooltipPopup role="tooltip" side="right" sideOffset={10}>Expand sidebar</TooltipPopup>
+          </Tooltip> : toggleButton}
         </div>
-      </aside>}
+      </aside></TooltipProvider>}
       <main id="main" tabIndex={-1} className="min-w-0 flex-1 bg-haku-canvas">{children}</main>
     </div>
   </div>

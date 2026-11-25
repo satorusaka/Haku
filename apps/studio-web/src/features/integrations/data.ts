@@ -10,8 +10,14 @@ export const integrationKeys = {
   spaceResources: (id: string) => ["integration-space-resources", id] as const,
 }
 
-export const useIntegrations = () =>
-  useQuery({ queryKey: integrationKeys.list, queryFn: ({ signal }) => studioApi.integrations(signal), refetchInterval: 15_000 })
+const integrationListQuery = {
+  queryKey: integrationKeys.list, queryFn: ({ signal }: { signal: AbortSignal }) => studioApi.integrations(signal),
+}
+
+export const useIntegrations = () => useQuery({ ...integrationListQuery, refetchInterval: 15_000 })
+export const useIntegrationCount = (enabled: boolean) => useQuery({
+  ...integrationListQuery, enabled, select: integrations => integrations.length,
+})
 
 export const useIntegration = (id: string) =>
   useQuery({
