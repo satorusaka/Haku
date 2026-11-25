@@ -29,7 +29,7 @@ export { v1ManualNavigationSchema, v1RuleDraftSchema, v1RuleRunSchema, v1RuleSch
 export type { V1ManualNavigation, V1Rule, V1RuleDraft, V1RuleRun } from './v1-context.ts'
 export {
   v1AccountPageSchema, v1AccountSchema, v1AuthStateSchema, v1HttpProblemSchema, v1InvitationSchema, v1OidcRedirectSchema,
-  v1PairingSessionSchema, v1SpaceMemberPageSchema, v1SpacePageSchema, v1SpaceSchema,
+  v1PairingSessionSchema, v1SessionListSchema, v1SpaceMemberPageSchema, v1SpacePageSchema, v1SpaceSchema,
 } from './v1-http.ts'
 export {
   v1DisplayDraftSchema, v1DisplayPageSchema, v1DisplayRevisionPageSchema, v1DisplayRevisionSchema, v1DisplaySummarySchema,

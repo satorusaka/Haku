@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react"
 import { Navigate, Route, Routes, useLocation } from "react-router"
+import { useAuthState } from "@/api/queries"
 
 import { AuthGate } from "@/features/auth/auth-gate"
 import { SignInPage } from "@/features/auth/sign-in"
@@ -20,6 +21,7 @@ const Spaces = lazy(() => import("@/features/spaces/spaces").then(module => ({ d
 const SpaceDetail = lazy(() => import("@/features/spaces/spaces").then(module => ({ default: module.SpaceDetail })))
 const People = lazy(() => import("@/features/people/people"))
 const JoinStudio = lazy(() => import("@/features/auth/join-studio"))
+const AccountSettings = lazy(() => import("@/features/account/account-settings"))
 
 function OwnerRoute({ screen: Screen }: { screen: typeof Integrations }) {
   const isOwner = useIsOwner()
@@ -28,7 +30,16 @@ function OwnerRoute({ screen: Screen }: { screen: typeof Integrations }) {
 
 function StudioIndex() {
   const { search } = useLocation()
-  return <Navigate to={new URLSearchParams(search).get("oidc") === "failed" ? "/sign-in?oidc=failed" : "/displays"} replace />
+  const oidc = new URLSearchParams(search).get("oidc")
+  if (oidc === "linked") return <Navigate to="/account?oidc=linked" replace />
+  if (oidc === "failed") return <OidcFailure />
+  return <Navigate to="/displays" replace />
+}
+
+function OidcFailure() {
+  const auth = useAuthState()
+  if (auth.isPending) return null
+  return <Navigate to={auth.data?.account ? "/account?oidc=failed" : "/sign-in?oidc=failed"} replace />
 }
 
 export function App() {
@@ -54,6 +65,7 @@ export function App() {
         <Route path="/spaces" element={<Suspense fallback={null}><Spaces /></Suspense>} />
         <Route path="/spaces/:spaceId" element={<Suspense fallback={null}><SpaceDetail /></Suspense>} />
         <Route path="/people" element={<OwnerRoute screen={People} />} />
+        <Route path="/account" element={<Suspense fallback={null}><AccountSettings /></Suspense>} />
         <Route path="/integrations" element={<OwnerRoute screen={Integrations} />} />
         <Route path="/integrations/new" element={<OwnerRoute screen={AddIntegration} />} />
         <Route path="/integrations/:integrationId" element={<OwnerRoute screen={IntegrationDetail} />} />

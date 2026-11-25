@@ -28,8 +28,8 @@ export function SignInPage() {
   const usernameRef = useRef<HTMLInputElement>(null)
   const passwordRef = useRef<HTMLInputElement>(null)
 
-  const from = (location.state as { from?: string } | null)?.from
-  const destination = from && /^\/(?:displays|integrations|spaces|people)(?:[/?]|$)/.test(from) ? from : "/displays"
+  const { from, accountNotice } = (location.state as { from?: string; accountNotice?: string } | null) ?? {}
+  const destination = from && /^\/(?:displays|integrations|spaces|people|account)(?:[/?]|$)/.test(from) ? from : "/displays"
 
   const signIn = useMutation({
     mutationFn: () => studioApi.signIn(username.trim(), password),
@@ -89,6 +89,7 @@ export function SignInPage() {
           </p>
         </CardHeader>
         <CardPanel className="px-6 pb-6 sm:px-8 sm:pb-8">
+          {accountNotice && !failure && <Alert variant="info" className="mb-5" role="status">{accountNotice}</Alert>}
           {(failure || ended || oidcFailed) && (
             <Alert variant={failure || oidcFailed ? "error" : "info"} className="mb-5" role={failure || oidcFailed ? "alert" : "status"}>
               {failure || oidcFailed ? <CircleAlert aria-hidden /> : <Info aria-hidden />}

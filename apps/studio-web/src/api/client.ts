@@ -18,6 +18,7 @@ import {
   v1PairingPageSchema,
   v1PairLinkSchema,
   v1ResourcePageSchema,
+  v1SessionListSchema,
   v1SpaceMemberPageSchema,
   v1SpacePageSchema,
   v1SpaceSchema,
@@ -71,6 +72,12 @@ export const studioApi = {
     apiV1("/auth/session", v1AccountSchema, { method: "POST", body: { username, password } }),
   signOut: () => api<void>("/auth/session", { method: "DELETE" }),
   startOidc: () => apiV1("/auth/oidc/start", v1OidcRedirectSchema, { method: "POST", body: { intent: "sign-in" } }),
+  linkOidc: (password: string) => apiV1("/auth/oidc/start", v1OidcRedirectSchema, { method: "POST", body: { intent: "link", password } }),
+  unlinkOidc: (password: string) => apiNoContent("/auth/oidc/unlink", { method: "POST", body: { password } }),
+  sessions: (signal?: AbortSignal) => apiV1("/auth/sessions", v1SessionListSchema, { signal }),
+  revokeSession: (id: string) => apiNoContent(`/auth/sessions/${path(id)}`, { method: "DELETE" }),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    apiNoContent("/auth/password", { method: "PUT", body: { currentPassword, newPassword } }),
 
   spaces: (signal?: AbortSignal) => all("/spaces", v1SpacePageSchema, signal),
   createSpace: (name: string) => apiV1("/spaces", v1SpaceSchema, { method: "POST", body: { name } }),

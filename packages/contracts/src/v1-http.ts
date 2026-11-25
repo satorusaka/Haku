@@ -45,6 +45,10 @@ export const v1OidcRedirectSchema = z.object({
   redirectUrl: z.url({ protocol: /^https$/ }),
 })
 
+export const v1SessionListSchema = z.array(z.object({
+  id: uuid, current: z.boolean(), createdAt: z.iso.datetime(), expiresAt: z.iso.datetime(),
+})).max(50)
+
 export const v1SpaceSchema = z.object({ id: uuid, name: z.string().min(1).max(120), archived: z.boolean() })
 
 export const v1SpacePageSchema = z.object({

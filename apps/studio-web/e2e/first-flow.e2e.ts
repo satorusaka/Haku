@@ -503,7 +503,9 @@ test("HAK-92: a browser completes OIDC hand-off, consent and Server v1 callback"
   expect(linked.ok()).toBe(true)
   await page.goto((await linked.json()).redirectUrl)
   await completeProvider(page)
-  await expect(page.getByRole("heading", { name: "Displays", level: 1 })).toBeVisible()
+  await expect(page).toHaveURL(`${origin}/studio/account?oidc=linked`)
+  await expect(page.getByRole("heading", { name: "Account settings", level: 1 })).toBeVisible()
+  await expect(page.getByText("OpenID Connect linked.", { exact: true })).toBeVisible()
   const state = await page.request.get(`${origin}/api/v1/auth/state`)
   expect((await state.json()).account.oidcLinked).toBe(true)
 
@@ -860,5 +862,97 @@ test("Owner invites, manages Space access, and disables an Editor", async ({ pag
     expect((await editorPage.request.get(`${api}/spaces`)).status()).toBe(401)
   } finally {
     await guest.close()
+  }
+})
+
+test("Account Settings revokes browser sessions and manages password and OpenID Connect", async ({ page, browser }, info) => {
+  await openOwnerStudio(page)
+  const api = `${origin}/api/v1`
+  const headers = { Origin: origin }
+  const { items: spaces } = await (await page.request.get(api + "/spaces")).json()
+  const home = spaces.find((space: { name: string }) => space.name === "Home")
+  const issued = await page.request.post(api + "/invitations", { headers, data: { spaceIds: [home.id] } })
+  expect(issued.status()).toBe(201)
+  const { code } = await issued.json()
+  const credentials = { username: "AccountSettingsEditor", password: "disposable-first-password" }
+  const newPassword = "disposable-second-password"
+  const contextOptions = { baseURL: new URL("/studio/", origin).href, ignoreHTTPSErrors: insecure }
+  const local = await browser.newContext(contextOptions)
+  const remote = await browser.newContext(contextOptions)
+  try {
+    const accountPage = await local.newPage()
+    const otherPage = await remote.newPage()
+    const redeemed = await accountPage.request.post(api + "/auth/invitations/redeem", { headers, data: { code, ...credentials } })
+    expect(redeemed.status()).toBe(201)
+    await signIn(otherPage, credentials)
+    await accountPage.goto("displays")
+    await accountPage.getByRole("button", { name: "Studio preferences" }).click()
+    await accountPage.getByRole("menuitem", { name: "Account settings" }).click()
+    await expect(accountPage.getByRole("heading", { name: "Account settings", level: 1 })).toBeVisible()
+    const list = accountPage.getByRole("list", { name: "Browser sessions" })
+    await expect(list.getByRole("listitem")).toHaveCount(2)
+    await capture(accountPage, info, "H10-browser-sessions")
+
+    await list.getByRole("button", { name: /^Revoke session/ }).click()
+    const revoke = accountPage.getByRole("dialog", { name: "Revoke this browser session?" })
+    await revoke.getByRole("button", { name: "Revoke session" }).click()
+    await expect(revoke).toBeHidden()
+    await expect(list.getByRole("listitem")).toHaveCount(1)
+    expect((await otherPage.request.get(api + "/auth/sessions")).status()).toBe(401)
+    expect((await accountPage.request.get(api + "/auth/sessions")).status()).toBe(200)
+
+    await signIn(otherPage, credentials)
+    await accountPage.setViewportSize({ width: 390, height: 844 })
+    await accountPage.getByRole("button", { name: "Change password" }).click()
+    const change = accountPage.getByRole("dialog", { name: "Change password" })
+    await expect(change).toHaveCSS("opacity", "1")
+    await capture(accountPage, info, "H11-change-password-phone")
+    await change.getByLabel("Current password").fill("incorrect-current-password")
+    await change.getByLabel("New password", { exact: true }).fill(newPassword)
+    await change.getByLabel("Confirm new password").fill(newPassword)
+    await change.getByRole("button", { name: "Change password" }).click()
+    await expect(change.getByRole("alert")).toContainText("current password is incorrect")
+    await change.getByLabel("Current password").fill(credentials.password)
+    await change.getByRole("button", { name: "Change password" }).click()
+    await expect(accountPage.getByRole("heading", { name: "Sign in to Haku" })).toBeVisible()
+    await expect(accountPage.getByText("Password changed. Sign in with your new password.")).toBeVisible()
+    expect((await otherPage.request.get(api + "/auth/sessions")).status()).toBe(401)
+    await accountPage.getByLabel("Username").fill(credentials.username)
+    await accountPage.getByLabel("Password", { exact: true }).fill(newPassword)
+    await accountPage.getByRole("button", { name: "Sign in", exact: true }).click()
+    await expect(accountPage.getByRole("heading", { name: "Account settings", level: 1 })).toBeVisible()
+
+    if (issuer) {
+      await accountPage.getByRole("button", { name: "Link OpenID Connect", exact: true }).click()
+      const link = accountPage.getByRole("dialog", { name: "Link OpenID Connect" })
+      await link.getByLabel("Current password").fill(newPassword)
+      await link.getByRole("button", { name: "Continue to provider" }).click()
+      await expect(accountPage).toHaveURL(url => url.origin === issuer)
+      await accountPage.locator('input[name="login"]').fill("rehearsal-account-settings")
+      await accountPage.locator('input[name="password"]').fill("disposable-idp-password")
+      await accountPage.getByRole("button", { name: "Sign-in", exact: true }).click()
+      await accountPage.getByRole("button", { name: "Continue", exact: true }).click()
+      await expect(accountPage.getByText("OpenID Connect linked.", { exact: true })).toBeVisible()
+      await capture(accountPage, info, "account-oidc-linked-phone")
+
+      await accountPage.getByRole("button", { name: "Unlink OpenID Connect" }).click()
+      const unlink = accountPage.getByRole("dialog", { name: "Unlink OpenID Connect" })
+      await unlink.getByLabel("Current password").fill(newPassword)
+      await unlink.getByRole("button", { name: "Unlink OpenID Connect" }).click()
+      await expect(accountPage.getByText("OpenID Connect unlinked. Sign in with your local password.")).toBeVisible()
+      expect((await accountPage.request.get(api + "/auth/sessions")).status()).toBe(401)
+      await accountPage.getByLabel("Username").fill(credentials.username)
+      await accountPage.getByLabel("Password", { exact: true }).fill(newPassword)
+      await accountPage.getByRole("button", { name: "Sign in", exact: true }).click()
+      await expect(accountPage.getByRole("button", { name: "Link OpenID Connect", exact: true })).toBeVisible()
+    }
+
+    await accountPage.getByRole("button", { name: "Sign out this session" }).click()
+    await accountPage.getByRole("dialog", { name: "Sign out this browser?" }).getByRole("button", { name: "Sign out", exact: true }).click()
+    await expect(accountPage.getByRole("heading", { name: "Sign in to Haku" })).toBeVisible()
+    expect((await accountPage.request.get(api + "/auth/sessions")).status()).toBe(401)
+  } finally {
+    await local.close()
+    await remote.close()
   }
 })

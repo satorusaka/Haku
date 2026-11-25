@@ -5,7 +5,7 @@ import { useSession, initials } from "@/session/session"
 import { AppShell } from "@/shell/app-shell"
 import { navGroups } from "@/shell/nav"
 
-const sectionLabels = { displays: "Displays", integrations: "Integrations", spaces: "Spaces", people: "People" }
+const sectionLabels = { displays: "Displays", integrations: "Integrations", spaces: "Spaces", people: "People", account: "Account settings" }
 
 const groups = navGroups.map(group => ({
   ...group,
@@ -26,7 +26,7 @@ export function LiveShell({ title, displayCount, detail, section = "displays", c
       parentCrumb={detail ? { label: sectionLabels[section], to: `/${section}` } : undefined}
       counts={displayCount ? { displays: displayCount } : undefined}
       status={ready.isPending ? "checking" : ready.data ? "online" : "offline"}
-      account={initials(session.account.username)} onSignOut={session.signOut}>
+      account={initials(session.account.username)} accountSettings onSignOut={session.signOut}>
       {session.signOutError && <Alert variant="error" className="m-4 w-auto">{session.signOutError}</Alert>}
       {children}
     </AppShell>
