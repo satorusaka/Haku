@@ -68,11 +68,13 @@ export default function AccountSettings() {
       <DetailSection title="Sign-in methods" compact={phone}>
         <dl>
           <DetailRow label="Local password">
-            <Button variant="outline" size="sm" onClick={event => show({ kind: "password" }, event.currentTarget)}>Change password…</Button>
+            <Button variant="outline" size="sm" className="h-auto min-h-8 max-w-full whitespace-normal py-1 text-start sm:h-auto sm:min-h-7"
+              onClick={event => show({ kind: "password" }, event.currentTarget)}>Change password…</Button>
           </DetailRow>
           <DetailRow label="OpenID Connect">
             <span className="me-2 text-sm">{linked ? "Linked" : auth.data?.oidcAvailable ? "Not linked" : "Unavailable"}</span>
             {(linked || auth.data?.oidcAvailable) && <Button variant={linked ? "destructive-outline" : "outline"} size="sm"
+              className="h-auto min-h-8 max-w-full whitespace-normal py-1 text-start sm:h-auto sm:min-h-7"
               onClick={event => show({ kind: linked ? "unlink" : "link" }, event.currentTarget)}>
               {linked ? "Unlink OpenID Connect…" : "Link OpenID Connect…"}
             </Button>}
@@ -89,13 +91,14 @@ export default function AccountSettings() {
         {sessions.isPending ? <p role="status" className="text-sm text-haku-secondary">Loading sessions…</p> :
           sessions.isError ? <Alert variant="error">{problemMessage(sessions.error)}</Alert> :
           sessions.data.length ? <ul aria-label="Browser sessions" className="divide-y rounded-lg border border-haku-divider-subtle">
-            {sessions.data.map(session => <li key={session.id} className="flex min-h-14 flex-wrap items-center gap-3 px-3 py-2 text-sm">
-              <div className="min-w-0 flex-1">
+            {sessions.data.map(session => <li key={session.id}
+              className="grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center justify-items-start gap-x-3 gap-y-2 px-3 py-2 text-sm sm:flex sm:flex-wrap sm:gap-3">
+              <div className="col-span-2 min-w-0 sm:flex-1">
                 <p>Signed in {lastSeenLabel(session.createdAt)}</p>
                 <p className="text-xs text-haku-secondary">Expires {lastSeenLabel(session.expiresAt)}</p>
               </div>
               {session.current && <StatusBadge tone="positive">Current session</StatusBadge>}
-              <Button variant="destructive-outline" size="sm"
+              <Button variant="destructive-outline" size="sm" className="col-start-2 justify-self-end sm:ms-auto"
                 aria-label={session.current ? "Sign out this session" : `Revoke session ${session.id.slice(0, 8)}`}
                 onClick={event => show({ kind: "session", session }, event.currentTarget)}>
                 <StudioIcon icon={Logout01Icon} />{session.current ? "Sign out" : "Revoke"}
