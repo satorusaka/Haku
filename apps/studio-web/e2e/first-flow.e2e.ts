@@ -152,6 +152,167 @@ test("pairing from a fleet row opens Overview, and replacement preserves the pre
   }
 })
 
+test("Owner revokes and re-pairs a published display without changing its publication", async ({ page, browser }, info) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await signIn(page)
+  const name = "Revocation rehearsal"
+  const pair = await createDisplay(page, name)
+  const link = new URL(await pair.getByRole("textbox", { name: "Pairing link" }).inputValue())
+  const launchUrl = new URL(link.pathname, origin).href
+  const displayId = link.pathname.split("/").at(-1)!
+  const displayApi = `${origin}/api/v1/displays/${displayId}`
+  const publication = await page.request.post(`${displayApi}/publications`, {
+    headers: { Origin: origin }, data: { expectedVersion: 0, expectedRevisionId: null },
+  })
+  expect(publication.status()).toBe(201)
+  const { id: revisionId } = await publication.json()
+
+  const kiosk = await browser.newContext({ ignoreHTTPSErrors: insecure })
+  try {
+    const kioskPage = await kiosk.newPage()
+    await confirmPairing(kioskPage, link.href)
+    const sessionUrl = `${origin}/api/v1/runtime/session`
+    expect(await (await kiosk.request.get(sessionUrl)).json()).toMatchObject({ activeRevisionId: revisionId })
+    await pair.getByRole("button", { name: "View display details" }).click({ timeout: 15_000 })
+    const [pairingId] = await activePairings(page, displayId)
+    expect(pairingId).toBeDefined()
+    const revokeUrl = `${displayApi}/pairings/${pairingId}`
+    const requests: string[] = []
+    page.on("request", request => {
+      if (request.url() === revokeUrl && request.method() === "DELETE") requests.push(request.url())
+    })
+
+    if (editor.username) {
+      const editorContext = await browser.newContext({ baseURL: new URL("/studio/", origin).href, ignoreHTTPSErrors: insecure })
+      try {
+        const editorPage = await editorContext.newPage()
+        await signIn(editorPage, editor)
+        await editorPage.getByRole("link", { name, exact: true }).click()
+        await expect(editorPage.getByRole("heading", { name, exact: true })).toBeVisible()
+        await expect(editorPage.getByRole("button", { name: "Revoke pairing" })).toHaveCount(0)
+        expect((await editorPage.request.delete(revokeUrl, { headers: { Origin: origin } })).status()).toBe(403)
+      } finally {
+        await editorContext.close()
+      }
+    }
+
+    const revoke = page.getByRole("button", { name: "Revoke pairing" })
+    const confirmation = page.getByRole("alertdialog", { name: "Revoke this browser pairing?" })
+    const cancel = confirmation.getByRole("button", { name: "Cancel" })
+    const confirm = confirmation.getByRole("button", { name: "Revoke browser" })
+    await revoke.press("Enter")
+    await expect(cancel).toBeFocused()
+    await page.keyboard.press("Escape")
+    await expect(revoke).toBeFocused()
+    await revoke.click()
+    await cancel.click()
+    await expect(revoke).toBeFocused()
+    expect(requests).toHaveLength(0)
+    expect((await kiosk.request.get(sessionUrl)).status()).toBe(200)
+
+    let releaseFailure!: () => void
+    const failure = new Promise<void>(resolve => { releaseFailure = resolve })
+    await page.route(revokeUrl, async route => {
+      await failure
+      await route.fulfill({ status: 503 })
+    }, { times: 1 })
+    await revoke.click()
+    await capture(page, info, "F6-revoke-confirmation-dark-phone")
+    try {
+      await confirm.click()
+      await expect(confirm).toBeDisabled()
+      await expect(cancel).toBeDisabled()
+      await page.keyboard.press("Escape")
+      await expect(confirmation).toBeVisible()
+    } finally {
+      releaseFailure()
+    }
+    await expect(confirmation.getByRole("alert")).toHaveText("Haku couldn’t revoke the pairing. Try again.")
+    await expect(confirm).toBeEnabled()
+    expect(await activePairings(page, displayId)).toEqual([pairingId])
+    await capture(page, info, "F6-revoke-retry-dark-phone")
+
+    const response = page.waitForResponse(result => result.url() === revokeUrl && result.request().method() === "DELETE")
+    await confirm.click()
+    expect((await response).status()).toBe(204)
+    await expect(confirmation).toBeHidden()
+    const pairAgain = page.getByRole("button", { name: "Pair display", exact: true })
+    await expect(pairAgain).toBeFocused()
+    await expect(page.getByRole("status").filter({ hasText: /^Unpaired$/ })).toBeVisible()
+    await expect(page.getByRole("textbox", { name: "Launch URL" })).toHaveValue(launchUrl)
+    await expect(revoke).toHaveCount(0)
+    expect(requests).toHaveLength(2)
+    expect(await activePairings(page, displayId)).toEqual([])
+    expect(await (await page.request.get(displayApi)).json()).toMatchObject({ id: displayId, activeRevisionId: revisionId })
+    await capture(page, info, "N3-revoked-dark-phone")
+
+    const previousSession = await kiosk.request.get(sessionUrl)
+    expect(previousSession.status()).toBe(410)
+    expect((await previousSession.json()).code).toBe("PAIRING_REVOKED")
+    await expect(kioskPage.getByText("This pairing has ended. Ask the owner for a fresh link.")).toBeVisible()
+
+    await pairAgain.click()
+    const freshLink = new URL(await pair.getByRole("textbox", { name: "Pairing link" }).inputValue())
+    expect(freshLink.pathname).toBe(link.pathname)
+    expect(freshLink.hash).not.toBe(link.hash)
+    // The reference runtime reads the link fragment on page load.
+    await kioskPage.goto("about:blank")
+    await confirmPairing(kioskPage, freshLink.href)
+    await expect(pair.getByText(`${name} is paired.`)).toBeVisible({ timeout: 15_000 })
+    expect(await (await kiosk.request.get(sessionUrl)).json()).toMatchObject({ displayId, activeRevisionId: revisionId })
+  } finally {
+    await kiosk.close()
+  }
+})
+
+test("revocation still targets the reviewed pairing after a different browser pairs", async ({ page, browser }, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.addInitScript(() => localStorage.setItem("haku.studio.theme", "light"))
+  await signIn(page)
+  const name = "Pairing change rehearsal"
+  const pair = await createDisplay(page, name)
+  const firstUrl = await pair.getByRole("textbox", { name: "Pairing link" }).inputValue()
+  const displayId = new URL(firstUrl).pathname.split("/").at(-1)!
+  const pairingApi = `${origin}/api/v1/displays/${displayId}/pairings`
+  const firstBrowser = await pairInSeparateBrowser(browser, firstUrl)
+  try {
+    await pair.getByRole("button", { name: "View display details" }).click({ timeout: 15_000 })
+    const [firstId] = await activePairings(page, displayId)
+    await page.getByRole("button", { name: "Revoke pairing" }).click()
+    const confirmation = page.getByRole("alertdialog", { name: "Revoke this browser pairing?" })
+    await expect(confirmation).toBeVisible()
+    await capture(page, info, "F6-revoke-confirmation-light-desktop")
+
+    const link = await page.request.post(`${origin}/api/v1/displays/${displayId}/pairing-links`, { headers: { Origin: origin } })
+    expect(link.status()).toBe(201)
+    const nextBrowser = await pairInSeparateBrowser(browser, (await link.json()).pairingUrl)
+    try {
+      const [nextId] = await activePairings(page, displayId)
+      expect(nextId).toBeDefined()
+      expect(nextId).not.toBe(firstId)
+      // Make the pairing query stale so returning to the Studio tab refetches it with the dialog still open.
+      await page.clock.setFixedTime(Date.now() + 20_000)
+      const refresh = page.waitForResponse(result => result.url() === pairingApi && result.request().method() === "GET", { timeout: 10_000 })
+      await page.bringToFront()
+      await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")))
+      const { items } = await (await refresh).json()
+      expect(items).toContainEqual(expect.objectContaining({ id: nextId, revokedAt: null }))
+
+      const revoke = page.waitForResponse(result => result.url() === `${pairingApi}/${firstId}` && result.request().method() === "DELETE")
+      await confirmation.getByRole("button", { name: "Revoke browser" }).click()
+      expect((await revoke).status()).toBe(204)
+      await expect(confirmation).toBeHidden()
+      await expect(page.getByRole("button", { name: "Pair replacement" })).toBeFocused()
+      expect(await activePairings(page, displayId)).toEqual([nextId])
+      expect((await nextBrowser.request.get(`${origin}/api/v1/runtime/session`)).status()).toBe(200)
+    } finally {
+      await nextBrowser.close()
+    }
+  } finally {
+    await firstBrowser.close()
+  }
+})
+
 test("Editors only see their Spaces and have no pairing access", async ({ page }, info) => {
   test.skip(!editor.username, "Set the Editor credentials to check Space isolation.")
   await page.setViewportSize({ width: 390, height: 844 })

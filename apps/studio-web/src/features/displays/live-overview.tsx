@@ -1,13 +1,18 @@
-import { ArrowUpRight, QrCode, TvMinimal } from "lucide-react"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { ArrowUpRight, QrCode, Trash2, TvMinimal } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { Link, useParams } from "react-router"
-import { launchUrl } from "@/api/client"
+import { launchUrl, studioApi } from "@/api/client"
 import { isNotFound, problemMessage } from "@/api/errors"
-import { useDisplay, useDisplayConfiguration, useFleet, usePairings } from "@/api/queries"
+import { keys, useDisplay, useDisplayConfiguration, useFleet, usePairings } from "@/api/queries"
 import { CopyField, copyFieldValue } from "@/components/haku/copy-field"
 import { DetailRow, DetailSection } from "@/components/haku/detail-section"
 import { EmptyState } from "@/components/haku/empty-state"
 import { Alert } from "@/components/ui/alert"
+import {
+  AlertDialog, AlertDialogClose, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader,
+  AlertDialogPopup, AlertDialogTitle, AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { LiveShell } from "@/features/live-shell"
@@ -29,13 +34,28 @@ function DisplayOverview({ displayId }: { displayId: string }) {
   const config = useDisplayConfiguration(display.data)
   const fleet = useFleet()
   const pairings = usePairings(displayId, isOwner && display.isSuccess)
+  const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
   const [overlay, setOverlay] = useState<{ replacement: boolean } | null>(null)
   const [copyFeedback, setCopyFeedback] = useState("")
+  const [revokeTarget, setRevokeTarget] = useState<string | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const pairButton = useRef<HTMLButtonElement>(null)
+  const revokeButton = useRef<HTMLButtonElement>(null)
+  const cancelRevokeButton = useRef<HTMLButtonElement>(null)
+  const revoking = useRef(false)
+  const revocationComplete = useRef(false)
   const launchInput = useRef<HTMLInputElement>(null)
   const ready = display.isSuccess
+  const revoke = useMutation({
+    mutationFn: (pairingId: string) => studioApi.revokePairing(displayId, pairingId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: keys.pairings(displayId), exact: true })
+      revocationComplete.current = true
+      setRevokeTarget(null)
+    },
+    onSettled: () => { revoking.current = false },
+  })
 
   useEffect(() => { if (ready) heading.current?.focus() }, [ready])
 
@@ -55,10 +75,32 @@ function DisplayOverview({ displayId }: { displayId: string }) {
   const summary = [facts?.orientationLabel, facts?.size, facts?.grid, space].filter(Boolean).join(" · ")
   const paired = pairings.data?.find(pairing => pairing.revokedAt === null)
   const url = launchUrl(current.id)
-  const pairAction = <Button ref={pairButton} variant={paired ? "outline" : "jade"} disabled={!pairings.isSuccess}
-    onClick={() => { setOverlay({ replacement: Boolean(paired) }); setOpen(true) }}>
-    <QrCode aria-hidden />{paired ? "Pair replacement" : "Pair display"}
-  </Button>
+  const pairActions = <div className="flex w-full flex-wrap gap-2">
+    <Button ref={pairButton} variant={paired ? "outline" : "jade"}
+      onClick={() => { setOverlay({ replacement: Boolean(paired) }); setOpen(true) }}>
+      <QrCode aria-hidden />{paired ? "Pair replacement" : "Pair display"}
+    </Button>
+    {paired && <AlertDialogTrigger render={<Button ref={revokeButton} variant="destructive-outline" />}>
+      <Trash2 aria-hidden />Revoke pairing
+    </AlertDialogTrigger>}
+  </div>
+
+  function changeRevokeOpen(next: boolean) {
+    if (revoking.current) return
+    if (next && paired) {
+      revoke.reset()
+      revocationComplete.current = false
+      setRevokeTarget(paired.id)
+    } else {
+      setRevokeTarget(null)
+    }
+  }
+
+  function confirmRevoke() {
+    if (revokeTarget === null || revoking.current) return
+    revoking.current = true
+    revoke.mutate(revokeTarget)
+  }
 
   async function copyLaunch() {
     setCopyFeedback(await copyFieldValue(url, launchInput)
@@ -98,20 +140,39 @@ function DisplayOverview({ displayId }: { displayId: string }) {
               <Button variant="outline" className="justify-self-start" onClick={() => void config.refetch()}>Try again</Button>
             </div>}
           </DetailSection>
-          {isOwner && <DetailSection title="Pairing" compact={compact} footer={pairings.isSuccess ? pairAction : undefined}>
-            {pairings.isError ? <div className="grid gap-2 px-4 py-3">
-              <Alert variant="error">{problemMessage(pairings.error)}</Alert>
-              <Button variant="outline" className="justify-self-start" onClick={() => void pairings.refetch()}>Try again</Button>
-            </div> : <dl>
-              <DetailRow label="Status">{pairings.isPending ? "Checking…" : paired ? "Paired" : "Unpaired"}</DetailRow>
-              {paired && <DetailRow label="Paired since">{lastSeenLabel(paired.createdAt)}</DetailRow>}
-              <div className="grid gap-2 px-4 py-3">
-                <dt className="text-xs text-haku-secondary">Launch URL</dt>
-                <dd><CopyField label="Launch URL" value={url} input={launchInput} onCopy={() => void copyLaunch()} /></dd>
-                <dd role="status" className={copyFeedback ? "text-xs text-haku-secondary" : "sr-only"}>{copyFeedback}</dd>
-              </div>
-            </dl>}
-          </DetailSection>}
+          {isOwner && <AlertDialog open={revokeTarget !== null} onOpenChange={changeRevokeOpen}>
+            <DetailSection title="Pairing" compact={compact} footer={pairings.isSuccess ? pairActions : undefined}>
+              {pairings.isError ? <div className="grid gap-2 px-4 py-3">
+                <Alert variant="error">{problemMessage(pairings.error)}</Alert>
+                <Button variant="outline" className="justify-self-start" onClick={() => void pairings.refetch()}>Try again</Button>
+              </div> : <dl>
+                <DetailRow label="Status">
+                  <span role="status">{pairings.isPending ? "Checking…" : paired ? "Paired" : "Unpaired"}</span>
+                </DetailRow>
+                {paired && <DetailRow label="Paired since">{lastSeenLabel(paired.createdAt)}</DetailRow>}
+                <div className="grid gap-2 px-4 py-3">
+                  <dt className="text-xs text-haku-secondary">Launch URL</dt>
+                  <dd><CopyField label="Launch URL" value={url} input={launchInput} onCopy={() => void copyLaunch()} /></dd>
+                  <dd role="status" className={copyFeedback ? "text-xs text-haku-secondary" : "sr-only"}>{copyFeedback}</dd>
+                </div>
+              </dl>}
+            </DetailSection>
+            <AlertDialogPopup initialFocus={cancelRevokeButton}
+              finalFocus={() => (revocationComplete.current ? pairButton.current : revokeButton.current) ?? heading.current}>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Revoke this browser pairing?</AlertDialogTitle>
+                <AlertDialogDescription className="wrap-anywhere">
+                  The browser for {current.name} loses access and returns to pairing when it next reaches Haku.
+                  The display and its publication stay ready for a new pairing.
+                </AlertDialogDescription>
+                {revoke.isError && <Alert variant="error">{problemMessage(revoke.error, "revoke-pairing")}</Alert>}
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogClose render={<Button ref={cancelRevokeButton} variant="ghost" disabled={revoke.isPending} />}>Cancel</AlertDialogClose>
+                <Button variant="destructive-outline" loading={revoke.isPending} onClick={confirmRevoke}>Revoke browser</Button>
+              </AlertDialogFooter>
+            </AlertDialogPopup>
+          </AlertDialog>}
         </div>
       </div>
       {overlay && <PairDialog display={current} replacement={overlay.replacement} open={open} onOpenChange={setOpen}
