@@ -15,6 +15,8 @@ import {
   v1IntegrationWriteImpactPageSchema,
   v1InvitationSchema,
   v1OidcRedirectSchema,
+  v1OwnerAuditPageSchema,
+  v1OwnerDiagnosticsSchema,
   v1PairingPageSchema,
   v1PairLinkSchema,
   v1ResourcePageSchema,
@@ -130,6 +132,12 @@ export const studioApi = {
     apiV1(`${integrationPath(id)}/credential`, v1IntegrationSchema, { method: "PUT", body: { credential } }),
   integrationImpact: (id: string, signal?: AbortSignal) => apiV1(`${integrationPath(id)}/impact`, v1IntegrationImpactSchema, { signal }),
   retireIntegration: (id: string) => apiNoContent(integrationPath(id), { method: "DELETE" }),
+  ownerDiagnostics: (signal?: AbortSignal) => apiV1("/owner/diagnostics", v1OwnerDiagnosticsSchema, { signal }),
+  ownerActivity: (cursor: string | null, signal?: AbortSignal) => {
+    const params = new URLSearchParams({ limit: "20" })
+    if (cursor) params.set("cursor", cursor)
+    return apiV1(`/owner/audit?${params}`, v1OwnerAuditPageSchema, { signal })
+  },
   integrationWriteImpact: (id: string, signal?: AbortSignal) => all(`${integrationPath(id)}/write-impact`, v1IntegrationWriteImpactPageSchema, signal),
   setIntegrationWritePolicy: (id: string, allowDeviceControl: boolean) =>
     apiV1(`${integrationPath(id)}/write-policy`, v1IntegrationSchema, { method: "PUT", body: { allowDeviceControl } }),
