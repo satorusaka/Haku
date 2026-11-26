@@ -134,9 +134,15 @@ test("live sidebar counts and collapsed tooltips follow collection totals", asyn
   await expect(nav.getByRole("link", { name: "People", exact: true })).toHaveAccessibleDescription("2")
   await expect(nav.getByRole("link", { name: "Activity", exact: true })).not.toHaveAttribute("aria-describedby")
   if (!desktop) return
+  const banner = page.getByRole("banner")
+  await expect(banner.getByText("Haku", { exact: true }).first()).toBeVisible()
   await page.getByRole("button", { name: "Collapse sidebar" }).click()
-  const bounds = await spaces.boundingBox()
-  expect(bounds).toMatchObject({ width: 40, height: 40 })
+  // The sidebar narrows over 200 ms before the rail layout takes over.
+  await expect.poll(async () => await spaces.boundingBox()).toMatchObject({ width: 40, height: 40 })
+  await expect(banner.getByText("Haku", { exact: true }).first()).toBeVisible()
+  const crumb = await banner.getByRole("navigation", { name: "Breadcrumb" }).boundingBox()
+  expect(crumb?.x).toBeLessThan(160)
+  await page.screenshot({ path: info.outputPath("collapsed-top-bar.png"), animations: "disabled", scale: "css", clip: { x: 0, y: 0, width: 720, height: 56 } })
   await spaces.hover()
   await expect(page.getByRole("tooltip").filter({ hasText: "Spaces · 1" })).toBeVisible()
   await page.screenshot({ path: info.outputPath("collapsed-sidebar-tooltip.png"), animations: "disabled", scale: "css" })
