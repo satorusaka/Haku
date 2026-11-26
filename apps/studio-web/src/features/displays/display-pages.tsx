@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query"
 import { useState } from "react"
 import { studioApi, type Configuration, type Display } from "@/api/client"
 import { problemMessage } from "@/api/errors"
-import type { useDisplayConfiguration } from "@/api/queries"
+import { keys, type useDisplayConfiguration } from "@/api/queries"
 import { EmptyState } from "@/components/haku/empty-state"
 import { StudioIcon } from "@/components/haku/icon"
 import { Alert } from "@/components/ui/alert"
@@ -18,7 +18,7 @@ export function useDisplayPages(display: Display | undefined, current: ReturnTyp
   const hasPublication = Boolean(display?.activeRevisionId)
   const showDraft = hasPublication && view === "draft"
   const draft = useQuery({
-    queryKey: ["displays", display?.id, "draft-pages"],
+    queryKey: keys.draft(display?.id ?? ""),
     queryFn: ({ signal }) => studioApi.draft(display!.id, signal),
     enabled: active && showDraft,
   })

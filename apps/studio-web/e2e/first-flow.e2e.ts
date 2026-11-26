@@ -1345,3 +1345,77 @@ test("Owner can inspect diagnostics and page through activity while Editors are 
     }
   }
 })
+
+test("Studio saves editor drafts and parking, rejects stale writes, and generates missing layouts", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openOwnerStudio(page)
+  const headers = { Origin: origin }
+  const spaces = await (await page.request.get(`${origin}/api/v1/spaces`)).json()
+  const home = spaces.items.find((item: { name: string }) => item.name === "Home")
+  const registered = await page.request.post(`${origin}/api/v1/spaces/${home.id}/displays`, {
+    headers, data: { name: "Draft editor panel" },
+  })
+  expect(registered.status()).toBe(201)
+  const { id } = await registered.json()
+  const draftUrl = `${origin}/api/v1/displays/${id}/draft`
+  const launch = `displays/${id}?tab=pages`
+  await page.goto(launch)
+  await page.getByRole("link", { name: "Open editor" }).click()
+  await expect(page.getByRole("heading", { name: "Draft editor panel" })).toBeVisible()
+  await page.getByRole("button", { name: "Add widget" }).click()
+  await page.getByRole("button", { name: "Add Light", exact: true }).click()
+  await page.getByRole("button", { name: "Unplace", exact: true }).click()
+  await page.getByRole("button", { name: "Save draft", exact: true }).click()
+  await expect(page.getByText("Draft saved.", { exact: true })).toBeVisible()
+  const saved = await (await page.request.get(draftUrl)).json() as {
+    version: number; configuration: V1Configuration; parking: { instanceId: string; orientation: string }[]
+  }
+  const initialPage = saved.configuration.pages[0]!
+  expect(saved.parking).toMatchObject([{ instanceId: initialPage.widgets[0]!.id, orientation: "landscape" }])
+  expect(initialPage.layouts.landscape?.placements).toEqual([])
+  await page.reload()
+  await expect(page.getByRole("button", { name: /Light.*Unplaced/ })).toBeVisible()
+
+  await page.getByRole("button", { name: "Add page" }).click()
+  const add = page.getByRole("dialog", { name: "Add page" })
+  await add.getByLabel("Page name").fill("Discard this page")
+  await add.getByRole("button", { name: "Add page" }).click()
+  await page.getByRole("link", { name: "Back to Pages" }).click()
+  await expect(page.getByRole("dialog", { name: "Leave the editor?" })).toBeVisible()
+  await page.getByRole("button", { name: "Keep editing" }).click()
+
+  const landscape = saved.configuration.profiles.landscape!
+  saved.configuration.profiles.portrait = { ...landscape, widthCssPx: 480, heightCssPx: 800, cols: 6, rows: 10 }
+  const otherSave = await page.request.put(draftUrl, { headers, data: { expectedVersion: saved.version, configuration: saved.configuration } })
+  expect(otherSave.status()).toBe(200)
+  const concurrent = await otherSave.json()
+  expect(concurrent.parking).toEqual(saved.parking)
+  const rejected = await page.request.post(`${origin}/api/v1/displays/${id}/publications`, {
+    headers, data: { expectedVersion: concurrent.version, expectedRevisionId: null },
+  })
+  expect(rejected.status()).toBe(422)
+  expect((await rejected.json()).issues).toEqual(expect.arrayContaining([
+    expect.objectContaining({ code: "MISSING_LAYOUT", path: "/configuration/pages/0/layouts/portrait" }),
+  ]))
+  await page.getByRole("button", { name: "Save draft", exact: true }).click()
+  await expect(page.getByText("A newer draft is available. Your changes are still here.")).toBeVisible()
+  await capture(page, info, "draft-conflict-desktop")
+  await page.getByRole("button", { name: "Reload draft" }).click()
+  await page.getByRole("button", { name: "Reload and discard" }).click()
+  await expect(page.getByRole("button", { name: "Discard this page" })).toHaveCount(0)
+  await page.getByRole("button", { name: "Generate missing layouts" }).click()
+  await page.getByRole("button", { name: "Portrait", exact: true }).click()
+  await expect(page.getByRole("button", { name: "Portrait", exact: true })).toHaveAttribute("aria-pressed", "true")
+  await page.getByRole("button", { name: "Save draft", exact: true }).click()
+  await expect(page.getByText("Draft saved.", { exact: true })).toBeVisible()
+  const generated = await (await page.request.get(draftUrl)).json()
+  expect(generated.configuration.pages[0].layouts.portrait.placements).toEqual([
+    { instanceId: initialPage.widgets[0]!.id, col: 0, row: 0, cols: 2, rows: 2 },
+  ])
+  expect(generated.parking).toEqual(saved.parking)
+  await capture(page, info, "draft-portrait-desktop")
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.getByText("Open on a larger screen to edit.")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Save draft", exact: true })).toHaveCount(0)
+  await capture(page, info, "draft-preview-phone")
+})

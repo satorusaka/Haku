@@ -21,7 +21,7 @@ const widgetState = z.strictObject({
   inputs: z.record(key, inputState).refine(inputs => Object.keys(inputs).length <= 32),
   availableActions: z.array(z.strictObject({ inputKey: key, action: z.literal('setPower') })).max(16),
 })
-const version = z.strictObject({
+export const v1WidgetVersionSchema = z.strictObject({
   id,
   definitionId: id,
   digest: z.string().regex(/^[a-f0-9]{64}$/),
@@ -66,7 +66,7 @@ export const v1RuntimeSnapshotSchema = z.strictObject({
   revisionId: id,
   projectionVersion: counter,
   configuration: v1ConfigurationSchema,
-  definitions: z.array(version).max(100),
+  definitions: z.array(v1WidgetVersionSchema).max(100),
   widgets: z.array(widgetState).max(100),
   navigation: navigation.nullable(),
 })

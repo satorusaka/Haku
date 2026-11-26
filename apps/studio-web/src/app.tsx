@@ -11,6 +11,7 @@ import { useIsOwner } from "@/session/session"
 export const kitEnabled = import.meta.env.DEV || import.meta.env.MODE === "visual"
 const Kit = kitEnabled ? lazy(() => import("@/routes/kit")) : null
 
+const LiveEditor = lazy(() => import("@/features/editor/live-editor"))
 const EditorFixture = kitEnabled ? lazy(() => import("@/routes/editor-fixture")) : null
 const EditorLightFixture = kitEnabled ? lazy(() => import("@/routes/editor-light-fixture")) : null
 const ShellFixture = kitEnabled ? lazy(() => import("@/routes/shell-fixture")) : null
@@ -67,6 +68,7 @@ export function App() {
       <Route path="/join" element={<Suspense fallback={null}><JoinStudio /></Suspense>} />
       <Route element={<AuthGate />}>
         <Route path="/displays" element={<Suspense fallback={null}><DisplayFleet /></Suspense>} />
+        <Route path="/displays/:displayId/editor" element={<Suspense fallback={null}><LiveEditor /></Suspense>} />
         <Route path="/displays/:displayId" element={<Suspense fallback={null}><LiveDisplayOverview /></Suspense>} />
         <Route path="/spaces" element={<Suspense fallback={null}><Spaces /></Suspense>} />
         <Route path="/spaces/:spaceId" element={<Suspense fallback={null}><SpaceDetail /></Suspense>} />

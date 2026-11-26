@@ -6763,7 +6763,23 @@
           "pageOrder",
           "homePageId"
         ],
-        "description": "Drafts may have no Home and unbound inputs. Publication requires a complete valid configuration, one Home page, no more than 100 widget instances across the display, all bindings resolved, and its projected snapshot within the 512 KiB limit."
+        "description": "Drafts may have no Home and unbound inputs. Publication requires a complete valid configuration, one Home page, no more than 100 widget instances across the display, all bindings resolved, a layout for every enabled orientation on every page, and its projected snapshot within the 512 KiB limit."
+      },
+      "DraftParking": {
+        "description": "Editor-only positions for unplaced widgets. At most one entry per widget and orientation. Omitted on draft writes to preserve existing eligible positions. Published revisions and runtime snapshots do not include this field.",
+        "type": "array",
+        "maxItems": 200,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "instanceId": { "type": "string", "format": "uuid" },
+            "orientation": { "enum": ["landscape", "portrait"] },
+            "x": { "type": "integer", "minimum": -100000, "maximum": 100000 },
+            "y": { "type": "integer", "minimum": -100000, "maximum": 100000 }
+          },
+          "required": ["instanceId", "orientation", "x", "y"]
+        }
       },
       "Draft": {
         "type": "object",
@@ -6771,6 +6787,9 @@
         "properties": {
           "version": {
             "$ref": "#/components/schemas/Version"
+          },
+          "parking": {
+            "$ref": "#/components/schemas/DraftParking"
           },
           "configuration": {
             "$ref": "#/components/schemas/Configuration"
@@ -6799,6 +6818,9 @@
         "properties": {
           "expectedVersion": {
             "$ref": "#/components/schemas/Version"
+          },
+          "parking": {
+            "$ref": "#/components/schemas/DraftParking"
           },
           "configuration": {
             "$ref": "#/components/schemas/Configuration"

@@ -12,3 +12,4 @@
 .editor-drop[data-invalid="true"] { border-color: var(--destructive); background: color-mix(in srgb, var(--destructive) 12%, transparent); }
 .editor-resize { position: absolute; inset: auto -5px -5px auto; width: 14px; height: 14px; border: 2px solid var(--ring); border-radius: 3px; background: var(--background); cursor: nwse-resize; touch-action: none; }
 .editor-resize:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.editor-unsupported { width: 100%; height: 100%; box-sizing: border-box; display: grid; place-items: center; overflow: hidden; padding: 6px; border-radius: 16px; border: 1px dashed var(--hd-edge); background: var(--hd-chassis); color: var(--hd-label); text-align: center; }

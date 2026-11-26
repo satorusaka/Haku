@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { gridProfileSchema } from './display.ts'
 import { adapterV1CapabilitySchema } from './v1-adapter.ts'
-import { v1ConfigurationSchema } from './v1-publication.ts'
+import { v1ConfigurationSchema, v1DraftParkingSchema } from './v1-publication.ts'
 
 const id = z.uuid()
 const date = z.iso.datetime()
@@ -19,6 +19,7 @@ export const v1DisplaySummarySchema = z.object({
 export const v1DisplayPageSchema = page(v1DisplaySummarySchema)
 export const v1DisplayDraftSchema = z.object({
   version: z.int().nonnegative(), configuration: v1ConfigurationSchema, activeRevisionId: id.nullable(),
+  parking: v1DraftParkingSchema.optional(),
 })
 const revisionSummary = z.object({ id, displayId: id, publishedAt: date })
 export const v1DisplayRevisionPageSchema = page(revisionSummary)

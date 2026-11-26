@@ -1,4 +1,4 @@
-import { v1ConfigurationSchema } from '@haku/contracts'
+import { v1ConfigurationSchema, v1DraftParkingSchema } from '@haku/contracts'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import { z } from 'zod'
@@ -14,7 +14,7 @@ const spaceParams = z.strictObject({ spaceId: z.uuid().toLowerCase() })
 const displayParams = z.strictObject({ displayId: z.uuid().toLowerCase() })
 const revisionParams = displayParams.extend({ revisionId: z.uuid().toLowerCase() })
 const expectedVersion = z.int().min(0).max(maximumDraftVersion)
-const writeDraft = z.strictObject({ expectedVersion, configuration: v1ConfigurationSchema })
+const writeDraft = z.strictObject({ expectedVersion, configuration: v1ConfigurationSchema, parking: v1DraftParkingSchema.optional() })
 const publicationRequest = z.strictObject({ expectedVersion, expectedRevisionId: z.uuid().toLowerCase().nullable() })
 export function registerDisplayRoutes(app: FastifyInstance, pool: Pool, cursorKey: Buffer, changes: RuntimeChanges) {
   const { readPage, pageOf } = createPaging(cursorKey)
@@ -69,8 +69,8 @@ export function registerDisplayRoutes(app: FastifyInstance, pool: Pool, cursorKe
   app.put('/api/v1/displays/:displayId/draft', async request => {
     const actor = await requireSession(pool, request)
     const { displayId } = validate(displayParams, request.params)
-    const { expectedVersion, configuration } = validate(writeDraft, request.body)
-    return inV1Transaction(pool, db => saveDraft(db, actor.id, displayId, expectedVersion, configuration))
+    const { expectedVersion, configuration, parking } = validate(writeDraft, request.body)
+    return inV1Transaction(pool, db => saveDraft(db, actor.id, displayId, expectedVersion, configuration, parking))
   })
 
   app.post('/api/v1/displays/:displayId/publications', { bodyLimit: 4096 }, async (request, reply) => {

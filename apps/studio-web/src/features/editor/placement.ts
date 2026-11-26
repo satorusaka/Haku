@@ -135,3 +135,30 @@ export function removeWidgets(draft: EditorDraft, ids: string[]) {
   next.parking = next.parking.filter(item => !remove.has(item.instanceId))
   return next
 }
+
+
+export function missingLayouts(configuration: V1Configuration) {
+  return configuration.pages.flatMap(page => directions.filter(direction =>
+    configuration.profiles[direction] && !page.layouts[direction],
+  ).map(orientation => ({ pageId: page.id, orientation })))
+}
+
+export function generateMissingLayouts(draft: EditorDraft, preferred: Footprint) {
+  const next = structuredClone(draft)
+  for (const { pageId, orientation } of missingLayouts(next.configuration)) {
+    const page = next.configuration.pages.find(item => item.id === pageId)!
+    const profile = next.configuration.profiles[orientation]!
+    const alternate = orientation === "portrait" ? "landscape" : "portrait"
+    const placements: GridPlacement[] = []
+    for (const widget of page.widgets) {
+      const previous = findPlacement(page, alternate, widget.id)
+      const size = previous ? { cols: previous.cols, rows: previous.rows } : preferred
+      const fit = firstFree(profile, placements, widget.id, size)
+      if (fit) placements.push(fit)
+    }
+    page.layouts[orientation] = { type: "grid", placements }
+    next.parking = next.parking.filter(point =>
+      point.orientation !== orientation || !placements.some(item => item.instanceId === point.instanceId))
+  }
+  return next
+}
