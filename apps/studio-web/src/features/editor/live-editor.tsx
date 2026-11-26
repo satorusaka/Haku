@@ -7,12 +7,17 @@ import { RequestError } from "@haku/browser"
 import { studioApi, type Draft, type Revision } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { keys, useDisplay, useDisplayConfiguration, useServerReady } from "@/api/queries"
+import { ActionMenu } from "@/components/haku/action-menu"
 import { StudioIcon } from "@/components/haku/icon"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "@/components/ui/dialog"
+import { MenuItem } from "@/components/ui/menu"
+import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { Spinner } from "@/components/ui/spinner"
 import { lastSeenLabel } from "@/lib/display-profile"
+import { initials, useSession } from "@/session/session"
+import { StudioPreferences } from "@/shell/app-shell"
 import { StatusBadge } from "@/shell/status-badge"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { useStore } from "zustand"
@@ -88,6 +93,7 @@ function LiveDraft({ name, displayId, initial, resources, lightId, footprints, p
   published?: Pick<Revision, "id" | "configuration" | "publishedAt">; ready?: boolean
 }) {
   const queryClient = useQueryClient()
+  const session = useSession()
   const wide = useMediaQuery("(min-width: 1024px)")
   const editorHref = useHref(`/displays/${displayId}/editor`)
   const [store] = useState(() => createEditorStore(fromServer(initial)))
@@ -252,31 +258,45 @@ function LiveDraft({ name, displayId, initial, resources, lightId, footprints, p
 
   const publishedView = view === "published" ? published?.configuration : undefined
   const readOnly = unsupported || Boolean(publishedView)
+  const pagesLink = `/displays/${displayId}?tab=pages`
+  const feedback = <>
+    {(dirty || status) && <span role="status" className="text-xs text-haku-secondary">{dirty ? "Unsaved changes" : status}</span>}
+    {published && <p role="status" className="text-xs text-haku-secondary">
+      Published <time dateTime={published.publishedAt}>{lastSeenLabel(published.publishedAt)}</time>
+      {noUnpublishedChanges && <> · No unpublished changes</>}
+    </p>}
+  </>
   return <>
     <EditorWorkspace name={name} initial={saved.document} store={store} lightId={lightId} resources={resources} footprints={footprints}
       editorLink={new URL(editorHref, window.location.origin).href}
-      readOnly={readOnly || publishing} viewConfiguration={publishedView} target={target} header={
+      pagesLink={pagesLink} feedback={feedback} readOnly={readOnly || publishing} viewConfiguration={publishedView} target={target} header={<>
         <StatusBadge tone={ready ? "positive" : "neutral"}>{ready === undefined ? "Checking server" : ready ? "Server online" : "Server offline"}</StatusBadge>
-      }
-      controls={<>
-        <span role="status" className="text-xs text-haku-secondary">{dirty ? "Unsaved changes" : status}</span>
-        {published && <p role="status" className="text-xs text-haku-secondary">
-          Published <time dateTime={published.publishedAt}>{lastSeenLabel(published.publishedAt)}</time>
-          {noUnpublishedChanges && <> · No unpublished changes</>}
-        </p>}
+        {wide && <StudioPreferences account={initials(session.account.username)} accountSettings onSignOut={session.signOut} />}
+      </>}
+      controls={wide ? <>
+        {!readOnly && <ActionMenu label="More editor actions">
+          <MenuItem disabled={!dirty || conflict || saving || publishing} onClick={() => void save()}>{saving ? "Saving…" : "Save draft"}</MenuItem>
+        </ActionMenu>}
+        {!readOnly && <Button variant="jade" size="sm" disabled={conflict || saving || publishing || Boolean(unchecked) || noUnpublishedChanges}
+          onClick={openReview}><StudioIcon icon={Upload04Icon} />Review &amp; publish…</Button>}
+        {published && <SegmentedControl role="group" aria-label="Editor version" className="editor-versions">
+          <SegmentedControlItem aria-pressed={view === "published"} data-pressed={view === "published" || undefined}
+            onClick={() => setView("published")}><span aria-hidden className="size-1.5 rounded-full bg-haku-positive" />Live</SegmentedControlItem>
+          <SegmentedControlItem aria-pressed={view === "draft"} data-pressed={view === "draft" || undefined}
+            onClick={() => setView("draft")}>Draft</SegmentedControlItem>
+        </SegmentedControl>}
+      </> : <>
+        {feedback}
         {published && <div role="group" aria-label="Editor version" className="flex gap-1">
           <Button variant={view === "published" ? "secondary" : "ghost"} size="sm" aria-pressed={view === "published"}
             onClick={() => setView("published")}>Published</Button>
           <Button variant={view === "draft" ? "secondary" : "ghost"} size="sm" aria-pressed={view === "draft"}
             onClick={() => setView("draft")}>Draft</Button>
         </div>}
-        <Button variant="ghost" size="sm" render={<Link to={`/displays/${displayId}?tab=pages`} />}>Back to Pages<StudioIcon icon={ArrowLeft02Icon} /></Button>
-        {wide && !readOnly && <Button variant="outline" size="sm" disabled={!dirty || conflict || saving || publishing}
-          onClick={() => void save()}>{saving ? "Saving…" : "Save draft"}</Button>}
-        {wide && !readOnly && <Button variant="jade" size="sm" disabled={conflict || saving || publishing || Boolean(unchecked) || noUnpublishedChanges}
-          onClick={openReview}><StudioIcon icon={Upload04Icon} />Review &amp; publish…</Button>}
+        <Button variant="ghost" size="sm" render={<Link to={pagesLink} />}>Back to Pages<StudioIcon icon={ArrowLeft02Icon} /></Button>
       </>}
       notices={<>
+        {wide && session.signOutError && <Alert variant="error">{session.signOutError}</Alert>}
         {unchecked && <Alert variant="warning">
           Studio couldn’t confirm the publication.
           <Button variant="outline" className="justify-self-start" onClick={() => void checkPublication(unchecked)}>Check publication</Button>

@@ -1359,6 +1359,10 @@ test("Studio saves editor drafts and parking, rejects stale writes, and generate
   const { id } = await registered.json()
   const draftUrl = `${origin}/api/v1/displays/${id}/draft`
   const launch = `displays/${id}?tab=pages`
+  async function saveFromMenu() {
+    await page.getByRole("button", { name: "More editor actions" }).click()
+    await page.getByRole("menuitem", { name: "Save draft", exact: true }).click()
+  }
   await page.goto(launch)
   await page.getByRole("link", { name: "Open editor" }).click()
   await expect(page.getByRole("heading", { name: "Draft editor panel" })).toBeVisible()
@@ -1366,6 +1370,8 @@ test("Studio saves editor drafts and parking, rejects stale writes, and generate
   await page.getByRole("button", { name: "Add Light", exact: true }).click()
   await page.getByRole("button", { name: "Unplace", exact: true }).click()
   await expect(page.getByText("1 unplaced", { exact: true })).toBeVisible()
+  await expect(page.locator(".editor-parked-outline")).toBeVisible()
+  await capture(page, info, "editor-parked-widget")
   await page.getByRole("button", { name: "Review & publish…" }).click()
   const review = page.getByRole("dialog", { name: "Review and publish Draft editor panel" })
   await expect(review.getByText("Place or remove every unplaced widget in each enabled orientation before publishing.")).toBeVisible()
@@ -1373,7 +1379,7 @@ test("Studio saves editor drafts and parking, rejects stale writes, and generate
   await expect(review.getByRole("button", { name: "Publish", exact: true })).toBeDisabled()
   await capture(page, info, "review-unplaced")
   await review.getByRole("button", { name: "Cancel", exact: true }).click()
-  await page.getByRole("button", { name: "Save draft", exact: true }).click()
+  await saveFromMenu()
   await expect(page.getByText("Draft saved.", { exact: true })).toBeVisible()
   const saved = await (await page.request.get(draftUrl)).json() as {
     version: number; configuration: V1Configuration; parking: { instanceId: string; orientation: string }[]
@@ -1388,7 +1394,7 @@ test("Studio saves editor drafts and parking, rejects stale writes, and generate
   const add = page.getByRole("dialog", { name: "Add page" })
   await add.getByLabel("Page name").fill("Discard this page")
   await add.getByRole("button", { name: "Add page" }).click()
-  await page.getByRole("link", { name: "Back to Pages" }).click()
+  await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Displays", exact: true }).click()
   await expect(page.getByRole("dialog", { name: "Leave the editor?" })).toBeVisible()
   await page.getByRole("button", { name: "Keep editing" }).click()
 
@@ -1405,7 +1411,7 @@ test("Studio saves editor drafts and parking, rejects stale writes, and generate
   expect((await rejected.json()).issues).toEqual(expect.arrayContaining([
     expect.objectContaining({ code: "MISSING_LAYOUT", path: "/configuration/pages/0/layouts/portrait" }),
   ]))
-  await page.getByRole("button", { name: "Save draft", exact: true }).click()
+  await saveFromMenu()
   await expect(page.getByText("A newer draft is available. Your changes are still here.")).toBeVisible()
   await capture(page, info, "draft-conflict-desktop")
   await page.getByRole("button", { name: "Reload draft" }).click()
@@ -1415,7 +1421,7 @@ test("Studio saves editor drafts and parking, rejects stale writes, and generate
   await page.getByRole("button", { name: "Portrait", exact: true }).click()
   await expect(page.getByRole("button", { name: "Portrait", exact: true })).toHaveAttribute("aria-pressed", "true")
   await expect(page.getByText("1 unplaced", { exact: true })).toHaveCount(0)
-  await page.getByRole("button", { name: "Save draft", exact: true }).click()
+  await saveFromMenu()
   await expect(page.getByText("Draft saved.", { exact: true })).toBeVisible()
   const generated = await (await page.request.get(draftUrl)).json()
   expect(generated.configuration.pages[0].layouts.portrait.placements).toEqual([
@@ -1449,7 +1455,11 @@ test("an assigned Editor publishes a Light to the paired reference display", asy
   await ownerCall("PUT", share, 204)
   const { id } = await ownerCall("POST", `/spaces/${home.id}/displays`, 201, { name: "Kitchen light panel" })
   const displayPath = `/displays/${id}`
-  const baseline = await ownerCall("POST", displayPath + "/publications", 201, { expectedVersion: 0, expectedRevisionId: null })
+  const original: { version: number; configuration: V1Configuration } = await ownerCall("GET", displayPath + "/draft", 200)
+  original.configuration.profiles.portrait = { ...original.configuration.profiles.landscape!, widthCssPx: 480, heightCssPx: 800, cols: 6, rows: 10 }
+  for (const page of original.configuration.pages) page.layouts.portrait = { type: "grid", placements: [] }
+  const updated = await ownerCall("PUT", displayPath + "/draft", 200, { expectedVersion: original.version, configuration: original.configuration })
+  const baseline = await ownerCall("POST", displayPath + "/publications", 201, { expectedVersion: updated.version, expectedRevisionId: null })
   const { pairingUrl } = await ownerCall("POST", displayPath + "/pairing-links", 201)
   const kiosk = await browser.newContext({ ignoreHTTPSErrors: insecure, viewport: { width: 800, height: 480 } })
   const author = await browser.newContext({ baseURL: new URL("/studio/", origin).href, ignoreHTTPSErrors: insecure, viewport: { width: 1440, height: 900 } })
@@ -1480,6 +1490,25 @@ test("an assigned Editor publishes a Light to the paired reference display", asy
     await studio.getByRole("option", { name: "Fixture desk light" }).click()
     await inspector.getByRole("textbox", { name: "Widget label" }).fill("Desk light")
     await inspector.getByRole("heading", { name: "Light", exact: true }).click()
+    await expect(studio.getByRole("button", { name: "Studio preferences" })).toBeVisible()
+    await capture(studio, info, "editor-bind-desktop")
+    await studio.setViewportSize({ width: 1024, height: 768 })
+    await expect(reviewToggle).toBeInViewport()
+    const tabletInspector = await inspector.boundingBox()
+    const tabletCanvas = await studio.getByRole("region", { name: "Editor workspace", exact: true }).boundingBox()
+    expect(tabletInspector).toMatchObject({ x: 724, y: 56, width: 300 })
+    expect(tabletCanvas).toMatchObject({ x: 0, y: 56, width: 724 })
+    await capture(studio, info, "editor-bind-tablet")
+    await inspector.getByRole("button", { name: "Unplace", exact: true }).click()
+    const tabletActions = studio.getByRole("group", { name: "Editor actions" })
+    await expect(tabletActions.getByText("1 unplaced", { exact: true })).toBeVisible()
+    const orientationBounds = await studio.getByRole("group", { name: "Orientation", exact: true }).boundingBox()
+    const actionsBounds = await tabletActions.boundingBox()
+    expect(orientationBounds?.y).toBe(80)
+    expect(actionsBounds?.y).toBe(80)
+    expect(actionsBounds?.height).toBe(32)
+    await studio.getByRole("button", { name: "Undo", exact: true }).click()
+    await studio.setViewportSize({ width: 1440, height: 900 })
     await reviewToggle.click()
     await expect(review.getByText("0 allowed · 1 read-only · 0 unbound")).toBeVisible()
     await expect(review.getByText("Desk light added to Lights")).toBeVisible()
@@ -1501,6 +1530,11 @@ test("an assigned Editor publishes a Light to the paired reference display", asy
     await expect(studio.getByText("No unpublished changes", { exact: false })).toBeVisible()
     await expect(reviewToggle).toBeDisabled()
     await capture(studio, info, "published-no-changes")
+    await studio.getByRole("button", { name: "Live", exact: true }).click()
+    await expect(studio.locator(".editor-grid-guides")).toHaveCount(0)
+    await expect(reviewToggle).toHaveCount(0)
+    await capture(studio, info, "editor-live-view")
+    await studio.getByRole("button", { name: "Draft", exact: true }).click()
 
     await inspector.getByRole("combobox", { name: "Place on page" }).click()
     await studio.getByRole("option", { name: "Home", exact: true }).click()

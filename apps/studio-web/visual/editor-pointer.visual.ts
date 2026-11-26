@@ -11,24 +11,54 @@ test("canvas drop moves the same widget, while overlap keeps its position", asyn
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("__editor")
   const tile = page.locator('[data-id="00000000-0000-4000-8000-000000000020"]')
+  const home = page.locator('[data-id="page:home"]')
+  const lightsPage = page.locator('[data-id="page:lights"]')
   const lights = page.getByRole("region", { name: "Lights", exact: true })
   const destination = await bounds(lights)
   const initial = await bounds(tile)
   const scale = destination.width / 800
-  const drag = async (x: number, y: number, inspect?: () => Promise<void>) => {
-    const box = await bounds(tile)
+  const drag = async (x: number, y: number, inspect?: () => Promise<void>, source = tile) => {
+    const box = await bounds(source)
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
     await page.mouse.down()
     await page.mouse.move(x + box.width / 2, y + box.height / 2, { steps: 20 })
     await inspect?.()
     await page.mouse.up()
   }
+  await tile.click()
+  await expect(home.locator(".editor-grid-guides")).toBeVisible()
+  await expect(lightsPage.locator(".editor-grid-guides")).toHaveCount(0)
+  await page.screenshot({ path: info.outputPath("editor-selected-grid.png"), scale: "css", animations: "disabled" })
   await drag(destination.x + 12 * scale, destination.y + (12 + 3 * ((480 - 24 + 8) / 6)) * scale, async () => {
     await expect(page.getByRole("status", { exact: true }).filter({ hasText: "Lights · column 1, row 4" })).toBeVisible()
+    await expect(home.locator(".editor-grid-guides")).toHaveCount(0)
+    await expect(lightsPage.locator(".editor-grid-guides")).toBeVisible()
     await page.screenshot({ path: info.outputPath("editor-drag-destination.png"), scale: "css", animations: "disabled" })
   })
   await expect.poll(async () => (await bounds(tile)).x).toBeGreaterThan(initial.x + 200)
-  await drag(destination.x + 12 * scale, destination.y + 12 * scale)
+  await drag(destination.x + 12 * scale, destination.y + 12 * scale, async () => {
+    await expect(page.locator('.editor-drop[data-invalid="true"]')).toBeVisible()
+  })
   await expect(page.getByRole("status").filter({ hasText: "Overlaps" })).toBeVisible()
   await expect.poll(async () => (await bounds(tile)).y).toBeGreaterThan(destination.y + 100)
+
+  await page.getByRole("button", { name: "Undo", exact: true }).click()
+  await page.getByRole("button", { name: "Portrait", exact: true }).click()
+  const portrait = home.getByRole("region", { name: "Home", exact: true })
+  await expect.poll(async () => (await bounds(portrait)).width).toBeCloseTo(264, 1)
+  const portraitBounds = await bounds(portrait)
+  const portraitScale = portraitBounds.width / 480
+  await drag(portraitBounds.x + 12 * portraitScale, portraitBounds.y + (12 + 3 * ((800 - 24 + 8) / 10)) * portraitScale, async () => {
+    await expect(page.getByRole("status", { exact: true }).filter({ hasText: "Home · column 1, row 4" })).toBeVisible()
+  })
+  const inspector = page.getByRole("complementary", { name: "Widget inspector" })
+  await expect(inspector.getByText(/col 1, row 4/)).toBeVisible()
+  const resize = tile.getByRole("button", { name: "Resize widget" })
+  const handle = await bounds(resize)
+  const beforeWidth = (await bounds(tile)).width
+  await drag(handle.x + 2 * ((480 - 24 + 8) / 6) * portraitScale, handle.y, async () => {
+    await expect(home.locator(".editor-grid-guides")).toBeVisible()
+  }, resize)
+  await expect(inspector.getByRole("button", { name: "4×2" })).toHaveAttribute("aria-pressed", "true")
+  await expect.poll(async () => (await bounds(tile)).width).toBeGreaterThan(beforeWidth * 1.8)
 })

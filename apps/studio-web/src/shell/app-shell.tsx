@@ -45,13 +45,28 @@ export function Brand({ label }: { label?: string }) {
   return <span className="inline-flex items-center gap-2.5 text-base font-normal"><img src={mark} width="24" height="24" alt={label ? "" : "Haku"} />{label}</span>
 }
 
+export function StudioPreferences({ account, accountSettings, onSignOut }: Pick<ShellProps, "account" | "accountSettings" | "onSignOut">) {
+  const { theme, setTheme } = useTheme()
+  return <Menu>
+    <MenuTrigger render={<Button variant="outline" size="icon" className={cn("rounded-full before:hidden", account && "size-8 border-haku-divider bg-haku-raised font-mono text-xs font-normal text-haku-secondary shadow-none dark:bg-haku-raised")} aria-label="Studio preferences" />}>{account || <StudioIcon icon={ThemeIcon} />}</MenuTrigger>
+    <MenuPopup align="end">
+      {accountSettings && <MenuItem render={<Link to="/account" />}>
+        <span className="flex-1">Account settings</span><StudioIcon icon={ArrowRight02Icon} />
+      </MenuItem>}
+      <MenuItem onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
+        <StudioIcon icon={theme === "dark" ? Sun01Icon : Moon02Icon} />Switch to {theme === "dark" ? "light" : "dark"} theme
+      </MenuItem>
+      {onSignOut && <MenuItem onClick={onSignOut}><StudioIcon icon={Logout01Icon} />Sign out</MenuItem>}
+    </MenuPopup>
+  </Menu>
+}
+
 export function AppShell({ children, groups, role = "editor", preview = false, title, workspace = "Haku", active, counts, account, accountSettings, status, showNotifications, parentCrumb, onSignOut }: ShellProps) {
   const desktop = useMediaQuery("(min-width: 1024px)")
   const [open, setOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(() => {
     try { return localStorage.getItem(preference) === "collapsed" } catch { return false }
   })
-  const { theme, setTheme } = useTheme()
   const countPrefix = useId()
   function toggle() { setCollapsed(value => !value) }
   useEffect(() => {
@@ -124,18 +139,7 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
       <div className="ml-auto flex items-center gap-2">
         {desktop && status && <span role="status"><StatusBadge tone={status === "online" ? "positive" : status === "offline" ? "danger" : "neutral"}>{status === "checking" ? "Checking" : "Server " + status}</StatusBadge></span>}
         {showNotifications && <Button variant="ghost" size="icon" disabled aria-label="Notifications unavailable"><StudioIcon icon={BellIcon} strokeWidth={1.5} /></Button>}
-        <Menu>
-          <MenuTrigger render={<Button variant="outline" size="icon" className={cn("rounded-full before:hidden", account && "size-8 border-haku-divider bg-haku-raised font-mono text-xs font-normal text-haku-secondary shadow-none dark:bg-haku-raised")} aria-label="Studio preferences" />}>{account || <StudioIcon icon={ThemeIcon} />}</MenuTrigger>
-          <MenuPopup align="end">
-            {accountSettings && <MenuItem render={<Link to="/account" />}>
-              <span className="flex-1">Account settings</span><StudioIcon icon={ArrowRight02Icon} />
-            </MenuItem>}
-            <MenuItem onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
-              <StudioIcon icon={theme === "dark" ? Sun01Icon : Moon02Icon} />Switch to {theme === "dark" ? "light" : "dark"} theme
-            </MenuItem>
-            {onSignOut && <MenuItem onClick={onSignOut}><StudioIcon icon={Logout01Icon} />Sign out</MenuItem>}
-          </MenuPopup>
-        </Menu>
+        <StudioPreferences account={account} accountSettings={accountSettings} onSignOut={onSignOut} />
       </div>
     </header>
     <div className="flex flex-1">

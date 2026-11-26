@@ -3,7 +3,8 @@ import { ReactFlowProvider } from "@xyflow/react"
 import type { Orientation, V1Configuration } from "@haku/contracts"
 import { DisplaySurface, LightWidget } from "@haku/renderer-react"
 import { useStore } from "zustand"
-import { Add01Icon, Mouse21Icon, CursorMove01Icon, Undo02Icon, Redo02Icon } from "@hugeicons/core-free-icons"
+import { Link } from "react-router"
+import { Add01Icon, Cursor01Icon, HandIcon, Layers01Icon, Undo02Icon, Redo02Icon } from "@hugeicons/core-free-icons"
 import { Alert } from "@/components/ui/alert"
 import { ActionMenu } from "@/components/haku/action-menu"
 import { StudioIcon } from "@/components/haku/icon"
@@ -26,11 +27,11 @@ import { PhonePreview } from "./phone-preview"
 
 const orientations = ["landscape", "portrait"] as const
 
-export function EditorWorkspace({ name, initial, store: suppliedStore, header, controls, notices, target, lightId, resources = [], footprints = [lightFootprint], readOnly = false, viewConfiguration, editorLink }: {
+export function EditorWorkspace({ name, initial, store: suppliedStore, header, controls, notices, feedback, pagesLink, target, lightId, resources = [], footprints = [lightFootprint], readOnly = false, viewConfiguration, editorLink }: {
   name: string; initial: EditorDraft; store?: ReturnType<typeof createEditorStore>; header?: ReactNode; controls?: ReactNode; notices?: ReactNode; lightId?: string;
   readOnly?: boolean; viewConfiguration?: V1Configuration; target?: ReviewTarget;
   resources?: readonly BindableLight[]; footprints?: Footprint[];
-  editorLink?: string;
+  editorLink?: string; feedback?: ReactNode; pagesLink?: string;
 }) {
   const [store] = useState(() => suppliedStore ?? createEditorStore(initial))
   const { draft, before, after, undo, redo, commit } = useStore(store)
@@ -156,49 +157,64 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     setEditPage(null)
   }
 
-  return <main onKeyDown={shortcut} className="editor-workspace flex min-h-dvh flex-col bg-haku-canvas text-haku-primary">
+  const orientationSwitch = <OrientationSwitch value={orientation} available={orientations.filter(item => configuration.profiles[item])} onChange={setOrientation} />
+  const unplacedBadge = unplaced > 0 && <StatusBadge tone="warning">{unplaced} unplaced</StatusBadge>
+  const missing = !readOnly && wide && missingLayouts(configuration).length > 0
+
+  return <main onKeyDown={shortcut} className={`editor-workspace flex min-h-dvh flex-col bg-haku-canvas text-haku-primary${wide ? " studio-shell-type" : ""}`}>
     <header className="flex h-14 shrink-0 items-center gap-4 border-b border-haku-divider-subtle bg-shell px-4">
       <Brand label="Haku" />
-      <h1 className="min-w-0 flex-1 truncate border-s ps-4 text-sm font-medium">{name}</h1>
+      {wide && pagesLink ? <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-2 border-s border-haku-divider ps-4 text-[13px]">
+        <Link className="shrink-0 rounded-sm text-haku-secondary hover:underline focus-visible:ring-2 focus-visible:ring-ring" to={pagesLink}>Displays</Link>
+        <span aria-hidden className="text-haku-tertiary">/</span>
+        <h1 className="truncate font-normal" aria-current="page">{name}</h1>
+      </nav> : <h1 className="min-w-0 flex-1 truncate border-s ps-4 text-sm font-medium">{name}</h1>}
       {header}
     </header>
-    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-haku-divider-subtle px-4 py-2.5">
-      <div className="flex items-center gap-2">
-        <OrientationSwitch value={orientation} available={orientations.filter(item => configuration.profiles[item])} onChange={setOrientation} />
-        {unplaced > 0 && <StatusBadge tone="warning">{unplaced} unplaced</StatusBadge>}
-      </div>
-      {controls && <div className="flex flex-wrap items-center gap-2">{controls}</div>}
-    </div>
-    {notices && <div className="empty:hidden grid gap-2 px-4 py-2">{notices}</div>}
-    {!readOnly && wide && missingLayouts(configuration).length > 0 && <div className="px-4 py-2">
-      <Alert variant="warning">Some pages are missing an enabled orientation.
-        <Button variant="outline" size="sm" onClick={() => commit(generateMissingLayouts(draft, defaultSize))}>Generate missing layouts</Button>
-      </Alert>
-    </div>}
-    {wide ? <div className="flex h-[max(36rem,calc(100dvh-7rem))] min-h-0">
-      <ReactFlowProvider>
-        <EditorCanvas configuration={configuration} orientation={orientation} selected={selected?.id} focusPage={focusPage}
-          onSelect={selectPage} actions={pageActions} hand={hand}
-          onAddWidget={!readOnly && lightId && !full ? id => { selectPage(id); setPicker(true) } : undefined}
-          selectedWidgets={widgetIds} onSelectWidgets={setWidgetIds} onMoveWidgets={move} parking={draft.parking} resources={resources} footprints={footprints} readOnly={readOnly} lightId={lightId}
-          toolbar={
-          <div className="absolute z-10 bottom-5 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-xl border bg-popover p-1 shadow-md">
-            {lightId && !readOnly && <Button variant="jade" size="sm" disabled={full || !pages.length}
-              onClick={() => setPicker(true)}><StudioIcon icon={Add01Icon} />Add widget</Button>}
-            {!readOnly && <Button variant="outline" size="sm" disabled={configuration.pages.length >= 32}
-              onClick={() => setEditPage({ name: "" })}><StudioIcon icon={Add01Icon} />Add page</Button>}
-            <Button variant="ghost" size="icon-sm" aria-label="Select" aria-pressed={!hand} onClick={() => setHand(false)}><StudioIcon icon={Mouse21Icon} /></Button>
-            <Button variant="ghost" size="icon-sm" aria-label="Pan" aria-pressed={hand} onClick={() => setHand(true)}><StudioIcon icon={CursorMove01Icon} /></Button>
-            <Button variant="ghost" size="icon-sm" aria-label="Undo" disabled={readOnly || !before.length} onClick={undo}><StudioIcon icon={Undo02Icon} /></Button>
-            <Button variant="ghost" size="icon-sm" aria-label="Redo" disabled={readOnly || !after.length} onClick={redo}><StudioIcon icon={Redo02Icon} /></Button>
-            <EditorZoom />
-          </div>} />
-      </ReactFlowProvider>
-      <aside aria-label={picked ? "Widget inspector" : "Page inspector"} className="w-64 shrink-0 overflow-y-auto border-s border-haku-divider-subtle bg-shell p-4">
+    {wide ? <div className="flex h-[max(36rem,calc(100dvh-3.5rem))] min-h-0">
+      <section aria-label="Editor workspace" className="editor-canvas-column flex min-w-0 flex-1 flex-col overflow-hidden">
+        <div className="flex min-h-8 shrink-0 flex-wrap items-center justify-between gap-2 ps-8 pe-5 pt-6">
+          {orientationSwitch}
+          <div role="group" aria-label="Editor actions" className="flex flex-wrap items-center gap-2">{unplacedBadge}{controls}</div>
+        </div>
+        <div className="flex min-h-5 shrink-0 flex-wrap items-end gap-x-3 ps-8 pe-5 text-xs text-haku-secondary">{feedback}</div>
+        <div className="empty:hidden grid shrink-0 gap-2 ps-8 pe-5 py-2">
+          {notices}
+          {missing && <Alert variant="warning">Some pages are missing an enabled orientation.
+            <Button variant="outline" size="sm" onClick={() => commit(generateMissingLayouts(draft, defaultSize))}>Generate missing layouts</Button>
+          </Alert>}
+        </div>
+        <ReactFlowProvider>
+          <EditorCanvas configuration={configuration} orientation={orientation} selected={selected?.id} focusPage={focusPage}
+            onSelect={selectPage} actions={pageActions} hand={hand}
+            onAddWidget={!readOnly && lightId && !full ? id => { selectPage(id); setPicker(true) } : undefined}
+            selectedWidgets={widgetIds} onSelectWidgets={setWidgetIds} onMoveWidgets={move} parking={draft.parking} resources={resources} footprints={footprints} readOnly={readOnly} lightId={lightId}
+            toolbar={<>
+              {reason && <div role="status" className="absolute bottom-20 left-8 z-20 max-w-80 rounded-lg border bg-popover p-3 text-sm shadow-md">
+                {reason}<Button className="ms-2" size="sm" variant="ghost" onClick={() => setReason("")}>Dismiss</Button>
+              </div>}
+              <div role="group" aria-label="Canvas tools" className="editor-canvas-tools absolute z-10 bottom-[22px] left-1/2 flex h-12 -translate-x-1/2 items-center gap-1.5 rounded-xl border border-haku-divider bg-haku-raised px-1.5 shadow-md">
+                {lightId && !readOnly && <Button variant="jade" size="sm" disabled={full || !pages.length}
+                  onClick={() => setPicker(true)}><StudioIcon icon={Add01Icon} />Add widget</Button>}
+                {!readOnly && <Button variant="outline" size="sm" disabled={configuration.pages.length >= 32}
+                  onClick={() => setEditPage({ name: "" })}><StudioIcon icon={Layers01Icon} />Add page</Button>}
+                <div role="group" aria-label="Canvas mode" className="flex rounded-md bg-shell p-0.5">
+                  <Button variant="ghost" size="icon-sm" className="editor-tool-mode" aria-label="Select" aria-pressed={!hand} onClick={() => setHand(false)}><StudioIcon icon={Cursor01Icon} /></Button>
+                  <Button variant="ghost" size="icon-sm" className="editor-tool-mode" aria-label="Pan" aria-pressed={hand} onClick={() => setHand(true)}><StudioIcon icon={HandIcon} /></Button>
+                </div>
+                <div role="group" aria-label="History" className="flex rounded-md bg-shell p-0.5">
+                  <Button variant="ghost" size="icon-sm" aria-label="Undo" disabled={readOnly || !before.length} onClick={undo}><StudioIcon icon={Undo02Icon} /></Button>
+                  <Button variant="ghost" size="icon-sm" aria-label="Redo" disabled={readOnly || !after.length} onClick={redo}><StudioIcon icon={Redo02Icon} /></Button>
+                </div>
+                <EditorZoom />
+              </div>
+            </>} />
+        </ReactFlowProvider>
+      </section>
+      <aside aria-label={picked ? "Widget inspector" : "Page inspector"} className="w-[300px] shrink-0 overflow-y-auto border-s border-haku-divider-subtle bg-shell p-5">
         {picked ? <>
-          <Button className="mb-3" variant="ghost" size="sm" onClick={() => selectPage(picked.page.id)}>Back to pages</Button>
-          {widgetIds.length > 1 && <p className="mb-2 text-xs text-haku-secondary">{widgetIds.length} widgets selected</p>}
           <WidgetInspector key={picked.widget.id}
+            selectedCount={widgetIds.length} onBack={() => selectPage(picked.page.id)}
             widget={picked.widget} page={picked.page} pages={pages}
             placement={findPlacement(picked.page, orientation, picked.widget.id)} resources={resources} footprints={footprints}
             onEdit={widget => change({ ...configuration, pages: configuration.pages.map(page => page.id === picked.page.id
@@ -216,7 +232,11 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
             onDuplicate={() => addLight(picked.widget)}
             onRemove={() => { commit(removeWidgets(draft, widgetIds)); selectPage(picked.page.id) }} />
         </> : <>
-        <h2 className="wrap-anywhere text-lg">{selected?.name ?? "Pages"}</h2>
+        <h2 className="wrap-anywhere text-xl font-normal">{selected?.name ?? "Pages"}</h2>
+        {selected && profile && <p className="mt-1 font-mono text-xs text-haku-secondary">
+          Page {String(pages.indexOf(selected) + 1).padStart(2, "0")} · Grid {profile.cols}×{profile.rows}
+          {!selected.layouts[orientation]?.placements.length && " · empty"}
+        </p>}
         <div role="group" aria-label="Pages" className="mt-4 grid gap-1">{pages.map(page => <Button key={page.id} variant={page.id === selection ? "secondary" : "ghost"}
           className="justify-start overflow-hidden" onClick={() => revealPage(page.id)}><span className="truncate">{page.name}</span>
           {page.id === configuration.homePageId && <span className="ms-auto text-xs">Home</span>}</Button>)}</div>
@@ -227,12 +247,16 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
         </Button>)}
         </>}
       </aside>
-    </div> : <PhonePreview pages={pages} selectedId={selected?.id} onSelect={selectPage}
+    </div> : <>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-haku-divider-subtle px-4 py-2.5">
+        <div className="flex items-center gap-2">{orientationSwitch}{unplacedBadge}</div>
+        {controls && <div className="flex flex-wrap items-center gap-2">{controls}</div>}
+      </div>
+      <div className="empty:hidden grid gap-2 px-4 py-2">{notices}</div>
+      <PhonePreview pages={pages} selectedId={selected?.id} onSelect={selectPage}
       orientation={orientation} profile={profile} lightId={lightId} resources={resources}
-      published={Boolean(viewConfiguration)} editorLink={editorLink} />}
-    {reason && <div role="status" className="fixed bottom-6 left-4 z-30 max-w-80 rounded-lg border bg-popover p-3 text-sm shadow-md">
-      {reason}<Button className="ms-2" size="sm" variant="ghost" onClick={() => setReason("")}>Dismiss</Button>
-    </div>}
+      published={Boolean(viewConfiguration)} editorLink={editorLink} />
+    </>}
     <Dialog open={picker} onOpenChange={setPicker}>
       <DialogPopup>
         <DialogHeader>
@@ -270,7 +294,7 @@ function OrientationSwitch({ value, available, onChange }: {
   value: Orientation; available: Orientation[]; onChange: (orientation: Orientation) => void
 }) {
   if (available.length < 2) return <span className="px-2 py-1 text-sm text-haku-secondary">{orientationLabel[value]}</span>
-  return <SegmentedControl role="group" aria-label="Orientation">
+  return <SegmentedControl role="group" aria-label="Orientation" className="editor-orientation">
     {available.map(item => <SegmentedControlItem key={item} className="text-haku-secondary" aria-pressed={value === item}
       data-pressed={value === item || undefined} onClick={() => onChange(item)}>{orientationLabel[item]}</SegmentedControlItem>)}
   </SegmentedControl>
