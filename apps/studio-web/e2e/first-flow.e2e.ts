@@ -1419,3 +1419,92 @@ test("Studio saves editor drafts and parking, rejects stale writes, and generate
   await expect(page.getByRole("button", { name: "Save draft", exact: true })).toHaveCount(0)
   await capture(page, info, "draft-preview-phone")
 })
+
+test("an assigned Editor publishes a Light to the paired reference display", async ({ page, browser }, info) => {
+  const endpoint = env("HAKU_E2E_HOME_ASSISTANT_ORIGIN")
+  const credential = env("HAKU_E2E_HOME_ASSISTANT_TOKEN")
+  test.skip(!endpoint || !credential || !editor.username, "The disposable provider and an assigned Editor are required.")
+  await openOwnerStudio(page)
+  const headers = { Origin: origin }
+  async function ownerCall(method: string, path: string, status: number, data?: unknown) {
+    const response = await page.request.fetch(`${origin}/api/v1${path}`, { method, headers, data })
+    expect(response.status(), `${method} ${path}`).toBe(status)
+    return status === 204 ? undefined : response.json()
+  }
+
+  const { items: spaces } = await ownerCall("GET", "/spaces", 200)
+  const home = spaces.find((space: { name: string }) => space.name === "Home")
+  const { id: integrationId } = await ownerCall("POST", "/integrations", 201,
+    { name: "Editor publication fixture", kind: "home-assistant", endpoint, credential })
+  const provider = `/integrations/${integrationId}`
+  await expect.poll(async () => (await ownerCall("GET", provider, 200)).status).toBe("ready")
+  const { items } = await ownerCall("GET", provider + "/resources", 200)
+  const resource = items.find((item: { label: string }) => item.label === "Fixture desk light")
+  const share = `/spaces/${home.id}/resources/${resource.id}`
+  await ownerCall("PUT", share, 204)
+  const { id } = await ownerCall("POST", `/spaces/${home.id}/displays`, 201, { name: "Kitchen light panel" })
+  const displayPath = `/displays/${id}`
+  const baseline = await ownerCall("POST", displayPath + "/publications", 201, { expectedVersion: 0, expectedRevisionId: null })
+  const { pairingUrl } = await ownerCall("POST", displayPath + "/pairing-links", 201)
+  const kiosk = await browser.newContext({ ignoreHTTPSErrors: insecure, viewport: { width: 800, height: 480 } })
+  const author = await browser.newContext({ baseURL: new URL("/studio/", origin).href, ignoreHTTPSErrors: insecure, viewport: { width: 1440, height: 900 } })
+  try {
+    const displayPage = await kiosk.newPage()
+    await confirmPairing(displayPage, pairingUrl)
+    await expect.poll(async () => (await (await kiosk.request.get(`${origin}/api/v1/runtime/session`)).json()).activeRevisionId).toBe(baseline.id)
+    const studio = await author.newPage()
+    await signIn(studio, editor)
+    await studio.goto(`displays/${id}?tab=pages`)
+    await expect(studio.getByRole("button", { name: "Display actions" })).toHaveCount(0)
+    await studio.getByRole("link", { name: "Open editor" }).click()
+    await studio.getByRole("button", { name: "Add widget" }).click()
+    await studio.getByRole("button", { name: "Add Light", exact: true }).click()
+    const reviewToggle = studio.getByRole("button", { name: "Review & publish" })
+    const review = studio.getByRole("dialog", { name: "Review and publish Kitchen light panel" })
+    await reviewToggle.click()
+    await expect(review.getByRole("button", { name: "Publish", exact: true })).toBeDisabled()
+    await review.getByRole("button", { name: /Choose a shared light/ }).click()
+    const inspector = studio.getByRole("complementary", { name: "Widget inspector" })
+    await inspector.getByRole("combobox", { name: "Resource" }).click()
+    await studio.getByRole("option", { name: "Fixture desk light" }).click()
+    await inspector.getByRole("textbox", { name: "Widget label" }).fill("Desk light")
+    await inspector.getByRole("heading", { name: "Light", exact: true }).click()
+    await reviewToggle.click()
+    await expect(review.getByText("0 allowed · 1 read-only or unbound")).toBeVisible()
+    await capture(studio, info, "review-and-publish")
+
+    // Remove the share after Studio has reviewed the draft, so the authoritative check rejects it.
+    await ownerCall("DELETE", share, 204)
+    await review.getByRole("button", { name: "Publish", exact: true }).click()
+    await expect(review.getByText("Choose an active resource shared to this Space.")).toBeVisible()
+    expect((await ownerCall("GET", displayPath, 200)).activeRevisionId).toBe(baseline.id)
+    await ownerCall("PUT", share, 204)
+    await review.getByRole("button", { name: "Cancel", exact: true }).click()
+    await reviewToggle.click()
+    await review.getByRole("button", { name: "Publish", exact: true }).click()
+    await expect(studio.getByText("Published. The display will load this revision.")).toBeVisible()
+    const active = await ownerCall("GET", displayPath, 200)
+    expect(active.activeRevisionId).not.toBe(baseline.id)
+    const control = displayPage.getByRole("switch", { name: "Desk light power" })
+    await expect(control).toBeDisabled()
+    await capture(displayPage, info, "reference-display-read-only")
+
+    await ownerCall("PUT", provider + "/write-policy", 200, { allowDeviceControl: true })
+    await expect(control).toBeEnabled()
+    const first = await control.getAttribute("aria-checked")
+    await control.click()
+    await expect.poll(async () => {
+      const snapshot = await kiosk.request.get(`${origin}/api/v1/runtime/snapshot?revisionId=${active.activeRevisionId}`)
+      return String((await snapshot.json()).widgets[0]?.inputs.light.value?.isOn)
+    }).toBe(first === "true" ? "false" : "true")
+    await ownerCall("PUT", provider + "/write-policy", 200, { allowDeviceControl: false })
+    await expect(control).toBeDisabled()
+    expect((await ownerCall("GET", displayPath, 200)).activeRevisionId).toBe(active.activeRevisionId)
+    await studio.getByRole("link", { name: "Back to Pages" }).click()
+    await studio.getByRole("tab", { name: "Publication history" }).click()
+    await expect(studio.getByRole("list", { name: "Published revisions" }).getByRole("listitem")).toHaveCount(2)
+  } finally {
+    await author.close()
+    await kiosk.close()
+  }
+})

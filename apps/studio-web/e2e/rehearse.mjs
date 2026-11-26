@@ -176,6 +176,17 @@ try {
     homeAssistant.states.push({ ...homeAssistant.states[0], entity_id: 'light.fixture_desk',
       attributes: { friendly_name: 'Fixture desk light' } })
     homeAssistant.registry.push({ id: randomUUID().replaceAll('-', ''), entity_id: 'light.fixture_desk', disabled_by: null })
+    // Report device state after accepting a command, as a real provider would.
+    homeAssistant.serviceReply = call => {
+      const index = homeAssistant.states.findIndex(state => state.entity_id === call.target?.entity_id)
+      if (index < 0) return { success: false, error: { code: 'not_found' } }
+      const previous = homeAssistant.states[index]
+      const next = { ...previous, state: call.service === 'turn_on' ? 'on' : 'off',
+        last_updated: new Date(Math.max(Date.now(), Date.parse(previous.last_updated) + 1)).toISOString() }
+      homeAssistant.states[index] = next
+      queueMicrotask(() => homeAssistant.stateChange(next.entity_id, next, previous))
+      return { success: true, result: {} }
+    }
   }
   console.log('Rehearsal server ready at', origin)
 

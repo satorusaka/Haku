@@ -58,7 +58,7 @@ export async function fakeHomeAssistant(t, address) {
       if (type === 'call_service') {
         const { id: _id, ...call } = message
         fixture.serviceCalls.push(call)
-        const reply = fixture.serviceReply()
+        const reply = fixture.serviceReply(call)
         if (reply) send({ type: 'result', id, ...reply })
         return
       }
