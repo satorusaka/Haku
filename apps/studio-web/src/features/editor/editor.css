@@ -1,0 +1,7 @@
+.editor-dots { position: absolute; inset: 0; pointer-events: none; background-image: radial-gradient(circle, var(--haku-studio-divider) 1px, transparent 1.3px); background-size: 16px 16px; z-index: -1; }
+.editor-bezel { position: relative; border-radius: 16px; outline: 1px solid var(--haku-studio-divider); overflow: hidden; }
+.editor-bezel[data-selected="true"] { outline: 2px solid var(--ring); }
+.editor-grid-guides { position: absolute; pointer-events: none; background-image: linear-gradient(to right, #ffffff22 1px, transparent 1px), linear-gradient(to bottom, #ffffff22 1px, transparent 1px); }
+.editor-workspace .react-flow { --xy-background-color: transparent; }
+.editor-small-preview { position: relative; width: 100%; overflow: hidden; container-type: inline-size; }
+.editor-small-preview > div { position: absolute; inset: 0 auto auto 0; transform-origin: top left; transform: scale(calc(100cqw / (var(--editor-width) * 1px))); }
