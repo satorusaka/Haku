@@ -8,9 +8,8 @@ export type Point = { x: number; y: number }
 export type ParkedPosition = Point & { instanceId: string; orientation: Orientation }
 export type EditorDraft = { configuration: V1Configuration; parking: ParkedPosition[] }
 export const PAGE_ORIGIN_Y = 36
-// The Sketch reference scale defines the existing canvas distances and the editor's opening zoom (Haku Flows E2, N9).
-export const REFERENCE_ZOOM = 0.55
-const referenceZoom = REFERENCE_ZOOM
+// The Sketch reference scale defines the existing canvas distances.
+const referenceZoom = 0.55
 export const PAGE_BEZEL_SIZE = 8 / referenceZoom
 const pageGap = 40 / referenceZoom + 2 * PAGE_BEZEL_SIZE
 

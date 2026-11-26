@@ -10,7 +10,7 @@ import { ToolbarButton, ToolbarGroup } from "@/components/ui/toolbar"
 import { StudioIcon } from "@/components/haku/icon"
 import { StatusBadge } from "@/shell/status-badge"
 import { orderedPages } from "@/features/displays/page-order"
-import { PAGE_BEZEL_SIZE, PAGE_ORIGIN_Y, REFERENCE_ZOOM, pageOrigins, type DraftWidget, type EditorPage, type ParkedPosition, type Point } from "./model"
+import { PAGE_BEZEL_SIZE, PAGE_ORIGIN_Y, pageOrigins, type DraftWidget, type EditorPage, type ParkedPosition, type Point } from "./model"
 import { defaultParking, findPlacement, findWidget, lightFootprint, placementIssue, type Footprint, type WidgetMove } from "./placement"
 import { lightPreviewState, widgetName, type BindableLight } from "./widget-inspector"
 import "./editor.css"
@@ -23,9 +23,9 @@ function pageTopInset(chrome: number) {
   return chrome + pageLabelSpace + 16
 }
 
-/** Opens like Haku Flows E2 and N9: the first bezel 32 px in, below the controls, at the Sketch reference zoom. */
-function defaultViewport(chrome: number, zoom = REFERENCE_ZOOM): Viewport {
-  return { x: 32 + PAGE_BEZEL_SIZE * zoom, y: pageTopInset(chrome) - pageTop * zoom, zoom }
+/** Opens at 100%, one display pixel per CSS pixel, with the first bezel 32 px in and below the controls. */
+function defaultViewport(chrome: number): Viewport {
+  return { x: 32 + PAGE_BEZEL_SIZE, y: pageTopInset(chrome) - pageTop, zoom: 1 }
 }
 
 function fitPadding(chrome: number) {
