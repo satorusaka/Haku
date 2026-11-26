@@ -1,10 +1,4 @@
-import { useState } from "react"
-import { DisplaySurface, LightWidget } from "@haku/renderer-react"
 import type { V1RuntimeWidgetState } from "@haku/contracts"
-import { ArrowLeft02Icon } from "@hugeicons/core-free-icons"
-import { StudioIcon } from "@/components/haku/icon"
-import { Button } from "@/components/ui/button"
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -33,7 +27,7 @@ export function lightPreviewState(widget: DraftWidget, resource?: BindableLight,
 
 const fieldLabel = "font-mono text-xs/4 font-normal tracking-wider text-haku-secondary uppercase sm:text-xs/4"
 
-export function WidgetInspector({ widget, page, pages, placement, resources, footprints, selectedCount, onBack, onEdit, onMove, onPlace, onUnplace, onDuplicate, onRemove }: {
+export function WidgetInspector({ widget, page, pages, placement, resources, footprints, selectedCount, onEdit, onMove, onPlace }: {
   widget: DraftWidget
   page: EditorPage
   pages: EditorPage[]
@@ -41,15 +35,10 @@ export function WidgetInspector({ widget, page, pages, placement, resources, foo
   resources: readonly BindableLight[]
   footprints: Footprint[]
   selectedCount: number
-  onBack: () => void
   onEdit: (widget: DraftWidget) => void
   onMove: (target: Target) => void
   onPlace: (pageId: string, size: Footprint) => void
-  onUnplace: () => void
-  onDuplicate: () => void
-  onRemove: () => void
 }) {
-  const [isOn, setIsOn] = useState(false)
   const preferred = footprints.find(size => size.cols === 2 && size.rows === 2) ?? footprints[0] ?? lightFootprint
   const resource = resources.find(item => item.id === widget.bindings.light)
   const items = resources.filter(item => item.capabilities.includes("light.power.v1") && item.availability !== "retired")
@@ -60,19 +49,13 @@ export function WidgetInspector({ widget, page, pages, placement, resources, foo
   const height = placement?.rows ?? preferred.rows
   return <div className="grid gap-5 text-sm">
     <div>
-      <div className="flex items-start justify-between gap-2">
-        <h2 className="min-w-0 wrap-anywhere text-xl font-normal">{widgetName(widget)}</h2>
-        <Button variant="ghost" size="icon-sm" aria-label="Back to pages" title="Back to pages" onClick={onBack}>
-          <StudioIcon icon={ArrowLeft02Icon} />
-        </Button>
-      </div>
+      <h2 className="min-w-0 wrap-anywhere text-xl font-normal">{widgetName(widget)}</h2>
       <p className="mt-1 wrap-anywhere font-mono text-xs text-haku-secondary">{page.name} · {placement ? `Light ${width}×${height} · col ${placement.col + 1}, row ${placement.row + 1}` : "Unplaced"}</p>
       {selectedCount > 1 && <p className="mt-1 text-xs text-haku-secondary">{selectedCount} widgets selected</p>}
     </div>
     <Field className="items-stretch gap-1">
       <FieldLabel id="editor-resource-label" className={fieldLabel}>Resource</FieldLabel>
       <Select items={options} value={widget.bindings.light ?? ""} onValueChange={value => {
-        setIsOn(false)
         onEdit({ ...widget, bindings: { ...widget.bindings, light: value || null } })
       }}>
         <SelectTrigger aria-labelledby="editor-resource-label"><SelectValue placeholder="Choose a light" /></SelectTrigger>
@@ -114,7 +97,7 @@ export function WidgetInspector({ widget, page, pages, placement, resources, foo
           }} />
       </Field>
       <Field className="items-stretch gap-1">
-        <FieldLabel id="editor-placement-label" className={fieldLabel}>Place on page</FieldLabel>
+        <FieldLabel id="editor-placement-label" className={fieldLabel}>Move to page</FieldLabel>
         <Select value={null} onValueChange={id => {
           if (id) onPlace(id, { cols: width, rows: height })
         }}>
@@ -122,18 +105,6 @@ export function WidgetInspector({ widget, page, pages, placement, resources, foo
           <SelectPopup alignItemWithTrigger={false}>{pages.map(item => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}</SelectPopup>
         </Select>
       </Field>
-      <Collapsible>
-        <CollapsibleTrigger className="cursor-pointer rounded-sm text-haku-secondary hover:text-haku-primary focus-visible:outline-ring">Simulated preview</CollapsibleTrigger>
-        <CollapsiblePanel><div className="editor-light-preview mt-3 h-28 w-full">
-          <DisplaySurface><LightWidget widget={widget} state={lightPreviewState(widget, resource, isOn)} rows={2}
-            onIntent={intent => setIsOn(intent.args.isOn)} /></DisplaySurface>
-        </div></CollapsiblePanel>
-      </Collapsible>
-      <div className="flex flex-wrap gap-2">
-        {placement && <Button variant="outline" size="sm" onClick={onUnplace}>Unplace</Button>}
-        <Button variant="outline" size="sm" onClick={onDuplicate}>Duplicate</Button>
-        <Button variant="destructive-outline" size="sm" onClick={onRemove}>Remove</Button>
-      </div>
     </div>
   </div>
 }

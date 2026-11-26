@@ -17,8 +17,7 @@ import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmente
 import { Spinner } from "@/components/ui/spinner"
 import { lastSeenLabel } from "@/lib/display-profile"
 import { initials, useSession } from "@/session/session"
-import { StudioPreferences } from "@/shell/app-shell"
-import { StatusBadge } from "@/shell/status-badge"
+import { ServerStatus, StudioPreferences } from "@/shell/app-shell"
 import { LiveShell } from "@/features/live-shell"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { useStore } from "zustand"
@@ -277,18 +276,18 @@ function LiveDraft({ name, displayId, initial, resources, lightId, footprints, p
     <EditorWorkspace name={name} initial={saved.document} store={store} lightId={lightId} resources={resources} footprints={footprints}
       editorLink={new URL(editorHref, window.location.origin).href}
       pagesLink={pagesLink} feedback={feedback} readOnly={readOnly || publishing} viewConfiguration={publishedView} target={target} header={<>
-        <StatusBadge tone={ready ? "positive" : "neutral"}>{ready === undefined ? "Checking server" : ready ? "Server online" : "Server offline"}</StatusBadge>
+        <ServerStatus status={ready === undefined ? "checking" : ready ? "online" : "offline"} />
         {wide && <StudioPreferences account={initials(session.account.username)} accountSettings onSignOut={session.signOut} />}
       </>}
       controls={wide ? <>
-        {!readOnly && <ActionMenu label="More editor actions">
-          <MenuItem disabled={!dirty || conflict || saving || publishing} onClick={() => void save()}>{saving ? "Saving…" : "Save draft"}</MenuItem>
-        </ActionMenu>}
         {/* E2 shows Cancel on desktop; at tablet widths the breadcrumb's back arrow does the same and the row has no room (N9). */}
         {!readOnly && <Button variant="ghost" size="sm" className="hidden xl:inline-flex" render={<Link to={pagesLink} />}>Cancel</Button>}
         {!readOnly && <Button variant="jade" size="sm" disabled={conflict || saving || publishing || Boolean(unchecked) || noUnpublishedChanges}
           onClick={openReview}><StudioIcon icon={Upload04Icon} />
           {unpublishedChanges ? <>Review &amp; publish<span className="opacity-80">· {unpublishedChanges}</span></> : "Review & publish…"}</Button>}
+        {!readOnly && <ActionMenu label="More editor actions">
+          <MenuItem disabled={!dirty || conflict || saving || publishing} onClick={() => void save()}>{saving ? "Saving…" : "Save draft"}</MenuItem>
+        </ActionMenu>}
         {published && versionSwitch}
       </> : undefined}
       narrowShell={content => <LiveShell title={name} detail>{content}</LiveShell>}

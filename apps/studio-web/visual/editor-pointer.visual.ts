@@ -21,6 +21,17 @@ async function expectEvenGridPadding(pageFrame: Locator, displayWidth: number) {
   expect(screen.y + screen.height - (bottom.y + bottom.height / 2)).toBeCloseTo(padding, 1)
 }
 
+/** Waits for a viewport animation to finish, so measurements are taken from the final position. */
+async function expectSettled(target: Locator) {
+  let previous = ""
+  await expect.poll(async () => {
+    const box = JSON.stringify(await target.boundingBox())
+    const same = box === previous
+    previous = box
+    return same
+  }, { intervals: [100] }).toBe(true)
+}
+
 test("canvas drop moves the same widget, while overlap keeps its position", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop-1440", "This scenario exercises a desktop mouse.")
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -31,6 +42,7 @@ test("canvas drop moves the same widget, while overlap keeps its position", asyn
   const lights = page.getByRole("region", { name: "Lights", exact: true })
   await page.getByRole("button", { name: "Fit pages" }).click()
   await expect(lights).toBeInViewport({ ratio: 0.9 })
+  await expectSettled(lights)
   const destination = await bounds(lights)
   const initial = await bounds(tile)
   const scale = destination.width / 800

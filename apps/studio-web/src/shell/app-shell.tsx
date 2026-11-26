@@ -61,6 +61,24 @@ export function StudioPreferences({ account, accountSettings, onSignOut }: Pick<
   </Menu>
 }
 
+/** The Studio top bar, shared by the app shell and the display editor. */
+export function ShellHeader({ children }: { children: ReactNode }) {
+  return <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center border-b border-haku-divider-subtle bg-shell pr-3 lg:pr-5">{children}</header>
+}
+
+/** The brand cell at the start of the top bar, divided from the breadcrumb. */
+export function ShellBrand({ className, children }: { className?: string; children: ReactNode }) {
+  return <div className={cn("relative flex shrink-0 px-[18px] after:absolute after:top-1/2 after:right-0 after:h-5 after:w-px after:-translate-y-1/2 after:bg-haku-divider", className)}>{children}</div>
+}
+
+export function ShellHeaderActions({ children }: { children: ReactNode }) {
+  return <div className="ml-auto flex items-center gap-2">{children}</div>
+}
+
+export function ServerStatus({ status }: { status: "online" | "offline" | "checking" }) {
+  return <span role="status"><StatusBadge tone={status === "online" ? "positive" : status === "offline" ? "danger" : "neutral"}>{status === "checking" ? "Checking" : "Server " + status}</StatusBadge></span>
+}
+
 export function AppShell({ children, groups, role = "editor", preview = false, title, workspace = "Haku", active, counts, account, accountSettings, status, showNotifications, parentCrumb, onSignOut }: ShellProps) {
   const desktop = useMediaQuery("(min-width: 1024px)")
   const [open, setOpen] = useState(false)
@@ -114,9 +132,9 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
     aria-label={rail ? "Expand sidebar" : "Collapse sidebar"} onClick={toggle}><StudioIcon icon={SidebarIcon} strokeWidth={1.5} /></Button>
   return <div className="studio-shell-type flex min-h-dvh flex-col text-sm text-haku-primary">
     <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:bg-popover focus:p-2">Skip to content</a>
-    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center border-b border-haku-divider-subtle bg-shell pr-3 lg:pr-5">
+    <ShellHeader>
       {desktop ? <>
-        <div className={cn("relative flex shrink-0 px-[18px] after:absolute after:top-1/2 after:right-0 after:h-5 after:w-px after:-translate-y-1/2 after:bg-haku-divider", width)}><Brand label={rail ? undefined : "Haku"} /></div>
+        <ShellBrand className={width}><Brand label={rail ? undefined : "Haku"} /></ShellBrand>
         <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 px-4 text-[13px]">
           {parentCrumb
             ? <Link to={parentCrumb.to} className="shrink-0 rounded-sm text-haku-secondary hover:underline focus-visible:ring-2 focus-visible:ring-ring">{parentCrumb.label}</Link>
@@ -136,12 +154,12 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
         </Drawer>
         <Brand label={workspace} />
       </>}
-      <div className="ml-auto flex items-center gap-2">
-        {desktop && status && <span role="status"><StatusBadge tone={status === "online" ? "positive" : status === "offline" ? "danger" : "neutral"}>{status === "checking" ? "Checking" : "Server " + status}</StatusBadge></span>}
+      <ShellHeaderActions>
+        {desktop && status && <ServerStatus status={status} />}
         {showNotifications && <Button variant="ghost" size="icon" disabled aria-label="Notifications unavailable"><StudioIcon icon={BellIcon} strokeWidth={1.5} /></Button>}
         <StudioPreferences account={account} accountSettings={accountSettings} onSignOut={onSignOut} />
-      </div>
-    </header>
+      </ShellHeaderActions>
+    </ShellHeader>
     <div className="flex flex-1">
       {desktop && <TooltipProvider delay={250}><aside className={cn("sticky top-14 flex h-[calc(100dvh-3.5rem)] shrink-0 flex-col border-r border-haku-divider", width)}>
         {navigation}
