@@ -4,7 +4,7 @@ import type { Orientation, V1Configuration } from "@haku/contracts"
 import { DisplaySurface, LightWidget } from "@haku/renderer-react"
 import { useStore } from "zustand"
 import { Link } from "react-router"
-import { Add01Icon, ArrowLeft02Icon, ArrowRight02Icon, Copy01Icon, Cursor01Icon, DashboardSquareRemoveIcon, Delete02Icon, HandIcon, Home01Icon, Layers01Icon, PencilEdit02Icon, Redo02Icon, Undo02Icon } from "@hugeicons/core-free-icons"
+import { Add01Icon, ArrowLeft02Icon, ArrowRight02Icon, Copy01Icon, DashboardSquareRemoveIcon, Delete02Icon, Home01Icon, Layers01Icon, PencilEdit02Icon, Redo02Icon, Undo02Icon } from "@hugeicons/core-free-icons"
 import { Alert } from "@/components/ui/alert"
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb"
 import { ActionMenu } from "@/components/haku/action-menu"
@@ -16,7 +16,6 @@ import { Input } from "@/components/ui/input"
 import { MenuItem, MenuSeparator } from "@/components/ui/menu"
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { ToastProvider, toastManager } from "@/components/ui/toast"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Toolbar, ToolbarButton, ToolbarGroup, ToolbarSeparator } from "@/components/ui/toolbar"
 import { orderedPages } from "@/features/displays/page-order"
 import { Brand, ShellBrand, ShellHeader, ShellHeaderActions } from "@/shell/app-shell"
@@ -54,7 +53,6 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   const [focusWidget, setFocusWidget] = useState<{ id: string }>()
   const [requestedOrientation, setOrientation] = useState(initial.configuration.defaultOrientation)
   const orientation = configuration.profiles[requestedOrientation] ? requestedOrientation : configuration.defaultOrientation
-  const [hand, setHand] = useState(false)
   const [widgetIds, setWidgetIds] = useState<string[]>([])
   const [picker, setPicker] = useState(false)
   const [editPage, setEditPage] = useState<{ id?: string; name: string } | null>(null)
@@ -259,7 +257,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
         </div>
         {chrome > 0 && <ReactFlowProvider>
           <EditorCanvas configuration={configuration} orientation={orientation} selected={selected?.id} focusPage={focusPage} focusWidget={focusWidget}
-            onSelect={selectPage} actions={pageActions} pageMenu={pageMenu} widgetMenu={widgetMenu} hand={hand}
+            onSelect={selectPage} actions={pageActions} pageMenu={pageMenu} widgetMenu={widgetMenu}
             onAddWidget={!readOnly && lightId && !full ? id => { selectPage(id); setPicker(true) } : undefined}
             selectedWidgets={widgetIds} onSelectWidgets={setWidgetIds} onMoveWidgets={move} parking={draft.parking} resources={resources} footprints={footprints} readOnly={readOnly} lightId={lightId}
             chrome={chrome}
@@ -271,11 +269,6 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
                   render={<Button variant="outline" size="sm" />}><StudioIcon icon={Layers01Icon} />Add page</ToolbarButton>
               </ToolbarGroup>}
               {!readOnly && <ToolbarSeparator orientation="vertical" />}
-              <ToggleGroup aria-label="Canvas mode" size="sm" value={[hand ? "pan" : "select"]}
-                onValueChange={value => { if (value[0]) setHand(value[0] === "pan") }} className="rounded-md bg-shell p-0.5">
-                <ToolbarButton render={<ToggleGroupItem value="select" aria-label="Select" className="editor-tool-mode" />}><StudioIcon icon={Cursor01Icon} /></ToolbarButton>
-                <ToolbarButton render={<ToggleGroupItem value="pan" aria-label="Pan" className="editor-tool-mode" />}><StudioIcon icon={HandIcon} /></ToolbarButton>
-              </ToggleGroup>
               <ToolbarGroup aria-label="History" className="gap-0 rounded-md bg-shell p-0.5">
                 <ToolbarButton disabled={readOnly || !before.length} onClick={undo} aria-label="Undo"
                   render={<Button variant="ghost" size="icon-sm" />}><StudioIcon icon={Undo02Icon} /></ToolbarButton>
