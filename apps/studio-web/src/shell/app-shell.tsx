@@ -62,19 +62,18 @@ export function StudioPreferences({ account, accountSettings, onSignOut }: Pick<
       {accountSettings && <MenuItem render={<Link to="/account" />}>
         <span className="flex-1">Account settings</span><StudioIcon icon={ArrowRight02Icon} />
       </MenuItem>}
-      {accountSettings && <MenuSeparator />}
-      {/* Looks like a toggle group, but the options are menu radio items so arrow keys reach them with the rest of the menu. */}
-      <div className="grid gap-1.5 px-2 py-1.5">
-        <span id={themeLabel} className="text-xs text-muted-foreground">Theme</span>
+      {onSignOut && <MenuItem onClick={onSignOut}><StudioIcon icon={Logout01Icon} />Sign out</MenuItem>}
+      {(accountSettings || onSignOut) && <MenuSeparator />}
+      {/* One row: the label, then icon-only options. They are menu radio items so arrow keys reach them with the rest of the menu. */}
+      <div className="flex min-w-56 items-center gap-3 py-1 ps-2 pe-1">
+        <span id={themeLabel} className="flex-1 text-sm text-muted-foreground">Theme</span>
         <MenuRadioGroup aria-labelledby={themeLabel} value={preference} onValueChange={value => setTheme(value as ThemePreference)} className="flex gap-0.5">
-          {themeOptions.map(option => <MenuPrimitive.RadioItem key={option.value} value={option.value} closeOnClick={false}
-            className={cn(toggleVariants({ size: "sm", variant: "outline" }), "flex-1 gap-1.5 text-haku-secondary data-highlighted:bg-accent/60 data-checked:bg-accent data-checked:text-foreground")}>
-            <StudioIcon icon={option.icon} />{option.label}
+          {themeOptions.map(option => <MenuPrimitive.RadioItem key={option.value} value={option.value} closeOnClick={false} aria-label={option.label}
+            className={cn(toggleVariants({ size: "sm" }), "size-8 text-muted-foreground data-highlighted:bg-accent/60 data-highlighted:text-foreground data-checked:bg-accent data-checked:text-foreground sm:size-8")}>
+            <StudioIcon icon={option.icon} />
           </MenuPrimitive.RadioItem>)}
         </MenuRadioGroup>
       </div>
-      {onSignOut && <MenuSeparator />}
-      {onSignOut && <MenuItem onClick={onSignOut}><StudioIcon icon={Logout01Icon} />Sign out</MenuItem>}
     </MenuPopup>
   </Menu>
 }
