@@ -1,15 +1,140 @@
-.editor-dots { position: absolute; inset: 0; pointer-events: none; background-image: radial-gradient(circle, var(--haku-studio-divider) 1px, transparent 1.3px); background-size: 16px 16px; z-index: -1; }
-.editor-bezel { position: relative; border-radius: 16px; outline: 1px solid var(--haku-studio-divider); overflow: hidden; }
-.editor-bezel[data-selected="true"] { outline: 2px solid var(--ring); }
-.editor-grid-guides { position: absolute; pointer-events: none; background-image: linear-gradient(to right, #ffffff22 1px, transparent 1px), linear-gradient(to bottom, #ffffff22 1px, transparent 1px); }
+.editor-canvas-column {
+  --editor-zoom: 1;
+  --editor-workspace-background: #08090a;
+  --editor-workspace-dot: #ffffff30;
+  --editor-placement-accent: #4cd2ab;
+  background-color: var(--editor-workspace-background);
+  background-image: radial-gradient(circle, var(--editor-workspace-dot) max(.45px, calc(.8px * var(--editor-zoom))), transparent max(.85px, calc(1.15px * var(--editor-zoom))));
+  background-size: calc(16px * var(--editor-zoom)) calc(16px * var(--editor-zoom));
+  background-position: var(--editor-dot-position, 0 0);
+}
+[data-haku-studio][data-theme="light"] .editor-canvas-column {
+  --editor-workspace-background: #eef0f2;
+  --editor-workspace-dot: #10121436;
+}
+.editor-canvas-column .editor-orientation,
+.editor-canvas-column .editor-versions {
+  height: 32px;
+  border: 1px solid var(--haku-studio-divider);
+  background-color: var(--haku-studio-shell-background);
+}
+.editor-canvas-column .editor-orientation > button {
+  width: 96px;
+}
+.editor-canvas-column .editor-orientation > button,
+.editor-canvas-column .editor-versions > button {
+  height: 26px;
+  font-weight: 400;
+}
+.editor-canvas-tools > button {
+  font-weight: 400;
+}
+.editor-tool-mode[aria-pressed="true"] {
+  color: var(--haku-studio-primary-cta);
+  background: color-mix(in srgb, var(--haku-studio-primary-cta) 12%, transparent);
+}
+.editor-page-label {
+  width: calc(100% * var(--editor-zoom));
+  transform: scale(calc(1 / var(--editor-zoom))) translateY(calc(-100% - 8px));
+  transform-origin: top left;
+}
+.editor-page-actions button {
+  width: 28px;
+  height: 28px;
+}
+.editor-bezel {
+  position: absolute;
+  inset: calc(-1 * var(--editor-bezel));
+  pointer-events: none;
+  border: 1.8px solid #ffffff1f;
+  border-radius: calc(2 * var(--editor-bezel));
+  background: linear-gradient(180deg, #2a2c31, #141518);
+  box-shadow: 0 9px 20px #0004;
+}
+.editor-bezel[data-selected="true"] {
+  border-color: #ffffff35;
+}
+.editor-display-screen {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: var(--editor-bezel);
+}
+.editor-grid-guides {
+  position: absolute;
+  pointer-events: none;
+  mix-blend-mode: difference;
+}
+.editor-grid-column {
+  position: absolute;
+  inset-block: 0;
+  width: 1px;
+  transform: translateX(-50%);
+  background: #ffffff12;
+}
+.editor-grid-row {
+  --editor-grid-dot-size: min(4px, var(--editor-grid-step-x));
+  --editor-grid-dot-radius: calc(var(--editor-grid-dot-size) / 2);
+  position: absolute;
+  inset-inline: 0;
+  height: var(--editor-grid-dot-size);
+  transform: translateY(-50%);
+  background: linear-gradient(#ffffff12, #ffffff12) center / 100% 1px no-repeat;
+}
+.editor-grid-row::before,
+.editor-grid-row::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  width: var(--editor-grid-dot-size);
+  transform: translateX(-50%);
+  background: radial-gradient(circle, #ffffff7a .9px, transparent var(--editor-grid-dot-radius));
+}
+.editor-grid-row::before { left: 0; }
+.editor-grid-row::after { left: 100%; }
+.editor-grid-row-dots {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: calc(var(--editor-grid-first-column) - var(--editor-grid-dot-radius));
+  background: radial-gradient(circle at var(--editor-grid-dot-radius) 50%, #ffffff7a .9px, transparent var(--editor-grid-dot-radius))
+    left center / var(--editor-grid-step-x) 100% repeat-x;
+}
 .editor-workspace .react-flow { --xy-background-color: transparent; }
 .editor-small-preview { position: relative; width: 100%; overflow: hidden; container-type: inline-size; }
 .editor-small-preview > div { position: absolute; inset: 0 auto auto 0; transform-origin: top left; transform: scale(calc(100cqw / (var(--editor-width) * 1px))); }
 .editor-widget, .editor-widget > [data-haku-display-theme], .editor-light-preview > [data-haku-display-theme] { width: 100%; height: 100%; }
-.editor-widget[data-selected="true"] { border-radius: 16px; outline: 2px solid var(--ring); }
+.editor-widget[data-selected="true"] { border-radius: 16px; outline: 3px solid var(--editor-placement-accent); }
+.editor-widget-selection,
+.editor-parked-outline {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.editor-widget-selection i {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border: 3px solid var(--editor-placement-accent);
+  border-radius: 2px;
+  background: #0b0c0e;
+}
+.editor-widget-selection i:nth-child(1) { top: -8px; left: -8px; }
+.editor-widget-selection i:nth-child(2) { top: -8px; right: -8px; }
+.editor-widget-selection i:nth-child(3) { bottom: -8px; left: -8px; }
+.editor-widget-selection i:nth-child(4) { bottom: -8px; right: -8px; }
+.editor-parked-outline {
+  inset: -13px;
+  border: 2px dashed var(--haku-studio-divider);
+  border-radius: 28px;
+}
+.editor-parked-label {
+  transform: scale(calc(1 / var(--editor-zoom)));
+  transform-origin: top left;
+}
 .editor-widget[data-ghost="true"] { opacity: .28; pointer-events: none; }
-.editor-drop { border: 2px dashed var(--haku-positive); background: color-mix(in srgb, var(--haku-positive) 12%, transparent); border-radius: 16px; }
+.editor-drop { border: 3px dashed var(--editor-placement-accent); background: color-mix(in srgb, var(--editor-placement-accent) 12%, transparent); border-radius: 16px; }
 .editor-drop[data-invalid="true"] { border-color: var(--destructive); background: color-mix(in srgb, var(--destructive) 12%, transparent); }
-.editor-resize { position: absolute; inset: auto -5px -5px auto; width: 14px; height: 14px; border: 2px solid var(--ring); border-radius: 3px; background: var(--background); cursor: nwse-resize; touch-action: none; }
+.editor-resize { position: absolute; inset: auto -11px -11px auto; width: 21px; height: 21px; cursor: nwse-resize; touch-action: none; }
+.editor-resize::before { content: ""; position: absolute; inset: 4px; border: 3px solid var(--editor-placement-accent); border-radius: 2px; background: #0b0c0e; }
 .editor-resize:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .editor-unsupported { width: 100%; height: 100%; box-sizing: border-box; display: grid; place-items: center; overflow: hidden; padding: 6px; border-radius: 16px; border: 1px dashed var(--hd-edge); background: var(--hd-chassis); color: var(--hd-label); text-align: center; }

@@ -1,62 +1,154 @@
-import { ReactFlow, useReactFlow, useViewport, type Node, type NodeProps, type NodeChangeset, type OnNodeDrag } from "@xyflow/react"
+import { ReactFlow, useReactFlow, useViewport, type Node, type NodeProps, type NodeChangeset, type OnNodeDrag, type Viewport } from "@xyflow/react"
 import { DisplayGrid, DisplaySurface, LightWidget } from "@haku/renderer-react"
 import { gridRect, gridMetrics, type GridProfile, type Orientation, type V1Configuration } from "@haku/contracts"
-import { useRef, useState, type PointerEvent, type ReactNode } from "react"
+import { cloneElement, Fragment, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react"
+import type React from "react"
+import type { IconSvgElement } from "@hugeicons/react"
+import { Add01Icon, GridViewIcon, ZoomInIcon, ZoomOutIcon } from "@hugeicons/core-free-icons"
 import "@xyflow/react/dist/style.css"
 import "@haku/renderer-react/style.css"
 import { Button } from "@/components/ui/button"
+import { ContextMenu, ContextMenuItem, ContextMenuPopup, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu"
+import { ToolbarButton, ToolbarGroup } from "@/components/ui/toolbar"
+import { StudioIcon } from "@/components/haku/icon"
 import { StatusBadge } from "@/shell/status-badge"
 import { orderedPages } from "@/features/displays/page-order"
-import { PAGE_LABEL_HEIGHT, pageOrigins, type DraftWidget, type EditorPage, type ParkedPosition, type Point } from "./model"
+import { PAGE_BEZEL_SIZE, PAGE_ORIGIN_Y, pageOrigins, type DraftWidget, type EditorPage, type ParkedPosition, type Point } from "./model"
 import { defaultParking, findPlacement, findWidget, lightFootprint, placementIssue, type Footprint, type WidgetMove } from "./placement"
 import { lightPreviewState, widgetName, type BindableLight } from "./widget-inspector"
 import "./editor.css"
 
+const pageLabelSpace = 36
+/** Viewport animation lengths, as in the editor spike: quick for zoom steps, longer when travelling to a page or widget. */
+const zoomDuration = 150
+const fitDuration = 200
+const revealDuration = 300
+const pageTop = PAGE_ORIGIN_Y - PAGE_BEZEL_SIZE
+
+/** Canvas space above the first bezel: the floating editor controls (`chrome`) plus room for page labels. */
+function pageTopInset(chrome: number) {
+  return chrome + pageLabelSpace + 16
+}
+
+/** Opens at 100%, one display pixel per CSS pixel, with the first bezel 32 px in and below the controls. */
+function defaultViewport(chrome: number): Viewport {
+  return { x: 32 + PAGE_BEZEL_SIZE, y: pageTopInset(chrome) - pageTop, zoom: 1 }
+}
+
+function fitPadding(chrome: number) {
+  return { top: `${pageTopInset(chrome)}px`, left: "9%", right: "9%", bottom: "78px" } as const
+}
+
+function keepPageLabelVisible(previous: Viewport, next: Viewport, chrome: number) {
+  const previousTop = previous.y + pageTop * previous.zoom
+  const nextTop = next.y + pageTop * next.zoom
+  if (previous.zoom === next.zoom || previousTop < chrome + pageLabelSpace || nextTop >= pageTopInset(chrome)) return next
+  return { ...next, y: pageTopInset(chrome) - pageTop * next.zoom }
+}
+
+/** One action in a page or widget context menu. */
+export type EditorMenuEntry = { label: string; icon?: IconSvgElement; onSelect: () => void; disabled?: boolean; destructive?: boolean; separatorBefore?: boolean }
+
+/** Opens `entries` on right-click (or the context-menu key) anywhere on `children`, which render as the trigger element. */
+function NodeMenu({ label, entries, onOpen, trigger, children }: {
+  label: string; entries?: EditorMenuEntry[]; onOpen?: () => void; trigger: React.ReactElement; children: ReactNode
+}) {
+  if (!entries?.length) return cloneTrigger(trigger, children)
+  return <ContextMenu>
+    <ContextMenuTrigger render={trigger} onContextMenu={() => onOpen?.()}>{children}</ContextMenuTrigger>
+    <ContextMenuPopup aria-label={label} align="start">
+      {entries.map(entry => <Fragment key={entry.label}>
+        {entry.separatorBefore && <ContextMenuSeparator />}
+        <ContextMenuItem disabled={entry.disabled} variant={entry.destructive ? "destructive" : "default"} onClick={entry.onSelect}>
+          {entry.icon && <StudioIcon icon={entry.icon} />}{entry.label}
+        </ContextMenuItem>
+      </Fragment>)}
+    </ContextMenuPopup>
+  </ContextMenu>
+}
+
+function cloneTrigger(trigger: React.ReactElement, children: ReactNode) {
+  return cloneElement(trigger, undefined, children)
+}
+
 type PageNode = Node<{
   page: EditorPage
   profile: GridProfile
-  orientation: Orientation
   index: number
   home: boolean
   selected: boolean
   showGrid: boolean
   select: () => void
+  empty: boolean
+  addWidget?: () => void
   actions: ReactNode
+  menu?: EditorMenuEntry[]
 }, "page">
 
-function PageFrame({ data }: NodeProps<PageNode>) {
-  const { page, profile } = data
+function guidePositions(count: number, step: number, halfGap: number) {
+  return [0, ...Array.from({ length: count - 1 }, (_, index) => (index + 1) * step - halfGap), "100%"]
+}
+
+function GridGuides({ profile }: { profile: GridProfile }) {
   const { stepX, stepY } = gridMetrics(profile)
-  return <div>
-    <div className="flex items-center gap-2" style={{ height: PAGE_LABEL_HEIGHT }}>
-      <Button className="nodrag min-w-0" variant="ghost" onClick={data.select}>
-        <span className="font-mono text-haku-secondary">{String(data.index + 1).padStart(2, "0")}</span>
-        <span className="truncate">{page.name}</span>
-      </Button>
-      {data.home && <StatusBadge tone="positive">Home</StatusBadge>}
-      <div className="nodrag ms-auto">{data.actions}</div>
-    </div>
-    <div className="editor-bezel" data-selected={data.selected}>
-      <DisplaySurface><DisplayGrid page={page} layout={undefined} profile={profile}
-        renderWidget={(widget, rows) => <LightWidget widget={widget} rows={rows} />} /></DisplaySurface>
-      {data.showGrid && <div className="editor-grid-guides" aria-hidden style={{
-        inset: profile.paddingCssPx, backgroundSize: `${stepX}px ${stepY}px`,
-      }} />}
-    </div>
+  const halfGap = profile.gapCssPx / 2
+  const columns = guidePositions(profile.cols, stepX, halfGap)
+  const rows = guidePositions(profile.rows, stepY, halfGap)
+
+  return <div className="editor-grid-guides" aria-hidden style={{
+    inset: profile.paddingCssPx,
+    "--editor-grid-step-x": `${stepX}px`,
+    "--editor-grid-first-column": `${stepX - halfGap}px`,
+  } as CSSProperties}>
+    {columns.map(left => <span key={left} className="editor-grid-column" style={{ left }} />)}
+    {rows.map(top => <span key={top} className="editor-grid-row" style={{ top }}>
+      <span className="editor-grid-row-dots" />
+    </span>)}
   </div>
 }
 
+function PageFrame({ data }: NodeProps<PageNode>) {
+  const { page, profile } = data
+  return <NodeMenu label={`Actions for ${page.name}`} entries={data.menu} onOpen={data.select}
+    trigger={<div className="relative" style={{ "--editor-bezel": `${PAGE_BEZEL_SIZE}px` } as CSSProperties} />}>
+    <div className="editor-page-label absolute inset-s-0 top-0 flex h-7 items-center gap-2">
+      <Button className="nodrag nopan h-7 min-w-0 justify-start px-0 font-normal hover:bg-transparent" variant="ghost" onClick={data.select}>
+        <span aria-hidden className="font-mono text-xs text-haku-secondary">{String(data.index + 1).padStart(2, "0")}</span>
+        <span className="truncate">{page.name}</span>
+      </Button>
+      {data.home && <StatusBadge tone="positive">Home</StatusBadge>}
+      <div className="editor-page-actions nodrag nopan ms-auto">{data.actions}</div>
+    </div>
+    <div className="relative" style={{ marginInline: PAGE_BEZEL_SIZE, top: PAGE_BEZEL_SIZE }}>
+      <div aria-hidden className="editor-bezel" data-selected={data.selected} />
+      <div className="editor-display-screen">
+        <DisplaySurface><DisplayGrid page={page} layout={undefined} profile={profile}
+          renderWidget={(widget, rows) => <LightWidget widget={widget} rows={rows} />} /></DisplaySurface>
+        {data.showGrid && <GridGuides profile={profile} />}
+        {data.empty && <div className="pointer-events-none absolute inset-0 grid place-content-center gap-2 text-center text-white [text-shadow:0_1px_4px_#000]">
+          <p className="text-2xl font-medium">Empty page</p>
+          {data.addWidget && <p className="text-[23px] text-white/75">Drag a widget here, or add one.</p>}
+          {data.addWidget && <Button variant="outline" size="lg" className="nodrag nopan pointer-events-auto mx-auto mt-2 min-h-12 gap-3 [text-shadow:none] sm:px-5 sm:text-[22px]"
+            aria-label={`Add widget to ${page.name}`} onClick={data.addWidget}><StudioIcon icon={Add01Icon} className="size-6" />Add widget</Button>}
+        </div>}
+      </div>
+    </div>
+  </NodeMenu>
+}
+
 type WidgetNode = Node<{
-  widget: DraftWidget; rows: number; supported?: boolean; parked?: boolean; ghost?: boolean; resource?: BindableLight
+  widget: DraftWidget; rows: number; supported?: boolean; parked?: boolean; ghost?: boolean; dragging?: boolean; resource?: BindableLight
   resize?: { size: Footprint; options: Footprint[]; stepX: number; stepY: number; preview: (size?: Footprint, commit?: boolean) => void }
+  menu?: EditorMenuEntry[]; openMenu?: () => void
 }, "widget">
-type DropNode = Node<{ issue?: string }, "drop">
+type DropNode = Node<{ invalid: boolean; label?: string; issue?: string }, "drop">
 type EditorNode = PageNode | WidgetNode | DropNode
 
 function WidgetFrame({ data, selected }: NodeProps<WidgetNode>) {
   const start = useRef<Point | null>(null)
   const { zoom } = useViewport()
   const resize = data.resize
+  const showSelection = selected && !data.ghost && !data.dragging
 
   function resizeAt(event: PointerEvent<HTMLElement>, commit?: boolean) {
     if (!start.current || !resize) return
@@ -68,10 +160,14 @@ function WidgetFrame({ data, selected }: NodeProps<WidgetNode>) {
     if (commit) start.current = null
   }
 
-  return <div className="editor-widget" data-selected={selected} data-ghost={data.ghost}>
+  return <NodeMenu label={`Actions for ${widgetName(data.widget)}`} entries={data.ghost ? undefined : data.menu} onOpen={data.openMenu}
+    trigger={<div className="editor-widget" data-selected={showSelection} data-ghost={data.ghost} />}>
     <DisplaySurface>{data.supported ? <LightWidget widget={data.widget} rows={data.rows}
       state={lightPreviewState(data.widget, data.resource)} /> : <div className="editor-unsupported">{widgetName(data.widget)}</div>}</DisplaySurface>
-    {resize && !data.ghost && <button type="button" className="editor-resize nodrag nopan" aria-label="Resize widget"
+    {showSelection && <div aria-hidden className="editor-widget-selection">
+      <i /><i /><i />{!resize && <i />}
+    </div>}
+    {resize && showSelection && <button type="button" className="editor-resize nodrag nopan" aria-label="Resize widget"
       onPointerDown={event => {
         event.stopPropagation()
         event.currentTarget.setPointerCapture(event.pointerId)
@@ -88,32 +184,42 @@ function WidgetFrame({ data, selected }: NodeProps<WidgetNode>) {
         const next = resize.options[current + (event.key === "ArrowRight" ? 1 : -1)]
         if (next) resize.preview(next, true)
       }} />}
-    {data.parked && !data.ghost && <span className="absolute top-full left-0 mt-1">
-      <StatusBadge tone="warning">Unplaced</StatusBadge>
-    </span>}
-  </div>
+    {data.parked && !data.ghost && <>
+      <div aria-hidden className="editor-parked-outline" />
+      <span className="editor-parked-label absolute top-full left-0 mt-4" style={{ "--editor-zoom": zoom } as CSSProperties}>
+        <StatusBadge>Unplaced</StatusBadge>
+      </span>
+    </>}
+  </NodeMenu>
 }
 
 function DropFrame({ data }: NodeProps<DropNode>) {
-  return <div className="editor-drop size-full" data-invalid={Boolean(data.issue)}>
-    {data.issue && <span className="absolute top-full mt-1 whitespace-nowrap rounded bg-popover px-2 py-1 text-sm text-destructive">{data.issue}</span>}
+  return <div className="editor-drop size-full" data-invalid={data.invalid}>
+    {data.label && <div className="absolute top-full mt-2 w-max max-w-[28rem] wrap-anywhere rounded-md border bg-popover px-3 py-1.5 text-lg font-medium shadow-md"
+      role="status">
+      {data.label}
+      {data.issue && <p className="text-destructive">{data.issue}</p>}
+    </div>}
   </div>
 }
 
 const nodeTypes = { page: PageFrame, widget: WidgetFrame, drop: DropFrame }
 
-function CanvasDots() {
-  const { x, y } = useViewport()
-  return <div aria-hidden className="editor-dots" style={{ backgroundPosition: `${x % 16}px ${y % 16}px` }} />
-}
-
-export function EditorCanvas({ configuration, orientation, selected, onSelect, actions, hand, toolbar,
-  selectedWidgets, onSelectWidgets, onMoveWidgets, parking, resources, footprints, lightId, readOnly = false }: {
+export function EditorCanvas({ configuration, orientation, selected, focusPage, focusWidget, onSelect, onAddWidget, actions, pageMenu, widgetMenu, hand, toolbar,
+  selectedWidgets, onSelectWidgets, onMoveWidgets, parking, resources, footprints, lightId, readOnly = false, chrome = 0 }: {
   configuration: V1Configuration
   orientation: Orientation
   selected: string | undefined
+  focusPage?: { id: string }
+  /** A widget chosen outside the canvas, such as from the page inspector, to bring into view. */
+  focusWidget?: { id: string }
   onSelect: (id?: string) => void
+  onAddWidget?: (id: string) => void
   actions: (page: EditorPage, index: number, total: number) => ReactNode
+  /** Right-click actions for a page; none when read-only. */
+  pageMenu?: (page: EditorPage, index: number, total: number) => EditorMenuEntry[]
+  /** Right-click actions for a widget; none when read-only. */
+  widgetMenu?: (id: string) => EditorMenuEntry[]
   hand: boolean
   toolbar: ReactNode
   selectedWidgets: string[]
@@ -124,8 +230,12 @@ export function EditorCanvas({ configuration, orientation, selected, onSelect, a
   footprints: Footprint[]
   lightId?: string
   readOnly?: boolean
+  /** Height of the editor controls floating over the top of the canvas. */
+  chrome?: number
 }) {
   const flow = useReactFlow<EditorNode>()
+  const canvas = useRef<HTMLDivElement>(null)
+  const gestureViewport = useRef<Viewport | null>(null)
   const dragOrigin = useRef<{ pointer: Point; nodes: Map<string, Point> } | null>(null)
   const [transient, setTransient] = useState<Record<string, Point>>({})
   const [preview, setPreview] = useState<WidgetMove[]>([])
@@ -133,21 +243,77 @@ export function EditorCanvas({ configuration, orientation, selected, onSelect, a
   const pages = orderedPages(configuration)
   const origins = profile ? pageOrigins(configuration, profile) : new Map<string, Point>()
   const activeTarget = preview[0]?.target
-  const activePage = activeTarget && "pageId" in activeTarget ? activeTarget.pageId : selected
+  const picked = selectedWidgets[0] ? findWidget(configuration, selectedWidgets[0]) : undefined
+  const selectedPage = pages.find(page => page.id === selected)
+  const activePage = activeTarget ? ("pageId" in activeTarget ? activeTarget.pageId : undefined)
+    : picked && findPlacement(picked.page, orientation, picked.widget.id) ? picked.page.id
+    : selectedPage && !selectedPage.layouts[orientation]?.placements.length ? selectedPage.id : undefined
   const problem = preview.length ? placementIssue(configuration, orientation, preview) : undefined
   const nodes: EditorNode[] = []
+  const focusOrigin = focusPage && focusPage.id === selected ? origins.get(focusPage.id) : undefined
+  const focusX = focusOrigin?.x
+  const focusY = focusOrigin?.y
+  const pageWidth = profile?.widthCssPx
+  const pageHeight = profile?.heightCssPx
+
+  useEffect(() => {
+    if (!focusPage || focusX === undefined || focusY === undefined || !pageWidth || !pageHeight) return
+    const frame = requestAnimationFrame(() => {
+      if (!canvas.current || !flow.viewportInitialized) return
+      const { clientWidth, clientHeight } = canvas.current
+      const { x, y, zoom } = flow.getViewport()
+      const headingX = x + (focusX - PAGE_BEZEL_SIZE) * zoom
+      const headingY = y + (focusY - PAGE_BEZEL_SIZE) * zoom - pageLabelSpace
+      const centerX = focusX + pageWidth / 2
+      const centerY = focusY + pageHeight / 2
+      if (headingX >= 0 && headingY >= chrome && headingY < clientHeight - 28
+        && x + centerX * zoom < clientWidth && y + centerY * zoom < clientHeight) return
+      void flow.fitView({ nodes: [{ id: `page:${focusPage.id}` }], maxZoom: zoom, padding: fitPadding(chrome), duration: revealDuration })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [chrome, flow, focusPage, focusX, focusY, pageHeight, pageWidth])
+
+  useEffect(() => {
+    if (!focusWidget) return
+    const frame = requestAnimationFrame(() => {
+      const node = flow.getNode(focusWidget.id)
+      if (!canvas.current || !node || !flow.viewportInitialized) return
+      const width = node.measured?.width ?? node.width ?? 0
+      const height = node.measured?.height ?? node.height ?? 0
+      const { x, y, zoom } = flow.getViewport()
+      const left = x + node.position.x * zoom
+      const top = y + node.position.y * zoom
+      const { clientWidth, clientHeight } = canvas.current
+      if (left >= 16 && top >= chrome && left + width * zoom <= clientWidth - 16 && top + height * zoom <= clientHeight - 88) return
+      void flow.setCenter(node.position.x + width / 2, node.position.y + height / 2, { zoom: Math.max(zoom, 0.6), duration: revealDuration })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [chrome, flow, focusWidget])
+
+  const placedChrome = useRef(chrome)
+  const userMoved = useRef(false)
+  useEffect(() => {
+    const previous = placedChrome.current
+    if (previous === chrome || !flow.viewportInitialized) return
+    placedChrome.current = chrome
+    const viewport = flow.getViewport()
+    if (!userMoved.current) void flow.setViewport({ ...viewport, y: viewport.y + chrome - previous })
+  }, [chrome, flow])
 
   if (profile) {
     for (const [index, page] of pages.entries()) {
       const point = origins.get(page.id)!
+      const width = profile.widthCssPx + 2 * PAGE_BEZEL_SIZE
+      const height = profile.heightCssPx + 2 * PAGE_BEZEL_SIZE
       nodes.push({
-        id: `page:${page.id}`, type: "page", position: { x: point.x, y: point.y - PAGE_LABEL_HEIGHT },
-        width: profile.widthCssPx, height: profile.heightCssPx + PAGE_LABEL_HEIGHT,
-        measured: { width: profile.widthCssPx, height: profile.heightCssPx + PAGE_LABEL_HEIGHT },
+        id: `page:${page.id}`, type: "page", position: { x: point.x - PAGE_BEZEL_SIZE, y: point.y - PAGE_BEZEL_SIZE },
+        width, height, measured: { width, height },
         draggable: false, selectable: false, style: { pointerEvents: "auto" },
-        data: { page, profile, orientation, index, home: page.id === configuration.homePageId,
-          selected: page.id === selected, showGrid: page.id === activePage, select: () => onSelect(page.id),
-          actions: actions(page, index, pages.length) },
+        data: { page, profile, index, home: page.id === configuration.homePageId,
+          selected: page.id === selected, showGrid: !readOnly && page.id === activePage, select: () => onSelect(page.id),
+          empty: !page.layouts[orientation]?.placements.length,
+          addWidget: onAddWidget && (() => onAddWidget(page.id)),
+          actions: actions(page, index, pages.length), menu: pageMenu?.(page, index, pages.length) },
       })
       for (const [widgetIndex, widget] of page.widgets.entries()) {
         const placement = findPlacement(page, orientation, widget.id)
@@ -158,8 +324,11 @@ export function EditorCanvas({ configuration, orientation, selected, onSelect, a
         const node: WidgetNode = {
           id: widget.id, type: "widget", position: transient[widget.id] ?? position,
           width: local.width, height: local.height, measured: { width: local.width, height: local.height },
-          zIndex: 2, selected: selectedWidgets.includes(widget.id), draggable: !readOnly, selectable: true,
-          data: { widget, rows: placement?.rows ?? 2, supported: widget.definitionId === lightId, parked: !placement, resource: resources.find(item => item.id === widget.bindings.light) },
+          zIndex: 2, selected: !readOnly && selectedWidgets.includes(widget.id), draggable: !readOnly, selectable: !readOnly,
+          data: { widget, rows: placement?.rows ?? 2, supported: widget.definitionId === lightId,
+            parked: !placement, dragging: Boolean(transient[widget.id]), resource: resources.find(item => item.id === widget.bindings.light),
+            menu: widgetMenu?.(widget.id),
+            openMenu: () => { if (!selectedWidgets.includes(widget.id)) onSelectWidgets([widget.id]) } },
         }
         if (!readOnly && footprints.length > 1 && placement && selectedWidgets.length === 1 && selectedWidgets[0] === widget.id) {
           node.data.resize = { size: placement, options: footprints, ...gridMetrics(profile), preview: (size, commit) => {
@@ -179,13 +348,17 @@ export function EditorCanvas({ configuration, orientation, selected, onSelect, a
     }
     for (const [index, { id, target }] of preview.entries()) {
       if (!("pageId" in target)) continue
-      const point = origins.get(target.pageId)!
+      const point = origins.get(target.pageId)
+      if (!point) continue
       const rect = gridRect(profile, target.placement)
+      const page = pages.find(item => item.id === target.pageId)
+      const { col, row } = target.placement
       nodes.push({
         id: `drop:${id}`, type: "drop", draggable: false, selectable: false, zIndex: 3000,
         position: { x: rect.x + point.x, y: rect.y + point.y },
         width: rect.width, height: rect.height, measured: { width: rect.width, height: rect.height },
-        data: { issue: index === 0 ? problem : problem ? " " : undefined },
+        data: { invalid: Boolean(problem), issue: index === 0 ? problem : undefined, label: index === 0 && page
+          ? `${page.name} · column ${col + 1}, row ${row + 1}` : undefined },
       })
     }
   }
@@ -247,12 +420,33 @@ export function EditorCanvas({ configuration, orientation, selected, onSelect, a
     if (positions.length) setTransient(previous => ({ ...previous, ...Object.fromEntries(positions) }))
   }
 
-  return <div className="relative min-h-0 flex-1 focus-visible:outline focus-visible:outline-ring" tabIndex={0} data-editor-canvas aria-label="Editor canvas" onPointerDownCapture={recordPointerDown}>
+  function styleViewport({ x, y, zoom }: Viewport) {
+    const style = canvas.current?.parentElement?.style
+    style?.setProperty("--editor-dot-position", `${x}px ${y}px`)
+    style?.setProperty("--editor-zoom", String(zoom))
+  }
+
+  return <div ref={canvas} className="absolute inset-0 focus-visible:outline focus-visible:outline-ring" tabIndex={0} data-editor-canvas aria-label="Editor canvas" onPointerDownCapture={recordPointerDown}>
     <ReactFlow key={orientation} nodes={nodes} edges={[]} nodeTypes={nodeTypes}
-      defaultViewport={{ x: 32, y: 36, zoom: 0.55 }} minZoom={0.15} maxZoom={2}
+      defaultViewport={defaultViewport(chrome)} minZoom={0.15} maxZoom={2}
+      onInit={instance => styleViewport(instance.getViewport())} onMove={(_event, viewport) => styleViewport(viewport)}
+      onMoveStart={(event, viewport) => { if (event) gestureViewport.current = viewport }}
+      onMoveEnd={(event, viewport) => {
+        const previous = gestureViewport.current
+        if (!event || !previous) return
+        userMoved.current = true
+        gestureViewport.current = null
+        const adjusted = keepPageLabelVisible(previous, viewport, chrome)
+        if (adjusted !== viewport) void flow.setViewport(adjusted, { duration: zoomDuration })
+      }}
       onNodesChange={moveTransient} onNodeDragStart={beginDrag} onNodeDrag={updateDrag} onNodeDragStop={finishDrag}
       onNodeClick={(event, node) => {
-        if (node.type !== "widget") return
+        if (node.type === "page") {
+          const target = event.target as Element
+          if (!target.closest("button, a, [role=menuitem]")) onSelect(node.id.slice("page:".length))
+          return
+        }
+        if (readOnly || node.type !== "widget") return
         const surface = (event.currentTarget as HTMLElement).closest<HTMLElement>("[data-editor-canvas]")
         surface?.focus({ preventScroll: true })
         if (event.shiftKey) onSelectWidgets(selectedWidgets.includes(node.id) ? selectedWidgets.filter(id => id !== node.id) : [...selectedWidgets, node.id])
@@ -264,21 +458,40 @@ export function EditorCanvas({ configuration, orientation, selected, onSelect, a
       }}
       nodesConnectable={false} edgesFocusable={false} deleteKeyCode={null} disableKeyboardA11y
       panOnScroll panOnDrag={hand ? true : [1]} zoomOnScroll={false} zoomActivationKeyCode={["Meta", "Control"]}
-      selectionOnDrag={!hand} multiSelectionKeyCode="Shift"
-      panActivationKeyCode="Space" onPaneClick={() => { onSelect(undefined); onSelectWidgets([]) }} proOptions={{ hideAttribution: true }}>
-      <CanvasDots />
-    </ReactFlow>
+      selectionOnDrag={!readOnly && !hand} multiSelectionKeyCode="Shift"
+      panActivationKeyCode="Space" onPaneClick={() => { onSelect(undefined); onSelectWidgets([]) }} proOptions={{ hideAttribution: true }} />
     {toolbar}
   </div>
 }
 
-export function EditorZoom() {
+export function EditorZoom({ chrome = 0 }: { chrome?: number }) {
   const flow = useReactFlow()
   const { zoom } = useViewport()
-  return <div className="flex items-center gap-1 border-s ps-1" aria-label="Canvas zoom">
-    <Button size="sm" variant="ghost" aria-label="Zoom out" onClick={() => void flow.zoomOut()}>−</Button>
-    <Button size="sm" variant="ghost" aria-label="Zoom to 100%" onClick={() => void flow.zoomTo(1)}>{Math.round(zoom * 100)}%</Button>
-    <Button size="sm" variant="ghost" aria-label="Zoom in" onClick={() => void flow.zoomIn()}>+</Button>
-    <Button size="sm" variant="ghost" onClick={() => void flow.fitView({ padding: "9%", maxZoom: 1 })}>Fit pages</Button>
-  </div>
+  // Where a running zoom animation will end, so quick repeated clicks step from that zoom rather than a frame mid-way.
+  const pending = useRef<Viewport | null>(null)
+  /** Animates to a zoom around the canvas centre, ending where page labels stay clear of the controls. */
+  function zoomTo(next: (current: number) => number, event: { currentTarget: Element }) {
+    const surface = event.currentTarget.closest("[data-editor-canvas]")
+    if (!surface) return
+    const { width, height } = surface.getBoundingClientRect()
+    const viewport = pending.current ?? flow.getViewport()
+    const target = Math.min(2, Math.max(0.15, next(viewport.zoom)))
+    const centre = { x: (width / 2 - viewport.x) / viewport.zoom, y: (height / 2 - viewport.y) / viewport.zoom }
+    const end = { x: width / 2 - centre.x * target, y: height / 2 - centre.y * target, zoom: target }
+    const settled = keepPageLabelVisible(viewport, end, chrome)
+    pending.current = settled
+    void flow.setViewport(settled, { duration: zoomDuration }).then(() => {
+      if (pending.current === settled) pending.current = null
+    })
+  }
+  return <ToolbarGroup className="gap-0 rounded-md bg-shell p-0.5" aria-label="Canvas zoom">
+    <ToolbarButton aria-label="Zoom out" onClick={event => zoomTo(current => current / 1.2, event)}
+      render={<Button size="icon-sm" variant="ghost" />}><StudioIcon icon={ZoomOutIcon} /></ToolbarButton>
+    <ToolbarButton aria-label="Zoom to 100%" onClick={event => zoomTo(() => 1, event)}
+      render={<Button size="sm" variant="ghost" className="font-mono font-normal text-haku-secondary" />}>{Math.round(zoom * 100)}%</ToolbarButton>
+    <ToolbarButton aria-label="Zoom in" onClick={event => zoomTo(current => current * 1.2, event)}
+      render={<Button size="icon-sm" variant="ghost" />}><StudioIcon icon={ZoomInIcon} /></ToolbarButton>
+    <ToolbarButton aria-label="Fit pages" title="Fit pages" onClick={() => void flow.fitView({ padding: fitPadding(chrome), maxZoom: 1, duration: fitDuration })}
+      render={<Button size="icon-sm" variant="ghost" />}><StudioIcon icon={GridViewIcon} /></ToolbarButton>
+  </ToolbarGroup>
 }

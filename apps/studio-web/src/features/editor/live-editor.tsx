@@ -1,23 +1,29 @@
 import { useRef, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import type { FieldIssue } from "@haku/contracts"
-import { Link, useBeforeUnload, useBlocker, useParams } from "react-router"
+import { Link, useBeforeUnload, useBlocker, useHref, useParams } from "react-router"
 import { ArrowLeft02Icon, ReloadIcon, Upload04Icon } from "@hugeicons/core-free-icons"
 import { RequestError } from "@haku/browser"
 import { studioApi, type Draft, type Revision } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { keys, useDisplay, useDisplayConfiguration, useServerReady } from "@/api/queries"
+import { ActionMenu } from "@/components/haku/action-menu"
 import { StudioIcon } from "@/components/haku/icon"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "@/components/ui/dialog"
+import { MenuItem } from "@/components/ui/menu"
+import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { Spinner } from "@/components/ui/spinner"
-import { StatusBadge } from "@/shell/status-badge"
+import { lastSeenLabel } from "@/lib/display-profile"
+import { initials, useSession } from "@/session/session"
+import { ServerStatus, StudioPreferences } from "@/shell/app-shell"
+import { LiveShell } from "@/features/live-shell"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { useStore } from "zustand"
 import { createEditorStore } from "./store"
 import type { EditorDraft } from "./model"
-import { PublishReview, reviewIssues, sameConfiguration, type ReviewTarget } from "./publish-review"
+import { publicationChanges, PublishReview, reviewIssues, sameConfiguration, type ReviewTarget } from "./publish-review"
 import { EditorWorkspace } from "./workspace"
 
 export default function LiveEditor() {
@@ -53,7 +59,7 @@ function EditorLoader({ displayId }: { displayId: string }) {
 
   if (!display.data || !draft.data || !definitions.data || (light && !manifest.data) || !resources.data) {
     return <main className="grid content-start justify-items-start gap-4 p-6">
-      <Button variant="outline" render={<Link to="/displays" />}>Back to Displays<StudioIcon icon={ArrowLeft02Icon} /></Button>
+      <Button variant="outline" render={<Link to="/displays" />}><StudioIcon icon={ArrowLeft02Icon} />Back to Displays</Button>
       {error ? <>
         <Alert variant="error">{problemMessage(error)}</Alert>
         <Button variant="outline" onClick={() => {
@@ -69,7 +75,8 @@ function EditorLoader({ displayId }: { displayId: string }) {
 
   return <LiveDraft name={display.data.name} displayId={displayId} initial={draft.data} resources={resources.data}
     lightId={light?.id} footprints={manifest.data?.package.footprints ?? []}
-    published={current.data?.source === "published" ? current.data.configuration : undefined}
+    published={current.data?.source === "published" && display.data.activeRevisionId
+      ? { id: display.data.activeRevisionId, ...current.data } : undefined}
     ready={ready.data} />
 }
 
@@ -83,10 +90,12 @@ type ReviewSnapshot = { document: EditorDraft; expectedRevision: string | null; 
 function LiveDraft({ name, displayId, initial, resources, lightId, footprints, published, ready }: {
   name: string; displayId: string; initial: Draft; resources: Awaited<ReturnType<typeof studioApi.spaceResources>>
   lightId?: string; footprints: { cols: number; rows: number }[]
-  published?: Draft["configuration"]; ready?: boolean
+  published?: Pick<Revision, "id" | "configuration" | "publishedAt">; ready?: boolean
 }) {
   const queryClient = useQueryClient()
+  const session = useSession()
   const wide = useMediaQuery("(min-width: 1024px)")
+  const editorHref = useHref(`/displays/${displayId}/editor`)
   const [store] = useState(() => createEditorStore(fromServer(initial)))
   const draft = useStore(store, state => state.draft)
   const [saved, setSaved] = useState<SaveSnapshot>(() => ({ document: draft, version: initial.version, revision: initial.activeRevisionId }))
@@ -105,6 +114,8 @@ function LiveDraft({ name, displayId, initial, resources, lightId, footprints, p
   const publishLock = useRef(false)
   const saveLock = useRef(false)
   const dirty = draft !== saved.document
+  const unpublishedChanges = published ? publicationChanges(draft.configuration, published.configuration).length : undefined
+  const noUnpublishedChanges = published?.id === saved.revision && unpublishedChanges === 0
   const unsupported = !lightId || draft.configuration.pages.some(page => page.widgets.some(widget => widget.definitionId !== lightId))
   const blocker = useBlocker(({ currentLocation, nextLocation }) => (dirty || publishing) && (
     currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search
@@ -176,7 +187,7 @@ function LiveDraft({ name, displayId, initial, resources, lightId, footprints, p
     setSaved(current => ({ ...current, revision: revision.id }))
     setUnchecked(null)
     setReview(null)
-    setStatus("Published. The display will load this revision.")
+    setStatus("")
   }
 
   async function checkPublication(attempt: ReviewSnapshot) {
@@ -239,34 +250,55 @@ function LiveDraft({ name, displayId, initial, resources, lightId, footprints, p
   }
 
   function openReview() {
-    if (unchecked || conflict || saving || publishing) return
+    if (unchecked || conflict || saving || publishing || noUnpublishedChanges) return
     setPublishError("")
     setServerIssues([])
-    setReview({ document: draft, expectedRevision: saved.revision, published })
+    setReview({ document: draft, expectedRevision: saved.revision, published: published?.configuration })
   }
 
-  const publishedView = view === "published" ? published : undefined
+  const publishedView = view === "published" ? published?.configuration : undefined
   const readOnly = unsupported || Boolean(publishedView)
+  const pagesLink = `/displays/${displayId}?tab=pages`
+  const feedback = <>
+    {(dirty || status) && <span role="status" className="text-xs text-haku-secondary">{dirty ? "Unsaved changes" : status}</span>}
+    {published && <p role="status" className="text-xs text-haku-secondary">
+      Published <time dateTime={published.publishedAt}>{lastSeenLabel(published.publishedAt)}</time>
+      {noUnpublishedChanges && <> · No unpublished changes</>}
+    </p>}
+  </>
+  const versionSwitch = <SegmentedControl role="group" aria-label="Editor version" className="editor-versions">
+    <SegmentedControlItem aria-pressed={view === "published"} data-pressed={view === "published" || undefined}
+      onClick={() => setView("published")}><span aria-hidden className="size-1.5 rounded-full bg-haku-positive" />Live</SegmentedControlItem>
+    <SegmentedControlItem aria-pressed={view === "draft"} data-pressed={view === "draft" || undefined}
+      onClick={() => setView("draft")}>Draft</SegmentedControlItem>
+  </SegmentedControl>
   return <>
     <EditorWorkspace name={name} initial={saved.document} store={store} lightId={lightId} resources={resources} footprints={footprints}
-      readOnly={readOnly || publishing} viewConfiguration={publishedView} target={target} header={
-        <StatusBadge tone={ready ? "positive" : "neutral"}>{ready === undefined ? "Checking server" : ready ? "Server online" : "Server offline"}</StatusBadge>
-      }
-      controls={<>
-        <span role="status" className="text-xs text-haku-secondary">{dirty ? "Unsaved changes" : status}</span>
-        {published && <div role="group" aria-label="Editor version" className="flex gap-1">
-          <Button variant={view === "published" ? "secondary" : "ghost"} size="sm" aria-pressed={view === "published"}
-            onClick={() => setView("published")}>Published</Button>
-          <Button variant={view === "draft" ? "secondary" : "ghost"} size="sm" aria-pressed={view === "draft"}
-            onClick={() => setView("draft")}>Draft</Button>
-        </div>}
-        <Button variant="ghost" size="sm" render={<Link to={`/displays/${displayId}?tab=pages`} />}>Back to Pages<StudioIcon icon={ArrowLeft02Icon} /></Button>
-        {wide && !readOnly && <Button variant="outline" size="sm" disabled={!dirty || conflict || saving || publishing}
-          onClick={() => void save()}>{saving ? "Saving…" : "Save draft"}</Button>}
-        {wide && !readOnly && <Button variant="jade" size="sm" disabled={conflict || saving || publishing || Boolean(unchecked)}
-          onClick={openReview}><StudioIcon icon={Upload04Icon} />Review &amp; publish</Button>}
+      editorLink={new URL(editorHref, window.location.origin).href}
+      pagesLink={pagesLink} feedback={feedback} readOnly={readOnly || publishing} viewConfiguration={publishedView} target={target} header={<>
+        <ServerStatus status={ready === undefined ? "checking" : ready ? "online" : "offline"} />
+        {wide && <StudioPreferences account={initials(session.account.username)} accountSettings onSignOut={session.signOut} />}
+      </>}
+      controls={wide ? <>
+        {/* E2 shows Cancel on desktop; at tablet widths the breadcrumb's back arrow does the same and the row has no room (N9). */}
+        {!readOnly && <Button variant="ghost" size="sm" className="hidden xl:inline-flex" render={<Link to={pagesLink} />}>Cancel</Button>}
+        {!readOnly && <Button variant="jade" size="sm" disabled={conflict || saving || publishing || Boolean(unchecked) || noUnpublishedChanges}
+          onClick={openReview}><StudioIcon icon={Upload04Icon} />
+          {unpublishedChanges ? <>Review &amp; publish<span className="opacity-80">· {unpublishedChanges}</span></> : "Review & publish…"}</Button>}
+        {!readOnly && <ActionMenu label="More editor actions">
+          <MenuItem disabled={!dirty || conflict || saving || publishing} onClick={() => void save()}>{saving ? "Saving…" : "Save draft"}</MenuItem>
+        </ActionMenu>}
+        {published && versionSwitch}
+      </> : undefined}
+      narrowShell={content => <LiveShell title={name} detail>{content}</LiveShell>}
+      narrowStatus={<>
+        <p role="status">{view === "published" ? "Live" : "Draft"} · {view === "published" ? lastSeenLabel(published!.publishedAt)
+          : dirty ? "Unsaved changes" : unpublishedChanges ? `${unpublishedChanges} unpublished ${unpublishedChanges === 1 ? "change" : "changes"}`
+          : published ? "No unpublished changes" : "Not published yet"}</p>
+        {published && versionSwitch}
       </>}
       notices={<>
+        {wide && session.signOutError && <Alert variant="error">{session.signOutError}</Alert>}
         {unchecked && <Alert variant="warning">
           Studio couldn’t confirm the publication.
           <Button variant="outline" className="justify-self-start" onClick={() => void checkPublication(unchecked)}>Check publication</Button>

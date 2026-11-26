@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "@/components/ui/dialog"
 import { Alert } from "@/components/ui/alert"
 import type { Footprint } from "./placement"
+import { orientationLabel } from "./model"
+import { findPlacement } from "./placement"
 import { widgetName, type BindableLight } from "./widget-inspector"
 
 export type ReviewTarget = { pageId: string; widgetId?: string; orientation?: Orientation }
@@ -23,26 +25,73 @@ export function sameConfiguration(a: V1Configuration, b: V1Configuration) {
   return canonical(a) === canonical(b)
 }
 
-function changes(next: V1Configuration, live?: V1Configuration) {
+const orientations = ["landscape", "portrait"] as const
+
+export function publicationChanges(next: V1Configuration, live?: V1Configuration) {
   const result: string[] = []
   if (!live) return ["First publication"]
   const previousPages = new Map(live.pages.map(page => [page.id, page]))
   const newPageIds = new Set(next.pages.map(page => page.id))
+  const previousWidgets = new Map(live.pages.flatMap(page => page.widgets.map(widget => [widget.id, { page, widget }] as const)))
+  const nextWidgetIds = new Set(next.pages.flatMap(page => page.widgets.map(widget => widget.id)))
   for (const page of live.pages) if (!newPageIds.has(page.id)) result.push(`Removed ${page.name}`)
   for (const page of next.pages) {
     const previous = previousPages.get(page.id)
     if (!previous) result.push(`Added ${page.name}`)
     else {
       if (previous.name !== page.name) result.push(`Renamed ${previous.name} to ${page.name}`)
-      if (canonical(previous.widgets) !== canonical(page.widgets)) result.push(`Widgets or bindings changed on ${page.name}`)
-      if (canonical(previous.layouts) !== canonical(page.layouts)) result.push(`Layout changed on ${page.name}`)
       if (canonical(previous.background) !== canonical(page.background)) result.push(`Background changed on ${page.name}`)
+      for (const orientation of orientations) {
+        if (Boolean(previous.layouts[orientation]) !== Boolean(page.layouts[orientation])) {
+          result.push(`${orientationLabel[orientation]} layout ${page.layouts[orientation] ? "added to" : "removed from"} ${page.name}`)
+        }
+      }
+    }
+    for (const widget of page.widgets) {
+      const name = widgetName(widget)
+      const prior = previousWidgets.get(widget.id)
+      if (!prior) {
+        result.push(`${name} added to ${page.name}`)
+        continue
+      }
+      if (prior.page.id !== page.id) result.push(`${name} moved to ${page.name}`)
+      else {
+        for (const orientation of orientations) {
+          const before = findPlacement(prior.page, orientation, widget.id)
+          const after = findPlacement(page, orientation, widget.id)
+          if (canonical(before) === canonical(after)) continue
+          const action = !before ? "placed" : !after ? "unplaced"
+            : before.col !== after.col || before.row !== after.row ? "moved" : "resized"
+          result.push(`${name} ${action} on ${page.name} in ${orientationLabel[orientation]}`)
+        }
+      }
+      const previousName = widgetName(prior.widget)
+      if (name !== previousName) result.push(`${previousName} renamed to ${name}`)
+      const { label: _currentLabel, ...settings } = widget.settings
+      const { label: _previousLabel, ...previousSettings } = prior.widget.settings
+      if (widget.definitionId !== prior.widget.definitionId || canonical(settings) !== canonical(previousSettings)) {
+        result.push(`Settings changed for ${name}`)
+      }
+      if (canonical(widget.bindings) !== canonical(prior.widget.bindings)) result.push(`Binding changed for ${name}`)
     }
   }
-  if (canonical(next.pageOrder) !== canonical(live.pageOrder)) result.push("Page order changed")
-  if (live.homePageId !== next.homePageId) result.push("Home changed")
+  for (const [id, { page, widget }] of previousWidgets) {
+    if (!nextWidgetIds.has(id) && newPageIds.has(page.id)) result.push(`${widgetName(widget)} removed from ${page.name}`)
+  }
+  if (canonical(next.pageOrder.filter(id => previousPages.has(id))) !== canonical(live.pageOrder.filter(id => newPageIds.has(id)))) {
+    result.push("Page order changed")
+  }
+  if (live.homePageId !== next.homePageId) {
+    const home = next.pages.find(page => page.id === next.homePageId)
+    result.push(home ? `Home changed to ${home.name}` : "Home cleared")
+  }
   if (canonical(next.profiles) !== canonical(live.profiles) || next.defaultOrientation !== live.defaultOrientation) result.push("Display profile changed")
   return result
+}
+
+function sharedLights(resources: readonly BindableLight[]) {
+  return new Map(resources.filter(item => item.availability !== "retired" && item.capabilities.includes("light.power.v1"))
+    .map(item => [item.id, item]))
 }
 
 function targetForIssue(config: V1Configuration, path: string): ReviewTarget | undefined {
@@ -55,6 +104,7 @@ function targetForIssue(config: V1Configuration, path: string): ReviewTarget | u
 }
 
 export function reviewIssues(config: V1Configuration, resources: readonly BindableLight[], footprints: Footprint[]): ReviewIssue[] {
+  const lights = sharedLights(resources)
   const result: ReviewIssue[] = v1PublicationIssues(config, true).flatMap(issue => {
     const target = targetForIssue(config, issue.path)
     const page = config.pages.find(item => item.id === target?.pageId)
@@ -67,14 +117,14 @@ export function reviewIssues(config: V1Configuration, resources: readonly Bindab
   })
   for (const [pageIndex, page] of config.pages.entries()) {
     for (const [index, widget] of page.widgets.entries()) {
-      if (!resources.some(item => item.id === widget.bindings.light && item.availability !== "retired" && item.capabilities.includes("light.power.v1"))) {
+      if (!lights.has(widget.bindings.light ?? "")) {
         result.push({
           code: "RESOURCE_NOT_SHARED", path: `/configuration/pages/${pageIndex}/widgets/${index}/bindings/light`,
           message: `Choose a shared light for ${widgetName(widget)} on ${page.name}.`, target: { pageId: page.id, widgetId: widget.id },
         })
       }
     }
-    for (const orientation of ["landscape", "portrait"] as const) {
+    for (const orientation of orientations) {
       for (const placement of page.layouts[orientation]?.placements ?? []) {
         if (!footprints.some(size => size.cols === placement.cols && size.rows === placement.rows)) {
           result.push({ code: "UNSUPPORTED_FOOTPRINT", path: `/configuration/pages/${pageIndex}/layouts/${orientation}`,
@@ -94,11 +144,19 @@ export function PublishReview({ name, configuration, live, resources, issues, se
 }) {
   const pages = orderedPages(configuration)
   const home = pages.find(page => page.id === configuration.homePageId)
-  const changed = changes(configuration, live)
-  const widgets = pages.flatMap(page => page.widgets)
-  const controlReady = widgets.filter(widget => resources.some(resource => resource.id === widget.bindings.light && resource.allowDeviceControl)).length
-  const readOnly = widgets.length - controlReady
+  const changed = publicationChanges(configuration, live)
+  const lights = sharedLights(resources)
+  const controls = { allowed: 0, readOnly: 0, unbound: 0 }
+  for (const page of pages) {
+    for (const widget of page.widgets) {
+      const resource = lights.get(widget.bindings.light ?? "")
+      if (!resource) controls.unbound++
+      else if (resource.allowDeviceControl) controls.allowed++
+      else controls.readOnly++
+    }
+  }
   const allIssues = [...issues, ...serverIssues.map(issue => ({ ...issue, target: targetForIssue(configuration, issue.path) }))]
+  const missingPlacement = allIssues.some(issue => issue.code === "MISSING_PLACEMENT")
   return <Dialog open onOpenChange={open => { if (!open && !busy) onClose() }}>
     <DialogPopup showCloseButton={!busy} className="max-w-[35rem]">
       <DialogHeader>
@@ -108,14 +166,17 @@ export function PublishReview({ name, configuration, live, resources, issues, se
       <DialogPanel className="px-0">
         <dl className="divide-y border-y border-haku-divider-subtle text-sm">
           <ReviewRow label="Pages">{pages.length} · {pages.map(page => page.name).join(", ")}</ReviewRow>
-          <ReviewRow label="Home">{home?.name ?? "Choose a Home page"}</ReviewRow>
+          <ReviewRow label="Home">{home?.name ?? "Choose a Home page"}
+            {home && live?.homePageId === home.id && <span className="ms-2 text-haku-secondary">Unchanged</span>}
+          </ReviewRow>
           <ReviewRow label="Changes">{changed.length ? <ul className="grid gap-1">{changed.map((line, index) => <li key={index}>{line}</li>)}</ul> : "No changes since the current publication"}</ReviewRow>
-          <ReviewRow label="Controls">{controlReady} allowed · {readOnly} read-only or unbound</ReviewRow>
+          <ReviewRow label="Controls">{controls.allowed} allowed · {controls.readOnly} read-only · {controls.unbound} unbound</ReviewRow>
         </dl>
         {(allIssues.length > 0 || error) && <div className="grid gap-2 px-4 py-3">
           {error && <Alert variant="error">{error}</Alert>}
           {allIssues.length > 0 && <Alert variant="warning">
             <p className="font-medium">Resolve these issues before publishing.</p>
+            {missingPlacement && <p>Place or remove every unplaced widget in each enabled orientation before publishing.</p>}
             <ul className="grid gap-1">
               {allIssues.map((issue, index) => <li key={index}>
                 {issue.target ? <button className="text-left underline underline-offset-2" type="button" disabled={busy}

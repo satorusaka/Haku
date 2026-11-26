@@ -4,13 +4,14 @@ import type { ReactNode, Ref } from "react"
 import { Button } from "@/components/ui/button"
 import { Menu, MenuPopup, MenuTrigger } from "@/components/ui/menu"
 
-export function ActionMenu({ label, triggerRef, children }: {
+export function ActionMenu({ label, triggerRef, variant = "outline", children }: {
   label: string
+  variant?: "outline" | "ghost"
   triggerRef?: Ref<HTMLButtonElement>
   children: ReactNode
 }) {
   return <Menu>
-    <MenuTrigger ref={triggerRef} render={<Button variant="outline" size="icon" aria-label={label} />}>
+    <MenuTrigger ref={triggerRef} render={<Button variant={variant} size="icon" aria-label={label} />}>
       <StudioIcon icon={EllipsisIcon} aria-hidden />
     </MenuTrigger>
     <MenuPopup align="end">{children}</MenuPopup>
