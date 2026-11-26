@@ -172,6 +172,7 @@ function ResizeArc({ zoom, offset }: { zoom: number; offset: number }) {
   return <svg aria-hidden className="editor-resize-arc" viewBox={`${box.x} ${box.x} ${box.size} ${box.size}`}
     style={{ left: box.x, top: box.x, width: box.size, height: box.size }}>
     <path className="editor-resize-hit" d={path} />
+    <path className="editor-resize-border" d={path} />
     <path className="editor-resize-stroke" d={path} />
   </svg>
 }
