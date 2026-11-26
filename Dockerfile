@@ -3,8 +3,7 @@ WORKDIR /app
 COPY package.json package-lock.json tsconfig.json ./
 COPY apps ./apps
 COPY packages ./packages
-ARG HAKU_REFERENCE_V1=1
-RUN npm ci && VITE_HAKU_REFERENCE_V1="${HAKU_REFERENCE_V1}" npm run build
+RUN npm ci && npm run build
 
 FROM build AS dependencies
 RUN npm ci --omit=dev --workspace=@haku/server --workspace=@haku/contracts
@@ -23,7 +22,7 @@ COPY --from=dependencies /app/apps/server/package.json ./apps/server/package.jso
 COPY --from=dependencies /app/apps/server/src ./apps/server/src
 COPY --from=dependencies /app/apps/server/migrations ./apps/server/migrations
 COPY --from=dependencies /app/packages/contracts ./packages/contracts
-COPY --from=build /app/apps/studio/dist ./apps/studio/dist
+COPY --from=build /app/apps/studio-web/dist ./apps/studio-web/dist
 COPY --from=build /app/apps/display/dist ./apps/display/dist
 USER node
 EXPOSE 8080

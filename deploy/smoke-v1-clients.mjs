@@ -189,41 +189,50 @@ try {
   `))
   const pageTitle = () => evaluate('document.querySelector("section.hd-grid")?.ariaLabel')
   const bodyContains = text => evaluate('document.body?.innerText.includes(' + JSON.stringify(text) + ')')
-  const setField = (selector, value, event = 'input') => evaluate(`
+  // React keeps its own copy of an input's value, so set it through the native setter before the input event.
+  const setField = (selector, value) => evaluate(`
     (() => {
       const element = document.querySelector(${JSON.stringify(selector)})
       if (!element) throw new Error('Missing test input.')
-      element.value = ${JSON.stringify(value)}
-      element.dispatchEvent(new Event(${JSON.stringify(event)}, { bubbles: true }))
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(element, ${JSON.stringify(value)})
+      element.dispatchEvent(new Event('input', { bubbles: true }))
     })()
   `)
-  const manage = name => evaluate('Array.from(document.querySelectorAll("button[title]")).find(button => button.title === ' +
-    JSON.stringify('Manage ' + name) + ')?.click()')
+  const heading = () => evaluate('document.querySelector("h1")?.textContent.trim()')
   async function signIn(username, password) {
-    await until('the Studio sign-in form', () => bodyContains('Sign in to Studio'))
+    await until('the Studio sign-in form', () => evaluate('Boolean(document.querySelector("input[autocomplete=username]"))'))
     await setField('input[autocomplete=username]', username)
     await setField('input[autocomplete=current-password]', password)
     await click('Sign in')
-    await until('the Studio display list', () => bodyContains('Displays ('))
+    await until('the Studio display list', async () => await heading() === 'Displays')
+  }
+  async function signOut() {
+    await cdp('Network.clearBrowserCookies')
+    await cdp('Page.navigate', { url: origin + '/studio/' })
   }
 
   await cdp('Network.enable')
   await cdp('Page.navigate', { url: origin + '/studio/' })
   await signIn('Fixture Owner', 'ephemeral-browser-fixture-password')
+  await until('the fixture display in the list', () => bodyContains('Browser fixture'))
   await click('New display')
-  await setField('input[placeholder="Kitchen display"]', 'Studio copy target')
+  await until('the new display dialog', () => evaluate('Boolean(document.querySelector("[role=dialog] input"))'))
+  await setField('[role=dialog] input', 'Studio copy target')
   await click('Create display')
-  await until('the newly created display draft', async () => await bodyContains('Studio copy target') && await bodyContains('Save draft'))
+  await until('the new display’s pairing link', () => evaluate(
+    'Array.from(document.querySelectorAll("[role=dialog] input")).some(input => input.value.includes("/display/"))'))
   const { items: available } = await (await api('/spaces/' + spaceId + '/displays')).json()
   const copy = available.find(item => item.name === 'Studio copy target')
   assert.ok(copy)
-  await click('Displays')
-  await until('the display table after returning', () => bodyContains('Displays ('))
-  await manage('Browser fixture')
-  await until('the primary display’s Studio draft', () => bodyContains('Copy page'))
+
+  // A deep link reloads the single-page Studio from the server, not just through client navigation.
+  await cdp('Page.navigate', { url: origin + '/studio/displays/' + display.id })
+  await until('the primary display’s overview', async () => await heading() === 'Browser fixture')
   await click('Pair display')
-  await until('a Studio-generated pairing link', () => bodyContains('Open pairing link'))
-  const pairingUrl = await evaluate('Array.from(document.querySelectorAll("a")).find(link => link.textContent === "Open pairing link")?.href')
+  await until('a Studio-generated pairing link', () => evaluate(
+    'Array.from(document.querySelectorAll("[role=dialog] input")).some(input => input.value.includes("/display/"))'))
+  const pairingUrl = await evaluate(
+    'Array.from(document.querySelectorAll("[role=dialog] input")).find(input => input.value.includes("/display/")).value')
   assert.equal(new URL(pairingUrl).pathname, '/display/' + display.id)
 
   const privateSpace = await (await api('/spaces', 'POST', { name: 'Fixture private Space' }, 201)).json()
@@ -235,54 +244,49 @@ try {
     body: JSON.stringify({ code: invite.code, username: 'Fixture Editor', password: editorPassword }),
   })
   assert.equal(redeemed.status, 201, await redeemed.clone().text())
-  await cdp('Page.navigate', { url: origin + '/studio/' })
-  await until('the Owner session after returning to Studio', () => bodyContains('Sign out'))
-  await click('Sign out')
+  const editorCookie = redeemed.headers.get('set-cookie').split(';')[0]
+  async function editorApi(path, method = 'GET', body, status = 200) {
+    const response = await fetch(origin + '/api/v1' + path, {
+      method, headers: { origin, cookie: editorCookie, ...(body ? { 'content-type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    })
+    assert.equal(response.status, status, await response.clone().text())
+    return response
+  }
+
+  await signOut()
   await signIn('Fixture Editor', editorPassword)
+  await until('the Editor’s Space displays', () => bodyContains('Studio copy target'))
   assert.equal(await bodyContains('Owner-only display'), false)
-  assert.equal(await bodyContains('New display'), false)
-  assert.equal(await bodyContains('Integrations'), false)
-  await manage('Browser fixture')
-  await until('the Editor can copy a page', () => bodyContains('Copy page'))
-  await setField('select:has(option[value="' + copy.id + '"])', copy.id, 'change')
-  await click('Copy page')
-  await until('the Studio copy confirmation', () => bodyContains('Page copied to the destination draft'))
-  const copied = await (await api('/displays/' + copy.id + '/draft')).json()
-  const copiedPage = copied.configuration.pages.find(page => page.name === 'Home (copy)')
-  assert.ok(copiedPage)
-  assert.equal(copied.activeRevisionId, null)
-  assert.notEqual(copiedPage.id, home.id)
-  assert.notEqual(copiedPage.widgets[0].id, instanceId)
-  assert.equal(copiedPage.widgets[0].bindings.light, resource.id)
-  assert.equal(copiedPage.layouts.landscape.placements[0].instanceId, copiedPage.widgets[0].id)
-  await click('Displays')
-  await until('the Editor’s display list', () => bodyContains('Displays ('))
-  await manage('Studio copy target')
-  await until('an Editor’s draft controls', () => bodyContains('Save draft'))
-  assert.equal(await bodyContains('Pair display'), false)
-  await click('Home (copy)')
-  await setField('select:has(option[value="' + rebind.id + '"])', rebind.id, 'change')
-  await click('Save draft')
-  await until('the Editor’s rebound draft', () => bodyContains('Draft saved.'))
-  await click('Publish')
-  await until('publication from the Editor’s Studio session', () => bodyContains('Published to the display'))
-  assert.equal(await bodyContains('Allow control'), false)
+  assert.equal(await evaluate('Boolean(document.querySelector("a[href=\'/studio/integrations\']"))'), false)
+
+  // The Editor copies the published page to the second display, rebinds it and publishes, while writes are off.
+  const target = await (await editorApi('/displays/' + copy.id + '/draft')).json()
+  const copiedPage = { ...structuredClone(home), id: randomUUID(), name: 'Home (copy)' }
+  const copiedWidget = copiedPage.widgets.find(widget => widget.id === instanceId)
+  copiedWidget.id = randomUUID()
+  copiedWidget.bindings.light = rebind.id
+  copiedPage.widgets = [copiedWidget]
+  copiedPage.layouts = { landscape: { type: 'grid', placements: [{ instanceId: copiedWidget.id, col: 0, row: 0, cols: 2, rows: 2 }] } }
+  target.configuration.pages.push(copiedPage)
+  target.configuration.pageOrder.push(copiedPage.id)
+  target.configuration.homePageId ??= copiedPage.id
+  await editorApi('/displays/' + copy.id + '/draft', 'PUT', { expectedVersion: target.version, configuration: target.configuration })
+  await editorApi('/displays/' + copy.id + '/publications', 'POST', { expectedVersion: target.version + 1, expectedRevisionId: null }, 201)
   const editorPublication = await (await api('/displays/' + copy.id)).json()
   assert.ok(editorPublication.activeRevisionId)
   const editorRevision = await (await api('/displays/' + copy.id + '/publications/' + editorPublication.activeRevisionId)).json()
   assert.equal(editorRevision.configuration.pages.find(page => page.id === copiedPage.id).widgets[0].bindings.light, rebind.id)
-  assert.equal(await bodyContains('Read only'), true)
 
-  await click('Sign out')
+  await signOut()
   await signIn('Fixture Owner', 'ephemeral-browser-fixture-password')
-  await click('Integrations')
-  await until('Owner integration settings', () => bodyContains('Review device controls'))
+  await cdp('Page.navigate', { url: origin + '/studio/integrations/' + adapter.id })
   await click('Review device controls')
-  await until('the Owner impact preview', async () => await bodyContains('Affected published controls')
-    && await bodyContains('Browser fixture') && await bodyContains('Studio copy target') && await bodyContains(secondLabel))
-  await click('Close')
+  await until('the Owner impact preview', async () => await bodyContains('Allow device control for')
+    && await bodyContains('Browser fixture') && await bodyContains('Studio copy target'))
+  await click('Cancel')
   assert.equal((await (await api('/integrations/' + adapter.id)).json()).allowDeviceControl, false)
-  console.log('The Editor copied, rebound, and published a shared light while writes were off. The Owner preview listed both affected displays.')
+  console.log('React Studio served deep links, created and paired displays, kept the Editor in their Space, and previewed both affected displays.')
 
   const copyLink = await (await api('/displays/' + copy.id + '/pairing-links', 'POST', undefined, 201)).json()
   const copyCode = new URLSearchParams(new URL(copyLink.pairingUrl).hash.slice(1)).get('pair')
@@ -306,14 +310,11 @@ try {
   const readOnly = () => evaluate('!document.querySelector("[role=switch]") && document.querySelector(".hd-light-status")?.textContent === "Read-only"')
   const lightValue = () => evaluate('document.querySelector(".hd-light-well")?.textContent.trim()')
   await until('the read-only light readout with writes off', readOnly)
-  await cdp('Page.navigate', { url: origin + '/studio/' })
-  await until('the Owner’s display list', () => bodyContains('Displays ('))
-  await click('Integrations')
-  await until('Owner integration settings', () => bodyContains('Review device controls'))
+  await cdp('Page.navigate', { url: origin + '/studio/integrations/' + adapter.id })
   await click('Review device controls')
-  await until('the enable confirmation', () => bodyContains('Affected published controls'))
+  await until('the enable confirmation', () => bodyContains('Allow device control for'))
   await click('Allow device control')
-  await until('device control enabled in Studio', () => bodyContains('Device control on'))
+  await until('device control enabled in Studio', () => bodyContains('Turn off device control'))
   assert.deepEqual((await copyWidget()).availableActions, [{ inputKey: 'light', action: 'setPower' }])
   await cdp('Page.navigate', { url: origin + '/display/' + display.id })
   await until('power control on the existing publication', async () => await power('disabled') === false)

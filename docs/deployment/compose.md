@@ -4,7 +4,7 @@ The [root Compose file](../../compose.yaml) publishes Haku at `127.0.0.1:3000` f
 
 ## Choose an image and configure the deployment
 
-For a source build, run both builds from the repository root. The Haku image includes both v1 reference clients. The PostgreSQL image starts from official PostgreSQL 18.7 with pinned Alpine security packages.
+For a source build, run both builds from the repository root. The Haku image includes React Studio at `/studio/` and the React Display Runtime at `/display/`. The PostgreSQL image starts from official PostgreSQL 18.7 with pinned Alpine security packages.
 
 ```sh
 docker build -t haku:local .

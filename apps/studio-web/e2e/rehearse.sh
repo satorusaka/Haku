@@ -2,8 +2,7 @@
 # Disposable Server v1 rehearsal for the React Studio. Needs Docker, OpenSSL and Google Chrome.
 set -Eeuo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.."
-VITE_HAKU_REFERENCE_V1=1 npm run build --workspace @haku/display
-npm run build --workspace @haku/studio
+npm run build --workspace @haku/display
 npm run build --workspace @haku/studio-web
 workspace=$(mktemp -d)
 container=

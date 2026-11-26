@@ -24,7 +24,7 @@ A possible repository map is `apps/` for the server, Admin Studio, and runtime, 
 
 ## Frontend architecture
 
-The Server v1 deployment packages the React Display Runtime and the Vue reference Studio described in [ADR-011](../decisions/ADR-011-mvp-frontend-display-authoring.md). The reference Studio provides the behavioral baseline for the production Studio. [ADR-017](../decisions/ADR-017-production-frontend.md) records the Display Runtime cutover.
+The Server v1 deployment packages React Studio and the React Display Runtime. [ADR-017](../decisions/ADR-017-production-frontend.md) records the cutover from the Vue reference clients of [ADR-011](../decisions/ADR-011-mvp-frontend-display-authoring.md).
 
 [ADR-017](../decisions/ADR-017-production-frontend.md) selects React, TypeScript, Vite, and Tailwind CSS for both production clients. [ADR-022](../decisions/ADR-022-studio-component-system.md) selects Coss UI with Base UI for Studio. Display Runtime uses bespoke Haku styles and Base UI directly where needed. Studio previews and Display Runtime share the Haku React renderer and its Display tokens for versioned widget presentations. Studio's theme is scoped to its application UI.
 
