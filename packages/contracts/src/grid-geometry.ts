@@ -17,3 +17,9 @@ export function gridRect(profile: GridProfile, placement: Omit<Placement, 'insta
     height: placement.rows * stepY - profile.gapCssPx,
   }
 }
+
+export function gridFits(profile: GridProfile, placement: Omit<Placement, 'instanceId'>) {
+  const { col, row, cols, rows } = placement
+  return [col, row, cols, rows].every(Number.isInteger) && col >= 0 && row >= 0 && cols > 0 && rows > 0
+    && col + cols <= profile.cols && row + rows <= profile.rows
+}

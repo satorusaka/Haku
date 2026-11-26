@@ -1,0 +1,23 @@
+import { expect, test } from "@playwright/test"
+
+test("add, bind, move and undo a Light widget", async ({ page }, info) => {
+  test.skip(info.project.name === "phone-390", "Editing starts at 1024 CSS pixels.")
+  if (info.project.name === "tablet-768") await page.setViewportSize({ width: 1024, height: 768 })
+  await page.goto("__editor")
+  await page.getByRole("button", { name: "Add widget" }).click()
+  await page.getByRole("button", { name: "Add Light", exact: true }).click()
+  const inspector = page.getByRole("complementary", { name: "Widget inspector" })
+  await expect(inspector.getByRole("heading", { name: "Light", exact: true })).toBeVisible()
+  await inspector.getByRole("combobox", { name: "Resource" }).click()
+  await page.getByRole("option", { name: "Pendant" }).click()
+  await expect(inspector.getByText("Read-only", { exact: true }).first()).toBeVisible()
+  await inspector.getByRole("combobox", { name: "Place on page" }).click()
+  await page.getByRole("option", { name: "Lights" }).click()
+  await expect(inspector.getByText(/^Lights ·/)).toBeVisible()
+  await page.getByRole("button", { name: "Undo", exact: true }).click()
+  await expect(inspector.getByText(/^Home ·/)).toBeVisible()
+  await page.getByRole("button", { name: "Redo", exact: true }).click()
+  await expect(inspector.getByText(/^Lights ·/)).toBeVisible()
+  await expect(inspector.getByRole("combobox", { name: "Resource" })).toHaveText("Pendant")
+  await page.screenshot({ path: info.outputPath("widget-inspector.png"), scale: "css", animations: "disabled" })
+})
