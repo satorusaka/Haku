@@ -27,12 +27,30 @@ type PageNode = Node<{
   actions: ReactNode
 }, "page">
 
+function guidePositions(count: number, step: number, halfGap: number) {
+  return [0, ...Array.from({ length: count - 1 }, (_, index) => (index + 1) * step - halfGap), "100%"]
+}
+
+function GridGuides({ profile }: { profile: GridProfile }) {
+  const { stepX, stepY } = gridMetrics(profile)
+  const halfGap = profile.gapCssPx / 2
+  const columns = guidePositions(profile.cols, stepX, halfGap)
+  const rows = guidePositions(profile.rows, stepY, halfGap)
+
+  return <div className="editor-grid-guides" aria-hidden style={{
+    inset: profile.paddingCssPx,
+    "--editor-grid-step-x": `${stepX}px`,
+    "--editor-grid-first-column": `${stepX - halfGap}px`,
+  } as CSSProperties}>
+    {columns.map(left => <span key={left} className="editor-grid-column" style={{ left }} />)}
+    {rows.map(top => <span key={top} className="editor-grid-row" style={{ top }}>
+      <span className="editor-grid-row-dots" />
+    </span>)}
+  </div>
+}
+
 function PageFrame({ data }: NodeProps<PageNode>) {
   const { page, profile } = data
-  const { stepX, stepY } = gridMetrics(profile)
-  const guideInset = Math.max(0, profile.paddingCssPx - 2)
-  const guideEnd = Math.max(0, profile.paddingCssPx - profile.gapCssPx - 2)
-  const guideStart = profile.paddingCssPx - guideInset
   return <div className="relative" style={{ "--editor-bezel": `${PAGE_BEZEL_SIZE}px` } as CSSProperties}>
     <div className="editor-page-label absolute inset-s-0 top-0 flex h-7 items-center gap-2">
       <Button className="nodrag nopan h-7 min-w-0 justify-start px-0 font-normal hover:bg-transparent" variant="ghost" onClick={data.select}>
@@ -47,11 +65,7 @@ function PageFrame({ data }: NodeProps<PageNode>) {
       <div className="editor-display-screen">
         <DisplaySurface><DisplayGrid page={page} layout={undefined} profile={profile}
           renderWidget={(widget, rows) => <LightWidget widget={widget} rows={rows} />} /></DisplaySurface>
-        {data.showGrid && <div className="editor-grid-guides" aria-hidden style={{
-          inset: `${guideInset}px ${guideEnd}px ${guideEnd}px ${guideInset}px`,
-          "--editor-grid-origin": `${guideStart}px`,
-          backgroundSize: `${stepX}px ${stepY}px`,
-        } as CSSProperties} />}
+        {data.showGrid && <GridGuides profile={profile} />}
         {data.empty && <div className="pointer-events-none absolute inset-0 grid place-content-center gap-2 text-center text-white [text-shadow:0_1px_4px_#000]">
           <p className="text-2xl font-medium">Empty page</p>
           {data.addWidget && <p className="text-[23px] text-white/75">Drag a widget here, or add one.</p>}

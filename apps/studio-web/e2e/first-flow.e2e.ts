@@ -1394,7 +1394,7 @@ test("Studio saves editor drafts and parking, rejects stale writes, and generate
   const add = page.getByRole("dialog", { name: "Add page" })
   await add.getByLabel("Page name").fill("Discard this page")
   await add.getByRole("button", { name: "Add page" }).click()
-  await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Displays", exact: true }).click()
+  await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Displays, back to Pages", exact: true }).click()
   await expect(page.getByRole("dialog", { name: "Leave the editor?" })).toBeVisible()
   await page.getByRole("button", { name: "Keep editing" }).click()
 
@@ -1581,7 +1581,9 @@ test("an assigned Editor publishes a Light to the paired reference display", asy
     await ownerCall("PUT", provider + "/write-policy", 200, { allowDeviceControl: false })
     await expect(control).toBeDisabled()
     expect((await ownerCall("GET", displayPath, 200)).activeRevisionId).toBe(active.activeRevisionId)
-    await studio.getByRole("link", { name: "Back to Pages" }).click()
+    await studio.setViewportSize({ width: 1440, height: 900 })
+    await studio.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Displays, back to Pages", exact: true }).click()
+    await expect(studio).toHaveURL(`/studio/displays/${id}?tab=pages`)
     await studio.getByRole("tab", { name: "Publication history" }).click()
     await expect(studio.getByRole("list", { name: "Published revisions" }).getByRole("listitem")).toHaveCount(2)
   } finally {

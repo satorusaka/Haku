@@ -4,7 +4,7 @@ import type { Orientation, V1Configuration } from "@haku/contracts"
 import { DisplaySurface, LightWidget } from "@haku/renderer-react"
 import { useStore } from "zustand"
 import { Link } from "react-router"
-import { Add01Icon, Cursor01Icon, HandIcon, Layers01Icon, Undo02Icon, Redo02Icon } from "@hugeicons/core-free-icons"
+import { Add01Icon, ArrowLeft02Icon, Cursor01Icon, HandIcon, Layers01Icon, Undo02Icon, Redo02Icon } from "@hugeicons/core-free-icons"
 import { Alert } from "@/components/ui/alert"
 import { ActionMenu } from "@/components/haku/action-menu"
 import { StudioIcon } from "@/components/haku/icon"
@@ -165,7 +165,10 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     <header className="flex h-14 shrink-0 items-center gap-4 border-b border-haku-divider-subtle bg-shell px-4">
       <Brand label="Haku" />
       {wide && pagesLink ? <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-2 border-s border-haku-divider ps-4 text-[13px]">
-        <Link className="shrink-0 rounded-sm text-haku-secondary hover:underline focus-visible:ring-2 focus-visible:ring-ring" to={pagesLink}>Displays</Link>
+        <Button render={<Link to={pagesLink} />} variant="ghost" size="sm" className="-ms-1.5 px-1.5 font-normal text-haku-secondary"
+          aria-label="Displays, back to Pages" title="Back to Pages">
+          <StudioIcon icon={ArrowLeft02Icon} aria-hidden />Displays
+        </Button>
         <span aria-hidden className="text-haku-tertiary">/</span>
         <h1 className="truncate font-normal" aria-current="page">{name}</h1>
       </nav> : <h1 className="min-w-0 flex-1 truncate border-s ps-4 text-sm font-medium">{name}</h1>}
