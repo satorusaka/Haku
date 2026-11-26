@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from "react"
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react"
 import {
   ArrowRight02Icon,
   Logout01Icon,
@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils"
 import { StatusBadge } from "./status-badge"
 import { useMediaQuery } from "./use-media-query"
 import { visibleNav, type NavGroup } from "./nav"
-import mark from "./mark.png"
+import mark from "./haku-mark.svg"
 
 interface ShellProps {
   children: ReactNode
@@ -67,9 +67,16 @@ export function ShellHeader({ children }: { children: ReactNode }) {
 }
 
 /** The brand cell at the start of the top bar, divided from the breadcrumb. */
-export function ShellBrand({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={cn("relative flex shrink-0 px-[18px] after:absolute after:top-1/2 after:right-0 after:h-5 after:w-px after:-translate-y-1/2 after:bg-haku-divider", className)}>{children}</div>
+export function ShellBrand({ className, style, children }: { className?: string; style?: CSSProperties; children: ReactNode }) {
+  return <div className={cn("relative flex shrink-0 px-[18px] after:absolute after:top-1/2 after:right-0 after:h-5 after:w-px after:-translate-y-1/2 after:bg-haku-divider", className)} style={style}>{children}</div>
 }
+
+/** How long the sidebar takes to collapse or expand; the top bar's brand cell moves with it. */
+const sidebarMotion = "transition-[width] duration-200 ease-out motion-reduce:transition-none"
+// Navigation keeps one layout in both states and animates it, so icons slide into the rail.
+// The icon sits 12 px into a 40 px link either way: 10 px padding plus Coss's -2 px icon margin
+// when expanded, 14 px when collapsed.
+const navMotion = "duration-200 ease-out motion-reduce:transition-none"
 
 export function ShellHeaderActions({ children }: { children: ReactNode }) {
   return <div className="ml-auto flex items-center gap-2">{children}</div>
@@ -103,28 +110,38 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
     return () => window.removeEventListener("keydown", shortcut)
   }, [desktop])
   const rail = desktop && collapsed
+  const brand = useRef<HTMLSpanElement>(null)
+  const [brandWidth, setBrandWidth] = useState<number>()
+  useLayoutEffect(() => {
+    if (desktop && brand.current) setBrandWidth(brand.current.offsetWidth + 36)
+  }, [desktop])
   const width = rail ? "w-14" : "w-60"
   const navigation = <nav aria-label="Main" className="flex flex-1 flex-col gap-5 overflow-y-auto px-2 py-6">
-    {visibleNav(groups, role, preview).map(group => <section key={group.id} aria-label={group.label}>
-      <h2 className={cn("mb-2 px-2.5 font-mono text-xs font-normal tracking-[0.1em] text-haku-tertiary uppercase", rail && "sr-only")}>{group.label}</h2>
+    {visibleNav(groups, role, preview).map((group, index) => <section key={group.id} aria-label={group.label}>
+      {/* The first group (Workspace) has no visible heading, so its first item sits at the top. */}
+      {index > 0 && <div className={cn("grid transition-[grid-template-rows,opacity]", navMotion, rail ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr]")}>
+        <h2 className="min-h-0 overflow-hidden whitespace-nowrap px-2.5 font-mono text-xs font-normal tracking-[0.1em] text-haku-tertiary uppercase">
+          <span className="block pb-2">{group.label}</span>
+        </h2>
+      </div>}
       {group.items.map(item => {
         const count = counts?.[item.id]
         const countId = `${countPrefix}-${item.id}-count`
-        const link = <Link key={item.id} to={item.to}
+        const link = <Link to={item.to}
           aria-current={active === item.id ? "page" : undefined} aria-label={item.label}
           aria-describedby={count !== undefined ? countId : undefined}
           onClick={() => setOpen(false)} className={cn(buttonVariants({ variant: "ghost" }),
-            "mb-0.5 flex text-sm font-normal text-haku-secondary hover:text-haku-primary aria-[current=page]:bg-accent aria-[current=page]:text-haku-primary",
-            rail ? "size-10 justify-center px-0 sm:h-10" : "h-8 w-full justify-start px-2.5",
+            "mb-0.5 flex justify-start overflow-hidden whitespace-nowrap text-sm font-normal text-haku-secondary transition-[width,height,padding] hover:text-haku-primary aria-[current=page]:bg-accent aria-[current=page]:text-haku-primary",
+            navMotion, rail ? "h-10 w-10 ps-3.5 pe-0 sm:h-10" : "h-8 w-full ps-2.5 pe-2.5",
           )}>
           <StudioIcon icon={item.icon} strokeWidth={1.5} aria-hidden />
-          {!rail && item.label}
-          {count !== undefined && <span id={countId} className={rail ? "sr-only" : "ml-auto font-mono text-xs text-haku-tertiary"}>{count}</span>}
+          <span className={cn("transition-opacity", navMotion, rail && "opacity-0")}>{item.label}</span>
+          {count !== undefined && <span id={countId} className={cn("ml-auto font-mono text-xs text-haku-tertiary transition-opacity", navMotion, rail && "opacity-0")}>{count}</span>}
         </Link>
-        return rail ? <Tooltip key={item.id}>
+        return <Tooltip key={item.id} disabled={!rail}>
           <TooltipTrigger render={link} />
           <TooltipPopup role="tooltip" side="right" sideOffset={10}>{count === undefined ? item.label : `${item.label} · ${count}`}</TooltipPopup>
-        </Tooltip> : link
+        </Tooltip>
       })}
     </section>)}
   </nav>
@@ -134,7 +151,7 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
     <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:bg-popover focus:p-2">Skip to content</a>
     <ShellHeader>
       {desktop ? <>
-        <ShellBrand className={width}><Brand label={rail ? undefined : "Haku"} /></ShellBrand>
+        <ShellBrand className={sidebarMotion} style={{ width: rail ? brandWidth : 240 }}><span ref={brand} className="inline-flex"><Brand label="Haku" /></span></ShellBrand>
         <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 px-4 text-[13px]">
           {parentCrumb
             ? <Link to={parentCrumb.to} className="shrink-0 rounded-sm text-haku-secondary hover:underline focus-visible:ring-2 focus-visible:ring-ring">{parentCrumb.label}</Link>
@@ -161,13 +178,13 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
       </ShellHeaderActions>
     </ShellHeader>
     <div className="flex flex-1">
-      {desktop && <TooltipProvider delay={250}><aside className={cn("sticky top-14 flex h-[calc(100dvh-3.5rem)] shrink-0 flex-col border-r border-haku-divider", width)}>
+      {desktop && <TooltipProvider delay={250}><aside className={cn("sticky top-14 flex h-[calc(100dvh-3.5rem)] shrink-0 flex-col overflow-hidden border-r border-haku-divider", sidebarMotion, width)}>
         {navigation}
-        <div className={cn("border-t border-haku-divider p-2", rail && "text-center")}>
-          {rail ? <Tooltip>
+        <div className="border-t border-haku-divider p-2">
+          <Tooltip disabled={!rail}>
             <TooltipTrigger render={toggleButton} />
             <TooltipPopup role="tooltip" side="right" sideOffset={10}>Expand sidebar</TooltipPopup>
-          </Tooltip> : toggleButton}
+          </Tooltip>
         </div>
       </aside></TooltipProvider>}
       <main id="main" tabIndex={-1} className="min-w-0 flex-1 bg-haku-canvas">{children}</main>
