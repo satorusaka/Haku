@@ -39,16 +39,24 @@
   height: 28px;
 }
 .editor-bezel {
+  --editor-bezel-top: #2a2c31;
+  --editor-bezel-bottom: #141518;
   position: absolute;
   inset: calc(-1 * var(--editor-bezel));
   pointer-events: none;
+  border: 1.8px solid transparent;
   border-radius: calc(2 * var(--editor-bezel));
-  background: #1d1f23;
+  /* The rim follows the fill's gradient a step lighter, so it reads evenly around the bezel instead of as a
+     dark line along the top and a bright one along the bottom. */
+  background:
+    linear-gradient(180deg, var(--editor-bezel-top), var(--editor-bezel-bottom)) padding-box,
+    linear-gradient(180deg, color-mix(in srgb, var(--editor-bezel-top), #fff 9%), color-mix(in srgb, var(--editor-bezel-bottom), #fff 9%)) border-box;
   box-shadow: 0 9px 20px #0004;
-  transition: background-color .15s ease-out;
 }
 .editor-bezel[data-selected="true"] {
-  background: #25272c;
+  background:
+    linear-gradient(180deg, var(--editor-bezel-top), var(--editor-bezel-bottom)) padding-box,
+    linear-gradient(180deg, color-mix(in srgb, var(--editor-bezel-top), #fff 16%), color-mix(in srgb, var(--editor-bezel-bottom), #fff 16%)) border-box;
 }
 .editor-display-screen {
   position: relative;
