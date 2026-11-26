@@ -140,7 +140,7 @@ test "$(docker inspect -f '{{range .Mounts}}{{println .Destination}}{{end}}' "$a
 test "$(docker inspect -f '{{range .Mounts}}{{println .Destination}}{{end}}' "$migrate_id")" = /run/secrets/db_migration_password
 test "$(docker inspect -f '{{.HostConfig.LogConfig.Type}}' "$app_id" "$db_id" "$migrate_id")" = "$(printf 'local\nlocal\nlocal')"
 compose exec -T haku sh -ceu 'command -v node && ! command -v npm && ! command -v yarn' >/dev/null
-compose exec -T db sh -ceu 'test ! -e /usr/local/bin/gosu && command -v su-exec && apk --no-network info -e libxml2=2.13.9-r3' >/dev/null
+compose exec -T db sh -ceu 'test ! -e /usr/local/bin/gosu && command -v su-exec && apk --no-network info -e libxml2=2.13.9-r5' >/dev/null
 compose exec -T haku cat /app/LICENSE | cmp LICENSE -
 test "$(db_sql compose "SELECT count(*) FROM pg_roles WHERE rolname IN ('haku_app', 'haku_migrator') AND rolcanlogin AND NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls)")" = 2
 test "$(db_sql compose "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = 'haku_v1'")" = haku_migrator
