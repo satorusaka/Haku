@@ -58,7 +58,7 @@ test("canvas drop moves the same widget, while overlap keeps its position", asyn
   await drag(destination.x + 12 * scale, destination.y + 12 * scale, async () => {
     await expect(page.locator('.editor-drop[data-invalid="true"]')).toBeVisible()
   })
-  await expect(page.getByRole("status").filter({ hasText: "Overlaps" })).toBeVisible()
+  await expect(page.getByRole("region", { name: /notifications/i }).getByText(/Overlaps/)).toBeVisible()
   await expect.poll(async () => (await bounds(tile)).y).toBeCloseTo(placed.y, 1)
 
   await page.getByRole("button", { name: "Undo", exact: true }).click()

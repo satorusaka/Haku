@@ -4,6 +4,8 @@ import type { V1RuntimeWidgetState } from "@haku/contracts"
 import { ArrowLeft02Icon } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@/components/ui/collapsible"
+import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
@@ -29,7 +31,7 @@ export function lightPreviewState(widget: DraftWidget, resource?: BindableLight,
   }
 }
 
-const fieldLabel = "font-mono text-xs font-normal tracking-wider text-haku-secondary uppercase"
+const fieldLabel = "font-mono text-xs/4 font-normal tracking-wider text-haku-secondary uppercase sm:text-xs/4"
 
 export function WidgetInspector({ widget, page, pages, placement, resources, footprints, selectedCount, onBack, onEdit, onMove, onPlace, onUnplace, onDuplicate, onRemove }: {
   widget: DraftWidget
@@ -67,8 +69,8 @@ export function WidgetInspector({ widget, page, pages, placement, resources, foo
       <p className="mt-1 wrap-anywhere font-mono text-xs text-haku-secondary">{page.name} · {placement ? `Light ${width}×${height} · col ${placement.col + 1}, row ${placement.row + 1}` : "Unplaced"}</p>
       {selectedCount > 1 && <p className="mt-1 text-xs text-haku-secondary">{selectedCount} widgets selected</p>}
     </div>
-    <div className="grid gap-1">
-      <span id="editor-resource-label" className={fieldLabel}>Resource</span>
+    <Field className="items-stretch gap-1">
+      <FieldLabel id="editor-resource-label" className={fieldLabel}>Resource</FieldLabel>
       <Select items={options} value={widget.bindings.light ?? ""} onValueChange={value => {
         setIsOn(false)
         onEdit({ ...widget, bindings: { ...widget.bindings, light: value || null } })
@@ -83,44 +85,44 @@ export function WidgetInspector({ widget, page, pages, placement, resources, foo
       {resource && <div><StatusBadge tone={resource.allowDeviceControl ? "positive" : "neutral"}>
         {resource.allowDeviceControl ? "Control allowed" : "Read-only"}
       </StatusBadge></div>}
-    </div>
+    </Field>
     {placement && <div className="grid gap-1">
       <span id="editor-footprint-label" className={fieldLabel}>Footprint</span>
-      {footprints.length > 1 ? <SegmentedControl role="group" aria-labelledby="editor-footprint-label" className="w-full flex-wrap">
+      <SegmentedControl role="group" aria-labelledby="editor-footprint-label" className="w-full flex-wrap">
         {footprints.map(size => {
           const active = size.cols === width && size.rows === height
           return <SegmentedControlItem key={`${size.cols}x${size.rows}`} className="flex-1 font-normal" aria-pressed={active}
-            data-pressed={active || undefined} onClick={() => {
+            data-pressed={active || undefined} disabled={footprints.length < 2} onClick={() => {
               if (!active) onMove({ pageId: page.id, placement: { ...placement, ...size } })
             }}>{size.cols}×{size.rows}</SegmentedControlItem>
         })}
-      </SegmentedControl> : <p className="rounded-md border border-haku-divider px-2.5 py-1.5 text-haku-secondary">{width}×{height}</p>}
+      </SegmentedControl>
     </div>}
     <div className="grid gap-4 border-t border-haku-divider-subtle pt-4">
-      <label className="grid gap-1"><span className={fieldLabel}>Widget label</span>
+      <Field className="items-stretch gap-1"><FieldLabel className={fieldLabel}>Widget label</FieldLabel>
         <Input maxLength={120} defaultValue={widgetName(widget)} key={`${widget.id}-${widget.settings.label}`}
           onBlur={event => {
             const label = event.target.value.trim()
             if (label && label !== widget.settings.label) onEdit({ ...widget, settings: { ...widget.settings, label } })
             else if (!label) event.target.value = widgetName(widget)
           }} />
-      </label>
-      <div className="grid gap-1">
-        <span id="editor-placement-label" className={fieldLabel}>Place on page</span>
+      </Field>
+      <Field className="items-stretch gap-1">
+        <FieldLabel id="editor-placement-label" className={fieldLabel}>Place on page</FieldLabel>
         <Select value={null} onValueChange={id => {
           if (id) onPlace(id, { cols: width, rows: height })
         }}>
           <SelectTrigger aria-labelledby="editor-placement-label"><SelectValue placeholder="Choose a page" /></SelectTrigger>
           <SelectPopup alignItemWithTrigger={false}>{pages.map(item => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}</SelectPopup>
         </Select>
-      </div>
-      <details>
-        <summary className="cursor-pointer rounded-sm text-haku-secondary hover:text-haku-primary focus-visible:outline-ring">Simulated preview</summary>
-        <div className="editor-light-preview mt-3 h-28 w-full">
+      </Field>
+      <Collapsible>
+        <CollapsibleTrigger className="cursor-pointer rounded-sm text-haku-secondary hover:text-haku-primary focus-visible:outline-ring">Simulated preview</CollapsibleTrigger>
+        <CollapsiblePanel><div className="editor-light-preview mt-3 h-28 w-full">
           <DisplaySurface><LightWidget widget={widget} state={lightPreviewState(widget, resource, isOn)} rows={2}
             onIntent={intent => setIsOn(intent.args.isOn)} /></DisplaySurface>
-        </div>
-      </details>
+        </div></CollapsiblePanel>
+      </Collapsible>
       <div className="flex flex-wrap gap-2">
         {placement && <Button variant="outline" size="sm" onClick={onUnplace}>Unplace</Button>}
         <Button variant="outline" size="sm" onClick={onDuplicate}>Duplicate</Button>

@@ -6,13 +6,18 @@ import { useStore } from "zustand"
 import { Link } from "react-router"
 import { Add01Icon, ArrowLeft02Icon, Cursor01Icon, HandIcon, Layers01Icon, Undo02Icon, Redo02Icon } from "@hugeicons/core-free-icons"
 import { Alert } from "@/components/ui/alert"
+import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb"
 import { ActionMenu } from "@/components/haku/action-menu"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "@/components/ui/dialog"
+import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { MenuItem } from "@/components/ui/menu"
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
+import { ToastProvider, toastManager } from "@/components/ui/toast"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Toolbar, ToolbarButton, ToolbarGroup, ToolbarSeparator } from "@/components/ui/toolbar"
 import { orderedPages } from "@/features/displays/page-order"
 import { Brand } from "@/shell/app-shell"
 import { useMediaQuery } from "@/shell/use-media-query"
@@ -44,7 +49,6 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   const [hand, setHand] = useState(false)
   const [widgetIds, setWidgetIds] = useState<string[]>([])
   const [picker, setPicker] = useState(false)
-  const [reason, setReason] = useState("")
   const [editPage, setEditPage] = useState<{ id?: string; name: string } | null>(null)
   const [chromeRef, chrome] = useElementHeight<HTMLDivElement>()
   useEffect(() => {
@@ -90,8 +94,8 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
 
   function move(moves: WidgetMove[]) {
     const error = placementIssue(configuration, orientation, moves)
-    setReason(error ?? "")
-    if (!error && moves.length) commit(moveWidgets(draft, orientation, moves))
+    if (error) showPlacementIssue(error)
+    else if (moves.length) commit(moveWidgets(draft, orientation, moves))
   }
 
   function shortcut(event: KeyboardEvent<HTMLElement>) {
@@ -136,7 +140,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   const change = (next: V1Configuration) => {
     if (next !== configuration) commit({ ...draft, configuration: next })
   }
-  const pageActions = (page: EditorPage, index: number, total: number) => readOnly ? null : <ActionMenu label={`Actions for ${page.name}`}>
+  const pageActions = (page: EditorPage, index: number, total: number) => readOnly ? null : <ActionMenu variant="ghost" label={`Actions for ${page.name}`}>
     <MenuItem onClick={() => setEditPage({ id: page.id, name: page.name })}>Rename…</MenuItem>
     <MenuItem disabled={configuration.homePageId === page.id} onClick={() => change({ ...configuration, homePageId: page.id })}>Set as Home</MenuItem>
     <MenuItem disabled={index === 0} onClick={() => change(reorderPage(configuration, page.id, -1))}>Move earlier</MenuItem>
@@ -162,17 +166,23 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   const unplacedBadge = unplaced > 0 && <StatusBadge tone="warning">{unplaced} unplaced</StatusBadge>
   const missing = !readOnly && wide && missingLayouts(configuration).length > 0
 
-  return <main onKeyDown={shortcut} className={`editor-workspace flex min-h-dvh flex-col bg-haku-canvas text-haku-primary${wide ? " studio-shell-type" : ""}`}>
+  return <ToastProvider position="bottom-center"><main onKeyDown={shortcut} className={`editor-workspace flex min-h-dvh flex-col bg-haku-canvas text-haku-primary${wide ? " studio-shell-type" : ""}`}>
     <header className="flex h-14 shrink-0 items-center gap-4 border-b border-haku-divider-subtle bg-shell px-4">
       <Brand label="Haku" />
-      {wide && pagesLink ? <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-2 border-s border-haku-divider ps-4 text-[13px]">
-        <Button render={<Link to={pagesLink} />} variant="ghost" size="sm" className="-ms-1.5 px-1.5 font-normal text-haku-secondary"
-          aria-label="Displays, back to Pages" title="Back to Pages">
-          <StudioIcon icon={ArrowLeft02Icon} aria-hidden />Displays
-        </Button>
-        <span aria-hidden className="text-haku-tertiary">/</span>
-        <h1 className="truncate font-normal" aria-current="page">{name}</h1>
-      </nav> : <h1 className="min-w-0 flex-1 truncate border-s ps-4 text-sm font-medium">{name}</h1>}
+      {wide && pagesLink ? <Breadcrumb aria-label="Breadcrumb" className="min-w-0 flex-1 border-s border-haku-divider ps-4">
+        <BreadcrumbList className="flex-nowrap text-[13px] sm:gap-2">
+          <BreadcrumbItem>
+            <BreadcrumbLink render={<Link to={pagesLink} />} className="inline-flex items-center gap-1.5 text-haku-secondary"
+              aria-label="Displays, back to Pages" title="Back to Pages">
+              <StudioIcon icon={ArrowLeft02Icon} className="size-4" aria-hidden />Displays
+            </BreadcrumbLink>
+          </BreadcrumbItem>
+          <BreadcrumbSeparator className="text-haku-tertiary">/</BreadcrumbSeparator>
+          <BreadcrumbItem className="min-w-0">
+            <h1 className="min-w-0 truncate font-normal"><BreadcrumbPage className="text-haku-primary">{name}</BreadcrumbPage></h1>
+          </BreadcrumbItem>
+        </BreadcrumbList>
+      </Breadcrumb> : <h1 className="min-w-0 flex-1 truncate border-s ps-4 text-sm font-medium">{name}</h1>}
       {header}
     </header>
     {wide ? <div className="flex h-[max(36rem,calc(100dvh-3.5rem))] min-h-0">
@@ -196,26 +206,27 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
             onAddWidget={!readOnly && lightId && !full ? id => { selectPage(id); setPicker(true) } : undefined}
             selectedWidgets={widgetIds} onSelectWidgets={setWidgetIds} onMoveWidgets={move} parking={draft.parking} resources={resources} footprints={footprints} readOnly={readOnly} lightId={lightId}
             chrome={chrome}
-            toolbar={<>
-              {reason && <div role="status" className="absolute bottom-20 left-8 z-20 max-w-80 rounded-lg border bg-popover p-3 text-sm shadow-md">
-                {reason}<Button className="ms-2" size="sm" variant="ghost" onClick={() => setReason("")}>Dismiss</Button>
-              </div>}
-              <div role="group" aria-label="Canvas tools" className="editor-canvas-tools absolute z-10 bottom-[22px] left-1/2 flex h-12 -translate-x-1/2 items-center gap-1.5 rounded-xl border border-haku-divider bg-haku-raised px-1.5 shadow-md">
-                {lightId && !readOnly && <Button variant="jade" size="sm" disabled={full || !pages.length}
-                  onClick={() => setPicker(true)}><StudioIcon icon={Add01Icon} />Add widget</Button>}
-                {!readOnly && <Button variant="outline" size="sm" disabled={configuration.pages.length >= 32}
-                  onClick={() => setEditPage({ name: "" })}><StudioIcon icon={Layers01Icon} />Add page</Button>}
-                <div role="group" aria-label="Canvas mode" className="flex rounded-md bg-shell p-0.5">
-                  <Button variant="ghost" size="icon-sm" className="editor-tool-mode" aria-label="Select" aria-pressed={!hand} onClick={() => setHand(false)}><StudioIcon icon={Cursor01Icon} /></Button>
-                  <Button variant="ghost" size="icon-sm" className="editor-tool-mode" aria-label="Pan" aria-pressed={hand} onClick={() => setHand(true)}><StudioIcon icon={HandIcon} /></Button>
-                </div>
-                <div role="group" aria-label="History" className="flex rounded-md bg-shell p-0.5">
-                  <Button variant="ghost" size="icon-sm" aria-label="Undo" disabled={readOnly || !before.length} onClick={undo}><StudioIcon icon={Undo02Icon} /></Button>
-                  <Button variant="ghost" size="icon-sm" aria-label="Redo" disabled={readOnly || !after.length} onClick={redo}><StudioIcon icon={Redo02Icon} /></Button>
-                </div>
-                <EditorZoom chrome={chrome} />
-              </div>
-            </>} />
+            toolbar={<Toolbar aria-label="Canvas tools" className="editor-canvas-tools absolute z-10 bottom-[22px] left-1/2 h-12 -translate-x-1/2 items-center gap-1.5 border-haku-divider bg-haku-raised px-1.5 shadow-md">
+              {!readOnly && <ToolbarGroup>
+                {lightId && <ToolbarButton disabled={full || !pages.length} onClick={() => setPicker(true)}
+                  render={<Button variant="jade" size="sm" />}><StudioIcon icon={Add01Icon} />Add widget</ToolbarButton>}
+                <ToolbarButton disabled={configuration.pages.length >= 32} onClick={() => setEditPage({ name: "" })}
+                  render={<Button variant="outline" size="sm" />}><StudioIcon icon={Layers01Icon} />Add page</ToolbarButton>
+              </ToolbarGroup>}
+              {!readOnly && <ToolbarSeparator orientation="vertical" />}
+              <ToggleGroup aria-label="Canvas mode" size="sm" value={[hand ? "pan" : "select"]}
+                onValueChange={value => { if (value[0]) setHand(value[0] === "pan") }} className="rounded-md bg-shell p-0.5">
+                <ToolbarButton render={<ToggleGroupItem value="select" aria-label="Select" className="editor-tool-mode" />}><StudioIcon icon={Cursor01Icon} /></ToolbarButton>
+                <ToolbarButton render={<ToggleGroupItem value="pan" aria-label="Pan" className="editor-tool-mode" />}><StudioIcon icon={HandIcon} /></ToolbarButton>
+              </ToggleGroup>
+              <ToolbarGroup aria-label="History" className="gap-0 rounded-md bg-shell p-0.5">
+                <ToolbarButton disabled={readOnly || !before.length} onClick={undo} aria-label="Undo"
+                  render={<Button variant="ghost" size="icon-sm" />}><StudioIcon icon={Undo02Icon} /></ToolbarButton>
+                <ToolbarButton disabled={readOnly || !after.length} onClick={redo} aria-label="Redo"
+                  render={<Button variant="ghost" size="icon-sm" />}><StudioIcon icon={Redo02Icon} /></ToolbarButton>
+              </ToolbarGroup>
+              <EditorZoom chrome={chrome} />
+            </Toolbar>} />
         </ReactFlowProvider>}
       </section>
       <aside aria-label={picked ? "Widget inspector" : "Page inspector"} className="w-[300px] shrink-0 overflow-y-auto border-s border-haku-divider-subtle bg-shell p-5">
@@ -233,7 +244,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
               const occupied = page?.layouts[orientation]?.placements.filter(item => item.instanceId !== picked.widget.id) ?? []
               const placement = firstFree(profile, occupied, picked.widget.id, size)
               if (placement) move([{ id: picked.widget.id, target: { pageId, placement } }])
-              else setReason("No free space for that footprint.")
+              else showPlacementIssue("No free space for that footprint.")
             }}
             onUnplace={() => move([{ id: picked.widget.id, target: { parking: defaultParking(configuration, picked.page.id, orientation, picked.page.widgets.indexOf(picked.widget)) } }])}
             onDuplicate={() => addLight(picked.widget)}
@@ -285,8 +296,10 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
           <DialogHeader>
             <DialogTitle>{editPage.id ? "Rename page" : "Add page"}</DialogTitle>
             <DialogDescription>{editPage.id ? "Change the name shown in Studio and on the display." : "Create a Grid page for this display."}</DialogDescription>
-            <label className="grid gap-1 text-sm">Page name<Input required maxLength={120} value={editPage.name}
-              onChange={event => setEditPage({ ...editPage, name: event.target.value })} /></label>
+            <Field>
+              <FieldLabel>Page name</FieldLabel>
+              <Input required maxLength={120} value={editPage.name} onChange={event => setEditPage({ ...editPage, name: event.target.value })} />
+            </Field>
           </DialogHeader>
           <DialogFooter><DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
             <Button type="submit" variant="jade" disabled={!editPage.name.trim()}>{editPage.id ? "Save name" : "Add page"}</Button>
@@ -294,7 +307,11 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
         </form>
       </DialogPopup>}
     </Dialog>
-  </main>
+  </main></ToastProvider>
+}
+
+function showPlacementIssue(description: string) {
+  toastManager.add({ id: "editor-placement", type: "error", title: "Can't place widget", description })
 }
 
 function OrientationSwitch({ value, available, onChange }: {

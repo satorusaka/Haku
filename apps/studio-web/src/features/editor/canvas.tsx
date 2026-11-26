@@ -6,6 +6,7 @@ import { Add01Icon, GridViewIcon, ZoomInIcon, ZoomOutIcon } from "@hugeicons/cor
 import "@xyflow/react/dist/style.css"
 import "@haku/renderer-react/style.css"
 import { Button } from "@/components/ui/button"
+import { ToolbarButton, ToolbarGroup } from "@/components/ui/toolbar"
 import { StudioIcon } from "@/components/haku/icon"
 import { StatusBadge } from "@/shell/status-badge"
 import { orderedPages } from "@/features/displays/page-order"
@@ -406,10 +407,14 @@ export function EditorZoom({ chrome = 0 }: { chrome?: number }) {
     const adjusted = keepPageLabelVisible(previous, viewport, chrome)
     if (adjusted !== viewport) await flow.setViewport(adjusted)
   }
-  return <div role="group" className="flex items-center rounded-md bg-shell p-0.5" aria-label="Canvas zoom">
-    <Button size="icon-sm" variant="ghost" aria-label="Zoom out" onClick={() => void zoomWithVisibleLabel(() => flow.zoomOut())}><StudioIcon icon={ZoomOutIcon} /></Button>
-    <Button size="sm" variant="ghost" className="font-mono font-normal text-haku-secondary" aria-label="Zoom to 100%" onClick={() => void zoomWithVisibleLabel(() => flow.zoomTo(1))}>{Math.round(zoom * 100)}%</Button>
-    <Button size="icon-sm" variant="ghost" aria-label="Zoom in" onClick={() => void zoomWithVisibleLabel(() => flow.zoomIn())}><StudioIcon icon={ZoomInIcon} /></Button>
-    <Button size="icon-sm" variant="ghost" aria-label="Fit pages" title="Fit pages" onClick={() => void flow.fitView({ padding: fitPadding(chrome), maxZoom: 1 })}><StudioIcon icon={GridViewIcon} /></Button>
-  </div>
+  return <ToolbarGroup className="gap-0 rounded-md bg-shell p-0.5" aria-label="Canvas zoom">
+    <ToolbarButton aria-label="Zoom out" onClick={() => void zoomWithVisibleLabel(() => flow.zoomOut())}
+      render={<Button size="icon-sm" variant="ghost" />}><StudioIcon icon={ZoomOutIcon} /></ToolbarButton>
+    <ToolbarButton aria-label="Zoom to 100%" onClick={() => void zoomWithVisibleLabel(() => flow.zoomTo(1))}
+      render={<Button size="sm" variant="ghost" className="font-mono font-normal text-haku-secondary" />}>{Math.round(zoom * 100)}%</ToolbarButton>
+    <ToolbarButton aria-label="Zoom in" onClick={() => void zoomWithVisibleLabel(() => flow.zoomIn())}
+      render={<Button size="icon-sm" variant="ghost" />}><StudioIcon icon={ZoomInIcon} /></ToolbarButton>
+    <ToolbarButton aria-label="Fit pages" title="Fit pages" onClick={() => void flow.fitView({ padding: fitPadding(chrome), maxZoom: 1 })}
+      render={<Button size="icon-sm" variant="ghost" />}><StudioIcon icon={GridViewIcon} /></ToolbarButton>
+  </ToolbarGroup>
 }
