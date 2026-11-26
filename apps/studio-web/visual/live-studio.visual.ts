@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
+import type { V1Configuration } from "@haku/contracts"
 
 const owner = { id: "00000000-0000-4000-8000-00000000000a", username: "kai", role: "owner", active: true, oidcLinked: true }
 const space = { id: "5b0c6a8e-1f2d-4c3b-9a7e-000000000001", name: "Kitchen", archived: false }
@@ -11,7 +12,7 @@ const display = {
   archived: false,
 }
 
-const configuration = {
+const configuration: V1Configuration = {
   formatVersion: 1,
   defaultOrientation: "landscape",
   profiles: { landscape: { cols: 10, rows: 6, widthCssPx: 800, heightCssPx: 480, paddingCssPx: 12, gapCssPx: 8 } },
@@ -22,7 +23,15 @@ const configuration = {
 
 // Keep visual baselines deterministic. The separate rehearsal uses the real Server v1 and IdP.
 async function mockStudio(page: Page, signedIn = false) {
-  const state = { signedIn, displayError: false, oidcAvailable: true }
+  const state = {
+    signedIn,
+    displayError: false,
+    oidcAvailable: true,
+    revision: configuration,
+    draft: configuration,
+    unpublished: false,
+    draftError: false,
+  }
   const list = (items: unknown[]) => ({ items, nextCursor: null })
   await page.route("**/health/ready", route => route.fulfill({ status: 200 }))
   await page.route("**/api/v1/**", async route => {
@@ -46,9 +55,12 @@ async function mockStudio(page: Page, signedIn = false) {
       id: "00000000-0000-4000-8000-00000000000b", username: "mika", role: "editor", active: false, oidcLinked: false,
     }]))
     if (path === `/spaces/${space.id}/displays`) return state.displayError ? fail(500, "UNAVAILABLE") : ok(list([display]))
-    if (path === `/displays/${display.id}`) return ok(display)
+    if (path === `/displays/${display.id}`) return ok(state.unpublished ? { ...display, activeRevisionId: null } : display)
+    if (path === `/displays/${display.id}/draft`) {
+      return state.draftError ? fail(503, "UNAVAILABLE") : ok({ version: 2, configuration: state.draft, activeRevisionId: state.unpublished ? null : display.activeRevisionId })
+    }
     if (path === `/displays/${display.id}/publications/${display.activeRevisionId}`) {
-      return ok({ id: display.activeRevisionId, displayId: display.id, publishedAt: "2026-11-21T09:40:00Z", configuration })
+      return ok({ id: display.activeRevisionId, displayId: display.id, publishedAt: "2026-11-21T09:40:00Z", configuration: state.revision })
     }
     if (path === `/displays/${display.id}/pairings`) {
       return ok(list([{
@@ -136,4 +148,75 @@ test("live sidebar counts and collapsed tooltips follow collection totals", asyn
   await expect(page.getByRole("tooltip").filter({ hasText: "Spaces · 1" })).toBeVisible()
   await page.getByRole("button", { name: "Expand sidebar" }).hover()
   await expect(page.getByRole("tooltip").filter({ hasText: "Expand sidebar" })).toBeVisible()
+})
+
+test("Display Pages keeps the published order and inspects an incomplete draft", async ({ page }, info) => {
+  const mobile = info.project.name === "phone-390"
+  await page.addInitScript(theme => localStorage.setItem("haku.studio.theme", theme), mobile ? "light" : "dark")
+  const server = await mockStudio(page, true)
+  const base = {
+    id: "page-1", name: "Today", background: null, widgets: [],
+    layouts: {
+      landscape: { type: "grid", placements: [] },
+      portrait: { type: "grid", placements: [] },
+    },
+  } satisfies V1Configuration["pages"][number]
+  const lights = { ...base, id: "page-2", name: "Lights" }
+  const climate = { ...base, id: "page-3", name: "Climate" }
+  server.revision = {
+    ...server.revision,
+    profiles: {
+      ...server.revision.profiles,
+      portrait: { cols: 6, rows: 10, widthCssPx: 480, heightCssPx: 800, paddingCssPx: 12, gapCssPx: 8 },
+    },
+    pages: [base, lights, climate],
+    pageOrder: [lights.id, base.id, climate.id],
+  }
+  const placedWidget = { id: "00000000-0000-4000-8000-000000000011", definitionId: "00000000-0000-4000-8000-000000000001", settings: {}, bindings: {} }
+  const editedClimate: V1Configuration["pages"][number] = {
+    ...climate,
+    widgets: [placedWidget, { ...placedWidget, id: "00000000-0000-4000-8000-000000000012" }],
+    layouts: {
+      ...climate.layouts,
+      portrait: { type: "grid", placements: [{ instanceId: placedWidget.id, col: 0, row: 0, cols: 1, rows: 1 }] },
+    },
+  }
+  const morning = { ...base, id: "page-4", name: "Morning" }
+  server.draft = {
+    ...server.revision,
+    pages: [base, lights, editedClimate, morning],
+    pageOrder: [lights.id, "missing", base.id, climate.id],
+  }
+  await page.goto(`displays/${display.id}?tab=pages`)
+  const pages = page.getByRole(mobile ? "list" : "table", { name: "Display pages" })
+  await expect(page.getByRole("tab", { name: "Pages · 3" })).toHaveAttribute("aria-selected", "true")
+  await expect(pages.getByText("Morning")).toHaveCount(0)
+  await page.getByRole("button", { name: "Draft", exact: true }).click()
+  await expect(page.getByRole("tab", { name: "Pages · 4" })).toHaveAttribute("aria-selected", "true")
+  await expect(pages.getByText("01", { exact: true })).toBeVisible()
+  await expect(pages.getByText("04", { exact: true })).toBeVisible()
+  await expect(pages.getByText("Home", { exact: true })).toBeVisible()
+  await expect(pages.getByText("Edited", { exact: true })).toBeVisible()
+  await expect(pages.getByText("1 placed · 1 unplaced", { exact: !mobile })).toBeVisible()
+  await expect(pages.getByText("New", { exact: true })).toBeVisible()
+  await expect(page).toHaveScreenshot("X1-display-draft-pages.png", { scale: "css" })
+  await page.getByRole("button", { name: "Published", exact: true }).click()
+  await expect(pages.getByText("Morning")).toHaveCount(0)
+  await expect(page.getByRole("tab", { name: "Pages · 3" })).toBeVisible()
+})
+
+test("Display Pages retries a failed draft read and shows the empty state", async ({ page }) => {
+  const server = await mockStudio(page, true)
+  server.unpublished = true
+  server.draftError = true
+  server.draft = { ...server.draft, pages: [], pageOrder: [], homePageId: null }
+  await page.goto(`displays/${display.id}?tab=pages`)
+  await expect(page.getByRole("heading", { name: "Draft pages" })).toBeVisible()
+  await expect(page.getByRole("group", { name: "Page version" })).toHaveCount(0)
+  const retry = page.getByRole("button", { name: "Retry pages" })
+  await expect(retry).toBeVisible()
+  server.draftError = false
+  await retry.click()
+  await expect(page.getByRole("heading", { name: "No pages", exact: true })).toBeVisible()
+  await expect(page.getByRole("tab", { name: "Pages · 0" })).toBeVisible()
 })

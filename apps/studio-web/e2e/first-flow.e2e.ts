@@ -1,5 +1,7 @@
 import { expect, test, type Browser, type Page, type TestInfo } from "@playwright/test"
 import jsQR from "jsqr"
+import { randomUUID } from "node:crypto"
+import type { V1Configuration } from "@haku/contracts"
 import { PNG } from "pngjs"
 
 const env = (name: string) => process.env[name] ?? ""
@@ -356,9 +358,10 @@ test("Editors only see their Spaces and have no pairing access", async ({ page }
 })
 
 test("Owner manages a display while Editors can inspect its pages and publication history", async ({ page, browser }, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   await openOwnerStudio(page)
   const original = "Display management rehearsal"
-  const renamed = "Studio rehearsal panel"
+  const renamed = "Kitchen panel"
   const pair = await createDisplay(page, original)
   const pairingUrl = await pair.getByRole("textbox", { name: "Pairing link" }).inputValue()
   const launch = new URL(pairingUrl)
@@ -366,12 +369,34 @@ test("Owner manages a display while Editors can inspect its pages and publicatio
   const id = launch.pathname.split("/").at(-1)!
   const api = `${origin}/api/v1/displays/${id}`
   const headers = { Origin: origin }
-  const first = await page.request.post(api + "/publications", { headers, data: { expectedVersion: 0, expectedRevisionId: null } })
+  const initial = await (await page.request.get(api + "/draft")).json() as { version: number; configuration: V1Configuration }
+  const { configuration } = initial
+  const home = configuration.pages[0]
+  if (!home) throw new Error("A new display must have an initial Home page.")
+  home.layouts.portrait = { type: "grid", placements: [] }
+  configuration.profiles.portrait = { widthCssPx: 480, heightCssPx: 800, cols: 6, rows: 10, paddingCssPx: 12, gapCssPx: 8 }
+  const lights = { ...structuredClone(home), id: randomUUID(), name: "Lights" }
+  const climate = { ...structuredClone(home), id: randomUUID(), name: "Climate" }
+  configuration.pages.push(lights, climate)
+  configuration.pageOrder = [lights.id, home.id, climate.id]
+  const initialSave = await page.request.put(api + "/draft", { headers, data: { expectedVersion: initial.version, configuration } })
+  expect(initialSave.status()).toBe(200)
+  const { version: publishedVersion } = await initialSave.json()
+  const first = await page.request.post(api + "/publications", { headers, data: { expectedVersion: publishedVersion, expectedRevisionId: null } })
   expect(first.status()).toBe(201)
   const { id: firstRevision } = await first.json()
-  const { version, configuration } = await (await page.request.get(api + "/draft")).json()
-  configuration.pages[0].name = "Draft schedule"
-  const saved = await page.request.put(api + "/draft", { headers, data: { expectedVersion: version, configuration } })
+
+  const catalog = await page.request.get(origin + "/api/v1/widgets")
+  const { items: definitions } = await catalog.json()
+  const definitionId = definitions.find((item: { key: string }) => item.key === "haku.light").id
+  const thermostat = { id: randomUUID(), definitionId, settings: { label: "Thermostat" }, bindings: {} }
+  climate.widgets = [thermostat, { ...thermostat, id: randomUUID(), settings: { label: "Fan" } }]
+  climate.layouts.portrait = { type: "grid", placements: [{ instanceId: thermostat.id, col: 0, row: 0, cols: 2, rows: 2 }] }
+  const morning = { ...structuredClone(home), id: randomUUID(), name: "Morning schedule" }
+  delete morning.layouts.portrait
+  configuration.pages.push(morning)
+  configuration.pageOrder = [lights.id, home.id, climate.id, morning.id]
+  const saved = await page.request.put(api + "/draft", { headers, data: { expectedVersion: publishedVersion, configuration } })
   expect(saved.status()).toBe(200)
   const kiosk = await pairInSeparateBrowser(browser, pairingUrl)
   try {
@@ -392,11 +417,25 @@ test("Owner manages a display while Editors can inspect its pages and publicatio
     const session = await kiosk.request.get(`${origin}/api/v1/runtime/session`)
     expect((await session.json()).activeRevisionId).toBe(firstRevision)
 
-    await page.getByRole("tab", { name: "Pages", exact: true }).click()
-    await expect(page.getByRole("heading", { name: "Published pages" })).toBeVisible()
-    await expect(page.getByRole("list", { name: "Display pages" })).toContainText("Home")
-    await page.getByRole("button", { name: "Show draft pages" }).click()
-    await expect(page.getByRole("list", { name: "Display pages" })).toContainText("Draft schedule")
+    const pages = page.getByRole("tab", { name: "Pages · 3", exact: true })
+    await pages.click()
+    const table = page.getByRole("table", { name: "Display pages" })
+    const names = table.getByRole("rowheader")
+    await expect(names).toHaveText([/01.*Lights/, /02.*Home/, /03.*Climate/])
+    await expect(table.getByRole("row").nth(2).getByRole("cell").getByText("Home", { exact: true })).toBeVisible()
+    await expect(table.getByRole("columnheader", { name: "Portrait layout" })).toBeVisible()
+    await expect(table.getByRole("row").filter({ hasText: "Climate" })).toContainText("Published")
+    await capture(page, info, "X1-display-published-pages")
+    await page.getByRole("button", { name: "Draft", exact: true }).press("Space")
+    await expect(page.getByRole("tab", { name: "Pages · 4", exact: true })).toHaveAttribute("aria-selected", "true")
+    await expect(names).toHaveText([/01.*Lights/, /02.*Home/, /03.*Climate/, /04.*Morning schedule/])
+    const edited = table.getByRole("row").filter({ hasText: "Climate" })
+    await expect(edited).toContainText("Edited")
+    await expect(edited).toContainText("1 placed · 1 unplaced")
+    await expect(edited).toContainText("2 widgets")
+    const added = table.getByRole("row").filter({ hasText: "Morning schedule" })
+    await expect(added).toContainText("New")
+    await expect(added).toContainText("No layout")
     await capture(page, info, "X1-display-draft-pages")
     await page.getByRole("tab", { name: "Publication history" }).click()
     await expect(page.getByRole("list", { name: "Published revisions" })).toContainText("Active")
@@ -409,7 +448,16 @@ test("Owner manages a display while Editors can inspect its pages and publicatio
       try {
         const editorPage = await context.newPage()
         await signIn(editorPage, editor)
-        await editorPage.goto(`displays/${id}?tab=history`)
+        await editorPage.setViewportSize({ width: 390, height: 844 })
+        await editorPage.evaluate(() => localStorage.setItem("haku.studio.theme", "light"))
+        await editorPage.goto(`displays/${id}?tab=pages`)
+        const phonePages = editorPage.getByRole("list", { name: "Display pages" })
+        await expect(phonePages.getByRole("listitem")).toHaveCount(3)
+        await editorPage.getByRole("button", { name: "Draft", exact: true }).click()
+        await expect(phonePages.getByRole("listitem")).toHaveCount(4)
+        await expect(phonePages).toContainText("1 placed · 1 unplaced")
+        await capture(editorPage, info, "X1-display-draft-pages-phone")
+        await editorPage.getByRole("tab", { name: "Publication history" }).click()
         await expect(editorPage.getByRole("list", { name: "Published revisions" })).toBeVisible()
         await expect(editorPage.getByRole("button", { name: "Display actions" })).toHaveCount(0)
         await expect(editorPage.getByRole("link", { name: "Open display" })).toBeVisible()
