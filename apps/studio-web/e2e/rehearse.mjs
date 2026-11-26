@@ -2,7 +2,7 @@
 // provides throwaway TLS and PostgreSQL. Serves /studio/ from this app's build and proxies every
 // other path (API, /health, /display/:id and its WebSocket) to an in-process Server v1.
 import { spawn } from 'node:child_process'
-import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto'
+import { createHash, X509Certificate, generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import { request as httpRequest } from 'node:http'
 import { createServer } from 'node:https'
@@ -59,6 +59,8 @@ try {
   pool.on('error', () => {})
 
   const [cert, key] = await Promise.all([readFile(root + '/tls.crt'), readFile(root + '/tls.key')])
+  // Chrome's service workers need a trusted TLS origin even when a test context ignores certificate errors.
+  const certificatePin = createHash('sha256').update(new X509Certificate(cert).publicKey.export({ type: 'spki', format: 'der' })).digest('base64')
   let appPort
   front = createServer({ cert, key }, async (req, res) => {
     const url = new URL(req.url, 'https://rehearsal')
@@ -217,6 +219,7 @@ To pair a display, open a pairing link from Studio in a separate browser window
           HAKU_E2E_ORIGIN: origin,
           HAKU_E2E_OIDC_ISSUER: issuer,
           HAKU_E2E_INSECURE_TLS: '1',
+          HAKU_E2E_TLS_SPKI: certificatePin,
           HAKU_E2E_OWNER_USERNAME: accounts.owner.username,
           HAKU_E2E_OWNER_PASSWORD: accounts.owner.password,
           HAKU_E2E_OWNER_SESSION: cookie.slice(cookie.indexOf('=') + 1),

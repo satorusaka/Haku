@@ -1,0 +1,21 @@
+body { margin: 0; background: #0b0c0e; }
+.react-display { display: grid; place-items: center; width: 100vw; height: 100dvh; overflow: hidden; background: var(--hd-canvas); touch-action: none; }
+.react-display-viewport { overflow: hidden; }
+.react-display-message { display: grid; justify-items: center; padding: 24px; text-align: center; }
+.react-display-message h1 { font-size: clamp(22px, 4vw, 34px); font-weight: 500; }
+.react-display-message p { color: var(--hd-label); }
+.react-display-controls { display: flex; gap: 8px; border-radius: 16px; padding: 6px; position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%); background: var(--hd-chassis); opacity: 0; pointer-events: none; }
+.react-display-controls[data-visible="true"], .react-display-controls:focus-within { opacity: 1; pointer-events: auto; }
+.react-display button, .react-display select { font: inherit; }
+.react-display-controls button, .react-display-message button, .react-display-settings button, .react-display-settings select {
+  min-height: 44px; border: 1px solid var(--hd-edge); background: var(--hd-chassis); color: var(--hd-text); border-radius: 8px; padding: 0 14px;
+}
+.react-display button:focus-visible, .react-display select:focus-visible { outline: 2px solid var(--hd-led); outline-offset: 3px; }
+.react-display-controls button:disabled { color: var(--hd-label); }
+.react-display-status { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); border: 1px solid var(--hd-edge); border-radius: 100px; background: var(--hd-chassis); color: var(--hd-text); padding: 6px 12px; }
+.react-display-placeholder { box-sizing: border-box; display: grid; align-content: center; padding: 8px; width: 100%; height: 100%; border-radius: 16px; background: var(--hd-chassis); overflow: hidden; }
+.react-display-placeholder small { color: var(--hd-label); }
+.react-display-settings { width: min(380px, calc(100vw - 48px)); border: 1px solid var(--hd-edge); border-radius: 16px; background: var(--hd-chassis); color: var(--hd-text); padding: 16px; }
+.react-display-settings::backdrop { background: #0009; }
+.react-display-settings label { display: block; margin: 10px 0; }
+.react-display-settings-actions { display: flex; gap: 8px; margin-top: 12px; }

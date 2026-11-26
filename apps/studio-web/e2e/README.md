@@ -11,3 +11,5 @@ The expiry case shortens the first real database-clock expiry for a single named
 Use `npm run serve:disposable --workspace @haku/studio-web` for an interactive preview. The command prints the Owner and Editor credentials for that isolated session. To run the same Chrome tests against a separately managed disposable installation, use `npm run test:e2e --workspace @haku/studio-web` with `HAKU_E2E_ORIGIN`, `HAKU_E2E_OWNER_USERNAME`, and `HAKU_E2E_OWNER_PASSWORD`. Set the equivalent `HAKU_E2E_EDITOR_*` variables for the Editor case and `HAKU_E2E_OIDC_ISSUER` for the development provider case. Use `HAKU_E2E_INSECURE_TLS=1` only when the disposable origin uses a throwaway certificate.
 
 The test output is under `apps/studio-web/e2e/test-results/`. Run the regular Chrome suite separately to check the design baselines and Display Runtime theme isolation.
+
+For the opt-in React Display Runtime, run `VITE_HAKU_REACT_DISPLAY=1 npm run rehearse --workspace @haku/studio-web -- react-display.e2e.ts`. The rehearsal trusts its own disposable TLS certificate for Chrome service workers. The normal packaged build continues to serve the Vue Display Runtime.

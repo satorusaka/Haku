@@ -1,0 +1,395 @@
+import { errorMessage, RequestError } from '@haku/browser'
+import { displayV1 } from '@haku/browser/v1'
+import { v1DisplayStreamSchema, v1DisplaySubprotocol } from '@haku/contracts'
+import type { PowerIntent, V1Command, V1Navigation, V1RuntimeSnapshot } from '@haku/contracts'
+import type { LightFeedback as PowerFeedback } from '@haku/renderer-react'
+import { staleWidgets } from './revisionSync.ts'
+import { clearV1Display, identifyV1Display, loadV1Display, saveV1Display } from './v1Cache.ts'
+import { v1Sync } from './v1Sync.ts'
+import { v1DisplayView } from './v1View.ts'
+import type { V1DisplayView } from './v1View.ts'
+
+type Mode = 'starting' | 'pairing' | 'waiting' | 'live' | 'offline'
+type Session = Awaited<ReturnType<typeof displayV1.session>>
+type Pending = { id: string; wait: number; deadline: number }
+const outcome: Record<Exclude<V1Command['status'], 'accepted' | 'dispatching'>, string> = {
+  confirmed: '', different: 'Different state.', failed: 'Command failed.',
+  unknown: 'Result unconfirmed.', canceled: 'Command canceled.',
+}
+
+export function createV1DisplayController(displayId: string) {
+  const listeners = new Set<() => void>()
+  let queued = false
+  let changed = true
+
+  function cell<T>(initial: T) {
+    let current = initial
+    return {
+      get value() { return current },
+      set value(next: T) {
+        if (Object.is(current, next)) return
+        current = next
+        changed = true
+        if (!queued) {
+          queued = true
+          queueMicrotask(() => {
+            queued = false
+            listeners.forEach(listener => listener())
+          })
+        }
+      },
+    }
+  }
+
+  const mode = cell<Mode>('starting')
+  const view = cell<V1DisplayView | undefined>(undefined)
+  const pageId = cell<string | undefined>(undefined)
+  const status = cell('Connecting to Haku…')
+  const ready = cell(false)
+  const cacheAvailable = cell(true)
+  const pairError = cell('')
+  const pairing = cell(false)
+  const token = cell(new URLSearchParams(location.hash.slice(1)).get('pair'))
+  const snapshot = cell<V1RuntimeSnapshot | undefined>(undefined)
+  const feedback = cell(new Map<string, PowerFeedback>())
+  const commands = new Map<string, Pending>()
+  let session: Session | undefined
+  let saved: Awaited<ReturnType<typeof loadV1Display>>
+  let socket: WebSocket | undefined
+  let connection: AbortController | undefined
+  let retry: number | undefined
+  let watchdog: number | undefined
+  let retryDelay = 600
+  let stopped = true
+  let lifecycle = 0
+  let navigation: V1Navigation | undefined
+  let navigationExpiry: number | undefined
+  let manualRequest = 0
+  let manualQueue = Promise.resolve()
+  let suppressed: string | undefined
+  let manualPending = false
+
+  function cacheError() { cacheAvailable.value = false }
+
+  function show(next: V1DisplayView) {
+    const config = next.config.config
+    if (!config.pages.some(page => page.id === pageId.value)) pageId.value = config.homePageId
+    view.value = next
+  }
+
+  function feedbackFor(instanceId: string, entry?: PowerFeedback) {
+    const next = new Map(feedback.value)
+    if (entry) next.set(instanceId, entry)
+    else next.delete(instanceId)
+    feedback.value = next
+  }
+
+  function clearCommands() {
+    for (const pending of commands.values()) {
+      window.clearTimeout(pending.wait)
+      window.clearTimeout(pending.deadline)
+    }
+    commands.clear()
+    feedback.value = new Map()
+  }
+
+  function clearNavigation(returnToPage: boolean) {
+    window.clearTimeout(navigationExpiry)
+    if (returnToPage && navigation && pageId.value === navigation.pageId) {
+      pageId.value = navigation.returnPageId
+    }
+    navigation = undefined
+  }
+
+  function applyNavigation(intent: V1Navigation | null) {
+    if (!intent) { clearNavigation(true); return }
+    if (manualPending || intent.navigationId === suppressed || intent.navigationId === navigation?.navigationId
+      || intent.revisionId !== view.value?.config.revisionId) return
+    const remaining = Date.parse(intent.expiresAt) - Date.now()
+    if (remaining <= 0) return
+    clearNavigation(false)
+    navigation = intent
+    pageId.value = intent.pageId
+    navigationExpiry = window.setTimeout(() => clearNavigation(true), remaining)
+  }
+
+  function navigate(next: string | undefined) {
+    if (!next) return
+    pageId.value = next
+    if (navigation) suppressed = navigation.navigationId
+    clearNavigation(false)
+    const revisionId = view.value?.config.revisionId
+    const active = connection
+    if (!ready.value || !revisionId || !active) return
+    const request = ++manualRequest
+    manualPending = true
+    manualQueue = manualQueue.then(async () => {
+      if (request !== manualRequest || active.signal.aborted) return
+      try {
+        await displayV1.navigate({ revisionId, pageId: next }, AbortSignal.any([active.signal, AbortSignal.timeout(5000)]))
+      } catch (error) {
+        if (request !== manualRequest || !(error instanceof RequestError)) return
+        if (error.status === 410) void requirePairing(true)
+        else if (error.problem.code === 'REVISION_CHANGED') reconnect()
+      } finally {
+        if (request === manualRequest) manualPending = false
+      }
+    })
+  }
+
+  function apply(nextSnapshot: V1RuntimeSnapshot | null) {
+    if (!nextSnapshot) {
+      view.value = undefined
+      snapshot.value = undefined
+      saved = undefined
+      clearCommands()
+      clearNavigation(false)
+      mode.value = 'waiting'
+      status.value = 'Waiting for a publication'
+      if (session) void clearV1Display(session.pairingId, true).catch(cacheError)
+    } else {
+      const next = v1DisplayView(displayId, nextSnapshot)
+      if (view.value?.config.revisionId !== nextSnapshot.revisionId) clearNavigation(false)
+      snapshot.value = nextSnapshot
+      show(next)
+      applyNavigation(nextSnapshot.navigation)
+      mode.value = 'live'
+      status.value = 'Connected'
+      if (session) void saveV1Display(session, nextSnapshot).catch(cacheError)
+    }
+    ready.value = true
+    retryDelay = 600
+  }
+
+  const sync = v1Sync({
+    load: (revisionId, signal) => displayV1.snapshot(revisionId, AbortSignal.any([signal, AbortSignal.timeout(8000)])),
+    apply(snapshot) { try { apply(snapshot) } catch { reconnect() } },
+    loading() {
+      ready.value = false
+      clearCommands()
+      if (view.value) show({ ...view.value, widgets: staleWidgets(view.value.widgets) })
+      status.value = 'Updating display…'
+    },
+    failed(error) {
+      if (error instanceof RequestError && error.status === 426) incompatible(error)
+      else reconnect()
+    },
+  })
+
+  function stopConnection() {
+    connection?.abort()
+    connection = undefined
+    sync.stop()
+    ready.value = false
+    clearCommands()
+    clearNavigation(true)
+    manualRequest++
+    manualPending = false
+    window.clearTimeout(retry)
+    window.clearTimeout(watchdog)
+    socket?.close()
+    socket = undefined
+  }
+
+  function offline() {
+    if (view.value) show({ ...view.value, widgets: staleWidgets(view.value.widgets) })
+    mode.value = 'offline'
+    status.value = 'Offline'
+  }
+
+  function incompatible(error: RequestError) {
+    stopConnection()
+    offline()
+    status.value = error.message
+  }
+
+  function reconnect() {
+    stopConnection()
+    offline()
+    retry = window.setTimeout(() => { void connect() }, retryDelay / 2 + Math.random() * retryDelay / 2)
+    retryDelay = Math.min(15000, retryDelay * 2)
+  }
+
+  async function requirePairing(revoked: boolean) {
+    stopConnection()
+    const pairingId = session?.pairingId ?? saved?.pairingId
+    session = undefined
+    saved = undefined
+    view.value = undefined
+    snapshot.value = undefined
+    suppressed = undefined
+    pageId.value = undefined
+    mode.value = 'pairing'
+    if (revoked) pairError.value = 'This pairing has ended. Ask the owner for a fresh link.'
+    if (pairingId) await clearV1Display(pairingId).catch(cacheError)
+  }
+
+  function dropFragment() {
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search)
+    token.value = null
+  }
+
+  async function connect() {
+    if (stopped) return
+    stopConnection()
+    const attempt = new AbortController()
+    connection = attempt
+    try {
+      const current = await displayV1.session(AbortSignal.any([attempt.signal, AbortSignal.timeout(5000)]))
+      if (attempt.signal.aborted || stopped) return
+      if (current.displayId !== displayId) { void requirePairing(false); return }
+      if ((session && session.pairingId !== current.pairingId) || (saved && saved.pairingId !== current.pairingId)) {
+        saved = undefined
+        view.value = undefined
+        snapshot.value = undefined
+        suppressed = undefined
+        pageId.value = undefined
+      }
+      session = current
+      void identifyV1Display(current).catch(cacheError)
+      dropFragment()
+      if (view.value) show({ ...view.value, widgets: staleWidgets(view.value.widgets) })
+      mode.value = view.value ? 'offline' : 'waiting'
+      status.value = 'Connecting to Haku…'
+      const url = new URL('/api/v1/runtime/stream', location.href)
+      url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+      const active = new WebSocket(url, v1DisplaySubprotocol)
+      socket = active
+      let sequence = 0
+      const watch = () => {
+        window.clearTimeout(watchdog)
+        watchdog = window.setTimeout(() => { if (!attempt.signal.aborted) reconnect() }, 45000)
+      }
+      watch()
+      active.onclose = () => { if (!attempt.signal.aborted && !stopped) reconnect() }
+      active.onerror = () => active.close()
+      active.onmessage = event => {
+        if (attempt.signal.aborted || stopped) return
+        try {
+          const frame = v1DisplayStreamSchema.parse(JSON.parse(event.data))
+          if (frame.seq !== sequence + 1 || (sequence === 0 && frame.type !== 'sync' && frame.type !== 'revoked')) {
+            active.close()
+            return
+          }
+          sequence = frame.seq
+          watch()
+          if (frame.type === 'sync' || frame.type === 'state') sync.receive(frame)
+          if (frame.type === 'revoked' && frame.pairingId === current.pairingId) void requirePairing(true)
+          if (frame.type === 'navigation') applyNavigation(frame)
+          if (frame.type === 'command.result' && view.value?.config.revisionId === frame.revisionId) {
+            for (const [instanceId, pending] of commands) {
+              if (pending.id === frame.commandId) finish(instanceId, pending.id, outcome[frame.outcome])
+            }
+          }
+        } catch { active.close() }
+      }
+    } catch (error) {
+      if (attempt.signal.aborted || stopped) return
+      if (error instanceof RequestError && (error.status === 401 || error.status === 410)) {
+        void requirePairing(error.status === 410)
+      } else if (error instanceof RequestError && error.status === 426) {
+        incompatible(error)
+      } else reconnect()
+    }
+  }
+
+  async function redeem() {
+    if (!token.value || pairing.value) return
+    pairing.value = true
+    pairError.value = ''
+    try {
+      await displayV1.pair(displayId, token.value)
+      dropFragment()
+      await clearV1Display().catch(cacheError)
+      saved = undefined
+      view.value = undefined
+      snapshot.value = undefined
+      await connect()
+    } catch (error) { pairError.value = errorMessage(error) }
+    finally { pairing.value = false }
+  }
+
+  function finish(instanceId: string, id: string, message: string) {
+    const pending = commands.get(instanceId)
+    if (pending?.id !== id) return
+    window.clearTimeout(pending.wait)
+    window.clearTimeout(pending.deadline)
+    commands.delete(instanceId)
+    feedbackFor(instanceId, message ? { message } : undefined)
+  }
+
+  async function command(intent: PowerIntent) {
+    const { instanceId } = intent
+    const current = view.value
+    if (!ready.value || !current?.widgets.some(widget => widget.instanceId === instanceId && widget.powerAllowed)
+      || commands.has(instanceId)) return
+    const revisionId = current.config.revisionId
+    const id = crypto.randomUUID()
+    feedbackFor(instanceId, { requested: intent.args.isOn })
+    const wait = window.setTimeout(() => {
+      if (commands.get(instanceId)?.id === id) feedbackFor(instanceId, { requested: intent.args.isOn, pending: true })
+    }, 300)
+    const deadline = window.setTimeout(async () => {
+      const result = await displayV1.command(id, AbortSignal.timeout(2000)).catch(() => undefined)
+      const status = result?.status
+      finish(instanceId, id, status && status in outcome ? outcome[status as keyof typeof outcome] : outcome.unknown)
+    }, 8000)
+    commands.set(instanceId, { id, wait, deadline })
+    try {
+      const accepted = await displayV1.sendCommand({ ...intent, commandId: id, revisionId, inputKey: 'light' }, AbortSignal.timeout(6000))
+      if (accepted.status in outcome) finish(instanceId, id, outcome[accepted.status as keyof typeof outcome])
+    } catch (error) {
+      if (commands.get(instanceId)?.id !== id || !(error instanceof RequestError)) return
+      if (error.status === 410) void requirePairing(true)
+      else if (error.problem.code === 'REVISION_CHANGED') reconnect()
+      else if (error.status < 500) finish(instanceId, id, error.problem.code === 'CONTROL_NOT_ALLOWED' ? 'Control not allowed.' : 'Command rejected.')
+    }
+  }
+
+  function whenOnline() { if (mode.value === 'offline') void connect() }
+  async function start() {
+    if (!stopped) return
+    stopped = false
+    const generation = ++lifecycle
+    try {
+      const cached = await loadV1Display(displayId)
+      if (stopped || lifecycle !== generation) return
+      saved = cached
+      if (cached) {
+        snapshot.value = cached.snapshot
+        show(v1DisplayView(displayId, cached.snapshot))
+      }
+    } catch { cacheError() }
+    if (stopped || lifecycle !== generation) return
+    window.addEventListener('online', whenOnline)
+    void connect()
+  }
+
+  function stop() {
+    stopped = true
+    lifecycle++
+    stopConnection()
+    window.removeEventListener('online', whenOnline)
+  }
+
+  function read() {
+    return {
+      mode: mode.value, view: view.value, snapshot: snapshot.value, pageId: pageId.value,
+      status: status.value, ready: ready.value, cacheAvailable: cacheAvailable.value,
+      pairError: pairError.value, pairing: pairing.value, token: token.value, feedback: feedback.value,
+    }
+  }
+  let last = read()
+
+  return {
+    getSnapshot() {
+      if (changed) { last = read(); changed = false }
+      return last
+    },
+    subscribe(listener: () => void) {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+    start, stop, redeem, command, connect, navigate,
+  }
+}
