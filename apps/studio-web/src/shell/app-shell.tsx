@@ -7,15 +7,17 @@ import {
   PanelLeftIcon as SidebarIcon,
   SunMoonIcon as ThemeIcon,
   Sun01Icon,
+  ComputerIcon,
   Cancel01Icon as CloseIcon,
 } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { Link } from "react-router"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Drawer, DrawerPopup, DrawerTrigger, DrawerTitle, DrawerClose } from "@/components/ui/drawer"
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu"
+import { Menu, MenuItem, MenuPopup, MenuPrimitive, MenuRadioGroup, MenuSeparator, MenuTrigger } from "@/components/ui/menu"
+import { toggleVariants } from "@/components/ui/toggle"
 import { Tooltip, TooltipPopup, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
-import { useTheme } from "@/theme/theme"
+import { useTheme, type ThemePreference } from "@/theme/theme"
 import { cn } from "@/lib/utils"
 import { StatusBadge } from "./status-badge"
 import { useMediaQuery } from "./use-media-query"
@@ -45,17 +47,33 @@ export function Brand({ label }: { label?: string }) {
   return <span className="inline-flex items-center gap-2.5 text-base font-normal"><img src={mark} width="24" height="24" alt={label ? "" : "Haku"} />{label}</span>
 }
 
+const themeOptions = [
+  { value: "light", label: "Light", icon: Sun01Icon },
+  { value: "dark", label: "Dark", icon: Moon02Icon },
+  { value: "system", label: "System", icon: ComputerIcon },
+] as const
+
 export function StudioPreferences({ account, accountSettings, onSignOut }: Pick<ShellProps, "account" | "accountSettings" | "onSignOut">) {
-  const { theme, setTheme } = useTheme()
+  const { preference, setTheme } = useTheme()
+  const themeLabel = useId()
   return <Menu>
     <MenuTrigger render={<Button variant="outline" size="icon" className={cn("rounded-full before:hidden", account && "size-8 border-haku-divider bg-haku-raised font-mono text-xs font-normal text-haku-secondary shadow-none dark:bg-haku-raised")} aria-label="Studio preferences" />}>{account || <StudioIcon icon={ThemeIcon} />}</MenuTrigger>
     <MenuPopup align="end">
       {accountSettings && <MenuItem render={<Link to="/account" />}>
         <span className="flex-1">Account settings</span><StudioIcon icon={ArrowRight02Icon} />
       </MenuItem>}
-      <MenuItem onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
-        <StudioIcon icon={theme === "dark" ? Sun01Icon : Moon02Icon} />Switch to {theme === "dark" ? "light" : "dark"} theme
-      </MenuItem>
+      {accountSettings && <MenuSeparator />}
+      {/* Looks like a toggle group, but the options are menu radio items so arrow keys reach them with the rest of the menu. */}
+      <div className="grid gap-1.5 px-2 py-1.5">
+        <span id={themeLabel} className="text-xs text-muted-foreground">Theme</span>
+        <MenuRadioGroup aria-labelledby={themeLabel} value={preference} onValueChange={value => setTheme(value as ThemePreference)} className="flex gap-0.5">
+          {themeOptions.map(option => <MenuPrimitive.RadioItem key={option.value} value={option.value} closeOnClick={false}
+            className={cn(toggleVariants({ size: "sm", variant: "outline" }), "flex-1 gap-1.5 text-haku-secondary data-highlighted:bg-accent/60 data-checked:bg-accent data-checked:text-foreground")}>
+            <StudioIcon icon={option.icon} />{option.label}
+          </MenuPrimitive.RadioItem>)}
+        </MenuRadioGroup>
+      </div>
+      {onSignOut && <MenuSeparator />}
       {onSignOut && <MenuItem onClick={onSignOut}><StudioIcon icon={Logout01Icon} />Sign out</MenuItem>}
     </MenuPopup>
   </Menu>
@@ -180,7 +198,8 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
     <div className="flex flex-1">
       {desktop && <TooltipProvider delay={250}><aside className={cn("sticky top-14 flex h-[calc(100dvh-3.5rem)] shrink-0 flex-col overflow-hidden border-r border-haku-divider", sidebarMotion, width)}>
         {navigation}
-        <div className="border-t border-haku-divider p-2">
+        {/* A 56 px footer: collapsed, it is a square under the 55 px rail with the 32 px toggle centred in it. */}
+        <div className={cn("flex h-14 shrink-0 items-center border-t border-haku-divider transition-[padding]", navMotion, rail ? "ps-[11.5px]" : "ps-2")}>
           <Tooltip disabled={!rail}>
             <TooltipTrigger render={toggleButton} />
             <TooltipPopup role="tooltip" side="right" sideOffset={10}>Expand sidebar</TooltipPopup>

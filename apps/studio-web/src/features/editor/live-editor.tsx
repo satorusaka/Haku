@@ -259,8 +259,11 @@ function LiveDraft({ name, displayId, initial, resources, lightId, footprints, p
   const publishedView = view === "published" ? published?.configuration : undefined
   const readOnly = unsupported || Boolean(publishedView)
   const pagesLink = `/displays/${displayId}?tab=pages`
+  // Save state sits beside the display name in the top bar, where editors look for document status.
+  const saveState = (dirty || status) ? <span role="status" className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-haku-secondary">
+    {dirty && <span aria-hidden className="size-1.5 rounded-full bg-warning" />}{dirty ? "Unsaved changes" : status}
+  </span> : null
   const feedback = <>
-    {(dirty || status) && <span role="status" className="text-xs text-haku-secondary">{dirty ? "Unsaved changes" : status}</span>}
     {published && <p role="status" className="text-xs text-haku-secondary">
       Published <time dateTime={published.publishedAt}>{lastSeenLabel(published.publishedAt)}</time>
       {noUnpublishedChanges && <> · No unpublished changes</>}
@@ -275,13 +278,11 @@ function LiveDraft({ name, displayId, initial, resources, lightId, footprints, p
   return <>
     <EditorWorkspace name={name} initial={saved.document} store={store} lightId={lightId} resources={resources} footprints={footprints}
       editorLink={new URL(editorHref, window.location.origin).href}
-      pagesLink={pagesLink} feedback={feedback} readOnly={readOnly || publishing} viewConfiguration={publishedView} target={target} header={<>
+      pagesLink={pagesLink} feedback={feedback} saveState={saveState} readOnly={readOnly || publishing} viewConfiguration={publishedView} target={target} header={<>
         <ServerStatus status={ready === undefined ? "checking" : ready ? "online" : "offline"} />
         {wide && <StudioPreferences account={initials(session.account.username)} accountSettings onSignOut={session.signOut} />}
       </>}
       controls={wide ? <>
-        {/* E2 shows Cancel on desktop; at tablet widths the breadcrumb's back arrow does the same and the row has no room (N9). */}
-        {!readOnly && <Button variant="ghost" size="sm" className="hidden xl:inline-flex" render={<Link to={pagesLink} />}>Cancel</Button>}
         {!readOnly && <Button variant="jade" size="sm" disabled={conflict || saving || publishing || Boolean(unchecked) || noUnpublishedChanges}
           onClick={openReview}><StudioIcon icon={Upload04Icon} />
           {unpublishedChanges ? <>Review &amp; publish<span className="opacity-80">· {unpublishedChanges}</span></> : "Review & publish…"}</Button>}

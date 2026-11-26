@@ -33,7 +33,7 @@ import { PhonePreview } from "./phone-preview"
 
 const orientations = ["landscape", "portrait"] as const
 
-export function EditorWorkspace({ name, initial, store: suppliedStore, header, controls, notices, feedback, pagesLink, target, lightId, resources = [], footprints = [lightFootprint], readOnly = false, viewConfiguration, editorLink, narrowShell, narrowStatus }: {
+export function EditorWorkspace({ name, initial, store: suppliedStore, header, controls, notices, feedback, pagesLink, target, lightId, resources = [], footprints = [lightFootprint], readOnly = false, viewConfiguration, editorLink, narrowShell, narrowStatus, saveState }: {
   name: string; initial: EditorDraft; store?: ReturnType<typeof createEditorStore>; header?: ReactNode; controls?: ReactNode; notices?: ReactNode; lightId?: string;
   readOnly?: boolean; viewConfiguration?: V1Configuration; target?: ReviewTarget;
   resources?: readonly BindableLight[]; footprints?: Footprint[];
@@ -42,6 +42,8 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   narrowShell?: (content: ReactNode) => ReactNode
   /** The phone status line, such as "Draft · 3 unpublished changes", and its version toggle. */
   narrowStatus?: ReactNode
+  /** Save status shown after the display name in the top bar, such as "Unsaved changes". */
+  saveState?: ReactNode
 }) {
   const [store] = useState(() => suppliedStore ?? createEditorStore(initial))
   const { draft, before, after, undo, redo, commit } = useStore(store)
@@ -237,6 +239,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
           </BreadcrumbItem>
         </BreadcrumbList>
       </Breadcrumb> : <h1 className="min-w-0 truncate px-4 text-[13px] font-normal">{name}</h1>}
+      {saveState}
       <ShellHeaderActions>{header}</ShellHeaderActions>
     </ShellHeader>
     {wide ? <div className="flex h-[max(36rem,calc(100dvh-3.5rem))] min-h-0">
