@@ -1,7 +1,7 @@
 import { useEffect, useState, type KeyboardEvent, type FormEvent, type ReactNode } from "react"
 import { ReactFlowProvider } from "@xyflow/react"
 import type { Orientation, V1Configuration } from "@haku/contracts"
-import { DisplayGrid, DisplaySurface, LightWidget } from "@haku/renderer-react"
+import { DisplaySurface, LightWidget } from "@haku/renderer-react"
 import { useStore } from "zustand"
 import { Add01Icon, Mouse21Icon, CursorMove01Icon, Undo02Icon, Redo02Icon } from "@hugeicons/core-free-icons"
 import { Alert } from "@/components/ui/alert"
@@ -15,25 +15,29 @@ import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmente
 import { orderedPages } from "@/features/displays/page-order"
 import { Brand } from "@/shell/app-shell"
 import { useMediaQuery } from "@/shell/use-media-query"
+import { StatusBadge } from "@/shell/status-badge"
 import { EditorCanvas, EditorZoom } from "./canvas"
 import { addPage, orientationLabel, reorderPage, type DraftWidget, type EditorDraft, type EditorPage } from "./model"
 import type { ReviewTarget } from "./publish-review"
 import { createEditorStore } from "./store"
 import { defaultParking, findPlacement, findWidget, firstFree, generateMissingLayouts, insertWidget, lightFootprint, missingLayouts, moveWidgets, placementIssue, removeWidgets, type Footprint, type WidgetMove } from "./placement"
-import { WidgetInspector, lightPreviewState, widgetName, type BindableLight } from "./widget-inspector"
+import { WidgetInspector, widgetName, type BindableLight } from "./widget-inspector"
+import { PhonePreview } from "./phone-preview"
 
 const orientations = ["landscape", "portrait"] as const
 
-export function EditorWorkspace({ name, initial, store: suppliedStore, header, controls, notices, target, lightId, resources = [], footprints = [lightFootprint], readOnly = false, viewConfiguration }: {
+export function EditorWorkspace({ name, initial, store: suppliedStore, header, controls, notices, target, lightId, resources = [], footprints = [lightFootprint], readOnly = false, viewConfiguration, editorLink }: {
   name: string; initial: EditorDraft; store?: ReturnType<typeof createEditorStore>; header?: ReactNode; controls?: ReactNode; notices?: ReactNode; lightId?: string;
   readOnly?: boolean; viewConfiguration?: V1Configuration; target?: ReviewTarget;
   resources?: readonly BindableLight[]; footprints?: Footprint[];
+  editorLink?: string;
 }) {
   const [store] = useState(() => suppliedStore ?? createEditorStore(initial))
   const { draft, before, after, undo, redo, commit } = useStore(store)
   const configuration = viewConfiguration ?? draft.configuration
   const wide = useMediaQuery("(min-width: 1024px)")
   const [selection, setSelection] = useState<string | undefined>(configuration.homePageId ?? undefined)
+  const [focusPage, setFocusPage] = useState<{ id: string }>()
   const [requestedOrientation, setOrientation] = useState(initial.configuration.defaultOrientation)
   const orientation = configuration.profiles[requestedOrientation] ? requestedOrientation : configuration.defaultOrientation
   const [hand, setHand] = useState(false)
@@ -44,6 +48,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   useEffect(() => {
     if (!target) return
     setSelection(target.pageId)
+    setFocusPage({ id: target.pageId })
     setWidgetIds(target.widgetId ? [target.widgetId] : [])
     if (target.orientation) setOrientation(target.orientation)
   }, [target])
@@ -55,10 +60,20 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   const defaultSize = footprints.find(size => size.cols === 2 && size.rows === 2) ?? footprints[0] ?? lightFootprint
   const sizes = [defaultSize, ...footprints.filter(size => size !== defaultSize)]
   const full = configuration.pages.reduce((sum, page) => sum + page.widgets.length, 0) >= 100
+  const unplaced = pages.reduce((total, page) => {
+    const placed = new Set(page.layouts[orientation]?.placements.map(item => item.instanceId))
+    return total + page.widgets.filter(widget => !placed.has(widget.id)).length
+  }, 0)
 
   function selectPage(id?: string) {
     setSelection(id)
     setWidgetIds([])
+    setFocusPage(undefined)
+  }
+
+  function revealPage(id: string) {
+    selectPage(id)
+    setFocusPage({ id })
   }
 
   function addLight(copy?: DraftWidget) {
@@ -136,7 +151,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     } else {
       const id = crypto.randomUUID()
       change(addPage(configuration, id, name))
-      selectPage(id)
+      revealPage(id)
     }
     setEditPage(null)
   }
@@ -148,7 +163,10 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
       {header}
     </header>
     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-haku-divider-subtle px-4 py-2.5">
-      <OrientationSwitch value={orientation} available={orientations.filter(item => configuration.profiles[item])} onChange={setOrientation} />
+      <div className="flex items-center gap-2">
+        <OrientationSwitch value={orientation} available={orientations.filter(item => configuration.profiles[item])} onChange={setOrientation} />
+        {unplaced > 0 && <StatusBadge tone="warning">{unplaced} unplaced</StatusBadge>}
+      </div>
       {controls && <div className="flex flex-wrap items-center gap-2">{controls}</div>}
     </div>
     {notices && <div className="empty:hidden grid gap-2 px-4 py-2">{notices}</div>}
@@ -159,8 +177,9 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     </div>}
     {wide ? <div className="flex h-[max(36rem,calc(100dvh-7rem))] min-h-0">
       <ReactFlowProvider>
-        <EditorCanvas configuration={configuration} orientation={orientation} selected={selected?.id}
+        <EditorCanvas configuration={configuration} orientation={orientation} selected={selected?.id} focusPage={focusPage}
           onSelect={selectPage} actions={pageActions} hand={hand}
+          onAddWidget={!readOnly && lightId && !full ? id => { selectPage(id); setPicker(true) } : undefined}
           selectedWidgets={widgetIds} onSelectWidgets={setWidgetIds} onMoveWidgets={move} parking={draft.parking} resources={resources} footprints={footprints} readOnly={readOnly} lightId={lightId}
           toolbar={
           <div className="absolute z-10 bottom-5 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-xl border bg-popover p-1 shadow-md">
@@ -199,7 +218,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
         </> : <>
         <h2 className="wrap-anywhere text-lg">{selected?.name ?? "Pages"}</h2>
         <div role="group" aria-label="Pages" className="mt-4 grid gap-1">{pages.map(page => <Button key={page.id} variant={page.id === selection ? "secondary" : "ghost"}
-          className="justify-start overflow-hidden" onClick={() => selectPage(page.id)}><span className="truncate">{page.name}</span>
+          className="justify-start overflow-hidden" onClick={() => revealPage(page.id)}><span className="truncate">{page.name}</span>
           {page.id === configuration.homePageId && <span className="ms-auto text-xs">Home</span>}</Button>)}</div>
         {selected && selected.widgets.map(widget => <Button key={widget.id} className="mt-2 w-full justify-start overflow-hidden"
           variant="outline" onClick={() => setWidgetIds([widget.id])}>
@@ -208,20 +227,9 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
         </Button>)}
         </>}
       </aside>
-    </div> : <section className="grid gap-4 p-4">
-      <p className="text-sm text-haku-secondary">Open on a larger screen to edit.</p>
-      <label className="grid gap-1 text-sm">Page
-        <select aria-label="Page" className="rounded-md border bg-background p-2" value={selected?.id ?? ""}
-          onChange={event => setSelection(event.target.value)}>{pages.map(page => <option key={page.id} value={page.id}>{page.name}</option>)}</select>
-      </label>
-      {(selected ?? pages[0]) && profile && <div className="editor-small-preview" style={{ aspectRatio: `${profile.widthCssPx} / ${profile.heightCssPx}` }}>
-        <div style={{ "--editor-width": profile.widthCssPx, "--editor-height": profile.heightCssPx } as React.CSSProperties}>
-          <DisplaySurface><DisplayGrid page={(selected ?? pages[0])!} profile={profile} layout={(selected ?? pages[0])!.layouts[orientation]}
-            renderWidget={(widget, rows) => lightId && lightId !== widget.definitionId ? <div className="editor-unsupported">{widgetName(widget)}</div> : <LightWidget widget={widget} rows={rows}
-              state={lightPreviewState(widget, resources.find(item => item.id === widget.bindings.light))} />} /></DisplaySurface>
-        </div>
-      </div>}
-    </section>}
+    </div> : <PhonePreview pages={pages} selectedId={selected?.id} onSelect={selectPage}
+      orientation={orientation} profile={profile} lightId={lightId} resources={resources}
+      published={Boolean(viewConfiguration)} editorLink={editorLink} />}
     {reason && <div role="status" className="fixed bottom-6 left-4 z-30 max-w-80 rounded-lg border bg-popover p-3 text-sm shadow-md">
       {reason}<Button className="ms-2" size="sm" variant="ghost" onClick={() => setReason("")}>Dismiss</Button>
     </div>}

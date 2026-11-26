@@ -8,7 +8,7 @@
 .editor-widget, .editor-widget > [data-haku-display-theme], .editor-light-preview > [data-haku-display-theme] { width: 100%; height: 100%; }
 .editor-widget[data-selected="true"] { border-radius: 16px; outline: 2px solid var(--ring); }
 .editor-widget[data-ghost="true"] { opacity: .28; pointer-events: none; }
-.editor-drop { border: 2px dashed var(--haku-positive); background: color-mix(in srgb, var(--haku-positive) 12%, transparent); border-radius: 16px; }
+.editor-drop { border: 3px dashed var(--success); background: color-mix(in srgb, var(--success) 12%, transparent); border-radius: 16px; }
 .editor-drop[data-invalid="true"] { border-color: var(--destructive); background: color-mix(in srgb, var(--destructive) 12%, transparent); }
 .editor-resize { position: absolute; inset: auto -5px -5px auto; width: 14px; height: 14px; border: 2px solid var(--ring); border-radius: 3px; background: var(--background); cursor: nwse-resize; touch-action: none; }
 .editor-resize:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }

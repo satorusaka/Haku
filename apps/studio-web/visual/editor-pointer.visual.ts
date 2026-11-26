@@ -15,14 +15,18 @@ test("canvas drop moves the same widget, while overlap keeps its position", asyn
   const destination = await bounds(lights)
   const initial = await bounds(tile)
   const scale = destination.width / 800
-  const drag = async (x: number, y: number) => {
+  const drag = async (x: number, y: number, inspect?: () => Promise<void>) => {
     const box = await bounds(tile)
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
     await page.mouse.down()
     await page.mouse.move(x + box.width / 2, y + box.height / 2, { steps: 20 })
+    await inspect?.()
     await page.mouse.up()
   }
-  await drag(destination.x + 12 * scale, destination.y + (12 + 3 * ((480 - 24 + 8) / 6)) * scale)
+  await drag(destination.x + 12 * scale, destination.y + (12 + 3 * ((480 - 24 + 8) / 6)) * scale, async () => {
+    await expect(page.getByRole("status", { exact: true }).filter({ hasText: "Lights · column 1, row 4" })).toBeVisible()
+    await page.screenshot({ path: info.outputPath("editor-drag-destination.png"), scale: "css", animations: "disabled" })
+  })
   await expect.poll(async () => (await bounds(tile)).x).toBeGreaterThan(initial.x + 200)
   await drag(destination.x + 12 * scale, destination.y + 12 * scale)
   await expect(page.getByRole("status").filter({ hasText: "Overlaps" })).toBeVisible()

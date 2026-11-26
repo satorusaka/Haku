@@ -403,10 +403,10 @@ Designed in Sketch (`Template · Display editor · v2`). It needs an ADR before 
 - The widget picker supports multi-select (checkboxes plus an outline on each selected widget). Added widgets land in Unplaced, ready to drag onto any page.
 - The calibration grid (hairlines plus intersection dots) is hidden at rest. It appears inside a page only while you're editing it: on the page being dragged onto, or the page that holds the selected widget. Page labels don't show the surface mode; the Inspector shows it instead.
 - **Unplaced widgets** can be parked on the canvas outside any page. This is a new draft-only state:
-  - unplaced widgets are kept in the draft and excluded from publication;
-  - Review & Publish should list them.
+  - unplaced widgets stay in the draft and block publication;
+  - Review & Publish lists them and disables the Publish button until every widget is placed or removed in each enabled orientation.
 
-  This extends ADR-002 (persistent manual placement), which currently assumes every instance has a grid position. ADR-019 now covers Unplaced for orientation layouts: unplaced widgets float on the canvas and block publishing.
+  ADR-019 extends ADR-002 (persistent manual placement) with a draft-only Unplaced state for orientation layouts.
 - Open questions:
   - zoom levels and what a "fit pages" view shows;
   - whether unplaced widgets are scoped to one display or shared across displays.

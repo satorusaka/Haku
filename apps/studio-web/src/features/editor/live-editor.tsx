@@ -1,7 +1,7 @@
 import { useRef, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import type { FieldIssue } from "@haku/contracts"
-import { Link, useBeforeUnload, useBlocker, useParams } from "react-router"
+import { Link, useBeforeUnload, useBlocker, useHref, useParams } from "react-router"
 import { ArrowLeft02Icon, ReloadIcon, Upload04Icon } from "@hugeicons/core-free-icons"
 import { RequestError } from "@haku/browser"
 import { studioApi, type Draft, type Revision } from "@/api/client"
@@ -12,12 +12,13 @@ import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "@/components/ui/dialog"
 import { Spinner } from "@/components/ui/spinner"
+import { lastSeenLabel } from "@/lib/display-profile"
 import { StatusBadge } from "@/shell/status-badge"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { useStore } from "zustand"
 import { createEditorStore } from "./store"
 import type { EditorDraft } from "./model"
-import { PublishReview, reviewIssues, sameConfiguration, type ReviewTarget } from "./publish-review"
+import { publicationChanges, PublishReview, reviewIssues, sameConfiguration, type ReviewTarget } from "./publish-review"
 import { EditorWorkspace } from "./workspace"
 
 export default function LiveEditor() {
@@ -69,7 +70,8 @@ function EditorLoader({ displayId }: { displayId: string }) {
 
   return <LiveDraft name={display.data.name} displayId={displayId} initial={draft.data} resources={resources.data}
     lightId={light?.id} footprints={manifest.data?.package.footprints ?? []}
-    published={current.data?.source === "published" ? current.data.configuration : undefined}
+    published={current.data?.source === "published" && display.data.activeRevisionId
+      ? { id: display.data.activeRevisionId, ...current.data } : undefined}
     ready={ready.data} />
 }
 
@@ -83,10 +85,11 @@ type ReviewSnapshot = { document: EditorDraft; expectedRevision: string | null; 
 function LiveDraft({ name, displayId, initial, resources, lightId, footprints, published, ready }: {
   name: string; displayId: string; initial: Draft; resources: Awaited<ReturnType<typeof studioApi.spaceResources>>
   lightId?: string; footprints: { cols: number; rows: number }[]
-  published?: Draft["configuration"]; ready?: boolean
+  published?: Pick<Revision, "id" | "configuration" | "publishedAt">; ready?: boolean
 }) {
   const queryClient = useQueryClient()
   const wide = useMediaQuery("(min-width: 1024px)")
+  const editorHref = useHref(`/displays/${displayId}/editor`)
   const [store] = useState(() => createEditorStore(fromServer(initial)))
   const draft = useStore(store, state => state.draft)
   const [saved, setSaved] = useState<SaveSnapshot>(() => ({ document: draft, version: initial.version, revision: initial.activeRevisionId }))
@@ -105,6 +108,8 @@ function LiveDraft({ name, displayId, initial, resources, lightId, footprints, p
   const publishLock = useRef(false)
   const saveLock = useRef(false)
   const dirty = draft !== saved.document
+  const noUnpublishedChanges = published?.id === saved.revision
+    && publicationChanges(draft.configuration, published.configuration).length === 0
   const unsupported = !lightId || draft.configuration.pages.some(page => page.widgets.some(widget => widget.definitionId !== lightId))
   const blocker = useBlocker(({ currentLocation, nextLocation }) => (dirty || publishing) && (
     currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search
@@ -176,7 +181,7 @@ function LiveDraft({ name, displayId, initial, resources, lightId, footprints, p
     setSaved(current => ({ ...current, revision: revision.id }))
     setUnchecked(null)
     setReview(null)
-    setStatus("Published. The display will load this revision.")
+    setStatus("")
   }
 
   async function checkPublication(attempt: ReviewSnapshot) {
@@ -239,21 +244,26 @@ function LiveDraft({ name, displayId, initial, resources, lightId, footprints, p
   }
 
   function openReview() {
-    if (unchecked || conflict || saving || publishing) return
+    if (unchecked || conflict || saving || publishing || noUnpublishedChanges) return
     setPublishError("")
     setServerIssues([])
-    setReview({ document: draft, expectedRevision: saved.revision, published })
+    setReview({ document: draft, expectedRevision: saved.revision, published: published?.configuration })
   }
 
-  const publishedView = view === "published" ? published : undefined
+  const publishedView = view === "published" ? published?.configuration : undefined
   const readOnly = unsupported || Boolean(publishedView)
   return <>
     <EditorWorkspace name={name} initial={saved.document} store={store} lightId={lightId} resources={resources} footprints={footprints}
+      editorLink={new URL(editorHref, window.location.origin).href}
       readOnly={readOnly || publishing} viewConfiguration={publishedView} target={target} header={
         <StatusBadge tone={ready ? "positive" : "neutral"}>{ready === undefined ? "Checking server" : ready ? "Server online" : "Server offline"}</StatusBadge>
       }
       controls={<>
         <span role="status" className="text-xs text-haku-secondary">{dirty ? "Unsaved changes" : status}</span>
+        {published && <p role="status" className="text-xs text-haku-secondary">
+          Published <time dateTime={published.publishedAt}>{lastSeenLabel(published.publishedAt)}</time>
+          {noUnpublishedChanges && <> · No unpublished changes</>}
+        </p>}
         {published && <div role="group" aria-label="Editor version" className="flex gap-1">
           <Button variant={view === "published" ? "secondary" : "ghost"} size="sm" aria-pressed={view === "published"}
             onClick={() => setView("published")}>Published</Button>
@@ -263,8 +273,8 @@ function LiveDraft({ name, displayId, initial, resources, lightId, footprints, p
         <Button variant="ghost" size="sm" render={<Link to={`/displays/${displayId}?tab=pages`} />}>Back to Pages<StudioIcon icon={ArrowLeft02Icon} /></Button>
         {wide && !readOnly && <Button variant="outline" size="sm" disabled={!dirty || conflict || saving || publishing}
           onClick={() => void save()}>{saving ? "Saving…" : "Save draft"}</Button>}
-        {wide && !readOnly && <Button variant="jade" size="sm" disabled={conflict || saving || publishing || Boolean(unchecked)}
-          onClick={openReview}><StudioIcon icon={Upload04Icon} />Review &amp; publish</Button>}
+        {wide && !readOnly && <Button variant="jade" size="sm" disabled={conflict || saving || publishing || Boolean(unchecked) || noUnpublishedChanges}
+          onClick={openReview}><StudioIcon icon={Upload04Icon} />Review &amp; publish…</Button>}
       </>}
       notices={<>
         {unchecked && <Alert variant="warning">

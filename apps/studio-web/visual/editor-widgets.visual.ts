@@ -4,7 +4,7 @@ test("add, bind, move and undo a Light widget", async ({ page }, info) => {
   test.skip(info.project.name === "phone-390", "Editing starts at 1024 CSS pixels.")
   if (info.project.name === "tablet-768") await page.setViewportSize({ width: 1024, height: 768 })
   await page.goto("__editor")
-  await page.getByRole("button", { name: "Add widget" }).click()
+  await page.getByRole("button", { name: "Add widget", exact: true }).click()
   await page.getByRole("button", { name: "Add Light", exact: true }).click()
   const inspector = page.getByRole("complementary", { name: "Widget inspector" })
   await expect(inspector.getByRole("heading", { name: "Light", exact: true })).toBeVisible()

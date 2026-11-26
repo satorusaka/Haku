@@ -1,10 +1,12 @@
 import { ReactFlow, useReactFlow, useViewport, type Node, type NodeProps, type NodeChangeset, type OnNodeDrag } from "@xyflow/react"
 import { DisplayGrid, DisplaySurface, LightWidget } from "@haku/renderer-react"
 import { gridRect, gridMetrics, type GridProfile, type Orientation, type V1Configuration } from "@haku/contracts"
-import { useRef, useState, type PointerEvent, type ReactNode } from "react"
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react"
+import { Add01Icon } from "@hugeicons/core-free-icons"
 import "@xyflow/react/dist/style.css"
 import "@haku/renderer-react/style.css"
 import { Button } from "@/components/ui/button"
+import { StudioIcon } from "@/components/haku/icon"
 import { StatusBadge } from "@/shell/status-badge"
 import { orderedPages } from "@/features/displays/page-order"
 import { PAGE_LABEL_HEIGHT, pageOrigins, type DraftWidget, type EditorPage, type ParkedPosition, type Point } from "./model"
@@ -15,12 +17,13 @@ import "./editor.css"
 type PageNode = Node<{
   page: EditorPage
   profile: GridProfile
-  orientation: Orientation
   index: number
   home: boolean
   selected: boolean
   showGrid: boolean
   select: () => void
+  empty: boolean
+  addWidget?: () => void
   actions: ReactNode
 }, "page">
 
@@ -42,6 +45,12 @@ function PageFrame({ data }: NodeProps<PageNode>) {
       {data.showGrid && <div className="editor-grid-guides" aria-hidden style={{
         inset: profile.paddingCssPx, backgroundSize: `${stepX}px ${stepY}px`,
       }} />}
+      {data.empty && <div className="pointer-events-none absolute inset-0 grid place-content-center gap-2 text-center text-white [text-shadow:0_1px_4px_#000]">
+        <p className="text-2xl font-medium">Empty page</p>
+        {data.addWidget && <p className="text-lg text-white/70">Drag a widget here, or add one.</p>}
+        {data.addWidget && <Button variant="outline" size="lg" className="nodrag nopan pointer-events-auto mx-auto mt-2 min-h-12 text-lg [text-shadow:none]"
+          aria-label={`Add widget to ${page.name}`} onClick={data.addWidget}><StudioIcon icon={Add01Icon} />Add widget</Button>}
+      </div>}
     </div>
   </div>
 }
@@ -50,7 +59,7 @@ type WidgetNode = Node<{
   widget: DraftWidget; rows: number; supported?: boolean; parked?: boolean; ghost?: boolean; resource?: BindableLight
   resize?: { size: Footprint; options: Footprint[]; stepX: number; stepY: number; preview: (size?: Footprint, commit?: boolean) => void }
 }, "widget">
-type DropNode = Node<{ issue?: string }, "drop">
+type DropNode = Node<{ invalid: boolean; label?: string; issue?: string }, "drop">
 type EditorNode = PageNode | WidgetNode | DropNode
 
 function WidgetFrame({ data, selected }: NodeProps<WidgetNode>) {
@@ -95,8 +104,12 @@ function WidgetFrame({ data, selected }: NodeProps<WidgetNode>) {
 }
 
 function DropFrame({ data }: NodeProps<DropNode>) {
-  return <div className="editor-drop size-full" data-invalid={Boolean(data.issue)}>
-    {data.issue && <span className="absolute top-full mt-1 whitespace-nowrap rounded bg-popover px-2 py-1 text-sm text-destructive">{data.issue}</span>}
+  return <div className="editor-drop size-full" data-invalid={data.invalid}>
+    {data.label && <div className="absolute top-full mt-2 w-max max-w-[28rem] wrap-anywhere rounded-md border bg-popover px-3 py-1.5 text-lg font-medium shadow-md"
+      role="status">
+      {data.label}
+      {data.issue && <p className="text-destructive">{data.issue}</p>}
+    </div>}
   </div>
 }
 
@@ -107,12 +120,14 @@ function CanvasDots() {
   return <div aria-hidden className="editor-dots" style={{ backgroundPosition: `${x % 16}px ${y % 16}px` }} />
 }
 
-export function EditorCanvas({ configuration, orientation, selected, onSelect, actions, hand, toolbar,
+export function EditorCanvas({ configuration, orientation, selected, focusPage, onSelect, onAddWidget, actions, hand, toolbar,
   selectedWidgets, onSelectWidgets, onMoveWidgets, parking, resources, footprints, lightId, readOnly = false }: {
   configuration: V1Configuration
   orientation: Orientation
   selected: string | undefined
+  focusPage?: { id: string }
   onSelect: (id?: string) => void
+  onAddWidget?: (id: string) => void
   actions: (page: EditorPage, index: number, total: number) => ReactNode
   hand: boolean
   toolbar: ReactNode
@@ -126,6 +141,7 @@ export function EditorCanvas({ configuration, orientation, selected, onSelect, a
   readOnly?: boolean
 }) {
   const flow = useReactFlow<EditorNode>()
+  const canvas = useRef<HTMLDivElement>(null)
   const dragOrigin = useRef<{ pointer: Point; nodes: Map<string, Point> } | null>(null)
   const [transient, setTransient] = useState<Record<string, Point>>({})
   const [preview, setPreview] = useState<WidgetMove[]>([])
@@ -136,6 +152,29 @@ export function EditorCanvas({ configuration, orientation, selected, onSelect, a
   const activePage = activeTarget && "pageId" in activeTarget ? activeTarget.pageId : selected
   const problem = preview.length ? placementIssue(configuration, orientation, preview) : undefined
   const nodes: EditorNode[] = []
+  const focusOrigin = focusPage && focusPage.id === selected ? origins.get(focusPage.id) : undefined
+  const focusX = focusOrigin?.x
+  const focusY = focusOrigin?.y
+  const pageWidth = profile?.widthCssPx
+  const pageHeight = profile?.heightCssPx
+
+  useEffect(() => {
+    if (!focusPage || focusX === undefined || focusY === undefined || !pageWidth || !pageHeight) return
+    const frame = requestAnimationFrame(() => {
+      if (!canvas.current || !flow.viewportInitialized) return
+      const { clientWidth, clientHeight } = canvas.current
+      const { x, y, zoom } = flow.getViewport()
+      const headingX = x + focusX * zoom
+      const headingY = y + (focusY - PAGE_LABEL_HEIGHT) * zoom
+      const centerX = focusX + pageWidth / 2
+      const centerY = focusY + pageHeight / 2
+      if (headingX >= 0 && headingY >= 0 && headingY < clientHeight - PAGE_LABEL_HEIGHT * zoom
+        && x + centerX * zoom < clientWidth && y + centerY * zoom < clientHeight) return
+      const fittingZoom = Math.min((clientWidth - 64) / pageWidth, (clientHeight - 96) / (pageHeight + PAGE_LABEL_HEIGHT))
+      void flow.setCenter(centerX, centerY - PAGE_LABEL_HEIGHT / 2, { zoom: Math.max(0.15, Math.min(zoom, fittingZoom)) })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [flow, focusPage, focusX, focusY, pageHeight, pageWidth])
 
   if (profile) {
     for (const [index, page] of pages.entries()) {
@@ -145,8 +184,10 @@ export function EditorCanvas({ configuration, orientation, selected, onSelect, a
         width: profile.widthCssPx, height: profile.heightCssPx + PAGE_LABEL_HEIGHT,
         measured: { width: profile.widthCssPx, height: profile.heightCssPx + PAGE_LABEL_HEIGHT },
         draggable: false, selectable: false, style: { pointerEvents: "auto" },
-        data: { page, profile, orientation, index, home: page.id === configuration.homePageId,
+        data: { page, profile, index, home: page.id === configuration.homePageId,
           selected: page.id === selected, showGrid: page.id === activePage, select: () => onSelect(page.id),
+          empty: !page.layouts[orientation]?.placements.length,
+          addWidget: onAddWidget && (() => onAddWidget(page.id)),
           actions: actions(page, index, pages.length) },
       })
       for (const [widgetIndex, widget] of page.widgets.entries()) {
@@ -179,13 +220,17 @@ export function EditorCanvas({ configuration, orientation, selected, onSelect, a
     }
     for (const [index, { id, target }] of preview.entries()) {
       if (!("pageId" in target)) continue
-      const point = origins.get(target.pageId)!
+      const point = origins.get(target.pageId)
+      if (!point) continue
       const rect = gridRect(profile, target.placement)
+      const page = pages.find(item => item.id === target.pageId)
+      const { col, row } = target.placement
       nodes.push({
         id: `drop:${id}`, type: "drop", draggable: false, selectable: false, zIndex: 3000,
         position: { x: rect.x + point.x, y: rect.y + point.y },
         width: rect.width, height: rect.height, measured: { width: rect.width, height: rect.height },
-        data: { issue: index === 0 ? problem : problem ? " " : undefined },
+        data: { invalid: Boolean(problem), issue: index === 0 ? problem : undefined, label: index === 0 && page
+          ? `${page.name} · column ${col + 1}, row ${row + 1}` : undefined },
       })
     }
   }
@@ -247,7 +292,7 @@ export function EditorCanvas({ configuration, orientation, selected, onSelect, a
     if (positions.length) setTransient(previous => ({ ...previous, ...Object.fromEntries(positions) }))
   }
 
-  return <div className="relative min-h-0 flex-1 focus-visible:outline focus-visible:outline-ring" tabIndex={0} data-editor-canvas aria-label="Editor canvas" onPointerDownCapture={recordPointerDown}>
+  return <div ref={canvas} className="relative min-h-0 flex-1 focus-visible:outline focus-visible:outline-ring" tabIndex={0} data-editor-canvas aria-label="Editor canvas" onPointerDownCapture={recordPointerDown}>
     <ReactFlow key={orientation} nodes={nodes} edges={[]} nodeTypes={nodeTypes}
       defaultViewport={{ x: 32, y: 36, zoom: 0.55 }} minZoom={0.15} maxZoom={2}
       onNodesChange={moveTransient} onNodeDragStart={beginDrag} onNodeDrag={updateDrag} onNodeDragStop={finishDrag}
