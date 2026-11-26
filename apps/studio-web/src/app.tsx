@@ -11,6 +11,7 @@ import { useIsOwner } from "@/session/session"
 export const kitEnabled = import.meta.env.DEV || import.meta.env.MODE === "visual"
 const Kit = kitEnabled ? lazy(() => import("@/routes/kit")) : null
 
+const EditorLightFixture = kitEnabled ? lazy(() => import("@/routes/editor-light-fixture")) : null
 const ShellFixture = kitEnabled ? lazy(() => import("@/routes/shell-fixture")) : null
 const DisplayFleet = lazy(() => import("@/features/displays/display-fleet").then(module => ({ default: module.DisplayFleet })))
 const LiveDisplayOverview = lazy(() => import("@/features/displays/live-overview").then(module => ({ default: module.LiveDisplayOverview })))
@@ -57,6 +58,7 @@ export function App() {
           }
         />
       ) : null}
+      {EditorLightFixture && <Route path="/__editor/light" element={<Suspense fallback={null}><EditorLightFixture /></Suspense>} />}
       {ShellFixture && <Route path="/__shell/:destination?/:displayId?" element={<Suspense fallback={null}><ShellFixture /></Suspense>} />}
       <Route path="/" element={<StudioIndex />} />
       <Route path="/sign-in" element={<SignInPage />} />

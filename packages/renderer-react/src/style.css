@@ -1,0 +1,68 @@
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+
+[data-haku-display-theme] {
+  color-scheme: dark;
+  --hd-canvas: #0b0c0e;
+  --hd-chassis: #1a1b1e;
+  --hd-edge: #ffffff29;
+  --hd-text: #fffffff5;
+  --hd-label: #ffffffa3;
+  --hd-well: #050506;
+  --hd-well-text: #f5f6f7;
+  --hd-led: #54d8f4;
+  --hd-led-off: #ffffff29;
+  color: var(--hd-text);
+  font-family: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+}
+[data-haku-display-theme][data-theme="light"] {
+  color-scheme: light;
+  --hd-canvas: #f9fafb;
+  --hd-chassis: #f4f4f2;
+  --hd-edge: #10121433;
+  --hd-text: #101214;
+  --hd-label: #101214a3;
+  --hd-well: #0d0d0e;
+}
+[data-haku-display-theme] .hd-grid { position: relative; flex: none; overflow: hidden; background: var(--hd-canvas); }
+[data-haku-display-theme] .hd-placement { position: absolute; }
+[data-haku-display-theme] .hd-light {
+  position: relative;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 6px;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  padding: 8px;
+  border: 1px solid var(--hd-edge);
+  border-radius: 16px;
+  background: var(--hd-chassis);
+  box-shadow: inset 0 1px 0 #ffffff1a;
+}
+[data-haku-display-theme] .hd-light-header { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+[data-haku-display-theme] .hd-light-label { overflow: hidden; color: var(--hd-label); font-size: 13px; line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; }
+[data-haku-display-theme] .hd-light-led { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--hd-led-off); }
+[data-haku-display-theme] .hd-light-led[data-lit="true"] { background: var(--hd-led); box-shadow: 0 0 8px var(--hd-led); }
+[data-haku-display-theme] .hd-light-well {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--hd-well);
+  color: var(--hd-well-text);
+  font: 450 24px/1 "Geist Mono Variable", ui-monospace, monospace;
+}
+[data-haku-display-theme] button.hd-light-well { min-height: 44px; cursor: pointer; }
+[data-haku-display-theme] button.hd-light-well:disabled { cursor: default; }
+[data-haku-display-theme] button.hd-light-well:focus-visible { outline: 2px solid var(--hd-led); outline-offset: 2px; }
+[data-haku-display-theme] .hd-light[data-stale="true"] .hd-light-well { color: #ffffff74; }
+[data-haku-display-theme] .hd-light-status { position: absolute; inset: auto 8px 8px; overflow: hidden; padding: 2px 3px; border-radius: 3px; background: var(--hd-well); color: var(--hd-well-text); font: 450 11px/1 "Geist Mono Variable", ui-monospace, monospace; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; pointer-events: none; }
+[data-haku-display-theme] .hd-light[data-compact="true"] { grid-template-rows: auto minmax(0, 1fr); gap: 3px; padding: 5px; }
+[data-haku-display-theme] .hd-light[data-compact="true"] .hd-light-well { min-height: 0; font-size: 19px; }
+[data-haku-display-theme] .hd-light[data-compact="true"] button.hd-light-well { min-height: min(44px, 100%); }
