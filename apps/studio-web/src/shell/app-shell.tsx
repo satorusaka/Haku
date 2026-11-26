@@ -73,7 +73,10 @@ export function ShellBrand({ className, style, children }: { className?: string;
 
 /** How long the sidebar takes to collapse or expand; the top bar's brand cell moves with it. */
 const sidebarMotion = "transition-[width] duration-200 ease-out motion-reduce:transition-none"
-const sidebarMotionMs = 200
+// Navigation keeps one layout in both states and animates it, so icons slide into the rail.
+// The icon sits 12 px into a 40 px link either way: 10 px padding plus Coss's -2 px icon margin
+// when expanded, 14 px when collapsed.
+const navMotion = "duration-200 ease-out motion-reduce:transition-none"
 
 export function ShellHeaderActions({ children }: { children: ReactNode }) {
   return <div className="ml-auto flex items-center gap-2">{children}</div>
@@ -107,15 +110,6 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
     return () => window.removeEventListener("keydown", shortcut)
   }, [desktop])
   const rail = desktop && collapsed
-  // Collapsing keeps the full navigation until the sidebar has narrowed, so labels are clipped
-  // rather than jumping; expanding shows them at once and the growing width reveals them.
-  const [railLayout, setRailLayout] = useState(rail)
-  useEffect(() => {
-    if (!rail) { setRailLayout(false); return }
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    const timer = window.setTimeout(() => setRailLayout(true), reduced ? 0 : sidebarMotionMs)
-    return () => window.clearTimeout(timer)
-  }, [rail])
   const brand = useRef<HTMLSpanElement>(null)
   const [brandWidth, setBrandWidth] = useState<number>()
   useLayoutEffect(() => {
@@ -124,25 +118,29 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
   const width = rail ? "w-14" : "w-60"
   const navigation = <nav aria-label="Main" className="flex flex-1 flex-col gap-5 overflow-y-auto px-2 py-6">
     {visibleNav(groups, role, preview).map(group => <section key={group.id} aria-label={group.label}>
-      <h2 className={cn("mb-2 whitespace-nowrap px-2.5 font-mono text-xs font-normal tracking-[0.1em] text-haku-tertiary uppercase", railLayout && "sr-only")}>{group.label}</h2>
+      <div className={cn("grid transition-[grid-template-rows,opacity]", navMotion, rail ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr]")}>
+        <h2 className="min-h-0 overflow-hidden whitespace-nowrap px-2.5 font-mono text-xs font-normal tracking-[0.1em] text-haku-tertiary uppercase">
+          <span className="block pb-2">{group.label}</span>
+        </h2>
+      </div>
       {group.items.map(item => {
         const count = counts?.[item.id]
         const countId = `${countPrefix}-${item.id}-count`
-        const link = <Link key={item.id} to={item.to}
+        const link = <Link to={item.to}
           aria-current={active === item.id ? "page" : undefined} aria-label={item.label}
           aria-describedby={count !== undefined ? countId : undefined}
           onClick={() => setOpen(false)} className={cn(buttonVariants({ variant: "ghost" }),
-            "mb-0.5 flex text-sm font-normal text-haku-secondary hover:text-haku-primary aria-[current=page]:bg-accent aria-[current=page]:text-haku-primary",
-            railLayout ? "size-10 justify-center px-0 sm:h-10" : "h-8 w-full justify-start whitespace-nowrap px-2.5",
+            "mb-0.5 flex justify-start overflow-hidden whitespace-nowrap text-sm font-normal text-haku-secondary transition-[width,height,padding] hover:text-haku-primary aria-[current=page]:bg-accent aria-[current=page]:text-haku-primary",
+            navMotion, rail ? "h-10 w-10 ps-3.5 pe-0 sm:h-10" : "h-8 w-full ps-2.5 pe-2.5",
           )}>
           <StudioIcon icon={item.icon} strokeWidth={1.5} aria-hidden />
-          {!railLayout && item.label}
-          {count !== undefined && <span id={countId} className={railLayout ? "sr-only" : "ml-auto font-mono text-xs text-haku-tertiary"}>{count}</span>}
+          <span className={cn("transition-opacity", navMotion, rail && "opacity-0")}>{item.label}</span>
+          {count !== undefined && <span id={countId} className={cn("ml-auto font-mono text-xs text-haku-tertiary transition-opacity", navMotion, rail && "opacity-0")}>{count}</span>}
         </Link>
-        return railLayout ? <Tooltip key={item.id}>
+        return <Tooltip key={item.id} disabled={!rail}>
           <TooltipTrigger render={link} />
           <TooltipPopup role="tooltip" side="right" sideOffset={10}>{count === undefined ? item.label : `${item.label} · ${count}`}</TooltipPopup>
-        </Tooltip> : link
+        </Tooltip>
       })}
     </section>)}
   </nav>
@@ -181,11 +179,11 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
     <div className="flex flex-1">
       {desktop && <TooltipProvider delay={250}><aside className={cn("sticky top-14 flex h-[calc(100dvh-3.5rem)] shrink-0 flex-col overflow-hidden border-r border-haku-divider", sidebarMotion, width)}>
         {navigation}
-        <div className={cn("border-t border-haku-divider p-2", railLayout && "text-center")}>
-          {railLayout ? <Tooltip>
+        <div className="border-t border-haku-divider p-2">
+          <Tooltip disabled={!rail}>
             <TooltipTrigger render={toggleButton} />
             <TooltipPopup role="tooltip" side="right" sideOffset={10}>Expand sidebar</TooltipPopup>
-          </Tooltip> : toggleButton}
+          </Tooltip>
         </div>
       </aside></TooltipProvider>}
       <main id="main" tabIndex={-1} className="min-w-0 flex-1 bg-haku-canvas">{children}</main>
