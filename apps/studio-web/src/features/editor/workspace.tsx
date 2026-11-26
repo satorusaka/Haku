@@ -33,11 +33,15 @@ import { PhonePreview } from "./phone-preview"
 
 const orientations = ["landscape", "portrait"] as const
 
-export function EditorWorkspace({ name, initial, store: suppliedStore, header, controls, notices, feedback, pagesLink, target, lightId, resources = [], footprints = [lightFootprint], readOnly = false, viewConfiguration, editorLink }: {
+export function EditorWorkspace({ name, initial, store: suppliedStore, header, controls, notices, feedback, pagesLink, target, lightId, resources = [], footprints = [lightFootprint], readOnly = false, viewConfiguration, editorLink, narrowShell, narrowStatus }: {
   name: string; initial: EditorDraft; store?: ReturnType<typeof createEditorStore>; header?: ReactNode; controls?: ReactNode; notices?: ReactNode; lightId?: string;
   readOnly?: boolean; viewConfiguration?: V1Configuration; target?: ReviewTarget;
   resources?: readonly BindableLight[]; footprints?: Footprint[];
   editorLink?: string; feedback?: ReactNode; pagesLink?: string;
+  /** Wraps the phone layout in the Studio shell (Haku Flows N7) instead of the editor's own header. */
+  narrowShell?: (content: ReactNode) => ReactNode
+  /** The phone status line, such as "Draft · 3 unpublished changes", and its version toggle. */
+  narrowStatus?: ReactNode
 }) {
   const [store] = useState(() => suppliedStore ?? createEditorStore(initial))
   const { draft, before, after, undo, redo, commit } = useStore(store)
@@ -167,6 +171,29 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   const unplacedBadge = unplaced > 0 && <StatusBadge tone="warning">{unplaced} unplaced</StatusBadge>
   const missing = !readOnly && wide && missingLayouts(configuration).length > 0
 
+  const Heading = narrowShell ? "h1" : "h2"
+  const narrowContent = <div className="mx-auto grid w-full max-w-xl content-start gap-4 px-4 pt-4 pb-10">
+    <div>
+      {pagesLink && <Breadcrumb aria-label="Breadcrumb" className="mb-2">
+        <BreadcrumbList className="gap-2 text-xs text-haku-secondary sm:gap-2">
+          <BreadcrumbItem><BreadcrumbLink render={<Link to={pagesLink} />} className="hover:underline">{name}</BreadcrumbLink></BreadcrumbItem>
+          <BreadcrumbSeparator>/</BreadcrumbSeparator>
+        </BreadcrumbList>
+      </Breadcrumb>}
+      <Heading className="text-2xl leading-8 font-normal">Pages</Heading>
+      <div className="mt-1 flex min-h-8 flex-wrap items-center justify-between gap-2 text-sm text-haku-secondary">
+        {narrowStatus ?? <p>{viewConfiguration ? "Published preview" : "Draft preview"}</p>}
+        {unplacedBadge}
+      </div>
+    </div>
+    {orientations.filter(item => configuration.profiles[item]).length > 1 && <div>{orientationSwitch}</div>}
+    {!narrowShell && controls && <div className="flex flex-wrap items-center gap-2">{controls}</div>}
+    <div className="empty:hidden grid gap-2">{notices}</div>
+    <PhonePreview pages={pages} selectedId={selected?.id} onSelect={selectPage}
+      orientation={orientation} profile={profile} lightId={lightId} resources={resources} editorLink={editorLink} />
+  </div>
+  if (!wide && narrowShell) return narrowShell(narrowContent)
+
   return <ToastProvider position="bottom-center"><main onKeyDown={shortcut} className={`editor-workspace flex min-h-dvh flex-col bg-haku-canvas text-haku-primary${wide ? " studio-shell-type" : ""}`}>
     <header className="flex h-14 shrink-0 items-center gap-4 border-b border-haku-divider-subtle bg-shell px-4">
       <Brand label="Haku" />
@@ -275,16 +302,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
         </Button>)}
         </>}
       </aside>
-    </div> : <>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-haku-divider-subtle px-4 py-2.5">
-        <div className="flex items-center gap-2">{orientationSwitch}{unplacedBadge}</div>
-        {controls && <div className="flex flex-wrap items-center gap-2">{controls}</div>}
-      </div>
-      <div className="empty:hidden grid gap-2 px-4 py-2">{notices}</div>
-      <PhonePreview pages={pages} selectedId={selected?.id} onSelect={selectPage}
-      orientation={orientation} profile={profile} lightId={lightId} resources={resources}
-      published={Boolean(viewConfiguration)} editorLink={editorLink} />
-    </>}
+    </div> : narrowContent}
     <Dialog open={picker} onOpenChange={setPicker}>
       <DialogPopup>
         <DialogHeader>

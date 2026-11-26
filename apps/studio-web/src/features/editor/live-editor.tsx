@@ -19,6 +19,7 @@ import { lastSeenLabel } from "@/lib/display-profile"
 import { initials, useSession } from "@/session/session"
 import { StudioPreferences } from "@/shell/app-shell"
 import { StatusBadge } from "@/shell/status-badge"
+import { LiveShell } from "@/features/live-shell"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { useStore } from "zustand"
 import { createEditorStore } from "./store"
@@ -59,7 +60,7 @@ function EditorLoader({ displayId }: { displayId: string }) {
 
   if (!display.data || !draft.data || !definitions.data || (light && !manifest.data) || !resources.data) {
     return <main className="grid content-start justify-items-start gap-4 p-6">
-      <Button variant="outline" render={<Link to="/displays" />}>Back to Displays<StudioIcon icon={ArrowLeft02Icon} /></Button>
+      <Button variant="outline" render={<Link to="/displays" />}><StudioIcon icon={ArrowLeft02Icon} />Back to Displays</Button>
       {error ? <>
         <Alert variant="error">{problemMessage(error)}</Alert>
         <Button variant="outline" onClick={() => {
@@ -266,6 +267,12 @@ function LiveDraft({ name, displayId, initial, resources, lightId, footprints, p
       {noUnpublishedChanges && <> · No unpublished changes</>}
     </p>}
   </>
+  const versionSwitch = <SegmentedControl role="group" aria-label="Editor version" className="editor-versions">
+    <SegmentedControlItem aria-pressed={view === "published"} data-pressed={view === "published" || undefined}
+      onClick={() => setView("published")}><span aria-hidden className="size-1.5 rounded-full bg-haku-positive" />Live</SegmentedControlItem>
+    <SegmentedControlItem aria-pressed={view === "draft"} data-pressed={view === "draft" || undefined}
+      onClick={() => setView("draft")}>Draft</SegmentedControlItem>
+  </SegmentedControl>
   return <>
     <EditorWorkspace name={name} initial={saved.document} store={store} lightId={lightId} resources={resources} footprints={footprints}
       editorLink={new URL(editorHref, window.location.origin).href}
@@ -281,21 +288,14 @@ function LiveDraft({ name, displayId, initial, resources, lightId, footprints, p
         {!readOnly && <Button variant="jade" size="sm" disabled={conflict || saving || publishing || Boolean(unchecked) || noUnpublishedChanges}
           onClick={openReview}><StudioIcon icon={Upload04Icon} />
           {unpublishedChanges ? <>Review &amp; publish<span className="opacity-80">· {unpublishedChanges}</span></> : "Review & publish…"}</Button>}
-        {published && <SegmentedControl role="group" aria-label="Editor version" className="editor-versions">
-          <SegmentedControlItem aria-pressed={view === "published"} data-pressed={view === "published" || undefined}
-            onClick={() => setView("published")}><span aria-hidden className="size-1.5 rounded-full bg-haku-positive" />Live</SegmentedControlItem>
-          <SegmentedControlItem aria-pressed={view === "draft"} data-pressed={view === "draft" || undefined}
-            onClick={() => setView("draft")}>Draft</SegmentedControlItem>
-        </SegmentedControl>}
-      </> : <>
-        {feedback}
-        {published && <div role="group" aria-label="Editor version" className="flex gap-1">
-          <Button variant={view === "published" ? "secondary" : "ghost"} size="sm" aria-pressed={view === "published"}
-            onClick={() => setView("published")}>Published</Button>
-          <Button variant={view === "draft" ? "secondary" : "ghost"} size="sm" aria-pressed={view === "draft"}
-            onClick={() => setView("draft")}>Draft</Button>
-        </div>}
-        <Button variant="ghost" size="sm" render={<Link to={pagesLink} />}>Back to Pages<StudioIcon icon={ArrowLeft02Icon} /></Button>
+        {published && versionSwitch}
+      </> : undefined}
+      narrowShell={content => <LiveShell title={name} detail>{content}</LiveShell>}
+      narrowStatus={<>
+        <p role="status">{view === "published" ? "Live" : "Draft"} · {view === "published" ? lastSeenLabel(published!.publishedAt)
+          : dirty ? "Unsaved changes" : unpublishedChanges ? `${unpublishedChanges} unpublished ${unpublishedChanges === 1 ? "change" : "changes"}`
+          : published ? "No unpublished changes" : "Not published yet"}</p>
+        {published && versionSwitch}
       </>}
       notices={<>
         {wide && session.signOutError && <Alert variant="error">{session.signOutError}</Alert>}

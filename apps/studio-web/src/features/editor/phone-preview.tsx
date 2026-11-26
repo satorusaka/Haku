@@ -11,9 +11,9 @@ import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 import type { EditorPage, Point } from "./model"
 import { lightPreviewState, widgetName, type BindableLight } from "./widget-inspector"
 
-export function PhonePreview({ pages, selectedId, onSelect, orientation, profile, lightId, resources, published, editorLink }: {
+export function PhonePreview({ pages, selectedId, onSelect, orientation, profile, lightId, resources, editorLink }: {
   pages: EditorPage[]; selectedId?: string; onSelect: (id: string) => void; orientation: Orientation; profile?: GridProfile
-  lightId?: string; resources: readonly BindableLight[]; published: boolean; editorLink?: string
+  lightId?: string; resources: readonly BindableLight[]; editorLink?: string
 }) {
   const page = pages.find(item => item.id === selectedId) ?? pages[0]
   const start = useRef<Point | null>(null)
@@ -47,14 +47,10 @@ export function PhonePreview({ pages, selectedId, onSelect, orientation, profile
     if (next) onSelect(next.id)
   }
 
-  return <section className="mx-auto grid w-full max-w-xl content-start gap-4 p-4">
-    <div>
-      <h2 className="text-xl font-semibold">Pages</h2>
-      <p className="mt-1 text-sm text-haku-secondary">{published ? "Published preview" : "Draft preview"}</p>
-    </div>
+  return <section aria-label="Page preview" className="grid content-start gap-4">
     {page && profile && <Tabs value={page.id} onValueChange={onSelect}>
-      <div ref={strip} className="-mx-1 overflow-x-auto px-1 pb-2">
-        <TabsList aria-label="Display pages" className="max-w-none justify-start" loopFocus={false} activateOnFocus>
+      <div ref={strip} className="-mx-4 mb-4 overflow-x-auto border-b border-haku-divider-subtle px-4">
+        <TabsList variant="underline" aria-label="Display pages" className="max-w-none justify-start" loopFocus={false} activateOnFocus>
           {pages.map((item, index) => <TabsTab key={item.id} value={item.id} ref={item.id === page.id ? activeTab : undefined}
             className="max-w-52 gap-2">
             <span aria-hidden className="font-mono text-xs text-haku-secondary">{String(index + 1).padStart(2, "0")}</span>
