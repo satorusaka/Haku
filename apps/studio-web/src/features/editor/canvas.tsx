@@ -85,25 +85,13 @@ type PageNode = Node<{
   menu?: EditorMenuEntry[]
 }, "page">
 
-function guidePositions(count: number, step: number, halfGap: number) {
-  return [0, ...Array.from({ length: count - 1 }, (_, index) => (index + 1) * step - halfGap), "100%"]
-}
-
+/** One rounded box per grid cell, at the exact rectangle a 1×1 widget would occupy, so placed widgets sit on the guides. */
 function GridGuides({ profile }: { profile: GridProfile }) {
-  const { stepX, stepY } = gridMetrics(profile)
-  const halfGap = profile.gapCssPx / 2
-  const columns = guidePositions(profile.cols, stepX, halfGap)
-  const rows = guidePositions(profile.rows, stepY, halfGap)
-
-  return <div className="editor-grid-guides" aria-hidden style={{
-    inset: profile.paddingCssPx,
-    "--editor-grid-step-x": `${stepX}px`,
-    "--editor-grid-first-column": `${stepX - halfGap}px`,
-  } as CSSProperties}>
-    {columns.map(left => <span key={left} className="editor-grid-column" style={{ left }} />)}
-    {rows.map(top => <span key={top} className="editor-grid-row" style={{ top }}>
-      <span className="editor-grid-row-dots" />
-    </span>)}
+  const cells = Array.from({ length: profile.rows }, (_, row) => Array.from({ length: profile.cols }, (_, col) =>
+    ({ col, row, ...gridRect(profile, { col, row, cols: 1, rows: 1 }) }))).flat()
+  return <div className="editor-grid-guides" aria-hidden>
+    {cells.map(cell => <span key={`${cell.col}-${cell.row}`} className="editor-grid-cell"
+      style={{ left: cell.x, top: cell.y, width: cell.width, height: cell.height }} />)}
   </div>
 }
 
@@ -144,6 +132,33 @@ type WidgetNode = Node<{
 type DropNode = Node<{ invalid: boolean; label?: string; issue?: string }, "drop">
 type EditorNode = PageNode | WidgetNode | DropNode
 
+/** Widget corner radius in display pixels, and the selection ring's gap and stroke in screen pixels. */
+const widgetRadius = 16
+const ringGap = 3
+const ringStroke = 2
+
+/**
+ * The resize control: a thick rounded arc hugging the widget's bottom-right corner just outside the selection ring.
+ * It is drawn in screen pixels, so it keeps its size at every zoom.
+ */
+function ResizeArc({ zoom }: { zoom: number }) {
+  const outer = widgetRadius * zoom + ringGap + ringStroke
+  const radius = outer + 4
+  const corner = ringGap + ringStroke - outer
+  const point = (degrees: number) => {
+    const angle = degrees * Math.PI / 180
+    return `${corner + radius * Math.cos(angle)} ${corner + radius * Math.sin(angle)}`
+  }
+  const margin = 8
+  const box = { x: corner - margin, size: radius + 2 * margin }
+  const path = `M ${point(8)} A ${radius} ${radius} 0 0 1 ${point(82)}`
+  return <svg aria-hidden className="editor-resize-arc" viewBox={`${box.x} ${box.x} ${box.size} ${box.size}`}
+    style={{ left: box.x, top: box.x, width: box.size, height: box.size }}>
+    <path className="editor-resize-hit" d={path} />
+    <path className="editor-resize-stroke" d={path} />
+  </svg>
+}
+
 function WidgetFrame({ data, selected }: NodeProps<WidgetNode>) {
   const start = useRef<Point | null>(null)
   const { zoom } = useViewport()
@@ -164,9 +179,6 @@ function WidgetFrame({ data, selected }: NodeProps<WidgetNode>) {
     trigger={<div className="editor-widget" data-selected={showSelection} data-ghost={data.ghost} />}>
     <DisplaySurface>{data.supported ? <LightWidget widget={data.widget} rows={data.rows}
       state={lightPreviewState(data.widget, data.resource)} /> : <div className="editor-unsupported">{widgetName(data.widget)}</div>}</DisplaySurface>
-    {showSelection && <div aria-hidden className="editor-widget-selection">
-      <i /><i /><i />{!resize && <i />}
-    </div>}
     {resize && showSelection && <button type="button" className="editor-resize nodrag nopan" aria-label="Resize widget"
       onPointerDown={event => {
         event.stopPropagation()
@@ -183,7 +195,7 @@ function WidgetFrame({ data, selected }: NodeProps<WidgetNode>) {
         const current = resize.options.findIndex(size => size.cols === resize.size.cols && size.rows === resize.size.rows)
         const next = resize.options[current + (event.key === "ArrowRight" ? 1 : -1)]
         if (next) resize.preview(next, true)
-      }} />}
+      }}><ResizeArc zoom={zoom} /></button>}
     {data.parked && !data.ghost && <>
       <div aria-hidden className="editor-parked-outline" />
       <span className="editor-parked-label absolute top-full left-0 mt-4" style={{ "--editor-zoom": zoom } as CSSProperties}>
