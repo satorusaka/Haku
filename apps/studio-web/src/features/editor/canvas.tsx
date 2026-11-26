@@ -1,11 +1,13 @@
 import { ReactFlow, useReactFlow, useViewport, type Node, type NodeProps, type NodeChangeset, type OnNodeDrag, type Viewport } from "@xyflow/react"
 import { DisplayGrid, DisplaySurface, LightWidget } from "@haku/renderer-react"
 import { gridRect, gridMetrics, type GridProfile, type Orientation, type V1Configuration } from "@haku/contracts"
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react"
+import { cloneElement, Fragment, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react"
+import type React from "react"
 import { Add01Icon, GridViewIcon, ZoomInIcon, ZoomOutIcon } from "@hugeicons/core-free-icons"
 import "@xyflow/react/dist/style.css"
 import "@haku/renderer-react/style.css"
 import { Button } from "@/components/ui/button"
+import { ContextMenu, ContextMenuItem, ContextMenuPopup, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { ToolbarButton, ToolbarGroup } from "@/components/ui/toolbar"
 import { StudioIcon } from "@/components/haku/icon"
 import { StatusBadge } from "@/shell/status-badge"
@@ -39,6 +41,29 @@ function keepPageLabelVisible(previous: Viewport, next: Viewport, chrome: number
   return { ...next, y: pageTopInset(chrome) - pageTop * next.zoom }
 }
 
+/** One action in a page or widget context menu. */
+export type EditorMenuEntry = { label: string; onSelect: () => void; disabled?: boolean; destructive?: boolean; separatorBefore?: boolean }
+
+/** Opens `entries` on right-click (or the context-menu key) anywhere on `children`, which render as the trigger element. */
+function NodeMenu({ label, entries, onOpen, trigger, children }: {
+  label: string; entries?: EditorMenuEntry[]; onOpen?: () => void; trigger: React.ReactElement; children: ReactNode
+}) {
+  if (!entries?.length) return cloneTrigger(trigger, children)
+  return <ContextMenu>
+    <ContextMenuTrigger render={trigger} onContextMenu={() => onOpen?.()}>{children}</ContextMenuTrigger>
+    <ContextMenuPopup aria-label={label} align="start">
+      {entries.map(entry => <Fragment key={entry.label}>
+        {entry.separatorBefore && <ContextMenuSeparator />}
+        <ContextMenuItem disabled={entry.disabled} variant={entry.destructive ? "destructive" : "default"} onClick={entry.onSelect}>{entry.label}</ContextMenuItem>
+      </Fragment>)}
+    </ContextMenuPopup>
+  </ContextMenu>
+}
+
+function cloneTrigger(trigger: React.ReactElement, children: ReactNode) {
+  return cloneElement(trigger, undefined, children)
+}
+
 type PageNode = Node<{
   page: EditorPage
   profile: GridProfile
@@ -50,6 +75,7 @@ type PageNode = Node<{
   empty: boolean
   addWidget?: () => void
   actions: ReactNode
+  menu?: EditorMenuEntry[]
 }, "page">
 
 function guidePositions(count: number, step: number, halfGap: number) {
@@ -76,7 +102,8 @@ function GridGuides({ profile }: { profile: GridProfile }) {
 
 function PageFrame({ data }: NodeProps<PageNode>) {
   const { page, profile } = data
-  return <div className="relative" style={{ "--editor-bezel": `${PAGE_BEZEL_SIZE}px` } as CSSProperties}>
+  return <NodeMenu label={`Actions for ${page.name}`} entries={data.menu} onOpen={data.select}
+    trigger={<div className="relative" style={{ "--editor-bezel": `${PAGE_BEZEL_SIZE}px` } as CSSProperties} />}>
     <div className="editor-page-label absolute inset-s-0 top-0 flex h-7 items-center gap-2">
       <Button className="nodrag nopan h-7 min-w-0 justify-start px-0 font-normal hover:bg-transparent" variant="ghost" onClick={data.select}>
         <span aria-hidden className="font-mono text-xs text-haku-secondary">{String(data.index + 1).padStart(2, "0")}</span>
@@ -99,12 +126,13 @@ function PageFrame({ data }: NodeProps<PageNode>) {
         </div>}
       </div>
     </div>
-  </div>
+  </NodeMenu>
 }
 
 type WidgetNode = Node<{
   widget: DraftWidget; rows: number; supported?: boolean; parked?: boolean; ghost?: boolean; dragging?: boolean; resource?: BindableLight
   resize?: { size: Footprint; options: Footprint[]; stepX: number; stepY: number; preview: (size?: Footprint, commit?: boolean) => void }
+  menu?: EditorMenuEntry[]; openMenu?: () => void
 }, "widget">
 type DropNode = Node<{ invalid: boolean; label?: string; issue?: string }, "drop">
 type EditorNode = PageNode | WidgetNode | DropNode
@@ -125,7 +153,8 @@ function WidgetFrame({ data, selected }: NodeProps<WidgetNode>) {
     if (commit) start.current = null
   }
 
-  return <div className="editor-widget" data-selected={showSelection} data-ghost={data.ghost}>
+  return <NodeMenu label={`Actions for ${widgetName(data.widget)}`} entries={data.ghost ? undefined : data.menu} onOpen={data.openMenu}
+    trigger={<div className="editor-widget" data-selected={showSelection} data-ghost={data.ghost} />}>
     <DisplaySurface>{data.supported ? <LightWidget widget={data.widget} rows={data.rows}
       state={lightPreviewState(data.widget, data.resource)} /> : <div className="editor-unsupported">{widgetName(data.widget)}</div>}</DisplaySurface>
     {showSelection && <div aria-hidden className="editor-widget-selection">
@@ -154,7 +183,7 @@ function WidgetFrame({ data, selected }: NodeProps<WidgetNode>) {
         <StatusBadge>Unplaced</StatusBadge>
       </span>
     </>}
-  </div>
+  </NodeMenu>
 }
 
 function DropFrame({ data }: NodeProps<DropNode>) {
@@ -169,7 +198,7 @@ function DropFrame({ data }: NodeProps<DropNode>) {
 
 const nodeTypes = { page: PageFrame, widget: WidgetFrame, drop: DropFrame }
 
-export function EditorCanvas({ configuration, orientation, selected, focusPage, onSelect, onAddWidget, actions, hand, toolbar,
+export function EditorCanvas({ configuration, orientation, selected, focusPage, onSelect, onAddWidget, actions, pageMenu, widgetMenu, hand, toolbar,
   selectedWidgets, onSelectWidgets, onMoveWidgets, parking, resources, footprints, lightId, readOnly = false, chrome = 0 }: {
   configuration: V1Configuration
   orientation: Orientation
@@ -178,6 +207,10 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
   onSelect: (id?: string) => void
   onAddWidget?: (id: string) => void
   actions: (page: EditorPage, index: number, total: number) => ReactNode
+  /** Right-click actions for a page; none when read-only. */
+  pageMenu?: (page: EditorPage, index: number, total: number) => EditorMenuEntry[]
+  /** Right-click actions for a widget; none when read-only. */
+  widgetMenu?: (id: string) => EditorMenuEntry[]
   hand: boolean
   toolbar: ReactNode
   selectedWidgets: string[]
@@ -254,7 +287,7 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
           selected: page.id === selected, showGrid: !readOnly && page.id === activePage, select: () => onSelect(page.id),
           empty: !page.layouts[orientation]?.placements.length,
           addWidget: onAddWidget && (() => onAddWidget(page.id)),
-          actions: actions(page, index, pages.length) },
+          actions: actions(page, index, pages.length), menu: pageMenu?.(page, index, pages.length) },
       })
       for (const [widgetIndex, widget] of page.widgets.entries()) {
         const placement = findPlacement(page, orientation, widget.id)
@@ -267,7 +300,9 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
           width: local.width, height: local.height, measured: { width: local.width, height: local.height },
           zIndex: 2, selected: !readOnly && selectedWidgets.includes(widget.id), draggable: !readOnly, selectable: !readOnly,
           data: { widget, rows: placement?.rows ?? 2, supported: widget.definitionId === lightId,
-            parked: !placement, dragging: Boolean(transient[widget.id]), resource: resources.find(item => item.id === widget.bindings.light) },
+            parked: !placement, dragging: Boolean(transient[widget.id]), resource: resources.find(item => item.id === widget.bindings.light),
+            menu: widgetMenu?.(widget.id),
+            openMenu: () => { if (!selectedWidgets.includes(widget.id)) onSelectWidgets([widget.id]) } },
         }
         if (!readOnly && footprints.length > 1 && placement && selectedWidgets.length === 1 && selectedWidgets[0] === widget.id) {
           node.data.resize = { size: placement, options: footprints, ...gridMetrics(profile), preview: (size, commit) => {

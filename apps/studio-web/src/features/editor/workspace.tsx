@@ -23,7 +23,7 @@ import { orderedPages } from "@/features/displays/page-order"
 import { Brand } from "@/shell/app-shell"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { StatusBadge } from "@/shell/status-badge"
-import { EditorCanvas, EditorZoom } from "./canvas"
+import { EditorCanvas, EditorZoom, type EditorMenuEntry } from "./canvas"
 import { addPage, orientationLabel, reorderPage, type DraftWidget, type EditorDraft, type EditorPage } from "./model"
 import type { ReviewTarget } from "./publish-review"
 import { createEditorStore } from "./store"
@@ -87,12 +87,12 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     setFocusPage({ id })
   }
 
-  function addLight(copy?: DraftWidget) {
-    if (!lightId || !pages.length || full) return
+  function addLight(copy?: DraftWidget, pageId = selected?.id ?? pages[0]?.id) {
+    if (!lightId || !pageId || full) return
     const id = crypto.randomUUID()
     const widget = copy ? { ...structuredClone(copy), id } :
       { id, definitionId: lightId, settings: { label: "Light" }, bindings: { light: null } }
-    commit(insertWidget(draft, selected?.id ?? pages[0]!.id, widget, sizes))
+    commit(insertWidget(draft, pageId, widget, sizes))
     setWidgetIds([id])
     setPicker(false)
   }
@@ -145,12 +145,33 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   const change = (next: V1Configuration) => {
     if (next !== configuration) commit({ ...draft, configuration: next })
   }
+  const pageMenu = (page: EditorPage, index: number, total: number): EditorMenuEntry[] => readOnly ? [] : [
+    { label: "Rename…", onSelect: () => setEditPage({ id: page.id, name: page.name }) },
+    { label: "Set as Home", disabled: configuration.homePageId === page.id, onSelect: () => change({ ...configuration, homePageId: page.id }) },
+    { label: "Move earlier", disabled: index === 0, onSelect: () => change(reorderPage(configuration, page.id, -1)) },
+    { label: "Move later", disabled: index >= total - 1, onSelect: () => change(reorderPage(configuration, page.id, 1)) },
+  ]
   const pageActions = (page: EditorPage, index: number, total: number) => readOnly ? null : <ActionMenu variant="ghost" label={`Actions for ${page.name}`}>
-    <MenuItem onClick={() => setEditPage({ id: page.id, name: page.name })}>Rename…</MenuItem>
-    <MenuItem disabled={configuration.homePageId === page.id} onClick={() => change({ ...configuration, homePageId: page.id })}>Set as Home</MenuItem>
-    <MenuItem disabled={index === 0} onClick={() => change(reorderPage(configuration, page.id, -1))}>Move earlier</MenuItem>
-    <MenuItem disabled={index >= total - 1} onClick={() => change(reorderPage(configuration, page.id, 1))}>Move later</MenuItem>
+    {pageMenu(page, index, total).map(entry => <MenuItem key={entry.label} disabled={entry.disabled} onClick={entry.onSelect}>{entry.label}</MenuItem>)}
   </ActionMenu>
+
+  function unplace(id: string) {
+    const found = findWidget(configuration, id)
+    if (!found) return
+    move([{ id, target: { parking: defaultParking(configuration, found.page.id, orientation, found.page.widgets.indexOf(found.widget)) } }])
+  }
+
+  const widgetMenu = (id: string): EditorMenuEntry[] => {
+    const found = readOnly ? undefined : findWidget(configuration, id)
+    if (!found) return []
+    const targets = widgetIds.includes(id) ? widgetIds : [id]
+    return [
+      ...(findPlacement(found.page, orientation, id) ? [{ label: "Unplace", onSelect: () => unplace(id) }] : []),
+      { label: "Duplicate", disabled: full || !lightId, onSelect: () => addLight(found.widget, found.page.id) },
+      { label: targets.length > 1 ? `Remove ${targets.length} widgets` : "Remove", destructive: true, separatorBefore: true,
+        onSelect: () => { commit(removeWidgets(draft, targets)); selectPage(found.page.id) } },
+    ]
+  }
 
   function savePage(event: FormEvent) {
     event.preventDefault()
@@ -230,7 +251,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
         </div>
         {chrome > 0 && <ReactFlowProvider>
           <EditorCanvas configuration={configuration} orientation={orientation} selected={selected?.id} focusPage={focusPage}
-            onSelect={selectPage} actions={pageActions} hand={hand}
+            onSelect={selectPage} actions={pageActions} pageMenu={pageMenu} widgetMenu={widgetMenu} hand={hand}
             onAddWidget={!readOnly && lightId && !full ? id => { selectPage(id); setPicker(true) } : undefined}
             selectedWidgets={widgetIds} onSelectWidgets={setWidgetIds} onMoveWidgets={move} parking={draft.parking} resources={resources} footprints={footprints} readOnly={readOnly} lightId={lightId}
             chrome={chrome}
@@ -274,7 +295,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
               if (placement) move([{ id: picked.widget.id, target: { pageId, placement } }])
               else showPlacementIssue("No free space for that footprint.")
             }}
-            onUnplace={() => move([{ id: picked.widget.id, target: { parking: defaultParking(configuration, picked.page.id, orientation, picked.page.widgets.indexOf(picked.widget)) } }])}
+            onUnplace={() => unplace(picked.widget.id)}
             onDuplicate={() => addLight(picked.widget)}
             onRemove={() => { commit(removeWidgets(draft, widgetIds)); selectPage(picked.page.id) }} />
         </> : <>
