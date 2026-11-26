@@ -117,12 +117,13 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
   }, [desktop])
   const width = rail ? "w-14" : "w-60"
   const navigation = <nav aria-label="Main" className="flex flex-1 flex-col gap-5 overflow-y-auto px-2 py-6">
-    {visibleNav(groups, role, preview).map(group => <section key={group.id} aria-label={group.label}>
-      <div className={cn("grid transition-[grid-template-rows,opacity]", navMotion, rail ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr]")}>
+    {visibleNav(groups, role, preview).map((group, index) => <section key={group.id} aria-label={group.label}>
+      {/* The first group (Workspace) has no visible heading, so its first item sits at the top. */}
+      {index > 0 && <div className={cn("grid transition-[grid-template-rows,opacity]", navMotion, rail ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr]")}>
         <h2 className="min-h-0 overflow-hidden whitespace-nowrap px-2.5 font-mono text-xs font-normal tracking-[0.1em] text-haku-tertiary uppercase">
           <span className="block pb-2">{group.label}</span>
         </h2>
-      </div>
+      </div>}
       {group.items.map(item => {
         const count = counts?.[item.id]
         const countId = `${countPrefix}-${item.id}-count`
