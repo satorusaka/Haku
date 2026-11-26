@@ -284,7 +284,8 @@ function LiveDraft({ name, displayId, initial, resources, lightId, footprints, p
         {!readOnly && <ActionMenu label="More editor actions">
           <MenuItem disabled={!dirty || conflict || saving || publishing} onClick={() => void save()}>{saving ? "Saving…" : "Save draft"}</MenuItem>
         </ActionMenu>}
-        {!readOnly && <Button variant="ghost" size="sm" render={<Link to={pagesLink} />}>Cancel</Button>}
+        {/* E2 shows Cancel on desktop; at tablet widths the breadcrumb's back arrow does the same and the row has no room (N9). */}
+        {!readOnly && <Button variant="ghost" size="sm" className="hidden xl:inline-flex" render={<Link to={pagesLink} />}>Cancel</Button>}
         {!readOnly && <Button variant="jade" size="sm" disabled={conflict || saving || publishing || Boolean(unchecked) || noUnpublishedChanges}
           onClick={openReview}><StudioIcon icon={Upload04Icon} />
           {unpublishedChanges ? <>Review &amp; publish<span className="opacity-80">· {unpublishedChanges}</span></> : "Review & publish…"}</Button>}
