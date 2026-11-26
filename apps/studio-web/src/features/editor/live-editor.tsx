@@ -1,9 +1,10 @@
 import { useRef, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
+import type { FieldIssue } from "@haku/contracts"
 import { Link, useBeforeUnload, useBlocker, useParams } from "react-router"
-import { ArrowLeft02Icon, ReloadIcon } from "@hugeicons/core-free-icons"
+import { ArrowLeft02Icon, ReloadIcon, Upload04Icon } from "@hugeicons/core-free-icons"
 import { RequestError } from "@haku/browser"
-import { studioApi, type Draft } from "@/api/client"
+import { studioApi, type Draft, type Revision } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { keys, useDisplay, useDisplayConfiguration, useServerReady } from "@/api/queries"
 import { StudioIcon } from "@/components/haku/icon"
@@ -16,6 +17,7 @@ import { useMediaQuery } from "@/shell/use-media-query"
 import { useStore } from "zustand"
 import { createEditorStore } from "./store"
 import type { EditorDraft } from "./model"
+import { PublishReview, reviewIssues, sameConfiguration, type ReviewTarget } from "./publish-review"
 import { EditorWorkspace } from "./workspace"
 
 export default function LiveEditor() {
@@ -75,6 +77,9 @@ function fromServer(draft: Draft): EditorDraft {
   return { configuration: draft.configuration, parking: draft.parking ?? [] }
 }
 
+type SaveSnapshot = { document: EditorDraft; version: number; revision: string | null }
+type ReviewSnapshot = { document: EditorDraft; expectedRevision: string | null; published?: Draft["configuration"] }
+
 function LiveDraft({ name, displayId, initial, resources, lightId, footprints, published, ready }: {
   name: string; displayId: string; initial: Draft; resources: Awaited<ReturnType<typeof studioApi.spaceResources>>
   lightId?: string; footprints: { cols: number; rows: number }[]
@@ -84,44 +89,52 @@ function LiveDraft({ name, displayId, initial, resources, lightId, footprints, p
   const wide = useMediaQuery("(min-width: 1024px)")
   const [store] = useState(() => createEditorStore(fromServer(initial)))
   const draft = useStore(store, state => state.draft)
-  const [saved, setSaved] = useState(() => ({ document: draft, version: initial.version, revision: initial.activeRevisionId }))
+  const [saved, setSaved] = useState<SaveSnapshot>(() => ({ document: draft, version: initial.version, revision: initial.activeRevisionId }))
   const [view, setView] = useState<"draft" | "published">("draft")
   const [status, setStatus] = useState("")
   const [error, setError] = useState<unknown>(null)
   const [conflict, setConflict] = useState(false)
   const [saving, setSaving] = useState(false)
   const [reloadOpen, setReloadOpen] = useState(false)
+  const [review, setReview] = useState<ReviewSnapshot | null>(null)
+  const [publishing, setPublishing] = useState(false)
+  const [publishError, setPublishError] = useState("")
+  const [serverIssues, setServerIssues] = useState<FieldIssue[]>([])
+  const [unchecked, setUnchecked] = useState<ReviewSnapshot | null>(null)
+  const [target, setTarget] = useState<ReviewTarget>()
+  const publishLock = useRef(false)
   const saveLock = useRef(false)
   const dirty = draft !== saved.document
   const unsupported = !lightId || draft.configuration.pages.some(page => page.widgets.some(widget => widget.definitionId !== lightId))
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && (
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => (dirty || publishing) && (
     currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search
   ) && !nextLocation.pathname.endsWith("/sign-in"))
 
   useBeforeUnload(event => {
-    if (!dirty) return
+    if (!dirty && !publishing) return
     event.preventDefault()
     event.returnValue = true
   })
 
-  async function save() {
-    if (saveLock.current || conflict || unsupported) return false
+  async function save(): Promise<SaveSnapshot | null> {
+    if (saveLock.current || conflict || unsupported) return null
     const document = store.getState().draft
-    if (document === saved.document) return true
+    if (document === saved.document) return saved
     saveLock.current = true
     setSaving(true)
     setError(null)
     try {
       const next = await studioApi.saveDraft(displayId, saved.version, document.configuration, document.parking)
-      setSaved({ document, version: next.version, revision: next.activeRevisionId })
+      const snapshot = { document, version: next.version, revision: next.activeRevisionId }
+      setSaved(snapshot)
       setStatus("Draft saved.")
       queryClient.setQueryData(keys.draft(displayId), next)
       void queryClient.invalidateQueries({ queryKey: keys.configuration(displayId, null), exact: true })
-      return true
+      return snapshot
     } catch (cause) {
       setError(cause)
       setConflict(cause instanceof RequestError && cause.problem?.code === "DRAFT_CHANGED")
-      return false
+      return null
     } finally {
       saveLock.current = false
       setSaving(false)
@@ -151,11 +164,92 @@ function LiveDraft({ name, displayId, initial, resources, lightId, footprints, p
     }
   }
 
+  function markPublished(revision: Revision) {
+    queryClient.setQueryData(keys.configuration(displayId, revision.id), {
+      source: "published", configuration: revision.configuration, publishedAt: revision.publishedAt,
+    })
+    queryClient.setQueryData(keys.display(displayId), (item: Awaited<ReturnType<typeof studioApi.display>> | undefined) =>
+      item ? { ...item, activeRevisionId: revision.id, publishedAt: revision.publishedAt } : item)
+    queryClient.setQueryData(keys.draft(displayId), (item: Draft | undefined) => item ? { ...item, activeRevisionId: revision.id } : item)
+    void queryClient.invalidateQueries({ queryKey: keys.display(displayId) })
+    void queryClient.invalidateQueries({ queryKey: ["spaces"] })
+    setSaved(current => ({ ...current, revision: revision.id }))
+    setUnchecked(null)
+    setReview(null)
+    setStatus("Published. The display will load this revision.")
+  }
+
+  async function checkPublication(attempt: ReviewSnapshot) {
+    try {
+      const current = await studioApi.display(displayId)
+      if (current.activeRevisionId && current.activeRevisionId !== attempt.expectedRevision) {
+        const revision = await studioApi.revision(displayId, current.activeRevisionId)
+        if (sameConfiguration(revision.configuration, attempt.document.configuration)) {
+          markPublished(revision)
+          return
+        }
+        setReview(null)
+        setConflict(true)
+        setError(new Error("Another revision was published. Reload the draft before reviewing again."))
+      } else {
+        setPublishError("The display still has the previous revision. You can retry publishing.")
+      }
+      setUnchecked(null)
+    } catch {
+      setUnchecked(attempt)
+      setPublishError("Studio couldn’t confirm whether the publish completed. Check the active revision before trying again.")
+    }
+  }
+
+  async function publish() {
+    if (!review || publishLock.current || unchecked || conflict || review.document !== store.getState().draft) return
+    if (reviewIssues(review.document.configuration, resources, footprints).length) return
+    publishLock.current = true
+    setPublishing(true)
+    setPublishError("")
+    setServerIssues([])
+    try {
+      const candidate = await save()
+      if (!candidate) {
+        setPublishError("The draft could not be saved. Close this review to check the draft status.")
+        return
+      }
+      if (candidate.document !== review.document || candidate.revision !== review.expectedRevision) {
+        setConflict(true)
+        setReview(null)
+        return
+      }
+      const revision = await studioApi.publish(displayId, candidate.version, review.expectedRevision)
+      markPublished(revision)
+    } catch (cause) {
+      if (cause instanceof RequestError && cause.status === 409) {
+        setConflict(true)
+        setReview(null)
+        setError(cause)
+      } else if (!(cause instanceof RequestError) || cause.status >= 500 || cause.status === 426) {
+        await checkPublication(review)
+      } else {
+        setServerIssues(cause.problem.issues ?? [])
+        setPublishError(problemMessage(cause))
+      }
+    } finally {
+      publishLock.current = false
+      setPublishing(false)
+    }
+  }
+
+  function openReview() {
+    if (unchecked || conflict || saving || publishing) return
+    setPublishError("")
+    setServerIssues([])
+    setReview({ document: draft, expectedRevision: saved.revision, published })
+  }
+
   const publishedView = view === "published" ? published : undefined
   const readOnly = unsupported || Boolean(publishedView)
   return <>
     <EditorWorkspace name={name} initial={saved.document} store={store} lightId={lightId} resources={resources} footprints={footprints}
-      readOnly={readOnly} viewConfiguration={publishedView} header={
+      readOnly={readOnly || publishing} viewConfiguration={publishedView} target={target} header={
         <StatusBadge tone={ready ? "positive" : "neutral"}>{ready === undefined ? "Checking server" : ready ? "Server online" : "Server offline"}</StatusBadge>
       }
       controls={<>
@@ -167,16 +261,27 @@ function LiveDraft({ name, displayId, initial, resources, lightId, footprints, p
             onClick={() => setView("draft")}>Draft</Button>
         </div>}
         <Button variant="ghost" size="sm" render={<Link to={`/displays/${displayId}?tab=pages`} />}>Back to Pages<StudioIcon icon={ArrowLeft02Icon} /></Button>
-        {wide && !readOnly && <Button variant="outline" size="sm" disabled={!dirty || conflict || saving}
+        {wide && !readOnly && <Button variant="outline" size="sm" disabled={!dirty || conflict || saving || publishing}
           onClick={() => void save()}>{saving ? "Saving…" : "Save draft"}</Button>}
+        {wide && !readOnly && <Button variant="jade" size="sm" disabled={conflict || saving || publishing || Boolean(unchecked)}
+          onClick={openReview}><StudioIcon icon={Upload04Icon} />Review &amp; publish</Button>}
       </>}
       notices={<>
+        {unchecked && <Alert variant="warning">
+          Studio couldn’t confirm the publication.
+          <Button variant="outline" className="justify-self-start" onClick={() => void checkPublication(unchecked)}>Check publication</Button>
+        </Alert>}
         {unsupported && <Alert>This display contains widgets that the Light editor cannot edit.</Alert>}
         {conflict ? <Alert variant="warning">
           A newer draft is available. Your changes are still here.
           <Button variant="outline" size="sm" onClick={() => setReloadOpen(true)}>Reload draft</Button>
         </Alert> : error !== null && <Alert variant="error">{problemMessage(error)}</Alert>}
       </>} />
+    {review && <PublishReview name={name} configuration={review.document.configuration} live={review.published} resources={resources}
+      issues={reviewIssues(review.document.configuration, resources, footprints)} serverIssues={serverIssues} error={publishError}
+      busy={publishing} blocked={Boolean(unchecked) || conflict}
+      onClose={() => setReview(null)} onPublish={() => void publish()}
+      onGoTo={value => { setTarget({ ...value }); setReview(null) }} />}
     <Dialog open={blocker.state === "blocked"} onOpenChange={open => { if (!open && blocker.state === "blocked") blocker.reset() }}>
       <DialogPopup showCloseButton={false}>
         <DialogHeader><DialogTitle>Leave the editor?</DialogTitle><DialogDescription>Save your draft or discard your unsaved changes.</DialogDescription></DialogHeader>

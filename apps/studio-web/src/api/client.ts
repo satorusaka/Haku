@@ -118,6 +118,10 @@ export const studioApi = {
   widgets: (signal?: AbortSignal) => all("/widgets", v1InstalledWidgetPageSchema, signal),
   widgetVersion: (id: string, version: string, signal?: AbortSignal) =>
     apiV1(`/widgets/${path(id)}/versions/${path(version)}`, v1WidgetVersionSchema, { signal }),
+  publish: (displayId: string, expectedVersion: number, expectedRevisionId: string | null) =>
+    apiV1(`/displays/${path(displayId)}/publications`, v1DisplayRevisionSchema, {
+      method: "POST", body: { expectedVersion, expectedRevisionId },
+    }),
   revision: (displayId: string, revisionId: string, signal?: AbortSignal) =>
     apiV1(`/displays/${path(displayId)}/publications/${path(revisionId)}`, v1DisplayRevisionSchema, { signal }),
   revisions: (id: string, signal?: AbortSignal) => all(`/displays/${path(id)}/publications`, v1DisplayRevisionPageSchema, signal),

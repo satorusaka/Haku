@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type FormEvent, type ReactNode } from "react"
+import { useEffect, useState, type KeyboardEvent, type FormEvent, type ReactNode } from "react"
 import { ReactFlowProvider } from "@xyflow/react"
 import type { Orientation, V1Configuration } from "@haku/contracts"
 import { DisplayGrid, DisplaySurface, LightWidget } from "@haku/renderer-react"
@@ -17,15 +17,16 @@ import { Brand } from "@/shell/app-shell"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { EditorCanvas, EditorZoom } from "./canvas"
 import { addPage, orientationLabel, reorderPage, type DraftWidget, type EditorDraft, type EditorPage } from "./model"
+import type { ReviewTarget } from "./publish-review"
 import { createEditorStore } from "./store"
 import { defaultParking, findPlacement, findWidget, firstFree, generateMissingLayouts, insertWidget, lightFootprint, missingLayouts, moveWidgets, placementIssue, removeWidgets, type Footprint, type WidgetMove } from "./placement"
 import { WidgetInspector, lightPreviewState, widgetName, type BindableLight } from "./widget-inspector"
 
 const orientations = ["landscape", "portrait"] as const
 
-export function EditorWorkspace({ name, initial, store: suppliedStore, header, controls, notices, lightId, resources = [], footprints = [lightFootprint], readOnly = false, viewConfiguration }: {
+export function EditorWorkspace({ name, initial, store: suppliedStore, header, controls, notices, target, lightId, resources = [], footprints = [lightFootprint], readOnly = false, viewConfiguration }: {
   name: string; initial: EditorDraft; store?: ReturnType<typeof createEditorStore>; header?: ReactNode; controls?: ReactNode; notices?: ReactNode; lightId?: string;
-  readOnly?: boolean; viewConfiguration?: V1Configuration;
+  readOnly?: boolean; viewConfiguration?: V1Configuration; target?: ReviewTarget;
   resources?: readonly BindableLight[]; footprints?: Footprint[];
 }) {
   const [store] = useState(() => suppliedStore ?? createEditorStore(initial))
@@ -40,6 +41,13 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   const [picker, setPicker] = useState(false)
   const [reason, setReason] = useState("")
   const [editPage, setEditPage] = useState<{ id?: string; name: string } | null>(null)
+  useEffect(() => {
+    if (!target) return
+    setSelection(target.pageId)
+    setWidgetIds(target.widgetId ? [target.widgetId] : [])
+    if (target.orientation) setOrientation(target.orientation)
+  }, [target])
+
   const pages = orderedPages(configuration)
   const picked = !readOnly && widgetIds[0] ? findWidget(configuration, widgetIds[0]) : undefined
   const selected = picked?.page ?? pages.find(page => page.id === selection)
