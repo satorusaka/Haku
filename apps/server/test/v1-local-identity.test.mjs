@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {
   v1CommandSchema, v1DisplayFrameMaxBytes, v1DisplayStreamSchema, v1DisplaySubprotocol,
-  v1RuleRunSchema, v1RuleSchema, v1RuntimeSnapshotSchema, v1WidgetPackageSchema,
+  v1PairingPageSchema, v1RuleRunSchema, v1RuleSchema, v1RuntimeSnapshotSchema, v1WidgetPackageSchema,
 } from '@haku/contracts'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
@@ -334,6 +334,11 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.match(firstCookie, /^haku_display=/)
       assert.match(first.headers['set-cookie'], /Secure/)
       assert.match(first.headers['set-cookie'], /HttpOnly/)
+      const freshPairings = await request('GET', path + '/pairings', { session: ownerSession })
+      assert.equal(freshPairings.statusCode, 200)
+      const { items: [freshPairing] } = v1PairingPageSchema.parse(freshPairings.json())
+      assert.equal(freshPairing.id, firstPairing)
+      assert.equal(freshPairing.lastSeenAt, freshPairing.createdAt)
       assert.deepEqual((await runtime(firstCookie)).json(), { displayId: primary.id, pairingId: firstPairing, activeRevisionId: null })
       assert.equal((await request('GET', path, { session: firstCookie })).statusCode, 401)
       assert.ok((await request('GET', path, { session: ownerSession })).json().lastSeenAt)

@@ -6425,15 +6425,9 @@
             ]
           },
           "lastSeenAt": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "type": "string",
+            "format": "date-time",
+            "description": "Initialized when the pairing link is redeemed and updated when Server v1 validates the paired browser's session."
           }
         },
         "required": [
