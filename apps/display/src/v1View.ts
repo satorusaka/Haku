@@ -54,3 +54,11 @@ export function v1DisplayView(displayId: string, snapshot: V1RuntimeSnapshot): V
     widgets,
   }
 }
+
+/** Marks every widget stale (or unavailable without a report) and withdraws control while the display is disconnected. */
+export function staleWidgets(widgets: WidgetState[]): WidgetState[] {
+  return widgets.map(({ instanceId, light }) => ({
+    instanceId, powerAllowed: false,
+    light: light.report ? { availability: 'stale', report: light.report } : { availability: 'unavailable', report: null },
+  }))
+}

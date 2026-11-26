@@ -1,13 +1,11 @@
-import { onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { errorMessage, RequestError } from '@haku/browser'
 import { displayV1 } from '@haku/browser/v1'
 import { v1DisplayStreamSchema, v1DisplaySubprotocol } from '@haku/contracts'
 import type { PowerIntent, V1Command, V1Navigation, V1RuntimeSnapshot } from '@haku/contracts'
-import type { PowerFeedback } from '@haku/renderer'
-import { staleWidgets } from './revisionSync.ts'
+import type { LightFeedback as PowerFeedback } from '@haku/renderer-react'
 import { clearV1Display, identifyV1Display, loadV1Display, saveV1Display } from './v1Cache.ts'
 import { v1Sync } from './v1Sync.ts'
-import { v1DisplayView } from './v1View.ts'
+import { staleWidgets, v1DisplayView } from './v1View.ts'
 import type { V1DisplayView } from './v1View.ts'
 
 type Mode = 'starting' | 'pairing' | 'waiting' | 'live' | 'offline'
@@ -18,17 +16,41 @@ const outcome: Record<Exclude<V1Command['status'], 'accepted' | 'dispatching'>, 
   unknown: 'Result unconfirmed.', canceled: 'Command canceled.',
 }
 
-export function useDisplayV1(displayId: string) {
-  const mode = ref<Mode>('starting')
-  const view = shallowRef<V1DisplayView>()
-  const pageId = ref<string>()
-  const status = ref('Connecting to Haku…')
-  const ready = ref(false)
-  const cacheAvailable = ref(true)
-  const pairError = ref('')
-  const pairing = ref(false)
-  const token = ref(new URLSearchParams(location.hash.slice(1)).get('pair'))
-  const feedback = shallowRef(new Map<string, PowerFeedback>())
+export function createV1DisplayController(displayId: string) {
+  const listeners = new Set<() => void>()
+  let queued = false
+  let changed = true
+
+  function cell<T>(initial: T) {
+    let current = initial
+    return {
+      get value() { return current },
+      set value(next: T) {
+        if (Object.is(current, next)) return
+        current = next
+        changed = true
+        if (!queued) {
+          queued = true
+          queueMicrotask(() => {
+            queued = false
+            listeners.forEach(listener => listener())
+          })
+        }
+      },
+    }
+  }
+
+  const mode = cell<Mode>('starting')
+  const view = cell<V1DisplayView | undefined>(undefined)
+  const pageId = cell<string | undefined>(undefined)
+  const status = cell('Connecting to Haku…')
+  const ready = cell(false)
+  const cacheAvailable = cell(true)
+  const pairError = cell('')
+  const pairing = cell(false)
+  const token = cell(new URLSearchParams(location.hash.slice(1)).get('pair'))
+  const snapshot = cell<V1RuntimeSnapshot | undefined>(undefined)
+  const feedback = cell(new Map<string, PowerFeedback>())
   const commands = new Map<string, Pending>()
   let session: Session | undefined
   let saved: Awaited<ReturnType<typeof loadV1Display>>
@@ -37,7 +59,8 @@ export function useDisplayV1(displayId: string) {
   let retry: number | undefined
   let watchdog: number | undefined
   let retryDelay = 600
-  let stopped = false
+  let stopped = true
+  let lifecycle = 0
   let navigation: V1Navigation | undefined
   let navigationExpiry: number | undefined
   let manualRequest = 0
@@ -113,9 +136,10 @@ export function useDisplayV1(displayId: string) {
     })
   }
 
-  function apply(snapshot: V1RuntimeSnapshot | null) {
-    if (!snapshot) {
+  function apply(nextSnapshot: V1RuntimeSnapshot | null) {
+    if (!nextSnapshot) {
       view.value = undefined
+      snapshot.value = undefined
       saved = undefined
       clearCommands()
       clearNavigation(false)
@@ -123,13 +147,14 @@ export function useDisplayV1(displayId: string) {
       status.value = 'Waiting for a publication'
       if (session) void clearV1Display(session.pairingId, true).catch(cacheError)
     } else {
-      const next = v1DisplayView(displayId, snapshot)
-      if (view.value?.config.revisionId !== snapshot.revisionId) clearNavigation(false)
+      const next = v1DisplayView(displayId, nextSnapshot)
+      if (view.value?.config.revisionId !== nextSnapshot.revisionId) clearNavigation(false)
+      snapshot.value = nextSnapshot
       show(next)
-      applyNavigation(snapshot.navigation)
+      applyNavigation(nextSnapshot.navigation)
       mode.value = 'live'
       status.value = 'Connected'
-      if (session) void saveV1Display(session, snapshot).catch(cacheError)
+      if (session) void saveV1Display(session, nextSnapshot).catch(cacheError)
     }
     ready.value = true
     retryDelay = 600
@@ -190,6 +215,7 @@ export function useDisplayV1(displayId: string) {
     session = undefined
     saved = undefined
     view.value = undefined
+    snapshot.value = undefined
     suppressed = undefined
     pageId.value = undefined
     mode.value = 'pairing'
@@ -203,6 +229,7 @@ export function useDisplayV1(displayId: string) {
   }
 
   async function connect() {
+    if (stopped) return
     stopConnection()
     const attempt = new AbortController()
     connection = attempt
@@ -213,6 +240,7 @@ export function useDisplayV1(displayId: string) {
       if ((session && session.pairingId !== current.pairingId) || (saved && saved.pairingId !== current.pairingId)) {
         saved = undefined
         view.value = undefined
+        snapshot.value = undefined
         suppressed = undefined
         pageId.value = undefined
       }
@@ -274,6 +302,7 @@ export function useDisplayV1(displayId: string) {
       await clearV1Display().catch(cacheError)
       saved = undefined
       view.value = undefined
+      snapshot.value = undefined
       await connect()
     } catch (error) { pairError.value = errorMessage(error) }
     finally { pairing.value = false }
@@ -317,19 +346,49 @@ export function useDisplayV1(displayId: string) {
   }
 
   function whenOnline() { if (mode.value === 'offline') void connect() }
-  onMounted(async () => {
+  async function start() {
+    if (!stopped) return
+    stopped = false
+    const generation = ++lifecycle
     try {
-      saved = await loadV1Display(displayId)
-      if (saved && !stopped) show(v1DisplayView(displayId, saved.snapshot))
+      const cached = await loadV1Display(displayId)
+      if (stopped || lifecycle !== generation) return
+      saved = cached
+      if (cached) {
+        snapshot.value = cached.snapshot
+        show(v1DisplayView(displayId, cached.snapshot))
+      }
     } catch { cacheError() }
-    if (stopped) return
+    if (stopped || lifecycle !== generation) return
     window.addEventListener('online', whenOnline)
     void connect()
-  })
-  onUnmounted(() => {
+  }
+
+  function stop() {
     stopped = true
+    lifecycle++
     stopConnection()
     window.removeEventListener('online', whenOnline)
-  })
-  return { mode, view, pageId, status, ready, cacheAvailable, pairError, pairing, token, feedback, redeem, command, connect, navigate }
+  }
+
+  function read() {
+    return {
+      mode: mode.value, view: view.value, snapshot: snapshot.value, pageId: pageId.value,
+      status: status.value, ready: ready.value, cacheAvailable: cacheAvailable.value,
+      pairError: pairError.value, pairing: pairing.value, token: token.value, feedback: feedback.value,
+    }
+  }
+  let last = read()
+
+  return {
+    getSnapshot() {
+      if (changed) { last = read(); changed = false }
+      return last
+    },
+    subscribe(listener: () => void) {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+    start, stop, redeem, command, connect, navigate,
+  }
 }

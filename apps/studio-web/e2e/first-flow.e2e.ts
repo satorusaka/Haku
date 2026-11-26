@@ -1572,7 +1572,12 @@ test("an assigned Editor publishes a Light to the paired reference display", asy
     await expect(displayPage.getByRole("button", { name: "Next", exact: true })).toBeEnabled()
     await displayPage.keyboard.press("ArrowRight")
     const control = displayPage.getByRole("switch", { name: "Desk light power" })
-    await expect(control).toBeDisabled()
+    // A read-only light is a readout with no switch.
+    const expectReadOnly = async () => {
+      await expect(control).toHaveCount(0)
+      await expect(displayPage.getByRole("article", { name: "Desk light" }).getByText("Read-only", { exact: true })).toBeVisible()
+    }
+    await expectReadOnly()
     await capture(displayPage, info, "reference-display-read-only")
 
     await ownerCall("PUT", provider + "/write-policy", 200, { allowDeviceControl: true })
@@ -1584,7 +1589,7 @@ test("an assigned Editor publishes a Light to the paired reference display", asy
       return String((await snapshot.json()).widgets[0]?.inputs.light.value?.isOn)
     }).toBe(first === "true" ? "false" : "true")
     await ownerCall("PUT", provider + "/write-policy", 200, { allowDeviceControl: false })
-    await expect(control).toBeDisabled()
+    await expectReadOnly()
     expect((await ownerCall("GET", displayPath, 200)).activeRevisionId).toBe(active.activeRevisionId)
     await studio.setViewportSize({ width: 1440, height: 900 })
     await studio.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Displays, back to Pages", exact: true }).click()

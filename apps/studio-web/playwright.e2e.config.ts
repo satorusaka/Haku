@@ -5,6 +5,11 @@ import { defineConfig } from "@playwright/test"
 // existing OIDC callback works unchanged. See e2e/README.md.
 const origin = process.env.HAKU_E2E_ORIGIN
 const executablePath = process.env.HAKU_CHROMIUM
+const certificatePin = process.env.HAKU_E2E_TLS_SPKI
+const launchOptions = {
+  ...(executablePath ? { executablePath } : {}),
+  ...(certificatePin ? { args: [`--ignore-certificate-errors-spki-list=${certificatePin}`] } : {}),
+}
 
 export default defineConfig({
   testDir: "./e2e",
@@ -16,7 +21,8 @@ export default defineConfig({
   use: {
     baseURL: origin ? new URL("/studio/", origin).href : undefined,
     ignoreHTTPSErrors: process.env.HAKU_E2E_INSECURE_TLS === "1",
-    ...(executablePath ? { launchOptions: { executablePath } } : { channel: "chrome" }),
+    ...(executablePath ? {} : { channel: "chrome" }),
+    launchOptions,
     locale: "en-GB",
   },
 })

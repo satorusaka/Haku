@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.tsx",
+    "./fixture": "./src/fixture.tsx",
     "./style.css": "./src/style.css"
   },
   "dependencies": {
@@ -11,5 +12,7 @@
     "@fontsource-variable/geist-mono": "5.3.0",
     "@haku/contracts": "*"
   },
-  "peerDependencies": { "react": "^19.0.0" }
+  "peerDependencies": {
+    "react": "^19.0.0"
+  }
 }

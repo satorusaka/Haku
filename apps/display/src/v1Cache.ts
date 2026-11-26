@@ -1,7 +1,26 @@
 import { z } from 'zod'
 import { v1RuntimeSnapshotSchema } from '@haku/contracts'
 import type { V1RuntimeSnapshot } from '@haku/contracts'
-import { createCacheAccess } from './cache.ts'
+
+export function createCacheAccess(databaseName: string) {
+  let connection: Promise<IDBDatabase> | undefined
+  return async function access<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+    connection ??= new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open(databaseName, 1)
+      request.onupgradeneeded = () => request.result.createObjectStore('display')
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    const db = await connection
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('display', mode)
+      const request = action(tx.objectStore('display'))
+      tx.oncomplete = () => resolve(request.result)
+      tx.onabort = () => reject(tx.error)
+    })
+  }
+}
+
 
 type Identity = { displayId: string; pairingId: string }
 type StoredDisplay = Identity & { snapshot?: V1RuntimeSnapshot }

@@ -3,10 +3,9 @@ import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import 'fake-indexeddb/auto'
 import { referenceProfile } from '@haku/contracts'
-import { clearDisplay, createCacheAccess, identifyDisplay, loadDisplay } from '../src/cache.ts'
-import { clearV1Display, identifyV1Display, loadV1Display, saveV1Display } from '../src/v1Cache.ts'
+import { clearV1Display, createCacheAccess, identifyV1Display, loadV1Display, saveV1Display } from '../src/v1Cache.ts'
 
-test('the v1 offline cache is separate from preview and cannot restore control or navigation authority', async () => {
+test('the v1 offline cache cannot restore control or navigation authority', async () => {
   const identity = { displayId: randomUUID(), pairingId: randomUUID() }
   const timestamp = new Date().toISOString()
   const revisionId = randomUUID()
@@ -18,9 +17,7 @@ test('the v1 offline cache is separate from preview and cannot restore control o
       availableActions: [{ inputKey: 'light', action: 'setPower' }] }],
     navigation: { revisionId, navigationId: randomUUID(), pageId: 'target', returnPageId: 'home', expiresAt: timestamp },
   }
-  await clearDisplay()
   await clearV1Display()
-  await identifyDisplay(identity.displayId, 'preview')
   await identifyV1Display(identity)
   await saveV1Display(identity, snapshot)
   const saved = await loadV1Display(identity.displayId)
@@ -30,7 +27,6 @@ test('the v1 offline cache is separate from preview and cannot restore control o
   assert.deepEqual(saved.snapshot.widgets[0].availableActions, [])
   assert.equal(saved.snapshot.widgets[0].inputs.light.availability, 'stale')
   assert.equal(snapshot.widgets[0].inputs.light.availability, 'ready')
-  assert.equal(await loadDisplay(identity.displayId), undefined)
   assert.equal(await loadV1Display(randomUUID()), undefined)
 
   const { availableActions, ...widget } = snapshot.widgets[0]
