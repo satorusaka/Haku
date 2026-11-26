@@ -1,0 +1,134 @@
+import { useMemo, useState } from "react"
+import { gridRect, referenceProfile } from "@haku/contracts"
+import { DisplaySurface } from "@haku/renderer-react"
+import { BulbIcon, DashboardSquare01Icon, GridViewIcon, Search01Icon, ThermometerIcon } from "@hugeicons/core-free-icons"
+import type { IconSvgElement } from "@hugeicons/react"
+import { StudioIcon } from "@/components/haku/icon"
+import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Dialog, DialogClose, DialogDescription, DialogPopup, DialogTitle } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { cn } from "@/lib/utils"
+import { defaultFootprint, footprintsFor, newWidget, WidgetPreview, type CatalogEntry, type WidgetCatalog } from "./catalog"
+
+type Category = { id: string; label: string; icon: IconSvgElement }
+const categories: Category[] = [
+  { id: "lights", label: "Lights", icon: BulbIcon },
+  { id: "sensors", label: "Sensors", icon: ThermometerIcon },
+  { id: "other", label: "Other", icon: DashboardSquare01Icon },
+]
+
+function categoryOf(entry: CatalogEntry) {
+  const capabilities = Object.values(entry.manifest.inputs)
+  if (capabilities.includes("light.power.v1")) return "lights"
+  if (capabilities.includes("sensor.number.v1")) return "sensors"
+  return "other"
+}
+
+/** A live preview of a catalog widget at its default footprint, scaled into the picker card. */
+function PickerPreview({ entry }: { entry: CatalogEntry }) {
+  const size = defaultFootprint(footprintsFor(entry))
+  const { width, height } = gridRect(referenceProfile, { col: 0, row: 0, ...size })
+  const scale = 0.75
+  return <div className="overflow-hidden" style={{ width: width * scale, height: height * scale }}>
+    <div className="[&>[data-haku-display-theme]]:size-full" style={{ width, height, transform: `scale(${scale})`, transformOrigin: "top left" }}>
+      <DisplaySurface><WidgetPreview widget={newWidget(entry, `preview-${entry.id}`)} entry={entry} rows={size.rows} cols={size.cols} /></DisplaySurface>
+    </div>
+  </div>
+}
+
+/**
+ * Add widgets (Haku Flows E1): browse installed widgets by category, search them, pick several at once and add them
+ * together. New widgets go on the target page where they fit; any that don't fit land in Unplaced.
+ */
+export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  catalog: WidgetCatalog
+  pageName?: string
+  onAdd: (entries: CatalogEntry[]) => void
+}) {
+  const [query, setQuery] = useState("")
+  const [category, setCategory] = useState<string>("all")
+  const [chosen, setChosen] = useState<string[]>([])
+  const entries = useMemo(() => [...catalog.values()].sort((a, b) => a.title.localeCompare(b.title)), [catalog])
+  const counts = new Map(categories.map(item => [item.id, entries.filter(entry => categoryOf(entry) === item.id).length]))
+  const term = query.trim().toLowerCase()
+  const visible = entries.filter(entry => (category === "all" || categoryOf(entry) === category)
+    && (!term || entry.title.toLowerCase().includes(term) || entry.key.includes(term)))
+  const sections = categories.map(item => ({ ...item, entries: visible.filter(entry => categoryOf(entry) === item.id) }))
+    .filter(section => section.entries.length)
+  const selection = entries.filter(entry => chosen.includes(entry.id))
+
+  function close(next: boolean) {
+    if (!next) { setChosen([]); setQuery(""); setCategory("all") }
+    onOpenChange(next)
+  }
+  function toggle(id: string) {
+    setChosen(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id])
+  }
+
+  return <Dialog open={open} onOpenChange={close}>
+    <DialogPopup className="max-w-[min(960px,calc(100vw-2rem))] gap-0 overflow-hidden p-0 sm:max-w-[min(960px,calc(100vw-2rem))]">
+      <div className="grid min-h-[min(560px,80dvh)] grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
+        <nav aria-label="Widget categories" className="grid content-start gap-1 border-e border-haku-divider-subtle bg-shell p-3">
+          <label className="relative mb-2 block">
+            <span className="sr-only">Search widgets</span>
+            <StudioIcon icon={Search01Icon} className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-haku-secondary" />
+            <Input type="search" placeholder="Search widgets" className="ps-8" value={query} onChange={event => setQuery(event.target.value)} />
+          </label>
+          {[{ id: "all", label: "All widgets", icon: GridViewIcon }, ...categories].map(item => {
+            const count = item.id === "all" ? entries.length : counts.get(item.id) ?? 0
+            if (item.id !== "all" && !count) return null
+            return <Button key={item.id} variant={category === item.id ? "secondary" : "ghost"} aria-pressed={category === item.id}
+              className="w-full justify-start gap-2.5 px-2 font-normal" onClick={() => setCategory(item.id)}>
+              <StudioIcon icon={item.icon} className="text-haku-secondary" />{item.label}
+              <span className="ms-auto font-mono text-xs text-haku-secondary">{count}</span>
+            </Button>
+          })}
+        </nav>
+        <div className="grid min-w-0 grid-rows-[auto_minmax(0,1fr)_auto]">
+          <div className="flex items-start justify-between gap-4 px-7 pt-6">
+            <div>
+              <DialogTitle className="text-xl font-normal">Add widgets</DialogTitle>
+              <DialogDescription className="sr-only">Choose widgets for {pageName ?? "this display"}.</DialogDescription>
+            </div>
+          </div>
+          <div className="min-h-0 overflow-y-auto px-7 py-4">
+            {sections.length ? sections.map(section => <section key={section.id} aria-label={section.label} className="mb-6">
+              <h3 className="mb-3 font-mono text-xs tracking-wider text-haku-secondary uppercase">{section.label}</h3>
+              <div className="flex flex-wrap items-start gap-4">
+                {section.entries.map(entry => {
+                  const size = defaultFootprint(footprintsFor(entry))
+                  const picked = chosen.includes(entry.id)
+                  return <div key={entry.id} className="grid justify-items-start gap-2">
+                    <button type="button" tabIndex={-1} aria-hidden onClick={() => toggle(entry.id)}
+                      className={cn("rounded-[18px] p-1 outline-2 outline-offset-0 transition-[outline-color]",
+                        picked ? "outline outline-[var(--editor-placement-accent,#4cd2ab)]" : "outline outline-transparent hover:outline-haku-divider")}>
+                      <PickerPreview entry={entry} />
+                    </button>
+                    <label className="flex items-center gap-2 text-sm">
+                      <Checkbox checked={picked} onCheckedChange={() => toggle(entry.id)} aria-label={`${entry.title} ${size.cols}×${size.rows}`} />
+                      {entry.title}<span className="font-mono text-xs text-haku-secondary">{size.cols}×{size.rows}</span>
+                    </label>
+                  </div>
+                })}
+              </div>
+            </section>) : <p className="py-10 text-center text-haku-secondary">No widgets match “{query}”.</p>}
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-haku-divider-subtle px-7 py-4">
+            <p role="status" className="text-sm text-haku-secondary">{selection.length
+              ? `${selection.length} selected · They go on ${pageName ?? "the page"}; any that don't fit land in Unplaced.`
+              : "Choose one or more widgets."}</p>
+            <div className="flex gap-2">
+              <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
+              <Button variant="jade" disabled={!selection.length} onClick={() => { onAdd(selection); close(false) }}>
+                {selection.length > 1 ? `Add ${selection.length} widgets` : "Add widget"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </DialogPopup>
+  </Dialog>
+}

@@ -5,7 +5,7 @@ import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "@/components/ui/dialog"
 import { Alert } from "@/components/ui/alert"
-import type { Footprint } from "./placement"
+import { footprintsFor, type WidgetCatalog } from "./catalog"
 import { orientationLabel } from "./model"
 import { findPlacement } from "./placement"
 import { widgetName, type BindableLight } from "./widget-inspector"
@@ -103,8 +103,8 @@ function targetForIssue(config: V1Configuration, path: string): ReviewTarget | u
   return { pageId: page.id, ...(part === "landscape" || part === "portrait" ? { orientation: part } : {}) }
 }
 
-export function reviewIssues(config: V1Configuration, resources: readonly BindableLight[], footprints: Footprint[]): ReviewIssue[] {
-  const lights = sharedLights(resources)
+export function reviewIssues(config: V1Configuration, resources: readonly BindableLight[], catalog: WidgetCatalog): ReviewIssue[] {
+  const shared = new Map(resources.filter(item => item.availability !== "retired").map(item => [item.id, item]))
   const result: ReviewIssue[] = v1PublicationIssues(config, true).flatMap(issue => {
     const target = targetForIssue(config, issue.path)
     const page = config.pages.find(item => item.id === target?.pageId)
@@ -117,15 +117,20 @@ export function reviewIssues(config: V1Configuration, resources: readonly Bindab
   })
   for (const [pageIndex, page] of config.pages.entries()) {
     for (const [index, widget] of page.widgets.entries()) {
-      if (!lights.has(widget.bindings.light ?? "")) {
+      const inputs = catalog.get(widget.definitionId)?.manifest.inputs ?? { light: "light.power.v1" as const }
+      for (const [key, capability] of Object.entries(inputs)) {
+        if (shared.get(widget.bindings[key] ?? "")?.capabilities.includes(capability as string)) continue
         result.push({
-          code: "RESOURCE_NOT_SHARED", path: `/configuration/pages/${pageIndex}/widgets/${index}/bindings/light`,
-          message: `Choose a shared light for ${widgetName(widget)} on ${page.name}.`, target: { pageId: page.id, widgetId: widget.id },
+          code: "RESOURCE_NOT_SHARED", path: `/configuration/pages/${pageIndex}/widgets/${index}/bindings/${key}`,
+          message: `Choose a shared ${capability === "light.power.v1" ? "light" : "resource"} for ${widgetName(widget)} on ${page.name}.`,
+          target: { pageId: page.id, widgetId: widget.id },
         })
       }
     }
     for (const orientation of orientations) {
       for (const placement of page.layouts[orientation]?.placements ?? []) {
+        const widget = page.widgets.find(item => item.id === placement.instanceId)
+        const footprints = footprintsFor(widget && catalog.get(widget.definitionId))
         if (!footprints.some(size => size.cols === placement.cols && size.rows === placement.rows)) {
           result.push({ code: "UNSUPPORTED_FOOTPRINT", path: `/configuration/pages/${pageIndex}/layouts/${orientation}`,
             message: `Choose a supported footprint on ${page.name} in ${orientation}.`,
@@ -149,6 +154,8 @@ export function PublishReview({ name, configuration, live, resources, issues, se
   const controls = { allowed: 0, readOnly: 0, unbound: 0 }
   for (const page of pages) {
     for (const widget of page.widgets) {
+      // Only light controls count here; read-only widgets such as sensors have nothing to allow.
+      if (!("light" in widget.bindings)) continue
       const resource = lights.get(widget.bindings.light ?? "")
       if (!resource) controls.unbound++
       else if (resource.allowDeviceControl) controls.allowed++

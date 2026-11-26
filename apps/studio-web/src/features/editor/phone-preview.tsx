@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type TouchEvent } from "react"
 import type { GridProfile, Orientation } from "@haku/contracts"
-import { DisplayGrid, DisplaySurface, LightWidget } from "@haku/renderer-react"
+import { DisplayGrid, DisplaySurface } from "@haku/renderer-react"
 import { Copy01Icon, InformationCircleIcon } from "@hugeicons/core-free-icons"
 import { copyFieldValue } from "@/components/haku/copy-field"
 import { StudioIcon } from "@/components/haku/icon"
@@ -9,11 +9,12 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 import type { EditorPage, Point } from "./model"
-import { lightPreviewState, widgetName, type BindableLight } from "./widget-inspector"
+import type { BindableLight } from "./widget-inspector"
+import { previewState, WidgetPreview, type WidgetCatalog } from "./catalog"
 
-export function PhonePreview({ pages, selectedId, onSelect, orientation, profile, lightId, resources, editorLink }: {
+export function PhonePreview({ pages, selectedId, onSelect, orientation, profile, catalog, resources, editorLink }: {
   pages: EditorPage[]; selectedId?: string; onSelect: (id: string) => void; orientation: Orientation; profile?: GridProfile
-  lightId?: string; resources: readonly BindableLight[]; editorLink?: string
+  catalog: WidgetCatalog; resources: readonly BindableLight[]; editorLink?: string
 }) {
   const page = pages.find(item => item.id === selectedId) ?? pages[0]
   const start = useRef<Point | null>(null)
@@ -69,9 +70,11 @@ export function PhonePreview({ pages, selectedId, onSelect, orientation, profile
             onTouchEnd={event => finishSwipe(event, index)}>
             <div style={{ "--editor-width": profile.widthCssPx, "--editor-height": profile.heightCssPx } as CSSProperties}>
               <DisplaySurface><DisplayGrid page={item} profile={profile} layout={item.layouts[orientation]}
-                renderWidget={(widget, rows) => lightId && lightId !== widget.definitionId
-                  ? <div className="editor-unsupported">{widgetName(widget)}</div>
-                  : <LightWidget widget={widget} rows={rows} state={lightPreviewState(widget, resources.find(resource => resource.id === widget.bindings.light))} />} /></DisplaySurface>
+                renderWidget={(widget, rows) => {
+                  const entry = catalog.get(widget.definitionId)
+                  const cols = item.layouts[orientation]?.placements.find(placement => placement.instanceId === widget.id)?.cols
+                  return <WidgetPreview widget={widget} entry={entry} rows={rows} cols={cols} state={previewState(widget, entry, resources)} />
+                }} /></DisplaySurface>
             </div>
           </div>
         </div>

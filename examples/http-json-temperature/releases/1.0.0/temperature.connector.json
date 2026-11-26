@@ -1,0 +1,15 @@
+{
+  "formatVersion": 1,
+  "kind": "http-json",
+  "capability": "sensor.number.v1",
+  "pollSeconds": 5,
+  "mapping": {
+    "type": "single",
+    "key": "living-room",
+    "label": "Living room temperature",
+    "value": [
+      "temperature"
+    ],
+    "unit": "°C"
+  }
+}

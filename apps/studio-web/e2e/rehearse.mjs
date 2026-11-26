@@ -19,7 +19,9 @@ import { digestToken, opaqueToken } from '../../../apps/server/src/v1/modules/id
 import { createIntegrationLifecycle } from '../../../apps/server/src/v1/modules/integrations/lifecycle.ts'
 import { createRuntimeCommands } from '../../../apps/server/src/v1/modules/runtime/commands.ts'
 import { migrateV1Schema, readV1Migrations } from '../../../apps/server/src/v1/schema.ts'
+import { fakeGitHubExtensions } from '../../../apps/server/test-support/fake-github-extensions.mjs'
 import { fakeHomeAssistant } from '../../../apps/server/test-support/fake-ha-v1.mjs'
+import { createTemperatureFixture } from '../../../examples/http-json-temperature/provider.mjs'
 
 const root = process.env.HAKU_REHEARSAL_DIR
 const dist = fileURLToPath(new URL('../dist/', import.meta.url))
@@ -32,7 +34,7 @@ const accounts = {
 const database = new URL(process.env.HAKU_REHEARSAL_DATABASE)
 const admin = new pg.Client({ connectionString: database.href })
 const rolePassword = randomBytes(18).toString('hex')
-let pool, app, front, issuerServer, commands, integrations, closeHomeAssistant
+let pool, app, front, issuerServer, commands, integrations, closeHomeAssistant, thermometer
 try {
   await admin.connect()
   await admin.query("CREATE ROLE v1_rehearsal_serve LOGIN PASSWORD '" + rolePassword + "'")
@@ -64,6 +66,14 @@ try {
   let appPort
   front = createServer({ cert, key }, async (req, res) => {
     const url = new URL(req.url, 'https://rehearsal')
+    if (url.pathname === '/__rehearsal/temperature' && req.method === 'PUT' && thermometer) {
+      // Lets the e2e suite change the sample thermometer's reading or take it offline.
+      let body = ''
+      for await (const chunk of req) body += chunk
+      Object.assign(thermometer.state, JSON.parse(body))
+      res.writeHead(204)
+      return res.end()
+    }
     if (url.pathname === '/studio' || url.pathname.startsWith('/studio/')) {
       // The React build, with the SPA fallback for client routes.
       const relative = normalize(url.pathname.replace(/^\/studio\/?/, '')).replace(/^(\.\.[/\\])+/, '')
@@ -141,6 +151,10 @@ try {
   app = createV1App(() => true, false, {
     pool, origin, cursorKey: randomBytes(32), serveDisplay: true, serveStudio: true, integrations, commands, context,
     oidc: { issuer, clientId, clientSecret },
+    // The sample temperature extension (examples/http-json-temperature), served as if from GitHub.
+    extensions: { githubRead: (await fakeGitHubExtensions([
+      { directory: new URL('../../../examples/http-json-temperature/releases/1.0.0/', import.meta.url) },
+    ])).read },
     setup: { digest: digestToken(code), expiresAt: Date.now() + 600000 },
   })
   await app.listen({ host: '127.0.0.1', port: 0 })
@@ -190,6 +204,11 @@ try {
       return { success: true, result: {} }
     }
   }
+  if (fixtureAddress) {
+    thermometer = createTemperatureFixture()
+    thermometer.server.listen(0, fixtureAddress)
+    await new Promise(resolve => thermometer.server.once('listening', resolve))
+  }
   console.log('Rehearsal server ready at', origin)
 
   if (serve) {
@@ -227,6 +246,7 @@ To pair a display, open a pairing link from Studio in a separate browser window
           HAKU_E2E_EDITOR_PASSWORD: accounts.editor.password,
           HAKU_E2E_HOME_ASSISTANT_ORIGIN: homeAssistant?.origin ?? '',
           HAKU_E2E_HOME_ASSISTANT_TOKEN: homeAssistant?.credential ?? '',
+          HAKU_E2E_TEMPERATURE_ENDPOINT: thermometer ? `http://${fixtureAddress}:${thermometer.server.address().port}/temperature` : '',
         },
       })
       child.on('exit', resolve)
@@ -237,6 +257,8 @@ To pair a display, open a pairing link from Studio in a separate browser window
   await commands?.close?.()
   await integrations?.close()
   await closeHomeAssistant?.()
+  thermometer?.server.closeAllConnections()
+  thermometer?.server.close()
   await app?.close()
   front?.close()
   issuerServer?.close()
