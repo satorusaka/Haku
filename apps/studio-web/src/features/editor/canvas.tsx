@@ -9,7 +9,7 @@ import { StatusBadge } from "@/shell/status-badge"
 import { orderedPages } from "@/features/displays/page-order"
 import { PAGE_LABEL_HEIGHT, pageOrigins, type DraftWidget, type EditorPage, type ParkedPosition, type Point } from "./model"
 import { defaultParking, findPlacement, lightFootprint, placementIssue, type Footprint, type WidgetMove } from "./placement"
-import { lightPreviewState, type BindableLight } from "./widget-inspector"
+import { lightPreviewState, widgetName, type BindableLight } from "./widget-inspector"
 import "./editor.css"
 
 type PageNode = Node<{
@@ -47,7 +47,7 @@ function PageFrame({ data }: NodeProps<PageNode>) {
 }
 
 type WidgetNode = Node<{
-  widget: DraftWidget; rows: number; parked?: boolean; ghost?: boolean; resource?: BindableLight
+  widget: DraftWidget; rows: number; supported?: boolean; parked?: boolean; ghost?: boolean; resource?: BindableLight
   resize?: { size: Footprint; options: Footprint[]; stepX: number; stepY: number; preview: (size?: Footprint, commit?: boolean) => void }
 }, "widget">
 type DropNode = Node<{ issue?: string }, "drop">
@@ -69,8 +69,8 @@ function WidgetFrame({ data, selected }: NodeProps<WidgetNode>) {
   }
 
   return <div className="editor-widget" data-selected={selected} data-ghost={data.ghost}>
-    <DisplaySurface><LightWidget widget={data.widget} rows={data.rows}
-      state={lightPreviewState(data.widget, data.resource)} /></DisplaySurface>
+    <DisplaySurface>{data.supported ? <LightWidget widget={data.widget} rows={data.rows}
+      state={lightPreviewState(data.widget, data.resource)} /> : <div className="editor-unsupported">{widgetName(data.widget)}</div>}</DisplaySurface>
     {resize && !data.ghost && <button type="button" className="editor-resize nodrag nopan" aria-label="Resize widget"
       onPointerDown={event => {
         event.stopPropagation()
@@ -108,7 +108,7 @@ function CanvasDots() {
 }
 
 export function EditorCanvas({ configuration, orientation, selected, onSelect, actions, hand, toolbar,
-  selectedWidgets, onSelectWidgets, onMoveWidgets, parking, resources, footprints, readOnly = false }: {
+  selectedWidgets, onSelectWidgets, onMoveWidgets, parking, resources, footprints, lightId, readOnly = false }: {
   configuration: V1Configuration
   orientation: Orientation
   selected: string | undefined
@@ -122,6 +122,7 @@ export function EditorCanvas({ configuration, orientation, selected, onSelect, a
   parking: ParkedPosition[]
   resources: readonly BindableLight[]
   footprints: Footprint[]
+  lightId?: string
   readOnly?: boolean
 }) {
   const flow = useReactFlow<EditorNode>()
@@ -157,7 +158,7 @@ export function EditorCanvas({ configuration, orientation, selected, onSelect, a
           id: widget.id, type: "widget", position: transient[widget.id] ?? position,
           width: local.width, height: local.height, measured: { width: local.width, height: local.height },
           zIndex: 2, selected: selectedWidgets.includes(widget.id), draggable: !readOnly, selectable: true,
-          data: { widget, rows: placement?.rows ?? 2, parked: !placement, resource: resources.find(item => item.id === widget.bindings.light) },
+          data: { widget, rows: placement?.rows ?? 2, supported: widget.definitionId === lightId, parked: !placement, resource: resources.find(item => item.id === widget.bindings.light) },
         }
         if (!readOnly && footprints.length > 1 && placement && selectedWidgets.length === 1 && selectedWidgets[0] === widget.id) {
           node.data.resize = { size: placement, options: footprints, ...gridMetrics(profile), preview: (size, commit) => {

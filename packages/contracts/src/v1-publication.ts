@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { gridFits } from './grid-geometry.ts'
 import { gridProfileSchema, overlaps } from './display.ts'
 import type { FieldIssue } from './messages.ts'
 
@@ -45,7 +46,17 @@ export const v1ConfigurationSchema = z.strictObject({
 
 export type V1Configuration = z.infer<typeof v1ConfigurationSchema>
 
-export function v1PublicationIssues(config: V1Configuration): FieldIssue[] {
+export const v1DraftParkingSchema = z.array(z.strictObject({
+  instanceId: id,
+  orientation,
+  x: z.int().min(-100000).max(100000),
+  y: z.int().min(-100000).max(100000),
+})).max(200).refine(items => new Set(items.map(item => item.orientation + ':' + item.instanceId)).size === items.length,
+  'Use one parked position per widget and orientation.')
+
+export type V1DraftParking = z.infer<typeof v1DraftParkingSchema>
+
+export function v1PublicationIssues(config: V1Configuration, requireEnabledLayouts = false): FieldIssue[] {
   const issues: FieldIssue[] = []
   const add = (path: string, code: string, message: string) => {
     if (issues.length < 100) issues.push({ path, code, message })
@@ -79,7 +90,9 @@ export function v1PublicationIssues(config: V1Configuration): FieldIssue[] {
       const profile = config.profiles[direction]
       const path = `${pagePath}/layouts/${direction}`
       if (!layout) {
-        if (direction === config.defaultOrientation) add(path, 'MISSING_LAYOUT', 'Provide a layout for the default orientation.')
+        if (direction === config.defaultOrientation || (requireEnabledLayouts && profile)) {
+          add(path, 'MISSING_LAYOUT', 'Provide a layout for this enabled orientation.')
+        }
         continue
       }
       if (!profile) {
@@ -94,7 +107,7 @@ export function v1PublicationIssues(config: V1Configuration): FieldIssue[] {
           add(location, 'INVALID_PLACEMENT', 'Place each widget on its own page once.')
         }
         placed.add(widget.instanceId)
-        if (widget.col + widget.cols > profile.cols || widget.row + widget.rows > profile.rows) {
+        if (!gridFits(profile, widget)) {
           add(location, 'OUT_OF_BOUNDS', 'Keep this placement within the grid.')
         } else {
           if (inBounds.some(other => overlaps(other, widget))) add(location, 'OVERLAPPING_PLACEMENT', 'Placements cannot overlap.')

@@ -7,6 +7,7 @@ export const keys = {
   spaces: ["spaces"] as const,
   displays: (spaceId: string) => ["spaces", spaceId, "displays"] as const,
   display: (displayId: string) => ["displays", displayId] as const,
+  draft: (displayId: string) => ["displays", displayId, "draft-pages"] as const,
   configuration: (displayId: string, revisionId: string | null) => ["displays", displayId, "configuration", revisionId] as const,
   pairings: (displayId: string) => ["displays", displayId, "pairings"] as const,
   health: ["health"] as const,

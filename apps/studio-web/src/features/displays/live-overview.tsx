@@ -3,6 +3,7 @@ import {
   ArrowUpRight01Icon as ArrowUpRightIcon,
   QrCode01Icon as QrCodeIcon,
   LinkOffIcon,
+  Edit02Icon,
   Tv02Icon as DisplayIcon,
   ArrowLeft02Icon,
   ReloadIcon,
@@ -139,6 +140,9 @@ function DisplayOverview({ displayId }: { displayId: string }) {
           <div className="mt-3 flex shrink-0 flex-wrap gap-2 sm:mt-0">
             <Button variant="outline" render={<a href={url} target="_blank" rel="noreferrer" />}>
               Open display<StudioIcon icon={ArrowUpRightIcon} />
+            </Button>
+            <Button variant="jade" render={<Link to={`/displays/${current.id}/editor`} />}>
+              <StudioIcon icon={Edit02Icon} />Open editor
             </Button>
             {isOwner && <DisplayActions display={current} />}
           </div>

@@ -4,6 +4,9 @@ import {
   v1AccountPageSchema,
   v1AuthStateSchema,
   v1DisplayDraftSchema,
+  v1InstalledWidgetPageSchema,
+  v1WidgetVersionSchema,
+  type V1DraftParking,
   v1DisplayPageSchema,
   v1DisplayRevisionSchema,
   v1DisplayRevisionPageSchema,
@@ -110,6 +113,11 @@ export const studioApi = {
   renameDisplay: (id: string, name: string) => apiV1(`/displays/${path(id)}`, v1DisplaySummarySchema, { method: "PATCH", body: { name } }),
   retireDisplay: (id: string) => apiNoContent(`/displays/${path(id)}`, { method: "DELETE" }),
   draft: (displayId: string, signal?: AbortSignal) => apiV1(`/displays/${path(displayId)}/draft`, v1DisplayDraftSchema, { signal }),
+  saveDraft: (displayId: string, expectedVersion: number, configuration: Configuration, parking: V1DraftParking) =>
+    apiV1(`/displays/${path(displayId)}/draft`, v1DisplayDraftSchema, { method: "PUT", body: { expectedVersion, configuration, parking } }),
+  widgets: (signal?: AbortSignal) => all("/widgets", v1InstalledWidgetPageSchema, signal),
+  widgetVersion: (id: string, version: string, signal?: AbortSignal) =>
+    apiV1(`/widgets/${path(id)}/versions/${path(version)}`, v1WidgetVersionSchema, { signal }),
   revision: (displayId: string, revisionId: string, signal?: AbortSignal) =>
     apiV1(`/displays/${path(displayId)}/publications/${path(revisionId)}`, v1DisplayRevisionSchema, { signal }),
   revisions: (id: string, signal?: AbortSignal) => all(`/displays/${path(id)}/publications`, v1DisplayRevisionPageSchema, signal),

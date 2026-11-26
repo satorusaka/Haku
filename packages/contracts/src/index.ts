@@ -9,8 +9,8 @@ export type { Command, CommandOutcome, DisplayFrame, DisplaySession, DisplaySumm
 export { powerIntentSchema, widgetDefinitionSchema, widgetStateSchema } from './widget.ts'
 export type { PowerIntent, ReportedLight, WidgetDefinitionV1, WidgetInstance, WidgetNode, WidgetState } from './widget.ts'
 
-export { v1ConfigurationSchema, v1PublicationIssues } from './v1-publication.ts'
-export type { V1Configuration } from './v1-publication.ts'
+export { v1ConfigurationSchema, v1DraftParkingSchema, v1PublicationIssues } from './v1-publication.ts'
+export type { V1Configuration, V1DraftParking } from './v1-publication.ts'
 export {
   adapterV1BatchSize, adapterV1CapabilitySchema, adapterV1EventSchema, adapterV1FrameBytes, adapterV1FromAdapterSchema, adapterV1FromHakuSchema,
   adapterV1InvocationSchema, adapterV1MaxResources, adapterV1ResourceKeySchema, adapterV1ResourceSchema, adapterV1Subprotocol,
@@ -20,7 +20,7 @@ export { v1WidgetPackageMaxBytes, v1WidgetPackageSchema } from './v1-widgets.ts'
 export type { V1WidgetNode, V1WidgetPackage } from './v1-widgets.ts'
 export {
   v1CommandRequestSchema, v1CommandSchema, v1DisplayFrameMaxBytes, v1DisplayStreamSchema,
-  v1DisplaySubprotocol, v1RuntimeSnapshotSchema, v1SnapshotMaxBytes,
+  v1DisplaySubprotocol, v1RuntimeSnapshotSchema, v1SnapshotMaxBytes, v1WidgetVersionSchema,
 } from './v1-runtime.ts'
 export type {
   V1Command, V1CommandRequest, V1DisplayStreamFrame, V1Navigation, V1RuntimeInputState, V1RuntimeSnapshot, V1RuntimeWidgetState,

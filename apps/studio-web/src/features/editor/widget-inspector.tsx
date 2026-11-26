@@ -26,7 +26,7 @@ export function lightPreviewState(widget: DraftWidget, resource?: BindableLight,
   }
 }
 
-export function WidgetInspector({ widget, page, pages, placement, resources, footprints, onEdit, onMove, onPlace, onDuplicate, onRemove }: {
+export function WidgetInspector({ widget, page, pages, placement, resources, footprints, onEdit, onMove, onPlace, onUnplace, onDuplicate, onRemove }: {
   widget: DraftWidget
   page: EditorPage
   pages: EditorPage[]
@@ -36,6 +36,7 @@ export function WidgetInspector({ widget, page, pages, placement, resources, foo
   onEdit: (widget: DraftWidget) => void
   onMove: (target: Target) => void
   onPlace: (pageId: string, size: Footprint) => void
+  onUnplace: () => void
   onDuplicate: () => void
   onRemove: () => void
 }) {
@@ -107,6 +108,7 @@ export function WidgetInspector({ widget, page, pages, placement, resources, foo
       </div>
     </div>
     <div className="flex flex-wrap gap-2">
+      {placement && <Button variant="outline" size="sm" onClick={onUnplace}>Unplace</Button>}
       <Button variant="outline" size="sm" onClick={onDuplicate}>Duplicate</Button>
       <Button variant="destructive-outline" size="sm" onClick={onRemove}>Remove</Button>
     </div>

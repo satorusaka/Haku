@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { PoolClient } from 'pg'
-import { referenceProfile, type GridProfile } from '@haku/contracts'
+import { referenceProfile, type GridProfile, type V1DraftParking } from '@haku/contracts'
 import { V1Problem } from '../../problem.ts'
 import { requireSpaceAccess } from '../spaces/store.ts'
 
@@ -96,9 +96,10 @@ export async function archiveDisplay(db: PoolClient, accountId: string, displayI
 
 export async function readDraft(db: PoolClient, accountId: string, displayId: string) {
   const { activeRevisionId } = await readDisplay(db, accountId, displayId)
-  const { rows: [draft] } = await db.query<{ version: number; configuration: unknown }>(
-    'SELECT version, document AS configuration FROM haku_v1.display_drafts WHERE display_id = $1', [displayId],
+  const { rows: [draft] } = await db.query<{ version: number; configuration: unknown; parking: V1DraftParking }>(
+    'SELECT version, document AS configuration, parked_positions AS parking FROM haku_v1.display_drafts WHERE display_id = $1', [displayId],
   )
   if (!draft) throw new Error('Registered display has no draft.')
-  return { ...draft, activeRevisionId }
+  return { version: draft.version, configuration: draft.configuration, activeRevisionId,
+    ...(draft.parking.length ? { parking: draft.parking } : {}) }
 }

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
 import { v1ConfigurationSchema, v1PublicationIssues } from '@haku/contracts'
-import type { V1Configuration } from '@haku/contracts'
+import type { V1Configuration, V1DraftParking } from '@haku/contracts'
 import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
 import { lockActiveWidgetVersions } from '../widgets/catalog.ts'
@@ -15,15 +15,23 @@ type RevisionSummary = { id: string; displayId: string; publishedAt: Date }
 type Revision = RevisionSummary & { configuration: V1Configuration }
 const revisionColumns = 'id, display_id AS "displayId", published_at AS "publishedAt"'
 
-export async function saveDraft(db: PoolClient, accountId: string, displayId: string, expectedVersion: number, configuration: V1Configuration) {
-  const { activeRevisionId } = await readDisplay(db, accountId, displayId)
+export async function saveDraft(db: PoolClient, accountId: string, displayId: string, expectedVersion: number,
+  configuration: V1Configuration, suppliedParking?: V1DraftParking) {
+  const current = await readDraft(db, accountId, displayId)
   if (expectedVersion === maximumDraftVersion) throw new V1Problem(409, 'DRAFT_LIMIT', 'Conflict')
+  if (expectedVersion !== current.version) throw new V1Problem(409, 'DRAFT_CHANGED', 'Conflict')
+  const locations = new Map(configuration.pages.flatMap(page => page.widgets.map(widget => [widget.id, page] as const)))
+  const parking = (suppliedParking ?? current.parking ?? []).filter(point => {
+    const page = locations.get(point.instanceId)
+    return page && configuration.profiles[point.orientation] &&
+      !page.layouts[point.orientation]?.placements.some(item => item.instanceId === point.instanceId)
+  })
   const { rows: [draft] } = await db.query<{ version: number }>(`
-    UPDATE haku_v1.display_drafts SET document = $3, version = version + 1
+    UPDATE haku_v1.display_drafts SET document = $3, parked_positions = $4, version = version + 1
     WHERE display_id = $1 AND version = $2 RETURNING version
-  `, [displayId, expectedVersion, configuration])
+  `, [displayId, expectedVersion, configuration, JSON.stringify(parking)])
   if (!draft) throw new V1Problem(409, 'DRAFT_CHANGED', 'Conflict')
-  return { version: draft.version, configuration, activeRevisionId }
+  return { version: draft.version, configuration, activeRevisionId: current.activeRevisionId, ...(parking.length ? { parking } : {}) }
 }
 
 function checkPublicationVersion(activeRevisionId: string | null, currentVersion: number, expectedRevisionId: string | null, expectedVersion: number) {
@@ -40,7 +48,7 @@ export async function publishDisplay(
   const draft = await inV1Transaction(pool, db => readDraft(db, accountId, displayId))
   checkPublicationVersion(draft.activeRevisionId, draft.version, expectedRevisionId, expectedVersion)
   const configuration = v1ConfigurationSchema.parse(draft.configuration)
-  const issues = v1PublicationIssues(configuration)
+  const issues = v1PublicationIssues(configuration, true)
   if (issues.length) throw new V1Problem(422, 'INVALID_PUBLICATION', 'Unprocessable Content', undefined, { issues })
   const definitionIds = [...new Set(configuration.pages.flatMap(page => page.widgets.map(widget => widget.definitionId)))]
   return inV1Transaction(pool, async db => {
