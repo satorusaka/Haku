@@ -12,4 +12,4 @@ Use `npm run serve:disposable --workspace @haku/studio-web` for an interactive p
 
 The test output is under `apps/studio-web/e2e/test-results/`. Run the regular Chrome suite separately to check the design baselines and Display Runtime theme isolation.
 
-For the opt-in React Display Runtime, run `VITE_HAKU_REACT_DISPLAY=1 npm run rehearse --workspace @haku/studio-web -- react-display.e2e.ts`. The rehearsal trusts its own disposable TLS certificate for Chrome service workers. The normal packaged build continues to serve the Vue Display Runtime.
+The rehearsal pairs and drives the React Display Runtime, including `react-display.e2e.ts`. To run only those display checks, use `npm run rehearse --workspace @haku/studio-web -- react-display.e2e.ts`. The rehearsal trusts its own disposable TLS certificate for Chrome service workers. The packaged build serves the same React Display Runtime.

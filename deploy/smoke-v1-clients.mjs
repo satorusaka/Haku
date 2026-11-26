@@ -187,7 +187,7 @@ try {
       return true
     })()
   `))
-  const pageTitle = () => evaluate('document.querySelector("section.haku-grid")?.ariaLabel')
+  const pageTitle = () => evaluate('document.querySelector("section.hd-grid")?.ariaLabel')
   const bodyContains = text => evaluate('document.body?.innerText.includes(' + JSON.stringify(text) + ')')
   const setField = (selector, value, event = 'input') => evaluate(`
     (() => {
@@ -302,7 +302,10 @@ try {
   await until('the Home page through the v1 stream', async () => await pageTitle() === 'Home')
   assert.equal(await evaluate('location.hash'), '')
   const power = selector => evaluate('document.querySelector("[role=switch]")?.' + selector)
-  assert.equal(await power('disabled'), true)
+  // A read-only light is a readout: no switch, with its state still shown.
+  const readOnly = () => evaluate('!document.querySelector("[role=switch]") && document.querySelector(".hd-light-status")?.textContent === "Read-only"')
+  const lightValue = () => evaluate('document.querySelector(".hd-light-well")?.textContent.trim()')
+  await until('the read-only light readout with writes off', readOnly)
   await cdp('Page.navigate', { url: origin + '/studio/' })
   await until('the Owner’s display list', () => bodyContains('Displays ('))
   await click('Integrations')
@@ -345,8 +348,7 @@ try {
   await until('return to the manual page after the Context intent expires', async () => await pageTitle() === 'Home')
   await until('an active service worker and stored v1 shell', () => evaluate('Boolean(navigator.serviceWorker.controller)'))
   await api('/integrations/' + adapter.id + '/write-policy', 'PUT', { allowDeviceControl: false })
-  await until('live policy revocation with state still visible', async () => await power('disabled') === true
-    && await power('getAttribute("aria-checked")') === 'false')
+  await until('live policy revocation with state still visible', async () => await readOnly() && await lightValue() === 'Off')
   assert.equal((await (await api(path)).json()).activeRevisionId, revision.id)
   console.log('Chromium rendered state with writes off, controlled one simulated light after enablement, and received revocation without republishing.')
 
@@ -354,11 +356,11 @@ try {
   await network(true)
   await cdp('Page.reload')
   await until('offline reopen from the installed shell', async () => await pageTitle() === 'Home' && await bodyContains('Offline'))
-  assert.equal(await power('disabled'), true)
-  assert.equal(await power('getAttribute("aria-checked")'), 'false')
+  assert.equal(await power('disabled'), undefined)
+  assert.equal(await lightValue(), 'Off')
   await network(false)
   await until('reconnect to the current publication', async () => await pageTitle() === 'Home' && !await bodyContains('Offline'))
-  console.log('Chromium reopened the publication offline with power disabled, then reconnected.')
+  console.log('Chromium reopened the publication offline without a power control, then reconnected.')
 
   const { items: [live] } = await (await api(path + '/pairings')).json()
   await api(path + '/pairings/' + live.id, 'DELETE', undefined, 204)

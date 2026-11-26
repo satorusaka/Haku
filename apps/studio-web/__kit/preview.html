@@ -9,10 +9,12 @@
   <body>
     <div id="fixture"></div>
     <script type="module">
-      import { createApp } from "vue"
-      import { FixtureDisplay } from "@haku/fixture"
+      import { createElement } from "react"
+      import { createRoot } from "react-dom/client"
+      import { LightFixture } from "@haku/renderer-react/fixture"
+      import "@haku/renderer-react/style.css"
 
-      createApp(FixtureDisplay).mount("#fixture")
+      createRoot(document.getElementById("fixture")).render(createElement(LightFixture))
     </script>
   </body>
 </html>

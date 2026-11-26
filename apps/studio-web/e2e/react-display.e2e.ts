@@ -6,8 +6,7 @@ const session = process.env.HAKU_E2E_OWNER_SESSION
 const insecure = process.env.HAKU_E2E_INSECURE_TLS === "1"
 const headers = { Origin: origin }
 
-test.skip(!origin || !session || process.env.VITE_HAKU_REACT_DISPLAY !== "1",
-  "Use the disposable rehearsal with the opt-in React Display build.")
+test.skip(!origin || !session, "Use the disposable rehearsal.")
 
 async function openOwnerStudio(page: Page) {
   await page.context().addCookies([{ name: "haku_session", value: session!, url: origin, secure: true, httpOnly: true }])

@@ -1572,13 +1572,10 @@ test("an assigned Editor publishes a Light to the paired reference display", asy
     await expect(displayPage.getByRole("button", { name: "Next", exact: true })).toBeEnabled()
     await displayPage.keyboard.press("ArrowRight")
     const control = displayPage.getByRole("switch", { name: "Desk light power" })
-    // The React runtime shows a read-only light as a readout with no pressable look
-    // (Display Runtime design, Read-only); the Vue reference keeps a disabled switch.
-    const reactDisplay = process.env.VITE_HAKU_REACT_DISPLAY === "1"
+    // A read-only light is a readout with no switch.
     const expectReadOnly = async () => {
-      if (!reactDisplay) return expect(control).toBeDisabled()
       await expect(control).toHaveCount(0)
-      await expect(displayPage.getByRole("article", { name: "Desk light" }).getByRole("status").first()).toBeVisible()
+      await expect(displayPage.getByRole("article", { name: "Desk light" }).getByText("Read-only", { exact: true })).toBeVisible()
     }
     await expectReadOnly()
     await capture(displayPage, info, "reference-display-read-only")

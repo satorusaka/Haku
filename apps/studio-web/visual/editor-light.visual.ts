@@ -4,9 +4,10 @@ test("React Light has reference geometry and isolated simulated controls", async
   const reference = await context.newPage()
   await reference.setViewportSize({ width: 800, height: 480 })
   await reference.goto("http://127.0.0.1:5177/display/fixture")
-  const legacy = reference.locator(".haku-widget")
-  await expect(legacy).toBeVisible()
-  const original = (await legacy.boundingBox())!
+  // The Display Runtime fixture and Studio's preview share one renderer and must agree on geometry.
+  const runtime = reference.getByRole("article", { name: "Kitchen light" })
+  await expect(runtime).toBeVisible()
+  const original = (await runtime.boundingBox())!
 
   await page.goto("__editor/light")
   const light = page.getByRole("article", { name: "Kitchen light" })
