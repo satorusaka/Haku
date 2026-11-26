@@ -114,8 +114,8 @@ function LiveDraft({ name, displayId, initial, resources, lightId, footprints, p
   const publishLock = useRef(false)
   const saveLock = useRef(false)
   const dirty = draft !== saved.document
-  const noUnpublishedChanges = published?.id === saved.revision
-    && publicationChanges(draft.configuration, published.configuration).length === 0
+  const unpublishedChanges = published ? publicationChanges(draft.configuration, published.configuration).length : undefined
+  const noUnpublishedChanges = published?.id === saved.revision && unpublishedChanges === 0
   const unsupported = !lightId || draft.configuration.pages.some(page => page.widgets.some(widget => widget.definitionId !== lightId))
   const blocker = useBlocker(({ currentLocation, nextLocation }) => (dirty || publishing) && (
     currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search
@@ -277,8 +277,10 @@ function LiveDraft({ name, displayId, initial, resources, lightId, footprints, p
         {!readOnly && <ActionMenu label="More editor actions">
           <MenuItem disabled={!dirty || conflict || saving || publishing} onClick={() => void save()}>{saving ? "Saving…" : "Save draft"}</MenuItem>
         </ActionMenu>}
+        {!readOnly && <Button variant="ghost" size="sm" render={<Link to={pagesLink} />}>Cancel</Button>}
         {!readOnly && <Button variant="jade" size="sm" disabled={conflict || saving || publishing || Boolean(unchecked) || noUnpublishedChanges}
-          onClick={openReview}><StudioIcon icon={Upload04Icon} />Review &amp; publish…</Button>}
+          onClick={openReview}><StudioIcon icon={Upload04Icon} />
+          {unpublishedChanges ? <>Review &amp; publish<span className="opacity-80">· {unpublishedChanges}</span></> : "Review & publish…"}</Button>}
         {published && <SegmentedControl role="group" aria-label="Editor version" className="editor-versions">
           <SegmentedControlItem aria-pressed={view === "published"} data-pressed={view === "published" || undefined}
             onClick={() => setView("published")}><span aria-hidden className="size-1.5 rounded-full bg-haku-positive" />Live</SegmentedControlItem>

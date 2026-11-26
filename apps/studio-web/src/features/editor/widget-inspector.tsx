@@ -82,10 +82,16 @@ export function WidgetInspector({ widget, page, pages, placement, resources, foo
           {items.map(item => <SelectItem key={item.id} value={item.id}>{item.label}</SelectItem>)}
         </SelectPopup>
       </Select>
-      {resource && <div><StatusBadge tone={resource.allowDeviceControl ? "positive" : "neutral"}>
-        {resource.allowDeviceControl ? "Control allowed" : "Read-only"}
-      </StatusBadge></div>}
     </Field>
+    {resource && <section aria-labelledby="editor-control-label" className="grid justify-items-start gap-1.5">
+      <h3 id="editor-control-label" className={fieldLabel}>Control</h3>
+      <StatusBadge tone={resource.allowDeviceControl ? "positive" : "neutral"}>
+        {resource.allowDeviceControl ? "Enabled" : "Read-only"}
+      </StatusBadge>
+      <p className="text-haku-secondary">{resource.allowDeviceControl
+        ? "Works on this display. The integration allows device control."
+        : "Shows state only. The integration doesn’t allow device control."}</p>
+    </section>}
     {placement && <div className="grid gap-1">
       <span id="editor-footprint-label" className={fieldLabel}>Footprint</span>
       <SegmentedControl role="group" aria-labelledby="editor-footprint-label" className="w-full flex-wrap">

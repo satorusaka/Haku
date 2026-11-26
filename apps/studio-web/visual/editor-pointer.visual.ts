@@ -64,7 +64,7 @@ test("canvas drop moves the same widget, while overlap keeps its position", asyn
   await page.getByRole("button", { name: "Undo", exact: true }).click()
   await page.getByRole("button", { name: "Portrait", exact: true }).click()
   const portrait = home.getByRole("region", { name: "Home", exact: true })
-  await expect.poll(async () => (await bounds(portrait)).width).toBeCloseTo(480, 1)
+  await expect.poll(async () => (await bounds(portrait)).width).toBeCloseTo(480 * 0.55, 1)
   await expectEvenGridPadding(home, 480)
   const portraitBounds = await bounds(portrait)
   const portraitScale = portraitBounds.width / 480

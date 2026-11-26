@@ -15,6 +15,7 @@ import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { MenuItem } from "@/components/ui/menu"
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ToastProvider, toastManager } from "@/components/ui/toast"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Toolbar, ToolbarButton, ToolbarGroup, ToolbarSeparator } from "@/components/ui/toolbar"
@@ -255,10 +256,19 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
           Page {String(pages.indexOf(selected) + 1).padStart(2, "0")} · Grid {profile.cols}×{profile.rows}
           {!selected.layouts[orientation]?.placements.length && " · empty"}
         </p>}
-        <div role="group" aria-label="Pages" className="mt-4 grid gap-1">{pages.map(page => <Button key={page.id} variant={page.id === selection ? "secondary" : "ghost"}
+        {selected && <Field className="mt-5 items-stretch gap-1">
+          <FieldLabel id="editor-layout-label" className="font-mono text-xs/4 font-normal tracking-wider text-haku-secondary uppercase sm:text-xs/4">Layout</FieldLabel>
+          <Select items={[{ value: "grid", label: "Grid" }]} value="grid" disabled={readOnly}>
+            <SelectTrigger aria-labelledby="editor-layout-label"><SelectValue /></SelectTrigger>
+            <SelectPopup alignItemWithTrigger={false}><SelectItem value="grid">Grid</SelectItem></SelectPopup>
+          </Select>
+        </Field>}
+        <h3 className="mt-5 mb-1 font-mono text-xs font-normal tracking-wider text-haku-secondary uppercase">Pages</h3>
+        <div role="group" aria-label="Pages" className="grid gap-1">{pages.map(page => <Button key={page.id} variant={page.id === selection ? "secondary" : "ghost"}
           className="justify-start overflow-hidden" onClick={() => revealPage(page.id)}><span className="truncate">{page.name}</span>
           {page.id === configuration.homePageId && <span className="ms-auto text-xs">Home</span>}</Button>)}</div>
-        {selected && selected.widgets.map(widget => <Button key={widget.id} className="mt-2 w-full justify-start overflow-hidden"
+        {selected && selected.widgets.length > 0 && <h3 className="mt-5 mb-1 font-mono text-xs font-normal tracking-wider text-haku-secondary uppercase">Widgets</h3>}
+        {selected && selected.widgets.map(widget => <Button key={widget.id} className="mt-2 w-full justify-start overflow-hidden first-of-type:mt-0"
           variant="outline" onClick={() => setWidgetIds([widget.id])}>
           <span className="truncate">{widgetName(widget)}</span>
           {!findPlacement(selected, orientation, widget.id) && <span className="ms-auto text-xs text-haku-secondary">Unplaced</span>}

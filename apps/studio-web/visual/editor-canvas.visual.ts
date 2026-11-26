@@ -31,14 +31,15 @@ test("editor page actions preserve Home independently of order", async ({ page }
     const workspace = page.getByRole("region", { name: "Editor workspace" })
     const label = home.locator(".editor-page-label")
     const bezel = home.locator(".editor-bezel")
-    await expect(zoom).toHaveText("100%")
-    await expect.poll(async () => (await screen.boundingBox())?.width).toBeCloseTo(800, 1)
+    // The editor opens at the Haku Flows reference zoom (E2, N9).
+    await expect(zoom).toHaveText("55%")
+    await expect.poll(async () => (await screen.boundingBox())?.width).toBeCloseTo(800 * 0.55, 1)
     const bezelBounds = await home.locator(".editor-bezel").boundingBox()
     const screenBounds = await screen.boundingBox()
     if (!bezelBounds || !screenBounds) throw new Error("Expected a screen inside a bezel.")
-    expect(screenBounds.height).toBeCloseTo(480, 1)
+    expect(screenBounds.height).toBeCloseTo(480 * 0.55, 1)
     expect(bezelBounds.x).toBeCloseTo(32, 1)
-    expect(screenBounds.x - bezelBounds.x).toBeCloseTo(8 / 0.55, 1)
+    expect(screenBounds.x - bezelBounds.x).toBeCloseTo(8, 1)
     const expectLabelAligned = async () => {
       const [labelBox, bezelBox, viewport] = await Promise.all([label.boundingBox(), bezel.boundingBox(), canvas.boundingBox()])
       if (!labelBox || !bezelBox || !viewport) throw new Error("Expected a visible page label and bezel.")
@@ -47,6 +48,11 @@ test("editor page actions preserve Home independently of order", async ({ page }
       expect(bezelBox.y - labelBox.y - labelBox.height).toBeCloseTo(8, 1)
       expect(labelBox.y).toBeGreaterThanOrEqual(viewport.y)
     }
+    await expect(workspace).toHaveCSS("background-size", "8.8px 8.8px")
+    await expectLabelAligned()
+    await zoom.click()
+    await expect(zoom).toHaveText("100%")
+    await expect.poll(async () => (await screen.boundingBox())?.width).toBeCloseTo(800, 1)
     await expect(workspace).toHaveCSS("background-size", "16px 16px")
     await expectLabelAligned()
     const [workspaceBox, canvasBox, chromeBox, labelBox] = await Promise.all([workspace.boundingBox(),
@@ -87,6 +93,8 @@ test("editor page actions preserve Home independently of order", async ({ page }
       await page.mouse.wheel(0, -2 * panDistance)
       await expect.poll(async () => (await bezel.boundingBox())?.y).toBeCloseTo(restingTop, 0)
     }
+    await page.reload()
+    await expect(zoom).toHaveText("55%")
     await expect(page.locator(".editor-grid-guides")).toHaveCount(0)
     await home.locator(".editor-page-label").getByRole("button", { name: "Home", exact: true }).click()
     await expect(page.locator(".editor-grid-guides")).toHaveCount(0)
