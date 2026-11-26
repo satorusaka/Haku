@@ -30,7 +30,8 @@ import { useIsOwner } from "@/session/session"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { PairDialog } from "./pair-dialog"
 import { DisplayActions } from "./display-actions"
-import { DisplayPages, PublicationHistory } from "./display-publications"
+import { DisplayPages, useDisplayPages } from "./display-pages"
+import { PublicationHistory } from "./display-publications"
 
 export function LiveDisplayOverview() {
   const { displayId = "" } = useParams()
@@ -47,6 +48,10 @@ function DisplayOverview({ displayId }: { displayId: string }) {
   const pairings = usePairings(displayId, isOwner && display.isSuccess)
   const queryClient = useQueryClient()
   const [params, setParams] = useSearchParams()
+  const requested = params.get("tab")
+  const tab = requested === "pages" || requested === "history" ? requested : "overview"
+  const pages = useDisplayPages(display.data, config, tab === "pages")
+  const pageCount = pages.selected.data?.configuration.pages.length
   const [open, setOpen] = useState(false)
   const [overlay, setOverlay] = useState<{ replacement: boolean } | null>(null)
   const [copyFeedback, setCopyFeedback] = useState("")
@@ -82,8 +87,6 @@ function DisplayOverview({ displayId }: { displayId: string }) {
   }
 
   const current = display.data
-  const requested = params.get("tab")
-  const tab = requested === "pages" || requested === "history" ? requested : "overview"
   const facts = config.data ? describeConfiguration(config.data.configuration) : null
   const space = fleet.spaces.find(item => item.id === current.spaceId)?.name
   const summary = [facts?.orientationLabel, facts?.size, facts?.grid, space].filter(Boolean).join(" · ")
@@ -144,7 +147,7 @@ function DisplayOverview({ displayId }: { displayId: string }) {
           <div className="border-b border-haku-divider-subtle">
             <TabsList variant="underline" aria-label="Display details">
               <TabsTab value="overview">Overview</TabsTab>
-              <TabsTab value="pages">Pages</TabsTab>
+              <TabsTab value="pages">Pages{pageCount !== undefined && ` · ${pageCount}`}</TabsTab>
               <TabsTab value="history">Publication history</TabsTab>
             </TabsList>
           </div>
@@ -200,7 +203,7 @@ function DisplayOverview({ displayId }: { displayId: string }) {
               </AlertDialog>}
             </div>
           </TabsPanel>
-          <TabsPanel value="pages"><DisplayPages display={current} /></TabsPanel>
+          <TabsPanel value="pages"><DisplayPages pages={pages} /></TabsPanel>
           <TabsPanel value="history"><PublicationHistory display={current} /></TabsPanel>
         </Tabs>
       </div>

@@ -4,36 +4,12 @@ import { StudioIcon } from "@/components/haku/icon"
 import { useState } from "react"
 import { studioApi, type Configuration, type Display } from "@/api/client"
 import { problemMessage } from "@/api/errors"
-import { useDisplayConfiguration } from "@/api/queries"
 import { EmptyState } from "@/components/haku/empty-state"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { lastSeenLabel } from "@/lib/display-profile"
 import { StatusBadge } from "@/shell/status-badge"
-
-export function DisplayPages({ display }: { display: Display }) {
-  const current = useDisplayConfiguration(display)
-  const [viewDraft, setViewDraft] = useState(false)
-  const showDraft = viewDraft && Boolean(display.activeRevisionId)
-  const draft = useQuery({
-    queryKey: ["displays", display.id, "draft-pages"],
-    queryFn: ({ signal }) => studioApi.draft(display.id, signal),
-    enabled: showDraft,
-  })
-  const selected = showDraft ? draft : current
-  return <section aria-label="Pages" className="grid gap-4 py-3">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <h2 className="text-sm font-medium">{showDraft || !display.activeRevisionId ? "Draft pages" : "Published pages"}</h2>
-      {display.activeRevisionId && <Button variant="outline" size="sm" onClick={() => setViewDraft(value => !value)}>
-        {showDraft ? "Show published pages" : "Show draft pages"}
-      </Button>}
-    </div>
-    {selected.isPending ? <p role="status" className="text-sm text-haku-secondary">Loading pages…</p> :
-      selected.isError ? <Alert variant="error"><p>{problemMessage(selected.error)}</p>
-        <Button variant="outline" onClick={() => void selected.refetch()}><StudioIcon icon={ReloadIcon} />Retry pages</Button></Alert> :
-      <PageList configuration={selected.data.configuration} />}
-  </section>
-}
+import { orderedPages } from "./page-order"
 
 export function PublicationHistory({ display }: { display: Display }) {
   const [selected, setSelected] = useState<string | null>(null)
@@ -71,12 +47,7 @@ export function PublicationHistory({ display }: { display: Display }) {
 }
 
 function PageList({ configuration }: { configuration: Configuration }) {
-  const byId = new Map(configuration.pages.map(page => [page.id, page]))
-  const order = new Set([...configuration.pageOrder, ...byId.keys()])
-  const pages = [...order].flatMap(id => {
-    const page = byId.get(id)
-    return page ? [page] : []
-  })
+  const pages = orderedPages(configuration)
   if (!pages.length) return <EmptyState icon={<StudioIcon icon={PagesIcon} />} title="No pages" description="This version has no pages to inspect." />
   return <ul aria-label="Display pages" className="divide-y border-y border-haku-divider-subtle">
     {pages.map(page => <li key={page.id} className="flex min-h-14 flex-wrap items-center gap-3 py-2 text-sm">
