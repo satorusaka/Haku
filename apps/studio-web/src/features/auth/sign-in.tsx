@@ -1,9 +1,11 @@
 import { useRef, useState, type FormEvent } from "react"
 import {
   AlertCircleIcon as CircleAlertIcon,
+  ArrowRight02Icon,
   ViewIcon as EyeIcon,
   ViewOffSlashIcon as EyeOffIcon,
   InformationCircleIcon as InfoIcon,
+  ReloadIcon,
 } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
@@ -61,7 +63,7 @@ export function SignInPage() {
   if (auth.isPending) return <AuthMessage title="Loading Studio"><Spinner /></AuthMessage>
   if (auth.isError) return <AuthMessage title="Couldn’t reach Haku">
     <p>{problemMessage(auth.error)}</p>
-    <Button variant="outline" onClick={() => void auth.refetch()}>Try again</Button>
+    <Button variant="outline" onClick={() => void auth.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>
   </AuthMessage>
   if (auth.data.bootstrapRequired) return <AuthMessage title="Haku needs its first Owner">
     <p>Use the one-time code from the server console to set up the first Owner in the reference Studio.</p>
@@ -131,7 +133,7 @@ export function SignInPage() {
           </form>
           {auth.data.oidcAvailable && <div className="mt-5 border-t pt-5">
             <Button variant="outline" className="w-full" loading={oidc.isPending || oidc.isSuccess} disabled={pending}
-              onClick={() => { signIn.reset(); oidc.mutate() }}>Continue with OpenID Connect</Button>
+              onClick={() => { signIn.reset(); oidc.mutate() }}>Continue with OpenID Connect<StudioIcon icon={ArrowRight02Icon} /></Button>
           </div>}
         </CardPanel>
       </Card>

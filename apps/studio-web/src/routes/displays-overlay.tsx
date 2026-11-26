@@ -1,4 +1,4 @@
-import { InformationCircleIcon as InfoIcon } from "@hugeicons/core-free-icons"
+import { ArrowDown01Icon, ArrowUpRight01Icon, Copy01Icon, InformationCircleIcon as InfoIcon } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import { CopyField, copyFieldValue } from "@/components/haku/copy-field"
@@ -104,9 +104,14 @@ export function DisplaysOverlay({ overlay, phone, open, onOpenChange, onDismisse
       </div>
     )
     const done = <Button type="button" variant={phone ? "outline" : "jade"} onClick={() => onOpenChange(false)}>Done</Button>
+    const nativeShare = typeof navigator.share === "function"
     footer = phone
-      ? <><Button type="button" variant="jade" onClick={shareLink}>Share link</Button>{done}</>
-      : <><Button variant="outline" render={<a href={url} target="_blank" rel="noreferrer" />}>Open pairing link</Button>{done}</>
+      ? <><Button type="button" variant="jade" onClick={shareLink}>
+        {!nativeShare && <StudioIcon icon={Copy01Icon} />}Share link{nativeShare && <StudioIcon icon={ArrowDown01Icon} />}
+      </Button>{done}</>
+      : <><Button variant="outline" render={<a href={url} target="_blank" rel="noreferrer" />}>
+        Open pairing link<StudioIcon icon={ArrowUpRight01Icon} />
+      </Button>{done}</>
   }
 
   return (

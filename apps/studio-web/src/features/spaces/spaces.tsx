@@ -1,4 +1,4 @@
-import { Home01Icon as HomeIcon } from "@hugeicons/core-free-icons"
+import { Home01Icon as HomeIcon, ReloadIcon, ArrowLeft02Icon } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { useEffect, useRef } from "react"
 import { Link, useParams, useSearchParams } from "react-router"
@@ -30,9 +30,9 @@ function SpaceDetailContent({ id }: { id: string }) {
   if (!space) return <LiveShell title="Space" section="spaces" detail>
     {spaces.isPending ? <p role="status" className="px-4 py-6 sm:px-6 lg:px-10">Loading Space…</p> :
       spaces.isError ? <EmptyState icon={<StudioIcon icon={HomeIcon} />} title="Couldn’t load this Space" description={problemMessage(spaces.error)}
-        action={<Button variant="outline" onClick={() => void spaces.refetch()}>Try again</Button>} /> :
+        action={<Button variant="outline" onClick={() => void spaces.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>} /> :
       <EmptyState icon={<StudioIcon icon={HomeIcon} />} title="Space unavailable" description="Choose a Space you have access to."
-        action={<Button variant="outline" render={<Link to="/spaces" />}>Back to Spaces</Button>} />}
+        action={<Button variant="outline" render={<Link to="/spaces" />}>Back to Spaces<StudioIcon icon={ArrowLeft02Icon} /></Button>} />}
   </LiveShell>
 
   return <PresentSpace space={space} />

@@ -2,8 +2,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import {
   ArrowUpRight01Icon as ArrowUpRightIcon,
   QrCode01Icon as QrCodeIcon,
-  Delete02Icon as TrashIcon,
+  LinkOffIcon,
   Tv02Icon as DisplayIcon,
+  ArrowLeft02Icon,
+  ReloadIcon,
 } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { useEffect, useRef, useState } from "react"
@@ -74,8 +76,8 @@ function DisplayOverview({ displayId }: { displayId: string }) {
       {display.isPending ? <p role="status" className="flex items-center gap-2 px-4 py-6"><Spinner />Loading display…</p> :
         <EmptyState icon={<StudioIcon icon={DisplayIcon} />} title={isNotFound(display.error) ? "Display unavailable" : "Couldn’t load this display"}
           description={problemMessage(display.error)}
-          action={isNotFound(display.error) ? <Button variant="outline" render={<Link to="/displays" />}>Back to Displays</Button> :
-            <Button variant="outline" onClick={() => void display.refetch()}>Try again</Button>} />}
+          action={isNotFound(display.error) ? <Button variant="outline" render={<Link to="/displays" />}>Back to Displays<StudioIcon icon={ArrowLeft02Icon} /></Button> :
+            <Button variant="outline" onClick={() => void display.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>} />}
     </LiveShell>
   }
 
@@ -93,7 +95,7 @@ function DisplayOverview({ displayId }: { displayId: string }) {
       <StudioIcon icon={QrCodeIcon} aria-hidden />{paired ? "Pair replacement" : "Pair display"}
     </Button>
     {paired && <AlertDialogTrigger render={<Button ref={revokeButton} variant="destructive-outline" />}>
-      <StudioIcon icon={TrashIcon} aria-hidden />Revoke pairing
+      <StudioIcon icon={LinkOffIcon} />Revoke pairing
     </AlertDialogTrigger>}
   </div>
 
@@ -133,7 +135,7 @@ function DisplayOverview({ displayId }: { displayId: string }) {
           </div>
           <div className="mt-3 flex shrink-0 flex-wrap gap-2 sm:mt-0">
             <Button variant="outline" render={<a href={url} target="_blank" rel="noreferrer" />}>
-              <StudioIcon icon={ArrowUpRightIcon} aria-hidden />Open display
+              Open display<StudioIcon icon={ArrowUpRightIcon} />
             </Button>
             {isOwner && <DisplayActions display={current} />}
           </div>
@@ -160,14 +162,14 @@ function DisplayOverview({ displayId }: { displayId: string }) {
                 </dl>
                 {config.isError && <div className="grid gap-2 px-4 py-3">
                   <Alert variant="error">{problemMessage(config.error)}</Alert>
-                  <Button variant="outline" className="justify-self-start" onClick={() => void config.refetch()}>Try again</Button>
+                  <Button variant="outline" className="justify-self-start" onClick={() => void config.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>
                 </div>}
               </DetailSection>
               {isOwner && <AlertDialog open={revokeTarget !== null} onOpenChange={changeRevokeOpen}>
                 <DetailSection title="Pairing" compact={compact} footer={pairings.isSuccess ? pairActions : undefined}>
                   {pairings.isError ? <div className="grid gap-2 px-4 py-3">
                     <Alert variant="error">{problemMessage(pairings.error)}</Alert>
-                    <Button variant="outline" className="justify-self-start" onClick={() => void pairings.refetch()}>Try again</Button>
+                    <Button variant="outline" className="justify-self-start" onClick={() => void pairings.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>
                   </div> : <dl>
                     <DetailRow label="Status">
                       <span role="status">{pairings.isPending ? "Checking…" : paired ? "Paired" : "Unpaired"}</span>

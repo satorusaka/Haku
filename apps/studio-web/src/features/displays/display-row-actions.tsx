@@ -1,10 +1,10 @@
-import { MoreVerticalIcon as EllipsisVerticalIcon } from "@hugeicons/core-free-icons"
+import { ArrowRight02Icon, QrCode01Icon } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { useRef } from "react"
 import { Link } from "react-router"
 import type { Display } from "@/api/client"
-import { Button } from "@/components/ui/button"
-import { Menu, MenuItem, MenuLinkItem, MenuPopup, MenuTrigger } from "@/components/ui/menu"
+import { ActionMenu } from "@/components/haku/action-menu"
+import { MenuItem, MenuLinkItem } from "@/components/ui/menu"
 
 export function DisplayRowActions({ display, isOwner, onPair }: {
   display: Display
@@ -12,16 +12,13 @@ export function DisplayRowActions({ display, isOwner, onPair }: {
   onPair: (display: Display, trigger: HTMLButtonElement | null) => void
 }) {
   const trigger = useRef<HTMLButtonElement>(null)
-  return <Menu>
-    <MenuTrigger render={<Button ref={trigger} variant="ghost" size="icon" aria-label={`Actions for ${display.name}`} />}>
-      <StudioIcon icon={EllipsisVerticalIcon} aria-hidden />
-    </MenuTrigger>
-    <MenuPopup align="end">
-      <MenuLinkItem render={<Link to={`/displays/${display.id}`} />}>View display details</MenuLinkItem>
-      <MenuItem disabled={!isOwner} onClick={() => onPair(display, trigger.current)}>
-        Pair display
-        {!isOwner && <span className="ms-auto text-xs">Owner only</span>}
-      </MenuItem>
-    </MenuPopup>
-  </Menu>
+  return <ActionMenu label={`Actions for ${display.name}`} triggerRef={trigger}>
+    <MenuLinkItem render={<Link to={`/displays/${display.id}`} />}>
+      <span className="flex-1">View display details</span><StudioIcon icon={ArrowRight02Icon} />
+    </MenuLinkItem>
+    <MenuItem disabled={!isOwner} onClick={() => onPair(display, trigger.current)}>
+      <StudioIcon icon={QrCode01Icon} />Pair display
+      {!isOwner && <span className="ms-auto text-xs">Owner only</span>}
+    </MenuItem>
+  </ActionMenu>
 }

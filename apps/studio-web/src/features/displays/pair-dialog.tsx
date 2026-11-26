@@ -1,7 +1,12 @@
 import {
+  ArrowDown01Icon,
+  ArrowRight02Icon,
+  ArrowUpRight01Icon,
   AlertCircleIcon as CircleAlertIcon,
   CheckmarkCircle02Icon as CircleCheckIcon,
+  Copy01Icon,
   InformationCircleIcon as InfoIcon,
+  ReloadIcon,
 } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { useCallback, useEffect, useRef, useState } from "react"
@@ -99,8 +104,9 @@ export function PairDialog({ display, replacement, open, onOpenChange, onDismiss
       : "Pairing link selected. Press ⌘C or Ctrl+C to copy it.")
   }
 
+  const nativeShare = typeof navigator.share === "function"
   async function shareLink(url: string) {
-    if (navigator.share) {
+    if (nativeShare) {
       try {
         await navigator.share({ title: "Pair display", url })
         return
@@ -117,13 +123,21 @@ export function PairDialog({ display, replacement, open, onOpenChange, onDismiss
   let footer = done
 
   if (paired && onViewDetails) {
-    footer = <>{!phone && done}<Button variant="jade" onClick={() => { viewAfterDismissal.current = true; onOpenChange(false) }}>View display details</Button>{phone && done}</>
+    footer = <>{!phone && done}<Button variant="jade" onClick={() => { viewAfterDismissal.current = true; onOpenChange(false) }}>
+      View display details<StudioIcon icon={ArrowRight02Icon} />
+    </Button>{phone && done}</>
   } else if (attempt.kind === "error" || expired && !paired) {
-    footer = <><Button variant="jade" onClick={() => void start()}>{expired ? "Create a new link" : "Try again"}</Button>{done}</>
+    footer = <><Button variant="jade" onClick={() => void start()}>
+      <StudioIcon icon={ReloadIcon} />{expired ? "Create a new link" : "Try again"}
+    </Button>{done}</>
   } else if (activeLink) {
     footer = <>{phone
-      ? <Button variant="jade" onClick={() => void shareLink(activeLink.pairingUrl)}>Share link</Button>
-      : <Button variant="outline" render={<a href={activeLink.pairingUrl} target="_blank" rel="noreferrer" />}>Open pairing link</Button>}{done}</>
+      ? <Button variant="jade" onClick={() => void shareLink(activeLink.pairingUrl)}>
+        {!nativeShare && <StudioIcon icon={Copy01Icon} />}Share link{nativeShare && <StudioIcon icon={ArrowDown01Icon} />}
+      </Button>
+      : <Button variant="outline" render={<a href={activeLink.pairingUrl} target="_blank" rel="noreferrer" />}>
+        Open pairing link<StudioIcon icon={ArrowUpRight01Icon} />
+      </Button>}{done}</>
   }
 
   return (

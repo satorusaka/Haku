@@ -1,9 +1,11 @@
 import {
   ArrowDown02Icon as ArrowDownIcon,
+  ArrowRight01Icon,
+  ArrowRight02Icon,
   ArrowUp02Icon as ArrowUpIcon,
   FilterIcon,
   Plug01Icon as PlugIcon,
-  Add01Icon as PlusIcon,
+  ReloadIcon,
   Search01Icon as SearchIcon,
 } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
@@ -74,7 +76,7 @@ export default function IntegrationList() {
 
   function add(className?: string) {
     return <Button variant="jade" className={className} render={<Link to={addPath} />}>
-      <StudioIcon icon={PlusIcon} aria-hidden />Add integration
+      Add integration<StudioIcon icon={ArrowRight02Icon} />
     </Button>
   }
 
@@ -96,7 +98,7 @@ export default function IntegrationList() {
     </PageHeader>
     {integrations.isPending ? <p role="status" className="flex items-center gap-2 px-4 py-6 sm:px-6 lg:px-10"><Spinner />Loading integrations…</p>
       : integrations.isError ? <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="Couldn’t load integrations" description={problemMessage(integrations.error)}
-        action={<Button variant="outline" onClick={refresh}>Try again</Button>} />
+        action={<Button variant="outline" onClick={refresh}><StudioIcon icon={ReloadIcon} />Try again</Button>} />
       : !items.length ? <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="No integrations yet"
         description="Add a connection to bring resources into Haku." action={add()} />
       : !visible.length ? <EmptyState icon={<StudioIcon icon={SearchIcon} />} title="No integrations match your filters"
@@ -139,7 +141,9 @@ export default function IntegrationList() {
                 <span className="block wrap-anywhere">{item.name}</span>
                 <span className="block text-xs text-haku-secondary">{kindLabel[item.kind]}{catalog.data ? ` · ${resourceCount(catalog.data)}` : ""}</span>
               </span>
-              <ConnectionStatus status={item.status} />
+              <span className="flex shrink-0 items-center gap-2">
+                <ConnectionStatus status={item.status} /><StudioIcon icon={ArrowRight01Icon} />
+              </span>
             </Button>
           </li>)}
         </ul>
@@ -170,8 +174,12 @@ function IntegrationSheet({ integration, resources, shared, open, onOpenChange, 
     onOpenChangeComplete={next => { if (!next) afterClose() }} finalFocus={finalFocus}
     title={integration.name} description={kindLabel[integration.kind]}
     footer={<>
-      {integration.enabled && <Button variant="jade" loading={reconnect.isPending} onClick={() => reconnect.mutate()}>Reconnect</Button>}
-      <Button variant={integration.enabled ? "outline" : "jade"} onClick={onDetails}>Open details</Button>
+      {integration.enabled && <Button variant="jade" loading={reconnect.isPending} onClick={() => reconnect.mutate()}>
+        <StudioIcon icon={ReloadIcon} />Reconnect
+      </Button>}
+      <Button variant={integration.enabled ? "outline" : "jade"} onClick={onDetails}>
+        Open details<StudioIcon icon={ArrowRight02Icon} />
+      </Button>
     </>}>
     <dl>
       <DetailRow label="Status"><ConnectionStatus status={integration.status} /></DetailRow>

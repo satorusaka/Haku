@@ -3,6 +3,7 @@ import {
   ArrowUp02Icon as ArrowUpIcon,
   Search01Icon as SearchIcon,
 } from "@hugeicons/core-free-icons"
+import type { IconSvgElement } from "@hugeicons/react"
 import { StudioIcon } from "@/components/haku/icon"
 import { useRef, useState, type ReactNode } from "react"
 import { ActionMenu } from "@/components/haku/action-menu"
@@ -92,14 +93,17 @@ export function SpaceRoster<Item extends Row>({ label, primaryLabel, items, colu
   </>
 }
 
-export function SpaceRowAction({ name, label, onSelect }: {
+export function SpaceRowAction({ name, label, icon, onSelect }: {
   name: string
   label: string
+  icon: IconSvgElement
   onSelect: (trigger: HTMLButtonElement | null) => void
 }) {
   const trigger = useRef<HTMLButtonElement>(null)
   return <ActionMenu label={`Actions for ${name}`} triggerRef={trigger}>
-    <MenuItem closeOnClick variant="destructive" onClick={() => onSelect(trigger.current)}>{label}</MenuItem>
+    <MenuItem closeOnClick variant="destructive" onClick={() => onSelect(trigger.current)}>
+      <StudioIcon icon={icon} />{label}
+    </MenuItem>
   </ActionMenu>
 }
 

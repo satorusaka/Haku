@@ -1,8 +1,4 @@
-import {
-  ArrowDown01Icon as ChevronDownIcon,
-  Moon02Icon as MoonIcon,
-  Sun01Icon as SunIcon,
-} from "@hugeicons/core-free-icons"
+import { ArrowDown01Icon as ChevronDownIcon } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { useState } from "react"
 
@@ -14,11 +10,10 @@ import { useTheme } from "@/theme/theme"
 
 function ThemeMenu() {
   const { theme, setTheme } = useTheme()
-  const themeIcon = theme === "dark" ? MoonIcon : SunIcon
   return (
     <Menu>
       <MenuTrigger render={<Button variant="outline" />}>
-        <StudioIcon icon={themeIcon} aria-hidden /> Appearance <StudioIcon icon={ChevronDownIcon} aria-hidden />
+        Appearance<StudioIcon icon={ChevronDownIcon} />
       </MenuTrigger>
       <MenuPopup align="end" aria-label="Appearance">
         <MenuRadioGroup value={theme} onValueChange={setTheme}>

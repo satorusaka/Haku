@@ -1,10 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { Delete02Icon, Edit02Icon } from "@hugeicons/core-free-icons"
 import { useId, useRef, useState, type FormEvent } from "react"
 import { useNavigate } from "react-router"
 import { studioApi, type Display } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { keys } from "@/api/queries"
 import { ActionMenu } from "@/components/haku/action-menu"
+import { StudioIcon } from "@/components/haku/icon"
 import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -23,9 +25,9 @@ export function DisplayActions({ display }: { display: Display }) {
   }
   return <>
     <ActionMenu label="Display actions" triggerRef={trigger}>
-      <MenuItem closeOnClick onClick={() => show("rename")}>Rename display</MenuItem>
+      <MenuItem closeOnClick onClick={() => show("rename")}><StudioIcon icon={Edit02Icon} />Rename display</MenuItem>
       <MenuSeparator />
-      <MenuItem closeOnClick variant="destructive" onClick={() => show("retire")}>Retire display</MenuItem>
+      <MenuItem closeOnClick variant="destructive" onClick={() => show("retire")}><StudioIcon icon={Delete02Icon} />Retire display</MenuItem>
     </ActionMenu>
     {action && <DisplayActionDialog display={display} retire={action === "retire"} open={open}
       setOpen={setOpen} onDismissed={() => setAction(null)} finalFocus={() => trigger.current} />}

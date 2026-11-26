@@ -5,6 +5,7 @@ import {
   ReloadIcon as RefreshIcon,
   Search01Icon as SearchIcon,
   Alert02Icon as TriangleAlertIcon,
+  ArrowLeft02Icon,
 } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { useEffect, useRef, useState } from "react"
@@ -41,7 +42,7 @@ export default function IntegrationDetail() {
 function Unavailable() {
   return <LiveShell section="integrations" title="Integration" detail>
     <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="Integration unavailable" description="This connection may have been retired."
-      action={<Button variant="outline" render={<Link to="/integrations" />}>Back to Integrations</Button>} />
+      action={<Button variant="outline" render={<Link to="/integrations" />}>Back to Integrations<StudioIcon icon={ArrowLeft02Icon} /></Button>} />
   </LiveShell>
 }
 
@@ -54,7 +55,7 @@ function Detail({ id }: { id: string }) {
   if (!integration.data) return <LiveShell section="integrations" title="Integration" detail>
     {integration.isPending ? <p role="status" className="flex items-center gap-2 px-4 py-6 sm:px-6 lg:px-10"><Spinner />Loading integration…</p>
       : <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="Couldn’t load this integration" description={problemMessage(integration.error)}
-        action={<Button variant="outline" onClick={() => void integration.refetch()}>Try again</Button>} />}
+        action={<Button variant="outline" onClick={() => void integration.refetch()}><StudioIcon icon={RefreshIcon} />Try again</Button>} />}
   </LiveShell>
   return <IntegrationContent integration={integration.data} heading={heading} error={integration.error} />
 }
@@ -121,7 +122,7 @@ function IntegrationContent({ integration, heading, error }: {
               <DetailRow label="Shared with">{shareText}</DetailRow>
             </dl>
             {(catalog.isError || shares.error) && <div className="px-4 py-3">
-              <Button variant="outline" onClick={() => { void catalog.refetch(); void shares.refresh() }}>Retry resource details</Button>
+              <Button variant="outline" onClick={() => { void catalog.refetch(); void shares.refresh() }}><StudioIcon icon={RefreshIcon} />Retry resource details</Button>
             </div>}
           </DetailSection>
           <DetailSection title="Device control" compact={phone}
@@ -147,7 +148,7 @@ function IntegrationContent({ integration, heading, error }: {
         </div>
         {catalog.isPending ? <p role="status" className="flex items-center gap-2 px-4 py-6 sm:px-6 lg:px-10"><Spinner />Loading resources…</p>
           : catalog.isError ? <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="Couldn’t load resources" description={problemMessage(catalog.error)}
-            action={<Button variant="outline" onClick={() => void catalog.refetch()}>Try again</Button>} />
+            action={<Button variant="outline" onClick={() => void catalog.refetch()}><StudioIcon icon={RefreshIcon} />Try again</Button>} />
           : <ResourceList resources={catalog.data ?? []} search={resourceSearch} clearSearch={() => setResourceSearch("")}
             shareLabel={id => shares.error ? "Unavailable" : shares.pending ? "Loading…" : shares.byResource.get(id)?.join(", ") || "No Spaces"} />}
       </TabsPanel>
@@ -250,7 +251,7 @@ function PolicyDialog({ integration, enabled, phone, open, onOpenChange, afterCl
       {impact.isFetching && <p role="status" className="flex items-center gap-2"><Spinner />Checking published controls…</p>}
       {impact.isError && <div className="grid gap-2">
         <Alert variant="error">Couldn’t load the affected controls.</Alert>
-        <Button variant="outline" className="justify-self-start" onClick={() => void impact.refetch()}>Try again</Button>
+        <Button variant="outline" className="justify-self-start" onClick={() => void impact.refetch()}><StudioIcon icon={RefreshIcon} />Try again</Button>
       </div>}
       {impact.isSuccess && !impact.isFetching && (impact.data.length ? <ul aria-label="Affected displays">
         {impact.data.map(display => <li key={display.id} className="border-b border-haku-divider-subtle py-3">

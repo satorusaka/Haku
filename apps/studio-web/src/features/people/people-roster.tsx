@@ -1,13 +1,16 @@
 import {
   ArrowDown02Icon as ArrowDownIcon,
   ArrowUp02Icon as ArrowUpIcon,
-  MoreHorizontalIcon as EllipsisIcon,
+  MailRemove01Icon,
+  UserBlock01Icon,
+  UserCheck01Icon,
 } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { useRef } from "react"
 import type { HouseholdAccount, PendingInvitation } from "@/api/client"
+import { ActionMenu } from "@/components/haku/action-menu"
 import { Button } from "@/components/ui/button"
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu"
+import { MenuItem } from "@/components/ui/menu"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { cn } from "@/lib/utils"
 import { StatusBadge } from "@/shell/status-badge"
@@ -107,15 +110,12 @@ function PersonMenu({ person, onAction }: {
   if (person.kind === "account" && person.account.role === "owner") return null
   const action = person.kind === "invitation" ? "revoke" : person.account.active ? "disable" : "enable"
   const label = { revoke: "Revoke invitation", disable: "Disable Editor", enable: "Re-enable account" }[action]
-  return <Menu>
-    <MenuTrigger ref={trigger} render={<Button variant="ghost" size="icon" aria-label={
-      person.kind === "invitation" ? `Actions for invitation to ${person.spaces}` : `Actions for ${person.name}`
-    } />}>
-      <StudioIcon icon={EllipsisIcon} aria-hidden />
-    </MenuTrigger>
-    <MenuPopup align="end">
-      <MenuItem variant={action === "enable" ? "default" : "destructive"}
-        onClick={() => { if (trigger.current) onAction(person, trigger.current) }}>{label}</MenuItem>
-    </MenuPopup>
-  </Menu>
+  const icon = { revoke: MailRemove01Icon, disable: UserBlock01Icon, enable: UserCheck01Icon }[action]
+  const menuLabel = person.kind === "invitation" ? `Actions for invitation to ${person.spaces}` : `Actions for ${person.name}`
+  return <ActionMenu label={menuLabel} triggerRef={trigger}>
+    <MenuItem variant={action === "enable" ? "default" : "destructive"}
+      onClick={() => { if (trigger.current) onAction(person, trigger.current) }}>
+      <StudioIcon icon={icon} />{label}
+    </MenuItem>
+  </ActionMenu>
 }

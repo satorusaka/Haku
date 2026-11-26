@@ -1,17 +1,19 @@
 import {
   ArrowDown02Icon as ArrowDownIcon,
+  ArrowRight02Icon,
   ArrowUp02Icon as ArrowUpIcon,
-  MoreVerticalIcon as EllipsisVerticalIcon,
+  QrCode01Icon,
   Search01Icon as SearchIcon,
   Tv02Icon as DisplayIcon,
 } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { useRef, useState } from "react"
 import { Link } from "react-router"
+import { ActionMenu } from "@/components/haku/action-menu"
 import { EmptyState } from "@/components/haku/empty-state"
 import { PageHeader } from "@/components/haku/page-header"
 import { Button } from "@/components/ui/button"
-import { Menu, MenuItem, MenuLinkItem, MenuPopup, MenuTrigger } from "@/components/ui/menu"
+import { MenuItem, MenuLinkItem } from "@/components/ui/menu"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { cn } from "@/lib/utils"
 import { useMediaQuery } from "@/shell/use-media-query"
@@ -31,19 +33,16 @@ function DisplayActions({ display, to, isOwner, openOverlay }: {
 }) {
   const trigger = useRef<HTMLButtonElement>(null)
   return (
-    <Menu>
-      <MenuTrigger render={<Button ref={trigger} variant="ghost" size="icon" aria-label={`Actions for ${display.name}`} />}>
-        <StudioIcon icon={EllipsisVerticalIcon} strokeWidth={1.5} aria-hidden />
-      </MenuTrigger>
-      <MenuPopup align="end">
-        <MenuLinkItem render={<Link to={to} />}>View display details</MenuLinkItem>
-        {isOwner && (
-          <MenuItem onClick={() => openOverlay({ kind: "pair", display }, trigger.current)}>
-            {display.paired ? "Pair replacement" : "Pair display"}
-          </MenuItem>
-        )}
-      </MenuPopup>
-    </Menu>
+    <ActionMenu label={`Actions for ${display.name}`} triggerRef={trigger}>
+      <MenuLinkItem render={<Link to={to} />}>
+        <span className="flex-1">View display details</span><StudioIcon icon={ArrowRight02Icon} />
+      </MenuLinkItem>
+      {isOwner && (
+        <MenuItem onClick={() => openOverlay({ kind: "pair", display }, trigger.current)}>
+          <StudioIcon icon={QrCode01Icon} />{display.paired ? "Pair replacement" : "Pair display"}
+        </MenuItem>
+      )}
+    </ActionMenu>
   )
 }
 

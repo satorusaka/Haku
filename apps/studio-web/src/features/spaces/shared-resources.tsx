@@ -1,5 +1,5 @@
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query"
-import { Link01Icon as LinkIcon, Add01Icon as PlusIcon, Search01Icon as SearchIcon } from "@hugeicons/core-free-icons"
+import { Link01Icon as LinkIcon, LinkOffIcon, Search01Icon as SearchIcon, ReloadIcon } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { useRef, useState } from "react"
 import { studioApi, type IntegrationResource, type Space, type SpaceResource } from "@/api/client"
@@ -49,7 +49,7 @@ export function SharedResources({ space, owner, query }: {
         searchText: [resource.label, resource.integrationName, ...resource.capabilities].filter(Boolean).join(" "),
       }))}
       action={owner && <Button ref={share} variant="jade" className="ms-auto" disabled={!query.isSuccess}
-        onClick={event => show({ kind: "share" }, event.currentTarget)}><StudioIcon icon={PlusIcon} aria-hidden />Share resources</Button>}
+        onClick={event => show({ kind: "share" }, event.currentTarget)}><StudioIcon icon={LinkIcon} />Share resources</Button>}
       renderName={resource => <>
         <p className="font-medium">{resource.label}</p>
         <p className="text-xs text-haku-secondary">{resource.capabilities.join(", ")}</p>
@@ -60,12 +60,12 @@ export function SharedResources({ space, owner, query }: {
         { label: "Used by", width: "w-[14%]", render: resource => widgetUsage(resource.publishedWidgetCount) },
       ]}
       renderStatus={resource => <ResourceStatus availability={resource.availability} />}
-      renderActions={owner ? resource => <SpaceRowAction name={resource.label} label="Stop sharing"
+      renderActions={owner ? resource => <SpaceRowAction name={resource.label} label="Stop sharing" icon={LinkOffIcon}
         onSelect={button => show({ kind: "unshare", resource }, button)} /> : undefined}>
       <p role="status" className={notice ? "px-4 pb-3 text-sm text-haku-secondary sm:px-6 lg:px-10" : "sr-only"}>{notice}</p>
       {query.isPending ? <p role="status" className="px-4 py-6 sm:px-6 lg:px-10">Loading shared resources…</p> :
         query.isError ? <EmptyState icon={<StudioIcon icon={LinkIcon} />} title="Couldn’t load shared resources" description={problemMessage(query.error)}
-          action={<Button variant="outline" onClick={() => void query.refetch()}>Try again</Button>} /> :
+          action={<Button variant="outline" onClick={() => void query.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>} /> :
           !resources.length && <EmptyState icon={<StudioIcon icon={LinkIcon} />} title="No shared resources" description="Shared resources will appear here." />}
     </SpaceRoster>
     {action && <SharingDialog space={space} action={action} resourceIds={new Set(resources.map(resource => resource.id))}
@@ -194,7 +194,7 @@ function ResourcePicker({ resourceIds, busy, selected, onChange }: {
       <Button variant="outline" size="sm" onClick={() => {
         void integrations.refetch()
         catalogs.forEach(catalog => { if (catalog.isError) void catalog.refetch() })
-      }}>Retry resource search</Button>
+      }}><StudioIcon icon={ReloadIcon} />Retry resource search</Button>
     </Alert>}
     {visible.length > 0 && <ul aria-label="Resources to share" className="max-h-64 divide-y overflow-auto border-y border-haku-divider-subtle">
       {visible.map(resource => <li key={resource.id}>

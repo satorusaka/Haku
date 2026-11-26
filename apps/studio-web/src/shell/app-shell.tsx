@@ -1,8 +1,12 @@
 import { useEffect, useId, useState, type ReactNode } from "react"
 import {
+  ArrowRight02Icon,
+  Logout01Icon,
+  Moon02Icon,
   Notification02Icon as BellIcon,
   PanelLeftIcon as SidebarIcon,
   SunMoonIcon as ThemeIcon,
+  Sun01Icon,
   Cancel01Icon as CloseIcon,
 } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
@@ -123,9 +127,13 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
         <Menu>
           <MenuTrigger render={<Button variant="outline" size="icon" className={cn("rounded-full before:hidden", account && "size-8 border-haku-divider bg-haku-raised font-mono text-xs font-normal text-haku-secondary shadow-none dark:bg-haku-raised")} aria-label="Studio preferences" />}>{account || <StudioIcon icon={ThemeIcon} />}</MenuTrigger>
           <MenuPopup align="end">
-            {accountSettings && <MenuItem render={<Link to="/account" />}>Account settings</MenuItem>}
-            <MenuItem onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>Switch to {theme === "dark" ? "light" : "dark"} theme</MenuItem>
-            {onSignOut && <MenuItem onClick={onSignOut}>Sign out</MenuItem>}
+            {accountSettings && <MenuItem render={<Link to="/account" />}>
+              <span className="flex-1">Account settings</span><StudioIcon icon={ArrowRight02Icon} />
+            </MenuItem>}
+            <MenuItem onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
+              <StudioIcon icon={theme === "dark" ? Sun01Icon : Moon02Icon} />Switch to {theme === "dark" ? "light" : "dark"} theme
+            </MenuItem>
+            {onSignOut && <MenuItem onClick={onSignOut}><StudioIcon icon={Logout01Icon} />Sign out</MenuItem>}
           </MenuPopup>
         </Menu>
       </div>
