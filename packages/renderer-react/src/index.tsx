@@ -68,3 +68,5 @@ export function LightWidget({ widget, rows, state, feedback, onIntent }: {
     {(feedback?.message || status) && <span className="hd-light-status" role="status">{feedback?.message ?? status}</span>}
   </article>
 }
+
+export { PackageWidget } from './package-widget.tsx'
