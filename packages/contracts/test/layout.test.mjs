@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { publishedDisplaySchema, widgetDefinitionSchema } from '@haku/contracts'
-import { displayFixture as fixture } from '../../fixture/src/data.ts'
+import { builtinLight, publishedDisplaySchema, widgetDefinitionSchema } from '@haku/contracts'
+import published from './fixtures/display.json' with { type: 'json' }
+
+const fixture = { ...published, definitions: [builtinLight] }
 
 function withPlacement(changes, second = false) {
   const display = structuredClone(fixture)

@@ -9,7 +9,7 @@ if ! command -v "$HAKU_CHROMIUM" >/dev/null; then
 fi
 "$HAKU_CHROMIUM" --version
 
-VITE_HAKU_REFERENCE_V1=1 npm run build
+npm run build
 workspace=$(mktemp -d)
 container=
 cleanup() {
