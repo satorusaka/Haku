@@ -43,3 +43,37 @@ export function reorderPage(configuration: V1Configuration, id: string, offset: 
   order.splice(destination, 0, id)
   return { ...configuration, pageOrder: order }
 }
+
+/**
+ * Adds a copy of `page` to another display's configuration: new page and widget ids, the name suffixed " (copy)",
+ * and only the placements that fit the destination's grid in each orientation it supports. Widgets that don't fit
+ * stay on the page unplaced, so the destination's editor asks for them to be placed before publishing.
+ */
+export function copyPageInto(destination: V1Configuration, page: EditorPage, newId: () => string = () => crypto.randomUUID()): {
+  configuration: V1Configuration; pageId: string
+} {
+  const pageId = newId()
+  const ids = new Map(page.widgets.map(widget => [widget.id, newId()]))
+  const layouts: EditorPage["layouts"] = {}
+  for (const orientation of ["landscape", "portrait"] as const) {
+    const profile = destination.profiles[orientation]
+    if (!profile) continue
+    const placements = (page.layouts[orientation]?.placements ?? [])
+      .filter(item => item.col + item.cols <= profile.cols && item.row + item.rows <= profile.rows)
+      .map(item => ({ ...item, instanceId: ids.get(item.instanceId)! }))
+    layouts[orientation] = { type: "grid", placements }
+  }
+  const copy: EditorPage = {
+    ...structuredClone(page), id: pageId, name: `${page.name.slice(0, 113)} (copy)`,
+    widgets: page.widgets.map(widget => ({ ...structuredClone(widget), id: ids.get(widget.id)! })), layouts,
+  }
+  return {
+    pageId,
+    configuration: {
+      ...destination,
+      pages: [...destination.pages, copy],
+      pageOrder: [...orderedPages(destination).map(item => item.id), pageId],
+      homePageId: destination.homePageId ?? pageId,
+    },
+  }
+}

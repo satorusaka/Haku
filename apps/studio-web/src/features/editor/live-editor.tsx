@@ -22,7 +22,7 @@ import { LiveShell } from "@/features/live-shell"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { useStore } from "zustand"
 import { createEditorStore } from "./store"
-import type { EditorDraft } from "./model"
+import { copyPageInto, type EditorDraft, type EditorPage } from "./model"
 import { publicationChanges, PublishReview, reviewIssues, sameConfiguration, type ReviewTarget } from "./publish-review"
 import { EditorWorkspace } from "./workspace"
 
@@ -53,6 +53,11 @@ function EditorLoader({ displayId }: { displayId: string }) {
     queryFn: ({ signal }) => studioApi.spaceResources(spaceId!, signal),
     enabled: Boolean(spaceId),
   })
+  const siblings = useQuery({
+    queryKey: ["spaces", spaceId, "displays"],
+    queryFn: ({ signal }) => studioApi.displays(spaceId!, signal),
+    enabled: Boolean(spaceId),
+  })
   const current = useDisplayConfiguration(display.data)
   const ready = useServerReady()
   const error = display.error ?? draft.error ?? definitions.error ?? manifest.error ?? resources.error
@@ -77,7 +82,8 @@ function EditorLoader({ displayId }: { displayId: string }) {
     lightId={light?.id} footprints={manifest.data?.package.footprints ?? []}
     published={current.data?.source === "published" && display.data.activeRevisionId
       ? { id: display.data.activeRevisionId, ...current.data } : undefined}
-    ready={ready.data} />
+    ready={ready.data}
+    copyTargets={(siblings.data ?? []).filter(item => item.id !== displayId).map(item => ({ id: item.id, name: item.name }))} />
 }
 
 function fromServer(draft: Draft): EditorDraft {
@@ -87,10 +93,11 @@ function fromServer(draft: Draft): EditorDraft {
 type SaveSnapshot = { document: EditorDraft; version: number; revision: string | null }
 type ReviewSnapshot = { document: EditorDraft; expectedRevision: string | null; published?: Draft["configuration"] }
 
-function LiveDraft({ name, displayId, initial, resources, lightId, footprints, published, ready }: {
+function LiveDraft({ name, displayId, initial, resources, lightId, footprints, published, ready, copyTargets }: {
   name: string; displayId: string; initial: Draft; resources: Awaited<ReturnType<typeof studioApi.spaceResources>>
   lightId?: string; footprints: { cols: number; rows: number }[]
   published?: Pick<Revision, "id" | "configuration" | "publishedAt">; ready?: boolean
+  copyTargets: { id: string; name: string }[]
 }) {
   const queryClient = useQueryClient()
   const session = useSession()
@@ -269,6 +276,17 @@ function LiveDraft({ name, displayId, initial, resources, lightId, footprints, p
       {noUnpublishedChanges && <> · No unpublished changes</>}
     </p>}
   </>
+  /** Copies a page into another display's saved draft in the same Space, checking that draft's version. */
+  async function copyPage(page: EditorPage, targetId: string) {
+    try {
+      const target = await studioApi.draft(targetId)
+      const { configuration } = copyPageInto(target.configuration, page)
+      const saved = await studioApi.saveDraft(targetId, target.version, configuration, target.parking ?? [])
+      queryClient.setQueryData(keys.draft(targetId), saved)
+    } catch (cause) {
+      throw new Error(problemMessage(cause))
+    }
+  }
   const versionSwitch = <SegmentedControl role="group" aria-label="Editor version" className="editor-versions">
     <SegmentedControlItem aria-pressed={view === "published"} data-pressed={view === "published" || undefined}
       onClick={() => setView("published")}><span aria-hidden className="size-1.5 rounded-full bg-haku-positive" />Live</SegmentedControlItem>
@@ -278,7 +296,7 @@ function LiveDraft({ name, displayId, initial, resources, lightId, footprints, p
   return <>
     <EditorWorkspace name={name} initial={saved.document} store={store} lightId={lightId} resources={resources} footprints={footprints}
       editorLink={new URL(editorHref, window.location.origin).href}
-      pagesLink={pagesLink} feedback={feedback} saveState={saveState} readOnly={readOnly || publishing} viewConfiguration={publishedView} target={target} header={<>
+      pagesLink={pagesLink} feedback={feedback} saveState={saveState} copyTargets={copyTargets} onCopyPage={copyPage} readOnly={readOnly || publishing} viewConfiguration={publishedView} target={target} header={<>
         <ServerStatus status={ready === undefined ? "checking" : ready ? "online" : "offline"} />
         {wide && <StudioPreferences account={initials(session.account.username)} accountSettings onSignOut={session.signOut} />}
       </>}

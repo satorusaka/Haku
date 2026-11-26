@@ -15,6 +15,7 @@ import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { MenuItem, MenuSeparator } from "@/components/ui/menu"
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ToastProvider, toastManager } from "@/components/ui/toast"
 import { Toolbar, ToolbarButton, ToolbarGroup, ToolbarSeparator } from "@/components/ui/toolbar"
 import { orderedPages } from "@/features/displays/page-order"
@@ -32,7 +33,7 @@ import { PhonePreview } from "./phone-preview"
 
 const orientations = ["landscape", "portrait"] as const
 
-export function EditorWorkspace({ name, initial, store: suppliedStore, header, controls, notices, feedback, pagesLink, target, lightId, resources = [], footprints = [lightFootprint], readOnly = false, viewConfiguration, editorLink, narrowShell, narrowStatus, saveState }: {
+export function EditorWorkspace({ name, initial, store: suppliedStore, header, controls, notices, feedback, pagesLink, target, lightId, resources = [], footprints = [lightFootprint], readOnly = false, viewConfiguration, editorLink, narrowShell, narrowStatus, saveState, copyTargets = [], onCopyPage }: {
   name: string; initial: EditorDraft; store?: ReturnType<typeof createEditorStore>; header?: ReactNode; controls?: ReactNode; notices?: ReactNode; lightId?: string;
   readOnly?: boolean; viewConfiguration?: V1Configuration; target?: ReviewTarget;
   resources?: readonly BindableLight[]; footprints?: Footprint[];
@@ -43,6 +44,9 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   narrowStatus?: ReactNode
   /** Save status shown after the display name in the top bar, such as "Unsaved changes". */
   saveState?: ReactNode
+  /** Other displays a page can be copied to, and the action that adds the copy to that display's draft. */
+  copyTargets?: { id: string; name: string }[]
+  onCopyPage?: (page: EditorPage, targetId: string) => Promise<void>
 }) {
   const [store] = useState(() => suppliedStore ?? createEditorStore(initial))
   const { draft, before, after, undo, redo, commit } = useStore(store)
@@ -56,6 +60,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   const [widgetIds, setWidgetIds] = useState<string[]>([])
   const [picker, setPicker] = useState(false)
   const [editPage, setEditPage] = useState<{ id?: string; name: string } | null>(null)
+  const [copying, setCopying] = useState<{ page: EditorPage; targetId: string | null; busy: boolean; error?: string } | null>(null)
   const [chromeRef, chrome] = useElementHeight<HTMLDivElement>()
   useEffect(() => {
     if (!target) return
@@ -152,6 +157,8 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     { label: "Set as Home", icon: Home01Icon, disabled: configuration.homePageId === page.id, onSelect: () => change({ ...configuration, homePageId: page.id }) },
     { label: "Move earlier", icon: ArrowLeft02Icon, separatorBefore: true, disabled: index === 0, onSelect: () => change(reorderPage(configuration, page.id, -1)) },
     { label: "Move later", icon: ArrowRight02Icon, disabled: index >= total - 1, onSelect: () => change(reorderPage(configuration, page.id, 1)) },
+    ...(onCopyPage && copyTargets.length ? [{ label: "Copy to display…", icon: Copy01Icon, separatorBefore: true,
+      onSelect: () => setCopying({ page, targetId: copyTargets.length === 1 ? copyTargets[0]!.id : null, busy: false }) }] : []),
   ]
   const pageActions = (page: EditorPage, index: number, total: number) => readOnly ? null : <ActionMenu variant="ghost" label={`Actions for ${page.name}`}>
     {pageMenu(page, index, total).map(entry => <Fragment key={entry.label}>
@@ -176,6 +183,20 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
       { label: targets.length > 1 ? `Remove ${targets.length} widgets` : "Remove", icon: Delete02Icon, destructive: true, separatorBefore: true,
         onSelect: () => { commit(removeWidgets(draft, targets)); selectPage(found.page.id) } },
     ]
+  }
+
+  async function copyPage(event: FormEvent) {
+    event.preventDefault()
+    if (!copying?.targetId || !onCopyPage) return
+    const target = copyTargets.find(item => item.id === copying.targetId)
+    setCopying({ ...copying, busy: true, error: undefined })
+    try {
+      await onCopyPage(copying.page, copying.targetId)
+      setCopying(null)
+      toastManager.add({ type: "success", title: "Page copied", description: `${copying.page.name} was added to ${target?.name ?? "the display"}'s draft.` })
+    } catch (error) {
+      setCopying(current => current && { ...current, busy: false, error: error instanceof Error ? error.message : "The page couldn't be copied." })
+    }
   }
 
   function savePage(event: FormEvent) {
@@ -317,6 +338,28 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
           <Button variant="jade" onClick={() => addLight()}>Add Light</Button>
         </DialogFooter>
       </DialogPopup>
+    </Dialog>
+    <Dialog open={Boolean(copying)} onOpenChange={open => { if (!open && !copying?.busy) setCopying(null) }}>
+      {copying && <DialogPopup showCloseButton={false}>
+        <form onSubmit={event => void copyPage(event)}>
+          <DialogHeader>
+            <DialogTitle>Copy page</DialogTitle>
+            <DialogDescription>Add a copy of {copying.page.name} to another display's draft. Its widgets keep their resources and settings.</DialogDescription>
+            <Field>
+              <FieldLabel id="editor-copy-target">Display</FieldLabel>
+              <Select items={copyTargets.map(item => ({ value: item.id, label: item.name }))} value={copying.targetId}
+                onValueChange={value => setCopying({ ...copying, targetId: value, error: undefined })}>
+                <SelectTrigger aria-labelledby="editor-copy-target" className="w-full"><SelectValue placeholder="Choose a display" /></SelectTrigger>
+                <SelectPopup alignItemWithTrigger={false}>{copyTargets.map(item => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}</SelectPopup>
+              </Select>
+            </Field>
+            {copying.error && <Alert variant="error">{copying.error}</Alert>}
+          </DialogHeader>
+          <DialogFooter><DialogClose render={<Button variant="ghost" disabled={copying.busy} />}>Cancel</DialogClose>
+            <Button type="submit" variant="jade" disabled={!copying.targetId} loading={copying.busy}>Copy page</Button>
+          </DialogFooter>
+        </form>
+      </DialogPopup>}
     </Dialog>
     <Dialog open={Boolean(editPage)} onOpenChange={open => { if (!open) setEditPage(null) }}>
       {editPage && <DialogPopup showCloseButton={false}>

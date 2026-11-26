@@ -1394,6 +1394,22 @@ test("Studio saves editor drafts and parking, rejects stale writes, and generate
   await expect(page.getByText("1 unplaced", { exact: true })).toBeVisible()
   await expect(page.locator(".editor-parked-label")).toHaveText("Unplaced")
 
+  // Copy the page to another display in the same Space; the copy lands in that display's saved draft.
+  await page.locator(".react-flow__node-page").first().click({ button: "right", position: { x: 120, y: 140 } })
+  await page.getByRole("menuitem", { name: "Copy to display…" }).click()
+  const copyDialog = page.getByRole("dialog", { name: "Copy page" })
+  await copyDialog.getByRole("combobox", { name: "Display" }).click()
+  const option = page.getByRole("option").first()
+  const targetName = (await option.textContent())!.trim()
+  await option.click()
+  await copyDialog.getByRole("button", { name: "Copy page", exact: true }).click()
+  await expect(copyDialog).toHaveCount(0)
+  await expect(page.getByText("Page copied", { exact: true })).toBeVisible()
+  const homeDisplays = await (await page.request.get(`${origin}/api/v1/spaces/${home.id}/displays`)).json()
+  const target = homeDisplays.items.find((item: { name: string }) => item.name === targetName)
+  const targetDraft = await (await page.request.get(`${origin}/api/v1/displays/${target.id}/draft`)).json()
+  expect(targetDraft.configuration.pages.some((item: { name: string }) => item.name.endsWith(" (copy)"))).toBe(true)
+
   await page.getByRole("button", { name: "Add page" }).click()
   const add = page.getByRole("dialog", { name: "Add page" })
   await add.getByLabel("Page name").fill("Discard this page")

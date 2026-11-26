@@ -39,16 +39,24 @@
   height: 28px;
 }
 .editor-bezel {
+  --editor-bezel-top: #2a2c31;
+  --editor-bezel-bottom: #141518;
   position: absolute;
   inset: calc(-1 * var(--editor-bezel));
   pointer-events: none;
-  border: 1.8px solid #ffffff1f;
+  border: 1.8px solid transparent;
   border-radius: calc(2 * var(--editor-bezel));
-  background: linear-gradient(180deg, #2a2c31, #141518);
+  /* The rim follows the fill's gradient a step lighter, so it reads evenly around the bezel instead of as a
+     dark line along the top and a bright one along the bottom. */
+  background:
+    linear-gradient(180deg, var(--editor-bezel-top), var(--editor-bezel-bottom)) padding-box,
+    linear-gradient(180deg, color-mix(in srgb, var(--editor-bezel-top), #fff 9%), color-mix(in srgb, var(--editor-bezel-bottom), #fff 9%)) border-box;
   box-shadow: 0 9px 20px #0004;
 }
 .editor-bezel[data-selected="true"] {
-  border-color: #ffffff35;
+  background:
+    linear-gradient(180deg, var(--editor-bezel-top), var(--editor-bezel-bottom)) padding-box,
+    linear-gradient(180deg, color-mix(in srgb, var(--editor-bezel-top), #fff 16%), color-mix(in srgb, var(--editor-bezel-bottom), #fff 16%)) border-box;
 }
 .editor-display-screen {
   position: relative;
@@ -99,25 +107,24 @@
 .editor-small-preview { position: relative; width: 100%; overflow: hidden; container-type: inline-size; }
 .editor-small-preview > div { position: absolute; inset: 0 auto auto 0; transform-origin: top left; transform: scale(calc(100cqw / (var(--editor-width) * 1px))); }
 .editor-widget, .editor-widget > [data-haku-display-theme], .editor-light-preview > [data-haku-display-theme] { width: 100%; height: 100%; }
-.editor-widget[data-selected="true"] { border-radius: 16px; outline: 3px solid var(--editor-placement-accent); }
-.editor-widget-selection,
+/* Selection and hover rings run along the grid's gutter centre, half a gap outside the widget, with a stroke that
+   keeps its screen size at every zoom. */
+.editor-widget { position: relative; --editor-px: calc(1px / var(--editor-zoom, 1)); }
+.editor-widget::after {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--editor-ring-offset, 4px) - var(--editor-px));
+  border: calc(2 * var(--editor-px)) solid transparent;
+  border-radius: calc(16px + var(--editor-ring-offset, 4px) + var(--editor-px));
+  pointer-events: none;
+  transition: border-color .12s ease-out;
+}
+.react-flow__node-widget:hover .editor-widget:not([data-ghost="true"])::after { border-color: #ffffff4d; }
+.editor-widget[data-selected="true"]::after { border-color: var(--editor-placement-accent); }
 .editor-parked-outline {
   position: absolute;
-  inset: 0;
   pointer-events: none;
 }
-.editor-widget-selection i {
-  position: absolute;
-  width: 12px;
-  height: 12px;
-  border: 3px solid var(--editor-placement-accent);
-  border-radius: 2px;
-  background: #0b0c0e;
-}
-.editor-widget-selection i:nth-child(1) { top: -8px; left: -8px; }
-.editor-widget-selection i:nth-child(2) { top: -8px; right: -8px; }
-.editor-widget-selection i:nth-child(3) { bottom: -8px; left: -8px; }
-.editor-widget-selection i:nth-child(4) { bottom: -8px; right: -8px; }
 .editor-parked-outline {
   inset: -13px;
   border: 2px dashed var(--haku-studio-divider);
@@ -130,7 +137,27 @@
 .editor-widget[data-ghost="true"] { opacity: .28; pointer-events: none; }
 .editor-drop { border: 3px dashed var(--editor-placement-accent); background: color-mix(in srgb, var(--editor-placement-accent) 12%, transparent); border-radius: 16px; }
 .editor-drop[data-invalid="true"] { border-color: var(--destructive); background: color-mix(in srgb, var(--destructive) 12%, transparent); }
-.editor-resize { position: absolute; inset: auto -11px -11px auto; width: 21px; height: 21px; cursor: nwse-resize; touch-action: none; }
-.editor-resize::before { content: ""; position: absolute; inset: 4px; border: 3px solid var(--editor-placement-accent); border-radius: 2px; background: #0b0c0e; }
-.editor-resize:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+/* A zero-size anchor at the widget's bottom-right corner, scaled back to screen pixels; the arc inside takes the pointer. */
+.editor-resize {
+  position: absolute;
+  left: 100%;
+  top: 100%;
+  width: 0;
+  height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  transform: scale(calc(1 / var(--editor-zoom, 1)));
+  transform-origin: 0 0;
+  outline: none;
+  /* Above the selection ring, which is the widget's ::after and would otherwise paint over the arc. */
+  z-index: 1;
+}
+.editor-resize-arc { position: absolute; overflow: visible; cursor: nwse-resize; touch-action: none; pointer-events: none; }
+.editor-resize-hit { fill: none; stroke: transparent; stroke-width: 18px; stroke-linecap: round; pointer-events: stroke; }
+/* A canvas-coloured border separates the arc from the selection ring underneath it. */
+.editor-resize-border { fill: none; stroke: var(--editor-workspace-background); stroke-width: 9px; stroke-linecap: round; pointer-events: none; }
+.editor-resize-stroke { fill: none; stroke: #f4f5f6; stroke-width: 5px; stroke-linecap: round; filter: drop-shadow(0 1px 2px #0009); pointer-events: none; }
+.editor-resize:hover .editor-resize-stroke { stroke: #fff; }
+.editor-resize:focus-visible .editor-resize-stroke { stroke: var(--editor-placement-accent); }
 .editor-unsupported { width: 100%; height: 100%; box-sizing: border-box; display: grid; place-items: center; overflow: hidden; padding: 6px; border-radius: 16px; border: 1px dashed var(--hd-edge); background: var(--hd-chassis); color: var(--hd-label); text-align: center; }
