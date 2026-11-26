@@ -1,5 +1,11 @@
 import { useRef, useState, type FormEvent } from "react"
-import { CircleAlert, Eye, EyeOff, Info } from "lucide-react"
+import {
+  AlertCircleIcon as CircleAlertIcon,
+  ViewIcon as EyeIcon,
+  ViewOffSlashIcon as EyeOffIcon,
+  InformationCircleIcon as InfoIcon,
+} from "@hugeicons/core-free-icons"
+import { StudioIcon } from "@/components/haku/icon"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Navigate, useLocation, useSearchParams } from "react-router"
 import { studioApi } from "@/api/client"
@@ -92,7 +98,7 @@ export function SignInPage() {
           {accountNotice && !failure && <Alert variant="info" className="mb-5" role="status">{accountNotice}</Alert>}
           {(failure || ended || oidcFailed) && (
             <Alert variant={failure || oidcFailed ? "error" : "info"} className="mb-5" role={failure || oidcFailed ? "alert" : "status"}>
-              {failure || oidcFailed ? <CircleAlert aria-hidden /> : <Info aria-hidden />}
+              {failure || oidcFailed ? <StudioIcon icon={CircleAlertIcon} aria-hidden /> : <StudioIcon icon={InfoIcon} aria-hidden />}
               <AlertTitle>{failure ? problemMessage(failure, "sign-in") : oidcFailed ? "Sign-in with your identity provider didn’t finish." : "Your session ended."}</AlertTitle>
               {!failure && <AlertDescription>{oidcFailed ? "Try again, or use your Haku username and password." : "Sign in again to continue."}</AlertDescription>}
             </Alert>
@@ -115,7 +121,7 @@ export function SignInPage() {
                 <InputGroupAddon align="inline-end">
                   <Button type="button" variant="ghost" size="icon-xs" aria-label={passwordVisible ? "Hide password" : "Show password"}
                     onClick={() => setPasswordVisible(visible => !visible)}>
-                    {passwordVisible ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
+                    {passwordVisible ? <StudioIcon icon={EyeOffIcon} aria-hidden /> : <StudioIcon icon={EyeIcon} aria-hidden />}
                   </Button>
                 </InputGroupAddon>
               </InputGroup>

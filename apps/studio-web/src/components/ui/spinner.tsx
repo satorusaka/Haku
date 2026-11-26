@@ -1,13 +1,14 @@
-import { Loader2Icon } from "lucide-react";
+import { Loading02Icon as LoadingIcon } from "@hugeicons/core-free-icons";
+import { StudioIcon } from "@/components/haku/icon";
 import type React from "react";
 import { cn } from "@/lib/utils";
 
 export function Spinner({
   className,
   ...props
-}: React.ComponentProps<typeof Loader2Icon>): React.ReactElement {
+}: Omit<React.ComponentProps<typeof StudioIcon>, "icon">): React.ReactElement {
   return (
-    <Loader2Icon
+    <StudioIcon icon={LoadingIcon}
       aria-label="Loading"
       className={cn("animate-spin", className)}
       role="status"

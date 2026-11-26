@@ -3,7 +3,8 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
-import { XIcon } from "lucide-react";
+import { Cancel01Icon as CloseIcon } from "@hugeicons/core-free-icons";
+import { StudioIcon } from "@/components/haku/icon";
 import type React from "react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -102,7 +103,7 @@ export function DialogPopup({
               render={<Button size="icon" variant="ghost" />}
               {...closeProps}
             >
-              <XIcon />
+              <StudioIcon icon={CloseIcon} />
             </DialogPrimitive.Close>
           )}
         </DialogPrimitive.Popup>

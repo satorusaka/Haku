@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { Stethoscope } from "lucide-react"
+import { StethoscopeIcon as DiagnosticsIcon } from "@hugeicons/core-free-icons"
 import { useFleet, useServerReady } from "@/api/queries"
 import { Alert } from "@/components/ui/alert"
 import { useSession, initials } from "@/session/session"
@@ -12,7 +12,7 @@ const sectionLabels = {
   displays: "Displays", integrations: "Integrations", spaces: "Spaces", people: "People", account: "Account settings",
   activity: "Activity", diagnostics: "Diagnostics",
 }
-const diagnostics: NavItem = { id: "diagnostics", label: "Diagnostics", to: "/diagnostics", icon: Stethoscope, ownerOnly: true, available: true }
+const diagnostics: NavItem = { id: "diagnostics", label: "Diagnostics", to: "/diagnostics", icon: DiagnosticsIcon, ownerOnly: true, available: true }
 
 const groups = navGroups.map(group => ({
   ...group,

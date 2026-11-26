@@ -1,6 +1,7 @@
 import { RequestError } from "@haku/browser"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Plus } from "lucide-react"
+import { Add01Icon as PlusIcon } from "@hugeicons/core-free-icons"
+import { StudioIcon } from "@/components/haku/icon"
 import { useId, useRef, useState, type FormEvent, type RefObject } from "react"
 import { useNavigate } from "react-router"
 import { studioApi, type Space } from "@/api/client"
@@ -45,7 +46,7 @@ export function ManageSpace({ space, inList = false, className, archiveFocus }: 
       <MenuSeparator />
       <MenuItem closeOnClick variant="destructive" onClick={() => show({ action: "archive", space })}>Archive Space</MenuItem>
     </ActionMenu> : <Button ref={trigger} className={className} variant="jade" onClick={() => show({ action: "create" })}>
-      <Plus aria-hidden />New Space
+      <StudioIcon icon={PlusIcon} aria-hidden />New Space
     </Button>}
     {dialog && <SpaceDialog {...dialog} open={open} setOpen={setOpen}
       onDone={path => {

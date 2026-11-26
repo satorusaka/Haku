@@ -1,5 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { CircleAlert, CircleCheck, House, Plug } from "lucide-react"
+import {
+  AlertCircleIcon as CircleAlertIcon,
+  CheckmarkCircle02Icon as CircleCheckIcon,
+  Home01Icon as HomeIcon,
+  Plug01Icon as PlugIcon,
+} from "@hugeicons/core-free-icons"
+import { StudioIcon } from "@/components/haku/icon"
 import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import { Link } from "react-router"
 import { studioApi, type ConnectionConfig, type ConnectionKind } from "@/api/client"
@@ -16,8 +22,8 @@ import { useMediaQuery } from "@/shell/use-media-query"
 import { integrationKeys, refreshIntegrations } from "./data"
 
 const providers = [
-  { kind: "home-assistant", title: "Home Assistant", detail: "Connect lights from a Home Assistant server.", icon: House },
-  { kind: "external", title: "External adapter", detail: "Connect an adapter you run using the Haku adapter protocol.", icon: Plug },
+  { kind: "home-assistant", title: "Home Assistant", detail: "Connect lights from a Home Assistant server.", icon: HomeIcon },
+  { kind: "external", title: "External adapter", detail: "Connect an adapter you run using the Haku adapter protocol.", icon: PlugIcon },
 ] as const
 
 export default function AddIntegration() {
@@ -33,7 +39,7 @@ export default function AddIntegration() {
     <div className="grid max-w-[720px] gap-4 px-4 pb-8 sm:grid-cols-2 sm:px-6 lg:px-10">
       {providers.map(provider => <Card key={provider.kind}>
         <CardHeader>
-          <provider.icon aria-hidden className="mb-2 size-5 text-haku-secondary" />
+          <StudioIcon icon={provider.icon} aria-hidden className="mb-2 size-5 text-haku-secondary" />
           <CardTitle render={<h2 />}>{provider.title}</CardTitle>
           <CardDescription>{provider.detail}</CardDescription>
         </CardHeader>
@@ -159,10 +165,10 @@ function Connect({ kind, phone, open, onOpenChange, finalFocus, onDismissed }: {
           : <FieldDescription>Haku stores this token encrypted on the server.</FieldDescription>}
       </Field>
       {(failure || testFailure) && <Alert variant="error" role="alert">
-        <CircleAlert aria-hidden /><AlertTitle>{testFailure ?? problemMessage(failure)}</AlertTitle>
+        <StudioIcon icon={CircleAlertIcon} aria-hidden /><AlertTitle>{testFailure ?? problemMessage(failure)}</AlertTitle>
       </Alert>}
       {verified && !failure && <Alert variant="success" role="status">
-        <CircleCheck aria-hidden /><AlertTitle>Connection is ready.</AlertTitle>
+        <StudioIcon icon={CircleCheckIcon} aria-hidden /><AlertTitle>Connection is ready.</AlertTitle>
         {test.data?.capabilities.length ? <AlertDescription>{test.data.capabilities.join(", ")}</AlertDescription> : null}
       </Alert>}
     </form>}

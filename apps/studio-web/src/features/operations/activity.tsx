@@ -1,5 +1,10 @@
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query"
-import { ActivityIcon, ChevronRight, RefreshCw } from "lucide-react"
+import {
+  Activity01Icon as ActivityIcon,
+  ArrowRight01Icon as ChevronRightIcon,
+  ReloadIcon as RefreshIcon,
+} from "@hugeicons/core-free-icons"
+import { StudioIcon } from "@/components/haku/icon"
 import { studioApi } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { EmptyState } from "@/components/haku/empty-state"
@@ -82,13 +87,13 @@ export default function OwnerActivity() {
       <div className="mt-4">
         <Button variant="outline" loading={query.isFetching && !query.isFetchingNextPage}
           disabled={query.isFetchingNextPage} onClick={() => void client.resetQueries({ queryKey: key, exact: true })}>
-          <RefreshCw aria-hidden />Refresh activity
+          <StudioIcon icon={RefreshIcon} aria-hidden />Refresh activity
         </Button>
       </div>
     </PageHeader>
     {query.isPending ? <p role="status" className="px-4 py-4 sm:px-6 lg:px-10">Loading activity…</p> :
-      error && !events.length ? <EmptyState icon={<ActivityIcon />} title="Couldn’t load activity" description={problemMessage(query.error)} /> :
-      !events.length ? <EmptyState icon={<ActivityIcon />} title="No recorded activity" description="Changes will appear here as they occur." /> :
+      error && !events.length ? <EmptyState icon={<StudioIcon icon={ActivityIcon} />} title="Couldn’t load activity" description={problemMessage(query.error)} /> :
+      !events.length ? <EmptyState icon={<StudioIcon icon={ActivityIcon} />} title="No recorded activity" description="Changes will appear here as they occur." /> :
       <>
         {error && <Alert variant="error" className="mx-4 mb-4 w-auto sm:mx-6 lg:mx-10">{problemMessage(query.error)}</Alert>}
         <ul aria-label="Audit events" className="divide-y border-y border-haku-divider-subtle">
@@ -109,7 +114,7 @@ function ActivityEntry({ event }: { event: Event }) {
       <span className="min-w-32 flex-1 wrap-anywhere font-medium">{Object.hasOwn(actionLabels, event.action) ? actionLabels[event.action] : event.action}</span>
       <span className="text-xs text-haku-secondary">{actorLabels[event.actorType]}</span>
       <time dateTime={event.at} className="text-xs text-haku-secondary">{lastSeenLabel(event.at)}</time>
-      <ChevronRight aria-hidden className="size-4 shrink-0 text-haku-secondary group-open:rotate-90" />
+      <StudioIcon icon={ChevronRightIcon} aria-hidden className="size-4 shrink-0 text-haku-secondary group-open:rotate-90" />
     </summary>
     <dl className="grid gap-2 px-4 pt-1 pb-4 text-xs sm:px-6 lg:px-10">
       <EventField label="Action code" value={event.action} />

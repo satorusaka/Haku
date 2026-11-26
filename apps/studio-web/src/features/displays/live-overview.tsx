@@ -1,5 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { ArrowUpRight, QrCode, Trash2, TvMinimal } from "lucide-react"
+import {
+  ArrowUpRight01Icon as ArrowUpRightIcon,
+  QrCode01Icon as QrCodeIcon,
+  Delete02Icon as TrashIcon,
+  Tv02Icon as DisplayIcon,
+} from "@hugeicons/core-free-icons"
+import { StudioIcon } from "@/components/haku/icon"
 import { useEffect, useRef, useState } from "react"
 import { Link, useParams, useSearchParams } from "react-router"
 import { launchUrl, studioApi } from "@/api/client"
@@ -66,7 +72,7 @@ function DisplayOverview({ displayId }: { displayId: string }) {
   if (!display.data) {
     return <LiveShell title="Display" detail>
       {display.isPending ? <p role="status" className="flex items-center gap-2 px-4 py-6"><Spinner />Loading display…</p> :
-        <EmptyState icon={<TvMinimal />} title={isNotFound(display.error) ? "Display unavailable" : "Couldn’t load this display"}
+        <EmptyState icon={<StudioIcon icon={DisplayIcon} />} title={isNotFound(display.error) ? "Display unavailable" : "Couldn’t load this display"}
           description={problemMessage(display.error)}
           action={isNotFound(display.error) ? <Button variant="outline" render={<Link to="/displays" />}>Back to Displays</Button> :
             <Button variant="outline" onClick={() => void display.refetch()}>Try again</Button>} />}
@@ -84,10 +90,10 @@ function DisplayOverview({ displayId }: { displayId: string }) {
   const pairActions = <div className="flex w-full flex-wrap gap-2">
     <Button ref={pairButton} variant={paired ? "outline" : "jade"}
       onClick={() => { setOverlay({ replacement: Boolean(paired) }); setOpen(true) }}>
-      <QrCode aria-hidden />{paired ? "Pair replacement" : "Pair display"}
+      <StudioIcon icon={QrCodeIcon} aria-hidden />{paired ? "Pair replacement" : "Pair display"}
     </Button>
     {paired && <AlertDialogTrigger render={<Button ref={revokeButton} variant="destructive-outline" />}>
-      <Trash2 aria-hidden />Revoke pairing
+      <StudioIcon icon={TrashIcon} aria-hidden />Revoke pairing
     </AlertDialogTrigger>}
   </div>
 
@@ -127,7 +133,7 @@ function DisplayOverview({ displayId }: { displayId: string }) {
           </div>
           <div className="mt-3 flex shrink-0 flex-wrap gap-2 sm:mt-0">
             <Button variant="outline" render={<a href={url} target="_blank" rel="noreferrer" />}>
-              <ArrowUpRight aria-hidden />Open display
+              <StudioIcon icon={ArrowUpRightIcon} aria-hidden />Open display
             </Button>
             {isOwner && <DisplayActions display={current} />}
           </div>

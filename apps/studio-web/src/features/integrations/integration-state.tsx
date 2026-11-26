@@ -1,4 +1,5 @@
-import { RotateCw, Search } from "lucide-react"
+import { ReloadIcon as RefreshIcon, Search01Icon as SearchIcon } from "@hugeicons/core-free-icons"
+import { StudioIcon } from "@/components/haku/icon"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import type { Integration, IntegrationResource } from "@/api/client"
 import { Button } from "@/components/ui/button"
@@ -61,15 +62,15 @@ export function IntegrationToolbar({ label, search, onSearch, refreshing, onRefr
   useEffect(() => { if (showSearch) searchInput.current?.focus() }, [showSearch])
   return <div className="mt-4 flex flex-wrap items-center gap-2 sm:mt-6">
     <Button className="md:hidden" size="icon" variant="outline" aria-label={label} aria-expanded={showSearch}
-      onClick={() => setShowSearch(show => !show)}><Search aria-hidden /></Button>
+      onClick={() => setShowSearch(show => !show)}><StudioIcon icon={SearchIcon} aria-hidden /></Button>
     <div className={`relative order-last w-full md:order-none md:block md:w-80 ${showSearch ? "" : "hidden"}`}>
       <Input ref={searchInput} type="search" aria-label={label} placeholder={label} value={search}
         onChange={event => onSearch(event.currentTarget.value)} className="[&_input]:ps-8" />
-      <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-haku-secondary" aria-hidden />
+      <StudioIcon icon={SearchIcon} className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-haku-secondary" aria-hidden />
     </div>
     {filter}
     <Button variant="outline" size="icon" loading={refreshing} onClick={onRefresh}
-      aria-label={label.replace("Search", "Refresh")}><RotateCw aria-hidden /></Button>
+      aria-label={label.replace("Search", "Refresh")}><StudioIcon icon={RefreshIcon} aria-hidden /></Button>
     {action}
   </div>
 }

@@ -1,5 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Info, Plug, RotateCw, Search, TriangleAlert } from "lucide-react"
+import {
+  InformationCircleIcon as InfoIcon,
+  Plug01Icon as PlugIcon,
+  ReloadIcon as RefreshIcon,
+  Search01Icon as SearchIcon,
+  Alert02Icon as TriangleAlertIcon,
+} from "@hugeicons/core-free-icons"
+import { StudioIcon } from "@/components/haku/icon"
 import { useEffect, useRef, useState } from "react"
 import { Link, useParams, useSearchParams } from "react-router"
 import { studioApi, type Integration, type IntegrationResource } from "@/api/client"
@@ -33,7 +40,7 @@ export default function IntegrationDetail() {
 
 function Unavailable() {
   return <LiveShell section="integrations" title="Integration" detail>
-    <EmptyState icon={<Plug />} title="Integration unavailable" description="This connection may have been retired."
+    <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="Integration unavailable" description="This connection may have been retired."
       action={<Button variant="outline" render={<Link to="/integrations" />}>Back to Integrations</Button>} />
   </LiveShell>
 }
@@ -46,7 +53,7 @@ function Detail({ id }: { id: string }) {
   if (isNotFound(integration.error)) return <Unavailable />
   if (!integration.data) return <LiveShell section="integrations" title="Integration" detail>
     {integration.isPending ? <p role="status" className="flex items-center gap-2 px-4 py-6 sm:px-6 lg:px-10"><Spinner />Loading integration…</p>
-      : <EmptyState icon={<Plug />} title="Couldn’t load this integration" description={problemMessage(integration.error)}
+      : <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="Couldn’t load this integration" description={problemMessage(integration.error)}
         action={<Button variant="outline" onClick={() => void integration.refetch()}>Try again</Button>} />}
   </LiveShell>
   return <IntegrationContent integration={integration.data} heading={heading} error={integration.error} />
@@ -87,7 +94,7 @@ function IntegrationContent({ integration, heading, error }: {
         </div>
         {integration.enabled && <ActionMenu label="Integration actions">
           <MenuItem closeOnClick disabled={reconnect.isPending} onClick={() => reconnect.mutate()}>
-            <RotateCw aria-hidden />Reconnect
+            <StudioIcon icon={RefreshIcon} aria-hidden />Reconnect
           </MenuItem>
         </ActionMenu>}
       </div>
@@ -139,7 +146,7 @@ function IntegrationContent({ integration, heading, error }: {
           {shares.error && <Alert variant="error" className="mt-4">Couldn’t load Space sharing. Refresh resources to try again.</Alert>}
         </div>
         {catalog.isPending ? <p role="status" className="flex items-center gap-2 px-4 py-6 sm:px-6 lg:px-10"><Spinner />Loading resources…</p>
-          : catalog.isError ? <EmptyState icon={<Plug />} title="Couldn’t load resources" description={problemMessage(catalog.error)}
+          : catalog.isError ? <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="Couldn’t load resources" description={problemMessage(catalog.error)}
             action={<Button variant="outline" onClick={() => void catalog.refetch()}>Try again</Button>} />
           : <ResourceList resources={catalog.data ?? []} search={resourceSearch} clearSearch={() => setResourceSearch("")}
             shareLabel={id => shares.error ? "Unavailable" : shares.pending ? "Loading…" : shares.byResource.get(id)?.join(", ") || "No Spaces"} />}
@@ -158,9 +165,9 @@ function ResourceList({ resources, search, clearSearch, shareLabel }: {
 }) {
   const visible = resources.filter(resource => `${resource.label} ${resource.capabilities.join(" ")}`.toLowerCase().includes(search.trim().toLowerCase()))
     .sort((first, second) => first.label.localeCompare(second.label))
-  if (!resources.length) return <EmptyState icon={<Plug />} title="No resources yet"
+  if (!resources.length) return <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="No resources yet"
     description="Resources will appear when the connection reports its catalog." />
-  if (!visible.length) return <EmptyState icon={<Search />} title="No resources match your search"
+  if (!visible.length) return <EmptyState icon={<StudioIcon icon={SearchIcon} />} title="No resources match your search"
     description="Search by name or capability." action={<Button variant="outline" onClick={clearSearch}>Clear search</Button>} />
   return <>
     <Table aria-label="Resources" render={<div className="hidden md:block" />} className={tableClasses}>
@@ -252,7 +259,7 @@ function PolicyDialog({ integration, enabled, phone, open, onOpenChange, afterCl
         </li>)}
       </ul> : <p className="text-sm text-haku-secondary">No published controls currently use this connection.</p>)}
       <Alert variant={enabled ? "info" : "warning"}>
-        {enabled ? <Info aria-hidden /> : <TriangleAlert aria-hidden />}
+        {enabled ? <StudioIcon icon={InfoIcon} aria-hidden /> : <StudioIcon icon={TriangleAlertIcon} aria-hidden />}
         <AlertTitle>{enabled ? "Nothing to republish." : "You can turn it back on at any time."}</AlertTitle>
         <AlertDescription>{enabled ? "Eligible controls turn on once their resources report fresh state." : "Displays update without republishing."}</AlertDescription>
       </Alert>

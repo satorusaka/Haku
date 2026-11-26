@@ -1,4 +1,10 @@
-import { ArrowUpRight, PencilLine, QrCode, Trash2 } from "lucide-react"
+import {
+  ArrowUpRight01Icon as ArrowUpRightIcon,
+  Edit02Icon as EditIcon,
+  QrCode01Icon as QrCodeIcon,
+  Delete02Icon as TrashIcon,
+} from "@hugeicons/core-free-icons"
+import { StudioIcon } from "@/components/haku/icon"
 import { useEffect, useRef, useState } from "react"
 import { Link } from "react-router"
 import { CopyField, copyFieldValue } from "@/components/haku/copy-field"
@@ -67,10 +73,10 @@ function DisplayPairing({ display, compact, onRevoke }: {
     <div className="grid w-full grid-cols-2 gap-4 sm:flex sm:flex-wrap sm:gap-2">
       <Button ref={pairButton} variant={display.paired ? "outline" : "jade"} size={compact ? "default" : "sm"}
         className={display.paired ? undefined : "col-span-2"} onClick={() => { setPairingMounted(true); setPairingOpen(true) }}>
-        <QrCode aria-hidden />{display.paired ? "Pair replacement" : "Pair display"}
+        <StudioIcon icon={QrCodeIcon} aria-hidden />{display.paired ? "Pair replacement" : "Pair display"}
       </Button>
       {display.paired && <AlertDialogTrigger render={<Button ref={revokeButton} variant="destructive-outline" size={compact ? "default" : "sm"} aria-label="Revoke pairing" />}>
-        <Trash2 aria-hidden />{compact ? "Revoke" : "Revoke pairing"}
+        <StudioIcon icon={TrashIcon} aria-hidden />{compact ? "Revoke" : "Revoke pairing"}
       </AlertDialogTrigger>}
     </div>
   )
@@ -166,10 +172,10 @@ export function DisplayOverview({ display, displaysPath, isOwner, onRevoke }: {
         </div>
         <div className="mt-1.5 grid grid-cols-2 gap-4 sm:mt-0 sm:flex sm:shrink-0 sm:gap-2">
           <Button variant="outline" render={<a href={fixtureLaunchUrl(display)} target="_blank" rel="noreferrer" />}>
-            <ArrowUpRight aria-hidden />Open display
+            <StudioIcon icon={ArrowUpRightIcon} aria-hidden />Open display
           </Button>
           {compact ? <Button variant="outline" disabled>Preview pages</Button> :
-            <Button variant="jade" disabled><PencilLine aria-hidden />Open editor</Button>}
+            <Button variant="jade" disabled><StudioIcon icon={EditIcon} aria-hidden />Open editor</Button>}
         </div>
       </header>
       <Tabs defaultValue="overview" className="gap-0">

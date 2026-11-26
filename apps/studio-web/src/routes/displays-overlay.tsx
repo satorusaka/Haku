@@ -1,4 +1,5 @@
-import { Info } from "lucide-react"
+import { InformationCircleIcon as InfoIcon } from "@hugeicons/core-free-icons"
+import { StudioIcon } from "@/components/haku/icon"
 import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import { CopyField, copyFieldValue } from "@/components/haku/copy-field"
 import { QrCode } from "@/components/haku/qr-code"
@@ -94,7 +95,7 @@ export function DisplaysOverlay({ overlay, phone, open, onOpenChange, onDismisse
             Works once. Expires at 14:32.<span className="md:hidden"> Waiting for the display to confirm…</span>
           </p>
           <Alert variant="info" role="status" className="hidden md:grid">
-            <Info aria-hidden />
+            <StudioIcon icon={InfoIcon} aria-hidden />
             <AlertTitle>Waiting for the display to confirm.</AlertTitle>
             <AlertDescription>This updates when the browser confirms pairing.</AlertDescription>
           </Alert>

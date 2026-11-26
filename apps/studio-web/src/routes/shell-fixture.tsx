@@ -1,4 +1,5 @@
-import { TvMinimal } from "lucide-react"
+import { Tv02Icon as DisplayIcon } from "@hugeicons/core-free-icons"
+import { StudioIcon } from "@/components/haku/icon"
 import { useRef, useState } from "react"
 import { Link, useParams, useSearchParams } from "react-router"
 import { EmptyState } from "@/components/haku/empty-state"
@@ -63,7 +64,7 @@ function ShellFixtureContent({ destination, displayId, editor, empty }: {
     counts={displays.length ? { displays: displays.length } : undefined} status="online" account={editor ? "ED" : "KA"} showNotifications>
     {selected ? <DisplayOverview key={selected.id} display={selected} isOwner={!editor} displaysPath={displaysPath}
       onRevoke={() => revokePairing(selected.id)} /> :
-      current?.id === "displays" && displayId ? <EmptyState icon={<TvMinimal />} title="Display unavailable"
+      current?.id === "displays" && displayId ? <EmptyState icon={<StudioIcon icon={DisplayIcon} />} title="Display unavailable"
         description="This display is unavailable in the current fixture."
         action={<Button variant="outline" render={<Link to={displaysPath} />}>Back to Displays</Button>} /> :
       current?.id === "displays" ? <DisplaysPreview isOwner={!editor} displays={displays} createDisplay={createDisplay}

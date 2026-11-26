@@ -1,5 +1,11 @@
 import { useQueries } from "@tanstack/react-query"
-import { ArrowDown, ArrowUp, House, Search } from "lucide-react"
+import {
+  ArrowDown02Icon as ArrowDownIcon,
+  ArrowUp02Icon as ArrowUpIcon,
+  Home01Icon as HomeIcon,
+  Search01Icon as SearchIcon,
+} from "@hugeicons/core-free-icons"
+import { StudioIcon } from "@/components/haku/icon"
 import { useRef, useState } from "react"
 import { Link, useSearchParams } from "react-router"
 import { studioApi, type Space } from "@/api/client"
@@ -98,15 +104,15 @@ export function Spaces() {
           sort={sort} onSort={toggleSort} action={owner && <ManageSpace className="ms-auto" />} />}
     </PageHeader>
     {spaces.isPending ? <p role="status" className="px-4 py-4 sm:px-6 lg:px-10">Loading Spaces…</p> :
-      spaces.isError ? <EmptyState icon={<House />} title="Couldn’t load Spaces" description={problemMessage(spaces.error)}
+      spaces.isError ? <EmptyState icon={<StudioIcon icon={HomeIcon} />} title="Couldn’t load Spaces" description={problemMessage(spaces.error)}
         action={<Button variant="outline" onClick={refresh}>Try again</Button>} /> :
-      onlyDefault ? <EmptyState icon={<House />} title="Only the default Space so far"
+      onlyDefault ? <EmptyState icon={<StudioIcon icon={HomeIcon} />} title="Only the default Space so far"
         description="Add a Space for each room or household you want to manage separately."
         action={<div className="flex flex-wrap justify-center gap-2">
           <Button variant="outline" render={<Link to={spaceHref(active[0]!)} />}>Open {active[0]!.name}</Button>
           <ManageSpace />
         </div>} /> :
-      !active.length ? <EmptyState icon={<House />} title="No Spaces available"
+      !active.length ? <EmptyState icon={<StudioIcon icon={HomeIcon} />} title="No Spaces available"
         description={owner ? "Create a Space to group your displays and shared resources." : "Ask the Owner to add you to a Space."}
         action={owner && <ManageSpace />} /> :
       <>
@@ -120,7 +126,7 @@ export function Spaces() {
               <TableRow>
                 <TableHead scope="col" aria-sort={sort} className="ps-6 lg:ps-10">
                   <Button variant="ghost" size="sm" className={`-ms-2.5 ${column}`} onClick={toggleSort}>
-                    Space {sort === "ascending" ? <ArrowUp aria-hidden /> : <ArrowDown aria-hidden />}
+                    Space {sort === "ascending" ? <StudioIcon icon={ArrowUpIcon} aria-hidden /> : <StudioIcon icon={ArrowDownIcon} aria-hidden />}
                   </Button>
                 </TableHead>
                 <TableHead scope="col" className={`w-[14%] ${column}`}>Displays</TableHead>
@@ -155,7 +161,7 @@ export function Spaces() {
               </p>
             </li>)}
           </ul>
-        </> : <EmptyState icon={<Search />} title="No Spaces match your search"
+        </> : <EmptyState icon={<StudioIcon icon={SearchIcon} />} title="No Spaces match your search"
           description="Check the spelling or clear your search."
           action={<Button variant="outline" onClick={() => { setSearch(""); searchInput.current?.focus() }}>Clear search</Button>} />}
       </>}

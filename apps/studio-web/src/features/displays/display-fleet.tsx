@@ -1,4 +1,10 @@
-import { ArrowDown, ArrowUp, Search, TvMinimal } from "lucide-react"
+import {
+  ArrowDown02Icon as ArrowDownIcon,
+  ArrowUp02Icon as ArrowUpIcon,
+  Search01Icon as SearchIcon,
+  Tv02Icon as DisplayIcon,
+} from "@hugeicons/core-free-icons"
+import { StudioIcon } from "@/components/haku/icon"
 import { useRef, useState } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router"
 import type { Display } from "@/api/client"
@@ -100,15 +106,15 @@ export function DisplayFleet() {
       {fleet.pending ? (
         <p className="flex items-center gap-2 px-4 py-6 sm:px-6 lg:px-10" role="status"><Spinner />Loading displays…</p>
       ) : fleet.error ? (
-        <EmptyState icon={<TvMinimal />} title="Couldn’t load displays"
+        <EmptyState icon={<StudioIcon icon={DisplayIcon} />} title="Couldn’t load displays"
           description={problemMessage(fleet.error)}
           action={<Button variant="outline" onClick={() => void fleet.refetch()}>Try again</Button>} />
       ) : firstRun ? (
-        <EmptyState icon={<TvMinimal />} title="No displays yet"
+        <EmptyState icon={<StudioIcon icon={DisplayIcon} />} title="No displays yet"
           description={isOwner ? "Create a display, then pair a browser to it with a link or QR code." : "Displays shared with your Spaces will appear here."}
           action={isOwner && <NewDisplayButton buttonRef={createButton} disabled={!fleet.spaces.length} onClick={openCreate} />} />
       ) : !rows.length ? (
-        <EmptyState icon={<Search />} title="No displays match your filters"
+        <EmptyState icon={<StudioIcon icon={SearchIcon} />} title="No displays match your filters"
           description="Check the spelling or clear the filters."
           action={<Button variant="outline" onClick={() => setSearchParams({}, { replace: true })}>Clear filters</Button>} />
       ) : (
@@ -121,7 +127,7 @@ export function DisplayFleet() {
                 <TableHead scope="col" aria-sort={sort} className="ps-6 lg:ps-10">
                   <Button variant="ghost" size="sm" className={`-ms-2.5 ${columnLabel}`}
                     onClick={() => setSort(value => value === "ascending" ? "descending" : "ascending")}>
-                    Name {sort === "ascending" ? <ArrowUp aria-hidden /> : <ArrowDown aria-hidden />}
+                    Name {sort === "ascending" ? <StudioIcon icon={ArrowUpIcon} aria-hidden /> : <StudioIcon icon={ArrowDownIcon} aria-hidden />}
                   </Button>
                 </TableHead>
                 <TableHead scope="col" className={columnLabel}>Space</TableHead>

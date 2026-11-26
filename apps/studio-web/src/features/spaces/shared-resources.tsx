@@ -1,5 +1,6 @@
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query"
-import { Link2, Plus, Search } from "lucide-react"
+import { Link01Icon as LinkIcon, Add01Icon as PlusIcon, Search01Icon as SearchIcon } from "@hugeicons/core-free-icons"
+import { StudioIcon } from "@/components/haku/icon"
 import { useRef, useState } from "react"
 import { studioApi, type IntegrationResource, type Space, type SpaceResource } from "@/api/client"
 import { problemMessage } from "@/api/errors"
@@ -48,7 +49,7 @@ export function SharedResources({ space, owner, query }: {
         searchText: [resource.label, resource.integrationName, ...resource.capabilities].filter(Boolean).join(" "),
       }))}
       action={owner && <Button ref={share} variant="jade" className="ms-auto" disabled={!query.isSuccess}
-        onClick={event => show({ kind: "share" }, event.currentTarget)}><Plus aria-hidden />Share resources</Button>}
+        onClick={event => show({ kind: "share" }, event.currentTarget)}><StudioIcon icon={PlusIcon} aria-hidden />Share resources</Button>}
       renderName={resource => <>
         <p className="font-medium">{resource.label}</p>
         <p className="text-xs text-haku-secondary">{resource.capabilities.join(", ")}</p>
@@ -63,9 +64,9 @@ export function SharedResources({ space, owner, query }: {
         onSelect={button => show({ kind: "unshare", resource }, button)} /> : undefined}>
       <p role="status" className={notice ? "px-4 pb-3 text-sm text-haku-secondary sm:px-6 lg:px-10" : "sr-only"}>{notice}</p>
       {query.isPending ? <p role="status" className="px-4 py-6 sm:px-6 lg:px-10">Loading shared resources…</p> :
-        query.isError ? <EmptyState icon={<Link2 />} title="Couldn’t load shared resources" description={problemMessage(query.error)}
+        query.isError ? <EmptyState icon={<StudioIcon icon={LinkIcon} />} title="Couldn’t load shared resources" description={problemMessage(query.error)}
           action={<Button variant="outline" onClick={() => void query.refetch()}>Try again</Button>} /> :
-          !resources.length && <EmptyState icon={<Link2 />} title="No shared resources" description="Shared resources will appear here." />}
+          !resources.length && <EmptyState icon={<StudioIcon icon={LinkIcon} />} title="No shared resources" description="Shared resources will appear here." />}
     </SpaceRoster>
     {action && <SharingDialog space={space} action={action} resourceIds={new Set(resources.map(resource => resource.id))}
       open={open} setOpen={setOpen} onDismissed={() => setAction(null)}
@@ -185,7 +186,7 @@ function ResourcePicker({ resourceIds, busy, selected, onChange }: {
     <div className="relative">
       <Input type="search" aria-label="Search resources to share" placeholder="Search resources" value={search}
         onChange={event => setSearch(event.target.value)} className="[&_input]:ps-8" />
-      <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-haku-secondary" aria-hidden />
+      <StudioIcon icon={SearchIcon} className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-haku-secondary" aria-hidden />
     </div>
     {pending && <p role="status">Loading integration resources…</p>}
     {failed && <Alert variant="error">
