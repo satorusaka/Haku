@@ -15,16 +15,26 @@ import { lightPreviewState, widgetName, type BindableLight } from "./widget-insp
 import "./editor.css"
 
 const pageLabelSpace = 36
-const pageTopInset = pageLabelSpace + 16
 const pageTop = PAGE_ORIGIN_Y - PAGE_BEZEL_SIZE
-const defaultViewport = { x: 32 + PAGE_BEZEL_SIZE, y: pageTopInset - pageTop, zoom: 1 }
-const fitPadding = { top: `${pageTopInset}px`, left: "9%", right: "9%", bottom: "78px" } as const
 
-function keepPageLabelVisible(previous: Viewport, next: Viewport) {
+/** Canvas space above the first bezel: the floating editor controls (`chrome`) plus room for page labels. */
+function pageTopInset(chrome: number) {
+  return chrome + pageLabelSpace + 16
+}
+
+function defaultViewport(chrome: number): Viewport {
+  return { x: 32 + PAGE_BEZEL_SIZE, y: pageTopInset(chrome) - pageTop, zoom: 1 }
+}
+
+function fitPadding(chrome: number) {
+  return { top: `${pageTopInset(chrome)}px`, left: "9%", right: "9%", bottom: "78px" } as const
+}
+
+function keepPageLabelVisible(previous: Viewport, next: Viewport, chrome: number) {
   const previousTop = previous.y + pageTop * previous.zoom
   const nextTop = next.y + pageTop * next.zoom
-  if (previous.zoom === next.zoom || previousTop < pageLabelSpace || nextTop >= pageTopInset) return next
-  return { ...next, y: pageTopInset - pageTop * next.zoom }
+  if (previous.zoom === next.zoom || previousTop < chrome + pageLabelSpace || nextTop >= pageTopInset(chrome)) return next
+  return { ...next, y: pageTopInset(chrome) - pageTop * next.zoom }
 }
 
 type PageNode = Node<{
@@ -158,7 +168,7 @@ function DropFrame({ data }: NodeProps<DropNode>) {
 const nodeTypes = { page: PageFrame, widget: WidgetFrame, drop: DropFrame }
 
 export function EditorCanvas({ configuration, orientation, selected, focusPage, onSelect, onAddWidget, actions, hand, toolbar,
-  selectedWidgets, onSelectWidgets, onMoveWidgets, parking, resources, footprints, lightId, readOnly = false }: {
+  selectedWidgets, onSelectWidgets, onMoveWidgets, parking, resources, footprints, lightId, readOnly = false, chrome = 0 }: {
   configuration: V1Configuration
   orientation: Orientation
   selected: string | undefined
@@ -176,6 +186,8 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
   footprints: Footprint[]
   lightId?: string
   readOnly?: boolean
+  /** Height of the editor controls floating over the top of the canvas. */
+  chrome?: number
 }) {
   const flow = useReactFlow<EditorNode>()
   const canvas = useRef<HTMLDivElement>(null)
@@ -210,12 +222,22 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
       const headingY = y + (focusY - PAGE_BEZEL_SIZE) * zoom - pageLabelSpace
       const centerX = focusX + pageWidth / 2
       const centerY = focusY + pageHeight / 2
-      if (headingX >= 0 && headingY >= 0 && headingY < clientHeight - 28
+      if (headingX >= 0 && headingY >= chrome && headingY < clientHeight - 28
         && x + centerX * zoom < clientWidth && y + centerY * zoom < clientHeight) return
-      void flow.fitView({ nodes: [{ id: `page:${focusPage.id}` }], maxZoom: zoom, padding: fitPadding })
+      void flow.fitView({ nodes: [{ id: `page:${focusPage.id}` }], maxZoom: zoom, padding: fitPadding(chrome) })
     })
     return () => cancelAnimationFrame(frame)
-  }, [flow, focusPage, focusX, focusY, pageHeight, pageWidth])
+  }, [chrome, flow, focusPage, focusX, focusY, pageHeight, pageWidth])
+
+  const placedChrome = useRef(chrome)
+  const userMoved = useRef(false)
+  useEffect(() => {
+    const previous = placedChrome.current
+    if (previous === chrome || !flow.viewportInitialized) return
+    placedChrome.current = chrome
+    const viewport = flow.getViewport()
+    if (!userMoved.current) void flow.setViewport({ ...viewport, y: viewport.y + chrome - previous })
+  }, [chrome, flow])
 
   if (profile) {
     for (const [index, page] of pages.entries()) {
@@ -337,20 +359,21 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
 
   function styleViewport({ x, y, zoom }: Viewport) {
     const style = canvas.current?.parentElement?.style
-    style?.setProperty("--editor-dot-position", `${x}px ${y + (canvas.current?.offsetTop ?? 0)}px`)
+    style?.setProperty("--editor-dot-position", `${x}px ${y}px`)
     style?.setProperty("--editor-zoom", String(zoom))
   }
 
-  return <div ref={canvas} className="relative min-h-0 flex-1 focus-visible:outline focus-visible:outline-ring" tabIndex={0} data-editor-canvas aria-label="Editor canvas" onPointerDownCapture={recordPointerDown}>
+  return <div ref={canvas} className="absolute inset-0 focus-visible:outline focus-visible:outline-ring" tabIndex={0} data-editor-canvas aria-label="Editor canvas" onPointerDownCapture={recordPointerDown}>
     <ReactFlow key={orientation} nodes={nodes} edges={[]} nodeTypes={nodeTypes}
-      defaultViewport={defaultViewport} minZoom={0.15} maxZoom={2}
+      defaultViewport={defaultViewport(chrome)} minZoom={0.15} maxZoom={2}
       onInit={instance => styleViewport(instance.getViewport())} onMove={(_event, viewport) => styleViewport(viewport)}
       onMoveStart={(event, viewport) => { if (event) gestureViewport.current = viewport }}
       onMoveEnd={(event, viewport) => {
         const previous = gestureViewport.current
         if (!event || !previous) return
+        userMoved.current = true
         gestureViewport.current = null
-        const adjusted = keepPageLabelVisible(previous, viewport)
+        const adjusted = keepPageLabelVisible(previous, viewport, chrome)
         if (adjusted !== viewport) void flow.setViewport(adjusted)
       }}
       onNodesChange={moveTransient} onNodeDragStart={beginDrag} onNodeDrag={updateDrag} onNodeDragStop={finishDrag}
@@ -373,20 +396,20 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
   </div>
 }
 
-export function EditorZoom() {
+export function EditorZoom({ chrome = 0 }: { chrome?: number }) {
   const flow = useReactFlow()
   const { zoom } = useViewport()
   async function zoomWithVisibleLabel(change: () => Promise<boolean>) {
     const previous = flow.getViewport()
     if (!await change()) return
     const viewport = flow.getViewport()
-    const adjusted = keepPageLabelVisible(previous, viewport)
+    const adjusted = keepPageLabelVisible(previous, viewport, chrome)
     if (adjusted !== viewport) await flow.setViewport(adjusted)
   }
   return <div role="group" className="flex items-center rounded-md bg-shell p-0.5" aria-label="Canvas zoom">
     <Button size="icon-sm" variant="ghost" aria-label="Zoom out" onClick={() => void zoomWithVisibleLabel(() => flow.zoomOut())}><StudioIcon icon={ZoomOutIcon} /></Button>
     <Button size="sm" variant="ghost" className="font-mono font-normal text-haku-secondary" aria-label="Zoom to 100%" onClick={() => void zoomWithVisibleLabel(() => flow.zoomTo(1))}>{Math.round(zoom * 100)}%</Button>
     <Button size="icon-sm" variant="ghost" aria-label="Zoom in" onClick={() => void zoomWithVisibleLabel(() => flow.zoomIn())}><StudioIcon icon={ZoomInIcon} /></Button>
-    <Button size="icon-sm" variant="ghost" aria-label="Fit pages" title="Fit pages" onClick={() => void flow.fitView({ padding: fitPadding, maxZoom: 1 })}><StudioIcon icon={GridViewIcon} /></Button>
+    <Button size="icon-sm" variant="ghost" aria-label="Fit pages" title="Fit pages" onClick={() => void flow.fitView({ padding: fitPadding(chrome), maxZoom: 1 })}><StudioIcon icon={GridViewIcon} /></Button>
   </div>
 }

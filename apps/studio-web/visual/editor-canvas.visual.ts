@@ -49,6 +49,12 @@ test("editor page actions preserve Home independently of order", async ({ page }
     }
     await expect(workspace).toHaveCSS("background-size", "16px 16px")
     await expectLabelAligned()
+    const [workspaceBox, canvasBox, chromeBox, labelBox] = await Promise.all([workspace.boundingBox(),
+      canvas.boundingBox(), page.locator("[data-editor-chrome]").boundingBox(), label.boundingBox()])
+    if (!workspaceBox || !canvasBox || !chromeBox || !labelBox) throw new Error("Expected the canvas, its controls and a page label.")
+    expect(canvasBox.y).toBeCloseTo(workspaceBox.y, 1)
+    expect(canvasBox.height).toBeCloseTo(workspaceBox.height, 1)
+    expect(labelBox.y).toBeGreaterThanOrEqual(chromeBox.y + chromeBox.height)
     await page.getByRole("button", { name: "Zoom in" }).click()
     await expect(zoom).toHaveText("120%")
     await expect(workspace).toHaveCSS("background-size", "19.2px 19.2px")
@@ -68,10 +74,18 @@ test("editor page actions preserve Home independently of order", async ({ page }
       await page.mouse.wheel(0, -240)
       await page.keyboard.up("Control")
       await expect(zoom).not.toHaveText("100%")
-      await expect.poll(async () => (await label.boundingBox())?.y).toBeGreaterThanOrEqual(viewport.y)
+      await expect.poll(async () => (await label.boundingBox())?.y).toBeGreaterThanOrEqual(chromeBox.y + chromeBox.height)
       await expectLabelAligned()
       await zoom.click()
       await expect(zoom).toHaveText("100%")
+      const restingTop = (await bezel.boundingBox())?.y ?? 0
+      const panDistance = Math.ceil(restingTop - chromeBox.y - chromeBox.height + 60)
+      await page.mouse.move(viewport.x + 12, viewport.y + viewport.height - 140)
+      await page.mouse.wheel(0, 2 * panDistance)
+      await expect.poll(async () => (await bezel.boundingBox())?.y ?? 0).toBeLessThan(chromeBox.y + chromeBox.height)
+      await page.screenshot({ path: info.outputPath("editor-panned-under-controls.png"), animations: "disabled" })
+      await page.mouse.wheel(0, -2 * panDistance)
+      await expect.poll(async () => (await bezel.boundingBox())?.y).toBeCloseTo(restingTop, 0)
     }
     await expect(page.locator(".editor-grid-guides")).toHaveCount(0)
     await home.locator(".editor-page-label").getByRole("button", { name: "Home", exact: true }).click()

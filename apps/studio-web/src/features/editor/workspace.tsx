@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent, type FormEvent, type ReactNode } from "react"
+import { useCallback, useEffect, useState, type KeyboardEvent, type FormEvent, type ReactNode } from "react"
 import { ReactFlowProvider } from "@xyflow/react"
 import type { Orientation, V1Configuration } from "@haku/contracts"
 import { DisplaySurface, LightWidget } from "@haku/renderer-react"
@@ -46,6 +46,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   const [picker, setPicker] = useState(false)
   const [reason, setReason] = useState("")
   const [editPage, setEditPage] = useState<{ id?: string; name: string } | null>(null)
+  const [chromeRef, chrome] = useElementHeight<HTMLDivElement>()
   useEffect(() => {
     if (!target) return
     setSelection(target.pageId)
@@ -176,22 +177,25 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     </header>
     {wide ? <div className="flex h-[max(36rem,calc(100dvh-3.5rem))] min-h-0">
       <section aria-label="Editor workspace" className="editor-canvas-column relative flex min-w-0 flex-1 flex-col overflow-hidden">
-        <div className="flex min-h-8 shrink-0 flex-wrap items-center justify-between gap-2 ps-8 pe-5 pt-6">
-          {orientationSwitch}
-          <div role="group" aria-label="Editor actions" className="flex flex-wrap items-center gap-2">{unplacedBadge}{controls}</div>
+        <div ref={chromeRef} data-editor-chrome className="pointer-events-none absolute inset-x-0 top-0 z-10 grid gap-y-0.5 pb-2 *:*:pointer-events-auto">
+          <div className="flex min-h-8 flex-wrap items-center justify-between gap-2 ps-8 pe-5 pt-6">
+            {orientationSwitch}
+            <div role="group" aria-label="Editor actions" className="flex flex-wrap items-center gap-2">{unplacedBadge}{controls}</div>
+          </div>
+          <div className="flex min-h-5 flex-wrap items-end gap-x-3 ps-8 pe-5 text-xs text-haku-secondary">{feedback}</div>
+          <div className="empty:hidden grid max-w-3xl gap-2 ps-8 pe-5 pt-1.5">
+            {notices}
+            {missing && <Alert variant="warning">Some pages are missing an enabled orientation.
+              <Button variant="outline" size="sm" onClick={() => commit(generateMissingLayouts(draft, defaultSize))}>Generate missing layouts</Button>
+            </Alert>}
+          </div>
         </div>
-        <div className="flex min-h-5 shrink-0 flex-wrap items-end gap-x-3 ps-8 pe-5 text-xs text-haku-secondary">{feedback}</div>
-        <div className="empty:hidden grid shrink-0 gap-2 ps-8 pe-5 py-2">
-          {notices}
-          {missing && <Alert variant="warning">Some pages are missing an enabled orientation.
-            <Button variant="outline" size="sm" onClick={() => commit(generateMissingLayouts(draft, defaultSize))}>Generate missing layouts</Button>
-          </Alert>}
-        </div>
-        <ReactFlowProvider>
+        {chrome > 0 && <ReactFlowProvider>
           <EditorCanvas configuration={configuration} orientation={orientation} selected={selected?.id} focusPage={focusPage}
             onSelect={selectPage} actions={pageActions} hand={hand}
             onAddWidget={!readOnly && lightId && !full ? id => { selectPage(id); setPicker(true) } : undefined}
             selectedWidgets={widgetIds} onSelectWidgets={setWidgetIds} onMoveWidgets={move} parking={draft.parking} resources={resources} footprints={footprints} readOnly={readOnly} lightId={lightId}
+            chrome={chrome}
             toolbar={<>
               {reason && <div role="status" className="absolute bottom-20 left-8 z-20 max-w-80 rounded-lg border bg-popover p-3 text-sm shadow-md">
                 {reason}<Button className="ms-2" size="sm" variant="ghost" onClick={() => setReason("")}>Dismiss</Button>
@@ -209,10 +213,10 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
                   <Button variant="ghost" size="icon-sm" aria-label="Undo" disabled={readOnly || !before.length} onClick={undo}><StudioIcon icon={Undo02Icon} /></Button>
                   <Button variant="ghost" size="icon-sm" aria-label="Redo" disabled={readOnly || !after.length} onClick={redo}><StudioIcon icon={Redo02Icon} /></Button>
                 </div>
-                <EditorZoom />
+                <EditorZoom chrome={chrome} />
               </div>
             </>} />
-        </ReactFlowProvider>
+        </ReactFlowProvider>}
       </section>
       <aside aria-label={picked ? "Widget inspector" : "Page inspector"} className="w-[300px] shrink-0 overflow-y-auto border-s border-haku-divider-subtle bg-shell p-5">
         {picked ? <>
@@ -301,4 +305,18 @@ function OrientationSwitch({ value, available, onChange }: {
     {available.map(item => <SegmentedControlItem key={item} className="text-haku-secondary" aria-pressed={value === item}
       data-pressed={value === item || undefined} onClick={() => onChange(item)}>{orientationLabel[item]}</SegmentedControlItem>)}
   </SegmentedControl>
+}
+
+/** Tracks an element's rendered height, so the canvas can keep pages clear of the controls floating over it. */
+function useElementHeight<T extends HTMLElement>() {
+  const [height, setHeight] = useState(0)
+  const ref = useCallback((element: T | null) => {
+    if (!element) return
+    const update = () => setHeight(Math.ceil(element.getBoundingClientRect().height))
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+  return [ref, height] as const
 }
