@@ -1515,7 +1515,7 @@ test("an assigned Editor publishes a Light to the paired reference display", asy
     await author.grantPermissions(["clipboard-read", "clipboard-write"], { origin })
     await studio.setViewportSize({ width: 390, height: 844 })
     await studio.getByRole("tab", { name: "Lights" }).click()
-    await expect(studio.getByRole("tabpanel").getByText("Desk light")).toBeVisible()
+    await expect(studio.getByRole("tabpanel", { name: "Lights", exact: true }).getByText("Desk light")).toBeVisible()
     await expect(studio.getByRole("button", { name: "Save draft", exact: true })).toHaveCount(0)
     await capture(studio, info, "editor-preview-phone")
     await studio.getByRole("button", { name: "Copy editor link" }).click()

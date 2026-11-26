@@ -13,7 +13,7 @@ test("editor page actions preserve Home independently of order", async ({ page }
     const tabs = page.getByRole("tablist", { name: "Display pages" })
     await tabs.getByRole("tab", { name: "Lights" }).tap()
     await expect(page.getByRole("region", { name: "Lights", exact: true })).toBeVisible()
-    const preview = await page.getByRole("tabpanel").boundingBox()
+    const preview = await page.getByRole("tabpanel", { name: "Lights", exact: true }).boundingBox()
     if (!preview) throw new Error("Expected a phone preview.")
     const touch = await page.context().newCDPSession(page)
     const x = preview.x + preview.width * 0.75

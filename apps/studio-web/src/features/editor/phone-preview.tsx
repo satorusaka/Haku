@@ -62,7 +62,7 @@ export function PhonePreview({ pages, selectedId, onSelect, orientation, profile
           </TabsTab>)}
         </TabsList>
       </div>
-      {pages.map((item, index) => <TabsPanel key={item.id} value={item.id} className="min-w-0">
+      {pages.map((item, index) => <TabsPanel key={item.id} value={item.id} className="min-w-0 data-ending-style:hidden">
         <div className="rounded-xl border border-haku-divider-subtle bg-shell p-2">
           <div className="editor-small-preview touch-pan-y rounded-md" style={{ aspectRatio: `${profile.widthCssPx} / ${profile.heightCssPx}` }}
             onTouchStart={event => {
