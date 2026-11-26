@@ -86,6 +86,16 @@ test("editor page actions preserve Home independently of order", async ({ page }
       await page.screenshot({ path: info.outputPath("editor-panned-under-controls.png"), animations: "disabled" })
       await page.mouse.wheel(0, -2 * panDistance)
       await expect.poll(async () => (await bezel.boundingBox())?.y).toBeCloseTo(restingTop, 0)
+      // Dragging empty canvas pans; there is no separate pan mode.
+      await expect(page.getByRole("button", { name: "Pan" })).toHaveCount(0)
+      await page.mouse.down()
+      await page.mouse.move(viewport.x + 12, viewport.y + viewport.height - 240, { steps: 8 })
+      await page.mouse.up()
+      await expect.poll(async () => (await bezel.boundingBox())?.y).toBeCloseTo(restingTop - 100, 0)
+      await page.mouse.down()
+      await page.mouse.move(viewport.x + 12, viewport.y + viewport.height - 140, { steps: 8 })
+      await page.mouse.up()
+      await expect.poll(async () => (await bezel.boundingBox())?.y).toBeCloseTo(restingTop, 0)
     }
     await expect(page.locator(".editor-grid-guides")).toHaveCount(0)
     const pages = page.getByRole("complementary", { name: "Display inspector" })

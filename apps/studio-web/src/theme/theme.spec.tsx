@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react"
+import { act, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest"
 
 import { THEME_STORAGE_KEY, ThemeProvider, useTheme } from "@/theme/theme"
@@ -10,6 +10,7 @@ function Toggle() {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
   localStorage.clear()
   delete document.body.dataset.theme
 })
@@ -35,4 +36,22 @@ it("still switches themes when storage is unavailable", () => {
   render(<ThemeProvider><Toggle /></ThemeProvider>)
   fireEvent.click(screen.getByRole("button", { name: "dark" }))
   expect(document.body).toHaveAttribute("data-theme", "light")
+})
+
+it("follows the browser when the preference is System", () => {
+  let dark = false
+  const listeners: (() => void)[] = []
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    get matches() { return dark }, media: query, onchange: null,
+    addEventListener: (_type: string, listener: () => void) => { listeners.push(listener) },
+    removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
+  }) as unknown as MediaQueryList)
+  localStorage.setItem(THEME_STORAGE_KEY, "system")
+  render(<ThemeProvider><Toggle /></ThemeProvider>)
+  expect(screen.getByRole("button")).toHaveTextContent("light")
+  expect(document.body).toHaveAttribute("data-theme", "light")
+  dark = true
+  act(() => listeners.forEach(listener => listener()))
+  expect(document.body).toHaveAttribute("data-theme", "dark")
+  expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("system")
 })

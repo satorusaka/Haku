@@ -10,7 +10,10 @@
   <body data-haku-studio data-theme="dark">
     <script>
       // Apply the saved theme before first paint so light mode never flashes dark.
-      try { if (localStorage.getItem('haku.studio.theme') === 'light') document.body.setAttribute('data-theme', 'light') } catch {}
+      try {
+        var preference = localStorage.getItem('haku.studio.theme')
+        if (preference === 'light' || (preference === 'system' && !matchMedia('(prefers-color-scheme: dark)').matches)) document.body.setAttribute('data-theme', 'light')
+      } catch {}
     </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>

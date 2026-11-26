@@ -205,7 +205,7 @@ function DropFrame({ data }: NodeProps<DropNode>) {
 
 const nodeTypes = { page: PageFrame, widget: WidgetFrame, drop: DropFrame }
 
-export function EditorCanvas({ configuration, orientation, selected, focusPage, focusWidget, onSelect, onAddWidget, actions, pageMenu, widgetMenu, hand, toolbar,
+export function EditorCanvas({ configuration, orientation, selected, focusPage, focusWidget, onSelect, onAddWidget, actions, pageMenu, widgetMenu, toolbar,
   selectedWidgets, onSelectWidgets, onMoveWidgets, parking, resources, footprints, lightId, readOnly = false, chrome = 0 }: {
   configuration: V1Configuration
   orientation: Orientation
@@ -220,7 +220,6 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
   pageMenu?: (page: EditorPage, index: number, total: number) => EditorMenuEntry[]
   /** Right-click actions for a widget; none when read-only. */
   widgetMenu?: (id: string) => EditorMenuEntry[]
-  hand: boolean
   toolbar: ReactNode
   selectedWidgets: string[]
   onSelectWidgets: (ids: string[]) => void
@@ -457,9 +456,9 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
         if (ids.length) onSelectWidgets(ids)
       }}
       nodesConnectable={false} edgesFocusable={false} deleteKeyCode={null} disableKeyboardA11y
-      panOnScroll panOnDrag={hand ? true : [1]} zoomOnScroll={false} zoomActivationKeyCode={["Meta", "Control"]}
-      selectionOnDrag={!readOnly && !hand} multiSelectionKeyCode="Shift"
-      panActivationKeyCode="Space" onPaneClick={() => { onSelect(undefined); onSelectWidgets([]) }} proOptions={{ hideAttribution: true }} />
+      // Dragging empty canvas pans; Shift-drag draws a selection box and Shift-click adds to the selection.
+      panOnScroll panOnDrag zoomOnScroll={false} zoomActivationKeyCode={["Meta", "Control"]}
+      selectionKeyCode={readOnly ? null : "Shift"} multiSelectionKeyCode="Shift" onPaneClick={() => { onSelect(undefined); onSelectWidgets([]) }} proOptions={{ hideAttribution: true }} />
     {toolbar}
   </div>
 }

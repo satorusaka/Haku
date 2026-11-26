@@ -29,10 +29,6 @@
 .editor-canvas-tools > button {
   font-weight: 400;
 }
-.editor-tool-mode[aria-pressed="true"] {
-  color: var(--haku-studio-primary-cta);
-  background: color-mix(in srgb, var(--haku-studio-primary-cta) 12%, transparent);
-}
 .editor-page-label {
   width: calc(100% * var(--editor-zoom));
   transform: scale(calc(1 / var(--editor-zoom))) translateY(calc(-100% - 8px));
