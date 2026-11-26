@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { StatusBadge } from "@/shell/status-badge"
 import { orderedPages } from "@/features/displays/page-order"
 import { PAGE_LABEL_HEIGHT, pageOrigins, type DraftWidget, type EditorPage, type ParkedPosition, type Point } from "./model"
-import { defaultParking, findPlacement, lightFootprint, placementIssue, type Footprint, type WidgetMove } from "./placement"
+import { defaultParking, findPlacement, findWidget, lightFootprint, placementIssue, type Footprint, type WidgetMove } from "./placement"
 import { lightPreviewState, widgetName, type BindableLight } from "./widget-inspector"
 import "./editor.css"
 
@@ -126,6 +126,7 @@ export function EditorCanvas({ configuration, orientation, selected, onSelect, a
   readOnly?: boolean
 }) {
   const flow = useReactFlow<EditorNode>()
+  const dragOrigin = useRef<{ pointer: Point; nodes: Map<string, Point> } | null>(null)
   const [transient, setTransient] = useState<Record<string, Point>>({})
   const [preview, setPreview] = useState<WidgetMove[]>([])
   const profile = configuration.profiles[orientation]
@@ -189,21 +190,36 @@ export function EditorCanvas({ configuration, orientation, selected, onSelect, a
     }
   }
 
-  function readTargets(event: MouseEvent | TouchEvent, primary: EditorNode, group: EditorNode[]) {
+  function readPointer(event: MouseEvent | TouchEvent) {
     const cursor = "clientX" in event ? event : event.touches[0] ?? event.changedTouches[0]
-    if (!profile || !cursor) return []
-    const pointer = flow.screenToFlowPosition({ x: cursor.clientX, y: cursor.clientY })
+    return cursor ? flow.screenToFlowPosition({ x: cursor.clientX, y: cursor.clientY }) : undefined
+  }
+
+  const beginDrag: OnNodeDrag<EditorNode> = (event, primary, group) => {
+    const pointer = readPointer(event)
+    if (pointer && !dragOrigin.current?.nodes.has(primary.id)) dragOrigin.current = { pointer, nodes: new Map([primary, ...group].map(node => [node.id, { ...node.position }])) }
+  }
+
+  function readTargets(event: MouseEvent | TouchEvent, primary: EditorNode, group: EditorNode[]) {
+    const pointer = readPointer(event)
+    if (!profile || !pointer) return []
     const targetPage = [...origins.entries()].find(([, origin]) => pointer.x >= origin.x && pointer.x < origin.x + profile.widthCssPx
       && pointer.y >= origin.y && pointer.y < origin.y + profile.heightCssPx)
     const { stepX, stepY } = gridMetrics(profile)
     return [primary, ...group.filter(node => node.id !== primary.id)].flatMap<WidgetMove>(node => {
-      if (node.type !== "widget") return []
-      if (!targetPage) return [{ id: node.id, target: { parking: node.position } }]
+      const source = findWidget(configuration, node.id)
+      if (!source) return []
+      const drag = dragOrigin.current
+      const original = drag?.nodes.get(node.id)
+      const point = drag && original
+        ? { x: original.x + pointer.x - drag.pointer.x, y: original.y + pointer.y - drag.pointer.y }
+        : node.position
+      if (!targetPage) return [{ id: node.id, target: { parking: point } }]
       const [pageId, origin] = targetPage
-      const col = Math.round((node.position.x - origin.x - profile.paddingCssPx) / stepX)
-      const row = Math.round((node.position.y - origin.y - profile.paddingCssPx) / stepY)
-      const cols = Math.round((node.width! + profile.gapCssPx) / stepX)
-      return [{ id: node.id, target: { pageId, placement: { instanceId: node.id, col, row, cols, rows: node.data.rows } } }]
+      const col = Math.round((point.x - origin.x - profile.paddingCssPx) / stepX)
+      const row = Math.round((point.y - origin.y - profile.paddingCssPx) / stepY)
+      const footprint = findPlacement(source.page, orientation, node.id) ?? lightFootprint
+      return [{ id: node.id, target: { pageId, placement: { instanceId: node.id, col, row, cols: footprint.cols, rows: footprint.rows } } }]
     })
   }
 
@@ -211,8 +227,18 @@ export function EditorCanvas({ configuration, orientation, selected, onSelect, a
   const finishDrag: OnNodeDrag<EditorNode> = (event, node, group) => {
     const moves = readTargets(event, node, group)
     if (moves.length) onMoveWidgets(moves)
+    dragOrigin.current = null
     setTransient({})
     setPreview([])
+  }
+
+  function recordPointerDown(event: PointerEvent<HTMLDivElement>) {
+    const target = event.target as Element
+    if (!target.closest(".react-flow__node-widget") || target.closest(".editor-resize")) return
+    const pointer = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY })
+    dragOrigin.current = {
+      pointer, nodes: new Map(nodes.filter(node => node.type === "widget").map(node => [node.id, { ...node.position }])),
+    }
   }
 
   function moveTransient(changes: NodeChangeset<EditorNode>) {
@@ -221,10 +247,10 @@ export function EditorCanvas({ configuration, orientation, selected, onSelect, a
     if (positions.length) setTransient(previous => ({ ...previous, ...Object.fromEntries(positions) }))
   }
 
-  return <div className="relative min-h-0 flex-1 focus-visible:outline focus-visible:outline-ring" tabIndex={0} data-editor-canvas aria-label="Editor canvas">
+  return <div className="relative min-h-0 flex-1 focus-visible:outline focus-visible:outline-ring" tabIndex={0} data-editor-canvas aria-label="Editor canvas" onPointerDownCapture={recordPointerDown}>
     <ReactFlow key={orientation} nodes={nodes} edges={[]} nodeTypes={nodeTypes}
       defaultViewport={{ x: 32, y: 36, zoom: 0.55 }} minZoom={0.15} maxZoom={2}
-      onNodesChange={moveTransient} onNodeDrag={updateDrag} onNodeDragStop={finishDrag}
+      onNodesChange={moveTransient} onNodeDragStart={beginDrag} onNodeDrag={updateDrag} onNodeDragStop={finishDrag}
       onNodeClick={(event, node) => {
         if (node.type !== "widget") return
         const surface = (event.currentTarget as HTMLElement).closest<HTMLElement>("[data-editor-canvas]")
