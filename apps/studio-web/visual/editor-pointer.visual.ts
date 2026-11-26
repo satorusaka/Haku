@@ -6,17 +6,20 @@ async function bounds(locator: Locator) {
   return box
 }
 
-/** The grid cells fill the screen inside an even padding. */
+/** The outer guides sit half a gap outside the outer cells, evenly on all four edges, like the gutter guides. */
 async function expectEvenGridPadding(pageFrame: Locator, displayWidth: number) {
   const screen = await bounds(pageFrame.getByRole("region"))
-  const cells = pageFrame.locator(".editor-grid-cell")
-  const first = await bounds(cells.first())
-  const last = await bounds(cells.last())
-  const padding = 12 * screen.width / displayWidth
-  expect(first.x - screen.x).toBeCloseTo(padding, 1)
-  expect(first.y - screen.y).toBeCloseTo(padding, 1)
-  expect(screen.x + screen.width - (last.x + last.width)).toBeCloseTo(padding, 1)
-  expect(screen.y + screen.height - (last.y + last.height)).toBeCloseTo(padding, 1)
+  const columns = pageFrame.locator(".editor-grid-column")
+  const rows = pageFrame.locator(".editor-grid-row")
+  const left = await bounds(columns.first())
+  const right = await bounds(columns.last())
+  const top = await bounds(rows.first())
+  const bottom = await bounds(rows.last())
+  const inset = (12 - 4) * screen.width / displayWidth
+  expect(left.x + left.width / 2 - screen.x).toBeCloseTo(inset, 1)
+  expect(screen.x + screen.width - (right.x + right.width / 2)).toBeCloseTo(inset, 1)
+  expect(top.y + top.height / 2 - screen.y).toBeCloseTo(inset, 1)
+  expect(screen.y + screen.height - (bottom.y + bottom.height / 2)).toBeCloseTo(inset, 1)
 }
 
 /** Waits for a viewport animation to finish, so measurements are taken from the final position. */
@@ -56,11 +59,13 @@ test("canvas drop moves the same widget, while overlap keeps its position", asyn
   await expect(home.locator(".editor-grid-guides")).toBeVisible()
   await expect(lightsPage.locator(".editor-grid-guides")).toHaveCount(0)
   await expectEvenGridPadding(home, 800)
-  // A widget at column 1, row 1 covers exactly the cells under it, so its edges sit on the guides.
-  const firstCell = await bounds(home.locator(".editor-grid-cell").first())
+  // A corner widget sits half a gap inside the outer guides, the same as every gutter guide around it.
+  const outerColumn = await bounds(home.locator(".editor-grid-column").first())
+  const outerRow = await bounds(home.locator(".editor-grid-row").first())
   const placedTile = await bounds(tile)
-  expect(placedTile.x).toBeCloseTo(firstCell.x, 1)
-  expect(placedTile.y).toBeCloseTo(firstCell.y, 1)
+  const halfGap = 4 * (await bounds(home.getByRole("region"))).width / 800
+  expect(placedTile.x - (outerColumn.x + outerColumn.width / 2)).toBeCloseTo(halfGap, 1)
+  expect(placedTile.y - (outerRow.y + outerRow.height / 2)).toBeCloseTo(halfGap, 1)
   await page.screenshot({ path: info.outputPath("editor-selected-grid.png"), scale: "css", animations: "disabled" })
   await drag(destination.x + 12 * scale, destination.y + (12 + 3 * ((480 - 24 + 8) / 6)) * scale, async () => {
     await expect(page.getByRole("status", { exact: true }).filter({ hasText: "Lights · column 1, row 4" })).toBeVisible()

@@ -58,27 +58,56 @@
 }
 .editor-grid-guides {
   position: absolute;
-  inset: 0;
   pointer-events: none;
+  mix-blend-mode: difference;
 }
-.editor-grid-cell {
+.editor-grid-column {
   position: absolute;
-  box-sizing: border-box;
-  border: 1px solid #ffffff14;
-  border-radius: 10px;
+  inset-block: 0;
+  width: 1px;
+  transform: translateX(-50%);
+  background: #ffffff12;
+}
+.editor-grid-row {
+  --editor-grid-dot-size: min(4px, var(--editor-grid-step-x));
+  --editor-grid-dot-radius: calc(var(--editor-grid-dot-size) / 2);
+  position: absolute;
+  inset-inline: 0;
+  height: var(--editor-grid-dot-size);
+  transform: translateY(-50%);
+  background: linear-gradient(#ffffff12, #ffffff12) center / 100% 1px no-repeat;
+}
+.editor-grid-row::before,
+.editor-grid-row::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  width: var(--editor-grid-dot-size);
+  transform: translateX(-50%);
+  background: radial-gradient(circle, #ffffff7a .9px, transparent var(--editor-grid-dot-radius));
+}
+.editor-grid-row::before { left: 0; }
+.editor-grid-row::after { left: 100%; }
+.editor-grid-row-dots {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: calc(var(--editor-grid-first-column) - var(--editor-grid-dot-radius));
+  background: radial-gradient(circle at var(--editor-grid-dot-radius) 50%, #ffffff7a .9px, transparent var(--editor-grid-dot-radius))
+    left center / var(--editor-grid-step-x) 100% repeat-x;
 }
 .editor-workspace .react-flow { --xy-background-color: transparent; }
 .editor-small-preview { position: relative; width: 100%; overflow: hidden; container-type: inline-size; }
 .editor-small-preview > div { position: absolute; inset: 0 auto auto 0; transform-origin: top left; transform: scale(calc(100cqw / (var(--editor-width) * 1px))); }
 .editor-widget, .editor-widget > [data-haku-display-theme], .editor-light-preview > [data-haku-display-theme] { width: 100%; height: 100%; }
-/* Selection and hover rings sit a small gap outside the widget and keep their screen size at every zoom. */
+/* Selection and hover rings run along the grid's gutter centre, half a gap outside the widget, with a stroke that
+   keeps its screen size at every zoom. */
 .editor-widget { position: relative; --editor-px: calc(1px / var(--editor-zoom, 1)); }
 .editor-widget::after {
   content: "";
   position: absolute;
-  inset: calc(-5 * var(--editor-px));
+  inset: calc(-1 * var(--editor-ring-offset, 4px) - var(--editor-px));
   border: calc(2 * var(--editor-px)) solid transparent;
-  border-radius: calc(16px + 5 * var(--editor-px));
+  border-radius: calc(16px + var(--editor-ring-offset, 4px) + var(--editor-px));
   pointer-events: none;
   transition: border-color .12s ease-out;
 }
