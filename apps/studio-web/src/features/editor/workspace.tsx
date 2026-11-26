@@ -175,7 +175,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
       {header}
     </header>
     {wide ? <div className="flex h-[max(36rem,calc(100dvh-3.5rem))] min-h-0">
-      <section aria-label="Editor workspace" className="editor-canvas-column flex min-w-0 flex-1 flex-col overflow-hidden">
+      <section aria-label="Editor workspace" className="editor-canvas-column relative flex min-w-0 flex-1 flex-col overflow-hidden">
         <div className="flex min-h-8 shrink-0 flex-wrap items-center justify-between gap-2 ps-8 pe-5 pt-6">
           {orientationSwitch}
           <div role="group" aria-label="Editor actions" className="flex flex-wrap items-center gap-2">{unplacedBadge}{controls}</div>

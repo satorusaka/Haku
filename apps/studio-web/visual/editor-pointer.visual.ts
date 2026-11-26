@@ -29,6 +29,8 @@ test("canvas drop moves the same widget, while overlap keeps its position", asyn
   const home = page.locator('[data-id="page:home"]')
   const lightsPage = page.locator('[data-id="page:lights"]')
   const lights = page.getByRole("region", { name: "Lights", exact: true })
+  await page.getByRole("button", { name: "Fit pages" }).click()
+  await expect(lights).toBeInViewport({ ratio: 0.9 })
   const destination = await bounds(lights)
   const initial = await bounds(tile)
   const scale = destination.width / 800
@@ -52,16 +54,17 @@ test("canvas drop moves the same widget, while overlap keeps its position", asyn
     await page.screenshot({ path: info.outputPath("editor-drag-destination.png"), scale: "css", animations: "disabled" })
   })
   await expect.poll(async () => (await bounds(tile)).x).toBeGreaterThan(initial.x + 200)
+  const placed = await bounds(tile)
   await drag(destination.x + 12 * scale, destination.y + 12 * scale, async () => {
     await expect(page.locator('.editor-drop[data-invalid="true"]')).toBeVisible()
   })
   await expect(page.getByRole("status").filter({ hasText: "Overlaps" })).toBeVisible()
-  await expect.poll(async () => (await bounds(tile)).y).toBeGreaterThan(destination.y + 100)
+  await expect.poll(async () => (await bounds(tile)).y).toBeCloseTo(placed.y, 1)
 
   await page.getByRole("button", { name: "Undo", exact: true }).click()
   await page.getByRole("button", { name: "Portrait", exact: true }).click()
   const portrait = home.getByRole("region", { name: "Home", exact: true })
-  await expect.poll(async () => (await bounds(portrait)).width).toBeCloseTo(264, 1)
+  await expect.poll(async () => (await bounds(portrait)).width).toBeCloseTo(480, 1)
   await expectEvenGridPadding(home, 480)
   const portraitBounds = await bounds(portrait)
   const portraitScale = portraitBounds.width / 480

@@ -9,10 +9,23 @@ import { Button } from "@/components/ui/button"
 import { StudioIcon } from "@/components/haku/icon"
 import { StatusBadge } from "@/shell/status-badge"
 import { orderedPages } from "@/features/displays/page-order"
-import { EDITOR_START_ZOOM, PAGE_BEZEL_SIZE, PAGE_HEADER_HEIGHT, pageOrigins, type DraftWidget, type EditorPage, type ParkedPosition, type Point } from "./model"
+import { PAGE_BEZEL_SIZE, PAGE_ORIGIN_Y, pageOrigins, type DraftWidget, type EditorPage, type ParkedPosition, type Point } from "./model"
 import { defaultParking, findPlacement, findWidget, lightFootprint, placementIssue, type Footprint, type WidgetMove } from "./placement"
 import { lightPreviewState, widgetName, type BindableLight } from "./widget-inspector"
 import "./editor.css"
+
+const pageLabelSpace = 36
+const pageTopInset = pageLabelSpace + 16
+const pageTop = PAGE_ORIGIN_Y - PAGE_BEZEL_SIZE
+const defaultViewport = { x: 32 + PAGE_BEZEL_SIZE, y: pageTopInset - pageTop, zoom: 1 }
+const fitPadding = { top: `${pageTopInset}px`, left: "9%", right: "9%", bottom: "78px" } as const
+
+function keepPageLabelVisible(previous: Viewport, next: Viewport) {
+  const previousTop = previous.y + pageTop * previous.zoom
+  const nextTop = next.y + pageTop * next.zoom
+  if (previous.zoom === next.zoom || previousTop < pageLabelSpace || nextTop >= pageTopInset) return next
+  return { ...next, y: pageTopInset - pageTop * next.zoom }
+}
 
 type PageNode = Node<{
   page: EditorPage
@@ -60,7 +73,7 @@ function PageFrame({ data }: NodeProps<PageNode>) {
       {data.home && <StatusBadge tone="positive">Home</StatusBadge>}
       <div className="editor-page-actions nodrag nopan ms-auto">{data.actions}</div>
     </div>
-    <div className="relative" style={{ marginInline: PAGE_BEZEL_SIZE, top: PAGE_HEADER_HEIGHT }}>
+    <div className="relative" style={{ marginInline: PAGE_BEZEL_SIZE, top: PAGE_BEZEL_SIZE }}>
       <div aria-hidden className="editor-bezel" data-selected={data.selected} />
       <div className="editor-display-screen">
         <DisplaySurface><DisplayGrid page={page} layout={undefined} profile={profile}
@@ -166,6 +179,7 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
 }) {
   const flow = useReactFlow<EditorNode>()
   const canvas = useRef<HTMLDivElement>(null)
+  const gestureViewport = useRef<Viewport | null>(null)
   const dragOrigin = useRef<{ pointer: Point; nodes: Map<string, Point> } | null>(null)
   const [transient, setTransient] = useState<Record<string, Point>>({})
   const [preview, setPreview] = useState<WidgetMove[]>([])
@@ -193,13 +207,12 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
       const { clientWidth, clientHeight } = canvas.current
       const { x, y, zoom } = flow.getViewport()
       const headingX = x + (focusX - PAGE_BEZEL_SIZE) * zoom
-      const headingY = y + (focusY - PAGE_HEADER_HEIGHT) * zoom
+      const headingY = y + (focusY - PAGE_BEZEL_SIZE) * zoom - pageLabelSpace
       const centerX = focusX + pageWidth / 2
       const centerY = focusY + pageHeight / 2
       if (headingX >= 0 && headingY >= 0 && headingY < clientHeight - 28
         && x + centerX * zoom < clientWidth && y + centerY * zoom < clientHeight) return
-      const fittingZoom = Math.min((clientWidth - 64) / (pageWidth + 2 * PAGE_BEZEL_SIZE), (clientHeight - 96) / (pageHeight + PAGE_HEADER_HEIGHT + PAGE_BEZEL_SIZE))
-      void flow.setCenter(centerX, centerY - PAGE_HEADER_HEIGHT / 2, { zoom: Math.max(0.15, Math.min(zoom, fittingZoom)) })
+      void flow.fitView({ nodes: [{ id: `page:${focusPage.id}` }], maxZoom: zoom, padding: fitPadding })
     })
     return () => cancelAnimationFrame(frame)
   }, [flow, focusPage, focusX, focusY, pageHeight, pageWidth])
@@ -208,9 +221,9 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
     for (const [index, page] of pages.entries()) {
       const point = origins.get(page.id)!
       const width = profile.widthCssPx + 2 * PAGE_BEZEL_SIZE
-      const height = profile.heightCssPx + PAGE_HEADER_HEIGHT + PAGE_BEZEL_SIZE
+      const height = profile.heightCssPx + 2 * PAGE_BEZEL_SIZE
       nodes.push({
-        id: `page:${page.id}`, type: "page", position: { x: point.x - PAGE_BEZEL_SIZE, y: point.y - PAGE_HEADER_HEIGHT },
+        id: `page:${page.id}`, type: "page", position: { x: point.x - PAGE_BEZEL_SIZE, y: point.y - PAGE_BEZEL_SIZE },
         width, height, measured: { width, height },
         draggable: false, selectable: false, style: { pointerEvents: "auto" },
         data: { page, profile, index, home: page.id === configuration.homePageId,
@@ -324,14 +337,22 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
 
   function styleViewport({ x, y, zoom }: Viewport) {
     const style = canvas.current?.parentElement?.style
-    style?.setProperty("--editor-dot-position", `${(x - 40) % 16}px ${(y - 36) % 16}px`)
-    style?.setProperty("--editor-page-zoom", String(zoom))
+    style?.setProperty("--editor-dot-position", `${x}px ${y + (canvas.current?.offsetTop ?? 0)}px`)
+    style?.setProperty("--editor-zoom", String(zoom))
   }
 
   return <div ref={canvas} className="relative min-h-0 flex-1 focus-visible:outline focus-visible:outline-ring" tabIndex={0} data-editor-canvas aria-label="Editor canvas" onPointerDownCapture={recordPointerDown}>
     <ReactFlow key={orientation} nodes={nodes} edges={[]} nodeTypes={nodeTypes}
-      defaultViewport={{ x: 40, y: 36, zoom: EDITOR_START_ZOOM }} minZoom={0.15} maxZoom={2}
+      defaultViewport={defaultViewport} minZoom={0.15} maxZoom={2}
       onInit={instance => styleViewport(instance.getViewport())} onMove={(_event, viewport) => styleViewport(viewport)}
+      onMoveStart={(event, viewport) => { if (event) gestureViewport.current = viewport }}
+      onMoveEnd={(event, viewport) => {
+        const previous = gestureViewport.current
+        if (!event || !previous) return
+        gestureViewport.current = null
+        const adjusted = keepPageLabelVisible(previous, viewport)
+        if (adjusted !== viewport) void flow.setViewport(adjusted)
+      }}
       onNodesChange={moveTransient} onNodeDragStart={beginDrag} onNodeDrag={updateDrag} onNodeDragStop={finishDrag}
       onNodeClick={(event, node) => {
         if (readOnly || node.type !== "widget") return
@@ -355,10 +376,17 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
 export function EditorZoom() {
   const flow = useReactFlow()
   const { zoom } = useViewport()
+  async function zoomWithVisibleLabel(change: () => Promise<boolean>) {
+    const previous = flow.getViewport()
+    if (!await change()) return
+    const viewport = flow.getViewport()
+    const adjusted = keepPageLabelVisible(previous, viewport)
+    if (adjusted !== viewport) await flow.setViewport(adjusted)
+  }
   return <div role="group" className="flex items-center rounded-md bg-shell p-0.5" aria-label="Canvas zoom">
-    <Button size="icon-sm" variant="ghost" aria-label="Zoom out" onClick={() => void flow.zoomOut()}><StudioIcon icon={ZoomOutIcon} /></Button>
-    <Button size="sm" variant="ghost" className="font-mono font-normal text-haku-secondary" aria-label="Zoom to 100%" onClick={() => void flow.zoomTo(1)}>{Math.round(zoom * 100)}%</Button>
-    <Button size="icon-sm" variant="ghost" aria-label="Zoom in" onClick={() => void flow.zoomIn()}><StudioIcon icon={ZoomInIcon} /></Button>
-    <Button size="icon-sm" variant="ghost" aria-label="Fit pages" title="Fit pages" onClick={() => void flow.fitView({ padding: "9%", maxZoom: 1 })}><StudioIcon icon={GridViewIcon} /></Button>
+    <Button size="icon-sm" variant="ghost" aria-label="Zoom out" onClick={() => void zoomWithVisibleLabel(() => flow.zoomOut())}><StudioIcon icon={ZoomOutIcon} /></Button>
+    <Button size="sm" variant="ghost" className="font-mono font-normal text-haku-secondary" aria-label="Zoom to 100%" onClick={() => void zoomWithVisibleLabel(() => flow.zoomTo(1))}>{Math.round(zoom * 100)}%</Button>
+    <Button size="icon-sm" variant="ghost" aria-label="Zoom in" onClick={() => void zoomWithVisibleLabel(() => flow.zoomIn())}><StudioIcon icon={ZoomInIcon} /></Button>
+    <Button size="icon-sm" variant="ghost" aria-label="Fit pages" title="Fit pages" onClick={() => void flow.fitView({ padding: fitPadding, maxZoom: 1 })}><StudioIcon icon={GridViewIcon} /></Button>
   </div>
 }

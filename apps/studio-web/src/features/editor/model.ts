@@ -7,17 +7,17 @@ export type GridPlacement = NonNullable<EditorPage["layouts"]["landscape"]>["pla
 export type Point = { x: number; y: number }
 export type ParkedPosition = Point & { instanceId: string; orientation: Orientation }
 export type EditorDraft = { configuration: V1Configuration; parking: ParkedPosition[] }
-const pageOriginY = 36
-export const EDITOR_START_ZOOM = 0.55
-export const PAGE_BEZEL_SIZE = 8 / EDITOR_START_ZOOM
-export const PAGE_HEADER_HEIGHT = 36 / EDITOR_START_ZOOM + PAGE_BEZEL_SIZE
-const pageGap = 40 / EDITOR_START_ZOOM + 2 * PAGE_BEZEL_SIZE
+export const PAGE_ORIGIN_Y = 36
+// The Sketch reference scale defines the existing canvas distances.
+const referenceZoom = 0.55
+export const PAGE_BEZEL_SIZE = 8 / referenceZoom
+const pageGap = 40 / referenceZoom + 2 * PAGE_BEZEL_SIZE
 
 export const orientationLabel = { landscape: "Landscape", portrait: "Portrait" } as const
 
 export function pageOrigins(configuration: V1Configuration, profile: GridProfile) {
   return new Map(orderedPages(configuration).map((page, index) => [
-    page.id, { x: index * (profile.widthCssPx + pageGap), y: pageOriginY },
+    page.id, { x: index * (profile.widthCssPx + pageGap), y: PAGE_ORIGIN_Y },
   ]))
 }
 

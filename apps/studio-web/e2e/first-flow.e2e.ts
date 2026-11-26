@@ -1371,6 +1371,8 @@ test("Studio saves editor drafts and parking, rejects stale writes, and generate
   await page.getByRole("button", { name: "Unplace", exact: true }).click()
   await expect(page.getByText("1 unplaced", { exact: true })).toBeVisible()
   await expect(page.locator(".editor-parked-outline")).toBeVisible()
+  await page.getByRole("button", { name: "Zoom out", exact: true }).click()
+  await expect(page.locator(".editor-parked-label")).toBeInViewport({ ratio: 1 })
   await capture(page, info, "editor-parked-widget")
   await page.getByRole("button", { name: "Review & publish…" }).click()
   const review = page.getByRole("dialog", { name: "Review and publish Draft editor panel" })
