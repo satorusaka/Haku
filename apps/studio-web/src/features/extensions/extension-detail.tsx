@@ -8,7 +8,7 @@ import {
   InformationCircleIcon,
 } from "@hugeicons/core-free-icons"
 import { useRef, useState, type FormEvent } from "react"
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router"
+import { Link, useParams, useSearchParams } from "react-router"
 import { problemMessage } from "@/api/errors"
 import { DetailRow, DetailSection } from "@/components/haku/detail-section"
 import { StudioIcon } from "@/components/haku/icon"
@@ -71,8 +71,8 @@ export default function ExtensionDetail() {
   const repository = `${owner}/${repo}`.toLowerCase()
   const [params, setParams] = useSearchParams()
   const version = params.get("version") ?? undefined
-  const location = useLocation()
-  const justInstalled = Boolean((location.state as { installed?: boolean } | null)?.installed)
+  // Set by the install dialog; the page outlives the dialog, which closes as the extension appears in the installed list.
+  const [justInstalled, setJustInstalled] = useState(false)
   const installedList = useInstalledExtensions()
   const installed = installedList.data?.find(item => item.repository === repository)
   const detail = useExtensionDetail(installed?.id)
@@ -161,6 +161,7 @@ export default function ExtensionDetail() {
       </Tabs>
     </div>
     {preview.data && !installed && <InstallDialog preview={preview.data} open={installing} onOpenChange={setInstalling}
+      onInstalled={() => { setJustInstalled(true); if (version) setParams({}, { replace: true }) }}
       finalFocus={() => installTrigger.current} />}
   </LiveShell>
 }
@@ -286,15 +287,15 @@ function Releases({ repository, installed, detail, preview, onInspect }: {
 }
 
 /** Install preview (K8): restates what changes; nothing reaches a display until someone publishes. */
-function InstallDialog({ preview, open, onOpenChange, finalFocus }: {
+function InstallDialog({ preview, open, onOpenChange, onInstalled, finalFocus }: {
   preview: ExtensionPreview
   open: boolean
   onOpenChange: (open: boolean) => void
+  onInstalled: () => void
   finalFocus: () => HTMLButtonElement | null
 }) {
   const phone = useMediaQuery("(width < 768px)")
   const install = useInstall()
-  const navigate = useNavigate()
   const widgets = preview.widgets.map(widget => widget.title).join(", ")
   return <ResponsiveOverlay phone={phone} open={open} onOpenChange={next => { if (!install.isPending) onOpenChange(next) }}
     onOpenChangeComplete={next => { if (!next) install.reset() }} finalFocus={finalFocus}
@@ -302,12 +303,11 @@ function InstallDialog({ preview, open, onOpenChange, finalFocus }: {
     description="Haku checked this release. Installing adds its contents to this server; nothing changes on displays until someone publishes them."
     footer={<>
       <Button variant="ghost" disabled={install.isPending} onClick={() => onOpenChange(false)}>Cancel</Button>
-      <Button variant="jade" loading={install.isPending} onClick={() => install.mutate(preview, {
-        onSuccess: () => {
-          onOpenChange(false)
-          navigate(extensionPath(preview.repository), { replace: true, state: { installed: true } })
-        },
-      })}>Install</Button>
+      {/* mutateAsync resolves even if the dialog unmounts first, so the page always learns of the install. */}
+      <Button variant="jade" loading={install.isPending} onClick={() => void install.mutateAsync(preview).then(() => {
+        onInstalled()
+        onOpenChange(false)
+      }, () => {})}>Install</Button>
     </>}>
     <dl className="-mx-4">
       <DetailRow label="Adds" meta={widgets || undefined}>{contentsLabel(preview.widgets.length, preview.hasConnector)}</DetailRow>
