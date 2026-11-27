@@ -157,6 +157,8 @@ try {
     { directory: temperatureRelease },
     { directory: temperatureRelease, version: '1.0.1', tamper: true, latest: false },
     { directory: temperatureRelease, version: '2.0.0', serverMajor: 2, latest: false },
+    // The catalog recommends 1.0.0; 1.1.0 is the latest GitHub release, so it is offered as an update.
+    { directory: new URL('../../../examples/http-json-temperature/releases/1.1.0/', import.meta.url) },
   ], { catalog: { repository: 'example-public/haku-catalog', entries: [
     { repository: 'example-public/haku-sample-temperature', title: 'Sample temperature readout', version: '1.0.0' },
   ] } })

@@ -1,0 +1,20 @@
+{
+  "formatVersion": 1,
+  "id": "example.temperature",
+  "title": "Sample temperature readout",
+  "repository": "example-public/haku-sample-temperature",
+  "version": "1.1.0",
+  "compatibility": {
+    "serverMajor": 1
+  },
+  "widgets": [
+    {
+      "path": "temperature.widget.json",
+      "sha256": "c3a6785aa340e17bf44e7e3916be1efffcda99a3132086e3e003c8f3e961f360"
+    }
+  ],
+  "connector": {
+    "path": "temperature.connector.json",
+    "sha256": "0c8c3824474ee8c0e40c7f71322e0c1b571035651041b8a0f48eeba29786b875"
+  }
+}

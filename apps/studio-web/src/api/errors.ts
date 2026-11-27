@@ -82,6 +82,14 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
       return "Haku has reached its limit of installed extensions. Remove one first."
     case "CONNECTOR_TEST_FAILED":
       return "The connection couldn’t be verified. Test it again before adding it."
+    case "INCOMPATIBLE_CONNECTOR_IDENTITY":
+      return "The new release reads its service differently, so existing connections can’t move to it. Retire them first."
+    case "EXTENSION_OUTSIDE_ROLLBACK_WINDOW":
+      return "Haku keeps only the active release and the one before it. Install a newer release instead."
+    case "EXTENSION_NO_ROLLBACK":
+      return "There’s no earlier release to roll back to."
+    case "EXTENSION_IN_USE":
+      return "A published display or a connection still uses this extension."
     case "EXTENSION_VERSION_CHANGED":
       return "The extension was updated while you were working. Reload and try again."
     case "NOT_FOUND":

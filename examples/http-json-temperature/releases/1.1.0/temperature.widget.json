@@ -1,0 +1,40 @@
+{
+  "formatVersion": 1,
+  "key": "example.temperature.readout",
+  "release": "1.1.0",
+  "title": "Temperature",
+  "footprints": [
+    {
+      "cols": 2,
+      "rows": 2
+    },
+    {
+      "cols": 2,
+      "rows": 1
+    },
+    {
+      "cols": 4,
+      "rows": 2
+    }
+  ],
+  "inputs": {
+    "reading": "sensor.number.v1"
+  },
+  "settingDefaults": {
+    "label": "Temperature"
+  },
+  "root": {
+    "type": "stack",
+    "children": [
+      {
+        "type": "text",
+        "setting": "label"
+      },
+      {
+        "type": "value",
+        "input": "reading",
+        "field": "value"
+      }
+    ]
+  }
+}

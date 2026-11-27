@@ -1,0 +1,145 @@
+import { AlertCircleIcon, Alert02Icon, ArrowTurnBackwardIcon, Delete02Icon, ReloadIcon } from "@hugeicons/core-free-icons"
+import { useRef, useState } from "react"
+import { useFleet } from "@/api/queries"
+import { problemMessage } from "@/api/errors"
+import { ActionMenu } from "@/components/haku/action-menu"
+import { DetailRow } from "@/components/haku/detail-section"
+import { StudioIcon } from "@/components/haku/icon"
+import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Button } from "@/components/ui/button"
+import { MenuItem } from "@/components/ui/menu"
+import { useMediaQuery } from "@/shell/use-media-query"
+import { StatusBadge } from "@/shell/status-badge"
+import {
+  releaseChanges, useExtensionImpact, useInstalledWidgets, useLatestRelease, useRemove, useRollback, useUpdate,
+  type InstalledExtension,
+} from "./data"
+
+type Action = "update" | "rollback" | "remove"
+
+/** Update status for an installed extension (K29): checking, an available update, or up to date. */
+export function UpdateStatus({ extension }: { extension: InstalledExtension }) {
+  const latest = useLatestRelease(extension.id)
+  if (latest.isPending) return <StatusBadge>Checking</StatusBadge>
+  if (latest.isError) return <StatusBadge tone="warning">Check failed</StatusBadge>
+  return latest.data.version !== extension.activeVersion
+    ? <StatusBadge tone="info">Update {latest.data.version}</StatusBadge>
+    : <StatusBadge tone="positive">Up to date</StatusBadge>
+}
+
+/** Display names for ids, from the fleet the Owner can see. */
+function useDisplayNames(ids: string[] | undefined) {
+  const fleet = useFleet()
+  return (ids ?? []).map(id => fleet.displays.find(display => display.id === id)?.name ?? "A display")
+}
+
+/** Update, roll back or remove an installed extension (K30–K34). Each switches in one step and reports back through onDone. */
+export function ExtensionActions({ extension, onDone }: { extension: InstalledExtension; onDone: (message: string) => void }) {
+  const latest = useLatestRelease(extension.id)
+  const [action, setAction] = useState<Action | null>(null)
+  const [open, setOpen] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const update = latest.data && latest.data.version !== extension.activeVersion ? latest.data : undefined
+  function show(next: Action) { setAction(next); setOpen(true) }
+  return <>
+    <ActionMenu label={`${extension.manifest.title} actions`} variant="ghost" triggerRef={trigger}>
+      {update && <MenuItem onClick={() => show("update")}><StudioIcon icon={ReloadIcon} aria-hidden />Update to {update.version}</MenuItem>}
+      {extension.previousVersion && <MenuItem onClick={() => show("rollback")}>
+        <StudioIcon icon={ArrowTurnBackwardIcon} aria-hidden />Roll back to {extension.previousVersion}
+      </MenuItem>}
+      <MenuItem variant="destructive" onClick={() => show("remove")}><StudioIcon icon={Delete02Icon} aria-hidden />Remove</MenuItem>
+    </ActionMenu>
+    {action && <LifecycleDialog key={action} action={action} extension={extension} open={open} onOpenChange={setOpen}
+      finalFocus={() => trigger.current} onDismissed={() => setAction(null)}
+      onDone={message => { setOpen(false); onDone(message) }} />}
+  </>
+}
+
+function LifecycleDialog({ action, extension, open, onOpenChange, finalFocus, onDismissed, onDone }: {
+  action: Action
+  extension: InstalledExtension
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  finalFocus: () => HTMLButtonElement | null
+  onDismissed: () => void
+  onDone: (message: string) => void
+}) {
+  const phone = useMediaQuery("(width < 768px)")
+  const title = extension.manifest.title
+  const active = extension.activeVersion
+  const latest = useLatestRelease(extension.id)
+  const impact = useExtensionImpact(extension.id)
+  const displays = useDisplayNames(impact.data?.displayIds)
+  const current = useInstalledWidgets(extension.packageKey)
+  const update = useUpdate(extension.id)
+  const rollback = useRollback(extension.id)
+  const remove = useRemove(extension.id)
+  const mutation = action === "update" ? update : action === "rollback" ? rollback : remove
+  const target = action === "update" ? latest.data?.version : extension.previousVersion
+  const connections = impact.data?.connections ?? []
+  const blocked = action === "remove" && Boolean(impact.data && (impact.data.displayIds.length || connections.length))
+  const changes = action === "update" && latest.data && current ? releaseChanges(current, latest.data.widgets.map(widget => widget.package)) : []
+  const affects = displays.length ? displays.join(", ") : impact.isPending ? "Checking…" : "No published displays"
+
+  function confirm() {
+    if (action === "update" && latest.data) {
+      update.mutate({ preview: latest.data, expectedVersion: active }, { onSuccess: () => onDone(`${title} ${latest.data!.version} is active. ${active} is kept for rollback.`) })
+    } else if (action === "rollback") {
+      rollback.mutate(active, { onSuccess: () => onDone(`${title} ${extension.previousVersion} is active again.`) })
+    } else if (action === "remove") {
+      remove.mutate(undefined, { onSuccess: () => onDone(`${title} was removed.`) })
+    }
+  }
+
+  const copy = {
+    update: {
+      heading: `Update ${title} to ${target}?`,
+      description: `Haku checks the new release first, then switches in one step. If anything fails, ${active} stays active.`,
+      confirm: `Update to ${target}`,
+    },
+    rollback: {
+      heading: `Roll back ${title} to ${target}?`,
+      description: `Switches back in one step. Widgets keep their bindings and displays update without republishing.`,
+      confirm: `Roll back to ${target}`,
+    },
+    remove: {
+      heading: `Remove ${title}?`,
+      description: "Removing it deletes its widgets from Haku. Nothing can use it afterwards.",
+      confirm: "Remove",
+    },
+  }[action]
+
+  return <ResponsiveOverlay phone={phone} open={open} onOpenChange={next => { if (!mutation.isPending) onOpenChange(next) }}
+    onOpenChangeComplete={next => { if (!next) onDismissed() }} finalFocus={finalFocus}
+    title={copy.heading} description={copy.description}
+    footer={<>
+      <Button variant="ghost" disabled={mutation.isPending} onClick={() => onOpenChange(false)}>Cancel</Button>
+      <Button variant={action === "remove" ? "destructive" : "jade"} loading={mutation.isPending}
+        disabled={blocked || impact.isPending || (action === "update" && !latest.data)} onClick={confirm}>{copy.confirm}</Button>
+    </>}>
+    <dl className="-mx-4">
+      {action === "update" && <>
+        <DetailRow label="Compatibility" meta="Needs Haku Server 1"><StatusBadge tone="positive">Compatible</StatusBadge></DetailRow>
+        <DetailRow label="Changes">{changes.length ? changes.join(" · ") : current ? "No widget changes" : "Checking…"}</DetailRow>
+      </>}
+      <DetailRow label={action === "remove" ? "Used by" : "Affects"}>{affects}</DetailRow>
+      {action === "remove" && <DetailRow label="Connections">{connections.length ? connections.map(connection => connection.name).join(", ") : "None"}</DetailRow>}
+      {action !== "remove" && <DetailRow label="Bindings" meta="Resource IDs don’t change">Kept</DetailRow>}
+      {action === "update" && <DetailRow label="Rollback" meta="Roll back from Installed any time">{active} is kept</DetailRow>}
+    </dl>
+    {blocked && <Alert variant="error" className="mt-4">
+      <StudioIcon icon={Alert02Icon} aria-hidden />
+      <AlertTitle>{displays.length ? "Can’t remove while a display uses it." : "Can’t remove while it has connections."}</AlertTitle>
+      <AlertDescription>{[
+        displays.length && `Remove its widgets from ${displays.join(", ")} and publish.`,
+        connections.length && `Retire ${connections.map(connection => connection.name).join(", ")} in Integrations.`,
+      ].filter(Boolean).join(" ")} Then try again.</AlertDescription>
+    </Alert>}
+    {mutation.isError && <Alert variant="error" role="alert" className="mt-4">
+      <StudioIcon icon={AlertCircleIcon} aria-hidden />
+      <AlertTitle>{action === "update" ? `The update didn’t finish. ${active} is still active.` : problemMessage(mutation.error)}</AlertTitle>
+      {action === "update" && <AlertDescription>{problemMessage(mutation.error)}</AlertDescription>}
+    </Alert>}
+  </ResponsiveOverlay>
+}
