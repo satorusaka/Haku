@@ -1,6 +1,6 @@
 # ADR-023 · Display clock and text nodes in declarative widgets
 
-**Status:** Proposed on 27 November 2026 with the built-in Clock, Date and Text widgets (HAK-96). It awaits the project owner's decision.
+**Status:** Accepted by the project owner on 28 November 2026. Proposed on 27 November with the built-in Clock, Date and Text widgets (HAK-96); implemented in #151.
 
 ## Context
 

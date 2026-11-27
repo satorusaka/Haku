@@ -204,6 +204,9 @@ try {
     await setField('input[autocomplete=username]', username)
     await setField('input[autocomplete=current-password]', password)
     await click('Sign in')
+    // Studio lands on Overview (Get started before the first publication).
+    await until('the Studio landing page', async () => ['Overview', 'Welcome to Haku'].includes(await heading()))
+    await cdp('Page.navigate', { url: origin + '/studio/displays' })
     await until('the Studio display list', async () => await heading() === 'Displays')
   }
   async function signOut() {

@@ -168,7 +168,8 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
     <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:bg-popover focus:p-2">Skip to content</a>
     <ShellHeader>
       {desktop ? <>
-        <ShellBrand className={sidebarMotion} style={{ width: rail ? brandWidth : 240 }}><span ref={brand} className="inline-flex"><Brand label="Haku" /></span></ShellBrand>
+        <ShellBrand className={sidebarMotion} style={{ width: rail ? brandWidth : 240 }}><span ref={brand} className="inline-flex">{preview ? <Brand label="Haku" />
+          : <Link to="/overview" aria-label="Haku, go to Overview" className="inline-flex rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"><Brand label="Haku" /></Link>}</span></ShellBrand>
         <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 px-4 text-[13px]">
           {parentCrumb
             ? <Link to={parentCrumb.to} className="shrink-0 rounded-sm text-haku-secondary hover:underline focus-visible:ring-2 focus-visible:ring-ring">{parentCrumb.label}</Link>

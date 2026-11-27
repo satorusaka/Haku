@@ -93,6 +93,9 @@ for (const theme of ["dark", "light"] as const) {
     await page.getByRole("button", { name: "Hide password" }).press("Space")
     await expect(password).toHaveAttribute("type", "password")
     await page.getByRole("button", { name: "Sign in", exact: true }).click()
+    // Studio lands on Overview; the fleet is one click away.
+    await expect(page).toHaveURL(/\/studio\/overview$/)
+    await page.goto("displays")
     const kitchen = page.getByRole("link", { name: "Kitchen panel", exact: true })
     await expect(kitchen).toBeVisible()
     await expect(page).toHaveScreenshot(`F1-${theme}.png`, { scale: "css" })
