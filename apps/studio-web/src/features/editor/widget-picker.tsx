@@ -16,11 +16,14 @@ const categories: Category[] = [
   { id: "lights", label: "Lights", icon: BulbIcon },
   { id: "sensors", label: "Sensors", icon: ThermometerIcon },
   { id: "other", label: "Other", icon: DashboardSquare01Icon },
-  { id: "extensions", label: "From extensions", icon: Package01Icon },
 ]
 
+/** Each installed extension gets its own nav entry and section (K20). */
+const extensionCategory = (entry: CatalogEntry) => entry.extension ? `extension:${entry.extension.title}` : undefined
+
 function categoryOf(entry: CatalogEntry) {
-  if (entry.extension) return "extensions"
+  const extension = extensionCategory(entry)
+  if (extension) return extension
   const capabilities = Object.values(entry.manifest.inputs)
   if (capabilities.includes("light.power.v1")) return "lights"
   if (capabilities.includes("sensor.number.v1")) return "sensors"
@@ -53,16 +56,19 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
   const [category, setCategory] = useState<string>("all")
   const [chosen, setChosen] = useState<string[]>([])
   const entries = useMemo(() => [...catalog.values()].sort((a, b) => a.title.localeCompare(b.title)), [catalog])
-  const counts = new Map(categories.map(item => [item.id, entries.filter(entry => categoryOf(entry) === item.id).length]))
+  const extensionCategories: (Category & { section: string })[] = [...new Map(entries.flatMap(entry => entry.extension ? [[extensionCategory(entry)!, {
+    id: extensionCategory(entry)!, label: entry.extension.title, icon: Package01Icon,
+    section: `${entry.extension.title} · Extension ${entry.extension.version}`,
+  }] as const] : [])).values()].sort((a, b) => a.label.localeCompare(b.label))
+  const allCategories = [...categories, ...extensionCategories]
+  const counts = new Map(allCategories.map(item => [item.id, entries.filter(entry => categoryOf(entry) === item.id).length]))
   const term = query.trim().toLowerCase()
   const visible = entries.filter(entry => (category === "all" || categoryOf(entry) === category)
     && (!term || `${entry.title} ${entry.extension?.title ?? ""}`.toLowerCase().includes(term) || entry.key.includes(term)))
-  // Extension widgets come first, grouped under their extension (K20); built-in widgets follow by category.
-  const extensionTitles = [...new Set(visible.flatMap(entry => entry.extension ? [`${entry.extension.title} · Extension ${entry.extension.version}`] : []))]
+  // Extension widgets come first, one section per extension (K20); built-in widgets follow by category.
   const sections = [
-    ...extensionTitles.map(label => ({ id: `extension:${label}`, label,
-      entries: visible.filter(entry => entry.extension && `${entry.extension.title} · Extension ${entry.extension.version}` === label) })),
-    ...categories.filter(item => item.id !== "extensions").map(item => ({ ...item, entries: visible.filter(entry => categoryOf(entry) === item.id) })),
+    ...extensionCategories.map(item => ({ id: item.id, label: item.section, entries: visible.filter(entry => categoryOf(entry) === item.id) })),
+    ...categories.map(item => ({ ...item, entries: visible.filter(entry => categoryOf(entry) === item.id) })),
   ].filter(section => section.entries.length)
   const selection = entries.filter(entry => chosen.includes(entry.id))
 
@@ -76,24 +82,25 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
 
   return <Dialog open={open} onOpenChange={close}>
     <DialogPopup className="max-w-[min(960px,calc(100vw-2rem))] gap-0 overflow-hidden p-0 sm:max-w-[min(960px,calc(100vw-2rem))]">
-      <div className="grid min-h-[min(560px,80dvh)] grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
-        <nav aria-label="Widget categories" className="grid content-start gap-1 border-e border-haku-divider-subtle bg-shell p-3">
+      {/* A fixed height keeps the footer in view; the nav and the widget list scroll on their own. */}
+      <div className="grid h-[min(640px,calc(100dvh-2rem))] grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
+        <nav aria-label="Widget categories" className="grid min-h-0 content-start gap-1 overflow-x-hidden overflow-y-auto border-e border-haku-divider-subtle bg-shell p-3">
           <label className="relative mb-2 block">
             <span className="sr-only">Search widgets</span>
             <StudioIcon icon={Search01Icon} className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-haku-secondary" />
             <Input type="search" placeholder="Search widgets" className="ps-8" value={query} onChange={event => setQuery(event.target.value)} />
           </label>
-          {[{ id: "all", label: "All widgets", icon: GridViewIcon }, ...categories].map(item => {
+          {[{ id: "all", label: "All widgets", icon: GridViewIcon }, ...allCategories].map(item => {
             const count = item.id === "all" ? entries.length : counts.get(item.id) ?? 0
             if (item.id !== "all" && !count) return null
             return <Button key={item.id} variant={category === item.id ? "secondary" : "ghost"} aria-pressed={category === item.id}
-              className="w-full justify-start gap-2.5 px-2 font-normal" onClick={() => setCategory(item.id)}>
-              <StudioIcon icon={item.icon} className="text-haku-secondary" />{item.label}
+              className="w-full min-w-0 justify-start gap-2.5 px-2 font-normal" onClick={() => setCategory(item.id)}>
+              <StudioIcon icon={item.icon} className="text-haku-secondary" /><span className="min-w-0 truncate" title={item.label}>{item.label}</span>
               <span className="ms-auto font-mono text-xs text-haku-secondary">{count}</span>
             </Button>
           })}
         </nav>
-        <div className="grid min-w-0 grid-rows-[auto_minmax(0,1fr)_auto]">
+        <div className="grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)_auto]">
           <div className="flex items-start justify-between gap-4 px-7 pt-6">
             <div>
               <DialogTitle className="text-xl font-normal">Add widgets</DialogTitle>

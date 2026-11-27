@@ -250,7 +250,7 @@ test("Owner installs an extension, connects it, and its read-only widget goes li
       await page.getByRole("link", { name: "Open editor" }).click()
       await page.getByRole("button", { name: "Add widget", exact: true }).first().click()
       const picker = page.getByRole("dialog", { name: "Add widgets" })
-      await picker.getByRole("button", { name: /^From extensions/ }).click()
+      await picker.getByRole("button", { name: /^Sample temperature readout/ }).click()
       await expect(picker.getByRole("region", { name: "Sample temperature readout · Extension 1.0.0" })).toBeVisible()
       await picker.getByRole("checkbox", { name: /^Temperature / }).click()
       await picker.getByRole("button", { name: "Add widget", exact: true }).click()
