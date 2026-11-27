@@ -9050,12 +9050,16 @@
                 },
                 "release": {
                   "type": "string"
+                },
+                "package": {
+                  "$ref": "#/components/schemas/WidgetPackage"
                 }
               },
               "required": [
                 "key",
                 "title",
-                "release"
+                "release",
+                "package"
               ],
               "additionalProperties": false
             },
@@ -9063,6 +9067,16 @@
           },
           "hasConnector": {
             "type": "boolean"
+          },
+          "connector": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExtensionJsonConnector"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -9074,7 +9088,8 @@
           "curated",
           "manifest",
           "widgets",
-          "hasConnector"
+          "hasConnector",
+          "connector"
         ],
         "additionalProperties": false
       },

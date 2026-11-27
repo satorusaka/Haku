@@ -145,77 +145,145 @@ test("React Display renders a published Light and reports device state without r
   }
 })
 
-test("an installed read-only widget is added from the picker, published, and goes stale and recovers on the display", async ({ page, browser }, info) => {
+test("Owner installs an extension, connects it, and its read-only widget goes live, stale and recovered on a display", async ({ page, browser }, info) => {
   const endpoint = process.env.HAKU_E2E_TEMPERATURE_ENDPOINT
   test.skip(!endpoint, "The disposable thermometer needs a private IPv4 interface.")
-  test.setTimeout(120_000)
+  test.setTimeout(150_000)
   await openOwnerStudio(page)
   async function send(method: string, path: string, status: number, data?: unknown) {
     const response = await page.request.fetch(`${origin}/api/v1${path}`, { method, headers, data })
     expect(response.status(), `${method} ${path}`).toBe(status)
     return status === 204 ? undefined : response.json()
   }
-  const thermometer = (state: { status?: number; temperature?: number }) =>
-    page.request.put(`${origin}/__rehearsal/temperature`, { data: state })
+  const rehearsal = (target: "temperature" | "github", state: Record<string, unknown>) =>
+    page.request.put(`${origin}/__rehearsal/${target}`, { data: state })
+  const studio = (path: string) => `${origin}/studio/${path}`
+  const detail = studio("extensions/example-public/haku-sample-temperature")
 
-  // Install the sample extension and connect its thermometer, as an Owner would through the API.
-  const repository = "example-public/haku-sample-temperature"
-  await send("POST", "/extensions/sources", 201, { url: `https://github.com/${repository}` })
-  const release = await send("GET", `/extensions/catalog/release?repository=${repository}&version=1.0.0`, 200)
-  const { repository: _, version, manifestDigest, githubId, commit } = release
-  const { extension } = await send("POST", "/extensions/installed", 201, { repository, version, manifestDigest, githubId, commit })
-  await thermometer({ status: 200, temperature: 21.5 })
-  const { id: connection } = await send("POST", `/extensions/installed/${extension.id}/connections`, 201,
-    { name: "Living room thermometer", endpoint, allowPrivateEndpoint: true })
-  const provider = `/integrations/${connection}`
-  let resource: { id: string } | undefined
-  await expect.poll(async () => {
-    resource = (await send("GET", provider + "/resources", 200)).items
-      .find((item: { label: string; availability: string }) => item.label === "Living room temperature" && item.availability === "ready")
-    return Boolean(resource)
-  }, { timeout: 30_000 }).toBe(true)
-  const { items: spaces } = await send("GET", "/spaces", 200)
-  const space = spaces.find((item: { name: string }) => item.name === "Home")
-  await send("PUT", `/spaces/${space.id}/resources/${resource!.id}`, 204)
-  const { id } = await send("POST", `/spaces/${space.id}/displays`, 201, { name: "Climate panel" })
-  const { pairingUrl } = await send("POST", `/displays/${id}/pairing-links`, 201)
-
-  const kiosk = await browser.newContext({ ignoreHTTPSErrors: insecure, viewport: { width: 800, height: 480 } })
   try {
-    const display = await kiosk.newPage()
-    await confirmPairing(display, pairingUrl)
+    // Discover (K1) and inspect a release whose files fail their checks (K10) or that needs another server (K11).
+    await page.goto(studio("extensions"))
+    const card = page.getByRole("list", { name: "Extensions" }).getByRole("link", { name: "Sample temperature readout" })
+    await expect(card).toBeVisible()
+    await capture(page, info, "extensions-browse")
+    await page.goto(detail + "?version=1.0.1")
+    await expect(page.getByRole("alert").filter({ hasText: "This release failed its checks" })).toBeVisible()
+    await expect(page.getByRole("button", { name: /^Install/ })).toBeDisabled()
+    await page.goto(detail + "?version=2.0.0")
+    await expect(page.getByRole("alert").filter({ hasText: "isn’t compatible with this server" })).toBeVisible()
+    await expect(page.getByRole("button", { name: /^Install/ })).toBeDisabled()
 
-    // Add, bind and publish it in the editor.
-    await page.goto(`${origin}/studio/displays/${id}?tab=pages`)
-    await page.getByRole("link", { name: "Open editor" }).click()
-    await page.getByRole("button", { name: "Add widget", exact: true }).first().click()
-    const picker = page.getByRole("dialog", { name: "Add widgets" })
-    await picker.getByRole("button", { name: /^Sensors/ }).click()
-    await picker.getByRole("checkbox", { name: /^Temperature / }).click()
-    await picker.getByRole("button", { name: "Add widget", exact: true }).click()
-    await page.locator(".react-flow__node-widget").filter({ hasText: "Temperature" }).first().click()
-    const inspector = page.getByRole("complementary", { name: "Widget inspector" })
-    await inspector.getByRole("combobox", { name: "Resource" }).click()
-    await page.getByRole("option", { name: "Living room temperature" }).click()
-    await capture(page, info, "editor-temperature")
-    await page.getByRole("button", { name: /^Review & publish/ }).click()
-    const review = page.getByRole("dialog", { name: "Review and publish Climate panel" })
-    await review.getByRole("button", { name: "Publish", exact: true }).click()
-    await expect(review).toHaveCount(0)
+    // Install the recommended release (K7–K9). Its widget previews in the shared renderer.
+    await page.getByRole("link", { name: "View the recommended release" }).click()
+    await expect(page.getByRole("list", { name: "Widget previews" }).getByRole("article", { name: "Temperature" })).toBeVisible()
+    await capture(page, info, "extension-detail")
+    await page.getByRole("button", { name: "Install 1.0.0" }).click()
+    const install = page.getByRole("dialog", { name: "Install Sample temperature readout 1.0.0?" })
+    await expect(install).toContainText("1 integration · 1 widget")
+    await install.getByRole("button", { name: "Install", exact: true }).click()
+    await expect(page.getByRole("status").filter({ hasText: "Sample temperature readout 1.0.0 is installed." })).toBeVisible()
 
-    // Live, then stale while the thermometer is down, then recovered with a new reading.
-    const tile = display.getByRole("article", { name: "Temperature" })
-    await expect(tile).toContainText("21.5°C")
-    await expect(tile.getByRole("switch")).toHaveCount(0)
-    await capture(display, info, "display-temperature-live")
-    await thermometer({ status: 503 })
-    await expect(tile.getByText("Stale", { exact: true })).toBeVisible({ timeout: 60_000 })
-    await capture(display, info, "display-temperature-stale")
-    await thermometer({ status: 200, temperature: 23 })
-    await expect(tile).toContainText("23°C", { timeout: 60_000 })
-    await expect(tile.getByText("Stale", { exact: true })).toHaveCount(0)
+    // Connect and test (K12–K15): a private address is refused until allowed, then the test finds one resource.
+    await page.getByRole("link", { name: "Set up connection" }).click()
+    const connect = page.getByRole("dialog", { name: "Connect Living room temperature" })
+    await connect.getByRole("textbox", { name: "Name", exact: true }).fill("Living room thermometer")
+    await connect.getByRole("textbox", { name: "Address", exact: true }).fill(endpoint!)
+    await connect.getByRole("button", { name: "Test connection" }).click()
+    await expect(connect.getByText("This address is on a private network.", { exact: false })).toBeVisible()
+    await connect.getByRole("checkbox", { name: /Allow private network addresses/ }).click()
+    await connect.getByRole("button", { name: "Test connection" }).click()
+    await expect(connect.getByText("Connected · 1 resource.")).toBeVisible()
+    await capture(page, info, "extension-connect-tested")
+    await connect.getByRole("button", { name: "Add integration" }).click()
+    await page.getByRole("dialog", { name: "Integration added" }).getByRole("link", { name: "Open integration" }).click()
+    await expect(page).toHaveURL(/\/integrations\/[0-9a-f-]{36}$/)
+    const connection = new URL(page.url()).pathname.split("/").at(-1)!
+
+    // While GitHub is unreachable the cached catalog stays browsable and installed extensions keep working (K2);
+    // only checking a new release needs GitHub.
+    await rehearsal("github", { available: false })
+    await page.goto(studio("extensions"))
+    await expect(card).toBeVisible()
+    await page.goto(detail + "?version=1.0.1")
+    await expect(page.getByRole("alert").filter({ hasText: "Haku can’t reach GitHub right now." })).toBeVisible()
+    await page.goto(studio("extensions"))
+    await page.getByRole("tab", { name: /^Installed/ }).click()
+    await expect(page.getByRole("table", { name: "Installed extensions" })).toContainText("Sample temperature readout")
+    await rehearsal("github", { available: true })
+
+    // Share the resource with Home; the Space sharing UI is unchanged by this flow.
+    let resource: { id: string } | undefined
+    await expect.poll(async () => {
+      resource = (await send("GET", `/integrations/${connection}/resources`, 200)).items
+        .find((item: { label: string; availability: string }) => item.label === "Living room temperature" && item.availability === "ready")
+      return Boolean(resource)
+    }, { timeout: 30_000 }).toBe(true)
+    const { items: spaces } = await send("GET", "/spaces", 200)
+    const space = spaces.find((item: { name: string }) => item.name === "Home")
+    await send("PUT", `/spaces/${space.id}/resources/${resource!.id}`, 204)
+    const { id } = await send("POST", `/spaces/${space.id}/displays`, 201, { name: "Climate panel" })
+    const { pairingUrl } = await send("POST", `/displays/${id}/pairing-links`, 201)
+
+    const kiosk = await browser.newContext({ ignoreHTTPSErrors: insecure, viewport: { width: 800, height: 480 } })
+    try {
+      const display = await kiosk.newPage()
+      await confirmPairing(display, pairingUrl)
+
+      // Add, bind and publish it in the editor.
+      await page.goto(studio(`displays/${id}?tab=pages`))
+      await page.getByRole("link", { name: "Open editor" }).click()
+      await page.getByRole("button", { name: "Add widget", exact: true }).first().click()
+      const picker = page.getByRole("dialog", { name: "Add widgets" })
+      await picker.getByRole("button", { name: /^Sensors/ }).click()
+      await picker.getByRole("checkbox", { name: /^Temperature / }).click()
+      await picker.getByRole("button", { name: "Add widget", exact: true }).click()
+      await page.locator(".react-flow__node-widget").filter({ hasText: "Temperature" }).first().click()
+      const inspector = page.getByRole("complementary", { name: "Widget inspector" })
+      await inspector.getByRole("combobox", { name: "Resource" }).click()
+      await page.getByRole("option", { name: "Living room temperature" }).click()
+      await capture(page, info, "editor-temperature")
+      await page.getByRole("button", { name: /^Review & publish/ }).click()
+      const review = page.getByRole("dialog", { name: "Review and publish Climate panel" })
+      await review.getByRole("button", { name: "Publish", exact: true }).click()
+      await expect(review).toHaveCount(0)
+
+      // Live, then stale while the thermometer is down, then recovered with a new reading.
+      const tile = display.getByRole("article", { name: "Temperature" })
+      await expect(tile).toContainText("21.5°C")
+      await expect(tile.getByRole("switch")).toHaveCount(0)
+      await capture(display, info, "display-temperature-live")
+      await rehearsal("temperature", { status: 503 })
+      await expect(tile.getByText("Stale", { exact: true })).toBeVisible({ timeout: 60_000 })
+      await capture(display, info, "display-temperature-stale")
+      await rehearsal("temperature", { status: 200, temperature: 23 })
+      await expect(tile).toContainText("23°C", { timeout: 60_000 })
+      await expect(tile.getByText("Stale", { exact: true })).toHaveCount(0)
+    } finally {
+      await kiosk.close()
+    }
   } finally {
-    await kiosk.close()
-    await thermometer({ status: 200, temperature: 21.5 })
+    await rehearsal("github", { available: true })
+    await rehearsal("temperature", { status: 200, temperature: 21.5 })
+  }
+})
+
+test("Editors can’t open Extensions", async ({ browser }) => {
+  const username = process.env.HAKU_E2E_EDITOR_USERNAME
+  const password = process.env.HAKU_E2E_EDITOR_PASSWORD
+  test.skip(!username || !password, "Use the disposable rehearsal.")
+  const context = await browser.newContext({ ignoreHTTPSErrors: insecure, baseURL: `${origin}/studio/` })
+  try {
+    const page = await context.newPage()
+    await page.goto("sign-in")
+    await page.getByLabel("Username").fill(username!)
+    await page.getByLabel("Password", { exact: true }).fill(password!)
+    await page.getByRole("button", { name: "Sign in", exact: true }).click()
+    await expect(page.getByRole("heading", { name: "Displays", level: 1 })).toBeVisible()
+    await expect(page.getByRole("link", { name: "Extensions" })).toHaveCount(0)
+    await page.goto("extensions")
+    await expect(page).toHaveURL(/\/studio\/displays$/)
+    expect((await page.request.get(`${origin}/api/v1/extensions/catalog`, { headers })).status()).toBe(403)
+  } finally {
+    await context.close()
   }
 })

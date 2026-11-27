@@ -1,3 +1,4 @@
+import "@haku/renderer-react/style.css"
 import type { V1RuntimeWidgetState, V1WidgetPackage } from "@haku/contracts"
 import { LightWidget, PackageWidget, type DisplayIntent } from "@haku/renderer-react"
 import type { DraftWidget } from "./model"

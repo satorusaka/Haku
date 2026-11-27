@@ -10,13 +10,20 @@ const manifest = {
   compatibility: { serverMajor: 1 }, widgets: [{ path: 'storage.widget.json', sha256: 'c'.repeat(64) }],
   connector: { path: 'metrics.connector.json', sha256: 'd'.repeat(64) },
 }
-const preview = {
-  ...pin, repository, curated: true, manifest, hasConnector: true,
-  widgets: [{ key: 'example.metrics.storage', title: 'Available storage', release: pin.version }],
-}
 const connector = {
   formatVersion: 1, kind: 'http-json', capability: 'sensor.number.v1', pollSeconds: 5,
   mapping: { type: 'single', key: 'fixture.storage', label: 'Storage', value: ['availableBytes'], conversion: 'bytesToGiB' },
+}
+const preview = {
+  ...pin, repository, curated: true, manifest, hasConnector: true, connector,
+  widgets: [{
+    key: 'example.metrics.storage', title: 'Available storage', release: pin.version,
+    package: {
+      formatVersion: 1, key: 'example.metrics.storage', release: pin.version, title: 'Available storage',
+      footprints: [{ cols: 2, rows: 2 }], inputs: { metric: 'sensor.number.v1' }, settingDefaults: { label: 'Storage' },
+      root: { type: 'value', input: 'metric', field: 'value' },
+    },
+  }],
 }
 const installed = {
   id: randomUUID(), packageKey: manifest.id, repository, curated: true, githubId: pin.githubId,

@@ -3,6 +3,7 @@ import {
   extensionDigestSchema, extensionIdSchema, extensionLabelSchema, extensionRepositorySchema,
   extensionVersionSchema, v1ExtensionManifestSchema, v1JsonConnectorSchema,
 } from './v1-extensions.ts'
+import { v1WidgetPackageSchema } from './v1-widgets.ts'
 
 const repository = extensionRepositorySchema
 const version = extensionVersionSchema
@@ -27,8 +28,11 @@ export const v1ExtensionPreviewSchema = releasePin.extend({
   repository,
   curated: z.boolean(),
   manifest: v1ExtensionManifestSchema,
-  widgets: z.array(z.object({ key: z.string().min(1).max(128), title: extensionLabelSchema, release: z.string().min(1).max(64) })).max(8),
+  widgets: z.array(z.object({
+    key: z.string().min(1).max(128), title: extensionLabelSchema, release: z.string().min(1).max(64), package: v1WidgetPackageSchema,
+  })).max(8),
   hasConnector: z.boolean(),
+  connector: v1JsonConnectorSchema.nullable(),
 }).refine(release => release.version === release.manifest.version && release.repository === release.manifest.repository)
 
 const installation = releasePin.pick({ githubId: true }).extend({
@@ -46,6 +50,20 @@ export const v1ExtensionInstalledListSchema = z.object({
 export const v1ExtensionActivationSchema = z.object({
   extension: installation, release: storedRelease,
   affectedDisplayIds: z.array(z.uuid()), integrationIds: z.array(z.uuid()).max(16),
+})
+
+export const v1ExtensionDetailSchema = z.object({
+  extension: installation, release: storedRelease, rollback: storedRelease.nullable(),
+})
+
+export const v1ExtensionImpactSchema = z.object({
+  connections: z.array(z.object({ id: z.uuid(), name: extensionLabelSchema })).max(16),
+  displayIds: z.array(z.uuid()).max(500),
+})
+
+export const v1ExtensionConnectionTestSchema = z.object({
+  result: z.enum(['ready', 'unreachable', 'invalidCredentials', 'incompatible', 'restrictedEndpoint']),
+  resourceCount: z.int().nonnegative(),
 })
 
 export type V1ExtensionPreview = z.infer<typeof v1ExtensionPreviewSchema>

@@ -20,6 +20,8 @@ const LiveDisplayOverview = lazy(() => import("@/features/displays/live-overview
 const Integrations = lazy(() => import("@/features/integrations/integration-list"))
 const IntegrationDetail = lazy(() => import("@/features/integrations/integration-detail"))
 const AddIntegration = lazy(() => import("@/features/integrations/add-integration"))
+const Extensions = lazy(() => import("@/features/extensions/extensions"))
+const ExtensionDetail = lazy(() => import("@/features/extensions/extension-detail"))
 const Spaces = lazy(() => import("@/features/spaces/spaces").then(module => ({ default: module.Spaces })))
 const SpaceDetail = lazy(() => import("@/features/spaces/spaces").then(module => ({ default: module.SpaceDetail })))
 const People = lazy(() => import("@/features/people/people"))
@@ -79,6 +81,8 @@ export function App() {
         <Route path="/integrations" element={<OwnerRoute screen={Integrations} />} />
         <Route path="/integrations/new" element={<OwnerRoute screen={AddIntegration} />} />
         <Route path="/integrations/:integrationId" element={<OwnerRoute screen={IntegrationDetail} />} />
+        <Route path="/extensions" element={<OwnerRoute screen={Extensions} />} />
+        <Route path="/extensions/:owner/:repo" element={<OwnerRoute screen={ExtensionDetail} />} />
       </Route>
       <Route path="*" element={<NotFound />} />
     </Routes>

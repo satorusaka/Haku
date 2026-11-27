@@ -49,6 +49,7 @@ export type { V1ExtensionManifest, V1JsonConnector } from './v1-extensions.ts'
 export { gridFits, gridMetrics, gridRect } from './grid-geometry.ts'
 export {
   v1ExtensionActivationSchema, v1ExtensionBrowseSchema, v1ExtensionInstalledListSchema, v1ExtensionPreviewSchema,
-  v1ExtensionSourceListSchema, v1ExtensionSourceSchema,
+  v1ExtensionSourceListSchema, v1ExtensionSourceSchema, v1ExtensionDetailSchema, v1ExtensionImpactSchema,
+  v1ExtensionConnectionTestSchema,
 } from './v1-extension-studio.ts'
 export type { V1ExtensionPreview } from './v1-extension-studio.ts'

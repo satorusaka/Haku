@@ -25,11 +25,10 @@ function categoryOf(entry: CatalogEntry) {
   return "other"
 }
 
-/** A live preview of a catalog widget at its default footprint, scaled into the picker card. */
-function PickerPreview({ entry }: { entry: CatalogEntry }) {
+/** A live preview of a catalog widget at its default footprint, scaled into a card. */
+export function WidgetThumbnail({ entry, scale = 0.75 }: { entry: CatalogEntry; scale?: number }) {
   const size = defaultFootprint(footprintsFor(entry))
   const { width, height } = gridRect(referenceProfile, { col: 0, row: 0, ...size })
-  const scale = 0.75
   return <div className="overflow-hidden" style={{ width: width * scale, height: height * scale }}>
     <div className="[&>[data-haku-display-theme]]:size-full" style={{ width, height, transform: `scale(${scale})`, transformOrigin: "top left" }}>
       <DisplaySurface><WidgetPreview widget={newWidget(entry, `preview-${entry.id}`)} entry={entry} rows={size.rows} cols={size.cols} /></DisplaySurface>
@@ -105,7 +104,7 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
                     <button type="button" tabIndex={-1} aria-hidden onClick={() => toggle(entry.id)}
                       className={cn("rounded-[18px] p-1 outline-2 outline-offset-0 transition-[outline-color]",
                         picked ? "outline outline-[var(--editor-placement-accent,#4cd2ab)]" : "outline outline-transparent hover:outline-haku-divider")}>
-                      <PickerPreview entry={entry} />
+                      <WidgetThumbnail entry={entry} />
                     </button>
                     <label className="flex items-center gap-2 text-sm">
                       <Checkbox checked={picked} onCheckedChange={() => toggle(entry.id)} aria-label={`${entry.title} ${size.cols}×${size.rows}`} />

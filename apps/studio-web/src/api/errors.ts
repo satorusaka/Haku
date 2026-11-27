@@ -53,6 +53,37 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
       return "Remove this connection’s dependencies from published displays and active Context rules before retiring it."
     case "PROVIDER_CHANGED":
       return "This token identifies a different provider. Use a token for the original connection."
+    case "EXTENSION_CATALOG_UNAVAILABLE":
+      return "Haku can’t reach GitHub right now. Installed extensions keep working; try again in a moment."
+    case "INVALID_EXTENSION_SOURCE":
+      return "That repository isn’t a public Haku extension source. Check the URL."
+    case "INVALID_EXTENSION_REPOSITORY":
+      return "Enter a GitHub repository URL, such as https://github.com/owner/repo."
+    case "EXTENSION_SOURCE_LIMIT":
+      return "Haku has reached its limit of added repositories. Remove one first."
+    case "EXTENSION_SOURCE_NOT_REGISTERED":
+      return "This repository isn’t in the catalog or your sources. Add it under Sources first."
+    case "EXTENSION_SOURCE_CHANGED":
+    case "EXTENSION_SOURCE_CONFLICT":
+      return "An extension with this ID comes from a different repository. Haku won’t replace it."
+    case "EXTENSION_RELEASE_CHANGED":
+      return "The release changed on GitHub since you opened it. Reload and review it again."
+    case "EXTENSION_ARTIFACT_MISMATCH":
+      return "A file in this release doesn’t match the digest in its manifest. Nothing was installed."
+    case "INCOMPATIBLE_EXTENSION":
+      return "This release needs a different version of Haku."
+    case "INVALID_EXTENSION_MANIFEST":
+    case "INVALID_EXTENSION_ARTIFACT":
+    case "EXTENSION_SOURCE_MISMATCH":
+      return "This release isn’t a valid Haku extension. Nothing was installed."
+    case "EXTENSION_ALREADY_INSTALLED":
+      return "This extension is already installed."
+    case "EXTENSION_INSTALL_LIMIT":
+      return "Haku has reached its limit of installed extensions. Remove one first."
+    case "CONNECTOR_TEST_FAILED":
+      return "The connection couldn’t be verified. Test it again before adding it."
+    case "EXTENSION_VERSION_CHANGED":
+      return "The extension was updated while you were working. Reload and try again."
     case "NOT_FOUND":
       return context === "pairing-link"
         ? "This display no longer exists. Go back to Displays."
