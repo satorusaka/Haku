@@ -66,4 +66,8 @@ export const v1ExtensionConnectionTestSchema = z.object({
   resourceCount: z.int().nonnegative(),
 })
 
+export const v1ExtensionConnectionSchema = z.object({
+  id: z.uuid(), name: extensionLabelSchema, endpoint: z.string().max(2048), allowPrivateEndpoint: z.boolean(),
+})
+
 export type V1ExtensionPreview = z.infer<typeof v1ExtensionPreviewSchema>

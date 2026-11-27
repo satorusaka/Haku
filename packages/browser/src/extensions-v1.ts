@@ -1,5 +1,5 @@
 import {
-  v1ExtensionActivationSchema, v1ExtensionConnectionTestSchema, v1ExtensionDetailSchema, v1ExtensionImpactSchema, v1IntegrationSchema, v1ExtensionBrowseSchema, v1ExtensionInstalledListSchema, v1ExtensionPreviewSchema,
+  v1ExtensionActivationSchema, v1ExtensionConnectionSchema, v1ExtensionConnectionTestSchema, v1ExtensionDetailSchema, v1ExtensionImpactSchema, v1IntegrationSchema, v1ExtensionBrowseSchema, v1ExtensionInstalledListSchema, v1ExtensionPreviewSchema,
   v1ExtensionSourceListSchema, v1ExtensionSourceSchema,
 } from '@haku/contracts'
 import type { V1ExtensionPreview } from '@haku/contracts'
@@ -36,4 +36,23 @@ export const extensionsV1 = {
     apiV1(installedPath(packageId) + '/connections/test', v1ExtensionConnectionTestSchema, { method: 'POST', body: connection, signal }),
   connect: (packageId: string, connection: ExtensionConnection, signal?: AbortSignal) =>
     apiV1(installedPath(packageId) + '/connections', v1IntegrationSchema, { method: 'POST', body: connection, signal }),
+  connection: (packageId: string, integrationId: string, signal?: AbortSignal) =>
+    apiV1(installedPath(packageId) + '/connections/' + encodeURIComponent(integrationId), v1ExtensionConnectionSchema, { signal }),
+  /** Changes a connection's name or token. Its address and private-network setting identify the provider and can't change. */
+  updateConnection: (packageId: string, integrationId: string, connection: ExtensionConnection, signal?: AbortSignal) =>
+    apiV1(installedPath(packageId) + '/connections/' + encodeURIComponent(integrationId), v1IntegrationSchema, { method: 'PUT', body: connection, signal }),
+  /** Verifies a release of an installed extension; without a version, its latest GitHub release. */
+  release(packageId: string, version?: string, signal?: AbortSignal) {
+    const query = version === undefined ? '' : '?' + new URLSearchParams({ version })
+    return apiV1(installedPath(packageId) + '/release' + query, v1ExtensionPreviewSchema, { signal })
+  },
+  update(packageId: string, preview: V1ExtensionPreview, expectedVersion: string, signal?: AbortSignal) {
+    const { version, githubId, commit, manifestDigest } = preview
+    return apiV1(installedPath(packageId) + '/release', v1ExtensionActivationSchema, {
+      method: 'PUT', body: { version, githubId, commit, manifestDigest, expectedVersion }, signal,
+    })
+  },
+  rollback: (packageId: string, expectedVersion: string, signal?: AbortSignal) =>
+    apiV1(installedPath(packageId) + '/rollback', v1ExtensionActivationSchema, { method: 'POST', body: { expectedVersion }, signal }),
+  remove: (packageId: string, signal?: AbortSignal) => api<void>(installedPath(packageId), { method: 'DELETE', signal }),
 }

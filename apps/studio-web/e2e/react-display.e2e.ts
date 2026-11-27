@@ -211,16 +211,32 @@ test("Owner installs an extension, connects it, and its read-only widget goes li
     await expect(page.getByRole("table", { name: "Installed extensions" })).toContainText("Sample temperature readout")
     await rehearsal("github", { available: true })
 
-    // Share the resource with Home; the Space sharing UI is unchanged by this flow.
-    let resource: { id: string } | undefined
-    await expect.poll(async () => {
-      resource = (await send("GET", `/integrations/${connection}/resources`, 200)).items
-        .find((item: { label: string; availability: string }) => item.label === "Living room temperature" && item.availability === "ready")
-      return Boolean(resource)
-    }, { timeout: 30_000 }).toBe(true)
+    // The integration shows where it comes from and how it is read (K16).
+    await page.goto(studio(`integrations/${connection}`))
+    await expect(page.getByRole("link", { name: "Sample temperature readout 1.0.0" })).toBeVisible()
+    await expect(page.getByText("Every 5 s", { exact: true })).toBeVisible()
+    await page.getByRole("button", { name: "Edit connection" }).click()
+    const edit = page.getByRole("dialog", { name: "Edit connection" })
+    await edit.getByRole("textbox", { name: "Name", exact: true }).fill("Living room sensor")
+    await edit.getByRole("button", { name: "Test and save" }).click()
+    await expect(edit).toHaveCount(0)
+    await expect(page.getByRole("heading", { name: "Living room sensor", level: 1 })).toBeVisible()
+
+    // Share the reading with Home through Space sharing (K19).
+    await expect.poll(async () => (await send("GET", `/integrations/${connection}/resources`, 200)).items
+      .some((item: { label: string; availability: string }) => item.label === "Living room temperature" && item.availability === "ready"),
+    { timeout: 30_000 }).toBe(true)
     const { items: spaces } = await send("GET", "/spaces", 200)
     const space = spaces.find((item: { name: string }) => item.name === "Home")
-    await send("PUT", `/spaces/${space.id}/resources/${resource!.id}`, 204)
+    await page.goto(studio(`spaces/${space.id}`))
+    await page.getByRole("tab", { name: "Shared resources" }).click()
+    const shared = page.getByRole("tabpanel", { name: "Shared resources" })
+    await shared.getByRole("button", { name: "Share resources" }).click()
+    const share = page.getByRole("dialog", { name: "Share resources with Home" })
+    await share.getByRole("searchbox", { name: "Search resources to share" }).fill("temperature")
+    await share.getByRole("checkbox", { name: /Living room temperature/ }).check()
+    await share.getByRole("button", { name: "Share 1 resource" }).click()
+    await expect(shared.getByRole("table", { name: "Shared resources" })).toContainText("Living room temperature")
     const { id } = await send("POST", `/spaces/${space.id}/displays`, 201, { name: "Climate panel" })
     const { pairingUrl } = await send("POST", `/displays/${id}/pairing-links`, 201)
 
@@ -258,6 +274,37 @@ test("Owner installs an extension, connects it, and its read-only widget goes li
       await rehearsal("temperature", { status: 200, temperature: 23 })
       await expect(tile).toContainText("23°C", { timeout: 60_000 })
       await expect(tile.getByText("Stale", { exact: true })).toHaveCount(0)
+
+      // Update to the latest release (K29, K30): Haku moves the published widget to the new release and keeps its binding.
+      await page.goto(studio("extensions?tab=installed"))
+      const installedTable = page.getByRole("table", { name: "Installed extensions" })
+      await expect(installedTable.getByText("Update 1.1.0", { exact: true })).toBeVisible()
+      await expect(installedTable).toContainText("1 published display")
+      const actions = installedTable.getByRole("button", { name: "Sample temperature readout actions" })
+      await actions.click()
+      await page.getByRole("menuitem", { name: "Update to 1.1.0" }).click()
+      const update = page.getByRole("dialog", { name: "Update Sample temperature readout to 1.1.0?" })
+      await expect(update).toContainText("Climate panel")
+      await expect(update).toContainText("Temperature adds 4×2")
+      await capture(page, info, "extension-update-preview")
+      await update.getByRole("button", { name: "Update to 1.1.0" }).click()
+      await expect(page.getByRole("status").filter({ hasText: "Sample temperature readout 1.1.0 is active." })).toBeVisible()
+      await expect(installedTable.getByText("Up to date", { exact: true })).toBeVisible()
+      await expect(tile).toContainText("23°C", { timeout: 60_000 })
+
+      // Roll back (K33), then removal is blocked while the display uses it (K34).
+      await actions.click()
+      await page.getByRole("menuitem", { name: "Roll back to 1.0.0" }).click()
+      await page.getByRole("dialog", { name: "Roll back Sample temperature readout to 1.0.0?" }).getByRole("button", { name: "Roll back to 1.0.0" }).click()
+      await expect(page.getByRole("status").filter({ hasText: "Sample temperature readout 1.0.0 is active again." })).toBeVisible()
+      await expect(tile).toContainText("23°C", { timeout: 60_000 })
+      await actions.click()
+      await page.getByRole("menuitem", { name: "Remove" }).click()
+      const removal = page.getByRole("dialog", { name: "Remove Sample temperature readout?" })
+      await expect(removal.getByText("Can’t remove while a display uses it.")).toBeVisible()
+      await expect(removal.getByRole("button", { name: "Remove", exact: true })).toBeDisabled()
+      await capture(page, info, "extension-remove-blocked")
+      await removal.getByRole("button", { name: "Cancel" }).click()
     } finally {
       await kiosk.close()
     }

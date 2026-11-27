@@ -11,7 +11,12 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { useExtensionDetail, type InstalledExtension } from "@/features/extensions/data"
+import type { Integration } from "@/api/client"
+import { DetailRow, DetailSection } from "@/components/haku/detail-section"
+import {
+  extensionPath, useExtensionConnection, useExtensionDetail, useExtensionForIntegration, useUpdateConnection, type InstalledExtension,
+} from "@/features/extensions/data"
+import { useMediaQuery } from "@/shell/use-media-query"
 import { integrationKeys, refreshIntegrations } from "./data"
 
 function validEndpoint(endpoint: string) {
@@ -139,5 +144,77 @@ export function ExtensionConnect({ extension, phone, open, onOpenChange, finalFo
         <AlertDescription>Add the integration to start reading values.</AlertDescription>
       </Alert>}
     </form>}
+  </ResponsiveOverlay>
+}
+
+/** Where an extension connection comes from and how it is read (K16), with Edit connection for its name and token. */
+export function ExtensionConnectionSection({ integration, compact }: { integration: Integration; compact: boolean }) {
+  const extension = useExtensionForIntegration(integration.id, true)
+  const detail = useExtensionDetail(extension?.id)
+  const connection = useExtensionConnection(extension?.id, integration.id)
+  const [open, setOpen] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const connector = detail.data?.release.connector
+  return <DetailSection title="Extension" compact={compact}
+    footer={extension && connection.data && <Button ref={trigger} variant="outline" onClick={() => { setEditing(true); setOpen(true) }}>Edit connection</Button>}>
+    <dl>
+      <DetailRow label="Extension" meta={extension ? `${extension.curated ? "Curated" : "Custom"} · read-only HTTP` : undefined}>
+        {extension ? <Link className="hover:underline" to={extensionPath(extension.repository)}>{extension.manifest.title} {extension.activeVersion}</Link> : "Loading…"}
+      </DetailRow>
+      <DetailRow label="Address" mono>{connection.data?.endpoint ?? "—"}</DetailRow>
+      <DetailRow label="Polling" meta="Values turn stale when the service stops answering">{connector ? `Every ${connector.pollSeconds} s` : "—"}</DetailRow>
+      <DetailRow label="Token">Stored encrypted on the server</DetailRow>
+    </dl>
+    {editing && extension && connection.data && <EditConnection extensionId={extension.id} integration={integration}
+      connection={connection.data} open={open} onOpenChange={setOpen} finalFocus={() => trigger.current} onDismissed={() => setEditing(false)} />}
+  </DetailSection>
+}
+
+function EditConnection({ extensionId, integration, connection, open, onOpenChange, finalFocus, onDismissed }: {
+  extensionId: string
+  integration: Integration
+  connection: { endpoint: string; allowPrivateEndpoint: boolean; name: string }
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  finalFocus: () => HTMLElement | null
+  onDismissed: () => void
+}) {
+  const phone = useMediaQuery("(width < 768px)")
+  const formId = useId()
+  const [name, setName] = useState(integration.name)
+  const [token, setToken] = useState("")
+  const [submitted, setSubmitted] = useState(false)
+  const save = useUpdateConnection(extensionId, integration.id)
+  const validName = Boolean(name.trim()) && !/[\p{Cc}\p{Cs}]/u.test(name)
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setSubmitted(true)
+    if (!validName) return
+    save.mutate({ name: name.trim(), endpoint: connection.endpoint, allowPrivateEndpoint: connection.allowPrivateEndpoint,
+      ...(token.trim() ? { token: token.trim() } : {}) }, { onSuccess: () => onOpenChange(false) })
+  }
+  return <ResponsiveOverlay phone={phone} open={open} onOpenChange={next => { if (!save.isPending) onOpenChange(next) }}
+    onOpenChangeComplete={next => { if (!next) onDismissed() }} finalFocus={finalFocus}
+    title="Edit connection" description="Haku tests the connection again before saving. Its address can’t change; add a new connection for another service."
+    footer={<>
+      <Button variant="ghost" disabled={save.isPending} onClick={() => onOpenChange(false)}>Cancel</Button>
+      <Button variant="jade" type="submit" form={formId} loading={save.isPending}>Test and save</Button>
+    </>}>
+    <form id={formId} noValidate onSubmit={submit} className="grid gap-4">
+      <Field invalid={submitted && !validName}>
+        <FieldLabel>Name</FieldLabel>
+        <Input value={name} onChange={event => setName(event.target.value)} maxLength={120} disabled={save.isPending} />
+        {submitted && !validName && <FieldError match>Enter a connection name.</FieldError>}
+      </Field>
+      <Field>
+        <FieldLabel>Token</FieldLabel>
+        <Input type="password" value={token} onChange={event => setToken(event.target.value)} autoComplete="off" maxLength={2048} disabled={save.isPending} />
+        <FieldDescription>Saving replaces the stored token. Leave this empty if the service doesn’t need one.</FieldDescription>
+      </Field>
+      {save.isError && <Alert variant="error" role="alert">
+        <StudioIcon icon={AlertCircleIcon} aria-hidden /><AlertTitle>{problemMessage(save.error)}</AlertTitle>
+      </Alert>}
+    </form>
   </ResponsiveOverlay>
 }

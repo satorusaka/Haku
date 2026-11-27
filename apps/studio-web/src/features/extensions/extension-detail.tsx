@@ -7,10 +7,8 @@ import {
   CheckmarkCircle02Icon as CircleCheckIcon,
   InformationCircleIcon,
 } from "@hugeicons/core-free-icons"
-import { useQueries, useQuery } from "@tanstack/react-query"
 import { useRef, useState, type FormEvent } from "react"
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router"
-import { studioApi } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { DetailRow, DetailSection } from "@/components/haku/detail-section"
 import { StudioIcon } from "@/components/haku/icon"
@@ -27,9 +25,10 @@ import { columnLabel, tableBodyClasses, tableClasses, tableHeadClasses } from "@
 import { useMediaQuery } from "@/shell/use-media-query"
 import { StatusBadge } from "@/shell/status-badge"
 import {
-  contentsLabel, extensionPath, shortDigest, useExtensionDetail, useInstall, useInstalledExtensions, useReleasePreview,
+  contentsLabel, extensionPath, shortDigest, useExtensionDetail, useInstall, useInstalledExtensions, useInstalledWidgets, useReleasePreview,
   type ExtensionPreview, type InstalledExtension,
 } from "./data"
+import { ExtensionActions } from "./lifecycle"
 
 /** What the page shows about one release, whether it comes from GitHub (a preview) or from this server (installed). */
 type ReleaseView = {
@@ -47,21 +46,6 @@ const capabilityLabel: Record<string, string> = { "sensor.number.v1": "numeric r
 
 function connectorSummary(connector: V1JsonConnector) {
   return `Read-only HTTP · polls every ${connector.pollSeconds} s · ${connector.capability}`
-}
-
-/** Widget packages of an installed extension, read from this server's widget catalog by key. */
-function useInstalledWidgets(packageKey: string | undefined) {
-  const list = useQuery({ queryKey: ["editor", "widgets"], queryFn: ({ signal }) => studioApi.widgets(signal), enabled: Boolean(packageKey) })
-  const owned = (list.data ?? []).filter(widget => packageKey && widget.key.startsWith(packageKey + "."))
-  const versions = useQueries({
-    queries: owned.map(widget => ({
-      queryKey: ["editor", "widgets", widget.id, widget.activeVersionId],
-      queryFn: ({ signal }: { signal: AbortSignal }) => studioApi.widgetVersion(widget.id, widget.activeVersionId, signal),
-      staleTime: Infinity,
-    })),
-  })
-  if (!list.isSuccess || versions.some(version => !version.data)) return undefined
-  return versions.map(version => version.data!.package)
 }
 
 function fromPreview(preview: ExtensionPreview): ReleaseView {
@@ -97,6 +81,7 @@ export default function ExtensionDetail() {
   const preview = useReleasePreview(repository, version, wantsPreview)
   const [tab, setTab] = useState("overview")
   const [installing, setInstalling] = useState(false)
+  const [notice, setNotice] = useState("")
   const installTrigger = useRef<HTMLButtonElement>(null)
 
   const installedView: ReleaseView | undefined = installed && detail.data ? {
@@ -132,14 +117,22 @@ export default function ExtensionDetail() {
           <Button variant="outline" render={<a href={`https://github.com/${repository}`} target="_blank" rel="noreferrer" />}>
             View on GitHub<StudioIcon icon={ArrowUpRightIcon} />
           </Button>
-          {installed ? installed.manifest.connector && <Button variant="jade" render={<Link to={`/integrations/new?extension=${installed.id}`} />}>
-            <StudioIcon icon={Add01Icon} />Set up connection
-          </Button>
+          {installed ? <>
+            {installed.manifest.connector && <Button variant="jade" render={<Link to={`/integrations/new?extension=${installed.id}`} />}>
+              <StudioIcon icon={Add01Icon} />Set up connection
+            </Button>}
+            <ExtensionActions extension={installed} onDone={message => {
+              setNotice(message)
+              // After removal the page shows the catalog release again.
+              if (message.endsWith("was removed.")) setParams({}, { replace: true })
+            }} />
+          </>
             : <Button ref={installTrigger} variant="jade" disabled={!preview.data} onClick={() => setInstalling(true)}>
               <StudioIcon icon={Add01Icon} />{preview.data ? `Install ${preview.data.version}` : "Install"}
             </Button>}
         </div>
       </header>
+      {notice && <p role="status" className="mb-4 text-sm text-haku-secondary">{notice}</p>}
       {problem && <Alert variant={problem.tone} role="alert" className="mb-6">
         <StudioIcon icon={AlertCircleIcon} aria-hidden />
         <AlertTitle>{problem.title}</AlertTitle>

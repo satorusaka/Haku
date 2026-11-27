@@ -2,7 +2,8 @@ import { extensionsV1, type ExtensionConnection } from "@haku/browser/v1"
 import type {
   V1ExtensionPreview, v1ExtensionBrowseSchema, v1ExtensionDetailSchema, v1ExtensionInstalledListSchema, v1ExtensionSourceSchema,
 } from "@haku/contracts"
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { studioApi } from "@/api/client"
 
 export type ExtensionPreview = V1ExtensionPreview
 export type CatalogItem = ReturnType<typeof v1ExtensionBrowseSchema.parse>["items"][number]
@@ -20,6 +21,8 @@ export const extensionKeys = {
   detail: (id: string) => ["extensions", "installed", id] as const,
   impact: (id: string) => ["extensions", "installed", id, "impact"] as const,
   preview: (repository: string, version: string | undefined) => ["extensions", "preview", repository, version ?? "latest"] as const,
+  latest: (id: string) => ["extensions", "installed", id, "latest"] as const,
+  connection: (id: string, integrationId: string) => ["extensions", "installed", id, "connections", integrationId] as const,
 }
 
 /** The route for a repository's extension page, such as /extensions/example-public/haku-sample-temperature. */
@@ -81,4 +84,103 @@ export const shortDigest = (digest: string) => `sha256:${digest.slice(0, 4)}…$
 export function contentsLabel(widgetCount: number, hasConnector: boolean) {
   const parts = [hasConnector && "1 integration", widgetCount && `${widgetCount} ${widgetCount === 1 ? "widget" : "widgets"}`].filter(Boolean)
   return parts.join(" · ") || "Nothing"
+}
+
+/** The latest GitHub release of an installed extension, verified. Kept for ten minutes; "Check for updates" refreshes it. */
+export const useLatestRelease = (id: string) => useQuery({
+  queryKey: extensionKeys.latest(id), retry: false, staleTime: 600_000,
+  queryFn: ({ signal }) => extensionsV1.release(id, undefined, signal),
+})
+
+export const useExtensionConnection = (id: string | undefined, integrationId: string) => useQuery({
+  queryKey: extensionKeys.connection(id ?? "", integrationId), enabled: Boolean(id),
+  queryFn: ({ signal }) => extensionsV1.connection(id!, integrationId, signal),
+})
+
+/** Refreshes what an activation changes, including the published displays whose widgets moved to the new release. */
+function refreshActivation(client: QueryClient) {
+  return Promise.all([refreshExtensions(client), client.invalidateQueries({ queryKey: ["integrations"] })])
+}
+
+export function useUpdate(id: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ preview, expectedVersion }: { preview: ExtensionPreview; expectedVersion: string }) =>
+      extensionsV1.update(id, preview, expectedVersion),
+    onSettled: () => refreshActivation(client),
+  })
+}
+
+export function useRollback(id: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (expectedVersion: string) => extensionsV1.rollback(id, expectedVersion),
+    onSettled: () => refreshActivation(client),
+  })
+}
+
+export function useRemove(id: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: () => extensionsV1.remove(id),
+    onSuccess: () => refreshActivation(client),
+  })
+}
+
+/** Widget keys and footprints that differ between two releases, for the update preview. */
+export function releaseChanges(current: { key: string; title: string; footprints: { cols: number; rows: number }[] }[], next: typeof current) {
+  const sizes = (widget: typeof current[number]) => widget.footprints.map(size => `${size.cols}×${size.rows}`)
+  const changes: string[] = []
+  for (const widget of next) {
+    const before = current.find(item => item.key === widget.key)
+    if (!before) { changes.push(`Adds ${widget.title}`); continue }
+    const added = sizes(widget).filter(size => !sizes(before).includes(size))
+    const removed = sizes(before).filter(size => !sizes(widget).includes(size))
+    if (added.length) changes.push(`${widget.title} adds ${added.join(", ")}`)
+    if (removed.length) changes.push(`${widget.title} drops ${removed.join(", ")}`)
+  }
+  for (const widget of current) if (!next.some(item => item.key === widget.key)) changes.push(`Removes ${widget.title}`)
+  return changes
+}
+
+/** Widget packages of an installed extension, read from this server's widget catalog by key. */
+export function useInstalledWidgets(packageKey: string | undefined) {
+  const list = useQuery({ queryKey: ["editor", "widgets"], queryFn: ({ signal }) => studioApi.widgets(signal), enabled: Boolean(packageKey) })
+  const owned = (list.data ?? []).filter(widget => packageKey && widget.key.startsWith(packageKey + "."))
+  const versions = useQueries({
+    queries: owned.map(widget => ({
+      queryKey: ["editor", "widgets", widget.id, widget.activeVersionId],
+      queryFn: ({ signal }: { signal: AbortSignal }) => studioApi.widgetVersion(widget.id, widget.activeVersionId, signal),
+      staleTime: Infinity,
+    })),
+  })
+  if (!list.isSuccess || versions.some(version => !version.data)) return undefined
+  return versions.map(version => version.data!.package)
+}
+
+
+/** The installed extension whose connector created an integration, if any. */
+export function useExtensionForIntegration(integrationId: string, enabled: boolean) {
+  const installed = useInstalledExtensions(enabled)
+  const withConnector = (installed.data ?? []).filter(item => item.manifest.connector)
+  const impacts = useQueries({
+    queries: withConnector.map(item => ({
+      queryKey: extensionKeys.impact(item.id),
+      queryFn: ({ signal }: { signal: AbortSignal }) => extensionsV1.impact(item.id, signal),
+    })),
+  })
+  const index = impacts.findIndex(impact => impact.data?.connections.some(connection => connection.id === integrationId))
+  return index < 0 ? undefined : withConnector[index]
+}
+
+export function useUpdateConnection(id: string, integrationId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (connection: ExtensionConnection) => extensionsV1.updateConnection(id, integrationId, connection),
+    onSuccess: integration => {
+      client.setQueryData(["integrations", integrationId], integration)
+      void client.invalidateQueries({ queryKey: ["integrations"] })
+      void client.invalidateQueries({ queryKey: extensionKeys.connection(id, integrationId) })
+    },
+  })
 }

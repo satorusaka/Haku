@@ -23,6 +23,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 import { LiveShell } from "@/features/live-shell"
+import { ExtensionConnectionSection } from "./extension-connect"
 import { StatusBadge } from "@/shell/status-badge"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { integrationKeys, refreshIntegrations, supportsControl, useIntegration, useIntegrationResources, useReconnectIntegration, useResourceShares } from "./data"
@@ -125,6 +126,7 @@ function IntegrationContent({ integration, heading, error }: {
               <Button variant="outline" onClick={() => { void catalog.refetch(); void shares.refresh() }}><StudioIcon icon={RefreshIcon} />Retry resource details</Button>
             </div>}
           </DetailSection>
+          <div className="grid gap-5">
           <DetailSection title="Device control" compact={phone}
             footer={canChangePolicy && <Button ref={policyButton} variant="outline"
               onClick={() => { setPolicyTarget(!integration.allowDeviceControl); setPolicyOpen(true) }}>{policyAction}</Button>}>
@@ -138,6 +140,8 @@ function IntegrationContent({ integration, heading, error }: {
               : canChangePolicy ? "Shared resources can show state with device control off. Turning it on lets people use eligible controls on paired displays as soon as their resources report fresh state."
               : "Device control is available when a compatible resource is reported."}</p>
           </DetailSection>
+            {integration.kind === "http-json" && <ExtensionConnectionSection integration={integration} compact={phone} />}
+          </div>
         </div>
       </TabsPanel>
       <TabsPanel value="resources">
