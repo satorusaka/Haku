@@ -142,8 +142,8 @@ export function reviewIssues(config: V1Configuration, resources: readonly Bindab
   return result
 }
 
-export function PublishReview({ name, configuration, live, resources, issues, serverIssues, error, busy, blocked, onClose, onPublish, onGoTo }: {
-  name: string; configuration: V1Configuration; live?: V1Configuration;
+export function PublishReview({ name, configuration, live, resources, catalog, issues, serverIssues, error, busy, blocked, onClose, onPublish, onGoTo }: {
+  name: string; configuration: V1Configuration; live?: V1Configuration; catalog?: WidgetCatalog;
   resources: readonly BindableLight[]; issues: ReviewIssue[]; serverIssues: FieldIssue[];
   error: string; busy: boolean; blocked: boolean; onClose: () => void; onPublish: () => void; onGoTo: (target: ReviewTarget) => void;
 }) {
@@ -162,6 +162,11 @@ export function PublishReview({ name, configuration, live, resources, issues, se
       else controls.readOnly++
     }
   }
+  // Widgets this publication brings in from extensions (K23): publishing isn't blocked, but the source is named.
+  const liveIds = new Set(live?.pages.flatMap(page => page.widgets.map(widget => widget.id)) ?? [])
+  const fromExtensions = [...new Map(pages.flatMap(page => page.widgets)
+    .filter(widget => !liveIds.has(widget.id))
+    .flatMap(widget => { const entry = catalog?.get(widget.definitionId); return entry?.extension ? [[entry.id, entry] as const] : [] })).values()]
   const allIssues = [...issues, ...serverIssues.map(issue => ({ ...issue, target: targetForIssue(configuration, issue.path) }))]
   const missingPlacement = allIssues.some(issue => issue.code === "MISSING_PLACEMENT")
   return <Dialog open onOpenChange={open => { if (!open && !busy) onClose() }}>
@@ -179,6 +184,12 @@ export function PublishReview({ name, configuration, live, resources, issues, se
           <ReviewRow label="Changes">{changed.length ? <ul className="grid gap-1">{changed.map((line, index) => <li key={index}>{line}</li>)}</ul> : "No changes since the current publication"}</ReviewRow>
           <ReviewRow label="Controls">{controls.allowed} allowed · {controls.readOnly} read-only · {controls.unbound} unbound</ReviewRow>
         </dl>
+        {fromExtensions.length > 0 && <div className="px-4 pt-3">
+          <Alert variant="info">
+            <p className="font-medium">{fromExtensions.map(entry => `${entry.title} comes from ${entry.extension!.title} ${entry.extension!.version}`).join(". ")}.</p>
+            <p className="text-haku-secondary">{name} loads it with this publication. Extension widgets are read-only.</p>
+          </Alert>
+        </div>}
         {(allIssues.length > 0 || error) && <div className="grid gap-2 px-4 py-3">
           {error && <Alert variant="error">{error}</Alert>}
           {allIssues.length > 0 && <Alert variant="warning">

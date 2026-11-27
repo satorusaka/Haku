@@ -1632,7 +1632,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         session: ownerSession, payload: { versionId: first.id, expectedActiveVersionId: null },
       })).statusCode, 200)
       assert.deepEqual((await active()).find(definition => definition.id === first.definitionId), {
-        id: first.definitionId, key: manifest.key, title: manifest.title, activeVersionId: first.id, retired: false,
+        id: first.definitionId, key: manifest.key, title: manifest.title, activeVersionId: first.id, retired: false, extension: null,
       })
       assert.deepEqual((await request('GET', path + '/' + first.id, { session: editorCookie })).json(), first)
       assert.equal((await request('GET', path + '/' + second.id, { session: editorCookie })).statusCode, 404)

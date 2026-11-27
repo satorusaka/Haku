@@ -1,0 +1,174 @@
+import { expect, test, type Page, type TestInfo } from "@playwright/test"
+
+// Studio Extensions (Haku Flows K1–K34) against a mocked Server v1, so the screens are covered without GitHub.
+const uuid = (suffix: string) => `00000000-0000-4000-8000-0000000000${suffix}`
+const date = "2026-11-27T09:12:00.000Z"
+const owner = { id: uuid("01"), username: "Kai", role: "owner", active: true, oidcLinked: true, spaceIds: [], lastSeenAt: date }
+const repository = "example-public/haku-sample-temperature"
+const pin = { githubId: "9000", commit: "a".repeat(40), manifestDigest: "9f2c" + "0".repeat(56) + "41ab" }
+const widget = {
+  formatVersion: 1, key: "example.temperature.readout", release: "1.0.0", title: "Temperature",
+  footprints: [{ cols: 2, rows: 2 }, { cols: 2, rows: 1 }], inputs: { reading: "sensor.number.v1" }, settingDefaults: { label: "Temperature" },
+  root: { type: "stack", children: [{ type: "text", setting: "label" }, { type: "value", input: "reading", field: "value" }] },
+}
+const connector = {
+  formatVersion: 1, kind: "http-json", capability: "sensor.number.v1", pollSeconds: 5,
+  mapping: { type: "single", key: "living-room", label: "Living room temperature", value: ["temperature"], unit: "°C", conversion: "identity" },
+}
+const manifest = (version: string) => ({
+  formatVersion: 1, id: "example.temperature", title: "Sample temperature readout", repository, version, compatibility: { serverMajor: 1 },
+  widgets: [{ path: "temperature.widget.json", sha256: "c".repeat(64) }], connector: { path: "temperature.connector.json", sha256: "d".repeat(64) },
+})
+const preview = (version: string, extra: Record<string, unknown> = {}) => ({
+  ...pin, version, repository, curated: true, manifest: manifest(version), hasConnector: true, connector,
+  widgets: [{ key: widget.key, title: widget.title, release: version, package: { ...widget, release: version, ...extra } }],
+})
+const installed = {
+  id: uuid("61"), packageKey: "example.temperature", repository, curated: true, githubId: pin.githubId,
+  activeVersion: "1.0.0", previousVersion: null, manifest: manifest("1.0.0"), commit: pin.commit, manifestDigest: pin.manifestDigest,
+}
+const integration = { id: uuid("31"), name: "Living room thermometer", kind: "http-json", status: "ready", enabled: true,
+  allowDeviceControl: false, lastGoodAt: date }
+const display = { id: uuid("21"), spaceId: uuid("11"), name: "Climate panel", archived: false, lastSeenAt: date,
+  activeRevisionId: uuid("22"), publishedAt: date, publishedControlCount: 0,
+  profile: { cols: 10, rows: 6, widthCssPx: 800, heightCssPx: 480, paddingCssPx: 12, gapCssPx: 8 } }
+
+async function mockExtensions(page: Page, { installed: isInstalled = false, curatedStatus = "ready" } = {}) {
+  const list = (items: unknown[]) => ({ items, nextCursor: null })
+  await page.route("**/health/ready", route => route.fulfill({ status: 200 }))
+  await page.route("**/api/v1/**", route => {
+    const url = new URL(route.request().url())
+    const path = url.pathname.slice("/api/v1".length)
+    const method = route.request().method()
+    if (path === "/auth/state") return route.fulfill({ json: { bootstrapRequired: false, oidcAvailable: true, account: owner } })
+    if (path === "/spaces") return route.fulfill({ json: list([{ id: uuid("11"), name: "Home", archived: false, isDefault: true }]) })
+    if (path === `/spaces/${uuid("11")}/displays`) return route.fulfill({ json: list([display]) })
+    if (path === "/extensions/catalog") return route.fulfill({ json: { curatedStatus, items: [
+      { repository, curated: true, title: "Sample temperature readout", version: "1.0.0" },
+      { repository: "kai-lab/haku-extras", curated: false, title: "kai-lab/haku-extras", version: null },
+    ] } })
+    if (path === "/extensions/sources") return route.fulfill({ json: list([{ id: uuid("71"), repository: "kai-lab/haku-extras", githubId: "9001" }]) })
+    if (path === "/extensions/catalog/release") {
+      const version = url.searchParams.get("version")
+      const problem = (code: string) => route.fulfill({ status: 422, contentType: "application/problem+json",
+        body: JSON.stringify({ type: "about:blank", status: 422, title: "Unprocessable Content", code, requestId: uuid("99") }) })
+      if (version === "1.0.1") return problem("EXTENSION_ARTIFACT_MISMATCH")
+      if (version === "2.0.0") return problem("INCOMPATIBLE_EXTENSION")
+      return route.fulfill({ json: preview(version ?? "1.0.0") })
+    }
+    if (path === "/extensions/installed") return route.fulfill({ json: list(isInstalled ? [installed] : []) })
+    if (path === `/extensions/installed/${installed.id}`) {
+      const { githubId: _, ...release } = { ...pin, version: "1.0.0", manifest: manifest("1.0.0"), connector }
+      return route.fulfill({ json: { extension: installed, release, rollback: null } })
+    }
+    if (path === `/extensions/installed/${installed.id}/release`) return route.fulfill({ json: preview("1.1.0", { footprints: [...widget.footprints, { cols: 4, rows: 2 }] }) })
+    if (path === `/extensions/installed/${installed.id}/impact`) {
+      return route.fulfill({ json: { connections: [{ id: integration.id, name: integration.name }], displayIds: [display.id] } })
+    }
+    if (path === `/extensions/installed/${installed.id}/connections/${integration.id}`) {
+      return route.fulfill({ json: { id: integration.id, name: integration.name, endpoint: "http://192.168.1.20:8781/temperature", allowPrivateEndpoint: true } })
+    }
+    if (path === `/extensions/installed/${installed.id}/connections/test` && method === "POST") {
+      return route.fulfill({ json: { result: "invalidCredentials", resourceCount: 0 } })
+    }
+    if (path === "/widgets") return route.fulfill({ json: list(isInstalled ? [{ id: uuid("81"), key: widget.key, title: widget.title,
+      activeVersionId: uuid("82"), retired: false, extension: { title: "Sample temperature readout", version: "1.0.0" } }] : []) })
+    if (path === `/widgets/${uuid("81")}/versions/${uuid("82")}`) {
+      return route.fulfill({ json: { id: uuid("82"), definitionId: uuid("81"), digest: "e".repeat(64), package: widget, createdAt: date } })
+    }
+    if (path === "/integrations") return route.fulfill({ json: list([integration]) })
+    if (path === `/integrations/${integration.id}`) return route.fulfill({ json: integration })
+    if (path === `/integrations/${integration.id}/resources`) return route.fulfill({ json: list([{ id: uuid("41"), integrationId: integration.id,
+      label: "Living room temperature", allowDeviceControl: false, capabilities: ["sensor.number.v1"], availability: "ready" }]) })
+    return route.fulfill({ json: list([]) })
+  })
+}
+
+async function shot(page: Page, info: TestInfo, name: string) {
+  // The screens are reviewed at desktop width; the other projects still run every assertion.
+  if (info.project.name === "desktop-1440") await expect(page).toHaveScreenshot(name, { scale: "css" })
+}
+
+test.use({ locale: "en-GB", timezoneId: "Asia/Singapore" })
+
+test("Browse lists curated and custom extensions and keeps the saved catalog when GitHub is unreachable", async ({ page }, info) => {
+  await mockExtensions(page, { curatedStatus: "stale" })
+  await page.goto("extensions")
+  await expect(page.getByText("Showing the saved catalog")).toBeVisible()
+  const cards = page.getByRole("list", { name: "Extensions" })
+  await expect(cards.getByRole("link")).toHaveCount(2)
+  await shot(page, info, "K2-extensions-browse-stale.png")
+  await page.getByRole("button", { name: /^Custom · 1/ }).click()
+  await expect(cards.getByRole("link")).toHaveCount(1)
+  await page.getByRole("searchbox", { name: "Search extensions" }).fill("nothing like this")
+  await expect(page.getByRole("heading", { name: "No extensions match" })).toBeVisible()
+})
+
+test("an extension's detail previews its widget and states what installing changes", async ({ page }, info) => {
+  await mockExtensions(page)
+  await page.goto(`extensions/${repository}`)
+  await expect(page.getByRole("list", { name: "Widget previews" }).getByRole("article", { name: "Temperature" })).toBeVisible()
+  await expect(page.getByText("Read-only HTTP · polls every 5 s · sensor.number.v1")).toBeVisible()
+  await shot(page, info, "K7-extension-detail.png")
+  await page.getByRole("button", { name: "Install 1.0.0" }).click()
+  const dialog = page.getByRole("dialog", { name: "Install Sample temperature readout 1.0.0?" })
+  await expect(dialog).toContainText("1 integration · 1 widget")
+  await expect(dialog).toContainText("sha256:9f2c…41ab")
+  await shot(page, info, "K8-install-preview.png")
+})
+
+test("releases that fail their checks or need another server can't be installed", async ({ page }, info) => {
+  await mockExtensions(page)
+  await page.goto(`extensions/${repository}?version=1.0.1`)
+  await expect(page.getByRole("alert").filter({ hasText: "This release failed its checks" })).toBeVisible()
+  await expect(page.getByRole("button", { name: /^Install/ })).toBeDisabled()
+  await shot(page, info, "K10-release-failed-checks.png")
+  await page.goto(`extensions/${repository}?version=2.0.0`)
+  await expect(page.getByRole("alert").filter({ hasText: "isn’t compatible with this server" })).toBeVisible()
+})
+
+test("Installed shows updates and the update, rollback and removal previews", async ({ page }, info) => {
+  await mockExtensions(page, { installed: true })
+  await page.goto("extensions?tab=installed")
+  const table = page.getByRole("table", { name: "Installed extensions" })
+  await expect(table.getByText("Update 1.1.0", { exact: true })).toBeVisible()
+  await expect(table).toContainText("1 published display")
+  await shot(page, info, "K29-extensions-installed.png")
+  await table.getByRole("button", { name: "Sample temperature readout actions" }).click()
+  await page.getByRole("menuitem", { name: "Update to 1.1.0" }).click()
+  const update = page.getByRole("dialog", { name: "Update Sample temperature readout to 1.1.0?" })
+  await expect(update).toContainText("Temperature adds 4×2")
+  await expect(update).toContainText("Climate panel")
+  await shot(page, info, "K30-update-preview.png")
+  await update.getByRole("button", { name: "Cancel" }).click()
+  await expect(update).toHaveCount(0)
+  await table.getByRole("button", { name: "Sample temperature readout actions" }).click()
+  await page.getByRole("menuitem", { name: "Remove" }).click()
+  const removal = page.getByRole("dialog", { name: "Remove Sample temperature readout?" })
+  await expect(removal.getByText("Can’t remove while a display uses it.")).toBeVisible()
+  await expect(removal.getByRole("button", { name: "Remove", exact: true })).toBeDisabled()
+  await shot(page, info, "K34-remove-blocked.png")
+})
+
+test("Add integration offers extension connectors and a rejected token shows on its field", async ({ page }, info) => {
+  await mockExtensions(page, { installed: true })
+  await page.goto(`integrations/new?extension=${installed.id}`)
+  const connect = page.getByRole("dialog", { name: "Connect Living room temperature" })
+  await connect.getByRole("textbox", { name: "Name", exact: true }).fill("Living room thermometer")
+  await connect.getByRole("textbox", { name: "Address", exact: true }).fill("http://192.168.1.20:8781/temperature")
+  await connect.getByRole("button", { name: "Test connection" }).click()
+  await expect(connect.getByText("The service rejected the token. Check it and try again.")).toBeVisible()
+  await shot(page, info, "K14-connect-token-rejected.png")
+  await connect.getByRole("button", { name: "Cancel" }).click()
+  await expect(page.getByRole("list", { name: "Integration kinds" }).getByRole("button", { name: "Add Sample temperature readout" })).toBeVisible()
+  await shot(page, info, "I2-add-integration.png")
+})
+
+test("an extension connection shows its source, address and polling", async ({ page }, info) => {
+  await mockExtensions(page, { installed: true })
+  await page.goto(`integrations/${integration.id}`)
+  await expect(page.getByRole("link", { name: "Sample temperature readout 1.0.0" })).toBeVisible()
+  await expect(page.getByText("http://192.168.1.20:8781/temperature")).toBeVisible()
+  await expect(page.getByText("Every 5 s", { exact: true })).toBeVisible()
+  await shot(page, info, "K16-extension-connection.png")
+})

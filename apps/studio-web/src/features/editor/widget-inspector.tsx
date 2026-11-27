@@ -70,6 +70,9 @@ export function WidgetInspector({ widget, page, pages, placement, resources, ent
             {items.map(item => <SelectItem key={item.id} value={item.id}>{item.label}</SelectItem>)}
           </SelectPopup>
         </Select>
+        {!items.length && <p className="text-xs text-haku-secondary" role="note">
+          No {capabilityLabel[capability] ?? "matching"} resources are shared with this display’s Space. Ask the Owner to share one.
+        </p>}
       </Field>
     })}
     {controlled.length > 0 && <section aria-labelledby="editor-control-label" className="grid justify-items-start gap-1.5">

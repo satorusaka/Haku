@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react"
 import { gridRect, referenceProfile } from "@haku/contracts"
 import { DisplaySurface } from "@haku/renderer-react"
-import { BulbIcon, DashboardSquare01Icon, GridViewIcon, Search01Icon, ThermometerIcon } from "@hugeicons/core-free-icons"
+import { BulbIcon, DashboardSquare01Icon, GridViewIcon, Package01Icon, Search01Icon, ThermometerIcon } from "@hugeicons/core-free-icons"
 import type { IconSvgElement } from "@hugeicons/react"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
@@ -16,9 +16,11 @@ const categories: Category[] = [
   { id: "lights", label: "Lights", icon: BulbIcon },
   { id: "sensors", label: "Sensors", icon: ThermometerIcon },
   { id: "other", label: "Other", icon: DashboardSquare01Icon },
+  { id: "extensions", label: "From extensions", icon: Package01Icon },
 ]
 
 function categoryOf(entry: CatalogEntry) {
+  if (entry.extension) return "extensions"
   const capabilities = Object.values(entry.manifest.inputs)
   if (capabilities.includes("light.power.v1")) return "lights"
   if (capabilities.includes("sensor.number.v1")) return "sensors"
@@ -54,9 +56,14 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
   const counts = new Map(categories.map(item => [item.id, entries.filter(entry => categoryOf(entry) === item.id).length]))
   const term = query.trim().toLowerCase()
   const visible = entries.filter(entry => (category === "all" || categoryOf(entry) === category)
-    && (!term || entry.title.toLowerCase().includes(term) || entry.key.includes(term)))
-  const sections = categories.map(item => ({ ...item, entries: visible.filter(entry => categoryOf(entry) === item.id) }))
-    .filter(section => section.entries.length)
+    && (!term || `${entry.title} ${entry.extension?.title ?? ""}`.toLowerCase().includes(term) || entry.key.includes(term)))
+  // Extension widgets come first, grouped under their extension (K20); built-in widgets follow by category.
+  const extensionTitles = [...new Set(visible.flatMap(entry => entry.extension ? [`${entry.extension.title} · Extension ${entry.extension.version}`] : []))]
+  const sections = [
+    ...extensionTitles.map(label => ({ id: `extension:${label}`, label,
+      entries: visible.filter(entry => entry.extension && `${entry.extension.title} · Extension ${entry.extension.version}` === label) })),
+    ...categories.filter(item => item.id !== "extensions").map(item => ({ ...item, entries: visible.filter(entry => categoryOf(entry) === item.id) })),
+  ].filter(section => section.entries.length)
   const selection = entries.filter(entry => chosen.includes(entry.id))
 
   function close(next: boolean) {

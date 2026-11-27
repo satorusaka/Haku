@@ -5,8 +5,11 @@ import type { DraftWidget } from "./model"
 import { lightFootprint, type Footprint } from "./placement"
 import { widgetName, type BindableLight } from "./widget-inspector"
 
-/** An installed widget definition and the package of its active version. */
-export type CatalogEntry = { id: string; key: string; title: string; manifest: V1WidgetPackage }
+/** An installed widget definition and the package of its active version, and the extension that supplies it, if any. */
+export type CatalogEntry = {
+  id: string; key: string; title: string; manifest: V1WidgetPackage
+  extension?: { title: string; version: string } | null
+}
 /** Installed widgets by definition id. */
 export type WidgetCatalog = ReadonlyMap<string, CatalogEntry>
 
