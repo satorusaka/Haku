@@ -1,29 +1,24 @@
 import {
   Add01Icon,
   ArrowRight02Icon,
-  LockIcon,
-  Plug01Icon as PlugIcon,
   UserAdd01Icon,
 } from "@hugeicons/core-free-icons"
-import { useQueries, useQuery } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
 import { Link } from "react-router"
 import { studioApi, type Display } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { useFleet } from "@/api/queries"
 import { DetailRow, DetailSection } from "@/components/haku/detail-section"
 import { StudioIcon } from "@/components/haku/icon"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
-import { ConnectionStatus } from "@/features/integrations/integration-state"
 import { LiveShell } from "@/features/live-shell"
-import { actionLabels } from "@/features/operations/activity"
 import { useSession } from "@/session/session"
 import { StatusBadge } from "@/shell/status-badge"
 import { useMediaQuery } from "@/shell/use-media-query"
 
-/** A display counts as online when it reported in the last five minutes. */
-const onlineWindowMs = 5 * 60_000
+import { OwnerDashboard, onlineWindowMs } from "./dashboard"
 
 function relative(timestamp: string) {
   const minutes = Math.round((Date.now() - Date.parse(timestamp)) / 60_000)
@@ -80,73 +75,21 @@ export default function Overview() {
       </header>
       {loading ? <p role="status" className="flex items-center gap-2 py-6"><Spinner />Loading overview…</p>
         : fleet.error ? <Alert variant="error">{problemMessage(fleet.error)}</Alert>
-        : <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)]">
-          <div className="grid gap-6">
-            {owner && integrations.data && <ReadOnlyControls integrations={integrations.data.filter(item => !item.allowDeviceControl && item.kind !== "http-json")} />}
-            <DetailSection title="Displays" compact={phone} footer={<Button variant="outline" render={<Link to="/displays" />}>
-              Open displays<StudioIcon icon={ArrowRight02Icon} />
-            </Button>}>
-              {displays.length ? <dl>
-                {displays.map(display => <DetailRow key={display.id} label={display.name} meta={displayMeta(display, spaceNames.get(display.spaceId))}>
-                  <Link to={`/displays/${display.id}`} className="hover:underline"><DisplayStatus display={display} /></Link>
-                </DetailRow>)}
-              </dl> : <p className="px-4 py-3 text-sm text-haku-secondary">No displays in your Spaces yet.</p>}
-            </DetailSection>
-          </div>
-          {owner && <div className="grid gap-6">
-            <DetailSection title="Integrations" compact={phone} footer={<Button variant="outline" render={<Link to="/integrations" />}>
-              <StudioIcon icon={PlugIcon} />Open integrations
-            </Button>}>
-              {integrations.data?.length ? <dl>
-                {integrations.data.map(item => <DetailRow key={item.id} label={item.name}><ConnectionStatus status={item.status} /></DetailRow>)}
-              </dl> : <p className="px-4 py-3 text-sm text-haku-secondary">No integrations yet.</p>}
-            </DetailSection>
-            <RecentActivity compact={phone} />
-          </div>}
-        </div>}
+        : owner ? <OwnerDashboard displays={displays} spaceNames={spaceNames} integrations={integrations.data ?? []} />
+        : <DetailSection title="Displays" compact={phone} footer={<Button variant="outline" render={<Link to="/displays" />}>
+          Open displays<StudioIcon icon={ArrowRight02Icon} />
+        </Button>}>
+          {displays.length ? <dl>
+            {displays.map(display => <DetailRow key={display.id} label={display.name} meta={displayMeta(display, spaceNames.get(display.spaceId))}>
+              <Link to={`/displays/${display.id}`} className="hover:underline"><DisplayStatus display={display} /></Link>
+            </DetailRow>)}
+          </dl> : <p className="px-4 py-3 text-sm text-haku-secondary">No displays in your Spaces yet.</p>}
+        </DetailSection>}
     </div>
   </LiveShell>
 }
 
-/** Published controls that only show state because their integration's device control is off. */
-function ReadOnlyControls({ integrations }: { integrations: { id: string; name: string }[] }) {
-  const impacts = useQueries({
-    queries: integrations.map(item => ({
-      queryKey: ["integrations", item.id, "write-impact"],
-      queryFn: ({ signal }: { signal: AbortSignal }) => studioApi.integrationWriteImpact(item.id, signal),
-    })),
-  })
-  const rows = impacts.flatMap((impact, index) => (impact.data ?? []).flatMap(display =>
-    display.controls.map(control => ({ integration: integrations[index]!.name, display: display.displayName, label: control.resourceLabel }))))
-  if (!rows.length) return null
-  const first = rows[0]!
-  return <Alert variant="info">
-    <StudioIcon icon={LockIcon} aria-hidden />
-    <AlertTitle>{rows.length === 1 ? "1 published control is read-only." : `${rows.length} published controls are read-only.`}</AlertTitle>
-    <AlertDescription>
-      {first.label} on {first.display} shows state only{rows.length > 1 ? `, and ${rows.length - 1} more` : ""}. Allow device control for {[...new Set(rows.map(row => row.integration))].join(", ")} to use {rows.length === 1 ? "it" : "them"}.
-    </AlertDescription>
-  </Alert>
-}
 
-function RecentActivity({ compact }: { compact: boolean }) {
-  const activity = useQuery({ queryKey: ["overview", "activity"], queryFn: ({ signal }) => studioApi.ownerActivity(null, signal) })
-  const events = activity.data?.items.slice(0, 5) ?? []
-  const day = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" })
-  return <DetailSection title="Recent activity" compact={compact} footer={<Button variant="outline" render={<Link to="/activity" />}>
-    Open activity<StudioIcon icon={ArrowRight02Icon} />
-  </Button>}>
-    {activity.isPending ? <p className="px-4 py-3 text-sm text-haku-secondary">Loading…</p>
-      : activity.isError ? <p className="px-4 py-3 text-sm text-haku-secondary">{problemMessage(activity.error)}</p>
-      : events.length ? <ul aria-label="Recent activity">
-        {events.map(event => <li key={event.id} className="flex min-h-11 items-center gap-3 border-b border-haku-divider-subtle px-4 py-2 text-sm last:border-b-0">
-          <span aria-hidden className={event.result === "success" ? "size-1.5 shrink-0 rounded-full bg-haku-positive" : "size-1.5 shrink-0 rounded-full bg-haku-tertiary"} />
-          <span className="min-w-0 flex-1 wrap-anywhere">{Object.hasOwn(actionLabels, event.action) ? actionLabels[event.action] : event.action}</span>
-          <time className="font-mono text-xs text-haku-secondary" dateTime={event.at}>{day.format(new Date(event.at))}</time>
-        </li>)}
-      </ul> : <p className="px-4 py-3 text-sm text-haku-secondary">Changes will appear here as they occur.</p>}
-  </DetailSection>
-}
 
 /** First run (Z1): four steps to the first display, each done as soon as the server shows it. */
 function GetStarted({ integrationCount, displayCount }: { integrationCount: number; displayCount: number }) {

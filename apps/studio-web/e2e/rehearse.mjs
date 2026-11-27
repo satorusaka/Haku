@@ -169,6 +169,8 @@ try {
   app = createV1App(() => true, false, {
     pool, origin, cursorKey: randomBytes(32), serveDisplay: true, serveStudio: true, integrations, commands, context,
     oidc: { issuer, clientId, clientSecret },
+    // Sample fleet health every five seconds, so the Overview's charts have data within a rehearsal.
+    overviewSampleMs: 5000,
     // The sample temperature extension (examples/http-json-temperature), served as if from GitHub and listed in a
     // curated catalog. 1.0.1 fails its digest check and 2.0.0 needs another server, for the release error states.
     extensions: { curatedRepository: 'example-public/haku-catalog', githubRead: github.read },
