@@ -22,3 +22,18 @@ test("add, bind, move and undo a Light widget", async ({ page }, info) => {
   await expect(inspector.getByRole("combobox", { name: "Resource" })).toHaveText("Pendant")
   await page.screenshot({ path: info.outputPath("widget-inspector.png"), scale: "css", animations: "disabled" })
 })
+
+test("the Add widgets picker keeps its footer in view on a short window and lists each extension", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop-1440", "Editing starts at 1024 CSS pixels.")
+  await page.setViewportSize({ width: 1280, height: 560 })
+  await page.goto("__editor")
+  await page.getByRole("button", { name: "Add widget", exact: true }).click()
+  const picker = page.getByRole("dialog", { name: "Add widgets" })
+  await picker.getByRole("checkbox", { name: /^Temperature / }).click()
+  await expect(picker.getByRole("button", { name: "Add widget", exact: true })).toBeInViewport()
+  const extension = picker.getByRole("navigation", { name: "Widget categories" }).getByRole("button", { name: /^Sample temperature readout/ })
+  await expect(extension).toContainText("1")
+  await extension.click()
+  await expect(picker.getByRole("region", { name: "Sample temperature readout · Extension 1.1.0" })).toBeVisible()
+  await expect(picker.getByRole("region")).toHaveCount(1)
+})

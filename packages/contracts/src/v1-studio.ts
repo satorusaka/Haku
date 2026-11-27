@@ -36,7 +36,11 @@ export const v1ResourcePageSchema = page(resourceSummary)
 export const v1SpaceResourcePageSchema = page(resourceSummary.extend({
   integrationName: name.optional(), sharedAt: date.nullable().optional(), publishedWidgetCount: z.int().nonnegative().optional(),
 }))
-export const v1InstalledWidgetPageSchema = page(z.object({ id, key: z.string(), title: name, activeVersionId: id, retired: z.literal(false) }))
+export const v1InstalledWidgetPageSchema = page(z.object({
+  id, key: z.string(), title: name, activeVersionId: id, retired: z.literal(false),
+  // Older servers omit it; Studio treats a missing extension as built-in.
+  extension: z.object({ title: name, version: z.string().min(1).max(64) }).nullable().default(null),
+}))
 export const v1IntegrationWriteImpactPageSchema = page(z.object({
   id, displayName: name, spaceName: name,
   controls: z.array(z.object({ instanceId: id, inputKey: z.string(), resourceId: id, resourceLabel: name, action: z.literal('setPower') })),

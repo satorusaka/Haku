@@ -250,7 +250,8 @@ test("Owner installs an extension, connects it, and its read-only widget goes li
       await page.getByRole("link", { name: "Open editor" }).click()
       await page.getByRole("button", { name: "Add widget", exact: true }).first().click()
       const picker = page.getByRole("dialog", { name: "Add widgets" })
-      await picker.getByRole("button", { name: /^Sensors/ }).click()
+      await picker.getByRole("button", { name: /^Sample temperature readout/ }).click()
+      await expect(picker.getByRole("region", { name: "Sample temperature readout · Extension 1.0.0" })).toBeVisible()
       await picker.getByRole("checkbox", { name: /^Temperature / }).click()
       await picker.getByRole("button", { name: "Add widget", exact: true }).click()
       await page.locator(".react-flow__node-widget").filter({ hasText: "Temperature" }).first().click()
@@ -260,6 +261,7 @@ test("Owner installs an extension, connects it, and its read-only widget goes li
       await capture(page, info, "editor-temperature")
       await page.getByRole("button", { name: /^Review & publish/ }).click()
       const review = page.getByRole("dialog", { name: "Review and publish Climate panel" })
+      await expect(review).toContainText("Temperature comes from Sample temperature readout 1.0.0.")
       await review.getByRole("button", { name: "Publish", exact: true }).click()
       await expect(review).toHaveCount(0)
 

@@ -23,7 +23,7 @@ const temperaturePackage: V1WidgetPackage = {
 export const sampleTemperatureId = "00000000-0000-4000-8000-000000000014"
 const entries: CatalogEntry[] = [
   { id: sampleLightId, key: "haku.light", title: "Light", manifest: lightPackage },
-  { id: sampleTemperatureId, key: "fixture.temperature", title: "Temperature", manifest: temperaturePackage },
+  { id: sampleTemperatureId, key: "fixture.temperature", title: "Temperature", manifest: temperaturePackage, extension: { title: "Sample temperature readout", version: "1.1.0" } },
 ]
 export const sampleCatalog = catalogOf(entries)
 

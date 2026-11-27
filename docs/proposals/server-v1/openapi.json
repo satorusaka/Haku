@@ -7409,6 +7409,32 @@
           },
           "retired": {
             "type": "boolean"
+          },
+          "extension": {
+            "description": "The installed extension that supplies this widget; null for built-in and imported widgets.",
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "version": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "title",
+                  "version"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [

@@ -52,7 +52,7 @@ function EditorLoader({ displayId }: { displayId: string }) {
   const versionsReady = versions.every(query => query.isSuccess)
   const catalog = useMemo(() => versionsReady && definitions.data ? catalogOf(definitions.data.flatMap((widget, index) => {
     const version = versions[index]?.data
-    return version ? [{ id: widget.id, key: widget.key, title: widget.title, manifest: version.package }] : []
+    return version ? [{ id: widget.id, key: widget.key, title: widget.title, manifest: version.package, extension: widget.extension }] : []
   })) : undefined, [definitions.data, versionsReady, versions])
   const spaceId = display.data?.spaceId
   const resources = useQuery({
@@ -336,7 +336,7 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, re
           <Button variant="outline" size="sm" onClick={() => setReloadOpen(true)}>Reload draft</Button>
         </Alert> : error !== null && <Alert variant="error">{problemMessage(error)}</Alert>}
       </>} />
-    {review && <PublishReview name={name} configuration={review.document.configuration} live={review.published} resources={resources}
+    {review && <PublishReview name={name} configuration={review.document.configuration} live={review.published} resources={resources} catalog={catalog}
       issues={reviewIssues(review.document.configuration, resources, catalog)} serverIssues={serverIssues} error={publishError}
       busy={publishing} blocked={Boolean(unchecked) || conflict}
       onClose={() => setReview(null)} onPublish={() => void publish()}

@@ -5,7 +5,11 @@ import { V1Problem } from '../../problem.ts'
 
 export type WidgetVersion = { id: string; definitionId: string; digest: string; package: V1WidgetPackage; createdAt: Date }
 export const builtInLightKey = 'haku.light'
-type Definition = { id: string; key: string; title: string; activeVersionId: string; retired: false }
+type Definition = {
+  id: string; key: string; title: string; activeVersionId: string; retired: false
+  /** The installed extension that supplies the widget, so the picker can group by it; null for built-in and imported widgets. */
+  extension: { title: string; version: string } | null
+}
 const columns = 'id, definition_id AS "definitionId", digest, artifact AS "package", created_at AS "createdAt"'
 
 export function widgetPackageDigest(manifest: V1WidgetPackage) {
@@ -50,9 +54,14 @@ export async function stageWidgetVersion(db: PoolClient, manifest: V1WidgetPacka
 export async function listWidgets(pool: Pool, after: string | null, limit: number) {
   const { rows } = await pool.query<Definition>(`
     SELECT definition.id, definition.key, version.artifact->>'title' AS title,
-      definition.active_version_id AS "activeVersionId", definition.retired
+      definition.active_version_id AS "activeVersionId", definition.retired,
+      CASE WHEN release.version IS NULL THEN NULL
+        ELSE json_build_object('title', release.manifest->>'title', 'version', release.version) END AS extension
     FROM haku_v1.widget_definitions AS definition JOIN haku_v1.widget_versions AS version
       ON version.definition_id = definition.id AND version.id = definition.active_version_id
+    LEFT JOIN haku_v1.extensions AS extension ON extension.id = definition.extension_id
+    LEFT JOIN haku_v1.extension_releases AS release
+      ON release.extension_id = extension.id AND release.version = extension.active_version
     WHERE NOT definition.retired AND ($1::uuid IS NULL OR definition.id > $1)
     ORDER BY definition.id LIMIT $2
   `, [after, limit])
