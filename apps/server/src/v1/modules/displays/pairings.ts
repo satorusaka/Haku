@@ -6,7 +6,7 @@ import { lockSpace } from '../spaces/store.ts'
 import { readDisplay } from './store.ts'
 
 type Pairing = { id: string; displayId: string; createdAt: Date; lastSeenAt: Date; revokedAt: Date | null }
-type DisplaySession = { pairingId: string; displayId: string; activeRevisionId: string | null }
+type DisplaySession = { pairingId: string; displayId: string; displayName: string; activeRevisionId: string | null }
 export const displayCookie = 'haku_display'
 
 function invalidLink() {
@@ -34,8 +34,8 @@ export async function redeemPairingLink(db: PoolClient, displayId: string, code:
   )
   if (!location) throw invalidLink()
   await lockSpace(db, location.space_id)
-  const { rows: [current] } = await db.query<{ activeRevisionId: string | null }>(
-    'SELECT active_revision_id AS "activeRevisionId" FROM haku_v1.displays WHERE id = $1 AND NOT archived', [displayId],
+  const { rows: [current] } = await db.query<{ activeRevisionId: string | null; displayName: string }>(
+    'SELECT active_revision_id AS "activeRevisionId", name AS "displayName" FROM haku_v1.displays WHERE id = $1 AND NOT archived', [displayId],
   )
   if (!current) throw invalidLink()
   const redeemed = await db.query(`
@@ -50,7 +50,7 @@ export async function redeemPairingLink(db: PoolClient, displayId: string, code:
   await db.query(`
     INSERT INTO haku_v1.display_pairings (id, display_id, token_digest) VALUES ($1, $2, $3)
   `, [pairingId, displayId, digestToken(token)])
-  return { token, session: { pairingId, displayId, activeRevisionId: current.activeRevisionId } }
+  return { token, session: { pairingId, displayId, displayName: current.displayName, activeRevisionId: current.activeRevisionId } }
 }
 
 export async function listPairings(db: PoolClient, accountId: string, displayId: string, after: string | null, limit: number) {
@@ -72,6 +72,11 @@ export async function revokePairing(db: PoolClient, accountId: string, displayId
   if (result.rowCount !== 1) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
 }
 
+/** A pairing ends when it's revoked, or when the Owner retires its display (which also revokes it); the display says which. */
+function ended(retired: boolean) {
+  return new V1Problem(410, retired ? 'DISPLAY_RETIRED' : 'PAIRING_REVOKED', 'Gone')
+}
+
 export async function readDisplaySession(pool: Pool | PoolClient, token: string | undefined) {
   if (!isOpaqueToken(token)) throw new V1Problem(401, 'PAIRING_REQUIRED', 'Unauthorized')
   const digest = digestToken(token)
@@ -81,23 +86,29 @@ export async function readDisplaySession(pool: Pool | PoolClient, token: string 
     FROM haku_v1.displays AS display
     WHERE pairing.token_digest = $1 AND pairing.revoked_at IS NULL
       AND pairing.display_id = display.id AND NOT display.archived
-    RETURNING pairing.id AS "pairingId", pairing.display_id AS "displayId", display.active_revision_id AS "activeRevisionId"
+    RETURNING pairing.id AS "pairingId", pairing.display_id AS "displayId", display.name AS "displayName",
+      display.active_revision_id AS "activeRevisionId"
   `, [digest])
   if (session) return session
-  const known = await pool.query('SELECT 1 FROM haku_v1.display_pairings WHERE token_digest = $1', [digest])
-  if (known.rowCount) throw new V1Problem(410, 'PAIRING_REVOKED', 'Gone')
+  const { rows: [known] } = await pool.query<{ retired: boolean }>(`
+    SELECT display.archived AS retired
+    FROM haku_v1.display_pairings AS pairing JOIN haku_v1.displays AS display ON display.id = pairing.display_id
+    WHERE pairing.token_digest = $1
+  `, [digest])
+  if (known) throw ended(known.retired)
   throw new V1Problem(401, 'PAIRING_REQUIRED', 'Unauthorized')
 }
 
 export async function lockDisplaySession(db: PoolClient, token: string | undefined) {
   if (!isOpaqueToken(token)) throw new V1Problem(401, 'PAIRING_REQUIRED', 'Unauthorized')
-  const { rows: [position] } = await db.query<{ space_id: string; revoked: boolean }>(`
-    SELECT display.space_id, (pairing.revoked_at IS NOT NULL OR display.archived) AS revoked
+  const { rows: [position] } = await db.query<{ space_id: string; revoked: boolean; retired: boolean }>(`
+    SELECT display.space_id, (pairing.revoked_at IS NOT NULL OR display.archived) AS revoked,
+      display.archived AS retired
     FROM haku_v1.display_pairings AS pairing JOIN haku_v1.displays AS display ON display.id = pairing.display_id
     WHERE pairing.token_digest = $1
   `, [digestToken(token)])
   if (!position) throw new V1Problem(401, 'PAIRING_REQUIRED', 'Unauthorized')
-  if (position.revoked) throw new V1Problem(410, 'PAIRING_REVOKED', 'Gone')
+  if (position.revoked) throw ended(position.retired)
   await lockSpace(db, position.space_id)
   return { ...await readDisplaySession(db, token), spaceId: position.space_id }
 }
