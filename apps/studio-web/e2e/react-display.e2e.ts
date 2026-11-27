@@ -144,3 +144,78 @@ test("React Display renders a published Light and reports device state without r
     await kiosk.close()
   }
 })
+
+test("an installed read-only widget is added from the picker, published, and goes stale and recovers on the display", async ({ page, browser }, info) => {
+  const endpoint = process.env.HAKU_E2E_TEMPERATURE_ENDPOINT
+  test.skip(!endpoint, "The disposable thermometer needs a private IPv4 interface.")
+  test.setTimeout(120_000)
+  await openOwnerStudio(page)
+  async function send(method: string, path: string, status: number, data?: unknown) {
+    const response = await page.request.fetch(`${origin}/api/v1${path}`, { method, headers, data })
+    expect(response.status(), `${method} ${path}`).toBe(status)
+    return status === 204 ? undefined : response.json()
+  }
+  const thermometer = (state: { status?: number; temperature?: number }) =>
+    page.request.put(`${origin}/__rehearsal/temperature`, { data: state })
+
+  // Install the sample extension and connect its thermometer, as an Owner would through the API.
+  const repository = "example-public/haku-sample-temperature"
+  await send("POST", "/extensions/sources", 201, { url: `https://github.com/${repository}` })
+  const release = await send("GET", `/extensions/catalog/release?repository=${repository}&version=1.0.0`, 200)
+  const { repository: _, version, manifestDigest, githubId, commit } = release
+  const { extension } = await send("POST", "/extensions/installed", 201, { repository, version, manifestDigest, githubId, commit })
+  await thermometer({ status: 200, temperature: 21.5 })
+  const { id: connection } = await send("POST", `/extensions/installed/${extension.id}/connections`, 201,
+    { name: "Living room thermometer", endpoint, allowPrivateEndpoint: true })
+  const provider = `/integrations/${connection}`
+  let resource: { id: string } | undefined
+  await expect.poll(async () => {
+    resource = (await send("GET", provider + "/resources", 200)).items
+      .find((item: { label: string; availability: string }) => item.label === "Living room temperature" && item.availability === "ready")
+    return Boolean(resource)
+  }, { timeout: 30_000 }).toBe(true)
+  const { items: spaces } = await send("GET", "/spaces", 200)
+  const space = spaces.find((item: { name: string }) => item.name === "Home")
+  await send("PUT", `/spaces/${space.id}/resources/${resource!.id}`, 204)
+  const { id } = await send("POST", `/spaces/${space.id}/displays`, 201, { name: "Climate panel" })
+  const { pairingUrl } = await send("POST", `/displays/${id}/pairing-links`, 201)
+
+  const kiosk = await browser.newContext({ ignoreHTTPSErrors: insecure, viewport: { width: 800, height: 480 } })
+  try {
+    const display = await kiosk.newPage()
+    await confirmPairing(display, pairingUrl)
+
+    // Add, bind and publish it in the editor.
+    await page.goto(`${origin}/studio/displays/${id}?tab=pages`)
+    await page.getByRole("link", { name: "Open editor" }).click()
+    await page.getByRole("button", { name: "Add widget", exact: true }).first().click()
+    const picker = page.getByRole("dialog", { name: "Add widgets" })
+    await picker.getByRole("button", { name: /^Sensors/ }).click()
+    await picker.getByRole("checkbox", { name: /^Temperature / }).click()
+    await picker.getByRole("button", { name: "Add widget", exact: true }).click()
+    await page.locator(".react-flow__node-widget").filter({ hasText: "Temperature" }).first().click()
+    const inspector = page.getByRole("complementary", { name: "Widget inspector" })
+    await inspector.getByRole("combobox", { name: "Resource" }).click()
+    await page.getByRole("option", { name: "Living room temperature" }).click()
+    await capture(page, info, "editor-temperature")
+    await page.getByRole("button", { name: /^Review & publish/ }).click()
+    const review = page.getByRole("dialog", { name: "Review and publish Climate panel" })
+    await review.getByRole("button", { name: "Publish", exact: true }).click()
+    await expect(review).toHaveCount(0)
+
+    // Live, then stale while the thermometer is down, then recovered with a new reading.
+    const tile = display.getByRole("article", { name: "Temperature" })
+    await expect(tile).toContainText("21.5°C")
+    await expect(tile.getByRole("switch")).toHaveCount(0)
+    await capture(display, info, "display-temperature-live")
+    await thermometer({ status: 503 })
+    await expect(tile.getByText("Stale", { exact: true })).toBeVisible({ timeout: 60_000 })
+    await capture(display, info, "display-temperature-stale")
+    await thermometer({ status: 200, temperature: 23 })
+    await expect(tile).toContainText("23°C", { timeout: 60_000 })
+    await expect(tile.getByText("Stale", { exact: true })).toHaveCount(0)
+  } finally {
+    await kiosk.close()
+    await thermometer({ status: 200, temperature: 21.5 })
+  }
+})
