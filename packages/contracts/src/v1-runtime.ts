@@ -9,7 +9,7 @@ const id = z.uuid()
 const key = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/)
 const receivedAt = z.iso.datetime().nullable()
 const value = z.union([
-  z.strictObject({ isOn: z.boolean() }),
+  z.strictObject({ isOn: z.boolean(), level: z.int().min(0).max(100).optional() }),
   z.strictObject({ value: z.number(), unit: z.string().max(32).optional() }),
 ])
 const inputState = z.discriminatedUnion('availability', [

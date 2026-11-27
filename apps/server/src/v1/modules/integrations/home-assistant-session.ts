@@ -24,7 +24,7 @@ const state = z.object({
   entity_id: entityId,
   state: z.string().max(255),
   last_updated: z.iso.datetime({ offset: true }),
-  attributes: z.object({ friendly_name: z.unknown().optional() }),
+  attributes: z.object({ friendly_name: z.unknown().optional(), brightness: z.unknown().optional() }),
 })
 const statesSchema = z.array(state).max(maximumHomeAssistantEntries)
 const stateEvent = z.object({
@@ -51,10 +51,18 @@ function reportedTime(value: string) {
   return milliseconds + fraction.padEnd(6, '0').slice(3, 6) + 'Z'
 }
 
+/** Home Assistant reports brightness as 0-255 while a dimmable light is on; Haku reports it as a 0-100 level (ADR-024). */
+function lightReport(value: HomeAssistantState) {
+  const isOn = value.state === 'on'
+  const brightness = value.attributes.brightness
+  return isOn && typeof brightness === 'number' && Number.isFinite(brightness) && brightness >= 0 && brightness <= 255
+    ? { isOn, level: Math.round(brightness / 255 * 100) } : { isOn }
+}
+
 function observation(key: string, value: HomeAssistantState): Observation {
   const reportedAt = reportedTime(value.last_updated)
   if (reportsPower(value)) {
-    return { key, capability, reportedAt, availability: 'ready', value: { isOn: value.state === 'on' } }
+    return { key, capability, reportedAt, availability: 'ready', value: lightReport(value) }
   }
   return { key, capability, reportedAt, availability: 'unavailable', value: null }
 }
@@ -192,7 +200,7 @@ export async function connectHomeAssistant(
           if (pendingEvents.length >= maximumPendingEvents) { close('overloaded'); return }
           pendingEvents.push({
             type: 'event', name: 'changed', capability, key: resource.descriptor.key,
-            eventId: randomUUID(), occurredAt: at, value: { isOn: next.state === 'on' },
+            eventId: randomUUID(), occurredAt: at, value: lightReport(next),
           })
         }
       }

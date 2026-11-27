@@ -135,6 +135,11 @@ test("React Display renders a published Light and reports device state without r
       const snapshot = await kiosk.request.get(`${origin}/api/v1/runtime/snapshot?revisionId=${revision.id}`)
       return String((await snapshot.json()).widgets[0]?.inputs.light.value?.isOn)
     }).toBe(first === "true" ? "false" : "true")
+    // Turned on, the dimmable light shows its brightness (ADR-024): 164 of 255 is 64%, eight of twelve meter steps.
+    if (first !== "true") {
+      await expect(power).toHaveText("64%")
+      await expect(tile.locator('.hd-light-meter > [data-lit="true"]')).toHaveCount(8)
+    } else await expect(power).toHaveText("Off")
     await capture(display, info, "react-display-light")
     await send("PUT", provider + "/write-policy", 200, { allowDeviceControl: false })
     await expect(power).toHaveCount(0)
