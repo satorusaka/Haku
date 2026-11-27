@@ -1,11 +1,31 @@
-import { referenceProfile, type V1Configuration } from "@haku/contracts"
+import { referenceProfile, type V1Configuration, type V1WidgetPackage } from "@haku/contracts"
 import { addPage, type EditorDraft } from "./model"
+import { catalogOf, type CatalogEntry } from "./catalog"
 
 export const sampleLightId = "00000000-0000-4000-8000-000000000010"
 export const sampleResources = [
   { id: "00000000-0000-4000-8000-000000000011", label: "Desk lamp", availability: "ready", allowDeviceControl: true, capabilities: ["light.power.v1"] },
   { id: "00000000-0000-4000-8000-000000000012", label: "Pendant", availability: "ready", allowDeviceControl: false, capabilities: ["light.power.v1"] },
+  { id: "00000000-0000-4000-8000-000000000013", label: "Living room temperature", availability: "ready", allowDeviceControl: false, capabilities: ["sensor.number.v1"] },
 ] as const
+
+const lightPackage: V1WidgetPackage = {
+  formatVersion: 1, key: "haku.light", release: "1", title: "Light",
+  footprints: [{ cols: 2, rows: 2 }, { cols: 4, rows: 2 }], inputs: { light: "light.power.v1" }, settingDefaults: { label: "Light" },
+  root: { type: "stack", children: [{ type: "text", setting: "label" }, { type: "powerControl", input: "light", action: "setPower" }] },
+}
+/** A read-only sensor widget, standing in for any non-Light package in the fixture and visual tests. */
+const temperaturePackage: V1WidgetPackage = {
+  formatVersion: 1, key: "fixture.temperature", release: "1", title: "Temperature",
+  footprints: [{ cols: 2, rows: 2 }, { cols: 2, rows: 1 }], inputs: { reading: "sensor.number.v1" }, settingDefaults: { label: "Temperature" },
+  root: { type: "stack", children: [{ type: "text", setting: "label" }, { type: "value", input: "reading", field: "value" }] },
+}
+export const sampleTemperatureId = "00000000-0000-4000-8000-000000000014"
+const entries: CatalogEntry[] = [
+  { id: sampleLightId, key: "haku.light", title: "Light", manifest: lightPackage },
+  { id: sampleTemperatureId, key: "fixture.temperature", title: "Temperature", manifest: temperaturePackage },
+]
+export const sampleCatalog = catalogOf(entries)
 
 export function editorSample(): EditorDraft {
   const empty: V1Configuration = {
@@ -18,7 +38,8 @@ export function editorSample(): EditorDraft {
   configuration.pages.forEach((page, index) => {
     const total = index === 0 ? 3 : index === 1 ? 2 : 1
     for (let i = 0; i < total; i++) {
-      const resource = sampleResources[i % sampleResources.length]!
+      const lights = sampleResources.filter(item => item.capabilities.some(capability => capability === "light.power.v1"))
+      const resource = lights[i % lights.length]!
       const id = `00000000-0000-4000-8000-0000000000${20 + index * 10 + i}`
       page.widgets.push({ id, definitionId: sampleLightId, settings: { label: resource.label }, bindings: { light: resource.id } })
       for (const orientation of ["landscape", "portrait"] as const) {

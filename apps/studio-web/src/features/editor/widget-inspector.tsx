@@ -1,11 +1,12 @@
-import type { V1RuntimeWidgetState } from "@haku/contracts"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { StatusBadge } from "@/shell/status-badge"
 import type { DraftWidget, EditorPage, GridPlacement } from "./model"
-import { lightFootprint, type Footprint, type Target } from "./placement"
+import type { Footprint, Target } from "./placement"
+import { defaultFootprint, footprintsFor, type CatalogEntry } from "./catalog"
+import { Checkbox } from "@/components/ui/checkbox"
 
 export type BindableLight = { id: string; label: string; availability: string; allowDeviceControl: boolean; capabilities: readonly string[] }
 
@@ -13,67 +14,91 @@ export function widgetName(widget: DraftWidget) {
   return typeof widget.settings.label === "string" && widget.settings.label.trim() ? widget.settings.label : "Light"
 }
 
-export function lightPreviewState(widget: DraftWidget, resource?: BindableLight, isOn = false): V1RuntimeWidgetState {
-  const ready = resource?.availability === "ready"
-  const stale = resource?.availability === "stale"
-  return {
-    instanceId: widget.id,
-    inputs: { light: ready || stale
-      ? { availability: ready ? "ready" : "stale", value: { isOn }, receivedAt: "2026-11-26T00:00:00Z" }
-      : { availability: "unavailable", value: null, receivedAt: null } },
-    availableActions: resource?.allowDeviceControl ? [{ inputKey: "light", action: "setPower" }] : [],
-  }
+
+/** "temperatureUnit" → "Temperature unit". */
+function settingLabel(key: string) {
+  const words = key.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[._-]+/g, " ").toLowerCase()
+  return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
 const fieldLabel = "font-mono text-xs/4 font-normal tracking-wider text-haku-secondary uppercase sm:text-xs/4"
 
-export function WidgetInspector({ widget, page, pages, placement, resources, footprints, selectedCount, onEdit, onMove, onPlace }: {
+const capabilityLabel: Record<string, string> = { "light.power.v1": "light", "sensor.number.v1": "sensor" }
+
+export function WidgetInspector({ widget, page, pages, placement, resources, entry, selectedCount, onEdit, onMove, onPlace }: {
   widget: DraftWidget
   page: EditorPage
   pages: EditorPage[]
   placement?: GridPlacement
   resources: readonly BindableLight[]
-  footprints: Footprint[]
+  /** The widget's catalog entry: its title, inputs, settings and footprints. */
+  entry?: CatalogEntry
   selectedCount: number
   onEdit: (widget: DraftWidget) => void
   onMove: (target: Target) => void
   onPlace: (pageId: string, size: Footprint) => void
 }) {
-  const preferred = footprints.find(size => size.cols === 2 && size.rows === 2) ?? footprints[0] ?? lightFootprint
-  const resource = resources.find(item => item.id === widget.bindings.light)
-  const items = resources.filter(item => item.capabilities.includes("light.power.v1") && item.availability !== "retired")
-  const missing = widget.bindings.light && !items.some(item => item.id === widget.bindings.light)
-  const options = [{ value: "", label: "Unbound" }, ...(missing ? [{ value: widget.bindings.light!, label: "Rebinding required" }] : []),
-    ...items.map(item => ({ value: item.id, label: item.label }))]
+  const footprints = footprintsFor(entry)
+  const preferred = defaultFootprint(footprints)
+  const inputs = Object.entries(entry?.manifest.inputs ?? { light: "light.power.v1" })
+  const settings = Object.entries(entry?.manifest.settingDefaults ?? {}).filter(([key]) => key !== "label")
+  const controlled = inputs.filter(([, capability]) => capability === "light.power.v1")
+    .map(([key]) => resources.find(item => item.id === widget.bindings[key])).filter(item => item !== undefined)
   const width = placement?.cols ?? preferred.cols
   const height = placement?.rows ?? preferred.rows
+  const kind = entry?.manifest.title ?? "Light"
   return <div className="grid gap-5 text-sm">
     <div>
       <h2 className="min-w-0 wrap-anywhere text-xl font-normal">{widgetName(widget)}</h2>
-      <p className="mt-1 wrap-anywhere font-mono text-xs text-haku-secondary">{page.name} · {placement ? `Light ${width}×${height} · col ${placement.col + 1}, row ${placement.row + 1}` : "Unplaced"}</p>
+      <p className="mt-1 wrap-anywhere font-mono text-xs text-haku-secondary">{page.name} · {placement ? `${kind} ${width}×${height} · col ${placement.col + 1}, row ${placement.row + 1}` : "Unplaced"}</p>
       {selectedCount > 1 && <p className="mt-1 text-xs text-haku-secondary">{selectedCount} widgets selected</p>}
     </div>
-    <Field className="items-stretch gap-1">
-      <FieldLabel id="editor-resource-label" className={fieldLabel}>Resource</FieldLabel>
-      <Select items={options} value={widget.bindings.light ?? ""} onValueChange={value => {
-        onEdit({ ...widget, bindings: { ...widget.bindings, light: value || null } })
-      }}>
-        <SelectTrigger aria-labelledby="editor-resource-label"><SelectValue placeholder="Choose a light" /></SelectTrigger>
-        <SelectPopup alignItemWithTrigger={false}>
-          <SelectItem value="">Unbound</SelectItem>
-          {missing && <SelectItem value={widget.bindings.light!} disabled>Rebinding required</SelectItem>}
-          {items.map(item => <SelectItem key={item.id} value={item.id}>{item.label}</SelectItem>)}
-        </SelectPopup>
-      </Select>
-    </Field>
-    {resource && <section aria-labelledby="editor-control-label" className="grid justify-items-start gap-1.5">
+    {inputs.map(([key, capability]) => {
+      const items = resources.filter(item => item.capabilities.includes(capability) && item.availability !== "retired")
+      const bound = widget.bindings[key] ?? ""
+      const missing = bound && !items.some(item => item.id === bound)
+      const labelId = `editor-resource-${key}`
+      const options = [{ value: "", label: "Unbound" }, ...(missing ? [{ value: bound, label: "Rebinding required" }] : []),
+        ...items.map(item => ({ value: item.id, label: item.label }))]
+      return <Field key={key} className="items-stretch gap-1">
+        <FieldLabel id={labelId} className={fieldLabel}>{inputs.length > 1 ? `Resource · ${key}` : "Resource"}</FieldLabel>
+        <Select items={options} value={bound} onValueChange={value => onEdit({ ...widget, bindings: { ...widget.bindings, [key]: value || null } })}>
+          <SelectTrigger aria-labelledby={labelId}><SelectValue placeholder={`Choose a ${capabilityLabel[capability] ?? "resource"}`} /></SelectTrigger>
+          <SelectPopup alignItemWithTrigger={false}>
+            <SelectItem value="">Unbound</SelectItem>
+            {missing && <SelectItem value={bound} disabled>Rebinding required</SelectItem>}
+            {items.map(item => <SelectItem key={item.id} value={item.id}>{item.label}</SelectItem>)}
+          </SelectPopup>
+        </Select>
+      </Field>
+    })}
+    {controlled.length > 0 && <section aria-labelledby="editor-control-label" className="grid justify-items-start gap-1.5">
       <h3 id="editor-control-label" className={fieldLabel}>Control</h3>
-      <StatusBadge tone={resource.allowDeviceControl ? "positive" : "neutral"}>
-        {resource.allowDeviceControl ? "Enabled" : "Read-only"}
+      <StatusBadge tone={controlled.every(item => item.allowDeviceControl) ? "positive" : "neutral"}>
+        {controlled.every(item => item.allowDeviceControl) ? "Enabled" : "Read-only"}
       </StatusBadge>
-      <p className="text-haku-secondary">{resource.allowDeviceControl
+      <p className="text-haku-secondary">{controlled.every(item => item.allowDeviceControl)
         ? "Works on this display. The integration allows device control."
         : "Shows state only. The integration doesn’t allow device control."}</p>
+    </section>}
+    {settings.length > 0 && <section aria-labelledby="editor-settings-label" className="grid gap-3">
+      <h3 id="editor-settings-label" className={fieldLabel}>Settings</h3>
+      {settings.map(([key, fallback]) => {
+        const value = widget.settings[key] ?? fallback
+        if (typeof fallback === "boolean") return <label key={key} className="flex items-center gap-2">
+          <Checkbox checked={value === true} onCheckedChange={checked => onEdit({ ...widget, settings: { ...widget.settings, [key]: checked === true } })} />
+          {settingLabel(key)}
+        </label>
+        return <Field key={key} className="items-stretch gap-1"><FieldLabel>{settingLabel(key)}</FieldLabel>
+          <Input key={`${widget.id}-${key}-${String(value)}`} type={typeof fallback === "number" ? "number" : "text"} maxLength={512}
+            defaultValue={value === null ? "" : String(value)} onBlur={event => {
+              const raw = event.target.value
+              const next = typeof fallback === "number" ? (raw.trim() === "" ? fallback : Number(raw)) : raw
+              if (typeof next === "number" && !Number.isFinite(next)) return
+              if (next !== value) onEdit({ ...widget, settings: { ...widget.settings, [key]: next } })
+            }} />
+        </Field>
+      })}
     </section>}
     {placement && <div className="grid gap-1">
       <span id="editor-footprint-label" className={fieldLabel}>Footprint</span>

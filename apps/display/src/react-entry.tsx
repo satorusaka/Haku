@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { DisplayGrid, DisplaySurface, LightWidget } from '@haku/renderer-react'
+import { DisplayGrid, DisplaySurface, LightWidget, PackageWidget } from '@haku/renderer-react'
 import type { GridProfile, Orientation } from '@haku/contracts'
 import '@haku/renderer-react/style.css'
 import { createV1DisplayController } from './v1-controller.ts'
@@ -90,7 +90,7 @@ function ReactDisplay() {
     starting: 'Connecting to Haku', pairing: 'Pair this display', waiting: 'Waiting for a publication', live: 'Haku display', offline: 'Haku is offline',
   }[state.mode]
   const frames = new Map(state.snapshot?.widgets.map(widget => [widget.instanceId, widget]))
-  const versions = new Map(state.snapshot?.definitions.map(version => [version.definitionId, version.package.key] as const))
+  const versions = new Map(state.snapshot?.definitions.map(version => [version.definitionId, version.package] as const))
   return <DisplaySurface>
     <main className="react-display" onPointerDown={startSwipe} onPointerUp={finishSwipe} onPointerCancel={() => { swipe.current = null }}
       onPointerMove={event => { if (event.pointerType === 'mouse' && event.clientY > bounds.height - 48) showControls() }}>
@@ -102,9 +102,15 @@ function ReactDisplay() {
             inputs: Object.fromEntries(Object.entries(live.inputs).map(([key, input]) =>
               [key, input.availability === 'ready' ? { ...input, availability: 'stale' as const } : input])),
           } : live
-          if (versions.get(widget.definitionId) === 'haku.light') {
-            return <LightWidget widget={widget} rows={rows} state={data} feedback={state.feedback.get(widget.id)}
-              onIntent={state.ready ? controller.command : undefined} />
+          const manifest = versions.get(widget.definitionId)
+          const onIntent = state.ready ? controller.command : undefined
+          if (manifest?.key === 'haku.light') {
+            return <LightWidget widget={widget} rows={rows} state={data} feedback={state.feedback.get(widget.id)} onIntent={onIntent} />
+          }
+          if (manifest) {
+            const cols = layout.placements.find(item => item.instanceId === widget.id)?.cols
+            return <PackageWidget widget={widget} manifest={manifest} rows={rows} cols={cols} state={data}
+              feedback={state.feedback.get(widget.id)} onIntent={onIntent} />
           }
           const title = widget.settings.label
           return <article className="react-display-placeholder">{typeof title === 'string' && title ? title : 'Widget'}<small>Preview unavailable</small></article>

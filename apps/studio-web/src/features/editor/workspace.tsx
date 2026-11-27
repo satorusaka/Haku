@@ -1,7 +1,6 @@
 import { Fragment, useCallback, useEffect, useState, type KeyboardEvent, type FormEvent, type ReactNode } from "react"
 import { ReactFlowProvider } from "@xyflow/react"
 import type { Orientation, V1Configuration } from "@haku/contracts"
-import { DisplaySurface, LightWidget } from "@haku/renderer-react"
 import { useStore } from "zustand"
 import { Link } from "react-router"
 import { Add01Icon, ArrowLeft02Icon, ArrowRight02Icon, Copy01Icon, DashboardSquareRemoveIcon, Delete02Icon, Home01Icon, Layers01Icon, PencilEdit02Icon, Redo02Icon, Undo02Icon } from "@hugeicons/core-free-icons"
@@ -26,17 +25,21 @@ import { EditorCanvas, EditorZoom, type EditorMenuEntry } from "./canvas"
 import { addPage, orientationLabel, reorderPage, type DraftWidget, type EditorDraft, type EditorPage } from "./model"
 import type { ReviewTarget } from "./publish-review"
 import { createEditorStore } from "./store"
-import { defaultParking, findPlacement, findWidget, firstFree, generateMissingLayouts, insertWidget, lightFootprint, missingLayouts, moveWidgets, placementIssue, removeWidgets, type Footprint, type WidgetMove } from "./placement"
+import { defaultParking, findPlacement, findWidget, firstFree, generateMissingLayouts, insertWidget, lightFootprint, missingLayouts, moveWidgets, placementIssue, removeWidgets, type WidgetMove } from "./placement"
 import { WidgetInspector, type BindableLight } from "./widget-inspector"
+import { newWidget, placementSizes, type WidgetCatalog } from "./catalog"
+import { WidgetPicker } from "./widget-picker"
 import { DisplayInspector, PageInspector } from "./inspectors"
 import { PhonePreview } from "./phone-preview"
 
 const orientations = ["landscape", "portrait"] as const
 
-export function EditorWorkspace({ name, initial, store: suppliedStore, header, controls, notices, feedback, pagesLink, target, lightId, resources = [], footprints = [lightFootprint], readOnly = false, viewConfiguration, editorLink, narrowShell, narrowStatus, saveState, copyTargets = [], onCopyPage }: {
-  name: string; initial: EditorDraft; store?: ReturnType<typeof createEditorStore>; header?: ReactNode; controls?: ReactNode; notices?: ReactNode; lightId?: string;
+export function EditorWorkspace({ name, initial, store: suppliedStore, header, controls, notices, feedback, pagesLink, target, catalog, resources = [], readOnly = false, viewConfiguration, editorLink, narrowShell, narrowStatus, saveState, copyTargets = [], onCopyPage }: {
+  name: string; initial: EditorDraft; store?: ReturnType<typeof createEditorStore>; header?: ReactNode; controls?: ReactNode; notices?: ReactNode;
+  /** Installed widgets that can be added, previewed and configured. */
+  catalog: WidgetCatalog;
   readOnly?: boolean; viewConfiguration?: V1Configuration; target?: ReviewTarget;
-  resources?: readonly BindableLight[]; footprints?: Footprint[];
+  resources?: readonly BindableLight[];
   editorLink?: string; feedback?: ReactNode; pagesLink?: string;
   /** Wraps the phone layout in the Studio shell (Haku Flows N7) instead of the editor's own header. */
   narrowShell?: (content: ReactNode) => ReactNode
@@ -74,8 +77,6 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   const picked = !readOnly && widgetIds[0] ? findWidget(configuration, widgetIds[0]) : undefined
   const selected = picked?.page ?? pages.find(page => page.id === selection)
   const profile = configuration.profiles[orientation]
-  const defaultSize = footprints.find(size => size.cols === 2 && size.rows === 2) ?? footprints[0] ?? lightFootprint
-  const sizes = [defaultSize, ...footprints.filter(size => size !== defaultSize)]
   const full = configuration.pages.reduce((sum, page) => sum + page.widgets.length, 0) >= 100
   const unplaced = pages.reduce((total, page) => {
     const placed = new Set(page.layouts[orientation]?.placements.map(item => item.instanceId))
@@ -94,14 +95,20 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     setFocusPage({ id })
   }
 
-  function addLight(copy?: DraftWidget, pageId = selected?.id ?? pages[0]?.id) {
-    if (!lightId || !pageId || full) return
-    const id = crypto.randomUUID()
-    const widget = copy ? { ...structuredClone(copy), id } :
-      { id, definitionId: lightId, settings: { label: "Light" }, bindings: { light: null } }
-    commit(insertWidget(draft, pageId, widget, sizes))
-    setWidgetIds([id])
+  /** Adds widgets to a page, each in its first free spot; any that don't fit land in Unplaced. */
+  function addWidgets(widgets: DraftWidget[], pageId = selected?.id ?? pages[0]?.id) {
+    if (!pageId || !widgets.length) return
+    let next = draft
+    const room = Math.max(0, 100 - configuration.pages.reduce((sum, page) => sum + page.widgets.length, 0))
+    for (const widget of widgets.slice(0, room)) next = insertWidget(next, pageId, widget, placementSizes(catalog.get(widget.definitionId)))
+    if (next === draft) return
+    commit(next)
+    setWidgetIds(widgets.slice(0, room).map(widget => widget.id))
     setPicker(false)
+  }
+
+  function duplicate(copy: DraftWidget, pageId?: string) {
+    addWidgets([{ ...structuredClone(copy), id: crypto.randomUUID() }], pageId)
   }
 
   function move(moves: WidgetMove[]) {
@@ -133,7 +140,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     }
     if (modifier && event.key.toLowerCase() === "d") {
       event.preventDefault()
-      addLight(picked.widget)
+      duplicate(picked.widget)
       return
     }
     const strides: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
@@ -179,7 +186,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     const targets = widgetIds.includes(id) ? widgetIds : [id]
     return [
       ...(findPlacement(found.page, orientation, id) ? [{ label: "Unplace", icon: DashboardSquareRemoveIcon, onSelect: () => unplace(id) }] : []),
-      { label: "Duplicate", icon: Copy01Icon, disabled: full || !lightId, onSelect: () => addLight(found.widget, found.page.id) },
+      { label: "Duplicate", icon: Copy01Icon, disabled: full, onSelect: () => duplicate(found.widget, found.page.id) },
       { label: targets.length > 1 ? `Remove ${targets.length} widgets` : "Remove", icon: Delete02Icon, destructive: true, separatorBefore: true,
         onSelect: () => { commit(removeWidgets(draft, targets)); selectPage(found.page.id) } },
     ]
@@ -237,7 +244,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     {!narrowShell && controls && <div className="flex flex-wrap items-center gap-2">{controls}</div>}
     <div className="empty:hidden grid gap-2">{notices}</div>
     <PhonePreview pages={pages} selectedId={selected?.id ?? configuration.homePageId ?? undefined} onSelect={selectPage}
-      orientation={orientation} profile={profile} lightId={lightId} resources={resources} editorLink={editorLink} />
+      orientation={orientation} profile={profile} catalog={catalog} resources={resources} editorLink={editorLink} />
   </div>
   if (!wide && narrowShell) return narrowShell(narrowContent)
 
@@ -272,19 +279,19 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
           <div className="empty:hidden grid max-w-3xl gap-2 ps-8 pe-5 pt-1.5">
             {notices}
             {missing && <Alert variant="warning">Some pages are missing an enabled orientation.
-              <Button variant="outline" size="sm" onClick={() => commit(generateMissingLayouts(draft, defaultSize))}>Generate missing layouts</Button>
+              <Button variant="outline" size="sm" onClick={() => commit(generateMissingLayouts(draft, lightFootprint))}>Generate missing layouts</Button>
             </Alert>}
           </div>
         </div>
         {chrome > 0 && <ReactFlowProvider>
           <EditorCanvas configuration={configuration} orientation={orientation} selected={selected?.id} focusPage={focusPage} focusWidget={focusWidget}
             onSelect={selectPage} actions={pageActions} pageMenu={pageMenu} widgetMenu={widgetMenu}
-            onAddWidget={!readOnly && lightId && !full ? id => { selectPage(id); setPicker(true) } : undefined}
-            selectedWidgets={widgetIds} onSelectWidgets={setWidgetIds} onMoveWidgets={move} parking={draft.parking} resources={resources} footprints={footprints} readOnly={readOnly} lightId={lightId}
+            onAddWidget={!readOnly && catalog.size && !full ? id => { selectPage(id); setPicker(true) } : undefined}
+            selectedWidgets={widgetIds} onSelectWidgets={setWidgetIds} onMoveWidgets={move} parking={draft.parking} resources={resources} catalog={catalog} readOnly={readOnly}
             chrome={chrome}
             toolbar={<Toolbar aria-label="Canvas tools" className="editor-canvas-tools absolute z-10 bottom-[22px] left-1/2 h-12 -translate-x-1/2 items-center gap-1.5 border-haku-divider bg-haku-raised px-1.5 shadow-md">
               {!readOnly && <ToolbarGroup>
-                {lightId && <ToolbarButton disabled={full || !pages.length} onClick={() => setPicker(true)}
+                {catalog.size > 0 && <ToolbarButton disabled={full || !pages.length} onClick={() => setPicker(true)}
                   render={<Button variant="jade" size="sm" />}><StudioIcon icon={Add01Icon} />Add widget</ToolbarButton>}
                 <ToolbarButton disabled={configuration.pages.length >= 32} onClick={() => setEditPage({ name: "" })}
                   render={<Button variant="outline" size="sm" />}><StudioIcon icon={Layers01Icon} />Add page</ToolbarButton>
@@ -304,7 +311,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
         {picked ? <WidgetInspector key={picked.widget.id}
             selectedCount={widgetIds.length}
             widget={picked.widget} page={picked.page} pages={pages}
-            placement={findPlacement(picked.page, orientation, picked.widget.id)} resources={resources} footprints={footprints}
+            placement={findPlacement(picked.page, orientation, picked.widget.id)} resources={resources} entry={catalog.get(picked.widget.definitionId)}
             onEdit={widget => change({ ...configuration, pages: configuration.pages.map(page => page.id === picked.page.id
               ? { ...page, widgets: page.widgets.map(item => item.id === widget.id ? widget : item) } : page) })}
             onMove={target => move([{ id: picked.widget.id, target }])}
@@ -317,28 +324,15 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
               else showPlacementIssue("No free space for that footprint.")
             }} />
           : selected ? <PageInspector page={selected} index={pages.indexOf(selected)} profile={profile} orientation={orientation}
-            readOnly={readOnly} lightId={lightId} onSelectWidget={widget => {
+            readOnly={readOnly} catalog={catalog} onSelectWidget={widget => {
               setWidgetIds([widget.id])
               setFocusWidget({ id: widget.id })
             }} />
           : <DisplayInspector name={name} configuration={configuration} orientation={orientation} pages={pages} onRevealPage={revealPage} />}
       </aside>
     </div> : narrowContent}
-    <Dialog open={picker} onOpenChange={setPicker}>
-      <DialogPopup>
-        <DialogHeader>
-          <DialogTitle>Add widget</DialogTitle>
-          <DialogDescription>Choose a widget for {selected?.name ?? pages[0]?.name}.</DialogDescription>
-          <div className="h-32 max-w-[10rem] editor-light-preview">
-            <DisplaySurface><LightWidget rows={2} widget={{ id: "preview", definitionId: lightId ?? "", settings: { label: "Light" }, bindings: {} }} /></DisplaySurface>
-          </div>
-        </DialogHeader>
-        <DialogFooter>
-          <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
-          <Button variant="jade" onClick={() => addLight()}>Add Light</Button>
-        </DialogFooter>
-      </DialogPopup>
-    </Dialog>
+    <WidgetPicker open={picker} onOpenChange={setPicker} catalog={catalog} pageName={selected?.name ?? pages[0]?.name}
+      onAdd={entries => addWidgets(entries.map(entry => newWidget(entry)))} />
     <Dialog open={Boolean(copying)} onOpenChange={open => { if (!open && !copying?.busy) setCopying(null) }}>
       {copying && <DialogPopup showCloseButton={false}>
         <form onSubmit={event => void copyPage(event)}>

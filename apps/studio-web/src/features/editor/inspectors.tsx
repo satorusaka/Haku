@@ -9,6 +9,7 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/c
 import { orientationLabel, type DraftWidget, type EditorPage } from "./model"
 import { findPlacement } from "./placement"
 import { widgetName } from "./widget-inspector"
+import { isLight, type WidgetCatalog } from "./catalog"
 
 export const inspectorLabel = "font-mono text-xs/4 font-normal tracking-wider text-haku-secondary uppercase sm:text-xs/4"
 
@@ -73,13 +74,13 @@ export function DisplayInspector({ name, configuration, orientation, pages, onRe
 }
 
 /** The inspector shown when a page is selected. */
-export function PageInspector({ page, index, profile, orientation, readOnly, lightId, onSelectWidget }: {
+export function PageInspector({ page, index, profile, orientation, readOnly, catalog, onSelectWidget }: {
   page: EditorPage
   index: number
   profile?: GridProfile
   orientation: Orientation
   readOnly: boolean
-  lightId?: string
+  catalog: WidgetCatalog
   onSelectWidget: (widget: DraftWidget) => void
 }) {
   const placed = page.layouts[orientation]?.placements.length ?? 0
@@ -99,7 +100,7 @@ export function PageInspector({ page, index, profile, orientation, readOnly, lig
     </Field>
     {page.widgets.length > 0 && <InspectorSection title="Widgets">
       <div role="group" aria-label="Widgets" className="grid gap-0.5">{page.widgets.map(widget =>
-        <ListRow key={widget.id} icon={widget.definitionId === lightId ? BulbIcon : DashboardSquare01Icon} label={widgetName(widget)}
+        <ListRow key={widget.id} icon={isLight(catalog.get(widget.definitionId)) ? BulbIcon : DashboardSquare01Icon} label={widgetName(widget)}
           note={findPlacement(page, orientation, widget.id) ? undefined : "Unplaced"} onClick={() => onSelectWidget(widget)} />)}
       </div>
     </InspectorSection>}

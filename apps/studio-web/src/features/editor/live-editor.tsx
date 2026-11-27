@@ -1,5 +1,5 @@
-import { useRef, useState } from "react"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useMemo, useRef, useState } from "react"
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { FieldIssue } from "@haku/contracts"
 import { Link, useBeforeUnload, useBlocker, useHref, useParams } from "react-router"
 import { ArrowLeft02Icon, ReloadIcon, Upload04Icon } from "@hugeicons/core-free-icons"
@@ -25,6 +25,7 @@ import { createEditorStore } from "./store"
 import { copyPageInto, type EditorDraft, type EditorPage } from "./model"
 import { publicationChanges, PublishReview, reviewIssues, sameConfiguration, type ReviewTarget } from "./publish-review"
 import { EditorWorkspace } from "./workspace"
+import { catalogOf, type WidgetCatalog } from "./catalog"
 
 export default function LiveEditor() {
   const { displayId = "" } = useParams()
@@ -41,12 +42,18 @@ function EditorLoader({ displayId }: { displayId: string }) {
   const definitions = useQuery({
     queryKey: ["editor", "widgets"], queryFn: ({ signal }) => studioApi.widgets(signal), enabled: display.isSuccess,
   })
-  const light = definitions.data?.find(widget => widget.key === "haku.light")
-  const manifest = useQuery({
-    queryKey: ["editor", "widgets", light?.id, light?.activeVersionId],
-    queryFn: ({ signal }) => studioApi.widgetVersion(light!.id, light!.activeVersionId, signal),
-    enabled: Boolean(light),
+  // Every installed widget's active package, so the editor can preview, configure and size any of them.
+  const versions = useQueries({
+    queries: (definitions.data ?? []).map(widget => ({
+      queryKey: ["editor", "widgets", widget.id, widget.activeVersionId],
+      queryFn: ({ signal }: { signal: AbortSignal }) => studioApi.widgetVersion(widget.id, widget.activeVersionId, signal),
+    })),
   })
+  const versionsReady = versions.every(query => query.isSuccess)
+  const catalog = useMemo(() => versionsReady && definitions.data ? catalogOf(definitions.data.flatMap((widget, index) => {
+    const version = versions[index]?.data
+    return version ? [{ id: widget.id, key: widget.key, title: widget.title, manifest: version.package }] : []
+  })) : undefined, [definitions.data, versionsReady, versions])
   const spaceId = display.data?.spaceId
   const resources = useQuery({
     queryKey: ["spaces", spaceId, "resources"],
@@ -60,9 +67,9 @@ function EditorLoader({ displayId }: { displayId: string }) {
   })
   const current = useDisplayConfiguration(display.data)
   const ready = useServerReady()
-  const error = display.error ?? draft.error ?? definitions.error ?? manifest.error ?? resources.error
+  const error = display.error ?? draft.error ?? definitions.error ?? versions.find(query => query.error)?.error ?? resources.error
 
-  if (!display.data || !draft.data || !definitions.data || (light && !manifest.data) || !resources.data) {
+  if (!display.data || !draft.data || !definitions.data || !catalog || !resources.data) {
     return <main className="grid content-start justify-items-start gap-4 p-6">
       <Button variant="outline" render={<Link to="/displays" />}><StudioIcon icon={ArrowLeft02Icon} />Back to Displays</Button>
       {error ? <>
@@ -71,7 +78,7 @@ function EditorLoader({ displayId }: { displayId: string }) {
           if (display.isError) void display.refetch()
           if (draft.isError) void draft.refetch()
           if (definitions.isError) void definitions.refetch()
-          if (manifest.isError) void manifest.refetch()
+          for (const query of versions) if (query.isError) void query.refetch()
           if (resources.isError) void resources.refetch()
         }}><StudioIcon icon={ReloadIcon} />Try again</Button>
       </> : <p role="status" className="flex items-center gap-2"><Spinner />Loading editor…</p>}
@@ -79,7 +86,7 @@ function EditorLoader({ displayId }: { displayId: string }) {
   }
 
   return <LiveDraft name={display.data.name} displayId={displayId} initial={draft.data} resources={resources.data}
-    lightId={light?.id} footprints={manifest.data?.package.footprints ?? []}
+    catalog={catalog}
     published={current.data?.source === "published" && display.data.activeRevisionId
       ? { id: display.data.activeRevisionId, ...current.data } : undefined}
     ready={ready.data}
@@ -93,9 +100,9 @@ function fromServer(draft: Draft): EditorDraft {
 type SaveSnapshot = { document: EditorDraft; version: number; revision: string | null }
 type ReviewSnapshot = { document: EditorDraft; expectedRevision: string | null; published?: Draft["configuration"] }
 
-function LiveDraft({ name, displayId, initial, resources, lightId, footprints, published, ready, copyTargets }: {
+function LiveDraft({ name, displayId, initial, resources, catalog, published, ready, copyTargets }: {
   name: string; displayId: string; initial: Draft; resources: Awaited<ReturnType<typeof studioApi.spaceResources>>
-  lightId?: string; footprints: { cols: number; rows: number }[]
+  catalog: WidgetCatalog
   published?: Pick<Revision, "id" | "configuration" | "publishedAt">; ready?: boolean
   copyTargets: { id: string; name: string }[]
 }) {
@@ -123,7 +130,8 @@ function LiveDraft({ name, displayId, initial, resources, lightId, footprints, p
   const dirty = draft !== saved.document
   const unpublishedChanges = published ? publicationChanges(draft.configuration, published.configuration).length : undefined
   const noUnpublishedChanges = published?.id === saved.revision && unpublishedChanges === 0
-  const unsupported = !lightId || draft.configuration.pages.some(page => page.widgets.some(widget => widget.definitionId !== lightId))
+  // Widgets whose definition isn't installed can't be previewed or sized, so the editor opens read-only.
+  const unsupported = draft.configuration.pages.some(page => page.widgets.some(widget => !catalog.has(widget.definitionId)))
   const blocker = useBlocker(({ currentLocation, nextLocation }) => (dirty || publishing) && (
     currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search
   ) && !nextLocation.pathname.endsWith("/sign-in"))
@@ -221,7 +229,7 @@ function LiveDraft({ name, displayId, initial, resources, lightId, footprints, p
 
   async function publish() {
     if (!review || publishLock.current || unchecked || conflict || review.document !== store.getState().draft) return
-    if (reviewIssues(review.document.configuration, resources, footprints).length) return
+    if (reviewIssues(review.document.configuration, resources, catalog).length) return
     publishLock.current = true
     setPublishing(true)
     setPublishError("")
@@ -294,7 +302,7 @@ function LiveDraft({ name, displayId, initial, resources, lightId, footprints, p
       onClick={() => setView("draft")}>Draft</SegmentedControlItem>
   </SegmentedControl>
   return <>
-    <EditorWorkspace name={name} initial={saved.document} store={store} lightId={lightId} resources={resources} footprints={footprints}
+    <EditorWorkspace name={name} initial={saved.document} store={store} catalog={catalog} resources={resources}
       editorLink={new URL(editorHref, window.location.origin).href}
       pagesLink={pagesLink} feedback={feedback} saveState={saveState} copyTargets={copyTargets} onCopyPage={copyPage} readOnly={readOnly || publishing} viewConfiguration={publishedView} target={target} header={<>
         <ServerStatus status={ready === undefined ? "checking" : ready ? "online" : "offline"} />
@@ -322,14 +330,14 @@ function LiveDraft({ name, displayId, initial, resources, lightId, footprints, p
           Studio couldn’t confirm the publication.
           <Button variant="outline" className="justify-self-start" onClick={() => void checkPublication(unchecked)}>Check publication</Button>
         </Alert>}
-        {unsupported && <Alert>This display contains widgets that the Light editor cannot edit.</Alert>}
+        {unsupported && <Alert>This display has widgets that aren’t installed in Haku, so the editor is read-only.</Alert>}
         {conflict ? <Alert variant="warning">
           A newer draft is available. Your changes are still here.
           <Button variant="outline" size="sm" onClick={() => setReloadOpen(true)}>Reload draft</Button>
         </Alert> : error !== null && <Alert variant="error">{problemMessage(error)}</Alert>}
       </>} />
     {review && <PublishReview name={name} configuration={review.document.configuration} live={review.published} resources={resources}
-      issues={reviewIssues(review.document.configuration, resources, footprints)} serverIssues={serverIssues} error={publishError}
+      issues={reviewIssues(review.document.configuration, resources, catalog)} serverIssues={serverIssues} error={publishError}
       busy={publishing} blocked={Boolean(unchecked) || conflict}
       onClose={() => setReview(null)} onPublish={() => void publish()}
       onGoTo={value => { setTarget({ ...value }); setReview(null) }} />}
