@@ -1,6 +1,6 @@
 # Sample temperature readout extension
 
-The smallest read-only extension: one declarative widget that shows a labelled number, and a JSON connector that reads a single temperature from an HTTP endpoint. The Studio rehearsal installs this release to check that a widget other than the built-in Light can be added from the picker, bound, published and shown live, stale and recovered on a paired display.
+The smallest read-only extension: one declarative widget that shows a labelled number, and a JSON connector that reads a single temperature from an HTTP endpoint. The Studio rehearsal lists this release in a curated catalog, installs and connects it through Studio's Extensions screens, then adds its widget from the picker, binds and publishes it, and checks it live, stale and recovered on a paired display.
 
 ## Validate the release
 

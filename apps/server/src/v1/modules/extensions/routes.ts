@@ -40,8 +40,8 @@ function presentRelease(staged: StagedExtension, curated: boolean) {
   const { manifest, manifestDigest, commit, source, widgets, connector } = staged
   return {
     manifest, manifestDigest, commit, version: manifest.version, githubId: source.githubId, repository: source.repository, curated,
-    widgets: widgets.map(widget => ({ key: widget.key, title: widget.title, release: widget.release })),
-    hasConnector: Boolean(connector),
+    widgets: widgets.map(widget => ({ key: widget.key, title: widget.title, release: widget.release, package: widget })),
+    hasConnector: Boolean(connector), connector: connector ?? null,
   }
 }
 

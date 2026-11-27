@@ -34,7 +34,7 @@ const accounts = {
 const database = new URL(process.env.HAKU_REHEARSAL_DATABASE)
 const admin = new pg.Client({ connectionString: database.href })
 const rolePassword = randomBytes(18).toString('hex')
-let pool, app, front, issuerServer, commands, integrations, closeHomeAssistant, thermometer
+let pool, app, front, issuerServer, commands, integrations, closeHomeAssistant, thermometer, github
 try {
   await admin.connect()
   await admin.query("CREATE ROLE v1_rehearsal_serve LOGIN PASSWORD '" + rolePassword + "'")
@@ -66,6 +66,14 @@ try {
   let appPort
   front = createServer({ cert, key }, async (req, res) => {
     const url = new URL(req.url, 'https://rehearsal')
+    if (url.pathname === '/__rehearsal/github' && req.method === 'PUT' && github) {
+      // Lets the e2e suite take the fake GitHub offline to show the cached catalog.
+      let body = ''
+      for await (const chunk of req) body += chunk
+      Object.assign(github.state, JSON.parse(body))
+      res.writeHead(204)
+      return res.end()
+    }
     if (url.pathname === '/__rehearsal/temperature' && req.method === 'PUT' && thermometer) {
       // Lets the e2e suite change the sample thermometer's reading or take it offline.
       let body = ''
@@ -144,6 +152,14 @@ try {
   issuerCallback = provider.callback()
 
 
+  const temperatureRelease = new URL('../../../examples/http-json-temperature/releases/1.0.0/', import.meta.url)
+  github = await fakeGitHubExtensions([
+    { directory: temperatureRelease },
+    { directory: temperatureRelease, version: '1.0.1', tamper: true, latest: false },
+    { directory: temperatureRelease, version: '2.0.0', serverMajor: 2, latest: false },
+  ], { catalog: { repository: 'example-public/haku-catalog', entries: [
+    { repository: 'example-public/haku-sample-temperature', title: 'Sample temperature readout', version: '1.0.0' },
+  ] } })
   const context = createContextEvaluator(pool)
   integrations = createIntegrationLifecycle(pool, randomBytes(32))
   commands = createRuntimeCommands(pool, integrations)
@@ -151,10 +167,9 @@ try {
   app = createV1App(() => true, false, {
     pool, origin, cursorKey: randomBytes(32), serveDisplay: true, serveStudio: true, integrations, commands, context,
     oidc: { issuer, clientId, clientSecret },
-    // The sample temperature extension (examples/http-json-temperature), served as if from GitHub.
-    extensions: { githubRead: (await fakeGitHubExtensions([
-      { directory: new URL('../../../examples/http-json-temperature/releases/1.0.0/', import.meta.url) },
-    ])).read },
+    // The sample temperature extension (examples/http-json-temperature), served as if from GitHub and listed in a
+    // curated catalog. 1.0.1 fails its digest check and 2.0.0 needs another server, for the release error states.
+    extensions: { curatedRepository: 'example-public/haku-catalog', githubRead: github.read },
     setup: { digest: digestToken(code), expiresAt: Date.now() + 600000 },
   })
   await app.listen({ host: '127.0.0.1', port: 0 })
@@ -219,6 +234,8 @@ Disposable Haku is running. Everything is deleted when you press Ctrl+C.
   Owner             ${accounts.owner.username} / ${accounts.owner.password}
   Editor (Home)     ${accounts.editor.username} / ${accounts.editor.password}
   Spaces            Home (with Hallway clock), Studio flat (with Office portrait)
+  Extensions        Sample temperature readout in the curated catalog (1.0.1 fails its checks, 2.0.0 is incompatible)
+  Thermometer       ${thermometer ? `http://${fixtureAddress}:${thermometer.server.address().port}/temperature (allow private network addresses)` : 'needs a private IPv4 interface'}
 
 To pair a display, open a pairing link from Studio in a separate browser window
 (a private window or another browser profile) and select Confirm pairing.

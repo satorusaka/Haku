@@ -4,23 +4,28 @@ import {
   AlertCircleIcon as CircleAlertIcon,
   CheckmarkCircle02Icon as CircleCheckIcon,
   Home01Icon as HomeIcon,
+  InformationCircleIcon,
+  Package01Icon as PackageIcon,
   Plug01Icon as PlugIcon,
 } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { useEffect, useId, useRef, useState, type FormEvent } from "react"
-import { Link } from "react-router"
+import { Link, useSearchParams } from "react-router"
 import { studioApi, type ConnectionConfig, type ConnectionKind } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { PageHeader } from "@/components/haku/page-header"
 import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardFooter, CardHeader, CardDescription, CardTitle } from "@/components/ui/card"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { LiveShell } from "@/features/live-shell"
+import { useInstalledExtensions, type InstalledExtension } from "@/features/extensions/data"
 import { useMediaQuery } from "@/shell/use-media-query"
+import { StatusBadge } from "@/shell/status-badge"
 import { integrationKeys, refreshIntegrations } from "./data"
+import { ExtensionConnect } from "./extension-connect"
 
 const providers = [
   { kind: "home-assistant", title: "Home Assistant", detail: "Connect lights from a Home Assistant server.", icon: HomeIcon },
@@ -30,30 +35,73 @@ const providers = [
 export default function AddIntegration() {
   const [kind, setKind] = useState<ConnectionKind | null>(null)
   const [open, setOpen] = useState(false)
-  const trigger = useRef<HTMLButtonElement>(null)
+  const [params, setParams] = useSearchParams()
+  const installed = useInstalledExtensions()
+  const connectors = (installed.data ?? []).filter(extension => extension.manifest.connector)
+  const requested = connectors.find(extension => extension.id === params.get("extension"))
+  const [extension, setExtension] = useState<InstalledExtension | null>(null)
+  const [extensionOpen, setExtensionOpen] = useState(false)
+  const trigger = useRef<HTMLElement | null>(null)
   const phone = useMediaQuery("(width < 768px)")
 
+  // Set up connection on an extension's page (K9) lands here with that extension's connector open.
+  useEffect(() => {
+    if (requested && !extension) { setExtension(requested); setExtensionOpen(true) }
+  }, [requested, extension])
+
   return <LiveShell section="integrations" title="Add integration" detail>
-    <PageHeader title="Add integration" description={<p>Each connection is its own integration with its own resources.</p>}>
+    <PageHeader title="Add integration" description={<p>Built-in integrations ship with Haku. Installed extensions add more. Each connection is its own integration.</p>}>
       <Link className="mt-3 inline-block text-sm underline underline-offset-2 lg:hidden" to="/integrations">Back to Integrations</Link>
     </PageHeader>
-    <div className="grid max-w-[720px] gap-4 px-4 pb-8 sm:grid-cols-2 sm:px-6 lg:px-10">
-      {providers.map(provider => <Card key={provider.kind}>
+    <ul aria-label="Integration kinds" className="grid max-w-[1080px] gap-4 px-4 pb-6 sm:grid-cols-2 sm:px-6 lg:grid-cols-3 lg:px-10">
+      {providers.map(provider => <li key={provider.kind}><Card className="h-full">
         <CardHeader>
-          <StudioIcon icon={provider.icon} aria-hidden className="mb-2 size-5 text-haku-secondary" />
+          <div className="mb-2 flex items-start justify-between gap-2">
+            <StudioIcon icon={provider.icon} aria-hidden className="size-5 text-haku-secondary" />
+            <StatusBadge tone="positive">Built-in</StatusBadge>
+          </div>
           <CardTitle render={<h2 />}>{provider.title}</CardTitle>
           <CardDescription>{provider.detail}</CardDescription>
         </CardHeader>
-        <CardFooter className="justify-end">
+        <CardFooter className="mt-auto justify-end">
           <Button variant="outline" aria-label={`Add ${provider.title}`}
             onClick={event => { trigger.current = event.currentTarget; setKind(provider.kind); setOpen(true) }}>
             <StudioIcon icon={Add01Icon} />Add
           </Button>
         </CardFooter>
-      </Card>)}
+      </Card></li>)}
+      {connectors.map(item => <li key={item.id}><Card className="h-full">
+        <CardHeader>
+          <div className="mb-2 flex items-start justify-between gap-2">
+            <StudioIcon icon={PackageIcon} aria-hidden className="size-5 text-haku-secondary" />
+            <StatusBadge tone="info">Extension</StatusBadge>
+          </div>
+          <CardTitle render={<h2 />}>{item.manifest.title}</CardTitle>
+          <CardDescription>From the {item.manifest.title} extension, {item.activeVersion}. Read-only.</CardDescription>
+        </CardHeader>
+        <CardFooter className="mt-auto justify-end">
+          <Button variant="outline" aria-label={`Add ${item.manifest.title}`}
+            onClick={event => { trigger.current = event.currentTarget; setExtension(item); setExtensionOpen(true) }}>
+            <StudioIcon icon={Add01Icon} />Add
+          </Button>
+        </CardFooter>
+      </Card></li>)}
+    </ul>
+    <div className="max-w-[1080px] px-4 pb-8 sm:px-6 lg:px-10">
+      <Alert variant="info">
+        <StudioIcon icon={InformationCircleIcon} aria-hidden />
+        <AlertTitle>Looking for another service?</AlertTitle>
+        <AlertDescription>Find more integrations and widgets in Extensions. Install one once, then add a connection here.</AlertDescription>
+        <AlertAction><Button variant="outline" size="sm" render={<Link to="/extensions" />}>Browse extensions</Button></AlertAction>
+      </Alert>
     </div>
     {kind && <Connect key={kind} kind={kind} phone={phone} open={open} onOpenChange={setOpen}
-      finalFocus={() => trigger.current} onDismissed={() => setKind(null)} />}
+      finalFocus={() => trigger.current as HTMLButtonElement | null} onDismissed={() => setKind(null)} />}
+    {extension && <ExtensionConnect key={extension.id} extension={extension} phone={phone} open={extensionOpen} onOpenChange={setExtensionOpen}
+      finalFocus={() => trigger.current} onDismissed={() => {
+        setExtension(null)
+        if (params.has("extension")) setParams({}, { replace: true })
+      }} />}
   </LiveShell>
 }
 
