@@ -115,3 +115,44 @@
 [data-haku-display-theme] .hd-pkg[data-compact="true"] { padding: 5px; }
 [data-haku-display-theme] .hd-pkg[data-compact="true"] .hd-pkg-stack { gap: 3px; }
 [data-haku-display-theme] .hd-pkg[data-compact="true"] .hd-pkg-value { font-size: 19px; padding: 3px; }
+/* Display clock nodes (ADR-023): the time fills its well like a value; the date sits below as a caption. */
+[data-haku-display-theme] .hd-pkg-time {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 0;
+  padding: 6px;
+  border-radius: 10px;
+  background: var(--hd-well);
+  color: var(--hd-well-text);
+  font: 400 40px/1 "Geist Mono Variable", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+[data-haku-display-theme] .hd-pkg-time small { align-self: flex-end; color: var(--hd-label); font-size: 12px; text-transform: uppercase; }
+[data-haku-display-theme] .hd-pkg-date { color: var(--hd-label); font-size: 13px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+[data-haku-display-theme] .hd-pkg-text[data-variant="title"] { color: var(--hd-well-text); font-size: 18px; font-weight: 500; white-space: normal; }
+[data-haku-display-theme] .hd-pkg-text[data-variant="body"] {
+  flex: 1;
+  color: var(--hd-label);
+  font-size: 14px;
+  line-height: 1.35;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+}
+[data-haku-display-theme] .hd-pkg[data-compact="true"] .hd-pkg-time { font-size: 26px; padding: 3px; }
+[data-haku-display-theme] .hd-pkg-date[data-style="short"] {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  border-radius: 10px;
+  background: var(--hd-well);
+  color: var(--hd-well-text);
+  font: 400 28px/1 "Geist Mono Variable", ui-monospace, monospace;
+  text-transform: uppercase;
+}

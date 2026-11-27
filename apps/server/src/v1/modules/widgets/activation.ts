@@ -142,7 +142,7 @@ export async function activateExtensionWidgets(
 
 export async function retireWidgetDefinition(db: PoolClient, id: string) {
   const definition = await lockDefinition(db, id)
-  if (definition.key === builtInLightKey) throw new V1Problem(409, 'BUILTIN_WIDGET', 'Conflict')
+  if (definition.key === builtInLightKey || definition.key.startsWith('haku.')) throw new V1Problem(409, 'BUILTIN_WIDGET', 'Conflict')
   await requireUnreferencedDefinition(db, id)
   await db.query('UPDATE haku_v1.widget_definitions SET retired = true, active_version_id = NULL WHERE id = $1', [id])
 }

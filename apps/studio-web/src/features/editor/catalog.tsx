@@ -1,5 +1,5 @@
 import "@haku/renderer-react/style.css"
-import type { V1RuntimeWidgetState, V1WidgetPackage } from "@haku/contracts"
+import type { V1RuntimeWidgetState, V1WidgetNode, V1WidgetPackage } from "@haku/contracts"
 import { LightWidget, PackageWidget, type DisplayIntent } from "@haku/renderer-react"
 import type { DraftWidget } from "./model"
 import { lightFootprint, type Footprint } from "./placement"
@@ -82,4 +82,10 @@ export function WidgetPreview({ widget, entry, rows, cols, state, onIntent }: {
   if (isLight(entry)) return <LightWidget widget={widget} rows={rows} state={state} onIntent={onIntent} />
   if (entry) return <PackageWidget widget={widget} manifest={entry.manifest} rows={rows} cols={cols} state={state} onIntent={onIntent} />
   return <div className="editor-unsupported">{widgetName(widget)}</div>
+}
+
+/** Every node of a package's tree, depth first. */
+export function nodesOf(manifest: V1WidgetPackage): V1WidgetNode[] {
+  const walk = (node: V1WidgetNode): V1WidgetNode[] => node.type === "stack" ? [node, ...node.children.flatMap(walk)] : [node]
+  return walk(manifest.root)
 }
