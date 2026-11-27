@@ -10,13 +10,18 @@ const footprint = footprintSchema.extend({ cols: z.int().min(1).max(40), rows: z
 
 export type V1WidgetNode =
   | { type: 'stack'; children: V1WidgetNode[] }
-  | { type: 'text'; setting: string }
+  | { type: 'text'; setting: string; variant?: 'title' | 'body' }
   | { type: 'value'; input: string; field: string }
   | { type: 'powerControl'; input: string; action: 'setPower' }
+  // The display's own clock (ADR-023). hourCycle names a setting whose value is 'h23' or 'h12'.
+  | { type: 'time'; hourCycle?: string }
+  | { type: 'date'; style: 'long' | 'short' }
 
 const node: z.ZodType<V1WidgetNode> = z.lazy(() => z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('stack'), children: z.array(node).min(1).max(32) }),
-  z.strictObject({ type: z.literal('text'), setting: mapKey }),
+  z.strictObject({ type: z.literal('text'), setting: mapKey, variant: z.enum(['title', 'body']).optional() }),
+  z.strictObject({ type: z.literal('time'), hourCycle: mapKey.optional() }),
+  z.strictObject({ type: z.literal('date'), style: z.enum(['long', 'short']) }),
   z.strictObject({ type: z.literal('value'), input: mapKey, field: mapKey }),
   z.strictObject({ type: z.literal('powerControl'), input: mapKey, action: z.literal('setPower') }),
 ]))
@@ -44,6 +49,13 @@ export const v1WidgetPackageSchema = z.strictObject({
     }
     if (node.type === 'text') {
       if (!Object.hasOwn(manifest.settingDefaults, node.setting)) invalid([...path, 'setting'], 'Declare the text setting in settingDefaults.')
+      return
+    }
+    if (node.type === 'date') return
+    if (node.type === 'time') {
+      if (node.hourCycle === undefined) return
+      const value = manifest.settingDefaults[node.hourCycle]
+      if (value !== 'h23' && value !== 'h12') invalid([...path, 'hourCycle'], "Declare the hour-cycle setting in settingDefaults as 'h23' or 'h12'.")
       return
     }
     if (!Object.hasOwn(manifest.inputs, node.input)) {

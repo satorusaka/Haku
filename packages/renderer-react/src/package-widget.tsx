@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { V1RuntimeInputState, V1RuntimeWidgetState, V1WidgetNode, V1WidgetPackage } from '@haku/contracts'
 import type { DisplayIntent, DisplayWidget, LightFeedback } from './index.tsx'
 
@@ -9,6 +9,24 @@ type Context = {
   feedback?: LightFeedback
   onIntent?: (intent: DisplayIntent) => void
   compact: boolean
+  now: Date
+}
+
+/** The display's clock, updated on each minute boundary. A fixed `now` (previews, tests) stops it. */
+function useMinuteClock(fixed?: Date) {
+  const [now, setNow] = useState(() => fixed ?? new Date())
+  useEffect(() => {
+    if (fixed) { setNow(fixed); return }
+    let timer: ReturnType<typeof setTimeout>
+    const schedule = () => {
+      const current = new Date()
+      setNow(current)
+      timer = setTimeout(schedule, 60_000 - (current.getSeconds() * 1000 + current.getMilliseconds()) + 50)
+    }
+    schedule()
+    return () => clearTimeout(timer)
+  }, [fixed?.getTime()])
+  return now
 }
 
 function settingText(context: Context, key: string) {
@@ -42,7 +60,22 @@ function renderNode(node: V1WidgetNode, context: Context, path: string): ReactNo
       return <div key={path} className="hd-pkg-stack">{node.children.map((child, index) => renderNode(child, context, `${path}.${index}`))}</div>
     case 'text': {
       const text = settingText(context, node.setting)
-      return text ? <span key={path} className="hd-pkg-text" title={text}>{text}</span> : null
+      return text ? <span key={path} className="hd-pkg-text" data-variant={node.variant} title={text}>{text}</span> : null
+    }
+    case 'time': {
+      const cycle = node.hourCycle ? settingText(context, node.hourCycle) : 'h23'
+      const parts = new Intl.DateTimeFormat(undefined, cycle === 'h12' ? { hour: 'numeric', minute: '2-digit', hourCycle: 'h12' } : { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+        .formatToParts(context.now)
+      const time = parts.filter(part => part.type !== 'dayPeriod').map(part => part.value).join('').trim()
+      const period = parts.find(part => part.type === 'dayPeriod')?.value
+      return <time key={path} className="hd-pkg-time" dateTime={context.now.toISOString()}>
+        <span>{time}</span>{period && <small>{period}</small>}
+      </time>
+    }
+    case 'date': {
+      const text = new Intl.DateTimeFormat(undefined, node.style === 'long'
+        ? { weekday: 'short', day: 'numeric', month: 'long' } : { weekday: 'short', day: 'numeric' }).format(context.now)
+      return <time key={path} className="hd-pkg-date" data-style={node.style} dateTime={context.now.toISOString().slice(0, 10)}>{text}</time>
     }
     case 'value': {
       // A unit node is shown with the value it belongs to, so skip a standalone `unit` field.
@@ -87,7 +120,7 @@ function status(context: Context) {
  * Renders any declarative widget package: a tile with the package's node tree, using the Display theme.
  * It reads settings and live input values only, so Studio previews and the kiosk draw the same widget.
  */
-export function PackageWidget({ widget, manifest, rows, cols = 2, state, feedback, onIntent }: {
+export function PackageWidget({ widget, manifest, rows, cols = 2, state, feedback, onIntent, now }: {
   widget: DisplayWidget
   manifest: V1WidgetPackage
   rows: number
@@ -95,8 +128,11 @@ export function PackageWidget({ widget, manifest, rows, cols = 2, state, feedbac
   state?: V1RuntimeWidgetState
   feedback?: LightFeedback
   onIntent?: (intent: DisplayIntent) => void
+  /** Fixes the time and date nodes, for previews and tests. */
+  now?: Date
 }) {
-  const context: Context = { widget, manifest, state, feedback, onIntent, compact: rows === 1 || cols === 1 }
+  const clock = useMinuteClock(now)
+  const context: Context = { widget, manifest, state, feedback, onIntent, compact: rows === 1 || cols === 1, now: clock }
   const label = settingText(context, 'label') || manifest.title
   const note = feedback?.message ?? status(context)
   const stale = Object.keys(manifest.inputs).some(key => state?.inputs[key]?.availability === 'stale')

@@ -336,3 +336,47 @@ test("Editors can’t open Extensions", async ({ browser }) => {
     await context.close()
   }
 })
+
+test("built-in Clock, Date and Text publish without resources and follow the display's clock", async ({ page, browser }, info) => {
+  await openOwnerStudio(page)
+  async function send(method: string, path: string, status: number, data?: unknown) {
+    const response = await page.request.fetch(`${origin}/api/v1${path}`, { method, headers, data })
+    expect(response.status(), `${method} ${path}`).toBe(status)
+    return status === 204 ? undefined : response.json()
+  }
+  const { items: widgets } = await send("GET", "/widgets", 200)
+  const builtIn = (key: string) => widgets.find((item: { key: string }) => item.key === key)
+  for (const key of ["haku.clock", "haku.date", "haku.text"]) expect(builtIn(key)?.extension).toBeNull()
+  const { items: spaces } = await send("GET", "/spaces", 200)
+  const space = spaces.find((item: { name: string }) => item.name === "Home")
+  const { id } = await send("POST", `/spaces/${space.id}/displays`, 201, { name: "Hall clock" })
+  const path = `/displays/${id}`
+  const { version, configuration } = await send("GET", path + "/draft", 200) as { version: number; configuration: V1Configuration }
+  const home = configuration.pages[0]!
+  const add = (key: string, settings: Record<string, string>, col: number, cols: number) => {
+    const instanceId = crypto.randomUUID()
+    home.widgets.push({ id: instanceId, definitionId: builtIn(key).id, settings, bindings: {} })
+    home.layouts.landscape!.placements.push({ instanceId, col, row: 0, cols, rows: 2 })
+  }
+  add("haku.clock", { label: "Hall clock", hourCycle: "h12" }, 0, 4)
+  add("haku.date", { label: "Today" }, 4, 2)
+  add("haku.text", { label: "Notice", title: "Bins tonight", body: "Green bin out by 8 pm." }, 6, 4)
+  const saved = await send("PUT", path + "/draft", 200, { expectedVersion: version, configuration })
+  await send("POST", path + "/publications", 201, { expectedVersion: saved.version, expectedRevisionId: null })
+  const { pairingUrl } = await send("POST", path + "/pairing-links", 201)
+  const kiosk = await browser.newContext({ ignoreHTTPSErrors: insecure, viewport: { width: 800, height: 480 }, locale: "en-GB" })
+  try {
+    await kiosk.clock.setFixedTime(new Date("2026-11-21T21:41:00"))
+    const display = await kiosk.newPage()
+    await confirmPairing(display, pairingUrl)
+    const clock = display.getByRole("article", { name: "Hall clock" })
+    await expect(clock.locator(".hd-pkg-time")).toHaveText(/^9:41\s*pm$/i)
+    await expect(clock).toContainText("Sat 21 November")
+    await expect(display.getByRole("article", { name: "Today" })).toContainText("Sat 21")
+    await expect(display.getByRole("article", { name: "Notice" })).toContainText("Green bin out by 8 pm.")
+    await expect(display.getByRole("article", { name: "Hall clock" }).getByRole("status")).toHaveCount(0)
+    await capture(display, info, "display-clock-date-text")
+  } finally {
+    await kiosk.close()
+  }
+})

@@ -33,6 +33,6 @@ Bind expressions to typed inputs declared by the component and resolved for its 
 
 ## Validation and compatibility
 
-The preferred flow validates schema version, allowed node types and properties, binding and action references, footprint and slot compatibility, media references, and execution limits. Document size, depth, repeat counts, expression complexity, and chart data need explicit bounds. The numeric limits, null and error semantics, version and migration policy, author diagnostics, time updates, and selection rules are open.
+The preferred flow validates schema version, allowed node types and properties, binding and action references, footprint and slot compatibility, media references, and execution limits. Document size, depth, repeat counts, expression complexity, and chart data need explicit bounds. The numeric limits, null and error semantics, version and migration policy, author diagnostics, and selection rules are open. [ADR-023](../decisions/ADR-023-display-clock-nodes.md) proposes `time` and `date` nodes that read the display's clock, and title and body text variants.
 
 See the [runtime proposal](../proposals/presentation-runtime.md) for a concrete illustrative tree.

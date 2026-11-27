@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react"
 import { gridRect, referenceProfile } from "@haku/contracts"
 import { DisplaySurface } from "@haku/renderer-react"
-import { BulbIcon, DashboardSquare01Icon, GridViewIcon, Package01Icon, Search01Icon, ThermometerIcon } from "@hugeicons/core-free-icons"
+import { BulbIcon, Clock01Icon, DashboardSquare01Icon, GridViewIcon, Package01Icon, Search01Icon, ThermometerIcon } from "@hugeicons/core-free-icons"
 import type { IconSvgElement } from "@hugeicons/react"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
@@ -9,11 +9,12 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogClose, DialogDescription, DialogPopup, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
-import { defaultFootprint, footprintsFor, newWidget, WidgetPreview, type CatalogEntry, type WidgetCatalog } from "./catalog"
+import { defaultFootprint, footprintsFor, newWidget, nodesOf, WidgetPreview, type CatalogEntry, type WidgetCatalog } from "./catalog"
 
 type Category = { id: string; label: string; icon: IconSvgElement }
 const categories: Category[] = [
   { id: "lights", label: "Lights", icon: BulbIcon },
+  { id: "time", label: "Time & date", icon: Clock01Icon },
   { id: "sensors", label: "Sensors", icon: ThermometerIcon },
   { id: "other", label: "Other", icon: DashboardSquare01Icon },
   { id: "extensions", label: "From extensions", icon: Package01Icon },
@@ -24,6 +25,7 @@ function categoryOf(entry: CatalogEntry) {
   const capabilities = Object.values(entry.manifest.inputs)
   if (capabilities.includes("light.power.v1")) return "lights"
   if (capabilities.includes("sensor.number.v1")) return "sensors"
+  if (nodesOf(entry.manifest).some(node => node.type === "time" || node.type === "date")) return "time"
   return "other"
 }
 

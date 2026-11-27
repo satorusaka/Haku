@@ -21,8 +21,22 @@ const temperaturePackage: V1WidgetPackage = {
   root: { type: "stack", children: [{ type: "text", setting: "label" }, { type: "value", input: "reading", field: "value" }] },
 }
 export const sampleTemperatureId = "00000000-0000-4000-8000-000000000014"
+/** The built-in Clock and Text (ADR-023), as Server v1 seeds them. */
+const clockPackage: V1WidgetPackage = {
+  formatVersion: 1, key: "haku.clock", release: "1.0.0", title: "Clock",
+  footprints: [{ cols: 2, rows: 2 }, { cols: 4, rows: 2 }, { cols: 2, rows: 1 }], inputs: {}, settingDefaults: { label: "Clock", hourCycle: "h23" },
+  root: { type: "stack", children: [{ type: "time", hourCycle: "hourCycle" }, { type: "date", style: "long" }] },
+}
+const textPackage: V1WidgetPackage = {
+  formatVersion: 1, key: "haku.text", release: "1.0.0", title: "Text",
+  footprints: [{ cols: 2, rows: 2 }, { cols: 2, rows: 1 }, { cols: 4, rows: 2 }], inputs: {},
+  settingDefaults: { label: "Text", title: "Note", body: "A short message for everyone who uses this display." },
+  root: { type: "stack", children: [{ type: "text", setting: "title", variant: "title" }, { type: "text", setting: "body", variant: "body" }] },
+}
 const entries: CatalogEntry[] = [
   { id: sampleLightId, key: "haku.light", title: "Light", manifest: lightPackage },
+  { id: "00000000-0000-4000-8000-000000000015", key: "haku.clock", title: "Clock", manifest: clockPackage },
+  { id: "00000000-0000-4000-8000-000000000016", key: "haku.text", title: "Text", manifest: textPackage },
   { id: sampleTemperatureId, key: "fixture.temperature", title: "Temperature", manifest: temperaturePackage, extension: { title: "Sample temperature readout", version: "1.1.0" } },
 ]
 export const sampleCatalog = catalogOf(entries)

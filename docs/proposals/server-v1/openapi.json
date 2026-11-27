@@ -7190,6 +7190,13 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 128
+              },
+              "variant": {
+                "enum": [
+                  "title",
+                  "body"
+                ],
+                "description": "Title or body text style (ADR-023). Omit for a single-line label."
               }
             },
             "required": [
@@ -7241,6 +7248,44 @@
               "type",
               "input",
               "action"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "The display's local time (ADR-023). hourCycle names a setting that defaults to h23 or h12.",
+            "properties": {
+              "type": {
+                "const": "time"
+              },
+              "hourCycle": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "The display's local date (ADR-023).",
+            "properties": {
+              "type": {
+                "const": "date"
+              },
+              "style": {
+                "enum": [
+                  "long",
+                  "short"
+                ]
+              }
+            },
+            "required": [
+              "type",
+              "style"
             ]
           }
         ],
