@@ -12,9 +12,11 @@ import type { V1DisplayView } from './v1View.ts'
 type Mode = 'starting' | 'pairing' | 'waiting' | 'live' | 'offline' | 'update' | 'retired'
 type Session = Awaited<ReturnType<typeof displayV1.session>>
 type Pending = { id: string; wait: number; deadline: number }
-const outcome: Record<Exclude<V1Command['status'], 'accepted' | 'dispatching'>, string> = {
-  confirmed: '', different: 'Different state.', failed: 'Command failed.',
-  unknown: 'Result unconfirmed.', canceled: 'Command canceled.',
+// Command outcome tags (display-runtime.md): FAILED is a danger, NO REPLY and MISMATCH warn, CANCELED keeps the last reported state.
+type Outcome = { message: string; tone?: 'warning' | 'danger' }
+const outcome: Record<Exclude<V1Command['status'], 'accepted' | 'dispatching'>, Outcome> = {
+  confirmed: { message: '' }, different: { message: 'Mismatch', tone: 'warning' }, failed: { message: 'Failed', tone: 'danger' },
+  unknown: { message: 'No reply', tone: 'warning' }, canceled: { message: 'Canceled' },
 }
 
 export function createV1DisplayController(displayId: string) {
@@ -351,13 +353,13 @@ export function createV1DisplayController(displayId: string) {
     finally { pairing.value = false }
   }
 
-  function finish(instanceId: string, id: string, message: string) {
+  function finish(instanceId: string, id: string, result: Outcome) {
     const pending = commands.get(instanceId)
     if (pending?.id !== id) return
     window.clearTimeout(pending.wait)
     window.clearTimeout(pending.deadline)
     commands.delete(instanceId)
-    feedbackFor(instanceId, message ? { message } : undefined)
+    feedbackFor(instanceId, result.message ? result : undefined)
   }
 
   async function command(intent: PowerIntent) {
@@ -384,7 +386,7 @@ export function createV1DisplayController(displayId: string) {
       if (commands.get(instanceId)?.id !== id || !(error instanceof RequestError)) return
       if (error.status === 410) void ended(error)
       else if (error.problem.code === 'REVISION_CHANGED') reconnect()
-      else if (error.status < 500) finish(instanceId, id, error.problem.code === 'CONTROL_NOT_ALLOWED' ? 'Control not allowed.' : 'Command rejected.')
+      else if (error.status < 500) finish(instanceId, id, error.problem.code === 'CONTROL_NOT_ALLOWED' ? { message: 'Not allowed', tone: 'danger' } : { message: 'Rejected', tone: 'danger' })
     }
   }
 

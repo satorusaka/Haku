@@ -29,7 +29,33 @@ body { margin: 0; background: #0b0c0e; }
 .react-display-viewport[data-mismatch] { outline: 1px dashed var(--hd-edge); outline-offset: 0; }
 .react-display-placeholder { box-sizing: border-box; display: grid; align-content: center; padding: 8px; width: 100%; height: 100%; border-radius: 16px; background: var(--hd-chassis); overflow: hidden; }
 .react-display-placeholder small { color: var(--hd-label); }
-.react-display-settings { width: min(380px, calc(100vw - 48px)); border: 1px solid var(--hd-edge); border-radius: 16px; background: var(--hd-chassis); color: var(--hd-text); padding: 16px; }
-.react-display-settings::backdrop { background: #0009; }
-.react-display-settings label { display: block; margin: 10px 0; }
-.react-display-settings-actions { display: flex; gap: 8px; margin-top: 12px; }
+
+/* Device settings (R13): a glass sheet that drops from the top edge. */
+.react-display-settings { box-sizing: border-box; width: min(380px, calc(100vw - 32px)); max-height: calc(100dvh - 24px); margin: 12px auto auto; overflow: auto;
+  border: 1px solid var(--hd-edge); border-radius: 18px; background: color-mix(in srgb, var(--hd-chassis) 92%, transparent); color: var(--hd-text); padding: 20px 22px 14px; }
+.react-display-settings[open] { animation: react-display-sheet 180ms ease-out; }
+@keyframes react-display-sheet { from { transform: translateY(-16px); opacity: 0 } }
+@media (prefers-reduced-motion: reduce) { .react-display-settings[open] { animation: none; } }
+.react-display-settings::backdrop { background: #0008; }
+.react-display-settings h2 { margin: 4px 0 6px; font-size: 22px; font-weight: 400; }
+.react-display-eyebrow { margin: 0; color: var(--hd-label); font: 400 12px/1 "Geist Mono Variable", ui-monospace, monospace; letter-spacing: 0.08em; text-transform: uppercase; }
+.react-display-note { margin: 0; color: var(--hd-label); font: 400 12px/1.4 "Geist Mono Variable", ui-monospace, monospace; }
+.react-display-setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; white-space: nowrap; border-bottom: 1px solid var(--hd-edge); font-size: 16px; }
+.react-display-setting input[type="range"] { width: 55%; accent-color: var(--hd-led); }
+.react-display-setting input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--hd-led); }
+.react-display-settings-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 12px; }
+.react-display-settings-actions button { flex: 1; }
+/* Calibrate screen (R15): the grid and corner marks fill the screen around a centred card. */
+.react-display-calibration { box-sizing: border-box; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0;
+  display: grid; place-items: center; color: var(--hd-text);
+  background-color: var(--hd-canvas); background-image: linear-gradient(var(--hd-edge) 1px, transparent 1px), linear-gradient(90deg, var(--hd-edge) 1px, transparent 1px); }
+.react-display-calibration section { display: grid; gap: 12px; width: min(480px, calc(100vw - 64px)); padding: 22px; border: 1px solid var(--hd-edge); border-radius: 18px; background: var(--hd-chassis); }
+.react-display-calibration h2 { margin: 0; font-size: 22px; font-weight: 400; }
+.react-display-calibration p { margin: 0; }
+.react-display-calibration button { min-height: 52px; border: 1px solid var(--hd-edge); border-radius: 12px; background: var(--hd-chassis); color: var(--hd-text); }
+.react-display-calibration button[aria-pressed="true"] { border-color: var(--hd-led); }
+.react-display-corner { position: fixed; width: 22px; height: 22px; border: 0 solid var(--hd-led); }
+.react-display-corner[data-corner="top-left"] { top: 10px; left: 10px; border-width: 3px 0 0 3px; }
+.react-display-corner[data-corner="top-right"] { top: 10px; right: 10px; border-width: 3px 3px 0 0; }
+.react-display-corner[data-corner="bottom-left"] { bottom: 10px; left: 10px; border-width: 0 0 3px 3px; }
+.react-display-corner[data-corner="bottom-right"] { bottom: 10px; right: 10px; border-width: 0 3px 3px 0; }

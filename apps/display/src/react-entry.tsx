@@ -30,6 +30,24 @@ function ReactDisplay() {
       return value === 0 || (Number.isInteger(value) && value >= 15 && value <= 3600) ? value : 60
     } catch { return 60 }
   })
+  // Software brightness dims the page for screens without a hardware control.
+  const [brightness, setBrightness] = useState(() => {
+    try {
+      const value = Number(localStorage.getItem(`haku-brightness:${displayId}`) ?? 100)
+      return Number.isFinite(value) && value >= 30 && value <= 100 ? value : 100
+    } catch { return 100 }
+  })
+  function changeBrightness(value: number) {
+    setBrightness(value)
+    try { localStorage.setItem(`haku-brightness:${displayId}`, String(value)) } catch { /* Optional preference. */ }
+  }
+  // Calibration (R15): keep the profile's size, or scale the grid to fill this screen.
+  const [fill, setFill] = useState(() => { try { return localStorage.getItem(`haku-fill:${displayId}`) === 'screen' } catch { return false } })
+  function changeFill(value: boolean) {
+    setFill(value)
+    try { localStorage.setItem(`haku-fill:${displayId}`, value ? 'screen' : 'profile') } catch { /* Optional preference. */ }
+  }
+  const [calibrating, setCalibrating] = useState(false)
   function changeIdle(value: number) {
     setIdleSeconds(value)
     try { localStorage.setItem(`haku-idle-return:${displayId}`, String(value)) } catch { /* Optional preference. */ }
@@ -124,9 +142,9 @@ function ReactDisplay() {
   const frames = new Map(state.snapshot?.widgets.map(widget => [widget.instanceId, widget]))
   const versions = new Map(state.snapshot?.definitions.map(version => [version.definitionId, version.package] as const))
   return <DisplaySurface>
-    <main className="react-display" onPointerDown={startSwipe} onPointerUp={finishSwipe} onPointerCancel={() => { swipe.current = null }}
+    <main className="react-display" style={brightness < 100 ? { filter: `brightness(${brightness / 100})` } : undefined} onPointerDown={startSwipe} onPointerUp={finishSwipe} onPointerCancel={() => { swipe.current = null }}
       onPointerMove={event => { if (event.pointerType === 'mouse' && event.clientY > bounds.height - 48) showControls() }}>
-      {page && profile && layout ? <Viewport profile={profile} bounds={bounds} mismatch={mismatch}>
+      {page && profile && layout ? <Viewport profile={profile} bounds={bounds} mismatch={mismatch && !fill} fill={fill}>
         <DisplayGrid page={page} layout={layout} profile={profile} renderWidget={(widget, rows) => {
           const live = frames.get(widget.id)
           const data = live && !state.ready ? {
@@ -168,40 +186,79 @@ function ReactDisplay() {
         </>}
         <button type="button" onClick={() => settings.current?.showModal()}>Settings</button>
       </nav>
-      <dialog ref={settings} className="react-display-settings" aria-label="Device settings">
-        <h2>Device settings</h2>
-        <p>{bounds.width} × {bounds.height} CSS px · {state.cacheAvailable ? 'Offline cache available' : 'Offline cache unavailable'}</p>
-        {profile && (bounds.width !== profile.widthCssPx || bounds.height !== profile.heightCssPx) &&
-          <p>Calibrated for {profile.widthCssPx} × {profile.heightCssPx} CSS px.</p>}
-        <label>Orientation <select value={preference} onChange={event => changeOrientation(event.target.value as typeof preference)}>
-          <option value="auto">Automatic</option>
-          {config?.profiles.landscape && <option value="landscape">Landscape</option>}
-          {config?.profiles.portrait && <option value="portrait">Portrait</option>}
-        </select></label>
-        <label>Return to Home <select value={idleSeconds} onChange={event => changeIdle(Number(event.target.value))}>
+      {/* Device settings (R13): a sheet from the top edge. Everything here is local to this browser. */}
+      <dialog ref={settings} className="react-display-settings" aria-labelledby="react-display-settings-title">
+        <p className="react-display-eyebrow">Display settings</p>
+        <h2 id="react-display-settings-title">{state.displayName ?? 'Haku display'}</h2>
+        <p className="react-display-note">{[page?.name, state.snapshot && `revision ${state.snapshot.revisionId.slice(0, 7)}`,
+          state.cacheAvailable ? 'offline cache on' : 'offline cache unavailable'].filter(Boolean).join(' · ')}</p>
+        <label className="react-display-setting">Brightness
+          <input type="range" min={30} max={100} step={5} value={brightness} aria-valuetext={`${brightness}%`}
+            onChange={event => changeBrightness(Number(event.target.value))} />
+        </label>
+        <label className="react-display-setting">Return to Home <select value={idleSeconds} onChange={event => changeIdle(Number(event.target.value))}>
           {[60, 300].includes(idleSeconds) || idleSeconds === 0 ? null : <option value={idleSeconds}>After {idleSeconds} seconds</option>}
           <option value={60}>After 1 minute</option>
           <option value={300}>After 5 minutes</option>
           <option value={0}>Never</option>
         </select></label>
-        <label><input type="checkbox" checked={banners} onChange={event => setBanners(event.target.checked)} /> Show connection status</label>
+        {config?.profiles.landscape && config.profiles.portrait && <label className="react-display-setting">Orientation
+          <select value={preference} onChange={event => changeOrientation(event.target.value as typeof preference)}>
+            <option value="auto">Automatic</option>
+            <option value="landscape">Landscape</option>
+            <option value="portrait">Portrait</option>
+          </select></label>}
+        <div className="react-display-setting"><span>Screen</span>
+          <span className="react-display-note">{bounds.width} × {bounds.height}{profile ? ` · ${profile.cols} × ${profile.rows}` : ''}</span></div>
+        <label className="react-display-setting"><span>Show connection status</span>
+          <input type="checkbox" checked={banners} onChange={event => setBanners(event.target.checked)} /></label>
         <div className="react-display-settings-actions">
-          <button type="button" onClick={() => void controller.connect()}>Reconnect</button>
+          {profile && <button type="button" onClick={() => { settings.current?.close(); setCalibrating(true) }}>Calibrate</button>}
+          <button type="button" onClick={() => location.reload()}>Reload</button>
           <button type="button" onClick={() => settings.current?.close()}>Done</button>
         </div>
+        <p className="react-display-note">Pairing is managed in Studio.</p>
       </dialog>
+      {calibrating && profile && <Calibration profile={profile} bounds={bounds} fill={fill}
+        onChoose={next => { changeFill(next); setCalibrating(false) }} onClose={() => setCalibrating(false)} />}
     </main>
   </DisplaySurface>
 }
 
-function Viewport({ profile, bounds, mismatch, children }: {
-  profile: GridProfile; bounds: { width: number; height: number }; mismatch: boolean; children: React.ReactNode
+function Viewport({ profile, bounds, mismatch, fill, children }: {
+  profile: GridProfile; bounds: { width: number; height: number }; mismatch: boolean; fill: boolean; children: React.ReactNode
 }) {
-  const scale = Math.min(1, bounds.width / profile.widthCssPx, bounds.height / profile.heightCssPx)
+  // The grid never grows past its profile unless calibration chose to fill the screen.
+  const fit = Math.min(bounds.width / profile.widthCssPx, bounds.height / profile.heightCssPx)
+  const scale = fill ? fit : Math.min(1, fit)
   return <div className="react-display-viewport" data-mismatch={mismatch || undefined}
     style={{ width: profile.widthCssPx * scale, height: profile.heightCssPx * scale }}>
     <div style={{ transformOrigin: 'top left', transform: `scale(${scale})` }}>{children}</div>
   </div>
+}
+
+/** Calibrate screen (R15): corner marks and the grid over the whole screen, then keep the profile or fill this screen. */
+function Calibration({ profile, bounds, fill, onChoose, onClose }: {
+  profile: GridProfile; bounds: { width: number; height: number }; fill: boolean
+  onChoose: (fill: boolean) => void; onClose: () => void
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => { dialog.current?.showModal() }, [])
+  const cell = { width: bounds.width / profile.cols, height: bounds.height / profile.rows }
+  return <dialog ref={dialog} className="react-display-calibration" aria-labelledby="react-display-calibration-title" onClose={onClose}
+    style={{ backgroundSize: `${cell.width}px ${cell.height}px` }}>
+    {['top-left', 'top-right', 'bottom-left', 'bottom-right'].map(corner => <span key={corner} aria-hidden className="react-display-corner" data-corner={corner} />)}
+    <section>
+      <p className="react-display-eyebrow">Calibrate screen</p>
+      <h2 id="react-display-calibration-title">Check the edges</h2>
+      <p>All four corner marks should be fully visible, with the grid filling the screen.</p>
+      <div className="react-display-settings-actions">
+        <button type="button" aria-pressed={fill} onClick={() => onChoose(true)}>Use this size</button>
+        <button type="button" aria-pressed={!fill} onClick={() => onChoose(false)}>Keep profile</button>
+      </div>
+      <p className="react-display-note">Profile {profile.widthCssPx} × {profile.heightCssPx} · {profile.cols} × {profile.rows} · measured {bounds.width} × {bounds.height}</p>
+    </section>
+  </dialog>
 }
 
 /** Idle return to Home (R12): after the set time without touch or keys off Home, the last ten seconds count down, then go Home. */

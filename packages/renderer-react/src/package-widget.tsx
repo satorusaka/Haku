@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { V1RuntimeInputState, V1RuntimeWidgetState, V1WidgetNode, V1WidgetPackage } from '@haku/contracts'
-import type { DisplayIntent, DisplayWidget, LightFeedback } from './index.tsx'
+import { statusTone, type DisplayIntent, type DisplayWidget, type LightFeedback } from './index.tsx'
 
 type Context = {
   widget: DisplayWidget
@@ -138,6 +138,6 @@ export function PackageWidget({ widget, manifest, rows, cols = 2, state, feedbac
   const stale = Object.keys(manifest.inputs).some(key => state?.inputs[key]?.availability === 'stale')
   return <article className="hd-pkg" aria-label={label} data-compact={context.compact} data-stale={stale}>
     {renderNode(manifest.root, context, 'root')}
-    {note && <span className="hd-light-status" role="status">{note}</span>}
+    {note && <span className="hd-light-status" role="status" data-tone={statusTone(note, feedback)}>{note}</span>}
   </article>
 }

@@ -60,7 +60,6 @@
 }
 [data-haku-display-theme] button.hd-light-well { min-height: 44px; cursor: pointer; }
 [data-haku-display-theme] button.hd-light-well:disabled { cursor: default; }
-[data-haku-display-theme] button.hd-light-well:focus-visible { outline: 2px solid var(--hd-led); outline-offset: 2px; }
 [data-haku-display-theme] .hd-light[data-stale="true"] .hd-light-well { color: #ffffff74; }
 [data-haku-display-theme] .hd-light-status { position: absolute; inset: auto 8px 8px; overflow: hidden; padding: 2px 3px; border-radius: 3px; background: var(--hd-well); color: var(--hd-well-text); font: 450 11px/1 "Geist Mono Variable", ui-monospace, monospace; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; pointer-events: none; }
 [data-haku-display-theme] .hd-light[data-compact="true"] { grid-template-rows: auto minmax(0, 1fr); gap: 3px; padding: 5px; }
@@ -110,7 +109,6 @@
   cursor: pointer;
 }
 [data-haku-display-theme] .hd-pkg-power:disabled { cursor: default; color: #ffffff74; }
-[data-haku-display-theme] .hd-pkg-power:focus-visible { outline: 2px solid var(--hd-led); outline-offset: 2px; }
 [data-haku-display-theme] .hd-pkg[data-stale="true"] .hd-pkg-value { color: #ffffff74; }
 [data-haku-display-theme] .hd-pkg[data-compact="true"] { padding: 5px; }
 [data-haku-display-theme] .hd-pkg[data-compact="true"] .hd-pkg-stack { gap: 3px; }
@@ -155,4 +153,24 @@
   color: var(--hd-well-text);
   font: 400 28px/1 "Geist Mono Variable", ui-monospace, monospace;
   text-transform: uppercase;
+}
+
+/* Status tags carry a short tone bar so stale, failed and unconfirmed states stay distinct without relying on colour alone (R20). */
+[data-haku-display-theme] .hd-light-status[data-tone="warning"],
+[data-haku-display-theme] .hd-light-status[data-tone="danger"] { padding-inline-start: 9px; }
+[data-haku-display-theme] .hd-light-status[data-tone="warning"]::before,
+[data-haku-display-theme] .hd-light-status[data-tone="danger"]::before {
+  content: ""; position: absolute; inset: 3px auto 3px 3px; width: 2px; border-radius: 1px; background: #e8a33d;
+}
+[data-haku-display-theme] .hd-light-status[data-tone="danger"]::before { background: #f0647a; }
+[data-haku-display-theme] .hd-light-status[data-tone="danger"] { color: #ffb3bf; }
+/* Keyboard and remote focus (R14): a 2 px key-coloured ring 4 px outside the widget. */
+[data-haku-display-theme] .hd-light:has(:focus-visible),
+[data-haku-display-theme] .hd-pkg:has(:focus-visible) { outline: 2px solid var(--hd-led); outline-offset: 4px; }
+[data-haku-display-theme] .hd-light :focus-visible,
+[data-haku-display-theme] .hd-pkg :focus-visible { outline: none; }
+/* Without :has(), ring the control itself so focus is never invisible. */
+@supports not selector(:has(*)) {
+  [data-haku-display-theme] .hd-light :focus-visible,
+  [data-haku-display-theme] .hd-pkg :focus-visible { outline: 2px solid var(--hd-led); outline-offset: 2px; }
 }
