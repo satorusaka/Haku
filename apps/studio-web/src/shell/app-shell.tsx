@@ -130,7 +130,8 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
   const brand = useRef<HTMLSpanElement>(null)
   const [brandWidth, setBrandWidth] = useState<number>()
   useLayoutEffect(() => {
-    if (desktop && brand.current) setBrandWidth(brand.current.offsetWidth + 36)
+    // Collapsed, the cell keeps the logo, 18 px before it, an 8 px gap, the 32 px collapse button and 8 px after it.
+    if (desktop && brand.current) setBrandWidth(brand.current.offsetWidth + 18 + 8 + 32 + 8)
   }, [desktop])
   const width = rail ? "w-14" : "w-60"
   const navigation = <nav aria-label="Main" className="flex flex-1 flex-col gap-5 overflow-y-auto px-2 py-6">
@@ -162,14 +163,21 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
       })}
     </section>)}
   </nav>
-  const toggleButton = <Button variant="secondary" size="icon" aria-expanded={!rail}
-    aria-label={rail ? "Expand sidebar" : "Collapse sidebar"} onClick={toggle}><StudioIcon icon={SidebarIcon} strokeWidth={1.5} /></Button>
+  // The collapse button sits at the end of the top bar's brand cell, above the sidebar it controls.
+  const toggleButton = <Button variant="ghost" size="icon-sm" aria-expanded={!rail}
+    aria-label={rail ? "Expand sidebar" : "Collapse sidebar"} onClick={toggle} className="text-haku-secondary hover:text-haku-primary">
+    <StudioIcon icon={SidebarIcon} strokeWidth={1.5} /></Button>
   return <div className="studio-shell-type flex min-h-dvh flex-col text-sm text-haku-primary">
     <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:bg-popover focus:p-2">Skip to content</a>
     <ShellHeader>
       {desktop ? <>
-        <ShellBrand className={sidebarMotion} style={{ width: rail ? brandWidth : 240 }}><span ref={brand} className="inline-flex">{preview ? <Brand label="Haku" />
-          : <Link to="/overview" aria-label="Haku, go to Overview" className="inline-flex rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"><Brand label="Haku" /></Link>}</span></ShellBrand>
+        <ShellBrand className={cn(sidebarMotion, "items-center justify-between gap-2 pe-2")} style={{ width: rail ? brandWidth : 240 }}><span ref={brand} className="inline-flex">{preview ? <Brand label="Haku" />
+          : <Link to="/overview" aria-label="Haku, go to Overview" className="inline-flex rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"><Brand label="Haku" /></Link>}</span>
+          <TooltipProvider delay={250}><Tooltip>
+            <TooltipTrigger render={toggleButton} />
+            <TooltipPopup role="tooltip" side="bottom" sideOffset={6}>{rail ? "Expand sidebar" : "Collapse sidebar"} · {/Mac|iP(hone|ad)/.test(navigator.platform) ? "⌘B" : "Ctrl+B"}</TooltipPopup>
+          </Tooltip></TooltipProvider>
+        </ShellBrand>
         <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 px-4 text-[13px]">
           {parentCrumb
             ? <Link to={parentCrumb.to} className="shrink-0 rounded-sm text-haku-secondary hover:underline focus-visible:ring-2 focus-visible:ring-ring">{parentCrumb.label}</Link>
@@ -198,13 +206,6 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
     <div className="flex flex-1">
       {desktop && <TooltipProvider delay={250}><aside className={cn("sticky top-14 flex h-[calc(100dvh-3.5rem)] shrink-0 flex-col overflow-hidden border-r border-haku-divider", sidebarMotion, width)}>
         {navigation}
-        {/* A 56 px footer: collapsed, it is a square under the 55 px rail with the 32 px toggle centred in it. */}
-        <div className={cn("flex h-14 shrink-0 items-center border-t border-haku-divider transition-[padding]", navMotion, rail ? "ps-[11.5px]" : "ps-2")}>
-          <Tooltip disabled={!rail}>
-            <TooltipTrigger render={toggleButton} />
-            <TooltipPopup role="tooltip" side="right" sideOffset={10}>Expand sidebar</TooltipPopup>
-          </Tooltip>
-        </div>
       </aside></TooltipProvider>}
       <main id="main" tabIndex={-1} className="min-w-0 flex-1 bg-haku-canvas">{children}</main>
     </div>
