@@ -16,7 +16,7 @@
 | [ADR-012 · MVP display revision, recovery, and control feedback](ADR-012-mvp-display-contract.md) | Accepted |
 | [ADR-013 · MVP widget format and identity](ADR-013-mvp-widget-format-and-identity.md) | Accepted |
 | [ADR-014 · V1 modular server and deployment](ADR-014-v1-server-architecture.md) | Accepted |
-| [ADR-015 · Owner, Editor and device authority](ADR-015-v1-household-authority.md) | Accepted. Per-widget control grants superseded by ADR-018. Resource sharing superseded by ADR-025. |
+| [ADR-015 · Owner, Editor and device authority](ADR-015-v1-household-authority.md) | Accepted. Per-widget control grants superseded by ADR-018. Resource sharing superseded by ADR-025. Context rules superseded by ADR-026. |
 | [ADR-016 · External adapter and custom widget contracts](ADR-016-v1-extensions.md) | Accepted |
 | [ADR-017 · Production frontend stack](ADR-017-production-frontend.md) | Accepted. Studio component and theme direction superseded by ADR-022. |
 | [ADR-018 · Integration-level write permission for published widgets](ADR-018-integration-write-policy.md) | Superseded by ADR-025. |
@@ -26,6 +26,7 @@
 | [ADR-023 · Display clock and text nodes in declarative widgets](ADR-023-display-clock-nodes.md) | Accepted on 28 November 2026. Implemented. |
 | [ADR-024 · Light brightness as an optional level on light.power.v1](ADR-024-light-level.md) | Accepted on 28 November 2026. Implemented. |
 | [ADR-025 · Server-wide resources and device control on by default](ADR-025-server-wide-resources.md) | Accepted on 28 November 2026. Implementation pending. |
+| [ADR-026 · Smart rotate replaces Owner-defined Context rules](ADR-026-smart-rotate.md) | Accepted on 28 November 2026. Implementation pending. |
 
 **Proposed** awaits a decision. **Accepted** records a decision approved by the project owner. **Superseded** remains as history and links to its replacement. **Rejected** records a considered decision that was declined.
 
