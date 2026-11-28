@@ -1,6 +1,6 @@
 # ADR-018 · Integration-level write permission for published widgets
 
-**Status** · Accepted on 23 November 2026. Implementation is tracked in [HAK-86](https://linear.app/haku-displays/issue/HAK-86/authorize-published-widget-controls-at-the-integration-level).
+**Status** · Superseded by [ADR-025](ADR-025-server-wide-resources.md) on 28 November 2026. Accepted on 23 November 2026. Implementation is tracked in [HAK-86](https://linear.app/haku-displays/issue/HAK-86/authorize-published-widget-controls-at-the-integration-level).
 
 ## Context
 
