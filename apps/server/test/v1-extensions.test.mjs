@@ -234,7 +234,10 @@ test('extensions verify GitHub releases and retain published bindings through up
   fixture.state.status = 302
   assert.equal((await body('POST', probe, config)).result, 'unreachable')
   fixture.state.status = 200
-  assert.deepEqual(await body('POST', probe, config), { result: 'ready', resourceCount: 2 })
+  assert.deepEqual(await body('POST', probe, config), { result: 'ready', resourceCount: 2, preview: [
+    { key: 'media', label: 'Media disk', value: 2, unit: 'GiB' }, { key: 'archive', label: 'Archive disk', value: 4, unit: 'GiB' },
+  ] })
+  assert.deepEqual((await body('POST', probe, { ...config, token: 'wrong' })).preview, [])
   const volumes = fixture.state.volumes
   fixture.state.volumes = [volumes[0], volumes[0]]
   assert.equal((await body('POST', probe, config)).result, 'incompatible')
@@ -244,6 +247,11 @@ test('extensions verify GitHub releases and retain published bindings through up
   assert.ok(!enrolled.body.includes(credential))
   const provider = '/integrations/' + enrolled.json().id
   const configured = path + '/connections/' + enrolled.json().id
+  // Editing without a token keeps the stored one: the fixture rejects requests without it, so the save-time test proves it.
+  const { token: _token, ...withoutToken } = config
+  assert.equal((await body('PUT', configured, { ...withoutToken, name: 'Storage fixture renamed' })).name, 'Storage fixture renamed')
+  assert.equal((await body('PUT', configured, { ...config, token: 'wrong' }, 422)).code, 'CONNECTOR_TEST_FAILED')
+  assert.equal((await body('PUT', configured, { ...withoutToken, name: 'Storage fixture' })).name, 'Storage fixture')
   assert.equal((await body('PUT', provider + '/write-policy', { allowDeviceControl: true }, 409)).code, 'INTEGRATION_READ_ONLY')
   const resources = () => body('GET', provider + '/resources')
   const resource = await waitFor(async () => (await resources()).items.find(item => item.label === 'Media disk' && item.availability === 'ready'))
