@@ -3,7 +3,15 @@ import { gridRect } from '@haku/contracts'
 import type { GridProfile, V1CommandRequest, V1Configuration, V1RuntimeWidgetState } from '@haku/contracts'
 
 export type DisplayIntent = Pick<V1CommandRequest, 'instanceId' | 'inputKey' | 'action' | 'args'>
-export type LightFeedback = { requested?: boolean; pending?: boolean; message?: string }
+/** A command's local state: the requested value, whether it's still sending, and an outcome tag with its tone (display-runtime.md). */
+export type LightFeedback = { requested?: boolean; pending?: boolean; message?: string; tone?: StatusTone }
+export type StatusTone = 'neutral' | 'warning' | 'danger'
+
+/** The tone a status tag takes: stale and unconfirmed states warn, failures are dangers, the rest are neutral. */
+export function statusTone(status: string, feedback?: LightFeedback): StatusTone {
+  if (feedback?.message) return feedback.tone ?? 'neutral'
+  return status === 'Stale' ? 'warning' : 'neutral'
+}
 
 type Page = V1Configuration['pages'][number]
 type Layout = NonNullable<Page['layouts']['landscape']>
@@ -65,7 +73,8 @@ export function LightWidget({ widget, rows, state, feedback, onIntent }: {
       }}>
       <span>{value}</span>
     </button> : <div className="hd-light-well" role="status">{value}</div>}
-    {(feedback?.message || status) && <span className="hd-light-status" role="status">{feedback?.message ?? status}</span>}
+    {(feedback?.message || status) && <span className="hd-light-status" role="status"
+      data-tone={statusTone(feedback?.message ?? status ?? '', feedback)}>{feedback?.message ?? status}</span>}
   </article>
 }
 

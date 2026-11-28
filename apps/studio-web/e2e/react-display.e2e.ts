@@ -431,6 +431,24 @@ test("the display flags a different screen size, returns Home when idle, and say
     await capture(display, info, "display-idle-return")
     await expect(display.getByRole("region", { name: "Home", exact: true })).toBeVisible({ timeout: 15_000 })
 
+    // Device settings (R13) and calibration (R15): fill this 1024 × 600 screen instead of the 800 × 480 profile.
+    await display.keyboard.press("s")
+    const settings = display.getByRole("dialog", { name: "Landing panel" })
+    await expect(settings).toContainText("Display settings")
+    await expect(settings).toContainText("1024 × 600 · 10 × 6")
+    await settings.getByRole("slider", { name: "Brightness" }).fill("60")
+    await expect(display.locator("main.react-display")).toHaveCSS("filter", "brightness(0.6)")
+    await capture(display, info, "display-settings")
+    await settings.getByRole("button", { name: "Calibrate" }).click()
+    const calibration = display.getByRole("dialog", { name: "Check the edges" })
+    await expect(calibration).toContainText("Profile 800 × 480 · 10 × 6 · measured 1024 × 600")
+    await capture(display, info, "display-calibration")
+    await calibration.getByRole("button", { name: "Use this size" }).click()
+    await expect(calibration).toHaveCount(0)
+    const viewport = (await display.locator(".react-display-viewport").boundingBox())!
+    expect(Math.round(viewport.width)).toBe(1000)
+    expect(Math.round(viewport.height)).toBe(600)
+
     await send("DELETE", path, 204)
     await expect(display.getByRole("heading", { name: "This display was retired" })).toBeVisible({ timeout: 15_000 })
     await expect(display.getByText("The Owner retired Landing panel in Studio", { exact: false })).toBeVisible()
