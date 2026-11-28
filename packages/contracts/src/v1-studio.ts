@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { gridProfileSchema } from './display.ts'
 import { adapterV1CapabilitySchema } from './v1-adapter.ts'
 import { v1ConfigurationSchema, v1DraftParkingSchema } from './v1-publication.ts'
+import { v1RuntimeSnapshotSchema } from './v1-runtime.ts'
 
 const id = z.uuid()
 const date = z.iso.datetime()
@@ -67,3 +68,28 @@ export const v1IntegrationTestSchema = z.object({
   result: z.enum(['ready', 'unreachable', 'invalidCredentials', 'incompatible']),
   capabilities: z.array(z.string().min(1).max(100)).max(64),
 })
+
+const count = z.int().nonnegative()
+const level = z.number().nonnegative()
+/** The Owner Overview: fleet health now, sampled history for the range, 30 days of activity and 24 hours of commands. */
+export const v1OwnerOverviewSchema = z.object({
+  range: z.enum(['24h', '7d', '30d']),
+  generatedAt: date,
+  current: z.object({
+    displaysTotal: count, displaysOnline: count, integrationsTotal: count, integrationsReady: count,
+    resourcesReady: count, resourcesStale: count, resourcesUnavailable: count,
+  }),
+  samples: z.array(z.object({
+    at: date, displaysTotal: count, displaysOnline: level, integrationsTotal: count, integrationsReady: level,
+    resourcesReady: level, resourcesStale: level, resourcesUnavailable: level,
+  })).max(500),
+  activity: z.array(z.object({
+    day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    publishing: count, sharing: count, people: count, integrations: count, displays: count, other: count,
+  })).max(31),
+  commands: z.object({ confirmed: count, different: count, failed: count, unknown: count, canceled: count, pending: count }),
+})
+export type V1OwnerOverview = z.infer<typeof v1OwnerOverviewSchema>
+
+/** One display's active revision with live widget states, for the Overview display wall. Null before its first publication. */
+export const v1OwnerDisplayLiveSchema = z.object({ displayId: id, snapshot: v1RuntimeSnapshotSchema.nullable() })

@@ -4119,6 +4119,128 @@
         }
       }
     },
+    "/api/v1/owner/overview": {
+      "get": {
+        "operationId": "getOwnerOverview",
+        "summary": "Read fleet health, sampled history, activity and recent commands for the Overview",
+        "tags": [
+          "owner"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "description": "Fleet health is sampled every five minutes and kept for 30 days. Samples are averaged into 15-minute (24h), hourly (7d) or six-hour (30d) buckets.",
+        "parameters": [
+          {
+            "name": "range",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "24h",
+                "7d",
+                "30d"
+              ],
+              "default": "7d"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerOverview"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
+    "/api/v1/owner/displays/{displayId}/live": {
+      "get": {
+        "operationId": "getOwnerDisplayLive",
+        "summary": "Read a display's active revision with live widget states for the Overview",
+        "tags": [
+          "owner"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "description": "Read-only: widgets carry no available actions and there is no Context navigation.",
+        "parameters": [
+          {
+            "name": "displayId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerDisplayLive"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
     "/api/v1/owner/diagnostics": {
       "get": {
         "operationId": "getDiagnostics",
@@ -7913,6 +8035,236 @@
         "required": [
           "items",
           "nextCursor"
+        ]
+      },
+      "OwnerOverview": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "range": {
+            "type": "string",
+            "enum": [
+              "24h",
+              "7d",
+              "30d"
+            ]
+          },
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "current": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "displaysTotal": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "displaysOnline": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "integrationsTotal": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "integrationsReady": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "resourcesReady": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "resourcesStale": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "resourcesUnavailable": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "displaysTotal",
+              "displaysOnline",
+              "integrationsTotal",
+              "integrationsReady",
+              "resourcesReady",
+              "resourcesStale",
+              "resourcesUnavailable"
+            ]
+          },
+          "samples": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "displaysTotal": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "displaysOnline": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "integrationsTotal": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "integrationsReady": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "resourcesReady": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "resourcesStale": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "resourcesUnavailable": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "at",
+                "displaysTotal",
+                "displaysOnline",
+                "integrationsTotal",
+                "integrationsReady",
+                "resourcesReady",
+                "resourcesStale",
+                "resourcesUnavailable"
+              ]
+            }
+          },
+          "activity": {
+            "type": "array",
+            "maxItems": 31,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "day": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                "publishing": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "sharing": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "people": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "integrations": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "displays": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "other": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "day",
+                "publishing",
+                "sharing",
+                "people",
+                "integrations",
+                "displays",
+                "other"
+              ]
+            }
+          },
+          "commands": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "confirmed": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "different": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "failed": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "unknown": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "canceled": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "pending": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "confirmed",
+              "different",
+              "failed",
+              "unknown",
+              "canceled",
+              "pending"
+            ]
+          }
+        },
+        "required": [
+          "range",
+          "generatedAt",
+          "current",
+          "samples",
+          "activity",
+          "commands"
+        ]
+      },
+      "OwnerDisplayLive": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "displayId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "snapshot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Snapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "displayId",
+          "snapshot"
         ]
       },
       "RuntimeSession": {

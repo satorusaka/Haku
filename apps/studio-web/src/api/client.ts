@@ -21,6 +21,8 @@ import {
   v1PendingInvitationPageSchema,
   v1OwnerAuditPageSchema,
   v1OwnerDiagnosticsSchema,
+  v1OwnerDisplayLiveSchema,
+  v1OwnerOverviewSchema,
   v1PairingPageSchema,
   v1PairLinkSchema,
   v1ResourcePageSchema,
@@ -152,6 +154,8 @@ export const studioApi = {
   integrationImpact: (id: string, signal?: AbortSignal) => apiV1(`${integrationPath(id)}/impact`, v1IntegrationImpactSchema, { signal }),
   retireIntegration: (id: string) => apiNoContent(integrationPath(id), { method: "DELETE" }),
   ownerDiagnostics: (signal?: AbortSignal) => apiV1("/owner/diagnostics", v1OwnerDiagnosticsSchema, { signal }),
+  ownerOverview: (range: "24h" | "7d" | "30d", signal?: AbortSignal) => apiV1(`/owner/overview?range=${range}`, v1OwnerOverviewSchema, { signal }),
+  ownerDisplayLive: (displayId: string, signal?: AbortSignal) => apiV1(`/owner/displays/${path(displayId)}/live`, v1OwnerDisplayLiveSchema, { signal }),
   ownerActivity: (cursor: string | null, signal?: AbortSignal) => {
     const params = new URLSearchParams({ limit: "20" })
     if (cursor) params.set("cursor", cursor)

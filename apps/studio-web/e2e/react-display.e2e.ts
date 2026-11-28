@@ -383,6 +383,19 @@ test("built-in Clock, Date and Text publish without resources and follow the dis
     await expect(display.getByRole("article", { name: "Notice" })).toContainText("Green bin out by 8 pm.")
     await expect(display.getByRole("article", { name: "Hall clock" }).getByRole("status")).toHaveCount(0)
     await capture(display, info, "display-clock-date-text")
+
+    // The Owner Overview: the paired display counts as online, fleet health has samples, and the wall shows its live page.
+    await expect.poll(async () => (await send("GET", "/owner/overview?range=24h", 200)).samples.length, { timeout: 20_000 }).toBeGreaterThan(0)
+    const overview = await send("GET", "/owner/overview?range=24h", 200)
+    expect(overview.current.displaysOnline).toBeGreaterThanOrEqual(1)
+    const live = await send("GET", `/owner/displays/${id}/live`, 200)
+    expect(live.snapshot.widgets.every((widget: { availableActions: unknown[] }) => widget.availableActions.length === 0)).toBe(true)
+    await page.goto(`${origin}/studio/overview`)
+    await expect(page.getByRole("group", { name: "Summary" })).toContainText("Displays online")
+    const tile = page.getByRole("list", { name: "Display wall" }).getByRole("listitem").filter({ hasText: "Hall clock" })
+    await expect(tile.locator(".hd-pkg-time")).toBeVisible()
+    await expect(tile.getByText("Online", { exact: true })).toBeVisible()
+    await capture(page, info, "overview-dashboard")
   } finally {
     await kiosk.close()
   }

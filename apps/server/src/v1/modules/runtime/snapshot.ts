@@ -44,6 +44,48 @@ async function readAuthorizedBindings(db: PoolClient, displayId: string, revisio
   return new Map(rows.map(row => [row.instanceId + ':' + row.inputKey, row]))
 }
 
+
+/** The published configuration, widget packages and live widget states of one display revision, as its Space may see them. */
+async function projectRevision(db: PoolClient, displayId: string, revisionId: string, spaceId: string, observations?: ObservationCache) {
+  const { rows: [revision] } = await db.query<{ document: unknown }>(
+    'SELECT document FROM haku_v1.display_revisions WHERE display_id = $1 AND id = $2', [displayId, revisionId],
+  )
+  const configuration = v1ConfigurationSchema.parse(revision.document)
+  const { rows: packageVersions } = await db.query<WidgetVersion>(`
+    SELECT DISTINCT version.id, version.definition_id AS "definitionId", version.digest,
+      version.artifact AS "package", version.created_at AS "createdAt"
+    FROM haku_v1.display_revision_widgets AS widget
+    JOIN haku_v1.widget_versions AS version ON version.definition_id = widget.definition_id AND version.id = widget.version_id
+    WHERE widget.display_id = $1 AND widget.revision_id = $2
+    ORDER BY "definitionId"
+  `, [displayId, revisionId])
+  const byDefinition = new Map(packageVersions.map(version => [version.definitionId, version.package]))
+  const bindings = await readAuthorizedBindings(db, displayId, revisionId, spaceId)
+  const widgets: V1RuntimeWidgetState[] = []
+  for (const page of configuration.pages) {
+    for (const instance of page.widgets) {
+      const manifest = byDefinition.get(instance.definitionId)
+      if (!manifest) throw new Error('Published widget is missing its definition.')
+      const inputs: Array<[string, V1RuntimeInputState]> = []
+      const availableActions: V1RuntimeWidgetState['availableActions'] = []
+      for (const [inputKey, capability] of Object.entries(manifest.inputs)) {
+        const binding = bindings.get(instance.id + ':' + inputKey)
+        const shared = binding && binding.capabilities.includes(capability)
+        instance.bindings[inputKey] = shared ? binding.resourceId : null
+        const state = shared && binding.enabled
+          ? observations?.read(binding.integrationId, binding.generation, binding.resourceId, capability, binding.connected)
+          : undefined
+        inputs.push([inputKey, state ?? unavailableObservation])
+        if (state?.availability === 'ready' && binding?.allowsPower && capability === powerControl.capability) {
+          availableActions.push({ inputKey, action: powerControl.action })
+        }
+      }
+      widgets.push({ instanceId: instance.id, inputs: Object.fromEntries(inputs), availableActions })
+    }
+  }
+  return { configuration, packageVersions, bindings, widgets }
+}
+
 export function createRuntimeProjection(pool: Pool, observations?: ObservationCache) {
   const versionsByDisplay = new Map<string, { digest: string; version: number }>()
 
@@ -55,42 +97,7 @@ export function createRuntimeProjection(pool: Pool, observations?: ObservationCa
         throw new V1Problem(409, 'REVISION_CHANGED', 'Conflict', undefined, { currentRevisionId: revisionId })
       }
       if (!revisionId) return { session, snapshot: null, integrationIds: [], configurationDigest: '' }
-      const { rows: [revision] } = await db.query<{ document: unknown }>(
-        'SELECT document FROM haku_v1.display_revisions WHERE display_id = $1 AND id = $2', [displayId, revisionId],
-      )
-      const configuration = v1ConfigurationSchema.parse(revision.document)
-      const { rows: packageVersions } = await db.query<WidgetVersion>(`
-        SELECT DISTINCT version.id, version.definition_id AS "definitionId", version.digest,
-          version.artifact AS "package", version.created_at AS "createdAt"
-        FROM haku_v1.display_revision_widgets AS widget
-        JOIN haku_v1.widget_versions AS version ON version.definition_id = widget.definition_id AND version.id = widget.version_id
-        WHERE widget.display_id = $1 AND widget.revision_id = $2
-        ORDER BY "definitionId"
-      `, [displayId, revisionId])
-      const byDefinition = new Map(packageVersions.map(version => [version.definitionId, version.package]))
-      const bindings = await readAuthorizedBindings(db, displayId, revisionId, spaceId)
-      const widgets: V1RuntimeWidgetState[] = []
-      for (const page of configuration.pages) {
-        for (const instance of page.widgets) {
-          const manifest = byDefinition.get(instance.definitionId)
-          if (!manifest) throw new Error('Published widget is missing its definition.')
-          const inputs: Array<[string, V1RuntimeInputState]> = []
-          const availableActions: V1RuntimeWidgetState['availableActions'] = []
-          for (const [inputKey, capability] of Object.entries(manifest.inputs)) {
-            const binding = bindings.get(instance.id + ':' + inputKey)
-            const shared = binding && binding.capabilities.includes(capability)
-            instance.bindings[inputKey] = shared ? binding.resourceId : null
-            const state = shared && binding.enabled
-              ? observations?.read(binding.integrationId, binding.generation, binding.resourceId, capability, binding.connected)
-              : undefined
-            inputs.push([inputKey, state ?? unavailableObservation])
-            if (state?.availability === 'ready' && binding?.allowsPower && capability === powerControl.capability) {
-              availableActions.push({ inputKey, action: powerControl.action })
-            }
-          }
-          widgets.push({ instanceId: instance.id, inputs: Object.fromEntries(inputs), availableActions })
-        }
-      }
+      const { configuration, packageVersions, bindings, widgets } = await projectRevision(db, displayId, revisionId, spaceId, observations)
       const context = await readContextNavigation(db, displayId, session.pairingId, revisionId, configuration)
       const view = {
         revisionId, configuration, widgets, navigation: context?.navigation ?? null,
@@ -121,4 +128,25 @@ export function createRuntimeProjection(pool: Pool, observations?: ObservationCa
       return snapshot
     },
   }
+}
+
+/**
+ * What a display shows right now, for the Owner's Overview display wall: its active revision with live widget states.
+ * It has no Context navigation and doesn't advance the display's own projection version.
+ */
+export async function readOwnerDisplaySnapshot(pool: Pool, displayId: string, observations?: ObservationCache): Promise<V1RuntimeSnapshot | null> {
+  return inV1Transaction(pool, async db => {
+    const { rows: [display] } = await db.query<{ revisionId: string | null; spaceId: string }>(
+      'SELECT active_revision_id AS "revisionId", space_id AS "spaceId" FROM haku_v1.displays WHERE id = $1 AND NOT archived', [displayId],
+    )
+    if (!display) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+    if (!display.revisionId) return null
+    const { configuration, packageVersions, widgets } = await projectRevision(db, displayId, display.revisionId, display.spaceId, observations)
+    return {
+      // The Overview only looks: it offers no controls.
+      revisionId: display.revisionId, projectionVersion: 0, configuration, navigation: null,
+      widgets: widgets.map(widget => ({ ...widget, availableActions: [] })),
+      definitions: packageVersions.map(version => ({ ...version, createdAt: version.createdAt.toISOString() })),
+    }
+  })
 }

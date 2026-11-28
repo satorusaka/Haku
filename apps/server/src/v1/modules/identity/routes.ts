@@ -18,6 +18,7 @@ import type { createIntegrationLifecycle } from '../integrations/lifecycle.ts'
 import { registerIntegrationRoutes } from '../integrations/routes.ts'
 import { auditedChange, humanAudit, recordAudit, registerOwnerAudit } from '../operations/audit.ts'
 import { registerOwnerDiagnostics } from '../operations/diagnostics.ts'
+import { registerOwnerOverview, startOverviewSampler } from '../operations/overview.ts'
 import { registerRuntimeRoutes } from '../runtime/routes.ts'
 import type { createRuntimeCommands } from '../runtime/commands.ts'
 import { createRuntimeChanges } from '../runtime/changes.ts'
@@ -56,6 +57,8 @@ export type LocalIdentityOptions = {
   cursorKey: Buffer
   serveStudio?: boolean
   serverVersion?: string
+  /** How often the Overview samples fleet health; five minutes unless a test needs it sooner. */
+  overviewSampleMs?: number
   setup?: { digest: Buffer; expiresAt: number }
   oidc?: OidcOptions['provider']
   oidcFetch?: OidcOptions['providerFetch']
@@ -340,6 +343,8 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   registerContextRoutes(app, pool, cursorKey, changes)
   const socketCount = registerRuntimeRoutes(app, pool, origin, changes, options.integrations?.observations, options.commands)
   registerOwnerDiagnostics(app, pool, options.serverVersion ?? 'dev', socketCount)
+  registerOwnerOverview(app, pool, options.integrations?.observations)
+  startOverviewSampler(app, pool, options.integrations?.observations, options.overviewSampleMs)
   if (options.integrations) registerIntegrationRoutes(app, pool, cursorKey, options.integrations, changes)
 
   registerOidcRoutes(app, {
