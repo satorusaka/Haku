@@ -270,12 +270,16 @@ export function createIntegrationLifecycle(
     return { ...installed, result }
   }
 
-  async function saveJson(packageId: string, input: JsonConnectionInput, audit: AuditActor, integrationId?: string) {
+  async function saveJson(packageId: string, request: JsonConnectionInput, audit: AuditActor, integrationId?: string) {
     const current = integrationId ? await readIntegrationConfiguration(pool, integrationId) : undefined
     if (current && (current.kind !== 'http-json' || !current.providerInstanceId || current.extensionId !== packageId
-      || current.endpoint !== input.endpoint || current.allowPrivateEndpoint !== input.allowPrivateEndpoint)) {
+      || current.endpoint !== request.endpoint || current.allowPrivateEndpoint !== request.allowPrivateEndpoint)) {
       throw new V1Problem(409, 'PROVIDER_CHANGED', 'Conflict')
     }
+    // Editing without a token keeps the stored one. It is only reused for the same endpoint, which the check above enforces.
+    const input = current && integrationId && request.token === undefined && current.secretEnvelope
+      ? { ...request, token: (JSON.parse(cipher.open(integrationId, current.secretEnvelope)) as string | null) ?? undefined }
+      : request
     const { version, result } = await probeJson(packageId, input)
     if (result.result !== 'ready') throw new V1Problem(422, 'CONNECTOR_TEST_FAILED', 'Unprocessable Content')
     const credential = JSON.stringify(input.token ?? null)

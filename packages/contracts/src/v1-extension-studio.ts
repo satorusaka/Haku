@@ -64,6 +64,11 @@ export const v1ExtensionImpactSchema = z.object({
 export const v1ExtensionConnectionTestSchema = z.object({
   result: z.enum(['ready', 'unreachable', 'invalidCredentials', 'incompatible', 'restrictedEndpoint']),
   resourceCount: z.int().nonnegative(),
+  /** The first values read during the test (K13), in the order the service lists them. Older servers omit it. */
+  preview: z.array(z.object({
+    key: z.string().min(1).max(128), label: z.string().min(1).max(120),
+    value: z.number().nullable(), unit: z.string().max(32).optional(),
+  })).max(5).optional(),
 })
 
 export const v1ExtensionConnectionSchema = z.object({

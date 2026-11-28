@@ -24,6 +24,8 @@ export type JsonConnectionInput = z.infer<typeof jsonConnectionInput>
 type Destination = Pick<JsonConnectionInput, 'endpoint' | 'allowPrivateEndpoint' | 'token'>
 const capability = 'sensor.number.v1' as const
 const divisors = { identity: 1, bytesToGiB: 1024 ** 3, millisecondsToSeconds: 1000 } as const
+/** How many values a successful test shows (K13). */
+export const jsonPreviewLimit = 5
 
 function select(root: unknown, path: (string | number)[]) {
   let value = root
@@ -81,14 +83,18 @@ export function createJsonConnectorTransport(socketOptions?: SocketOptions) {
   return {
     async probe(input: Destination, connector: V1JsonConnector, signal: AbortSignal) {
       try {
-        const { resources } = await poll(input, connector, signal)
-        return { result: 'ready', resourceCount: resources.length } as const
+        const { resources, observations } = await poll(input, connector, signal)
+        const preview = resources.slice(0, jsonPreviewLimit).map((resource, index) => {
+          const value = observations[index]?.value as { value: number; unit?: string } | null | undefined
+          return { key: resource.key, label: resource.label, value: value?.value ?? null, ...(value?.unit !== undefined ? { unit: value.unit } : {}) }
+        })
+        return { result: 'ready', resourceCount: resources.length, preview } as const
       } catch (error) {
         const cause = error instanceof HttpReadError ? error : undefined
         const result = cause?.status === 401 || cause?.status === 403 ? 'invalidCredentials'
           : cause?.code === 'incompatible' ? 'incompatible'
           : cause?.code === 'restrictedEndpoint' ? 'restrictedEndpoint' : 'unreachable'
-        return { result, resourceCount: 0 } as const
+        return { result, resourceCount: 0, preview: [] } as const
       }
     },
     connect(input: Destination, connector: V1JsonConnector, providerInstanceId: string, generation: string,

@@ -5547,6 +5547,7 @@
       "put": {
         "operationId": "updateExtensionConnection",
         "summary": "Replace connector credentials at the same destination",
+        "description": "Tests the connection before saving. The endpoint and private-network setting cannot change. Omit `token` to keep the stored token.",
         "tags": [
           "Extensions"
         ],
@@ -9879,11 +9880,28 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 100
+          },
+          "preview": {
+            "type": "array",
+            "description": "Up to five of the values read during the test, in the order the service lists them. Empty when the test fails.",
+            "maxItems": 5,
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": { "type": "string", "minLength": 1, "maxLength": 128 },
+                "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+                "value": { "type": ["number", "null"] },
+                "unit": { "type": "string", "maxLength": 32 }
+              },
+              "required": ["key", "label", "value"],
+              "additionalProperties": false
+            }
           }
         },
         "required": [
           "result",
-          "resourceCount"
+          "resourceCount",
+          "preview"
         ],
         "additionalProperties": false
       }

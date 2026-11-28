@@ -69,7 +69,11 @@ async function mockExtensions(page: Page, { installed: isInstalled = false, cura
       return route.fulfill({ json: { id: integration.id, name: integration.name, endpoint: "http://192.168.1.20:8781/temperature", allowPrivateEndpoint: true } })
     }
     if (path === `/extensions/installed/${installed.id}/connections/test` && method === "POST") {
-      return route.fulfill({ json: { result: "invalidCredentials", resourceCount: 0 } })
+      // A token passes the test and shows the first values read (K13); without one the service rejects it (K14).
+      const tested = route.request().postDataJSON() as { token?: string }
+      return route.fulfill({ json: tested.token
+        ? { result: "ready", resourceCount: 1, preview: [{ key: "living-room", label: "Living room temperature", value: 21.5, unit: "°C" }] }
+        : { result: "invalidCredentials", resourceCount: 0, preview: [] } })
     }
     if (path === "/widgets") return route.fulfill({ json: list(isInstalled ? [{ id: uuid("81"), key: widget.key, title: widget.title,
       activeVersionId: uuid("82"), retired: false, extension: { title: "Sample temperature readout", version: "1.0.0" } }] : []) })
@@ -159,6 +163,11 @@ test("Add integration offers extension connectors and a rejected token shows on 
   await connect.getByRole("button", { name: "Test connection" }).click()
   await expect(connect.getByText("The service rejected the token. Check it and try again.")).toBeVisible()
   await shot(page, info, "K14-connect-token-rejected.png")
+  await connect.getByLabel("Token").fill("fixture-token")
+  await connect.getByRole("button", { name: "Test connection" }).click()
+  await expect(connect.getByText("Connected · 1 resource.")).toBeVisible()
+  await expect(connect.getByText("Living room temperature 21.5 °C · values arrive every 5 s.", { exact: false })).toBeVisible()
+  await shot(page, info, "K13-connect-first-values.png")
   await connect.getByRole("button", { name: "Cancel" }).click()
   await expect(page.getByRole("list", { name: "Integration kinds" }).getByRole("button", { name: "Add Sample temperature readout" })).toBeVisible()
   await shot(page, info, "I2-add-integration.png")
@@ -171,4 +180,8 @@ test("an extension connection shows its source, address and polling", async ({ p
   await expect(page.getByText("http://192.168.1.20:8781/temperature")).toBeVisible()
   await expect(page.getByText("Every 5 s", { exact: true })).toBeVisible()
   await shot(page, info, "K16-extension-connection.png")
+  await page.getByRole("button", { name: "Edit connection" }).click()
+  const edit = page.getByRole("dialog", { name: "Edit connection" })
+  await expect(edit.getByText("Leave this empty to keep the stored token, or enter a new one to replace it.")).toBeVisible()
+  await shot(page, info, "K16-edit-connection.png")
 })

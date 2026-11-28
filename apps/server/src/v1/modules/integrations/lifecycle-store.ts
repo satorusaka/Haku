@@ -35,10 +35,11 @@ export async function createIntegration(db: PoolClient, cipher: Parameters<typeo
 
 export async function readIntegrationConfiguration(pool: Pool, id: string) {
   const { rows: [configuration] } = await pool.query<{
-    kind: IntegrationKind; name: string; endpoint: string; providerInstanceId: string | null; version: string; extensionId: string | null; allowPrivateEndpoint: boolean
+    kind: IntegrationKind; name: string; endpoint: string; providerInstanceId: string | null; version: string; extensionId: string | null
+    allowPrivateEndpoint: boolean; secretEnvelope: string | null
   }>(`
     SELECT kind, name, endpoint, provider_instance_id AS "providerInstanceId", configuration_version AS version,
-      extension_id AS "extensionId", allow_private_endpoint AS "allowPrivateEndpoint"
+      extension_id AS "extensionId", allow_private_endpoint AS "allowPrivateEndpoint", secret_envelope AS "secretEnvelope"
     FROM haku_v1.integrations WHERE id = $1 AND retired_at IS NULL
   `, [id])
   if (!configuration) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')

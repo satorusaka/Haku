@@ -198,6 +198,7 @@ test("Owner installs an extension, connects it, and its read-only widget goes li
     await connect.getByRole("checkbox", { name: /Allow private network addresses/ }).click()
     await connect.getByRole("button", { name: "Test connection" }).click()
     await expect(connect.getByText("Connected · 1 resource.")).toBeVisible()
+    await expect(connect.getByText(/Living room temperature [\d.]+ °C · values arrive every 5 s\./)).toBeVisible()
     await capture(page, info, "extension-connect-tested")
     await connect.getByRole("button", { name: "Add integration" }).click()
     await page.getByRole("dialog", { name: "Integration added" }).getByRole("link", { name: "Open integration" }).click()

@@ -28,6 +28,15 @@ function validEndpoint(endpoint: string) {
   }
 }
 
+const numberFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
+
+/** One first value from a passed test (K13), such as "Media disk 2 GiB". The label and unit come from the service. */
+function previewValue({ label, value, unit }: { label: string; value: number | null; unit?: string }) {
+  if (value === null) return `${label} no value yet`
+  const amount = numberFormat.format(value)
+  return `${label} ${unit ? (unit === "%" ? amount + unit : `${amount} ${unit}`) : amount}`
+}
+
 const testFailures = {
   unreachable: { field: "endpoint", message: "Haku couldn’t reach this address, or it didn’t answer with the expected JSON." },
   incompatible: { field: "endpoint", message: "The service answered, but not in the shape this extension reads. Check the address." },
@@ -141,7 +150,10 @@ export function ExtensionConnect({ extension, phone, open, onOpenChange, finalFo
       {verified && !requestError && <Alert variant="success" role="status">
         <StudioIcon icon={CircleCheckIcon} aria-hidden />
         <AlertTitle>Connected · {test.data!.resourceCount} {test.data!.resourceCount === 1 ? "resource" : "resources"}.</AlertTitle>
-        <AlertDescription>Add the integration to start reading values.</AlertDescription>
+        <AlertDescription className="wrap-anywhere">
+          {[...(test.data!.preview ?? []).map(previewValue), connector ? `values arrive every ${connector.pollSeconds} s` : null]
+            .filter(Boolean).join(" · ")}{test.data!.preview?.length || connector ? ". " : ""}Add the integration to start reading values.
+        </AlertDescription>
       </Alert>}
     </form>}
   </ResponsiveOverlay>
@@ -210,7 +222,7 @@ function EditConnection({ extensionId, integration, connection, open, onOpenChan
       <Field>
         <FieldLabel>Token</FieldLabel>
         <Input type="password" value={token} onChange={event => setToken(event.target.value)} autoComplete="off" maxLength={2048} disabled={save.isPending} />
-        <FieldDescription>Saving replaces the stored token. Leave this empty if the service doesn’t need one.</FieldDescription>
+        <FieldDescription>Leave this empty to keep the stored token, or enter a new one to replace it.</FieldDescription>
       </Field>
       {save.isError && <Alert variant="error" role="alert">
         <StudioIcon icon={AlertCircleIcon} aria-hidden /><AlertTitle>{problemMessage(save.error)}</AlertTitle>
