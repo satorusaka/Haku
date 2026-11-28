@@ -20,6 +20,7 @@ const LiveDisplayOverview = lazy(() => import("@/features/displays/live-overview
 const Integrations = lazy(() => import("@/features/integrations/integration-list"))
 const IntegrationDetail = lazy(() => import("@/features/integrations/integration-detail"))
 const AddIntegration = lazy(() => import("@/features/integrations/add-integration"))
+const Overview = lazy(() => import("@/features/overview/overview"))
 const Extensions = lazy(() => import("@/features/extensions/extensions"))
 const ExtensionDetail = lazy(() => import("@/features/extensions/extension-detail"))
 const Spaces = lazy(() => import("@/features/spaces/spaces").then(module => ({ default: module.Spaces })))
@@ -69,6 +70,7 @@ export function App() {
       <Route path="/sign-in" element={<SignInPage />} />
       <Route path="/join" element={<Suspense fallback={null}><JoinStudio /></Suspense>} />
       <Route element={<AuthGate />}>
+        <Route path="/overview" element={<Suspense fallback={null}><Overview /></Suspense>} />
         <Route path="/displays" element={<Suspense fallback={null}><DisplayFleet /></Suspense>} />
         <Route path="/displays/:displayId/editor" element={<Suspense fallback={null}><LiveEditor /></Suspense>} />
         <Route path="/displays/:displayId" element={<Suspense fallback={null}><LiveDisplayOverview /></Suspense>} />

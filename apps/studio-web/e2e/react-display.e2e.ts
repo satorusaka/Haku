@@ -331,6 +331,13 @@ test("Editors can’t open Extensions", async ({ browser }) => {
     await expect(page.getByRole("link", { name: "Extensions" })).toHaveCount(0)
     await page.goto("extensions")
     await expect(page).toHaveURL(/\/studio\/displays$/)
+    // Overview works for Editors without any Owner-only read.
+    const forbidden: string[] = []
+    page.on("response", response => { if (response.status() === 403) forbidden.push(response.url()) })
+    await page.getByRole("link", { name: "Overview" }).click()
+    await expect(page.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible()
+    await expect(page.getByText(/displays? in 1 Space$/)).toBeVisible()
+    expect(forbidden).toEqual([])
     expect((await page.request.get(`${origin}/api/v1/extensions/catalog`, { headers })).status()).toBe(403)
   } finally {
     await context.close()

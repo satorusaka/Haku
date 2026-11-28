@@ -19,7 +19,7 @@ type Event = Awaited<ReturnType<typeof studioApi.ownerActivity>>["items"][number
 const actorLabels = {
   owner: "Owner", editor: "Editor", pairing: "Display browser", rule: "Context rule", integration: "Integration", system: "System",
 }
-const actionLabels: Record<string, string> = {
+export const actionLabels: Record<string, string> = {
   "owner.bootstrap": "Owner set up",
   "owner.recover": "Owner account recovered",
   "installation.restore": "Installation access reset",
