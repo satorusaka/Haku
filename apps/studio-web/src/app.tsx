@@ -33,7 +33,7 @@ const OwnerActivity = lazy(() => import("@/features/operations/activity"))
 
 function OwnerRoute({ screen: Screen }: { screen: typeof Integrations }) {
   const isOwner = useIsOwner()
-  return isOwner ? <Suspense fallback={null}><Screen /></Suspense> : <Navigate to="/displays" replace />
+  return isOwner ? <Suspense fallback={null}><Screen /></Suspense> : <Navigate to="/overview" replace />
 }
 
 function StudioIndex() {
@@ -41,7 +41,7 @@ function StudioIndex() {
   const oidc = new URLSearchParams(search).get("oidc")
   if (oidc === "linked") return <Navigate to="/account?oidc=linked" replace />
   if (oidc === "failed") return <OidcFailure />
-  return <Navigate to="/displays" replace />
+  return <Navigate to="/overview" replace />
 }
 
 function OidcFailure() {

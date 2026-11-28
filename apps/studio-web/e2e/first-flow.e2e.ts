@@ -22,6 +22,9 @@ async function signIn(page: Page, account = owner) {
   await page.getByLabel("Username").fill(account.username)
   await page.getByLabel("Password", { exact: true }).fill(account.password)
   await page.getByRole("button", { name: "Sign in", exact: true }).click()
+  // Studio lands on Overview (or Get started before the first publication); most flows continue from Displays.
+  await expect(page.getByRole("heading", { name: /^(Overview|Welcome to Haku)$/, level: 1 })).toBeVisible()
+  await page.goto("displays")
   await expect(page.getByRole("heading", { name: "Displays", level: 1 })).toBeVisible()
 }
 
@@ -97,6 +100,10 @@ test("local sign-in through Overview, including exact QR and stopped polling", a
   await expect(password).toBeFocused()
   await password.fill(owner.password)
   await page.getByRole("button", { name: "Sign in", exact: true }).click()
+  await expect(page.getByRole("heading", { name: /^(Overview|Welcome to Haku)$/, level: 1 })).toBeVisible()
+  await page.getByRole("link", { name: "Haku, go to Overview" }).click()
+  await expect(page).toHaveURL(/\/studio\/overview$/)
+  await page.goto("displays")
   await expect(page.getByRole("heading", { name: "Displays", level: 1 })).toBeVisible()
   await expect(page.getByRole("link", { name: "Hallway clock" })).toBeVisible()
   await capture(page, info, "F1-displays-dark-desktop")
@@ -583,8 +590,8 @@ test("HAK-92: a browser completes OIDC hand-off, consent and Server v1 callback"
     const callback = tab.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/auth/oidc/callback")
     await completeProvider(tab)
     expect((await callback).status()).toBe(303)
-    await expect(tab).toHaveURL(`${origin}/studio/displays`)
-    await expect(tab.getByRole("heading", { name: "Displays", level: 1 })).toBeVisible()
+    await expect(tab).toHaveURL(`${origin}/studio/overview`)
+    await expect(tab.getByRole("heading", { name: /^(Overview|Welcome to Haku)$/, level: 1 })).toBeVisible()
     const signedIn = await tab.request.get(`${origin}/api/v1/auth/state`)
     expect((await signedIn.json()).account).toMatchObject({ role: "owner", username: owner.username, oidcLinked: true })
     await capture(tab, info, "OIDC-return-to-react-studio")
@@ -947,8 +954,8 @@ test("Editor navigation and Server v1 keep integrations Owner-only", async ({ pa
     if (request.url().includes("/api/v1/integrations")) requests.push(request.url())
   })
   await page.goto("integrations")
-  await expect(page).toHaveURL(/\/studio\/displays$/)
-  await expect(page.getByRole("heading", { name: "Displays", exact: true })).toBeVisible()
+  await expect(page).toHaveURL(/\/studio\/overview$/)
+  await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible()
   expect(requests).toHaveLength(0)
   expect((await page.request.get(`${origin}/api/v1/integrations`)).status()).toBe(403)
 })
@@ -1080,7 +1087,7 @@ test("Owner invites, manages Space access, and re-enables a disabled Editor", as
     await expect(editorPage.getByRole("link", { name: "People workshop" })).toHaveCount(0)
     await expect(editorPage.getByRole("link", { name: "People", exact: true })).toHaveCount(0)
     await editorPage.goto("people")
-    await expect(editorPage).toHaveURL(/\/studio\/displays$/)
+    await expect(editorPage).toHaveURL(/\/studio\/overview$/)
     expect((await editorPage.request.get(`${api}/accounts`)).status()).toBe(403)
     const headers = { Origin: origin }
     const { account: invitedAccount } = await (await editorPage.request.get(`${api}/auth/state`)).json()
@@ -1335,7 +1342,7 @@ test("Owner can inspect diagnostics and page through activity while Editors are 
       for (const name of ["Diagnostics", "Activity"]) {
         await expect(editorPage.getByRole("link", { name, exact: true })).toHaveCount(0)
         await editorPage.goto(name.toLowerCase())
-        await expect(editorPage).toHaveURL(/\/studio\/displays$/)
+        await expect(editorPage).toHaveURL(/\/studio\/overview$/)
       }
       for (const endpoint of ["/owner/diagnostics", "/owner/audit"]) {
         expect((await editorPage.request.get(api + endpoint)).status()).toBe(403)

@@ -250,7 +250,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
 
   return <ToastProvider position="bottom-left"><main onKeyDown={shortcut} className={`editor-workspace flex min-h-dvh flex-col bg-haku-canvas text-haku-primary${wide ? " studio-shell-type" : ""}`}>
     <ShellHeader>
-      <ShellBrand><Brand label="Haku" /></ShellBrand>
+      <ShellBrand><Link to="/overview" aria-label="Haku, go to Overview" className="inline-flex rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"><Brand label="Haku" /></Link></ShellBrand>
       {wide && pagesLink ? <Breadcrumb aria-label="Breadcrumb" className="min-w-0 px-4">
         <BreadcrumbList className="flex-nowrap text-[13px] sm:gap-2">
           <BreadcrumbItem>
