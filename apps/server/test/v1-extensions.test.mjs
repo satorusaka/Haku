@@ -44,15 +44,25 @@ async function waitFor(predicate, timeout = 15000) {
 async function githubFixture() {
   const files = new Map()
   const tags = new Map()
+  const listed = new Map()
+  const failing = new Set()
+  let reads = 0
   let available = true
   let sameNameId = 91
   const base = JSON.parse(await sampleFile('releases/1.0.0/haku-extension.json'))
   const sourceWidget = JSON.parse(await sampleFile('releases/1.0.0/storage.widget.json'))
   const sourceConnector = JSON.parse(await sampleFile('releases/1.0.0/metrics.connector.json'))
 
-  function release(repository, version, widget, connector, { invalidDigest = false, annotated = false, id = base.id } = {}) {
+  function list(repository, version, { prerelease = false, draft = false } = {}) {
+    const releases = listed.get(repository) ?? []
+    releases.push({ tag_name: 'v' + version, draft, prerelease, published_at: '2026-11-' + String(10 + releases.length) + 'T09:00:00Z' })
+    listed.set(repository, releases)
+  }
+
+  function release(repository, version, widget, connector,
+    { invalidDigest = false, annotated = false, id = base.id, serverMajor, prerelease, draft } = {}) {
     const sha = randomBytes(20).toString('hex')
-    const manifest = { ...base, id, repository, version, widgets: [] }
+    const manifest = { ...base, id, repository, version, widgets: [], ...(serverMajor ? { compatibility: { serverMajor } } : {}) }
     if (widget) {
       const bytes = jsonBytes(widget)
       manifest.widgets.push({ path: 'storage.widget.json', sha256: invalidDigest ? '0'.repeat(64) : sha256(bytes) })
@@ -64,6 +74,8 @@ async function githubFixture() {
       files.set(repository + '/metrics.connector.json?ref=' + sha, fromFile(bytes))
     } else delete manifest.connector
     files.set(repository + '/haku-extension.json?ref=' + sha, fromFile(jsonBytes(manifest)))
+    files.set(repository + '/haku-extension.json?ref=v' + version, fromFile(jsonBytes(manifest)))
+    list(repository, version, { prerelease, draft })
     const commit = { type: 'commit', sha }
     let object = commit
     if (annotated) {
@@ -80,6 +92,11 @@ async function githubFixture() {
   release(sampleRepository, '2.0.0', { ...sourceWidget, release: '2.0.0', footprints: [{ cols: 3, rows: 2 }] }, sourceConnector)
   release(sampleRepository, '2.1.0', sourceWidget, { ...sourceConnector, mapping: { ...sourceConnector.mapping, key: ['label'] } })
   release(sampleRepository, '3.0.0', sourceWidget, sourceConnector, { invalidDigest: true })
+  release(sampleRepository, '3.1.0-rc.1', sourceWidget, sourceConnector, { prerelease: true })
+  release(sampleRepository, '4.0.0', sourceWidget, sourceConnector, { serverMajor: 2 })
+  release(sampleRepository, '5.0.0', sourceWidget, sourceConnector, { draft: true })
+  list(sampleRepository, '0.9.0')
+  listed.get(sampleRepository).push({ tag_name: 'nightly', draft: false, prerelease: true, published_at: null })
   release(customRepository, '1.0.0', sourceWidget, undefined)
   release(customRepository, '1.1.0', undefined, sourceConnector)
   release(widgetRepository, '1.0.0', { ...sourceWidget, key: 'example.widget.storage' }, undefined, { id: 'example.widget' })
@@ -89,13 +106,17 @@ async function githubFixture() {
   return {
     set available(value) { available = value },
     set sameNameId(value) { sameNameId = value },
+    get reads() { return reads },
+    failing,
     async read(path) {
-      if (!available) throw new HttpReadError('unreachable')
+      reads++
+      if (!available || failing.has(path)) throw new HttpReadError('unreachable')
       const [, repo, tail] = /^\/repos\/([^/]+\/[^/]+)(.*)$/.exec(path)
       const repoIds = { [sampleRepository]: sameNameId, [curatedRepository]: 92, [customRepository]: 93,
         [widgetRepository]: 94, [connectorRepository]: 95 }
       if (!tail && Object.hasOwn(repoIds, repo)) return { id: repoIds[repo], full_name: repo, private: false, default_branch: 'main' }
       if (tail === '/releases/latest') return { tag_name: 'v1.0.0', draft: false }
+      if (tail === '/releases?per_page=10') return listed.get(repo) ?? []
       const found = tail.startsWith('/contents/') ? files.get(repo + '/' + tail.slice('/contents/'.length)) : tags.get(repo + tail)
       if (!found) throw new HttpReadError('httpStatus', 404)
       return found
@@ -178,10 +199,34 @@ test('extensions verify GitHub releases and retain published bindings through up
   assert.equal(curated.curatedStatus, 'ready')
   assert.equal(curated.items[0].repository, sampleRepository)
   assert.equal((await preview(sampleRepository)).version, '1.1.0')
-  assert.equal((await preview(sampleRepository, '3.0.0', 422)).code, 'EXTENSION_ARTIFACT_MISMATCH')
+  const mismatch = await preview(sampleRepository, '3.0.0', 422)
+  assert.equal(mismatch.code, 'EXTENSION_ARTIFACT_MISMATCH')
+  assert.equal(mismatch.artifact.path, 'storage.widget.json')
+  assert.equal(mismatch.artifact.expectedSha256, '0'.repeat(64))
+  assert.match(mismatch.artifact.receivedSha256, /^[a-f0-9]{64}$/)
+
+  // Releases newest first with a manifest-only compatibility check (K11): drafts and other tags are skipped, a tag
+  // without a manifest is invalid, and the newest compatible release excludes prereleases.
+  const releases = repository => prefix + '/releases?repository=' + repository
+  await call('GET', releases(sampleRepository), undefined, 403, editor)
+  const listedReleases = await body('GET', releases(sampleRepository))
+  assert.deepEqual(listedReleases.items.map(item => [item.version, item.compatibility, item.prerelease, item.serverMajor]), [
+    ['4.0.0', 'incompatible', false, 2], ['3.1.0-rc.1', 'compatible', true, 1], ['3.0.0', 'compatible', false, 1],
+    ['2.1.0', 'compatible', false, 1], ['2.0.0', 'compatible', false, 1], ['1.1.0', 'compatible', false, 1],
+    ['1.0.0', 'compatible', false, 1], ['0.9.0', 'invalid', false, null],
+  ])
+  assert.equal(listedReleases.latestCompatible, '3.0.0')
+  const readsBefore = github.reads
+  assert.deepEqual(await body('GET', releases(sampleRepository)), listedReleases)
+  assert.equal(github.reads, readsBefore, 'A listed repository is served from the cache.')
+  assert.equal((await body('GET', releases(customRepository), undefined, 404)).code, 'EXTENSION_SOURCE_NOT_REGISTERED')
   await call('POST', prefix + '/sources', { url: 'https://github.com.evil.test/' + customRepository }, 400)
   const custom = await body('POST', prefix + '/sources', { url: 'https://github.com/' + customRepository }, 201)
   assert.equal((await preview(customRepository)).hasConnector, false)
+  github.failing.add('/repos/' + customRepository + '/contents/haku-extension.json?ref=v1.1.0')
+  assert.deepEqual((await body('GET', releases(customRepository))).items.map(item => item.compatibility), ['unknown', 'compatible'])
+  github.failing.clear()
+  assert.deepEqual((await body('GET', releases(customRepository))).items.map(item => item.compatibility), ['compatible', 'compatible'])
   assert.equal((await preview(customRepository, '1.1.0')).widgets.length, 0)
 
   for (const [repository, expectedConnector] of [[widgetRepository, false], [connectorRepository, true]]) {

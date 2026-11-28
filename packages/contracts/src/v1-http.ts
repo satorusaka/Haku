@@ -16,6 +16,12 @@ export const v1HttpProblemSchema = z.object({
   issues: z.array(issue).max(100).optional(),
   affectedDisplayIds: z.array(uuid).max(500).optional(),
   affectedRuleIds: z.array(uuid).max(256).optional(),
+  /** With EXTENSION_ARTIFACT_MISMATCH: the release file that failed and its digests (K10). Older servers omit it. */
+  artifact: z.object({
+    path: z.string().min(1).max(256),
+    expectedSha256: z.string().regex(/^[a-f0-9]{64}$/),
+    receivedSha256: z.string().regex(/^[a-f0-9]{64}$/),
+  }).optional(),
 })
 
 export const v1AccountSchema = z.object({
