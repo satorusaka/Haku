@@ -8,7 +8,8 @@ import { v1Sync } from './v1Sync.ts'
 import { staleWidgets, v1DisplayView } from './v1View.ts'
 import type { V1DisplayView } from './v1View.ts'
 
-type Mode = 'starting' | 'pairing' | 'waiting' | 'live' | 'offline'
+// update: the server needs a newer display (R16). retired: the Owner retired this display (R17).
+type Mode = 'starting' | 'pairing' | 'waiting' | 'live' | 'offline' | 'update' | 'retired'
 type Session = Awaited<ReturnType<typeof displayV1.session>>
 type Pending = { id: string; wait: number; deadline: number }
 const outcome: Record<Exclude<V1Command['status'], 'accepted' | 'dispatching'>, string> = {
@@ -51,6 +52,11 @@ export function createV1DisplayController(displayId: string) {
   const token = cell(new URLSearchParams(location.hash.slice(1)).get('pair'))
   const snapshot = cell<V1RuntimeSnapshot | undefined>(undefined)
   const feedback = cell(new Map<string, PowerFeedback>())
+  const displayName = cell<string | undefined>(undefined)
+  // True while the first snapshot of a paired display loads with nothing cached yet (R19).
+  const firstLoad = cell(false)
+  // True when a Context rule chose the current page (R11); idle return leaves it alone.
+  const ruleActive = cell(false)
   const commands = new Map<string, Pending>()
   let session: Session | undefined
   let saved: Awaited<ReturnType<typeof loadV1Display>>
@@ -67,6 +73,7 @@ export function createV1DisplayController(displayId: string) {
   let manualQueue = Promise.resolve()
   let suppressed: string | undefined
   let manualPending = false
+  let wasLive = false
 
   function cacheError() { cacheAvailable.value = false }
 
@@ -98,6 +105,7 @@ export function createV1DisplayController(displayId: string) {
       pageId.value = navigation.returnPageId
     }
     navigation = undefined
+    ruleActive.value = false
   }
 
   function applyNavigation(intent: V1Navigation | null) {
@@ -108,6 +116,7 @@ export function createV1DisplayController(displayId: string) {
     if (remaining <= 0) return
     clearNavigation(false)
     navigation = intent
+    ruleActive.value = true
     pageId.value = intent.pageId
     navigationExpiry = window.setTimeout(() => clearNavigation(true), remaining)
   }
@@ -128,7 +137,7 @@ export function createV1DisplayController(displayId: string) {
         await displayV1.navigate({ revisionId, pageId: next }, AbortSignal.any([active.signal, AbortSignal.timeout(5000)]))
       } catch (error) {
         if (request !== manualRequest || !(error instanceof RequestError)) return
-        if (error.status === 410) void requirePairing(true)
+        if (error.status === 410) void ended(error)
         else if (error.problem.code === 'REVISION_CHANGED') reconnect()
       } finally {
         if (request === manualRequest) manualPending = false
@@ -154,6 +163,8 @@ export function createV1DisplayController(displayId: string) {
       applyNavigation(nextSnapshot.navigation)
       mode.value = 'live'
       status.value = 'Connected'
+      firstLoad.value = false
+      wasLive = true
       if (session) void saveV1Display(session, nextSnapshot).catch(cacheError)
     }
     ready.value = true
@@ -165,6 +176,7 @@ export function createV1DisplayController(displayId: string) {
     apply(snapshot) { try { apply(snapshot) } catch { reconnect() } },
     loading() {
       ready.value = false
+      if (!view.value) firstLoad.value = true
       clearCommands()
       if (view.value) show({ ...view.value, widgets: staleWidgets(view.value.widgets) })
       status.value = 'Updating display…'
@@ -193,13 +205,41 @@ export function createV1DisplayController(displayId: string) {
   function offline() {
     if (view.value) show({ ...view.value, widgets: staleWidgets(view.value.widgets) })
     mode.value = 'offline'
-    status.value = 'Offline'
+    firstLoad.value = false
+    // Without a network this browser is offline (R4); with one, Haku is unreachable and the display keeps trying (R8).
+    status.value = navigator.onLine ? 'Reconnecting' : 'Offline'
   }
 
   function incompatible(error: RequestError) {
     stopConnection()
     offline()
+    mode.value = 'update'
     status.value = error.message
+  }
+
+  /** The display was retired in Studio (R17): clear its saved pages and stop. */
+  async function retire() {
+    stopConnection()
+    const pairingId = session?.pairingId ?? saved?.pairingId
+    session = undefined
+    saved = undefined
+    view.value = undefined
+    snapshot.value = undefined
+    pageId.value = undefined
+    firstLoad.value = false
+    mode.value = 'retired'
+    if (pairingId) await clearV1Display(pairingId).catch(cacheError)
+  }
+
+  /** A revocation signal or 410: ask the server whether the pairing ended or the display was retired. */
+  async function ended(error?: RequestError) {
+    if (error?.problem.code === 'DISPLAY_RETIRED') return retire()
+    if (!error) {
+      try { await displayV1.session(AbortSignal.timeout(5000)) } catch (cause) {
+        if (cause instanceof RequestError && cause.problem.code === 'DISPLAY_RETIRED') return retire()
+      }
+    }
+    return requirePairing(true)
   }
 
   function reconnect() {
@@ -245,11 +285,12 @@ export function createV1DisplayController(displayId: string) {
         pageId.value = undefined
       }
       session = current
+      if (current.displayName) displayName.value = current.displayName
       void identifyV1Display(current).catch(cacheError)
       dropFragment()
       if (view.value) show({ ...view.value, widgets: staleWidgets(view.value.widgets) })
-      mode.value = view.value ? 'offline' : 'waiting'
-      status.value = 'Connecting to Haku…'
+      mode.value = view.value ? 'offline' : 'starting'
+      status.value = wasLive ? 'Reconnecting' : 'Connecting to Haku…'
       const url = new URL('/api/v1/runtime/stream', location.href)
       url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
       const active = new WebSocket(url, v1DisplaySubprotocol)
@@ -273,7 +314,7 @@ export function createV1DisplayController(displayId: string) {
           sequence = frame.seq
           watch()
           if (frame.type === 'sync' || frame.type === 'state') sync.receive(frame)
-          if (frame.type === 'revoked' && frame.pairingId === current.pairingId) void requirePairing(true)
+          if (frame.type === 'revoked' && frame.pairingId === current.pairingId) void ended()
           if (frame.type === 'navigation') applyNavigation(frame)
           if (frame.type === 'command.result' && view.value?.config.revisionId === frame.revisionId) {
             for (const [instanceId, pending] of commands) {
@@ -284,8 +325,10 @@ export function createV1DisplayController(displayId: string) {
       }
     } catch (error) {
       if (attempt.signal.aborted || stopped) return
-      if (error instanceof RequestError && (error.status === 401 || error.status === 410)) {
-        void requirePairing(error.status === 410)
+      if (error instanceof RequestError && error.status === 410) {
+        void ended(error)
+      } else if (error instanceof RequestError && error.status === 401) {
+        void requirePairing(false)
       } else if (error instanceof RequestError && error.status === 426) {
         incompatible(error)
       } else reconnect()
@@ -339,7 +382,7 @@ export function createV1DisplayController(displayId: string) {
       if (accepted.status in outcome) finish(instanceId, id, outcome[accepted.status as keyof typeof outcome])
     } catch (error) {
       if (commands.get(instanceId)?.id !== id || !(error instanceof RequestError)) return
-      if (error.status === 410) void requirePairing(true)
+      if (error.status === 410) void ended(error)
       else if (error.problem.code === 'REVISION_CHANGED') reconnect()
       else if (error.status < 500) finish(instanceId, id, error.problem.code === 'CONTROL_NOT_ALLOWED' ? 'Control not allowed.' : 'Command rejected.')
     }
@@ -354,6 +397,7 @@ export function createV1DisplayController(displayId: string) {
       const cached = await loadV1Display(displayId)
       if (stopped || lifecycle !== generation) return
       saved = cached
+      if (cached?.displayName) displayName.value = cached.displayName
       if (cached) {
         snapshot.value = cached.snapshot
         show(v1DisplayView(displayId, cached.snapshot))
@@ -376,6 +420,7 @@ export function createV1DisplayController(displayId: string) {
       mode: mode.value, view: view.value, snapshot: snapshot.value, pageId: pageId.value,
       status: status.value, ready: ready.value, cacheAvailable: cacheAvailable.value,
       pairError: pairError.value, pairing: pairing.value, token: token.value, feedback: feedback.value,
+      displayName: displayName.value, firstLoad: firstLoad.value, ruleActive: ruleActive.value,
     }
   }
   let last = read()

@@ -22,7 +22,7 @@ export function createCacheAccess(databaseName: string) {
 }
 
 
-type Identity = { displayId: string; pairingId: string }
+type Identity = { displayId: string; pairingId: string; displayName?: string }
 type StoredDisplay = Identity & { snapshot?: V1RuntimeSnapshot }
 const access = createCacheAccess('haku-display-v1')
 const legacySnapshot = v1RuntimeSnapshotSchema.extend({
@@ -49,7 +49,7 @@ export async function loadV1Display(displayId: string) {
   if (record?.displayId !== displayId || typeof record.pairingId !== 'string') return
   const snapshot = v1RuntimeSnapshotSchema.or(legacySnapshot).safeParse(record.snapshot)
   if (!snapshot.success) return
-  return { pairingId: record.pairingId, snapshot: offlineSnapshot(snapshot.data) }
+  return { pairingId: record.pairingId, displayName: record.displayName, snapshot: offlineSnapshot(snapshot.data) }
 }
 
 export async function identifyV1Display(identity: Identity) {
@@ -58,6 +58,8 @@ export async function identifyV1Display(identity: Identity) {
     request.onsuccess = () => {
       if (request.result?.pairingId !== identity.pairingId || request.result.displayId !== identity.displayId) {
         store.put(identity, 'active')
+      } else if (identity.displayName && request.result.displayName !== identity.displayName) {
+        store.put({ ...request.result, displayName: identity.displayName }, 'active')
       }
     }
     return request

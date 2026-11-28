@@ -74,4 +74,6 @@ export const v1SpacePageSchema = z.object({
 
 export const v1PairingSessionSchema = z.object({
   pairingId: uuid, displayId: uuid, activeRevisionId: uuid.nullable(),
+  // Shown while the display loads and if it's retired. Older servers omit it.
+  displayName: z.string().min(1).max(120).optional(),
 })

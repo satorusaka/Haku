@@ -339,7 +339,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       const { items: [freshPairing] } = v1PairingPageSchema.parse(freshPairings.json())
       assert.equal(freshPairing.id, firstPairing)
       assert.equal(freshPairing.lastSeenAt, freshPairing.createdAt)
-      assert.deepEqual((await runtime(firstCookie)).json(), { displayId: primary.id, pairingId: firstPairing, activeRevisionId: null })
+      assert.deepEqual((await runtime(firstCookie)).json(), { displayId: primary.id, pairingId: firstPairing, displayName: primary.name, activeRevisionId: null })
       assert.equal((await request('GET', path, { session: firstCookie })).statusCode, 401)
       assert.ok((await request('GET', path, { session: ownerSession })).json().lastSeenAt)
       const replacement = await pair()

@@ -387,3 +387,59 @@ test("built-in Clock, Date and Text publish without resources and follow the dis
     await kiosk.close()
   }
 })
+
+test("the display flags a different screen size, returns Home when idle, and says when it was retired", async ({ page, browser }, info) => {
+  test.setTimeout(90_000)
+  await openOwnerStudio(page)
+  async function send(method: string, path: string, status: number, data?: unknown) {
+    const response = await page.request.fetch(`${origin}/api/v1${path}`, { method, headers, data })
+    expect(response.status(), `${method} ${path}`).toBe(status)
+    return status === 204 ? undefined : response.json()
+  }
+  const { items: widgets } = await send("GET", "/widgets", 200)
+  const builtIn = (key: string) => widgets.find((item: { key: string }) => item.key === key).id
+  const { items: spaces } = await send("GET", "/spaces", 200)
+  const space = spaces.find((item: { name: string }) => item.name === "Home")
+  const { id } = await send("POST", `/spaces/${space.id}/displays`, 201, { name: "Landing panel" })
+  const path = `/displays/${id}`
+  const { version, configuration } = await send("GET", path + "/draft", 200) as { version: number; configuration: V1Configuration }
+  const home = configuration.pages[0]!
+  const clockId = crypto.randomUUID()
+  home.widgets.push({ id: clockId, definitionId: builtIn("haku.clock"), settings: { label: "Clock", hourCycle: "h23" }, bindings: {} })
+  home.layouts.landscape!.placements.push({ instanceId: clockId, col: 0, row: 0, cols: 4, rows: 2 })
+  const noteId = crypto.randomUUID()
+  const notes = { ...structuredClone(home), id: crypto.randomUUID(), name: "Notes",
+    widgets: [{ id: noteId, definitionId: builtIn("haku.text"), settings: { label: "Note", title: "Hello", body: "Back Home soon." }, bindings: {} }],
+    layouts: { landscape: { type: "grid" as const, placements: [{ instanceId: noteId, col: 0, row: 0, cols: 4, rows: 2 }] } } }
+  configuration.pages.push(notes)
+  configuration.pageOrder.push(notes.id)
+  const saved = await send("PUT", path + "/draft", 200, { expectedVersion: version, configuration })
+  await send("POST", path + "/publications", 201, { expectedVersion: saved.version, expectedRevisionId: null })
+  const { pairingUrl } = await send("POST", path + "/pairing-links", 201)
+  const kiosk = await browser.newContext({ ignoreHTTPSErrors: insecure, viewport: { width: 1024, height: 600 } })
+  try {
+    // A short idle return, as an installer might set on this device.
+    await kiosk.addInitScript(([key]) => localStorage.setItem(key!, "15"), [`haku-idle-return:${id}`])
+    const display = await kiosk.newPage()
+    await confirmPairing(display, pairingUrl)
+    await expect(display.getByRole("region", { name: "Home", exact: true })).toBeVisible()
+    await expect(display.getByRole("status").filter({ hasText: "Screen size changed 1024 × 600 vs 800 × 480" })).toBeVisible()
+    await capture(display, info, "display-screen-mismatch")
+    await display.keyboard.press("ArrowRight")
+    await expect(display.getByRole("region", { name: "Notes", exact: true })).toBeVisible()
+    await expect(display.getByRole("status").filter({ hasText: /^Returning to Home 0:\d\d$/ })).toBeVisible({ timeout: 15_000 })
+    await capture(display, info, "display-idle-return")
+    await expect(display.getByRole("region", { name: "Home", exact: true })).toBeVisible({ timeout: 15_000 })
+
+    await send("DELETE", path, 204)
+    await expect(display.getByRole("heading", { name: "This display was retired" })).toBeVisible({ timeout: 15_000 })
+    await expect(display.getByText("The Owner retired Landing panel in Studio", { exact: false })).toBeVisible()
+    await capture(display, info, "display-retired")
+    // The retired display keeps saying so after a reload; its saved pages are gone.
+    await display.reload()
+    await expect(display.getByRole("heading", { name: "This display was retired" })).toBeVisible()
+    await expect(display.getByRole("region", { name: "Home", exact: true })).toHaveCount(0)
+  } finally {
+    await kiosk.close()
+  }
+})
