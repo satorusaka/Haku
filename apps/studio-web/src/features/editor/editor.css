@@ -119,7 +119,8 @@
   pointer-events: none;
   transition: border-color .12s ease-out;
 }
-.react-flow__node-widget:hover .editor-widget:not([data-ghost="true"])::after { border-color: #ffffff4d; }
+/* Hover never replaces the selection ring: a selected widget keeps its accent outline under the pointer. */
+.react-flow__node-widget:hover .editor-widget:not([data-ghost="true"]):not([data-selected="true"])::after { border-color: #ffffff4d; }
 .editor-widget[data-selected="true"]::after { border-color: var(--editor-placement-accent); }
 .editor-parked-outline {
   position: absolute;
