@@ -28,4 +28,4 @@ Server v1 seeds three built-in widgets with these nodes, as it seeds the Light: 
 
 - Existing packages stay valid. A Server v1 or Display Runtime older than this change rejects or ignores packages that use the new nodes, so extensions should require a server that ships them.
 - The kiosk re-renders widgets with time nodes once a minute.
-- Not decided here: the Light's Surface (Hardware or Glass) and "Show level meter" settings from Haku Flows E2/N9. A level meter needs a brightness capability that `light.power.v1` doesn't report, so it belongs with a future light level capability. Surface is a display-theme choice that should apply across widgets, not a Light setting.
+- The Light’s level meter followed in [ADR-024](ADR-024-light-level.md). Surface (Hardware or Glass) is a display-theme choice that should apply across widgets, not a Light setting.

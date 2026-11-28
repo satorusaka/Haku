@@ -67,7 +67,7 @@ export const v1WidgetPackageSchema = z.strictObject({
       if (capability !== 'light.power.v1') invalid([...path, 'input'], 'A power control requires a light.power.v1 input.')
       return
     }
-    const fields = capability === 'light.power.v1' ? ['isOn'] : ['value', 'unit']
+    const fields = capability === 'light.power.v1' ? ['isOn', 'level'] : ['value', 'unit']
     if (!fields.includes(node.field)) invalid([...path, 'field'], 'Choose a field supplied by the input capability.')
   }
   visit(manifest.root, ['root'])

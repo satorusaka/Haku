@@ -59,7 +59,12 @@ export function LightWidget({ widget, rows, state, feedback, onIntent }: {
   const ready = available && light?.availability === 'ready' && feedback?.requested === undefined
   const status = !widget.bindings.light ? 'Setup' : !available ? 'No data' : light?.availability === 'stale'
     ? 'Stale' : feedback?.pending ? 'Sending' : !granted ? 'Read-only' : undefined
-  const value = available ? (isOn ? 'On' : 'Off') : '—'
+  // Brightness (ADR-024): dimmable lights show their level while on, and a 12-step meter unless the setting hides it.
+  const level = report && 'level' in report && typeof report.level === 'number' && isOn && feedback?.requested === undefined ? report.level : undefined
+  const value = available ? (isOn ? (level !== undefined ? `${level}%` : 'On') : 'Off') : '—'
+  const meter = widget.settings.showLevelMeter !== false && available && (level !== undefined || !isOn)
+    ? <span aria-hidden className="hd-light-meter">{Array.from({ length: 12 }, (_, index) =>
+      <span key={index} data-lit={level !== undefined && index < Math.round(level / 100 * 12)} />)}</span> : null
   return <article className="hd-light" data-compact={rows === 1} data-stale={light?.availability === 'stale'}
     aria-label={label}>
     <div className="hd-light-header">
@@ -71,8 +76,8 @@ export function LightWidget({ widget, rows, state, feedback, onIntent }: {
       onClick={() => {
         if (ready) onIntent({ instanceId: widget.id, inputKey: 'light', action: 'setPower', args: { isOn: !isOn } })
       }}>
-      <span>{value}</span>
-    </button> : <div className="hd-light-well" role="status">{value}</div>}
+      <span>{value}</span>{meter}
+    </button> : <div className="hd-light-well" role="status"><span>{value}</span>{meter}</div>}
     {(feedback?.message || status) && <span className="hd-light-status" role="status"
       data-tone={statusTone(feedback?.message ?? status ?? '', feedback)}>{feedback?.message ?? status}</span>}
   </article>

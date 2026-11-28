@@ -216,7 +216,10 @@ try {
       const index = homeAssistant.states.findIndex(state => state.entity_id === call.target?.entity_id)
       if (index < 0) return { success: false, error: { code: 'not_found' } }
       const previous = homeAssistant.states[index]
-      const next = { ...previous, state: call.service === 'turn_on' ? 'on' : 'off',
+      // A dimmable light: Home Assistant reports brightness 0-255 only while it is on (164 is 64%).
+      const on = call.service === 'turn_on'
+      const next = { ...previous, state: on ? 'on' : 'off',
+        attributes: { ...previous.attributes, brightness: on ? 164 : null },
         last_updated: new Date(Math.max(Date.now(), Date.parse(previous.last_updated) + 1)).toISOString() }
       homeAssistant.states[index] = next
       queueMicrotask(() => homeAssistant.stateChange(next.entity_id, next, previous))

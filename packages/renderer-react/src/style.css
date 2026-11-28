@@ -174,3 +174,11 @@
   [data-haku-display-theme] .hd-light :focus-visible,
   [data-haku-display-theme] .hd-pkg :focus-visible { outline: 2px solid var(--hd-led); outline-offset: 2px; }
 }
+
+/* Light level meter (ADR-024): twelve dots under the reading, lit up to the reported brightness. */
+[data-haku-display-theme] .hd-light-well:has(.hd-light-meter) { grid-template-rows: 1fr auto; padding-bottom: 8px; }
+[data-haku-display-theme] .hd-light-meter { display: flex; gap: 3px; justify-content: center; }
+[data-haku-display-theme] .hd-light-meter > span { width: 4px; height: 4px; border-radius: 50%; background: #ffffff24; }
+[data-haku-display-theme] .hd-light-meter > span[data-lit="true"] { background: var(--hd-led); box-shadow: 0 0 4px var(--hd-led); }
+[data-haku-display-theme] .hd-light[data-stale="true"] .hd-light-meter > span[data-lit="true"] { background: #ffffff74; box-shadow: none; }
+[data-haku-display-theme] .hd-light[data-compact="true"] .hd-light-meter { display: none; }

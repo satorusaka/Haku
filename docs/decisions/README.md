@@ -24,6 +24,7 @@
 | [ADR-021 · Studio editor canvas on React Flow](ADR-021-editor-canvas.md) | Accepted. Implementation pending. |
 | [ADR-022 · Studio component system](ADR-022-studio-component-system.md) | Accepted on 25 November 2026. Implementation pending. |
 | [ADR-023 · Display clock and text nodes in declarative widgets](ADR-023-display-clock-nodes.md) | Accepted on 28 November 2026. Implemented. |
+| [ADR-024 · Light brightness as an optional level on light.power.v1](ADR-024-light-level.md) | Accepted on 28 November 2026. Implemented. |
 
 **Proposed** awaits a decision. **Accepted** records a decision approved by the project owner. **Superseded** remains as history and links to its replacement. **Rejected** records a considered decision that was declined.
 

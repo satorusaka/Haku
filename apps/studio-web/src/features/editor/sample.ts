@@ -11,7 +11,7 @@ export const sampleResources = [
 
 const lightPackage: V1WidgetPackage = {
   formatVersion: 1, key: "haku.light", release: "1", title: "Light",
-  footprints: [{ cols: 2, rows: 2 }, { cols: 4, rows: 2 }], inputs: { light: "light.power.v1" }, settingDefaults: { label: "Light" },
+  footprints: [{ cols: 2, rows: 2 }, { cols: 4, rows: 2 }], inputs: { light: "light.power.v1" }, settingDefaults: { label: "Light", showLevelMeter: true },
   root: { type: "stack", children: [{ type: "text", setting: "label" }, { type: "powerControl", input: "light", action: "setPower" }] },
 }
 /** A read-only sensor widget, standing in for any non-Light package in the fixture and visual tests. */

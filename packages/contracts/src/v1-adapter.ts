@@ -21,6 +21,8 @@ const resourceBatch = z.array(adapterV1ResourceSchema).max(adapterV1BatchSize)
 const frame = z.strictObject({ v: z.literal(1), generation: z.uuid().toLowerCase(), seq: z.int().positive() })
 const heartbeat = frame.extend({ type: z.enum(['ping', 'pong']), nonce: z.uuid() })
 const light = z.strictObject({ isOn: z.boolean() })
+// A light reports its power and, when the provider knows it, its brightness as a 0-100 level (ADR-024).
+const lightReport = light.extend({ level: z.int().min(0).max(100).optional() })
 export const adapterV1InvocationSchema = z.strictObject({
   invocationId: z.uuid(), key: adapterV1ResourceKeySchema, capability: z.literal('light.power.v1'),
   action: z.literal('setPower'), args: light, expiresAt: z.iso.datetime(),
@@ -31,14 +33,14 @@ const observation = key.extend({ reportedAt: z.iso.datetime(), availability: z.e
 const observed = (report: { availability: 'ready' | 'unavailable'; value: unknown }) =>
   (report.availability === 'unavailable') === (report.value === null)
 const observations = z.discriminatedUnion('capability', [
-  observation.extend({ capability: z.literal('light.power.v1'), value: light.nullable() }).refine(observed),
+  observation.extend({ capability: z.literal('light.power.v1'), value: lightReport.nullable() }).refine(observed),
   observation.extend({ capability: z.literal('sensor.number.v1'), value: sensor.nullable() }).refine(observed),
 ])
 const changeEvent = frame.extend({
   type: z.literal('event'), key: adapterV1ResourceKeySchema, eventId: z.uuid(), occurredAt: z.iso.datetime(), name: z.literal('changed'),
 })
 export const adapterV1EventSchema = z.discriminatedUnion('capability', [
-  changeEvent.extend({ capability: z.literal('light.power.v1'), value: light }),
+  changeEvent.extend({ capability: z.literal('light.power.v1'), value: lightReport }),
   changeEvent.extend({ capability: z.literal('sensor.number.v1'), value: sensor }),
 ])
 
