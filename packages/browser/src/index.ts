@@ -10,6 +10,7 @@ type Problem = {
   requestId?: string
   affectedDisplayIds?: string[]
   affectedRuleIds?: string[]
+  artifact?: { path: string; expectedSha256: string; receivedSha256: string }
 }
 export type RequestOptions = { method?: string; body?: unknown; signal?: AbortSignal }
 
@@ -35,9 +36,9 @@ async function request(path: string, options: RequestOptions) {
     if (contentType === 'application/problem+json') {
       const parsed = v1HttpProblemSchema.safeParse(failed)
       if (parsed.success && parsed.data.status === response.status) {
-        const { title, detail, code, issues, currentRevisionId, requestId, affectedDisplayIds, affectedRuleIds } = parsed.data
+        const { title, detail, code, issues, currentRevisionId, requestId, affectedDisplayIds, affectedRuleIds, artifact } = parsed.data
         throw new RequestError(response.status, {
-          code, message: detail ?? title, issues, currentRevisionId, requestId, affectedDisplayIds, affectedRuleIds,
+          code, message: detail ?? title, issues, currentRevisionId, requestId, affectedDisplayIds, affectedRuleIds, artifact,
         })
       }
     } else if (failed && typeof failed === 'object' && 'error' in failed) {

@@ -50,11 +50,22 @@ async function mockExtensions(page: Page, { installed: isInstalled = false, cura
     if (path === "/extensions/sources") return route.fulfill({ json: list([{ id: uuid("71"), repository: "kai-lab/haku-extras", githubId: "9001" }]) })
     if (path === "/extensions/catalog/release") {
       const version = url.searchParams.get("version")
-      const problem = (code: string) => route.fulfill({ status: 422, contentType: "application/problem+json",
-        body: JSON.stringify({ type: "about:blank", status: 422, title: "Unprocessable Content", code, requestId: uuid("99") }) })
-      if (version === "1.0.1") return problem("EXTENSION_ARTIFACT_MISMATCH")
+      const problem = (code: string, details = {}) => route.fulfill({ status: 422, contentType: "application/problem+json",
+        body: JSON.stringify({ type: "about:blank", status: 422, title: "Unprocessable Content", code, requestId: uuid("99"), ...details }) })
+      if (version === "1.0.1") {
+        return problem("EXTENSION_ARTIFACT_MISMATCH", { artifact: { path: "temperature.widget.json",
+          expectedSha256: "9f2c" + "0".repeat(56) + "41ab", receivedSha256: "77e0" + "1".repeat(56) + "c913" } })
+      }
       if (version === "2.0.0") return problem("INCOMPATIBLE_EXTENSION")
       return route.fulfill({ json: preview(version ?? "1.0.0") })
+    }
+    if (path === "/extensions/releases") {
+      const release = (version: string, day: number, extra = {}) => ({ version, publishedAt: `2026-11-${day}T09:00:00.000Z`,
+        prerelease: false, compatibility: "compatible", serverMajor: 1, ...extra })
+      return route.fulfill({ json: { latestCompatible: "1.1.0", items: [
+        release("2.0.0", 21, { compatibility: "incompatible", serverMajor: 2 }), release("1.2.0-rc.1", 19, { prerelease: true }),
+        release("1.1.0", 18), release("1.0.1", 12), release("1.0.0", 10),
+      ] } })
     }
     if (path === "/extensions/installed") return route.fulfill({ json: list(isInstalled ? [installed] : []) })
     if (path === `/extensions/installed/${installed.id}`) {
@@ -124,11 +135,23 @@ test("an extension's detail previews its widget and states what installing chang
 test("releases that fail their checks or need another server can't be installed", async ({ page }, info) => {
   await mockExtensions(page)
   await page.goto(`extensions/${repository}?version=1.0.1`)
-  await expect(page.getByRole("alert").filter({ hasText: "This release failed its checks" })).toBeVisible()
-  await expect(page.getByRole("button", { name: /^Install/ })).toBeDisabled()
+  await expect(page.getByRole("alert").filter({ hasText: "This release failed Haku’s checks, so nothing was installed." })).toContainText(
+    "temperature.widget.json doesn’t match the digest in its manifest: expected sha256:9f2c…41ab, received sha256:77e0…c913.")
+  await expect(page.getByRole("button", { name: "Install 1.0.1" })).toBeDisabled()
   await shot(page, info, "K10-release-failed-checks.png")
   await page.goto(`extensions/${repository}?version=2.0.0`)
-  await expect(page.getByRole("alert").filter({ hasText: "isn’t compatible with this server" })).toBeVisible()
+  await expect(page.getByRole("alert").filter({ hasText: "Version 2.0.0 needs a newer Haku." })).toContainText(
+    "It needs Haku Server 2; this server runs 1. 1.1.0 is the newest release that works on this server.")
+  await expect(page.getByRole("button", { name: "Install 2.0.0" })).toBeDisabled()
+  await shot(page, info, "K11-incompatible-release.png")
+  await page.getByRole("tab", { name: "Releases · 5" }).click()
+  const rows = page.getByRole("table", { name: "Releases" }).getByRole("row")
+  await expect(rows.filter({ hasText: "2.0.0" })).toContainText("Needs Server 2")
+  await expect(rows.filter({ hasText: "1.2.0-rc.1" })).toContainText("Prerelease")
+  await shot(page, info, "K11-releases.png")
+  // Installing the newest compatible release instead checks it, then opens its install preview.
+  await page.getByRole("button", { name: "Install 1.1.0 instead" }).click()
+  await expect(page.getByRole("dialog", { name: "Install Sample temperature readout 1.1.0?" })).toBeVisible()
 })
 
 test("Installed shows updates and the update, rollback and removal previews", async ({ page }, info) => {

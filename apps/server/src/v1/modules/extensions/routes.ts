@@ -25,7 +25,8 @@ const connectionParams = packageParams.extend({ integrationId: id })
 const sourceParams = z.strictObject({ sourceId: id })
 const sourceRequest = z.strictObject({ url: z.string().max(160) })
 const versionQuery = z.strictObject({ version: extensionVersionSchema.optional() })
-const releaseQuery = versionQuery.extend({ repository: extensionRepositorySchema })
+const repositoryQuery = z.strictObject({ repository: extensionRepositorySchema })
+const releaseQuery = versionQuery.extend(repositoryQuery.shape)
 const approval = z.strictObject({
   version: extensionVersionSchema, manifestDigest: extensionDigestSchema,
   commit: z.string().regex(/^[a-f0-9]{40}$/), githubId: z.string().regex(/^[1-9][0-9]{0,15}$/),
@@ -119,6 +120,15 @@ export function registerExtensionRoutes(
     const staged = await github.stage(repository, resolvedVersion)
     if (!source.curated && source.githubId !== staged.source.githubId) throw conflict()
     return presentRelease(staged, source.curated)
+  })
+
+  app.get(base + '/releases', async request => {
+    await requireOwner(pool, request)
+    const { repository } = validate(repositoryQuery, request.query)
+    // An installed extension keeps its releases listed after it leaves the catalog or its source is removed.
+    if (!(await listInstalledExtensions(pool)).some(item => item.repository === repository)) await sourceFor(repository)
+    const items = await github.releases(repository)
+    return { items, latestCompatible: items.find(item => !item.prerelease && item.compatibility === 'compatible')?.version ?? null }
   })
 
   app.get(base + '/installed', async request => {

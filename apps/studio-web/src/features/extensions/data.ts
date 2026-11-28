@@ -1,6 +1,6 @@
 import { extensionsV1, type ExtensionConnection } from "@haku/browser/v1"
 import type {
-  V1ExtensionPreview, v1ExtensionBrowseSchema, v1ExtensionDetailSchema, v1ExtensionInstalledListSchema, v1ExtensionSourceSchema,
+  V1ExtensionPreview, V1ExtensionReleaseList, v1ExtensionBrowseSchema, v1ExtensionDetailSchema, v1ExtensionInstalledListSchema, v1ExtensionSourceSchema,
 } from "@haku/contracts"
 import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { studioApi } from "@/api/client"
@@ -11,6 +11,7 @@ export type CuratedStatus = ReturnType<typeof v1ExtensionBrowseSchema.parse>["cu
 export type InstalledExtension = ReturnType<typeof v1ExtensionInstalledListSchema.parse>["items"][number]
 export type ExtensionDetail = ReturnType<typeof v1ExtensionDetailSchema.parse>
 export type ExtensionSource = ReturnType<typeof v1ExtensionSourceSchema.parse>
+export type ReleaseSummary = V1ExtensionReleaseList["items"][number]
 export type { ExtensionConnection }
 
 export const extensionKeys = {
@@ -20,6 +21,7 @@ export const extensionKeys = {
   installed: ["extensions", "installed"] as const,
   detail: (id: string) => ["extensions", "installed", id] as const,
   impact: (id: string) => ["extensions", "installed", id, "impact"] as const,
+  releases: (repository: string) => ["extensions", "releases", repository] as const,
   preview: (repository: string, version: string | undefined) => ["extensions", "preview", repository, version ?? "latest"] as const,
   latest: (id: string) => ["extensions", "installed", id, "latest"] as const,
   connection: (id: string, integrationId: string) => ["extensions", "installed", id, "connections", integrationId] as const,
@@ -44,6 +46,12 @@ export const useExtensionImpact = (id: string) => useQuery({
 export const useReleasePreview = (repository: string, version: string | undefined, enabled = true) => useQuery({
   queryKey: extensionKeys.preview(repository, version), retry: false, staleTime: 60_000, enabled,
   queryFn: ({ signal }) => extensionsV1.preview(repository, version, signal),
+})
+
+/** A repository's newest releases with compatibility (K11). The server caches GitHub's answer for five minutes. */
+export const useReleases = (repository: string) => useQuery({
+  queryKey: extensionKeys.releases(repository), retry: false, staleTime: 300_000,
+  queryFn: ({ signal }) => extensionsV1.releases(repository, signal),
 })
 
 /** Refreshes everything an installed extension changes: its lists, the editor's widget catalog and connector choices. */

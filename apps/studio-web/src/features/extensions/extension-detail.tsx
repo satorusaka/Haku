@@ -7,7 +7,7 @@ import {
   CheckmarkCircle02Icon as CircleCheckIcon,
   InformationCircleIcon,
 } from "@hugeicons/core-free-icons"
-import { useRef, useState, type FormEvent } from "react"
+import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import { Link, useParams, useSearchParams } from "react-router"
 import { problemMessage } from "@/api/errors"
 import { DetailRow, DetailSection } from "@/components/haku/detail-section"
@@ -26,7 +26,7 @@ import { useMediaQuery } from "@/shell/use-media-query"
 import { StatusBadge } from "@/shell/status-badge"
 import {
   contentsLabel, extensionPath, shortDigest, useExtensionDetail, useInstall, useInstalledExtensions, useInstalledWidgets, useReleasePreview,
-  type ExtensionPreview, type InstalledExtension,
+  useReleases, type ExtensionPreview, type ReleaseSummary,
 } from "./data"
 import { ExtensionActions } from "./lifecycle"
 
@@ -56,13 +56,38 @@ function fromPreview(preview: ExtensionPreview): ReleaseView {
   }
 }
 
-/** Failed checks (K10) and incompatible releases (K11) are answers about the release, shown in place of its details. */
-function releaseProblem(error: unknown) {
-  const code = error instanceof RequestError ? error.problem.code : undefined
-  if (code === "INCOMPATIBLE_EXTENSION") return { title: "This release isn’t compatible with this server", tone: "warning" as const }
-  if (code === "EXTENSION_ARTIFACT_MISMATCH") return { title: "This release failed its checks", tone: "error" as const }
-  if (code?.startsWith("INVALID_EXTENSION") || code === "EXTENSION_SOURCE_MISMATCH") return { title: "This release isn’t a valid extension", tone: "error" as const }
-  return { title: "Couldn’t load this release", tone: "error" as const }
+/** This server's major version, which a release's manifest must declare to run here. */
+const serverMajor = 1
+
+/**
+ * Failed checks (K10) and incompatible releases (K11) are answers about the release, shown in place of its details.
+ * K10 names the file whose digest didn't match; K11 names the server version it needs and the newest release that fits.
+ */
+function releaseProblem(error: unknown, version: string | undefined, release: ReleaseSummary | undefined) {
+  const problem = error instanceof RequestError ? error.problem : undefined
+  const code = problem?.code
+  if (code === "INCOMPATIBLE_EXTENSION") {
+    const needs = release?.serverMajor && release.serverMajor !== serverMajor ? release.serverMajor : undefined
+    return {
+      tone: "warning" as const, incompatible: true,
+      title: needs && needs > serverMajor ? `${version ? `Version ${version}` : "This release"} needs a newer Haku.`
+        : "This release isn’t compatible with this server.",
+      description: needs ? `It needs Haku Server ${needs}; this server runs ${serverMajor}.` : problemMessage(error),
+    }
+  }
+  if (code === "EXTENSION_ARTIFACT_MISMATCH") {
+    const artifact = problem?.artifact
+    return {
+      tone: "error" as const, incompatible: false, title: "This release failed Haku’s checks, so nothing was installed.",
+      description: artifact
+        ? `${artifact.path} doesn’t match the digest in its manifest: expected ${shortDigest(artifact.expectedSha256)}, received ${shortDigest(artifact.receivedSha256)}. Try again later or contact the publisher.`
+        : problemMessage(error),
+      digests: artifact && `Expected sha256:${artifact.expectedSha256}\nReceived sha256:${artifact.receivedSha256}`,
+    }
+  }
+  const invalid = code?.startsWith("INVALID_EXTENSION") || code === "EXTENSION_SOURCE_MISMATCH"
+  return { tone: "error" as const, incompatible: false, title: invalid ? "This release isn’t a valid extension." : "Couldn’t load this release.",
+    description: problemMessage(error) }
 }
 
 /** Extension detail (K7–K11): source, release checks, contents and live widget previews, and install. Owner-only. */
@@ -82,7 +107,10 @@ export default function ExtensionDetail() {
   const [tab, setTab] = useState("overview")
   const [installing, setInstalling] = useState(false)
   const [notice, setNotice] = useState("")
+  // Set by "Install … instead" (K11): opens the install dialog once that release passes its checks.
+  const [installAfterCheck, setInstallAfterCheck] = useState<string | null>(null)
   const installTrigger = useRef<HTMLButtonElement>(null)
+  const releases = useReleases(repository)
 
   const installedView: ReleaseView | undefined = installed && detail.data ? {
     title: installed.manifest.title, version: installed.activeVersion, curated: installed.curated, digest: detail.data.release.manifestDigest,
@@ -93,8 +121,16 @@ export default function ExtensionDetail() {
   const view = wantsPreview && preview.data ? fromPreview(preview.data) : installedView
   const loading = installedList.isPending || (wantsPreview ? preview.isPending : Boolean(installed) && detail.isPending)
   const failure = wantsPreview ? preview.error : installed ? detail.error : installedList.error
-  const problem = failure ? releaseProblem(failure) : null
+  const problem = failure ? releaseProblem(failure, version, releases.data?.items.find(item => item.version === version)) : null
   const title = view?.title ?? installed?.manifest.title ?? repository
+  // The newest release that works here, offered when the one asked for doesn't (K11).
+  const fallback = problem?.incompatible && releases.data?.latestCompatible !== version ? releases.data?.latestCompatible ?? null : null
+  useEffect(() => {
+    if (installAfterCheck && preview.data?.version === installAfterCheck && !installed) {
+      setInstallAfterCheck(null)
+      setInstalling(true)
+    }
+  }, [installAfterCheck, preview.data, installed])
 
   return <LiveShell section="extensions" title={title} detail>
     <div className="px-4 pt-4 pb-10 sm:px-6 lg:px-10 lg:pt-7">
@@ -127,18 +163,27 @@ export default function ExtensionDetail() {
               if (message.endsWith("was removed.")) setParams({}, { replace: true })
             }} />
           </>
-            : <Button ref={installTrigger} variant="jade" disabled={!preview.data} onClick={() => setInstalling(true)}>
-              <StudioIcon icon={Add01Icon} />{preview.data ? `Install ${preview.data.version}` : "Install"}
-            </Button>}
+            : <>
+              {fallback && <Button variant="outline" onClick={() => { setInstallAfterCheck(fallback); setParams({ version: fallback }, { replace: true }) }}>
+                Install {fallback} instead
+              </Button>}
+              <Button ref={installTrigger} variant="jade" disabled={!preview.data} onClick={() => setInstalling(true)}>
+                <StudioIcon icon={Add01Icon} />{preview.data ? `Install ${preview.data.version}` : version ? `Install ${version}` : "Install"}
+              </Button>
+            </>}
         </div>
       </header>
       {notice && <p role="status" className="mb-4 text-sm text-haku-secondary">{notice}</p>}
       {problem && <Alert variant={problem.tone} role="alert" className="mb-6">
         <StudioIcon icon={AlertCircleIcon} aria-hidden />
         <AlertTitle>{problem.title}</AlertTitle>
-        <AlertDescription>
-          {problemMessage(failure)}
-          {version && <> <Link className="underline underline-offset-2" to={extensionPath(repository)}>View the recommended release</Link></>}
+        <AlertDescription className="wrap-anywhere">
+          <p>
+            <span title={problem.digests || undefined}>{problem.description}</span>
+            {fallback && <> {fallback} is the newest release that works on this server.</>}
+            {installed && fallback ? <> <Link className="underline underline-offset-2" to={extensionPath(repository, fallback)}>View {fallback}</Link></>
+              : version && <> <Link className="underline underline-offset-2" to={extensionPath(repository)}>View the recommended release</Link></>}
+          </p>
         </AlertDescription>
       </Alert>}
       <Tabs value={tab} onValueChange={value => setTab(String(value))}>
@@ -146,7 +191,7 @@ export default function ExtensionDetail() {
           <TabsList variant="underline" aria-label="Extension details">
             <TabsTab value="overview">Overview</TabsTab>
             <TabsTab value="contents">Contents{view && ` · ${view.widgetCount + (view.connector ? 1 : 0)}`}</TabsTab>
-            <TabsTab value="releases">Releases</TabsTab>
+            <TabsTab value="releases">Releases{releases.data && ` · ${releases.data.items.length}`}</TabsTab>
           </TabsList>
         </div>
         <TabsPanel value="overview">
@@ -155,8 +200,8 @@ export default function ExtensionDetail() {
         </TabsPanel>
         <TabsPanel value="contents">{view && <Contents view={view} />}</TabsPanel>
         <TabsPanel value="releases">
-          <Releases repository={repository} installed={installed} detail={detail.data} preview={wantsPreview ? preview : undefined}
-            onInspect={next => setParams(next ? { version: next } : {}, { replace: true })} />
+          <Releases repository={repository} releases={releases} detail={detail.data} inspected={wantsPreview ? version : undefined}
+            onInspect={next => setParams(next && next !== installed?.activeVersion ? { version: next } : {}, { replace: true })} />
         </TabsPanel>
       </Tabs>
     </div>
@@ -238,51 +283,76 @@ function Contents({ view }: { view: ReleaseView }) {
   </div>
 }
 
-function Releases({ repository, installed, detail, preview, onInspect }: {
+const releaseDate = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" })
+
+function Compatibility({ release }: { release: ReleaseSummary }) {
+  if (release.compatibility === "compatible") return <StatusBadge tone="positive">Compatible</StatusBadge>
+  if (release.compatibility === "incompatible") {
+    return <StatusBadge tone="warning">{release.serverMajor ? `Needs Server ${release.serverMajor}` : "Incompatible"}</StatusBadge>
+  }
+  if (release.compatibility === "invalid") return <StatusBadge tone="danger">Not an extension</StatusBadge>
+  return <StatusBadge>Not checked</StatusBadge>
+}
+
+/**
+ * The repository's newest releases (K11): when each was published, whether it can run on this server, and which is
+ * active. Check opens a release with every check, including its file digests; older tags can be checked by version.
+ */
+function Releases({ repository, releases, detail, inspected, onInspect }: {
   repository: string
-  installed?: InstalledExtension
+  releases: ReturnType<typeof useReleases>
   detail?: ReturnType<typeof useExtensionDetail>["data"]
-  preview?: ReturnType<typeof useReleasePreview>
+  inspected?: string
   onInspect: (version: string | null) => void
 }) {
   const [version, setVersion] = useState("")
-  const rows = [
-    ...(detail ? [{ version: detail.release.version, digest: detail.release.manifestDigest, commit: detail.release.commit, status: <StatusBadge tone="positive">Active</StatusBadge> }] : []),
-    ...(detail?.rollback ? [{ version: detail.rollback.version, digest: detail.rollback.manifestDigest, commit: detail.rollback.commit, status: <StatusBadge>Rollback</StatusBadge> }] : []),
-    ...(preview?.data ? [{ version: preview.data.version, digest: preview.data.manifestDigest, commit: preview.data.commit, status: <StatusBadge tone="info">Checked</StatusBadge> }] : []),
-  ]
+  const inputId = useId()
+  const status = (item: ReleaseSummary) => item.version === detail?.release.version ? <StatusBadge tone="positive">Active</StatusBadge>
+    : item.version === detail?.rollback?.version ? <StatusBadge>Rollback</StatusBadge>
+    : item.version === inspected ? <StatusBadge tone="info">Checked</StatusBadge>
+    : item.version === releases.data?.latestCompatible ? <StatusBadge>Newest compatible</StatusBadge> : null
   function inspect(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const next = version.trim().replace(/^v/, "")
     if (next) onInspect(next)
   }
   return <div className="grid gap-4 pt-3">
-    {rows.length > 0 && <Table aria-label="Releases" className={tableClasses}>
+    {releases.isPending && <p role="status" className="flex items-center gap-2 py-3 text-sm"><Spinner />Listing releases…</p>}
+    {releases.isError && <p role="status" className="text-sm text-haku-secondary">
+      Haku couldn’t list releases from GitHub right now. You can still check a release by its version.
+    </p>}
+    {releases.data && (releases.data.items.length ? <Table aria-label="Releases" className={tableClasses}>
       <TableHeader className={tableHeadClasses}>
         <TableRow>
           <TableHead scope="col" className={columnLabel}>Version</TableHead>
-          <TableHead scope="col" className={columnLabel}>Digest</TableHead>
-          <TableHead scope="col" className={`hidden md:table-cell ${columnLabel}`}>Commit</TableHead>
-          <TableHead scope="col" className={columnLabel}>Status</TableHead>
+          <TableHead scope="col" className={`hidden md:table-cell ${columnLabel}`}>Released</TableHead>
+          <TableHead scope="col" className={columnLabel}>Compatibility</TableHead>
+          <TableHead scope="col" className={`hidden sm:table-cell ${columnLabel}`}>Status</TableHead>
+          <TableHead scope="col" className="w-0"><span className="sr-only">Actions</span></TableHead>
         </TableRow>
       </TableHeader>
       <TableBody className={tableBodyClasses}>
-        {rows.map(row => <TableRow key={row.version}>
-          <TableCell>{row.version}</TableCell>
-          <TableCell className="font-mono text-xs" title={`sha256:${row.digest}`}>{shortDigest(row.digest)}</TableCell>
-          <TableCell className="hidden font-mono text-xs text-haku-secondary md:table-cell">{row.commit.slice(0, 7)}</TableCell>
-          <TableCell>{row.status}</TableCell>
+        {releases.data.items.map(item => <TableRow key={item.version}>
+          <TableCell>
+            <span className="flex flex-wrap items-center gap-2">{item.version}{item.prerelease && <StatusBadge>Prerelease</StatusBadge>}</span>
+          </TableCell>
+          <TableCell className="hidden text-haku-secondary md:table-cell">{item.publishedAt ? releaseDate.format(new Date(item.publishedAt)) : "—"}</TableCell>
+          <TableCell><Compatibility release={item} /></TableCell>
+          <TableCell className="hidden sm:table-cell">{status(item)}</TableCell>
+          <TableCell className="text-end">
+            {item.version !== detail?.release.version && item.version !== inspected && item.compatibility === "compatible" && <Button variant="outline" size="sm"
+              aria-label={`Check ${item.version}`} onClick={() => onInspect(item.version)}>Check</Button>}
+          </TableCell>
         </TableRow>)}
       </TableBody>
-    </Table>}
-    <form onSubmit={inspect} className="flex flex-wrap items-end gap-2" aria-label="Check another release">
-      <label className="grid gap-1.5 text-sm">
-        <span className="text-haku-secondary">Check a tagged release of {repository}</span>
-        <Input value={version} onChange={event => setVersion(event.target.value)} placeholder="1.0.0" className="w-40" spellCheck={false} />
-      </label>
-      <Button variant="outline" type="submit">Check release</Button>
+    </Table> : <p className="text-sm text-haku-secondary">{repository} has no tagged releases on GitHub.</p>)}
+    <form onSubmit={inspect} className="grid gap-1.5" aria-label="Check another release">
+      <label htmlFor={inputId} className="text-sm text-haku-secondary">Check an older tagged release of {repository}</label>
+      <div className="flex flex-wrap items-center gap-2">
+        <Input id={inputId} value={version} onChange={event => setVersion(event.target.value)} placeholder="1.0.0" className="w-40" spellCheck={false} />
+        <Button variant="outline" type="submit">Check release</Button>
+      </div>
     </form>
-    {installed && <p className="text-sm text-haku-secondary">Updating and rolling back {installed.manifest.title} arrive in a later release of Studio.</p>}
   </div>
 }
 

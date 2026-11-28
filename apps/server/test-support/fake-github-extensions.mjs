@@ -6,7 +6,7 @@ import { HttpReadError } from '../src/v1/modules/integrations/bounded-http.ts'
 /**
  * A GitHub reader for Server v1's extension routes that serves release directories from disk, so a rehearsal can
  * install a real extension release without network access. Each repository gets a fixed id and one tagged commit per
- * release; the last release listed for a repository is its latest.
+ * release; the last release listed for a repository is its latest. `/releases` lists them newest first.
  *
  * A release may be re-tagged under another `version` to stage failures: `tamper` serves its first widget with bytes
  * that no longer match the manifest digest, and `serverMajor` declares an incompatible server.
@@ -17,6 +17,7 @@ export async function fakeGitHubExtensions(releases, { catalog } = {}) {
   const tags = new Map()
   const repositories = new Map()
   const latest = new Map()
+  const listed = new Map()
   const file = bytes => ({ type: 'file', size: bytes.length, encoding: 'base64', content: bytes.toString('base64') })
   const register = repository => { if (!repositories.has(repository)) repositories.set(repository, String(9000 + repositories.size)) }
   for (const { directory, version, tamper = false, serverMajor, latest: isLatest = true } of releases) {
@@ -31,7 +32,13 @@ export async function fakeGitHubExtensions(releases, { catalog } = {}) {
       if (tamper && index === 0) bytes = Buffer.concat([bytes, Buffer.from(' ')])
       files.set(manifest.repository + '/' + artifact.path + '?ref=' + sha, file(bytes))
     }
-    files.set(manifest.repository + '/haku-extension.json?ref=' + sha, file(Buffer.from(JSON.stringify(manifest, null, 2))))
+    const manifestFile = file(Buffer.from(JSON.stringify(manifest, null, 2)))
+    files.set(manifest.repository + '/haku-extension.json?ref=' + sha, manifestFile)
+    files.set(manifest.repository + '/haku-extension.json?ref=v' + manifest.version, manifestFile)
+    const published = listed.get(manifest.repository) ?? []
+    published.push({ tag_name: 'v' + manifest.version, draft: false, prerelease: false,
+      published_at: new Date(Date.UTC(2026, 10, 10 + published.length, 9)).toISOString() })
+    listed.set(manifest.repository, published)
     tags.set(manifest.repository + '/git/ref/tags/v' + manifest.version, { ref: 'refs/tags/v' + manifest.version, object: { type: 'commit', sha } })
     register(manifest.repository)
     if (isLatest) latest.set(manifest.repository, manifest.version)
@@ -50,6 +57,7 @@ export async function fakeGitHubExtensions(releases, { catalog } = {}) {
       if (!repositories.has(repo)) throw new HttpReadError('httpStatus', 404)
       if (!tail) return { id: Number(repositories.get(repo)), full_name: repo, private: false, default_branch: 'main' }
       if (tail === '/releases/latest') return { tag_name: 'v' + latest.get(repo), draft: false }
+      if (tail.startsWith('/releases?')) return [...(listed.get(repo) ?? [])].reverse()
       const found = tail.startsWith('/contents/') ? files.get(repo + '/' + tail.slice('/contents/'.length)) : tags.get(repo + tail)
       if (!found) throw new HttpReadError('httpStatus', 404)
       return found

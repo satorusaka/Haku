@@ -21,6 +21,17 @@ export const v1ExtensionBrowseSchema = z.object({
   })).max(132),
 })
 
+/** An extension's newest tagged releases, newest first, with whether each can run on this server (K11). */
+export const v1ExtensionReleaseListSchema = z.object({
+  items: z.array(z.object({
+    version, publishedAt: z.iso.datetime().nullable(), prerelease: z.boolean(),
+    compatibility: z.enum(['compatible', 'incompatible', 'invalid', 'unknown']),
+    serverMajor: z.int().positive().nullable(),
+  })).max(10),
+  /** The newest compatible release that isn't a prerelease. */
+  latestCompatible: version.nullable(),
+})
+
 export const v1ExtensionSourceSchema = z.object({ id: z.uuid(), repository, githubId })
 export const v1ExtensionSourceListSchema = z.object({ items: z.array(v1ExtensionSourceSchema).max(32) })
 
@@ -76,3 +87,4 @@ export const v1ExtensionConnectionSchema = z.object({
 })
 
 export type V1ExtensionPreview = z.infer<typeof v1ExtensionPreviewSchema>
+export type V1ExtensionReleaseList = z.infer<typeof v1ExtensionReleaseListSchema>

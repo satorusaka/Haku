@@ -4799,6 +4799,70 @@
         }
       }
     },
+    "/api/v1/extensions/releases": {
+      "get": {
+        "operationId": "listExtensionReleases",
+        "summary": "List an extension's newest releases with compatibility",
+        "tags": [
+          "Extensions"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "description": "Lists up to ten tagged GitHub releases of a curated, added or installed repository, newest first, skipping drafts. Compatibility reads only each release's manifest; previewing or installing a release still runs every check. A release GitHub did not answer for is `unknown`. Lists are cached for five minutes and each release's compatibility for a day.",
+        "parameters": [
+          {
+            "name": "repository",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 140,
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,38})/[a-z0-9][a-z0-9_.-]{0,99}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionReleaseList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
     "/api/v1/extensions/installed": {
       "get": {
         "operationId": "listInstalledExtensions",
@@ -5739,6 +5803,17 @@
               "format": "uuid"
             },
             "maxItems": 256
+          },
+          "artifact": {
+            "description": "With EXTENSION_ARTIFACT_MISMATCH: the release file whose bytes did not match its manifest digest.",
+            "type": "object",
+            "properties": {
+              "path": { "type": "string", "minLength": 1, "maxLength": 256 },
+              "expectedSha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+              "receivedSha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+            },
+            "required": ["path", "expectedSha256", "receivedSha256"],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -9432,6 +9507,35 @@
         "required": [
           "expectedVersion"
         ],
+        "additionalProperties": false
+      },
+      "ExtensionReleaseList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "object",
+              "properties": {
+                "version": { "type": "string", "maxLength": 64, "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?$" },
+                "publishedAt": { "type": ["string", "null"], "format": "date-time" },
+                "prerelease": { "type": "boolean" },
+                "compatibility": { "type": "string", "enum": ["compatible", "incompatible", "invalid", "unknown"] },
+                "serverMajor": { "type": ["integer", "null"], "minimum": 1 }
+              },
+              "required": ["version", "publishedAt", "prerelease", "compatibility", "serverMajor"],
+              "additionalProperties": false
+            }
+          },
+          "latestCompatible": {
+            "description": "The newest compatible release that is not a prerelease.",
+            "type": ["string", "null"],
+            "maxLength": 64,
+            "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?$"
+          }
+        },
+        "required": ["items", "latestCompatible"],
         "additionalProperties": false
       },
       "ExtensionPreview": {

@@ -1,5 +1,5 @@
 import {
-  v1ExtensionActivationSchema, v1ExtensionConnectionSchema, v1ExtensionConnectionTestSchema, v1ExtensionDetailSchema, v1ExtensionImpactSchema, v1IntegrationSchema, v1ExtensionBrowseSchema, v1ExtensionInstalledListSchema, v1ExtensionPreviewSchema,
+  v1ExtensionActivationSchema, v1ExtensionConnectionSchema, v1ExtensionConnectionTestSchema, v1ExtensionDetailSchema, v1ExtensionImpactSchema, v1IntegrationSchema, v1ExtensionBrowseSchema, v1ExtensionInstalledListSchema, v1ExtensionPreviewSchema, v1ExtensionReleaseListSchema,
   v1ExtensionSourceListSchema, v1ExtensionSourceSchema,
 } from '@haku/contracts'
 import type { V1ExtensionPreview } from '@haku/contracts'
@@ -23,6 +23,8 @@ export const extensionsV1 = {
     if (version !== undefined) query.set('version', version)
     return apiV1(base + '/catalog/release?' + query, v1ExtensionPreviewSchema, { signal })
   },
+  releases: (repository: string, signal?: AbortSignal) =>
+    apiV1(base + '/releases?' + new URLSearchParams({ repository }), v1ExtensionReleaseListSchema, { signal }),
   install(preview: V1ExtensionPreview, signal?: AbortSignal) {
     const { repository, version, githubId, commit, manifestDigest } = preview
     return apiV1(base + '/installed', v1ExtensionActivationSchema, {
