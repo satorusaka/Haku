@@ -19,6 +19,10 @@ export type { AdapterV1FromAdapter, AdapterV1FromHaku, AdapterV1Invocation, Adap
 export { v1WidgetPackageMaxBytes, v1WidgetPackageSchema } from './v1-widgets.ts'
 export type { V1WidgetNode, V1WidgetPackage } from './v1-widgets.ts'
 export {
+  contrastRatio, v2Footprints, v2NodeBudget, v2StandardCapabilities, v2WidgetBudgets, v2WidgetPackageMaxBytes, v2WidgetPackageSchema, v2WidgetPackageSchemaFor,
+} from './v2-widgets.ts'
+export type { V2CapabilityContract, V2CapabilityRegistry, V2Color, V2Expression, V2WidgetLayout, V2WidgetNode, V2WidgetPackage } from './v2-widgets.ts'
+export {
   v1CommandRequestSchema, v1CommandSchema, v1DisplayFrameMaxBytes, v1DisplayStreamSchema,
   v1DisplaySubprotocol, v1RuntimeSnapshotSchema, v1SnapshotMaxBytes, v1WidgetVersionSchema,
 } from './v1-runtime.ts'
