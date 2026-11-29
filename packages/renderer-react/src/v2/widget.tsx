@@ -5,9 +5,10 @@ import { statusTone, type DisplayWidget, type LightFeedback } from '../index.tsx
 /** A control's request. Version 2 actions are declared by capabilities, so args are open (HAK-114 types them per capability). */
 export type WidgetIntent = { instanceId: string; inputKey: string; action: string; args: Record<string, unknown> }
 import { display, evaluate, truthy, type Scope } from './expressions.ts'
+import { renderPrimitive } from './primitives.tsx'
 import { isLight, rampColor, tintColor, typeRoles, type DisplayStyle } from './style.ts'
 
-type Context = {
+export type Context = {
   widget: DisplayWidget
   manifest: V2WidgetPackage
   style: DisplayStyle
@@ -16,6 +17,7 @@ type Context = {
   onIntent?: (intent: WidgetIntent) => void
   assetUrl: (path: string) => string
   scope: Scope
+  slots?: Record<string, ReactNode>
 }
 
 function useMinuteClock(fixed?: Date) {
@@ -77,16 +79,16 @@ function background(context: Context): { style: CSSProperties; on?: 'light' | 'd
   return from && to ? { on: isLight(from) ? 'light' : 'dark', style: { background: `linear-gradient(${bg.angle ?? 180}deg, ${from}, ${to})` } } : { style: {} }
 }
 
-function Transition({ kind, value, children }: { kind?: V2WidgetNode['transition']; value: string; children: ReactNode }) {
+export function Transition({ kind, value, children }: { kind?: V2WidgetNode['transition']; value: string; children: ReactNode }) {
   if (!kind) return <>{children}</>
   return <span key={value} className="hd2-tr" data-transition={kind}>{children}</span>
 }
 
-function available(context: Context, input: string, action: string) {
+export function available(context: Context, input: string, action: string) {
   return context.state?.availableActions.some(item => item.inputKey === input && item.action === action) ?? false
 }
 
-function renderNode(node: V2WidgetNode, context: Context, path: string): ReactNode {
+export function renderNode(node: V2WidgetNode, context: Context, path: string): ReactNode {
   if (node.when !== undefined && !truthy(evaluate(node.when, context.scope))) return null
   const common = { 'data-priority': node.priority, 'data-accent': node.accent || undefined }
   switch (node.type) {
@@ -146,8 +148,7 @@ function renderNode(node: V2WidgetNode, context: Context, path: string): ReactNo
       </button>
     }
     default:
-      // Rendered by the next slice of primitives (HAK-113).
-      return <span key={path} className="hd2-pending" data-node={node.type} aria-hidden />
+      return renderPrimitive(node, context, path)
   }
 }
 
@@ -166,7 +167,7 @@ function status(context: Context) {
  * footprint, and the system owns the frame, type, spacing and motion; the package supplies structure,
  * palette and content.
  */
-export function WidgetV2({ widget, manifest, cols, rows, variant, style, state, feedback, onIntent, now, locale, assetUrl = path => path }: {
+export function WidgetV2({ widget, manifest, cols, rows, variant, style, state, feedback, onIntent, now, locale, assetUrl = path => path, slots }: {
   widget: DisplayWidget
   manifest: V2WidgetPackage
   cols: number
@@ -179,16 +180,18 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style, state, 
   now?: Date
   locale?: string
   assetUrl?: (path: string) => string
+  /** Content for a Full Page layout's named slots, supplied by the page (complications). */
+  slots?: Record<string, ReactNode>
 }) {
   const clock = useMinuteClock(now)
-  const footprint = rows === 0 ? 'full' : `${cols}x${rows}`
+  const footprint = rows === 0 || cols === 0 ? 'full' : `${cols}x${rows}`
   const layout = manifest.layouts.find(item => item.footprint === footprint)
   const scope: Scope = {
     inputs: Object.fromEntries(Object.keys(manifest.inputs).map(key => [key, widget.bindings[key] ? state?.inputs[key] : undefined])),
     settings: { ...manifest.settingDefaults, ...widget.settings },
     now: clock, locale,
   }
-  const context: Context = { widget, manifest, style, state, feedback, onIntent, assetUrl, scope }
+  const context: Context = { widget, manifest, style, state, feedback, onIntent, assetUrl, scope, slots }
   const label = display(scope.settings.label ?? manifest.title)
   const note = feedback?.message ?? status(context)
   const bg = background(context)
