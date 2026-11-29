@@ -1,0 +1,152 @@
+// @haku/sdk: TypeScript builders for Haku widget packages (format version 2, ADR-031).
+// Builders only produce data; validation is the same v2 validator the server runs at import.
+import { v2StandardCapabilities, v2WidgetPackageSchemaFor } from '@haku/contracts'
+import type { V2CapabilityRegistry, V2Color, V2Expression, V2IconName, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
+
+export type { V2CapabilityRegistry, V2Color, V2Expression, V2IconName, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
+
+type Expr = V2Expression
+type Common = Pick<V2WidgetNode, 'id' | 'when' | 'accent' | 'priority' | 'transition'>
+type Of<T extends V2WidgetNode['type']> = Extract<V2WidgetNode, { type: T }>
+type Options<T extends V2WidgetNode['type'], Omit_ extends string = never> = Omit<Of<T>, 'type' | Omit_>
+
+// Expressions.
+export const bind = (path: string): Expr => ({ bind: path })
+export const setting = (name: string): Expr => ({ bind: `setting.${name}` })
+export const item = (field?: string): Expr => ({ bind: field ? `item.${field}` : 'item' })
+export const index: Expr = { bind: 'index' }
+const compare = (cmp: 'eq' | 'ne' | 'gt' | 'gte' | 'lt' | 'lte') => (a: Expr, b: Expr): Expr => ({ op: 'compare', cmp, args: [a, b] })
+export const eq = compare('eq'), ne = compare('ne'), gt = compare('gt'), gte = compare('gte'), lt = compare('lt'), lte = compare('lte')
+export const and = (...args: Expr[]): Expr => ({ op: 'and', args })
+export const or = (...args: Expr[]): Expr => ({ op: 'or', args })
+export const not = (arg: Expr): Expr => ({ op: 'not', arg })
+/** The first value, or `fallback` when it is missing. */
+export const fallback = (value: Expr, otherwise: Expr): Expr => ({ op: 'default', args: [value, otherwise] })
+export const clamp = (value: Expr, min: number, max: number): Expr => ({ op: 'clamp', value, min, max })
+/** Which of `steps` equal bands of `domain` a value falls in, from 0. For ramps and heatmaps. */
+export const scale = (value: Expr, domain: [number, number], steps: number): Expr => ({ op: 'scale', value, domain, steps })
+export const format = {
+  number: (value: Expr, options: { digits?: number; unit?: string } = {}): Expr => ({ op: 'format', value, style: 'number', ...options }),
+  percent: (value: Expr, options: { digits?: number } = {}): Expr => ({ op: 'format', value, style: 'percent', ...options }),
+  date: (value: Expr): Expr => ({ op: 'format', value, style: 'date' }),
+  time: (value: Expr): Expr => ({ op: 'format', value, style: 'time' }),
+  duration: (value: Expr): Expr => ({ op: 'format', value, style: 'duration' }),
+  relative: (value: Expr): Expr => ({ op: 'format', value, style: 'relative' }),
+}
+
+// Colours.
+export const palette = (name: string): V2Color => ({ palette: name })
+export const ramp = (base: 'accent' | string, step: Expr, steps: number): V2Color =>
+  ({ ramp: base === 'accent' ? 'accent' : { palette: base }, step, steps })
+
+// Layout.
+export const VStack = (children: V2WidgetNode[], options: Options<'stack', 'children' | 'axis'> = {}): V2WidgetNode =>
+  ({ type: 'stack', axis: 'vertical', ...options, children })
+export const HStack = (children: V2WidgetNode[], options: Options<'stack', 'children' | 'axis'> = {}): V2WidgetNode =>
+  ({ type: 'stack', axis: 'horizontal', ...options, children })
+export const Grid = (columns: number, children: V2WidgetNode[], options: Options<'grid', 'children' | 'columns'> = {}): V2WidgetNode =>
+  ({ type: 'grid', columns, ...options, children })
+export const Overlay = (children: V2WidgetNode[], options: Common = {}): V2WidgetNode => ({ type: 'overlay', ...options, children })
+export const Spacer = (): V2WidgetNode => ({ type: 'spacer' })
+
+// Content.
+export const Text = (text: Expr, options: Partial<Options<'text', 'text'>> = {}): V2WidgetNode => ({ type: 'text', role: 'body', ...options, text })
+export const Label = (text: Expr, options: Partial<Options<'text', 'text' | 'role'>> = {}) => Text(text, { ...options, role: 'label' })
+export const Title = (text: Expr, options: Partial<Options<'text', 'text' | 'role'>> = {}) => Text(text, { ...options, role: 'title' })
+export const Caption = (text: Expr, options: Partial<Options<'text', 'text' | 'role'>> = {}) => Text(text, { ...options, role: 'caption' })
+export const Value = (value: Expr, options: Options<'value', 'value'> = {}): V2WidgetNode => ({ type: 'value', ...options, value })
+export const Icon = (icon: V2IconName | { asset: string }, options: Options<'icon', 'icon'> = {}): V2WidgetNode =>
+  ({ type: 'icon', ...options, icon: typeof icon === 'string' ? { name: icon } : icon })
+export const Image = (source: { asset: string } | Expr, options: Options<'image', 'source'> = {}): V2WidgetNode =>
+  ({ type: 'image', ...options, source: source !== null && typeof source === 'object' && ('asset' in source || 'bind' in source) ? source as { asset: string } | { bind: string } : { bind: String(source) } })
+export const Time = (options: Options<'time'> = {}): V2WidgetNode => ({ type: 'time', ...options })
+export const DateText = (style: 'long' | 'short' = 'long', options: Common = {}): V2WidgetNode => ({ type: 'date', ...options, style })
+
+// Data.
+export const Repeat = (items: string, limit: number, template: V2WidgetNode, options: Options<'repeat', 'items' | 'limit' | 'template'> = {}): V2WidgetNode =>
+  ({ type: 'repeat', ...options, items: { bind: items }, limit, template })
+export const GridRepeat = (items: string, options: Omit<Options<'gridRepeat', 'items'>, never>): V2WidgetNode =>
+  ({ type: 'gridRepeat', ...options, items: { bind: items } })
+
+// Drawing.
+export const Shape = (shape: Of<'shape'>['shape'], fill: V2Color, options: Common = {}): V2WidgetNode => ({ type: 'shape', ...options, shape, fill })
+export const Ring = (value: Expr, options: Options<'ring', 'value'> = {}): V2WidgetNode => ({ type: 'ring', ...options, value })
+export const Bar = (value: Expr, options: Options<'bar', 'value'> = {}): V2WidgetNode => ({ type: 'bar', ...options, value })
+export const Sparkline = (points: string, limit: number, options: Options<'sparkline', 'points' | 'limit'> = {}): V2WidgetNode =>
+  ({ type: 'sparkline', ...options, points: { bind: points }, limit })
+export const Chart = (kind: Of<'chart'>['kind'], series: string, limit: number, options: Options<'chart', 'kind' | 'series' | 'limit'> = {}): V2WidgetNode =>
+  ({ type: 'chart', ...options, kind, series: { bind: series }, limit })
+
+// Controls: each names the input and an action its capability declares.
+export const Toggle = (input: string, action: string, value: Expr, options: Common = {}): V2WidgetNode => ({ type: 'toggle', ...options, input, action, value })
+export const Button = (input: string, action: string, options: Options<'button', 'input' | 'action'> = {}): V2WidgetNode =>
+  ({ type: 'button', ...options, input, action })
+export const Slider = (input: string, action: string, value: Expr, range: { min: number; max: number; step?: number }, options: Common = {}): V2WidgetNode =>
+  ({ type: 'slider', ...options, input, action, value, min: range.min, max: range.max, step: range.step ?? 1 })
+export const Stepper = (input: string, action: string, value: Expr, range: { min: number; max: number; step?: number }, options: Common = {}): V2WidgetNode =>
+  ({ type: 'stepper', ...options, input, action, value, min: range.min, max: range.max, step: range.step ?? 1 })
+export const Slot = (name: string): V2WidgetNode => ({ type: 'slot', slot: name })
+
+// Templates: prebuilt compositions for authors who only supply data.
+/** A label over one large reading, such as a temperature or a percentage. */
+export function ValueTile({ label, value, unit, accent = true }: { label: Expr; value: Expr; unit?: Expr; accent?: boolean }) {
+  return VStack([Label(label), Value(value, { unit, accent, transition: 'numberRoll' })])
+}
+/** A label, a reading and a control below it. */
+export function ControlTile({ label, value, control }: { label: Expr; value: Expr; control: V2WidgetNode }) {
+  return VStack([Label(label), Value(value, { accent: true, transition: 'numberRoll' }), control])
+}
+
+type Footprint = `${number}x${number}` | 'full'
+type LayoutSpec = V2WidgetNode | { root: V2WidgetNode; ambient?: V2WidgetNode; interactive?: V2WidgetNode; slots?: Record<string, { footprint: Footprint }> }
+
+export type WidgetSpec = {
+  key: string
+  release: string
+  title: string
+  inputs?: Record<string, string>
+  settings?: Record<string, string | number | boolean | null>
+  palette?: Record<string, { light: string; dark: string }>
+  container?: V2WidgetPackage['container']
+  assets?: V2WidgetPackage['assets']
+  layouts: Partial<Record<Footprint, LayoutSpec>>
+  /** Sample data for `haku-widget preview`. Not part of the package. */
+  preview?: WidgetPreview
+}
+export type WidgetPreview = {
+  inputs?: Record<string, unknown>
+  settings?: Record<string, string | number | boolean | null>
+  /** Actions the preview treats as available. */
+  actions?: Record<string, string[]>
+}
+
+export type DefinedWidget = { package: V2WidgetPackage; preview?: WidgetPreview }
+
+/**
+ * Defines a widget. Returns the version 2 package and any preview data; call `validate` (or
+ * `haku-widget build`) to check it against the same rules as server import.
+ */
+export function defineWidget(spec: WidgetSpec): DefinedWidget {
+  const layouts = Object.entries(spec.layouts).map(([footprint, layout]) => {
+    const value = layout as LayoutSpec
+    return 'root' in value && !('type' in value) ? { footprint, ...value } : { footprint, root: value as V2WidgetNode }
+  })
+  const pkg: V2WidgetPackage = {
+    formatVersion: 2, key: spec.key, release: spec.release, title: spec.title,
+    inputs: Object.fromEntries(Object.entries(spec.inputs ?? {}).map(([name, capability]) => [name, { capability }])),
+    settingDefaults: spec.settings ?? {},
+    ...(spec.palette ? { palette: spec.palette } : {}),
+    ...(spec.container ? { container: spec.container } : {}),
+    ...(spec.assets ? { assets: spec.assets } : {}),
+    layouts,
+  }
+  return spec.preview ? { package: pkg, preview: spec.preview } : { package: pkg }
+}
+
+export type ValidationIssue = { path: string; message: string }
+
+/** Validates a package with the server's rules. Extensions pass the capabilities they define. */
+export function validate(pkg: V2WidgetPackage, capabilities: V2CapabilityRegistry = {}): ValidationIssue[] {
+  const result = v2WidgetPackageSchemaFor({ ...v2StandardCapabilities, ...capabilities }).safeParse(pkg)
+  return result.success ? [] : result.error.issues.map(issue => ({ path: issue.path.join('.'), message: issue.message }))
+}
