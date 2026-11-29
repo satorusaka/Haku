@@ -48,6 +48,6 @@ Authors never set pixel sizes, font families or CSS. The first release uses Geis
 
 ## Consequences
 
-- This introduces package format version 2. Version 1 packages keep working and render in Full colour.
+- This introduces package format version 2, which replaces version 1. No installations exist to migrate, so built-in and example widgets are rewritten in version 2 and version 1 is removed once the renderer supports version 2 (amended on 29 November 2026).
 - The adapter protocol gains extension capability schemas, and the set of standard capabilities grows, starting with media and calendar for Smart rotate.
 - Two reference widgets prove the format in milestone 2: a Media widget that works across integrations, and the GitHub contribution graph with an action. Gaps they reveal go into a follow-up ADR.

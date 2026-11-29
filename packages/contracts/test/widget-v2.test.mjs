@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { contrastRatio, v1WidgetPackageSchema, v2NodeBudget, v2WidgetPackageSchema, v2WidgetPackageSchemaFor } from '@haku/contracts'
+import { contrastRatio, v2NodeBudget, v2WidgetPackageSchema, v2WidgetPackageSchemaFor } from '@haku/contracts'
 
 const light = {
   formatVersion: 2, key: 'example.light', release: '2.0.0', title: 'Light',
@@ -48,9 +48,8 @@ test('a version 2 package with one layout per footprint validates', () => {
   assert.ok(v2WidgetPackageSchema.safeParse(light).success, JSON.stringify(v2WidgetPackageSchema.safeParse(light).error?.issues))
 })
 
-test('version 1 packages keep validating and version 2 is a separate format', () => {
+test('version 2 does not accept version 1 packages', () => {
   const v1 = { formatVersion: 1, key: 'example.clock', release: '1.0.0', title: 'Clock', footprints: [{ cols: 2, rows: 2 }], inputs: {}, settingDefaults: {}, root: { type: 'date', style: 'long' } }
-  assert.ok(v1WidgetPackageSchema.safeParse(v1).success)
   assert.equal(v2WidgetPackageSchema.safeParse(v1).success, false)
 })
 

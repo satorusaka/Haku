@@ -37,7 +37,7 @@ The preferred flow validates schema version, allowed node types and properties, 
 
 ## Package format version 2
 
-[ADR-031](../decisions/ADR-031-widget-sdk-and-style-system.md) defines version 2. The schema and validator are `v2WidgetPackageSchema` and `v2WidgetPackageSchemaFor(capabilities)` in [`@haku/contracts`](../../packages/contracts/src/v2-widgets.ts). Server import, Studio and the renderer keep using version 1 until the renderer supports version 2 (HAK-112 and HAK-113).
+[ADR-031](../decisions/ADR-031-widget-sdk-and-style-system.md) defines version 2. The schema and validator are `v2WidgetPackageSchema` and `v2WidgetPackageSchemaFor(capabilities)` in [`@haku/contracts`](../../packages/contracts/src/v2-widgets.ts). Version 2 replaces version 1. Server import, Studio and the renderer move to it once the renderer supports version 2 (HAK-112 and HAK-113). Version 1 is then removed, with no migration, because nothing is deployed.
 
 A version 2 package has these parts:
 
