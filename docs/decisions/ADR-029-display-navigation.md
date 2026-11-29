@@ -1,0 +1,26 @@
+# ADR-029 · Display navigation: settings page and edge controls
+
+**Status** · Accepted by the project owner on 29 November 2026. Implementation pending ([HAK-109](https://linear.app/haku-displays/issue/HAK-109)). Supersedes the top-edge swipe to device settings in the [Display Runtime design](../design/display-runtime.md) and settles the navigation questions [ADR-004](ADR-004-page-navigation.md) left open.
+
+## Context
+
+Displays are touch-first, with horizontal swipes between pages. Device settings open with a swipe down from a thin top edge, which is hard to find. Controls for non-touch use, page indicators and swipes that compete with sliders were left open.
+
+## Decision
+
+- **Settings is the last page.** It comes after the last published page and is reachable by swiping. It isn't part of the page order in Studio. Smart rotate ([ADR-026](ADR-026-smart-rotate.md)), idle return and the screen saver never land on it.
+- **Optional PIN.** The Owner can set and reset a PIN for a display's settings page in Studio. Without a PIN the page opens directly. Unpair always needs a long press and a confirmation.
+- **Edge controls.** Tapping a thin zone at the left, right or bottom edge shows controls for 3 seconds. The side edges show chevrons for the previous and next page. The bottom shows a bar with page dots, Home and Settings. The controls also appear on keyboard or remote focus.
+- **Gesture arbitration.** Page swipes are suspended while a slider, stepper or scrolling list is being dragged. Edge controls still work.
+- Proximity-triggered switching stays excluded.
+
+## Alternatives
+
+- **Settings behind the edge button only.** This keeps children out, but the page is harder to find. The optional PIN covers that need.
+- **Always-visible edge controls.** These are clearer for new users, but they clutter every page.
+
+## Consequences
+
+- The page indicator appears in the bottom bar and while swiping, and stays hidden at rest.
+- The PIN is stored hashed on the server for each display. It still works offline from the cached settings ([ADR-030](ADR-030-display-settings.md)).
+- Update the Display Runtime design and the runtime frames in Haku Flows.

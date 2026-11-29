@@ -8,7 +8,7 @@
 | [ADR-004 · Display pages and Home navigation](ADR-004-page-navigation.md) | Accepted |
 | [ADR-005 · Backgrounds as a separate capability](ADR-005-backgrounds.md) | Accepted |
 | [ADR-006 · Monorepo with documentation](ADR-006-monorepo.md) | Accepted |
-| [ADR-007 · Declarative SDK presentation runtime](ADR-007-presentation-runtime.md) | Proposed |
+| [ADR-007 · Declarative SDK presentation runtime](ADR-007-presentation-runtime.md) | Proposed. To be superseded by ADR-031. |
 | [ADR-008 · MCP authoring for Haku displays](ADR-008-mcp-authoring.md) | Accepted |
 | [ADR-009 · MVP display setup, publication, and control](ADR-009-mvp-display-lifecycle.md) | Accepted |
 | [ADR-010 · MVP backend, deployment, and display transport](ADR-010-mvp-platform.md) | Accepted |
@@ -27,6 +27,11 @@
 | [ADR-024 · Light brightness as an optional level on light.power.v1](ADR-024-light-level.md) | Accepted on 28 November 2026. Implemented. |
 | [ADR-025 · Server-wide resources and device control on by default](ADR-025-server-wide-resources.md) | Accepted on 28 November 2026. Implementation pending. |
 | [ADR-026 · Smart rotate replaces Owner-defined Context rules](ADR-026-smart-rotate.md) | Accepted on 28 November 2026. Implementation pending. |
+| [ADR-027 · Display appearance: theme, surface and rendering mode](ADR-027-display-appearance.md) | Accepted on 29 November 2026. Implementation pending. |
+| [ADR-028 · Display zoom changes the grid](ADR-028-display-zoom.md) | Accepted on 29 November 2026. Implementation pending. |
+| [ADR-029 · Display navigation: settings page and edge controls](ADR-029-display-navigation.md) | Accepted on 29 November 2026. Implementation pending. |
+| [ADR-030 · Display settings live on the server](ADR-030-display-settings.md) | Accepted on 29 November 2026. Implementation pending. |
+| [ADR-031 · Widget SDK and style system](ADR-031-widget-sdk-and-style-system.md) | Proposed on 29 November 2026. |
 
 **Proposed** awaits a decision. **Accepted** records a decision approved by the project owner. **Superseded** remains as history and links to its replacement. **Rejected** records a considered decision that was declined.
 
