@@ -1,6 +1,6 @@
 # ADR-031 · Widget SDK and style system
 
-**Status** · Proposed on 29 November 2026 ([HAK-14](https://linear.app/haku-displays/issue/HAK-14)). Once accepted, it supersedes [ADR-007](ADR-007-presentation-runtime.md) and the format parts of [ADR-013](ADR-013-mvp-widget-format-and-identity.md). Open questions: can extension capabilities carry actions from the start, and what are the render budgets ([HAK-106](https://linear.app/haku-displays/issue/HAK-106)).
+**Status** · Accepted by the project owner on 29 November 2026 ([HAK-14](https://linear.app/haku-displays/issue/HAK-14)). Supersedes [ADR-007](ADR-007-presentation-runtime.md) and the format parts of [ADR-013](ADR-013-mvp-widget-format-and-identity.md). The render budget numbers are set by [HAK-106](https://linear.app/haku-displays/issue/HAK-106).
 
 ## Context
 
@@ -18,6 +18,7 @@ A widget declares typed inputs. Each input names a capability, and any resource 
 
 - **Standard capabilities** are defined by Haku: switch, light, level, button, media playback, calendar events, sensor number, cover position, and others as they are decided. Any integration can provide them, so widgets built on them work across integrations.
 - **Extension capabilities** are defined by an extension package, namespaced, with a bounded JSON schema for their reports. Only that extension's adapter provides them. The adapter does the data work, and the widget lays out the result.
+- **Extension capabilities can carry actions from v1.** The capability schema declares each typed action and its arguments. Commands take the same path as standard actions: the server resolves the target from the active publication and checks pairing, the integration's device control ([ADR-025](ADR-025-server-wide-resources.md)), resource enablement, the declared action and fresh state. It then dispatches through that extension's adapter, records the outcome and audits it. Command feedback uses the same states as standard controls.
 
 ### Style system
 
@@ -30,7 +31,7 @@ A widget declares typed inputs. Each input names a capability, and any resource 
 | Icons | Hugeicons by name | Bundled monochrome SVG icons, sanitised and tintable |
 | Motion | Page transitions, timing, and the Low power and reduced motion behaviour | A content transition for each node (crossfade, blur swap, slide or number roll). Images crossfade |
 
-Authors never set pixel sizes, font families or CSS.
+Authors never set pixel sizes, font families or CSS. The first release uses Geist and Geist Mono only. A later release may let authors or displays choose from more fonts that Haku packages, never fonts bundled by a widget.
 
 ### Primitives and layouts
 
@@ -38,15 +39,15 @@ Authors never set pixel sizes, font families or CSS.
 - **Expressions** are a fixed set: field lookup, compare, boolean, default, format, scale and clamp. No JavaScript.
 - A package declares **one layout per supported footprint**, with optional Ambient and Interactive variants. Studio offers only the declared footprints, so there are no selection or fallback rules.
 - **Full Page** widgets declare a full-screen layout with optional complication slots. They are used for Full Page layouts and for the screen saver ([ADR-030](ADR-030-display-settings.md)).
-- **Render budgets** per footprint replace open-ended limits. HAK-106 measures them, including a reduced budget for Low power.
+- **Render budgets** per footprint replace open-ended limits. HAK-106 measures them, including a reduced budget for Low power. A package that exceeds its budget is rejected at import and at publish, with a diagnostic naming the layout and the limit, so every published widget stays smooth.
 
 ## Alternatives
 
-- **Isolated custom UI** (web components or iframes). This gives the most freedom, but it breaks the consistent look, theming and performance guarantees.
+- **Isolated custom UI** (web components or iframes). This gives the most freedom, but it breaks the consistent look, theming and performance guarantees. It stays out until a real widget hits a limit that new primitives can't solve. That would need a new decision.
 - **Widgets tied to integrations.** This is simpler, but every integration would need its own media player.
 
 ## Consequences
 
 - This introduces package format version 2. Version 1 packages keep working and render in Full colour.
 - The adapter protocol gains extension capability schemas, and the set of standard capabilities grows, starting with media and calendar for Smart rotate.
-- Before this is accepted, two reference widgets prove the format: a Media widget that works across integrations and the GitHub contribution graph.
+- Two reference widgets prove the format in milestone 2: a Media widget that works across integrations, and the GitHub contribution graph with an action. Gaps they reveal go into a follow-up ADR.

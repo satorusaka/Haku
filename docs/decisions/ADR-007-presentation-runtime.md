@@ -1,6 +1,6 @@
 # ADR-007 · Declarative SDK presentation runtime
 
-**Status:** Proposed
+**Status:** Superseded by [ADR-031](ADR-031-widget-sdk-and-style-system.md) on 29 November 2026. Previously Proposed.
 
 ## Context
 
