@@ -35,4 +35,45 @@ Bind expressions to typed inputs declared by the component and resolved for its 
 
 The preferred flow validates schema version, allowed node types and properties, binding and action references, footprint and slot compatibility, media references, and execution limits. Document size, depth, repeat counts, expression complexity, and chart data need explicit bounds. The numeric limits, null and error semantics, version and migration policy, author diagnostics, and selection rules are open. [ADR-023](../decisions/ADR-023-display-clock-nodes.md) adds `time` and `date` nodes that read the display's clock, and title and body text variants.
 
+## Package format version 2
+
+[ADR-031](../decisions/ADR-031-widget-sdk-and-style-system.md) defines version 2. The schema and validator are `v2WidgetPackageSchema` and `v2WidgetPackageSchemaFor(capabilities)` in [`@haku/contracts`](../../packages/contracts/src/v2-widgets.ts). Version 2 replaces version 1. Server import, Studio and the renderer move to it once the renderer supports version 2 (HAK-112 and HAK-113). Version 1 is then removed, with no migration, because nothing is deployed.
+
+A version 2 package has these parts:
+
+| Field | Holds |
+| --- | --- |
+| `inputs` | Each input names a capability, such as `{ "capability": "light.power.v1" }`. Standard capabilities come with Haku. An extension supplies its own to `v2WidgetPackageSchemaFor` |
+| `settingDefaults` | Settings and their defaults, read with `{ "bind": "setting.<name>" }` |
+| `palette` | Author colours, each with a `light` and a `dark` hex value |
+| `container` | `shape` (`standard`, or `capsule` on one-row or one-column footprints) and `background` (system, palette colour, gradient or image) |
+| `assets` | Bundled monochrome SVG icons, plus image paths under `assets/` |
+| `layouts` | One entry per footprint (`"2x2"`, `"1x1"`, or `"full"` for Full Page), each with a `root` tree and optional `ambient` and `interactive` variants. Full Page layouts declare named `slots` |
+
+Nodes come from five families:
+- **Layout:** `stack`, `grid`, `overlay`, `spacer`
+- **Content:** `text`, `value`, `icon`, `image`, `time`, `date`
+- **Data:** `repeat`, `gridRepeat`
+- **Drawing:** `shape`, `ring`, `bar`, `sparkline`, `chart`
+- **Controls:** `toggle`, `button`, `slider`, `stepper`
+
+Any node can carry:
+- `when`, to make it conditional
+- `accent`, to take the tint
+- `priority`
+- `transition`: `crossfade`, `blurSwap`, `slide` or `numberRoll`
+
+Text takes a type role (`display`, `title`, `body`, `label` or `caption`) and never a pixel size or font. Colours are semantic tokens, `{ "palette": name }`, or a ramp step `{ "ramp": "accent", "step": <expression>, "steps": 5 }`.
+
+Expressions are a literal, `{ "bind": "<input>.<field>" }`, or an operation: `compare`, `and`, `or`, `not`, `default`, `format`, `scale` or `clamp`. Inside a repeat, `item` and `index` refer to the current element.
+
+Validation reports each problem with the path of the node at fault and the limit it breaks. It rejects:
+- undeclared inputs, fields, settings, palette entries, icons, images and slots
+- actions that the capability doesn't declare
+- palette text colours below 4.5:1 contrast against the Solid surface in either appearance (3:1 for display and title text and for values)
+- unsafe SVG
+- layouts over the provisional render budgets in `v2WidgetBudgets`
+
+The render budgets are 32 to 256 nodes depending on footprint area, 12 levels of nesting, 400 items per repeat, 1,600 rendered nodes including repeats, and 32 operations per expression. [HAK-106](https://linear.app/haku-displays/issue/HAK-106) sets the final numbers.
+
 See the [runtime proposal](../proposals/presentation-runtime.md) for a concrete illustrative tree.
