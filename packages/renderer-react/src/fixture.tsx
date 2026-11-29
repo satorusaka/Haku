@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { referenceProfile } from '@haku/contracts'
 import type { V1Configuration, V1RuntimeWidgetState } from '@haku/contracts'
-import { DisplayGrid, DisplaySurface, LightWidget } from './index.tsx'
+import { DisplayGrid, DisplaySurface } from './index.tsx'
+import { light as lightPackage } from './v2/fixture.tsx'
+import { WidgetV2 } from './v2/widget.tsx'
 
 const light = {
   id: '00000000-0000-4000-8000-000000000001',
@@ -48,12 +50,12 @@ export function LightFixture({ statusTags = false }: { statusTags?: boolean } = 
   }
   return <DisplaySurface>
     <DisplayGrid page={statusTags ? tagPage : page} profile={referenceProfile} layout={(statusTags ? tagPage : page).layouts.landscape}
-      renderWidget={(widget, rows) => {
+      renderWidget={(widget, rows, cols) => {
         const tag = tags.find(item => item.widget.id === widget.id)
-        if (!tag) return <LightWidget widget={widget} rows={rows} state={state} onIntent={intent => setIsOn(Boolean(intent.args.isOn))} />
+        if (!tag) return <WidgetV2 widget={widget} manifest={lightPackage} cols={cols} rows={rows} state={state} onIntent={intent => setIsOn(Boolean(intent.args.isOn))} />
         const tagState: V1RuntimeWidgetState = { ...state, instanceId: widget.id, availableActions: [],
           inputs: { light: { availability: tag.availability ?? 'ready', receivedAt: '2026-11-19T04:00:00.000Z', value: { isOn: true } } } }
-        return <LightWidget widget={widget} rows={rows} state={tagState} feedback={tag.feedback} />
+        return <WidgetV2 widget={widget} manifest={lightPackage} cols={cols} rows={rows} state={tagState} feedback={tag.feedback} />
       }} />
   </DisplaySurface>
 }

@@ -16,10 +16,8 @@ export {
   adapterV1InvocationSchema, adapterV1MaxResources, adapterV1ResourceKeySchema, adapterV1ResourceSchema, adapterV1Subprotocol,
 } from './v1-adapter.ts'
 export type { AdapterV1FromAdapter, AdapterV1FromHaku, AdapterV1Invocation, AdapterV1Resource } from './v1-adapter.ts'
-export { v1WidgetPackageMaxBytes, v1WidgetPackageSchema } from './v1-widgets.ts'
-export type { V1WidgetNode, V1WidgetPackage } from './v1-widgets.ts'
 export {
-  contrastRatio, v2Footprints, v2NodeBudget, v2StandardCapabilities, v2WidgetBudgets, v2WidgetPackageMaxBytes, v2WidgetPackageSchema, v2WidgetPackageSchemaFor,
+  contrastRatio, v2Footprints, v2GridFootprints, v2NodeBudget, v2StandardCapabilities, v2WidgetBudgets, v2WidgetPackageMaxBytes, v2WidgetPackageSchema, v2WidgetPackageSchemaFor,
 } from './v2-widgets.ts'
 export { v2IconNames } from './v2-icons.ts'
 export type { V2IconName } from './v2-icons.ts'

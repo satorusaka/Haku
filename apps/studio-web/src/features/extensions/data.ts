@@ -136,8 +136,8 @@ export function useRemove(id: string) {
 }
 
 /** Widget keys and footprints that differ between two releases, for the update preview. */
-export function releaseChanges(current: { key: string; title: string; footprints: { cols: number; rows: number }[] }[], next: typeof current) {
-  const sizes = (widget: typeof current[number]) => widget.footprints.map(size => `${size.cols}×${size.rows}`)
+export function releaseChanges(current: { key: string; title: string; layouts: { footprint: string }[] }[], next: typeof current) {
+  const sizes = (widget: typeof current[number]) => widget.layouts.map(({ footprint }) => footprint === "full" ? "Full Page" : footprint.replace("x", "×"))
   const changes: string[] = []
   for (const widget of next) {
     const before = current.find(item => item.key === widget.key)

@@ -19,9 +19,9 @@ const preview = {
   widgets: [{
     key: 'example.metrics.storage', title: 'Available storage', release: pin.version,
     package: {
-      formatVersion: 1, key: 'example.metrics.storage', release: pin.version, title: 'Available storage',
-      footprints: [{ cols: 2, rows: 2 }], inputs: { metric: 'sensor.number.v1' }, settingDefaults: { label: 'Storage' },
-      root: { type: 'value', input: 'metric', field: 'value' },
+      formatVersion: 2, key: 'example.metrics.storage', release: pin.version, title: 'Available storage',
+      inputs: { metric: { capability: 'sensor.number.v1' } }, settingDefaults: { label: 'Storage' },
+      layouts: [{ footprint: '2x2', root: { type: 'value', value: { bind: 'metric.value' } } }],
     },
   }],
 }

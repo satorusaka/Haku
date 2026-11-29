@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
+import builtins from "@haku/sdk/builtins"
 
 // Overview (Haku Flows X7, Z1) against a mocked Server v1, with a fixed clock so "online" and dates are stable.
 const uuid = (suffix: string) => `00000000-0000-4000-8000-0000000000${suffix}`
@@ -37,12 +38,9 @@ const activity = Array.from({ length: 14 }, (_, index) => {
 const overview = { range: "7d", generatedAt: now.toISOString(), samples, activity,
   current: { displaysTotal: 3, displaysOnline: 2, integrationsTotal: 2, integrationsReady: 1, resourcesReady: 7, resourcesStale: 1, resourcesUnavailable: 1 },
   commands: { confirmed: 41, different: 2, failed: 1, unknown: 1, canceled: 0, pending: 0 } }
-const clock = { formatVersion: 1, key: "haku.clock", release: "1.0.0", title: "Clock",
-  footprints: [{ cols: 4, rows: 2 }], inputs: {}, settingDefaults: { label: "Clock", hourCycle: "h23" },
-  root: { type: "stack", children: [{ type: "time", hourCycle: "hourCycle" }, { type: "date", style: "long" }] } }
-const light = { formatVersion: 1, key: "haku.light", release: "1.0.0", title: "Light", footprints: [{ cols: 2, rows: 2 }],
-  inputs: { light: "light.power.v1" }, settingDefaults: { label: "Light" },
-  root: { type: "stack", children: [{ type: "text", setting: "label" }, { type: "value", input: "light", field: "isOn" }, { type: "powerControl", input: "light", action: "setPower" }] } }
+// The built-in Clock and Light, as packages/sdk/builtins defines them.
+const clock = builtins.clock.package
+const light = builtins.light.package
 function liveSnapshot(revisionId: string) {
   const widgets = [
     { id: uuid("51"), definitionId: uuid("61"), settings: { label: "Clock", hourCycle: "h23" }, bindings: {} },
@@ -105,7 +103,7 @@ test("Owners get a dashboard: summary tiles, fleet health, attention, activity, 
   await expect(page.getByRole("img", { name: "41 of 45 commands confirmed" })).toBeVisible()
   const wall = page.getByRole("list", { name: "Display wall" })
   await expect(wall.getByRole("listitem")).toHaveCount(3)
-  await expect(wall.getByRole("listitem").filter({ hasText: "Kitchen panel" }).locator(".hd-light")).toHaveCount(2)
+  await expect(wall.getByRole("listitem").filter({ hasText: "Kitchen panel" }).locator('.hd2[aria-label="Pendant"], .hd2[aria-label="Desk lamp"]')).toHaveCount(2)
   await expect(wall.getByRole("listitem").filter({ hasText: "Office portrait" })).toContainText("Not published yet")
   if (info.project.name === "desktop-1440") await expect(page).toHaveScreenshot("X7-overview-dashboard.png", { scale: "css", fullPage: true })
 })

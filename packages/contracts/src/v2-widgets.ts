@@ -470,3 +470,8 @@ export const v2WidgetPackageSchema = v2WidgetPackageSchemaFor()
 export function v2Footprints(manifest: V2WidgetPackage) {
   return manifest.layouts.map(layout => layout.footprint === 'full' ? 'full' as const : parseFootprint(layout.footprint))
 }
+
+/** The grid footprints a package supports, without Full Page. */
+export function v2GridFootprints(manifest: V2WidgetPackage): { cols: number; rows: number }[] {
+  return manifest.layouts.flatMap(layout => layout.footprint === 'full' ? [] : [parseFootprint(layout.footprint)])
+}

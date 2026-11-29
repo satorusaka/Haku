@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {
   v1CommandSchema, v1DisplayFrameMaxBytes, v1DisplayStreamSchema, v1DisplaySubprotocol,
-  v1PairingPageSchema, v1RuleRunSchema, v1RuleSchema, v1RuntimeSnapshotSchema, v1WidgetPackageSchema,
+  v1PairingPageSchema, v1RuleRunSchema, v1RuleSchema, v1RuntimeSnapshotSchema, v2WidgetPackageSchema,
 } from '@haku/contracts'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
@@ -870,9 +870,9 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           const display = (await owner('POST', spacePath + '/displays', { name: 'Snapshot screen' })).json()
           const displayPath = '/displays/' + display.id
           const registration = {
-            formatVersion: 1, key: 'fixture.snapshot-power', release: '1', title: 'Snapshot power',
-            footprints: [{ cols: 1, rows: 1 }], inputs: { light: 'light.power.v1' }, settingDefaults: {},
-            root: { type: 'powerControl', input: 'light', action: 'setPower' },
+            formatVersion: 2, key: 'fixture.snapshot-power', release: '1', title: 'Snapshot power',
+            inputs: { light: { capability: 'light.power.v1' } }, settingDefaults: {},
+            layouts: [{ footprint: '1x1', root: { type: 'toggle', input: 'light', action: 'setPower', value: { bind: 'light.isOn' } } }],
           }
           const stage = async packageData => {
             const imported = await owner('POST', '/widgets/imports', packageData)
@@ -890,8 +890,8 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.equal(served.statusCode, 200, served.body)
           const widget = served.json()
           assert.equal(widget.package.key, 'haku.light')
-          assert.equal(widget.digest, widgetPackageDigest(v1WidgetPackageSchema.parse(widget.package)))
-          assert.deepEqual(widget.package.footprints, [{ cols: 2, rows: 2 }])
+          assert.equal(widget.digest, widgetPackageDigest(v2WidgetPackageSchema.parse(widget.package)))
+          assert.deepEqual(widget.package.layouts.map(layout => layout.footprint), ['2x2', '4x2', '2x1', '1x1'])
           assert.equal((await request('GET', '/widgets', { server, session: editorCookie })).json().items.find(widget => widget.key === 'haku.light').id,
             builtin.id)
           assert.equal((await owner('DELETE', '/widgets/' + builtin.id)).json().code, 'BUILTIN_WIDGET')
@@ -1113,10 +1113,11 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           bufferedAmount.mock.restore()
           await waitFor(async () => (await diagnostics()).socketCount < socketCount)
 
-          const manyInputs = Object.fromEntries(Array.from({ length: 10 }, (_, index) => ['sensor' + index, 'light.power.v1']))
+          const manyInputs = Object.fromEntries(Array.from({ length: 10 }, (_, index) => ['sensor' + index, { capability: 'light.power.v1' }]))
           const defaults = { label: '', detail: '', hint: '' }
           const large = await stage({
-            ...registration, key: 'fixture.snapshot-budget', inputs: manyInputs, settingDefaults: defaults, root: { type: 'text', setting: 'label' },
+            ...registration, key: 'fixture.snapshot-budget', inputs: manyInputs, settingDefaults: defaults,
+            layouts: [{ footprint: '1x1', root: { type: 'text', text: { bind: 'setting.label' }, role: 'label' } }],
           })
           const tooBig = structuredClone(draft)
           tooBig.profiles.landscape.rows = 10
@@ -1565,33 +1566,35 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
 
     await t.test('the Owner stages immutable widget packages and Editors can read only active versions', async () => {
       const manifest = {
-        formatVersion: 1, key: 'fixture.sensor-panel', release: '1.0.0', title: 'Fixture sensor panel',
-        footprints: [{ cols: 2, rows: 2 }],
-        inputs: { sensor: 'sensor.number.v1' }, settingDefaults: { label: 'Temperature' },
-        root: { type: 'stack', children: [{ type: 'text', setting: 'label' }, { type: 'value', input: 'sensor', field: 'value' }] },
+        formatVersion: 2, key: 'fixture.sensor-panel', release: '1.0.0', title: 'Fixture sensor panel',
+        inputs: { sensor: { capability: 'sensor.number.v1' } }, settingDefaults: { label: 'Temperature' },
+        layouts: [{ footprint: '2x2', root: { type: 'stack', children: [
+          { type: 'text', text: { bind: 'setting.label' }, role: 'label' }, { type: 'value', value: { bind: 'sensor.value' } },
+        ] } }],
       }
+      const withRoot = root => ({ ...manifest, layouts: [{ footprint: '2x2', root }] })
       const stage = (candidate, session = ownerSession, requestOrigin = origin) =>
         request('POST', '/widgets/imports', { session, payload: candidate, requestOrigin })
       const definitionCount = async () => (await setupDb.query('SELECT count(*)::int AS count FROM haku_v1.widget_definitions')).rows[0].count
       const beforeImport = await definitionCount()
       assert.equal((await stage(manifest, editorCookie)).statusCode, 403)
       assert.equal((await stage(manifest, ownerSession, 'https://wrong.test')).statusCode, 403)
-      const mismatch = await stage({ ...manifest, root: { type: 'powerControl', input: 'sensor', action: 'setPower' } })
+      const mismatch = await stage(withRoot({ type: 'toggle', input: 'sensor', action: 'setPower', value: true }))
       assert.equal(mismatch.statusCode, 422)
-      assert.equal(mismatch.json().issues[0].path, '/root/input')
+      assert.equal(mismatch.json().issues[0].path, '/layouts/0/root/action')
       const invalidRoots = [
         { type: 'script', source: 'example unsupported primitive' },
-        { type: 'value', input: 'sensor', field: 'isOn' },
-        { type: 'text', setting: 'missing' },
+        { type: 'value', value: { bind: 'sensor.isOn' } },
+        { type: 'text', text: { bind: 'setting.missing' }, role: 'body' },
         { type: 'stack', children: [] },
       ]
-      const tooDeep = Array.from({ length: 9 }).reduce(child => ({ type: 'stack', children: [child] }), manifest.root)
+      const tooDeep = Array.from({ length: 12 }).reduce(child => ({ type: 'stack', children: [child] }), manifest.layouts[0].root)
       invalidRoots.push(tooDeep)
       for (const root of invalidRoots) {
-        assert.equal((await stage({ ...manifest, root })).statusCode, 422)
+        assert.equal((await stage(withRoot(root))).statusCode, 422)
       }
-      assert.equal((await stage({ ...manifest, inputs: { sensor: 'unknown.provider.v1' } })).statusCode, 422)
-      assert.equal((await stage({ ...manifest, footprints: [manifest.footprints[0], manifest.footprints[0]] })).statusCode, 422)
+      assert.equal((await stage({ ...manifest, inputs: { sensor: { capability: 'unknown.provider.v1' } } })).statusCode, 422)
+      assert.equal((await stage({ ...manifest, layouts: [manifest.layouts[0], manifest.layouts[0]] })).statusCode, 422)
       assert.equal((await stage({ ...manifest, key: 'haku.example' })).json().code, 'RESERVED_WIDGET_KEY')
       assert.equal((await stage({ ...manifest, title: 't'.repeat(256 * 1024) })).statusCode, 413)
       assert.equal(await definitionCount(), beforeImport)
@@ -1641,9 +1644,9 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
     await t.test('an assigned Editor publishes an active widget with a compatible Space resource', async t => {
       const owner = (method, path, payload) => request(method, path, { session: ownerSession, payload })
       const manifest = {
-        formatVersion: 1, key: 'fixture.binding-panel', release: '1.0.0', title: 'Binding panel',
-        footprints: [{ cols: 2, rows: 2 }], inputs: { power: 'light.power.v1' }, settingDefaults: { label: 'Light' },
-        root: { type: 'powerControl', input: 'power', action: 'setPower' },
+        formatVersion: 2, key: 'fixture.binding-panel', release: '1.0.0', title: 'Binding panel',
+        inputs: { power: { capability: 'light.power.v1' } }, settingDefaults: { label: 'Light' },
+        layouts: [{ footprint: '2x2', root: { type: 'toggle', input: 'power', action: 'setPower', value: { bind: 'power.isOn' } } }],
       }
       const staged = await owner('POST', '/widgets/imports', manifest)
       assert.equal(staged.statusCode, 201, staged.body)
@@ -1654,7 +1657,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.equal((await activate(widget.id, randomUUID())).json().code, 'WIDGET_VERSION_CHANGED')
       assert.equal((await activate(widget.id, null)).statusCode, 200)
       const updated = (await owner('POST', '/widgets/imports', {
-        ...manifest, release: '2.0.0', title: 'Update candidate', footprints: [{ cols: 3, rows: 2 }],
+        ...manifest, release: '2.0.0', title: 'Update candidate', layouts: [{ ...manifest.layouts[0], footprint: '3x2' }],
       })).json()
 
       const firstSpace = (await owner('POST', '/spaces', { name: 'Binding room' })).json()
@@ -1762,7 +1765,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.equal(await usage(space), 1)
 
       const readOnly = (await owner('POST', '/widgets/imports', {
-        ...manifest, release: '1.1.0', root: { type: 'value', input: 'power', field: 'isOn' },
+        ...manifest, release: '1.1.0', layouts: [{ footprint: '2x2', root: { type: 'value', value: { bind: 'power.isOn' } } }],
       })).json()
       assert.equal((await activate(readOnly.id, widget.id)).statusCode, 200)
       assert.deepEqual(await impact(), [])
@@ -1846,9 +1849,9 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
     await t.test('widget upgrade and rollback republish across Spaces atomically without editing drafts', async () => {
       const owner = (method, path, payload) => request(method, path, { session: ownerSession, payload })
       const manifest = {
-        formatVersion: 1, key: 'fixture.shared-caption', release: '1', title: 'First presentation',
-        footprints: [{ cols: 2, rows: 2 }, { cols: 3, rows: 2 }],
-        inputs: {}, settingDefaults: { caption: 'Default' }, root: { type: 'text', setting: 'caption' },
+        formatVersion: 2, key: 'fixture.shared-caption', release: '1', title: 'First presentation',
+        inputs: {}, settingDefaults: { caption: 'Default' },
+        layouts: ['2x2', '3x2'].map(footprint => ({ footprint, root: { type: 'text', text: { bind: 'setting.caption' }, role: 'body' } })),
       }
       const stage = async payload => {
         const response = await owner('POST', '/widgets/imports', payload)
@@ -1857,7 +1860,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       }
       const v1 = await stage(manifest)
       const v2 = await stage({ ...manifest, release: '2', title: 'Second presentation' })
-      const bad = await stage({ ...manifest, release: '3', footprints: [{ cols: 2, rows: 2 }] })
+      const bad = await stage({ ...manifest, release: '3', layouts: [manifest.layouts[0]] })
       const activate = (versionId, expectedActiveVersionId) => owner('PUT', '/widgets/' + v1.definitionId + '/active', { versionId, expectedActiveVersionId })
       assert.equal((await activate(v1.id, null)).statusCode, 200)
 

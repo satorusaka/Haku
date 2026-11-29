@@ -3,7 +3,7 @@ import {
   extensionDigestSchema, extensionIdSchema, extensionLabelSchema, extensionRepositorySchema,
   extensionVersionSchema, v1ExtensionManifestSchema, v1JsonConnectorSchema,
 } from './v1-extensions.ts'
-import { v1WidgetPackageSchema } from './v1-widgets.ts'
+import { v2WidgetPackageSchema } from './v2-widgets.ts'
 
 const repository = extensionRepositorySchema
 const version = extensionVersionSchema
@@ -40,7 +40,7 @@ export const v1ExtensionPreviewSchema = releasePin.extend({
   curated: z.boolean(),
   manifest: v1ExtensionManifestSchema,
   widgets: z.array(z.object({
-    key: z.string().min(1).max(128), title: extensionLabelSchema, release: z.string().min(1).max(64), package: v1WidgetPackageSchema,
+    key: z.string().min(1).max(128), title: extensionLabelSchema, release: z.string().min(1).max(64), package: v2WidgetPackageSchema,
   })).max(8),
   hasConnector: z.boolean(),
   connector: v1JsonConnectorSchema.nullable(),

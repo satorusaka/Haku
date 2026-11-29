@@ -1,4 +1,4 @@
-import { fieldIssues, v1WidgetPackageMaxBytes, v1WidgetPackageSchema } from '@haku/contracts'
+import { fieldIssues, v2WidgetPackageMaxBytes, v2WidgetPackageSchema } from '@haku/contracts'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import { z } from 'zod'
@@ -25,9 +25,9 @@ export function registerWidgetRoutes(app: FastifyInstance, pool: Pool, cursorKey
     return pageOf(page, await listWidgets(pool, page.after, page.count))
   })
 
-  app.post('/api/v1/widgets/imports', { bodyLimit: v1WidgetPackageMaxBytes }, async (request, reply) => {
+  app.post('/api/v1/widgets/imports', { bodyLimit: v2WidgetPackageMaxBytes }, async (request, reply) => {
     const owner = await requireOwner(pool, request)
-    const manifest = v1WidgetPackageSchema.safeParse(request.body)
+    const manifest = v2WidgetPackageSchema.safeParse(request.body)
     if (!manifest.success) {
       const issues = fieldIssues(manifest.error).slice(0, 100).map(issue => ({
         ...issue, path: issue.path.slice(0, 512), message: issue.message.slice(0, 256),

@@ -46,7 +46,7 @@ test('extension widgets validate against the capabilities they bring', () => {
 test('haku-widget build writes valid packages and check reports issues', () => {
   const dir = mkdtempSync(join(tmpdir(), 'haku-sdk-'))
   const out = execFileSync(process.execPath, [cli, 'build', fileURLToPath(new URL('../builtins/index.ts', import.meta.url)), '--out', dir], { encoding: 'utf8' })
-  assert.match(out, /✔ haku\.light 2\.0\.0 \(2x2, 2x1, 1x1\)/)
+  assert.match(out, /✔ haku\.light 2\.0\.0 \(2x2, 4x2, 2x1, 1x1\)/)
   const light = JSON.parse(readFileSync(join(dir, 'haku.light.widget.json'), 'utf8'))
   assert.equal(light.formatVersion, 2)
   const bad = join(dir, 'bad.ts')

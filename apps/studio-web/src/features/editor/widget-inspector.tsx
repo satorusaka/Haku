@@ -41,12 +41,14 @@ export function WidgetInspector({ widget, page, pages, placement, resources, ent
 }) {
   const footprints = footprintsFor(entry)
   const preferred = defaultFootprint(footprints)
-  const inputs = Object.entries(entry?.manifest.inputs ?? { light: "light.power.v1" })
+  const inputs = Object.entries(entry?.manifest.inputs ?? { light: { capability: "light.power.v1" } }).map(([key, input]) => [key, input.capability] as const)
   const settings = Object.entries(entry?.manifest.settingDefaults ?? {}).filter(([key]) => key !== "label")
   // Settings that a node gives meaning to get a fitting control: an hour cycle, or body text.
   const nodes = entry ? nodesOf(entry.manifest) : []
-  const hourCycles = new Set(nodes.flatMap(node => node.type === "time" && node.hourCycle ? [node.hourCycle] : []))
-  const bodies = new Set(nodes.flatMap(node => node.type === "text" && node.variant === "body" ? [node.setting] : []))
+  const settingOf = (value: unknown) => value && typeof value === "object" && "bind" in value && typeof value.bind === "string"
+    && value.bind.startsWith("setting.") ? [value.bind.slice("setting.".length)] : []
+  const hourCycles = new Set(nodes.flatMap(node => node.type === "time" ? settingOf(node.hourCycle) : []))
+  const bodies = new Set(nodes.flatMap(node => node.type === "text" && node.role === "body" ? settingOf(node.text) : []))
   const controlled = inputs.filter(([, capability]) => capability === "light.power.v1")
     .map(([key]) => resources.find(item => item.id === widget.bindings[key])).filter(item => item !== undefined)
   const width = placement?.cols ?? preferred.cols

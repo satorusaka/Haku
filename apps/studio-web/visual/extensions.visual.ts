@@ -7,9 +7,11 @@ const owner = { id: uuid("01"), username: "Kai", role: "owner", active: true, oi
 const repository = "example-public/haku-sample-temperature"
 const pin = { githubId: "9000", commit: "a".repeat(40), manifestDigest: "9f2c" + "0".repeat(56) + "41ab" }
 const widget = {
-  formatVersion: 1, key: "example.temperature.readout", release: "1.0.0", title: "Temperature",
-  footprints: [{ cols: 2, rows: 2 }, { cols: 2, rows: 1 }], inputs: { reading: "sensor.number.v1" }, settingDefaults: { label: "Temperature" },
-  root: { type: "stack", children: [{ type: "text", setting: "label" }, { type: "value", input: "reading", field: "value" }] },
+  formatVersion: 2, key: "example.temperature.readout", release: "1.0.0", title: "Temperature",
+  inputs: { reading: { capability: "sensor.number.v1" } }, settingDefaults: { label: "Temperature" },
+  layouts: ["2x2", "2x1"].map(footprint => ({ footprint, root: { type: "stack", children: [
+    { type: "text", text: { bind: "setting.label" }, role: "label" }, { type: "value", value: { bind: "reading.value" }, unit: { bind: "reading.unit" } },
+  ] } })),
 }
 const connector = {
   formatVersion: 1, kind: "http-json", capability: "sensor.number.v1", pollSeconds: 5,
@@ -72,7 +74,7 @@ async function mockExtensions(page: Page, { installed: isInstalled = false, cura
       const { githubId: _, ...release } = { ...pin, version: "1.0.0", manifest: manifest("1.0.0"), connector }
       return route.fulfill({ json: { extension: installed, release, rollback: null } })
     }
-    if (path === `/extensions/installed/${installed.id}/release`) return route.fulfill({ json: preview("1.1.0", { footprints: [...widget.footprints, { cols: 4, rows: 2 }] }) })
+    if (path === `/extensions/installed/${installed.id}/release`) return route.fulfill({ json: preview("1.1.0", { layouts: [...widget.layouts, { ...widget.layouts[0], footprint: "4x2" }] }) })
     if (path === `/extensions/installed/${installed.id}/impact`) {
       return route.fulfill({ json: { connections: [{ id: integration.id, name: integration.name }], displayIds: [display.id] } })
     }

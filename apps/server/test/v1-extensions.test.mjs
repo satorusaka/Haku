@@ -89,7 +89,7 @@ async function githubFixture() {
   release(sampleRepository, '1.0.0', sourceWidget, sourceConnector, { annotated: true })
   release(sampleRepository, '1.1.0', JSON.parse(await sampleFile('releases/1.1.0/storage.widget.json')),
     JSON.parse(await sampleFile('releases/1.1.0/metrics.connector.json')))
-  release(sampleRepository, '2.0.0', { ...sourceWidget, release: '2.0.0', footprints: [{ cols: 3, rows: 2 }] }, sourceConnector)
+  release(sampleRepository, '2.0.0', { ...sourceWidget, release: '2.0.0', layouts: [{ ...sourceWidget.layouts[0], footprint: '3x2' }] }, sourceConnector)
   release(sampleRepository, '2.1.0', sourceWidget, { ...sourceConnector, mapping: { ...sourceConnector.mapping, key: ['label'] } })
   release(sampleRepository, '3.0.0', sourceWidget, sourceConnector, { invalidDigest: true })
   release(sampleRepository, '3.1.0-rc.1', sourceWidget, sourceConnector, { prerelease: true })

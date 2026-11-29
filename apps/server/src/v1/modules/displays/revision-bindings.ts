@@ -70,7 +70,7 @@ export async function prepareRevisionBindings(
       const inputs: Array<[string, V1RuntimeInputState]> = []
       const availableActions: V1RuntimeWidgetState['availableActions'] = []
       for (const placement of positions.get(widget.id) ?? []) {
-        if (!manifest.footprints.some(size => size.cols === placement.cols && size.rows === placement.rows)) {
+        if (!manifest.layouts.some(layout => layout.footprint === `${placement.cols}x${placement.rows}`)) {
           issue(placement.path, 'UNSUPPORTED_FOOTPRINT', 'Choose a footprint supported by this widget.')
         }
       }
@@ -83,7 +83,7 @@ export async function prepareRevisionBindings(
       for (const key of Object.keys(widget.bindings)) {
         if (!Object.hasOwn(manifest.inputs, key)) issue(path + '/bindings/' + key, 'UNKNOWN_WIDGET_INPUT', 'Choose an input declared by this widget.')
       }
-      for (const [key, capability] of Object.entries(manifest.inputs)) {
+      for (const [key, { capability }] of Object.entries(manifest.inputs)) {
         inputs.push([key, {
           availability: 'stale', receivedAt: sampleTime,
           value: capability === powerControl.capability ? { isOn: false } : { value: -Number.MAX_VALUE, unit: maximumUnit },

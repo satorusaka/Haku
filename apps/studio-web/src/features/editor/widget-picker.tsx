@@ -25,7 +25,7 @@ const extensionCategory = (entry: CatalogEntry) => entry.extension ? `extension:
 function categoryOf(entry: CatalogEntry) {
   const extension = extensionCategory(entry)
   if (extension) return extension
-  const capabilities = Object.values(entry.manifest.inputs)
+  const capabilities = Object.values(entry.manifest.inputs).map(input => input.capability)
   if (capabilities.includes("light.power.v1")) return "lights"
   if (capabilities.includes("sensor.number.v1")) return "sensors"
   if (nodesOf(entry.manifest).some(node => node.type === "time" || node.type === "date")) return "time"

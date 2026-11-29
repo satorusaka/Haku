@@ -1,5 +1,5 @@
 import type { V1OwnerOverview, V1RuntimeSnapshot } from "@haku/contracts"
-import { DisplayGrid, DisplaySurface, LightWidget, PackageWidget } from "@haku/renderer-react"
+import { DisplayGrid, DisplaySurface, WidgetV2 } from "@haku/renderer-react"
 import "@haku/renderer-react/style.css"
 import {
   Add01Icon,
@@ -357,13 +357,9 @@ function Miniature({ snapshot }: { snapshot: V1RuntimeSnapshot }) {
     {width > 0 && <div style={{ width: profile.widthCssPx, height: profile.heightCssPx, transform: `scale(${scale})`, transformOrigin: "top left" }}
       className="[&>[data-haku-display-theme]]:size-full">
       <DisplaySurface>
-        <DisplayGrid page={page} layout={layout} profile={profile} renderWidget={(widget, rows) => {
+        <DisplayGrid page={page} layout={layout} profile={profile} renderWidget={(widget, rows, cols) => {
           const manifest = packages.get(widget.definitionId)
-          const state = states.get(widget.id)
-          if (manifest?.key === "haku.light") return <LightWidget widget={widget} rows={rows} state={state} />
-          if (manifest) return <PackageWidget widget={widget} manifest={manifest} rows={rows} state={state}
-            cols={layout.placements.find(item => item.instanceId === widget.id)?.cols} />
-          return null
+          return manifest ? <WidgetV2 widget={widget} manifest={manifest} cols={cols} rows={rows} state={states.get(widget.id)} /> : null
         }} />
       </DisplaySurface>
     </div>}

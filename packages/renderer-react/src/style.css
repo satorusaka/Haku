@@ -26,135 +26,7 @@
 }
 [data-haku-display-theme] .hd-grid { position: relative; flex: none; overflow: hidden; background: var(--hd-canvas); }
 [data-haku-display-theme] .hd-placement { position: absolute; }
-[data-haku-display-theme] .hd-light {
-  position: relative;
-  box-sizing: border-box;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  gap: 6px;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  padding: 8px;
-  border: 1px solid var(--hd-edge);
-  border-radius: 16px;
-  background: var(--hd-chassis);
-  box-shadow: inset 0 1px 0 #ffffff1a;
-}
-[data-haku-display-theme] .hd-light-header { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-[data-haku-display-theme] .hd-light-label { overflow: hidden; color: var(--hd-label); font-size: 13px; line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; }
-[data-haku-display-theme] .hd-light-led { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--hd-led-off); }
-[data-haku-display-theme] .hd-light-led[data-lit="true"] { background: var(--hd-led); box-shadow: 0 0 8px var(--hd-led); }
-[data-haku-display-theme] .hd-light-well {
-  box-sizing: border-box;
-  display: grid;
-  place-items: center;
-  width: 100%;
-  min-width: 0;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  background: var(--hd-well);
-  color: var(--hd-well-text);
-  font: 450 24px/1 "Geist Mono Variable", ui-monospace, monospace;
-}
-[data-haku-display-theme] button.hd-light-well { min-height: 44px; cursor: pointer; }
-[data-haku-display-theme] button.hd-light-well:disabled { cursor: default; }
-[data-haku-display-theme] .hd-light[data-stale="true"] .hd-light-well { color: #ffffff74; }
 [data-haku-display-theme] .hd-light-status { position: absolute; inset: auto 8px 8px; overflow: hidden; padding: 2px 3px; border-radius: 3px; background: var(--hd-well); color: var(--hd-well-text); font: 450 11px/1 "Geist Mono Variable", ui-monospace, monospace; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; pointer-events: none; }
-[data-haku-display-theme] .hd-light[data-compact="true"] { grid-template-rows: auto minmax(0, 1fr); gap: 3px; padding: 5px; }
-[data-haku-display-theme] .hd-light[data-compact="true"] .hd-light-well { min-height: 0; font-size: 19px; }
-[data-haku-display-theme] .hd-light[data-compact="true"] button.hd-light-well { min-height: min(44px, 100%); }
-/* Declarative package widgets share the Light's chassis, well and status treatment. */
-[data-haku-display-theme] .hd-pkg {
-  position: relative;
-  box-sizing: border-box;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  padding: 8px;
-  border: 1px solid var(--hd-edge);
-  border-radius: 16px;
-  background: var(--hd-chassis);
-  box-shadow: inset 0 1px 0 #ffffff1a;
-}
-[data-haku-display-theme] .hd-pkg > .hd-pkg-stack { height: 100%; }
-[data-haku-display-theme] .hd-pkg-stack { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
-[data-haku-display-theme] .hd-pkg-stack > * { min-width: 0; }
-[data-haku-display-theme] .hd-pkg-text { overflow: hidden; color: var(--hd-label); font-size: 13px; line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; }
-[data-haku-display-theme] .hd-pkg-value {
-  display: flex;
-  flex: 1;
-  align-items: baseline;
-  justify-content: center;
-  align-content: center;
-  flex-wrap: wrap;
-  gap: 3px;
-  min-height: 0;
-  padding: 6px;
-  border-radius: 10px;
-  background: var(--hd-well);
-  color: var(--hd-well-text);
-  font: 450 28px/1 "Geist Mono Variable", ui-monospace, monospace;
-}
-[data-haku-display-theme] .hd-pkg-value > span { align-self: center; }
-[data-haku-display-theme] .hd-pkg-value small { color: var(--hd-label); font-size: 12px; }
-[data-haku-display-theme] .hd-pkg-power {
-  min-height: 44px;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  background: var(--hd-well);
-  color: var(--hd-well-text);
-  font: 450 18px/1 "Geist Mono Variable", ui-monospace, monospace;
-  cursor: pointer;
-}
-[data-haku-display-theme] .hd-pkg-power:disabled { cursor: default; color: #ffffff74; }
-[data-haku-display-theme] .hd-pkg[data-stale="true"] .hd-pkg-value { color: #ffffff74; }
-[data-haku-display-theme] .hd-pkg[data-compact="true"] { padding: 5px; }
-[data-haku-display-theme] .hd-pkg[data-compact="true"] .hd-pkg-stack { gap: 3px; }
-[data-haku-display-theme] .hd-pkg[data-compact="true"] .hd-pkg-value { font-size: 19px; padding: 3px; }
-/* Display clock nodes (ADR-023): the time fills its well like a value; the date sits below as a caption. */
-[data-haku-display-theme] .hd-pkg-time {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-height: 0;
-  padding: 6px;
-  border-radius: 10px;
-  background: var(--hd-well);
-  color: var(--hd-well-text);
-  font: 400 40px/1 "Geist Mono Variable", ui-monospace, monospace;
-  font-variant-numeric: tabular-nums;
-}
-[data-haku-display-theme] .hd-pkg-time small { align-self: flex-end; color: var(--hd-label); font-size: 12px; text-transform: uppercase; }
-[data-haku-display-theme] .hd-pkg-date { color: var(--hd-label); font-size: 13px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-[data-haku-display-theme] .hd-pkg-text[data-variant="title"] { color: var(--hd-well-text); font-size: 18px; font-weight: 500; white-space: normal; }
-[data-haku-display-theme] .hd-pkg-text[data-variant="body"] {
-  flex: 1;
-  color: var(--hd-label);
-  font-size: 14px;
-  line-height: 1.35;
-  white-space: normal;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 6;
-}
-[data-haku-display-theme] .hd-pkg[data-compact="true"] .hd-pkg-time { font-size: 26px; padding: 3px; }
-[data-haku-display-theme] .hd-pkg-date[data-style="short"] {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  justify-content: center;
-  min-height: 0;
-  border-radius: 10px;
-  background: var(--hd-well);
-  color: var(--hd-well-text);
-  font: 400 28px/1 "Geist Mono Variable", ui-monospace, monospace;
-  text-transform: uppercase;
-}
-
 /* Status tags carry a short tone bar so stale, failed and unconfirmed states stay distinct without relying on colour alone (R20). */
 [data-haku-display-theme] .hd-light-status[data-tone="warning"],
 [data-haku-display-theme] .hd-light-status[data-tone="danger"] { padding-inline-start: 9px; }
@@ -165,23 +37,10 @@
 [data-haku-display-theme] .hd-light-status[data-tone="danger"]::before { background: #f0647a; }
 [data-haku-display-theme] .hd-light-status[data-tone="danger"] { color: #ffb3bf; }
 /* Keyboard and remote focus (R14): a 2 px key-coloured ring 4 px outside the widget. */
-[data-haku-display-theme] .hd-light:has(:focus-visible),
-[data-haku-display-theme] .hd-pkg:has(:focus-visible) { outline: 2px solid var(--hd-led); outline-offset: 4px; }
-[data-haku-display-theme] .hd-light :focus-visible,
-[data-haku-display-theme] .hd-pkg :focus-visible { outline: none; }
 /* Without :has(), ring the control itself so focus is never invisible. */
 @supports not selector(:has(*)) {
-  [data-haku-display-theme] .hd-light :focus-visible,
-  [data-haku-display-theme] .hd-pkg :focus-visible { outline: 2px solid var(--hd-led); outline-offset: 2px; }
+  [data-haku-display-theme] .hd2 :focus-visible { outline: 2px solid var(--hd2-accent); outline-offset: 2px; }
 }
-
-/* Light level meter (ADR-024): twelve dots under the reading, lit up to the reported brightness. */
-[data-haku-display-theme] .hd-light-well:has(.hd-light-meter) { grid-template-rows: 1fr auto; padding-bottom: 8px; }
-[data-haku-display-theme] .hd-light-meter { display: flex; gap: 3px; justify-content: center; }
-[data-haku-display-theme] .hd-light-meter > span { width: 4px; height: 4px; border-radius: 50%; background: #ffffff24; }
-[data-haku-display-theme] .hd-light-meter > span[data-lit="true"] { background: var(--hd-led); box-shadow: 0 0 4px var(--hd-led); }
-[data-haku-display-theme] .hd-light[data-stale="true"] .hd-light-meter > span[data-lit="true"] { background: #ffffff74; box-shadow: none; }
-[data-haku-display-theme] .hd-light[data-compact="true"] .hd-light-meter { display: none; }
 
 /* Version 2 widgets (ADR-031): every size comes from the display style variables (v2/style.ts),
    so a widget looks the same at every zoom, and appearance, surface and tint apply across packages. */
@@ -240,14 +99,14 @@
   min-height: 0;
   padding: calc(var(--hd2-space) * 1.5);
   border-radius: var(--hd2-radius-inner);
-  background: var(--hd2-fill);
-  color: var(--hd2-primary);
+  background: var(--hd2-well);
+  color: var(--hd2-well-text);
   font: 400 var(--hd2-type-display)/1 "Geist Mono Variable", ui-monospace, monospace;
 }
 [data-haku-display-theme] .hd2-value[data-tabular="true"] { font-variant-numeric: tabular-nums; }
 [data-haku-display-theme] .hd2-value[data-role="title"] { font-size: var(--hd2-type-title); }
 [data-haku-display-theme] .hd2-value[data-role="body"], [data-haku-display-theme] .hd2-value[data-role="label"] { font-size: var(--hd2-type-body); }
-[data-haku-display-theme] .hd2-value small { align-self: flex-end; color: var(--hd2-secondary); font-size: var(--hd2-type-label); text-transform: uppercase; }
+[data-haku-display-theme] .hd2-value small { align-self: flex-end; color: color-mix(in srgb, var(--hd2-well-text) 64%, transparent); font-size: var(--hd2-type-label); text-transform: uppercase; }
 [data-haku-display-theme] .hd2[data-compact="true"] .hd2-value { font-size: calc(var(--hd2-type-display) * 0.6); padding: var(--hd2-space); }
 [data-haku-display-theme] .hd2[data-stale="true"] .hd2-value { opacity: 0.45; }
 [data-haku-display-theme] .hd2-toggle {
@@ -280,7 +139,9 @@
 [data-haku-display-theme] .hd2-tr[data-transition="numberRoll"] { animation-name: hd2-roll; }
 [data-haku-display-theme][data-low-power] .hd2-tr { animation-name: hd2-fade; }
 @media (prefers-reduced-motion: reduce) {
-  [data-haku-display-theme] .hd2-tr { animation: hd2-fade 120ms ease-out; }
+  [data-haku-display-theme] .hd2-tr { animation: none; }
+  [data-haku-display-theme] .hd2-ring-value,
+  [data-haku-display-theme] .hd2-bar > span { transition: none; }
 }
 @keyframes hd2-fade { from { opacity: 0; } }
 @keyframes hd2-blur { from { opacity: 0; filter: blur(6px); } }
@@ -302,6 +163,8 @@
 [data-haku-display-theme] .hd2-shape[data-shape="roundedSquare"] { border-radius: 22%; }
 [data-haku-display-theme] .hd2-shape[data-shape="circle"] { aspect-ratio: 1; flex: none; height: 100%; border-radius: 50%; }
 [data-haku-display-theme] .hd2-shape[data-shape="capsule"] { border-radius: 9999px; }
+/* A circle in a row is an LED indicator: a small lit dot beside a label. */
+[data-haku-display-theme] .hd2-stack[data-axis="horizontal"] > .hd2-shape[data-shape="circle"] { flex: none; width: calc(var(--hd2-space) * 1.5); height: calc(var(--hd2-space) * 1.5); }
 [data-haku-display-theme] .hd2-ring { flex: 1; min-height: 0; max-width: 100%; }
 [data-haku-display-theme] .hd2-ring circle { fill: none; stroke-width: 3.2; stroke-linecap: round; transform: rotate(-90deg); transform-origin: center; }
 [data-haku-display-theme] .hd2-ring-track { stroke: var(--hd2-fill-strong); }

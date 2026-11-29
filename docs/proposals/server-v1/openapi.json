@@ -7355,146 +7355,48 @@
         ]
       },
       "WidgetNode": {
-        "oneOf": [
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "type": {
-                "const": "stack"
-              },
-              "children": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/WidgetNode"
-                },
-                "minItems": 1,
-                "maxItems": 32
-              }
-            },
-            "required": [
-              "type",
-              "children"
-            ]
-          },
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "type": {
-                "const": "text"
-              },
-              "setting": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 128
-              },
-              "variant": {
-                "enum": [
-                  "title",
-                  "body"
-                ],
-                "description": "Title or body text style (ADR-023). Omit for a single-line label."
-              }
-            },
-            "required": [
-              "type",
-              "setting"
-            ]
-          },
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "type": {
-                "const": "value"
-              },
-              "input": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 128
-              },
-              "field": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 128
-              }
-            },
-            "required": [
-              "type",
-              "input",
-              "field"
-            ]
-          },
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "type": {
-                "const": "powerControl"
-              },
-              "input": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 128
-              },
-              "action": {
-                "const": "setPower"
-              }
-            },
-            "required": [
-              "type",
-              "input",
-              "action"
-            ]
-          },
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "description": "The display's local time (ADR-023). hourCycle names a setting that defaults to h23 or h12.",
-            "properties": {
-              "type": {
-                "const": "time"
-              },
-              "hourCycle": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 128
-              }
-            },
-            "required": [
-              "type"
-            ]
-          },
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "description": "The display's local date (ADR-023).",
-            "properties": {
-              "type": {
-                "const": "date"
-              },
-              "style": {
-                "enum": [
-                  "long",
-                  "short"
-                ]
-              }
-            },
-            "required": [
-              "type",
-              "style"
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "additionalProperties": true,
+        "description": "A presentation node (ADR-031). Layout: stack, grid, overlay, spacer. Content: text, value, icon, image, time, date. Data: repeat, gridRepeat. Drawing: shape, ring, bar, sparkline, chart. Controls: toggle, button, slider, stepper. Full Page: slot. Any node may carry when, accent, priority and transition. See docs/sdk/presentation.md#package-format-version-2.",
+        "properties": {
+          "type": {
+            "enum": [
+              "stack",
+              "grid",
+              "overlay",
+              "spacer",
+              "text",
+              "value",
+              "icon",
+              "image",
+              "time",
+              "date",
+              "repeat",
+              "gridRepeat",
+              "shape",
+              "ring",
+              "bar",
+              "sparkline",
+              "chart",
+              "toggle",
+              "button",
+              "slider",
+              "stepper",
+              "slot"
             ]
           }
-        ],
-        "description": "The runtime validates type, name and references before traversal. Only approved primitives and typed values are supported."
+        }
       },
       "WidgetPackage": {
         "type": "object",
         "additionalProperties": false,
+        "description": "Widget package format version 2 (ADR-031). Static declarative data, at most 256 KiB. One layout per footprint. The normative schema and its checks, including references, contrast and render budgets, are v2WidgetPackageSchema in packages/contracts/src/v2-widgets.ts. An action cannot choose a provider endpoint, execute code, or widen permissions.",
         "properties": {
           "formatVersion": {
-            "const": 1
+            "const": 2
           },
           "key": {
             "type": "string",
@@ -7511,41 +7413,25 @@
             "minLength": 1,
             "maxLength": 120
           },
-          "footprints": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "cols": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "maximum": 40
-                },
-                "rows": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "maximum": 40
-                }
-              },
-              "required": [
-                "cols",
-                "rows"
-              ]
-            },
-            "minItems": 1,
-            "maxItems": 16
-          },
           "inputs": {
             "type": "object",
             "maxProperties": 32,
             "propertyNames": {
-              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
             },
             "additionalProperties": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 100
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "capability": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "pattern": "^[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+\\.v[1-9][0-9]*$"
+                }
+              },
+              "required": [
+                "capability"
+              ]
             }
           },
           "settingDefaults": {
@@ -7573,8 +7459,134 @@
               ]
             }
           },
-          "root": {
-            "$ref": "#/components/schemas/WidgetNode"
+          "palette": {
+            "type": "object",
+            "maxProperties": 16,
+            "propertyNames": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "light": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "dark": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                }
+              },
+              "required": [
+                "light",
+                "dark"
+              ]
+            }
+          },
+          "container": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "shape": {
+                "enum": [
+                  "standard",
+                  "capsule"
+                ]
+              },
+              "background": {
+                "type": "object",
+                "description": "system, a palette colour, a gradient of two palette colours, or an image.",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "system",
+                      "color",
+                      "gradient",
+                      "image"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "assets": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "icons": {
+                "type": "object",
+                "maxProperties": 64,
+                "additionalProperties": {
+                  "type": "string",
+                  "maxLength": 8192
+                }
+              },
+              "images": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "maxLength": 256
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ]
+                }
+              }
+            }
+          },
+          "layouts": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 16,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "footprint": {
+                  "type": "string",
+                  "pattern": "^(?:[1-9]|[1-3][0-9]|40)x(?:[1-9]|[1-3][0-9]|40)$|^full$",
+                  "description": "A grid footprint such as 2x2, or full for a Full Page layout."
+                },
+                "root": {
+                  "$ref": "#/components/schemas/WidgetNode"
+                },
+                "ambient": {
+                  "$ref": "#/components/schemas/WidgetNode"
+                },
+                "interactive": {
+                  "$ref": "#/components/schemas/WidgetNode"
+                },
+                "slots": {
+                  "type": "object",
+                  "maxProperties": 8,
+                  "additionalProperties": {
+                    "type": "object",
+                    "properties": {
+                      "footprint": {
+                        "type": "string",
+                        "pattern": "^(?:[1-9]|[1-3][0-9]|40)x(?:[1-9]|[1-3][0-9]|40)$|^full$",
+                        "description": "A grid footprint such as 2x2, or full for a Full Page layout."
+                      }
+                    },
+                    "required": [
+                      "footprint"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "footprint",
+                "root"
+              ]
+            }
           }
         },
         "required": [
@@ -7582,12 +7594,10 @@
           "key",
           "release",
           "title",
-          "footprints",
           "inputs",
           "settingDefaults",
-          "root"
-        ],
-        "description": "Static declarative data. Max 256 KiB, 128 total presentation nodes and 8 levels. An action cannot choose a provider endpoint, execute code, or widen permissions."
+          "layouts"
+        ]
       },
       "WidgetVersion": {
         "type": "object",

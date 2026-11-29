@@ -135,10 +135,10 @@ test("React Display renders a published Light and reports device state without r
       const snapshot = await kiosk.request.get(`${origin}/api/v1/runtime/snapshot?revisionId=${revision.id}`)
       return String((await snapshot.json()).widgets[0]?.inputs.light.value?.isOn)
     }).toBe(first === "true" ? "false" : "true")
-    // Turned on, the dimmable light shows its brightness (ADR-024): 164 of 255 is 64%, eight of twelve meter steps.
+    // Turned on, the dimmable light shows its brightness (ADR-024): 164 of 255 is 64%, with the level bar at 64%.
     if (first !== "true") {
-      await expect(power).toHaveText("64%")
-      await expect(tile.locator('.hd-light-meter > [data-lit="true"]')).toHaveCount(8)
+      await expect(tile.locator(".hd2-value")).toHaveText("64%")
+      await expect(tile.locator(".hd2-bar > span")).toHaveAttribute("style", /width: 64%/)
     } else await expect(power).toHaveText("Off")
     await capture(display, info, "react-display-light")
     await send("PUT", provider + "/write-policy", 200, { allowDeviceControl: false })
@@ -392,7 +392,7 @@ test("built-in Clock, Date and Text publish without resources and follow the dis
     const display = await kiosk.newPage()
     await confirmPairing(display, pairingUrl)
     const clock = display.getByRole("article", { name: "Hall clock" })
-    await expect(clock.locator(".hd-pkg-time")).toHaveText(/^9:41\s*pm$/i)
+    await expect(clock.locator("time.hd2-value")).toHaveText(/^9:41\s*pm$/i)
     await expect(clock).toContainText("Sat 21 November")
     await expect(display.getByRole("article", { name: "Today" })).toContainText("Sat 21")
     await expect(display.getByRole("article", { name: "Notice" })).toContainText("Green bin out by 8 pm.")
@@ -408,7 +408,7 @@ test("built-in Clock, Date and Text publish without resources and follow the dis
     await page.goto(`${origin}/studio/overview`)
     await expect(page.getByRole("group", { name: "Summary" })).toContainText("Displays online")
     const tile = page.getByRole("list", { name: "Display wall" }).getByRole("listitem").filter({ hasText: "Hall clock" })
-    await expect(tile.locator(".hd-pkg-time")).toBeVisible()
+    await expect(tile.locator("time.hd2-value")).toBeVisible()
     await expect(tile.getByText("Online", { exact: true })).toBeVisible()
     await capture(page, info, "overview-dashboard")
   } finally {
