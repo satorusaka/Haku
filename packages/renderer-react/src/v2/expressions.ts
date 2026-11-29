@@ -1,0 +1,112 @@
+// Evaluates version 2 expressions (ADR-031) against live inputs, settings and repeat items.
+// The set is fixed and bounded by the validator; nothing here runs author code.
+import type { V2Expression } from '@haku/contracts'
+
+export type InputState = { availability: 'ready' | 'stale' | 'unavailable'; value: unknown }
+export type Scope = {
+  inputs: Record<string, InputState | undefined>
+  settings: Record<string, unknown>
+  item?: unknown
+  index?: number
+  now: Date
+  locale?: string
+}
+
+export type Value = string | number | boolean | null | unknown[] | Record<string, unknown>
+
+function read(path: string, scope: Scope): Value {
+  const [root = '', ...fields] = path.split('.')
+  let current: unknown
+  if (root === 'setting') return (scope.settings[fields[0] ?? ''] ?? null) as Value
+  if (root === 'item') current = scope.item
+  else if (root === 'index') return scope.index ?? null
+  else {
+    const input = scope.inputs[root]
+    if (!input || input.availability === 'unavailable') return null
+    current = input.value
+  }
+  for (const field of root === 'item' ? fields : fields) {
+    if (current === null || typeof current !== 'object') return null
+    current = (current as Record<string, unknown>)[field]
+  }
+  return current === undefined ? null : current as Value
+}
+
+const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+
+export function evaluate(expr: V2Expression | undefined, scope: Scope): Value {
+  if (expr === undefined) return null
+  if (expr === null || typeof expr !== 'object') return expr
+  if ('bind' in expr) return read(expr.bind, scope)
+  switch (expr.op) {
+    case 'compare': {
+      const [a, b] = expr.args.map(arg => evaluate(arg, scope))
+      if (expr.cmp === 'eq') return a === b
+      if (expr.cmp === 'ne') return a !== b
+      if (!isNumber(a) || !isNumber(b)) return false
+      return expr.cmp === 'gt' ? a > b : expr.cmp === 'gte' ? a >= b : expr.cmp === 'lt' ? a < b : a <= b
+    }
+    case 'and': return expr.args.every(arg => truthy(evaluate(arg, scope)))
+    case 'or': return expr.args.some(arg => truthy(evaluate(arg, scope)))
+    case 'not': return !truthy(evaluate(expr.arg, scope))
+    case 'default': {
+      const value = evaluate(expr.args[0], scope)
+      return value === null || value === '' ? evaluate(expr.args[1], scope) : value
+    }
+    case 'clamp': {
+      const value = evaluate(expr.value, scope)
+      return isNumber(value) ? Math.min(expr.max, Math.max(expr.min, value)) : null
+    }
+    case 'scale': {
+      const value = evaluate(expr.value, scope)
+      if (!isNumber(value)) return null
+      const [low, high] = expr.domain
+      const t = Math.min(1, Math.max(0, (value - low) / (high - low)))
+      return Math.min(expr.steps - 1, Math.floor(t * expr.steps))
+    }
+    case 'format': return format(evaluate(expr.value, scope), expr, scope)
+  }
+}
+
+export function truthy(value: Value) {
+  return value !== null && value !== false && value !== 0 && value !== ''
+}
+
+function format(value: Value, expr: Extract<V2Expression, { op: 'format' }>, scope: Scope): string | null {
+  if (value === null) return null
+  const locale = scope.locale
+  const digits = expr.digits
+  const unit = expr.unit ? ` ${expr.unit}` : ''
+  switch (expr.style) {
+    case 'number':
+      return isNumber(value) ? new Intl.NumberFormat(locale, { maximumFractionDigits: digits ?? 1, minimumFractionDigits: digits ?? 0 }).format(value) + unit : null
+    // Percent values are 0–100, as capabilities report them (for example a light's level).
+    case 'percent':
+      return isNumber(value) ? `${new Intl.NumberFormat(locale, { maximumFractionDigits: digits ?? 0 }).format(value)}%` : null
+    case 'duration': {
+      if (!isNumber(value)) return null
+      const total = Math.max(0, Math.round(value))
+      const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60
+      return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`
+    }
+    case 'date': case 'time': case 'relative': {
+      const date = typeof value === 'string' || isNumber(value) ? new Date(value) : null
+      if (!date || Number.isNaN(date.getTime())) return null
+      if (expr.style === 'date') return new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' }).format(date)
+      if (expr.style === 'time') return new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(date)
+      const seconds = (date.getTime() - scope.now.getTime()) / 1000
+      const units: [Intl.RelativeTimeFormatUnit, number][] = [['day', 86400], ['hour', 3600], ['minute', 60], ['second', 1]]
+      const [unitName, size] = units.find(([, s]) => Math.abs(seconds) >= s) ?? ['second', 1]
+      return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(Math.round(seconds / size), unitName)
+    }
+  }
+}
+
+/** Text for a value node or a text node: null and objects show as an em dash. */
+export function display(value: unknown): string {
+  if (value === null) return '—'
+  if (typeof value === 'boolean') return value ? 'On' : 'Off'
+  if (typeof value === 'number') return Number.isInteger(value) ? String(value) : value.toFixed(1)
+  if (typeof value === 'string') return value || '—'
+  return '—'
+}

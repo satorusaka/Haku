@@ -1,0 +1,201 @@
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import type { V1RuntimeWidgetState, V2Color, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
+import { statusTone, type DisplayWidget, type LightFeedback } from '../index.tsx'
+
+/** A control's request. Version 2 actions are declared by capabilities, so args are open (HAK-114 types them per capability). */
+export type WidgetIntent = { instanceId: string; inputKey: string; action: string; args: Record<string, unknown> }
+import { display, evaluate, truthy, type Scope } from './expressions.ts'
+import { isLight, rampColor, tintColor, typeRoles, type DisplayStyle } from './style.ts'
+
+type Context = {
+  widget: DisplayWidget
+  manifest: V2WidgetPackage
+  style: DisplayStyle
+  state?: V1RuntimeWidgetState
+  feedback?: LightFeedback
+  onIntent?: (intent: WidgetIntent) => void
+  assetUrl: (path: string) => string
+  scope: Scope
+}
+
+function useMinuteClock(fixed?: Date) {
+  const [now, setNow] = useState(() => fixed ?? new Date())
+  useEffect(() => {
+    if (fixed) { setNow(fixed); return }
+    let timer: ReturnType<typeof setTimeout>
+    const schedule = () => {
+      const current = new Date()
+      setNow(current)
+      timer = setTimeout(schedule, 60_000 - (current.getSeconds() * 1000 + current.getMilliseconds()) + 50)
+    }
+    schedule()
+    return () => clearTimeout(timer)
+  }, [fixed?.getTime()])
+  return now
+}
+
+const kebab = (value: string) => value.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`)
+
+/** Resolves a package colour for the display's appearance and rendering mode. */
+export function resolveColor(color: V2Color | undefined, context: Context, accent?: boolean, use: 'text' | 'fill' = 'text'): string | undefined {
+  const tinted = context.style.rendering === 'tinted'
+  const accentColor = use === 'text' ? 'var(--hd2-accent-text)' : 'var(--hd2-accent)'
+  if (accent && tinted) return accentColor
+  if (color === undefined) return accent ? accentColor : undefined
+  if (color === 'accent') return accentColor
+  if (typeof color === 'string') return `var(--hd2-${kebab(color)})`
+  const palette = (name: string) => {
+    const entry = context.manifest.palette?.[name]
+    if (!entry) return undefined
+    const hex = entry[context.style.appearance]
+    return tinted ? tintColor(hex, context.style.keyColor) : hex
+  }
+  if ('palette' in color) return palette(color.palette)
+  const base = color.ramp === 'accent' || tinted ? 'var(--hd2-accent)' : palette(color.ramp.palette)
+  const step = evaluate(color.step, context.scope)
+  return base ? rampColor(base, typeof step === 'number' ? step : 0, color.steps) : undefined
+}
+
+/** The container background after the replacement rules: Glass and Tinted keep the system surface. */
+function background(context: Context): { style: CSSProperties; on?: 'light' | 'dark' } {
+  const bg = context.manifest.container?.background
+  const { surface, rendering, appearance } = context.style
+  if (!bg || bg.kind === 'system' || rendering === 'tinted') return { style: {} }
+  if (bg.kind === 'image') {
+    const url = 'asset' in bg.source ? context.manifest.assets?.images?.[bg.source.asset]?.path : evaluate(bg.source, context.scope)
+    if (typeof url !== 'string' || !url) return { style: {} }
+    const src = 'asset' in bg.source ? context.assetUrl(url) : url
+    return { on: 'dark', style: { backgroundImage: `linear-gradient(#0000 30%, #000a), url("${src.replace(/["\\]/g, '')}")`, backgroundSize: 'cover', backgroundPosition: 'center' } }
+  }
+  if (surface === 'glass') return { style: {} }
+  const hex = (name: string) => context.manifest.palette?.[name]?.[appearance]
+  if (bg.kind === 'color') {
+    const color = hex(bg.color.palette)
+    return color ? { on: isLight(color) ? 'light' : 'dark', style: { background: color } } : { style: {} }
+  }
+  const from = hex(bg.from.palette), to = hex(bg.to.palette)
+  return from && to ? { on: isLight(from) ? 'light' : 'dark', style: { background: `linear-gradient(${bg.angle ?? 180}deg, ${from}, ${to})` } } : { style: {} }
+}
+
+function Transition({ kind, value, children }: { kind?: V2WidgetNode['transition']; value: string; children: ReactNode }) {
+  if (!kind) return <>{children}</>
+  return <span key={value} className="hd2-tr" data-transition={kind}>{children}</span>
+}
+
+function available(context: Context, input: string, action: string) {
+  return context.state?.availableActions.some(item => item.inputKey === input && item.action === action) ?? false
+}
+
+function renderNode(node: V2WidgetNode, context: Context, path: string): ReactNode {
+  if (node.when !== undefined && !truthy(evaluate(node.when, context.scope))) return null
+  const common = { 'data-priority': node.priority, 'data-accent': node.accent || undefined }
+  switch (node.type) {
+    case 'stack':
+      return <div key={path} {...common} className="hd2-stack" data-axis={node.axis ?? 'vertical'} data-align={node.align} data-justify={node.justify}
+        style={{ gap: `calc(var(--hd2-space) * ${node.gap ?? 1.5})` }}>
+        {node.children.map((child, index) => renderNode(child, context, `${path}.${index}`))}
+      </div>
+    case 'spacer':
+      return <span key={path} className="hd2-spacer" aria-hidden />
+    case 'text': {
+      const text = display(evaluate(node.text, context.scope))
+      const role = typeRoles[node.role]
+      return <span key={path} {...common} className="hd2-text" data-role={node.role} title={text} style={{
+        color: resolveColor(node.color, context, node.accent), fontWeight: node.weight === 'bold' ? 650 : node.weight === 'medium' ? 500 : role.weight,
+        WebkitLineClamp: node.lines ?? (node.role === 'body' ? 6 : node.role === 'title' ? 2 : 1),
+      }}><Transition kind={node.transition} value={text}>{text}</Transition></span>
+    }
+    case 'value': {
+      const shown = display(evaluate(node.value, context.scope))
+      const unit = node.unit === undefined || shown === '—' ? '' : display(evaluate(node.unit, context.scope)).replace('—', '')
+      return <div key={path} {...common} className="hd2-value" role="status" data-role={node.role ?? 'display'} data-tabular={node.tabular !== false}
+        style={{ color: resolveColor(node.color, context, node.accent) }}>
+        <Transition kind={node.transition} value={shown}><span>{shown}</span></Transition>{unit && <small>{unit}</small>}
+      </div>
+    }
+    case 'time': {
+      const cycle = node.hourCycle === undefined ? 'h23' : evaluate(node.hourCycle, context.scope)
+      const parts = new Intl.DateTimeFormat(context.scope.locale, cycle === 'h12'
+        ? { hour: 'numeric', minute: '2-digit', hourCycle: 'h12' } : { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(context.scope.now)
+      const time = parts.filter(part => part.type !== 'dayPeriod').map(part => part.value).join('').trim()
+      const period = parts.find(part => part.type === 'dayPeriod')?.value
+      return <time key={path} {...common} className="hd2-value" data-role="display" data-tabular dateTime={context.scope.now.toISOString()}
+        style={{ color: resolveColor(undefined, context, node.accent) }}>
+        <Transition kind={node.transition} value={time}><span>{time}</span></Transition>{period && <small>{period}</small>}
+      </time>
+    }
+    case 'date': {
+      const text = new Intl.DateTimeFormat(context.scope.locale, node.style === 'long'
+        ? { weekday: 'short', day: 'numeric', month: 'long' } : { weekday: 'short', day: 'numeric' }).format(context.scope.now)
+      return <time key={path} {...common} className="hd2-text" data-role={node.style === 'long' ? 'label' : 'title'} dateTime={context.scope.now.toISOString().slice(0, 10)}
+        style={{ color: resolveColor(undefined, context, node.accent) }}>{text}</time>
+    }
+    case 'toggle': {
+      const current = context.scope.inputs[node.input]
+      const reported = truthy(evaluate(node.value, context.scope))
+      const isOn = context.feedback?.requested ?? reported
+      const ready = current?.availability === 'ready' && context.feedback?.requested === undefined
+      if (!context.onIntent || !available(context, node.input, node.action)) return null
+      // Standard power actions take `isOn`; other toggles send `value`.
+      const arg = node.action === 'setPower' ? 'isOn' : 'value'
+      return <button key={path} {...common} type="button" role="switch" className="hd2-toggle" aria-checked={isOn} disabled={!ready}
+        aria-label={`${display(context.scope.settings.label ?? context.manifest.title)} ${node.action === 'setPower' ? 'power' : node.action}`}
+        onClick={() => { if (ready) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg]: !isOn } }) }}>
+        <span className="hd2-toggle-led" aria-hidden data-lit={isOn} />
+        <span>{isOn ? 'On' : 'Off'}</span>
+      </button>
+    }
+    default:
+      // Rendered by the next slice of primitives (HAK-113).
+      return <span key={path} className="hd2-pending" data-node={node.type} aria-hidden />
+  }
+}
+
+function status(context: Context) {
+  const keys = Object.keys(context.manifest.inputs)
+  if (keys.some(key => !context.widget.bindings[key])) return 'Setup'
+  const inputs = keys.map(key => context.state?.inputs[key])
+  if (inputs.some(current => !current || current.availability === 'unavailable')) return 'No data'
+  if (inputs.some(current => current?.availability === 'stale')) return 'Stale'
+  if (context.feedback?.pending) return 'Sending'
+  return undefined
+}
+
+/**
+ * Renders a version 2 widget package with the display's style (ADR-031). The layout is chosen by
+ * footprint, and the system owns the frame, type, spacing and motion; the package supplies structure,
+ * palette and content.
+ */
+export function WidgetV2({ widget, manifest, cols, rows, variant, style, state, feedback, onIntent, now, locale, assetUrl = path => path }: {
+  widget: DisplayWidget
+  manifest: V2WidgetPackage
+  cols: number
+  rows: number
+  variant?: 'ambient' | 'interactive'
+  style: DisplayStyle
+  state?: V1RuntimeWidgetState
+  feedback?: LightFeedback
+  onIntent?: (intent: WidgetIntent) => void
+  now?: Date
+  locale?: string
+  assetUrl?: (path: string) => string
+}) {
+  const clock = useMinuteClock(now)
+  const footprint = rows === 0 ? 'full' : `${cols}x${rows}`
+  const layout = manifest.layouts.find(item => item.footprint === footprint)
+  const scope: Scope = {
+    inputs: Object.fromEntries(Object.keys(manifest.inputs).map(key => [key, widget.bindings[key] ? state?.inputs[key] : undefined])),
+    settings: { ...manifest.settingDefaults, ...widget.settings },
+    now: clock, locale,
+  }
+  const context: Context = { widget, manifest, style, state, feedback, onIntent, assetUrl, scope }
+  const label = display(scope.settings.label ?? manifest.title)
+  const note = feedback?.message ?? status(context)
+  const bg = background(context)
+  const root = layout ? (variant && layout[variant]) || layout.root : undefined
+  return <article className="hd2" aria-label={label} data-shape={manifest.container?.shape ?? 'standard'} data-on={bg.on}
+    data-compact={cols === 1 || rows === 1} data-stale={note === 'Stale'} style={bg.style}>
+    {root ? renderNode(root, context, 'root') : <span className="hd2-text" data-role="caption">Unsupported size</span>}
+    {note && <span className="hd-light-status" role="status" data-tone={statusTone(note, feedback)}>{note}</span>}
+  </article>
+}
