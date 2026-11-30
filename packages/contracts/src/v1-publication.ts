@@ -61,7 +61,7 @@ const widget = z.strictObject({
 const page = z.strictObject({
   id: v1PageIdSchema,
   name: z.string().min(1).max(120).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value)),
-  /** Null shows the display's default background. */
+  /** Null shows the display's background from its settings. */
   background: v1BackgroundSchema.nullable(),
   /** Omitted when the page follows the display. */
   appearance: pageAppearance.optional(),
@@ -76,7 +76,10 @@ export const v1ConfigurationSchema = z.strictObject({
   pages: z.array(page).max(32),
   pageOrder: z.array(v1PageIdSchema).max(32),
   homePageId: v1PageIdSchema.nullable(),
-  /** The display's default background; omitted or null for none. */
+  /**
+   * Retired: the display-wide background is a display setting now. Revisions published before kept it here; it is
+   * ignored, and new configurations leave it out.
+   */
   background: v1BackgroundSchema.nullable().optional(),
 })
 

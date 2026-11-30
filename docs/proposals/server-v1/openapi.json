@@ -7916,7 +7916,7 @@
                 "type": "null"
               }
             ],
-            "description": "The display's default background. Omitted or null for none."
+            "description": "Retired: the display-wide background is a display setting now. Published revisions may still hold it; it's ignored."
           }
         },
         "required": [
@@ -11160,13 +11160,17 @@
             ],
             "additionalProperties": false
           },
-          "fill": {
-            "default": "profile",
-            "type": "string",
-            "enum": [
-              "profile",
-              "screen"
-            ]
+          "background": {
+            "default": null,
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Background"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The display-wide background, behind pages without their own. Changes live, without publishing."
           },
           "orientation": {
             "default": "auto",
@@ -11210,7 +11214,7 @@
           "brightness",
           "nightDimming",
           "screenSaver",
-          "fill",
+          "background",
           "orientation",
           "idleReturnSeconds",
           "lowPower",
@@ -11382,13 +11386,17 @@
                 },
                 "additionalProperties": false
               },
-              "fill": {
-                "default": "profile",
-                "type": "string",
-                "enum": [
-                  "profile",
-                  "screen"
-                ]
+              "background": {
+                "default": null,
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Background"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The display-wide background, behind pages without their own. Changes live, without publishing."
               },
               "orientation": {
                 "default": "auto",
@@ -11605,13 +11613,17 @@
                 ],
                 "additionalProperties": false
               },
-              "fill": {
-                "default": "profile",
-                "type": "string",
-                "enum": [
-                  "profile",
-                  "screen"
-                ]
+              "background": {
+                "default": null,
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Background"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The display-wide background, behind pages without their own. Changes live, without publishing."
               },
               "orientation": {
                 "default": "auto",
@@ -11650,7 +11662,7 @@
               "brightness",
               "nightDimming",
               "screenSaver",
-              "fill",
+              "background",
               "orientation",
               "idleReturnSeconds",
               "lowPower"
@@ -11981,13 +11993,17 @@
                 ],
                 "additionalProperties": false
               },
-              "fill": {
-                "default": "profile",
-                "type": "string",
-                "enum": [
-                  "profile",
-                  "screen"
-                ]
+              "background": {
+                "default": null,
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Background"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The display-wide background, behind pages without their own. Changes live, without publishing."
               },
               "orientation": {
                 "default": "auto",
@@ -12026,7 +12042,7 @@
               "brightness",
               "nightDimming",
               "screenSaver",
-              "fill",
+              "background",
               "orientation",
               "idleReturnSeconds",
               "lowPower"
@@ -12199,7 +12215,8 @@
             "enum": [
               "profile",
               "screen"
-            ]
+            ],
+            "description": "Retired with Fill screen; accepted from older displays and ignored."
           },
           "orientation": {
             "type": "string",

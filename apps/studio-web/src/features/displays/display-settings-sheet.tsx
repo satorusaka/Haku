@@ -14,12 +14,13 @@ import { Slider } from "@/components/ui/slider"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { BackgroundPicker } from "@/features/backgrounds/background-picker"
 import { useWidgetCatalog } from "@/features/editor/use-widget-catalog"
 import { lastSeenLabel } from "@/lib/display-profile"
 import { useIsOwner } from "@/session/session"
 import { useMediaQuery } from "@/shell/use-media-query"
 import {
-  appearanceLabels, idleChoices, keyColorName, keyColors, scheduleSource, screenSaverDelays, screenSaverWidgets, surfaceLabels, todaySchedule,
+  appearanceLabels, currentAppearance, idleChoices, keyColorName, keyColors, scheduleSource, screenSaverDelays, screenSaverWidgets, surfaceLabels, todaySchedule,
 } from "./display-settings"
 import { cn } from "@/lib/utils"
 import { HouseholdDialog } from "./household-dialog"
@@ -31,7 +32,7 @@ import { PinDialog } from "./pin-dialog"
 type Change = Partial<V1DisplaySettings>
 
 /** Saves one change at a time on top of the latest settings, and retries once when another save got there first. */
-function useSettingsSaver(displayId: string) {
+export function useSettingsSaver(displayId: string) {
   const client = useQueryClient()
   const queue = useRef<Promise<unknown>>(Promise.resolve())
   const key = keys.settings(displayId)
@@ -118,7 +119,7 @@ function SettingsForm({ displayId, document, onDialog }: {
     <p role="status" aria-live="polite" className="sr-only">{save.isPending ? "Saving…" : save.isSuccess ? "Saved." : ""}</p>
     {save.isError && <Alert variant="error">{Object.values(issues)[0] ?? problemMessage(save.error)}</Alert>}
 
-    <Group title="Look">
+    <Group title="Appearance">
       <Row label="Appearance" stacked>
         <Choice label="Appearance" value={settings.appearance.mode} options={appearanceLabels}
           onChange={mode => change({ appearance: { ...settings.appearance, mode } })} />
@@ -147,9 +148,11 @@ function SettingsForm({ displayId, document, onDialog }: {
         <SelectRow label="Corners" value={settings.cornerScale} onChange={cornerScale => change({ cornerScale })}
           options={[0.5, 0.75, 1, 1.25, 1.5].map(value => ({ value, label: value === 1 ? "Standard" : `${value * 100}%` }))} />
       </Row>
-      <Row label="Low power" note="Still backgrounds, smaller images and no motion. For older tablets.">
-        <Switch aria-label="Low power" checked={settings.lowPower} onCheckedChange={lowPower => change({ lowPower })} />
-      </Row>
+      <div className="grid gap-2 py-1.5">
+        <BackgroundPicker value={settings.background} noneLabel="None" keyColor={settings.keyColor} appearance={currentAppearance(document)}
+          onChange={background => change({ background })} />
+        <p className="text-xs text-haku-secondary">Shows behind pages that don’t choose their own.</p>
+      </div>
     </Group>
 
     <Group title="Screen">
@@ -168,8 +171,10 @@ function SettingsForm({ displayId, document, onDialog }: {
         <Choice label="Orientation" value={settings.orientation} options={{ auto: "Auto", landscape: "Landscape", portrait: "Portrait" }}
           onChange={orientation => change({ orientation })} />
       </Row>
-      <Row label="Fit" note="Fill stretches the grid to the whole screen when the sizes differ.">
-        <Choice label="Fit" value={settings.fill} options={{ profile: "Exact", screen: "Fill" }} onChange={fill => change({ fill })} />
+      <Row label="Screen" note="Calibrate from the display’s own settings page to change it.">
+        <span className="text-end font-mono text-xs text-haku-secondary">{document.viewport
+          ? `${document.viewport.widthCssPx} × ${document.viewport.heightCssPx} · ${lastSeenLabel(document.viewport.reportedAt)}`
+          : "Not reported yet"}</span>
       </Row>
     </Group>
 
@@ -180,6 +185,9 @@ function SettingsForm({ displayId, document, onDialog }: {
       <Row label="Return to Home">
         <SelectRow label="Return to Home" value={settings.idleReturnSeconds} options={idleChoices(settings.idleReturnSeconds)}
           onChange={idleReturnSeconds => change({ idleReturnSeconds })} />
+      </Row>
+      <Row label="Low power" note="Still backgrounds, smaller images and no motion. For older tablets.">
+        <Switch aria-label="Low power" checked={settings.lowPower} onCheckedChange={lowPower => change({ lowPower })} />
       </Row>
       <Row label="Screen saver" note={savers.length ? undefined : "Install a Full Page widget that needs no resources, such as Clock."}>
         <Switch aria-label="Screen saver" checked={saver.enabled} disabled={!saver.enabled && !savers.length}
@@ -201,12 +209,7 @@ function SettingsForm({ displayId, document, onDialog }: {
       </>}
     </Group>
 
-    <Group title="About">
-      <Row label="Screen">
-        <span className="text-end font-mono text-xs text-haku-secondary">{document.viewport
-          ? `${document.viewport.widthCssPx} × ${document.viewport.heightCssPx} · ${lastSeenLabel(document.viewport.reportedAt)}`
-          : "Not reported yet"}</span>
-      </Row>
+    <Group title="Security">
       <Row label="Settings PIN" note="Asked for on the display before its settings open.">
         {owner ? <Button variant="outline" size="sm" onClick={() => onDialog("pin")}>{document.pinSet ? "Change PIN…" : "Set PIN…"}</Button>
           : <span className="text-haku-secondary">{document.pinSet ? "On" : "Off"}</span>}

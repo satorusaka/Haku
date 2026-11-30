@@ -244,9 +244,11 @@ function DropFrame({ data }: NodeProps<DropNode>) {
 const nodeTypes = { page: PageFrame, widget: WidgetFrame, drop: DropFrame }
 
 export function EditorCanvas({ configuration, orientation, selected, focusPage, focusWidget, onSelect, onAddWidget, actions, pageMenu, widgetMenu, toolbar,
-  selectedWidgets, onSelectWidgets, onMoveWidgets, parking, resources, catalog, readOnly = false, chrome = 0, displayStyle }: {
+  selectedWidgets, onSelectWidgets, onMoveWidgets, parking, resources, catalog, readOnly = false, chrome = 0, displayStyle, displayBackground = null }: {
   /** The display's settings as a style, so pages preview as they will look; omitted in fixtures. */
   displayStyle?: Omit<DisplayStyle, "cellPitch">
+  /** The display-wide background from the display's settings, behind pages without their own. */
+  displayBackground?: V1Background | null
   configuration: V1Configuration
   orientation: Orientation
   selected: string | undefined
@@ -355,7 +357,7 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
           empty: !page.layouts[orientation]?.placements.length,
           addWidget: onAddWidget && (() => onAddWidget(page.id)),
           actions: actions(page, index, pages.length), menu: pageMenu?.(page, index, pages.length),
-          style: styleFor(page), background: page.background ?? configuration.background ?? null },
+          style: styleFor(page), background: page.background ?? displayBackground },
       })
       for (const [widgetIndex, widget] of page.widgets.entries()) {
         const placement = findPlacement(page, orientation, widget.id)

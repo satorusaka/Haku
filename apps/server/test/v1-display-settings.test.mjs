@@ -53,6 +53,9 @@ test('settings fill in defaults and reject values outside the agreed ranges', ()
   assert.equal(defaults.idleReturnSeconds, 60)
   assert.equal(defaults.screenSaver.enabled, false)
   assert.equal(v1DisplaySettingsSchema.parse({ keyColor: '#ABCDEF' }).keyColor, '#abcdef')
+  assert.equal(defaults.background, null)
+  // Retired settings, such as Fill screen, are dropped when read.
+  assert.ok(!('fill' in v1DisplaySettingsSchema.parse({ fill: 'screen' })))
   for (const bad of [{ brightness: 20 }, { brightness: 52 }, { idleReturnSeconds: 5 }, { cornerScale: 0.6 }, { appearance: { mode: 'sepia' } }, { extra: true }]) {
     assert.equal(v1DisplaySettingsSchema.safeParse(bad).success, false, JSON.stringify(bad))
   }
@@ -153,7 +156,7 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   // Local values from before ADR-030 are ignored once settings were saved anywhere.
   const ignored = await body('POST', '/runtime/settings/import', { brightness: 45, fill: 'screen' }, 200, pairing)
   assert.equal(ignored.settings.brightness, 70)
-  assert.equal(ignored.settings.fill, 'profile')
+  assert.ok(!('fill' in ignored.settings))
 
   // The display changes its own settings, audited as the pairing.
   const fromDevice = await body('PUT', '/runtime/settings', { expectedVersion: 2, settings: { ...runtime.settings, brightness: 55 } }, 200, pairing)
@@ -207,7 +210,8 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
     displayId: second.id, code: new URLSearchParams(new URL(secondLink.pairingUrl).hash.slice(1)).get('pair'),
   }, 201, ''))
   const imported = await body('POST', '/runtime/settings/import', { brightness: 45, fill: 'screen', idleReturnSeconds: 300 }, 200, secondPairing)
-  assert.deepEqual([imported.version, imported.settings.brightness, imported.settings.fill, imported.settings.idleReturnSeconds], [1, 45, 'screen', 300])
+  assert.deepEqual([imported.version, imported.settings.brightness, imported.settings.idleReturnSeconds], [1, 45, 300])
+  assert.ok(!('fill' in imported.settings))
   assert.equal((await body('POST', '/runtime/settings/import', { brightness: 90 }, 200, secondPairing)).settings.brightness, 45)
 
   // The household location is the Owner's, and switches Automatic to sunrise and sunset.

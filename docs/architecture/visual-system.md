@@ -4,7 +4,7 @@
 
 **Confirmed.** Backgrounds are a [separate platform capability](../decisions/ADR-005-backgrounds.md) and have no grid footprint. They are configured independently of the components rendered above them.
 
-**Confirmed (HAK-126, 30 November 2026).** A display has a default background (`configuration.background`) and each page can override it (`page.background`, where null follows the display). Both are part of the draft and apply when the display is published. A page can also override the display's surface and rendering mode (`page.appearance`, [ADR-027](../decisions/ADR-027-display-appearance.md)).
+**Confirmed (HAK-126, 30 November 2026).** A display has a display-wide background in its settings (`settings.background`, [ADR-030](../decisions/ADR-030-display-settings.md)), which changes live without publishing. Each page can override it (`page.background`, where null follows the display); page backgrounds are part of the draft and apply when the display is published. Revisions published before 30 November 2026 may still hold the old `configuration.background`, which is ignored. A page can also override the display's surface and rendering mode (`page.appearance`, [ADR-027](../decisions/ADR-027-display-appearance.md)).
 
 | Kind | Fields |
 | --- | --- |

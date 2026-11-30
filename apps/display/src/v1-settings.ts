@@ -28,8 +28,6 @@ export function readLegacySettings(storage: Storage, displayId: string) {
   const local: Record<string, unknown> = {}
   const brightness = Number(read('haku-brightness'))
   if (read('haku-brightness') !== null && Number.isFinite(brightness) && brightness >= 30 && brightness <= 100) local.brightness = Math.round(brightness)
-  const fill = read('haku-fill')
-  if (fill === 'screen' || fill === 'profile') local.fill = fill
   const orientation = read('haku-orientation')
   if (orientation === 'auto' || orientation === 'landscape' || orientation === 'portrait') local.orientation = orientation
   const idle = Number(read('haku-idle-return'))

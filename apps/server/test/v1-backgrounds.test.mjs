@@ -103,7 +103,6 @@ test('background images are shared by the household and shown only through publi
   const draft = await body('GET', displayPath + '/draft', undefined, 200, editor)
   draft.configuration.pages[0].background = { type: 'image', imageId: image.id, fit: 'fill', focus: { x: 0.5, y: 0.3 }, dim: 20 }
   draft.configuration.pages[0].appearance = { surface: 'glass' }
-  draft.configuration.background = { type: 'shader', preset: 'meshGradient', colors: null, speed: 0.5 }
   assert.ok(v1ConfigurationSchema.safeParse(draft.configuration).success)
   await call('PUT', displayPath + '/draft', { expectedVersion: 0, configuration: draft.configuration }, 200, editor)
   const link = await body('POST', displayPath + '/pairing-links', undefined, 201)
@@ -133,6 +132,21 @@ test('background images are shared by the household and shown only through publi
   const refused = await body('POST', displayPath + '/publications', { expectedVersion: next.version + 3, expectedRevisionId: (await body('GET', displayPath)).activeRevisionId }, 422, editor)
   assert.deepEqual(refused.issues.map(issue => [issue.path, issue.code]), [['/configuration/pages/0/background', 'IMAGE_MISSING']])
 
+  // The display-wide background is a setting: the display may load its image at once, without publishing.
+  const wide = await upload(await photo(), 'image/jpeg', 'Wide')
+  const widePath = `/runtime/background-images/${wide.id}/renditions/640`
+  await call('GET', widePath, undefined, 404, pairing)
+  const settings = await body('GET', displayPath + '/settings', undefined, 200, editor)
+  assert.equal(settings.settings.background, null)
+  const background = { type: 'image', imageId: wide.id, fit: 'fill', focus: { x: 0.5, y: 0.5 }, dim: 0 }
+  const saved = await body('PUT', displayPath + '/settings', { expectedVersion: settings.version, settings: { ...settings.settings, background } }, 200, editor)
+  assert.deepEqual(saved.settings.background, background)
+  await call('GET', widePath, undefined, 200, pairing)
+  assert.equal((await body('DELETE', '/background-images/' + wide.id, undefined, 409, editor)).code, 'IMAGE_IN_USE')
+  const gone = { ...background, imageId: other.id }
+  const missing = await body('PUT', displayPath + '/settings', { expectedVersion: saved.version, settings: { ...saved.settings, background: gone } }, 422, editor)
+  assert.deepEqual(missing.issues.map(issue => [issue.path, issue.code]), [['/settings/background/imageId', 'IMAGE_MISSING']])
+
   // Maintenance removes old images nothing refers to, and keeps ones a revision shows.
   const unused = await upload(await photo(), 'image/jpeg', 'Old')
   // Age the upload directly, as the migration role.
@@ -142,6 +156,8 @@ test('background images are shared by the household and shown only through publi
   await pruneUnusedImages(pool)
   const remaining = (await body('GET', '/background-images')).items.map(item => item.id)
   assert.ok(remaining.includes(image.id))
+  // A display background keeps its image too.
+  assert.ok(remaining.includes(wide.id))
   assert.ok(!remaining.includes(unused.id))
   const audit = (await body('GET', '/owner/audit')).items.map(item => item.action)
   assert.ok(audit.includes('background.upload') && audit.includes('background.delete'))

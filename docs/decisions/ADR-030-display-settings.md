@@ -12,9 +12,10 @@ All settings are stored on the server for each display, and a replacement browse
 
 | Group | Settings |
 | --- | --- |
-| Look | Appearance, surface and rendering mode ([ADR-027](ADR-027-display-appearance.md)); zoom, shown read-only ([ADR-028](ADR-028-display-zoom.md)) |
-| Screen | Brightness; night dimming (dim to a set level between sunset and sunrise); screen saver; fill and calibration; orientation |
-| Behaviour | Idle return; Smart rotate ([ADR-026](ADR-026-smart-rotate.md)); Low power; settings PIN (set in Studio) |
+| Appearance | Appearance, surface and rendering mode ([ADR-027](ADR-027-display-appearance.md)); key colour; corners; the display-wide background; zoom, shown read-only ([ADR-028](ADR-028-display-zoom.md)) |
+| Screen | Brightness; night dimming (dim to a set level between sunset and sunrise); orientation; calibration |
+| Behaviour | Idle return; Smart rotate ([ADR-026](ADR-026-smart-rotate.md)); Low power; screen saver |
+| Security | Settings PIN (set in Studio) |
 | About | Display name, server, connection, version and last update; reload, check for update, unpair |
 
 - **Screen saver** shows a Full Page widget chosen for the display after a chosen idle time. It is off by default, and a touch dismisses it. Because it reuses Full Page widgets ([ADR-031](ADR-031-widget-sdk-and-style-system.md)), there is no separate screen saver style.
@@ -22,6 +23,7 @@ All settings are stored on the server for each display, and a replacement browse
 - **Calibration** is stored on the server too. If a device reports a different viewport from the stored calibration, it shows the Calibration notice and scales uniformly until it is recalibrated.
 - Screen saver and night dimming ship in the first release.
 - Changes are audited.
+- **Amended 30 November 2026.** The display-wide background moved from the draft into these settings, so it changes live like the theme; page backgrounds stay in the layout and apply on publish. Fill screen was retired: calibration fits the grid to the screen, so a second fit option was redundant. Stored settings drop it when read.
 
 ## Alternatives
 

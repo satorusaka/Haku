@@ -16,7 +16,14 @@ import { isLight, type WidgetCatalog } from "./catalog"
 import { ScreenControls } from "./screen-inspector"
 import type { Screen } from "./screen"
 
-export type DisplaySettingsEntry = { summary: string | null; open: () => void }
+/**
+ * The display's settings the editor shows: the theme summary, and the display-wide background, which saves to the
+ * display's settings right away rather than waiting for publishing.
+ */
+export type DisplaySettingsEntry = {
+  summary: string | null; open: () => void
+  background?: V1Background | null; onBackground?: (background: V1Background | null) => void
+}
 /** What the background picker needs from the display's settings to preview shaders in the key colour. */
 export type PreviewStyle = { keyColor: string; appearance: "light" | "dark"; surface: "solid" | "glass"; rendering: "fullColor" | "tinted" }
 const fallbackPreview: PreviewStyle = { keyColor: "#54d8f4", appearance: "dark", surface: "solid", rendering: "fullColor" }
@@ -131,10 +138,11 @@ export function DisplayInspector({ name, configuration, orientation, pages, onRe
         <StudioIcon icon={Settings02Icon} />Display settings…
       </Button>}
     </InspectorSection>
-    <InspectorSection title="Background">
-      <BackgroundEditor value={configuration.background ?? null} noneLabel="None" preview={preview} readOnly={readOnly}
-        onChange={onChangeConfiguration && (background => onChangeConfiguration({ ...configuration, background }))} />
-    </InspectorSection>
+    {displaySettings?.background !== undefined && <InspectorSection title="Background">
+      <BackgroundEditor value={displaySettings.background} noneLabel="None" preview={preview} readOnly={readOnly}
+        onChange={displaySettings.onBackground} />
+      <p className="text-xs text-haku-secondary">Shows behind pages without their own. Changes reach the display right away.</p>
+    </InspectorSection>}
   </div>
 }
 
