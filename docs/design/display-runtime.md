@@ -19,6 +19,10 @@ The [display system](../architecture/display-system.md) owns geometry. The 800 Ã
 
 Type comes from the `Display/*` text styles in the [tokens](handoff/tokens.json): numerals at 40, 64 and 96 px, body 18, title 24, mono labels 14 and captions 13. Follow the long-value rules in the [design direction](direction.md#display-runtime): values never wrap, labels truncate on one line, titles get two lines, and units scale instead of the type shrinking.
 
+### Screen size and calibration
+
+A new display has no screen size. Pairing opens the Calibrate screen: corner marks and the grid generated for the measured screen at 100% zoom. "Use this screen" writes that grid into the draft, in the orientation the screen's shape suggests (the first one becomes the default), and records it in Activity. Placements that no longer fit move to Unplaced. Nothing changes on the display until someone publishes in Studio. Until a size exists, the Studio editor shows "Pair the display to measure its screen" with a size menu, and picks up the calibrated draft by itself. Calibrate on the display's settings page does the same later.
+
 ## Tile anatomy and surfaces
 
 A tile is a chassis with content, a recessed readout well for the key value, controls and an LED. Small tiles may only need the well and a label. Give the primary action an obvious touch target (44 Ã— 44 CSS px or a profile-tested equivalent), keep digits aligned as they change, and give labels explicit line limits. A widget declares the footprints it supports.

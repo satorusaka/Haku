@@ -9,7 +9,7 @@ import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, Dia
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { changeScreen, orientScreen, presetFor, screenPresets, unplacedSummary, type Screen, type ScreenChange } from "./screen"
+import { changeScreen, firstScreen, orientScreen, presetFor, screenPresets, unplacedSummary, type Screen, type ScreenChange } from "./screen"
 
 // The Display inspector's Screen rows (ADR-028): the screen size and zoom are part of the draft, so a change shows on
 // the display after publishing. A change that moves placements to Unplaced asks first.
@@ -139,4 +139,38 @@ function gridLine(change: ScreenChange) {
     const grid = change.grids[item]
     return grid ? [`${grid.cols} × ${grid.rows} in ${item}`] : []
   }).join(" and ")
+}
+
+/**
+ * Shown in place of the canvas while a display has no screen size (ADR-028). Calibrating the display on first pairing
+ * sets it; a size can also be chosen here to lay out pages before the display is set up.
+ */
+export function ScreenNeeded({ configuration, reportedScreen, readOnly, onChange }: {
+  configuration: V1Configuration
+  reportedScreen?: Screen | null
+  readOnly: boolean
+  onChange: (configuration: V1Configuration) => void
+}) {
+  const sizes = [
+    ...(reportedScreen ? [{ value: "reported", label: `This display · ${reportedScreen.widthCssPx} × ${reportedScreen.heightCssPx}`, screen: reportedScreen }] : []),
+    ...screenPresets.map(preset => ({ value: preset.id, label: preset.label, screen: preset as Screen })),
+    ...screenPresets.map(preset => ({ value: preset.id + "-portrait", label: `${preset.label} · portrait`, screen: orientScreen(preset, "portrait") })),
+  ]
+  return <div className="grid h-full place-items-center p-8">
+    <div role="status" className="grid max-w-md gap-3 rounded-2xl border border-haku-divider bg-haku-raised p-6">
+      <p className={"font-mono text-xs tracking-wider text-haku-secondary uppercase"}>Screen size</p>
+      <h2 className="text-xl font-normal">Pair the display to measure its screen</h2>
+      <p className="text-sm text-haku-secondary">When you pair it, the display shows its edges and grid. Confirm there, and pages here are laid out
+        for exactly that screen. This page updates on its own.</p>
+      {!readOnly && <Field className="items-stretch gap-1.5 pt-2">
+        <FieldLabel id="editor-first-screen" className="text-sm text-haku-secondary">Or choose a size now</FieldLabel>
+        <Select items={sizes.map(({ value, label }) => ({ value, label }))} value={null}
+          onValueChange={value => { const picked = sizes.find(item => item.value === value); const next = picked && firstScreen(configuration, picked.screen); if (next) onChange(next) }}>
+          <SelectTrigger aria-labelledby="editor-first-screen"><SelectValue placeholder="Choose a size…" /></SelectTrigger>
+          <SelectPopup alignItemWithTrigger={false}>{sizes.map(item => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectPopup>
+        </Select>
+        <FieldDescription>You can calibrate the display later from its settings page.</FieldDescription>
+      </Field>}
+    </div>
+  </div>
 }

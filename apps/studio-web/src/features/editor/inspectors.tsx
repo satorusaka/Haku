@@ -107,11 +107,12 @@ export function DisplayInspector({ name, configuration, orientation, pages, onRe
       <p className="mt-1 font-mono text-xs text-haku-secondary">Display · {pages.length} {pages.length === 1 ? "page" : "pages"}</p>
     </div>
     <InspectorSection title="Display">
-      <Property icon={Rotate01Icon} label="Orientation" value={enabled.map(item => orientationLabel[item]).join(" · ")} />
+      <Property icon={Rotate01Icon} label="Orientation" value={enabled.length ? enabled.map(item => orientationLabel[item]).join(" · ")
+        : <span className="text-haku-tertiary">Not measured yet</span>} />
       {profile && !onChangeConfiguration && <Property icon={Maximize01Icon} label="Resolution" value={`${profile.widthCssPx} × ${profile.heightCssPx}`} />}
       {profile && <Property icon={GridViewIcon} label="Grid" value={`${profile.cols} × ${profile.rows}`} />}
     </InspectorSection>
-    {onChangeConfiguration && <InspectorSection title="Screen">
+    {onChangeConfiguration && enabled.length > 0 && <InspectorSection title="Screen">
       <div className="grid gap-3">
         <ScreenControls configuration={configuration} orientation={orientation} reportedScreen={reportedScreen} readOnly={readOnly}
           labelClassName="text-sm text-haku-secondary" onChange={onChangeConfiguration} />

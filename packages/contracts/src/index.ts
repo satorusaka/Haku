@@ -67,5 +67,5 @@ export {
   v1RuntimeSettingsSchema, v1SettingsPinWriteSchema, v1ViewportSchema, v1CalibrationSchema,
 } from './v1-display-settings.ts'
 export type {
-  V1AppearanceSchedule, V1DisplaySettings, V1DisplaySettingsDocument, V1Household, V1HouseholdLocation, V1RuntimeSettings,
+  V1AppearanceSchedule, V1Calibration, V1DisplaySettings, V1DisplaySettingsDocument, V1Household, V1HouseholdLocation, V1RuntimeSettings,
 } from './v1-display-settings.ts'

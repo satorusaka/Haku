@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { referenceProfile, type V1Configuration } from "@haku/contracts"
-import { changeScreen, orientScreen, presetFor, unplacedSummary } from "./screen"
+import { changeScreen, firstScreen, needsScreen, orientScreen, presetFor, unplacedSummary } from "./screen"
+import { editorSample } from "./sample"
 
 const widget = (id: string) => ({ id, definitionId: "00000000-0000-4000-8000-000000000001", bindings: {}, settings: {} })
 const ids = ["00000000-0000-4000-8000-0000000000a1", "00000000-0000-4000-8000-0000000000a2"]
@@ -57,5 +58,15 @@ describe("changing a display's screen", () => {
     expect(presetFor({ widthCssPx: 600, heightCssPx: 1024 })).toBe("10in")
     expect(presetFor({ widthCssPx: 900, heightCssPx: 500 })).toBe("custom")
     expect(orientScreen({ widthCssPx: 800, heightCssPx: 480 }, "portrait")).toEqual({ widthCssPx: 480, heightCssPx: 800 })
+  })
+
+  it("gives a display with no screen size its first grid, oriented by its shape", () => {
+    const bare = { ...editorSample().configuration, profiles: {}, pages: editorSample().configuration.pages.map(page => ({ ...page, layouts: {} })) }
+    expect(needsScreen(bare)).toBe(true)
+    const portrait = firstScreen(bare, { widthCssPx: 600, heightCssPx: 1024 })!
+    expect(portrait.defaultOrientation).toBe("portrait")
+    expect(Object.keys(portrait.profiles)).toEqual(["portrait"])
+    expect(portrait.pages.every(page => page.layouts.portrait?.placements.length === 0)).toBe(true)
+    expect(needsScreen(portrait)).toBe(false)
   })
 })
