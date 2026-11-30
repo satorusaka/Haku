@@ -1,10 +1,19 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { GridProfile, V1DisplaySettings, V1RuntimeSettings } from '@haku/contracts'
 import { pinMatches } from './pin.ts'
+import {
+  AlertDialog, AlertDialogClose, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogPopup, AlertDialogTitle,
+} from './ui/alert-dialog.tsx'
+import { Button } from './ui/button.tsx'
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from './ui/select.tsx'
+import { Slider } from './ui/slider.tsx'
+import { Switch } from './ui/switch.tsx'
+import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group.tsx'
+import './ui/display-ui.css'
 
 // Settings is the last page (ADR-029): reached by swiping past the last page or from the edge bar. With a PIN set in
 // Studio it opens behind a keypad, checked on the display so it works offline. Unpair needs a long press and a
-// confirmation.
+// confirmation. Controls are coss UI, at their touch sizes.
 
 type Mode = V1DisplaySettings['appearance']['mode']
 export type SettingsPageProps = {
@@ -27,90 +36,124 @@ export type SettingsPageProps = {
 export function SettingsPage(props: SettingsPageProps) {
   const [unlocked, setUnlocked] = useState(false)
   const pin = props.runtime?.pin
-  return <section className="react-display-settings-page" aria-label="Display settings">
+  return <section className="react-display-settings-page font-sans text-foreground" aria-label="Display settings">
     {pin && !unlocked ? <PinPad verifier={pin} onUnlock={() => setUnlocked(true)} /> : <SettingsList {...props} />}
   </section>
 }
 
+const idleOptions = [
+  { value: 60, label: 'After 1 minute' },
+  { value: 300, label: 'After 5 minutes' },
+  { value: 900, label: 'After 15 minutes' },
+  { value: 0, label: 'Never' },
+]
+
 function SettingsList({ settings, runtime, save, saving, error, displayName, details, bounds, profile, orientations, banners, onBanners, onCalibrate, onUnpair }: SettingsPageProps) {
   const [confirming, setConfirming] = useState(false)
   const [unpairing, setUnpairing] = useState('')
-  return <div className="react-display-settings-body">
-    <header>
-      <p className="react-display-eyebrow">Display settings{saving ? ' · saving' : ''}</p>
-      <h2>{displayName}</h2>
-      <p className="react-display-note">{details}</p>
+  const idle = idleOptions.some(option => option.value === settings.idleReturnSeconds)
+    ? idleOptions : [{ value: settings.idleReturnSeconds, label: `After ${settings.idleReturnSeconds} seconds` }, ...idleOptions]
+  return <div className="mx-auto grid max-w-[1080px] gap-5">
+    <header className="grid gap-1">
+      <p className="font-mono text-xs tracking-widest text-muted-foreground uppercase">Display settings{saving ? ' · saving' : ''}</p>
+      <h2 className="m-0 text-2xl font-normal">{displayName}</h2>
+      <p className="m-0 font-mono text-xs text-muted-foreground">{details}</p>
     </header>
-    <div className="react-display-settings-columns">
+    <div className="columns-[340px] gap-4 *:mb-4 *:break-inside-avoid">
       <Group title="Look">
         <Row label="Appearance">
-          <Segmented value={settings.appearance.mode} onChange={mode => save({ appearance: { ...settings.appearance, mode } })}
+          <Choice label="Appearance" value={settings.appearance.mode} onChange={mode => save({ appearance: { ...settings.appearance, mode } })}
             options={[['light', 'Light'], ['dark', 'Dark'], ['automatic', 'Auto']] as [Mode, string][]} />
         </Row>
-        <Row label="Low power"><Switch checked={settings.lowPower} onChange={lowPower => save({ lowPower })} /></Row>
+        <Row label="Low power"><Switch aria-label="Low power" checked={settings.lowPower} onCheckedChange={lowPower => save({ lowPower })} /></Row>
       </Group>
       <Group title="Screen">
-        <Row label="Brightness">
-          <input type="range" min={30} max={100} step={5} value={settings.brightness} aria-label="Brightness" aria-valuetext={`${settings.brightness}%`}
-            onChange={event => save({ brightness: Number(event.target.value) })} />
+        <Row label="Brightness" stacked>
+          <Level label="Brightness" min={30} value={settings.brightness} onCommit={brightness => save({ brightness })} />
         </Row>
-        <Row label="Night dimming"><Switch checked={settings.nightDimming.enabled}
-          onChange={enabled => save({ nightDimming: { ...settings.nightDimming, enabled } })} /></Row>
-        {settings.nightDimming.enabled && <Row label="Night level">
-          <input type="range" min={10} max={100} step={5} value={settings.nightDimming.level} aria-label="Night level" aria-valuetext={`${settings.nightDimming.level}%`}
-            onChange={event => save({ nightDimming: { ...settings.nightDimming, level: Number(event.target.value) } })} />
+        <Row label="Night dimming"><Switch aria-label="Night dimming" checked={settings.nightDimming.enabled}
+          onCheckedChange={enabled => save({ nightDimming: { ...settings.nightDimming, enabled } })} /></Row>
+        {settings.nightDimming.enabled && <Row label="Night level" stacked>
+          <Level label="Night level" min={10} value={settings.nightDimming.level}
+            onCommit={level => save({ nightDimming: { ...settings.nightDimming, level } })} />
         </Row>}
-        {runtime?.screenSaver && <Row label="Screen saver"><Switch checked={settings.screenSaver.enabled}
-          onChange={enabled => save({ screenSaver: { ...settings.screenSaver, enabled } })} /></Row>}
+        {runtime?.screenSaver && <Row label="Screen saver"><Switch aria-label="Screen saver" checked={settings.screenSaver.enabled}
+          onCheckedChange={enabled => save({ screenSaver: { ...settings.screenSaver, enabled } })} /></Row>}
         {orientations && <Row label="Orientation">
-          <Segmented value={settings.orientation} onChange={orientation => save({ orientation })}
+          <Choice label="Orientation" value={settings.orientation} onChange={orientation => save({ orientation })}
             options={[['auto', 'Auto'], ['landscape', 'Landscape'], ['portrait', 'Portrait']] as [V1DisplaySettings['orientation'], string][]} />
         </Row>}
       </Group>
       <Group title="Behaviour">
         <Row label="Return to Home">
-          <select value={settings.idleReturnSeconds} aria-label="Return to Home"
-            onChange={event => save({ idleReturnSeconds: Number(event.target.value) as V1DisplaySettings['idleReturnSeconds'] })}>
-            {[0, 60, 300].includes(settings.idleReturnSeconds) ? null : <option value={settings.idleReturnSeconds}>After {settings.idleReturnSeconds} seconds</option>}
-            <option value={60}>After 1 minute</option>
-            <option value={300}>After 5 minutes</option>
-            <option value={0}>Never</option>
-          </select>
+          <Select items={idle} value={settings.idleReturnSeconds}
+            onValueChange={value => { if (value !== null) save({ idleReturnSeconds: value as V1DisplaySettings['idleReturnSeconds'] }) }}>
+            <SelectTrigger aria-label="Return to Home" className="w-52 min-w-0"><SelectValue /></SelectTrigger>
+            <SelectPopup alignItemWithTrigger={false}>{idle.map(option => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectPopup>
+          </Select>
         </Row>
-        <Row label="Connection status"><Switch checked={banners} onChange={onBanners} /></Row>
-        <Row label="Screen"><span className="react-display-note">{bounds.width} × {bounds.height}{profile ? ` · ${profile.cols} × ${profile.rows}` : ''}</span></Row>
+        <Row label="Connection status"><Switch aria-label="Connection status" checked={banners} onCheckedChange={onBanners} /></Row>
+        <Row label="Screen"><span className="font-mono text-xs text-muted-foreground">{bounds.width} × {bounds.height}{profile ? ` · ${profile.cols} × ${profile.rows}` : ''}</span></Row>
       </Group>
     </div>
-    {error && <p className="react-display-note" role="alert">{error}</p>}
-    <div className="react-display-settings-actions">
-      {profile && <button type="button" onClick={onCalibrate}>Calibrate</button>}
-      <button type="button" onClick={() => location.reload()}>Reload</button>
+    {error && <p className="m-0 text-sm text-destructive-foreground" role="alert">{error}</p>}
+    <div className="flex max-w-[640px] flex-wrap gap-2 *:flex-1">
+      {profile && <Button variant="outline" size="lg" onClick={onCalibrate}>Calibrate</Button>}
+      <Button variant="outline" size="lg" onClick={() => location.reload()}>Reload</Button>
       <HoldButton label="Hold to unpair" onHold={() => setConfirming(true)} />
     </div>
-    <p className="react-display-note">Settings are saved on the server. Swipe right to go back to your pages.</p>
-    {confirming && <Confirm title={`Unpair ${displayName}?`}
-      body="This browser forgets its pages and shows the pairing screen. Pair it again from Studio."
-      action={unpairing === 'busy' ? 'Unpairing…' : 'Unpair'} error={unpairing && unpairing !== 'busy' ? unpairing : ''}
-      onCancel={() => { setConfirming(false); setUnpairing('') }}
-      onConfirm={() => {
-        setUnpairing('busy')
-        onUnpair().catch(() => setUnpairing('Couldn’t unpair. Check the connection and try again.'))
-      }} />}
+    <p className="m-0 font-mono text-xs text-muted-foreground">Settings are saved on the server. Swipe right to go back to your pages.</p>
+    <AlertDialog open={confirming} onOpenChange={open => { if (!open && unpairing !== 'busy') { setConfirming(false); setUnpairing('') } }}>
+      <AlertDialogPopup bottomStickOnMobile={false} className="max-w-md font-sans text-foreground">
+        <AlertDialogHeader className="text-left">
+          <AlertDialogTitle className="font-normal">Unpair {displayName}?</AlertDialogTitle>
+          <AlertDialogDescription>This browser forgets its pages and shows the pairing screen. Pair it again from Studio.</AlertDialogDescription>
+          {unpairing && unpairing !== 'busy' && <p className="m-0 text-sm text-destructive-foreground" role="alert">{unpairing}</p>}
+        </AlertDialogHeader>
+        <AlertDialogFooter className="flex-row justify-end rounded-b-[calc(var(--radius-2xl)-1px)]">
+          <AlertDialogClose render={<Button variant="ghost" size="lg" disabled={unpairing === 'busy'} />}>Cancel</AlertDialogClose>
+          <Button variant="destructive" size="lg" loading={unpairing === 'busy'} onClick={() => {
+            setUnpairing('busy')
+            onUnpair().catch(() => setUnpairing('Couldn’t unpair. Check the connection and try again.'))
+          }}>Unpair</Button>
+        </AlertDialogFooter>
+      </AlertDialogPopup>
+    </AlertDialog>
   </div>
 }
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
-  return <fieldset className="react-display-settings-group"><legend>{title}</legend>{children}</fieldset>
+  return <section aria-label={title} className="rounded-2xl border border-border bg-muted px-4 pt-3 pb-1">
+    <h3 className="m-0 mb-1 font-mono text-xs font-normal tracking-widest text-muted-foreground uppercase">{title}</h3>
+    {children}
+  </section>
 }
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return <div className="react-display-setting"><span>{label}</span>{children}</div>
+
+function Row({ label, stacked, children }: { label: string; stacked?: boolean; children: ReactNode }) {
+  return <div className={stacked
+    ? 'grid gap-3 border-b border-border py-3 last:border-b-0'
+    : 'flex min-h-14 items-center justify-between gap-4 border-b border-border py-2 last:border-b-0'}>
+    <span className="shrink-0">{label}</span>{children}
+  </div>
 }
-function Switch({ checked, onChange }: { checked: boolean; onChange: (value: boolean) => void }) {
-  return <button type="button" role="switch" aria-checked={checked} className="react-display-switch" onClick={() => onChange(!checked)}><span /></button>
+
+function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (value: T) => void }) {
+  return <ToggleGroup aria-label={label} variant="outline" size="lg" value={[value]}
+    onValueChange={next => { const picked = next.at(-1) as T | undefined; if (picked && picked !== value) onChange(picked) }}>
+    {options.map(([key, text]) => <ToggleGroupItem key={key} value={key}>{text}</ToggleGroupItem>)}
+  </ToggleGroup>
 }
-function Segmented<T extends string>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (value: T) => void }) {
-  return <div className="react-display-segmented" role="radiogroup">
-    {options.map(([key, label]) => <button key={key} type="button" role="radio" aria-checked={value === key} onClick={() => onChange(key)}>{label}</button>)}
+
+/** A 5% step slider that saves when released, not on every step. */
+function Level({ label, min, value, onCommit }: { label: string; min: number; value: number; onCommit: (value: number) => void }) {
+  const [draft, setDraft] = useState<number | null>(null)
+  const shown = draft ?? value
+  const first = (next: number | readonly number[]) => typeof next === 'number' ? next : next[0]!
+  return <div className="flex items-center gap-4">
+    <Slider getAriaLabel={() => label} min={min} max={100} step={5} value={shown} className="flex-1"
+      onValueChange={next => setDraft(first(next))}
+      onValueCommitted={next => { const level = first(next); setDraft(null); if (level !== value) onCommit(level) }} />
+    <span className="w-12 text-end font-mono text-sm tabular-nums">{shown}%</span>
   </div>
 }
 
@@ -120,30 +163,15 @@ function HoldButton({ label, onHold }: { label: string; onHold: () => void }) {
   const [holding, setHolding] = useState(false)
   const stop = () => { window.clearTimeout(timer.current); setHolding(false) }
   useEffect(() => stop, [])
-  return <button type="button" className="react-display-hold" data-holding={holding || undefined}
+  return <Button variant="destructive-outline" size="lg" data-holding={holding || undefined}
+    className="overflow-hidden after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:origin-left after:scale-x-0 after:bg-destructive data-holding:after:scale-x-100 data-holding:after:transition-transform data-holding:after:duration-[1500ms] data-holding:after:ease-linear"
     onPointerDown={event => {
       event.stopPropagation()
       setHolding(true)
       timer.current = window.setTimeout(() => { setHolding(false); onHold() }, 1500)
     }}
     onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop}
-    onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onHold() } }}>{label}</button>
-}
-
-function Confirm({ title, body, action, error, onCancel, onConfirm }: {
-  title: string; body: string; action: string; error: string; onCancel: () => void; onConfirm: () => void
-}) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => { dialog.current?.showModal() }, [])
-  return <dialog ref={dialog} className="react-display-confirm" aria-labelledby="react-display-confirm-title" onClose={onCancel}>
-    <h2 id="react-display-confirm-title">{title}</h2>
-    <p>{body}</p>
-    {error && <p role="alert">{error}</p>}
-    <div className="react-display-settings-actions">
-      <button type="button" onClick={onCancel}>Cancel</button>
-      <button type="button" data-tone="danger" disabled={action !== 'Unpair'} onClick={onConfirm}>{action}</button>
-    </div>
-  </dialog>
+    onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onHold() } }}>{label}</Button>
 }
 
 function PinPad({ verifier, onUnlock }: { verifier: NonNullable<V1RuntimeSettings['pin']>; onUnlock: () => void }) {
@@ -162,19 +190,21 @@ function PinPad({ verifier, onUnlock }: { verifier: NonNullable<V1RuntimeSetting
     setDigits(next)
     setState('idle')
   }
-  return <div className="react-display-pin">
-    <p className="react-display-eyebrow">Display settings</p>
-    <h2>Enter the PIN</h2>
-    <p className="react-display-pin-dots" aria-live="polite" aria-label={`${digits.length} digits entered`}>
-      {Array.from({ length: Math.max(4, digits.length) }, (_, index) => <span key={index} data-filled={index < digits.length || undefined} />)}
+  return <div className="mx-auto grid w-[min(340px,100%)] justify-items-center gap-3 pt-[4vh] text-center">
+    <p className="m-0 font-mono text-xs tracking-widest text-muted-foreground uppercase">Display settings</p>
+    <h2 className="m-0 text-2xl font-normal">Enter the PIN</h2>
+    <p className="m-0 my-1 flex min-h-3.5 gap-3" aria-live="polite" aria-label={`${digits.length} digits entered`}>
+      {Array.from({ length: Math.max(4, digits.length) }, (_, index) => <span key={index}
+        className={index < digits.length ? 'size-3.5 rounded-full border-[1.5px] border-primary bg-primary' : 'size-3.5 rounded-full border-[1.5px] border-muted-foreground'} />)}
     </p>
-    <p className="react-display-note" role={state === 'wrong' ? 'alert' : undefined}>
+    <p className={state === 'wrong' ? 'm-0 text-sm text-destructive-foreground' : 'm-0 font-mono text-xs text-muted-foreground'} role={state === 'wrong' ? 'alert' : undefined}>
       {state === 'wrong' ? 'That PIN didn’t match. Try again.' : state === 'checking' ? 'Checking…' : 'The Owner sets this PIN in Studio.'}
     </p>
-    <div className="react-display-keypad">
+    <div className="grid w-full grid-cols-3 gap-2.5">
       {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'delete', '0', 'enter'].map(key =>
-        <button key={key} type="button" aria-label={key === 'delete' ? 'Delete' : key === 'enter' ? 'Open settings' : key}
-          disabled={key === 'enter' && digits.length < 4} onClick={() => press(key)}>{key === 'delete' ? '⌫' : key === 'enter' ? 'OK' : key}</button>)}
+        <Button key={key} variant={key === 'enter' ? 'default' : 'outline'} className="h-16 font-mono text-2xl font-normal"
+          aria-label={key === 'delete' ? 'Delete' : key === 'enter' ? 'Open settings' : key}
+          disabled={key === 'enter' && digits.length < 4} onClick={() => press(key)}>{key === 'delete' ? '⌫' : key === 'enter' ? 'OK' : key}</Button>)}
     </div>
   </div>
 }

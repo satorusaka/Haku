@@ -1,0 +1,107 @@
+/*
+ * coss UI on the display (settings page, PIN, unpair). Tailwind's theme and utilities only: no preflight, so the
+ * rest of the display keeps its own CSS. Tokens follow the display's light or dark appearance and its key colour,
+ * set on <html> so portals (select popups, dialogs) get them too.
+ */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "../settings-page.tsx";
+@source "./";
+
+@custom-variant dark (&:where([data-hd-ui="dark"], [data-hd-ui="dark"] *));
+
+/* Displays are touch screens: keep coss's touch sizes everywhere by never matching its sm: (desktop) sizes. */
+@theme {
+  --breakpoint-sm: 100000px;
+}
+
+@theme inline {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-background: var(--background);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-foreground: var(--foreground);
+  --color-input: var(--input);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-ring: var(--ring);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+}
+
+:root {
+  --radius: 0.75rem;
+  --hd-ui-key: #54d8f4;
+}
+:root[data-hd-ui="dark"] {
+  color-scheme: dark;
+  --background: #0b0c0e;
+  --foreground: #f2f2f3;
+  --accent: --alpha(var(--color-white) / 6%);
+  --accent-foreground: #f2f2f3;
+  --border: --alpha(var(--color-white) / 8%);
+  --destructive: #f0647a;
+  --destructive-foreground: #ff8597;
+  --input: --alpha(var(--color-white) / 10%);
+  --muted: --alpha(var(--color-white) / 5%);
+  --muted-foreground: #ffffffa3;
+  --popover: #18191c;
+  --popover-foreground: #f2f2f3;
+  --primary: var(--hd-ui-key);
+  --primary-foreground: #0b0c0e;
+  --ring: color-mix(in srgb, var(--hd-ui-key) 70%, transparent);
+  --secondary: --alpha(var(--color-white) / 6%);
+  --secondary-foreground: #f2f2f3;
+}
+:root[data-hd-ui="light"] {
+  color-scheme: light;
+  --background: #f4f4f2;
+  --foreground: #1b1c1f;
+  --accent: --alpha(var(--color-black) / 5%);
+  --accent-foreground: #1b1c1f;
+  --border: --alpha(var(--color-black) / 10%);
+  --destructive: #d43c55;
+  --destructive-foreground: #b3263e;
+  --input: --alpha(var(--color-black) / 12%);
+  --muted: --alpha(var(--color-black) / 5%);
+  --muted-foreground: #1b1c1fa3;
+  --popover: #ffffff;
+  --popover-foreground: #1b1c1f;
+  --primary: color-mix(in oklab, var(--hd-ui-key) 70%, black);
+  --primary-foreground: #ffffff;
+  --ring: color-mix(in srgb, var(--hd-ui-key) 70%, transparent);
+  --secondary: --alpha(var(--color-black) / 5%);
+  --secondary-foreground: #1b1c1f;
+}
+
+/* Tailwind's reset, but only for coss components (they carry data-slot), so the rest of the display is untouched. */
+@layer base {
+  :where([data-slot]), :where([data-slot]) *, :where([data-slot])::before, :where([data-slot])::after,
+  :where([data-slot]) *::before, :where([data-slot]) *::after {
+    box-sizing: border-box;
+    border: 0 solid var(--color-border);
+    margin: 0;
+    padding: 0;
+  }
+  :where(button[data-slot], [data-slot] button, [data-slot] input) {
+    background-color: transparent;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+  }
+  :where([data-slot] h2, [data-slot] p) { font: inherit; }
+}
