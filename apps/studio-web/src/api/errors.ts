@@ -74,8 +74,15 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
       return "This release needs a different version of Haku."
     case "INVALID_EXTENSION_MANIFEST":
     case "INVALID_EXTENSION_ARTIFACT":
+    case "INVALID_EXTENSION_CAPABILITY":
     case "EXTENSION_SOURCE_MISMATCH":
       return "This release isn’t a valid Haku extension. Nothing was installed."
+    case "EXTENSION_CAPABILITY_CONFLICT":
+      return "Another installed extension already defines a capability in this release. Nothing was installed."
+    case "EXTENSION_CAPABILITY_CHANGED":
+      return "This release changes a capability Haku already has. The publisher must give a changed capability a new version, such as .v2."
+    case "EXTENSION_CAPABILITY_IN_USE":
+      return "Widgets still use a capability this would remove. Remove those widgets first, or keep a release that defines it."
     case "EXTENSION_ALREADY_INSTALLED":
       return "This extension is already installed."
     case "EXTENSION_INSTALL_LIMIT":

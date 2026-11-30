@@ -1,13 +1,17 @@
-import type { V1ExtensionManifest, V1JsonConnector } from '@haku/contracts'
+import type { V1ExtensionManifest, V1JsonConnector, V2CapabilityDefinition, V2WidgetPackage } from '@haku/contracts'
 import type { Pool, PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import { activateExtensionWidgets, widgetUsage } from '../widgets/activation.ts'
 import { stageWidgetVersion } from '../widgets/catalog.ts'
+import { checkWidgetCapabilities, readCapabilityRegistry, registerCapabilities, requireCapabilitiesUnused } from './capabilities.ts'
 import type { StagedExtension } from './github.ts'
 
 type Source = { id: string; repository: string; githubId: string }
 type Installed = { id: string; packageKey: string; repository: string; githubId: string; curated: boolean; activeVersion: string | null; previousVersion: string | null }
-type Release = { version: string; manifest: V1ExtensionManifest; connector: V1JsonConnector | null; commit: string; manifestDigest: string }
+type Release = {
+  version: string; manifest: V1ExtensionManifest; capabilities: V2CapabilityDefinition[]; connector: V1JsonConnector | null
+  commit: string; manifestDigest: string
+}
 type WidgetReference = { definitionId: string; versionId: string }
 const extensionFields = `id, package_key AS "packageKey", repository, github_id AS "githubId", curated,
   active_version AS "activeVersion", previous_version AS "previousVersion"`
@@ -52,7 +56,7 @@ export async function getExtension(db: Pool | PoolClient, id: string) {
 
 export async function getExtensionRelease(db: Pool | PoolClient, id: string, version: string | null) {
   const { rows: [release] } = await db.query<Release>(`
-    SELECT version, manifest, connector, commit_sha AS commit, manifest_digest AS "manifestDigest"
+    SELECT version, manifest, capabilities, connector, commit_sha AS commit, manifest_digest AS "manifestDigest"
     FROM haku_v1.extension_releases WHERE extension_id = $1 AND version = $2
   `, [id, version])
   return release
@@ -75,6 +79,14 @@ async function widgetReferences(db: PoolClient, id: string, version: string | nu
     SELECT definition_id AS "definitionId", widget_version_id AS "versionId" FROM haku_v1.extension_release_widgets
     WHERE extension_id = $1 AND release_version = $2 ORDER BY definition_id
   `, [id, version])).rows
+}
+
+async function widgetPackages(db: PoolClient, id: string, version: string | null) {
+  return (await db.query<{ package: V2WidgetPackage }>(`
+    SELECT version.artifact AS package FROM haku_v1.extension_release_widgets AS release
+    JOIN haku_v1.widget_versions AS version ON version.definition_id = release.definition_id AND version.id = release.widget_version_id
+    WHERE release.extension_id = $1 AND release.release_version = $2 ORDER BY release.definition_id
+  `, [id, version])).rows.map(row => row.package)
 }
 
 async function lockExtensionWidgets(db: PoolClient, id: string) {
@@ -120,7 +132,15 @@ async function activateRelease(db: PoolClient, extension: Installed, next: strin
   const after = await widgetReferences(db, id, next)
   const rollback = await widgetReferences(db, id, previous)
   const index = (widgets: WidgetReference[]) => new Map(widgets.map(widget => [widget.definitionId, widget.versionId]))
+  const installed = Object.keys(await readCapabilityRegistry(db))
+  // Switch releases first, so republished displays and the checks below see the new release's capabilities.
+  await db.query(`
+    UPDATE haku_v1.extensions SET active_version = $2, previous_version = $3, updated_at = statement_timestamp() WHERE id = $1
+  `, [id, next, previous])
+  const registry = await readCapabilityRegistry(db)
+  checkWidgetCapabilities(await widgetPackages(db, id, next), registry)
   const affectedDisplayIds = await activateExtensionWidgets(db, id, index(before), index(after), index(rollback))
+  await requireCapabilitiesUnused(db, installed.filter(name => !Object.hasOwn(registry, name)))
 
   if (attached.length) {
     // Fence old reports in the transaction. Workers restart only after commit.
@@ -130,9 +150,6 @@ async function activateRelease(db: PoolClient, extension: Installed, next: strin
       WHERE extension_id = $1 AND enabled AND retired_at IS NULL
     `, [id])
   }
-  await db.query(`
-    UPDATE haku_v1.extensions SET active_version = $2, previous_version = $3, updated_at = statement_timestamp() WHERE id = $1
-  `, [id, next, previous])
   return {
     extension: { ...extension, activeVersion: next, previousVersion: previous },
     release, affectedDisplayIds, integrationIds: attached.map(connection => connection.id),
@@ -148,10 +165,11 @@ async function knownOrStageRelease(db: PoolClient, extension: Installed, staged:
     if (version !== extension.previousVersion && version !== extension.activeVersion) throw conflict('EXTENSION_OUTSIDE_ROLLBACK_WINDOW')
     return
   }
+  await registerCapabilities(db, id, staged.capabilities)
   await db.query(`
-    INSERT INTO haku_v1.extension_releases (extension_id, version, commit_sha, manifest_digest, manifest, connector)
-    VALUES ($1, $2, $3, $4, $5, $6)
-  `, [id, version, staged.commit, staged.manifestDigest, staged.manifest, staged.connector ?? null])
+    INSERT INTO haku_v1.extension_releases (extension_id, version, commit_sha, manifest_digest, manifest, capabilities, connector)
+    VALUES ($1, $2, $3, $4, $5, $6, $7)
+  `, [id, version, staged.commit, staged.manifestDigest, staged.manifest, JSON.stringify(staged.capabilities), staged.connector ?? null])
   for (const widget of staged.widgets.slice().sort((a, b) => a.key.localeCompare(b.key))) {
     const stored = await stageWidgetVersion(db, widget, id)
     await db.query(`

@@ -86,8 +86,10 @@ function releaseProblem(error: unknown, version: string | undefined, release: Re
     }
   }
   const invalid = code?.startsWith("INVALID_EXTENSION") || code === "EXTENSION_SOURCE_MISMATCH"
+  // The first file issue names what the publisher needs to fix, such as an unbounded capability field.
+  const issue = invalid ? problem?.issues?.[0] : undefined
   return { tone: "error" as const, incompatible: false, title: invalid ? "This release isn’t a valid extension." : "Couldn’t load this release.",
-    description: problemMessage(error) }
+    description: issue ? `${problemMessage(error)} ${issue.path.slice(1)}: ${issue.message}` : problemMessage(error) }
 }
 
 /** Extension detail (K7–K11): source, release checks, contents and live widget previews, and install. Owner-only. */
