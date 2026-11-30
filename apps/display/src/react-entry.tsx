@@ -36,6 +36,7 @@ function ReactDisplay() {
   const dragged = useRef(false)
   const [drag, setDrag] = useState(0)
   const [settling, setSettling] = useState(false)
+  const peek = useRef<1 | -1>(1)
   // A page change slides the outgoing page off as the next one comes in (ADR-029), for swipes, edge buttons and keys.
   const [slide, setSlide] = useState<Slide | null>(null)
   const controlTimer = useRef<number | undefined>(undefined)
@@ -248,6 +249,12 @@ function ReactDisplay() {
     document.documentElement.style.setProperty('--hd-ui-key', style.keyColor)
   }, [style.appearance, style.keyColor])
   const current: SlideView = onSettings ? settingsView : page?.id ?? ''
+  // While a drag pulls the page aside, the page it would go to follows it in from that side, and stays while the
+  // page snaps back.
+  if (drag !== 0) peek.current = drag < 0 ? 1 : -1
+  const peekAt = position + peek.current
+  const neighbour: SlideView | undefined = (drag !== 0 || settling) && !slide && peekAt >= 0 && peekAt <= order.length
+    ? peekAt === order.length ? settingsView : order[peekAt] : undefined
   /** The settings page, or a published page laid out for this orientation. */
   function viewContent(view: SlideView) {
     if (view === settingsView) return <Suspense fallback={<section className="react-display-settings-page" aria-label="Display settings" />}><SettingsPage settings={settings} runtime={runtime} save={save} saving={saving} error={settingsError}
@@ -294,7 +301,7 @@ function ReactDisplay() {
           onTransitionEnd={event => { if (event.target === event.currentTarget) setSlide(null) }}>
           <div className="react-display-slide-pane" aria-hidden inert>{viewContent(slide.from)}</div>
           <div className="react-display-slide-pane" style={{ left: `${slide.step * 100}%` }}>{viewContent(current)}</div>
-        </div> : viewContent(current)}
+        </div> : <>{viewContent(current)}{neighbour && <div className="react-display-slide-pane" style={{ left: `${peek.current * 100}%` }} aria-hidden inert>{viewContent(neighbour)}</div>}</>}
       </div> : <section className="react-display-message" data-mode={state.firstLoad ? 'first-load' : state.mode}>
         <p className="react-display-eyebrow">Haku display</p>
         <h1>{message.title}</h1>
