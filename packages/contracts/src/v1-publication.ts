@@ -23,7 +23,7 @@ const placement = z.strictObject({
 const layout = z.strictObject({ type: z.literal('grid'), placements: z.array(placement).max(100) })
 const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 /** Paper Shaders presets offered as backgrounds (HAK-126). */
-export const v1ShaderPresets = ['meshGradient', 'grainGradient', 'waves', 'dotOrbit'] as const
+export const v1ShaderPresets = ['meshGradient', 'grainGradient', 'warp', 'dotOrbit'] as const
 /**
  * A page or display background (ADR-005). Image backgrounds refer to an uploaded background image; shader colours
  * default to a ramp of the display key colour when omitted.
@@ -41,7 +41,8 @@ export const v1BackgroundSchema = z.discriminatedUnion('type', [
   }),
   z.strictObject({
     type: z.literal('shader'),
-    preset: z.enum(v1ShaderPresets),
+    /** Waves was replaced by Warp; revisions published before the swap still say waves. */
+    preset: z.preprocess(value => value === 'waves' ? 'warp' : value, z.enum(v1ShaderPresets)),
     colors: z.array(hexColor).min(2).max(4).nullable(),
     speed: z.number().min(0).max(2).multipleOf(0.25),
   }),

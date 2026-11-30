@@ -12541,7 +12541,7 @@
                 "enum": [
                   "meshGradient",
                   "grainGradient",
-                  "waves",
+                  "warp",
                   "dotOrbit"
                 ]
               },

@@ -10,7 +10,7 @@
 | --- | --- |
 | Solid colour | `color` |
 | Image | `imageId` of an uploaded background image, `fit` (fill or fit), `focus` (0–1 on each axis, kept in view when cropped), `dim` (0–80%) |
-| Shader | A Paper Shaders `preset` (mesh gradient, grain gradient, waves or dot orbit), `colors` (2–4, or null for a ramp of the display key colour) and `speed` (0–2) |
+| Shader | A Paper Shaders `preset` (mesh gradient, grain gradient, warp or dot orbit), `colors` (2–4, or null for a ramp of the display key colour) and `speed` (0–2) |
 
 **Images.** Anyone signed in can upload JPEG, PNG, WebP or AVIF up to 20 MiB. The server never keeps the upload: it applies the orientation, removes metadata and stores WebP renditions at 640, 1280, 1920 and 2560 px wide (never enlarged), in PostgreSQL so backup and restore cover them, under a 1 GiB household cap. Displays use the smallest rendition that covers the screen, and the 640 px one in Low power. A paired display can load only images its active revision shows, and caches them for offline use. An image can't be deleted while a draft or active revision shows it, and images uploaded more than 30 days ago that nothing refers to are removed by maintenance. HEIC isn't accepted because the image library the server uses can't decode it.
 

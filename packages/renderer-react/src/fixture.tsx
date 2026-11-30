@@ -72,7 +72,7 @@ const backgrounds: { name: string; background: V1Background }[] = [
   { name: 'Image, fill, 30% dim', background: { type: 'image', imageId: '00000000-0000-4000-8000-0000000000a1', fit: 'fill', focus: { x: 0.7, y: 0.6 }, dim: 30 } },
   { name: 'Mesh gradient', background: { type: 'shader', preset: 'meshGradient', colors: null, speed: 1 } },
   { name: 'Grain gradient', background: { type: 'shader', preset: 'grainGradient', colors: null, speed: 1 } },
-  { name: 'Waves', background: { type: 'shader', preset: 'waves', colors: null, speed: 0 } },
+  { name: 'Warp', background: { type: 'shader', preset: 'warp', colors: null, speed: 1 } },
   { name: 'Dot orbit', background: { type: 'shader', preset: 'dotOrbit', colors: ['#0b0c0e', '#54d8f4', '#e8a33d'], speed: 1 } },
 ]
 const smallProfile = generateGrid({ widthCssPx: 480, heightCssPx: 288 })!

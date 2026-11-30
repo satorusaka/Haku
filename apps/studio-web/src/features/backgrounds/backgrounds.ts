@@ -9,7 +9,7 @@ export type ShaderPreset = Extract<V1Background, { type: "shader" }>["preset"]
 export const shaderPresets: { id: ShaderPreset; label: string }[] = [
   { id: "meshGradient", label: "Mesh gradient" },
   { id: "grainGradient", label: "Grain gradient" },
-  { id: "waves", label: "Waves" },
+  { id: "warp", label: "Warp" },
   { id: "dotOrbit", label: "Dot orbit" },
 ]
 
@@ -31,7 +31,7 @@ export function describeBackground(background: V1Background | null | undefined, 
   if (background.type === "solid") return background.color.toLowerCase()
   if (background.type === "image") return `Image · ${background.fit === "fill" ? "Fill" : "Fit"}${background.dim ? ` · dim ${background.dim}%` : ""}`
   const preset = shaderPresets.find(item => item.id === background.preset)?.label ?? "Shader"
-  return background.speed === 0 || background.preset === "waves" ? `${preset} · still` : preset
+  return background.speed === 0 ? `${preset} · still` : preset
 }
 
 /** "312 MB of 1 GB" for the image allowance. */

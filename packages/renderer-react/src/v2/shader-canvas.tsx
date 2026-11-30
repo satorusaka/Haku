@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { DotOrbit, GrainGradient, MeshGradient, Waves } from '@paper-design/shaders-react'
+import { DotOrbit, GrainGradient, MeshGradient, Warp } from '@paper-design/shaders-react'
 import { shaderFps, shaderFrame, type ShaderBackground } from './background.ts'
 
 /** Drives the shader's frame at 30 fps at most, paused while the page is hidden. */
@@ -41,7 +41,7 @@ export default function ShaderCanvas({ background, colors, animates, back, lowPo
   switch (background.preset) {
     case 'meshGradient': return <MeshGradient {...common} colors={colors} distortion={0.8} swirl={0.1} />
     case 'grainGradient': return <GrainGradient {...common} colorBack={back} colors={colors} softness={0.5} intensity={0.5} noise={0.2} shape="corners" />
-    case 'waves': return <Waves {...common} colorBack={colors[0]} colorFront={colors[colors.length > 2 ? 2 : 1]} shape={1} frequency={0.4} amplitude={0.35} spacing={1.6} proportion={0.2} softness={0.8} scale={1.2} />
+    case 'warp': return <Warp {...common} colors={colors} proportion={0.45} softness={1} distortion={0.25} swirl={0.8} swirlIterations={10} shapeScale={0.1} shape="checks" />
     case 'dotOrbit': return <DotOrbit {...common} colorBack={back} colors={colors} size={1} />
   }
 }
