@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent, type MouseEvent } from "react"
+import { useEffect, useId, useRef, useState, type ChangeEvent, type MouseEvent } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { keyRamp, shaderFallback } from "@haku/renderer-react"
 import type { V1Background } from "@haku/contracts"
@@ -9,6 +9,7 @@ import { keys, useBackgroundImageUsage, useBackgroundImages } from "@/api/querie
 import { StudioIcon } from "@/components/haku/icon"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Slider } from "@/components/ui/slider"
 import { Spinner } from "@/components/ui/spinner"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
@@ -27,12 +28,13 @@ type Shader = Extract<V1Background, { type: "shader" }>
 export function BackgroundPicker({ value, onChange, noneLabel, keyColor, appearance, readOnly }: {
   value: V1Background | null
   onChange: (value: V1Background | null) => void
-  /** "None" for the display, "Default" for a page. */
+  /** "None" for the display, "Display default" for a page. */
   noneLabel: string
   keyColor: string
   appearance: "light" | "dark"
   readOnly?: boolean
 }) {
+  const labelId = useId()
   const [kind, setKind] = useState<BackgroundKind>(value?.type ?? "none")
   useEffect(() => setKind(value?.type ?? "none"), [value?.type])
   const kinds: [BackgroundKind, string][] = [["none", noneLabel], ["solid", "Colour"], ["image", "Image"], ["shader", "Shader"]]
@@ -45,10 +47,14 @@ export function BackgroundPicker({ value, onChange, noneLabel, keyColor, appeara
   }
 
   return <div className="grid gap-4">
-    <ToggleGroup aria-label="Background" variant="outline" size="sm" value={[kind]} disabled={readOnly} className="w-full *:flex-1"
-      onValueChange={next => { const picked = next.at(-1) as BackgroundKind | undefined; if (picked && picked !== kind) choose(picked) }}>
-      {kinds.map(([id, label]) => <ToggleGroupItem key={id} value={id}>{label}</ToggleGroupItem>)}
-    </ToggleGroup>
+    <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-center gap-3">
+      <span id={labelId} className="text-sm text-haku-secondary">Background</span>
+      <Select items={kinds.map(([value, label]) => ({ value, label }))} value={kind} disabled={readOnly}
+        onValueChange={picked => { if (picked && picked !== kind) choose(picked as BackgroundKind) }}>
+        <SelectTrigger aria-labelledby={labelId} size="sm"><SelectValue /></SelectTrigger>
+        <SelectPopup alignItemWithTrigger={false}>{kinds.map(([id, label]) => <SelectItem key={id} value={id}>{label}</SelectItem>)}</SelectPopup>
+      </Select>
+    </div>
     {kind === "solid" && value?.type === "solid" && <SolidOptions value={value.color} readOnly={readOnly} onChange={color => onChange({ type: "solid", color })} />}
     {kind === "image" && <ImageOptions value={value?.type === "image" ? value : null} readOnly={readOnly} onChange={onChange} />}
     {kind === "shader" && value?.type === "shader" && <ShaderOptions value={value} keyColor={keyColor} appearance={appearance} readOnly={readOnly} onChange={onChange} />}

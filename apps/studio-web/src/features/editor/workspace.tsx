@@ -26,7 +26,7 @@ import { EditorCanvas, EditorZoom, type EditorMenuEntry } from "./canvas"
 import { addPage, orientationLabel, reorderPage, type DraftWidget, type EditorDraft, type EditorPage } from "./model"
 import type { ReviewTarget } from "./publish-review"
 import { createEditorStore } from "./store"
-import { defaultParking, findPlacement, findWidget, firstFree, generateMissingLayouts, insertWidget, lightFootprint, missingLayouts, moveWidgets, placementIssue, removeWidgets, type WidgetMove } from "./placement"
+import { defaultParking, findPlacement, findWidget, firstFree, generateMissingLayouts, insertWidget, lightFootprint, missingLayouts, moveWidgets, placementIssue, removeWidgets, type Footprint, type WidgetMove } from "./placement"
 import { WidgetInspector, type BindableLight } from "./widget-inspector"
 import { newWidget, placementSizes, type WidgetCatalog } from "./catalog"
 import { WidgetPicker } from "./widget-picker"
@@ -102,19 +102,25 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   }
 
   /** Adds widgets to a page, each in its first free spot; any that don't fit land in Unplaced. */
-  function addWidgets(widgets: DraftWidget[], pageId = selected?.id ?? pages[0]?.id) {
+  function addWidgets(widgets: DraftWidget[], pageId = selected?.id ?? pages[0]?.id, preferred: Partial<Record<Orientation, Footprint>> = {}) {
     if (!pageId || !widgets.length) return
     let next = draft
     const room = Math.max(0, 100 - configuration.pages.reduce((sum, page) => sum + page.widgets.length, 0))
-    for (const widget of widgets.slice(0, room)) next = insertWidget(next, pageId, widget, placementSizes(catalog.get(widget.definitionId)))
+    for (const widget of widgets.slice(0, room)) next = insertWidget(next, pageId, widget, placementSizes(catalog.get(widget.definitionId)), preferred)
     if (next === draft) return
     commit(next)
     setWidgetIds(widgets.slice(0, room).map(widget => widget.id))
     setPicker(false)
   }
 
+  /** Copies a widget onto its page with the same footprint in each orientation as the original. */
   function duplicate(copy: DraftWidget, pageId?: string) {
-    addWidgets([{ ...structuredClone(copy), id: crypto.randomUUID() }], pageId)
+    const page = configuration.pages.find(item => item.widgets.some(widget => widget.id === copy.id))
+    const preferred = Object.fromEntries((["landscape", "portrait"] as const).flatMap(direction => {
+      const placement = page && findPlacement(page, direction, copy.id)
+      return placement ? [[direction, { cols: placement.cols, rows: placement.rows }]] : []
+    })) as Partial<Record<Orientation, Footprint>>
+    addWidgets([{ ...structuredClone(copy), id: crypto.randomUUID() }], pageId ?? page?.id, preferred)
   }
 
   function move(moves: WidgetMove[]) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { editorSample } from "./sample"
-import { findPlacement, findWidget, moveWidgets, placementIssue } from "./placement"
+import { findPlacement, findWidget, insertWidget, moveWidgets, placementIssue } from "./placement"
 
 describe("editor placement", () => {
   it("moves the same instance to the destination in both orientations", () => {
@@ -35,5 +35,14 @@ describe("editor placement", () => {
     expect(findPlacement(updated, "landscape", id)).toBeUndefined()
     expect(findPlacement(updated, "portrait", id)).toEqual(findPlacement(page, "portrait", id))
     expect(next.parking).toEqual([{ instanceId: id, orientation: "landscape", x: 10, y: 600 }])
+  })
+
+  it("places a duplicate with its original's footprint in each orientation", () => {
+    const draft = editorSample()
+    const copy = { ...draft.configuration.pages[0]!.widgets[0]!, id: "copy" }
+    const next = insertWidget(draft, "lights", copy, [{ cols: 2, rows: 2 }], { landscape: { cols: 4, rows: 2 }, portrait: { cols: 2, rows: 4 } })
+    const page = findWidget(next.configuration, "copy")!.page
+    expect(findPlacement(page, "landscape", "copy")).toMatchObject({ cols: 4, rows: 2 })
+    expect(findPlacement(page, "portrait", "copy")).toMatchObject({ cols: 2, rows: 4 })
   })
 })

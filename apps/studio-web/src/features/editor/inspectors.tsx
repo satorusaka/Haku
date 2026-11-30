@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import { useId, type ReactNode } from "react"
 import type { GridProfile, Orientation, V1Background, V1Configuration } from "@haku/contracts"
 import { BulbIcon, DashboardSquare01Icon, GridViewIcon, Home01Icon, Image01Icon, Maximize01Icon, PaintBoardIcon, Rotate01Icon, Settings02Icon } from "@hugeicons/core-free-icons"
 import type { IconSvgElement } from "@hugeicons/react"
@@ -6,7 +6,6 @@ import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { BackgroundPicker } from "@/features/backgrounds/background-picker"
 import { describeBackground } from "@/features/backgrounds/backgrounds"
 import { surfaceLabels } from "@/features/displays/display-settings"
@@ -28,7 +27,7 @@ function BackgroundEditor({ value, noneLabel, summaryNone = noneLabel, preview, 
   value: V1Background | null; noneLabel: string; summaryNone?: string; preview: PreviewStyle; readOnly: boolean; onChange?: (value: V1Background | null) => void
 }) {
   return <div className="grid gap-3">
-    <Property icon={Image01Icon} label="Background" value={describeBackground(value, summaryNone)} />
+    {(!onChange || readOnly) && <Property icon={Image01Icon} label="Background" value={describeBackground(value, summaryNone)} />}
     {onChange && !readOnly && <BackgroundPicker value={value} noneLabel={noneLabel} keyColor={preview.keyColor} appearance={preview.appearance} onChange={onChange} />}
   </div>
 }
@@ -37,14 +36,24 @@ function BackgroundEditor({ value, noneLabel, summaryNone = noneLabel, preview, 
 function Override<T extends string>({ label, value, inherited, options, readOnly, onChange }: {
   label: string; value: T | undefined; inherited: T; options: Record<T, string>; readOnly: boolean; onChange: (value: T | undefined) => void
 }) {
+  const id = useId()
   const current = value ?? "display"
-  return <div className="grid gap-1.5">
-    <span className="text-sm text-haku-secondary">{label}</span>
-    <ToggleGroup aria-label={label} variant="outline" size="sm" value={[current]} disabled={readOnly} className="w-full *:flex-1"
-      onValueChange={next => { const picked = next.at(-1); if (picked && picked !== current) onChange(picked === "display" ? undefined : picked as T) }}>
-      <ToggleGroupItem value="display">Display ({options[inherited]})</ToggleGroupItem>
-      {(Object.keys(options) as T[]).map(item => <ToggleGroupItem key={item} value={item}>{options[item]}</ToggleGroupItem>)}
-    </ToggleGroup>
+  const items = [{ value: "display", label: `Display · ${options[inherited]}` },
+    ...(Object.keys(options) as T[]).map(item => ({ value: item as string, label: options[item] }))]
+  return <InspectorRow label={label} id={id}>
+    <Select items={items} value={current} disabled={readOnly}
+      onValueChange={picked => { if (picked && picked !== current) onChange(picked === "display" ? undefined : picked as T) }}>
+      <SelectTrigger aria-labelledby={id} size="sm"><SelectValue /></SelectTrigger>
+      <SelectPopup alignItemWithTrigger={false}>{items.map(item => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectPopup>
+    </Select>
+  </InspectorRow>
+}
+
+/** A label on the left and a control on the right, the control taking the wider share. */
+export function InspectorRow({ label, id, children }: { label: string; id: string; children: ReactNode }) {
+  return <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-center gap-3">
+    <span id={id} className="text-sm text-haku-secondary">{label}</span>
+    {children}
   </div>
 }
 
@@ -168,7 +177,7 @@ export function PageInspector({ page, index, profile, orientation, readOnly, cat
     </InspectorSection>}
     <InspectorSection title="Appearance">
       <div className="grid gap-4">
-        <BackgroundEditor value={page.background} noneLabel="Default" summaryNone="Display default" preview={preview} readOnly={readOnly}
+        <BackgroundEditor value={page.background} noneLabel="Display default" preview={preview} readOnly={readOnly}
           onChange={onChangePage && (background => onChangePage({ ...page, background }))} />
         {onChangePage && <>
           <Override label="Surface" value={page.appearance?.surface} inherited={preview.surface} options={surfaceLabels} readOnly={readOnly}

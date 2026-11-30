@@ -108,7 +108,11 @@ export function moveWidgets(draft: EditorDraft, orientation: Orientation, moves:
   return next
 }
 
-export function insertWidget(draft: EditorDraft, pageId: string, widget: DraftWidget, sizes: Footprint[]) {
+/**
+ * Adds a widget to a page in the first free spot of each orientation. `preferred` puts a footprint first for an
+ * orientation, so a duplicate keeps its original's size where it fits.
+ */
+export function insertWidget(draft: EditorDraft, pageId: string, widget: DraftWidget, sizes: Footprint[], preferred: Partial<Record<Orientation, Footprint>> = {}) {
   const next = structuredClone(draft)
   const page = next.configuration.pages.find(item => item.id === pageId) ?? orderedPages(next.configuration)[0]
   if (!page || !sizes.length || next.configuration.pages.reduce((sum, item) => sum + item.widgets.length, 0) >= 100) return draft
@@ -117,7 +121,9 @@ export function insertWidget(draft: EditorDraft, pageId: string, widget: DraftWi
     const profile = next.configuration.profiles[direction]
     if (!profile) continue
     const occupied = page.layouts[direction]?.placements ?? []
-    const placement = sizes.map(size => firstFree(profile, occupied, widget.id, size)).find(Boolean)
+    const first = preferred[direction]
+    const candidates = first ? [first, ...sizes.filter(size => size.cols !== first.cols || size.rows !== first.rows)] : sizes
+    const placement = candidates.map(size => firstFree(profile, occupied, widget.id, size)).find(Boolean)
     replacePlacement(page, direction, widget.id, placement)
   }
   return next
