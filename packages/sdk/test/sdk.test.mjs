@@ -39,7 +39,7 @@ test('extension widgets validate against the capabilities they bring', () => {
       GridRepeat('contrib.days', { limit: 371, flow: 'column', lines: 7, cell: Shape('roundedSquare', ramp('leaf', scale(bind('item.count'), [0, 8], 5), 5)) })]) },
   })
   assert.deepEqual(validate(graph.package), [{ path: 'inputs.contrib.capability', message: 'Unknown capability github.contributions.v1.' }])
-  assert.deepEqual(validate(graph.package, { 'github.contributions.v1': { fields: ['days', 'total'], actions: [] } }), [])
+  assert.deepEqual(validate(graph.package, { 'github.contributions.v1': { report: { type: 'object', properties: { total: { type: 'integer' }, days: { type: 'array', maxItems: 371, items: { type: 'object', properties: { count: { type: 'integer' } } } } } }, actions: {} } }), [])
   assert.equal(palette('leaf').palette, 'leaf')
 })
 
@@ -55,4 +55,21 @@ test('haku-widget build writes valid packages and check reports issues', () => {
 export default defineWidget({ key: 'example.bad', release: '1', title: 'Bad', inputs: { light: 'light.power.v1' }, layouts: { '2x2': Toggle('light', 'explode', bind('light.isOn')) } })\n`)
   assert.throws(() => execFileSync(process.execPath, [cli, 'check', bad], { encoding: 'utf8', stdio: 'pipe', cwd: fileURLToPath(new URL('..', import.meta.url)) }),
     error => /layouts\.0\.root\.action: light\.power\.v1 has no action explode\./.test(error.stderr))
+})
+
+test('haku-widget check reads capability files and reports schema problems', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'haku-sdk-caps-'))
+  const sdk = new URL('../src/index.ts', import.meta.url).href
+  const entry = join(dir, 'graph.ts')
+  writeFileSync(entry, `import { defineWidget, VStack, Value, Button, bind } from '${sdk}'
+export default defineWidget({ key: 'example.graph', release: '1', title: 'Graph', inputs: { contrib: 'example.contributions.v1' },
+  layouts: { '2x2': VStack([Value(bind('contrib.total')), Button('contrib', 'refresh')]) } })\n`)
+  const capability = join(dir, 'contributions.capability.json')
+  const definition = { name: 'example.contributions.v1', report: { type: 'object', properties: { total: { type: 'integer' } } }, actions: { refresh: { args: { type: 'object', properties: {} } } } }
+  writeFileSync(capability, JSON.stringify(definition))
+  const cwd = fileURLToPath(new URL('..', import.meta.url))
+  assert.match(execFileSync(process.execPath, [cli, 'check', entry, '--capabilities', capability], { encoding: 'utf8', cwd }), /✔ example\.graph/)
+  writeFileSync(capability, JSON.stringify({ ...definition, report: { type: 'object', properties: { name: { type: 'string' } } } }))
+  assert.throws(() => execFileSync(process.execPath, [cli, 'check', entry, '--capabilities', capability], { encoding: 'utf8', stdio: 'pipe', cwd }),
+    error => /report\.properties\.name\.maxLength/.test(error.stderr))
 })
