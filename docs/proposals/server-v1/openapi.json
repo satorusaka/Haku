@@ -6688,7 +6688,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The WebP rendition. Cached as private and immutable.",
+            "description": "The stored rendition for the requested width, or the largest smaller one when the image is too small. Cached as private and immutable.",
             "content": {
               "image/webp": {
                 "schema": {
@@ -6762,7 +6762,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The WebP rendition. Cached as private and immutable.",
+            "description": "The stored rendition for the requested width, or the largest smaller one when the image is too small. Cached as private and immutable.",
             "content": {
               "image/webp": {
                 "schema": {
