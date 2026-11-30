@@ -1,0 +1,209 @@
+// Version 2 primitives beyond the core text and value nodes (HAK-113): layout, icons, images,
+// repeats, drawing and controls. Each reads the display style variables, so Tinted and Low power apply.
+import { createElement, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
+import type { V2WidgetNode } from '@haku/contracts'
+import { display, evaluate, type Scope } from './expressions.ts'
+import { namedIcons, type IconData } from './icons.ts'
+import { available, renderNode, resolveColor, Transition, type Context } from './widget.tsx'
+
+type RangeNode = Extract<V2WidgetNode, { min: number }>
+
+const gapStyle = (gap: number | undefined, fallback = 1.5): CSSProperties => ({ gap: `calc(var(--hd2-space) * ${gap ?? fallback})` })
+const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+const percent = (value: unknown) => isNumber(value) ? Math.min(100, Math.max(0, value)) : 0
+
+/** The items a repeat or chart reads: an array from an input or setting, capped at the node's limit. */
+function list(bind: string, context: Context, limit: number): unknown[] {
+  const value = evaluate({ bind }, context.scope)
+  return Array.isArray(value) ? value.slice(0, limit) : []
+}
+/** A chart point: a number, or an object with a numeric `value`. */
+function numeric(item: unknown): number | null {
+  if (isNumber(item)) return item
+  if (item && typeof item === 'object' && isNumber((item as { value?: unknown }).value)) return (item as { value: number }).value
+  return null
+}
+function within(context: Context, item: unknown, index: number): Context {
+  const scope: Scope = { ...context.scope, item, index }
+  return { ...context, scope }
+}
+
+/** Controls stop the page swipe while they're being used (ADR-029). */
+const holdGesture = { onPointerDown: (event: PointerEvent) => event.stopPropagation() }
+
+function Icon({ data, label, color }: { data: IconData | string | undefined; label?: string; color?: string }) {
+  if (!data) return null
+  if (typeof data === 'string') {
+    // Bundled icons were checked at import (no scripts, handlers or external links) and draw in currentColor.
+    return <span className="hd2-icon" role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}
+      style={{ color }} dangerouslySetInnerHTML={{ __html: data }} />
+  }
+  return <svg className="hd2-icon" viewBox="0 0 24 24" fill="none" role={label ? 'img' : undefined} aria-label={label}
+    aria-hidden={label ? undefined : true} style={{ color }}>
+    {data.map(([tag, attrs], index) => createElement(tag, { ...attrs, key: index }))}
+  </svg>
+}
+
+function iconData(icon: { name: string } | { asset: string } | undefined, context: Context) {
+  if (!icon) return undefined
+  if ('name' in icon) return namedIcons[icon.name as keyof typeof namedIcons]
+  return context.manifest.assets?.icons?.[icon.asset]
+}
+
+function Slider({ node, context, path }: { node: RangeNode; context: Context; path: string }) {
+  const reported = evaluate(node.value, context.scope)
+  const [dragging, setDragging] = useState<number | null>(null)
+  const current = context.scope.inputs[node.input]
+  const ready = current?.availability === 'ready' && context.feedback?.pending !== true
+  const value = dragging ?? (isNumber(reported) ? reported : node.min)
+  const label = display(context.scope.settings.label ?? context.manifest.title)
+  const commit = (next: number) => {
+    setDragging(null)
+    if (ready && next !== reported) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { value: next } })
+  }
+  const fill = ((value - node.min) / (node.max - node.min)) * 100
+  return <label key={path} className="hd2-slider" {...holdGesture} style={{ '--hd2-fill-pct': `${fill}%` } as CSSProperties}>
+    <input type="range" min={node.min} max={node.max} step={node.step} value={value} disabled={!ready} aria-label={`${label} ${node.action}`}
+      onChange={event => setDragging(Number(event.target.value))}
+      onPointerUp={event => commit(Number((event.target as HTMLInputElement).value))}
+      onKeyUp={event => commit(Number((event.target as HTMLInputElement).value))} />
+  </label>
+}
+
+export function renderPrimitive(node: V2WidgetNode, context: Context, path: string): ReactNode {
+  const common = { 'data-priority': node.priority, 'data-accent': node.accent || undefined }
+  switch (node.type) {
+    case 'grid':
+      return <div key={path} {...common} className="hd2-grid" style={{ gridTemplateColumns: `repeat(${node.columns}, minmax(0, 1fr))`, ...gapStyle(node.gap) }}>
+        {node.children.map((child, index) => renderNode(child, context, `${path}.${index}`))}
+      </div>
+    case 'overlay':
+      return <div key={path} {...common} className="hd2-overlay">
+        {node.children.map((child, index) => renderNode(child, context, `${path}.${index}`))}
+      </div>
+    case 'icon':
+      return <Icon key={path} data={iconData(node.icon, context)} color={resolveColor(node.color, context, node.accent, 'fill')} />
+    case 'image': {
+      const source = 'asset' in node.source
+        ? context.manifest.assets?.images?.[node.source.asset]?.path
+        : evaluate(node.source, context.scope)
+      if (typeof source !== 'string' || !source) return <span key={path} className="hd2-image" data-empty aria-hidden />
+      const src = 'asset' in node.source ? context.assetUrl(source) : source
+      return <Transition key={path} kind={node.transition ?? 'crossfade'} value={src}>
+        <img className="hd2-image" src={src} alt="" data-fit={node.fit ?? 'fill'} loading="lazy" decoding="async" />
+      </Transition>
+    }
+    case 'repeat': {
+      const items = list(node.items.bind, context, node.limit)
+      return <div key={path} {...common} className="hd2-stack" data-axis={node.axis ?? 'vertical'} style={gapStyle(node.gap, 1)}>
+        {items.map((item, index) => renderNode(node.template, within(context, item, index), `${path}.${index}`))}
+      </div>
+    }
+    case 'gridRepeat': {
+      const items = list(node.items.bind, context, node.limit)
+      // Cells are square, like a contribution graph or a month grid: column width sets the size.
+      const lines = node.flow === 'column' ? { gridTemplateRows: `repeat(${node.lines}, auto)`, gridAutoFlow: 'column', gridAutoColumns: 'minmax(0, 1fr)' }
+        : { gridTemplateColumns: `repeat(${node.lines}, minmax(0, 1fr))` }
+      return <div key={path} {...common} className="hd2-grid-repeat" style={{ ...lines, gap: `calc(var(--hd2-space) * ${(node.gap ?? 1) * 0.25})` } as CSSProperties}>
+        {items.map((item, index) => <div key={index} className="hd2-cell">{renderNode(node.cell, within(context, item, index), `${path}.${index}`)}</div>)}
+      </div>
+    }
+    case 'shape':
+      return <span key={path} {...common} className="hd2-shape" data-shape={node.shape} style={{ background: resolveColor(node.fill, context, node.accent, 'fill') }} />
+    case 'ring': {
+      const value = percent(evaluate(node.value, context.scope))
+      const color = resolveColor(node.color, context, node.accent ?? true, 'fill') ?? 'var(--hd2-accent)'
+      return <svg key={path} {...common} className="hd2-ring" viewBox="0 0 36 36" role="meter" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100}>
+        <circle cx="18" cy="18" r="15.5" pathLength={100} className="hd2-ring-track" />
+        <circle cx="18" cy="18" r="15.5" pathLength={100} stroke={color} strokeDasharray={`${value} 100`} className="hd2-ring-value" />
+      </svg>
+    }
+    case 'bar': {
+      const value = percent(evaluate(node.value, context.scope))
+      const color = resolveColor(node.color, context, node.accent ?? true, 'fill') ?? 'var(--hd2-accent)'
+      return <span key={path} {...common} className="hd2-bar" data-axis={node.axis ?? 'horizontal'} role="meter" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100}>
+        <span style={{ [node.axis === 'vertical' ? 'height' : 'width']: `${value}%`, background: color }} />
+      </span>
+    }
+    case 'sparkline': case 'chart': {
+      const bind = node.type === 'sparkline' ? node.points.bind : node.series.bind
+      const values = list(bind, context, node.limit).map(numeric)
+      const color = resolveColor(node.color, context, node.accent ?? true, 'fill') ?? 'var(--hd2-accent)'
+      const kind = node.type === 'sparkline' ? 'line' : node.kind
+      return <Chart key={path} values={values} kind={kind} color={color} area={node.type === 'chart'} />
+    }
+    case 'button': {
+      if (!context.onIntent || !available(context, node.input, node.action)) return null
+      const label = node.label === undefined ? undefined : display(evaluate(node.label, context.scope))
+      const ready = context.scope.inputs[node.input]?.availability === 'ready' && context.feedback?.pending !== true
+      const args = Object.fromEntries(Object.entries(node.args ?? {}).map(([name, arg]) => [name, evaluate(arg, context.scope)]))
+      const name = label ?? `${display(context.scope.settings.label ?? context.manifest.title)} ${node.action}`
+      return <button key={path} {...common} type="button" className="hd2-button" disabled={!ready} aria-label={label ? undefined : name}
+        onClick={() => { if (ready) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args }) }}>
+        {node.icon && <Icon data={iconData(node.icon, context)} />}{label && <span>{label}</span>}
+      </button>
+    }
+    case 'slider':
+      if (!context.onIntent || !available(context, node.input, node.action)) return null
+      return <Slider key={path} node={node} context={context} path={path} />
+    case 'stepper': {
+      if (!context.onIntent || !available(context, node.input, node.action)) return null
+      const reported = evaluate(node.value, context.scope)
+      const value = isNumber(reported) ? reported : node.min
+      const ready = context.scope.inputs[node.input]?.availability === 'ready' && context.feedback?.pending !== true
+      const label = display(context.scope.settings.label ?? context.manifest.title)
+      const send = (next: number) => {
+        const clamped = Math.min(node.max, Math.max(node.min, next))
+        if (ready && clamped !== value) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { value: clamped } })
+      }
+      return <div key={path} {...common} className="hd2-stepper" role="group" aria-label={`${label} ${node.action}`} {...holdGesture}>
+        <button type="button" disabled={!ready || value <= node.min} aria-label="Decrease" onClick={() => send(value - node.step)}>
+          <Icon data={namedIcons.minus} /></button>
+        <span className="hd2-stepper-value"><Transition kind={node.transition ?? 'numberRoll'} value={String(value)}>{display(value)}</Transition></span>
+        <button type="button" disabled={!ready || value >= node.max} aria-label="Increase" onClick={() => send(value + node.step)}>
+          <Icon data={namedIcons.plus} /></button>
+      </div>
+    }
+    case 'slot':
+      return <div key={path} className="hd2-slot" data-slot={node.slot}>{context.slots?.[node.slot] ?? null}</div>
+    default:
+      return null
+  }
+}
+
+/** Line, bar and heatmap charts, drawn as SVG in a 100 × 40 box. Missing points leave gaps. */
+function Chart({ values, kind, color, area }: { values: (number | null)[]; kind: 'line' | 'bar' | 'heatmap'; color: string; area: boolean }) {
+  const known = values.filter((value): value is number => value !== null)
+  if (!known.length) return <span className="hd2-chart" data-empty aria-hidden />
+  const min = Math.min(0, ...known), max = Math.max(...known)
+  const span = max - min || 1
+  const y = (value: number) => 40 - ((value - min) / span) * 38 - 1
+  const step = values.length > 1 ? 100 / (values.length - 1) : 0
+  if (kind === 'heatmap') {
+    const width = 100 / values.length
+    return <svg className="hd2-chart" viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label={`${known.length} values`}>
+      {values.map((value, index) => value === null ? null : <rect key={index} x={index * width} y={0} width={Math.max(width - 0.6, 0.2)} height={40}
+        fill={color} fillOpacity={0.15 + 0.85 * ((value - min) / span)} rx={1} />)}
+    </svg>
+  }
+  if (kind === 'bar') {
+    const width = 100 / values.length
+    return <svg className="hd2-chart" viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label={`${known.length} values`}>
+      {values.map((value, index) => value === null ? null : <rect key={index} x={index * width + width * 0.15} width={width * 0.7}
+        y={y(value)} height={40 - y(value)} fill={color} rx={0.8} />)}
+    </svg>
+  }
+  const segments: string[] = []
+  let current = ''
+  values.forEach((value, index) => {
+    if (value === null) { if (current) segments.push(current); current = ''; return }
+    current += `${current ? 'L' : 'M'}${(index * step).toFixed(2)},${y(value).toFixed(2)}`
+  })
+  if (current) segments.push(current)
+  const line = segments.join(' ')
+  return <svg className="hd2-chart" viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label={`${known.length} values`}>
+    {area && segments.length === 1 && <path d={`${line} L100,40 L0,40 Z`} fill={color} fillOpacity={0.16} stroke="none" />}
+    <path d={line} fill="none" stroke={color} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+  </svg>
+}
+

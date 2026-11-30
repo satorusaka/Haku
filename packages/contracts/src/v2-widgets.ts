@@ -1,6 +1,7 @@
 // Widget package format version 2 (ADR-031). A package is data: one layout per footprint,
 // built from Haku primitives and styled through the system's roles, palette and transitions.
 import { z } from 'zod'
+import { v2IconNames, type V2IconName } from './v2-icons.ts'
 
 export const v2WidgetPackageMaxBytes = 256 * 1024
 
@@ -107,7 +108,7 @@ export type V2WidgetNode = Common & (
   | { type: 'spacer' }
   | { type: 'text'; text: V2Expression; role: z.infer<typeof typeRole>; weight?: 'regular' | 'medium' | 'bold'; lines?: number; color?: V2Color }
   | { type: 'value'; value: V2Expression; unit?: V2Expression; role?: z.infer<typeof typeRole>; tabular?: boolean; color?: V2Color }
-  | { type: 'icon'; icon: { name: string } | { asset: string }; color?: V2Color }
+  | { type: 'icon'; icon: { name: V2IconName } | { asset: string }; color?: V2Color }
   | { type: 'image'; source: { asset: string } | { bind: string }; fit?: 'fit' | 'fill' }
   | { type: 'time'; hourCycle?: V2Expression }
   | { type: 'date'; style: 'long' | 'short' }
@@ -119,12 +120,12 @@ export type V2WidgetNode = Common & (
   | { type: 'sparkline'; points: { bind: string }; limit: number; color?: V2Color }
   | { type: 'chart'; kind: 'line' | 'bar' | 'heatmap'; series: { bind: string }; limit: number; color?: V2Color }
   | ({ type: 'toggle'; value: V2Expression } & Control)
-  | ({ type: 'button'; label?: V2Expression; icon?: { name: string } | { asset: string }; args?: Record<string, V2Expression> } & Control)
+  | ({ type: 'button'; label?: V2Expression; icon?: { name: V2IconName } | { asset: string }; args?: Record<string, V2Expression> } & Control)
   | ({ type: 'slider' | 'stepper'; value: V2Expression; min: number; max: number; step: number } & Control)
   | { type: 'slot'; slot: string }
 )
 
-const iconRef = z.union([z.strictObject({ name: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(64) }), z.strictObject({ asset: key })])
+const iconRef = z.union([z.strictObject({ name: z.enum(v2IconNames, { error: 'Use a name from the Haku icon set (v2IconNames), or bundle the icon in assets.' }) }), z.strictObject({ asset: key })])
 const common = {
   id: key.optional(),
   when: expression.optional(),

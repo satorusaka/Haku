@@ -58,4 +58,4 @@ export function LightFixture({ statusTags = false }: { statusTags?: boolean } = 
   </DisplaySurface>
 }
 
-export { StyleMatrixFixture } from './v2/fixture.tsx'
+export { PrimitivesFixture, StyleMatrixFixture } from './v2/fixture.tsx'
