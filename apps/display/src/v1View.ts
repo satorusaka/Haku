@@ -1,5 +1,5 @@
-import { v1PublicationIssues } from '@haku/contracts'
-import type { V1RuntimeSnapshot } from '@haku/contracts'
+import { v1PublicationIssues, v2CapabilityRegistry, v2StandardCapabilities } from '@haku/contracts'
+import type { V1RuntimeSnapshot, V2CapabilityRegistry } from '@haku/contracts'
 
 /** What the controller tracks for the published revision: its pages, and which actions each instance may send now. */
 export type V1DisplayView = {
@@ -9,6 +9,12 @@ export type V1DisplayView = {
   pageIds: string[]
   /** Instance ID to the `inputKey/action` pairs the server allows now, for inputs with a fresh report. */
   allowedActions: Map<string, Set<string>>
+}
+
+/** The capabilities the widgets render with: the standard ones and the extension ones the snapshot carries (ADR-031). */
+export function snapshotCapabilities(snapshot: V1RuntimeSnapshot | null | undefined): V2CapabilityRegistry {
+  const extensions = snapshot?.capabilities ?? []
+  return extensions.length ? { ...v2CapabilityRegistry(extensions), ...v2StandardCapabilities } : v2StandardCapabilities
 }
 
 export const actionKey = (inputKey: string, action: string) => `${inputKey}/${action}`

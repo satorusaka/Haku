@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { gridProfileSchema } from './display.ts'
 import { v2ActionNameSchema } from './v2-capabilities.ts'
-import { adapterV1CapabilitySchema } from './v1-adapter.ts'
+import { adapterV1CapabilityNameSchema } from './v1-adapter.ts'
 import { v1ConfigurationSchema, v1DraftParkingSchema } from './v1-publication.ts'
 import { v1RuntimeSnapshotSchema } from './v1-runtime.ts'
 
@@ -31,7 +31,7 @@ export const v1PairLinkSchema = z.object({
   launchUrl: z.url({ protocol: /^https$/ }), pairingUrl: z.url({ protocol: /^https$/ }), expiresAt: date,
 })
 const resourceSummary = z.object({
-  id, integrationId: id, label: name, allowDeviceControl: z.boolean(), capabilities: z.array(adapterV1CapabilitySchema).min(1).max(16),
+  id, integrationId: id, label: name, allowDeviceControl: z.boolean(), capabilities: z.array(adapterV1CapabilityNameSchema).min(1).max(16),
   availability: z.enum(['ready', 'stale', 'unavailable', 'retired']),
 })
 // The Owner catalog reports enablement and usage. Older servers omit them; Studio treats a missing value as enabled.
@@ -56,6 +56,10 @@ export const v1IntegrationImpactSchema = z.object({
 export const v1IntegrationSchema = z.object({
   id, name, kind: z.enum(['home-assistant', 'external', 'http-json']), enabled: z.boolean(), allowDeviceControl: z.boolean(), lastGoodAt: date.nullable(),
   status: z.enum(['connecting', 'ready', 'offline', 'invalidCredentials', 'incompatible', 'disabled']),
+  /** The installed extension whose capabilities the connection provides (ADR-031). Older servers omit it. */
+  extensionId: id.nullable().optional(),
+  /** Reports and events dropped since the server started for not matching their capability's schema. */
+  rejectedReports: z.int().nonnegative().optional(),
 })
 export const v1IntegrationPageSchema = page(v1IntegrationSchema)
 export const v1OwnerDiagnosticsSchema = z.object({

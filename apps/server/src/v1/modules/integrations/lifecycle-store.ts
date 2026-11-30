@@ -4,8 +4,12 @@ import { registerIntegration } from './catalog.ts'
 import type { IntegrationEnrollment, IntegrationKind } from './catalog.ts'
 
 export type Status = 'connecting' | 'ready' | 'offline' | 'invalidCredentials' | 'incompatible' | 'disabled'
-type Integration = { id: string; name: string; kind: IntegrationKind; enabled: boolean; allowDeviceControl: boolean; status: Status; lastGoodAt: Date | null }
-const summary = 'id, name, kind, enabled, write_policy_id IS NOT NULL AS "allowDeviceControl", status, last_good_at AS "lastGoodAt"'
+type Integration = {
+  id: string; name: string; kind: IntegrationKind; enabled: boolean; allowDeviceControl: boolean; status: Status; lastGoodAt: Date | null
+  extensionId: string | null
+}
+const summary = `id, name, kind, enabled, write_policy_id IS NOT NULL AS "allowDeviceControl", status, last_good_at AS "lastGoodAt",
+  extension_id AS "extensionId"`
 const maxIntegrations = 16
 
 export async function listIntegrations(pool: Pool, after: string | null, limit: number) {

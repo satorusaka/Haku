@@ -2240,7 +2240,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/IntegrationConfig"
+                "$ref": "#/components/schemas/IntegrationTestRequest"
               }
             }
           }
@@ -8405,6 +8405,82 @@
           "nextCursor"
         ]
       },
+      "IntegrationTestRequest": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "kind": {
+                "const": "home-assistant"
+              },
+              "endpoint": {
+                "type": "string",
+                "format": "uri",
+                "maxLength": 2048
+              },
+              "credential": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              }
+            },
+            "required": [
+              "name",
+              "kind",
+              "endpoint",
+              "credential"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "kind": {
+                "const": "external"
+              },
+              "endpoint": {
+                "type": "string",
+                "format": "uri",
+                "maxLength": 2048
+              },
+              "credential": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "extensionId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Link the adapter to an installed extension so it can provide that extension's capabilities. Fixed for the connection's life."
+              }
+            },
+            "required": [
+              "name",
+              "kind",
+              "endpoint",
+              "credential"
+            ]
+          }
+        ]
+      },
       "IntegrationConfig": {
         "oneOf": [
           {
@@ -8518,6 +8594,23 @@
           "allowDeviceControl": {
             "type": "boolean",
             "description": "The Owner has allowed device control for this integration. Defaults to false on enrollment, migration, and restore."
+          },
+          "extensionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The installed extension whose capabilities an external adapter provides (ADR-031). Null when not linked."
+          },
+          "rejectedReports": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Reports and events dropped since the server started because they didn't match their capability's schema. Present on reads and diagnostics."
           }
         },
         "required": [
@@ -9884,6 +9977,32 @@
                 "type": "null"
               }
             ]
+          },
+          "capabilities": {
+            "type": "array",
+            "maxItems": 32,
+            "description": "Definitions of the extension capabilities the widgets use (ADR-031). Absent when there are none.",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "report",
+                "actions"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                "report": {
+                  "type": "object"
+                },
+                "actions": {
+                  "type": "object"
+                }
+              },
+              "additionalProperties": false
+            }
           }
         },
         "required": [
@@ -10303,6 +10422,18 @@
                 "type": "boolean",
                 "default": true,
                 "description": "Allow device control from the start. Defaults to true."
+              },
+              "extensionId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Link the adapter to an installed extension so it can provide that extension's capabilities. Fixed for the connection's life."
               }
             },
             "required": [

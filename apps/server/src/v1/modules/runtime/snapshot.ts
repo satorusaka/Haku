@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto'
-import { v1ConfigurationSchema, v1SnapshotMaxBytes } from '@haku/contracts'
+import { v1ConfigurationSchema, v1SnapshotMaxBytes, v2StandardCapabilities } from '@haku/contracts'
 import type { V1RuntimeInputState, V1RuntimeSnapshot, V1RuntimeWidgetState } from '@haku/contracts'
 import type { Pool, PoolClient } from 'pg'
 import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
 import { readContextNavigation } from '../context/navigation.ts'
 import { lockDisplaySession } from '../displays/pairings.ts'
+import { readCapabilityRegistry } from '../extensions/capabilities.ts'
 import { unavailableObservation } from '../integrations/observations.ts'
 import type { ObservationCache } from '../integrations/observations.ts'
 import type { WidgetVersion } from '../widgets/catalog.ts'
@@ -85,7 +86,11 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
       widgets.push({ instanceId: instance.id, inputs: Object.fromEntries(inputs), availableActions })
     }
   }
-  return { configuration, packageVersions, bindings, widgets }
+  const used = new Set(packageVersions.flatMap(version => Object.values(version.package.inputs).map(input => input.capability)))
+  const extensionNames = [...used].filter(name => !Object.hasOwn(v2StandardCapabilities, name)).sort()
+  const registry = extensionNames.length ? await readCapabilityRegistry(db) : {}
+  const capabilities = extensionNames.filter(name => Object.hasOwn(registry, name)).map(name => ({ name, ...registry[name] }))
+  return { configuration, packageVersions, bindings, widgets, capabilities }
 }
 
 export function createRuntimeProjection(pool: Pool, observations?: ObservationCache) {
@@ -99,11 +104,12 @@ export function createRuntimeProjection(pool: Pool, observations?: ObservationCa
         throw new V1Problem(409, 'REVISION_CHANGED', 'Conflict', undefined, { currentRevisionId: revisionId })
       }
       if (!revisionId) return { session, snapshot: null, integrationIds: [], configurationDigest: '' }
-      const { configuration, packageVersions, bindings, widgets } = await projectRevision(db, displayId, revisionId, observations)
+      const { configuration, packageVersions, bindings, widgets, capabilities } = await projectRevision(db, displayId, revisionId, observations)
       const context = await readContextNavigation(db, displayId, session.pairingId, revisionId, configuration)
       const view = {
         revisionId, configuration, widgets, navigation: context?.navigation ?? null,
         definitions: packageVersions.map(version => ({ ...version, createdAt: version.createdAt.toISOString() })),
+        ...(capabilities.length ? { capabilities } : {}),
       }
       const digest = createHash('sha256').update(JSON.stringify(view)).digest('hex')
       const previous = versionsByDisplay.get(displayId)
@@ -143,12 +149,13 @@ export async function readOwnerDisplaySnapshot(pool: Pool, displayId: string, ob
     )
     if (!display) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
     if (!display.revisionId) return null
-    const { configuration, packageVersions, widgets } = await projectRevision(db, displayId, display.revisionId, observations)
+    const { configuration, packageVersions, widgets, capabilities } = await projectRevision(db, displayId, display.revisionId, observations)
     return {
       // The Overview only looks: it offers no controls.
       revisionId: display.revisionId, projectionVersion: 0, configuration, navigation: null,
       widgets: widgets.map(widget => ({ ...widget, availableActions: [] })),
       definitions: packageVersions.map(version => ({ ...version, createdAt: version.createdAt.toISOString() })),
+      ...(capabilities.length ? { capabilities } : {}),
     }
   })
 }

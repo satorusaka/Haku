@@ -29,20 +29,24 @@ export const integrationConfigurationSchema = z.strictObject({
 type CredentialCipher = ReturnType<typeof integrationCredentialCipher>
 type Delta = z.infer<typeof deltaSchema>
 export type IntegrationConfiguration = z.infer<typeof integrationConfigurationSchema>
+/** An external adapter may provide the capabilities of one installed extension (ADR-031). */
+export type ExternalEnrollment = IntegrationConfiguration & { extensionId?: string | null }
 type JsonIntegrationConfiguration = {
   name: string; kind: 'http-json'; endpoint: string; credential: string; extensionId: string; allowPrivateEndpoint: boolean
 }
-export type IntegrationEnrollment = IntegrationConfiguration | JsonIntegrationConfiguration
+export type IntegrationEnrollment = ExternalEnrollment | JsonIntegrationConfiguration
 export type IntegrationKind = IntegrationEnrollment['kind']
 
 export async function registerIntegration(db: PoolClient, cipher: CredentialCipher, input: IntegrationEnrollment, providerInstanceId: string | null = null) {
-  const { name, kind, endpoint, credential } = input.kind === 'http-json' ? input : integrationConfigurationSchema.parse(input)
+  const { name, kind, endpoint, credential } = input.kind === 'http-json'
+    ? input : integrationConfigurationSchema.parse({ name: input.name, kind: input.kind, endpoint: input.endpoint, credential: input.credential })
+  const extensionId = input.kind === 'http-json' || input.kind === 'external' ? input.extensionId ?? null : null
   const id = randomUUID()
   const { rows: [created] } = await db.query<{ id: string; name: string; kind: IntegrationKind; enabled: boolean }>(`
     INSERT INTO haku_v1.integrations (id, name, kind, endpoint, secret_envelope, provider_instance_id, extension_id, allow_private_endpoint)
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, name, kind, enabled
   `, [id, name, kind, endpoint, cipher.seal(id, credential), providerInstanceId,
-    input.kind === 'http-json' ? input.extensionId : null, input.kind === 'http-json' && input.allowPrivateEndpoint])
+    extensionId, input.kind === 'http-json' && input.allowPrivateEndpoint])
   return created
 }
 
@@ -67,7 +71,7 @@ export async function beginCatalogConnection(db: PoolClient, cipher: CredentialC
     connector = release?.connector
   }
   return {
-    generation, connector, allowPrivateEndpoint: connection.allow_private_endpoint,
+    generation, connector, allowPrivateEndpoint: connection.allow_private_endpoint, extensionId: connection.extension_id,
     kind: connection.kind,
     endpoint: connection.endpoint,
     providerInstanceId: connection.provider_instance_id,

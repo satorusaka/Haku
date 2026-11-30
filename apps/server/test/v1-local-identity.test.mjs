@@ -629,7 +629,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         const added = await owner('POST', integrations, config)
         assert.equal(added.statusCode, 201, added.body)
         const integration = added.json()
-        assert.deepEqual(Object.keys(integration).sort(), ['allowDeviceControl', 'enabled', 'id', 'kind', 'lastGoodAt', 'name', 'status'])
+        assert.deepEqual(Object.keys(integration).sort(), ['allowDeviceControl', 'enabled', 'extensionId', 'id', 'kind', 'lastGoodAt', 'name', 'status'])
         // ADR-025: writable connections start with device control on, and the create records the same audit as turning it on.
         assert.equal(integration.allowDeviceControl, true)
         assert.deepEqual((await setupDb.query(

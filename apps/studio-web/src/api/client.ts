@@ -63,7 +63,8 @@ export type BackgroundImageUsage = ReturnType<typeof v1BackgroundImageUsageSchem
 export type DisplaySettingsDocument = ReturnType<typeof v1DisplaySettingsDocumentSchema.parse>
 export type Household = ReturnType<typeof v1HouseholdSchema.parse>
 export type ConnectionKind = "home-assistant" | "external"
-export type ConnectionConfig = { kind: ConnectionKind; name: string; endpoint: string; credential: string }
+/** extensionId links an external adapter to the installed extension whose capabilities it provides (ADR-031). */
+export type ConnectionConfig = { kind: ConnectionKind; name: string; endpoint: string; credential: string; extensionId?: string | null }
 
 type Page<T> = { items: T[]; nextCursor: string | null }
 

@@ -8,6 +8,7 @@ import { displayStyle, isNight, pageBackground, screenBrightness } from './appea
 import { createV1DisplayController } from './v1-controller.ts'
 import { createV1SettingsStore } from './v1-settings.ts'
 import { clearV1Display } from './v1Cache.ts'
+import { snapshotCapabilities } from './v1View.ts'
 import { ScreenSaver, useScreenSaver } from './screen-saver.tsx'
 // The settings page and its coss controls load when first opened; the service worker keeps the chunk for offline use.
 const SettingsPage = lazy(() => import('./settings-page.tsx').then(module => ({ default: module.SettingsPage })))
@@ -222,6 +223,7 @@ function ReactDisplay() {
     : mismatch && profile && !onSettings ? `Screen size changed ${bounds.width} × ${bounds.height} vs ${profile.widthCssPx} × ${profile.heightCssPx}` : ''
   const frames = new Map(state.snapshot?.widgets.map(widget => [widget.instanceId, widget]))
   const versions = new Map(state.snapshot?.definitions.map(version => [version.definitionId, version.package] as const))
+  const capabilities = snapshotCapabilities(state.snapshot)
   // Page overrides apply to the page on screen; light and dark stay per display (ADR-027). Behind the screen saver
   // shaders hold still.
   const style = { ...displayStyle(settings, night, onSettings ? undefined : page, reducedMotion || saverOn), cellPitch: referenceCellPitch }
@@ -255,7 +257,7 @@ function ReactDisplay() {
             // Commands go through the server, which checks each action and its arguments against the capability.
             const onIntent = state.ready ? (intent: WidgetIntent) => { void controller.command(intent) } : undefined
             if (manifest) {
-              return <WidgetV2 widget={widget} manifest={manifest} cols={cols} rows={rows} state={data} variant={dimmed ? 'ambient' : undefined}
+              return <WidgetV2 widget={widget} manifest={manifest} cols={cols} rows={rows} state={data} capabilities={capabilities} variant={dimmed ? 'ambient' : undefined}
                 feedback={state.feedback.get(widget.id)} onIntent={onIntent} />
             }
             const title = widget.settings.label

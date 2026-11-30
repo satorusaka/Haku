@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { v1ConfigurationSchema, v1PageIdSchema } from './v1-publication.ts'
-import { v2ActionNameSchema } from './v2-capabilities.ts'
+import { v2ActionNameSchema, v2CapabilityDefinitionSchema } from './v2-capabilities.ts'
 import { v2StoredWidgetPackageSchema } from './v2-widgets.ts'
 
 export const v1SnapshotMaxBytes = 512 * 1024
@@ -11,10 +11,8 @@ export const v1DisplaySettingsSubprotocol = 'haku.display.v1.settings'
 const id = z.uuid()
 const key = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/)
 const receivedAt = z.iso.datetime().nullable()
-const value = z.union([
-  z.strictObject({ isOn: z.boolean(), level: z.int().min(0).max(100).optional() }),
-  z.strictObject({ value: z.number(), unit: z.string().max(32).optional() }),
-])
+// A capability report. The server checks it against the capability's report schema before it reaches a display.
+const value = z.record(z.string().max(64), z.json())
 const inputState = z.discriminatedUnion('availability', [
   z.strictObject({ availability: z.enum(['ready', 'stale']), value, receivedAt: z.iso.datetime() }),
   z.strictObject({ availability: z.literal('unavailable'), value: z.null(), receivedAt }),
@@ -76,6 +74,8 @@ export const v1RuntimeSnapshotSchema = z.strictObject({
   definitions: z.array(v1WidgetVersionSchema).max(100),
   widgets: z.array(widgetState).max(100),
   navigation: navigation.nullable(),
+  /** The extension capabilities the widgets use (ADR-031), so controls can build their arguments. Absent when there are none. */
+  capabilities: z.array(v2CapabilityDefinitionSchema).max(32).optional(),
 })
 export type V1RuntimeSnapshot = z.infer<typeof v1RuntimeSnapshotSchema>
 export type V1RuntimeWidgetState = z.infer<typeof widgetState>
