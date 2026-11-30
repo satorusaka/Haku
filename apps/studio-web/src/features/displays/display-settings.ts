@@ -4,6 +4,19 @@ import type { CatalogEntry, WidgetCatalog } from "@/features/editor/catalog"
 // Display settings in Studio (ADR-027, ADR-029, ADR-030). Settings save straight to the server and reach the display
 // over its settings stream; they don't wait for publishing. Pure helpers, so they're testable without a browser.
 
+/** Key colour presets (Haku Flows, Display theme). */
+export const keyColors = [
+  { name: "Signal", hex: "#ff2019" },
+  { name: "Amber", hex: "#ffb330" },
+  { name: "Phosphor", hex: "#59de65" },
+  { name: "Cyan", hex: "#54d8f4" },
+  { name: "Violet", hex: "#9874ff" },
+] as const
+
+export function keyColorName(hex: string) {
+  return keyColors.find(item => item.hex === hex.toLowerCase())?.name ?? `Custom ${hex}`
+}
+
 export const appearanceLabels = { light: "Light", dark: "Dark", automatic: "Automatic" } as const
 export const surfaceLabels = { solid: "Solid", glass: "Glass" } as const
 
