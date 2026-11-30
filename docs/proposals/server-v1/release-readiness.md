@@ -24,7 +24,7 @@ The first workload used ARM64 Haku digest `sha256:0e52f66403ea4c57a001670dd47d30
 | Requirement | Implemented behavior and evidence |
 | --- | --- |
 | R1 and B2 | Local Owner setup and host recovery, Editor invitations, scoped memberships, revocable sessions and optional linked OIDC. The PostgreSQL suite checks invitation races, recovery, expiry and the simulated OIDC callback. |
-| R2 and B2–B3 | Space-scoped display ownership, shared resources and independent paired-device credentials. PostgreSQL tests check cross-Space reads, publication and resource revocation. |
+| R2 and B2–B3 | Space-scoped display ownership, server-wide resources and independent paired-device credentials. PostgreSQL tests check cross-Space reads, cross-Space Editor publication and resource disablement. |
 | R3 and B3/B6 | Stable kiosk URLs, one-time pairing and replacement, version-checked drafts, immutable publications and revision-aware offline reopening. Linux Chromium exercises Editor publishing, pairing, the published layout, offline reopening with controls disabled, reconnection and cache removal on revocation. |
 | R4 and B4/B6 | Multiple external adapters, built-in Home Assistant, typed resources and command outcomes. Adapter protocol tests and the Compose external sensor verify lifecycle and catalog identity. The fixture verifies scoped updates and approved commands. Live Home Assistant acceptance verified the approved control and restoration of the original state. |
 | R5 and B5 | Owner installation of declarative widget packages and exact control grants. PostgreSQL exercises cross-Space activation, rollback, incompatible updates, control revocation and reference retention. |

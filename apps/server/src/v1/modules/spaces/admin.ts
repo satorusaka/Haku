@@ -34,7 +34,6 @@ export async function archiveSpace(db: PoolClient, id: string) {
   const displays = await db.query('SELECT 1 FROM haku_v1.displays WHERE space_id = $1 AND NOT archived LIMIT 1', [id])
   if (displays.rowCount) throw new V1Problem(409, 'SPACE_HAS_DISPLAYS', 'Conflict')
   await db.query('UPDATE haku_v1.spaces SET archived = true WHERE id = $1', [id])
-  await db.query('DELETE FROM haku_v1.resource_shares WHERE space_id = $1', [id])
 }
 
 export async function listMemberships(db: PoolClient, spaceId: string, after: string | null, limit: number) {

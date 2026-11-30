@@ -1,6 +1,6 @@
 # Server v1 extension packages
 
-An extension release contains widgets, one read-only JSON connector, or both. The Owner manages source and release lifecycle. Editors can publish compatible widgets and shared resources in their assigned Spaces. Installation records the source, commit, manifest hash and artifact hashes. [Widget and adapter contracts](../decisions/ADR-016-v1-extensions.md) · [Extensions delivery plan](https://github.com/satorusaka/Haku/pull/91)
+An extension release contains widgets, one read-only JSON connector, or both. The Owner manages source and release lifecycle. Editors can publish compatible widgets with any enabled resource in their assigned Spaces. Installation records the source, commit, manifest hash and artifact hashes. [Widget and adapter contracts](../decisions/ADR-016-v1-extensions.md) · [Extensions delivery plan](https://github.com/satorusaka/Haku/pull/91)
 
 ## GitHub layout and verification
 

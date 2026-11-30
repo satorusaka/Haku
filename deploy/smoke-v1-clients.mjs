@@ -101,6 +101,7 @@ try {
   const { items: [{ id: spaceId }] } = await (await api('/spaces')).json()
   const adapter = await (await api('/integrations', 'POST', {
     name: 'Simulated provider', endpoint: provider.origin, kind: 'home-assistant', credential: provider.credential,
+    allowDeviceControl: false,
   }, 201)).json()
   assert.equal(adapter.allowDeviceControl, false)
   const readyResources = await until('both simulated lights', async () => {
@@ -109,7 +110,6 @@ try {
   })
   const resource = readyResources.find(item => item.label === 'Fixture front light')
   const rebind = readyResources.find(item => item.label === secondLabel)
-  for (const light of [resource, rebind]) await api('/spaces/' + spaceId + '/resources/' + light.id, 'PUT', undefined, 204)
   const { items: definitions } = await (await api('/widgets')).json()
   const light = definitions.find(item => item.key === 'haku.light')
   assert.ok(light)

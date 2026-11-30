@@ -10,7 +10,7 @@ type Action =
   | 'account.disable' | 'account.enable' | 'account.password' | 'account.oidc.link' | 'account.oidc.unlink'
   | 'invitation.issue' | 'invitation.redeem' | 'invitation.revoke'
   | 'space.create' | 'space.rename' | 'space.archive' | 'membership.assign' | 'membership.remove'
-  | 'resource.share' | 'resource.unshare'
+  | 'resource.share' | 'resource.unshare' | 'resource.enable' | 'resource.disable'
   | 'display.create' | 'display.rename' | 'display.archive' | 'display.publish'
   | 'pairing.link' | 'pairing.redeem' | 'pairing.revoke' | 'control.grant' | 'control.revoke'
   | 'integration.create' | 'integration.update' | 'integration.credential' | 'integration.enable'

@@ -53,13 +53,13 @@ export async function publishDisplay(
   const definitionIds = [...new Set(configuration.pages.flatMap(page => page.widgets.map(widget => widget.definitionId)))]
   return inV1Transaction(pool, async db => {
     const versions = await lockActiveWidgetVersions(db, definitionIds)
-    const { activeRevisionId, spaceId } = await readDisplay(db, accountId, displayId)
+    const { activeRevisionId } = await readDisplay(db, accountId, displayId)
     const { rows: [stored] } = await db.query<{ version: number }>(
       'SELECT version FROM haku_v1.display_drafts WHERE display_id = $1', [displayId],
     )
     if (!stored) throw new Error('Registered display has no draft.')
     checkPublicationVersion(activeRevisionId, stored.version, expectedRevisionId, expectedVersion)
-    const bindings = await prepareRevisionBindings(db, spaceId, configuration, versions)
+    const bindings = await prepareRevisionBindings(db, displayId, configuration, versions)
     const revision = await appendRevision(db, displayId, configuration, bindings)
     await recordAudit(db, audit, 'display.publish', [displayId, revision.id])
     return revision

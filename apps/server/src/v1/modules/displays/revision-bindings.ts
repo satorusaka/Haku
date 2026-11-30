@@ -13,7 +13,7 @@ const sampleTime = '2026-01-01T00:00:00.000Z'
 const maximumUnit = '\u0800'.repeat(32)
 
 export async function prepareRevisionBindings(
-  db: PoolClient, spaceId: string, configuration: V1Configuration, versions: WidgetVersion[],
+  db: PoolClient, displayId: string, configuration: V1Configuration, versions: WidgetVersion[],
 ): Promise<RevisionBindings> {
   const resourceIds = new Set<string>()
   for (const page of configuration.pages) {
@@ -24,19 +24,28 @@ export async function prepareRevisionBindings(
   const resources = new Map<string, string[]>()
   if (resourceIds.size) {
     const selectedResources = [...resourceIds]
-    // Hold the provider rows that serialize catalog writes, then read the committed catalog.
+    // Hold the provider rows that serialize catalog writes and resource enablement, then read the committed catalog.
     await db.query(`
       SELECT integration.id FROM haku_v1.integrations AS integration
       WHERE EXISTS (
-        SELECT 1 FROM haku_v1.resource_shares AS share JOIN haku_v1.resources AS resource ON resource.id = share.resource_id
-        WHERE share.space_id = $1 AND resource.id = ANY($2::uuid[]) AND resource.integration_id = integration.id
+        SELECT 1 FROM haku_v1.resources AS resource
+        WHERE resource.id = ANY($1::uuid[]) AND resource.integration_id = integration.id
       ) ORDER BY integration.id FOR SHARE OF integration
-    `, [spaceId, selectedResources])
+    `, [selectedResources])
+    // A disabled resource cannot be newly bound. One the display's active revision already binds may stay,
+    // and shows as unavailable until it is enabled again.
     const { rows } = await db.query<{ id: string; capabilities: string[] }>(`
-      SELECT resource.id, resource.capabilities FROM haku_v1.resource_shares AS share
-      JOIN haku_v1.resources AS resource ON resource.id = share.resource_id
-      WHERE share.space_id = $1 AND resource.id = ANY($2::uuid[]) AND resource.retired_at IS NULL
-    `, [spaceId, selectedResources])
+      SELECT resource.id, resource.capabilities FROM haku_v1.resources AS resource
+      JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id AND integration.retired_at IS NULL
+      WHERE resource.id = ANY($2::uuid[]) AND resource.retired_at IS NULL AND (
+        resource.enablement_id IS NOT NULL OR EXISTS (
+          SELECT 1 FROM haku_v1.displays AS display
+          JOIN haku_v1.display_revision_bindings AS binding
+            ON binding.display_id = display.id AND binding.revision_id = display.active_revision_id
+          WHERE display.id = $1 AND binding.resource_id = resource.id
+        )
+      )
+    `, [displayId, selectedResources])
     for (const resource of rows) resources.set(resource.id, resource.capabilities)
   }
 
@@ -92,7 +101,7 @@ export async function prepareRevisionBindings(
         const available = id ? resources.get(id) : undefined
         const bindingPath = path + '/bindings/' + key
         if (!id || !available) {
-          issue(bindingPath, 'RESOURCE_NOT_SHARED', 'Choose an active resource shared to this Space.')
+          issue(bindingPath, 'RESOURCE_UNAVAILABLE', 'Choose an active, enabled resource.')
         } else if (!available.includes(capability)) {
           issue(bindingPath, 'INCOMPATIBLE_RESOURCE', 'Choose a resource with the capability required by this input.')
         } else {

@@ -5,14 +5,19 @@ import { inV1Transaction } from '../../database.ts'
 import { createPaging, validate } from '../../http.ts'
 import { requireOwner, requireSession } from '../identity/http.ts'
 import type { ObservationCache } from '../integrations/observations.ts'
-import { auditedChange, humanAudit } from '../operations/audit.ts'
+import { humanAudit, recordAudit } from '../operations/audit.ts'
 import type { RuntimeChanges } from '../runtime/changes.ts'
-import { listIntegrationResources, listSpaceResources, revokeResourceShare, shareResource } from './resources.ts'
+import { listIntegrationResources, listSpaceResources, setResourceEnabled } from './resources.ts'
 
 const id = z.uuid().toLowerCase()
 const spaceParams = z.strictObject({ spaceId: id })
-const shareParams = spaceParams.extend({ resourceId: id })
 const integrationParams = z.strictObject({ integrationId: id })
+const resourceParams = integrationParams.extend({ resourceId: id })
+const enabledInput = z.strictObject({ enabled: z.boolean() })
+const filterQuery = z.looseObject({
+  q: z.string().trim().max(128).optional().transform(value => value || undefined),
+  capability: z.string().max(128).optional(),
+})
 
 export function registerResourceRoutes(app: FastifyInstance, pool: Pool, cursorKey: Buffer, changes: RuntimeChanges, observations?: ObservationCache) {
   const { readPage, pageOf } = createPaging(cursorKey)
@@ -25,29 +30,28 @@ export function registerResourceRoutes(app: FastifyInstance, pool: Pool, cursorK
     return pageOf(page, rows)
   })
 
+  app.put('/api/v1/integrations/:integrationId/resources/:resourceId/enabled', { bodyLimit: 4096 }, async request => {
+    const owner = await requireOwner(pool, request)
+    const { integrationId, resourceId } = validate(resourceParams, request.params)
+    const { enabled } = validate(enabledInput, request.body)
+    const result = await inV1Transaction(pool, async db => {
+      const change = await setResourceEnabled(db, integrationId, resourceId, enabled)
+      if (change.changed) {
+        await recordAudit(db, humanAudit(owner, request.id), enabled ? 'resource.enable' : 'resource.disable', [integrationId, resourceId])
+      }
+      return change
+    })
+    if (result.changed) changes.emit('integration', integrationId)
+    return { id: resourceId, enabled }
+  })
+
   app.get('/api/v1/spaces/:spaceId/resources', async request => {
     const actor = await requireSession(pool, request)
     const { spaceId } = validate(spaceParams, request.params)
-    const page = readPage(`resource-shares:${actor.id}:${spaceId}`, request)
-    const rows = await inV1Transaction(pool, db => listSpaceResources(db, actor.id, spaceId, page.after, page.count, observations))
+    const { q, capability, ...paging } = validate(filterQuery, request.query)
+    const page = readPage(`resources:${actor.id}:${spaceId}:${capability ?? ''}:${q ?? ''}`, request, paging)
+    const rows = await inV1Transaction(pool, db =>
+      listSpaceResources(db, actor.id, spaceId, page.after, page.count, { q, capability }, observations))
     return pageOf(page, rows)
-  })
-
-  app.put('/api/v1/spaces/:spaceId/resources/:resourceId', async (request, reply) => {
-    const owner = await requireOwner(pool, request)
-    const { spaceId, resourceId } = validate(shareParams, request.params)
-    await auditedChange(pool, humanAudit(owner, request.id), 'resource.share', [spaceId, resourceId],
-      db => shareResource(db, owner.id, spaceId, resourceId))
-    changes.emit('space', spaceId)
-    return reply.code(204).send()
-  })
-
-  app.delete('/api/v1/spaces/:spaceId/resources/:resourceId', async (request, reply) => {
-    const owner = await requireOwner(pool, request)
-    const { spaceId, resourceId } = validate(shareParams, request.params)
-    await auditedChange(pool, humanAudit(owner, request.id), 'resource.unshare', [spaceId, resourceId],
-      db => revokeResourceShare(db, owner.id, spaceId, resourceId))
-    changes.emit('space', spaceId)
-    return reply.code(204).send()
   })
 }

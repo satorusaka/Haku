@@ -1309,8 +1309,8 @@
     },
     "/api/v1/spaces/{spaceId}/resources": {
       "get": {
-        "operationId": "listSharedResources",
-        "summary": "List resources shared to a Space",
+        "operationId": "listAvailableResources",
+        "summary": "List resources available to a Space",
         "tags": [
           "spaces"
         ],
@@ -1323,6 +1323,25 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/PathSpaceId"
+          },
+          {
+            "name": "capability",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "description": "Only resources that declare this capability"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "description": "Case-insensitive substring of the resource label or integration name"
           },
           {
             "$ref": "#/components/parameters/QueryCursor"
@@ -1364,107 +1383,7 @@
             "$ref": "#/components/responses/Problem503"
           }
         },
-        "description": "Retired resources that are still shared are included with retired availability."
-      }
-    },
-    "/api/v1/spaces/{spaceId}/resources/{resourceId}": {
-      "put": {
-        "operationId": "shareResource",
-        "summary": "Share a specific resource",
-        "tags": [
-          "spaces"
-        ],
-        "security": [
-          {
-            "humanSession": []
-          }
-        ],
-        "x-authorization": "Owner",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/PathSpaceId"
-          },
-          {
-            "$ref": "#/components/parameters/PathResourceId"
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Completed"
-          },
-          "400": {
-            "$ref": "#/components/responses/Problem400"
-          },
-          "401": {
-            "$ref": "#/components/responses/Problem401"
-          },
-          "403": {
-            "$ref": "#/components/responses/Problem403"
-          },
-          "404": {
-            "$ref": "#/components/responses/Problem404"
-          },
-          "409": {
-            "$ref": "#/components/responses/Problem409"
-          },
-          "429": {
-            "$ref": "#/components/responses/Problem429"
-          },
-          "500": {
-            "$ref": "#/components/responses/Problem500"
-          },
-          "503": {
-            "$ref": "#/components/responses/Problem503"
-          }
-        }
-      },
-      "delete": {
-        "operationId": "revokeResourceShare",
-        "summary": "Revoke a resource share",
-        "tags": [
-          "spaces"
-        ],
-        "security": [
-          {
-            "humanSession": []
-          }
-        ],
-        "x-authorization": "Owner",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/PathSpaceId"
-          },
-          {
-            "$ref": "#/components/parameters/PathResourceId"
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Completed"
-          },
-          "400": {
-            "$ref": "#/components/responses/Problem400"
-          },
-          "401": {
-            "$ref": "#/components/responses/Problem401"
-          },
-          "403": {
-            "$ref": "#/components/responses/Problem403"
-          },
-          "404": {
-            "$ref": "#/components/responses/Problem404"
-          },
-          "429": {
-            "$ref": "#/components/responses/Problem429"
-          },
-          "500": {
-            "$ref": "#/components/responses/Problem500"
-          },
-          "503": {
-            "$ref": "#/components/responses/Problem503"
-          }
-        },
-        "description": "Removing an already absent share from an active Space succeeds."
+        "description": "Every active, enabled resource from an enabled integration, server-wide (ADR-025). Spaces do not restrict resources; the path only checks that the caller can edit displays in the Space. Optional filters narrow by capability and by a case-insensitive match on the resource label or integration name. Cursors are bound to the filters they were issued with."
       }
     },
     "/api/v1/spaces/{spaceId}/displays": {
@@ -2436,7 +2355,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/IntegrationConfig"
+                "$ref": "#/components/schemas/IntegrationCreate"
               }
             }
           }
@@ -2482,7 +2401,8 @@
           "503": {
             "$ref": "#/components/responses/Problem503"
           }
-        }
+        },
+        "description": "Owner-only. Home Assistant and external adapter connections start with Allow device control on unless allowDeviceControl is false (ADR-025). Creating with writes on records integration.write.enable."
       }
     },
     "/api/v1/integrations/{integrationId}": {
@@ -2966,7 +2886,7 @@
             "$ref": "#/components/responses/Problem503"
           }
         },
-        "description": "Owner-only. Lists active published controls with compatible resources shared to each display’s Space. A page contains up to ten displays. Actual use also requires an active pairing and fresh eligible state."
+        "description": "Owner-only. Lists active published controls with compatible, enabled resources. A page contains up to ten displays. Actual use also requires an active pairing and fresh eligible state."
       }
     },
     "/api/v1/integrations/{integrationId}/write-policy": {
@@ -3088,6 +3008,83 @@
           },
           "404": {
             "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "description": "Owner-only. Includes disabled and retired resources, with whether each is enabled and how many published widgets use it."
+      }
+    },
+    "/api/v1/integrations/{integrationId}/resources/{resourceId}/enabled": {
+      "put": {
+        "operationId": "setResourceEnabled",
+        "summary": "Enable or disable one resource server-wide",
+        "description": "Owner-only. A disabled resource is left out of available resource lists, cannot be newly bound at publish, reports unavailable in runtime snapshots and state frames, and rejects commands. A binding already in a display's active revision may stay when that display republishes. Re-enabling restores published widgets without a new publication and issues a new enablement, so commands accepted before the disable cannot dispatch. Retired resources return RESOURCE_RETIRED. Setting the current value succeeds without an audit entry.",
+        "tags": [
+          "integrations"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PathIntegrationId"
+          },
+          {
+            "$ref": "#/components/parameters/PathResourceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResourceEnablement"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceEnablementResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
           },
           "429": {
             "$ref": "#/components/responses/Problem429"
@@ -3942,7 +3939,7 @@
           }
         ],
         "x-authorization": "Pairing",
-        "description": "Requires the configured Origin. An identical retry for the same pairing and retained command ID returns its stored status. A changed request yields 409. Commands expire after eight seconds and outcomes are retained for 24 hours. CONTROL_NOT_ALLOWED indicates that the active published binding, its current Space share, or the integration write policy does not permit the action.",
+        "description": "Requires the configured Origin. An identical retry for the same pairing and retained command ID returns its stored status. A changed request yields 409. Commands expire after eight seconds and outcomes are retained for 24 hours. CONTROL_NOT_ALLOWED indicates that the active published binding, the resource's enablement, or the integration write policy does not permit the action.",
         "requestBody": {
           "required": true,
           "content": {
@@ -6398,23 +6395,30 @@
           },
           "allowDeviceControl": {
             "type": "boolean",
-            "description": "The Owner has allowed device control for this integration. Defaults to false on enrollment, migration, and restore."
+            "description": "The Owner has allowed device control for this integration. On by default for new Home Assistant and external adapter connections; off for read-only connectors and after restore."
           },
           "integrationName": {
             "type": "string",
             "minLength": 1,
             "maxLength": 120,
-            "description": "Integration display name, included for Space resource shares."
-          },
-          "sharedAt": {
-            "type": ["string", "null"],
-            "format": "date-time",
-            "description": "Time the current Space share was created, if recorded."
+            "description": "Integration display name, included in available resource lists for grouping."
           },
           "publishedWidgetCount": {
             "type": "integer",
             "minimum": 0,
-            "description": "Distinct widgets that use this resource in active revisions of displays in the Space."
+            "description": "Distinct widgets that use this resource in active revisions of non-archived displays. Included in the Owner catalog."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the Owner has left this resource enabled. Included in the Owner catalog."
+          },
+          "disabledAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the resource was disabled, or null while enabled. Included in the Owner catalog."
           }
         },
         "required": [
@@ -6513,7 +6517,7 @@
           "publishedControlCount": {
             "type": "integer",
             "minimum": 0,
-            "description": "Control bindings in the active revision. Availability remains subject to the integration write policy, Space share, pairing, and resource state."
+            "description": "Control bindings in the active revision. Availability remains subject to the integration write policy, resource enablement, pairing, and resource state."
           }
         },
         "required": [
@@ -8936,6 +8940,109 @@
         },
         "required": [
           "allowDeviceControl"
+        ]
+      },
+      "IntegrationCreate": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "kind": {
+                "const": "home-assistant"
+              },
+              "endpoint": {
+                "type": "string",
+                "format": "uri",
+                "maxLength": 2048
+              },
+              "credential": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "allowDeviceControl": {
+                "type": "boolean",
+                "default": true,
+                "description": "Allow device control from the start. Defaults to true."
+              }
+            },
+            "required": [
+              "name",
+              "kind",
+              "endpoint",
+              "credential"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "kind": {
+                "const": "external"
+              },
+              "endpoint": {
+                "type": "string",
+                "format": "uri",
+                "maxLength": 2048
+              },
+              "credential": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "allowDeviceControl": {
+                "type": "boolean",
+                "default": true,
+                "description": "Allow device control from the start. Defaults to true."
+              }
+            },
+            "required": [
+              "name",
+              "kind",
+              "endpoint",
+              "credential"
+            ]
+          }
+        ]
+      },
+      "ResourceEnablement": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ]
+      },
+      "ResourceEnablementResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "enabled"
         ]
       },
       "IntegrationWriteImpactPage": {

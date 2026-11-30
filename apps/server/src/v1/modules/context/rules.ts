@@ -41,17 +41,16 @@ async function requireTarget(db: PoolClient, display: Display, definition: V1Rul
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id
     WHERE resource.id = $1 FOR SHARE OF integration
   `, [resourceId])
-  const { rows: [target] } = await db.query<{ shareId: string }>(`
-    SELECT share.id AS "shareId" FROM haku_v1.resource_shares AS share
-    JOIN haku_v1.resources AS resource ON resource.id = share.resource_id AND resource.retired_at IS NULL
+  const { rows: [target] } = await db.query<{ id: string }>(`
+    SELECT resource.id FROM haku_v1.resources AS resource
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id AND integration.retired_at IS NULL
-    WHERE share.resource_id = $1 AND share.space_id = $2 AND $3 = ANY(resource.capabilities)
+    WHERE resource.id = $1 AND resource.retired_at IS NULL AND resource.enablement_id IS NOT NULL AND $2 = ANY(resource.capabilities)
       AND EXISTS (
         SELECT 1 FROM haku_v1.display_revisions AS revision,
           jsonb_array_elements(revision.document -> 'pages') AS page
-        WHERE revision.id = $4 AND revision.display_id = $5 AND page ->> 'id' = $6
+        WHERE revision.id = $3 AND revision.display_id = $4 AND page ->> 'id' = $5
       )
-  `, [resourceId, display.spaceId, capability, display.activeRevisionId, display.id, targetPageId])
+  `, [resourceId, capability, display.activeRevisionId, display.id, targetPageId])
   if (!target) throw invalidTarget()
   return target
 }
@@ -123,9 +122,9 @@ export async function enableContextRule(db: PoolClient, ownerId: string, ruleId:
   const version = await nextVersion(db, rule, rule.definition)
   if (scope) {
     await db.query(`
-      INSERT INTO haku_v1.context_rule_activations (rule_id, version, display_id, space_id, resource_id, share_id)
-      VALUES ($1, $2, $3, $4, $5, $6)
-    `, [rule.id, version, display.id, display.spaceId, rule.definition.resourceId, scope.shareId])
+      INSERT INTO haku_v1.context_rule_activations (rule_id, version, display_id, space_id, resource_id)
+      VALUES ($1, $2, $3, $4, $5)
+    `, [rule.id, version, display.id, display.spaceId, rule.definition.resourceId])
   }
   return { ...rule, version, enabled }
 }

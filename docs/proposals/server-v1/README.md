@@ -22,7 +22,7 @@ The proposed product is one self-hosted household installation with Owner and Ed
 | --- | --- |
 | `/health`, `/api/v1/owner` | Public process and database readiness. Privileged diagnostics and audit remain Owner-only. |
 | `/api/v1/auth`, `/accounts`, `/invitations` | Bootstrap, local and OIDC sessions, password change, invitations and deactivation. |
-| `/api/v1/spaces`, `/displays`, `/pairings` | Memberships, shares, displays, pairing, drafts, and whole-display publications. |
+| `/api/v1/spaces`, `/displays`, `/pairings` | Memberships, available resources, displays, pairing, drafts, and whole-display publications. |
 | `/api/v1/integrations`, `/widgets`, `/context-rules` | Owner lifecycle and integration write-policy operations, the installed widget catalog and Context run history. |
 | `/api/v1/extensions` | Owner catalog discovery, package lifecycle, and read-only JSON connector configuration. |
 | `/api/v1/runtime` | Pairing session, revision snapshot, WebSocket, command intake and outcomes, and manual navigation. |

@@ -14,6 +14,7 @@ const params = z.strictObject({ integrationId: z.uuid().toLowerCase() })
 const writePolicyInput = z.strictObject({ allowDeviceControl: z.boolean() })
 const enabledInput = z.strictObject({ enabled: z.boolean() })
 const credentialInput = z.strictObject({ credential: integrationCredentialSchema })
+const createInput = integrationConfigurationSchema.extend({ allowDeviceControl: z.boolean().default(true) })
 
 export function registerIntegrationRoutes(app: FastifyInstance, pool: Pool, cursorKey: Buffer, lifecycle: ReturnType<typeof createIntegrationLifecycle>, changes: RuntimeChanges) {
   const { readPage, pageOf } = createPaging(cursorKey)
@@ -31,7 +32,8 @@ export function registerIntegrationRoutes(app: FastifyInstance, pool: Pool, curs
 
   app.post('/api/v1/integrations', { bodyLimit: 32768 }, async (request, reply) => {
     const owner = await requireOwner(pool, request)
-    const created = await lifecycle.create(validate(integrationConfigurationSchema, request.body), humanAudit(owner, request.id))
+    const { allowDeviceControl, ...configuration } = validate(createInput, request.body)
+    const created = await lifecycle.create(configuration, humanAudit(owner, request.id), allowDeviceControl)
     return reply.code(201).send(created)
   })
 

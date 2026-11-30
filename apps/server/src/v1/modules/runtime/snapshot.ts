@@ -29,24 +29,24 @@ type Binding = {
   allowsPower: boolean
 }
 
-async function readAuthorizedBindings(db: PoolClient, displayId: string, revisionId: string, spaceId: string) {
+async function readAuthorizedBindings(db: PoolClient, displayId: string, revisionId: string) {
   const { rows } = await db.query<Binding>(`
     SELECT binding.instance_id AS "instanceId", binding.input_key AS "inputKey", resource.id AS "resourceId",
-      integration.id AS "integrationId", resource.capabilities, integration.enabled,
+      integration.id AS "integrationId", resource.capabilities,
+      (integration.enabled AND resource.enablement_id IS NOT NULL) AS enabled,
       integration.status = 'ready' AS connected, integration.connection_generation AS generation,
       (binding.power_control AND integration.write_policy_id IS NOT NULL) AS "allowsPower"
     FROM haku_v1.display_revision_bindings AS binding
-    JOIN haku_v1.resource_shares AS share ON share.space_id = $3 AND share.resource_id = binding.resource_id
     JOIN haku_v1.resources AS resource ON resource.id = binding.resource_id AND resource.retired_at IS NULL
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id AND integration.retired_at IS NULL
     WHERE binding.display_id = $1 AND binding.revision_id = $2
-  `, [displayId, revisionId, spaceId])
+  `, [displayId, revisionId])
   return new Map(rows.map(row => [row.instanceId + ':' + row.inputKey, row]))
 }
 
 
-/** The published configuration, widget packages and live widget states of one display revision, as its Space may see them. */
-async function projectRevision(db: PoolClient, displayId: string, revisionId: string, spaceId: string, observations?: ObservationCache) {
+/** The published configuration, widget packages and live widget states of one display revision, with disabled resources reported as unavailable. */
+async function projectRevision(db: PoolClient, displayId: string, revisionId: string, observations?: ObservationCache) {
   const { rows: [revision] } = await db.query<{ document: unknown }>(
     'SELECT document FROM haku_v1.display_revisions WHERE display_id = $1 AND id = $2', [displayId, revisionId],
   )
@@ -60,7 +60,7 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
     ORDER BY "definitionId"
   `, [displayId, revisionId])
   const byDefinition = new Map(packageVersions.map(version => [version.definitionId, version.package]))
-  const bindings = await readAuthorizedBindings(db, displayId, revisionId, spaceId)
+  const bindings = await readAuthorizedBindings(db, displayId, revisionId)
   const widgets: V1RuntimeWidgetState[] = []
   for (const page of configuration.pages) {
     for (const instance of page.widgets) {
@@ -70,9 +70,9 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
       const availableActions: V1RuntimeWidgetState['availableActions'] = []
       for (const [inputKey, { capability }] of Object.entries(manifest.inputs)) {
         const binding = bindings.get(instance.id + ':' + inputKey)
-        const shared = binding && binding.capabilities.includes(capability)
-        instance.bindings[inputKey] = shared ? binding.resourceId : null
-        const state = shared && binding.enabled
+        const bound = binding && binding.capabilities.includes(capability)
+        instance.bindings[inputKey] = bound ? binding.resourceId : null
+        const state = bound && binding.enabled
           ? observations?.read(binding.integrationId, binding.generation, binding.resourceId, capability, binding.connected)
           : undefined
         inputs.push([inputKey, state ?? unavailableObservation])
@@ -92,12 +92,12 @@ export function createRuntimeProjection(pool: Pool, observations?: ObservationCa
   async function read(token: string | undefined, expectedRevisionId?: string): Promise<Projection> {
     return inV1Transaction(pool, async db => {
       const session = await lockDisplaySession(db, token)
-      const { displayId, activeRevisionId: revisionId, spaceId } = session
+      const { displayId, activeRevisionId: revisionId } = session
       if (expectedRevisionId !== undefined && revisionId !== expectedRevisionId) {
         throw new V1Problem(409, 'REVISION_CHANGED', 'Conflict', undefined, { currentRevisionId: revisionId })
       }
       if (!revisionId) return { session, snapshot: null, integrationIds: [], configurationDigest: '' }
-      const { configuration, packageVersions, bindings, widgets } = await projectRevision(db, displayId, revisionId, spaceId, observations)
+      const { configuration, packageVersions, bindings, widgets } = await projectRevision(db, displayId, revisionId, observations)
       const context = await readContextNavigation(db, displayId, session.pairingId, revisionId, configuration)
       const view = {
         revisionId, configuration, widgets, navigation: context?.navigation ?? null,
@@ -136,12 +136,12 @@ export function createRuntimeProjection(pool: Pool, observations?: ObservationCa
  */
 export async function readOwnerDisplaySnapshot(pool: Pool, displayId: string, observations?: ObservationCache): Promise<V1RuntimeSnapshot | null> {
   return inV1Transaction(pool, async db => {
-    const { rows: [display] } = await db.query<{ revisionId: string | null; spaceId: string }>(
-      'SELECT active_revision_id AS "revisionId", space_id AS "spaceId" FROM haku_v1.displays WHERE id = $1 AND NOT archived', [displayId],
+    const { rows: [display] } = await db.query<{ revisionId: string | null }>(
+      'SELECT active_revision_id AS "revisionId" FROM haku_v1.displays WHERE id = $1 AND NOT archived', [displayId],
     )
     if (!display) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
     if (!display.revisionId) return null
-    const { configuration, packageVersions, widgets } = await projectRevision(db, displayId, display.revisionId, display.spaceId, observations)
+    const { configuration, packageVersions, widgets } = await projectRevision(db, displayId, display.revisionId, observations)
     return {
       // The Overview only looks: it offers no controls.
       revisionId: display.revisionId, projectionVersion: 0, configuration, navigation: null,
