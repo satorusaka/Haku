@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { v2WidgetPackageSchema } from '@haku/contracts'
-import { bind, defineWidget, format, GridRepeat, HStack, Icon, Label, palette, ramp, scale, setting, Shape, Toggle, validate, Value, VStack } from '@haku/sdk'
+import { v2ReportValidator, v2WidgetPackageSchema } from '@haku/contracts'
+import { bind, defineCapability, defineWidget, format, GridRepeat, HStack, Icon, Label, palette, ramp, scale, setting, Shape, Toggle, validate, Value, VStack } from '@haku/sdk'
 import builtins from '@haku/sdk/builtins'
+import { previewCapabilities, previewState } from '../src/preview-data.ts'
 
 const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
 
@@ -72,4 +73,69 @@ export default defineWidget({ key: 'example.graph', release: '1', title: 'Graph'
   writeFileSync(capability, JSON.stringify({ ...definition, report: { type: 'object', properties: { name: { type: 'string' } } } }))
   assert.throws(() => execFileSync(process.execPath, [cli, 'check', entry, '--capabilities', capability], { encoding: 'utf8', stdio: 'pipe', cwd }),
     error => /report\.properties\.name\.maxLength/.test(error.stderr))
+})
+
+test('defineCapability builds typed controls, and widgets carry the capabilities they were given', () => {
+  const calendar = defineCapability({
+    name: 'example.contributions.calendar.v1',
+    report: { type: 'object', properties: { total: { type: 'integer', minimum: 0 }, login: { type: 'string', maxLength: 39 } } },
+    actions: { refresh: { args: { type: 'object', properties: {} } }, setRange: { args: { type: 'object', properties: { weeks: { type: 'integer', minimum: 1, maximum: 53 } }, required: ['weeks'] } } },
+  })
+  const contrib = calendar.input('contrib')
+  const widget = defineWidget({
+    key: 'example.contributions.calendar', release: '1.0.0', title: 'Contributions', inputs: { contrib: calendar },
+    layouts: { '2x2': VStack([Value(contrib.bind('total')), contrib.Button('refresh', { icon: 'refresh' }), contrib.Button('setRange', { args: { weeks: 4 }, label: 'Month' })]) },
+  })
+  assert.deepEqual(widget.package.inputs, { contrib: { capability: 'example.contributions.calendar.v1' } })
+  assert.deepEqual(widget.capabilities, [calendar.definition])
+  assert.deepEqual(widget.package.layouts[0].root.children.slice(1), [
+    { type: 'button', icon: { name: 'refresh' }, input: 'contrib', action: 'refresh' },
+    { type: 'button', args: { weeks: 4 }, label: 'Month', input: 'contrib', action: 'setRange' },
+  ])
+  assert.deepEqual(validate(widget.package, { [calendar.name]: calendar.definition }), [])
+})
+
+test('the preview fills inputs without sample data from the report schema and offers every action', () => {
+  const calendar = defineCapability({
+    name: 'example.contributions.calendar.v1',
+    report: { type: 'object', required: ['login', 'days'], properties: {
+      login: { type: 'string', maxLength: 39 },
+      days: { type: 'array', maxItems: 371, items: { type: 'object', properties: { count: { type: 'integer', minimum: 0, maximum: 20 } } } },
+    } },
+    actions: { refresh: { args: { type: 'object', properties: {} } } },
+  })
+  const widget = defineWidget({
+    key: 'example.contributions.calendar', release: '1.0.0', title: 'Contributions', inputs: { contrib: calendar, light: 'light.power.v1' },
+    layouts: { '2x2': Value(bind('contrib.login')) }, preview: { inputs: { light: { isOn: false } } },
+  })
+  const capabilities = previewCapabilities(widget)
+  const state = previewState(widget, capabilities, new Date('2026-11-30T00:00:00Z'))
+  const report = state.inputs.contrib.value
+  assert.equal(state.inputs.contrib.availability, 'ready')
+  assert.equal(report.login, 'Login')
+  assert.equal(report.days.length, 371)
+  assert.ok(new Set(report.days.map(day => day.count)).size > 5, 'list samples vary')
+  assert.ok(v2ReportValidator(calendar.definition).safeParse(report).success)
+  assert.deepEqual(state.inputs.light.value, { isOn: false }, 'preview data wins over samples')
+  assert.deepEqual(previewState(widget, capabilities, new Date(0)).inputs.contrib.value, report, 'samples are the same on every reload')
+  assert.deepEqual(state.availableActions, [{ inputKey: 'contrib', action: 'refresh' }, { inputKey: 'light', action: 'setPower' }])
+})
+
+test('haku-widget build writes the entry\'s own capability files and checks against a dependency\'s manifest', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'haku-sdk-own-'))
+  const sdk = new URL('../src/index.ts', import.meta.url).href
+  const cwd = fileURLToPath(new URL('..', import.meta.url))
+  const entry = join(dir, 'feed.ts')
+  writeFileSync(entry, `import { defineCapability, defineWidget, Value } from '${sdk}'
+const feed = defineCapability({ name: 'example.feed.items.v1', report: { type: 'object', properties: { count: { type: 'integer' } } }, actions: {} })
+export default { feed, widget: defineWidget({ key: 'example.feed', release: '1', title: 'Feed', inputs: { items: feed, contrib: 'example.contributions.calendar.v1' },
+  layouts: { '2x2': Value(feed.input('items').bind('count')) } }) }\n`)
+  assert.throws(() => execFileSync(process.execPath, [cli, 'check', entry], { encoding: 'utf8', stdio: 'pipe', cwd }),
+    error => /inputs\.contrib\.capability: Unknown capability example\.contributions\.calendar\.v1\./.test(error.stderr))
+  const dependency = fileURLToPath(new URL('../../../examples/extension-contributions/release/haku-extension.json', import.meta.url))
+  const out = join(dir, 'dist')
+  const printed = execFileSync(process.execPath, [cli, 'build', entry, '--out', out, '--capabilities', dependency], { encoding: 'utf8', cwd })
+  assert.match(printed, /✔ example\.feed\.items\.v1 \(no actions\)\n✔ example\.feed 1/)
+  assert.deepEqual(readdirSync(out).sort(), ['example.feed.items.v1.capability.json', 'example.feed.widget.json'])
+  assert.deepEqual(JSON.parse(readFileSync(join(out, 'example.feed.items.v1.capability.json'), 'utf8')).name, 'example.feed.items.v1')
 })
