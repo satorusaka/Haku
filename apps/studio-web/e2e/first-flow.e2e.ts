@@ -55,6 +55,18 @@ async function createDisplay(page: Page, name: string) {
   return page.getByRole("dialog", { name: `Pair ${name}` })
 }
 
+/** A display added in Studio has no screen size until it's calibrated; give its draft the 7-inch size, as the editor would. */
+async function giveScreen(page: Page, displayApi: string) {
+  const draft = await (await page.request.get(`${displayApi}/draft`)).json()
+  const configuration = draft.configuration
+  configuration.profiles.landscape ??= { cols: 10, rows: 6, widthCssPx: 800, heightCssPx: 480, paddingCssPx: 12, gapCssPx: 8, zoom: 100 }
+  configuration.defaultOrientation = "landscape"
+  for (const item of configuration.pages) item.layouts.landscape ??= { type: "grid", placements: [] }
+  const saved = await page.request.put(`${displayApi}/draft`, { headers: { Origin: origin }, data: { expectedVersion: draft.version, configuration } })
+  expect(saved.status()).toBe(200)
+  return (await saved.json()).version as number
+}
+
 async function confirmPairing(kioskPage: Page, pairingUrl: string, status = 201) {
   await kioskPage.goto(pairingUrl)
   const confirmation = kioskPage.getByRole("button", { name: "Confirm pairing" })
@@ -187,8 +199,9 @@ test("Owner revokes and re-pairs a published display without changing its public
   const launchUrl = new URL(link.pathname, origin).href
   const displayId = link.pathname.split("/").at(-1)!
   const displayApi = `${origin}/api/v1/displays/${displayId}`
+  const expectedVersion = await giveScreen(page, displayApi)
   const publication = await page.request.post(`${displayApi}/publications`, {
-    headers: { Origin: origin }, data: { expectedVersion: 0, expectedRevisionId: null },
+    headers: { Origin: origin }, data: { expectedVersion, expectedRevisionId: null },
   })
   expect(publication.status()).toBe(201)
   const { id: revisionId } = await publication.json()
