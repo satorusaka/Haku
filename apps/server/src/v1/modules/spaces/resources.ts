@@ -12,16 +12,29 @@ type ResourceSummary = {
   availability: 'ready' | 'stale' | 'unavailable' | 'retired'
 }
 
-type ResourceRow = Omit<ResourceSummary, 'availability'> & { retired: boolean; enabled: boolean; connected: boolean; generation: string | null }
-type SharedResourceRow = ResourceRow & { integrationName: string; sharedAt: Date | null; publishedWidgetCount: number }
+type ResourceRow = Omit<ResourceSummary, 'availability'> & {
+  retired: boolean; enabled: boolean; resourceEnabled: boolean; connected: boolean; generation: string | null
+}
+type CatalogRow = ResourceRow & { disabledAt: Date | null; publishedWidgetCount: number }
+type AvailableRow = ResourceRow & { integrationName: string }
+export type ResourceFilter = { q?: string; capability?: string }
+
 const resourceSummary = `resource.id, resource.integration_id AS "integrationId", resource.label, resource.capabilities,
   integration.write_policy_id IS NOT NULL AS "allowDeviceControl",
-  resource.retired_at IS NOT NULL AS retired, integration.enabled, integration.status = 'ready' AS connected,
-  integration.connection_generation AS generation`
+  resource.retired_at IS NOT NULL AS retired, integration.enabled, resource.enablement_id IS NOT NULL AS "resourceEnabled",
+  integration.status = 'ready' AS connected, integration.connection_generation AS generation`
 
-function presentResource<Row extends ResourceRow>({ retired, enabled, connected, generation, ...resource }: Row, observations?: ObservationCache) {
+/** Widgets on active, published revisions that bind the resource. */
+const publishedWidgetCount = `(
+  SELECT count(DISTINCT (binding.display_id, binding.instance_id))::integer
+  FROM haku_v1.display_revision_bindings AS binding
+  JOIN haku_v1.displays AS display ON display.id = binding.display_id AND display.active_revision_id = binding.revision_id
+  WHERE binding.resource_id = resource.id AND NOT display.archived
+) AS "publishedWidgetCount"`
+
+function presentResource<Row extends ResourceRow>({ retired, enabled, resourceEnabled, connected, generation, ...resource }: Row, observations?: ObservationCache) {
   let availability: ResourceSummary['availability'] = retired ? 'retired' : 'unavailable'
-  if (observations && enabled && !retired) {
+  if (observations && enabled && resourceEnabled && !retired) {
     for (const capability of resource.capabilities) {
       const value = observations.read(resource.integrationId, generation, resource.id, capability, connected)
       if (value.availability === 'ready') return { ...resource, availability: 'ready' as const }
@@ -31,50 +44,64 @@ function presentResource<Row extends ResourceRow>({ retired, enabled, connected,
   return { ...resource, availability }
 }
 
+function likePattern(text: string) {
+  return '%' + text.replace(/[\\%_]/g, character => '\\' + character) + '%'
+}
+
+/** The Owner's view of one integration's catalog, including disabled resources. */
 export async function listIntegrationResources(db: PoolClient, integrationId: string, after: string | null, limit: number, observations?: ObservationCache) {
   const integration = await db.query('SELECT 1 FROM haku_v1.integrations WHERE id = $1 AND retired_at IS NULL', [integrationId])
   if (!integration.rowCount) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
-  const { rows } = await db.query<ResourceRow>(`
-    SELECT ${resourceSummary} FROM haku_v1.resources AS resource
+  const { rows } = await db.query<CatalogRow>(`
+    SELECT ${resourceSummary}, resource.disabled_at AS "disabledAt", ${publishedWidgetCount}
+    FROM haku_v1.resources AS resource
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id
     WHERE resource.integration_id = $1 AND ($2::uuid IS NULL OR resource.id > $2)
     ORDER BY resource.id LIMIT $3
   `, [integrationId, after, limit])
-  return rows.map(row => presentResource(row, observations))
+  return rows.map(row => ({ ...presentResource(row, observations), enabled: row.resourceEnabled }))
 }
 
-export async function listSpaceResources(db: PoolClient, accountId: string, spaceId: string, after: string | null, limit: number, observations?: ObservationCache) {
+/** Every enabled resource from an enabled integration, for anyone who can edit displays in the Space. */
+export async function listSpaceResources(
+  db: PoolClient, accountId: string, spaceId: string, after: string | null, limit: number,
+  filter: ResourceFilter = {}, observations?: ObservationCache,
+) {
   await requireSpaceAccess(db, accountId, spaceId)
-  const { rows } = await db.query<SharedResourceRow>(`
-    SELECT ${resourceSummary}, integration.name AS "integrationName", share.shared_at AS "sharedAt", (
-      SELECT count(DISTINCT (binding.display_id, binding.instance_id))::integer
-      FROM haku_v1.display_revision_bindings AS binding
-      JOIN haku_v1.displays AS display ON display.id = binding.display_id AND display.active_revision_id = binding.revision_id
-      WHERE binding.resource_id = share.resource_id AND display.space_id = share.space_id AND NOT display.archived
-    ) AS "publishedWidgetCount"
-    FROM haku_v1.resource_shares AS share
-    JOIN haku_v1.resources AS resource ON resource.id = share.resource_id
+  const { rows } = await db.query<AvailableRow>(`
+    SELECT ${resourceSummary}, integration.name AS "integrationName"
+    FROM haku_v1.resources AS resource
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id
-    WHERE share.space_id = $1 AND ($2::uuid IS NULL OR share.resource_id > $2)
-    ORDER BY share.resource_id LIMIT $3
-  `, [spaceId, after, limit])
+      AND integration.enabled AND integration.retired_at IS NULL
+    WHERE resource.retired_at IS NULL AND resource.enablement_id IS NOT NULL
+      AND ($1::uuid IS NULL OR resource.id > $1)
+      AND ($3::text IS NULL OR $3 = ANY(resource.capabilities))
+      AND ($4::text IS NULL OR resource.label ILIKE $4 OR integration.name ILIKE $4)
+    ORDER BY resource.id LIMIT $2
+  `, [after, limit, filter.capability ?? null, filter.q ? likePattern(filter.q) : null])
   return rows.map(row => presentResource(row, observations))
 }
 
-export async function shareResource(db: PoolClient, ownerId: string, spaceId: string, resourceId: string) {
-  await requireSpaceAccess(db, ownerId, spaceId)
-  const { rows: [resource] } = await db.query<{ retired_at: Date | null }>(
-    'SELECT retired_at FROM haku_v1.resources WHERE id = $1 FOR SHARE', [resourceId],
+/** Enables or disables a resource for the whole server. Re-enabling issues a new enablement ID. */
+export async function setResourceEnabled(db: PoolClient, integrationId: string, resourceId: string, enabled: boolean) {
+  // Command intake and publication hold the integration row, so this waits for them and they see the result.
+  const integration = await db.query(
+    'SELECT 1 FROM haku_v1.integrations WHERE id = $1 AND retired_at IS NULL FOR UPDATE', [integrationId],
   )
-  if (!resource) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
-  if (resource.retired_at) throw new V1Problem(409, 'RESOURCE_RETIRED', 'Conflict')
-  await db.query(`
-    INSERT INTO haku_v1.resource_shares (space_id, resource_id) VALUES ($1, $2)
-    ON CONFLICT (space_id, resource_id) DO NOTHING
-  `, [spaceId, resourceId])
-}
-
-export async function revokeResourceShare(db: PoolClient, ownerId: string, spaceId: string, resourceId: string) {
-  await requireSpaceAccess(db, ownerId, spaceId)
-  await db.query('DELETE FROM haku_v1.resource_shares WHERE space_id = $1 AND resource_id = $2', [spaceId, resourceId])
+  if (!integration.rowCount) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+  const { rows: [current] } = await db.query<{ enabled: boolean; retired: boolean }>(`
+    SELECT enablement_id IS NOT NULL AS enabled, retired_at IS NOT NULL AS retired
+    FROM haku_v1.resources WHERE id = $1 AND integration_id = $2 FOR UPDATE
+  `, [resourceId, integrationId])
+  if (!current) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+  if (current.retired) throw new V1Problem(409, 'RESOURCE_RETIRED', 'Conflict')
+  if (current.enabled !== enabled) {
+    await db.query(`
+      UPDATE haku_v1.resources
+      SET enablement_id = CASE WHEN $2 THEN gen_random_uuid() ELSE NULL END,
+        disabled_at = CASE WHEN $2 THEN NULL ELSE statement_timestamp() END
+      WHERE id = $1
+    `, [resourceId, enabled])
+  }
+  return { changed: current.enabled !== enabled }
 }

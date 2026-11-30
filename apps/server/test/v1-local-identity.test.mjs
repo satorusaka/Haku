@@ -454,17 +454,17 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.equal(nextPage.nextCursor, null)
     })
 
-    await t.test('only the Owner shares resources and Editors can see only their current Space shares', async () => {
+    await t.test('Editors see every enabled resource server-wide and only the Owner disables one', async () => {
       const addSpace = async name => {
         const response = await request('POST', '/spaces', { session: ownerSession, payload: { name } })
         assert.equal(response.statusCode, 201, response.body)
         return response.json()
       }
-      const space = await addSpace('Shared resources room')
-      const other = await addSpace('Private resources room')
+      const space = await addSpace('Resource room')
+      const other = await addSpace('Unassigned room')
       const spacePath = '/spaces/' + space.id
-      const shared = spacePath + '/resources'
-      const privateList = '/spaces/' + other.id + '/resources'
+      const available = spacePath + '/resources'
+      const otherList = '/spaces/' + other.id + '/resources'
       const member = spacePath + '/members/' + editorId
       assert.equal((await request('PUT', member, { session: ownerSession })).statusCode, 204)
       const cipher = integrationCredentialCipher(randomBytes(32))
@@ -480,56 +480,71 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.equal(catalog.statusCode, 200, catalog.body)
       const resource = catalog.json().items.find(item => item.label === sensor.label)
       assert.deepEqual(resource, {
-        id: resource.id, integrationId: integration.id, label: sensor.label,
-        capabilities: sensor.capabilities, availability: 'unavailable', allowDeviceControl: false,
+        id: resource.id, integrationId: integration.id, label: sensor.label, capabilities: sensor.capabilities,
+        availability: 'unavailable', allowDeviceControl: false, enabled: true, disabledAt: null, publishedWidgetCount: 0,
       })
+      const summary = { id: resource.id, integrationId: integration.id, label: sensor.label, capabilities: sensor.capabilities,
+        availability: 'unavailable', allowDeviceControl: false, integrationName: 'Fixture adapter' }
       assert.equal((await request('GET', catalogPath, { session: editorCookie })).statusCode, 403)
-      assert.equal((await request('GET', privateList, { session: editorCookie })).statusCode, 404)
-      const list = async () => (await request('GET', shared, { session: editorCookie })).json().items
-      assert.deepEqual(await list(), [])
-      const path = shared + '/' + resource.id
-      assert.equal((await request('PUT', path, { session: editorCookie })).statusCode, 403)
-      assert.equal((await request('PUT', path, { session: ownerSession, requestOrigin: 'https://wrong.test' })).statusCode, 403)
-      assert.equal((await request('PUT', shared + '/' + randomUUID(), { session: ownerSession })).statusCode, 404)
-      const shareId = async () => (await setupDb.query(
-        'SELECT id FROM haku_v1.resource_shares WHERE space_id = $1 AND resource_id = $2', [space.id, resource.id],
-      )).rows[0]?.id
-      assert.equal((await request('PUT', path, { session: ownerSession })).statusCode, 204)
-      const firstShare = await shareId()
-      assert.ok(firstShare)
-      const { sharedAt } = (await list())[0]
-      assert.ok(Number.isFinite(Date.parse(sharedAt)))
-      const metadata = { integrationName: 'Fixture adapter', publishedWidgetCount: 0 }
-      assert.equal((await request('PUT', path, { session: ownerSession })).statusCode, 204)
-      assert.equal(await shareId(), firstShare)
-      assert.deepEqual(await list(), [{ ...resource, ...metadata, sharedAt }])
-      assert.deepEqual((await request('GET', privateList, { session: ownerSession })).json().items, [])
-      assert.equal((await request('DELETE', path, { session: editorCookie })).statusCode, 403)
-      assert.equal((await request('DELETE', path, { session: ownerSession })).statusCode, 204)
-      assert.deepEqual(await list(), [])
-      assert.equal((await request('DELETE', path, { session: ownerSession })).statusCode, 204)
-      assert.equal((await request('PUT', path, { session: ownerSession })).statusCode, 204)
-      assert.notEqual(await shareId(), firstShare)
-      const restored = { ...resource, ...metadata, sharedAt: (await list())[0].sharedAt, availability: 'retired' }
+      assert.equal((await request('GET', otherList, { session: editorCookie })).statusCode, 404)
+      const list = async (query = '') => { const r = await request('GET', available + query, { session: editorCookie }); assert.equal(r.statusCode, 200, r.body); return r.json().items
+        .filter(item => item.integrationId === integration.id) }
+      assert.deepEqual((await list()).map(item => item.label).sort(), ['Light', 'Temperature'])
+      assert.deepEqual(await list('?capability=sensor.number.v1'), [summary])
+      assert.deepEqual(await list('?q=temp'), [summary])
+      assert.deepEqual(await list('?q=fixture%20ad&capability=light.power.v1'), [(await list()).find(item => item.label === 'Light')])
+      assert.deepEqual(await list('?q=%25'), [])
+      // The Owner sees the same resources from any Space.
+      assert.equal((await request('GET', otherList, { session: ownerSession })).json().items
+        .filter(item => item.integrationId === integration.id).length, 2)
+
+      const toggle = (enabled, session = ownerSession, path = catalogPath + '/' + resource.id + '/enabled', requestOrigin) =>
+        request('PUT', path, { session, payload: { enabled }, requestOrigin })
+      assert.equal((await toggle(false, editorCookie)).statusCode, 403)
+      assert.equal((await toggle(false, ownerSession, undefined, 'https://wrong.test')).statusCode, 403)
+      assert.equal((await toggle(false, ownerSession, catalogPath + '/' + randomUUID() + '/enabled')).statusCode, 404)
+      const enablementId = async () => (await setupDb.query('SELECT enablement_id FROM haku_v1.resources WHERE id = $1', [resource.id])).rows[0].enablement_id
+      const firstEnablement = await enablementId()
+      const disabled = await toggle(false)
+      assert.equal(disabled.statusCode, 200, disabled.body)
+      assert.deepEqual(disabled.json(), { id: resource.id, enabled: false })
+      assert.equal(await enablementId(), null)
+      assert.deepEqual(await list('?capability=sensor.number.v1'), [])
+      const disabledEntry = (await request('GET', catalogPath, { session: ownerSession })).json().items.find(item => item.id === resource.id)
+      assert.equal(disabledEntry.enabled, false)
+      assert.ok(Number.isFinite(Date.parse(disabledEntry.disabledAt)))
+      assert.equal((await toggle(false)).statusCode, 200)
+      const audits = async () => (await setupDb.query(
+        "SELECT action FROM haku_v1.audit_history WHERE action LIKE 'resource.%able' AND $1 = ANY(target_ids) ORDER BY sequence", [resource.id],
+      )).rows.map(row => row.action)
+      assert.deepEqual(await audits(), ['resource.disable'])
+      assert.equal((await toggle(true)).statusCode, 200)
+      assert.notEqual(await enablementId(), firstEnablement)
+      assert.deepEqual(await audits(), ['resource.disable', 'resource.enable'])
+      assert.deepEqual(await list('?capability=sensor.number.v1'), [summary])
 
       assert.equal(await inV1Transaction(pool, db => applyResourceChanges(db, integration.id, generation, 2, {
         upserts: [], retiredKeys: [sensor.key],
       })), true)
-      assert.deepEqual(await list(), [restored])
-      assert.equal((await request('PUT', privateList + '/' + resource.id, { session: ownerSession })).statusCode, 409)
+      assert.deepEqual(await list('?capability=sensor.number.v1'), [])
+      assert.equal((await toggle(false)).statusCode, 409)
       assert.equal(await inV1Transaction(pool, db => applyResourceChanges(db, integration.id, generation, 3, {
         upserts: [sensor], retiredKeys: [],
       })), true)
+      const [rediscovered] = await list('?capability=sensor.number.v1')
+      assert.equal(rediscovered.label, sensor.label)
       const firstPage = (await request('GET', catalogPath + '?limit=1', { session: ownerSession })).json()
       assert.ok(firstPage.nextCursor)
-      assert.equal((await request('GET', shared + '?cursor=' + firstPage.nextCursor, { session: ownerSession })).statusCode, 400)
-      assert.deepEqual(await list(), [restored])
+      assert.equal((await request('GET', available + '?cursor=' + firstPage.nextCursor, { session: ownerSession })).statusCode, 400)
+      const filteredPage = (await request('GET', available + '?limit=1&q=a', { session: ownerSession })).json()
+      if (filteredPage.nextCursor) {
+        assert.equal((await request('GET', available + '?limit=1&cursor=' + filteredPage.nextCursor, { session: ownerSession })).statusCode, 400)
+      }
 
       assert.equal((await request('DELETE', member, { session: ownerSession })).statusCode, 204)
-      assert.equal((await request('GET', shared, { session: editorCookie })).statusCode, 404)
+      assert.equal((await request('GET', available, { session: editorCookie })).statusCode, 404)
       assert.equal((await request('DELETE', spacePath, { session: ownerSession })).statusCode, 204)
-      assert.equal(await shareId(), undefined)
-      assert.equal((await request('GET', shared, { session: ownerSession })).statusCode, 404)
+      assert.equal((await request('GET', available, { session: ownerSession })).statusCode, 404)
     })
 
     await t.test('the Owner enrolls an external integration and its catalog survives disable, reconnect and restart', {
@@ -614,6 +629,12 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         assert.equal(added.statusCode, 201, added.body)
         const integration = added.json()
         assert.deepEqual(Object.keys(integration).sort(), ['allowDeviceControl', 'enabled', 'id', 'kind', 'lastGoodAt', 'name', 'status'])
+        // ADR-025: writable connections start with device control on, and the create records the same audit as turning it on.
+        assert.equal(integration.allowDeviceControl, true)
+        assert.deepEqual((await setupDb.query(
+          'SELECT action FROM haku_v1.audit_history WHERE $1 = ANY(target_ids) ORDER BY sequence', [integration.id],
+        )).rows.map(row => row.action), ['integration.create', 'integration.write.enable'])
+        assert.equal((await owner('POST', integrations + '/test', { ...config, allowDeviceControl: true })).statusCode, 400)
         await assert.rejects(pool.query('UPDATE haku_v1.integrations SET provider_instance_id = $1 WHERE id = $2',
           [randomUUID(), integration.id]), { code: '42501' })
         const path = integrations + '/' + integration.id
@@ -641,7 +662,6 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
 
         const eventSpace = (await owner('POST', '/spaces', { name: 'Sensor events Space' })).json()
         const eventSpacePath = '/spaces/' + eventSpace.id
-        assert.equal((await owner('PUT', eventSpacePath + '/resources/' + resource.id)).statusCode, 204)
         const eventDisplay = (await owner('POST', eventSpacePath + '/displays', { name: 'Sensor events' })).json()
         const eventDisplayPath = '/displays/' + eventDisplay.id
         const eventDraft = (await owner('GET', eventDisplayPath + '/draft')).json().configuration
@@ -862,11 +882,12 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         await available('ready')
         assert.equal((await resources())[0].id, resource.id)
 
-        await t.test('paired snapshots and streams isolate revisions, current shares and integration write policy', async t => {
+        await t.test('paired snapshots and streams isolate revisions, resource enablement and integration write policy', async t => {
           const space = (await owner('POST', '/spaces', { name: 'Snapshot space' })).json()
           const spacePath = '/spaces/' + space.id
-          const share = spacePath + '/resources/' + resource.id
-          assert.equal((await owner('PUT', share)).statusCode, 204)
+          const share = path + '/resources/' + resource.id + '/enabled'
+          // Start read-only so the snapshot shows controls appearing when device control is turned on.
+          assert.equal((await owner('PUT', path + '/write-policy', { allowDeviceControl: false })).statusCode, 200)
           const display = (await owner('POST', spacePath + '/displays', { name: 'Snapshot screen' })).json()
           const displayPath = '/displays/' + display.id
           const registration = {
@@ -1077,14 +1098,15 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           await live.wait(frame => frame.seq > revisionSync.seq && frame.type === 'heartbeat')
           assert.ok(live.frames.every(frame => frame.type !== 'command.result' || frame.commandId !== priorRevisionCommand.commandId))
           assert.equal((await snapshot(cookie, oldRevision)).statusCode, 409)
-          assert.equal((await owner('DELETE', share)).statusCode, 204)
+          assert.equal((await owner('PUT', share, { enabled: false })).statusCode, 200)
           const revoked = v1RuntimeSnapshotSchema.parse((await snapshot()).json())
           assert.ok(revoked.projectionVersion > allowed.projectionVersion)
           assert.deepEqual(revoked.widgets[0].availableActions, [])
           assert.deepEqual(revoked.widgets[0].inputs.light, { availability: 'unavailable', value: null, receivedAt: null })
-          assert.equal(revoked.configuration.pages[0].widgets[0].bindings.light, null)
-          assert.equal((await live.wait(frame => frame.type === 'sync' && frame.seq > revisionSync.seq)).projectionVersion,
-            revoked.projectionVersion)
+          assert.equal(revoked.configuration.pages[0].widgets[0].bindings.light, resource.id)
+          // The published binding stays, so a disabled resource arrives as a state frame rather than a new sync.
+          assert.equal((await live.wait(frame => frame.type === 'state' && frame.projectionVersion === revoked.projectionVersion)).widgets[0]
+            .inputs.light.availability, 'unavailable')
           assert.equal((await owner('GET', displayPath + '/publications/' + revisionId)).json().configuration.pages[0].widgets[0].bindings.light,
             resource.id)
           const closed = once(live.socket, 'close')
@@ -1096,7 +1118,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.equal((await snapshot(renewed)).statusCode, 200)
           assert.equal((await result(startCommand.commandId)).statusCode, 410)
           assert.equal((await result(startCommand.commandId, renewed)).statusCode, 404)
-          assert.equal((await owner('PUT', share)).statusCode, 204)
+          assert.equal((await owner('PUT', share, { enabled: true })).statusCode, 200)
           assert.deepEqual((await snapshot(renewed)).json().widgets[0].availableActions, [{ inputKey: 'light', action: 'setPower' }])
           const invalid = connect(renewed)
           assert.equal((await invalid.wait(frame => frame.type === 'sync')).revisionId, revisionId)
@@ -1160,8 +1182,8 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           const reShared = commandRequest(false)
           await commandStore.submit(pairedToken, reShared)
           const [queuedBeforeUnshare] = await commandStore.queued()
-          assert.equal((await owner('DELETE', share)).statusCode, 204)
-          assert.equal((await owner('PUT', share)).statusCode, 204)
+          assert.equal((await owner('PUT', share, { enabled: false })).statusCode, 200)
+          assert.equal((await owner('PUT', share, { enabled: true })).statusCode, 200)
           assert.equal((await commandStore.claim(queuedBeforeUnshare)).notice.outcome, 'canceled')
           assert.equal(fixture.serviceCalls.length, 5)
 
@@ -1186,11 +1208,11 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.equal((await setupDb.query('SELECT 1 FROM haku_v1.runtime_commands WHERE command_id = $1', [unsent.commandId])).rowCount, 0)
         })
 
-        await t.test('Owner Context rules follow their published page, resource capability and original Space share', async () => {
+        await t.test('Owner Context rules follow their published page, resource capability and resource enablement', async () => {
           const space = (await owner('POST', '/spaces', { name: 'Context Space' })).json()
           const spacePath = '/spaces/' + space.id
-          const share = spacePath + '/resources/' + resource.id
-          assert.equal((await owner('PUT', share)).statusCode, 204)
+          const share = path + '/resources/' + resource.id + '/enabled'
+          assert.equal((await owner('PUT', share, { enabled: true })).statusCode, 200)
           const display = (await owner('POST', spacePath + '/displays', { name: 'Context screen' })).json()
           const displayPath = '/displays/' + display.id
           const catalog = displayPath + '/context-rules'
@@ -1220,9 +1242,9 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.equal((await insert({ holdSeconds: 301 })).statusCode, 400)
           assert.equal((await insert({ targetPageId: randomUUID() })).statusCode, 422)
           assert.equal((await insert({ capability: 'sensor.number.v1', predicate: { field: 'value', comparison: 'lt', value: 42 } })).statusCode, 422)
-          assert.equal((await owner('DELETE', share)).statusCode, 204)
+          assert.equal((await owner('PUT', share, { enabled: false })).statusCode, 200)
           assert.equal((await insert()).statusCode, 422)
-          assert.equal((await owner('PUT', share)).statusCode, 204)
+          assert.equal((await owner('PUT', share, { enabled: true })).statusCode, 200)
           const created = await insert()
           assert.equal(created.statusCode, 201, created.body)
           let rule = v1RuleSchema.parse(created.json())
@@ -1262,10 +1284,10 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.equal(rule.version, 3)
           assert.equal((await activate(2)).json().code, 'RULE_CHANGED')
           assert.equal((await activate(3)).json().enabled, true)
-          assert.equal((await owner('DELETE', share)).statusCode, 204)
+          assert.equal((await owner('PUT', share, { enabled: false })).statusCode, 200)
           assert.equal((await listed())[0].enabled, false)
           assert.equal((await activate(4)).statusCode, 422)
-          assert.equal((await owner('PUT', share)).statusCode, 204)
+          assert.equal((await owner('PUT', share, { enabled: true })).statusCode, 200)
           assert.equal((await listed())[0].enabled, false)
           assert.equal((await activate(4)).json().enabled, true)
           await publish(initial, 1)
@@ -1308,7 +1330,6 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           while (await evaluateNextContextEvent(pool)) { /* Drain earlier provider fixtures. */ }
           const space = (await owner('POST', '/spaces', { name: 'Context evaluation Space' })).json()
           const spacePath = '/spaces/' + space.id
-          assert.equal((await owner('PUT', spacePath + '/resources/' + resource.id)).statusCode, 204)
           const display = (await owner('POST', spacePath + '/displays', { name: 'Context evaluation screen' })).json()
           const displayPath = '/displays/' + display.id
           const configuration = (await owner('GET', displayPath + '/draft')).json().configuration
@@ -1428,8 +1449,8 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         await t.test('paired Context navigation expires safely, respects manual choices and fences provider reconnect', async t => {
           const space = (await owner('POST', '/spaces', { name: 'Paired Context Space' })).json()
           const spacePath = '/spaces/' + space.id
-          const share = spacePath + '/resources/' + resource.id
-          assert.equal((await owner('PUT', share)).statusCode, 204)
+          const share = path + '/resources/' + resource.id + '/enabled'
+          assert.equal((await owner('PUT', share, { enabled: true })).statusCode, 200)
           const display = (await owner('POST', spacePath + '/displays', { name: 'Context kiosk' })).json()
           const displayPath = '/displays/' + display.id
           const draft = (await owner('GET', displayPath + '/draft')).json().configuration
@@ -1546,7 +1567,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
             return next && next !== old && (await owner('GET', path)).json().status === 'ready'
           })
           assert.equal(await snapshot(), null)
-          assert.equal((await owner('DELETE', share)).statusCode, 204)
+          assert.equal((await owner('PUT', share, { enabled: false })).statusCode, 200)
           assert.equal(await snapshot(), null)
           await context.close()
         })
@@ -1661,7 +1682,6 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       })).json()
 
       const firstSpace = (await owner('POST', '/spaces', { name: 'Binding room' })).json()
-      const otherSpace = (await owner('POST', '/spaces', { name: 'Private binding room' })).json()
       const space = '/spaces/' + firstSpace.id
       assert.equal((await owner('PUT', space + '/members/' + editorId)).statusCode, 204)
       const created = await owner('POST', space + '/displays', { name: 'Binding display' })
@@ -1690,8 +1710,9 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       const catalog = (await owner('GET', '/integrations/' + integration.id + '/resources')).json().items
       const lightId = catalog.find(item => item.label === light.label).id
       const sensorId = catalog.find(item => item.label === sensor.label).id
-      assert.equal((await owner('PUT', '/spaces/' + otherSpace.id + '/resources/' + lightId)).statusCode, 204)
-      assert.equal((await owner('PUT', space + '/resources/' + sensorId)).statusCode, 204)
+      const setEnabled = enabled => provider('PUT', '/resources/' + lightId + '/enabled', ownerSession, { enabled })
+      // A disabled resource cannot be newly bound.
+      assert.equal((await setEnabled(false)).statusCode, 200)
       let version = 0
       const instanceId = randomUUID()
       const save = async (resourceId, { cols = 2, settings = { label: 'Desk light' } } = {}) => {
@@ -1711,11 +1732,10 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       const invalid = await publish()
       assert.equal(invalid.statusCode, 422)
       assert.deepEqual(invalid.json().issues.map(issue => issue.code).sort(),
-        ['INVALID_WIDGET_SETTING', 'RESOURCE_NOT_SHARED', 'UNSUPPORTED_FOOTPRINT'])
+        ['INVALID_WIDGET_SETTING', 'RESOURCE_UNAVAILABLE', 'UNSUPPORTED_FOOTPRINT'])
       await save(sensorId)
       assert.equal((await publish()).json().issues[0].code, 'INCOMPATIBLE_RESOURCE')
-      const sharePath = space + '/resources/' + lightId
-      assert.equal((await owner('PUT', sharePath)).statusCode, 204)
+      assert.equal((await setEnabled(true)).statusCode, 200)
       await save(lightId)
       const published = await publish()
       assert.equal(published.statusCode, 201, published.body)
@@ -1724,10 +1744,9 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       const publishedDisplay = (await owner('GET', space + '/displays')).json().items.find(item => item.id === displayId)
       assert.equal(publishedDisplay.publishedAt, published.json().publishedAt)
       assert.equal(publishedDisplay.publishedControlCount, 1)
-      const usage = async path => (await owner('GET', path + '/resources')).json().items
+      const usage = async () => (await provider('GET', '/resources')).json().items
         .find(item => item.id === lightId).publishedWidgetCount
-      assert.equal(await usage(space), 1)
-      assert.equal(await usage('/spaces/' + otherSpace.id), 0)
+      assert.equal(await usage(), 1)
       assert.equal((await provider('GET', '/impact', editorCookie)).statusCode, 403)
       assert.equal((await provider('DELETE', '', editorCookie)).statusCode, 403)
       assert.deepEqual((await provider('GET', '/impact')).json(), { displayIds: [displayId], ruleIds: [], resourceCount: 2 })
@@ -1759,10 +1778,10 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       const archivalPublication = await owner('POST', archivedDisplay + '/publications', { expectedVersion: 1, expectedRevisionId: null })
       assert.equal(archivalPublication.statusCode, 201, archivalPublication.body)
       assert.equal((await impact()).length, 2)
-      assert.equal(await usage(space), 2)
+      assert.equal(await usage(), 2)
       assert.equal((await owner('DELETE', archivedDisplay)).statusCode, 204)
       assert.deepEqual((await impact()).map(item => item.id), [displayId])
-      assert.equal(await usage(space), 1)
+      assert.equal(await usage(), 1)
 
       const readOnly = (await owner('POST', '/widgets/imports', {
         ...manifest, release: '1.1.0', layouts: [{ footprint: '2x2', root: { type: 'value', value: { bind: 'power.isOn' } } }],
@@ -1786,19 +1805,22 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.deepEqual(inUse.json().affectedDisplayIds, [displayId])
       assert.equal((await owner('DELETE', definitionPath)).json().code, 'WIDGET_IN_USE')
 
-      const [raced, revoked] = await Promise.all([publish(currentRevision), owner('DELETE', sharePath)])
-      assert.ok([201, 422].includes(raced.statusCode), raced.body)
-      assert.equal(revoked.statusCode, 204)
-      const activeRevision = raced.statusCode === 201 ? raced.json().id : currentRevision
+      // A binding the active revision already holds may stay through a republish while its resource is disabled.
+      const [raced, revoked] = await Promise.all([publish(currentRevision), setEnabled(false)])
+      assert.equal(raced.statusCode, 201, raced.body)
+      assert.equal(revoked.statusCode, 200)
       assert.deepEqual(await impact(), [])
-      assert.equal((await publish(activeRevision)).json().issues[0].code, 'RESOURCE_NOT_SHARED')
-      assert.equal((await owner('PUT', sharePath)).statusCode, 204)
+      const kept = await publish(raced.json().id)
+      assert.equal(kept.statusCode, 201, kept.body)
+      const activeRevision = kept.json().id
+      assert.equal(await usage(), 1)
+      assert.equal((await setEnabled(true)).statusCode, 200)
       assert.deepEqual((await impact())[0].controls, [target])
       assert.equal(await inV1Transaction(pool, db => applyResourceChanges(db, integration.id, generation, 4, {
         upserts: [], retiredKeys: [light.key],
       })), true)
       assert.deepEqual(await impact(), [])
-      assert.equal((await publish(activeRevision)).json().issues[0].code, 'RESOURCE_NOT_SHARED')
+      assert.equal((await publish(activeRevision)).json().issues[0].code, 'RESOURCE_UNAVAILABLE')
 
       const publishStatic = async expectedRevisionId => {
         const staticSave = await request('PUT', display + '/draft', {
@@ -1818,7 +1840,6 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       })), true)
       const newCatalog = (await provider('GET', '/resources')).json().items
       const newLightId = newCatalog.find(item => item.label === newLight.label).id
-      assert.equal((await owner('PUT', space + '/resources/' + newLightId)).statusCode, 204)
       await save(newLightId)
       const [publishRace, retireRace] = await Promise.all([publish(staticRevision), provider('DELETE')])
       assert.ok([[201, 409], [422, 204]].some(([a, b]) => publishRace.statusCode === a && retireRace.statusCode === b),
@@ -1840,7 +1861,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.equal(retired.secret_envelope, null)
       assert.equal(retired.connection_generation, null)
       assert.equal((await owner('GET', display + '/publications/' + revision)).statusCode, 200)
-      assert.deepEqual((await owner('GET', space + '/resources')).json().items, [])
+      assert.deepEqual((await owner('GET', space + '/resources')).json().items.filter(item => item.integrationId === integration.id), [])
       assert.equal((await owner('DELETE', definitionPath)).statusCode, 204)
       assert.equal((await owner('GET', definitionPath + '/versions/' + widget.id)).statusCode, 200)
       assert.equal((await request('GET', definitionPath + '/versions/' + widget.id, { session: editorCookie })).statusCode, 404)

@@ -21,8 +21,8 @@ export function createPaging(cursorKey: Buffer) {
     return createHmac('sha256', cursorKey).update(`${scope}:${id}`).digest()
   }
 
-  function readPage(scope: string, request: FastifyRequest) {
-    const query = validate(pageQuery, request.query)
+  function readPage(scope: string, request: FastifyRequest, input: unknown = request.query) {
+    const query = validate(pageQuery, input)
     let after: string | null = null
     if (query.cursor) {
       const cursor = cursorFormat.exec(query.cursor)

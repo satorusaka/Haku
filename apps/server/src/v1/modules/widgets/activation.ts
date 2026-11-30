@@ -55,7 +55,7 @@ async function republishAffectedDisplays(db: PoolClient, targets: WidgetVersion[
     const versions = new Map(pinned.map(version => [version.definitionId, version]))
     for (const target of targets) if (versions.has(target.definitionId)) versions.set(target.definitionId, target)
     try {
-      const bindings = await prepareRevisionBindings(db, display.space_id, configuration, [...versions.values()])
+      const bindings = await prepareRevisionBindings(db, display.id, configuration, [...versions.values()])
       await appendRevision(db, display.id, configuration, bindings)
     } catch (error) {
       if (!(error instanceof V1Problem) || error.status !== 422) throw error

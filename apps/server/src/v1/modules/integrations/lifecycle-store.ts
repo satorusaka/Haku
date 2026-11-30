@@ -140,8 +140,4 @@ export async function retireIntegration(db: PoolClient, id: string) {
   await db.query(`
     UPDATE haku_v1.resources SET retired_at = statement_timestamp() WHERE integration_id = $1 AND retired_at IS NULL
   `, [id])
-  await db.query(`
-    DELETE FROM haku_v1.resource_shares AS share USING haku_v1.resources AS resource
-    WHERE share.resource_id = resource.id AND resource.integration_id = $1
-  `, [id])
 }

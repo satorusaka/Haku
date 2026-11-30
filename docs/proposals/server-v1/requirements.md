@@ -21,11 +21,11 @@ The main structural issue is shared authorization and SQL being embedded in rout
 | ID | Requirement for release |
 | --- | --- |
 | R1 | One household installation. A local Owner bootstraps and can recover from the host. Editors join via invitation, hold one or more Space memberships, and publish in those Spaces. OIDC is optional and linked to a local account. |
-| R2 | One Space per display. The Owner shares selected integration resources with Spaces. Removing a share withdraws live access and control. User permissions and paired device credentials have separate lifecycles. |
+| R2 | One Space per display. Spaces group displays and decide which Editors can edit them. Every enabled resource is available server-wide, and disabling a resource withdraws its live state and control everywhere. User permissions and paired device credentials have separate lifecycles. |
 | R3 | Preserve stable launch URLs, expiring one-time pairing, explicit redemption, replacement and revocation. Support editable versioned drafts, atomic publication, deterministic conflicts, and revision-aware offline recovery. |
 | R4 | Support multiple instances of built-in Home Assistant and independently run adapters with a documented protocol. Expose normalized typed value and action capabilities. Provider updates are authoritative. |
-| R5 | The Owner installs declarative custom widgets, shares resources with Spaces, and sets write permission per integration. Editors can use installed widgets and publish controls for shared resources in their assigned Spaces. Definition updates are compatible with all affected publications or blocked with diagnostics. |
-| R6 | The Owner enables navigation-only Context rules for one display per rule. Rules use shared resource events, respect manual navigation and expire safely. |
+| R5 | The Owner installs declarative custom widgets, can disable individual resources, and sets write permission per integration, on by default for writable connections. Editors can use installed widgets and publish controls for any enabled resource in their assigned Spaces. Definition updates are compatible with all affected publications or blocked with diagnostics. |
+| R6 | The Owner enables navigation-only Context rules for one display per rule. Rules use enabled resource events, respect manual navigation and expire safely. |
 | R7 | Support Compose, pinned releases, v1-forward upgrade, host-side recovery, backups, restore, redacted diagnostics, and an operator guide. |
 | R8 | Keep Studio and Display Runtime usable as reference clients through a coordinated contract cutover. Preserve preview data with an explicit reset strategy and an independently restorable preview backup. |
 

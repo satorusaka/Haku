@@ -25,6 +25,7 @@ import type { Status } from './lifecycle-store.ts'
 import { createJsonConnectorTransport } from './json-connector.ts'
 import type { JsonConnectionInput } from './json-connector.ts'
 import { createObservationCache } from './observations.ts'
+import { setIntegrationWritePolicy } from './write-policy.ts'
 import type { CatalogResourceIdentity } from './observations.ts'
 
 type SocketOptions = Parameters<typeof connectExternalAdapter>[2]
@@ -356,12 +357,16 @@ export function createIntegrationLifecycle(
       const { result, capabilities } = await probeCandidate(input)
       return { result, capabilities }
     },
-    async create(input: IntegrationConfiguration, audit: AuditActor) {
+    /** Home Assistant and external adapters start with device control on (ADR-025) unless the Owner turns it off. */
+    async create(input: IntegrationConfiguration, audit: AuditActor, allowDeviceControl = true) {
       const providerInstanceId = await requireTestedProvider(input)
       const created = await inV1Transaction(pool, async db => {
         const integration = await createIntegration(db, cipher, input, providerInstanceId)
         await recordAudit(db, audit, 'integration.create', [integration.id])
-        return integration
+        if (!allowDeviceControl) return integration
+        const writable = await setIntegrationWritePolicy(db, integration.id, true)
+        await recordAudit(db, audit, 'integration.write.enable', [integration.id])
+        return writable
       })
       wake(created.id)
       return created

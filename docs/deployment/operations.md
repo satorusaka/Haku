@@ -35,6 +35,8 @@ Check the stable launch URL, current Owner and display sessions, and WebSocket r
 
 ## Upgrading from v1 release candidates
 
+The ADR-025 migration makes resources server-wide. It drops Space shares and keeps every published binding. Every resource starts enabled, and an Editor can now bind any enabled resource for displays in their Spaces. Existing connections keep their device control setting. Commands queued under a share keep their authority through the resource's new enablement. To keep a resource off every display and out of the widget picker, disable it on its integration page.
+
 The ADR-018 migration preserves accounts, integrations, Space shares, and publications. Every existing connection starts with device control off. Previous widget approvals are discarded. Pending commands become canceled and commands that may already have reached a provider become unknown.
 
 Use the updated Server, Studio, and Display Runtime together. Reload open clients after upgrading. Older local snapshots remain readable offline with controls disabled. In Studio, open Integrations and choose **Review device controls** on each connection the household should control. Review the affected published controls before choosing **Allow device control**. Existing displays pick up the change without a new publication.

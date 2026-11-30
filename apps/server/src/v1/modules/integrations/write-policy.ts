@@ -29,8 +29,7 @@ export async function listIntegrationWriteImpact(pool: Pool, id: string, after: 
       JOIN haku_v1.display_revision_bindings AS binding ON binding.resource_id = resource.id AND binding.power_control
       JOIN haku_v1.displays AS display ON display.id = binding.display_id AND display.active_revision_id = binding.revision_id
       JOIN haku_v1.spaces AS space ON space.id = display.space_id AND NOT space.archived
-      JOIN haku_v1.resource_shares AS share ON share.space_id = space.id AND share.resource_id = resource.id
-      WHERE resource.integration_id = $1 AND resource.retired_at IS NULL AND $4 = ANY(resource.capabilities)
+      WHERE resource.integration_id = $1 AND resource.retired_at IS NULL AND resource.enablement_id IS NOT NULL AND $4 = ANY(resource.capabilities)
         AND NOT display.archived AND ($2::uuid IS NULL OR display.id > $2)
     ), selected_displays AS (
       SELECT DISTINCT id, "displayName", "spaceName" FROM eligible ORDER BY id LIMIT $3

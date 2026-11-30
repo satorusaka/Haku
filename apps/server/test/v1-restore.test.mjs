@@ -97,10 +97,26 @@ test('v1 forward migration preserves data and restore cancels prior authority an
 
     await migrateV1Schema(client, migrations.filter(migration => migration.name < '0028_'), role)
     assert.equal((await client.query('SELECT count(*)::int AS count FROM haku_v1.control_grants')).rows[0].count, 1)
-    await migrateV1Schema(client, migrations, role)
-    await checkV1Schema(client, migrations)
+    await migrateV1Schema(client, migrations.filter(migration => migration.name < '0036_'), role)
     assert.equal((await client.query('SELECT joined_at FROM haku_v1.space_memberships WHERE account_id = $1', [editor])).rows[0].joined_at, null)
     assert.equal((await client.query('SELECT shared_at FROM haku_v1.resource_shares WHERE id = $1', [share])).rows[0].shared_at, null)
+    // A command queued under a share survives the move to server-wide resources (ADR-025).
+    const upgradePolicy = randomUUID()
+    await client.query('UPDATE haku_v1.integrations SET write_policy_id = $1 WHERE id = $2', [upgradePolicy, integration])
+    await client.query(`UPDATE haku_v1.runtime_commands SET write_policy_id = $1, share_id = $2, status = 'accepted'
+      WHERE status = 'canceled'`, [upgradePolicy, share])
+    await migrateV1Schema(client, migrations, role)
+    await checkV1Schema(client, migrations)
+    assert.equal((await client.query("SELECT to_regclass('haku_v1.resource_shares') AS name")).rows[0].name, null)
+    assert.equal((await client.query(`SELECT count(*)::int AS count FROM information_schema.columns
+      WHERE table_schema = 'haku_v1' AND column_name = 'share_id'`)).rows[0].count, 0)
+    assert.deepEqual((await client.query(`SELECT command.status, command.enablement_id = resource.enablement_id AS current
+      FROM haku_v1.runtime_commands AS command JOIN haku_v1.resources AS resource ON resource.id = command.resource_id
+      WHERE command.status = 'accepted'`)).rows, [{ status: 'accepted', current: true }])
+    assert.equal((await client.query('SELECT count(*)::int AS count FROM haku_v1.resources WHERE enablement_id IS NULL')).rows[0].count, 0)
+    assert.equal((await client.query('SELECT count(*)::int AS count FROM haku_v1.context_rule_activations')).rows[0].count, 1)
+    await client.query(`UPDATE haku_v1.runtime_commands SET status = 'canceled', write_policy_id = NULL WHERE status = 'accepted'`)
+    await client.query('UPDATE haku_v1.integrations SET write_policy_id = NULL WHERE id = $1', [integration])
     assert.deepEqual((await client.query('SELECT secret_envelope, write_policy_id FROM haku_v1.integrations')).rows,
       [{ secret_envelope: 'v1.fixture', write_policy_id: null }])
     assert.deepEqual((await client.query('SELECT input_key, power_control FROM haku_v1.display_revision_bindings ORDER BY input_key')).rows,
@@ -111,8 +127,9 @@ test('v1 forward migration preserves data and restore cancels prior authority an
     // Seed post-migration authority and work to exercise the restore independently of the forward migration.
     const policy = randomUUID()
     await client.query('UPDATE haku_v1.integrations SET write_policy_id = $1 WHERE id = $2', [policy, integration])
-    await client.query(`UPDATE haku_v1.runtime_commands SET write_policy_id = $1, share_id = $2,
-      status = CASE status WHEN 'unknown' THEN 'dispatching' ELSE 'accepted' END WHERE status IN ('unknown', 'canceled')`, [policy, share])
+    await client.query(`UPDATE haku_v1.runtime_commands AS command SET write_policy_id = $1, enablement_id = resource.enablement_id,
+      status = CASE command.status WHEN 'unknown' THEN 'dispatching' ELSE 'accepted' END
+      FROM haku_v1.resources AS resource WHERE resource.id = command.resource_id AND command.status IN ('unknown', 'canceled')`, [policy])
 
     const count = async table => (await client.query(`SELECT count(*)::int AS count FROM haku_v1.${table}`)).rows[0].count
 
@@ -138,7 +155,7 @@ test('v1 forward migration preserves data and restore cancels prior authority an
     assert.deepEqual((await client.query(`SELECT id, status, secret_envelope, connection_generation, configuration_version, write_policy_id
       FROM haku_v1.integrations`)).rows, [{ id: integration, status: 'disabled', secret_envelope: null, connection_generation: null, configuration_version: '1', write_policy_id: null }])
     assert.equal((await client.query('SELECT active_revision_id FROM haku_v1.displays')).rows[0].active_revision_id, revision)
-    assert.equal(await count('resource_shares'), 1)
+    assert.equal(await count('resources'), 3)
     assert.equal(await count('context_rule_versions'), 1)
     assert.equal(await count('accounts'), 2)
     await assert.rejects(client.query('UPDATE haku_v1.integrations SET enabled = true'), { code: '23514' })

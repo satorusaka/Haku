@@ -300,8 +300,10 @@ test('extensions verify GitHub releases and retain published bindings through up
   assert.equal((await body('PUT', provider + '/write-policy', { allowDeviceControl: true }, 409)).code, 'INTEGRATION_READ_ONLY')
   const resources = () => body('GET', provider + '/resources')
   const resource = await waitFor(async () => (await resources()).items.find(item => item.label === 'Media disk' && item.availability === 'ready'))
-  assert.equal((await body('GET', '/spaces/' + spaceId + '/resources', undefined, 200, editor)).items.length, 0)
-  await call('PUT', '/spaces/' + spaceId + '/resources/' + resource.id, undefined, 204)
+  // JSON connectors stay read-only, and their resources are available to Editors without a share step (ADR-025).
+  assert.equal(enrolled.json().allowDeviceControl, false)
+  assert.ok((await body('GET', '/spaces/' + spaceId + '/resources?capability=' + resource.capabilities[0], undefined, 200, editor))
+    .items.some(item => item.id === resource.id))
   await call('GET', '/spaces/' + otherId + '/resources', undefined, 404, editor)
   await call('GET', provider + '/resources', undefined, 403, editor)
   const display = await body('POST', '/spaces/' + spaceId + '/displays', { name: 'Metrics screen' }, 201)
