@@ -32,9 +32,9 @@ export function shaderColors(background: ShaderBackground, keyHex: string, appea
   return background.colors ?? keyRamp(keyHex, appearance)
 }
 
-/** Whether the shader moves: never in Low power or with reduced motion, and never for the static Waves preset. */
+/** Whether the shader moves: never in Low power or with reduced motion, or at speed 0. */
 export function shaderAnimates(background: ShaderBackground, lowPower: boolean, reducedMotion: boolean) {
-  return background.speed > 0 && background.preset !== 'waves' && !lowPower && !reducedMotion
+  return background.speed > 0 && !lowPower && !reducedMotion
 }
 
 /** The frame, in shader milliseconds, after `elapsedMs` of wall time at the background's speed. */

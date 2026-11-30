@@ -29,13 +29,13 @@ test('shaders default to a ramp of the key colour, dark on dark displays and lig
   assert.deepEqual(shaderColors({ ...background, colors: ['#000000', '#ffffff'] }, '#54d8f4', 'dark'), ['#000000', '#ffffff'])
 })
 
-test('shaders hold a still frame in Low power, with reduced motion, at speed 0 and for Waves', () => {
+test('shaders hold a still frame in Low power, with reduced motion and at speed 0', () => {
   const background = { type: 'shader', preset: 'meshGradient', colors: null, speed: 1 }
   assert.equal(shaderAnimates(background, false, false), true)
   assert.equal(shaderAnimates(background, true, false), false)
   assert.equal(shaderAnimates(background, false, true), false)
   assert.equal(shaderAnimates({ ...background, speed: 0 }, false, false), false)
-  assert.equal(shaderAnimates({ ...background, preset: 'waves' }, false, false), false)
+  assert.equal(shaderAnimates({ ...background, preset: 'warp' }, false, false), true)
   assert.equal(shaderFrame(background, 5000, false), stillFrame)
 })
 

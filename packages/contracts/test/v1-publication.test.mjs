@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import test from 'node:test'
-import { referenceProfile, v1ConfigurationSchema, v1PublicationIssues } from '@haku/contracts'
+import { referenceProfile, v1BackgroundSchema, v1ConfigurationSchema, v1PublicationIssues } from '@haku/contracts'
 
 const definitionId = randomUUID()
 const widgets = [randomUUID(), randomUUID()].map(id => ({ id, definitionId, bindings: {}, settings: {} }))
@@ -31,4 +31,10 @@ test('rejects placements beyond the right or bottom edge', () => {
 
 test('rejects placements that overlap by one cell', () => {
   assert.deepEqual(issues({ col: 0, row: 0 }, { col: 1, row: 1 }), [[placementPath + 1, 'OVERLAPPING_PLACEMENT']])
+})
+
+test('a Waves shader background from before the swap reads as Warp', () => {
+  const background = { type: 'shader', preset: 'waves', colors: null, speed: 1 }
+  assert.deepEqual(v1BackgroundSchema.parse(background), { ...background, preset: 'warp' })
+  assert.equal(v1BackgroundSchema.safeParse({ ...background, preset: 'ripples' }).success, false)
 })

@@ -214,8 +214,8 @@ function ShaderOptions({ value, keyColor, appearance, readOnly, onChange }: {
       {value.colors.map((color, index) => <ColorInput key={index} label={`Shader colour ${index + 1}`} value={color} readOnly={readOnly}
         onChange={next => onChange({ ...value, colors: value.colors!.map((item, at) => at === index ? next : item) })} />)}
     </div>}
-    {value.preset !== "waves" && <Level label="Speed" min={0} max={2} step={0.25} value={value.speed} readOnly={readOnly}
-      format={speed => speed === 0 ? "Still" : `${speed}×`} onCommit={speed => onChange({ ...value, speed })} />}
+    <Level label="Speed" min={0} max={2} step={0.25} value={value.speed} readOnly={readOnly}
+      format={speed => speed === 0 ? "Still" : `${speed}×`} onCommit={speed => onChange({ ...value, speed })} />
     <p className="text-xs text-haku-secondary">Shaders hold still in Low power and when the display asks for reduced motion.</p>
   </div>
 }
