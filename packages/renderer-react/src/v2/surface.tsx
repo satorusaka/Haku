@@ -1,7 +1,7 @@
 import { createContext, useContext, type CSSProperties, type ReactNode } from 'react'
 import { defaultDisplayStyle, styleVariables, type DisplayStyle } from './style.ts'
 
-const StyleContext = createContext<DisplayStyle>(defaultDisplayStyle)
+export const StyleContext = createContext<DisplayStyle>(defaultDisplayStyle)
 
 /** The display style that widgets inside a StyledSurface render with. */
 export function useDisplayStyle() {

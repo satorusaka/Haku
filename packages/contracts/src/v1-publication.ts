@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { gridFits } from './grid-geometry.ts'
+import { gridFits, isGeneratedGrid } from './grid-geometry.ts'
 import { gridProfileSchema, overlaps } from './display.ts'
 import type { FieldIssue } from './messages.ts'
 
@@ -92,7 +92,11 @@ export const v1DraftParkingSchema = z.array(z.strictObject({
 
 export type V1DraftParking = z.infer<typeof v1DraftParkingSchema>
 
-export function v1PublicationIssues(config: V1Configuration, requireEnabledLayouts = false): FieldIssue[] {
+/**
+ * Issues that block publishing. Publishing also requires each enabled orientation's layouts and generated grids;
+ * an already published revision is checked without those, so revisions saved before grids were generated still run.
+ */
+export function v1PublicationIssues(config: V1Configuration, requireEnabledLayouts = false, requireGeneratedGrids = requireEnabledLayouts): FieldIssue[] {
   const issues: FieldIssue[] = []
   const add = (path: string, code: string, message: string) => {
     if (issues.length < 100) issues.push({ path, code, message })
@@ -108,6 +112,12 @@ export function v1PublicationIssues(config: V1Configuration, requireEnabledLayou
   }
   if (!config.profiles[config.defaultOrientation]) {
     add('/configuration/defaultOrientation', 'MISSING_PROFILE', 'Define the grid profile for the default orientation.')
+  }
+  for (const direction of orientation.options) {
+    const profile = config.profiles[direction]
+    if (requireGeneratedGrids && profile && !isGeneratedGrid(profile)) {
+      add(`/configuration/profiles/${direction}`, 'GRID_MISMATCH', 'Use the grid generated for this screen size and zoom.')
+    }
   }
 
   const instanceIds = new Set<string>()

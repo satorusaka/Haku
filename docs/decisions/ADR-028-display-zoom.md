@@ -1,6 +1,6 @@
 # ADR-028 · Display zoom changes the grid
 
-**Status** · Accepted by the project owner on 29 November 2026. Implementation pending ([HAK-108](https://linear.app/haku-displays/issue/HAK-108)). The calibration mismatch between the designs and the contract stays open in the [display system](../architecture/display-system.md#calibration-and-reference-grid).
+**Status** · Accepted by the project owner on 29 November 2026 ([HAK-108](https://linear.app/haku-displays/issue/HAK-108)). Amended on 30 November 2026: grids are generated from any screen size, and the contract's spacing is kept ([HAK-117](https://linear.app/haku-displays/issue/HAK-117)).
 
 ## Context
 
@@ -9,10 +9,31 @@ Displays range from small panels viewed across a room to large monitors seen up 
 ## Decision
 
 - Each display profile has a **zoom** of 75%, 100% (default), 125%, 150% or 200%.
-- Zoom scales the cell pitch, which changes the grid. On the 800 × 480 reference the grids are about 13 × 8, 10 × 6, 8 × 4, 6 × 4 and 5 × 3. The display profile contract fixes the exact grids, rounded so that cells stay square and margins even.
+- Zoom scales the cell pitch, which changes the grid. On the 800 × 480 reference the grids are 13 × 8, 10 × 6, 8 × 5, 7 × 4 and 5 × 3. The display profile contract fixes the exact grids, rounded so that cells stay close to square, with even margins (amended 30 November 2026; see [Generated grids](#generated-grids)).
 - The renderer sizes type roles, icons, spacing, corner radius and touch targets from the cell pitch. A widget looks the same at every zoom, only physically larger or smaller. Authors design in cells and roles and never see zoom.
 - Zoom is set in Studio as part of the display profile and takes effect when the display is published. Studio shows which widgets no longer fit and keeps them Unplaced until they're moved. The device shows the zoom but can't change it.
 - Touch targets stay at least 44 × 44 CSS px at 75%. Studio doesn't offer a widget at a footprint where its controls would fall below that size.
+
+## Generated grids
+
+Added on 30 November 2026. A profile is a screen size in CSS px plus a zoom, and the grid is derived from them by `generateGrid` in `@haku/contracts`, which the server, Studio and the display share.
+
+- Padding is 12 px and gaps are 8 px on every profile. The designs' 15/11 px padding and 10 px gap are retired.
+- The target pitch is 78.4 px at 100% (the reference, (800 − 24 + 8) / 10) multiplied by the zoom.
+- Each axis is its usable length divided by the target pitch, rounded. One more and one fewer are also tried on each axis, and the pair with the squarest cells nearest the target pitch wins. Cells stretch slightly to fill the screen.
+- A grid has 2 to 40 cells per axis. A zoom step outside that is unavailable for the screen.
+- The profile stores the screen size, zoom and the derived grid. Publishing fails with `GRID_MISMATCH` if the stored grid isn't the generated one. Revisions published before this keep running unchanged.
+- The renderer takes the cell pitch from the profile (the geometric mean of the horizontal and vertical steps).
+
+| Screen | 75% | 100% | 125% | 150% | 200% |
+| --- | --- | --- | --- | --- | --- |
+| 800 × 480 | 13 × 8 | 10 × 6 | 8 × 5 | 7 × 4 | 5 × 3 |
+| 1024 × 600 | 17 × 10 | 12 × 7 | 10 × 6 | 9 × 5 | 7 × 4 |
+| 1280 × 800 | 21 × 13 | 16 × 10 | 13 × 8 | 11 × 7 | 8 × 5 |
+| 1920 × 1080 | 32 × 18 | 25 × 14 | 20 × 11 | 16 × 9 | 12 × 7 |
+| 2560 × 1440 | Unavailable | 32 × 18 | 25 × 14 | 22 × 12 | 16 × 9 |
+
+Portrait screens use the same grids transposed.
 
 ## Alternatives
 

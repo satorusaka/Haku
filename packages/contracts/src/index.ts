@@ -1,5 +1,5 @@
-export { gridProfileSchema, overlaps } from './display.ts'
-export type { GridProfile, Orientation, Placement } from './display.ts'
+export { displayZooms, displayZoomSchema, gridProfileSchema, overlaps } from './display.ts'
+export type { DisplayZoom, GridProfile, Orientation, Placement } from './display.ts'
 export { fieldIssues } from './messages.ts'
 export type { FieldIssue } from './messages.ts'
 
@@ -42,7 +42,7 @@ export {
 } from './v1-studio.ts'
 export type { V1OwnerOverview } from './v1-studio.ts'
 
-export const referenceProfile = { cols: 10, rows: 6, widthCssPx: 800, heightCssPx: 480, paddingCssPx: 12, gapCssPx: 8 }
+export const referenceProfile = { cols: 10, rows: 6, widthCssPx: 800, heightCssPx: 480, paddingCssPx: 12, gapCssPx: 8, zoom: 100 as const }
 
 export {
   extensionDigestSchema, extensionIdSchema, extensionLabelSchema, extensionRepositorySchema, extensionVersionSchema,
@@ -50,7 +50,9 @@ export {
 } from './v1-extensions.ts'
 export type { V1ExtensionManifest, V1JsonConnector } from './v1-extensions.ts'
 
-export { gridFits, gridMetrics, gridRect } from './grid-geometry.ts'
+export {
+  availableZooms, generateGrid, gridCellLimits, gridFits, gridGapCssPx, gridMetrics, gridPaddingCssPx, gridPitch, gridRect, isGeneratedGrid, referencePitchCssPx,
+} from './grid-geometry.ts'
 export {
   v1ExtensionActivationSchema, v1ExtensionBrowseSchema, v1ExtensionInstalledListSchema, v1ExtensionPreviewSchema, v1ExtensionReleaseListSchema,
   v1ExtensionSourceListSchema, v1ExtensionSourceSchema, v1ExtensionDetailSchema, v1ExtensionImpactSchema,

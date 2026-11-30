@@ -1,0 +1,72 @@
+import type { V1Background } from '@haku/contracts'
+import { hexToOklch, type Appearance } from './style.ts'
+// Background maths (ADR-005, HAK-127): which image rendition to load, the colours a shader uses and the frame it
+// shows. Pure functions, so they are testable in Node.
+
+export const renditionWidths = [640, 1280, 1920, 2560] as const
+/** Shaders redraw at 30 fps at most, so an animated background costs a display half its refresh budget at worst. */
+export const shaderFps = 30
+/** The frame a still shader shows (Low power, reduced motion, or speed 0), so every display shows the same picture. */
+export const stillFrame = 12_000
+
+/** The smallest rendition that covers the screen in device pixels; the 640 px one in Low power (ADR-030). */
+export function renditionWidth(screenCssPx: number, pixelRatio: number, lowPower: boolean) {
+  if (lowPower) return 640
+  const needed = screenCssPx * Math.max(1, pixelRatio)
+  return renditionWidths.find(width => width >= needed) ?? 2560
+}
+
+/** Four colours around the key colour's hue, dark on a dark display and light on a light one. */
+export function keyRamp(keyHex: string, appearance: Appearance) {
+  const key = hexToOklch(keyHex)
+  const steps = appearance === 'dark'
+    ? [{ l: 0.16, c: 0.03, h: 0 }, { l: 0.3, c: 0.08, h: -25 }, { l: Math.min(0.72, key.l), c: Math.min(key.c, 0.14), h: 0 }, { l: 0.22, c: 0.06, h: 30 }]
+    : [{ l: 0.96, c: 0.015, h: 0 }, { l: 0.86, c: 0.05, h: -25 }, { l: Math.max(0.7, key.l), c: Math.min(key.c, 0.12), h: 0 }, { l: 0.92, c: 0.04, h: 30 }]
+  return steps.map(step => oklchToHex({ l: step.l, c: step.c, h: key.h + step.h }))
+}
+
+export type ShaderBackground = Extract<V1Background, { type: 'shader' }>
+
+/** The colours a shader paints with: the author's, or a ramp of the key colour. */
+export function shaderColors(background: ShaderBackground, keyHex: string, appearance: Appearance) {
+  return background.colors ?? keyRamp(keyHex, appearance)
+}
+
+/** Whether the shader moves: never in Low power or with reduced motion, and never for the static Waves preset. */
+export function shaderAnimates(background: ShaderBackground, lowPower: boolean, reducedMotion: boolean) {
+  return background.speed > 0 && background.preset !== 'waves' && !lowPower && !reducedMotion
+}
+
+/** The frame, in shader milliseconds, after `elapsedMs` of wall time at the background's speed. */
+export function shaderFrame(background: ShaderBackground, elapsedMs: number, animates: boolean) {
+  if (!animates) return stillFrame
+  const frames = Math.floor((elapsedMs * shaderFps) / 1000 + 1e-9)
+  return stillFrame + Math.round((frames * 1000 * background.speed) / shaderFps)
+}
+
+/** A CSS gradient of the same colours, for displays without WebGL 2. */
+export function shaderFallback(colors: string[]) {
+  return `linear-gradient(135deg, ${colors.join(', ')})`
+}
+
+type Oklch = { l: number; c: number; h: number }
+
+/** OKLCH to #rrggbb, clamped to sRGB. Shaders take hex colours, not CSS colour functions. */
+export function oklchToHex({ l, c, h }: Oklch) {
+  const rad = (h * Math.PI) / 180
+  const a = c * Math.cos(rad)
+  const b = c * Math.sin(rad)
+  const l_ = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3
+  const m_ = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3
+  const s_ = (l - 0.0894841775 * a - 1.291485548 * b) ** 3
+  const linear = [
+    4.0767416621 * l_ - 3.3077115913 * m_ + 0.2309699292 * s_,
+    -1.2684380046 * l_ + 2.6097574011 * m_ - 0.3413193965 * s_,
+    -0.0041960863 * l_ - 0.7034186147 * m_ + 1.707614701 * s_,
+  ]
+  return `#${linear.map(value => {
+    const v = Math.min(1, Math.max(0, value))
+    const encoded = v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055
+    return Math.round(encoded * 255).toString(16).padStart(2, '0')
+  }).join('')}`
+}

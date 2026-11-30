@@ -2,6 +2,10 @@ const prefix = '__HAKU_CACHE_PREFIX__'
 const version = prefix + '__HAKU_VERSION__'
 const shell = '/display/shell'
 const assets = /* HAKU_ASSETS */ []
+// Background image renditions never change, so the display keeps the ones it has shown for offline use (HAK-126).
+const images = 'haku-display-images'
+const imagePath = /^\/api\/v1\/runtime\/background-images\/[0-9a-f-]{36}\/renditions\/\d+$/
+const imageLimit = 48
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(version).then((cache) => cache.addAll([shell, ...assets])))
@@ -27,6 +31,19 @@ self.addEventListener('fetch', (event) => {
         if (response.status < 500) return response
       } catch { /* The last installed shell supports offline startup. */ }
       return (await (await caches.open(version)).match(shell)) ?? Response.error()
+    })())
+  } else if (imagePath.test(url.pathname)) {
+    event.respondWith((async () => {
+      const cache = await caches.open(images)
+      const saved = await cache.match(url.pathname)
+      if (saved) return saved
+      const response = await fetch(request)
+      if (response.ok) {
+        await cache.put(url.pathname, response.clone())
+        const keys = await cache.keys()
+        await Promise.all(keys.slice(0, Math.max(0, keys.length - imageLimit)).map(key => cache.delete(key)))
+      }
+      return response
     })())
   } else if (assets.includes(url.pathname)) {
     event.respondWith((async () => (await (await caches.open(version)).match(url.pathname)) ?? fetch(request))())

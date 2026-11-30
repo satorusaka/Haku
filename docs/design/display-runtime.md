@@ -6,16 +6,16 @@ Give the calibrated page to the widgets. Keep page navigation, connection status
 
 ## Grid and footprints
 
-The [display system](../architecture/display-system.md) owns geometry. In the designs, the 800 × 480 CSS px reference uses 10 columns × 6 rows with 68 px cells, 10 px gaps and an origin at (15, 11). The current profile contract uses one 12 px padding and 8 px gaps instead; the difference is an [open item in the display system](../architecture/display-system.md#calibration-and-reference-grid). A widget at column c, row r with footprint w × h sits at (15 + 78c, 11 + 78r) and measures (78w − 10) × (78h − 10). Placements keep their geometry through loading, offline states, errors, viewport changes and changing values. Portrait displays use their own layout under [ADR-019](../decisions/ADR-019-display-level-orientation.md).
+The [display system](../architecture/display-system.md) owns geometry. The 800 × 480 CSS px reference uses 10 columns × 6 rows with 12 px padding and 8 px gaps, so cells are about 70 × 69 px and the pitch is 78.4 × 77.3 px. Other screens and zoom levels get a [generated grid](../decisions/ADR-028-display-zoom.md#generated-grids). Placements keep their geometry through loading, offline states, errors, viewport changes and changing values. Portrait displays use their own layout under [ADR-019](../decisions/ADR-019-display-level-orientation.md).
 
 | Footprint | Size at 800 × 480 | Useful content |
 | --- | --- | --- |
-| XS · 1×1 | 68 × 68 | A short value, a binary state or one action |
-| XS wide · 2×1 | 146 × 68 | Icon, short label and value, or a single control |
-| S · 2×2 | 146 × 146 | Identity, primary value or state, and one action or supporting item |
-| M · 4×2 | 302 × 146 | A primary value with a few supporting rows or one small chart |
-| L · 4×4 | 302 × 302 | A bounded list, chart, artwork or set of controls |
-| XL · 6×4 | 458 × 302 | A focal composition with distinct regions |
+| XS · 1×1 | 70 × 69 | A short value, a binary state or one action |
+| XS wide · 2×1 | 149 × 69 | Icon, short label and value, or a single control |
+| S · 2×2 | 149 × 147 | Identity, primary value or state, and one action or supporting item |
+| M · 4×2 | 306 × 147 | A primary value with a few supporting rows or one small chart |
+| L · 4×4 | 306 × 301 | A bounded list, chart, artwork or set of controls |
+| XL · 6×4 | 462 × 301 | A focal composition with distinct regions |
 
 Type comes from the `Display/*` text styles in the [tokens](handoff/tokens.json): numerals at 40, 64 and 96 px, body 18, title 24, mono labels 14 and captions 13. Follow the long-value rules in the [design direction](direction.md#display-runtime): values never wrap, labels truncate on one line, titles get two lines, and units scale instead of the type shrinking.
 
@@ -49,7 +49,10 @@ The [display contract](../decisions/ADR-012-mvp-display-contract.md) governs cac
 
 - The page indicator is hidden at rest and appears only while changing pages.
 - Notices (Reconnecting, Offline, Catching up, Rule, Idle return, Calibration) are a glass pill at the top centre over the widgets.
-- Device settings open with a swipe down from a thin top-edge zone, or from a keyboard shortcut.
+- Device settings open with a swipe down from a thin top-edge zone, or from a keyboard shortcut. They are saved on the server (ADR-030); the display keeps its last copy for offline use, and values older displays kept in browser storage are imported once.
+- Appearance follows the display's mode. Automatic uses the server's sunrise and sunset schedule, falling back to the custom times past the week it covers. A page's surface and rendering override the display's.
+- Night dimming lowers brightness to its level between dark and light times, and widgets show their Ambient variant while dimmed.
+- Backgrounds (ADR-005) sit under the widgets: a colour, an uploaded image at the smallest rendition that covers the screen, or a Paper shader drawn at 30 fps at most. Low power and reduced motion hold shaders on a still frame, and Low power loads the 640 px image. Without WebGL 2 a shader shows a gradient of its colours.
 - Keyboard and remote focus is a 2 px key-coloured ring 4 px outside the widget.
 
 Test bright and dark imagery, low-powered devices and the intended viewing distance. Favour stable values and restrained animation, and keep an opaque fallback for blur.

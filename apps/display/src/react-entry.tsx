@@ -1,63 +1,46 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { DisplayGrid, DisplaySurface, WidgetV2, type WidgetIntent } from '@haku/renderer-react'
-import type { GridProfile, Orientation } from '@haku/contracts'
+import { DisplayGrid, DisplaySurface, referenceCellPitch, WidgetV2, type WidgetIntent } from '@haku/renderer-react'
+import { displayV1 } from '@haku/browser/v1'
+import type { GridProfile, V1AppearanceSchedule, V1DisplaySettings } from '@haku/contracts'
 import '@haku/renderer-react/style.css'
+import { displayStyle, isNight, pageBackground, screenBrightness } from './appearance.ts'
 import { createV1DisplayController } from './v1-controller.ts'
+import { createV1SettingsStore } from './v1-settings.ts'
 import './react-runtime.css'
 
 const displayId = location.pathname.split('/').filter(Boolean).at(-1) ?? ''
 
 function ReactDisplay() {
-  const [controller] = useState(() => createV1DisplayController(displayId))
+  const [store] = useState(() => createV1SettingsStore(displayId))
+  const [controller] = useState(() => createV1DisplayController(displayId, { onSettings: versions => void store.changed(versions) }))
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot)
+  // Settings live on the server (ADR-030); the display shows its saved copy until it reads them again.
+  const { settings, runtime, saving, error: settingsError } = useSyncExternalStore(store.subscribe, store.getSnapshot)
+  const save = (change: Partial<V1DisplaySettings>) => void store.save(change)
+  const night = useNight(runtime?.schedule, settings.appearance)
+  const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const [bounds, setBounds] = useState({ width: window.innerWidth, height: window.innerHeight })
   const [banners, setBanners] = useState(false)
   const [controls, setControls] = useState(false)
   const swipe = useRef<{ x: number; y: number; id: number } | null>(null)
-  const settings = useRef<HTMLDialogElement>(null)
+  const sheet = useRef<HTMLDialogElement>(null)
   const controlTimer = useRef<number | undefined>(undefined)
-  const [preference, setPreference] = useState<Orientation | 'auto'>(() => {
-    try {
-      const value = localStorage.getItem(`haku-orientation:${displayId}`)
-      return value === 'portrait' || value === 'landscape' ? value : 'auto'
-    } catch { return 'auto' }
-  })
-  // Idle return to Home is a device setting: seconds of inactivity, or 0 for never.
-  const [idleSeconds, setIdleSeconds] = useState(() => {
-    try {
-      const value = Number(localStorage.getItem(`haku-idle-return:${displayId}`) ?? 60)
-      return value === 0 || (Number.isInteger(value) && value >= 15 && value <= 3600) ? value : 60
-    } catch { return 60 }
-  })
-  // Software brightness dims the page for screens without a hardware control.
-  const [brightness, setBrightness] = useState(() => {
-    try {
-      const value = Number(localStorage.getItem(`haku-brightness:${displayId}`) ?? 100)
-      return Number.isFinite(value) && value >= 30 && value <= 100 ? value : 100
-    } catch { return 100 }
-  })
-  function changeBrightness(value: number) {
-    setBrightness(value)
-    try { localStorage.setItem(`haku-brightness:${displayId}`, String(value)) } catch { /* Optional preference. */ }
-  }
-  // Calibration (R15): keep the profile's size, or scale the grid to fill this screen.
-  const [fill, setFill] = useState(() => { try { return localStorage.getItem(`haku-fill:${displayId}`) === 'screen' } catch { return false } })
-  function changeFill(value: boolean) {
-    setFill(value)
-    try { localStorage.setItem(`haku-fill:${displayId}`, value ? 'screen' : 'profile') } catch { /* Optional preference. */ }
-  }
+  const preference = settings.orientation
+  const idleSeconds = settings.idleReturnSeconds
+  const fill = settings.fill === 'screen'
   const [calibrating, setCalibrating] = useState(false)
-  function changeIdle(value: number) {
-    setIdleSeconds(value)
-    try { localStorage.setItem(`haku-idle-return:${displayId}`, String(value)) } catch { /* Optional preference. */ }
-  }
   useEffect(() => {
     function resize() { setBounds({ width: window.innerWidth, height: window.innerHeight }) }
     window.addEventListener('resize', resize)
     void controller.start()
+    void store.refresh()
+    // The schedule covers a week of sunrises and sunsets; read it again before it runs out.
+    const schedule = window.setInterval(() => void store.refreshSchedule(), 3600_000)
     return () => {
       controller.stop()
+      store.stop()
+      window.clearInterval(schedule)
       window.removeEventListener('resize', resize)
       window.clearTimeout(controlTimer.current)
     }
@@ -83,13 +66,13 @@ function ReactDisplay() {
   }
   useEffect(() => {
     function keyboard(event: KeyboardEvent) {
-      if (event.altKey || event.ctrlKey || event.metaKey || settings.current?.open) return
+      if (event.altKey || event.ctrlKey || event.metaKey || sheet.current?.open) return
       const target = event.target as HTMLElement
       if (target.closest('button,input,select,a')) return
       if (event.key === 'ArrowLeft') move(-1)
       else if (event.key === 'ArrowRight') move(1)
       else if (event.key === 'Home' && config?.homePageId) controller.navigate(config.homePageId)
-      else if (event.key.toLowerCase() === 's') settings.current?.showModal()
+      else if (event.key.toLowerCase() === 's') sheet.current?.showModal()
       else return
       event.preventDefault()
     }
@@ -107,13 +90,19 @@ function ReactDisplay() {
     if (!first || first.id !== event.pointerId) return
     const x = event.clientX - first.x
     const y = event.clientY - first.y
-    if (first.y < 24 && y > 56 && Math.abs(y) > Math.abs(x)) settings.current?.showModal()
+    if (first.y < 24 && y > 56 && Math.abs(y) > Math.abs(x)) sheet.current?.showModal()
     else if (Math.abs(x) >= 56 && Math.abs(x) > Math.abs(y) * 1.4) move(x < 0 ? 1 : -1)
   }
-  function changeOrientation(value: typeof preference) {
-    setPreference(value)
-    try { localStorage.setItem(`haku-orientation:${displayId}`, value) } catch { /* Optional preference. */ }
-  }
+  useEffect(() => {
+    if (state.mode !== 'retired') return
+    store.clear()
+    // Retiring clears the background images saved for offline use, with the pages.
+    if ('caches' in window) void caches.delete('haku-display-images').catch(() => undefined)
+  }, [state.mode, store])
+  // Studio offers this screen's size as a preset when it lays out pages (ADR-028).
+  useEffect(() => {
+    if (state.mode === 'live' || state.mode === 'waiting') store.reportViewport(bounds.width, bounds.height)
+  }, [state.mode, bounds.width, bounds.height, store])
 
   // Full-screen states (Haku Flows R6, R7, R16, R17, R19, F8–F10): eyebrow, title, one sentence, and a quiet footnote.
   const address = `${location.host}${location.pathname}`
@@ -141,11 +130,15 @@ function ReactDisplay() {
     : mismatch && profile ? `Screen size changed ${bounds.width} × ${bounds.height} vs ${profile.widthCssPx} × ${profile.heightCssPx}` : ''
   const frames = new Map(state.snapshot?.widgets.map(widget => [widget.instanceId, widget]))
   const versions = new Map(state.snapshot?.definitions.map(version => [version.definitionId, version.package] as const))
-  return <DisplaySurface>
-    <main className="react-display" style={brightness < 100 ? { filter: `brightness(${brightness / 100})` } : undefined} onPointerDown={startSwipe} onPointerUp={finishSwipe} onPointerCancel={() => { swipe.current = null }}
+  // Page overrides apply to the page on screen; light and dark stay per display (ADR-027).
+  const style = { ...displayStyle(settings, night, page, reducedMotion), cellPitch: referenceCellPitch }
+  // Night dimming lowers brightness and shows widgets' Ambient variants (ADR-030).
+  const { brightness, dimmed } = screenBrightness(settings, night)
+  return <DisplaySurface style={style}>
+    <main className="react-display" data-dimmed={dimmed || undefined} style={brightness < 100 ? { filter: `brightness(${brightness / 100})` } : undefined} onPointerDown={startSwipe} onPointerUp={finishSwipe} onPointerCancel={() => { swipe.current = null }}
       onPointerMove={event => { if (event.pointerType === 'mouse' && event.clientY > bounds.height - 48) showControls() }}>
       {page && profile && layout ? <Viewport profile={profile} bounds={bounds} mismatch={mismatch && !fill} fill={fill}>
-        <DisplayGrid page={page} layout={layout} profile={profile} renderWidget={(widget, rows, cols) => {
+        <DisplayGrid page={page} layout={layout} profile={profile} background={pageBackground(config, page)} imageUrl={displayV1.imageUrl} renderWidget={(widget, rows, cols) => {
           const live = frames.get(widget.id)
           const data = live && !state.ready ? {
             ...live, availableActions: [],
@@ -156,7 +149,7 @@ function ReactDisplay() {
           // Commands go through the server, which checks each action and its arguments against the capability.
           const onIntent = state.ready ? (intent: WidgetIntent) => { void controller.command(intent) } : undefined
           if (manifest) {
-            return <WidgetV2 widget={widget} manifest={manifest} cols={cols} rows={rows} state={data}
+            return <WidgetV2 widget={widget} manifest={manifest} cols={cols} rows={rows} state={data} variant={dimmed ? 'ambient' : undefined}
               feedback={state.feedback.get(widget.id)} onIntent={onIntent} />
           }
           const title = widget.settings.label
@@ -181,26 +174,34 @@ function ReactDisplay() {
           <button type="button" onClick={() => { controller.navigate(config?.homePageId ?? undefined); showControls() }}>Home</button>
           <button type="button" disabled={index >= order.length - 1} onClick={() => move(1)}>Next</button>
         </>}
-        <button type="button" onClick={() => settings.current?.showModal()}>Settings</button>
+        <button type="button" onClick={() => sheet.current?.showModal()}>Settings</button>
       </nav>
       {/* Device settings (R13): a sheet from the top edge. Everything here is local to this browser. */}
-      <dialog ref={settings} className="react-display-settings" aria-labelledby="react-display-settings-title">
-        <p className="react-display-eyebrow">Display settings</p>
+      <dialog ref={sheet} className="react-display-settings" aria-labelledby="react-display-settings-title">
+        <p className="react-display-eyebrow">Display settings{saving ? ' · saving' : ''}</p>
         <h2 id="react-display-settings-title">{state.displayName ?? 'Haku display'}</h2>
         <p className="react-display-note">{[page?.name, state.snapshot && `revision ${state.snapshot.revisionId.slice(0, 7)}`,
           state.cacheAvailable ? 'offline cache on' : 'offline cache unavailable'].filter(Boolean).join(' · ')}</p>
         <label className="react-display-setting">Brightness
           <input type="range" min={30} max={100} step={5} value={brightness} aria-valuetext={`${brightness}%`}
-            onChange={event => changeBrightness(Number(event.target.value))} />
+            onChange={event => save({ brightness: Number(event.target.value) })} />
         </label>
-        <label className="react-display-setting">Return to Home <select value={idleSeconds} onChange={event => changeIdle(Number(event.target.value))}>
+        <label className="react-display-setting">Appearance <select value={settings.appearance.mode}
+          onChange={event => save({ appearance: { ...settings.appearance, mode: event.target.value as V1DisplaySettings['appearance']['mode'] } })}>
+          <option value="dark">Dark</option>
+          <option value="light">Light</option>
+          <option value="automatic">Automatic</option>
+        </select></label>
+        <label className="react-display-setting"><span>Low power</span>
+          <input type="checkbox" checked={settings.lowPower} onChange={event => save({ lowPower: event.target.checked })} /></label>
+        <label className="react-display-setting">Return to Home <select value={idleSeconds} onChange={event => save({ idleReturnSeconds: Number(event.target.value) as V1DisplaySettings['idleReturnSeconds'] })}>
           {[60, 300].includes(idleSeconds) || idleSeconds === 0 ? null : <option value={idleSeconds}>After {idleSeconds} seconds</option>}
           <option value={60}>After 1 minute</option>
           <option value={300}>After 5 minutes</option>
           <option value={0}>Never</option>
         </select></label>
         {config?.profiles.landscape && config.profiles.portrait && <label className="react-display-setting">Orientation
-          <select value={preference} onChange={event => changeOrientation(event.target.value as typeof preference)}>
+          <select value={preference} onChange={event => save({ orientation: event.target.value as typeof preference })}>
             <option value="auto">Automatic</option>
             <option value="landscape">Landscape</option>
             <option value="portrait">Portrait</option>
@@ -210,14 +211,15 @@ function ReactDisplay() {
         <label className="react-display-setting"><span>Show connection status</span>
           <input type="checkbox" checked={banners} onChange={event => setBanners(event.target.checked)} /></label>
         <div className="react-display-settings-actions">
-          {profile && <button type="button" onClick={() => { settings.current?.close(); setCalibrating(true) }}>Calibrate</button>}
+          {profile && <button type="button" onClick={() => { sheet.current?.close(); setCalibrating(true) }}>Calibrate</button>}
           <button type="button" onClick={() => location.reload()}>Reload</button>
-          <button type="button" onClick={() => settings.current?.close()}>Done</button>
+          <button type="button" onClick={() => sheet.current?.close()}>Done</button>
         </div>
-        <p className="react-display-note">Pairing is managed in Studio.</p>
+        {settingsError && <p className="react-display-note" role="alert">{settingsError}</p>}
+        <p className="react-display-note">Settings are saved on the server. Pairing is managed in Studio.</p>
       </dialog>
       {calibrating && profile && <Calibration profile={profile} bounds={bounds} fill={fill}
-        onChoose={next => { changeFill(next); setCalibrating(false) }} onClose={() => setCalibrating(false)} />}
+        onChoose={next => { save({ fill: next ? 'screen' : 'profile' }); setCalibrating(false) }} onClose={() => setCalibrating(false)} />}
     </main>
   </DisplaySurface>
 }
@@ -295,6 +297,29 @@ function useIdleReturn({ seconds, active, onReturn }: { seconds: number; active:
     }
   }, [active, seconds])
   return remaining
+}
+
+function useMediaQuery(query: string) {
+  const [matches, setMatches] = useState(() => matchMedia(query).matches)
+  useEffect(() => {
+    const list = matchMedia(query)
+    const changed = () => setMatches(list.matches)
+    list.addEventListener('change', changed)
+    return () => list.removeEventListener('change', changed)
+  }, [query])
+  return matches
+}
+
+/** Whether it's night by the server's schedule, checked each minute. */
+function useNight(schedule: V1AppearanceSchedule | undefined, appearance: V1DisplaySettings['appearance']) {
+  const check = () => isNight(schedule, appearance, new Date())
+  const [night, setNight] = useState(check)
+  useEffect(() => {
+    setNight(check())
+    const timer = window.setInterval(() => setNight(check()), 60_000)
+    return () => window.clearInterval(timer)
+  }, [schedule, appearance.lightAt, appearance.darkAt])
+  return night
 }
 
 /** Screen size mismatch (R18): the screen differs from the calibrated profile. Shown for a while after load or resize. */
