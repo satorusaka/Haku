@@ -10,7 +10,7 @@ function memoryStorage(entries = {}) {
   return { map, getItem: key => map.get(key) ?? null, setItem: (key, value) => map.set(key, value), removeItem: key => map.delete(key) }
 }
 const runtime = (version, settings = defaultDisplaySettings) => ({
-  version, householdVersion: 1, settings, pin: null, schedule: { source: 'custom', timeZone: 'UTC', days: [] },
+  version, householdVersion: 1, settings, pin: null, schedule: { source: 'custom', timeZone: 'UTC', days: [] }, screenSaver: null,
 })
 
 test('old local values are imported once, then removed', async () => {

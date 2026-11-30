@@ -181,7 +181,7 @@ try {
   const click = text => until('the enabled ' + text + ' button', () => evaluate(`
     (() => {
       const button = Array.from(document.querySelectorAll('button:enabled'))
-        .find(button => button.textContent.trim() === ${JSON.stringify(text)})
+        .find(button => button.textContent.trim() === ${JSON.stringify(text)} || button.getAttribute('aria-label') === ${JSON.stringify(text)})
       if (!button) return false
       button.click()
       return true
@@ -329,7 +329,8 @@ try {
   provider.stateChange(provider.entityId, on, provider.states[0])
   provider.states = [on, secondLight]
   await until('confirmed provider state', async () => await bodyContains('On') && await power('disabled') === false)
-  await click('Next')
+  // The display's edge chevrons are labelled for assistive tech (ADR-029).
+  await click('Next page')
   await until('browser navigation', async () => await pageTitle() === 'Second fixture page')
   await until('the manual navigation acknowledgment', async () => {
     const { rows: [row] } = await admin.query('SELECT page_id, revision_id FROM haku_v1.context_manual_navigation WHERE display_id = $1', [display.id])

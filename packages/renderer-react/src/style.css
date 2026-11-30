@@ -94,6 +94,9 @@
 [data-haku-display-theme] .hd2-text[data-role="label"] { font-size: var(--hd2-type-label); line-height: 1.15; }
 [data-haku-display-theme] .hd2-text[data-role="caption"] { font: 450 var(--hd2-type-caption)/1.1 "Geist Mono Variable", ui-monospace, monospace; letter-spacing: 0.06em; text-transform: uppercase; }
 [data-haku-display-theme] .hd2-text[data-role="display"] { color: var(--hd2-primary); font: 400 var(--hd2-type-display)/1 "Geist Mono Variable", ui-monospace, monospace; }
+/* Full Page layouts (screen saver, ambient faces) show the display role at three times its size. */
+[data-haku-display-theme] .hd2[data-footprint="full"] .hd2-value[data-role="display"] { flex: none; background: none; color: var(--hd2-primary); font-size: calc(var(--hd2-type-display) * 3); }
+[data-haku-display-theme] .hd2[data-footprint="full"] .hd2-text[data-role="label"] { font-size: calc(var(--hd2-type-label) * 1.6); }
 [data-haku-display-theme] .hd2-value {
   display: flex;
   flex: 1;

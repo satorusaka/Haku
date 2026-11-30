@@ -47,6 +47,7 @@ export const actionLabels: Record<string, string> = {
   "pairing.link": "Pairing link created",
   "pairing.redeem": "Display paired",
   "pairing.revoke": "Pairing revoked",
+  "pairing.unpair": "Display unpaired itself",
   "control.grant": "Control granted",
   "control.revoke": "Control revoked",
   "integration.create": "Integration added",

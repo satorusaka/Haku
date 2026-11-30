@@ -1,12 +1,16 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { DisplayGrid, DisplaySurface, referenceCellPitch, WidgetV2, type WidgetIntent } from '@haku/renderer-react'
+import { DisplayGrid, DisplaySurface, referenceCellPitch, renditionWidth, WidgetV2, type WidgetIntent } from '@haku/renderer-react'
 import { displayV1 } from '@haku/browser/v1'
 import type { GridProfile, V1AppearanceSchedule, V1DisplaySettings } from '@haku/contracts'
 import '@haku/renderer-react/style.css'
 import { displayStyle, isNight, pageBackground, screenBrightness } from './appearance.ts'
 import { createV1DisplayController } from './v1-controller.ts'
 import { createV1SettingsStore } from './v1-settings.ts'
+import { clearV1Display } from './v1Cache.ts'
+import { ScreenSaver, useScreenSaver } from './screen-saver.tsx'
+// The settings page and its coss controls load when first opened; the service worker keeps the chunk for offline use.
+const SettingsPage = lazy(() => import('./settings-page.tsx').then(module => ({ default: module.SettingsPage })))
 import './react-runtime.css'
 
 const displayId = location.pathname.split('/').filter(Boolean).at(-1) ?? ''
@@ -23,8 +27,13 @@ function ReactDisplay() {
   const [bounds, setBounds] = useState({ width: window.innerWidth, height: window.innerHeight })
   const [banners, setBanners] = useState(false)
   const [controls, setControls] = useState(false)
-  const swipe = useRef<{ x: number; y: number; id: number } | null>(null)
-  const sheet = useRef<HTMLDialogElement>(null)
+  // Settings is the last page (ADR-029), shown by the display itself rather than navigated on the server.
+  const [onSettings, setOnSettings] = useState(false)
+  const swipe = useRef<{ x: number; y: number; id: number; horizontal?: boolean } | null>(null)
+  const [drag, setDrag] = useState(0)
+  const [settling, setSettling] = useState(false)
+  // A page change slides the outgoing page off as the next one comes in (ADR-029), for swipes, edge buttons and keys.
+  const [slide, setSlide] = useState<Slide | null>(null)
   const controlTimer = useRef<number | undefined>(undefined)
   const preference = settings.orientation
   const idleSeconds = settings.idleReturnSeconds
@@ -50,39 +59,96 @@ function ReactDisplay() {
   const page = config?.pages.find(item => item.id === state.pageId)
   const order = config?.pageOrder ?? []
   const index = order.indexOf(page?.id ?? '')
+  // Positions run over the published pages, then Settings.
+  const position = onSettings ? order.length : Math.max(0, index)
   const wanted = preference === 'auto' ? bounds.height > bounds.width ? 'portrait' : 'landscape' : preference
   const orientation = config?.profiles[wanted] && page?.layouts[wanted] ? wanted : (config?.defaultOrientation ?? 'landscape')
   const profile = config?.profiles[orientation]
   const layout = page?.layouts[orientation]
+  const live = Boolean(page && profile && layout)
 
+  // Every page's background image is fetched and decoded up front, so a page change shows its image at once.
+  const preloaded = useRef(new Map<string, HTMLImageElement>())
+  const longSide = profile ? Math.max(profile.widthCssPx, profile.heightCssPx) : 0
+  useEffect(() => {
+    if (!config || !longSide) return
+    const width = renditionWidth(longSide, window.devicePixelRatio || 1, settings.lowPower)
+    const wanted = new Map<string, HTMLImageElement>()
+    for (const item of config.pages) {
+      const background = pageBackground(config, item)
+      if (background?.type !== 'image') continue
+      const src = displayV1.imageUrl(background.imageId, width)
+      const image = preloaded.current.get(src) ?? Object.assign(new Image(), { decoding: 'async', src })
+      if (!preloaded.current.has(src)) void image.decode().catch(() => undefined)
+      wanted.set(src, image)
+    }
+    preloaded.current = wanted
+  }, [config, longSide, settings.lowPower])
+
+  /** Edge controls show for 3 seconds after a tap at an edge, or while they have focus (ADR-029). */
   function showControls() {
     setControls(true)
     window.clearTimeout(controlTimer.current)
-    controlTimer.current = window.setTimeout(() => setControls(false), 2500)
+    controlTimer.current = window.setTimeout(() => setControls(false), 3000)
   }
-  function move(step: number) {
-    const next = order[index + step]
-    if (next) { controller.navigate(next); showControls() }
+  function goTo(target: number, offset = 0) {
+    const from: SlideView | undefined = onSettings ? settingsView : page?.id
+    if (target === order.length) setOnSettings(true)
+    else {
+      const next = order[target]
+      if (!next) return
+      setOnSettings(false)
+      if (next !== page?.id) controller.navigate(next)
+    }
+    if (from === undefined || target === position || reducedMotion) return
+    // The track starts where the finger left it, then on the next frame moves one screen over.
+    setSlide({ from, step: target > position ? 1 : -1, offset, moving: false, key: Date.now() })
+    requestAnimationFrame(() => requestAnimationFrame(() => setSlide(current => current && { ...current, moving: true })))
+  }
+  function move(step: number, offset = 0) {
+    const target = position + step
+    if (target < 0 || target > order.length) return false
+    goTo(target, offset)
+    return true
+  }
+  function goHome() {
+    setOnSettings(false)
+    controller.navigate(config?.homePageId ?? undefined)
   }
   useEffect(() => {
     function keyboard(event: KeyboardEvent) {
-      if (event.altKey || event.ctrlKey || event.metaKey || sheet.current?.open) return
+      if (event.altKey || event.ctrlKey || event.metaKey || document.querySelector('dialog[open]')) return
       const target = event.target as HTMLElement
       if (target.closest('button,input,select,a')) return
       if (event.key === 'ArrowLeft') move(-1)
       else if (event.key === 'ArrowRight') move(1)
-      else if (event.key === 'Home' && config?.homePageId) controller.navigate(config.homePageId)
-      else if (event.key.toLowerCase() === 's') sheet.current?.showModal()
+      else if (event.key === 'Home') goHome()
+      else if (event.key.toLowerCase() === 's') setOnSettings(true)
       else return
+      showControls()
       event.preventDefault()
     }
     window.addEventListener('keydown', keyboard)
     return () => window.removeEventListener('keydown', keyboard)
   })
 
+  // Swipes slide the page and snap (ADR-029). Controls stop their own pointer events, so dragging a slider never pages.
+  const edge = 32
   function startSwipe(event: PointerEvent<HTMLElement>) {
-    if (event.pointerType !== 'touch' || (event.target as HTMLElement).closest('button, select, dialog')) return
+    if ((event.target as HTMLElement).closest('button, select, input, dialog, .react-display-controls')) return
     swipe.current = { x: event.clientX, y: event.clientY, id: event.pointerId }
+  }
+  function moveSwipe(event: PointerEvent<HTMLElement>) {
+    if (event.pointerType === 'mouse' && !swipe.current && event.clientY > bounds.height - 48) showControls()
+    const first = swipe.current
+    if (!first || first.id !== event.pointerId || event.pointerType === 'mouse' || !live) return
+    const x = event.clientX - first.x
+    const y = event.clientY - first.y
+    if (first.horizontal === undefined && Math.hypot(x, y) > 10) first.horizontal = Math.abs(x) > Math.abs(y) * 1.2
+    if (!first.horizontal) return
+    // Past the first page or Settings the page resists.
+    const blocked = (x > 0 && position === 0) || (x < 0 && position === order.length)
+    setDrag(blocked ? x * 0.25 : x)
   }
   function finishSwipe(event: PointerEvent<HTMLElement>) {
     const first = swipe.current
@@ -90,8 +156,21 @@ function ReactDisplay() {
     if (!first || first.id !== event.pointerId) return
     const x = event.clientX - first.x
     const y = event.clientY - first.y
-    if (first.y < 24 && y > 56 && Math.abs(y) > Math.abs(x)) sheet.current?.showModal()
-    else if (Math.abs(x) >= 56 && Math.abs(x) > Math.abs(y) * 1.4) move(x < 0 ? 1 : -1)
+    if (first.horizontal && Math.abs(x) >= Math.min(120, bounds.width * 0.18)) {
+      const step = x < 0 ? 1 : -1
+      // The dragged page carries on off screen as the next one follows it in.
+      if (move(step, x)) {
+        setSettling(false)
+        setDrag(0)
+        return
+      }
+    }
+    setSettling(true)
+    setDrag(0)
+    if (Math.hypot(x, y) < 10) {
+      const atEdge = event.clientX < edge || event.clientX > bounds.width - edge || event.clientY > bounds.height - edge
+      if (atEdge) showControls()
+    }
   }
   useEffect(() => {
     if (state.mode !== 'retired') return
@@ -103,6 +182,14 @@ function ReactDisplay() {
   useEffect(() => {
     if (state.mode === 'live' || state.mode === 'waiting') store.reportViewport(bounds.width, bounds.height)
   }, [state.mode, bounds.width, bounds.height, store])
+
+  async function unpair() {
+    await displayV1.unpair()
+    store.clear()
+    await clearV1Display().catch(() => undefined)
+    if ('caches' in window) await caches.delete('haku-display-images').catch(() => undefined)
+    location.reload()
+  }
 
   // Full-screen states (Haku Flows R6, R7, R16, R17, R19, F8–F10): eyebrow, title, one sentence, and a quiet footnote.
   const address = `${location.host}${location.pathname}`
@@ -119,43 +206,80 @@ function ReactDisplay() {
       body: `The Owner retired ${state.displayName ?? 'this display'} in Studio, and its saved pages were cleared from this browser.`,
       note: 'Ask the Owner for a new pairing link' },
   }[state.mode]
+  // Idle return, Smart rotate and the screen saver never land on Settings; idle return leaves it for Home.
   const idle = useIdleReturn({
     seconds: idleSeconds,
-    active: idleSeconds > 0 && Boolean(page && config?.homePageId && page.id !== config.homePageId && !state.ruleActive && state.mode === 'live'),
-    onReturn: () => controller.navigate(config?.homePageId ?? undefined),
+    active: idleSeconds > 0 && state.mode === 'live' && !state.ruleActive
+      && Boolean(onSettings || (page && config?.homePageId && page.id !== config.homePageId)),
+    onReturn: goHome,
   })
+  const [saverOn, wake] = useScreenSaver(Boolean(settings.screenSaver.enabled && runtime?.screenSaver && live && !calibrating), settings.screenSaver.idleMinutes)
+  useEffect(() => { if (saverOn) setOnSettings(false) }, [saverOn])
+  useEffect(() => { if (state.ruleActive) setOnSettings(false) }, [state.ruleActive, state.pageId])
   const mismatch = useMismatch(profile, bounds)
   const notice = idle !== undefined ? `Returning to Home 0:${String(idle).padStart(2, '0')}`
     : (page && !state.ready) || banners ? state.status
-    : mismatch && profile ? `Screen size changed ${bounds.width} × ${bounds.height} vs ${profile.widthCssPx} × ${profile.heightCssPx}` : ''
+    : mismatch && profile && !onSettings ? `Screen size changed ${bounds.width} × ${bounds.height} vs ${profile.widthCssPx} × ${profile.heightCssPx}` : ''
   const frames = new Map(state.snapshot?.widgets.map(widget => [widget.instanceId, widget]))
   const versions = new Map(state.snapshot?.definitions.map(version => [version.definitionId, version.package] as const))
-  // Page overrides apply to the page on screen; light and dark stay per display (ADR-027).
-  const style = { ...displayStyle(settings, night, page, reducedMotion), cellPitch: referenceCellPitch }
+  // Page overrides apply to the page on screen; light and dark stay per display (ADR-027). Behind the screen saver
+  // shaders hold still.
+  const style = { ...displayStyle(settings, night, onSettings ? undefined : page, reducedMotion || saverOn), cellPitch: referenceCellPitch }
   // Night dimming lowers brightness and shows widgets' Ambient variants (ADR-030).
   const { brightness, dimmed } = screenBrightness(settings, night)
+  // The settings page's coss controls and their portals take the display's appearance and key colour from <html>.
+  useEffect(() => {
+    document.documentElement.dataset.hdUi = style.appearance
+    document.documentElement.style.setProperty('--hd-ui-key', style.keyColor)
+  }, [style.appearance, style.keyColor])
+  const current: SlideView = onSettings ? settingsView : page?.id ?? ''
+  /** The settings page, or a published page laid out for this orientation. */
+  function viewContent(view: SlideView) {
+    if (view === settingsView) return <Suspense fallback={<section className="react-display-settings-page" aria-label="Display settings" />}><SettingsPage settings={settings} runtime={runtime} save={save} saving={saving} error={settingsError}
+          displayName={state.displayName ?? 'Haku display'}
+          details={[state.snapshot && `Revision ${state.snapshot.revisionId.slice(0, 7)}`, state.cacheAvailable ? 'offline cache on' : 'offline cache unavailable'].filter(Boolean).join(' · ')}
+          bounds={bounds} profile={profile} orientations={Boolean(config?.profiles.landscape && config.profiles.portrait)}
+          banners={banners} onBanners={setBanners} onCalibrate={() => setCalibrating(true)} onUnpair={unpair} /></Suspense>
+    const shown = config?.pages.find(item => item.id === view)
+    const shownLayout = shown?.layouts[orientation]
+    if (!shown || !shownLayout) return null
+    const content = <Viewport profile={profile!} bounds={bounds} mismatch={mismatch && !fill} fill={fill}>
+          <DisplayGrid page={shown} layout={shownLayout} profile={profile!} background={pageBackground(config, shown)} imageUrl={displayV1.imageUrl} renderWidget={(widget, rows, cols) => {
+            const live = frames.get(widget.id)
+            const data = live && !state.ready ? {
+              ...live, availableActions: [],
+              inputs: Object.fromEntries(Object.entries(live.inputs).map(([key, input]) =>
+                [key, input.availability === 'ready' ? { ...input, availability: 'stale' as const } : input])),
+            } : live
+            const manifest = versions.get(widget.definitionId)
+            // Commands go through the server, which checks each action and its arguments against the capability.
+            const onIntent = state.ready ? (intent: WidgetIntent) => { void controller.command(intent) } : undefined
+            if (manifest) {
+              return <WidgetV2 widget={widget} manifest={manifest} cols={cols} rows={rows} state={data} variant={dimmed ? 'ambient' : undefined}
+                feedback={state.feedback.get(widget.id)} onIntent={onIntent} />
+            }
+            const title = widget.settings.label
+            return <article className="react-display-placeholder">{typeof title === 'string' && title ? title : 'Widget'}<small>Preview unavailable</small></article>
+          }} />
+        </Viewport>
+    // A page leaving or arriving keeps its own surface and colour overrides.
+    return shown.id === page?.id ? content
+      : <DisplaySurface style={{ ...displayStyle(settings, night, shown, true), cellPitch: referenceCellPitch }}>{content}</DisplaySurface>
+  }
+  const dots = order.length > 0 && (drag !== 0 || controls)
   return <DisplaySurface style={style}>
-    <main className="react-display" data-dimmed={dimmed || undefined} style={brightness < 100 ? { filter: `brightness(${brightness / 100})` } : undefined} onPointerDown={startSwipe} onPointerUp={finishSwipe} onPointerCancel={() => { swipe.current = null }}
-      onPointerMove={event => { if (event.pointerType === 'mouse' && event.clientY > bounds.height - 48) showControls() }}>
-      {page && profile && layout ? <Viewport profile={profile} bounds={bounds} mismatch={mismatch && !fill} fill={fill}>
-        <DisplayGrid page={page} layout={layout} profile={profile} background={pageBackground(config, page)} imageUrl={displayV1.imageUrl} renderWidget={(widget, rows, cols) => {
-          const live = frames.get(widget.id)
-          const data = live && !state.ready ? {
-            ...live, availableActions: [],
-            inputs: Object.fromEntries(Object.entries(live.inputs).map(([key, input]) =>
-              [key, input.availability === 'ready' ? { ...input, availability: 'stale' as const } : input])),
-          } : live
-          const manifest = versions.get(widget.definitionId)
-          // Commands go through the server, which checks each action and its arguments against the capability.
-          const onIntent = state.ready ? (intent: WidgetIntent) => { void controller.command(intent) } : undefined
-          if (manifest) {
-            return <WidgetV2 widget={widget} manifest={manifest} cols={cols} rows={rows} state={data} variant={dimmed ? 'ambient' : undefined}
-              feedback={state.feedback.get(widget.id)} onIntent={onIntent} />
-          }
-          const title = widget.settings.label
-          return <article className="react-display-placeholder">{typeof title === 'string' && title ? title : 'Widget'}<small>Preview unavailable</small></article>
-        }} />
-      </Viewport> : <section className="react-display-message" data-mode={state.firstLoad ? 'first-load' : state.mode}>
+    <main className="react-display" data-dimmed={dimmed || undefined} style={brightness < 100 ? { filter: `brightness(${brightness / 100})` } : undefined}
+      onPointerDown={startSwipe} onPointerMove={moveSwipe} onPointerUp={finishSwipe}
+      onPointerCancel={() => { swipe.current = null; setSettling(true); setDrag(0) }}>
+      {live ? <div className="react-display-pager" data-settling={settling || undefined} style={drag ? { transform: `translateX(${drag}px)` } : undefined}
+        onTransitionEnd={() => setSettling(false)}>
+        {slide ? <div key={slide.key} className="react-display-slide" data-moving={slide.moving || undefined}
+          style={{ transform: slide.moving ? `translateX(${-slide.step * 100}%)` : `translateX(${slide.offset}px)` }}
+          onTransitionEnd={event => { if (event.target === event.currentTarget) setSlide(null) }}>
+          <div className="react-display-slide-pane" aria-hidden inert>{viewContent(slide.from)}</div>
+          <div className="react-display-slide-pane" style={{ left: `${slide.step * 100}%` }}>{viewContent(current)}</div>
+        </div> : viewContent(current)}
+      </div> : <section className="react-display-message" data-mode={state.firstLoad ? 'first-load' : state.mode}>
         <p className="react-display-eyebrow">Haku display</p>
         <h1>{message.title}</h1>
         {message.body && <p>{message.body}</p>}
@@ -168,58 +292,25 @@ function ReactDisplay() {
         {message.note && <p className="react-display-note">{message.note}</p>}
       </section>}
       {notice && <div className="react-display-status" role="status" data-kind={idle !== undefined ? 'idle' : mismatch && !(page && !state.ready) && !banners ? 'mismatch' : 'connection'}>{notice}</div>}
-      <nav className="react-display-controls" data-visible={controls || !page} aria-label="Display controls" onFocus={showControls}>
-        {order.length > 1 && <>
-          <button type="button" disabled={index <= 0} onClick={() => move(-1)}>Previous</button>
-          <button type="button" onClick={() => { controller.navigate(config?.homePageId ?? undefined); showControls() }}>Home</button>
-          <button type="button" disabled={index >= order.length - 1} onClick={() => move(1)}>Next</button>
-        </>}
-        <button type="button" onClick={() => sheet.current?.showModal()}>Settings</button>
+      {live && <>
+        <button type="button" className="react-display-chevron" data-side="previous" data-visible={controls || undefined}
+          disabled={position <= 0} aria-label="Previous page" onFocus={showControls} onClick={() => { move(-1); showControls() }}>‹</button>
+        <button type="button" className="react-display-chevron" data-side="next" data-visible={controls || undefined}
+          disabled={position >= order.length} aria-label={position === order.length - 1 ? 'Settings' : 'Next page'}
+          onFocus={showControls} onClick={() => { move(1); showControls() }}>›</button>
+      </>}
+      {dots && <div className="react-display-dots" data-raised={controls || undefined} aria-hidden>
+        {order.map((id, at) => <span key={id} data-current={at === position || undefined} />)}
+        <span data-settings data-current={onSettings || undefined} />
+      </div>}
+      <nav className="react-display-controls" data-visible={controls || !live} aria-label="Display controls" onFocus={showControls}>
+        {order.length > 1 && <button type="button" onClick={() => { goHome(); showControls() }}>Home</button>}
+        <button type="button" aria-pressed={onSettings} onClick={() => { setOnSettings(true); showControls() }}>Settings</button>
       </nav>
-      {/* Device settings (R13): a sheet from the top edge. Everything here is local to this browser. */}
-      <dialog ref={sheet} className="react-display-settings" aria-labelledby="react-display-settings-title">
-        <p className="react-display-eyebrow">Display settings{saving ? ' · saving' : ''}</p>
-        <h2 id="react-display-settings-title">{state.displayName ?? 'Haku display'}</h2>
-        <p className="react-display-note">{[page?.name, state.snapshot && `revision ${state.snapshot.revisionId.slice(0, 7)}`,
-          state.cacheAvailable ? 'offline cache on' : 'offline cache unavailable'].filter(Boolean).join(' · ')}</p>
-        <label className="react-display-setting">Brightness
-          <input type="range" min={30} max={100} step={5} value={brightness} aria-valuetext={`${brightness}%`}
-            onChange={event => save({ brightness: Number(event.target.value) })} />
-        </label>
-        <label className="react-display-setting">Appearance <select value={settings.appearance.mode}
-          onChange={event => save({ appearance: { ...settings.appearance, mode: event.target.value as V1DisplaySettings['appearance']['mode'] } })}>
-          <option value="dark">Dark</option>
-          <option value="light">Light</option>
-          <option value="automatic">Automatic</option>
-        </select></label>
-        <label className="react-display-setting"><span>Low power</span>
-          <input type="checkbox" checked={settings.lowPower} onChange={event => save({ lowPower: event.target.checked })} /></label>
-        <label className="react-display-setting">Return to Home <select value={idleSeconds} onChange={event => save({ idleReturnSeconds: Number(event.target.value) as V1DisplaySettings['idleReturnSeconds'] })}>
-          {[60, 300].includes(idleSeconds) || idleSeconds === 0 ? null : <option value={idleSeconds}>After {idleSeconds} seconds</option>}
-          <option value={60}>After 1 minute</option>
-          <option value={300}>After 5 minutes</option>
-          <option value={0}>Never</option>
-        </select></label>
-        {config?.profiles.landscape && config.profiles.portrait && <label className="react-display-setting">Orientation
-          <select value={preference} onChange={event => save({ orientation: event.target.value as typeof preference })}>
-            <option value="auto">Automatic</option>
-            <option value="landscape">Landscape</option>
-            <option value="portrait">Portrait</option>
-          </select></label>}
-        <div className="react-display-setting"><span>Screen</span>
-          <span className="react-display-note">{bounds.width} × {bounds.height}{profile ? ` · ${profile.cols} × ${profile.rows}` : ''}</span></div>
-        <label className="react-display-setting"><span>Show connection status</span>
-          <input type="checkbox" checked={banners} onChange={event => setBanners(event.target.checked)} /></label>
-        <div className="react-display-settings-actions">
-          {profile && <button type="button" onClick={() => { sheet.current?.close(); setCalibrating(true) }}>Calibrate</button>}
-          <button type="button" onClick={() => location.reload()}>Reload</button>
-          <button type="button" onClick={() => sheet.current?.close()}>Done</button>
-        </div>
-        {settingsError && <p className="react-display-note" role="alert">{settingsError}</p>}
-        <p className="react-display-note">Settings are saved on the server. Pairing is managed in Studio.</p>
-      </dialog>
       {calibrating && profile && <Calibration profile={profile} bounds={bounds} fill={fill}
         onChoose={next => { save({ fill: next ? 'screen' : 'profile' }); setCalibrating(false) }} onClose={() => setCalibrating(false)} />}
+      {saverOn && runtime?.screenSaver && <ScreenSaver saver={runtime.screenSaver}
+        settings={settings.screenSaver.widget?.settings ?? {}} onWake={wake} />}
     </main>
   </DisplaySurface>
 }
@@ -235,6 +326,10 @@ function Viewport({ profile, bounds, mismatch, fill, children }: {
     <div style={{ transformOrigin: 'top left', transform: `scale(${scale})` }}>{children}</div>
   </div>
 }
+
+const settingsView = '#settings'
+type SlideView = string
+type Slide = { from: SlideView; step: 1 | -1; offset: number; moving: boolean; key: number }
 
 /** Calibrate screen (R15): corner marks and the grid over the whole screen, then keep the profile or fill this screen. */
 function Calibration({ profile, bounds, fill, onChoose, onClose }: {

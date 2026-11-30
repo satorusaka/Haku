@@ -3822,6 +3822,50 @@
             "$ref": "#/components/responses/Problem503"
           }
         }
+      },
+      "delete": {
+        "operationId": "endRuntimeSession",
+        "summary": "Unpair this display from its own settings page (ADR-029)",
+        "tags": [
+          "runtime"
+        ],
+        "security": [
+          {
+            "displaySession": []
+          }
+        ],
+        "x-authorization": "Pairing",
+        "responses": {
+          "204": {
+            "description": "Completed",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Sets or clears the route-specific secure session cookie."
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "410": {
+            "$ref": "#/components/responses/Problem410"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
       }
     },
     "/api/v1/runtime/snapshot": {
@@ -12544,6 +12588,27 @@
               "days"
             ],
             "additionalProperties": false
+          },
+          "screenSaver": {
+            "description": "The screen saver widget's active package, so the display can show it offline; null without one.",
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "required": [
+              "definitionId",
+              "package"
+            ],
+            "properties": {
+              "definitionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "package": {
+                "$ref": "#/components/schemas/WidgetPackage"
+              }
+            }
           }
         },
         "required": [
@@ -12551,7 +12616,8 @@
           "householdVersion",
           "settings",
           "pin",
-          "schedule"
+          "schedule",
+          "screenSaver"
         ],
         "additionalProperties": false
       },

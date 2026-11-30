@@ -2,10 +2,11 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig(({ command }) => ({
   base: command === 'build' ? '/display/' : '/',
-  plugins: [react(), {
+  plugins: [react(), tailwindcss(), {
     name: 'haku-offline-display', apply: 'build', enforce: 'post',
     generateBundle(_options, bundle) {
       const assets = Object.keys(bundle).filter((name) => name.startsWith('assets/')).map((name) => `/display/${name}`)
