@@ -47,9 +47,11 @@ The [display contract](../decisions/ADR-012-mvp-display-contract.md) governs cac
 
 ## Chrome
 
-- The page indicator is hidden at rest and appears only while changing pages.
+- Pages follow the finger and snap. Page dots show while swiping and in the edge bar, and stay hidden at rest (ADR-029).
+- A tap in the 32 px zone at the left, right or bottom edge shows controls for 3 seconds: chevrons at the sides, and Home and Settings at the bottom. They also show on keyboard focus.
 - Notices (Reconnecting, Offline, Catching up, Rule, Idle return, Calibration) are a glass pill at the top centre over the widgets.
-- Device settings open with a swipe down from a thin top-edge zone, or from a keyboard shortcut. They are saved on the server (ADR-030); the display keeps its last copy for offline use, and values older displays kept in browser storage are imported once.
+- Settings is the last page, after the last published page (ADR-029). With a PIN set in Studio it opens behind a keypad, checked on the display against the server's verifier so it works offline. Unpair needs a 1.5 second press and a confirmation. Settings are saved on the server (ADR-030); the display keeps its last copy for offline use, and values older displays kept in browser storage are imported once.
+- The screen saver shows its Full Page widget (Clock by default) after the idle time. The first touch only wakes the display. Idle return, Smart rotate and the screen saver never land on Settings.
 - Appearance follows the display's mode. Automatic uses the server's sunrise and sunset schedule, falling back to the custom times past the week it covers. A page's surface and rendering override the display's.
 - Night dimming lowers brightness to its level between dark and light times, and widgets show their Ambient variant while dimmed.
 - Backgrounds (ADR-005) sit under the widgets: a colour, an uploaded image at the smallest rendition that covers the screen, or a Paper shader drawn at 30 fps at most. Low power and reduced motion hold shaders on a still frame, and Low power loads the 640 px image. Without WebGL 2 a shader shows a gradient of its colours.
