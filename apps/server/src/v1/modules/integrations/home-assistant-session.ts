@@ -7,9 +7,16 @@ import { AdapterProtocolError } from './adapter-ingress.ts'
 import { dialAdapterSocket } from './adapter-socket.ts'
 import type { AdapterSessionOutcome, AdapterSessionUpdate } from './external-session.ts'
 
-const capability = 'light.power.v1'
+const light = 'light.power.v1'
+const media = 'media.playback.v1'
+const calendar = 'calendar.events.v1'
+/** The Home Assistant entity domains Haku maps, and the capability each reports. */
+const domains: Readonly<Record<string, string>> = { light, media_player: media, calendar }
 const startupDeadlineMs = 8000
 const refreshIntervalMs = 20000
+const calendarIntervalMs = 5 * 60 * 1000
+const calendarWindowMs = 24 * 60 * 60 * 1000
+const calendarRequestMs = 3000
 const maximumHomeAssistantEntries = 10000
 const maximumInvocations = 8
 const maximumPendingEvents = 256
@@ -24,7 +31,13 @@ const state = z.object({
   entity_id: entityId,
   state: z.string().max(255),
   last_updated: z.iso.datetime({ offset: true }),
-  attributes: z.object({ friendly_name: z.unknown().optional(), brightness: z.unknown().optional() }),
+  attributes: z.object({
+    friendly_name: z.unknown().optional(), brightness: z.unknown().optional(), supported_features: z.unknown().optional(),
+    media_title: z.unknown().optional(), media_artist: z.unknown().optional(), media_album_name: z.unknown().optional(),
+    source: z.unknown().optional(), app_name: z.unknown().optional(), entity_picture: z.unknown().optional(),
+    media_duration: z.unknown().optional(), media_position: z.unknown().optional(), media_position_updated_at: z.unknown().optional(),
+    volume_level: z.unknown().optional(),
+  }),
 })
 const statesSchema = z.array(state).max(maximumHomeAssistantEntries)
 const stateEvent = z.object({
@@ -33,16 +46,27 @@ const stateEvent = z.object({
 })
 type HomeAssistantState = z.infer<typeof state>
 type Observation = Extract<AdapterV1FromAdapter, { type: 'observations' }>['observations'][number]
-type HomeAssistantResource = { descriptor: AdapterV1Resource; observedAt: string; eventAt: string; available: boolean }
-type LightEvent = Omit<Extract<AdapterV1FromAdapter, { type: 'event' }>, 'v' | 'generation' | 'seq'>
+type HomeAssistantResource = {
+  descriptor: AdapterV1Resource; capability: string; observedAt: string; eventAt: string; available: boolean
+  state: HomeAssistantState; events?: { value: ReturnType<typeof calendarReport>; json: string }
+}
+type ChangeEvent = Omit<Extract<AdapterV1FromAdapter, { type: 'event' }>, 'v' | 'generation' | 'seq'>
 type InvocationOutcome = Extract<AdapterSessionUpdate, { type: 'result' }>['outcome']
 
-function isLight(id: string) {
-  return id.startsWith('light.')
+function capabilityOf(id: string) {
+  const domain = id.slice(0, id.indexOf('.'))
+  return Object.hasOwn(domains, domain) ? domains[domain] : undefined
 }
 
 function reportsPower(value: HomeAssistantState | null) {
   return value?.state === 'on' || value?.state === 'off'
+}
+
+/** Whether an entity's state can be reported: a light that is on or off, or any other entity Home Assistant can reach. */
+function available(value: HomeAssistantState | null) {
+  if (!value) return false
+  if (capabilityOf(value.entity_id) === light) return reportsPower(value)
+  return value.state !== 'unavailable' && value.state !== 'unknown'
 }
 
 function reportedTime(value: string) {
@@ -59,12 +83,128 @@ function lightReport(value: HomeAssistantState): { isOn: boolean; level?: number
     ? { isOn, level: Math.round(brightness / 255 * 100) } : { isOn }
 }
 
+/** Provider text as a report allows it: control characters become spaces, and it is cut to whole characters. */
+export function reportText(value: unknown, maximum: number) {
+  if (typeof value !== 'string') return null
+  let text = ''
+  for (const character of value.replace(/[\p{Cc}\p{Cs}]/gu, ' ').trim()) {
+    if (text.length + character.length > maximum) break
+    text += character
+  }
+  return text || null
+}
+
+const seconds = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 604800 ? value : null
+const isoTime = (value: unknown) => typeof value === 'string' && value.length <= 64 && Number.isFinite(Date.parse(value))
+  ? new Date(value).toISOString() : null
+
+// Home Assistant media_player supported_features bits.
+const mediaFeatures = { pause: 1, setVolume: 4, previous: 16, next: 32, play: 16384 } as const
+
+function mediaFeatureSet(value: HomeAssistantState) {
+  const features = value.attributes.supported_features
+  const bits = typeof features === 'number' && Number.isSafeInteger(features) && features >= 0 ? features : 0
+  return Object.fromEntries(Object.entries(mediaFeatures).map(([action, bit]) => [action, (bits & bit) !== 0])) as Record<keyof typeof mediaFeatures, boolean>
+}
+
+function mediaState(value: HomeAssistantState) {
+  return value.state === 'playing' || value.state === 'buffering' ? 'playing' : value.state === 'paused' ? 'paused' : 'idle'
+}
+
+/**
+ * The cover art reference without Home Assistant's access token. The server fetches it with the connection's own
+ * credential (HAK-132), so the token never leaves Haku.
+ */
+function artworkReference(value: unknown) {
+  if (typeof value !== 'string' || value.length > 4096) return null
+  try {
+    const url = new URL(value, 'http://home-assistant.invalid')
+    url.searchParams.delete('token')
+    const reference = url.origin === 'http://home-assistant.invalid' ? url.pathname + url.search : url.href
+    return reference.length <= 1024 && !/[\p{Cc}\p{Cs}]/u.test(reference) ? reference : null
+  } catch {
+    return null
+  }
+}
+
+/** A Home Assistant media player as media.playback.v1. An idle player reports no track. */
+export function mediaReport(value: HomeAssistantState) {
+  const { attributes } = value
+  const state = mediaState(value)
+  const volume = attributes.volume_level
+  const track = state !== 'idle'
+  const positionAt = track ? isoTime(attributes.media_position_updated_at) : null
+  const position = positionAt ? seconds(attributes.media_position) : null
+  return {
+    state,
+    title: track ? reportText(attributes.media_title, 256) : null,
+    artist: track ? reportText(attributes.media_artist, 256) : null,
+    album: track ? reportText(attributes.media_album_name, 256) : null,
+    source: reportText(attributes.source ?? attributes.app_name, 120),
+    artwork: track ? artworkReference(attributes.entity_picture) : null,
+    duration: track ? seconds(attributes.media_duration) : null,
+    position,
+    positionAt: position === null ? null : positionAt,
+    volume: typeof volume === 'number' && volume >= 0 && volume <= 1 ? Math.round(volume * 100) : null,
+    supports: mediaFeatureSet(value),
+  }
+}
+
+/** The offset of a time zone from UTC at an instant, in milliseconds. */
+function zoneOffset(at: number, timeZone: string) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+    timeZone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric',
+  }).formatToParts(at).map(part => [part.type, Number(part.value)]))
+  return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second) - Math.floor(at / 1000) * 1000
+}
+
+/** Midnight at the start of a date in a time zone, as an instant. */
+function midnight(date: string, timeZone: string) {
+  const utc = Date.parse(date + 'T00:00:00Z')
+  let at = utc
+  for (let pass = 0; pass < 2; pass++) at = utc - zoneOffset(at, timeZone)
+  return at
+}
+
+const calendarEvent = z.object({ summary: z.unknown().optional(), start: z.string().max(64), end: z.string().max(64) })
+const calendarResponse = z.object({ response: z.record(z.string(), z.object({ events: z.array(calendarEvent).max(1000) })) })
+const dateOnly = /^\d{4}-\d{2}-\d{2}$/
+
+/**
+ * Home Assistant calendar events as calendar.events.v1: those not yet over, earliest first, at most 20. All-day events
+ * arrive as dates and start and end at midnight in the household's Home Assistant time zone.
+ */
+export function calendarReport(result: unknown, entity: string, label: string, timeZone: string, now = Date.now()) {
+  const listed = calendarResponse.parse(result).response[entity]?.events ?? []
+  const events = []
+  for (const item of listed) {
+    const allDay = dateOnly.test(item.start) && dateOnly.test(item.end)
+    const start = allDay ? midnight(item.start, timeZone) : Date.parse(item.start)
+    const end = allDay ? midnight(item.end, timeZone) : Date.parse(item.end)
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= now || end < start || start >= now + calendarWindowMs) continue
+    events.push({ title: reportText(item.summary, 200) ?? 'Busy', start, end, allDay })
+  }
+  events.sort((left, right) => left.start - right.start || left.end - right.end)
+  return {
+    events: events.slice(0, 20).map(event => ({
+      ...event, start: new Date(event.start).toISOString(), end: new Date(event.end).toISOString(), calendar: reportText(label, 120),
+    })),
+  }
+}
+
 function observation(key: string, value: HomeAssistantState): Observation {
   const reportedAt = reportedTime(value.last_updated)
-  if (reportsPower(value)) {
-    return { key, capability, reportedAt, availability: 'ready', value: lightReport(value) }
-  }
-  return { key, capability, reportedAt, availability: 'unavailable', value: null }
+  const capability = capabilityOf(value.entity_id)!
+  if (!available(value)) return { key, capability, reportedAt, availability: 'unavailable', value: null }
+  return { key, capability, reportedAt, availability: 'ready', value: capability === light ? lightReport(value) : mediaReport(value) }
+}
+
+/** Whether a state change starts or stops something a display reacts to: a light switching, or playback starting or stopping. */
+function changeEvent(previous: HomeAssistantState | null | undefined, next: HomeAssistantState) {
+  if (!previous || previous.entity_id !== next.entity_id || !available(previous) || !available(next)) return false
+  const capability = capabilityOf(next.entity_id)
+  if (capability === light) return previous.state !== next.state
+  return capability === media && mediaState(previous) !== mediaState(next)
 }
 
 function entityLabel(item: HomeAssistantState) {
@@ -83,8 +223,11 @@ export async function connectHomeAssistant(
   const known = new Map<string, HomeAssistantResource>()
   const readable = new Set<string>()
   const pending = new Map<string, { state: HomeAssistantState | null; refreshed: boolean }>()
-  const pendingEvents: LightEvent[] = []
+  const pendingEvents: ChangeEvent[] = []
   const invoking = new Set<string>()
+  const fetching = new Set<string>()
+  let timeZone = 'UTC'
+  let calendarTimer: NodeJS.Timeout | undefined
   let status: AdapterSessionOutcome | undefined
   let live = false
   let flushing = false
@@ -100,6 +243,7 @@ export async function connectHomeAssistant(
     pendingEvents.length = 0
     clearTimeout(startupTimer)
     clearInterval(refreshTimer)
+    clearInterval(calendarTimer)
     channel.close()
   }
 
@@ -112,6 +256,7 @@ export async function connectHomeAssistant(
         pendingEvents.length = 0
         clearTimeout(startupTimer)
         clearInterval(refreshTimer)
+        clearInterval(calendarTimer)
       }
       resolve(status)
     }
@@ -145,15 +290,35 @@ export async function connectHomeAssistant(
           }
           const resource = known.get(entity)
           if (!resource || !next) continue
-          const reportedAt = reportedTime(next.last_updated)
-          if (reportedAt < resource.observedAt || (reportedAt === resource.observedAt && !refreshed)) continue
-          resource.observedAt = reportedAt
-          resource.available = reportsPower(next)
           const label = entityLabel(next)
           if (label !== resource.descriptor.label) {
             resource.descriptor = { ...resource.descriptor, label }
             updates.push(resource.descriptor)
           }
+          if (resource.capability === calendar) {
+            // A calendar's state only says whether an event is on now. Its report is the event list, fetched again
+            // when the state changes and every five minutes.
+            const wasAvailable = resource.available
+            resource.state = next
+            resource.available = available(next)
+            if (!resource.available) {
+              if (wasAvailable) reports.push(unavailableCalendar(resource))
+            } else if (!refreshed || !wasAvailable || !resource.events) {
+              void refreshCalendar(entity)
+            } else {
+              // Between fetches, the regular state refresh reports the last list again so it does not go stale.
+              resource.observedAt = reportedTime(new Date().toISOString())
+              reports.push({
+                key: resource.descriptor.key, capability: calendar, reportedAt: resource.observedAt, availability: 'ready', value: resource.events.value,
+              })
+            }
+            continue
+          }
+          const reportedAt = reportedTime(next.last_updated)
+          if (reportedAt < resource.observedAt || (reportedAt === resource.observedAt && !refreshed)) continue
+          resource.observedAt = reportedAt
+          resource.state = next
+          resource.available = available(next)
           reports.push(observation(resource.descriptor.key, next))
         }
         for (let start = 0; start < updates.length && !status; start += adapterV1BatchSize) {
@@ -185,7 +350,7 @@ export async function connectHomeAssistant(
     const event = stateEvent.safeParse(incoming)
     if (!event.success) return
     const { entity_id: entity, old_state: previous, new_state: next } = event.data.data
-    if (!isLight(entity) || (next && next.entity_id !== entity)) return
+    if (!capabilityOf(entity) || (next && next.entity_id !== entity)) return
     if (live && !next && known.has(entity)) {
       close('offline')
       return
@@ -196,11 +361,12 @@ export async function connectHomeAssistant(
       const at = reportedTime(next.last_updated)
       if (at > resource.eventAt) {
         resource.eventAt = at
-        if (previous?.entity_id === entity && reportsPower(previous) && reportsPower(next) && previous.state !== next.state) {
+        if (changeEvent(previous, next)) {
           if (pendingEvents.length >= maximumPendingEvents) { close('overloaded'); return }
+          const { value } = observation(resource.descriptor.key, next)
           pendingEvents.push({
-            type: 'event', name: 'changed', capability, key: resource.descriptor.key,
-            eventId: randomUUID(), occurredAt: at, value: lightReport(next),
+            type: 'event', name: 'changed', capability: resource.capability, key: resource.descriptor.key,
+            eventId: randomUUID(), occurredAt: at, value: value!,
           })
         }
       }
@@ -208,15 +374,61 @@ export async function connectHomeAssistant(
     if (live && !flushing) void flushStates()
   }
 
+  function unavailableCalendar(resource: HomeAssistantResource): Observation {
+    resource.events = undefined
+    resource.observedAt = reportedTime(new Date().toISOString())
+    return { key: resource.descriptor.key, capability: calendar, reportedAt: resource.observedAt, availability: 'unavailable', value: null }
+  }
+
+  /** Lists a calendar's events for the next 24 hours. A calendar that can't list them reports as unavailable until the next try. */
+  async function fetchCalendar(entity: string, resource: HomeAssistantResource): Promise<Observation> {
+    try {
+      const start = Date.now()
+      const result = await channel.request({
+        type: 'call_service', domain: 'calendar', service: 'get_events', target: { entity_id: entity },
+        service_data: { start_date_time: new Date(start).toISOString(), end_date_time: new Date(start + calendarWindowMs).toISOString() },
+        return_response: true,
+      }, calendarRequestMs)
+      const value = calendarReport(result, entity, resource.descriptor.label, timeZone)
+      resource.events = { value, json: JSON.stringify(value) }
+      resource.observedAt = reportedTime(new Date().toISOString())
+      return { key: resource.descriptor.key, capability: calendar, reportedAt: resource.observedAt, availability: 'ready', value }
+    } catch {
+      return unavailableCalendar(resource)
+    }
+  }
+
+  async function refreshCalendar(entity: string) {
+    const resource = known.get(entity)
+    if (!resource || !live || status || fetching.has(entity)) return
+    fetching.add(entity)
+    try {
+      const before = resource.events?.json
+      const report = await fetchCalendar(entity, resource)
+      if (status) return
+      await emitObservations([report], false)
+      if (report.value && before !== undefined && before !== resource.events?.json) {
+        await emit({
+          ...envelope(), type: 'event', name: 'changed', capability: calendar, key: report.key,
+          eventId: randomUUID(), occurredAt: report.reportedAt, value: report.value,
+        })
+      }
+    } catch {
+      close('offline')
+    } finally {
+      fetching.delete(entity)
+    }
+  }
+
   async function refreshStates() {
     try {
-      const lights = statesSchema.parse(await channel.request({ type: 'get_states' })).filter(item => isLight(item.entity_id))
+      const entities = statesSchema.parse(await channel.request({ type: 'get_states' })).filter(item => capabilityOf(item.entity_id))
       if (status) return
-      if (lights.length !== readable.size || lights.some(item => !readable.has(item.entity_id))) {
+      if (entities.length !== readable.size || entities.some(item => !readable.has(item.entity_id))) {
         close('offline')
         return
       }
-      for (const item of lights) {
+      for (const item of entities) {
         if (known.has(item.entity_id)) queueState(item.entity_id, item, true)
         if (status) return
       }
@@ -234,32 +446,45 @@ export async function connectHomeAssistant(
       const account = providerUser.parse(await channel.request({ type: 'auth/current_user' }))
       await emit({
         ...envelope(), type: 'ready', major: 1, adapterName: 'Home Assistant', adapterVersion: '1',
-        providerInstanceId: account.id, capabilities: [capability],
+        providerInstanceId: account.id, capabilities: [light, media, calendar],
       })
       if (status) return
       await channel.request({ type: 'subscribe_events', event_type: 'state_changed' })
-      const [stateResult, registryResult] = await Promise.all([
+      const [stateResult, registryResult, configResult] = await Promise.all([
         channel.request({ type: 'get_states' }),
         channel.request({ type: 'config/entity_registry/list' }),
+        channel.request({ type: 'get_config' }),
       ])
+      const zone = z.object({ time_zone: z.string().max(64) }).safeParse(configResult)
+      try { if (zone.success) timeZone = new Intl.DateTimeFormat('en-US', { timeZone: zone.data.time_zone }).resolvedOptions().timeZone }
+      catch { timeZone = 'UTC' }
       const registry = new Map(registrySchema.parse(registryResult).map(entry => [entry.entity_id, entry]))
       const reports: Observation[] = []
       const resourceKeys = new Set<string>()
+      const calendars: string[] = []
       for (const item of statesSchema.parse(stateResult)) {
-        if (!isLight(item.entity_id)) continue
+        const capability = capabilityOf(item.entity_id)
+        if (!capability) continue
         if (readable.has(item.entity_id)) throw new AdapterProtocolError('Home Assistant state contains duplicate entities.')
         readable.add(item.entity_id)
         const entry = registry.get(item.entity_id)
         if (!entry || entry.disabled_by) continue
         const key = entry.id
         if (resourceKeys.has(key) || resourceKeys.size >= adapterV1MaxResources) {
-          throw new AdapterProtocolError('Home Assistant light catalog is invalid.')
+          throw new AdapterProtocolError('Home Assistant entity catalog is invalid.')
         }
         resourceKeys.add(key)
         const descriptor: AdapterV1Resource = { key, label: entityLabel(item), capabilities: [capability] }
         const at = reportedTime(item.last_updated)
-        known.set(item.entity_id, { descriptor, observedAt: at, eventAt: at, available: reportsPower(item) })
-        reports.push(observation(key, item))
+        const resource = { descriptor, capability, observedAt: at, eventAt: at, available: available(item), state: item }
+        known.set(item.entity_id, resource)
+        if (capability !== calendar) reports.push(observation(key, item))
+        else if (resource.available) calendars.push(item.entity_id)
+        else reports.push(unavailableCalendar(resource))
+      }
+      for (const report of await Promise.all(calendars.map(entity => fetchCalendar(entity, known.get(entity)!)))) {
+        if (status) return
+        reports.push(report)
       }
       const snapshotId = randomUUID()
       await emit({ type: 'catalog.complete', snapshotId, seq: ++seq, resources: [...known.values()].map(resource => resource.descriptor) })
@@ -269,6 +494,9 @@ export async function connectHomeAssistant(
       if (status) return
       live = true
       refreshTimer = setInterval(() => void refreshStates(), refreshIntervalMs)
+      calendarTimer = setInterval(() => {
+        for (const [entity, resource] of known) if (resource.capability === calendar && resource.available) void refreshCalendar(entity)
+      }, calendarIntervalMs)
       await flushStates()
     } catch (error) {
       close(error instanceof AdapterProtocolError || error instanceof ZodError || error instanceof HaRejected ? 'incompatible' : 'offline')
@@ -277,10 +505,31 @@ export async function connectHomeAssistant(
 
   function canInvoke(entity: string, resource: HomeAssistantResource) {
     const queued = pending.get(entity)
-    return live && !status && channel.open && resource.available && (!queued || reportsPower(queued.state))
+    return live && !status && channel.open && resource.available && (!queued || available(queued.state))
   }
 
-  async function callLight(invocation: AdapterV1Invocation, entity: string, resource: HomeAssistantResource): Promise<InvocationOutcome> {
+  /** The Home Assistant service call for an action, or undefined when the entity doesn't offer it. */
+  function serviceFor(invocation: AdapterV1Invocation, resource: HomeAssistantResource) {
+    const { action, args } = invocation
+    if (resource.capability === light) {
+      return action === 'setPower' && typeof args.isOn === 'boolean' && Object.keys(args).length === 1
+        ? { domain: 'light', service: args.isOn ? 'turn_on' : 'turn_off' } : undefined
+    }
+    if (resource.capability !== media || !Object.hasOwn(mediaFeatures, action) || !mediaFeatureSet(resource.state)[action as keyof typeof mediaFeatures]) {
+      return undefined
+    }
+    if (action === 'setVolume') {
+      const { volume } = args
+      return typeof volume === 'number' && Number.isInteger(volume) && volume >= 0 && volume <= 100 && Object.keys(args).length === 1
+        ? { domain: 'media_player', service: 'volume_set', service_data: { volume_level: volume / 100 } } : undefined
+    }
+    const services: Record<string, string> = { play: 'media_play', pause: 'media_pause', next: 'media_next_track', previous: 'media_previous_track' }
+    return Object.keys(args).length === 0 ? { domain: 'media_player', service: services[action] } : undefined
+  }
+
+  async function callService(
+    invocation: AdapterV1Invocation, entity: string, resource: HomeAssistantResource, call: NonNullable<ReturnType<typeof serviceFor>>,
+  ): Promise<InvocationOutcome> {
     const remaining = () => Math.min(requestDeadlineMs, Date.parse(invocation.expiresAt) - Date.now())
     try {
       const entry = registryEntry.parse(await channel.request({ type: 'config/entity_registry/get', entity_id: entity }, remaining()))
@@ -293,10 +542,7 @@ export async function connectHomeAssistant(
     const timeout = remaining()
     if (timeout <= 0 || !canInvoke(entity, resource)) return 'declined'
     try {
-      await channel.request({
-        type: 'call_service', domain: 'light', service: invocation.args.isOn ? 'turn_on' : 'turn_off',
-        target: { entity_id: entity },
-      }, timeout)
+      await channel.request({ type: 'call_service', ...call, target: { entity_id: entity } }, timeout)
       return 'accepted'
     } catch (error) {
       return error instanceof HaRejected && error.code && preDispatchRejections.has(error.code) ? 'declined' : 'unknown'
@@ -308,15 +554,14 @@ export async function connectHomeAssistant(
     const parsed = adapterV1InvocationSchema.safeParse(input)
     if (!parsed.success) return false
     const invocation = parsed.data
-    // Home Assistant lights take only setPower with a boolean isOn.
-    if (invocation.capability !== capability || invocation.action !== 'setPower' || typeof invocation.args.isOn !== 'boolean'
-      || Object.keys(invocation.args).length !== 1) return false
     if (invoking.has(invocation.key) || Date.parse(invocation.expiresAt) <= Date.now()) return false
     for (const [entity, resource] of known) {
       if (resource.descriptor.key !== invocation.key) continue
-      if (!canInvoke(entity, resource)) return false
+      // Lights take setPower with a boolean isOn; media players the actions their features allow; calendars none.
+      const call = invocation.capability === resource.capability ? serviceFor(invocation, resource) : undefined
+      if (!call || !canInvoke(entity, resource)) return false
       invoking.add(invocation.key)
-      void callLight(invocation, entity, resource)
+      void callService(invocation, entity, resource, call)
         .then(outcome => emit({ ...envelope(), type: 'result', invocationId: invocation.invocationId, outcome }))
         .catch(() => close('offline'))
         .finally(() => { invoking.delete(invocation.key) })

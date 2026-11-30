@@ -1,0 +1,174 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { networkInterfaces } from 'node:os'
+import test from 'node:test'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { v2ReportValidator, v2StandardCapabilities } from '@haku/contracts'
+import { calendarReport, connectHomeAssistant, mediaReport, reportText } from '../src/v1/modules/integrations/home-assistant-session.ts'
+import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
+
+const address = Object.values(networkInterfaces()).flat().find(item =>
+  item?.family === 'IPv4' && /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(item.address))?.address
+const validMedia = v2ReportValidator(v2StandardCapabilities['media.playback.v1'])
+const validCalendar = v2ReportValidator(v2StandardCapabilities['calendar.events.v1'])
+
+async function waitFor(predicate) {
+  for (let attempt = 0; attempt < 300; attempt++) {
+    const result = predicate()
+    if (result) return result
+    await sleep(10)
+  }
+  assert.fail('Expected adapter update was not received.')
+}
+
+const speaker = (state, attributes = {}, last_updated = '2026-11-30T09:00:00.000000+00:00') => ({
+  entity_id: 'media_player.kitchen', state, last_updated,
+  attributes: {
+    friendly_name: 'Kitchen speaker', supported_features: 1 | 4 | 16 | 32 | 16384, volume_level: 0.35,
+    media_title: 'Blue in Green', media_artist: 'Miles Davis', media_album_name: 'Kind of Blue', source: 'Spotify',
+    entity_picture: '/api/media_player_proxy/media_player.kitchen?token=secret-token&cache=4f2a', media_duration: 337,
+    media_position: 12.5, media_position_updated_at: '2026-11-30T09:00:00+00:00', ...attributes,
+  },
+})
+
+test('a Home Assistant media player maps to media.playback.v1 without its access token', () => {
+  const playing = mediaReport(speaker('playing'))
+  assert.deepEqual(playing, {
+    state: 'playing', title: 'Blue in Green', artist: 'Miles Davis', album: 'Kind of Blue', source: 'Spotify',
+    artwork: '/api/media_player_proxy/media_player.kitchen?cache=4f2a', duration: 337, position: 12.5,
+    positionAt: '2026-11-30T09:00:00.000Z', volume: 35, supports: { pause: true, setVolume: true, previous: true, next: true, play: true },
+  })
+  assert.ok(validMedia.safeParse(playing).success)
+  assert.equal(mediaReport(speaker('buffering')).state, 'playing')
+  assert.equal(mediaReport(speaker('paused')).state, 'paused')
+  for (const state of ['idle', 'on', 'off', 'standby']) {
+    const idle = mediaReport(speaker(state))
+    assert.deepEqual([idle.state, idle.title, idle.artwork, idle.position], ['idle', null, null, null], state)
+    assert.ok(validMedia.safeParse(idle).success)
+  }
+  const odd = mediaReport(speaker('playing', {
+    supported_features: 'all', volume_level: 3, media_title: 'x'.repeat(300) + '\u0007', media_duration: -1,
+    media_position_updated_at: 'yesterday', entity_picture: 'https://cdn.example/cover.jpg?token=abc',
+  }))
+  assert.equal(odd.title.length, 256)
+  assert.deepEqual([odd.volume, odd.duration, odd.position, odd.positionAt], [null, null, null, null])
+  assert.deepEqual(odd.supports, { pause: false, setVolume: false, previous: false, next: false, play: false })
+  assert.equal(odd.artwork, 'https://cdn.example/cover.jpg')
+  assert.ok(validMedia.safeParse(odd).success)
+  assert.equal(reportText('😀'.repeat(3), 5), '😀😀', 'text is cut at whole characters')
+})
+
+test('Home Assistant calendar events map to calendar.events.v1 in the household time zone', () => {
+  const now = Date.parse('2026-11-30T09:00:00Z')
+  const response = events => ({ context: {}, response: { 'calendar.family': { events } } })
+  const report = calendarReport(response([
+    { summary: 'Later', start: '2026-11-30T15:00:00+00:00', end: '2026-11-30T16:00:00+00:00' },
+    { summary: 'Over', start: '2026-11-30T07:00:00+00:00', end: '2026-11-30T08:00:00+00:00' },
+    { summary: 'Now', start: '2026-11-30T08:30:00+00:00', end: '2026-11-30T09:30:00+00:00' },
+    { summary: 'Bins', start: '2026-12-01', end: '2026-12-02' },
+    { start: '2026-11-30T10:00:00-05:00', end: '2026-11-30T11:00:00-05:00' },
+    { summary: 'Next week', start: '2026-12-07T09:00:00+00:00', end: '2026-12-07T10:00:00+00:00' },
+    { summary: 'Broken', start: 'soon', end: 'later' },
+  ]), 'calendar.family', 'Family', 'America/New_York', now)
+  assert.deepEqual(report.events.map(event => [event.title, event.start, event.allDay]), [
+    ['Now', '2026-11-30T08:30:00.000Z', false],
+    ['Later', '2026-11-30T15:00:00.000Z', false],
+    ['Busy', '2026-11-30T15:00:00.000Z', false],
+    ['Bins', '2026-12-01T05:00:00.000Z', true],
+  ])
+  assert.equal(report.events[3].end, '2026-12-02T05:00:00.000Z')
+  assert.equal(report.events[0].calendar, 'Family')
+  assert.ok(validCalendar.safeParse(report).success)
+  const many = calendarReport(response(Array.from({ length: 30 }, (_, index) => ({
+    summary: 'Event ' + index, start: new Date(now + index * 60_000).toISOString(), end: new Date(now + index * 60_000 + 600_000).toISOString(),
+  }))), 'calendar.family', 'Family', 'UTC', now)
+  assert.equal(many.events.length, 20)
+  assert.deepEqual(calendarReport({ response: {} }, 'calendar.family', 'Family', 'UTC', now), { events: [] })
+  assert.throws(() => calendarReport({}, 'calendar.family', 'Family', 'UTC', now))
+})
+
+test('Home Assistant serves media players and calendars, reports playback changes and calls only supported actions', { skip: !address, timeout: 12000 }, async t => {
+  const fixture = await fakeHomeAssistant(t, address)
+  const playerId = randomUUID().replaceAll('-', '')
+  const calendarId = randomUUID().replaceAll('-', '')
+  const brokenId = randomUUID().replaceAll('-', '')
+  const family = { entity_id: 'calendar.family', state: 'off', last_updated: '2026-11-30T08:00:00+00:00', attributes: { friendly_name: 'Family' } }
+  const broken = { entity_id: 'calendar.broken', state: 'off', last_updated: '2026-11-30T08:00:00+00:00', attributes: { friendly_name: 'Broken' } }
+  fixture.states = [...fixture.states, speaker('paused'), family, broken]
+  fixture.registry = [...fixture.registry,
+    { id: playerId, entity_id: 'media_player.kitchen', disabled_by: null },
+    { id: calendarId, entity_id: 'calendar.family', disabled_by: null },
+    { id: brokenId, entity_id: 'calendar.broken', disabled_by: null },
+  ]
+  const start = Date.now()
+  let listed = [{ summary: 'Dinner', start: new Date(start + 3600_000).toISOString(), end: new Date(start + 7200_000).toISOString() }]
+  fixture.serviceReply = call => {
+    if (call.domain !== 'calendar') return { success: true, result: {} }
+    if (call.target.entity_id === 'calendar.broken') return { success: false, error: { code: 'home_assistant_error' } }
+    return { success: true, result: { context: {}, response: { 'calendar.family': { events: listed } } } }
+  }
+  const updates = []
+  const session = await connectHomeAssistant({ endpoint: fixture.origin, credential: fixture.credential, generation: randomUUID() },
+    async update => { updates.push(update) })
+  t.after(() => session.close())
+  await waitFor(() => updates.some(update => update.type === 'baseline.end'))
+
+  assert.deepEqual(updates.find(update => update.type === 'ready').capabilities, ['light.power.v1', 'media.playback.v1', 'calendar.events.v1'])
+  const catalog = updates.find(update => update.type === 'catalog.complete').resources
+  assert.deepEqual(catalog.map(resource => [resource.label, resource.capabilities]), [
+    ['Fixture front light', ['light.power.v1']], ['Kitchen speaker', ['media.playback.v1']],
+    ['Family', ['calendar.events.v1']], ['Broken', ['calendar.events.v1']],
+  ])
+  const baseline = updates.filter(update => update.type === 'observations' && update.baseline).flatMap(update => update.observations)
+  const byKey = key => baseline.find(item => item.key === key)
+  assert.equal(byKey(playerId).value.state, 'paused')
+  assert.deepEqual(byKey(calendarId).value.events.map(event => event.title), ['Dinner'])
+  assert.equal(byKey(brokenId).availability, 'unavailable', 'a calendar that cannot list events is unavailable')
+  const get = fixture.serviceCalls.find(call => call.target.entity_id === 'calendar.family')
+  assert.equal(get.service, 'get_events')
+  assert.equal(get.return_response, true)
+  assert.equal(Date.parse(get.service_data.end_date_time) - Date.parse(get.service_data.start_date_time), 24 * 3600_000)
+
+  // Playback starting is an event Smart rotate can use; a new track while playing is only an observation.
+  fixture.stateChange('media_player.kitchen', speaker('playing', {}, '2026-11-30T09:00:01.000000+00:00'), speaker('paused'))
+  const started = await waitFor(() => updates.find(update => update.type === 'event' && update.key === playerId))
+  assert.equal(started.capability, 'media.playback.v1')
+  assert.equal(started.value.state, 'playing')
+  fixture.stateChange('media_player.kitchen', speaker('playing', { media_title: 'So What' }, '2026-11-30T09:00:02.000000+00:00'),
+    speaker('playing', {}, '2026-11-30T09:00:01.000000+00:00'))
+  await waitFor(() => updates.some(update => update.type === 'observations' && update.observations.some(item => item.value?.title === 'So What')))
+  assert.equal(updates.filter(update => update.type === 'event').length, 1)
+
+  // A calendar's state changing (an event starting) lists its events again, and a changed list is an event too.
+  listed = [{ summary: 'Dinner moved', start: new Date(start + 60_000).toISOString(), end: new Date(start + 3600_000).toISOString() }]
+  fixture.stateChange('calendar.family', { ...family, state: 'on', last_updated: new Date().toISOString() }, family)
+  const changed = await waitFor(() => updates.find(update => update.type === 'event' && update.key === calendarId))
+  assert.deepEqual(changed.value.events.map(event => event.title), ['Dinner moved'])
+
+  const invocation = (action, args = {}, key = playerId, capability = 'media.playback.v1') => ({
+    invocationId: randomUUID(), key, capability, action, args, expiresAt: new Date(Date.now() + 2000).toISOString(),
+  })
+  const send = async action => {
+    assert.equal(session.invoke(action), true)
+    return (await waitFor(() => updates.find(update => update.type === 'result' && update.invocationId === action.invocationId))).outcome
+  }
+  assert.equal(await send(invocation('pause')), 'accepted')
+  assert.equal(await send(invocation('next')), 'accepted')
+  assert.equal(await send(invocation('setVolume', { volume: 60 })), 'accepted')
+  const calls = fixture.serviceCalls.filter(call => call.domain === 'media_player')
+  assert.deepEqual(calls.map(call => [call.service, call.service_data]), [
+    ['media_pause', undefined], ['media_next_track', undefined], ['volume_set', { volume_level: 0.6 }],
+  ])
+  assert.deepEqual(calls[0].target, { entity_id: 'media_player.kitchen' })
+  assert.equal(session.invoke(invocation('setVolume', { volume: 160 })), false)
+  assert.equal(session.invoke(invocation('play', { now: true })), false)
+  assert.equal(session.invoke(invocation('setPower', { isOn: true })), false)
+  assert.equal(session.invoke(invocation('play', {}, playerId, 'light.power.v1')), false)
+  assert.equal(session.invoke(invocation('refresh', {}, calendarId, 'calendar.events.v1')), false)
+
+  // An action the player doesn't support is refused before Home Assistant is called.
+  fixture.stateChange('media_player.kitchen', speaker('playing', { supported_features: 1 }, '2026-11-30T09:00:03.000000+00:00'))
+  await waitFor(() => updates.some(update => update.type === 'observations' && update.observations.some(item => item.value?.supports?.next === false)))
+  assert.equal(session.invoke(invocation('next')), false)
+  assert.equal(await send(invocation('pause')), 'accepted')
+})
