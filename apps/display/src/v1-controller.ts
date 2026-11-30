@@ -1,6 +1,6 @@
 import { errorMessage, RequestError } from '@haku/browser'
 import { displayV1 } from '@haku/browser/v1'
-import { v1DisplayStreamSchema, v1DisplaySubprotocol } from '@haku/contracts'
+import { v1DisplaySettingsSubprotocol, v1DisplayStreamSchema, v1DisplaySubprotocol } from '@haku/contracts'
 import type { V1Command, V1Navigation, V1RuntimeSnapshot } from '@haku/contracts'
 import type { DisplayIntent, LightFeedback as PowerFeedback } from '@haku/renderer-react'
 import { clearV1Display, identifyV1Display, loadV1Display, saveV1Display } from './v1Cache.ts'
@@ -19,7 +19,8 @@ const outcome: Record<Exclude<V1Command['status'], 'accepted' | 'dispatching'>, 
   unknown: { message: 'No reply', tone: 'warning' }, canceled: { message: 'Canceled' },
 }
 
-export function createV1DisplayController(displayId: string) {
+/** onSettings runs for each settings frame: the server's display settings or household schedule changed (ADR-030). */
+export function createV1DisplayController(displayId: string, { onSettings }: { onSettings?: (versions: { version: number; householdVersion: number }) => void } = {}) {
   const listeners = new Set<() => void>()
   let queued = false
   let changed = true
@@ -291,7 +292,8 @@ export function createV1DisplayController(displayId: string) {
       status.value = wasLive ? 'Reconnecting' : 'Connecting to Haku…'
       const url = new URL('/api/v1/runtime/stream', location.href)
       url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
-      const active = new WebSocket(url, v1DisplaySubprotocol)
+      // Offer the settings frames first; a server without them picks the plain protocol.
+      const active = new WebSocket(url, [v1DisplaySettingsSubprotocol, v1DisplaySubprotocol])
       socket = active
       let sequence = 0
       const watch = () => {
@@ -314,6 +316,7 @@ export function createV1DisplayController(displayId: string) {
           if (frame.type === 'sync' || frame.type === 'state') sync.receive(frame)
           if (frame.type === 'revoked' && frame.pairingId === current.pairingId) void ended()
           if (frame.type === 'navigation') applyNavigation(frame)
+          if (frame.type === 'settings') onSettings?.({ version: frame.version, householdVersion: frame.householdVersion })
           if (frame.type === 'command.result' && view.value?.revisionId === frame.revisionId) {
             for (const [instanceId, pending] of commands) {
               if (pending.id === frame.commandId) finish(instanceId, pending.id, outcome[frame.outcome])

@@ -49,7 +49,10 @@ The [display contract](../decisions/ADR-012-mvp-display-contract.md) governs cac
 
 - The page indicator is hidden at rest and appears only while changing pages.
 - Notices (Reconnecting, Offline, Catching up, Rule, Idle return, Calibration) are a glass pill at the top centre over the widgets.
-- Device settings open with a swipe down from a thin top-edge zone, or from a keyboard shortcut.
+- Device settings open with a swipe down from a thin top-edge zone, or from a keyboard shortcut. They are saved on the server (ADR-030); the display keeps its last copy for offline use, and values older displays kept in browser storage are imported once.
+- Appearance follows the display's mode. Automatic uses the server's sunrise and sunset schedule, falling back to the custom times past the week it covers. A page's surface and rendering override the display's.
+- Night dimming lowers brightness to its level between dark and light times, and widgets show their Ambient variant while dimmed.
+- Backgrounds (ADR-005) sit under the widgets: a colour, an uploaded image at the smallest rendition that covers the screen, or a Paper shader drawn at 30 fps at most. Low power and reduced motion hold shaders on a still frame, and Low power loads the 640 px image. Without WebGL 2 a shader shows a gradient of its colours.
 - Keyboard and remote focus is a 2 px key-coloured ring 4 px outside the widget.
 
 Test bright and dark imagery, low-powered devices and the intended viewing distance. Favour stable values and restrained animation, and keep an opaque fallback for blur.
