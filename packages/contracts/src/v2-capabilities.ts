@@ -259,6 +259,69 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
     report: { type: 'object', properties: { value: { type: 'number' }, unit: { type: 'string', maxLength: 32 } }, required: ['value'] },
     actions: {},
   },
+  {
+    // A media player (HAK-130). position is in seconds as measured at positionAt, so a display counts forward while
+    // playing instead of the provider reporting every second. artwork is the provider's reference to the cover art;
+    // displays load it only through the server. supports lists the actions this player accepts.
+    name: 'media.playback.v1',
+    report: {
+      type: 'object',
+      properties: {
+        state: { type: 'string', maxLength: 16, enum: ['playing', 'paused', 'idle'] },
+        title: { type: 'string', maxLength: 256, nullable: true },
+        artist: { type: 'string', maxLength: 256, nullable: true },
+        album: { type: 'string', maxLength: 256, nullable: true },
+        source: { type: 'string', maxLength: 120, nullable: true },
+        artwork: { type: 'string', maxLength: 1024, nullable: true },
+        duration: { type: 'number', minimum: 0, maximum: 604800, nullable: true },
+        position: { type: 'number', minimum: 0, maximum: 604800, nullable: true },
+        positionAt: { type: 'string', maxLength: 40, nullable: true },
+        volume: { type: 'integer', minimum: 0, maximum: 100, nullable: true },
+        supports: {
+          type: 'object',
+          properties: {
+            play: { type: 'boolean' }, pause: { type: 'boolean' }, next: { type: 'boolean' },
+            previous: { type: 'boolean' }, setVolume: { type: 'boolean' },
+          },
+          required: ['play', 'pause', 'next', 'previous', 'setVolume'],
+        },
+      },
+      required: ['state', 'supports'],
+    },
+    actions: {
+      play: { args: { type: 'object', properties: {} } },
+      pause: { args: { type: 'object', properties: {} } },
+      next: { args: { type: 'object', properties: {} } },
+      previous: { args: { type: 'object', properties: {} } },
+      setVolume: { args: { type: 'object', properties: { volume: { type: 'integer', minimum: 0, maximum: 100 } }, required: ['volume'] } },
+    },
+  },
+  {
+    // A calendar's upcoming events (HAK-130): at most 20 in the next 24 hours, earliest first. start and end are ISO
+    // 8601 times with an offset; an all-day event starts and ends at midnight in the household's time zone.
+    name: 'calendar.events.v1',
+    report: {
+      type: 'object',
+      properties: {
+        events: {
+          type: 'array', maxItems: 20,
+          items: {
+            type: 'object',
+            properties: {
+              title: { type: 'string', maxLength: 200 },
+              start: { type: 'string', maxLength: 40 },
+              end: { type: 'string', maxLength: 40 },
+              allDay: { type: 'boolean' },
+              calendar: { type: 'string', maxLength: 120, nullable: true },
+            },
+            required: ['title', 'start', 'end', 'allDay'],
+          },
+        },
+      },
+      required: ['events'],
+    },
+    actions: {},
+  },
 ]
 
 export const v2StandardCapabilities: V2CapabilityRegistry = v2CapabilityRegistry(v2StandardCapabilityDefinitions)

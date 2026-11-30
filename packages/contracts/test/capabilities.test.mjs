@@ -92,6 +92,35 @@ test('standard capabilities use the same schema language', () => {
   assert.throws(() => v2CapabilityRegistry([contributions, contributions]), /defined twice/)
 })
 
+test('media playback reports a track, a measured position and what the player supports', () => {
+  const media = v2ReportValidator(v2StandardCapabilities['media.playback.v1'])
+  const supports = { play: true, pause: true, next: true, previous: false, setVolume: true }
+  assert.ok(media.safeParse({
+    state: 'playing', title: 'Blue in Green', artist: 'Miles Davis', album: 'Kind of Blue', source: 'Kitchen speaker',
+    artwork: '/api/media_player_proxy/media_player.kitchen?token=abc', duration: 337.5, position: 12.25,
+    positionAt: '2026-11-30T09:30:00.000Z', volume: 35, supports,
+  }).success)
+  assert.ok(media.safeParse({ state: 'idle', title: null, artwork: null, position: null, supports }).success)
+  assert.equal(media.safeParse({ state: 'buffering', supports }).success, false, 'only playing, paused and idle')
+  assert.equal(media.safeParse({ state: 'idle' }).success, false, 'supports is required')
+  assert.equal(media.safeParse({ state: 'idle', volume: 101, supports }).success, false)
+  assert.equal(media.safeParse({ state: 'idle', position: -1, supports }).success, false)
+  assert.deepEqual(Object.keys(v2StandardCapabilities['media.playback.v1'].actions), ['play', 'pause', 'next', 'previous', 'setVolume'])
+})
+
+test('calendar events are a bounded, read-only list', () => {
+  const calendar = v2ReportValidator(v2StandardCapabilities['calendar.events.v1'])
+  const event = { title: 'School run', start: '2026-11-30T08:15:00+00:00', end: '2026-11-30T08:45:00+00:00', allDay: false, calendar: 'Family' }
+  assert.ok(calendar.safeParse({ events: [] }).success)
+  assert.ok(calendar.safeParse({ events: [event, { title: 'Bins', start: '2026-12-01T00:00:00+00:00', end: '2026-12-02T00:00:00+00:00', allDay: true }] }).success)
+  assert.equal(calendar.safeParse({ events: Array(21).fill(event) }).success, false, 'at most 20 events')
+  assert.equal(calendar.safeParse({ events: [{ ...event, allDay: undefined }] }).success, false)
+  assert.equal(calendar.safeParse({}).success, false)
+  assert.deepEqual(v2StandardCapabilities['calendar.events.v1'].actions, {})
+  const worst = new TextEncoder().encode(JSON.stringify(v2WorstCaseValue(v2StandardCapabilities['calendar.events.v1'].report))).length
+  assert.ok(worst <= 32 * 1024, `the largest calendar report is ${worst} bytes`)
+})
+
 const registry = { ...v2StandardCapabilities, ...v2CapabilityRegistry([contributions]) }
 const schema = v2WidgetPackageSchemaFor(registry)
 const widget = root => ({

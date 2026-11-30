@@ -42,7 +42,7 @@ type ReleaseView = {
   widgetCount: number
 }
 
-const capabilityLabel: Record<string, string> = { "sensor.number.v1": "numeric readings", "light.power.v1": "light power" }
+const capabilityLabel: Record<string, string> = { "sensor.number.v1": "numeric readings", "light.power.v1": "light power", "media.playback.v1": "media playback", "calendar.events.v1": "calendar events" }
 
 function connectorSummary(connector: V1JsonConnector) {
   return `Read-only HTTP · polls every ${connector.pollSeconds} s · ${connector.capability}`
