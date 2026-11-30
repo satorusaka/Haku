@@ -55,6 +55,7 @@ export async function seed() {
     const integration = await owner('/integrations', write('POST', {
       name: 'Workload provider ' + index, kind: 'external',
       endpoint: 'ws://workload-provider:8080/adapter/' + index, credential: process.env.HAKU_WORKLOAD_TOKEN,
+      allowDeviceControl: false,
     }, 201))
     const catalog = await until('a full fixture catalog', async () => {
       const { items, nextCursor } = await owner('/integrations/' + integration.id + '/resources?limit=100')
@@ -64,13 +65,6 @@ export async function seed() {
     integrations.push(integration.id)
     catalogs.push(catalog.sort((left, right) => left.label.localeCompare(right.label)))
   }
-  // Twenty resources rotate through each provider's active placements. One separate publication exercises all one hundred.
-  for (const [index, resources] of catalogs.entries()) {
-    for (const resource of index === 0 ? resources : resources.slice(0, 20)) {
-      await owner('/spaces/' + spaceId + '/resources/' + resource.id, write('PUT', undefined, 204))
-    }
-  }
-
   async function configure(name, resources) {
     const display = await owner('/spaces/' + spaceId + '/displays', write('POST', { name }, 201))
     const path = '/displays/' + display.id
