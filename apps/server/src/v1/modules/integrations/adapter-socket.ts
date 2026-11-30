@@ -120,6 +120,19 @@ export async function resolveHttpDestination(url: URL, privateEndpoint: boolean,
   return pinnedLookup(hostname, addresses[0])
 }
 
+/**
+ * A URL on a Home Assistant endpoint, checked under the same address policy as its WebSocket, with a lookup pinned to
+ * the checked address. `path` is joined to the endpoint's own path.
+ */
+export async function resolveHomeAssistantHttp(endpoint: string, path: string, search: string, options: SocketOptions = {}) {
+  const { url: socket, hostname, address } = await resolveAdapterEndpoint('home-assistant', endpoint, options)
+  const url = new URL(socket)
+  url.protocol = socket.protocol === 'wss:' ? 'https:' : 'http:'
+  url.pathname = socket.pathname.replace(/\/api\/websocket$/, '') + path
+  url.search = search
+  return { url, lookup: pinnedLookup(hostname, address) }
+}
+
 function pinnedLookup(hostname: string, address: LookupAddress): LookupFunction {
   return (host, request, done) => {
     if (host !== hostname) {

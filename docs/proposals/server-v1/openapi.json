@@ -6912,6 +6912,79 @@
           }
         }
       }
+    },
+    "/api/v1/runtime/media-artwork/{resourceId}": {
+      "get": {
+        "operationId": "getRuntimeMediaArtwork",
+        "summary": "Download the cover art of a media resource the display's active revision binds",
+        "tags": [
+          "runtime"
+        ],
+        "security": [
+          {
+            "displaySession": []
+          }
+        ],
+        "x-authorization": "Pairing",
+        "parameters": [
+          {
+            "name": "resourceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "v",
+            "in": "query",
+            "required": true,
+            "description": "The version from the artwork path in the display's snapshot. It changes with the picture.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{16}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The player's current cover art from its Home Assistant connection, at most 512 px on each side. Cached as private and immutable. A version that no longer matches the player's report is not found.",
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "410": {
+            "$ref": "#/components/responses/Problem410"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
     }
   },
   "components": {

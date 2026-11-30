@@ -10,6 +10,7 @@ import { readCapabilityRegistry } from '../extensions/capabilities.ts'
 import { unavailableObservation } from '../integrations/observations.ts'
 import type { ObservationCache } from '../integrations/observations.ts'
 import type { WidgetVersion } from '../widgets/catalog.ts'
+import { displayReport } from './artwork.ts'
 type Projection = {
   session: Awaited<ReturnType<typeof lockDisplaySession>>
   snapshot: V1RuntimeSnapshot | null
@@ -29,6 +30,7 @@ type Binding = {
   capability: string | null
   actions: string[]
   allowsControl: boolean
+  kind: string
 }
 
 async function readAuthorizedBindings(db: PoolClient, displayId: string, revisionId: string) {
@@ -37,7 +39,7 @@ async function readAuthorizedBindings(db: PoolClient, displayId: string, revisio
       integration.id AS "integrationId", resource.capabilities,
       (integration.enabled AND resource.enablement_id IS NOT NULL) AS enabled,
       integration.status = 'ready' AS connected, integration.connection_generation AS generation,
-      binding.capability, binding.actions, integration.write_policy_id IS NOT NULL AS "allowsControl"
+      binding.capability, binding.actions, integration.write_policy_id IS NOT NULL AS "allowsControl", integration.kind
     FROM haku_v1.display_revision_bindings AS binding
     JOIN haku_v1.resources AS resource ON resource.id = binding.resource_id AND resource.retired_at IS NULL
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id AND integration.retired_at IS NULL
@@ -74,9 +76,13 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
         const binding = bindings.get(instance.id + ':' + inputKey)
         const bound = binding && binding.capabilities.includes(capability)
         instance.bindings[inputKey] = bound ? binding.resourceId : null
-        const state = bound && binding.enabled
+        const read = bound && binding.enabled
           ? observations?.read(binding.integrationId, binding.generation, binding.resourceId, capability, binding.connected)
           : undefined
+        // Displays load media artwork from the server, never from the provider (HAK-132).
+        const state = read?.value
+          ? { ...read, value: displayReport(capability, read.value, binding!.resourceId, binding!.kind === 'home-assistant') } as V1RuntimeInputState
+          : read
         inputs.push([inputKey, state ?? unavailableObservation])
         // Controls work only on a fresh report from a resource whose integration allows device control (ADR-025).
         if (state?.availability === 'ready' && binding?.allowsControl && binding.capability === capability) {

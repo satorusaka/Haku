@@ -14,6 +14,50 @@ export class HttpReadError extends Error {
   }
 }
 
+/** Reads an image response of at most `limit` bytes from a URL whose lookup was already checked and pinned. */
+export function readHttpImage(url: URL, options: {
+  limit: number
+  lookup: NonNullable<Parameters<typeof httpRequest>[1]>['lookup']
+  headers?: Record<string, string>
+  signal: AbortSignal
+}): Promise<Buffer> {
+  const signal = AbortSignal.any([options.signal, AbortSignal.timeout(5000)])
+  if (signal.aborted) return Promise.reject(new HttpReadError('unreachable'))
+  const send = url.protocol === 'https:' ? httpsRequest : httpRequest
+  return new Promise((resolve, reject) => {
+    const req = send(url, {
+      method: 'GET', agent: false, lookup: options.lookup, signal, headers: { Accept: 'image/*', ...options.headers },
+    }, response => {
+      const status = response.statusCode ?? 0
+      if (status !== 200) {
+        response.destroy()
+        reject(new HttpReadError('httpStatus', status))
+        return
+      }
+      if (!/^image\/[a-z0-9.+-]+(?:\s*;|$)/i.test(response.headers['content-type'] ?? '')
+        || (response.headers['content-encoding'] && response.headers['content-encoding'] !== 'identity')
+        || Number(response.headers['content-length']) > options.limit) {
+        response.destroy()
+        reject(new HttpReadError('incompatible'))
+        return
+      }
+      const chunks: Buffer[] = []
+      let bytes = 0
+      response.on('error', () => reject(new HttpReadError('unreachable')))
+      response.on('data', (chunk: Buffer) => {
+        bytes += chunk.length
+        if (bytes > options.limit) {
+          reject(new HttpReadError('incompatible'))
+          response.destroy()
+        } else chunks.push(chunk)
+      })
+      response.on('end', () => resolve(Buffer.concat(chunks)))
+    })
+    req.on('error', () => reject(new HttpReadError('unreachable')))
+    req.end()
+  })
+}
+
 export async function readHttpJson(url: URL, options: {
   limit: number
   privateEndpoint?: boolean

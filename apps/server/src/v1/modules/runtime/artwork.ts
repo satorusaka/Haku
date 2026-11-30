@@ -1,0 +1,90 @@
+import { createHash } from 'node:crypto'
+import sharp from 'sharp'
+
+// Media artwork for paired displays (HAK-132). A media report's artwork is the provider's own reference. Displays get
+// a server path instead, versioned by that reference, and the server fetches the picture through the connection,
+// re-encodes it as a small WebP and keeps it in memory. Displays never contact the provider.
+
+export const artworkSize = 512
+const maximumEntries = 64
+const maximumBytes = 16 * 1024 * 1024
+const retentionMs = 60 * 60 * 1000
+const media = 'media.playback.v1'
+
+export const artworkVersion = (reference: string) => createHash('sha256').update(reference).digest('hex').slice(0, 16)
+
+/** The path a display loads a media resource's artwork from. */
+export const artworkPath = (resourceId: string, reference: string) => `/api/v1/runtime/media-artwork/${resourceId}?v=${artworkVersion(reference)}`
+
+/**
+ * A media report as a display sees it: artwork becomes the server path when the connection can serve it (Home
+ * Assistant today), and null otherwise.
+ */
+export function displayReport(capability: string, value: unknown, resourceId: string, servesArtwork: boolean) {
+  if (capability !== media || typeof value !== 'object' || value === null || !('artwork' in value)) return value
+  const reference = value.artwork
+  return { ...value, artwork: servesArtwork && typeof reference === 'string' && reference ? artworkPath(resourceId, reference) : null }
+}
+
+/** Decodes a provider picture and makes the WebP a display shows; undefined when it isn't a usable image. */
+export async function renderArtwork(input: Buffer) {
+  try {
+    return await sharp(input, { limitInputPixels: 40_000_000, failOn: 'error' })
+      .rotate()
+      .resize({ width: artworkSize, height: artworkSize, fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 80, effort: 4 })
+      .toBuffer()
+  } catch {
+    return undefined
+  }
+}
+
+type Fetch = (reference: string, signal: AbortSignal) => Promise<Buffer | undefined>
+
+/**
+ * Rendered artwork by resource and reference: at most 64 pictures and 16 MB, each kept for an hour after its last use.
+ * Requests for a picture already being fetched share that fetch.
+ */
+export function createArtworkCache(now = () => performance.now()) {
+  const entries = new Map<string, { data: Buffer; usedAt: number }>()
+  const loading = new Map<string, Promise<Buffer | undefined>>()
+  let bytes = 0
+
+  function drop(key: string) {
+    const entry = entries.get(key)
+    if (!entry) return
+    bytes -= entry.data.length
+    entries.delete(key)
+  }
+
+  return {
+    async get(resourceId: string, reference: string, fetch: Fetch, signal: AbortSignal) {
+      const key = resourceId + '\n' + reference
+      const cached = entries.get(key)
+      if (cached && now() - cached.usedAt < retentionMs) {
+        entries.delete(key)
+        entries.set(key, { data: cached.data, usedAt: now() })
+        return cached.data
+      }
+      drop(key)
+      let pending = loading.get(key)
+      if (!pending) {
+        pending = (async () => {
+          const original = await fetch(reference, signal).catch(() => undefined)
+          const data = original && await renderArtwork(original)
+          if (!data) return undefined
+          for (const [old, entry] of entries) {
+            if (entries.size < maximumEntries && bytes + data.length <= maximumBytes && now() - entry.usedAt < retentionMs) break
+            drop(old)
+          }
+          entries.set(key, { data, usedAt: now() })
+          bytes += data.length
+          return data
+        })().finally(() => loading.delete(key))
+        loading.set(key, pending)
+      }
+      return pending
+    },
+    get size() { return { entries: entries.size, bytes } },
+  }
+}
