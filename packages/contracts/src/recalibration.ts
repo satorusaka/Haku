@@ -1,0 +1,70 @@
+import type { GridProfile, Placement } from './display.ts'
+import { overlaps } from './display.ts'
+import { gridFits } from './grid-geometry.ts'
+import type { V1Configuration } from './v1-publication.ts'
+
+type Orientation = V1Configuration['defaultOrientation']
+
+/**
+ * Moves placements onto a new grid when a display is recalibrated (ADR-028). Widgets keep their footprint, since a
+ * footprint is a layout the widget declares. Positions scale with the grid so a layout keeps its shape, and a widget
+ * that would clash or no longer fits takes the nearest free spot; only a widget with no room left is unplaced.
+ * Without a previous grid, or when the grid is unchanged, positions stay as they are.
+ */
+export function remapPlacements(placements: readonly Placement[], from: Pick<GridProfile, 'cols' | 'rows'> | undefined, to: GridProfile) {
+  const scaleX = from && from.cols !== to.cols ? to.cols / from.cols : 1
+  const scaleY = from && from.rows !== to.rows ? to.rows / from.rows : 1
+  const wanted = placements.map(placement => {
+    const col = Math.max(0, Math.min(Math.round(placement.col * scaleX), to.cols - placement.cols))
+    const row = Math.max(0, Math.min(Math.round(placement.row * scaleY), to.rows - placement.rows))
+    return { ...placement, col, row }
+  })
+  const kept: Placement[] = []
+  const unplaced: string[] = []
+  // Top-left first, so the layout settles in reading order.
+  const order = wanted.map((_, index) => index).sort((a, b) => wanted[a]!.row - wanted[b]!.row || wanted[a]!.col - wanted[b]!.col || a - b)
+  const placed = new Map<number, Placement>()
+  for (const index of order) {
+    const spot = nearestFree(wanted[index]!, kept, to)
+    if (spot) { kept.push(spot); placed.set(index, spot) } else unplaced.push(wanted[index]!.instanceId)
+  }
+  // Keep the original order of the layout for the ones that stay.
+  return { placements: wanted.flatMap((_, index) => placed.has(index) ? [placed.get(index)!] : []), unplaced }
+}
+
+function nearestFree(wanted: Placement, taken: readonly Placement[], grid: GridProfile): Placement | null {
+  const free = (candidate: Placement) => gridFits(grid, candidate) && !taken.some(other => overlaps(candidate, other))
+  if (free(wanted)) return wanted
+  let best: Placement | null = null
+  let bestDistance = Infinity
+  for (let row = 0; row + wanted.rows <= grid.rows; row++) {
+    for (let col = 0; col + wanted.cols <= grid.cols; col++) {
+      const candidate = { ...wanted, col, row }
+      const distance = Math.hypot(col - wanted.col, row - wanted.row)
+      if (distance < bestDistance && free(candidate)) { best = candidate; bestDistance = distance }
+    }
+  }
+  return best
+}
+
+/**
+ * A configuration with a new grid for one orientation, as calibration makes it: every page's layout for that
+ * orientation is remapped, and the first measured screen becomes the default orientation.
+ */
+export function withProfile(configuration: V1Configuration, orientation: Orientation, profile: GridProfile) {
+  const previous = configuration.profiles[orientation]
+  let unplaced = 0
+  const pages = configuration.pages.map(page => {
+    const result = remapPlacements(page.layouts[orientation]?.placements ?? [], previous, profile)
+    unplaced += result.unplaced.length
+    return { ...page, layouts: { ...page.layouts, [orientation]: { type: 'grid' as const, placements: result.placements } } }
+  })
+  const next: V1Configuration = {
+    ...configuration,
+    // A display calibrated in its other orientation keeps its default.
+    defaultOrientation: configuration.profiles[configuration.defaultOrientation] ? configuration.defaultOrientation : orientation,
+    profiles: { ...configuration.profiles, [orientation]: profile },
+    pages,
+  }
+  return { configuration: next, unplaced }
+}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import type { FieldIssue } from "@haku/contracts"
+import { withProfile, type FieldIssue } from "@haku/contracts"
 import { Link, useBeforeUnload, useBlocker, useHref, useParams } from "react-router"
 import { ArrowLeft02Icon, ReloadIcon, Upload04Icon } from "@hugeicons/core-free-icons"
 import { RequestError } from "@haku/browser"
@@ -15,6 +15,7 @@ import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, Dia
 import { MenuItem } from "@/components/ui/menu"
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { Spinner } from "@/components/ui/spinner"
+import { toastManager } from "@/components/ui/toast"
 import { lastSeenLabel } from "@/lib/display-profile"
 import { initials, useSession } from "@/session/session"
 import { ServerStatus, StudioPreferences } from "@/shell/app-shell"
@@ -28,7 +29,7 @@ import { EditorWorkspace } from "./workspace"
 import type { WidgetCatalog } from "./catalog"
 import { useWidgetCatalog } from "./use-widget-catalog"
 import { appearanceSummary, editorStyle } from "@/features/displays/display-settings"
-import { needsScreen } from "./screen"
+import { needsScreen, recalibration } from "./screen"
 import { DisplaySettingsSheet, useSettingsSaver } from "@/features/displays/display-settings-sheet"
 
 export default function LiveEditor() {
@@ -120,19 +121,49 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, re
   const publishLock = useRef(false)
   const saveLock = useRef(false)
   const dirty = draft !== saved.document
-  // A display without a screen size gets one when it's calibrated on pairing; pick the new draft up when that happens.
   const waitingForScreen = needsScreen(draft.configuration)
-  useEffect(() => {
-    if (!waitingForScreen || dirty) return
-    const timer = window.setInterval(() => {
-      void studioApi.draft(displayId).then(next => { if (next.version !== saved.version) void reload() }, () => undefined)
-    }, 3000)
-    return () => window.clearInterval(timer)
-  }, [waitingForScreen, dirty, saved.version])
   const unpublishedChanges = published ? publicationChanges(draft.configuration, published.configuration).length : undefined
   const noUnpublishedChanges = published?.id === saved.revision && unpublishedChanges === 0
   // Widgets whose definition isn't installed can't be previewed or sized, so the editor opens read-only.
   const unsupported = draft.configuration.pages.some(page => page.widgets.some(widget => !catalog.has(widget.definitionId)))
+  // The display can recalibrate at any time (ADR-028): on first pairing, or later from its settings page. The server
+  // then moves the draft onto the new grid. An open editor picks that up: a clean draft reloads, and unsaved edits are
+  // moved onto the new grid the same way, so nothing is lost. Other changes to the draft still meet the conflict check.
+  const latest = useRef({ saved, dirty: false, conflict })
+  latest.current = { saved, dirty: draft !== saved.document, conflict }
+  useEffect(() => {
+    if (unsupported) return
+    const timer = window.setInterval(() => {
+      const { saved: base, conflict: stuck } = latest.current
+      if (stuck || saveLock.current || publishLock.current) return
+      void studioApi.draft(displayId).then(next => {
+        const current = latest.current
+        if (next.version === current.saved.version || current.saved !== base || saveLock.current) return
+        const recalibrated = recalibration(base.document.configuration, next.configuration, sameConfiguration)
+        if (!current.dirty) {
+          void reload().then(() => { if (recalibrated) announce(recalibrated) })
+          return
+        }
+        if (!recalibrated) return
+        // Unsaved edits move onto the new grid; the server's draft becomes the base they'll be saved over.
+        const local = store.getState().draft
+        const rebased = withProfile(local.configuration, recalibrated.orientation, recalibrated.profile)
+        const serverDocument = fromServer(next)
+        store.getState().reset({ ...local, configuration: rebased.configuration })
+        setSaved({ document: serverDocument, version: next.version, revision: next.activeRevisionId })
+        queryClient.setQueryData(keys.draft(displayId), next)
+        announce({ ...recalibrated, unplaced: rebased.unplaced }, true)
+      }, () => undefined)
+    }, waitingForScreen ? 3000 : 5000)
+    return () => window.clearInterval(timer)
+  }, [displayId, unsupported, waitingForScreen])
+  function announce(change: { orientation: "landscape" | "portrait"; profile: { cols: number; rows: number }; unplaced: number }, kept = false) {
+    const parts = [`The ${change.orientation} grid is now ${change.profile.cols} × ${change.profile.rows}.`,
+      change.unplaced ? `${change.unplaced} ${change.unplaced === 1 ? "widget is" : "widgets are"} in Unplaced.` : "",
+      kept ? "Your unsaved changes were kept." : "", "Publish to show it on the display."]
+    toastManager.add({ type: "info", title: "Display recalibrated", description: parts.filter(Boolean).join(" ") })
+  }
+
   const blocker = useBlocker(({ currentLocation, nextLocation }) => (dirty || publishing) && (
     currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search
   ) && !nextLocation.pathname.endsWith("/sign-in"))

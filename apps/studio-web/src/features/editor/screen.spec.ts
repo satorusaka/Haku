@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { referenceProfile, type V1Configuration } from "@haku/contracts"
-import { changeScreen, firstScreen, needsScreen, orientScreen, presetFor, unplacedSummary } from "./screen"
+import { referenceProfile, withProfile, type V1Configuration } from "@haku/contracts"
+import { changeScreen, firstScreen, needsScreen, orientScreen, presetFor, recalibration, unplacedSummary } from "./screen"
 import { editorSample } from "./sample"
 
 const widget = (id: string) => ({ id, definitionId: "00000000-0000-4000-8000-000000000001", bindings: {}, settings: {} })
@@ -33,15 +33,37 @@ describe("changing a display's screen", () => {
     expect(unplacedSummary(change.unplaced)).toBeNull()
   })
 
-  it("keeps placements that still fit and moves the rest to Unplaced, leaving the widgets on the page", () => {
+  it("moves placements with the grid, keeping their footprint, and unplaces only widgets with no room", () => {
     const change = changeScreen(configuration(), { widthCssPx: 800, heightCssPx: 480 }, 150)!
     const page = change.configuration.pages[0]!
     expect(change.grids.landscape).toMatchObject({ cols: 7, rows: 4 })
-    expect(page.layouts.landscape!.placements.map(item => item.instanceId)).toEqual([ids[0]])
-    expect(page.layouts.portrait!.placements).toEqual([])
+    // The widget in the bottom-right corner stays in the corner of the smaller grid.
+    expect(page.layouts.landscape!.placements).toEqual([
+      { instanceId: ids[0], col: 0, row: 0, cols: 2, rows: 2 },
+      { instanceId: ids[1], col: 5, row: 2, cols: 2, rows: 2 },
+    ])
+    const portrait = change.grids.portrait!
+    expect(page.layouts.portrait!.placements).toEqual([{ instanceId: ids[0], col: portrait.cols - 2, row: portrait.rows - 2, cols: 2, rows: 2 }])
     expect(page.widgets).toHaveLength(2)
-    expect(change.unplaced).toEqual({ landscape: 1, portrait: 1 })
-    expect(unplacedSummary(change.unplaced)).toBe("2 placements move to Unplaced")
+    expect(change.unplaced).toEqual({})
+    expect(unplacedSummary(change.unplaced)).toBeNull()
+    // A grid too small for a footprint leaves that widget unplaced.
+    const tiny = { ...configuration(), pages: [{ ...configuration().pages[0]!, layouts: { landscape: { type: "grid" as const, placements: [
+      { instanceId: ids[0]!, col: 0, row: 0, cols: 2, rows: 2 }, { instanceId: ids[1]!, col: 0, row: 2, cols: 10, rows: 2 },
+    ] } } }] }
+    const squeezed = changeScreen(tiny, { widthCssPx: 800, heightCssPx: 480 }, 150)!
+    expect(squeezed.unplaced).toEqual({ landscape: 1 })
+    expect(unplacedSummary(squeezed.unplaced)).toBe("1 placement moves to Unplaced")
+  })
+
+  it("recognises a draft the display recalibrated, and nothing else", () => {
+    const base = configuration()
+    const grid = changeScreen(base, { widthCssPx: 1024, heightCssPx: 600 }, 100)!.grids.landscape!
+    const next = withProfile(base, "landscape", grid).configuration
+    const same = (a: V1Configuration, b: V1Configuration) => JSON.stringify(a) === JSON.stringify(b)
+    expect(recalibration(base, next, same)).toMatchObject({ orientation: "landscape", profile: grid, unplaced: 0 })
+    expect(recalibration(base, { ...next, homePageId: null }, same)).toBeNull()
+    expect(recalibration(base, base, same)).toBeNull()
   })
 
   it("leaves a disabled orientation disabled", () => {

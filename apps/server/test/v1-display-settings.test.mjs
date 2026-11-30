@@ -187,19 +187,25 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   assert.equal(bareDraft.version, calibrated.version)
   assert.equal(bareDraft.configuration.defaultOrientation, 'landscape')
   assert.deepEqual(bareDraft.configuration.pages[0].layouts.landscape, { type: 'grid', placements: [] })
-  // A widget that no longer fits a smaller screen moves to Unplaced; the other orientation is added, not swapped.
+  // Recalibrating moves widgets with the grid: one at the right edge stays at the right edge of a smaller screen.
+  // A widget too big for the new grid moves to Unplaced. The other orientation is added, not swapped.
   const page = bareDraft.configuration.pages[0]
   const widgetId = '44444444-4444-4444-8444-444444444444'
-  page.widgets = [{ id: widgetId, definitionId: '55555555-5555-4555-8555-555555555555', bindings: {}, settings: {} }]
-  page.layouts.landscape.placements = [{ instanceId: widgetId, col: calibrated.profile.cols - 2, row: 0, cols: 2, rows: 2 }]
+  const bigId = '66666666-6666-4666-8666-666666666666'
+  page.widgets = [{ id: widgetId, definitionId: '55555555-5555-4555-8555-555555555555', bindings: {}, settings: {} },
+    { id: bigId, definitionId: '55555555-5555-4555-8555-555555555555', bindings: {}, settings: {} }]
+  page.layouts.landscape.placements = [{ instanceId: widgetId, col: calibrated.profile.cols - 2, row: 0, cols: 2, rows: 2 },
+    { instanceId: bigId, col: 0, row: 0, cols: calibrated.profile.cols, rows: 2 }]
   await call('PUT', '/displays/' + bare.id + '/draft', { expectedVersion: bareDraft.version, configuration: bareDraft.configuration }, 200)
   const smaller = await body('POST', '/runtime/calibration', { widthCssPx: 800, heightCssPx: 480 }, 200, barePairing)
   assert.equal(smaller.unplaced, 1)
+  const remapped = (await body('GET', '/displays/' + bare.id + '/draft')).configuration.pages[0].layouts.landscape.placements
+  assert.deepEqual(remapped, [{ instanceId: widgetId, col: smaller.profile.cols - 2, row: 0, cols: 2, rows: 2 }])
   const portrait = await body('POST', '/runtime/calibration', { widthCssPx: 600, heightCssPx: 1024 }, 200, barePairing)
   assert.equal(portrait.orientation, 'portrait')
   const both = (await body('GET', '/displays/' + bare.id + '/draft')).configuration
   assert.deepEqual([both.defaultOrientation, Object.keys(both.profiles).sort()], ['landscape', ['landscape', 'portrait']])
-  assert.equal(both.pages[0].widgets.length, 1)
+  assert.equal(both.pages[0].widgets.length, 2)
   const calibrations = await body('GET', '/owner/audit')
   assert.ok(calibrations.items.some(item => item.action === 'display.calibrate' && item.actorType === 'pairing'))
 

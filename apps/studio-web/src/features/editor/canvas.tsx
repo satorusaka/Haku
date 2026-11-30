@@ -155,7 +155,7 @@ type WidgetNode = Node<{
   ringOffset?: number
   style?: DisplayStyle
 }, "widget">
-type DropNode = Node<{ invalid: boolean; label?: string; issue?: string }, "drop">
+type DropNode = Node<{ invalid: boolean; label?: string; issue?: string; radius: number }, "drop">
 type EditorNode = PageNode | WidgetNode | DropNode
 
 /** Widget corner radius in display pixels. */
@@ -234,7 +234,7 @@ function WidgetFrame({ data, selected, width = 0, height = 0 }: NodeProps<Widget
         if (next) resize.preview(next, true)
       }}><ResizeArc zoom={zoom} offset={data.ringOffset ?? 4} corner={corner} /></button>}
     {data.parked && !data.ghost && <>
-      <div aria-hidden className="editor-parked-outline" />
+      <div aria-hidden className="editor-parked-outline" style={{ borderRadius: corner + 13 }} />
       <span className="editor-parked-label absolute top-full left-0 mt-4" style={{ "--editor-zoom": zoom } as CSSProperties}>
         <StatusBadge>Unplaced</StatusBadge>
       </span>
@@ -243,7 +243,7 @@ function WidgetFrame({ data, selected, width = 0, height = 0 }: NodeProps<Widget
 }
 
 function DropFrame({ data }: NodeProps<DropNode>) {
-  return <div className="editor-drop size-full" data-invalid={data.invalid}>
+  return <div className="editor-drop size-full" data-invalid={data.invalid} style={{ borderRadius: data.radius }}>
     {data.label && <div className="absolute top-full mt-2 w-max max-w-[28rem] wrap-anywhere rounded-md border bg-popover px-3 py-1.5 text-lg font-medium shadow-md"
       role="status">
       {data.label}
@@ -410,11 +410,14 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
       const rect = gridRect(profile, target.placement)
       const page = pages.find(item => item.id === target.pageId)
       const { col, row } = target.placement
+      // The drop outline takes the dragged widget's own corners, like its hover and selection rings.
+      const source = nodes.find((item): item is WidgetNode => item.type === "widget" && item.id === id)
+      const radius = source ? cornerRadius(source.data, rect.width, rect.height) : widgetRadius
       nodes.push({
         id: `drop:${id}`, type: "drop", draggable: false, selectable: false, zIndex: 3000,
         position: { x: rect.x + point.x, y: rect.y + point.y },
         width: rect.width, height: rect.height, measured: { width: rect.width, height: rect.height },
-        data: { invalid: Boolean(problem), issue: index === 0 ? problem : undefined, label: index === 0 && page
+        data: { radius, invalid: Boolean(problem), issue: index === 0 ? problem : undefined, label: index === 0 && page
           ? `${page.name} · column ${col + 1}, row ${row + 1}` : undefined },
       })
     }

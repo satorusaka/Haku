@@ -1,7 +1,8 @@
-import { generateGrid, gridFits, type DisplayZoom, type GridProfile, type Orientation, type V1Configuration } from "@haku/contracts"
+import { generateGrid, remapPlacements, withProfile, type DisplayZoom, type GridProfile, type Orientation, type V1Configuration } from "@haku/contracts"
 
-// Changing a display's screen size or zoom (ADR-028). The grid is generated from the size and zoom; placements that
-// still fit keep their cells, and the rest stay on their page unplaced, so the editor asks for them before publishing.
+// Changing a display's screen size or zoom (ADR-028). The grid is generated from the size and zoom; placements move
+// with the grid and keep their footprint, and only widgets with no room left stay on their page unplaced, so the editor
+// asks for them before publishing. Calibrating the display does the same on the server.
 
 export type ScreenPreset = { id: string; label: string; widthCssPx: number; heightCssPx: number }
 
@@ -58,10 +59,10 @@ export function changeScreen(configuration: V1Configuration, screen: Screen, zoo
       const layout = page.layouts[orientation]
       const profile = profiles[orientation]
       if (!layout || !profile) continue
-      const kept = layout.placements.filter(item => gridFits(profile, item))
-      const moved = layout.placements.length - kept.length
+      const remapped = remapPlacements(layout.placements, configuration.profiles[orientation], profile)
+      const moved = remapped.unplaced.length
       if (moved) unplaced[orientation] = (unplaced[orientation] ?? 0) + moved
-      layouts[orientation] = { ...layout, placements: kept }
+      layouts[orientation] = { ...layout, placements: remapped.placements }
     }
     return { ...page, layouts }
   })
@@ -95,3 +96,17 @@ export function firstScreen(configuration: V1Configuration, screen: Screen): V1C
 
 /** Whether a draft has no screen size yet, so the display needs calibrating or a size chosen in Studio. */
 export const needsScreen = (configuration: V1Configuration) => !configuration.profiles.landscape && !configuration.profiles.portrait
+
+/**
+ * Whether the server's newer draft is this one recalibrated (ADR-028): one orientation has a new grid and nothing
+ * else changed. Returns that orientation and how many widgets the new grid unplaced, or null for any other change.
+ */
+export function recalibration(base: V1Configuration, next: V1Configuration, same: (a: V1Configuration, b: V1Configuration) => boolean) {
+  for (const orientation of ["landscape", "portrait"] as const) {
+    const profile = next.profiles[orientation]
+    if (!profile || JSON.stringify(profile) === JSON.stringify(base.profiles[orientation])) continue
+    const applied = withProfile(base, orientation, profile)
+    if (same(applied.configuration, next)) return { orientation, profile, unplaced: applied.unplaced }
+  }
+  return null
+}
