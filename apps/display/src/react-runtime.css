@@ -24,6 +24,7 @@ body { margin: 0; background: #0b0c0e; }
 .react-display-status[data-kind="connection"]::before { background: #e8a33d; }
 .react-display-status[data-kind="mismatch"]::before { background: #e8a33d; }
 .react-display-status[data-kind="idle"] { font-variant-numeric: tabular-nums; }
+.react-display-status[data-kind="rotation"]::before { background: var(--hd-ui-key, var(--hd-label)); }
 @supports not (backdrop-filter: blur(1px)) { .react-display-status { background: var(--hd-chassis); } }
 /* Screen size mismatch (R18): outline the calibrated area. */
 .react-display-viewport[data-mismatch] { outline: 1px dashed var(--hd-edge); outline-offset: 0; }

@@ -7,6 +7,7 @@ import { readFile, stat } from 'node:fs/promises'
 import { request as httpRequest } from 'node:http'
 import { createServer } from 'node:https'
 import { connect } from 'node:net'
+import { lookup } from 'node:dns/promises'
 import { networkInterfaces } from 'node:os'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -22,6 +23,7 @@ import { migrateV1Schema, readV1Migrations } from '../../../apps/server/src/v1/s
 import { fakeGitHubExtensions } from '../../../apps/server/test-support/fake-github-extensions.mjs'
 import { fakeHomeAssistant } from '../../../apps/server/test-support/fake-ha-v1.mjs'
 import { createTemperatureFixture } from '../../../examples/http-json-temperature/provider.mjs'
+import { startAdapter as startMediaFixture } from '../../../examples/media-calendar/adapter.mjs'
 
 const root = process.env.HAKU_REHEARSAL_DIR
 const dist = fileURLToPath(new URL('../dist/', import.meta.url))
@@ -34,7 +36,7 @@ const accounts = {
 const database = new URL(process.env.HAKU_REHEARSAL_DATABASE)
 const admin = new pg.Client({ connectionString: database.href })
 const rolePassword = randomBytes(18).toString('hex')
-let pool, app, front, issuerServer, commands, integrations, smartRotate, closeHomeAssistant, thermometer, github
+let pool, app, front, issuerServer, commands, integrations, smartRotate, mediaFixture, closeHomeAssistant, thermometer, github
 try {
   await admin.connect()
   await admin.query("CREATE ROLE v1_rehearsal_serve LOGIN PASSWORD '" + rolePassword + "'")
@@ -162,7 +164,19 @@ try {
   ], { catalog: { repository: 'example-public/haku-catalog', entries: [
     { repository: 'example-public/haku-sample-temperature', title: 'Sample temperature readout', version: '1.0.0' },
   ] } })
-  integrations = createIntegrationLifecycle(pool, randomBytes(32))
+  // The Home Assistant connector and external adapters permit cleartext only to private addresses.
+  const fixtureAddress = Object.values(networkInterfaces()).flat().find(item =>
+    item?.family === 'IPv4' && /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(item.address))?.address
+  // The media and calendar fixture (examples/media-calendar) for Smart rotate, reached as if it were a Docker service.
+  const mediaHost = 'media-fixture.rehearsal'
+  const mediaToken = randomBytes(24).toString('hex')
+  if (fixtureAddress) {
+    mediaFixture = await startMediaFixture({ token: mediaToken, providerInstanceId: randomUUID(), port: 0, host: fixtureAddress, controls: true })
+  }
+  integrations = createIntegrationLifecycle(pool, randomBytes(32), {
+    privateDockerHosts: new Set([mediaHost]),
+    lookupAll: async name => name === mediaHost && fixtureAddress ? [{ address: fixtureAddress, family: 4 }] : lookup(name, { all: true }),
+  })
   smartRotate = createSmartRotate(pool, integrations.observations)
   commands = createRuntimeCommands(pool, integrations)
   const code = opaqueToken()
@@ -200,9 +214,6 @@ try {
   await call(`/spaces/${studioFlat.id}/displays`, { method: 'POST', body: { name: 'Office portrait' }, cookie, status: 201 })
   const invitation = await (await call('/invitations', { method: 'POST', body: { spaceIds: [home.id] }, cookie, status: 201 })).json()
   await call('/auth/invitations/redeem', { method: 'POST', body: { ...accounts.editor, code: invitation.code }, status: 201 })
-  // The Home Assistant connector permits cleartext only to private addresses.
-  const fixtureAddress = Object.values(networkInterfaces()).flat().find(item =>
-    item?.family === 'IPv4' && /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(item.address))?.address
   const homeAssistant = fixtureAddress
     ? await fakeHomeAssistant({ after: cleanup => { closeHomeAssistant = cleanup } }, fixtureAddress)
     : null
@@ -243,6 +254,8 @@ Disposable Haku is running. Everything is deleted when you press Ctrl+C.
   Editor (Home)     ${accounts.editor.username} / ${accounts.editor.password}
   Spaces            Home (with Hallway clock), Studio flat (with Office portrait)
   Extensions        Sample temperature readout in the curated catalog (1.0.1 fails its checks, 2.0.0 is incompatible)
+  Media fixture     ${mediaFixture ? `ws://${mediaHost}:${mediaFixture.port}/adapter, token ${mediaToken}
+                    Play: curl -X PUT -H 'authorization: Bearer ${mediaToken}' http://${fixtureAddress}:${mediaFixture.port}/fixture/media/play` : 'needs a private IPv4 interface'}
   Thermometer       ${thermometer ? `http://${fixtureAddress}:${thermometer.server.address().port}/temperature (allow private network addresses)` : 'needs a private IPv4 interface'}
 
 To pair a display, open a pairing link from Studio in a separate browser window
@@ -271,6 +284,9 @@ To pair a display, open a pairing link from Studio in a separate browser window
           HAKU_E2E_EDITOR_PASSWORD: accounts.editor.password,
           HAKU_E2E_HOME_ASSISTANT_ORIGIN: homeAssistant?.origin ?? '',
           HAKU_E2E_HOME_ASSISTANT_TOKEN: homeAssistant?.credential ?? '',
+          HAKU_E2E_MEDIA_FIXTURE_ENDPOINT: mediaFixture ? `ws://${mediaHost}:${mediaFixture.port}/adapter` : '',
+          HAKU_E2E_MEDIA_FIXTURE_CONTROLS: mediaFixture ? `http://${fixtureAddress}:${mediaFixture.port}/fixture` : '',
+          HAKU_E2E_MEDIA_FIXTURE_TOKEN: mediaFixture ? mediaToken : '',
           HAKU_E2E_TEMPERATURE_ENDPOINT: thermometer ? `http://${fixtureAddress}:${thermometer.server.address().port}/temperature` : '',
         },
       })
@@ -282,6 +298,7 @@ To pair a display, open a pairing link from Studio in a separate browser window
   await smartRotate?.close()
   await commands?.close?.()
   await integrations?.close()
+  await mediaFixture?.close()
   await closeHomeAssistant?.()
   thermometer?.server.closeAllConnections()
   thermometer?.server.close()

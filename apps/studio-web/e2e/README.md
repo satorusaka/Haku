@@ -12,4 +12,6 @@ Use `npm run serve:disposable --workspace @haku/studio-web` for an interactive p
 
 The test output is under `apps/studio-web/e2e/test-results/`. Run the regular Chrome suite separately to check the design baselines and Display Runtime theme isolation.
 
+The Smart rotate scenario (`smart-rotate.e2e.ts`) runs the [media and calendar fixture](../../../examples/media-calendar/README.md) on the same private interface as an external adapter. It starts playback and an event through the fixture's HTTP controls, then checks that the paired display rotates to the Music and Agenda pages with the R11 label, that going Home by hand stops it, and that the Studio switch turns it off. `serve:disposable` prints the fixture's endpoint, token and a play command.
+
 The rehearsal pairs and drives the React Display Runtime, including `react-display.e2e.ts`. To run only those display checks, use `npm run rehearse --workspace @haku/studio-web -- react-display.e2e.ts`. The rehearsal trusts its own disposable TLS certificate for Chrome service workers. The packaged build serves the same React Display Runtime.
