@@ -84,6 +84,8 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   url.username = role
   url.password = rolePassword
   pool = new pg.Pool({ connectionString: url.href })
+  // Dropping the test database ends any connection still open; that must not fail the test.
+  pool.on('error', () => undefined)
   const code = opaqueToken()
   app = createV1App(() => true, false, { pool, origin, cursorKey: randomBytes(32), setup: { digest: digestToken(code), expiresAt: Date.now() + 600_000 } })
 
@@ -224,6 +226,7 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   assert.ok(legacyFrames.every(frame => frame.type !== 'settings'))
   modern.close()
   legacy.close()
+  await Promise.all([once(modern, 'close'), once(legacy, 'close')])
 
   // Clearing the PIN removes the verifier.
   const cleared = await body('DELETE', path + '/pin')
