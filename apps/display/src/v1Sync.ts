@@ -6,7 +6,8 @@ type Pending = { revisionId: string; version: number; abort: AbortController; st
 
 export function v1Sync(options: {
   load: (revisionId: string, signal: AbortSignal) => Promise<V1RuntimeSnapshot>
-  apply: (snapshot: V1RuntimeSnapshot | null) => void
+  /** `fresh` is false when only a state frame's widgets changed: the rest, Smart rotate navigation included, is as last loaded. */
+  apply: (snapshot: V1RuntimeSnapshot | null, fresh: boolean) => void
   loading: () => void
   failed: (error?: unknown) => void
 }) {
@@ -18,9 +19,9 @@ export function v1Sync(options: {
     pending = undefined
   }
 
-  function apply(snapshot: V1RuntimeSnapshot) {
+  function apply(snapshot: V1RuntimeSnapshot, fresh: boolean) {
     current = snapshot
-    options.apply(snapshot)
+    options.apply(snapshot, fresh)
   }
 
   return {
@@ -35,7 +36,7 @@ export function v1Sync(options: {
             pending.state = frame
           }
         } else if (current?.revisionId === frame.revisionId && current.projectionVersion < frame.projectionVersion) {
-          apply({ ...current, projectionVersion: frame.projectionVersion, widgets: frame.widgets })
+          apply({ ...current, projectionVersion: frame.projectionVersion, widgets: frame.widgets }, false)
         }
         return
       }
@@ -43,7 +44,7 @@ export function v1Sync(options: {
       cancelLoad()
       if (!frame.revisionId) {
         current = undefined
-        options.apply(null)
+        options.apply(null, true)
         return
       }
       const version = current?.revisionId === frame.revisionId
@@ -67,7 +68,7 @@ export function v1Sync(options: {
           options.failed()
           return
         }
-        apply(complete)
+        apply(complete, true)
       }).catch(error => {
         if (pending !== loading) return
         pending = undefined
