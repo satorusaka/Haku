@@ -289,7 +289,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
         <div ref={chromeRef} data-editor-chrome className="pointer-events-none absolute inset-x-0 top-0 z-10 grid gap-y-0.5 pb-2 *:*:pointer-events-auto">
           <div className="flex min-h-8 flex-wrap items-center justify-between gap-2 ps-8 pe-5 pt-6">
             {!screenNeeded && orientationSwitch}
-            <div role="group" aria-label="Editor actions" className="flex flex-wrap items-center gap-2">{unplacedBadge}{controls}</div>
+            <div role="group" aria-label="Editor actions" className="ms-auto flex flex-wrap items-center gap-2">{unplacedBadge}{controls}</div>
           </div>
           <div className="flex min-h-5 flex-wrap items-end gap-x-3 ps-8 pe-5 text-xs text-haku-secondary">{feedback}</div>
           <div className="empty:hidden grid max-w-3xl gap-2 ps-8 pe-5 pt-1.5">
