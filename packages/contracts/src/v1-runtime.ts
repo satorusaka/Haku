@@ -29,9 +29,17 @@ export const v1WidgetVersionSchema = z.strictObject({
   package: v2StoredWidgetPackageSchema,
   createdAt: z.iso.datetime(),
 })
+/** Smart rotate signals (ADR-026): something started playing, or a calendar event is starting. */
+export const v1SmartRotateSignals = ['mediaPlaying', 'calendarEvent'] as const
+/** A page Smart rotate chose for the display, until the signal ends or someone navigates (ADR-026, R11). */
 const navigation = z.strictObject({
   revisionId: id, navigationId: id, pageId: v1PageIdSchema, returnPageId: v1PageIdSchema, expiresAt: z.iso.datetime(),
+  /** What chose the page, for the R11 label. Optional so snapshots cached by an older display still load. */
+  signal: z.enum(v1SmartRotateSignals).optional(),
 })
+/** A page someone chose on the display, so Smart rotate returns there and stops rotating for the current signal. */
+export const v1ManualNavigationSchema = z.strictObject({ revisionId: id.toLowerCase(), pageId: v1PageIdSchema })
+export type V1ManualNavigation = z.infer<typeof v1ManualNavigationSchema>
 const counter = z.int().nonnegative()
 const frame = z.strictObject({ v: z.literal(1), seq: z.int().positive() })
 const commandOutcome = z.enum(['confirmed', 'different', 'failed', 'unknown', 'canceled'])

@@ -9,7 +9,6 @@ import { auditedChange, recordAudit } from '../operations/audit.ts'
 import type { AuditActor } from '../operations/audit.ts'
 import { connectionCapabilities } from '../extensions/capabilities.ts'
 import { getExtension, getExtensionRelease, lockExtensions } from '../extensions/store.ts'
-import type { createContextIngress } from '../context/events.ts'
 import { AdapterProtocolError } from './adapter-ingress.ts'
 import { AdapterEndpointError } from './adapter-socket.ts'
 import { activeCatalogIdentities, applyResourceChanges, beginCatalogConnection, replaceResourceCatalog } from './catalog.ts'
@@ -58,7 +57,6 @@ function adapterFor(kind: IntegrationConfiguration['kind']) {
 
 export function createIntegrationLifecycle(
   pool: Pool, key: Buffer, socketOptions?: SocketOptions, reportFailure = () => {},
-  onEvent?: ReturnType<typeof createContextIngress>,
 ) {
   const cipher = integrationCredentialCipher(key)
   const observations = createObservationCache()
@@ -111,8 +109,6 @@ export function createIntegrationLifecycle(
           if (observations.record(id, generation, update.observations)) changed(id)
         } else if (update.type === 'result') {
           pending.get(update.invocationId)?.(update.outcome)
-        } else if (update.type === 'event' && reachedBaseline) {
-          await onEvent?.(id, update)
         } else if (update.type === 'baseline.end') {
           current = await recordIntegrationStatus(pool, id, generation, 'ready')
           reachedBaseline = current

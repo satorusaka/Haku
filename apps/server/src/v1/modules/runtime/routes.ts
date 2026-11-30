@@ -4,9 +4,10 @@ import type { Pool } from 'pg'
 import { z } from 'zod'
 import { validate } from '../../http.ts'
 import { V1Problem } from '../../problem.ts'
-import { recordManualNavigation } from '../context/navigation.ts'
 import { displayCookie, readDisplaySession } from '../displays/pairings.ts'
 import type { ObservationCache } from '../integrations/observations.ts'
+import type { SmartRotate } from '../smart-rotate/engine.ts'
+import { checkManualNavigation } from '../smart-rotate/manual.ts'
 import { artworkVersion, createArtworkCache } from './artwork.ts'
 import type { RuntimeChanges } from './changes.ts'
 import type { createRuntimeCommands } from './commands.ts'
@@ -23,10 +24,10 @@ export type ArtworkSource = (integrationId: string, generation: string, key: str
 
 export function registerRuntimeRoutes(
   app: FastifyInstance, pool: Pool, origin: string, changes: RuntimeChanges, observations?: ObservationCache,
-  commands?: ReturnType<typeof createRuntimeCommands>, artwork?: ArtworkSource,
+  commands?: ReturnType<typeof createRuntimeCommands>, artwork?: ArtworkSource, smartRotate?: SmartRotate,
 ) {
   const artworkCache = createArtworkCache()
-  const projection = createRuntimeProjection(pool, observations)
+  const projection = createRuntimeProjection(pool, observations, smartRotate)
   const socketCount = registerDisplayStream(app, pool, origin, projection, changes)
 
   app.get('/api/v1/runtime/snapshot', async request => {
@@ -35,8 +36,8 @@ export function registerRuntimeRoutes(
   })
   app.post('/api/v1/runtime/navigation', { bodyLimit: 2048 }, async (request, reply) => {
     const navigation = validate(v1ManualNavigationSchema, request.body)
-    const displayId = await recordManualNavigation(pool, request.cookies[displayCookie], navigation)
-    changes.emit('display', displayId)
+    const displayId = await checkManualNavigation(pool, request.cookies[displayCookie], navigation)
+    smartRotate?.manual(displayId, navigation.revisionId, navigation.pageId)
     return reply.code(204).send()
   })
 

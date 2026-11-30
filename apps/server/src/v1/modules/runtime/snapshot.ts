@@ -4,11 +4,11 @@ import type { V1RuntimeInputState, V1RuntimeSnapshot, V1RuntimeWidgetState } fro
 import type { Pool, PoolClient } from 'pg'
 import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
-import { readContextNavigation } from '../context/navigation.ts'
 import { lockDisplaySession } from '../displays/pairings.ts'
 import { readCapabilityRegistry } from '../extensions/capabilities.ts'
 import { unavailableObservation } from '../integrations/observations.ts'
 import type { ObservationCache } from '../integrations/observations.ts'
+import type { SmartRotate } from '../smart-rotate/engine.ts'
 import type { WidgetVersion } from '../widgets/catalog.ts'
 import { displayReport } from './artwork.ts'
 type Projection = {
@@ -99,7 +99,7 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
   return { configuration, packageVersions, bindings, widgets, capabilities }
 }
 
-export function createRuntimeProjection(pool: Pool, observations?: ObservationCache) {
+export function createRuntimeProjection(pool: Pool, observations?: ObservationCache, smartRotate?: SmartRotate) {
   const versionsByDisplay = new Map<string, { digest: string; version: number }>()
 
   async function read(token: string | undefined, expectedRevisionId?: string): Promise<Projection> {
@@ -111,9 +111,8 @@ export function createRuntimeProjection(pool: Pool, observations?: ObservationCa
       }
       if (!revisionId) return { session, snapshot: null, integrationIds: [], configurationDigest: '' }
       const { configuration, packageVersions, bindings, widgets, capabilities } = await projectRevision(db, displayId, revisionId, observations)
-      const context = await readContextNavigation(db, displayId, session.pairingId, revisionId, configuration)
       const view = {
-        revisionId, configuration, widgets, navigation: context?.navigation ?? null,
+        revisionId, configuration, widgets, navigation: smartRotate?.navigation(displayId, revisionId, configuration) ?? null,
         definitions: packageVersions.map(version => ({ ...version, createdAt: version.createdAt.toISOString() })),
         ...(capabilities.length ? { capabilities } : {}),
       }
@@ -126,7 +125,6 @@ export function createRuntimeProjection(pool: Pool, observations?: ObservationCa
       }
       versionsByDisplay.set(displayId, { digest, version: projectionVersion })
       const integrationIds = new Set([...bindings.values()].map(binding => binding.integrationId))
-      if (context) integrationIds.add(context.integrationId)
       return {
         session, snapshot, integrationIds: [...integrationIds],
         configurationDigest: createHash('sha256').update(JSON.stringify(configuration)).digest('hex'),
@@ -146,7 +144,7 @@ export function createRuntimeProjection(pool: Pool, observations?: ObservationCa
 
 /**
  * What a display shows right now, for the Owner's Overview display wall: its active revision with live widget states.
- * It has no Context navigation and doesn't advance the display's own projection version.
+ * It has no Smart rotate navigation and doesn't advance the display's own projection version.
  */
 export async function readOwnerDisplaySnapshot(pool: Pool, displayId: string, observations?: ObservationCache): Promise<V1RuntimeSnapshot | null> {
   return inV1Transaction(pool, async db => {

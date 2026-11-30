@@ -118,7 +118,7 @@ If recovery fails, inspect that project's `db` and `migrate` logs and prepare a 
 
 After Haku starts, get its address with `haku_recovery port haku 8080`. Use a proxy on the Docker host to route the recovery HTTPS hostname to that HTTP upstream.
 
-The reset revokes human and display sessions, pairing links, and invitations. It clears stored provider credentials and disables integrations, integration writes, and active Context rules. Haku preserves display IDs, published revisions, and resource identities. Sign in again, re-pair displays, and replace each integration credential before enabling it. Review affected publications in Studio before enabling device control. Review shared resources before activating Context rules.
+The reset revokes human and display sessions, pairing links, and invitations. It clears stored provider credentials and disables integrations and integration writes. Haku preserves display IDs, published revisions, and resource identities. Sign in again, re-pair displays, and replace each integration credential before enabling it. Review affected publications in Studio before enabling device control.
 
 ## Owner password recovery
 

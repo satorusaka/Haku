@@ -3398,379 +3398,6 @@
         }
       }
     },
-    "/api/v1/displays/{displayId}/context-rules": {
-      "get": {
-        "operationId": "listRules",
-        "summary": "List display navigation rules",
-        "tags": [
-          "displays"
-        ],
-        "security": [
-          {
-            "humanSession": []
-          }
-        ],
-        "x-authorization": "Owner",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/PathDisplayId"
-          },
-          {
-            "$ref": "#/components/parameters/QueryCursor"
-          },
-          {
-            "$ref": "#/components/parameters/QueryLimit"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RulePage"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Problem401"
-          },
-          "403": {
-            "$ref": "#/components/responses/Problem403"
-          },
-          "404": {
-            "$ref": "#/components/responses/Problem404"
-          },
-          "429": {
-            "$ref": "#/components/responses/Problem429"
-          },
-          "500": {
-            "$ref": "#/components/responses/Problem500"
-          },
-          "503": {
-            "$ref": "#/components/responses/Problem503"
-          }
-        }
-      },
-      "post": {
-        "operationId": "createRule",
-        "summary": "Create a disabled navigation rule",
-        "tags": [
-          "displays"
-        ],
-        "security": [
-          {
-            "humanSession": []
-          }
-        ],
-        "x-authorization": "Owner",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/PathDisplayId"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RuleDraft"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Rule"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Problem400"
-          },
-          "401": {
-            "$ref": "#/components/responses/Problem401"
-          },
-          "403": {
-            "$ref": "#/components/responses/Problem403"
-          },
-          "404": {
-            "$ref": "#/components/responses/Problem404"
-          },
-          "413": {
-            "$ref": "#/components/responses/Problem413"
-          },
-          "415": {
-            "$ref": "#/components/responses/Problem415"
-          },
-          "422": {
-            "$ref": "#/components/responses/Problem422"
-          },
-          "429": {
-            "$ref": "#/components/responses/Problem429"
-          },
-          "500": {
-            "$ref": "#/components/responses/Problem500"
-          },
-          "503": {
-            "$ref": "#/components/responses/Problem503"
-          }
-        }
-      }
-    },
-    "/api/v1/context-rules/{ruleId}": {
-      "put": {
-        "operationId": "updateRule",
-        "summary": "Revise a rule, returning it to disabled state",
-        "tags": [
-          "context-rules"
-        ],
-        "security": [
-          {
-            "humanSession": []
-          }
-        ],
-        "x-authorization": "Owner",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/PathRuleId"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RuleWrite"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Rule"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Problem400"
-          },
-          "401": {
-            "$ref": "#/components/responses/Problem401"
-          },
-          "403": {
-            "$ref": "#/components/responses/Problem403"
-          },
-          "404": {
-            "$ref": "#/components/responses/Problem404"
-          },
-          "409": {
-            "$ref": "#/components/responses/Problem409"
-          },
-          "413": {
-            "$ref": "#/components/responses/Problem413"
-          },
-          "415": {
-            "$ref": "#/components/responses/Problem415"
-          },
-          "422": {
-            "$ref": "#/components/responses/Problem422"
-          },
-          "429": {
-            "$ref": "#/components/responses/Problem429"
-          },
-          "500": {
-            "$ref": "#/components/responses/Problem500"
-          },
-          "503": {
-            "$ref": "#/components/responses/Problem503"
-          }
-        }
-      },
-      "delete": {
-        "operationId": "deleteRule",
-        "summary": "Retire a navigation rule",
-        "tags": [
-          "context-rules"
-        ],
-        "security": [
-          {
-            "humanSession": []
-          }
-        ],
-        "x-authorization": "Owner",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/PathRuleId"
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Completed"
-          },
-          "401": {
-            "$ref": "#/components/responses/Problem401"
-          },
-          "403": {
-            "$ref": "#/components/responses/Problem403"
-          },
-          "404": {
-            "$ref": "#/components/responses/Problem404"
-          },
-          "429": {
-            "$ref": "#/components/responses/Problem429"
-          },
-          "500": {
-            "$ref": "#/components/responses/Problem500"
-          },
-          "503": {
-            "$ref": "#/components/responses/Problem503"
-          }
-        }
-      }
-    },
-    "/api/v1/context-rules/{ruleId}/enabled": {
-      "put": {
-        "operationId": "enableRule",
-        "summary": "Enable or disable a version-checked navigation rule",
-        "tags": [
-          "context-rules"
-        ],
-        "security": [
-          {
-            "humanSession": []
-          }
-        ],
-        "x-authorization": "Owner",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/PathRuleId"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RuleEnable"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Rule"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Problem400"
-          },
-          "401": {
-            "$ref": "#/components/responses/Problem401"
-          },
-          "403": {
-            "$ref": "#/components/responses/Problem403"
-          },
-          "404": {
-            "$ref": "#/components/responses/Problem404"
-          },
-          "409": {
-            "$ref": "#/components/responses/Problem409"
-          },
-          "413": {
-            "$ref": "#/components/responses/Problem413"
-          },
-          "415": {
-            "$ref": "#/components/responses/Problem415"
-          },
-          "422": {
-            "$ref": "#/components/responses/Problem422"
-          },
-          "429": {
-            "$ref": "#/components/responses/Problem429"
-          },
-          "500": {
-            "$ref": "#/components/responses/Problem500"
-          },
-          "503": {
-            "$ref": "#/components/responses/Problem503"
-          }
-        }
-      }
-    },
-    "/api/v1/context-rules/{ruleId}/runs": {
-      "get": {
-        "operationId": "listRuleRuns",
-        "summary": "Read bounded rule run history",
-        "tags": [
-          "context-rules"
-        ],
-        "security": [
-          {
-            "humanSession": []
-          }
-        ],
-        "x-authorization": "Owner",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/PathRuleId"
-          },
-          {
-            "$ref": "#/components/parameters/QueryCursor"
-          },
-          {
-            "$ref": "#/components/parameters/QueryLimit"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RuleRunPage"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Problem401"
-          },
-          "403": {
-            "$ref": "#/components/responses/Problem403"
-          },
-          "404": {
-            "$ref": "#/components/responses/Problem404"
-          },
-          "429": {
-            "$ref": "#/components/responses/Problem429"
-          },
-          "500": {
-            "$ref": "#/components/responses/Problem500"
-          },
-          "503": {
-            "$ref": "#/components/responses/Problem503"
-          }
-        }
-      }
-    },
     "/api/v1/runtime/session": {
       "get": {
         "operationId": "getRuntimeSession",
@@ -4100,7 +3727,7 @@
     "/api/v1/runtime/navigation": {
       "post": {
         "operationId": "recordManualNavigation",
-        "summary": "Record manual navigation and suppress the current trigger for the current revision",
+        "summary": "Record a page chosen on the display, so Smart rotate returns there and stops rotating for the signals showing now",
         "tags": [
           "runtime"
         ],
@@ -4235,7 +3862,7 @@
           }
         ],
         "x-authorization": "Owner",
-        "description": "Read-only: widgets carry no available actions and there is no Context navigation.",
+        "description": "Read-only: widgets carry no available actions and there is no Smart rotate navigation.",
         "parameters": [
           {
             "name": "displayId",
@@ -7084,14 +6711,6 @@
             "minItems": 0,
             "maxItems": 500
           },
-          "affectedRuleIds": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "maxItems": 256
-          },
           "artifact": {
             "description": "With EXTENSION_ARTIFACT_MISMATCH: the release file whose bytes did not match its manifest digest.",
             "type": "object",
@@ -8768,15 +8387,6 @@
             "minItems": 0,
             "maxItems": 500
           },
-          "ruleIds": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "minItems": 0,
-            "maxItems": 500
-          },
           "resourceCount": {
             "type": "integer",
             "minimum": 0,
@@ -8785,7 +8395,6 @@
         },
         "required": [
           "displayIds",
-          "ruleIds",
           "resourceCount"
         ]
       },
@@ -9244,346 +8853,6 @@
           "expectedActiveVersionId"
         ]
       },
-      "RuleDraft": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 120
-          },
-          "resourceId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "capability": {
-            "enum": [
-              "light.power.v1",
-              "sensor.number.v1"
-            ]
-          },
-          "eventName": {
-            "const": "changed"
-          },
-          "predicate": {
-            "description": "For light.power.v1 use isOn with boolean eq. For sensor.number.v1 use value with numeric eq, gt or lt, or unit with string eq.",
-            "anyOf": [
-              {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "field": {
-                    "type": "string",
-                    "enum": [
-                      "isOn",
-                      "value",
-                      "unit"
-                    ]
-                  },
-                  "comparison": {
-                    "type": "string",
-                    "enum": [
-                      "eq",
-                      "gt",
-                      "lt"
-                    ]
-                  },
-                  "value": {
-                    "anyOf": [
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "boolean"
-                      },
-                      {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 32
-                      }
-                    ]
-                  }
-                },
-                "required": [
-                  "field",
-                  "comparison",
-                  "value"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "targetPageId": {
-            "$ref": "#/components/schemas/PageId"
-          },
-          "priority": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 100
-          },
-          "holdSeconds": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 300
-          }
-        },
-        "allOf": [
-          {
-            "if": {
-              "properties": {
-                "capability": {
-                  "const": "light.power.v1"
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "predicate": {
-                  "properties": {
-                    "field": {
-                      "const": "isOn"
-                    },
-                    "comparison": {
-                      "const": "eq"
-                    },
-                    "value": {
-                      "type": "boolean"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          {
-            "if": {
-              "properties": {
-                "capability": {
-                  "const": "sensor.number.v1"
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "predicate": {
-                  "anyOf": [
-                    {
-                      "type": "null"
-                    },
-                    {
-                      "properties": {
-                        "field": {
-                          "const": "value"
-                        },
-                        "value": {
-                          "type": "number"
-                        }
-                      }
-                    },
-                    {
-                      "properties": {
-                        "field": {
-                          "const": "unit"
-                        },
-                        "comparison": {
-                          "const": "eq"
-                        },
-                        "value": {
-                          "type": "string"
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        ],
-        "required": [
-          "name",
-          "resourceId",
-          "capability",
-          "eventName",
-          "predicate",
-          "targetPageId",
-          "priority",
-          "holdSeconds"
-        ]
-      },
-      "Rule": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "displayId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "version": {
-            "$ref": "#/components/schemas/Version",
-            "minimum": 1
-          },
-          "enabled": {
-            "type": "boolean"
-          },
-          "definition": {
-            "$ref": "#/components/schemas/RuleDraft"
-          }
-        },
-        "required": [
-          "id",
-          "displayId",
-          "version",
-          "enabled",
-          "definition"
-        ]
-      },
-      "RulePage": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Rule"
-            },
-            "minItems": 0,
-            "maxItems": 100
-          },
-          "nextCursor": {
-            "anyOf": [
-              {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 512
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
-      },
-      "RuleWrite": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "expectedVersion": {
-            "$ref": "#/components/schemas/Version",
-            "minimum": 1
-          },
-          "definition": {
-            "$ref": "#/components/schemas/RuleDraft"
-          }
-        },
-        "required": [
-          "expectedVersion",
-          "definition"
-        ]
-      },
-      "RuleEnable": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "expectedVersion": {
-            "$ref": "#/components/schemas/Version",
-            "minimum": 1
-          },
-          "enabled": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "expectedVersion",
-          "enabled"
-        ]
-      },
-      "RuleRun": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "ruleId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "outcome": {
-            "type": "string",
-            "enum": [
-              "applied",
-              "skipped",
-              "expired",
-              "superseded",
-              "failed"
-            ]
-          },
-          "reason": {
-            "anyOf": [
-              {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 120
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "ruleId",
-          "at",
-          "outcome",
-          "reason"
-        ]
-      },
-      "RuleRunPage": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/RuleRun"
-            },
-            "minItems": 0,
-            "maxItems": 100
-          },
-          "nextCursor": {
-            "anyOf": [
-              {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 512
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
-      },
       "OwnerOverview": {
         "type": "object",
         "additionalProperties": false,
@@ -9984,6 +9253,14 @@
           "expiresAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "signal": {
+            "description": "What chose the page, for the R11 label.",
+            "type": "string",
+            "enum": [
+              "mediaPlaying",
+              "calendarEvent"
+            ]
           }
         },
         "required": [
@@ -9992,7 +9269,8 @@
           "pageId",
           "returnPageId",
           "expiresAt"
-        ]
+        ],
+        "description": "A page Smart rotate chose for the display (ADR-026, R11). The display returns to returnPageId when the navigation is cleared or expires."
       },
       "ManualNavigation": {
         "type": "object",
@@ -10199,7 +9477,8 @@
             "minimum": 0,
             "maximum": 2147483647
           },
-          "pendingRules": {
+          "smartRotations": {
+            "description": "Displays Smart rotate is showing a page on now.",
             "type": "integer",
             "minimum": 0,
             "maximum": 2147483647
@@ -10221,7 +9500,7 @@
           "schemaVersion",
           "socketCount",
           "pendingCommands",
-          "pendingRules",
+          "smartRotations",
           "integrations",
           "storageReady"
         ]
@@ -11915,6 +11194,11 @@
           "lowPower": {
             "default": false,
             "type": "boolean"
+          },
+          "smartRotate": {
+            "description": "Smart rotate (ADR-026): show the page with the Media or Calendar widget while something plays or an event starts.",
+            "default": true,
+            "type": "boolean"
           }
         },
         "required": [
@@ -11929,7 +11213,8 @@
           "fill",
           "orientation",
           "idleReturnSeconds",
-          "lowPower"
+          "lowPower",
+          "smartRotate"
         ],
         "additionalProperties": false
       },
@@ -13425,15 +12710,6 @@
       },
       "PathDefinitionId": {
         "name": "definitionId",
-        "in": "path",
-        "required": true,
-        "schema": {
-          "type": "string",
-          "format": "uuid"
-        }
-      },
-      "PathRuleId": {
-        "name": "ruleId",
         "in": "path",
         "required": true,
         "schema": {

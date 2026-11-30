@@ -25,7 +25,7 @@ The main structural issue is shared authorization and SQL being embedded in rout
 | R3 | Preserve stable launch URLs, expiring one-time pairing, explicit redemption, replacement and revocation. Support editable versioned drafts, atomic publication, deterministic conflicts, and revision-aware offline recovery. |
 | R4 | Support multiple instances of built-in Home Assistant and independently run adapters with a documented protocol. Expose normalized typed value and action capabilities. Provider updates are authoritative. |
 | R5 | The Owner installs declarative custom widgets, can disable individual resources, and sets write permission per integration, on by default for writable connections. Editors can use installed widgets and publish controls for any enabled resource in their assigned Spaces. Definition updates are compatible with all affected publications or blocked with diagnostics. |
-| R6 | The Owner enables navigation-only Context rules for one display per rule. Rules use enabled resource events, respect manual navigation and expire safely. |
+| R6 | Smart rotate ([ADR-026](../../decisions/ADR-026-smart-rotate.md)) shows the page holding a Media or Calendar widget while its player plays or an event starts, on displays with the setting on. It uses enabled resources only, respects manual navigation and returns afterwards. |
 | R7 | Support Compose, pinned releases, v1-forward upgrade, host-side recovery, backups, restore, redacted diagnostics, and an operator guide. |
 | R8 | Keep Studio and Display Runtime usable as reference clients through a coordinated contract cutover. Preserve preview data with an explicit reset strategy and an independently restorable preview backup. |
 
@@ -46,7 +46,7 @@ Targets are review inputs and release gates. Record image digest, host hardware,
 
 ## Decisions and release gates
 
-- **Approved product rules.** Owner and Editor only, editor publication, Owner-only integration write policy, resource sharing, rules, and integration and widget installation, fresh preview cutover, no MCP in v1.
+- **Approved product rules.** Owner and Editor only, editor publication, Owner-only integration write policy, resource enablement, and integration and widget installation, fresh preview cutover, no MCP in v1.
 - **Approved defaults.** Keep Space assignments flat. Defer moving an active display across Spaces to a future operation that can invalidate and reconcile its runtime privileges. Keep local Owner recovery even with OIDC. Use one adapter connection per integration and v1 document upload for widgets.
-- **Approved runtime policy.** Context rules navigate one display at a time. Manual navigation suppresses the current trigger. Fresh state establishes a baseline after an outage. Keep these semantics deliberately small until household use shapes the policy.
+- **Approved runtime policy.** Smart rotate navigates each display on its own. Manual navigation suppresses the current signals. Fresh state establishes a baseline after an outage. Keep these semantics deliberately small until household use shapes the policy.
 - **Approved reference platform.** Chromium is the mandatory kiosk baseline, with Compose on Linux amd64/arm64. The reference workload and proposed numeric targets still require measurement before release.

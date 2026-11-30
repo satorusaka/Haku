@@ -76,11 +76,6 @@ export const actionLabels: Record<string, string> = {
   "widget.stage": "Widget staged",
   "widget.activate": "Widget version activated",
   "widget.retire": "Widget retired",
-  "rule.create": "Context rule created",
-  "rule.revise": "Context rule updated",
-  "rule.enable": "Context rule enabled",
-  "rule.disable": "Context rule disabled",
-  "rule.retire": "Context rule retired",
 }
 
 export default function OwnerActivity() {

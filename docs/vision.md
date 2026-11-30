@@ -12,7 +12,7 @@ Haku is for personal installations and open-source distribution. The design shou
 
 - Fixed pages are the default display experience. Vertical page scrolling, automatic layout reflow, and automatic grid compaction are outside that model.
 - Structured layouts are the standard option. A general freeform canvas or unrestricted visual HTML and CSS editor is outside the current design.
-- The Context Engine can investigate event-driven automation. Proximity-triggered automatic page switching is excluded.
+- Smart rotate shows the Media or Calendar page while something plays or an event starts ([ADR-026](decisions/ADR-026-smart-rotate.md)). Proximity-triggered automatic page switching is excluded.
 - Ordinary third-party components should render through Haku's presentation contracts. Arbitrary browser code is outside that path.
 
 See the [architecture overview](architecture/overview.md) and [decision log](decisions/README.md).

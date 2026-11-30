@@ -45,6 +45,8 @@ export const v1DisplaySettingsSchema = z.strictObject({
   /** Seconds without a touch before returning Home, or 0 for never. */
   idleReturnSeconds: z.union([z.literal(0), z.int().min(15).max(3600)]).default(60),
   lowPower: z.boolean().default(false),
+  /** Smart rotate (ADR-026): show the page with the Media or Calendar widget while something plays or an event starts. */
+  smartRotate: z.boolean().default(true),
 })
 export type V1DisplaySettings = z.infer<typeof v1DisplaySettingsSchema>
 export const defaultDisplaySettings: V1DisplaySettings = v1DisplaySettingsSchema.parse({})

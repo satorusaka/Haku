@@ -32,7 +32,7 @@ export async function verifyV1Retention(setup, serving) {
     FROM generate_series(1, 275) AS n RETURNING id, published_at
   `, [display])
   revisions.sort((left, right) => left.published_at - right.published_at)
-  const [active, historyCommand, manual, busy, removed] = revisions.map(row => row.id)
+  const [active, historyCommand, formerlyManual, busy, removed] = revisions.map(row => row.id)
   await setup.query('UPDATE haku_v1.displays SET active_revision_id = $2 WHERE id = $1', [display, active])
   const { rows: [{ id: archivedRecent }] } = await setup.query(`
     INSERT INTO haku_v1.display_revisions (display_id, id, format_version, document, published_at)
@@ -42,10 +42,6 @@ export async function verifyV1Retention(setup, serving) {
     INSERT INTO haku_v1.display_pairings (id, display_id, token_digest)
     VALUES (gen_random_uuid(), $1, sha256(int4send(400))) RETURNING id
   `, [display])
-  await setup.query(`
-    INSERT INTO haku_v1.context_manual_navigation (display_id, pairing_id, revision_id, page_id)
-    VALUES ($1, $2, $3, 'retained-page')
-  `, [display, pairing, manual])
 
   const definition = randomUUID()
   await setup.query("INSERT INTO haku_v1.widget_definitions (id, key) VALUES ($1, 'fixture.retention')", [definition])
@@ -105,8 +101,10 @@ export async function verifyV1Retention(setup, serving) {
   await prune()
   await prune()
   const retained = await ids('display_revisions', 'display_id', display)
-  assert.equal(retained.length, 203)
-  for (const protectedId of [active, historyCommand, manual, revisions.at(-1).id]) assert.ok(retained.includes(protectedId))
+  assert.equal(retained.length, 202)
+  for (const protectedId of [active, historyCommand, revisions.at(-1).id]) assert.ok(retained.includes(protectedId))
+  // Smart rotate keeps no navigation in the database (ADR-026), so an old revision a display once navigated on is pruned.
+  assert.ok(!retained.includes(formerlyManual))
   assert.ok(!retained.includes(busy))
   assert.deepEqual(await ids('display_revisions', 'display_id', archived), [archivedRecent])
   assert.deepEqual(await ids('human_sessions', 'account_id', ownerId), [liveSession])

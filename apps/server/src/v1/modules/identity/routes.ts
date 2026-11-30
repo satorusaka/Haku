@@ -8,8 +8,7 @@ import { z } from 'zod'
 import { inV1Transaction } from '../../database.ts'
 import { createPaging, namedEntity, validate } from '../../http.ts'
 import { V1Problem } from '../../problem.ts'
-import { registerContextRoutes } from '../context/routes.ts'
-import type { createContextEvaluator } from '../context/evaluation.ts'
+import type { SmartRotate } from '../smart-rotate/engine.ts'
 import { registerExtensionRoutes } from '../extensions/routes.ts'
 import type { ExtensionOptions } from '../extensions/routes.ts'
 import { registerDisplayRoutes } from '../displays/routes.ts'
@@ -66,7 +65,7 @@ export type LocalIdentityOptions = {
   oidcFetch?: OidcOptions['providerFetch']
   integrations?: ReturnType<typeof createIntegrationLifecycle>
   commands?: ReturnType<typeof createRuntimeCommands>
-  context?: ReturnType<typeof createContextEvaluator>
+  smartRotate?: SmartRotate
   extensions?: ExtensionOptions
 }
 
@@ -89,11 +88,16 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   const changes = createRuntimeChanges()
   const unsubscribe = options.integrations?.subscribe(id => changes.emit('integration', id))
   const unsubscribeCommands = options.commands?.subscribe(changes.commandResult)
-  const unsubscribeContext = options.context?.subscribe(id => changes.emit('display', id))
+  // Smart rotate (ADR-026) reads published pages and settings again when they change, and moves displays through the stream.
+  const unsubscribeRotations = options.smartRotate?.subscribe(id => changes.emit('display', id))
+  const unsubscribeTargets = changes.subscribe(change => {
+    if (change.type === 'display' || change.type === 'space') options.smartRotate?.invalidate()
+  })
   app.addHook('onClose', async () => {
     unsubscribe?.()
     unsubscribeCommands?.()
-    unsubscribeContext?.()
+    unsubscribeRotations?.()
+    unsubscribeTargets()
   })
   await app.register(cookie)
   await app.register(websocket, {
@@ -345,11 +349,11 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   registerWidgetRoutes(app, pool, cursorKey, changes)
   registerExtensionRoutes(app, pool, changes, options.extensions, options.integrations)
   registerOwnerAudit(app, pool, cursorKey)
-  registerContextRoutes(app, pool, cursorKey, changes)
   const integrations = options.integrations
   const socketCount = registerRuntimeRoutes(app, pool, origin, changes, integrations?.observations, options.commands,
-    integrations ? (...args) => integrations.artwork(...args) : undefined)
-  registerOwnerDiagnostics(app, pool, options.serverVersion ?? 'dev', socketCount, options.integrations?.rejectedReports)
+    integrations ? (...args) => integrations.artwork(...args) : undefined, options.smartRotate)
+  registerOwnerDiagnostics(app, pool, options.serverVersion ?? 'dev', socketCount, options.integrations?.rejectedReports,
+    () => options.smartRotate?.rotating ?? 0)
   registerOwnerOverview(app, pool, options.integrations?.observations)
   startOverviewSampler(app, pool, options.integrations?.observations, options.overviewSampleMs)
   if (options.integrations) registerIntegrationRoutes(app, pool, cursorKey, options.integrations, changes)

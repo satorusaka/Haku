@@ -14,7 +14,7 @@ import pg from 'pg'
 import { interactionPolicy, Provider } from 'oidc-provider'
 import { createV1App } from '../../../apps/server/src/v1/app.ts'
 import { acquireV1Database } from '../../../apps/server/src/v1/database.ts'
-import { createContextEvaluator } from '../../../apps/server/src/v1/modules/context/evaluation.ts'
+import { createSmartRotate } from '../../../apps/server/src/v1/modules/smart-rotate/engine.ts'
 import { digestToken, opaqueToken } from '../../../apps/server/src/v1/modules/identity/sessions.ts'
 import { createIntegrationLifecycle } from '../../../apps/server/src/v1/modules/integrations/lifecycle.ts'
 import { createRuntimeCommands } from '../../../apps/server/src/v1/modules/runtime/commands.ts'
@@ -34,7 +34,7 @@ const accounts = {
 const database = new URL(process.env.HAKU_REHEARSAL_DATABASE)
 const admin = new pg.Client({ connectionString: database.href })
 const rolePassword = randomBytes(18).toString('hex')
-let pool, app, front, issuerServer, commands, integrations, closeHomeAssistant, thermometer, github
+let pool, app, front, issuerServer, commands, integrations, smartRotate, closeHomeAssistant, thermometer, github
 try {
   await admin.connect()
   await admin.query("CREATE ROLE v1_rehearsal_serve LOGIN PASSWORD '" + rolePassword + "'")
@@ -162,12 +162,12 @@ try {
   ], { catalog: { repository: 'example-public/haku-catalog', entries: [
     { repository: 'example-public/haku-sample-temperature', title: 'Sample temperature readout', version: '1.0.0' },
   ] } })
-  const context = createContextEvaluator(pool)
   integrations = createIntegrationLifecycle(pool, randomBytes(32))
+  smartRotate = createSmartRotate(pool, integrations.observations)
   commands = createRuntimeCommands(pool, integrations)
   const code = opaqueToken()
   app = createV1App(() => true, false, {
-    pool, origin, cursorKey: randomBytes(32), serveDisplay: true, serveStudio: true, integrations, commands, context,
+    pool, origin, cursorKey: randomBytes(32), serveDisplay: true, serveStudio: true, integrations, commands, smartRotate,
     oidc: { issuer, clientId, clientSecret },
     // Sample fleet health every five seconds, so the Overview's charts have data within a rehearsal.
     overviewSampleMs: 5000,
@@ -178,6 +178,7 @@ try {
   })
   await app.listen({ host: '127.0.0.1', port: 0 })
   await commands.start()
+  smartRotate.start()
   appPort = app.server.address().port
 
   // Provision accounts through the existing v1 setup and invitation flows (D5).
@@ -278,6 +279,7 @@ To pair a display, open a pairing link from Studio in a separate browser window
     process.exitCode = exitCode ?? 1
   }
 } finally {
+  await smartRotate?.close()
   await commands?.close?.()
   await integrations?.close()
   await closeHomeAssistant?.()

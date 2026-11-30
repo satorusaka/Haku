@@ -173,7 +173,7 @@ async function resourceObservation(owner) {
   const entry = {
     elapsedSeconds: (performance.now() - start) / 1000, appRss, pgRss,
     appConnections: Number(connections.stdout.trim()), cpu: cpu.stdout.trim().split('\n'),
-    socketCount: diagnostics.socketCount, pendingCommands: diagnostics.pendingCommands, pendingRules: diagnostics.pendingRules,
+    socketCount: diagnostics.socketCount, pendingCommands: diagnostics.pendingCommands, smartRotations: diagnostics.smartRotations,
     projectionClock,
   }
   resourceSamples.push(entry)
@@ -359,7 +359,7 @@ try {
     return { count: sorted.length, p50: percentile(0.50), p95: percentile(0.95), p99: percentile(0.99) }
   }
   const timingsMs = Object.fromEntries(Object.entries(samples).map(([key, items]) => [key, describe(items)]))
-  const peak = Object.fromEntries(['appRss', 'pgRss', 'appConnections', 'pendingCommands', 'pendingRules']
+  const peak = Object.fromEntries(['appRss', 'pgRss', 'appConnections', 'pendingCommands', 'smartRotations']
     .map(key => [key, Math.max(0, ...resourceSamples.map(entry => entry[key]))]))
   const durationSeconds = start ? (performance.now() - start) / 1000 : 0
   const observationsSent = finalStats?.reduce((sum, value, index) => sum + value.sent - baseline[index].sent, 0) ?? 0
