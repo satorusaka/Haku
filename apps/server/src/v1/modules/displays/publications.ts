@@ -53,8 +53,7 @@ export async function publishDisplay(
   // A background image must still exist; the draft keeps it from being deleted, but it may predate an upload's removal.
   const missing = new Set(await missingImages(pool, configurationImages(configuration)))
   if (missing.size) {
-    const backgrounds = [['/configuration/background', configuration.background] as const,
-      ...configuration.pages.map((page, index) => [`/configuration/pages/${index}/background`, page.background] as const)]
+    const backgrounds = configuration.pages.map((page, index) => [`/configuration/pages/${index}/background`, page.background] as const)
     for (const [path, background] of backgrounds) {
       if (background?.type === 'image' && missing.has(background.imageId)) {
         issues.push({ path, code: 'IMAGE_MISSING', message: 'Choose a background image that is still in the library.' })

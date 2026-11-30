@@ -110,7 +110,9 @@ export async function readRendition(db: Pick<PoolClient, 'query'>, id: string, w
 const referencedBy = (column: string) =>
   `jsonb_path_exists(${column}, '$.**.imageId ? (@ == $id)', jsonb_build_object('id', image.id::text))`
 
-/** Whether a display's active revision shows the image, so its pairing may load it. */
+const settingsBackground = `(settings.settings->'background'->>'imageId') = image.id::text`
+
+/** Whether a display shows the image, on a page of its active revision or as its background, so its pairing may load it. */
 export async function displayShowsImage(db: Pick<PoolClient, 'query'>, displayId: string, imageId: string) {
   const { rows: [row] } = await db.query<{ shown: boolean }>(`
     SELECT EXISTS (
@@ -118,6 +120,11 @@ export async function displayShowsImage(db: Pick<PoolClient, 'query'>, displayId
       JOIN haku_v1.displays AS display ON display.id = $1 AND NOT display.archived
       JOIN haku_v1.display_revisions AS revision ON revision.display_id = display.id AND revision.id = display.active_revision_id
       WHERE image.id = $2 AND ${referencedBy('revision.document')}
+    ) OR EXISTS (
+      SELECT FROM haku_v1.background_images AS image
+      JOIN haku_v1.displays AS display ON display.id = $1 AND NOT display.archived
+      JOIN haku_v1.display_settings AS settings ON settings.display_id = display.id
+      WHERE image.id = $2 AND ${settingsBackground}
     ) AS shown
   `, [displayId, imageId])
   return row?.shown === true
@@ -133,7 +140,7 @@ export async function missingImages(db: Pick<PoolClient, 'query'>, imageIds: str
   return rows.map(row => row.id)
 }
 
-/** Deleting is refused while any draft or active revision shows the image. */
+/** Deleting is refused while any draft, active revision or display background shows the image. */
 export async function deleteImage(db: PoolClient, id: string) {
   await readImage(db, id)
   const { rows: [use] } = await db.query<{ used: boolean }>(`
@@ -142,14 +149,18 @@ export async function deleteImage(db: PoolClient, id: string) {
       OR EXISTS (SELECT FROM haku_v1.displays AS display
         JOIN haku_v1.display_revisions AS revision ON revision.display_id = display.id AND revision.id = display.active_revision_id
         JOIN haku_v1.background_images AS image ON image.id = $1
-        WHERE NOT display.archived AND ${referencedBy('revision.document')}) AS used
+        WHERE NOT display.archived AND ${referencedBy('revision.document')})
+      OR EXISTS (SELECT FROM haku_v1.display_settings AS settings
+        JOIN haku_v1.displays AS display ON display.id = settings.display_id AND NOT display.archived
+        JOIN haku_v1.background_images AS image ON image.id = $1
+        WHERE ${settingsBackground}) AS used
   `, [id])
   if (use?.used) throw new V1Problem(409, 'IMAGE_IN_USE', 'Conflict')
   await db.query('DELETE FROM haku_v1.background_images WHERE id = $1', [id])
 }
 
 /**
- * Removes images uploaded more than 30 days ago that no draft or retained revision shows. A small batch each run,
+ * Removes images uploaded more than 30 days ago that no draft, retained revision or display background shows. A small batch each run,
  * from the maintenance loop.
  */
 export async function pruneUnusedImages(pool: Pick<Pool, 'query'>) {
@@ -159,15 +170,16 @@ export async function pruneUnusedImages(pool: Pick<Pool, 'query'>) {
       WHERE image.uploaded_at < statement_timestamp() - make_interval(days => $1)
         AND NOT EXISTS (SELECT FROM haku_v1.display_drafts AS draft WHERE ${referencedBy('draft.document')})
         AND NOT EXISTS (SELECT FROM haku_v1.display_revisions AS revision WHERE ${referencedBy('revision.document')})
+        AND NOT EXISTS (SELECT FROM haku_v1.display_settings AS settings WHERE ${settingsBackground})
       ORDER BY image.uploaded_at LIMIT 20
     )
   `, [unusedImageRetentionDays])
 }
 
-/** The image IDs a configuration shows, as the display default or on a page. */
-export function configurationImages(configuration: { background?: unknown; pages: { background: unknown }[] }) {
+/** The image IDs a configuration's pages show. */
+export function configurationImages(configuration: { pages: { background: unknown }[] }) {
   const ids = new Set<string>()
-  for (const background of [configuration.background, ...configuration.pages.map(page => page.background)]) {
+  for (const background of configuration.pages.map(page => page.background)) {
     if (background && typeof background === 'object' && 'type' in background && background.type === 'image' && 'imageId' in background) {
       ids.add(String(background.imageId))
     }

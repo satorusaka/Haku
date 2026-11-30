@@ -41,7 +41,6 @@ function ReactDisplay() {
   const controlTimer = useRef<number | undefined>(undefined)
   const preference = settings.orientation
   const idleSeconds = settings.idleReturnSeconds
-  const fill = settings.fill === 'screen'
   const [calibrating, setCalibrating] = useState(false)
   useEffect(() => {
     function resize() { setBounds({ width: window.innerWidth, height: window.innerHeight }) }
@@ -79,7 +78,7 @@ function ReactDisplay() {
     const width = renditionWidth(longSide, window.devicePixelRatio || 1, settings.lowPower)
     const wanted = new Map<string, HTMLImageElement>()
     for (const item of config.pages) {
-      const background = pageBackground(config, item)
+      const background = pageBackground(settings, item)
       if (background?.type !== 'image') continue
       const src = displayV1.imageUrl(background.imageId, width)
       const image = preloaded.current.get(src) ?? Object.assign(new Image(), { decoding: 'async', src })
@@ -87,7 +86,7 @@ function ReactDisplay() {
       wanted.set(src, image)
     }
     preloaded.current = wanted
-  }, [config, longSide, settings.lowPower])
+  }, [config, longSide, settings.lowPower, settings.background])
 
   /** Edge controls show for 3 seconds after a tap at an edge, or while they have focus (ADR-029). */
   function showControls() {
@@ -259,8 +258,8 @@ function ReactDisplay() {
     const shown = config?.pages.find(item => item.id === view)
     const shownLayout = shown?.layouts[orientation]
     if (!shown || !shownLayout) return null
-    const content = <Viewport profile={profile!} bounds={bounds} mismatch={mismatch && !fill} fill={fill}>
-          <DisplayGrid page={shown} layout={shownLayout} profile={profile!} background={pageBackground(config, shown)} imageUrl={displayV1.imageUrl} renderWidget={(widget, rows, cols) => {
+    const content = <Viewport profile={profile!} bounds={bounds} mismatch={mismatch}>
+          <DisplayGrid page={shown} layout={shownLayout} profile={profile!} background={pageBackground(settings, shown)} imageUrl={displayV1.imageUrl} renderWidget={(widget, rows, cols) => {
             const live = frames.get(widget.id)
             const data = live && !state.ready ? {
               ...live, availableActions: [],
@@ -324,7 +323,7 @@ function ReactDisplay() {
         {live && <button type="button" disabled={position >= order.length} aria-label={position === order.length - 1 ? 'Next: Settings' : 'Next page'}
           onClick={() => { move(1); showControls() }}><ChevronRightIcon /></button>}
       </nav>
-      {calibrating && <Calibration profile={profile} bounds={bounds} onCalibrated={() => { if (fill) save({ fill: 'profile' }) }}
+      {calibrating && <Calibration profile={profile} bounds={bounds}
         onClose={() => setCalibrating(false)} />}
       {saverOn && runtime?.screenSaver && <ScreenSaver saver={runtime.screenSaver}
         settings={settings.screenSaver.widget?.settings ?? {}} onWake={wake} />}
@@ -337,12 +336,12 @@ function rotationLabel(signal: 'mediaPlaying' | 'calendarEvent' | undefined) {
   return signal === 'mediaPlaying' ? 'Smart rotate · Media playing' : signal === 'calendarEvent' ? 'Smart rotate · Event starting' : 'Smart rotate'
 }
 
-function Viewport({ profile, bounds, mismatch, fill, children }: {
-  profile: GridProfile; bounds: { width: number; height: number }; mismatch: boolean; fill: boolean; children: React.ReactNode
+function Viewport({ profile, bounds, mismatch, children }: {
+  profile: GridProfile; bounds: { width: number; height: number }; mismatch: boolean; children: React.ReactNode
 }) {
-  // The grid never grows past its profile unless calibration chose to fill the screen.
+  // The grid never grows past its profile; calibrating fits the profile to the screen (ADR-028).
   const fit = Math.min(bounds.width / profile.widthCssPx, bounds.height / profile.heightCssPx)
-  const scale = fill ? fit : Math.min(1, fit)
+  const scale = Math.min(1, fit)
   return <div className="react-display-viewport" data-mismatch={mismatch || undefined}
     style={{ width: profile.widthCssPx * scale, height: profile.heightCssPx * scale }}>
     <div style={{ transformOrigin: 'top left', transform: `scale(${scale})` }}>{children}</div>
@@ -358,9 +357,8 @@ type Slide = { from: SlideView; step: 1 | -1; offset: number; moving: boolean; k
  * the measured size the draft's grid for this orientation; it shows here once someone publishes in Studio. A new
  * display calibrates right after pairing, since it has no screen size until then.
  */
-function Calibration({ profile, bounds, onCalibrated, onClose }: {
-  profile: GridProfile | undefined; bounds: { width: number; height: number }
-  onCalibrated: () => void; onClose: () => void
+function Calibration({ profile, bounds, onClose }: {
+  profile: GridProfile | undefined; bounds: { width: number; height: number }; onClose: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => { dialog.current?.showModal() }, [])
@@ -374,7 +372,6 @@ function Calibration({ profile, bounds, onCalibrated, onClose }: {
     try {
       const result = await displayV1.calibrate(screen.widthCssPx, screen.heightCssPx)
       setState({ kind: 'done', result })
-      onCalibrated()
     } catch (error) {
       setState({ kind: 'failed', message: error instanceof Error ? error.message : 'Calibration failed.' })
     }

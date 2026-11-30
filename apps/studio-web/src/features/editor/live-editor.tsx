@@ -29,7 +29,7 @@ import type { WidgetCatalog } from "./catalog"
 import { useWidgetCatalog } from "./use-widget-catalog"
 import { appearanceSummary, editorStyle } from "@/features/displays/display-settings"
 import { needsScreen } from "./screen"
-import { DisplaySettingsSheet } from "@/features/displays/display-settings-sheet"
+import { DisplaySettingsSheet, useSettingsSaver } from "@/features/displays/display-settings-sheet"
 
 export default function LiveEditor() {
   const { displayId = "" } = useParams()
@@ -100,6 +100,7 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, re
   const wide = useMediaQuery("(min-width: 1024px)")
   const editorHref = useHref(`/displays/${displayId}/editor`)
   const settings = useDisplaySettings(displayId)
+  const saveSettings = useSettingsSaver(displayId)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [store] = useState(() => createEditorStore(fromServer(initial)))
   const draft = useStore(store, state => state.draft)
@@ -306,7 +307,10 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, re
       editorLink={new URL(editorHref, window.location.origin).href}
       pagesLink={pagesLink} feedback={feedback} saveState={saveState} copyTargets={copyTargets} onCopyPage={copyPage} reportedScreen={settings.data?.viewport}
       displayStyle={settings.data ? editorStyle(settings.data) : undefined}
-      displaySettings={{ summary: settings.data ? appearanceSummary(settings.data.settings) : null, open: () => setSettingsOpen(true) }} readOnly={readOnly || publishing} viewConfiguration={publishedView} target={target} header={<>
+      displaySettings={{
+        summary: settings.data ? appearanceSummary(settings.data.settings) : null, open: () => setSettingsOpen(true),
+        background: settings.data?.settings.background, onBackground: background => saveSettings.mutate({ background }),
+      }} readOnly={readOnly || publishing} viewConfiguration={publishedView} target={target} header={<>
         <ServerStatus status={ready === undefined ? "checking" : ready ? "online" : "offline"} />
         {wide && <StudioPreferences account={initials(session.account.username)} accountSettings onSignOut={session.signOut} />}
       </>}

@@ -6,6 +6,7 @@ import { pbkdf2, randomBytes, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
 import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
+import { missingImages } from '../backgrounds/images.ts'
 import { appearanceSchedule } from './solar.ts'
 import { readDisplay } from './store.ts'
 
@@ -116,6 +117,10 @@ async function writeSettings(db: PoolClient, displayId: string, expectedVersion:
   if (expectedVersion === maximumSettingsVersion) throw new V1Problem(409, 'SETTINGS_LIMIT', 'Conflict')
   if (expectedVersion !== current.version) throw new V1Problem(409, 'SETTINGS_CHANGED', 'Conflict')
   await checkScreenSaver(db, settings)
+  const background = settings.background
+  if (background?.type === 'image' && (await missingImages(db, [background.imageId])).length) {
+    throw invalid('/settings/background/imageId', 'IMAGE_MISSING', 'Choose a background image that is still in the library.')
+  }
   const { rowCount } = await db.query(`
     INSERT INTO haku_v1.display_settings (display_id, version, settings) VALUES ($1, 1, $3)
     ON CONFLICT (display_id) DO UPDATE SET version = display_settings.version + 1, settings = EXCLUDED.settings
@@ -171,11 +176,12 @@ export async function saveRuntimeSettings(db: PoolClient, displayId: string, exp
  * Settings a display kept in browser storage before ADR-030. They're taken only while the display has never had
  * settings saved, so a newer choice made in Studio is never overwritten by an old browser.
  */
-export async function importLocalSettings(db: PoolClient, displayId: string, local: Partial<Pick<V1DisplaySettings, 'brightness' | 'fill' | 'orientation' | 'idleReturnSeconds'>>) {
+export async function importLocalSettings(db: PoolClient, displayId: string, local: Partial<Pick<V1DisplaySettings, 'brightness' | 'orientation' | 'idleReturnSeconds'>> & { fill?: unknown }) {
   const current = await readSettingsRow(db, displayId, true)
   const imported = current.version === 0 && Object.keys(local).length > 0
   if (imported) {
     const brightness = local.brightness === undefined ? undefined : Math.round(local.brightness / 5) * 5
+    // Parsing drops values for retired settings, such as Fill screen.
     const settings = v1DisplaySettingsSchema.parse({ ...current.settings, ...local, ...(brightness === undefined ? {} : { brightness }) })
     await db.query(`INSERT INTO haku_v1.display_settings (display_id, version, settings) VALUES ($1, 1, $2) ON CONFLICT (display_id) DO NOTHING`,
       [displayId, settings])

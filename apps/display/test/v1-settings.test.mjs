@@ -16,7 +16,7 @@ const runtime = (version, settings = defaultDisplaySettings) => ({
 test('old local values are imported once, then removed', async () => {
   const id = randomUUID()
   const storage = memoryStorage({ [`haku-brightness:${id}`]: '70', [`haku-fill:${id}`]: 'screen', [`haku-idle-return:${id}`]: '7', 'other': 'x' })
-  assert.deepEqual(readLegacySettings(storage, id), { brightness: 70, fill: 'screen' })
+  assert.deepEqual(readLegacySettings(storage, id), { brightness: 70 })
   const calls = []
   const api = {
     importSettings: async local => { calls.push(['import', local]); return runtime(1, { ...defaultDisplaySettings, ...local }) },
@@ -24,9 +24,10 @@ test('old local values are imported once, then removed', async () => {
   }
   const store = createV1SettingsStore(id, { api, storage })
   await store.refresh()
-  assert.deepEqual(calls, [['import', { brightness: 70, fill: 'screen' }]])
+  assert.deepEqual(calls, [['import', { brightness: 70 }]])
   assert.equal(store.getSnapshot().settings.brightness, 70)
   assert.equal(storage.map.has(`haku-brightness:${id}`), false)
+  assert.equal(storage.map.has(`haku-fill:${id}`), false)
   assert.equal(storage.map.get('other'), 'x')
   await store.refresh()
   assert.deepEqual(calls.at(-1), ['read'])

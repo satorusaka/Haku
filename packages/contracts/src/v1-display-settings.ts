@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { v2WidgetPackageSchema } from './v2-widgets.ts'
 import { gridProfileSchema } from './display.ts'
+import { v1BackgroundSchema } from './v1-publication.ts'
 
 // Display settings stored on the server for each display (ADR-030), with the appearance settings of ADR-027.
 // Each field has a default, so settings saved by an older server gain new fields without a migration.
@@ -28,7 +29,16 @@ export const v1ScreenSaverSchema = z.strictObject({
   }).nullable().default(null),
 })
 
-export const v1DisplaySettingsSchema = z.strictObject({
+/** Settings a server or display may still hold from before they were retired, dropped when read. */
+const retiredSettings = ['fill'] as const
+const withoutRetired = (value: unknown) => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value
+  const kept: Record<string, unknown> = { ...value }
+  for (const key of retiredSettings) delete kept[key]
+  return kept
+}
+
+export const v1DisplaySettingsSchema = z.preprocess(withoutRetired, z.strictObject({
   appearance: v1AppearanceSchema.default(v1AppearanceSchema.parse({})),
   surface: z.enum(['solid', 'glass']).default('solid'),
   rendering: z.enum(['fullColor', 'tinted']).default('fullColor'),
@@ -40,14 +50,15 @@ export const v1DisplaySettingsSchema = z.strictObject({
     level: z.int().min(10).max(100).multipleOf(5).default(40),
   }).default({ enabled: false, level: 40 }),
   screenSaver: v1ScreenSaverSchema.default(v1ScreenSaverSchema.parse({})),
-  fill: z.enum(['profile', 'screen']).default('profile'),
+  /** The display-wide background, behind pages that don't choose their own. Changes live, without publishing. */
+  background: v1BackgroundSchema.nullable().default(null),
   orientation: z.enum(['auto', 'landscape', 'portrait']).default('auto'),
   /** Seconds without a touch before returning Home, or 0 for never. */
   idleReturnSeconds: z.union([z.literal(0), z.int().min(15).max(3600)]).default(60),
   lowPower: z.boolean().default(false),
   /** Smart rotate (ADR-026): show the page with the Media or Calendar widget while something plays or an event starts. */
   smartRotate: z.boolean().default(true),
-})
+}))
 export type V1DisplaySettings = z.infer<typeof v1DisplaySettingsSchema>
 export const defaultDisplaySettings: V1DisplaySettings = v1DisplaySettingsSchema.parse({})
 
@@ -118,6 +129,7 @@ export type V1RuntimeSettings = z.infer<typeof v1RuntimeSettingsSchema>
 /** Values a display kept in browser storage before ADR-030, sent once after an upgrade. */
 export const v1LocalSettingsImportSchema = z.strictObject({
   brightness: z.int().min(30).max(100).optional(),
+  /** Retired with Fill screen; still accepted from older displays and ignored. */
   fill: z.enum(['profile', 'screen']).optional(),
   orientation: z.enum(['auto', 'landscape', 'portrait']).optional(),
   idleReturnSeconds: z.union([z.literal(0), z.int().min(15).max(3600)]).optional(),

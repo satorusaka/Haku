@@ -62,7 +62,7 @@ export function screenBrightness(settings: V1DisplaySettings, night: boolean) {
   return { brightness: dimmed ? settings.nightDimming.level : settings.brightness, dimmed }
 }
 
-/** The background a page shows: its own, or the display default. */
-export function pageBackground(configuration: V1Configuration | undefined, page: Page | undefined) {
-  return page?.background ?? configuration?.background ?? null
+/** The background a page shows: its own, or the display's from its settings. */
+export function pageBackground(settings: Pick<V1DisplaySettings, 'background'>, page: Page | undefined) {
+  return page?.background ?? settings.background ?? null
 }
