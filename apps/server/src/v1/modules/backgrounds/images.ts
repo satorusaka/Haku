@@ -95,9 +95,13 @@ export async function imageUsage(db: Pick<PoolClient, 'query'>) {
   return { usedBytes: Number(usage.used), capBytes: householdImageCapBytes, count: usage.count }
 }
 
+/**
+ * The rendition for a requested width, or the largest smaller one when the image is too small to have it, so a
+ * display can ask for the width its screen needs without knowing which renditions exist.
+ */
 export async function readRendition(db: Pick<PoolClient, 'query'>, id: string, width: number) {
   const { rows: [rendition] } = await db.query<{ data: Buffer }>(
-    'SELECT data FROM haku_v1.background_image_renditions WHERE image_id = $1 AND width = $2', [id, width],
+    'SELECT data FROM haku_v1.background_image_renditions WHERE image_id = $1 AND width <= $2 ORDER BY width DESC LIMIT 1', [id, width],
   )
   if (!rendition) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
   return rendition.data

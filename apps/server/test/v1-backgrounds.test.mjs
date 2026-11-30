@@ -93,7 +93,9 @@ test('background images are shared by the household and shown only through publi
   const studioRendition = await call('GET', `/background-images/${image.id}/renditions/1280`, undefined, 200, editor)
   assert.equal(studioRendition.headers['content-type'], 'image/webp')
   assert.match(studioRendition.headers['cache-control'], /immutable/)
-  await call('GET', `/background-images/${image.id}/renditions/2560`, undefined, 404, editor)
+  // A width the image is too small for gets the largest smaller rendition.
+  const fallback = await call('GET', `/background-images/${image.id}/renditions/2560`, undefined, 200, editor)
+  assert.equal((await sharp(fallback.rawPayload).metadata()).width, 1920)
 
   // A page shows the image; the display may load it only once that revision is published.
   const display = await body('POST', '/spaces/' + spaceId + '/displays', { name: 'Kitchen' }, 201)
