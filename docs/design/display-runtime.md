@@ -6,16 +6,16 @@ Give the calibrated page to the widgets. Keep page navigation, connection status
 
 ## Grid and footprints
 
-The [display system](../architecture/display-system.md) owns geometry. In the designs, the 800 × 480 CSS px reference uses 10 columns × 6 rows with 68 px cells, 10 px gaps and an origin at (15, 11). The current profile contract uses one 12 px padding and 8 px gaps instead; the difference is an [open item in the display system](../architecture/display-system.md#calibration-and-reference-grid). A widget at column c, row r with footprint w × h sits at (15 + 78c, 11 + 78r) and measures (78w − 10) × (78h − 10). Placements keep their geometry through loading, offline states, errors, viewport changes and changing values. Portrait displays use their own layout under [ADR-019](../decisions/ADR-019-display-level-orientation.md).
+The [display system](../architecture/display-system.md) owns geometry. The 800 × 480 CSS px reference uses 10 columns × 6 rows with 12 px padding and 8 px gaps, so cells are about 70 × 69 px and the pitch is 78.4 × 77.3 px. Other screens and zoom levels get a [generated grid](../decisions/ADR-028-display-zoom.md#generated-grids). Placements keep their geometry through loading, offline states, errors, viewport changes and changing values. Portrait displays use their own layout under [ADR-019](../decisions/ADR-019-display-level-orientation.md).
 
 | Footprint | Size at 800 × 480 | Useful content |
 | --- | --- | --- |
-| XS · 1×1 | 68 × 68 | A short value, a binary state or one action |
-| XS wide · 2×1 | 146 × 68 | Icon, short label and value, or a single control |
-| S · 2×2 | 146 × 146 | Identity, primary value or state, and one action or supporting item |
-| M · 4×2 | 302 × 146 | A primary value with a few supporting rows or one small chart |
-| L · 4×4 | 302 × 302 | A bounded list, chart, artwork or set of controls |
-| XL · 6×4 | 458 × 302 | A focal composition with distinct regions |
+| XS · 1×1 | 70 × 69 | A short value, a binary state or one action |
+| XS wide · 2×1 | 149 × 69 | Icon, short label and value, or a single control |
+| S · 2×2 | 149 × 147 | Identity, primary value or state, and one action or supporting item |
+| M · 4×2 | 306 × 147 | A primary value with a few supporting rows or one small chart |
+| L · 4×4 | 306 × 301 | A bounded list, chart, artwork or set of controls |
+| XL · 6×4 | 462 × 301 | A focal composition with distinct regions |
 
 Type comes from the `Display/*` text styles in the [tokens](handoff/tokens.json): numerals at 40, 64 and 96 px, body 18, title 24, mono labels 14 and captions 13. Follow the long-value rules in the [design direction](direction.md#display-runtime): values never wrap, labels truncate on one line, titles get two lines, and units scale instead of the type shrinking.
 

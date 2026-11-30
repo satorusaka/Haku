@@ -34,9 +34,9 @@ On reconnect, refresh the active configuration and widget state before enabling 
 
 The confirmed design uses a fixed CSS viewport with a logical grid of near-square cells. The display profile captures orientation, viewport, grid geometry, and relevant factors such as physical size, viewing distance, and input method. Device pixel density and CSS viewport dimensions are distinct. Calibration controls, recommended profiles, and touch-target thresholds are open.
 
-The reference landscape viewport is 800 × 480 CSS pixels with 10 columns and 6 rows. Using illustrative padding of 12 px on each edge and gaps of 8 px gives cells about 70.4 × 69.3 px. These dimensions illustrate the calculation and can vary by profile.
+The reference landscape viewport is 800 × 480 CSS pixels with 10 columns and 6 rows, 12 px padding on each edge and 8 px gaps, which gives cells of about 70.4 × 69.3 px.
 
-**Open · design and contract differ.** The approved Sketch designs use 15 px left and right padding, 11 px top and bottom padding and 10 px gaps, which gives square 68 × 68 px cells at 800 × 480 (the same values transposed for 480 × 800 portrait). The current profile contract (`referenceProfile` in `packages/contracts`, the fixture, the Server v1 OpenAPI and the Studio editor) has a single padding value for all edges, set to 12 px, with 8 px gaps. Until this is decided, code follows the contract and the designs remain the visual reference; see the [design direction](../design/direction.md#display-runtime).
+**Generated grids.** Grids are generated from the screen size and the display's zoom ([ADR-028](../decisions/ADR-028-display-zoom.md#generated-grids)). Padding and gaps are fixed at 12 px and 8 px. The project owner chose the contract's values over the earlier Sketch spacing (15/11 px padding, 10 px gaps) on 30 November 2026, and the designs follow the contract.
 
 ```text
 cellWidth  = (viewportWidth  - 2 × horizontalPadding - (columns - 1) × horizontalGap) / columns

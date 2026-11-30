@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { defaultDisplayStyle, hexToOklch, rampColor, styleVariables, tintColor } from '../src/v2/style.ts'
+import { defaultDisplayStyle, hexToOklch, referenceCellPitch, rampColor, styleVariables, tintColor } from '../src/v2/style.ts'
 import { display, evaluate } from '../src/v2/expressions.ts'
 
 test('sizes scale with the cell pitch, so a widget looks the same at every zoom (ADR-028)', () => {
   const base = styleVariables(defaultDisplayStyle)
-  const doubled = styleVariables({ ...defaultDisplayStyle, cellPitch: 156 })
+  const doubled = styleVariables({ ...defaultDisplayStyle, cellPitch: referenceCellPitch * 2 })
   assert.equal(base['--hd2-type-display'], '40px')
   assert.equal(doubled['--hd2-type-display'], '80px')
   assert.equal(doubled['--hd2-radius'], '32px')
