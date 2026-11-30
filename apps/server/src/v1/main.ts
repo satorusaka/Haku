@@ -13,6 +13,7 @@ import { bootstrapRequired, digestToken, opaqueToken } from './modules/identity/
 import { createIntegrationLifecycle } from './modules/integrations/lifecycle.ts'
 import { createRuntimeCommands } from './modules/runtime/commands.ts'
 import { pruneExpiredAudit } from './modules/operations/audit.ts'
+import { pruneUnusedImages } from './modules/backgrounds/images.ts'
 import { invalidateV1RestoredAccess } from './restore.ts'
 
 export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-v1' | 'invalidate-restored-access-v1', env: NodeJS.ProcessEnv) {
@@ -102,6 +103,7 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
         maintenanceAt = performance.now() + 60000
         void pool.query('SELECT haku_v1.prune_history()').catch(() => app?.log.warn('Haku v1 could not prune expired history'))
         void pruneExpiredAudit(pool).catch(() => app?.log.warn('Haku v1 could not prune expired audit records'))
+        void pruneUnusedImages(pool).catch(() => app?.log.warn('Haku v1 could not remove unused background images'))
       }
       if (ready) timer = setTimeout(() => void probe(), 1000)
     } catch {

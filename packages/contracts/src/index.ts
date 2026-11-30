@@ -3,8 +3,8 @@ export type { GridProfile, Orientation, Placement } from './display.ts'
 export { fieldIssues } from './messages.ts'
 export type { FieldIssue } from './messages.ts'
 
-export { v1ConfigurationSchema, v1DraftParkingSchema, v1PublicationIssues } from './v1-publication.ts'
-export type { V1Configuration, V1DraftParking } from './v1-publication.ts'
+export { v1BackgroundSchema, v1ConfigurationSchema, v1DraftParkingSchema, v1PublicationIssues, v1ShaderPresets } from './v1-publication.ts'
+export type { V1Background, V1Configuration, V1DraftParking } from './v1-publication.ts'
 export {
   adapterV1BatchSize, adapterV1CapabilitySchema, adapterV1EventSchema, adapterV1FrameBytes, adapterV1FromAdapterSchema, adapterV1FromHakuSchema,
   adapterV1InvocationSchema, adapterV1MaxResources, adapterV1ResourceKeySchema, adapterV1ResourceSchema, adapterV1Subprotocol,

@@ -9,6 +9,7 @@ import { recordAudit } from '../operations/audit.ts'
 import type { AuditActor } from '../operations/audit.ts'
 import { prepareRevisionBindings, writeRevisionBindings } from './revision-bindings.ts'
 import { readDisplay, readDraft } from './store.ts'
+import { configurationImages, missingImages } from '../backgrounds/images.ts'
 
 export const maximumDraftVersion = 2147483647
 type RevisionSummary = { id: string; displayId: string; publishedAt: Date }
@@ -49,6 +50,17 @@ export async function publishDisplay(
   checkPublicationVersion(draft.activeRevisionId, draft.version, expectedRevisionId, expectedVersion)
   const configuration = v1ConfigurationSchema.parse(draft.configuration)
   const issues = v1PublicationIssues(configuration, true)
+  // A background image must still exist; the draft keeps it from being deleted, but it may predate an upload's removal.
+  const missing = new Set(await missingImages(pool, configurationImages(configuration)))
+  if (missing.size) {
+    const backgrounds = [['/configuration/background', configuration.background] as const,
+      ...configuration.pages.map((page, index) => [`/configuration/pages/${index}/background`, page.background] as const)]
+    for (const [path, background] of backgrounds) {
+      if (background?.type === 'image' && missing.has(background.imageId)) {
+        issues.push({ path, code: 'IMAGE_MISSING', message: 'Choose a background image that is still in the library.' })
+      }
+    }
+  }
   if (issues.length) throw new V1Problem(422, 'INVALID_PUBLICATION', 'Unprocessable Content', undefined, { issues })
   const definitionIds = [...new Set(configuration.pages.flatMap(page => page.widgets.map(widget => widget.definitionId)))]
   return inV1Transaction(pool, async db => {

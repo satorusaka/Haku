@@ -6344,6 +6344,460 @@
           }
         }
       }
+    },
+    "/api/v1/background-images": {
+      "get": {
+        "operationId": "listBackgroundImages",
+        "summary": "List the household's background images, newest first",
+        "tags": [
+          "backgrounds"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Human",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/QueryCursor"
+          },
+          {
+            "$ref": "#/components/parameters/QueryLimit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackgroundImagePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      },
+      "post": {
+        "operationId": "uploadBackgroundImage",
+        "summary": "Upload a background image (JPEG, PNG, WebP or AVIF, up to 20 MiB); the server keeps only WebP renditions without metadata",
+        "tags": [
+          "backgrounds"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Human",
+        "parameters": [
+          {
+            "name": "label",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/avif": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackgroundImage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
+    "/api/v1/background-images/usage": {
+      "get": {
+        "operationId": "getBackgroundImageUsage",
+        "summary": "Read the space used by background images against the 1 GiB household cap",
+        "tags": [
+          "backgrounds"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Human",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackgroundImageUsage"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
+    "/api/v1/background-images/{imageId}": {
+      "get": {
+        "operationId": "getBackgroundImage",
+        "summary": "Read a background image",
+        "tags": [
+          "backgrounds"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Human",
+        "parameters": [
+          {
+            "name": "imageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackgroundImage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteBackgroundImage",
+        "summary": "Delete a background image that no draft or active revision shows",
+        "tags": [
+          "backgrounds"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Human",
+        "parameters": [
+          {
+            "name": "imageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Completed"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
+    "/api/v1/background-images/{imageId}/renditions/{width}": {
+      "get": {
+        "operationId": "getBackgroundImageRendition",
+        "summary": "Download a background image rendition for Studio",
+        "tags": [
+          "backgrounds"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Human",
+        "parameters": [
+          {
+            "name": "imageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "width",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "enum": [
+                640,
+                1280,
+                1920,
+                2560
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The WebP rendition. Cached as private and immutable.",
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
+    "/api/v1/runtime/background-images/{imageId}/renditions/{width}": {
+      "get": {
+        "operationId": "getRuntimeBackgroundImageRendition",
+        "summary": "Download a rendition of an image the display's active revision shows",
+        "tags": [
+          "runtime"
+        ],
+        "security": [
+          {
+            "displaySession": []
+          }
+        ],
+        "x-authorization": "Pairing",
+        "parameters": [
+          {
+            "name": "imageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "width",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "enum": [
+                640,
+                1280,
+                1920,
+                2560
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The WebP rendition. Cached as private and immutable.",
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "410": {
+            "$ref": "#/components/responses/Problem410"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -7466,31 +7920,15 @@
             "maxLength": 120
           },
           "background": {
-            "anyOf": [
+            "oneOf": [
               {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "type": {
-                    "type": "string",
-                    "enum": [
-                      "solid"
-                    ]
-                  },
-                  "color": {
-                    "type": "string",
-                    "pattern": "^#[0-9a-fA-F]{6}$"
-                  }
-                },
-                "required": [
-                  "type",
-                  "color"
-                ]
+                "$ref": "#/components/schemas/Background"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Null shows the display's default background."
           },
           "widgets": {
             "type": "array",
@@ -7571,6 +8009,25 @@
                 "$ref": "#/components/schemas/Layout"
               }
             }
+          },
+          "appearance": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Overrides the display's surface and rendering mode when published (ADR-027).",
+            "properties": {
+              "surface": {
+                "enum": [
+                  "solid",
+                  "glass"
+                ]
+              },
+              "rendering": {
+                "enum": [
+                  "fullColor",
+                  "tinted"
+                ]
+              }
+            }
           }
         },
         "required": [
@@ -7632,6 +8089,17 @@
                 "type": "null"
               }
             ]
+          },
+          "background": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Background"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The display's default background. Omitted or null for none."
           }
         },
         "required": [
@@ -12200,6 +12668,224 @@
           "timeZone"
         ],
         "additionalProperties": false
+      },
+      "BackgroundImage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "label",
+          "width",
+          "height",
+          "bytes",
+          "uploadedAt",
+          "renditions"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Total size of the stored WebP renditions."
+          },
+          "uploadedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "renditions": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "enum": [
+                640,
+                1280,
+                1920,
+                2560
+              ]
+            },
+            "description": "Widths stored, in px. 640 is always present and is the Low power rendition."
+          }
+        }
+      },
+      "BackgroundImagePage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackgroundImage"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "BackgroundImageUsage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "usedBytes",
+          "capBytes",
+          "count"
+        ],
+        "properties": {
+          "usedBytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "capBytes": {
+            "type": "integer",
+            "const": 1073741824
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "Background": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "color"
+            ],
+            "properties": {
+              "type": {
+                "const": "solid"
+              },
+              "color": {
+                "type": "string",
+                "pattern": "^#[0-9a-fA-F]{6}$"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "imageId",
+              "fit",
+              "focus",
+              "dim"
+            ],
+            "properties": {
+              "type": {
+                "const": "image"
+              },
+              "imageId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "fit": {
+                "enum": [
+                  "fill",
+                  "fit"
+                ]
+              },
+              "focus": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "x",
+                  "y"
+                ],
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "y": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  }
+                }
+              },
+              "dim": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 80,
+                "multipleOf": 5
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "preset",
+              "colors",
+              "speed"
+            ],
+            "properties": {
+              "type": {
+                "const": "shader"
+              },
+              "preset": {
+                "enum": [
+                  "meshGradient",
+                  "grainGradient",
+                  "waves",
+                  "dotOrbit"
+                ]
+              },
+              "colors": {
+                "oneOf": [
+                  {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 4,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^#[0-9a-fA-F]{6}$"
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "speed": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 2,
+                "multipleOf": 0.25
+              }
+            }
+          }
+        ],
+        "description": "A page or display background (ADR-005, HAK-126)."
       }
     },
     "parameters": {

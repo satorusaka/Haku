@@ -1,0 +1,172 @@
+import { randomUUID } from 'node:crypto'
+import type { Pool, PoolClient } from 'pg'
+import sharp from 'sharp'
+import { V1Problem } from '../../problem.ts'
+
+// Uploaded background images (HAK-126, ADR-005). The original upload is never stored: the server decodes it, applies
+// its orientation, removes metadata and keeps WebP renditions. Displays pick the smallest one that covers the screen,
+// and the 640 px one in Low power (ADR-030).
+
+export const renditionWidths = [640, 1280, 1920, 2560] as const
+export const maximumUploadBytes = 20 * 1024 * 1024
+export const householdImageCapBytes = 1024 * 1024 * 1024
+export const unusedImageRetentionDays = 30
+export const uploadTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'] as const
+const decodableFormats = new Set(['jpeg', 'png', 'webp', 'heif'])
+
+export type BackgroundImage = {
+  id: string; label: string; width: number; height: number; bytes: number; uploadedAt: string; renditions: number[]
+}
+
+const imageColumns = `image.id, image.label, image.width, image.height, image.bytes::float8 AS bytes,
+  to_char(image.uploaded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "uploadedAt",
+  ARRAY(SELECT width FROM haku_v1.background_image_renditions WHERE image_id = image.id ORDER BY width) AS renditions`
+
+function rejected(message: string) {
+  return new V1Problem(422, 'INVALID_IMAGE', 'Unprocessable Content', undefined, { issues: [{ path: '/body', code: 'INVALID_IMAGE', message }] })
+}
+
+/** Decodes an upload and makes the renditions, before any database work. */
+export async function renderImage(input: Buffer) {
+  let metadata
+  try {
+    metadata = await sharp(input, { limitInputPixels: 80_000_000, failOn: 'error' }).metadata()
+  } catch {
+    throw rejected('Upload a JPEG, PNG, WebP or AVIF image.')
+  }
+  if (!metadata.format || !decodableFormats.has(metadata.format) || !metadata.width || !metadata.height) {
+    throw rejected('Upload a JPEG, PNG, WebP or AVIF image.')
+  }
+  // EXIF orientations 5 to 8 swap the axes.
+  const turned = (metadata.orientation ?? 1) >= 5
+  const width = turned ? metadata.height : metadata.width
+  const height = turned ? metadata.width : metadata.height
+  const targets = renditionWidths.filter(target => target === 640 || target <= width)
+  const renditions = []
+  for (const target of targets) {
+    const { data, info } = await sharp(input, { limitInputPixels: 80_000_000, failOn: 'error' })
+      .rotate()
+      .resize({ width: target, withoutEnlargement: true })
+      .webp({ quality: target === 640 ? 72 : 82, effort: 4 })
+      .toBuffer({ resolveWithObject: true })
+    renditions.push({ width: target, height: info.height, data })
+  }
+  return { width, height, renditions, bytes: renditions.reduce((sum, item) => sum + item.data.length, 0) }
+}
+
+export async function storeImage(db: PoolClient, accountId: string, label: string, image: Awaited<ReturnType<typeof renderImage>>) {
+  // Serialize uploads so two at once can't both pass the cap.
+  await db.query('LOCK TABLE haku_v1.background_images IN SHARE ROW EXCLUSIVE MODE')
+  const { rows: [usage] } = await db.query<{ used: string }>('SELECT COALESCE(sum(bytes), 0)::text AS used FROM haku_v1.background_images')
+  if (Number(usage.used) + image.bytes > householdImageCapBytes) {
+    throw new V1Problem(409, 'IMAGE_STORAGE_FULL', 'Conflict')
+  }
+  const id = randomUUID()
+  await db.query(
+    'INSERT INTO haku_v1.background_images (id, label, width, height, bytes, uploaded_by) VALUES ($1, $2, $3, $4, $5, $6)',
+    [id, label, image.width, image.height, image.bytes, accountId],
+  )
+  for (const rendition of image.renditions) {
+    await db.query('INSERT INTO haku_v1.background_image_renditions (image_id, width, height, data) VALUES ($1, $2, $3, $4)',
+      [id, rendition.width, rendition.height, rendition.data])
+  }
+  return readImage(db, id)
+}
+
+export async function readImage(db: Pick<PoolClient, 'query'>, id: string) {
+  const { rows: [image] } = await db.query<BackgroundImage>(`SELECT ${imageColumns} FROM haku_v1.background_images AS image WHERE id = $1`, [id])
+  if (!image) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+  return image
+}
+
+export async function listImages(db: Pick<PoolClient, 'query'>, after: string | null, limit: number) {
+  const { rows } = await db.query<BackgroundImage>(`
+    SELECT ${imageColumns} FROM haku_v1.background_images AS image
+    WHERE $1::uuid IS NULL OR (image.uploaded_at, image.id) < (SELECT uploaded_at, id FROM haku_v1.background_images WHERE id = $1)
+    ORDER BY image.uploaded_at DESC, image.id DESC LIMIT $2
+  `, [after, limit])
+  return rows
+}
+
+export async function imageUsage(db: Pick<PoolClient, 'query'>) {
+  const { rows: [usage] } = await db.query<{ used: string; count: number }>(
+    'SELECT COALESCE(sum(bytes), 0)::text AS used, count(*)::int AS count FROM haku_v1.background_images',
+  )
+  return { usedBytes: Number(usage.used), capBytes: householdImageCapBytes, count: usage.count }
+}
+
+export async function readRendition(db: Pick<PoolClient, 'query'>, id: string, width: number) {
+  const { rows: [rendition] } = await db.query<{ data: Buffer }>(
+    'SELECT data FROM haku_v1.background_image_renditions WHERE image_id = $1 AND width = $2', [id, width],
+  )
+  if (!rendition) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+  return rendition.data
+}
+
+const referencedBy = (column: string) =>
+  `jsonb_path_exists(${column}, '$.**.imageId ? (@ == $id)', jsonb_build_object('id', image.id::text))`
+
+/** Whether a display's active revision shows the image, so its pairing may load it. */
+export async function displayShowsImage(db: Pick<PoolClient, 'query'>, displayId: string, imageId: string) {
+  const { rows: [row] } = await db.query<{ shown: boolean }>(`
+    SELECT EXISTS (
+      SELECT FROM haku_v1.background_images AS image
+      JOIN haku_v1.displays AS display ON display.id = $1 AND NOT display.archived
+      JOIN haku_v1.display_revisions AS revision ON revision.display_id = display.id AND revision.id = display.active_revision_id
+      WHERE image.id = $2 AND ${referencedBy('revision.document')}
+    ) AS shown
+  `, [displayId, imageId])
+  return row?.shown === true
+}
+
+/** Image IDs a configuration refers to that don't exist. */
+export async function missingImages(db: Pick<PoolClient, 'query'>, imageIds: string[]) {
+  if (!imageIds.length) return []
+  const { rows } = await db.query<{ id: string }>(
+    'SELECT wanted.id FROM unnest($1::uuid[]) AS wanted (id) WHERE NOT EXISTS (SELECT FROM haku_v1.background_images WHERE id = wanted.id)',
+    [imageIds],
+  )
+  return rows.map(row => row.id)
+}
+
+/** Deleting is refused while any draft or active revision shows the image. */
+export async function deleteImage(db: PoolClient, id: string) {
+  await readImage(db, id)
+  const { rows: [use] } = await db.query<{ used: boolean }>(`
+    SELECT EXISTS (SELECT FROM haku_v1.display_drafts AS draft, haku_v1.background_images AS image
+        WHERE image.id = $1 AND ${referencedBy('draft.document')})
+      OR EXISTS (SELECT FROM haku_v1.displays AS display
+        JOIN haku_v1.display_revisions AS revision ON revision.display_id = display.id AND revision.id = display.active_revision_id
+        JOIN haku_v1.background_images AS image ON image.id = $1
+        WHERE NOT display.archived AND ${referencedBy('revision.document')}) AS used
+  `, [id])
+  if (use?.used) throw new V1Problem(409, 'IMAGE_IN_USE', 'Conflict')
+  await db.query('DELETE FROM haku_v1.background_images WHERE id = $1', [id])
+}
+
+/**
+ * Removes images uploaded more than 30 days ago that no draft or retained revision shows. A small batch each run,
+ * from the maintenance loop.
+ */
+export async function pruneUnusedImages(pool: Pick<Pool, 'query'>) {
+  await pool.query(`
+    DELETE FROM haku_v1.background_images WHERE id IN (
+      SELECT image.id FROM haku_v1.background_images AS image
+      WHERE image.uploaded_at < statement_timestamp() - make_interval(days => $1)
+        AND NOT EXISTS (SELECT FROM haku_v1.display_drafts AS draft WHERE ${referencedBy('draft.document')})
+        AND NOT EXISTS (SELECT FROM haku_v1.display_revisions AS revision WHERE ${referencedBy('revision.document')})
+      ORDER BY image.uploaded_at LIMIT 20
+    )
+  `, [unusedImageRetentionDays])
+}
+
+/** The image IDs a configuration shows, as the display default or on a page. */
+export function configurationImages(configuration: { background?: unknown; pages: { background: unknown }[] }) {
+  const ids = new Set<string>()
+  for (const background of [configuration.background, ...configuration.pages.map(page => page.background)]) {
+    if (background && typeof background === 'object' && 'type' in background && background.type === 'image' && 'imageId' in background) {
+      ids.add(String(background.imageId))
+    }
+  }
+  return [...ids]
+}
