@@ -14,6 +14,7 @@ import { registerExtensionRoutes } from '../extensions/routes.ts'
 import type { ExtensionOptions } from '../extensions/routes.ts'
 import { registerDisplayRoutes } from '../displays/routes.ts'
 import { registerDisplaySettingsRoutes } from '../displays/settings-routes.ts'
+import { registerBackgroundRoutes } from '../backgrounds/routes.ts'
 import { registerPairingRoutes } from '../displays/pairing-routes.ts'
 import type { createIntegrationLifecycle } from '../integrations/lifecycle.ts'
 import { registerIntegrationRoutes } from '../integrations/routes.ts'
@@ -338,6 +339,7 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
 
   registerDisplayRoutes(app, pool, cursorKey, changes)
   registerDisplaySettingsRoutes(app, pool, changes)
+  registerBackgroundRoutes(app, pool, cursorKey)
   registerPairingRoutes(app, pool, origin, cursorKey, changes)
   registerResourceRoutes(app, pool, cursorKey, changes, options.integrations?.observations)
   registerWidgetRoutes(app, pool, cursorKey, changes)

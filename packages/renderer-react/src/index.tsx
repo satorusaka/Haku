@@ -34,7 +34,7 @@ export function DisplayGrid({ page, layout, profile, renderWidget }: {
   const widgets = new Map(page.widgets.map(widget => [widget.id, widget]))
   const placements = [...(layout?.placements ?? [])].sort((a, b) => a.row - b.row || a.col - b.col)
   return <section className="hd-grid" aria-label={page.name} style={{
-    width: profile.widthCssPx, height: profile.heightCssPx, backgroundColor: page.background?.color,
+    width: profile.widthCssPx, height: profile.heightCssPx, backgroundColor: page.background?.type === 'solid' ? page.background.color : undefined,
   }}>
     {placements.map(placement => {
       const widget = widgets.get(placement.instanceId)
