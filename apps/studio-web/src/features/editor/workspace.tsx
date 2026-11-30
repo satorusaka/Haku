@@ -1,3 +1,4 @@
+import type { DisplayStyle } from "@haku/renderer-react"
 import { Fragment, useCallback, useEffect, useState, type KeyboardEvent, type FormEvent, type ReactNode } from "react"
 import { ReactFlowProvider } from "@xyflow/react"
 import type { Orientation, V1Configuration } from "@haku/contracts"
@@ -34,7 +35,7 @@ import { PhonePreview } from "./phone-preview"
 
 const orientations = ["landscape", "portrait"] as const
 
-export function EditorWorkspace({ name, initial, store: suppliedStore, header, controls, notices, feedback, pagesLink, target, catalog, resources = [], readOnly = false, viewConfiguration, editorLink, narrowShell, narrowStatus, saveState, copyTargets = [], onCopyPage, reportedScreen, displaySettings }: {
+export function EditorWorkspace({ name, initial, store: suppliedStore, header, controls, notices, feedback, pagesLink, target, catalog, resources = [], readOnly = false, viewConfiguration, editorLink, narrowShell, narrowStatus, saveState, copyTargets = [], onCopyPage, reportedScreen, displaySettings, displayStyle }: {
   name: string; initial: EditorDraft; store?: ReturnType<typeof createEditorStore>; header?: ReactNode; controls?: ReactNode; notices?: ReactNode;
   /** Installed widgets that can be added, previewed and configured. */
   catalog: WidgetCatalog;
@@ -53,6 +54,8 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   /** The screen the paired display last reported, offered as a screen size. */
   reportedScreen?: { widthCssPx: number; heightCssPx: number } | null
   displaySettings?: DisplaySettingsEntry
+  /** The display's settings, so the canvas previews pages as the display shows them. */
+  displayStyle?: Omit<DisplayStyle, "cellPitch">
 }) {
   const [store] = useState(() => suppliedStore ?? createEditorStore(initial))
   const { draft, before, after, undo, redo, commit } = useStore(store)
@@ -291,7 +294,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
             onSelect={selectPage} actions={pageActions} pageMenu={pageMenu} widgetMenu={widgetMenu}
             onAddWidget={!readOnly && catalog.size && !full ? id => { selectPage(id); setPicker(true) } : undefined}
             selectedWidgets={widgetIds} onSelectWidgets={setWidgetIds} onMoveWidgets={move} parking={draft.parking} resources={resources} catalog={catalog} readOnly={readOnly}
-            chrome={chrome}
+            chrome={chrome} displayStyle={displayStyle}
             toolbar={<Toolbar aria-label="Canvas tools" className="editor-canvas-tools absolute z-10 bottom-[22px] left-1/2 h-12 -translate-x-1/2 items-center gap-1.5 border-haku-divider bg-haku-raised px-1.5 shadow-md">
               {!readOnly && <ToolbarGroup>
                 {catalog.size > 0 && <ToolbarButton disabled={full || !pages.length} onClick={() => setPicker(true)}
@@ -327,12 +330,14 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
               else showPlacementIssue("No free space for that footprint.")
             }} />
           : selected ? <PageInspector page={selected} index={pages.indexOf(selected)} profile={profile} orientation={orientation}
-            readOnly={readOnly} catalog={catalog} onSelectWidget={widget => {
+            readOnly={readOnly} catalog={catalog} preview={displayStyle}
+            onChangePage={viewConfiguration ? undefined : next => change({ ...configuration, pages: configuration.pages.map(page => page.id === next.id ? next : page) })}
+            onSelectWidget={widget => {
               setWidgetIds([widget.id])
               setFocusWidget({ id: widget.id })
             }} />
           : <DisplayInspector name={name} configuration={configuration} orientation={orientation} pages={pages} onRevealPage={revealPage}
-            readOnly={readOnly} reportedScreen={reportedScreen} displaySettings={displaySettings}
+            readOnly={readOnly} reportedScreen={reportedScreen} displaySettings={displaySettings} preview={displayStyle}
             onChangeConfiguration={viewConfiguration ? undefined : next => commit({ ...draft, configuration: next })} />}
       </aside>
     </div> : narrowContent}

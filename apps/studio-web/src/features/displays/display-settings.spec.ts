@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { defaultDisplaySettings } from "@haku/contracts"
 import type { CatalogEntry } from "@/features/editor/catalog"
-import { appearanceSummary, idleChoices, parseCoordinates, screenSaverWidgets, todaySchedule, validPin } from "./display-settings"
+import { appearanceSummary, currentAppearance, editorStyle, idleChoices, parseCoordinates, screenSaverWidgets, todaySchedule, validPin } from "./display-settings"
 
 const entry = (title: string, footprints: string[], inputs: Record<string, unknown> = {}) =>
   ({ id: title, key: title, title, manifest: { layouts: footprints.map(footprint => ({ footprint })), inputs } }) as unknown as CatalogEntry
@@ -41,5 +41,15 @@ describe("display settings in Studio", () => {
     expect(parseCoordinates("1.352083", " 103.819836")).toEqual({ latitude: 1.3521, longitude: 103.8198 })
     expect(parseCoordinates("91", "0")).toBeNull()
     expect(parseCoordinates("", "0")).toBeNull()
+  })
+
+  it("previews Automatic with today's schedule", () => {
+    const schedule = { source: "custom" as const, timeZone: "UTC", days: [{ date: "2026-11-30", lightAt: "2026-11-30T07:00:00Z", darkAt: "2026-11-30T19:00:00Z", allDay: null }] }
+    const automatic = { settings: { ...defaultDisplaySettings, appearance: { ...defaultDisplaySettings.appearance, mode: "automatic" as const } }, schedule }
+    expect(currentAppearance(automatic, new Date("2026-11-30T12:00:00Z"))).toBe("light")
+    expect(currentAppearance(automatic, new Date("2026-11-30T20:00:00Z"))).toBe("dark")
+    expect(currentAppearance(automatic, new Date("2026-12-05T12:00:00Z"))).toBe("dark")
+    expect(currentAppearance({ settings: defaultDisplaySettings, schedule }, new Date("2026-11-30T12:00:00Z"))).toBe("dark")
+    expect(editorStyle({ settings: { ...defaultDisplaySettings, surface: "glass" }, schedule })).toMatchObject({ surface: "glass", keyColor: "#54d8f4" })
   })
 })

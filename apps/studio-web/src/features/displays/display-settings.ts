@@ -1,4 +1,4 @@
-import type { V1AppearanceSchedule, V1DisplaySettings, V1Household } from "@haku/contracts"
+import type { V1AppearanceSchedule, V1DisplaySettings, V1DisplaySettingsDocument, V1Household } from "@haku/contracts"
 import type { CatalogEntry, WidgetCatalog } from "@/features/editor/catalog"
 
 // Display settings in Studio (ADR-027, ADR-029, ADR-030). Settings save straight to the server and reach the display
@@ -58,6 +58,29 @@ export function todaySchedule(schedule: V1AppearanceSchedule, now = new Date()) 
     ? new Intl.DateTimeFormat("en-GB", { timeZone: schedule.timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(value))
     : "—"
   return `Light ${time(day.lightAt)} · Dark ${time(day.darkAt)}`
+}
+
+/** The appearance a display shows now: Automatic follows today's schedule, and falls back to dark without one. */
+export function currentAppearance(document: Pick<V1DisplaySettingsDocument, "settings" | "schedule">, now = new Date()): "light" | "dark" {
+  const mode = document.settings.appearance.mode
+  if (mode !== "automatic") return mode
+  const date = new Intl.DateTimeFormat("en-CA", { timeZone: document.schedule.timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now)
+  const day = document.schedule.days.find(item => item.date === date)
+  if (!day) return "dark"
+  if (day.allDay) return day.allDay
+  const at = (value: string | null) => value ? Date.parse(value) : null
+  const light = at(day.lightAt), dark = at(day.darkAt), time = now.getTime()
+  if (light === null || dark === null) return "dark"
+  return time >= light && time < dark ? "light" : "dark"
+}
+
+/** The style the editor canvas previews a display's pages with. */
+export function editorStyle(document: Pick<V1DisplaySettingsDocument, "settings" | "schedule">, now = new Date()) {
+  const { settings } = document
+  return {
+    appearance: currentAppearance(document, now), surface: settings.surface, rendering: settings.rendering,
+    keyColor: settings.keyColor, cornerScale: settings.cornerScale, lowPower: settings.lowPower,
+  }
 }
 
 /** Where Automatic gets its times from, in a sentence. */
