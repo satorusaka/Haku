@@ -44,13 +44,14 @@ test('background images are shared by the household and shown only through publi
   const rolePassword = randomBytes(24).toString('hex')
   const admin = new pg.Client({ connectionString: database })
   await admin.connect()
+  admin.on('error', error => console.log('DIAG admin error', 'bg', error.message))
   let pool
   let app
   t.after(async () => {
     try {
       await app?.close()
       await pool?.end()
-      await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`)
+      console.log('DIAG left bg', JSON.stringify((await admin.query('SELECT pid, usename, application_name, state, backend_type, left(query, 80) AS query FROM pg_stat_activity WHERE datname = $1', [name])).rows))${name} WITH (FORCE)`)
       await admin.query(`DROP ROLE IF EXISTS ${role}`)
     } finally { await admin.end() }
   })
@@ -64,6 +65,7 @@ test('background images are shared by the household and shown only through publi
   url.username = role
   url.password = rolePassword
   pool = new pg.Pool({ connectionString: url.href })
+  pool.on('error', error => console.log('DIAG pool error', 'bg', error.message))
   const code = opaqueToken()
   app = createV1App(() => true, false, { pool, origin, cursorKey: randomBytes(32), setup: { digest: digestToken(code), expiresAt: Date.now() + 600_000 } })
 

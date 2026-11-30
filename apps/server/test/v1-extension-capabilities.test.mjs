@@ -85,12 +85,13 @@ test('extensions register capabilities that any widget can use, and names keep t
   const rolePassword = randomBytes(24).toString('hex')
   const admin = new pg.Client({ connectionString: database })
   await admin.connect()
+  admin.on('error', error => console.log('DIAG admin error', 'cap', error.message))
   let pool, app
   t.after(async () => {
     await app?.close()
     await pool?.end()
     try {
-      await admin.query('DROP DATABASE IF EXISTS ' + name + ' WITH (FORCE)')
+      console.log('DIAG left cap', JSON.stringify((await admin.query('SELECT pid, usename, application_name, state, backend_type, left(query, 80) AS query FROM pg_stat_activity WHERE datname = $1', [name])).rows))' + name + ' WITH (FORCE)')
       await admin.query('DROP ROLE IF EXISTS ' + role)
     } finally { await admin.end() }
   })
@@ -104,6 +105,7 @@ test('extensions register capabilities that any widget can use, and names keep t
   url.username = role
   url.password = rolePassword
   pool = new pg.Pool({ connectionString: url.href })
+  pool.on('error', error => console.log('DIAG pool error', 'cap', error.message))
 
   const github = githubFixture()
   const contrib = 'example-public/contrib'
