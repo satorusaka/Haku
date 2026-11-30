@@ -66,13 +66,14 @@ export async function seed() {
     catalogs.push(catalog.sort((left, right) => left.label.localeCompare(right.label)))
   }
   async function configure(name, resources) {
-    const display = await owner('/spaces/' + spaceId + '/displays', write('POST', { name }, 201))
+    const display = await owner('/spaces/' + spaceId + '/displays', write('POST', { screen: { widthCssPx: 800, heightCssPx: 480 }, name }, 201))
     const path = '/displays/' + display.id
     const draft = await owner(path + '/draft')
     const configuration = draft.configuration
     const page = configuration.pages[0]
+    // The grid generated for 1920 × 1080 at 100% (ADR-028): 25 × 14, 12 px padding and 8 px gaps.
     configuration.profiles.landscape = {
-      cols: 20, rows: 20, widthCssPx: 1920, heightCssPx: 1080, paddingCssPx: 10, gapCssPx: 3,
+      cols: 25, rows: 14, widthCssPx: 1920, heightCssPx: 1080, paddingCssPx: 12, gapCssPx: 8, zoom: 100,
     }
     for (const [index, resource] of resources.entries()) {
       const instanceId = randomUUID()

@@ -6,18 +6,22 @@ Give the calibrated page to the widgets. Keep page navigation, connection status
 
 ## Grid and footprints
 
-The [display system](../architecture/display-system.md) owns geometry. In the designs, the 800 × 480 CSS px reference uses 10 columns × 6 rows with 68 px cells, 10 px gaps and an origin at (15, 11). The current profile contract uses one 12 px padding and 8 px gaps instead; the difference is an [open item in the display system](../architecture/display-system.md#calibration-and-reference-grid). A widget at column c, row r with footprint w × h sits at (15 + 78c, 11 + 78r) and measures (78w − 10) × (78h − 10). Placements keep their geometry through loading, offline states, errors, viewport changes and changing values. Portrait displays use their own layout under [ADR-019](../decisions/ADR-019-display-level-orientation.md).
+The [display system](../architecture/display-system.md) owns geometry. The 800 × 480 CSS px reference uses 10 columns × 6 rows with 12 px padding and 8 px gaps, so cells are about 70 × 69 px and the pitch is 78.4 × 77.3 px. Other screens and zoom levels get a [generated grid](../decisions/ADR-028-display-zoom.md#generated-grids). Placements keep their geometry through loading, offline states, errors, viewport changes and changing values. Portrait displays use their own layout under [ADR-019](../decisions/ADR-019-display-level-orientation.md).
 
 | Footprint | Size at 800 × 480 | Useful content |
 | --- | --- | --- |
-| XS · 1×1 | 68 × 68 | A short value, a binary state or one action |
-| XS wide · 2×1 | 146 × 68 | Icon, short label and value, or a single control |
-| S · 2×2 | 146 × 146 | Identity, primary value or state, and one action or supporting item |
-| M · 4×2 | 302 × 146 | A primary value with a few supporting rows or one small chart |
-| L · 4×4 | 302 × 302 | A bounded list, chart, artwork or set of controls |
-| XL · 6×4 | 458 × 302 | A focal composition with distinct regions |
+| XS · 1×1 | 70 × 69 | A short value, a binary state or one action |
+| XS wide · 2×1 | 149 × 69 | Icon, short label and value, or a single control |
+| S · 2×2 | 149 × 147 | Identity, primary value or state, and one action or supporting item |
+| M · 4×2 | 306 × 147 | A primary value with a few supporting rows or one small chart |
+| L · 4×4 | 306 × 301 | A bounded list, chart, artwork or set of controls |
+| XL · 6×4 | 462 × 301 | A focal composition with distinct regions |
 
 Type comes from the `Display/*` text styles in the [tokens](handoff/tokens.json): numerals at 40, 64 and 96 px, body 18, title 24, mono labels 14 and captions 13. Follow the long-value rules in the [design direction](direction.md#display-runtime): values never wrap, labels truncate on one line, titles get two lines, and units scale instead of the type shrinking.
+
+### Screen size and calibration
+
+A new display has no screen size. Pairing opens the Calibrate screen: corner marks and the grid generated for the measured screen at 100% zoom. "Use this screen" writes that grid into the draft, in the orientation the screen's shape suggests (the first one becomes the default), and records it in Activity. Placements that no longer fit move to Unplaced. Nothing changes on the display until someone publishes in Studio. Until a size exists, the Studio editor shows "Pair the display to measure its screen" with a size menu, and picks up the calibrated draft by itself. Calibrate on the display's settings page does the same later.
 
 ## Tile anatomy and surfaces
 
@@ -47,9 +51,20 @@ The [display contract](../decisions/ADR-012-mvp-display-contract.md) governs cac
 
 ## Chrome
 
-- The page indicator is hidden at rest and appears only while changing pages.
+- Pages follow the finger and snap. Page dots show while swiping and in the edge bar, and stay hidden at rest (ADR-029).
+- A tap in the 32 px zone at the left, right or bottom edge shows controls for 3 seconds: chevrons at the sides, and Home and Settings at the bottom. They also show on keyboard focus.
 - Notices (Reconnecting, Offline, Catching up, Rule, Idle return, Calibration) are a glass pill at the top centre over the widgets.
-- Device settings open with a swipe down from a thin top-edge zone, or from a keyboard shortcut.
+- Settings is the last page, after the last published page (ADR-029). With a PIN set in Studio it opens behind a keypad, checked on the display against the server's verifier so it works offline. Unpair needs a 1.5 second press and a confirmation. Settings are saved on the server (ADR-030); the display keeps its last copy for offline use, and values older displays kept in browser storage are imported once. Its controls are coss UI components (`apps/display/src/ui`) at their touch sizes, themed from the display's appearance and key colour. Tailwind loads there without its global reset, and the page loads as its own chunk the first time it opens.
+- The screen saver shows its Full Page widget (Clock by default) after the idle time. The first touch only wakes the display. Idle return, Smart rotate and the screen saver never land on Settings.
+- Appearance follows the display's mode. Automatic uses the server's sunrise and sunset schedule, falling back to the custom times past the week it covers. A page's surface and rendering override the display's.
+- Night dimming lowers brightness to its level between dark and light times, and widgets show their Ambient variant while dimmed.
+- Backgrounds (ADR-005) sit under the widgets: a colour, an uploaded image at the smallest rendition that covers the screen, or a Paper shader drawn at 30 fps at most. Low power and reduced motion hold shaders on a still frame, and Low power loads the 640 px image. Without WebGL 2 a shader shows a gradient of its colours.
 - Keyboard and remote focus is a 2 px key-coloured ring 4 px outside the widget.
 
 Test bright and dark imagery, low-powered devices and the intended viewing distance. Favour stable values and restrained animation, and keep an opaque fallback for blur.
+
+## Settings in Studio
+
+Display settings open in a sheet from the display's row menu, its page and the editor's Display inspector (ADR-030). They save as they change and reach the display over its settings stream, so they never wait for publishing. The sheet groups Look (appearance, surface, widget colour, key colour, corners, Low power), Screen (brightness, night dimming, orientation, fit), Behaviour (Return to Home, screen saver) and About (reported screen, settings PIN). Only the Owner sets the PIN and the household location; Editors see whether a PIN is on.
+
+Screen size and zoom are part of the draft, in the editor's Display inspector, because they change the grid (ADR-028). Presets cover 7″ 800 × 480, 10″ 1024 × 600, 1280 × 800 and 1920 × 1080, plus a custom size and the size the paired display last reported. A change keeps every placement that still fits; the rest move to Unplaced on their page, and Studio says how many before it applies the change.

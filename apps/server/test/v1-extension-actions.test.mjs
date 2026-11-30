@@ -214,7 +214,7 @@ test('external adapters serve extension capabilities and actions for linked conn
 
   // Publish the extension's widget. Only a resource from the linked connection can feed it.
   const space = await owner('POST', '/spaces', { name: 'Desk' }, 201)
-  const display = await owner('POST', `/spaces/${space.id}/displays`, { name: 'Desk screen' }, 201)
+  const display = await owner('POST', `/spaces/${space.id}/displays`, { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Desk screen' }, 201)
   const displayPath = '/displays/' + display.id
   const definition = (await owner('GET', '/widgets')).items.find(item => item.key === widget.key)
   const instanceId = randomUUID()

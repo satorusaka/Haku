@@ -1,0 +1,64 @@
+import type { V1Background } from "@haku/contracts"
+
+// Backgrounds in Studio (ADR-005, HAK-126): a colour, an uploaded image or a Paper shader, for the whole display or
+// one page. They're part of the draft, so they reach the display when it's published. Pure helpers.
+
+export type BackgroundKind = "none" | V1Background["type"]
+export type ShaderPreset = Extract<V1Background, { type: "shader" }>["preset"]
+
+export const shaderPresets: { id: ShaderPreset; label: string }[] = [
+  { id: "meshGradient", label: "Mesh gradient" },
+  { id: "grainGradient", label: "Grain gradient" },
+  { id: "waves", label: "Waves" },
+  { id: "dotOrbit", label: "Dot orbit" },
+]
+
+/** Calm colours for a solid background, dark first. */
+export const solidColors = ["#0b0c0e", "#101216", "#1b2230", "#183a2a", "#3a1d2b", "#f4f4f2"] as const
+
+/** A starting background of a kind; an image needs the image to show. */
+export function backgroundOf(kind: "solid" | "shader"): V1Background
+export function backgroundOf(kind: "image", imageId: string): V1Background
+export function backgroundOf(kind: "solid" | "image" | "shader", imageId?: string): V1Background {
+  if (kind === "solid") return { type: "solid", color: solidColors[1] }
+  if (kind === "image") return { type: "image", imageId: imageId!, fit: "fill", focus: { x: 0.5, y: 0.5 }, dim: 0 }
+  return { type: "shader", preset: "meshGradient", colors: null, speed: 1 }
+}
+
+/** "Mesh gradient", "Image · Fit", "#101216", or the fallback when there's none. */
+export function describeBackground(background: V1Background | null | undefined, none = "None") {
+  if (!background) return none
+  if (background.type === "solid") return background.color.toLowerCase()
+  if (background.type === "image") return `Image · ${background.fit === "fill" ? "Fill" : "Fit"}${background.dim ? ` · dim ${background.dim}%` : ""}`
+  const preset = shaderPresets.find(item => item.id === background.preset)?.label ?? "Shader"
+  return background.speed === 0 || background.preset === "waves" ? `${preset} · still` : preset
+}
+
+/** "312 MB of 1 GB" for the image allowance. */
+export function usageLabel(usedBytes: number, capBytes: number) {
+  const size = (bytes: number) => bytes >= 1024 ** 3 ? `${round(bytes / 1024 ** 3)} GB` : bytes >= 1024 ** 2 ? `${round(bytes / 1024 ** 2)} MB` : `${Math.ceil(bytes / 1024)} KB`
+  return `${size(usedBytes)} of ${size(capBytes)}`
+}
+const round = (value: number) => value >= 10 ? Math.round(value) : Math.round(value * 10) / 10
+
+export const uploadTypes = ["image/jpeg", "image/png", "image/webp", "image/avif"]
+export const maximumUploadBytes = 20 * 1024 * 1024
+
+/** Why a file can't be uploaded, before sending it; null when it can. */
+export function uploadProblem(file: { type: string; size: number }) {
+  if (!uploadTypes.includes(file.type)) return "Use a JPEG, PNG, WebP or AVIF image."
+  if (file.size > maximumUploadBytes) return "Use an image up to 20 MB."
+  return null
+}
+
+/** The image's name from its file name: "Kitchen window.jpg" → "Kitchen window". */
+export function labelFromFile(name: string) {
+  const base = name.replace(/\.[^.]+$/, "").replace(/[\p{Cc}\p{Cs}]/gu, "").trim()
+  return (base || "Background").slice(0, 120)
+}
+
+/** A focus point from a click inside a preview box, clamped and rounded to whole percent. */
+export function focusFromPoint(x: number, y: number, width: number, height: number) {
+  const clamp = (value: number) => Math.min(1, Math.max(0, Math.round(value * 100) / 100))
+  return { x: clamp(x / width), y: clamp(y / height) }
+}

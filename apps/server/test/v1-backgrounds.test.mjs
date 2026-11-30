@@ -1,0 +1,148 @@
+import assert from 'node:assert/strict'
+import { v1ConfigurationSchema } from '@haku/contracts'
+import { randomBytes } from 'node:crypto'
+import { test } from 'node:test'
+import pg from 'pg'
+import sharp from 'sharp'
+import { createV1App } from '../src/v1/app.ts'
+import { acquireV1Database } from '../src/v1/database.ts'
+import { pruneUnusedImages, renderImage } from '../src/v1/modules/backgrounds/images.ts'
+import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
+import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
+
+const database = process.env.HAKU_V1_TEST_DATABASE_URL
+const origin = 'https://haku.test'
+const password = 'test-backgrounds-password'
+
+// A photo taken in portrait, stored landscape with EXIF orientation 6 and a GPS-like comment that must not survive.
+const photo = () => sharp({ create: { width: 3000, height: 2000, channels: 3, background: '#3366aa' } })
+  .withMetadata({ orientation: 6, exif: { IFD0: { ImageDescription: 'secret location' } } }).jpeg().toBuffer()
+
+test('uploads keep only WebP renditions, turned upright and without metadata', async () => {
+  const rendered = await renderImage(await photo())
+  assert.deepEqual([rendered.width, rendered.height], [2000, 3000])
+  assert.deepEqual(rendered.renditions.map(item => item.width), [640, 1280, 1920])
+  for (const rendition of rendered.renditions) {
+    const meta = await sharp(rendition.data).metadata()
+    assert.equal(meta.format, 'webp')
+    assert.equal(meta.width, rendition.width)
+    assert.equal(meta.exif, undefined)
+    assert.ok(!rendition.data.includes(Buffer.from('secret location')))
+  }
+  const small = await renderImage(await sharp({ create: { width: 300, height: 200, channels: 3, background: '#000' } }).png().toBuffer())
+  // Small images are never enlarged: one rendition, filed under the 640 px slot, at the image's own size.
+  assert.deepEqual(small.renditions.map(item => [item.width, item.height]), [[640, 200]])
+  assert.equal((await sharp(small.renditions[0].data).metadata()).width, 300)
+  await assert.rejects(renderImage(Buffer.from('not an image')), { code: 'INVALID_IMAGE' })
+  await assert.rejects(renderImage(await sharp({ create: { width: 10, height: 10, channels: 3, background: '#000' } }).gif().toBuffer()), { code: 'INVALID_IMAGE' })
+})
+
+test('background images are shared by the household and shown only through published revisions', { skip: !database }, async t => {
+  const suffix = randomBytes(8).toString('hex')
+  const name = `haku_backgrounds_${suffix}`
+  const role = `haku_backgrounds_serve_${suffix}`
+  const rolePassword = randomBytes(24).toString('hex')
+  const admin = new pg.Client({ connectionString: database })
+  await admin.connect()
+  let pool
+  let app
+  t.after(async () => {
+    try {
+      await app?.close()
+      await pool?.end()
+      await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`)
+      await admin.query(`DROP ROLE IF EXISTS ${role}`)
+    } finally { await admin.end() }
+  })
+  await admin.query(`CREATE DATABASE ${name}`)
+  await admin.query(`CREATE ROLE ${role} LOGIN PASSWORD '${rolePassword}'`)
+  const url = new URL(database)
+  url.pathname = '/' + name
+  const migration = await acquireV1Database(url.href, 'migrate', () => {})
+  try { await migrateV1Schema(migration.client, await readV1Migrations(), role) }
+  finally { await migration.close() }
+  url.username = role
+  url.password = rolePassword
+  pool = new pg.Pool({ connectionString: url.href })
+  const code = opaqueToken()
+  app = createV1App(() => true, false, { pool, origin, cursorKey: randomBytes(32), setup: { digest: digestToken(code), expiresAt: Date.now() + 600_000 } })
+
+  let ownerCookie
+  async function call(method, path, payload, status = 200, cookie = ownerCookie) {
+    const response = await app.inject({ method, url: '/api/v1' + path, payload, headers: { origin, ...(cookie ? { cookie } : {}) } })
+    assert.equal(response.statusCode, status, method + ' ' + path + ' ' + response.body)
+    return response
+  }
+  const body = async (...args) => (await call(...args)).json()
+  const cookie = response => response.headers['set-cookie'].split(';')[0]
+  ownerCookie = cookie(await call('POST', '/auth/bootstrap', { code, username: 'Owner', password }, 201))
+  const spaceId = (await body('GET', '/spaces')).items[0].id
+  const invite = await body('POST', '/invitations', { spaceIds: [spaceId] }, 201)
+  const editor = cookie(await call('POST', '/auth/invitations/redeem', { code: invite.code, username: 'Editor', password }, 201, ''))
+  const upload = (buffer, type, label = 'Garden', status = 201, session = editor) => app.inject({
+    method: 'POST', url: '/api/v1/background-images?label=' + encodeURIComponent(label), payload: buffer,
+    headers: { origin, cookie: session, 'content-type': type },
+  }).then(response => { assert.equal(response.statusCode, status, response.body); return response.json() })
+
+  const image = await upload(await photo(), 'image/jpeg')
+  assert.deepEqual([image.width, image.height, image.renditions], [2000, 3000, [640, 1280, 1920]])
+  assert.equal((await upload(Buffer.from('nope'), 'image/png', 'Broken', 422)).code, 'INVALID_IMAGE')
+  assert.equal((await upload(Buffer.from('<svg/>'), 'image/svg+xml', 'Vector', 415)).code, 'UNSUPPORTED_CONTENT_TYPE')
+  assert.equal((await body('GET', '/background-images')).items[0].id, image.id)
+  assert.equal((await body('GET', '/background-images/usage', undefined, 200, editor)).count, 1)
+  const studioRendition = await call('GET', `/background-images/${image.id}/renditions/1280`, undefined, 200, editor)
+  assert.equal(studioRendition.headers['content-type'], 'image/webp')
+  assert.match(studioRendition.headers['cache-control'], /immutable/)
+  // A width the image is too small for gets the largest smaller rendition.
+  const fallback = await call('GET', `/background-images/${image.id}/renditions/2560`, undefined, 200, editor)
+  assert.equal((await sharp(fallback.rawPayload).metadata()).width, 1920)
+
+  // A page shows the image; the display may load it only once that revision is published.
+  const display = await body('POST', '/spaces/' + spaceId + '/displays', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Kitchen' }, 201)
+  const displayPath = '/displays/' + display.id
+  const draft = await body('GET', displayPath + '/draft', undefined, 200, editor)
+  draft.configuration.pages[0].background = { type: 'image', imageId: image.id, fit: 'fill', focus: { x: 0.5, y: 0.3 }, dim: 20 }
+  draft.configuration.pages[0].appearance = { surface: 'glass' }
+  draft.configuration.background = { type: 'shader', preset: 'meshGradient', colors: null, speed: 0.5 }
+  assert.ok(v1ConfigurationSchema.safeParse(draft.configuration).success)
+  await call('PUT', displayPath + '/draft', { expectedVersion: 0, configuration: draft.configuration }, 200, editor)
+  const link = await body('POST', displayPath + '/pairing-links', undefined, 201)
+  const pairing = cookie(await call('POST', '/pairings/redeem', {
+    displayId: display.id, code: new URLSearchParams(new URL(link.pairingUrl).hash.slice(1)).get('pair'),
+  }, 201, ''))
+  const runtimePath = `/runtime/background-images/${image.id}/renditions/640`
+  await call('GET', runtimePath, undefined, 404, pairing)
+  assert.equal((await body('DELETE', '/background-images/' + image.id, undefined, 409, editor)).code, 'IMAGE_IN_USE')
+  await call('POST', displayPath + '/publications', { expectedVersion: 1, expectedRevisionId: null }, 201, editor)
+  const runtimeRendition = await call('GET', runtimePath, undefined, 200, pairing)
+  assert.equal((await sharp(runtimeRendition.rawPayload).metadata()).width, 640)
+  await call('GET', runtimePath, undefined, 401, editor)
+
+  // A draft can't publish an image that was removed.
+  const other = await upload(await photo(), 'image/jpeg', 'Spare')
+  const next = await body('GET', displayPath + '/draft', undefined, 200, editor)
+  next.configuration.pages[0].background = { type: 'image', imageId: other.id, fit: 'fit', focus: { x: 0.5, y: 0.5 }, dim: 0 }
+  await call('PUT', displayPath + '/draft', { expectedVersion: next.version, configuration: next.configuration }, 200, editor)
+  next.configuration.pages[0].background = null
+  // Deleting is still refused while the active revision shows the first image, even after the draft moves on.
+  await call('PUT', displayPath + '/draft', { expectedVersion: next.version + 1, configuration: next.configuration }, 200, editor)
+  assert.equal((await body('DELETE', '/background-images/' + image.id, undefined, 409, editor)).code, 'IMAGE_IN_USE')
+  await call('DELETE', '/background-images/' + other.id, undefined, 204, editor)
+  next.configuration.pages[0].background = { type: 'image', imageId: other.id, fit: 'fit', focus: { x: 0.5, y: 0.5 }, dim: 0 }
+  await call('PUT', displayPath + '/draft', { expectedVersion: next.version + 2, configuration: next.configuration }, 200, editor)
+  const refused = await body('POST', displayPath + '/publications', { expectedVersion: next.version + 3, expectedRevisionId: (await body('GET', displayPath)).activeRevisionId }, 422, editor)
+  assert.deepEqual(refused.issues.map(issue => [issue.path, issue.code]), [['/configuration/pages/0/background', 'IMAGE_MISSING']])
+
+  // Maintenance removes old images nothing refers to, and keeps ones a revision shows.
+  const unused = await upload(await photo(), 'image/jpeg', 'Old')
+  // Age the upload directly, as the migration role.
+  const owned = new pg.Client({ connectionString: Object.assign(new URL(database), { pathname: '/' + name }).href })
+  await owned.connect()
+  try { await owned.query(`UPDATE haku_v1.background_images SET uploaded_at = now() - interval '31 days'`) } finally { await owned.end() }
+  await pruneUnusedImages(pool)
+  const remaining = (await body('GET', '/background-images')).items.map(item => item.id)
+  assert.ok(remaining.includes(image.id))
+  assert.ok(!remaining.includes(unused.id))
+  const audit = (await body('GET', '/owner/audit')).items.map(item => item.action)
+  assert.ok(audit.includes('background.upload') && audit.includes('background.delete'))
+})

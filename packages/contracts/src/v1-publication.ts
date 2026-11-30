@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { gridFits } from './grid-geometry.ts'
+import { gridFits, isGeneratedGrid } from './grid-geometry.ts'
 import { gridProfileSchema, overlaps } from './display.ts'
 import type { FieldIssue } from './messages.ts'
 
@@ -21,6 +21,37 @@ const placement = z.strictObject({
   rows: z.int().min(1).max(40),
 })
 const layout = z.strictObject({ type: z.literal('grid'), placements: z.array(placement).max(100) })
+const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/)
+/** Paper Shaders presets offered as backgrounds (HAK-126). */
+export const v1ShaderPresets = ['meshGradient', 'grainGradient', 'waves', 'dotOrbit'] as const
+/**
+ * A page or display background (ADR-005). Image backgrounds refer to an uploaded background image; shader colours
+ * default to a ramp of the display key colour when omitted.
+ */
+export const v1BackgroundSchema = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('solid'), color: hexColor }),
+  z.strictObject({
+    type: z.literal('image'),
+    imageId: id,
+    fit: z.enum(['fill', 'fit']),
+    /** The point kept in view when the image is cropped, from 0 to 1 on each axis. */
+    focus: z.strictObject({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }),
+    /** A black overlay from 0 to 80 percent, for legibility. */
+    dim: z.int().min(0).max(80).multipleOf(5),
+  }),
+  z.strictObject({
+    type: z.literal('shader'),
+    preset: z.enum(v1ShaderPresets),
+    colors: z.array(hexColor).min(2).max(4).nullable(),
+    speed: z.number().min(0).max(2).multipleOf(0.25),
+  }),
+])
+export type V1Background = z.infer<typeof v1BackgroundSchema>
+/** A page's surface and rendering mode, overriding the display's settings when published (ADR-027). */
+const pageAppearance = z.strictObject({
+  surface: z.enum(['solid', 'glass']).optional(),
+  rendering: z.enum(['fullColor', 'tinted']).optional(),
+})
 const widget = z.strictObject({
   id,
   definitionId: id,
@@ -30,7 +61,10 @@ const widget = z.strictObject({
 const page = z.strictObject({
   id: v1PageIdSchema,
   name: z.string().min(1).max(120).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value)),
-  background: z.strictObject({ type: z.literal('solid'), color: z.string().regex(/^#[0-9a-fA-F]{6}$/) }).nullable(),
+  /** Null shows the display's default background. */
+  background: v1BackgroundSchema.nullable(),
+  /** Omitted when the page follows the display. */
+  appearance: pageAppearance.optional(),
   widgets: z.array(widget).max(100),
   layouts: z.partialRecord(orientation, layout),
 })
@@ -42,6 +76,8 @@ export const v1ConfigurationSchema = z.strictObject({
   pages: z.array(page).max(32),
   pageOrder: z.array(v1PageIdSchema).max(32),
   homePageId: v1PageIdSchema.nullable(),
+  /** The display's default background; omitted or null for none. */
+  background: v1BackgroundSchema.nullable().optional(),
 })
 
 export type V1Configuration = z.infer<typeof v1ConfigurationSchema>
@@ -56,7 +92,11 @@ export const v1DraftParkingSchema = z.array(z.strictObject({
 
 export type V1DraftParking = z.infer<typeof v1DraftParkingSchema>
 
-export function v1PublicationIssues(config: V1Configuration, requireEnabledLayouts = false): FieldIssue[] {
+/**
+ * Issues that block publishing. Publishing also requires each enabled orientation's layouts and generated grids;
+ * an already published revision is checked without those, so revisions saved before grids were generated still run.
+ */
+export function v1PublicationIssues(config: V1Configuration, requireEnabledLayouts = false, requireGeneratedGrids = requireEnabledLayouts): FieldIssue[] {
   const issues: FieldIssue[] = []
   const add = (path: string, code: string, message: string) => {
     if (issues.length < 100) issues.push({ path, code, message })
@@ -72,6 +112,12 @@ export function v1PublicationIssues(config: V1Configuration, requireEnabledLayou
   }
   if (!config.profiles[config.defaultOrientation]) {
     add('/configuration/defaultOrientation', 'MISSING_PROFILE', 'Define the grid profile for the default orientation.')
+  }
+  for (const direction of orientation.options) {
+    const profile = config.profiles[direction]
+    if (requireGeneratedGrids && profile && !isGeneratedGrid(profile)) {
+      add(`/configuration/profiles/${direction}`, 'GRID_MISMATCH', 'Use the grid generated for this screen size and zoom.')
+    }
   }
 
   const instanceIds = new Set<string>()

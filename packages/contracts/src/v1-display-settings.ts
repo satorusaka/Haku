@@ -1,0 +1,144 @@
+import { z } from 'zod'
+import { v2WidgetPackageSchema } from './v2-widgets.ts'
+import { gridProfileSchema } from './display.ts'
+
+// Display settings stored on the server for each display (ADR-030), with the appearance settings of ADR-027.
+// Each field has a default, so settings saved by an older server gain new fields without a migration.
+
+const id = z.uuid()
+const clock = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, 'Use a 24-hour time such as 07:00.')
+const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/).transform(value => value.toLowerCase())
+const mapKey = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/)
+const setting = z.union([z.string().max(512).refine(value => !/[\p{Cs}\0]/u.test(value)), z.number(), z.boolean(), z.null()])
+
+export const v1AppearanceSchema = z.strictObject({
+  mode: z.enum(['light', 'dark', 'automatic']).default('dark'),
+  /** Used by Automatic when the household has no location (ADR-027), in the household time zone. */
+  lightAt: clock.default('07:00'),
+  darkAt: clock.default('19:00'),
+})
+
+export const v1ScreenSaverSchema = z.strictObject({
+  enabled: z.boolean().default(false),
+  idleMinutes: z.int().min(1).max(120).default(10),
+  /** A Full Page widget with no resource inputs (ADR-030, ADR-031). */
+  widget: z.strictObject({
+    definitionId: id.toLowerCase(),
+    settings: z.record(mapKey, setting).refine(value => Object.keys(value).length <= 32).default({}),
+  }).nullable().default(null),
+})
+
+export const v1DisplaySettingsSchema = z.strictObject({
+  appearance: v1AppearanceSchema.default(v1AppearanceSchema.parse({})),
+  surface: z.enum(['solid', 'glass']).default('solid'),
+  rendering: z.enum(['fullColor', 'tinted']).default('fullColor'),
+  keyColor: hex.default('#54d8f4'),
+  cornerScale: z.number().min(0.5).max(1.5).multipleOf(0.25).default(1),
+  brightness: z.int().min(30).max(100).multipleOf(5).default(100),
+  nightDimming: z.strictObject({
+    enabled: z.boolean().default(false),
+    level: z.int().min(10).max(100).multipleOf(5).default(40),
+  }).default({ enabled: false, level: 40 }),
+  screenSaver: v1ScreenSaverSchema.default(v1ScreenSaverSchema.parse({})),
+  fill: z.enum(['profile', 'screen']).default('profile'),
+  orientation: z.enum(['auto', 'landscape', 'portrait']).default('auto'),
+  /** Seconds without a touch before returning Home, or 0 for never. */
+  idleReturnSeconds: z.union([z.literal(0), z.int().min(15).max(3600)]).default(60),
+  lowPower: z.boolean().default(false),
+})
+export type V1DisplaySettings = z.infer<typeof v1DisplaySettingsSchema>
+export const defaultDisplaySettings: V1DisplaySettings = v1DisplaySettingsSchema.parse({})
+
+/** One local day of the appearance schedule. Times are instants; null when the sun doesn't rise or set that day. */
+const scheduleDay = z.strictObject({
+  date: z.iso.date(),
+  lightAt: z.iso.datetime().nullable(),
+  darkAt: z.iso.datetime().nullable(),
+  /** Set on polar days, when the sun stays up or down all day. */
+  allDay: z.enum(['light', 'dark']).nullable(),
+})
+export const v1AppearanceScheduleSchema = z.strictObject({
+  source: z.enum(['location', 'custom']),
+  timeZone: z.string().min(1).max(64),
+  days: z.array(scheduleDay).max(14),
+})
+export type V1AppearanceSchedule = z.infer<typeof v1AppearanceScheduleSchema>
+
+export const v1ViewportSchema = z.strictObject({
+  widthCssPx: z.int().min(100).max(8192),
+  heightCssPx: z.int().min(100).max(8192),
+})
+
+const version = z.int().min(0).max(2_147_483_646)
+
+/** What calibrating a display returns: the draft's new grid for the measured screen (ADR-028). */
+export const v1CalibrationSchema = z.strictObject({
+  version: z.int().min(0),
+  orientation: z.enum(['landscape', 'portrait']),
+  profile: gridProfileSchema,
+  /** Placements that no longer fit and moved to Unplaced. */
+  unplaced: z.int().min(0),
+})
+export type V1Calibration = z.infer<typeof v1CalibrationSchema>
+export const v1DisplaySettingsWriteSchema = z.strictObject({ expectedVersion: version, settings: v1DisplaySettingsSchema })
+
+/** What Studio reads and writes. */
+export const v1DisplaySettingsDocumentSchema = z.strictObject({
+  version,
+  settings: v1DisplaySettingsSchema,
+  pinSet: z.boolean(),
+  viewport: v1ViewportSchema.extend({ reportedAt: z.iso.datetime() }).nullable(),
+  schedule: v1AppearanceScheduleSchema,
+})
+export type V1DisplaySettingsDocument = z.infer<typeof v1DisplaySettingsDocumentSchema>
+
+export const v1SettingsPinWriteSchema = z.strictObject({ pin: z.string().regex(/^\d{4,8}$/, 'Use 4 to 8 digits.') })
+
+/** The PIN verifier a display caches, so the settings page can stay locked while offline (ADR-029). PBKDF2-SHA-256. */
+export const v1PinVerifierSchema = z.strictObject({
+  salt: z.base64url().length(22),
+  hash: z.base64url().length(43),
+  iterations: z.int().min(10_000).max(1_000_000),
+})
+
+/** What a paired display reads. */
+export const v1RuntimeSettingsSchema = z.strictObject({
+  version,
+  householdVersion: version,
+  settings: v1DisplaySettingsSchema,
+  pin: v1PinVerifierSchema.nullable(),
+  schedule: v1AppearanceScheduleSchema,
+  /** The screen saver widget's active package, so the display can show it offline; null without one. */
+  screenSaver: z.strictObject({ definitionId: id, package: v2WidgetPackageSchema }).nullable(),
+})
+export type V1RuntimeSettings = z.infer<typeof v1RuntimeSettingsSchema>
+
+/** Values a display kept in browser storage before ADR-030, sent once after an upgrade. */
+export const v1LocalSettingsImportSchema = z.strictObject({
+  brightness: z.int().min(30).max(100).optional(),
+  fill: z.enum(['profile', 'screen']).optional(),
+  orientation: z.enum(['auto', 'landscape', 'portrait']).optional(),
+  idleReturnSeconds: z.union([z.literal(0), z.int().min(15).max(3600)]).optional(),
+})
+
+export const v1HouseholdLocationSchema = z.strictObject({
+  label: z.string().trim().min(1).max(120).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value)),
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  /** An IANA time zone, such as Asia/Singapore. */
+  timeZone: z.string().min(1).max(64).refine(isTimeZone, 'Use an IANA time zone such as Asia/Singapore.'),
+})
+export const v1HouseholdSchema = z.strictObject({
+  version,
+  location: v1HouseholdLocationSchema.nullable(),
+  timeZone: z.string().min(1).max(64),
+})
+export type V1HouseholdLocation = z.infer<typeof v1HouseholdLocationSchema>
+export type V1Household = z.infer<typeof v1HouseholdSchema>
+
+export function isTimeZone(value: string) {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: value })
+    return true
+  } catch { return false }
+}

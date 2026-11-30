@@ -3,7 +3,14 @@ import {
   v1AccountSchema,
   v1AccountPageSchema,
   v1AuthStateSchema,
+  v1BackgroundImagePageSchema,
+  v1BackgroundImageSchema,
+  v1BackgroundImageUsageSchema,
   v1DisplayDraftSchema,
+  v1DisplaySettingsDocumentSchema,
+  v1HouseholdSchema,
+  type V1DisplaySettings,
+  type V1HouseholdLocation,
   v1InstalledWidgetPageSchema,
   v1WidgetVersionSchema,
   type V1DraftParking,
@@ -51,6 +58,10 @@ export type Configuration = Draft["configuration"]
 export type Integration = ReturnType<typeof v1IntegrationSchema.parse>
 export type IntegrationResource = ReturnType<typeof v1ResourcePageSchema.parse>["items"][number]
 export type SpaceResource = ReturnType<typeof v1SpaceResourcePageSchema.parse>["items"][number]
+export type BackgroundImage = ReturnType<typeof v1BackgroundImageSchema.parse>
+export type BackgroundImageUsage = ReturnType<typeof v1BackgroundImageUsageSchema.parse>
+export type DisplaySettingsDocument = ReturnType<typeof v1DisplaySettingsDocumentSchema.parse>
+export type Household = ReturnType<typeof v1HouseholdSchema.parse>
 export type ConnectionKind = "home-assistant" | "external"
 /** extensionId links an external adapter to the installed extension whose capabilities it provides (ADR-031). */
 export type ConnectionConfig = { kind: ConnectionKind; name: string; endpoint: string; credential: string; extensionId?: string | null }
@@ -130,6 +141,30 @@ export const studioApi = {
     apiV1(`/displays/${path(displayId)}/publications/${path(revisionId)}`, v1DisplayRevisionSchema, { signal }),
   revisions: (id: string, signal?: AbortSignal) => all(`/displays/${path(id)}/publications`, v1DisplayRevisionPageSchema, signal),
 
+  /** Settings stored on the server for each display (ADR-030), with its reported screen and appearance schedule. */
+  displaySettings: (displayId: string, signal?: AbortSignal) =>
+    apiV1(`/displays/${path(displayId)}/settings`, v1DisplaySettingsDocumentSchema, { signal }),
+  saveDisplaySettings: (displayId: string, expectedVersion: number, settings: V1DisplaySettings) =>
+    apiV1(`/displays/${path(displayId)}/settings`, v1DisplaySettingsDocumentSchema, { method: "PUT", body: { expectedVersion, settings } }),
+  /** Owner only. The display checks the PIN itself, so it works offline (ADR-029). */
+  setSettingsPin: (displayId: string, pin: string) =>
+    apiV1(`/displays/${path(displayId)}/settings/pin`, v1DisplaySettingsDocumentSchema, { method: "PUT", body: { pin } }),
+  clearSettingsPin: (displayId: string) =>
+    apiV1(`/displays/${path(displayId)}/settings/pin`, v1DisplaySettingsDocumentSchema, { method: "DELETE" }),
+  household: (signal?: AbortSignal) => apiV1("/household", v1HouseholdSchema, { signal }),
+  /** Owner only. Sunrise and sunset for Automatic appearance come from this location (ADR-027). */
+  setHouseholdLocation: (location: V1HouseholdLocation) => apiV1("/household/location", v1HouseholdSchema, { method: "PUT", body: location }),
+  clearHouseholdLocation: () => apiV1("/household/location", v1HouseholdSchema, { method: "DELETE" }),
+
+  /** Uploaded background images, newest first (HAK-126). */
+  backgroundImages: (signal?: AbortSignal) => all("/background-images", v1BackgroundImagePageSchema, signal),
+  backgroundImageUsage: (signal?: AbortSignal) => apiV1("/background-images/usage", v1BackgroundImageUsageSchema, { signal }),
+  /** JPEG, PNG, WebP or AVIF up to 20 MB. The server stores WebP renditions, not the original. */
+  uploadBackgroundImage: (file: File, label: string) =>
+    apiV1(`/background-images?label=${encodeURIComponent(label)}`, v1BackgroundImageSchema, { method: "POST", file }),
+  /** Refused with IMAGE_IN_USE while a draft or a published revision shows the image. */
+  deleteBackgroundImage: (id: string) => apiNoContent(`/background-images/${path(id)}`, { method: "DELETE" }),
+
   /** Owner only. */
   pairings: (displayId: string, signal?: AbortSignal) => all(`/displays/${path(displayId)}/pairings`, v1PairingPageSchema, signal),
   /** Owner only. Creating a link leaves the current browser paired until the link is redeemed. */
@@ -178,6 +213,10 @@ export async function serverReady(signal?: AbortSignal) {
     return false
   }
 }
+
+/** Where Studio loads a background image rendition from. */
+export const backgroundImageUrl = (imageId: string, width: number) =>
+  `/api/v1/background-images/${encodeURIComponent(imageId)}/renditions/${width}`
 
 /** The stable display address. The server builds the same URL for pairing links. */
 export const launchUrl = (displayId: string) => new URL(`/display/${encodeURIComponent(displayId)}`, window.location.origin).href

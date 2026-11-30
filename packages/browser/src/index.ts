@@ -12,7 +12,7 @@ type Problem = {
   affectedRuleIds?: string[]
   artifact?: { path: string; expectedSha256: string; receivedSha256: string }
 }
-export type RequestOptions = { method?: string; body?: unknown; signal?: AbortSignal }
+export type RequestOptions = { method?: string; body?: unknown; signal?: AbortSignal; /** Sent as is, such as an uploaded image. */ file?: Blob }
 
 export class RequestError extends Error {
   status: number
@@ -25,10 +25,11 @@ export class RequestError extends Error {
 }
 
 async function request(path: string, options: RequestOptions) {
-  const { method = 'GET', body, signal } = options
+  const { method = 'GET', body, signal, file } = options
   const response = await fetch('/api/v1' + path, {
     method, signal, cache: 'no-store', credentials: 'same-origin',
-    ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+    ...(file ? { headers: { 'Content-Type': file.type }, body: file }
+      : body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
   })
   if (!response.ok) {
     const failed: unknown = await response.json().catch(() => undefined)

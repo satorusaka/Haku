@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {
-  v1CommandSchema, v1DisplayFrameMaxBytes, v1DisplayStreamSchema, v1DisplaySubprotocol,
+  generateGrid, v1CommandSchema, v1DisplayFrameMaxBytes, v1DisplayStreamSchema, v1DisplaySubprotocol,
   v1PairingPageSchema, v1RuleRunSchema, v1RuleSchema, v1RuntimeSnapshotSchema, v2WidgetPackageSchema,
 } from '@haku/contracts'
 import { randomBytes, randomUUID } from 'node:crypto'
@@ -259,6 +259,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       const path = '/displays/' + display.id
       const draft = (await request('GET', path + '/draft', { session: editorCookie })).json()
       assert.equal(draft.version, 0)
+      assert.deepEqual(draft.configuration.profiles, {}, "a new display waits for calibration")
       assert.equal(draft.activeRevisionId, null)
       assert.equal(draft.configuration.formatVersion, 1)
       assert.equal(draft.configuration.pages[0].name, 'Home')
@@ -269,7 +270,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       const page = (await request('GET', officeDisplays + '?limit=1', { session: editorCookie })).json()
       assert.equal(page.items.length, 1)
       assert.ok(page.nextCursor)
-      assert.deepEqual(page.items[0].profile, draft.configuration.profiles.landscape)
+      assert.equal(page.items[0].profile, null)
       assert.equal(page.items[0].publishedAt, null)
       assert.equal(page.items[0].publishedControlCount, 0)
       const next = '?cursor=' + encodeURIComponent(page.nextCursor)
@@ -371,7 +372,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       const spacePath = '/spaces/' + space.json().id
       assert.equal((await request('PUT', spacePath + '/members/' + editorId, { session: ownerSession })).statusCode, 204)
       const register = async (path, name) => {
-        const response = await request('POST', path + '/displays', { session: ownerSession, payload: { name } })
+        const response = await request('POST', path + '/displays', { session: ownerSession, payload: { screen: { widthCssPx: 800, heightCssPx: 480 }, name } })
         assert.equal(response.statusCode, 201, response.body)
         return response.json()
       }
@@ -662,7 +663,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
 
         const eventSpace = (await owner('POST', '/spaces', { name: 'Sensor events Space' })).json()
         const eventSpacePath = '/spaces/' + eventSpace.id
-        const eventDisplay = (await owner('POST', eventSpacePath + '/displays', { name: 'Sensor events' })).json()
+        const eventDisplay = (await owner('POST', eventSpacePath + '/displays', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Sensor events' })).json()
         const eventDisplayPath = '/displays/' + eventDisplay.id
         const eventDraft = (await owner('GET', eventDisplayPath + '/draft')).json().configuration
         assert.equal((await owner('POST', eventDisplayPath + '/publications', { expectedVersion: 0, expectedRevisionId: null })).statusCode, 201)
@@ -888,7 +889,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           const share = path + '/resources/' + resource.id + '/enabled'
           // Start read-only so the snapshot shows controls appearing when device control is turned on.
           assert.equal((await owner('PUT', path + '/write-policy', { allowDeviceControl: false })).statusCode, 200)
-          const display = (await owner('POST', spacePath + '/displays', { name: 'Snapshot screen' })).json()
+          const display = (await owner('POST', spacePath + '/displays', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Snapshot screen' })).json()
           const displayPath = '/displays/' + display.id
           const registration = {
             formatVersion: 2, key: 'fixture.snapshot-power', release: '1', title: 'Snapshot power',
@@ -947,7 +948,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.equal(mismatch.statusCode, 409)
           assert.equal(mismatch.json().currentRevisionId, revisionId)
           const privateSpace = (await owner('POST', '/spaces', { name: 'Other snapshot Space' })).json()
-          const privateDisplay = (await owner('POST', '/spaces/' + privateSpace.id + '/displays', { name: 'Other screen' })).json()
+          const privateDisplay = (await owner('POST', '/spaces/' + privateSpace.id + '/displays', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Other screen' })).json()
           const privateCookie = await pair(privateDisplay.id)
           const privateSnapshot = await snapshot(privateCookie)
           assert.equal(privateSnapshot.statusCode, 409)
@@ -1149,7 +1150,8 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
             layouts: [{ footprint: '1x1', root: { type: 'text', text: { bind: 'setting.label' }, role: 'label' } }],
           })
           const tooBig = structuredClone(draft)
-          tooBig.profiles.landscape.rows = 10
+          // A generated 10 × 10 grid (ADR-028), so 90 widgets fit.
+          tooBig.profiles.landscape = generateGrid({ widthCssPx: 800, heightCssPx: 800 })
           const page = tooBig.pages[0]
           page.widgets = []
           page.layouts.landscape.placements = []
@@ -1220,7 +1222,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           const spacePath = '/spaces/' + space.id
           const share = path + '/resources/' + resource.id + '/enabled'
           assert.equal((await owner('PUT', share, { enabled: true })).statusCode, 200)
-          const display = (await owner('POST', spacePath + '/displays', { name: 'Context screen' })).json()
+          const display = (await owner('POST', spacePath + '/displays', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Context screen' })).json()
           const displayPath = '/displays/' + display.id
           const catalog = displayPath + '/context-rules'
           const initial = (await owner('GET', displayPath + '/draft')).json().configuration
@@ -1337,7 +1339,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           while (await evaluateNextContextEvent(pool)) { /* Drain earlier provider fixtures. */ }
           const space = (await owner('POST', '/spaces', { name: 'Context evaluation Space' })).json()
           const spacePath = '/spaces/' + space.id
-          const display = (await owner('POST', spacePath + '/displays', { name: 'Context evaluation screen' })).json()
+          const display = (await owner('POST', spacePath + '/displays', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Context evaluation screen' })).json()
           const displayPath = '/displays/' + display.id
           const configuration = (await owner('GET', displayPath + '/draft')).json().configuration
           for (const name of ['Alert A', 'Alert B']) {
@@ -1458,7 +1460,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           const spacePath = '/spaces/' + space.id
           const share = path + '/resources/' + resource.id + '/enabled'
           assert.equal((await owner('PUT', share, { enabled: true })).statusCode, 200)
-          const display = (await owner('POST', spacePath + '/displays', { name: 'Context kiosk' })).json()
+          const display = (await owner('POST', spacePath + '/displays', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Context kiosk' })).json()
           const displayPath = '/displays/' + display.id
           const draft = (await owner('GET', displayPath + '/draft')).json().configuration
           const quiet = 'quiet-room'
@@ -1478,7 +1480,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.equal(rule.statusCode, 201, rule.body)
           const rulePath = '/context-rules/' + rule.json().id
           assert.equal((await owner('PUT', rulePath + '/enabled', { expectedVersion: 1, enabled: true })).statusCode, 200)
-          const otherDisplay = (await owner('POST', spacePath + '/displays', { name: 'Second Context kiosk' })).json()
+          const otherDisplay = (await owner('POST', spacePath + '/displays', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Second Context kiosk' })).json()
           const otherPublished = await owner('POST', '/displays/' + otherDisplay.id + '/publications', { expectedVersion: 0, expectedRevisionId: null })
           assert.equal(otherPublished.statusCode, 201, otherPublished.body)
           const otherRevisionId = otherPublished.json().id
@@ -1691,7 +1693,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       const firstSpace = (await owner('POST', '/spaces', { name: 'Binding room' })).json()
       const space = '/spaces/' + firstSpace.id
       assert.equal((await owner('PUT', space + '/members/' + editorId)).statusCode, 204)
-      const created = await owner('POST', space + '/displays', { name: 'Binding display' })
+      const created = await owner('POST', space + '/displays', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Binding display' })
       assert.equal(created.statusCode, 201, created.body)
       const displayId = created.json().id
       const display = '/displays/' + displayId
@@ -1778,7 +1780,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.equal((await setPolicy(true)).json().allowDeviceControl, true)
       assert.equal((await owner('GET', display)).json().activeRevisionId, revision)
 
-      const archived = (await owner('POST', space + '/displays', { name: 'Archived control fixture' })).json()
+      const archived = (await owner('POST', space + '/displays', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Archived control fixture' })).json()
       const archivedDisplay = '/displays/' + archived.id
       const configuration = (await owner('GET', display + '/draft')).json().configuration
       assert.equal((await owner('PUT', archivedDisplay + '/draft', { expectedVersion: 0, configuration })).statusCode, 200)
@@ -1895,7 +1897,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       const ids = []
       for (const name of ['Study upgrade', 'Kitchen upgrade']) {
         const space = (await owner('POST', '/spaces', { name })).json()
-        const display = await owner('POST', '/spaces/' + space.id + '/displays', { name })
+        const display = await owner('POST', '/spaces/' + space.id + '/displays', { screen: { widthCssPx: 800, heightCssPx: 480 }, name })
         assert.equal(display.statusCode, 201, display.body)
         ids.push(display.json().id)
       }

@@ -18,10 +18,10 @@ Each display has these appearance settings. They're stored on the server and can
 | Key colour and corner scale | As in the design direction | No |
 
 - **Solid** replaces the name Hardware and keeps its chassis tiles and readout wells. Glass is unchanged and follows the [Glass scrim rules](../design/handoff/glass-scrim.md).
-- **Automatic** switches between Light and Dark at sunrise and sunset. The times come from a household location in server settings, or from Home Assistant's `sun.sun` when a connection provides it. A display without either uses custom switch times.
+- **Automatic** switches between Light and Dark at sunrise and sunset, which the server calculates from a household location the Owner sets. Without a location, each display uses custom switch times in the household time zone. (Amended on 30 November 2026: Home Assistant's `sun.sun` is not used.)
 - **Tinted** draws every widget from a luminance ramp of the key colour. Author colours lose their hue, and nodes marked as accents take the key colour ([ADR-031](ADR-031-widget-sdk-and-style-system.md)). **Full colour** keeps author palettes.
 - A page can override the surface and the rendering mode. A page can't override Light or Dark, because swiping between pages of different brightness looks like a fault.
-- Changing an appearance setting applies without republishing. Studio previews use the same settings.
+- Changing a display's appearance setting applies without republishing. A page override is part of the draft and applies when the display is published (amended on 30 November 2026). Studio previews use the same settings.
 
 ## Alternatives
 

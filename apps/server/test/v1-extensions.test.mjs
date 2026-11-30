@@ -306,7 +306,7 @@ test('extensions verify GitHub releases and retain published bindings through up
     .items.some(item => item.id === resource.id))
   await call('GET', '/spaces/' + otherId + '/resources', undefined, 404, editor)
   await call('GET', provider + '/resources', undefined, 403, editor)
-  const display = await body('POST', '/spaces/' + spaceId + '/displays', { name: 'Metrics screen' }, 201)
+  const display = await body('POST', '/spaces/' + spaceId + '/displays', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Metrics screen' }, 201)
   const displayPath = '/displays/' + display.id
   const draft = await body('GET', displayPath + '/draft', undefined, 200, editor)
   const instanceId = randomUUID()

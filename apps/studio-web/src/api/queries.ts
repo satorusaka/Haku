@@ -10,6 +10,9 @@ export const keys = {
   draft: (displayId: string) => ["displays", displayId, "draft-pages"] as const,
   configuration: (displayId: string, revisionId: string | null) => ["displays", displayId, "configuration", revisionId] as const,
   pairings: (displayId: string) => ["displays", displayId, "pairings"] as const,
+  settings: (displayId: string) => ["displays", displayId, "settings"] as const,
+  household: ["household"] as const,
+  backgroundImages: ["background-images"] as const,
   health: ["health"] as const,
 }
 
@@ -78,3 +81,13 @@ export const usePairings = (displayId: string, enabled: boolean) =>
 
 export const useServerReady = () =>
   useQuery({ queryKey: keys.health, queryFn: ({ signal }) => serverReady(signal), refetchInterval: 30_000, staleTime: 25_000, retry: false })
+
+export const useDisplaySettings = (displayId: string, enabled = true) =>
+  useQuery({ enabled, queryKey: keys.settings(displayId), queryFn: ({ signal }) => studioApi.displaySettings(displayId, signal) })
+
+export const useHousehold = () => useQuery({ queryKey: keys.household, queryFn: ({ signal }) => studioApi.household(signal), staleTime: 60_000 })
+
+export const useBackgroundImages = (enabled = true) =>
+  useQuery({ enabled, queryKey: keys.backgroundImages, queryFn: ({ signal }) => studioApi.backgroundImages(signal) })
+export const useBackgroundImageUsage = (enabled = true) =>
+  useQuery({ enabled, queryKey: [...keys.backgroundImages, "usage"], queryFn: ({ signal }) => studioApi.backgroundImageUsage(signal) })

@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import cookie from '@fastify/cookie'
 import websocket from '@fastify/websocket'
-import { v1DisplayFrameMaxBytes, v1DisplaySubprotocol } from '@haku/contracts'
+import { v1DisplayFrameMaxBytes, v1DisplaySettingsSubprotocol, v1DisplaySubprotocol } from '@haku/contracts'
 import type { FastifyInstance, FastifyReply } from 'fastify'
 import type { Pool } from 'pg'
 import { z } from 'zod'
@@ -13,6 +13,8 @@ import type { createContextEvaluator } from '../context/evaluation.ts'
 import { registerExtensionRoutes } from '../extensions/routes.ts'
 import type { ExtensionOptions } from '../extensions/routes.ts'
 import { registerDisplayRoutes } from '../displays/routes.ts'
+import { registerDisplaySettingsRoutes } from '../displays/settings-routes.ts'
+import { registerBackgroundRoutes } from '../backgrounds/routes.ts'
 import { registerPairingRoutes } from '../displays/pairing-routes.ts'
 import type { createIntegrationLifecycle } from '../integrations/lifecycle.ts'
 import { registerIntegrationRoutes } from '../integrations/routes.ts'
@@ -98,7 +100,8 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
     options: {
       maxPayload: v1DisplayFrameMaxBytes,
       perMessageDeflate: false,
-      handleProtocols: protocols => protocols.has(v1DisplaySubprotocol) ? v1DisplaySubprotocol : false,
+      handleProtocols: protocols => protocols.has(v1DisplaySettingsSubprotocol) ? v1DisplaySettingsSubprotocol
+        : protocols.has(v1DisplaySubprotocol) ? v1DisplaySubprotocol : false,
     },
     preClose(done) {
       const server = this.websocketServer
@@ -335,6 +338,8 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   })
 
   registerDisplayRoutes(app, pool, cursorKey, changes)
+  registerDisplaySettingsRoutes(app, pool, changes)
+  registerBackgroundRoutes(app, pool, cursorKey)
   registerPairingRoutes(app, pool, origin, cursorKey, changes)
   registerResourceRoutes(app, pool, cursorKey, changes, options.integrations?.observations)
   registerWidgetRoutes(app, pool, cursorKey, changes)

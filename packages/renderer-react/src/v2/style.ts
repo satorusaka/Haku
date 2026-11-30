@@ -1,3 +1,4 @@
+import { gridPitch, referenceProfile } from '@haku/contracts'
 // The display style system (ADR-027, ADR-028, ADR-031): the display's settings become CSS
 // custom properties that every version 2 widget reads. Pure functions, so they are testable in Node.
 
@@ -13,12 +14,13 @@ export type DisplayStyle = {
   keyColor: string
   /** One multiplier on the radius scale (design direction: parametric display themes). */
   cornerScale: number
-  /** Cell width plus gap, in CSS px. 78 at 100% zoom on the reference profile. */
+  /** Cell size plus gap, in CSS px (gridPitch of the profile). About 77.9 at 100% zoom on the reference profile. */
   cellPitch: number
   lowPower: boolean
 }
 
-export const referenceCellPitch = 78
+/** The reference profile's cell pitch (about 77.9 CSS px), so 100% zoom on 800 × 480 renders at scale 1. */
+export const referenceCellPitch = gridPitch(referenceProfile)
 export const defaultDisplayStyle: DisplayStyle = {
   appearance: 'dark', surface: 'solid', rendering: 'fullColor', keyColor: '#54d8f4', cornerScale: 1, cellPitch: referenceCellPitch, lowPower: false,
 }

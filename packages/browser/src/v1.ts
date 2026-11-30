@@ -1,8 +1,9 @@
 import {
   v1AccountSchema, v1AuthStateSchema, v1CommandRequestSchema, v1CommandSchema, v1ManualNavigationSchema,
-  v1OidcRedirectSchema, v1PairingSessionSchema, v1RuntimeSnapshotSchema, v1SpacePageSchema,
+  v1DisplaySettingsWriteSchema, v1LocalSettingsImportSchema, v1OidcRedirectSchema, v1PairingSessionSchema, v1RuntimeSettingsSchema,
+  v1RuntimeSnapshotSchema, v1SpacePageSchema, v1CalibrationSchema, v1ViewportSchema,
 } from '@haku/contracts'
-import type { V1CommandRequest, V1ManualNavigation } from '@haku/contracts'
+import type { V1CommandRequest, V1DisplaySettings, V1ManualNavigation } from '@haku/contracts'
 import { api, apiV1 } from './index.ts'
 
 export const studioV1 = {
@@ -31,6 +32,24 @@ export const displayV1 = {
     apiV1('/runtime/commands/' + encodeURIComponent(commandId), v1CommandSchema, { signal }),
   navigate: (navigation: V1ManualNavigation, signal?: AbortSignal) =>
     api<void>('/runtime/navigation', { method: 'POST', body: v1ManualNavigationSchema.parse(navigation), signal }),
+  settings: (signal?: AbortSignal) => apiV1('/runtime/settings', v1RuntimeSettingsSchema, { signal }),
+  saveSettings: (expectedVersion: number, settings: V1DisplaySettings) => apiV1('/runtime/settings', v1RuntimeSettingsSchema, {
+    method: 'PUT', body: v1DisplaySettingsWriteSchema.parse({ expectedVersion, settings }),
+  }),
+  importSettings: (local: unknown) => apiV1('/runtime/settings/import', v1RuntimeSettingsSchema, {
+    method: 'POST', body: v1LocalSettingsImportSchema.parse(local),
+  }),
+  reportViewport: (widthCssPx: number, heightCssPx: number) =>
+    api<void>('/runtime/viewport', { method: 'POST', body: v1ViewportSchema.parse({ widthCssPx, heightCssPx }) }),
+  /** Calibration (ADR-028): this screen's size becomes the draft's grid for its orientation. */
+  calibrate: (widthCssPx: number, heightCssPx: number) => apiV1('/runtime/calibration', v1CalibrationSchema, {
+    method: 'POST', body: v1ViewportSchema.parse({ widthCssPx, heightCssPx }),
+  }),
+  /** Unpairs this display from its settings page (ADR-029). */
+  unpair: () => api<void>('/runtime/session', { method: 'DELETE' }),
+  /** The address of a background image rendition this display's active revision shows. */
+  imageUrl: (imageId: string, width: number) =>
+    `/api/v1/runtime/background-images/${encodeURIComponent(imageId)}/renditions/${width}`,
 }
 
 export { extensionsV1 } from './extensions-v1.ts'

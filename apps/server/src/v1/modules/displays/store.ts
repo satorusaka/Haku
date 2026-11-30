@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { PoolClient } from 'pg'
-import { referenceProfile, type GridProfile, type V1DraftParking } from '@haku/contracts'
+import { v1ConfigurationSchema, type GridProfile, type V1DraftParking } from '@haku/contracts'
+import { calibratedConfiguration } from './screen.ts'
 import { V1Problem } from '../../problem.ts'
 import { requireSpaceAccess } from '../spaces/store.ts'
 
@@ -59,7 +60,8 @@ export async function listDisplays(db: PoolClient, accountId: string, spaceId: s
   return rows
 }
 
-export async function createDisplay(db: PoolClient, accountId: string, spaceId: string, name: string) {
+export async function createDisplay(db: PoolClient, accountId: string, spaceId: string, name: string,
+  screen?: { widthCssPx: number; heightCssPx: number }) {
   await requireSpaceAccess(db, accountId, spaceId)
   const id = randomUUID()
   const pageId = randomUUID()
@@ -70,12 +72,15 @@ export async function createDisplay(db: PoolClient, accountId: string, spaceId: 
   const document = {
     formatVersion: 1,
     defaultOrientation: 'landscape',
-    profiles: { landscape: referenceProfile },
+    // No screen size yet: calibrating the display on first pairing sets it, or Studio picks one (ADR-028).
+    profiles: {},
     homePageId: pageId,
     pageOrder: [pageId],
-    pages: [{ id: pageId, name: 'Home', background: null, widgets: [], layouts: { landscape: { type: 'grid', placements: [] } } }],
+    pages: [{ id: pageId, name: 'Home', background: null, widgets: [], layouts: {} }],
   }
-  await db.query('INSERT INTO haku_v1.display_drafts (display_id, document) VALUES ($1, $2)', [id, document])
+  const sized = screen ? calibratedConfiguration(v1ConfigurationSchema.parse(document), screen) : null
+  if (screen && !sized) throw new V1Problem(422, 'SCREEN_TOO_SMALL', 'Unprocessable Content')
+  await db.query('INSERT INTO haku_v1.display_drafts (display_id, document) VALUES ($1, $2)', [id, sized?.configuration ?? document])
   return display
 }
 

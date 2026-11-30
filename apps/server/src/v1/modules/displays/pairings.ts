@@ -72,6 +72,11 @@ export async function revokePairing(db: PoolClient, accountId: string, displayId
   if (result.rowCount !== 1) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
 }
 
+/** A paired display unpairs itself from its settings page. */
+export async function endOwnPairing(db: PoolClient, pairingId: string) {
+  await db.query('UPDATE haku_v1.display_pairings SET revoked_at = COALESCE(revoked_at, clock_timestamp()) WHERE id = $1', [pairingId])
+}
+
 /** A pairing ends when it's revoked, or when the Owner retires its display (which also revokes it); the display says which. */
 function ended(retired: boolean) {
   return new V1Problem(410, retired ? 'DISPLAY_RETIRED' : 'PAIRING_REVOKED', 'Gone')

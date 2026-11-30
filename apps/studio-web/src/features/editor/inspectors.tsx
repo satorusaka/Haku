@@ -1,15 +1,61 @@
-import type { ReactNode } from "react"
-import type { GridProfile, Orientation, V1Configuration } from "@haku/contracts"
-import { BulbIcon, DashboardSquare01Icon, GridViewIcon, Home01Icon, Image01Icon, Maximize01Icon, PaintBoardIcon, Rotate01Icon } from "@hugeicons/core-free-icons"
+import { useId, type ReactNode } from "react"
+import type { GridProfile, Orientation, V1Background, V1Configuration } from "@haku/contracts"
+import { BulbIcon, DashboardSquare01Icon, GridViewIcon, Home01Icon, Image01Icon, Maximize01Icon, PaintBoardIcon, Rotate01Icon, Settings02Icon } from "@hugeicons/core-free-icons"
 import type { IconSvgElement } from "@hugeicons/react"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { BackgroundPicker } from "@/features/backgrounds/background-picker"
+import { describeBackground } from "@/features/backgrounds/backgrounds"
+import { surfaceLabels } from "@/features/displays/display-settings"
 import { orientationLabel, type DraftWidget, type EditorPage } from "./model"
 import { findPlacement } from "./placement"
 import { widgetName } from "./widget-inspector"
 import { isLight, type WidgetCatalog } from "./catalog"
+import { ScreenControls } from "./screen-inspector"
+import type { Screen } from "./screen"
+
+export type DisplaySettingsEntry = { summary: string | null; open: () => void }
+/** What the background picker needs from the display's settings to preview shaders in the key colour. */
+export type PreviewStyle = { keyColor: string; appearance: "light" | "dark"; surface: "solid" | "glass"; rendering: "fullColor" | "tinted" }
+const fallbackPreview: PreviewStyle = { keyColor: "#54d8f4", appearance: "dark", surface: "solid", rendering: "fullColor" }
+const renderingLabels = { fullColor: "Full colour", tinted: "Tinted" } as const
+
+/** The background's summary, then the picker when it can be edited. */
+function BackgroundEditor({ value, noneLabel, summaryNone = noneLabel, preview, readOnly, onChange }: {
+  value: V1Background | null; noneLabel: string; summaryNone?: string; preview: PreviewStyle; readOnly: boolean; onChange?: (value: V1Background | null) => void
+}) {
+  return <div className="grid gap-3">
+    {(!onChange || readOnly) && <Property icon={Image01Icon} label="Background" value={describeBackground(value, summaryNone)} />}
+    {onChange && !readOnly && <BackgroundPicker value={value} noneLabel={noneLabel} keyColor={preview.keyColor} appearance={preview.appearance} onChange={onChange} />}
+  </div>
+}
+
+/** A page override: the display's value, or one chosen for this page. */
+function Override<T extends string>({ label, value, inherited, options, readOnly, onChange }: {
+  label: string; value: T | undefined; inherited: T; options: Record<T, string>; readOnly: boolean; onChange: (value: T | undefined) => void
+}) {
+  const id = useId()
+  const current = value ?? "display"
+  const items = [{ value: "display", label: `Display · ${options[inherited]}` },
+    ...(Object.keys(options) as T[]).map(item => ({ value: item as string, label: options[item] }))]
+  return <InspectorRow label={label} id={id}>
+    <Select items={items} value={current} disabled={readOnly}
+      onValueChange={picked => { if (picked && picked !== current) onChange(picked === "display" ? undefined : picked as T) }}>
+      <SelectTrigger aria-labelledby={id} size="sm"><SelectValue /></SelectTrigger>
+      <SelectPopup alignItemWithTrigger={false}>{items.map(item => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectPopup>
+    </Select>
+  </InspectorRow>
+}
+
+/** A label on the left and a control on the right, the control taking the wider share. */
+export function InspectorRow({ label, id, children }: { label: string; id: string; children: ReactNode }) {
+  return <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-center gap-3">
+    <span id={id} className="text-sm text-haku-secondary">{label}</span>
+    {children}
+  </div>
+}
 
 export const inspectorLabel = "font-mono text-xs/4 font-normal tracking-wider text-haku-secondary uppercase sm:text-xs/4"
 
@@ -40,12 +86,18 @@ function ListRow({ icon, label, note, current, onClick }: { icon: IconSvgElement
 }
 
 /** The inspector shown when nothing on the canvas is selected. */
-export function DisplayInspector({ name, configuration, orientation, pages, onRevealPage }: {
+export function DisplayInspector({ name, configuration, orientation, pages, onRevealPage, readOnly = true, reportedScreen, onChangeConfiguration, displaySettings, preview = fallbackPreview }: {
   name: string
   configuration: V1Configuration
   orientation: Orientation
   pages: EditorPage[]
   onRevealPage: (id: string) => void
+  readOnly?: boolean
+  reportedScreen?: Screen | null
+  onChangeConfiguration?: (configuration: V1Configuration) => void
+  /** The display's look, such as "Dark · Solid", and how to open its settings. */
+  displaySettings?: DisplaySettingsEntry
+  preview?: PreviewStyle
 }) {
   const profile: GridProfile | undefined = configuration.profiles[orientation]
   const enabled = (["landscape", "portrait"] as const).filter(item => configuration.profiles[item])
@@ -55,10 +107,17 @@ export function DisplayInspector({ name, configuration, orientation, pages, onRe
       <p className="mt-1 font-mono text-xs text-haku-secondary">Display · {pages.length} {pages.length === 1 ? "page" : "pages"}</p>
     </div>
     <InspectorSection title="Display">
-      <Property icon={Rotate01Icon} label="Orientation" value={enabled.map(item => orientationLabel[item]).join(" · ")} />
-      {profile && <Property icon={Maximize01Icon} label="Resolution" value={`${profile.widthCssPx} × ${profile.heightCssPx}`} />}
+      <Property icon={Rotate01Icon} label="Orientation" value={enabled.length ? enabled.map(item => orientationLabel[item]).join(" · ")
+        : <span className="text-haku-tertiary">Not measured yet</span>} />
+      {profile && !onChangeConfiguration && <Property icon={Maximize01Icon} label="Resolution" value={`${profile.widthCssPx} × ${profile.heightCssPx}`} />}
       {profile && <Property icon={GridViewIcon} label="Grid" value={`${profile.cols} × ${profile.rows}`} />}
     </InspectorSection>
+    {onChangeConfiguration && enabled.length > 0 && <InspectorSection title="Screen">
+      <div className="grid gap-3">
+        <ScreenControls configuration={configuration} orientation={orientation} reportedScreen={reportedScreen} readOnly={readOnly}
+          labelClassName="text-sm text-haku-secondary" onChange={onChangeConfiguration} />
+      </div>
+    </InspectorSection>}
     <InspectorSection title="Pages">
       <div role="group" aria-label="Pages" className="grid gap-0.5">{pages.map((page, index) => {
         const home = page.id === configuration.homePageId
@@ -67,14 +126,20 @@ export function DisplayInspector({ name, configuration, orientation, pages, onRe
       })}</div>
     </InspectorSection>
     <InspectorSection title="Appearance">
-      <Property icon={Image01Icon} label="Background" value={<span className="text-haku-tertiary">Coming later</span>} />
-      <Property icon={PaintBoardIcon} label="Display theme" value={<span className="text-haku-tertiary">Coming later</span>} />
+      <Property icon={PaintBoardIcon} label="Display theme" value={displaySettings?.summary ?? <span className="text-haku-tertiary">—</span>} />
+      {displaySettings && <Button variant="outline" size="sm" className="justify-self-start" onClick={displaySettings.open}>
+        <StudioIcon icon={Settings02Icon} />Display settings…
+      </Button>}
+    </InspectorSection>
+    <InspectorSection title="Background">
+      <BackgroundEditor value={configuration.background ?? null} noneLabel="None" preview={preview} readOnly={readOnly}
+        onChange={onChangeConfiguration && (background => onChangeConfiguration({ ...configuration, background }))} />
     </InspectorSection>
   </div>
 }
 
 /** The inspector shown when a page is selected. */
-export function PageInspector({ page, index, profile, orientation, readOnly, catalog, onSelectWidget }: {
+export function PageInspector({ page, index, profile, orientation, readOnly, catalog, onSelectWidget, onChangePage, preview = fallbackPreview }: {
   page: EditorPage
   index: number
   profile?: GridProfile
@@ -82,7 +147,14 @@ export function PageInspector({ page, index, profile, orientation, readOnly, cat
   readOnly: boolean
   catalog: WidgetCatalog
   onSelectWidget: (widget: DraftWidget) => void
+  onChangePage?: (page: EditorPage) => void
+  preview?: PreviewStyle
 }) {
+  function appearance(next: NonNullable<EditorPage["appearance"]>) {
+    const kept = Object.fromEntries(Object.entries(next).filter(([, value]) => value !== undefined))
+    const { appearance: _, ...rest } = page
+    onChangePage?.(Object.keys(kept).length ? { ...rest, appearance: kept } : rest)
+  }
   const placed = page.layouts[orientation]?.placements.length ?? 0
   return <div className="grid gap-6 text-sm">
     <div>
@@ -104,5 +176,18 @@ export function PageInspector({ page, index, profile, orientation, readOnly, cat
           note={findPlacement(page, orientation, widget.id) ? undefined : "Unplaced"} onClick={() => onSelectWidget(widget)} />)}
       </div>
     </InspectorSection>}
+    <InspectorSection title="Appearance">
+      <div className="grid gap-4">
+        <BackgroundEditor value={page.background} noneLabel="Display default" preview={preview} readOnly={readOnly}
+          onChange={onChangePage && (background => onChangePage({ ...page, background }))} />
+        {onChangePage && <>
+          <Override label="Surface" value={page.appearance?.surface} inherited={preview.surface} options={surfaceLabels} readOnly={readOnly}
+            onChange={surface => appearance({ ...page.appearance, surface })} />
+          <Override label="Widget colour" value={page.appearance?.rendering} inherited={preview.rendering} options={renderingLabels} readOnly={readOnly}
+            onChange={rendering => appearance({ ...page.appearance, rendering })} />
+          <p className="text-xs text-haku-secondary">Page choices replace the display's settings on this page once you publish.</p>
+        </>}
+      </div>
+    </InspectorSection>
   </div>
 }

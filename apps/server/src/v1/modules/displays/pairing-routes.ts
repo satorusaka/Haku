@@ -9,7 +9,7 @@ import { createAuthLimits } from '../identity/limits.ts'
 import { isOpaqueToken } from '../identity/sessions.ts'
 import type { RuntimeChanges } from '../runtime/changes.ts'
 import { auditedChange, humanAudit, recordAudit } from '../operations/audit.ts'
-import { createPairingLink, displayCookie, listPairings, readDisplaySession, redeemPairingLink, revokePairing } from './pairings.ts'
+import { createPairingLink, displayCookie, endOwnPairing, listPairings, readDisplaySession, redeemPairingLink, revokePairing } from './pairings.ts'
 
 const cookieOptions = { path: '/', httpOnly: true, secure: true, sameSite: 'lax', maxAge: 365 * 86400 } as const
 const displayParams = z.strictObject({ displayId: z.uuid().toLowerCase() })
@@ -61,5 +61,16 @@ export function registerPairingRoutes(app: FastifyInstance, pool: Pool, origin: 
     const token = request.cookies[displayCookie]
     const session = await readDisplaySession(pool, token)
     return reply.setCookie(displayCookie, token!, cookieOptions).send(session)
+  })
+
+  // Unpair from the display's settings page (ADR-029): the pairing revokes itself and the cookie is cleared.
+  app.delete('/api/v1/runtime/session', async (request, reply) => {
+    const session = await readDisplaySession(pool, request.cookies[displayCookie])
+    await inV1Transaction(pool, async db => {
+      await endOwnPairing(db, session.pairingId)
+      await recordAudit(db, { actorType: 'pairing', actorId: session.pairingId, requestId: request.id }, 'pairing.unpair', [session.displayId, session.pairingId])
+    })
+    changes.emit('display', session.displayId)
+    return reply.clearCookie(displayCookie, { path: cookieOptions.path }).code(204).send()
   })
 }

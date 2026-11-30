@@ -1,10 +1,10 @@
-export { gridProfileSchema, overlaps } from './display.ts'
-export type { GridProfile, Orientation, Placement } from './display.ts'
+export { displayZooms, displayZoomSchema, gridProfileSchema, overlaps } from './display.ts'
+export type { DisplayZoom, GridProfile, Orientation, Placement } from './display.ts'
 export { fieldIssues } from './messages.ts'
 export type { FieldIssue } from './messages.ts'
 
-export { v1ConfigurationSchema, v1DraftParkingSchema, v1PublicationIssues } from './v1-publication.ts'
-export type { V1Configuration, V1DraftParking } from './v1-publication.ts'
+export { v1BackgroundSchema, v1ConfigurationSchema, v1DraftParkingSchema, v1PublicationIssues, v1ShaderPresets } from './v1-publication.ts'
+export type { V1Background, V1Configuration, V1DraftParking } from './v1-publication.ts'
 export {
   adapterV1ArgumentsSchema, adapterV1BatchSize, adapterV1CapabilityNameSchema, adapterV1CapabilitySchema, adapterV1EventSchema, adapterV1FrameBytes, adapterV1FromAdapterSchema, adapterV1FromHakuSchema,
   adapterV1InvocationSchema, adapterV1MaxResources, adapterV1ResourceKeySchema, adapterV1ResourceSchema, adapterV1Subprotocol,
@@ -23,7 +23,7 @@ export type { V2ArgumentsSchema, V2ArraySchema, V2CapabilityDefinition, V2Object
 export type { V2CapabilityContract, V2CapabilityRegistry, V2Color, V2Expression, V2WidgetLayout, V2WidgetNode, V2WidgetPackage } from './v2-widgets.ts'
 export {
   v1CommandRequestSchema, v1CommandSchema, v1DisplayFrameMaxBytes, v1DisplayStreamSchema,
-  v1DisplaySubprotocol, v1RuntimeSnapshotSchema, v1SnapshotMaxBytes, v1WidgetVersionSchema,
+  v1DisplaySettingsSubprotocol, v1DisplaySubprotocol, v1RuntimeSnapshotSchema, v1SnapshotMaxBytes, v1WidgetVersionSchema,
 } from './v1-runtime.ts'
 export type {
   V1Command, V1CommandRequest, V1DisplayStreamFrame, V1Navigation, V1RuntimeInputState, V1RuntimeSnapshot, V1RuntimeWidgetState,
@@ -38,11 +38,12 @@ export {
 export {
   v1DisplayDraftSchema, v1DisplayPageSchema, v1DisplayRevisionPageSchema, v1DisplayRevisionSchema, v1DisplaySummarySchema,
   v1InstalledWidgetPageSchema, v1IntegrationImpactSchema, v1IntegrationPageSchema, v1IntegrationSchema, v1IntegrationTestSchema, v1IntegrationWriteImpactPageSchema, v1PairingPageSchema, v1PairLinkSchema, v1ResourcePageSchema,
+  v1BackgroundImagePageSchema, v1BackgroundImageSchema, v1BackgroundImageUsageSchema,
   v1OwnerAuditPageSchema, v1OwnerDiagnosticsSchema, v1SpaceResourcePageSchema, v1ResourceEnablementSchema, v1OwnerOverviewSchema, v1OwnerDisplayLiveSchema,
 } from './v1-studio.ts'
 export type { V1OwnerOverview } from './v1-studio.ts'
 
-export const referenceProfile = { cols: 10, rows: 6, widthCssPx: 800, heightCssPx: 480, paddingCssPx: 12, gapCssPx: 8 }
+export const referenceProfile = { cols: 10, rows: 6, widthCssPx: 800, heightCssPx: 480, paddingCssPx: 12, gapCssPx: 8, zoom: 100 as const }
 
 export {
   extensionDigestSchema, extensionIdSchema, extensionLabelSchema, extensionRepositorySchema, extensionVersionSchema,
@@ -50,10 +51,21 @@ export {
 } from './v1-extensions.ts'
 export type { V1ExtensionManifest, V1JsonConnector } from './v1-extensions.ts'
 
-export { gridFits, gridMetrics, gridRect } from './grid-geometry.ts'
+export {
+  availableZooms, generateGrid, gridCellLimits, gridFits, gridGapCssPx, gridMetrics, gridPaddingCssPx, gridPitch, gridRect, isGeneratedGrid, referencePitchCssPx,
+} from './grid-geometry.ts'
 export {
   v1ExtensionActivationSchema, v1ExtensionBrowseSchema, v1ExtensionInstalledListSchema, v1ExtensionPreviewSchema, v1ExtensionReleaseListSchema,
   v1ExtensionSourceListSchema, v1ExtensionSourceSchema, v1ExtensionDetailSchema, v1ExtensionImpactSchema,
   v1ExtensionConnectionTestSchema, v1ExtensionConnectionSchema,
 } from './v1-extension-studio.ts'
 export type { V1ExtensionPreview, V1ExtensionReleaseList } from './v1-extension-studio.ts'
+
+export {
+  defaultDisplaySettings, isTimeZone, v1AppearanceScheduleSchema, v1DisplaySettingsDocumentSchema, v1DisplaySettingsSchema,
+  v1DisplaySettingsWriteSchema, v1HouseholdLocationSchema, v1HouseholdSchema, v1LocalSettingsImportSchema, v1PinVerifierSchema,
+  v1RuntimeSettingsSchema, v1SettingsPinWriteSchema, v1ViewportSchema, v1CalibrationSchema,
+} from './v1-display-settings.ts'
+export type {
+  V1AppearanceSchedule, V1Calibration, V1DisplaySettings, V1DisplaySettingsDocument, V1Household, V1HouseholdLocation, V1RuntimeSettings,
+} from './v1-display-settings.ts'

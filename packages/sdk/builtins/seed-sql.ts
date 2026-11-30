@@ -1,4 +1,5 @@
-// Prints apps/server/migrations/v1/0035_widget_format_v2.sql from the SDK built-ins:
+// Printed apps/server/migrations/v1/0035_widget_format_v2.sql from the SDK built-ins. Later built-in changes are seeded by new
+// migrations (0039 for Clock 2.1.0); this generator is kept for reference:
 //   node packages/sdk/builtins/seed-sql.ts > apps/server/migrations/v1/0035_widget_format_v2.sql
 import { widgetPackageDigest } from '../../../apps/server/src/v1/modules/widgets/catalog.ts'
 import builtins from './index.ts'
