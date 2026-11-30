@@ -8,6 +8,7 @@ import { initializeHousehold } from '../src/v1/modules/identity/bootstrap.ts'
 import { applyResourceChanges, beginCatalogConnection, registerIntegration, replaceResourceCatalog } from '../src/v1/modules/integrations/catalog.ts'
 import { integrationCredentialCipher } from '../src/v1/modules/integrations/credentials.ts'
 import { listAccessibleSpaces } from '../src/v1/modules/spaces/store.ts'
+import { dropTestDatabase } from '../test-support/database.mjs'
 
 const database = process.env.HAKU_V1_TEST_DATABASE_URL
 const fixtureHash = 'encoded-password-hash-for-test-only'
@@ -37,8 +38,7 @@ test('v1 creates one household atomically and scopes Spaces to active accounts',
   await admin.connect()
   t.after(async () => {
     try {
-      await admin.query(`DROP DATABASE IF EXISTS ${databaseName} WITH (FORCE)`)
-      await admin.query(`DROP ROLE IF EXISTS ${servingRole}`)
+      await dropTestDatabase(admin, databaseName, servingRole)
     } finally { await admin.end() }
   })
   await admin.query(`CREATE DATABASE ${databaseName}`)

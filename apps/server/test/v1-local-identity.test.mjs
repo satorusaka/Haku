@@ -28,6 +28,7 @@ import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { collectV1Routes, verifyV1Authorization } from '../test-support/verify-v1-authorization.mjs'
 import { fakeOidcIssuer } from '../test-support/fake-oidc.mjs'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
+import { dropTestDatabase } from '../test-support/database.mjs'
 
 const database = process.env.HAKU_V1_TEST_DATABASE_URL
 const origin = 'https://haku.test'
@@ -44,8 +45,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
   await admin.connect()
   t.after(async () => {
     try {
-      await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`)
-      await admin.query(`DROP ROLE IF EXISTS ${role}`)
+      await dropTestDatabase(admin, name, role)
     } finally { await admin.end() }
   })
   await admin.query(`CREATE DATABASE ${name}`)
