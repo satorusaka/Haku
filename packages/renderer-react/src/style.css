@@ -25,6 +25,7 @@
   --hd-well: #0d0d0e;
 }
 [data-haku-display-theme] .hd-grid { position: relative; flex: none; overflow: hidden; background: var(--hd-canvas); }
+[data-haku-display-theme] .hd-grid[data-transparent] { background: transparent; }
 [data-haku-display-theme] .hd-placement { position: absolute; }
 /* Backgrounds sit under the placements and never take touches (ADR-005). */
 [data-haku-display-theme] .hd-background { position: absolute; inset: 0; overflow: hidden; contain: paint; pointer-events: none; }

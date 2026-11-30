@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { DisplayGrid, DisplaySurface, referenceCellPitch, renditionWidth, WidgetV2, type WidgetIntent } from '@haku/renderer-react'
+import { DisplayBackground, DisplayGrid, DisplaySurface, referenceCellPitch, renditionWidth, WidgetV2, type WidgetIntent } from '@haku/renderer-react'
 import { displayV1 } from '@haku/browser/v1'
 import { generateGrid, type GridProfile, type V1AppearanceSchedule, type V1Calibration, type V1DisplaySettings } from '@haku/contracts'
 import '@haku/renderer-react/style.css'
@@ -36,6 +36,7 @@ function ReactDisplay() {
   const dragged = useRef(false)
   const [drag, setDrag] = useState(0)
   const [settling, setSettling] = useState(false)
+  const peek = useRef<1 | -1>(1)
   // A page change slides the outgoing page off as the next one comes in (ADR-029), for swipes, edge buttons and keys.
   const [slide, setSlide] = useState<Slide | null>(null)
   const controlTimer = useRef<number | undefined>(undefined)
@@ -248,6 +249,15 @@ function ReactDisplay() {
     document.documentElement.style.setProperty('--hd-ui-key', style.keyColor)
   }, [style.appearance, style.keyColor])
   const current: SlideView = onSettings ? settingsView : page?.id ?? ''
+  // While a drag pulls the page aside, the page it would go to follows it in from that side, and stays while the
+  // page snaps back.
+  if (drag !== 0) peek.current = drag < 0 ? 1 : -1
+  const peekAt = position + peek.current
+  const neighbour: SlideView | undefined = (drag !== 0 || settling) && !slide && peekAt >= 0 && peekAt <= order.length
+    ? peekAt === order.length ? settingsView : order[peekAt] : undefined
+  // Pages on the display default background share one layer behind the pager, so it stays put while their content
+  // slides; a page with its own background carries it along.
+  const fixedBackground = Boolean(settings.background && profile)
   /** The settings page, or a published page laid out for this orientation. */
   function viewContent(view: SlideView) {
     if (view === settingsView) return <Suspense fallback={<section className="react-display-settings-page" aria-label="Display settings" />}><SettingsPage settings={settings} runtime={runtime} save={save} saving={saving} error={settingsError}
@@ -259,7 +269,8 @@ function ReactDisplay() {
     const shownLayout = shown?.layouts[orientation]
     if (!shown || !shownLayout) return null
     const content = <Viewport profile={profile!} bounds={bounds} mismatch={mismatch}>
-          <DisplayGrid page={shown} layout={shownLayout} profile={profile!} background={pageBackground(settings, shown)} imageUrl={displayV1.imageUrl} renderWidget={(widget, rows, cols) => {
+          <DisplayGrid page={shown} layout={shownLayout} profile={profile!} background={fixedBackground && !shown.background ? null : pageBackground(settings, shown)}
+            transparent={fixedBackground && !shown.background} imageUrl={displayV1.imageUrl} renderWidget={(widget, rows, cols) => {
             const live = frames.get(widget.id)
             const data = live && !state.ready ? {
               ...live, availableActions: [],
@@ -287,6 +298,13 @@ function ReactDisplay() {
       onPointerCancel={() => { swipe.current = null; dragged.current = false; setSettling(true); setDrag(0) }}
       onClickCapture={event => { if (dragged.current) { event.stopPropagation(); event.preventDefault() } }}
       onDragStart={event => event.preventDefault()}>
+      {live && fixedBackground && <div className="react-display-fixed-background" aria-hidden>
+        <Viewport profile={profile!} bounds={bounds} mismatch={false}>
+          <div style={{ position: 'relative', width: profile!.widthCssPx, height: profile!.heightCssPx }}>
+            <DisplayBackground background={settings.background} sizeCssPx={longSide} imageUrl={displayV1.imageUrl} />
+          </div>
+        </Viewport>
+      </div>}
       {live ? <div className="react-display-pager" data-settling={settling || undefined} style={drag ? { transform: `translateX(${drag}px)` } : undefined}
         onTransitionEnd={() => setSettling(false)}>
         {slide ? <div key={slide.key} className="react-display-slide" data-moving={slide.moving || undefined}
@@ -294,7 +312,7 @@ function ReactDisplay() {
           onTransitionEnd={event => { if (event.target === event.currentTarget) setSlide(null) }}>
           <div className="react-display-slide-pane" aria-hidden inert>{viewContent(slide.from)}</div>
           <div className="react-display-slide-pane" style={{ left: `${slide.step * 100}%` }}>{viewContent(current)}</div>
-        </div> : viewContent(current)}
+        </div> : <>{viewContent(current)}{neighbour && <div className="react-display-slide-pane" style={{ left: `${peek.current * 100}%` }} aria-hidden inert>{viewContent(neighbour)}</div>}</>}
       </div> : <section className="react-display-message" data-mode={state.firstLoad ? 'first-load' : state.mode}>
         <p className="react-display-eyebrow">Haku display</p>
         <h1>{message.title}</h1>
