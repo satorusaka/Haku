@@ -5,7 +5,6 @@ import type { Pool, PoolClient } from 'pg'
 import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
 import { readContextNavigation } from '../context/navigation.ts'
-import { powerControl } from '../displays/control-contract.ts'
 import { lockDisplaySession } from '../displays/pairings.ts'
 import { unavailableObservation } from '../integrations/observations.ts'
 import type { ObservationCache } from '../integrations/observations.ts'
@@ -26,7 +25,9 @@ type Binding = {
   enabled: boolean
   connected: boolean
   generation: string | null
-  allowsPower: boolean
+  capability: string | null
+  actions: string[]
+  allowsControl: boolean
 }
 
 async function readAuthorizedBindings(db: PoolClient, displayId: string, revisionId: string) {
@@ -35,7 +36,7 @@ async function readAuthorizedBindings(db: PoolClient, displayId: string, revisio
       integration.id AS "integrationId", resource.capabilities,
       (integration.enabled AND resource.enablement_id IS NOT NULL) AS enabled,
       integration.status = 'ready' AS connected, integration.connection_generation AS generation,
-      (binding.power_control AND integration.write_policy_id IS NOT NULL) AS "allowsPower"
+      binding.capability, binding.actions, integration.write_policy_id IS NOT NULL AS "allowsControl"
     FROM haku_v1.display_revision_bindings AS binding
     JOIN haku_v1.resources AS resource ON resource.id = binding.resource_id AND resource.retired_at IS NULL
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id AND integration.retired_at IS NULL
@@ -76,8 +77,9 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
           ? observations?.read(binding.integrationId, binding.generation, binding.resourceId, capability, binding.connected)
           : undefined
         inputs.push([inputKey, state ?? unavailableObservation])
-        if (state?.availability === 'ready' && binding?.allowsPower && capability === powerControl.capability) {
-          availableActions.push({ inputKey, action: powerControl.action })
+        // Controls work only on a fresh report from a resource whose integration allows device control (ADR-025).
+        if (state?.availability === 'ready' && binding?.allowsControl && binding.capability === capability) {
+          for (const action of binding.actions) availableActions.push({ inputKey, action })
         }
       }
       widgets.push({ instanceId: instance.id, inputs: Object.fromEntries(inputs), availableActions })

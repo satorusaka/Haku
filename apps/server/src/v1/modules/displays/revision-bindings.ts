@@ -1,16 +1,15 @@
-import { v1SnapshotMaxBytes } from '@haku/contracts'
+import { v1SnapshotMaxBytes, v2StandardCapabilities, v2WorstCaseValue } from '@haku/contracts'
 import type { FieldIssue, V1Configuration, V1RuntimeInputState, V1RuntimeWidgetState } from '@haku/contracts'
 import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import type { WidgetVersion } from '../widgets/catalog.ts'
-import { declaresPowerControl, powerControl } from './control-contract.ts'
+import { declaredActions } from './control-contract.ts'
 
 type WidgetReference = { instance_id: string; definition_id: string; version_id: string }
-type ResourceBinding = { instance_id: string; input_key: string; resource_id: string; power_control: boolean }
+type ResourceBinding = { instance_id: string; input_key: string; resource_id: string; capability: string; actions: string[] }
 type RevisionBindings = { widgets: WidgetReference[]; resources: ResourceBinding[] }
 const sampleId = '00000000-0000-4000-8000-000000000000'
 const sampleTime = '2026-01-01T00:00:00.000Z'
-const maximumUnit = '\u0800'.repeat(32)
 
 export async function prepareRevisionBindings(
   db: PoolClient, displayId: string, configuration: V1Configuration, versions: WidgetVersion[],
@@ -93,10 +92,11 @@ export async function prepareRevisionBindings(
         if (!Object.hasOwn(manifest.inputs, key)) issue(path + '/bindings/' + key, 'UNKNOWN_WIDGET_INPUT', 'Choose an input declared by this widget.')
       }
       for (const [key, { capability }] of Object.entries(manifest.inputs)) {
-        inputs.push([key, {
-          availability: 'stale', receivedAt: sampleTime,
-          value: capability === powerControl.capability ? { isOn: false } : { value: -Number.MAX_VALUE, unit: maximumUnit },
-        }])
+        // Size the snapshot with the largest report the capability's schema allows.
+        const contract = Object.hasOwn(v2StandardCapabilities, capability) ? v2StandardCapabilities[capability] : undefined
+        inputs.push([key, contract
+          ? { availability: 'stale', receivedAt: sampleTime, value: v2WorstCaseValue(contract.report) as Extract<V1RuntimeInputState, { availability: 'stale' }>['value'] }
+          : { availability: 'unavailable', receivedAt: sampleTime, value: null }])
         const id = widget.bindings[key]
         const available = id ? resources.get(id) : undefined
         const bindingPath = path + '/bindings/' + key
@@ -105,11 +105,9 @@ export async function prepareRevisionBindings(
         } else if (!available.includes(capability)) {
           issue(bindingPath, 'INCOMPATIBLE_RESOURCE', 'Choose a resource with the capability required by this input.')
         } else {
-          const powerControlDeclared = declaresPowerControl(manifest, key)
-          bindings.push({ instance_id: widget.id, input_key: key, resource_id: id, power_control: powerControlDeclared })
-          if (powerControlDeclared) {
-            availableActions.push({ inputKey: key, action: powerControl.action })
-          }
+          const actions = declaredActions(manifest, key)
+          bindings.push({ instance_id: widget.id, input_key: key, resource_id: id, capability, actions })
+          for (const action of actions) availableActions.push({ inputKey: key, action })
         }
       }
       if (availableActions.length > 16) issue(path, 'TOO_MANY_CONTROLS', 'A widget can expose up to 16 controls.')
@@ -141,9 +139,9 @@ export async function writeRevisionBindings(db: PoolClient, displayId: string, r
   }
   if (bindings.resources.length) {
     await db.query(`
-      INSERT INTO haku_v1.display_revision_bindings (display_id, revision_id, instance_id, input_key, resource_id, power_control)
-      SELECT $1, $2, item.instance_id, item.input_key, item.resource_id, item.power_control
-      FROM jsonb_to_recordset($3::jsonb) AS item(instance_id uuid, input_key text, resource_id uuid, power_control boolean)
+      INSERT INTO haku_v1.display_revision_bindings (display_id, revision_id, instance_id, input_key, resource_id, capability, actions)
+      SELECT $1, $2, item.instance_id, item.input_key, item.resource_id, item.capability, item.actions
+      FROM jsonb_to_recordset($3::jsonb) AS item(instance_id uuid, input_key text, resource_id uuid, capability text, actions text[])
     `, [displayId, revisionId, JSON.stringify(bindings.resources)])
   }
 }

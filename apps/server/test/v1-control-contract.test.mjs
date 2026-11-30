@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { v2CapabilityRegistry, v2StandardCapabilities } from '@haku/contracts'
+import { argumentsValidator, confirmationFor, declaredActions } from '../src/v1/modules/displays/control-contract.ts'
+
+const counter = {
+  name: 'example.counter.v1',
+  report: { type: 'object', properties: { count: { type: 'integer' } } },
+  actions: {
+    reset: { args: { type: 'object', properties: {} } },
+    add: { args: { type: 'object', required: ['amount'], properties: { amount: { type: 'integer', minimum: 1, maximum: 10 } } } },
+  },
+}
+const registry = { ...v2StandardCapabilities, ...v2CapabilityRegistry([counter]) }
+
+test('bindings record the actions a widget declares for each input, limited to its capability', () => {
+  const manifest = {
+    inputs: { light: { capability: 'light.power.v1' }, counter: { capability: 'example.counter.v1' }, sensor: { capability: 'sensor.number.v1' } },
+    layouts: [
+      { footprint: '2x2', root: { type: 'stack', children: [
+        { type: 'toggle', input: 'light', action: 'setPower', value: true },
+        { type: 'repeat', items: { bind: 'counter.items' }, limit: 2, template: { type: 'button', input: 'counter', action: 'reset' } },
+      ] }, interactive: { type: 'stepper', input: 'counter', action: 'add', value: 1, min: 1, max: 10, step: 1 } },
+      { footprint: '1x1', root: { type: 'button', input: 'counter', action: 'reset' } },
+    ],
+  }
+  assert.deepEqual(declaredActions(manifest, 'light'), ['setPower'])
+  assert.deepEqual(declaredActions(manifest, 'counter'), [], 'unknown capabilities declare nothing')
+  assert.deepEqual(declaredActions(manifest, 'counter', registry), ['add', 'reset'])
+  assert.deepEqual(declaredActions(manifest, 'sensor'), [])
+  assert.deepEqual(declaredActions(manifest, 'missing'), [])
+})
+
+test('command arguments are checked against the action schema', () => {
+  const setPower = argumentsValidator('light.power.v1', 'setPower')
+  assert.ok(setPower.safeParse({ isOn: true }).success)
+  assert.equal(setPower.safeParse({ isOn: 'yes' }).success, false)
+  assert.equal(setPower.safeParse({ isOn: true, level: 4 }).success, false)
+  assert.equal(argumentsValidator('light.power.v1', 'setLevel'), undefined)
+  assert.equal(argumentsValidator('sensor.number.v1', 'setPower'), undefined)
+  const add = argumentsValidator('example.counter.v1', 'add', registry)
+  assert.ok(add.safeParse({ amount: 3 }).success)
+  assert.equal(add.safeParse({ amount: 30 }).success, false)
+})
+
+test('power confirms against the reported state; other actions settle on the provider answer', () => {
+  const confirm = confirmationFor('light.power.v1', 'setPower')
+  assert.equal(confirm({ isOn: true }, { isOn: true, level: 20 }), true)
+  assert.equal(confirm({ isOn: true }, { isOn: false }), false)
+  assert.equal(confirm({ isOn: true }, null), false)
+  assert.equal(confirmationFor('example.counter.v1', 'reset'), undefined)
+})

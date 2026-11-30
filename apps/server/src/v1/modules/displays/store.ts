@@ -50,7 +50,7 @@ export async function listDisplays(db: PoolClient, accountId: string, spaceId: s
       config.document #> ARRAY['profiles', config.document->>'defaultOrientation'] AS profile,
       (SELECT count(*)::integer FROM haku_v1.display_revision_bindings AS binding
         WHERE binding.display_id = selected.id AND binding.revision_id = selected."activeRevisionId"
-          AND binding.power_control) AS "publishedControlCount"
+          AND cardinality(binding.actions) > 0) AS "publishedControlCount"
     FROM selected
     LEFT JOIN haku_v1.display_drafts AS draft ON draft.display_id = selected.id
     LEFT JOIN haku_v1.display_revisions AS revision ON revision.display_id = selected.id AND revision.id = selected."activeRevisionId"
