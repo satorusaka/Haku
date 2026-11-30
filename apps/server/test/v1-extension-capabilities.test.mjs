@@ -1,0 +1,194 @@
+import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
+import { test } from 'node:test'
+import pg from 'pg'
+import { v1WidgetVersionSchema } from '@haku/contracts'
+import { createV1App } from '../src/v1/app.ts'
+import { acquireV1Database } from '../src/v1/database.ts'
+import { sha256 } from '../src/v1/modules/extensions/release.ts'
+import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
+import { HttpReadError } from '../src/v1/modules/integrations/bounded-http.ts'
+import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
+
+const origin = 'https://haku.test'
+const database = process.env.HAKU_V1_TEST_DATABASE_URL
+const password = 'test-only-capability-password'
+const jsonBytes = value => Buffer.from(JSON.stringify(value))
+const fromFile = bytes => ({ type: 'file', size: bytes.length, encoding: 'base64', content: bytes.toString('base64') })
+
+const graph = {
+  name: 'example.contrib.graph.v1',
+  report: {
+    type: 'object', required: ['total'], properties: {
+      total: { type: 'integer', minimum: 0 },
+      login: { type: 'string', maxLength: 39, nullable: true },
+    },
+  },
+  actions: { refresh: { args: { type: 'object', properties: {} } } },
+}
+const feed = {
+  name: 'example.contrib.extra.feed.v1',
+  report: { type: 'object', properties: { count: { type: 'integer', minimum: 0 } } },
+  actions: {},
+}
+const widget = (key, release, capability = graph.name) => ({
+  formatVersion: 2, key, release, title: 'Graph', inputs: { contrib: { capability } }, settingDefaults: {},
+  layouts: [{
+    footprint: '4x2',
+    root: capability === graph.name
+      ? { type: 'stack', children: [
+        { type: 'text', role: 'title', text: { bind: 'contrib.login' } },
+        { type: 'button', input: 'contrib', action: 'refresh', label: 'Refresh' },
+      ] }
+      : { type: 'value', value: { bind: 'contrib.count' } },
+  }],
+})
+
+function githubFixture() {
+  const files = new Map()
+  const tags = new Map()
+  const ids = new Map()
+  function release(repository, id, version, { widgets = [], capabilities = [] }) {
+    if (!ids.has(repository)) ids.set(repository, 200 + ids.size)
+    const sha = randomBytes(20).toString('hex')
+    const manifest = {
+      formatVersion: 1, id, title: id, repository, version, compatibility: { serverMajor: 1 }, widgets: [], capabilities: [],
+    }
+    for (const [kind, items] of [['widgets', widgets], ['capabilities', capabilities]]) {
+      for (const [index, item] of items.entries()) {
+        const path = `${kind}/${index}.json`
+        const bytes = jsonBytes(item)
+        manifest[kind].push({ path, sha256: sha256(bytes) })
+        files.set(`${repository}/${path}?ref=${sha}`, fromFile(bytes))
+      }
+    }
+    files.set(`${repository}/haku-extension.json?ref=${sha}`, fromFile(jsonBytes(manifest)))
+    tags.set(`${repository}/git/ref/tags/v${version}`, { ref: 'refs/tags/v' + version, object: { type: 'commit', sha } })
+  }
+  return {
+    release,
+    async read(path) {
+      const [, repo, tail] = /^\/repos\/([^/]+\/[^/]+)(.*)$/.exec(path)
+      if (!tail && ids.has(repo)) return { id: ids.get(repo), full_name: repo, private: false, default_branch: 'main' }
+      if (tail === '/releases?per_page=10') return []
+      const found = tail.startsWith('/contents/') ? files.get(repo + '/' + tail.slice('/contents/'.length)) : tags.get(repo + tail)
+      if (!found) throw new HttpReadError('httpStatus', 404)
+      return found
+    },
+  }
+}
+
+test('extensions register capabilities that any widget can use, and names keep their owner and schema', { skip: !database }, async t => {
+  const suffix = randomBytes(8).toString('hex')
+  const name = 'haku_capabilities_' + suffix
+  const role = 'haku_capability_serve_' + suffix
+  const rolePassword = randomBytes(24).toString('hex')
+  const admin = new pg.Client({ connectionString: database })
+  await admin.connect()
+  let pool, app
+  t.after(async () => {
+    await app?.close()
+    await pool?.end()
+    try {
+      await admin.query('DROP DATABASE IF EXISTS ' + name + ' WITH (FORCE)')
+      await admin.query('DROP ROLE IF EXISTS ' + role)
+    } finally { await admin.end() }
+  })
+  await admin.query('CREATE DATABASE ' + name)
+  await admin.query(`CREATE ROLE ${role} LOGIN PASSWORD '${rolePassword}'`)
+  const url = new URL(database)
+  url.pathname = '/' + name
+  const migration = await acquireV1Database(url.href, 'migrate', () => {})
+  try { await migrateV1Schema(migration.client, await readV1Migrations(), role) }
+  finally { await migration.close() }
+  url.username = role
+  url.password = rolePassword
+  pool = new pg.Pool({ connectionString: url.href })
+
+  const github = githubFixture()
+  const contrib = 'example-public/contrib'
+  const third = 'example-public/third-party'
+  const clash = 'example-public/clash'
+  const invalid = 'example-public/invalid'
+  github.release(contrib, 'example.contrib', '1.0.0', { widgets: [widget('example.contrib.graph', '1.0.0')], capabilities: [graph, feed] })
+  const changed = structuredClone(graph)
+  changed.report.properties.total.maximum = 1000
+  github.release(contrib, 'example.contrib', '1.1.0', { widgets: [widget('example.contrib.graph', '1.0.0')], capabilities: [changed, feed] })
+  github.release(contrib, 'example.contrib', '1.2.0', { widgets: [widget('example.contrib.graph', '1.2.0', feed.name)], capabilities: [feed] })
+  github.release(third, 'example.third', '1.0.0', { widgets: [widget('example.third.graph', '1.0.0')] })
+  github.release(clash, 'example.contrib.extra', '1.0.0', { capabilities: [feed], widgets: [widget('example.contrib.extra.feed', '1.0.0', feed.name)] })
+  github.release(invalid, 'example.invalid', '1.0.0', { capabilities: [graph], widgets: [widget('example.invalid.graph', '1.0.0')] })
+  github.release(invalid, 'example.invalid', '1.1.0', {
+    capabilities: [{ ...graph, name: 'example.invalid.graph.v1', report: { type: 'object', properties: { login: { type: 'string' } } } }],
+    widgets: [widget('example.invalid.graph', '1.0.0')],
+  })
+
+  const code = opaqueToken()
+  const key = randomBytes(32)
+  app = createV1App(() => true, false, {
+    pool, origin, cursorKey: key, setup: { digest: digestToken(code), expiresAt: Date.now() + 600_000 },
+    extensions: { githubRead: github.read },
+  })
+  let ownerCookie
+  async function call(method, path, payload, status = 200) {
+    const response = await app.inject({ method, url: '/api/v1' + path, payload, headers: { origin, ...(ownerCookie ? { cookie: ownerCookie } : {}) } })
+    assert.equal(response.statusCode, status, method + ' ' + path + ' ' + response.body)
+    return response.body ? response.json() : undefined
+  }
+  const login = await app.inject({ method: 'POST', url: '/api/v1/auth/bootstrap', headers: { origin }, payload: { code, username: 'Owner', password } })
+  ownerCookie = login.headers['set-cookie'].split(';')[0]
+  const preview = (repository, version, status) => call('GET', `/extensions/catalog/release?repository=${repository}&version=${version}`, undefined, status)
+  const approval = ({ repository, version, manifestDigest, githubId, commit }) => ({ repository, version, manifestDigest, githubId, commit })
+  for (const repository of [contrib, third, clash, invalid]) await call('POST', '/extensions/sources', { url: 'https://github.com/' + repository }, 201)
+  const install = async (repository, version, status = 201) => call('POST', '/extensions/installed', approval(await preview(repository, version)), status)
+  const update = async (extension, version, status = 200) => {
+    const { repository: _repository, ...pin } = approval(await call('GET', `/extensions/installed/${extension.id}/release?version=${version}`))
+    return call('PUT', `/extensions/installed/${extension.id}/release`, { ...pin, expectedVersion: extension.activeVersion }, status)
+  }
+
+  // A capability is named after its extension, and its schema is bounded.
+  const misnamed = await preview(invalid, '1.0.0', 422)
+  assert.equal(misnamed.code, 'INVALID_EXTENSION_CAPABILITY')
+  assert.deepEqual(misnamed.issues.map(issue => issue.path), ['/capabilities/0.json'])
+  const unbounded = await preview(invalid, '1.1.0', 422)
+  assert.equal(unbounded.code, 'INVALID_EXTENSION_CAPABILITY')
+  assert.equal(unbounded.issues[0].path, '/capabilities/0.json/report/properties/login/maxLength')
+
+  // A widget may use another extension's capability. The preview can't know it yet; installing checks it.
+  assert.equal((await preview(third, '1.0.0')).widgets.length, 1)
+  const missing = await install(third, '1.0.0', 422)
+  assert.equal(missing.code, 'INVALID_EXTENSION_ARTIFACT')
+  assert.match(missing.issues[0].message, /Unknown capability example\.contrib\.graph\.v1/)
+  const imported = widget('example.import.graph', '1.0.0')
+  assert.equal((await call('POST', '/widgets/imports', imported, 422)).code, 'INVALID_WIDGET_PACKAGE')
+
+  const contribution = (await install(contrib, '1.0.0')).extension
+  const thirdParty = (await install(third, '1.0.0')).extension
+  const stored = await call('POST', '/widgets/imports', imported, 201)
+  assert.ok(v1WidgetVersionSchema.safeParse(stored).success, 'clients accept widget versions that use extension capabilities')
+  await call('PUT', `/widgets/${stored.definitionId}/active`, { versionId: stored.id, expectedActiveVersionId: null })
+
+  // Another extension cannot take the name, and a schema change needs a new version.
+  const taken = await install(clash, '1.0.0', 409)
+  assert.equal(taken.code, 'EXTENSION_CAPABILITY_CONFLICT')
+  assert.deepEqual(taken.issues.map(issue => issue.path), ['/capabilities/' + feed.name])
+  assert.equal((await update(contribution, '1.1.0', 409)).code, 'EXTENSION_CAPABILITY_CHANGED')
+
+  // A capability that active widgets use stays installed.
+  const inUse = await update(contribution, '1.2.0', 409)
+  assert.equal(inUse.code, 'EXTENSION_CAPABILITY_IN_USE')
+  assert.deepEqual(inUse.issues.map(issue => issue.path).sort(), ['/widgets/example.import.graph', '/widgets/example.third.graph'])
+  assert.equal((await call('DELETE', '/extensions/installed/' + contribution.id, undefined, 409)).code, 'EXTENSION_CAPABILITY_IN_USE')
+  await call('DELETE', '/extensions/installed/' + thirdParty.id, undefined, 204)
+  assert.deepEqual((await update(contribution, '1.2.0', 409)).issues.map(issue => issue.path), ['/widgets/example.import.graph'])
+  await call('DELETE', '/widgets/' + stored.definitionId, undefined, 204)
+
+  const updated = await update(contribution, '1.2.0')
+  assert.equal(updated.extension.activeVersion, '1.2.0')
+  const { rows } = await pool.query('SELECT name FROM haku_v1.extension_capabilities ORDER BY name')
+  assert.deepEqual(rows.map(row => row.name), [feed.name, graph.name], 'a dropped name stays reserved')
+  assert.equal((await install(third, '1.0.0', 422)).code, 'INVALID_EXTENSION_ARTIFACT')
+  const rolledBack = await call('POST', `/extensions/installed/${contribution.id}/rollback`, { expectedVersion: '1.2.0' })
+  assert.equal(rolledBack.extension.activeVersion, '1.0.0')
+  await install(third, '1.0.0')
+})
