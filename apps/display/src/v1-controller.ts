@@ -1,11 +1,11 @@
 import { errorMessage, RequestError } from '@haku/browser'
 import { displayV1 } from '@haku/browser/v1'
 import { v1DisplayStreamSchema, v1DisplaySubprotocol } from '@haku/contracts'
-import type { PowerIntent, V1Command, V1Navigation, V1RuntimeSnapshot } from '@haku/contracts'
-import type { LightFeedback as PowerFeedback } from '@haku/renderer-react'
+import type { V1Command, V1Navigation, V1RuntimeSnapshot } from '@haku/contracts'
+import type { DisplayIntent, LightFeedback as PowerFeedback } from '@haku/renderer-react'
 import { clearV1Display, identifyV1Display, loadV1Display, saveV1Display } from './v1Cache.ts'
 import { v1Sync } from './v1Sync.ts'
-import { staleWidgets, v1DisplayView } from './v1View.ts'
+import { v1DisplayView } from './v1View.ts'
 import type { V1DisplayView } from './v1View.ts'
 
 // update: the server needs a newer display (R16). retired: the Owner retired this display (R17).
@@ -80,8 +80,7 @@ export function createV1DisplayController(displayId: string) {
   function cacheError() { cacheAvailable.value = false }
 
   function show(next: V1DisplayView) {
-    const config = next.config.config
-    if (!config.pages.some(page => page.id === pageId.value)) pageId.value = config.homePageId
+    if (!next.pageIds.includes(pageId.value ?? '')) pageId.value = next.homePageId
     view.value = next
   }
 
@@ -113,7 +112,7 @@ export function createV1DisplayController(displayId: string) {
   function applyNavigation(intent: V1Navigation | null) {
     if (!intent) { clearNavigation(true); return }
     if (manualPending || intent.navigationId === suppressed || intent.navigationId === navigation?.navigationId
-      || intent.revisionId !== view.value?.config.revisionId) return
+      || intent.revisionId !== view.value?.revisionId) return
     const remaining = Date.parse(intent.expiresAt) - Date.now()
     if (remaining <= 0) return
     clearNavigation(false)
@@ -128,7 +127,7 @@ export function createV1DisplayController(displayId: string) {
     pageId.value = next
     if (navigation) suppressed = navigation.navigationId
     clearNavigation(false)
-    const revisionId = view.value?.config.revisionId
+    const revisionId = view.value?.revisionId
     const active = connection
     if (!ready.value || !revisionId || !active) return
     const request = ++manualRequest
@@ -159,7 +158,7 @@ export function createV1DisplayController(displayId: string) {
       if (session) void clearV1Display(session.pairingId, true).catch(cacheError)
     } else {
       const next = v1DisplayView(displayId, nextSnapshot)
-      if (view.value?.config.revisionId !== nextSnapshot.revisionId) clearNavigation(false)
+      if (view.value?.revisionId !== nextSnapshot.revisionId) clearNavigation(false)
       snapshot.value = nextSnapshot
       show(next)
       applyNavigation(nextSnapshot.navigation)
@@ -180,7 +179,6 @@ export function createV1DisplayController(displayId: string) {
       ready.value = false
       if (!view.value) firstLoad.value = true
       clearCommands()
-      if (view.value) show({ ...view.value, widgets: staleWidgets(view.value.widgets) })
       status.value = 'Updating display…'
     },
     failed(error) {
@@ -205,7 +203,6 @@ export function createV1DisplayController(displayId: string) {
   }
 
   function offline() {
-    if (view.value) show({ ...view.value, widgets: staleWidgets(view.value.widgets) })
     mode.value = 'offline'
     firstLoad.value = false
     // Without a network this browser is offline (R4); with one, Haku is unreachable and the display keeps trying (R8).
@@ -290,7 +287,6 @@ export function createV1DisplayController(displayId: string) {
       if (current.displayName) displayName.value = current.displayName
       void identifyV1Display(current).catch(cacheError)
       dropFragment()
-      if (view.value) show({ ...view.value, widgets: staleWidgets(view.value.widgets) })
       mode.value = view.value ? 'offline' : 'starting'
       status.value = wasLive ? 'Reconnecting' : 'Connecting to Haku…'
       const url = new URL('/api/v1/runtime/stream', location.href)
@@ -318,7 +314,7 @@ export function createV1DisplayController(displayId: string) {
           if (frame.type === 'sync' || frame.type === 'state') sync.receive(frame)
           if (frame.type === 'revoked' && frame.pairingId === current.pairingId) void ended()
           if (frame.type === 'navigation') applyNavigation(frame)
-          if (frame.type === 'command.result' && view.value?.config.revisionId === frame.revisionId) {
+          if (frame.type === 'command.result' && view.value?.revisionId === frame.revisionId) {
             for (const [instanceId, pending] of commands) {
               if (pending.id === frame.commandId) finish(instanceId, pending.id, outcome[frame.outcome])
             }
@@ -362,12 +358,12 @@ export function createV1DisplayController(displayId: string) {
     feedbackFor(instanceId, result.message ? result : undefined)
   }
 
-  async function command(intent: PowerIntent) {
+  async function command(intent: DisplayIntent) {
     const { instanceId } = intent
     const current = view.value
-    if (!ready.value || !current?.widgets.some(widget => widget.instanceId === instanceId && widget.powerAllowed)
+    if (!ready.value || !current?.powerAllowed.has(instanceId)
       || commands.has(instanceId)) return
-    const revisionId = current.config.revisionId
+    const revisionId = current.revisionId
     const id = crypto.randomUUID()
     feedbackFor(instanceId, { requested: intent.args.isOn })
     const wait = window.setTimeout(() => {

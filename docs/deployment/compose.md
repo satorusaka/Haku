@@ -30,7 +30,7 @@ install -d -m 0700 deploy/secrets
 
 The secret directory is owner-only on the host. The commands give each generated file mode `0644` inside that directory because Compose bind mounts preserve host permissions and the PostgreSQL and Haku containers use different non-root UIDs. Docker mounts each file only into its designated services. If your host supports a shared GID or POSIX ACLs, you can use those to narrow file-level access further while keeping both services able to read the database password. Keep the directory out of version control. Protect the encryption key and the database archive in separate backup locations.
 
-Edit `.env` to configure the deployment. The `DATABASE_URL`, `HAKU_HOST`, and `HAKU_PORT` entries in the template are for native development with `npm start`. The container uses its own database settings and file-mounted secrets.
+Edit `.env` to configure the deployment. The container uses its own database settings and file-mounted secrets.
 
 | Setting | Value |
 | --- | --- |

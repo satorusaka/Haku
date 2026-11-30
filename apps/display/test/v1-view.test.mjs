@@ -32,14 +32,11 @@ test('the reference Display Runtime presents the v1 Light and treats other widge
   })
   const displayId = randomUUID()
   const view = v1DisplayView(displayId, snapshot)
-  assert.equal(view.config.displayId, displayId)
-  assert.equal(view.config.config.homePageId, 'home')
-  assert.equal(view.config.config.pages[0].widgets[0].settings.label, 'Bathroom')
-  assert.deepEqual(view.config.definitions[1].root, { type: 'text', setting: 'label' })
-  assert.equal(view.config.config.pages[0].widgets[1].bindings.light, null)
-  assert.deepEqual(view.widgets, [{
-    instanceId: instances[0].id, powerAllowed: true, light: { availability: 'ready', report: { isOn: true, receivedAt: createdAt } },
-  }])
+  assert.equal(view.displayId, displayId)
+  assert.equal(view.revisionId, snapshot.revisionId)
+  assert.equal(view.homePageId, 'home')
+  assert.deepEqual(view.pageIds, ['home'])
+  assert.deepEqual([...view.powerAllowed], [instances[0].id])
   snapshot.widgets[0].inputs.light.availability = 'stale'
-  assert.equal(v1DisplayView(displayId, snapshot).widgets[0].powerAllowed, false)
+  assert.equal(v1DisplayView(displayId, snapshot).powerAllowed.size, 0)
 })

@@ -67,7 +67,6 @@ export function serverOptions(env: NodeJS.ProcessEnv, production: boolean) {
     origin: origin.origin,
     host: env.HAKU_HOST ?? '127.0.0.1',
     port: portNumber(env.HAKU_PORT ?? '3000', 'HAKU_PORT'),
-    fixture: env.HAKU_FIXTURE === '1',
     oidc,
     secret,
     trustedProxies,
