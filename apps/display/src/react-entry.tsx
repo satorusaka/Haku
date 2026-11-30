@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { DisplayGrid, DisplaySurface, referenceCellPitch, WidgetV2, type WidgetIntent } from '@haku/renderer-react'
 import { displayV1 } from '@haku/browser/v1'
@@ -9,7 +9,8 @@ import { createV1DisplayController } from './v1-controller.ts'
 import { createV1SettingsStore } from './v1-settings.ts'
 import { clearV1Display } from './v1Cache.ts'
 import { ScreenSaver, useScreenSaver } from './screen-saver.tsx'
-import { SettingsPage } from './settings-page.tsx'
+// The settings page and its coss controls load when first opened; the service worker keeps the chunk for offline use.
+const SettingsPage = lazy(() => import('./settings-page.tsx').then(module => ({ default: module.SettingsPage })))
 import './react-runtime.css'
 
 const displayId = location.pathname.split('/').filter(Boolean).at(-1) ?? ''
@@ -200,6 +201,11 @@ function ReactDisplay() {
   const style = { ...displayStyle(settings, night, onSettings ? undefined : page, reducedMotion || saverOn), cellPitch: referenceCellPitch }
   // Night dimming lowers brightness and shows widgets' Ambient variants (ADR-030).
   const { brightness, dimmed } = screenBrightness(settings, night)
+  // The settings page's coss controls and their portals take the display's appearance and key colour from <html>.
+  useEffect(() => {
+    document.documentElement.dataset.hdUi = style.appearance
+    document.documentElement.style.setProperty('--hd-ui-key', style.keyColor)
+  }, [style.appearance, style.keyColor])
   const dots = order.length > 0 && (drag !== 0 || controls)
   return <DisplaySurface style={style}>
     <main className="react-display" data-dimmed={dimmed || undefined} style={brightness < 100 ? { filter: `brightness(${brightness / 100})` } : undefined}
@@ -207,11 +213,11 @@ function ReactDisplay() {
       onPointerCancel={() => { swipe.current = null; setSettling(true); setDrag(0) }}>
       {live ? <div className="react-display-pager" data-settling={settling || undefined} style={drag ? { transform: `translateX(${drag}px)` } : undefined}
         onTransitionEnd={() => setSettling(false)}>
-        {onSettings ? <SettingsPage settings={settings} runtime={runtime} save={save} saving={saving} error={settingsError}
+        {onSettings ? <Suspense fallback={<section className="react-display-settings-page" aria-label="Display settings" />}><SettingsPage settings={settings} runtime={runtime} save={save} saving={saving} error={settingsError}
           displayName={state.displayName ?? 'Haku display'}
           details={[state.snapshot && `Revision ${state.snapshot.revisionId.slice(0, 7)}`, state.cacheAvailable ? 'offline cache on' : 'offline cache unavailable'].filter(Boolean).join(' · ')}
           bounds={bounds} profile={profile} orientations={Boolean(config?.profiles.landscape && config.profiles.portrait)}
-          banners={banners} onBanners={setBanners} onCalibrate={() => setCalibrating(true)} onUnpair={unpair} />
+          banners={banners} onBanners={setBanners} onCalibrate={() => setCalibrating(true)} onUnpair={unpair} /></Suspense>
         : <Viewport profile={profile!} bounds={bounds} mismatch={mismatch && !fill} fill={fill}>
           <DisplayGrid page={page!} layout={layout} profile={profile!} background={pageBackground(config, page)} imageUrl={displayV1.imageUrl} renderWidget={(widget, rows, cols) => {
             const live = frames.get(widget.id)

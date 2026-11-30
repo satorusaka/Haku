@@ -17,7 +17,7 @@ body { margin: 0; background: #0b0c0e; }
 .react-display-controls button, .react-display-message button, .react-display-settings button, .react-display-settings select {
   min-height: 44px; border: 1px solid var(--hd-edge); background: var(--hd-chassis); color: var(--hd-text); border-radius: 8px; padding: 0 14px;
 }
-.react-display button:focus-visible, .react-display select:focus-visible { outline: 2px solid var(--hd-led); outline-offset: 3px; }
+.react-display button:not([data-slot]):focus-visible, .react-display select:focus-visible { outline: 2px solid var(--hd-led); outline-offset: 3px; }
 .react-display-controls button:disabled { color: var(--hd-label); }
 .react-display-status { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; border: 1px solid var(--hd-edge); border-radius: 100px; background: color-mix(in srgb, var(--hd-chassis) 82%, transparent); backdrop-filter: blur(12px); color: var(--hd-text); padding: 6px 14px; font-size: 13px; white-space: nowrap; }
 .react-display-status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--hd-label); }
@@ -78,41 +78,8 @@ body { margin: 0; background: #0b0c0e; }
 .react-display-dots span[data-settings] { border-radius: 1px; }
 .react-display-controls button[aria-pressed="true"] { border-color: var(--hd-led); }
 
-/* Settings page (ADR-029): grouped rows in columns, then actions. */
+/* Settings page (ADR-029): coss UI controls (src/ui) in grouped rows, then actions. */
 .react-display-settings-page { touch-action: pan-y; box-sizing: border-box; width: 100vw; height: 100dvh; overflow: auto; padding: 28px 32px 88px; color: var(--hd-text); }
-.react-display-settings-body { display: grid; gap: 16px; max-width: 1080px; margin: 0 auto; }
-.react-display-settings-body h2 { margin: 6px 0 4px; font-size: 26px; font-weight: 400; }
-.react-display-settings-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; align-items: start; }
-.react-display-settings-group { margin: 0; padding: 4px 16px 6px; border: 1px solid var(--hd-edge); border-radius: 16px; background: var(--hd-chassis); }
-.react-display-settings-group legend { padding: 0 6px; color: var(--hd-label); font: 400 12px/1 "Geist Mono Variable", ui-monospace, monospace; letter-spacing: 0.08em; text-transform: uppercase; }
-.react-display-settings-group .react-display-setting:last-child { border-bottom: 0; }
-.react-display-settings-page select, .react-display-settings-page .react-display-settings-actions button, .react-display-confirm button {
-  min-height: 44px; border: 1px solid var(--hd-edge); background: var(--hd-chassis); color: var(--hd-text); border-radius: 10px; padding: 0 14px; font: inherit; }
-.react-display-settings-page .react-display-settings-actions { max-width: 640px; }
-.react-display-switch { position: relative; width: 52px; height: 32px; flex: none; border: 1px solid var(--hd-edge); border-radius: 16px; background: color-mix(in srgb, var(--hd-text) 10%, transparent); padding: 0; }
-.react-display-switch span { position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--hd-label); transition: transform 140ms; }
-.react-display-switch[aria-checked="true"] { background: color-mix(in srgb, var(--hd-led) 35%, transparent); border-color: var(--hd-led); }
-.react-display-switch[aria-checked="true"] span { transform: translateX(20px); background: var(--hd-led); }
-.react-display-segmented { display: flex; padding: 3px; gap: 2px; border: 1px solid var(--hd-edge); border-radius: 12px; background: color-mix(in srgb, var(--hd-text) 8%, transparent); }
-.react-display-segmented button { min-height: 38px; min-width: 64px; border: 0; border-radius: 9px; background: none; color: var(--hd-label); font: inherit; padding: 0 10px; }
-.react-display-segmented button[aria-checked="true"] { background: var(--hd-chassis); color: var(--hd-text); box-shadow: 0 0 0 1px var(--hd-edge); }
-.react-display-hold { position: relative; overflow: hidden; color: #f0647a !important; }
-.react-display-hold::after { content: ""; position: absolute; inset: auto 0 0 0; height: 3px; background: #f0647a; transform: scaleX(0); transform-origin: left; }
-.react-display-hold[data-holding]::after { transform: scaleX(1); transition: transform 1500ms linear; }
-.react-display-confirm { box-sizing: border-box; width: min(420px, calc(100vw - 32px)); border: 1px solid var(--hd-edge); border-radius: 18px; background: var(--hd-chassis); color: var(--hd-text); padding: 22px; }
-.react-display-confirm::backdrop { background: #000a; }
-.react-display-confirm h2 { margin: 0 0 8px; font-size: 22px; font-weight: 400; }
-.react-display-confirm p { margin: 0 0 8px; line-height: 1.45; }
-.react-display-confirm button[data-tone="danger"] { border-color: #f0647a; color: #f0647a; }
-/* The settings PIN: a centred keypad, checked on the display. */
-.react-display-pin { display: grid; justify-items: center; gap: 12px; width: min(340px, 100%); margin: 0 auto; padding-top: 4vh; text-align: center; }
-.react-display-pin h2 { margin: 0; font-size: 24px; font-weight: 400; }
-.react-display-pin-dots { display: flex; gap: 12px; margin: 4px 0; min-height: 14px; }
-.react-display-pin-dots span { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--hd-label); }
-.react-display-pin-dots span[data-filled] { background: var(--hd-led); border-color: var(--hd-led); }
-.react-display-keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: 100%; }
-.react-display-keypad button { min-height: 60px; border: 1px solid var(--hd-edge); border-radius: 14px; background: var(--hd-chassis); color: var(--hd-text); font: 400 24px/1 "Geist Mono Variable", ui-monospace, monospace; }
-.react-display-keypad button:disabled { color: var(--hd-label); }
 /* Screen saver (ADR-030): a Full Page widget over everything; the first touch only wakes the display. */
 .react-display-saver { position: fixed; inset: 0; z-index: 10; display: grid; background: var(--hd-canvas); outline: none; }
 .react-display-saver > .hd2 { border-radius: 0; border: 0; }
