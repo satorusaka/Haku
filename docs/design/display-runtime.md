@@ -58,3 +58,9 @@ The [display contract](../decisions/ADR-012-mvp-display-contract.md) governs cac
 - Keyboard and remote focus is a 2 px key-coloured ring 4 px outside the widget.
 
 Test bright and dark imagery, low-powered devices and the intended viewing distance. Favour stable values and restrained animation, and keep an opaque fallback for blur.
+
+## Settings in Studio
+
+Display settings open in a sheet from the display's row menu, its page and the editor's Display inspector (ADR-030). They save as they change and reach the display over its settings stream, so they never wait for publishing. The sheet groups Look (appearance, surface, widget colour, key colour, corners, Low power), Screen (brightness, night dimming, orientation, fit), Behaviour (Return to Home, screen saver) and About (reported screen, settings PIN). Only the Owner sets the PIN and the household location; Editors see whether a PIN is on.
+
+Screen size and zoom are part of the draft, in the editor's Display inspector, because they change the grid (ADR-028). Presets cover 7″ 800 × 480, 10″ 1024 × 600, 1280 × 800 and 1920 × 1080, plus a custom size and the size the paired display last reported. A change keeps every placement that still fits; the rest move to Unplaced on their page, and Studio says how many before it applies the change.

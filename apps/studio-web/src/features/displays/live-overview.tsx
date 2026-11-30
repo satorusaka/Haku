@@ -7,8 +7,10 @@ import {
   Tv02Icon as DisplayIcon,
   ArrowLeft02Icon,
   ReloadIcon,
+  Settings02Icon,
 } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
+import { DisplaySettingsSheet } from "./display-settings-sheet"
 import { useEffect, useRef, useState } from "react"
 import { Link, useParams, useSearchParams } from "react-router"
 import { launchUrl, studioApi } from "@/api/client"
@@ -41,6 +43,7 @@ export function LiveDisplayOverview() {
 
 function DisplayOverview({ displayId }: { displayId: string }) {
   const isOwner = useIsOwner()
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const compact = useMediaQuery("(width < 640px)")
   const desktop = useMediaQuery("(min-width: 1024px)")
   const display = useDisplay(displayId)
@@ -141,11 +144,13 @@ function DisplayOverview({ displayId }: { displayId: string }) {
             <Button variant="outline" render={<a href={url} target="_blank" rel="noreferrer" />}>
               Open display<StudioIcon icon={ArrowUpRightIcon} />
             </Button>
+            <Button variant="outline" onClick={() => setSettingsOpen(true)}><StudioIcon icon={Settings02Icon} />Display settings</Button>
             <Button variant="jade" render={<Link to={`/displays/${current.id}/editor`} />}>
               <StudioIcon icon={Edit02Icon} />Open editor
             </Button>
             {isOwner && <DisplayActions display={current} />}
           </div>
+          <DisplaySettingsSheet displayId={current.id} displayName={current.name} open={settingsOpen} onOpenChange={setSettingsOpen} />
         </header>
         <Tabs value={tab} onValueChange={value => setParams(value === "overview" ? {} : { tab: value }, { replace: true })}>
           <div className="border-b border-haku-divider-subtle">

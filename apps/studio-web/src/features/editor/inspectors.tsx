@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 import type { GridProfile, Orientation, V1Configuration } from "@haku/contracts"
-import { BulbIcon, DashboardSquare01Icon, GridViewIcon, Home01Icon, Image01Icon, Maximize01Icon, PaintBoardIcon, Rotate01Icon } from "@hugeicons/core-free-icons"
+import { BulbIcon, DashboardSquare01Icon, GridViewIcon, Home01Icon, Image01Icon, Maximize01Icon, PaintBoardIcon, Rotate01Icon, Settings02Icon } from "@hugeicons/core-free-icons"
 import type { IconSvgElement } from "@hugeicons/react"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
@@ -12,6 +12,8 @@ import { widgetName } from "./widget-inspector"
 import { isLight, type WidgetCatalog } from "./catalog"
 import { ScreenControls } from "./screen-inspector"
 import type { Screen } from "./screen"
+
+export type DisplaySettingsEntry = { summary: string | null; open: () => void }
 
 export const inspectorLabel = "font-mono text-xs/4 font-normal tracking-wider text-haku-secondary uppercase sm:text-xs/4"
 
@@ -42,7 +44,7 @@ function ListRow({ icon, label, note, current, onClick }: { icon: IconSvgElement
 }
 
 /** The inspector shown when nothing on the canvas is selected. */
-export function DisplayInspector({ name, configuration, orientation, pages, onRevealPage, readOnly = true, reportedScreen, onChangeConfiguration }: {
+export function DisplayInspector({ name, configuration, orientation, pages, onRevealPage, readOnly = true, reportedScreen, onChangeConfiguration, displaySettings }: {
   name: string
   configuration: V1Configuration
   orientation: Orientation
@@ -51,6 +53,8 @@ export function DisplayInspector({ name, configuration, orientation, pages, onRe
   readOnly?: boolean
   reportedScreen?: Screen | null
   onChangeConfiguration?: (configuration: V1Configuration) => void
+  /** The display's look, such as "Dark · Solid", and how to open its settings. */
+  displaySettings?: DisplaySettingsEntry
 }) {
   const profile: GridProfile | undefined = configuration.profiles[orientation]
   const enabled = (["landscape", "portrait"] as const).filter(item => configuration.profiles[item])
@@ -79,7 +83,10 @@ export function DisplayInspector({ name, configuration, orientation, pages, onRe
     </InspectorSection>
     <InspectorSection title="Appearance">
       <Property icon={Image01Icon} label="Background" value={<span className="text-haku-tertiary">Coming later</span>} />
-      <Property icon={PaintBoardIcon} label="Display theme" value={<span className="text-haku-tertiary">Coming later</span>} />
+      <Property icon={PaintBoardIcon} label="Display theme" value={displaySettings?.summary ?? <span className="text-haku-tertiary">—</span>} />
+      {displaySettings && <Button variant="outline" size="sm" className="justify-self-start" onClick={displaySettings.open}>
+        <StudioIcon icon={Settings02Icon} />Display settings…
+      </Button>}
     </InspectorSection>
   </div>
 }

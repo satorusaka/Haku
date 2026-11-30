@@ -29,12 +29,12 @@ import { defaultParking, findPlacement, findWidget, firstFree, generateMissingLa
 import { WidgetInspector, type BindableLight } from "./widget-inspector"
 import { newWidget, placementSizes, type WidgetCatalog } from "./catalog"
 import { WidgetPicker } from "./widget-picker"
-import { DisplayInspector, PageInspector } from "./inspectors"
+import { DisplayInspector, PageInspector, type DisplaySettingsEntry } from "./inspectors"
 import { PhonePreview } from "./phone-preview"
 
 const orientations = ["landscape", "portrait"] as const
 
-export function EditorWorkspace({ name, initial, store: suppliedStore, header, controls, notices, feedback, pagesLink, target, catalog, resources = [], readOnly = false, viewConfiguration, editorLink, narrowShell, narrowStatus, saveState, copyTargets = [], onCopyPage, reportedScreen }: {
+export function EditorWorkspace({ name, initial, store: suppliedStore, header, controls, notices, feedback, pagesLink, target, catalog, resources = [], readOnly = false, viewConfiguration, editorLink, narrowShell, narrowStatus, saveState, copyTargets = [], onCopyPage, reportedScreen, displaySettings }: {
   name: string; initial: EditorDraft; store?: ReturnType<typeof createEditorStore>; header?: ReactNode; controls?: ReactNode; notices?: ReactNode;
   /** Installed widgets that can be added, previewed and configured. */
   catalog: WidgetCatalog;
@@ -52,6 +52,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   onCopyPage?: (page: EditorPage, targetId: string) => Promise<void>
   /** The screen the paired display last reported, offered as a screen size. */
   reportedScreen?: { widthCssPx: number; heightCssPx: number } | null
+  displaySettings?: DisplaySettingsEntry
 }) {
   const [store] = useState(() => suppliedStore ?? createEditorStore(initial))
   const { draft, before, after, undo, redo, commit } = useStore(store)
@@ -331,7 +332,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
               setFocusWidget({ id: widget.id })
             }} />
           : <DisplayInspector name={name} configuration={configuration} orientation={orientation} pages={pages} onRevealPage={revealPage}
-            readOnly={readOnly} reportedScreen={reportedScreen}
+            readOnly={readOnly} reportedScreen={reportedScreen} displaySettings={displaySettings}
             onChangeConfiguration={viewConfiguration ? undefined : next => commit({ ...draft, configuration: next })} />}
       </aside>
     </div> : narrowContent}
