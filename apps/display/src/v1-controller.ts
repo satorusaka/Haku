@@ -60,6 +60,8 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
   const firstLoad = cell(false)
   // True when Smart rotate chose the current page (R11); idle return leaves it alone.
   const ruleActive = cell(false)
+  // What chose the page, for the R11 label; undefined when nothing did or the server didn't say.
+  const rotationSignal = cell<V1Navigation['signal']>(undefined)
   const commands = new Map<string, Pending>()
   let session: Session | undefined
   let saved: Awaited<ReturnType<typeof loadV1Display>>
@@ -108,6 +110,7 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
     }
     navigation = undefined
     ruleActive.value = false
+    rotationSignal.value = undefined
   }
 
   function applyNavigation(intent: V1Navigation | null) {
@@ -119,6 +122,7 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
     clearNavigation(false)
     navigation = intent
     ruleActive.value = true
+    rotationSignal.value = intent.signal
     pageId.value = intent.pageId
     navigationExpiry = window.setTimeout(() => clearNavigation(true), remaining)
   }
@@ -427,6 +431,7 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
       status: status.value, ready: ready.value, cacheAvailable: cacheAvailable.value,
       pairError: pairError.value, pairing: pairing.value, token: token.value, feedback: feedback.value,
       displayName: displayName.value, firstLoad: firstLoad.value, ruleActive: ruleActive.value,
+      rotationSignal: rotationSignal.value,
     }
   }
   let last = read()

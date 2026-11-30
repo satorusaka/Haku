@@ -174,6 +174,9 @@ function SettingsForm({ displayId, document, onDialog }: {
     </Group>
 
     <Group title="Behaviour">
+      <Row label="Smart rotate" note="Shows the page with the Media or Calendar widget while something plays or an event starts, then goes back.">
+        <Switch aria-label="Smart rotate" checked={settings.smartRotate} onCheckedChange={smartRotate => change({ smartRotate })} />
+      </Row>
       <Row label="Return to Home">
         <SelectRow label="Return to Home" value={settings.idleReturnSeconds} options={idleChoices(settings.idleReturnSeconds)}
           onChange={idleReturnSeconds => change({ idleReturnSeconds })} />

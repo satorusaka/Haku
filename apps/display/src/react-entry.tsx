@@ -219,6 +219,7 @@ function ReactDisplay() {
   useEffect(() => { if (state.ruleActive) setOnSettings(false) }, [state.ruleActive, state.pageId])
   const mismatch = useMismatch(profile, bounds)
   const notice = idle !== undefined ? `Returning to Home 0:${String(idle).padStart(2, '0')}`
+    : state.ruleActive && !onSettings ? rotationLabel(state.rotationSignal)
     : (page && !state.ready) || banners ? state.status
     : mismatch && profile && !onSettings ? `Screen size changed ${bounds.width} × ${bounds.height} vs ${profile.widthCssPx} × ${profile.heightCssPx}` : ''
   const frames = new Map(state.snapshot?.widgets.map(widget => [widget.instanceId, widget]))
@@ -293,7 +294,8 @@ function ReactDisplay() {
         {'progress' in message && <div className="react-display-progress" role="progressbar" aria-label="Saving pages for offline use" />}
         {message.note && <p className="react-display-note">{message.note}</p>}
       </section>}
-      {notice && <div className="react-display-status" role="status" data-kind={idle !== undefined ? 'idle' : mismatch && !(page && !state.ready) && !banners ? 'mismatch' : 'connection'}>{notice}</div>}
+      {notice && <div className="react-display-status" role="status" data-kind={idle !== undefined ? 'idle'
+        : state.ruleActive && !onSettings ? 'rotation' : mismatch && !(page && !state.ready) && !banners ? 'mismatch' : 'connection'}>{notice}</div>}
       {live && <>
         <button type="button" className="react-display-chevron" data-side="previous" data-visible={controls || undefined}
           disabled={position <= 0} aria-label="Previous page" onFocus={showControls} onClick={() => { move(-1); showControls() }}>‹</button>
@@ -315,6 +317,11 @@ function ReactDisplay() {
         settings={settings.screenSaver.widget?.settings ?? {}} onWake={wake} />}
     </main>
   </DisplaySurface>
+}
+
+/** The R11 label for a page Smart rotate chose (ADR-026). */
+function rotationLabel(signal: 'mediaPlaying' | 'calendarEvent' | undefined) {
+  return signal === 'mediaPlaying' ? 'Smart rotate · Media playing' : signal === 'calendarEvent' ? 'Smart rotate · Event starting' : 'Smart rotate'
 }
 
 function Viewport({ profile, bounds, mismatch, fill, children }: {

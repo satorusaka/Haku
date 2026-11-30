@@ -92,6 +92,7 @@ function SettingsList({ settings, runtime, save, saving, error, displayName, det
             <SelectPopup alignItemWithTrigger={false}>{idle.map(option => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectPopup>
           </Select>
         </Row>
+        <Row label="Smart rotate"><Switch aria-label="Smart rotate" checked={settings.smartRotate} onCheckedChange={smartRotate => save({ smartRotate })} /></Row>
         <Row label="Connection status"><Switch aria-label="Connection status" checked={banners} onCheckedChange={onBanners} /></Row>
         <Row label="Screen"><span className="font-mono text-xs text-muted-foreground">{bounds.width} × {bounds.height}{profile ? ` · ${profile.cols} × ${profile.rows}` : ''}</span></Row>
       </Group>
