@@ -231,8 +231,9 @@ function ReactDisplay() {
   useEffect(() => { if (saverOn) setOnSettings(false) }, [saverOn])
   useEffect(() => { if (state.ruleActive) setOnSettings(false) }, [state.ruleActive, state.pageId])
   const mismatch = useMismatch(profile, bounds)
+  const rotationShown = useRotationLabel(state.ruleActive, state.pageId, state.rotationSignal)
   const notice = idle !== undefined ? `Returning to Home 0:${String(idle).padStart(2, '0')}`
-    : state.ruleActive && !onSettings ? rotationLabel(state.rotationSignal)
+    : state.ruleActive && rotationShown && !onSettings ? rotationLabel(state.rotationSignal)
     : (page && !state.ready) || banners ? state.status
     : mismatch && profile && !onSettings ? `Screen size changed ${bounds.width} × ${bounds.height} vs ${profile.widthCssPx} × ${profile.heightCssPx}` : ''
   const frames = new Map(state.snapshot?.widgets.map(widget => [widget.instanceId, widget]))
@@ -325,8 +326,8 @@ function ReactDisplay() {
         {'progress' in message && <div className="react-display-progress" role="progressbar" aria-label="Saving pages for offline use" />}
         {message.note && <p className="react-display-note">{message.note}</p>}
       </section>}
-      {notice && <div className="react-display-status" role="status" data-kind={idle !== undefined ? 'idle'
-        : state.ruleActive && !onSettings ? 'rotation' : mismatch && !(page && !state.ready) && !banners ? 'mismatch' : 'connection'}>{notice}</div>}
+      {notice && <div className="react-display-status" role="status" key={state.ruleActive && rotationShown ? `rotation-${state.pageId}` : 'status'} data-kind={idle !== undefined ? 'idle'
+        : state.ruleActive && rotationShown && !onSettings ? 'rotation' : mismatch && !(page && !state.ready) && !banners ? 'mismatch' : 'connection'}>{notice}</div>}
       <nav className="react-display-toolbar" data-visible={controls || drag !== 0 || !live || undefined} aria-label="Display controls"
         onFocus={showControls}>
         {live && <button type="button" disabled={position <= 0} aria-label="Previous page" onClick={() => { move(-1); showControls() }}>
@@ -350,6 +351,20 @@ function ReactDisplay() {
 }
 
 /** The R11 label for a page Smart rotate chose (ADR-026). */
+/** How long the Smart rotate label shows after a switch; its CSS fade matches this. */
+const rotationLabelMs = 5000
+/** True for a few seconds after Smart rotate moves the display, so its label says why and then gets out of the way. */
+function useRotationLabel(active: boolean, pageId: string | undefined, signal: unknown) {
+  const [shown, setShown] = useState(false)
+  useEffect(() => {
+    setShown(active)
+    if (!active) return
+    const timer = window.setTimeout(() => setShown(false), rotationLabelMs)
+    return () => window.clearTimeout(timer)
+  }, [active, pageId, signal])
+  return shown
+}
+
 function rotationLabel(signal: 'mediaPlaying' | 'calendarEvent' | undefined) {
   return signal === 'mediaPlaying' ? 'Smart rotate · Media playing' : signal === 'calendarEvent' ? 'Smart rotate · Event starting' : 'Smart rotate'
 }

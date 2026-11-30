@@ -22,6 +22,10 @@ body { margin: 0; background: #0b0c0e; }
 .react-display-status[data-kind="mismatch"]::before { background: #e8a33d; }
 .react-display-status[data-kind="idle"] { font-variant-numeric: tabular-nums; }
 .react-display-status[data-kind="rotation"]::before { background: var(--hd-ui-key, var(--hd-label)); }
+/* The Smart rotate label fades out at the end of its 5 seconds (rotationLabelMs), then the display drops it. */
+.react-display-status[data-kind="rotation"] { animation: hd-rotation-label 5s linear forwards; }
+@keyframes hd-rotation-label { 0%, 88% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .react-display-status[data-kind="rotation"] { animation: none; } }
 @supports not (backdrop-filter: blur(1px)) { .react-display-status { background: var(--hd-chassis); } }
 /* Screen size mismatch (R18): outline the calibrated area. */
 .react-display-viewport[data-mismatch] { outline: 1px dashed var(--hd-edge); outline-offset: 0; }
