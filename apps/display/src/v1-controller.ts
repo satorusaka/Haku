@@ -151,7 +151,7 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
     })
   }
 
-  function apply(nextSnapshot: V1RuntimeSnapshot | null) {
+  function apply(nextSnapshot: V1RuntimeSnapshot | null, fresh = true) {
     if (!nextSnapshot) {
       view.value = undefined
       snapshot.value = undefined
@@ -166,7 +166,10 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
       if (view.value?.revisionId !== nextSnapshot.revisionId) clearNavigation(false)
       snapshot.value = nextSnapshot
       show(next)
-      applyNavigation(nextSnapshot.navigation)
+      // A state frame only carries widgets, so its navigation is whatever the last load had, usually from before Smart
+      // rotate moved the display. Navigation frames and full loads keep it current; applying the stale one here would end
+      // the rotation and jump back to the page it came from.
+      if (fresh) applyNavigation(nextSnapshot.navigation)
       mode.value = 'live'
       status.value = 'Connected'
       firstLoad.value = false
@@ -179,7 +182,7 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
 
   const sync = v1Sync({
     load: (revisionId, signal) => displayV1.snapshot(revisionId, AbortSignal.any([signal, AbortSignal.timeout(8000)])),
-    apply(snapshot) { try { apply(snapshot) } catch { reconnect() } },
+    apply(snapshot, fresh) { try { apply(snapshot, fresh) } catch { reconnect() } },
     loading() {
       ready.value = false
       if (!view.value) firstLoad.value = true

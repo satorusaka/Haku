@@ -74,3 +74,27 @@ test('v1 display synchronization reloads the same revision, fences stale loads, 
   sync.receive(syncFrame(null))
   assert.equal(views.at(-1), null)
 })
+
+test('v1 display synchronization marks state-frame merges as not fresh, so they never carry navigation', async () => {
+  const applied = []
+  const loads = []
+  const sync = v1Sync({
+    load(revisionId) {
+      const result = Promise.withResolvers()
+      loads.push(result)
+      return result.promise
+    },
+    loading() {},
+    failed() {},
+    apply(view, fresh) { applied.push({ view, fresh }) },
+  })
+  const revision = randomUUID()
+  sync.receive(syncFrame(revision, 1))
+  loads[0].resolve(snapshot(revision, 1))
+  await tick()
+  assert.deepEqual(applied.map(item => item.fresh), [true])
+  // Smart rotate moves the display with a navigation frame; the cached snapshot still says navigation null.
+  sync.receive(stateFrame(revision, 2, ['playing']))
+  assert.deepEqual(applied.map(item => item.fresh), [true, false])
+  assert.equal(applied.at(-1).view.navigation, null)
+})
