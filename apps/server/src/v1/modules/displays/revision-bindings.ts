@@ -1,8 +1,9 @@
-import { v1SnapshotMaxBytes, v2StandardCapabilities, v2WorstCaseValue } from '@haku/contracts'
+import { v1SnapshotMaxBytes, v2WorstCaseValue } from '@haku/contracts'
 import type { FieldIssue, V1Configuration, V1RuntimeInputState, V1RuntimeWidgetState } from '@haku/contracts'
 import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import type { WidgetVersion } from '../widgets/catalog.ts'
+import { readCapabilityRegistry } from '../extensions/capabilities.ts'
 import { declaredActions } from './control-contract.ts'
 
 type WidgetReference = { instance_id: string; definition_id: string; version_id: string }
@@ -48,6 +49,7 @@ export async function prepareRevisionBindings(
     for (const resource of rows) resources.set(resource.id, resource.capabilities)
   }
 
+  const capabilities = await readCapabilityRegistry(db)
   const definitions = new Map(versions.map(version => [version.definitionId, version]))
   const widgets: WidgetReference[] = []
   const bindings: ResourceBinding[] = []
@@ -93,7 +95,8 @@ export async function prepareRevisionBindings(
       }
       for (const [key, { capability }] of Object.entries(manifest.inputs)) {
         // Size the snapshot with the largest report the capability's schema allows.
-        const contract = Object.hasOwn(v2StandardCapabilities, capability) ? v2StandardCapabilities[capability] : undefined
+        const contract = Object.hasOwn(capabilities, capability) ? capabilities[capability] : undefined
+        if (!contract) issue(path + '/definitionId', 'UNKNOWN_CAPABILITY', `Install the extension that defines ${capability}.`.slice(0, 512))
         inputs.push([key, contract
           ? { availability: 'stale', receivedAt: sampleTime, value: v2WorstCaseValue(contract.report) as Extract<V1RuntimeInputState, { availability: 'stale' }>['value'] }
           : { availability: 'unavailable', receivedAt: sampleTime, value: null }])
@@ -105,7 +108,7 @@ export async function prepareRevisionBindings(
         } else if (!available.includes(capability)) {
           issue(bindingPath, 'INCOMPATIBLE_RESOURCE', 'Choose a resource with the capability required by this input.')
         } else {
-          const actions = declaredActions(manifest, key)
+          const actions = declaredActions(manifest, key, capabilities)
           bindings.push({ instance_id: widget.id, input_key: key, resource_id: id, capability, actions })
           for (const action of actions) availableActions.push({ inputKey: key, action })
         }

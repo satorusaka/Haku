@@ -1,4 +1,4 @@
-import { fieldIssues, v2WidgetPackageMaxBytes, v2WidgetPackageSchema } from '@haku/contracts'
+import { fieldIssues, v2WidgetPackageMaxBytes, v2WidgetPackageSchemaFor } from '@haku/contracts'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import { z } from 'zod'
@@ -6,6 +6,7 @@ import { inV1Transaction } from '../../database.ts'
 import { auditedChange, humanAudit, recordAudit } from '../operations/audit.ts'
 import { createPaging, validate } from '../../http.ts'
 import { V1Problem } from '../../problem.ts'
+import { readCapabilityRegistry } from '../extensions/capabilities.ts'
 import { requireOwner, requireSession } from '../identity/http.ts'
 import type { RuntimeChanges } from '../runtime/changes.ts'
 import { activateWidgetVersion, retireWidgetDefinition } from './activation.ts'
@@ -27,7 +28,8 @@ export function registerWidgetRoutes(app: FastifyInstance, pool: Pool, cursorKey
 
   app.post('/api/v1/widgets/imports', { bodyLimit: v2WidgetPackageMaxBytes }, async (request, reply) => {
     const owner = await requireOwner(pool, request)
-    const manifest = v2WidgetPackageSchema.safeParse(request.body)
+    // An imported widget may use the capabilities of any installed extension.
+    const manifest = v2WidgetPackageSchemaFor(await readCapabilityRegistry(pool)).safeParse(request.body)
     if (!manifest.success) {
       const issues = fieldIssues(manifest.error).slice(0, 100).map(issue => ({
         ...issue, path: issue.path.slice(0, 512), message: issue.message.slice(0, 256),

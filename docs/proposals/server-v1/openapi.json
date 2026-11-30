@@ -10374,6 +10374,30 @@
               "additionalProperties": false
             }
           },
+          "capabilities": {
+            "description": "Capability definitions the extension adds; each name starts with the extension ID.",
+            "maxItems": 8,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "maxLength": 180,
+                  "pattern": "^(?:[a-z0-9][a-z0-9_-]*\\/)*[a-z0-9][a-z0-9_.-]*\\.json$"
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                }
+              },
+              "required": [
+                "path",
+                "sha256"
+              ],
+              "additionalProperties": false
+            }
+          },
           "connector": {
             "type": "object",
             "properties": {

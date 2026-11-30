@@ -155,3 +155,25 @@ test('controls send arguments that match the action', () => {
     'setRange takes a whole number, so min and step must be whole numbers.',
   ])
 })
+
+test('stored widget versions may use capabilities the client does not know', async () => {
+  const { v2StoredWidgetPackageSchema, v2WidgetPackageSchema, v1ExtensionManifestSchema } = await import('@haku/contracts')
+  const stored = widget(stack(
+    { type: 'text', role: 'title', text: { bind: 'contrib.login' } },
+    { type: 'button', input: 'contrib', action: 'refresh', label: 'Refresh' },
+    { type: 'toggle', input: 'light', action: 'setPower', value: true },
+  ))
+  assert.deepEqual(messages(v2WidgetPackageSchema.safeParse(stored)), ['Unknown capability github.contributions.v1.'])
+  assert.ok(v2StoredWidgetPackageSchema.safeParse(stored).success)
+  const badStandard = widget(stack({ type: 'text', role: 'title', text: { bind: 'light.brightness' } }))
+  assert.deepEqual(messages(v2StoredWidgetPackageSchema.safeParse(badStandard)), ['light.power.v1 has no field brightness.'],
+    'standard capabilities are still checked')
+
+  const manifest = {
+    formatVersion: 1, id: 'example.github', title: 'GitHub', repository: 'example/haku-github', version: '1.0.0',
+    compatibility: { serverMajor: 1 }, widgets: [], capabilities: [{ path: 'contributions.capability.json', sha256: 'a'.repeat(64) }],
+  }
+  assert.ok(v1ExtensionManifestSchema.safeParse(manifest).success)
+  const many = { ...manifest, capabilities: Array.from({ length: 9 }, (_, index) => ({ path: `c${index}.json`, sha256: 'a'.repeat(64) })) }
+  assert.equal(v1ExtensionManifestSchema.safeParse(many).success, false)
+})
