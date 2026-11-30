@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { DisplayGrid, DisplaySurface, referenceCellPitch, WidgetV2, type WidgetIntent } from '@haku/renderer-react'
+import { DisplayGrid, DisplaySurface, referenceCellPitch, renditionWidth, WidgetV2, type WidgetIntent } from '@haku/renderer-react'
 import { displayV1 } from '@haku/browser/v1'
 import type { GridProfile, V1AppearanceSchedule, V1DisplaySettings } from '@haku/contracts'
 import '@haku/renderer-react/style.css'
@@ -32,6 +32,8 @@ function ReactDisplay() {
   const swipe = useRef<{ x: number; y: number; id: number; horizontal?: boolean } | null>(null)
   const [drag, setDrag] = useState(0)
   const [settling, setSettling] = useState(false)
+  // A page change slides the outgoing page off as the next one comes in (ADR-029), for swipes, edge buttons and keys.
+  const [slide, setSlide] = useState<Slide | null>(null)
   const controlTimer = useRef<number | undefined>(undefined)
   const preference = settings.orientation
   const idleSeconds = settings.idleReturnSeconds
@@ -65,23 +67,48 @@ function ReactDisplay() {
   const layout = page?.layouts[orientation]
   const live = Boolean(page && profile && layout)
 
+  // Every page's background image is fetched and decoded up front, so a page change shows its image at once.
+  const preloaded = useRef(new Map<string, HTMLImageElement>())
+  const longSide = profile ? Math.max(profile.widthCssPx, profile.heightCssPx) : 0
+  useEffect(() => {
+    if (!config || !longSide) return
+    const width = renditionWidth(longSide, window.devicePixelRatio || 1, settings.lowPower)
+    const wanted = new Map<string, HTMLImageElement>()
+    for (const item of config.pages) {
+      const background = pageBackground(config, item)
+      if (background?.type !== 'image') continue
+      const src = displayV1.imageUrl(background.imageId, width)
+      const image = preloaded.current.get(src) ?? Object.assign(new Image(), { decoding: 'async', src })
+      if (!preloaded.current.has(src)) void image.decode().catch(() => undefined)
+      wanted.set(src, image)
+    }
+    preloaded.current = wanted
+  }, [config, longSide, settings.lowPower])
+
   /** Edge controls show for 3 seconds after a tap at an edge, or while they have focus (ADR-029). */
   function showControls() {
     setControls(true)
     window.clearTimeout(controlTimer.current)
     controlTimer.current = window.setTimeout(() => setControls(false), 3000)
   }
-  function goTo(target: number) {
-    if (target === order.length) { setOnSettings(true); return }
-    const next = order[target]
-    if (!next) return
-    setOnSettings(false)
-    if (next !== page?.id) controller.navigate(next)
+  function goTo(target: number, offset = 0) {
+    const from: SlideView | undefined = onSettings ? settingsView : page?.id
+    if (target === order.length) setOnSettings(true)
+    else {
+      const next = order[target]
+      if (!next) return
+      setOnSettings(false)
+      if (next !== page?.id) controller.navigate(next)
+    }
+    if (from === undefined || target === position || reducedMotion) return
+    // The track starts where the finger left it, then on the next frame moves one screen over.
+    setSlide({ from, step: target > position ? 1 : -1, offset, moving: false, key: Date.now() })
+    requestAnimationFrame(() => requestAnimationFrame(() => setSlide(current => current && { ...current, moving: true })))
   }
-  function move(step: number) {
+  function move(step: number, offset = 0) {
     const target = position + step
     if (target < 0 || target > order.length) return false
-    goTo(target)
+    goTo(target, offset)
     return true
   }
   function goHome() {
@@ -131,11 +158,10 @@ function ReactDisplay() {
     const y = event.clientY - first.y
     if (first.horizontal && Math.abs(x) >= Math.min(120, bounds.width * 0.18)) {
       const step = x < 0 ? 1 : -1
-      if (move(step)) {
-        // The next page slides in from the side it was dragged from.
+      // The dragged page carries on off screen as the next one follows it in.
+      if (move(step, x)) {
         setSettling(false)
-        setDrag(-step * Math.min(bounds.width, 160))
-        requestAnimationFrame(() => { setSettling(true); setDrag(0) })
+        setDrag(0)
         return
       }
     }
@@ -206,20 +232,19 @@ function ReactDisplay() {
     document.documentElement.dataset.hdUi = style.appearance
     document.documentElement.style.setProperty('--hd-ui-key', style.keyColor)
   }, [style.appearance, style.keyColor])
-  const dots = order.length > 0 && (drag !== 0 || controls)
-  return <DisplaySurface style={style}>
-    <main className="react-display" data-dimmed={dimmed || undefined} style={brightness < 100 ? { filter: `brightness(${brightness / 100})` } : undefined}
-      onPointerDown={startSwipe} onPointerMove={moveSwipe} onPointerUp={finishSwipe}
-      onPointerCancel={() => { swipe.current = null; setSettling(true); setDrag(0) }}>
-      {live ? <div className="react-display-pager" data-settling={settling || undefined} style={drag ? { transform: `translateX(${drag}px)` } : undefined}
-        onTransitionEnd={() => setSettling(false)}>
-        {onSettings ? <Suspense fallback={<section className="react-display-settings-page" aria-label="Display settings" />}><SettingsPage settings={settings} runtime={runtime} save={save} saving={saving} error={settingsError}
+  const current: SlideView = onSettings ? settingsView : page?.id ?? ''
+  /** The settings page, or a published page laid out for this orientation. */
+  function viewContent(view: SlideView) {
+    if (view === settingsView) return <Suspense fallback={<section className="react-display-settings-page" aria-label="Display settings" />}><SettingsPage settings={settings} runtime={runtime} save={save} saving={saving} error={settingsError}
           displayName={state.displayName ?? 'Haku display'}
           details={[state.snapshot && `Revision ${state.snapshot.revisionId.slice(0, 7)}`, state.cacheAvailable ? 'offline cache on' : 'offline cache unavailable'].filter(Boolean).join(' · ')}
           bounds={bounds} profile={profile} orientations={Boolean(config?.profiles.landscape && config.profiles.portrait)}
           banners={banners} onBanners={setBanners} onCalibrate={() => setCalibrating(true)} onUnpair={unpair} /></Suspense>
-        : <Viewport profile={profile!} bounds={bounds} mismatch={mismatch && !fill} fill={fill}>
-          <DisplayGrid page={page!} layout={layout} profile={profile!} background={pageBackground(config, page)} imageUrl={displayV1.imageUrl} renderWidget={(widget, rows, cols) => {
+    const shown = config?.pages.find(item => item.id === view)
+    const shownLayout = shown?.layouts[orientation]
+    if (!shown || !shownLayout) return null
+    const content = <Viewport profile={profile!} bounds={bounds} mismatch={mismatch && !fill} fill={fill}>
+          <DisplayGrid page={shown} layout={shownLayout} profile={profile!} background={pageBackground(config, shown)} imageUrl={displayV1.imageUrl} renderWidget={(widget, rows, cols) => {
             const live = frames.get(widget.id)
             const data = live && !state.ready ? {
               ...live, availableActions: [],
@@ -236,7 +261,24 @@ function ReactDisplay() {
             const title = widget.settings.label
             return <article className="react-display-placeholder">{typeof title === 'string' && title ? title : 'Widget'}<small>Preview unavailable</small></article>
           }} />
-        </Viewport>}
+        </Viewport>
+    // A page leaving or arriving keeps its own surface and colour overrides.
+    return shown.id === page?.id ? content
+      : <DisplaySurface style={{ ...displayStyle(settings, night, shown, true), cellPitch: referenceCellPitch }}>{content}</DisplaySurface>
+  }
+  const dots = order.length > 0 && (drag !== 0 || controls)
+  return <DisplaySurface style={style}>
+    <main className="react-display" data-dimmed={dimmed || undefined} style={brightness < 100 ? { filter: `brightness(${brightness / 100})` } : undefined}
+      onPointerDown={startSwipe} onPointerMove={moveSwipe} onPointerUp={finishSwipe}
+      onPointerCancel={() => { swipe.current = null; setSettling(true); setDrag(0) }}>
+      {live ? <div className="react-display-pager" data-settling={settling || undefined} style={drag ? { transform: `translateX(${drag}px)` } : undefined}
+        onTransitionEnd={() => setSettling(false)}>
+        {slide ? <div key={slide.key} className="react-display-slide" data-moving={slide.moving || undefined}
+          style={{ transform: slide.moving ? `translateX(${-slide.step * 100}%)` : `translateX(${slide.offset}px)` }}
+          onTransitionEnd={event => { if (event.target === event.currentTarget) setSlide(null) }}>
+          <div className="react-display-slide-pane" aria-hidden inert>{viewContent(slide.from)}</div>
+          <div className="react-display-slide-pane" style={{ left: `${slide.step * 100}%` }}>{viewContent(current)}</div>
+        </div> : viewContent(current)}
       </div> : <section className="react-display-message" data-mode={state.firstLoad ? 'first-load' : state.mode}>
         <p className="react-display-eyebrow">Haku display</p>
         <h1>{message.title}</h1>
@@ -284,6 +326,10 @@ function Viewport({ profile, bounds, mismatch, fill, children }: {
     <div style={{ transformOrigin: 'top left', transform: `scale(${scale})` }}>{children}</div>
   </div>
 }
+
+const settingsView = '#settings'
+type SlideView = string
+type Slide = { from: SlideView; step: 1 | -1; offset: number; moving: boolean; key: number }
 
 /** Calibrate screen (R15): corner marks and the grid over the whole screen, then keep the profile or fill this screen. */
 function Calibration({ profile, bounds, fill, onChoose, onClose }: {

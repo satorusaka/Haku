@@ -177,18 +177,26 @@ function HoldButton({ label, onHold }: { label: string; onHold: () => void }) {
 function PinPad({ verifier, onUnlock }: { verifier: NonNullable<V1RuntimeSettings['pin']>; onUnlock: () => void }) {
   const [digits, setDigits] = useState('')
   const [state, setState] = useState<'idle' | 'checking' | 'wrong'>('idle')
-  async function check(value: string) {
-    setState('checking')
-    if (await pinMatches(value, verifier)) onUnlock()
-    else { setState('wrong'); setDigits('') }
+  const latest = useRef('')
+  // The PIN can be 4 to 8 digits, so from the fourth digit on each entry is tried quietly; the right PIN opens
+  // settings without OK. OK, or an eighth digit, says when a wrong PIN is wrong.
+  async function check(value: string, quiet: boolean) {
+    if (!quiet) setState('checking')
+    const matches = await pinMatches(value, verifier)
+    if (latest.current !== value) return
+    if (matches) onUnlock()
+    else if (!quiet) { setState('wrong'); setDigits(''); latest.current = '' }
   }
   function press(key: string) {
     if (state === 'checking') return
-    if (key === 'delete') { setDigits(value => value.slice(0, -1)); return }
-    if (key === 'enter') { if (digits.length >= 4) void check(digits); return }
-    const next = (digits + key).slice(0, 8)
+    if (key === 'delete') { setDigits(value => { latest.current = value.slice(0, -1); return latest.current }); return }
+    if (key === 'enter') { if (digits.length >= 4) void check(digits, false); return }
+    if (digits.length >= 8) return
+    const next = digits + key
+    latest.current = next
     setDigits(next)
     setState('idle')
+    if (next.length >= 4) void check(next, next.length < 8)
   }
   return <div className="mx-auto grid w-[min(340px,100%)] justify-items-center gap-3 pt-[4vh] text-center">
     <p className="m-0 font-mono text-xs tracking-widest text-muted-foreground uppercase">Display settings</p>
