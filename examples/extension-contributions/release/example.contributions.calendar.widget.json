@@ -1,0 +1,152 @@
+{
+  "formatVersion": 2,
+  "key": "example.contributions.calendar",
+  "release": "1.0.0",
+  "title": "Contributions",
+  "inputs": {
+    "contrib": {
+      "capability": "example.contributions.calendar.v1"
+    }
+  },
+  "settingDefaults": {},
+  "palette": {
+    "leaf": {
+      "light": "#1a7f37",
+      "dark": "#3fb950"
+    }
+  },
+  "layouts": [
+    {
+      "footprint": "4x2",
+      "root": {
+        "type": "stack",
+        "axis": "vertical",
+        "children": [
+          {
+            "type": "stack",
+            "axis": "horizontal",
+            "children": [
+              {
+                "type": "icon",
+                "icon": {
+                  "name": "github"
+                }
+              },
+              {
+                "type": "text",
+                "role": "label",
+                "text": {
+                  "bind": "contrib.login"
+                }
+              },
+              {
+                "type": "spacer"
+              },
+              {
+                "type": "button",
+                "icon": {
+                  "name": "refresh"
+                },
+                "input": "contrib",
+                "action": "refresh"
+              }
+            ]
+          },
+          {
+            "type": "gridRepeat",
+            "limit": 371,
+            "flow": "column",
+            "lines": 7,
+            "gap": 2,
+            "cell": {
+              "type": "shape",
+              "shape": "roundedSquare",
+              "fill": {
+                "ramp": {
+                  "palette": "leaf"
+                },
+                "step": {
+                  "op": "scale",
+                  "value": {
+                    "bind": "item.count"
+                  },
+                  "domain": [
+                    0,
+                    8
+                  ],
+                  "steps": 5
+                },
+                "steps": 5
+              }
+            },
+            "items": {
+              "bind": "contrib.days"
+            }
+          },
+          {
+            "type": "text",
+            "role": "caption",
+            "text": {
+              "op": "format",
+              "value": {
+                "bind": "contrib.total"
+              },
+              "style": "number",
+              "unit": "contributions"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "footprint": "2x2",
+      "root": {
+        "type": "stack",
+        "axis": "vertical",
+        "children": [
+          {
+            "type": "stack",
+            "axis": "horizontal",
+            "children": [
+              {
+                "type": "icon",
+                "icon": {
+                  "name": "github"
+                }
+              },
+              {
+                "type": "text",
+                "role": "label",
+                "text": {
+                  "bind": "contrib.login"
+                }
+              }
+            ]
+          },
+          {
+            "type": "value",
+            "accent": true,
+            "transition": "numberRoll",
+            "value": {
+              "bind": "contrib.total"
+            }
+          },
+          {
+            "type": "text",
+            "role": "caption",
+            "text": "contributions this year"
+          },
+          {
+            "type": "button",
+            "label": "Refresh",
+            "icon": {
+              "name": "refresh"
+            },
+            "input": "contrib",
+            "action": "refresh"
+          }
+        ]
+      }
+    }
+  ]
+}

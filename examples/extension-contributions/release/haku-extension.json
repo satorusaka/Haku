@@ -1,0 +1,22 @@
+{
+  "formatVersion": 1,
+  "id": "example.contributions",
+  "title": "Example contributions",
+  "repository": "example-public/haku-example-contributions",
+  "version": "1.0.0",
+  "compatibility": {
+    "serverMajor": 1
+  },
+  "widgets": [
+    {
+      "path": "example.contributions.calendar.widget.json",
+      "sha256": "43a26656258365af52d5cd9737a46750da087c21d59fb2675dcf8379a364a2d4"
+    }
+  ],
+  "capabilities": [
+    {
+      "path": "example.contributions.calendar.v1.capability.json",
+      "sha256": "ca125e2257a187c2efbf3b6e23d5b0a827ef5f9748f3848a66fb93355ab94a86"
+    }
+  ]
+}

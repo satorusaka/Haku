@@ -49,4 +49,55 @@ node packages/sdk/src/cli.ts build path/to/widget.ts --out dist
 - `preview` serves a page on port 5180 that shows every layout in Solid and Glass, light and dark, Tinted, Low power and 200% zoom, using your preview data. It reloads as you save, and pressing a control shows the command it would send.
 - `build` writes `<key>.widget.json` for each widget the entry exports. An entry can export a single `defineWidget` result or a record of them.
 
-An extension that defines its own capabilities passes its capability files with `--capabilities contributions.capability.json`, comma-separated for several. Each file holds one capability in the [capability schema](presentation.md#capability-schemas) language, and `check` reports schema problems before it checks the widgets.
+## Define a capability
+
+An extension can define its own capabilities with `defineCapability`. A capability declares the report its resources send and the actions they accept, in the [capability schema](presentation.md#capability-schemas) language. Pass the capability to a widget's inputs, and build controls with `input(name)`. A control then only takes an action the capability declares, with the arguments that action takes, so a typo fails to compile.
+
+```ts
+import { Caption, defineCapability, defineWidget, HStack, Label, Value, VStack } from '@haku/sdk'
+
+export const calendar = defineCapability({
+  name: 'example.contributions.calendar.v1',
+  report: { type: 'object', required: ['login', 'total'], properties: {
+    login: { type: 'string', maxLength: 39 },
+    total: { type: 'integer', minimum: 0 },
+  } },
+  actions: {
+    refresh: { args: { type: 'object', properties: {} } },
+    setRange: { args: { type: 'object', required: ['weeks'], properties: { weeks: { type: 'integer', minimum: 1, maximum: 53 } } } },
+  },
+})
+const contrib = calendar.input('contrib')
+
+export const widget = defineWidget({
+  key: 'example.contributions.calendar', release: '1.0.0', title: 'Contributions',
+  inputs: { contrib: calendar },
+  layouts: {
+    '2x2': VStack([
+      HStack([Label(contrib.bind('login'))]),
+      Value(contrib.bind('total'), { accent: true }),
+      contrib.Button('refresh', { icon: 'refresh', label: 'Refresh' }),
+      contrib.Button('setRange', { args: { weeks: 4 }, label: 'Month' }),
+    ]),
+  },
+})
+
+export default { calendar, widget }
+```
+
+- `contrib.bind('total')` binds a report field. The first field name is checked against the report.
+- `contrib.Button(action, { args })` requires each required argument and checks each value's type. An argument can also be bound, such as `contrib.bind('total')`.
+- `contrib.Toggle`, `contrib.Slider` and `contrib.Stepper` only accept an action that takes one true or false value, or one number.
+- Name a capability with your extension's ID first and a version last. Once installed, a name keeps its schema, so a changed schema needs a new version, such as `.v2`. See [Capabilities](extensions.md#capabilities).
+
+`check` and `build` validate the entry's own capabilities and check its widgets against them. `build` also writes `<name>.capability.json` for each one, ready to list in `haku-extension.json`.
+
+A widget can use a capability another extension defines. Name that extension's `haku-extension.json`, or its capability files, with `--capabilities`, comma-separated for several. Haku also needs that extension installed first.
+
+```bash
+node packages/sdk/src/cli.ts check src/index.ts --capabilities ../other-extension/haku-extension.json
+```
+
+`preview` takes the same option. For an input without preview data, it generates a report from the capability's schema: every field, lists filled to their limit and numbers spread across their bounds. It also offers every action the capability declares, unless `preview.actions` lists some.
+
+The [contributions example](../../examples/extension-contributions/README.md) is a complete extension: a capability with a `refresh` action, a widget, and an offline adapter that serves made-up data.

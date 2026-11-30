@@ -1,9 +1,12 @@
 // @haku/sdk: TypeScript builders for Haku widget packages (format version 2, ADR-031).
 // Builders only produce data; validation is the same v2 validator the server runs at import.
 import { v2StandardCapabilities, v2WidgetPackageSchemaFor } from '@haku/contracts'
-import type { V2CapabilityRegistry, V2Color, V2Expression, V2IconName, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
+import type { V2CapabilityDefinition, V2CapabilityRegistry, V2Color, V2Expression, V2IconName, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
+import type { DefinedCapability } from './capability.ts'
 
-export type { V2CapabilityRegistry, V2Color, V2Expression, V2IconName, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
+export type { V2CapabilityDefinition, V2CapabilityRegistry, V2Color, V2Expression, V2IconName, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
+export { defineCapability, isDefinedCapability } from './capability.ts'
+export type { ActionArgs, CapabilityInput, CapabilitySpec, DefinedCapability, ReportField } from './capability.ts'
 
 type Expr = V2Expression
 type Common = Pick<V2WidgetNode, 'id' | 'when' | 'accent' | 'priority' | 'transition'>
@@ -11,9 +14,9 @@ type Of<T extends V2WidgetNode['type']> = Extract<V2WidgetNode, { type: T }>
 type Options<T extends V2WidgetNode['type'], Omit_ extends string = never> = Omit<Of<T>, 'type' | Omit_>
 
 // Expressions.
-export const bind = (path: string): Expr => ({ bind: path })
-export const setting = (name: string): Expr => ({ bind: `setting.${name}` })
-export const item = (field?: string): Expr => ({ bind: field ? `item.${field}` : 'item' })
+export const bind = (path: string): { bind: string } => ({ bind: path })
+export const setting = (name: string): { bind: string } => ({ bind: `setting.${name}` })
+export const item = (field?: string): { bind: string } => ({ bind: field ? `item.${field}` : 'item' })
 export const index: Expr = { bind: 'index' }
 const compare = (cmp: 'eq' | 'ne' | 'gt' | 'gte' | 'lt' | 'lte') => (a: Expr, b: Expr): Expr => ({ op: 'compare', cmp, args: [a, b] })
 export const eq = compare('eq'), ne = compare('ne'), gt = compare('gt'), gte = compare('gte'), lt = compare('lt'), lte = compare('lte')
@@ -104,7 +107,8 @@ export type WidgetSpec = {
   key: string
   release: string
   title: string
-  inputs?: Record<string, string>
+  /** Each input's capability: a name, or a capability from `defineCapability`. */
+  inputs?: Record<string, string | Pick<DefinedCapability, 'name' | 'definition'>>
   settings?: Record<string, string | number | boolean | null>
   palette?: Record<string, { light: string; dark: string }>
   container?: V2WidgetPackage['container']
@@ -116,11 +120,12 @@ export type WidgetSpec = {
 export type WidgetPreview = {
   inputs?: Record<string, unknown>
   settings?: Record<string, string | number | boolean | null>
-  /** Actions the preview treats as available. */
+  /** Actions the preview treats as available. Defaults to every action of each input's capability. */
   actions?: Record<string, string[]>
 }
 
-export type DefinedWidget = { package: V2WidgetPackage; preview?: WidgetPreview }
+/** A widget package, its preview data, and the capabilities its inputs were given as definitions. */
+export type DefinedWidget = { package: V2WidgetPackage; preview?: WidgetPreview; capabilities?: V2CapabilityDefinition[] }
 
 /**
  * Defines a widget. Returns the version 2 package and any preview data; call `validate` (or
@@ -133,19 +138,22 @@ export function defineWidget(spec: WidgetSpec): DefinedWidget {
   })
   const pkg: V2WidgetPackage = {
     formatVersion: 2, key: spec.key, release: spec.release, title: spec.title,
-    inputs: Object.fromEntries(Object.entries(spec.inputs ?? {}).map(([name, capability]) => [name, { capability }])),
+    inputs: Object.fromEntries(Object.entries(spec.inputs ?? {}).map(([name, capability]) =>
+      [name, { capability: typeof capability === 'string' ? capability : capability.name }])),
     settingDefaults: spec.settings ?? {},
     ...(spec.palette ? { palette: spec.palette } : {}),
     ...(spec.container ? { container: spec.container } : {}),
     ...(spec.assets ? { assets: spec.assets } : {}),
     layouts,
   }
-  return spec.preview ? { package: pkg, preview: spec.preview } : { package: pkg }
+  const defined = [...new Map(Object.values(spec.inputs ?? {}).filter(capability => typeof capability !== 'string')
+    .map(capability => [capability.name, capability.definition] as const)).values()]
+  return { package: pkg, ...(spec.preview ? { preview: spec.preview } : {}), ...(defined.length ? { capabilities: defined } : {}) }
 }
 
 export type ValidationIssue = { path: string; message: string }
 
-/** Validates a package with the server's rules. Extensions pass the capabilities they define. */
+/** Validates a package with the server's rules. Extensions pass the capabilities they define and those they depend on. */
 export function validate(pkg: V2WidgetPackage, capabilities: V2CapabilityRegistry = {}): ValidationIssue[] {
   const result = v2WidgetPackageSchemaFor({ ...v2StandardCapabilities, ...capabilities }).safeParse(pkg)
   return result.success ? [] : result.error.issues.map(issue => ({ path: issue.path.join('.'), message: issue.message }))

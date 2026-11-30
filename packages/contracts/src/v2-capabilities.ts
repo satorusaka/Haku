@@ -144,6 +144,38 @@ export function v2WorstCaseValue(schema: V2ValueSchema): unknown {
   }
 }
 
+/** A deterministic number in [0, 1) for a path, so samples vary by field and list position but not between runs. */
+function noise(path: string) {
+  let hash = 2166136261
+  for (let index = 0; index < path.length; index++) hash = Math.imul(hash ^ path.charCodeAt(index), 16777619)
+  return (hash >>> 0) / 2 ** 32
+}
+
+/**
+ * A plausible value the schema allows, for previews and fixtures: every declared field, lists filled to their
+ * limit, numbers spread within their bounds and text taken from the field name. The same schema gives the same value.
+ */
+export function v2SampleValue(schema: V2ValueSchema, path = 'value'): unknown {
+  const name = path.split('.').filter(part => !/^\d+$/.test(part)).at(-1) ?? 'value'
+  switch (schema.type) {
+    case 'boolean': return noise(path) < 0.7
+    case 'integer': case 'number': {
+      const low = schema.minimum ?? (schema.maximum !== undefined ? Math.min(0, schema.maximum - (schema.type === 'integer' ? 10 : 100)) : 0)
+      const high = schema.maximum ?? low + (schema.type === 'integer' ? 10 : 100)
+      const value = low + (high - low) * noise(path)
+      return schema.type === 'integer' ? Math.min(high, Math.max(low, Math.round(value))) : Math.round(value * 10) / 10
+    }
+    case 'string': {
+      if (schema.enum) return schema.enum[Math.floor(noise(path) * schema.enum.length)]
+      const text = name.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()
+      return (text.charAt(0).toUpperCase() + text.slice(1)).slice(0, schema.maxLength)
+    }
+    case 'array': return Array.from({ length: schema.maxItems }, (_, index) => v2SampleValue(schema.items, `${path}.${index}`))
+    case 'object':
+      return Object.fromEntries(Object.entries(schema.properties).map(([field, child]) => [field, v2SampleValue(child, `${path}.${field}`)]))
+  }
+}
+
 const safeText = (value: string) => !/[\p{Cc}\p{Cs}]/u.test(value.replace(/[\t\n]/g, ''))
 
 /** A Zod validator for values of the schema: reports, or an action's arguments. */

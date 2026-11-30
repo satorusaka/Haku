@@ -1,13 +1,17 @@
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import type { V1RuntimeWidgetState } from '@haku/contracts'
+import { v2CapabilityRegistry } from '@haku/contracts'
 import { defaultDisplayStyle, referenceCellPitch, StyledSurface, WidgetV2, type DisplayStyle } from '@haku/renderer-react'
 import '@haku/renderer-react/style.css'
 // @ts-expect-error: provided by the preview server, the author's entry module.
 import entry from 'virtual:haku-widget'
+// @ts-expect-error: provided by the preview server, the capability files named with --capabilities.
+import dependencyFiles from 'virtual:haku-capabilities'
 import type { DefinedWidget } from '../src/index.ts'
+import { previewCapabilities, previewState } from '../src/preview-data.ts'
 
-const widgets: DefinedWidget[] = 'package' in entry ? [entry] : Object.values(entry)
+const widgets: DefinedWidget[] = 'package' in entry ? [entry] : Object.values(entry).filter(value => typeof value === 'object' && value !== null && 'package' in value) as DefinedWidget[]
+const dependencies = v2CapabilityRegistry(dependencyFiles)
 const styles: { name: string; style: Partial<DisplayStyle> }[] = [
   { name: 'Solid · Dark', style: {} },
   { name: 'Solid · Light', style: { appearance: 'light' } },
@@ -23,17 +27,14 @@ function Preview() {
   const now = new Date()
   return <div style={{ padding: 16, color: '#aaa', font: '12px system-ui' }}>
     <p>{log}</p>
-    {widgets.map(({ package: pkg, preview }) => <section key={pkg.key}>
+    {widgets.map(defined => {
+      const { package: pkg, preview } = defined
+      const capabilities = previewCapabilities(defined, dependencies)
+      const state = previewState(defined, capabilities, now)
+      return <section key={pkg.key}>
       <h2 style={{ color: '#eee', font: '600 14px system-ui' }}>{pkg.title} · {pkg.key} {pkg.release}</h2>
       {pkg.layouts.map(layout => {
         const [cols, rows] = layout.footprint === 'full' ? [10, 6] : layout.footprint.split('x').map(Number) as [number, number]
-        const state: V1RuntimeWidgetState = {
-          instanceId: pkg.key,
-          inputs: Object.fromEntries(Object.keys(pkg.inputs).map(key => [key, preview?.inputs?.[key] === undefined
-            ? { availability: 'unavailable', value: null, receivedAt: null }
-            : { availability: 'ready', value: preview.inputs[key], receivedAt: now.toISOString() }])) as V1RuntimeWidgetState['inputs'],
-          availableActions: Object.entries(preview?.actions ?? {}).flatMap(([inputKey, actions]) => actions.map(action => ({ inputKey, action: action as 'setPower' }))),
-        }
         const widget = { id: pkg.key, definitionId: pkg.key, settings: preview?.settings ?? {}, bindings: Object.fromEntries(Object.keys(pkg.inputs).map(key => [key, key])) }
         return <div key={layout.footprint} style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
           {styles.map(({ name, style: partial }) => {
@@ -45,7 +46,7 @@ function Preview() {
                 <div style={{ padding: 10, background: style.surface === 'glass' ? wallpaper : style.appearance === 'light' ? '#f9fafb' : '#0b0c0e' }}>
                   <div style={{ width: size(cols), height: size(rows) }}>
                     <WidgetV2 widget={widget} manifest={pkg} cols={layout.footprint === 'full' ? 0 : cols} rows={layout.footprint === 'full' ? 0 : rows}
-                      style={style} state={state} onIntent={intent => setLog(`${pkg.key}: ${intent.inputKey}.${intent.action} ${JSON.stringify(intent.args)}`)} />
+                      style={style} state={state} capabilities={capabilities} onIntent={intent => setLog(`${pkg.key}: ${intent.inputKey}.${intent.action} ${JSON.stringify(intent.args)}`)} />
                   </div>
                 </div>
               </StyledSurface>
@@ -53,7 +54,8 @@ function Preview() {
           })}
         </div>
       })}
-    </section>)}
+    </section>
+    })}
   </div>
 }
 

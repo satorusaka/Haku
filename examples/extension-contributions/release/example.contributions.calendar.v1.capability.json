@@ -1,0 +1,50 @@
+{
+  "name": "example.contributions.calendar.v1",
+  "report": {
+    "type": "object",
+    "required": [
+      "login",
+      "total",
+      "days"
+    ],
+    "properties": {
+      "login": {
+        "type": "string",
+        "maxLength": 39
+      },
+      "total": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "days": {
+        "type": "array",
+        "maxItems": 371,
+        "items": {
+          "type": "object",
+          "required": [
+            "date",
+            "count"
+          ],
+          "properties": {
+            "date": {
+              "type": "string",
+              "maxLength": 10
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      }
+    }
+  },
+  "actions": {
+    "refresh": {
+      "args": {
+        "type": "object",
+        "properties": {}
+      }
+    }
+  }
+}

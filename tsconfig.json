@@ -12,6 +12,6 @@
     "noEmit": true,
     "types": ["vite/client", "node"]
   },
-  "include": ["apps/**/*.ts", "packages/**/*.ts", "packages/sdk/preview/*.tsx"],
+  "include": ["apps/**/*.ts", "packages/**/*.ts", "packages/sdk/preview/*.tsx", "examples/extension-contributions/**/*.ts"],
   "exclude": ["apps/studio-web"]
 }
