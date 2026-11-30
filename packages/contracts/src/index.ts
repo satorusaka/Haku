@@ -23,7 +23,7 @@ export type { V2ArgumentsSchema, V2ArraySchema, V2CapabilityDefinition, V2Object
 export type { V2CapabilityContract, V2CapabilityRegistry, V2Color, V2Expression, V2WidgetLayout, V2WidgetNode, V2WidgetPackage } from './v2-widgets.ts'
 export {
   v1CommandRequestSchema, v1CommandSchema, v1DisplayFrameMaxBytes, v1DisplayStreamSchema,
-  v1DisplaySubprotocol, v1RuntimeSnapshotSchema, v1SnapshotMaxBytes, v1WidgetVersionSchema,
+  v1DisplaySettingsSubprotocol, v1DisplaySubprotocol, v1RuntimeSnapshotSchema, v1SnapshotMaxBytes, v1WidgetVersionSchema,
 } from './v1-runtime.ts'
 export type {
   V1Command, V1CommandRequest, V1DisplayStreamFrame, V1Navigation, V1RuntimeInputState, V1RuntimeSnapshot, V1RuntimeWidgetState,
@@ -57,3 +57,12 @@ export {
   v1ExtensionConnectionTestSchema, v1ExtensionConnectionSchema,
 } from './v1-extension-studio.ts'
 export type { V1ExtensionPreview, V1ExtensionReleaseList } from './v1-extension-studio.ts'
+
+export {
+  defaultDisplaySettings, isTimeZone, v1AppearanceScheduleSchema, v1DisplaySettingsDocumentSchema, v1DisplaySettingsSchema,
+  v1DisplaySettingsWriteSchema, v1HouseholdLocationSchema, v1HouseholdSchema, v1LocalSettingsImportSchema, v1PinVerifierSchema,
+  v1RuntimeSettingsSchema, v1SettingsPinWriteSchema, v1ViewportSchema,
+} from './v1-display-settings.ts'
+export type {
+  V1AppearanceSchedule, V1DisplaySettings, V1DisplaySettingsDocument, V1HouseholdLocation, V1RuntimeSettings,
+} from './v1-display-settings.ts'

@@ -6,6 +6,8 @@ import { v2StoredWidgetPackageSchema } from './v2-widgets.ts'
 export const v1SnapshotMaxBytes = 512 * 1024
 export const v1DisplayFrameMaxBytes = 256 * 1024
 export const v1DisplaySubprotocol = 'haku.display.v1'
+/** Offered before v1 by displays that understand settings frames (ADR-030). Older displays never receive them. */
+export const v1DisplaySettingsSubprotocol = 'haku.display.v1.settings'
 const id = z.uuid()
 const key = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/)
 const receivedAt = z.iso.datetime().nullable()
@@ -59,6 +61,8 @@ export const v1DisplayStreamSchema = z.discriminatedUnion('type', [
   frame.extend({ type: z.literal('heartbeat') }),
   frame.extend({ type: z.literal('revoked'), pairingId: id }),
   frame.extend({ type: z.literal('navigation'), ...navigation.shape }),
+  // Display settings or the household schedule changed (ADR-030): read GET /api/v1/runtime/settings again.
+  frame.extend({ type: z.literal('settings'), version: counter, householdVersion: counter }),
   frame.extend({
     type: z.literal('command.result'), revisionId: id, commandId: id,
     outcome: commandOutcome,
