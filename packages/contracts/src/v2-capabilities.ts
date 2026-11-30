@@ -1,0 +1,219 @@
+// Capability schemas (ADR-031, HAK-120). A capability declares the report a resource sends and the typed
+// actions it accepts, in a bounded subset of JSON Schema. One definition drives three things: the validator
+// for reports and action arguments, the typed contract the widget validator checks binds against, and a
+// worst-case report used for publish-time size checks.
+import { z } from 'zod'
+
+export const v2CapabilityReportMaxBytes = 64 * 1024
+export const v2CapabilityLimits = {
+  maxDepth: 6,
+  maxProperties: 32,
+  maxSchemaNodes: 256,
+  maxStringLength: 4096,
+  maxItems: 400,
+  maxEnumValues: 32,
+  maxActions: 16,
+  maxArguments: 8,
+} as const
+
+export type V2ScalarSchema =
+  | { type: 'boolean'; nullable?: boolean }
+  | { type: 'number' | 'integer'; minimum?: number; maximum?: number; nullable?: boolean }
+  | { type: 'string'; maxLength: number; enum?: string[]; nullable?: boolean }
+export type V2ObjectSchema = { type: 'object'; properties: Record<string, V2ValueSchema>; required?: string[]; nullable?: boolean }
+export type V2ArraySchema = { type: 'array'; items: V2ValueSchema; maxItems: number; nullable?: boolean }
+export type V2ValueSchema = V2ScalarSchema | V2ObjectSchema | V2ArraySchema
+export type V2ArgumentsSchema = { type: 'object'; properties: Record<string, V2ScalarSchema>; required?: string[] }
+
+/** What a bound resource reports and which typed actions it accepts. */
+export type V2CapabilityContract = { report: V2ObjectSchema; actions: Readonly<Record<string, { args: V2ArgumentsSchema }>> }
+export type V2CapabilityRegistry = Readonly<Record<string, V2CapabilityContract>>
+/** A capability file: a contract with its name. */
+export type V2CapabilityDefinition = V2CapabilityContract & { name: string }
+
+export const v2CapabilityNameSchema = z.string().max(128).regex(/^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+\.v[1-9][0-9]*$/,
+  'Name a capability like light.power.v1 or github.contributions.v1.')
+const propertyName = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/, 'Name a field with letters, digits and underscores, starting with a letter.')
+const actionName = z.string().regex(/^[a-z][A-Za-z0-9]{0,63}$/, 'Name an action in camelCase, such as setPower or refresh.')
+const finite = z.number().refine(Number.isFinite)
+const enumValue = z.string().min(1).max(64).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value))
+
+const scalarShapes = [
+  z.strictObject({ type: z.literal('boolean'), nullable: z.boolean().optional() }),
+  z.strictObject({ type: z.enum(['number', 'integer']), minimum: finite.optional(), maximum: finite.optional(), nullable: z.boolean().optional() }),
+  z.strictObject({
+    type: z.literal('string'), maxLength: z.int().min(1).max(v2CapabilityLimits.maxStringLength),
+    enum: z.array(enumValue).min(1).max(v2CapabilityLimits.maxEnumValues).optional(), nullable: z.boolean().optional(),
+  }),
+] as const
+const scalarSchema: z.ZodType<V2ScalarSchema> = z.discriminatedUnion('type', [...scalarShapes])
+const properties = <T>(value: z.ZodType<T>) => z.record(propertyName, value)
+  .refine(entries => Object.keys(entries).length <= v2CapabilityLimits.maxProperties, `An object declares at most ${v2CapabilityLimits.maxProperties} fields.`)
+const valueSchema: z.ZodType<V2ValueSchema> = z.lazy(() => z.discriminatedUnion('type', [
+  ...scalarShapes,
+  z.strictObject({ type: z.literal('object'), properties: properties(valueSchema), required: z.array(propertyName).optional(), nullable: z.boolean().optional() }),
+  z.strictObject({ type: z.literal('array'), items: valueSchema, maxItems: z.int().min(1).max(v2CapabilityLimits.maxItems), nullable: z.boolean().optional() }),
+]))
+const reportSchema = z.strictObject({ type: z.literal('object'), properties: properties(valueSchema), required: z.array(propertyName).optional() })
+const argumentsSchema = z.strictObject({
+  type: z.literal('object'),
+  properties: properties(scalarSchema).refine(entries => Object.keys(entries).length <= v2CapabilityLimits.maxArguments,
+    `An action takes at most ${v2CapabilityLimits.maxArguments} arguments.`),
+  required: z.array(propertyName).optional(),
+})
+
+type Issue = (path: (string | number)[], message: string) => void
+
+function checkSchema(schema: V2ValueSchema, path: (string | number)[], invalid: Issue) {
+  let nodes = 0
+  function visit(item: V2ValueSchema, at: (string | number)[], depth: number) {
+    nodes += 1
+    if (item.type === 'number' || item.type === 'integer') {
+      if (item.minimum !== undefined && item.maximum !== undefined && item.minimum > item.maximum) invalid([...at, 'minimum'], 'minimum must not exceed maximum.')
+      if (item.type === 'integer' && [item.minimum, item.maximum].some(bound => bound !== undefined && !Number.isSafeInteger(bound))) {
+        invalid(at, 'Integer bounds must be safe integers.')
+      }
+    }
+    if (item.type === 'string' && item.enum) {
+      if (new Set(item.enum).size !== item.enum.length) invalid([...at, 'enum'], 'List each enum value once.')
+      if (item.enum.some(value => value.length > item.maxLength)) invalid([...at, 'enum'], 'Enum values must fit maxLength.')
+    }
+    if (item.type !== 'object' && item.type !== 'array') return
+    if (depth >= v2CapabilityLimits.maxDepth) {
+      invalid(at, `A capability schema nests at most ${v2CapabilityLimits.maxDepth} objects or arrays.`)
+      return
+    }
+    if (item.type === 'array') {
+      visit(item.items, [...at, 'items'], depth + 1)
+      return
+    }
+    for (const [index, name] of (item.required ?? []).entries()) {
+      if (!Object.hasOwn(item.properties, name)) invalid([...at, 'required', index], `Required field ${name} is not declared in properties.`)
+    }
+    if (new Set(item.required ?? []).size !== (item.required ?? []).length) invalid([...at, 'required'], 'List each required field once.')
+    for (const [name, child] of Object.entries(item.properties)) visit(child, [...at, 'properties', name], depth + 1)
+  }
+  visit(schema, path, 0)
+  if (nodes > v2CapabilityLimits.maxSchemaNodes) invalid(path, `A capability schema declares at most ${v2CapabilityLimits.maxSchemaNodes} fields in all; this one declares ${nodes}.`)
+}
+
+const encoder = new TextEncoder()
+const jsonBytes = (value: unknown) => encoder.encode(JSON.stringify(value)).length
+
+export const v2CapabilityDefinitionSchema = z.strictObject({
+  name: v2CapabilityNameSchema,
+  report: reportSchema,
+  actions: z.record(actionName, z.strictObject({ args: argumentsSchema }))
+    .refine(actions => Object.keys(actions).length <= v2CapabilityLimits.maxActions, `A capability declares at most ${v2CapabilityLimits.maxActions} actions.`),
+}).superRefine((definition, ctx) => {
+  const invalid: Issue = (path, message) => ctx.addIssue({ code: 'custom', path, message })
+  checkSchema(definition.report, ['report'], invalid)
+  for (const [name, action] of Object.entries(definition.actions)) checkSchema(action.args, ['actions', name, 'args'], invalid)
+  const bytes = jsonBytes(v2WorstCaseValue(definition.report))
+  if (bytes > v2CapabilityReportMaxBytes) {
+    invalid(['report'], `The largest report this schema allows is ${bytes} bytes; the limit is ${v2CapabilityReportMaxBytes}. Lower maxItems or maxLength.`)
+  }
+})
+
+/** The JSON value the schema allows that serialises to the most bytes. */
+export function v2WorstCaseValue(schema: V2ValueSchema): unknown {
+  switch (schema.type) {
+    case 'boolean': return false
+    case 'integer': {
+      const bounds = [schema.minimum ?? -Number.MAX_SAFE_INTEGER, schema.maximum ?? Number.MAX_SAFE_INTEGER]
+      return bounds.reduce((a, b) => String(b).length > String(a).length ? b : a)
+    }
+    case 'number': {
+      const { minimum: min, maximum: max } = schema
+      const candidates = [-2.2250738585072014e-308, 2.2250738585072014e-308, -Number.MAX_VALUE, Number.MAX_VALUE]
+      if (min !== undefined) candidates.push(min)
+      if (max !== undefined) candidates.push(max)
+      if (min !== undefined && max !== undefined) candidates.push(min + (max - min) * 0.1234567891234567)
+      const fits = candidates.filter(value => (min === undefined || value >= min) && (max === undefined || value <= max))
+      return fits.reduce((a, b) => String(b).length > String(a).length ? b : a)
+    }
+    case 'string':
+      // Three UTF-8 bytes per UTF-16 unit is the most a permitted character costs.
+      return schema.enum ? schema.enum.reduce((a, b) => encoder.encode(b).length > encoder.encode(a).length ? b : a) : '€'.repeat(schema.maxLength)
+    case 'array': {
+      const item = v2WorstCaseValue(schema.items)
+      return Array.from({ length: schema.maxItems }, () => item)
+    }
+    case 'object':
+      return Object.fromEntries(Object.entries(schema.properties).map(([name, child]) => [name, v2WorstCaseValue(child)]))
+  }
+}
+
+const safeText = (value: string) => !/[\p{Cc}\p{Cs}]/u.test(value.replace(/[\t\n]/g, ''))
+
+/** A Zod validator for values of the schema: reports, or an action's arguments. */
+export function v2ValueValidator(schema: V2ValueSchema): z.ZodType<unknown> {
+  let base: z.ZodType<unknown>
+  switch (schema.type) {
+    case 'boolean': base = z.boolean(); break
+    case 'number': case 'integer': {
+      let number = schema.type === 'integer' ? z.int() : z.number().refine(Number.isFinite)
+      if (schema.minimum !== undefined) number = number.refine(value => value >= schema.minimum!, `Use a value of at least ${schema.minimum}.`)
+      if (schema.maximum !== undefined) number = number.refine(value => value <= schema.maximum!, `Use a value of at most ${schema.maximum}.`)
+      base = number
+      break
+    }
+    case 'string':
+      base = schema.enum ? z.enum(schema.enum as [string, ...string[]]) : z.string().max(schema.maxLength).refine(safeText, 'Text may not contain control characters.')
+      break
+    case 'array': base = z.array(v2ValueValidator(schema.items)).max(schema.maxItems); break
+    case 'object': {
+      const required = new Set(schema.required ?? [])
+      base = z.strictObject(Object.fromEntries(Object.entries(schema.properties).map(([name, child]) => {
+        const field = v2ValueValidator(child)
+        return [name, required.has(name) ? field : field.optional()]
+      })))
+      break
+    }
+  }
+  return schema.nullable ? base.nullable() : base
+}
+
+/** Validates a report against its capability, including the size limit. */
+export function v2ReportValidator(contract: V2CapabilityContract) {
+  return v2ValueValidator(contract.report).refine(value => jsonBytes(value) <= v2CapabilityReportMaxBytes,
+    `A report is at most ${v2CapabilityReportMaxBytes} bytes.`)
+}
+
+/** Builds a registry from capability definitions; a name may appear once. */
+export function v2CapabilityRegistry(definitions: readonly V2CapabilityDefinition[]): V2CapabilityRegistry {
+  const registry: Record<string, V2CapabilityContract> = {}
+  for (const { name, report, actions } of definitions) {
+    if (Object.hasOwn(registry, name)) throw new Error(`Capability ${name} is defined twice.`)
+    registry[name] = { report, actions }
+  }
+  return registry
+}
+
+/** The schema reached by following a bind path's fields from a value schema, or undefined if no such field. */
+export function v2ResolveField(schema: V2ValueSchema, fields: readonly string[]): V2ValueSchema | undefined {
+  let current: V2ValueSchema | undefined = schema
+  for (const field of fields) {
+    if (!current) return undefined
+    if (current.type === 'object') current = Object.hasOwn(current.properties, field) ? current.properties[field] : undefined
+    else if (current.type === 'array') current = /^(?:0|[1-9][0-9]{0,2})$/.test(field) && Number(field) < current.maxItems ? current.items : undefined
+    else return undefined
+  }
+  return current
+}
+
+export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] = [
+  {
+    name: 'light.power.v1',
+    // A light reports its power and, when the provider knows it, its brightness as a 0-100 level (ADR-024).
+    report: { type: 'object', properties: { isOn: { type: 'boolean' }, level: { type: 'integer', minimum: 0, maximum: 100 } }, required: ['isOn'] },
+    actions: { setPower: { args: { type: 'object', properties: { isOn: { type: 'boolean' } }, required: ['isOn'] } } },
+  },
+  {
+    name: 'sensor.number.v1',
+    report: { type: 'object', properties: { value: { type: 'number' }, unit: { type: 'string', maxLength: 32 } }, required: ['value'] },
+    actions: {},
+  },
+]
+
+export const v2StandardCapabilities: V2CapabilityRegistry = v2CapabilityRegistry(v2StandardCapabilityDefinitions)

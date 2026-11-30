@@ -1,4 +1,4 @@
-import { v1SnapshotMaxBytes } from '@haku/contracts'
+import { v1SnapshotMaxBytes, v2StandardCapabilities, v2WorstCaseValue } from '@haku/contracts'
 import type { FieldIssue, V1Configuration, V1RuntimeInputState, V1RuntimeWidgetState } from '@haku/contracts'
 import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
@@ -10,7 +10,6 @@ type ResourceBinding = { instance_id: string; input_key: string; resource_id: st
 type RevisionBindings = { widgets: WidgetReference[]; resources: ResourceBinding[] }
 const sampleId = '00000000-0000-4000-8000-000000000000'
 const sampleTime = '2026-01-01T00:00:00.000Z'
-const maximumUnit = '\u0800'.repeat(32)
 
 export async function prepareRevisionBindings(
   db: PoolClient, displayId: string, configuration: V1Configuration, versions: WidgetVersion[],
@@ -93,10 +92,11 @@ export async function prepareRevisionBindings(
         if (!Object.hasOwn(manifest.inputs, key)) issue(path + '/bindings/' + key, 'UNKNOWN_WIDGET_INPUT', 'Choose an input declared by this widget.')
       }
       for (const [key, { capability }] of Object.entries(manifest.inputs)) {
-        inputs.push([key, {
-          availability: 'stale', receivedAt: sampleTime,
-          value: capability === powerControl.capability ? { isOn: false } : { value: -Number.MAX_VALUE, unit: maximumUnit },
-        }])
+        // Size the snapshot with the largest report the capability's schema allows.
+        const contract = Object.hasOwn(v2StandardCapabilities, capability) ? v2StandardCapabilities[capability] : undefined
+        inputs.push([key, contract
+          ? { availability: 'stale', receivedAt: sampleTime, value: v2WorstCaseValue(contract.report) as Extract<V1RuntimeInputState, { availability: 'stale' }>['value'] }
+          : { availability: 'unavailable', receivedAt: sampleTime, value: null }])
         const id = widget.bindings[key]
         const available = id ? resources.get(id) : undefined
         const bindingPath = path + '/bindings/' + key
