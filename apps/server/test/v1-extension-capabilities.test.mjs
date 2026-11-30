@@ -9,6 +9,7 @@ import { sha256 } from '../src/v1/modules/extensions/release.ts'
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
 import { HttpReadError } from '../src/v1/modules/integrations/bounded-http.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
+import { dropTestDatabase } from '../test-support/database.mjs'
 
 const origin = 'https://haku.test'
 const database = process.env.HAKU_V1_TEST_DATABASE_URL
@@ -90,8 +91,7 @@ test('extensions register capabilities that any widget can use, and names keep t
     await app?.close()
     await pool?.end()
     try {
-      await admin.query('DROP DATABASE IF EXISTS ' + name + ' WITH (FORCE)')
-      await admin.query('DROP ROLE IF EXISTS ' + role)
+      await dropTestDatabase(admin, name, role)
     } finally { await admin.end() }
   })
   await admin.query('CREATE DATABASE ' + name)

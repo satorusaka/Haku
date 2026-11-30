@@ -6,6 +6,7 @@ import { createV1App } from '../src/v1/app.ts'
 import { acquireV1Database, verifyV1Lock } from '../src/v1/database.ts'
 import { verifyV1Retention } from '../test-support/verify-v1-retention.mjs'
 import { checkV1Schema, checkV1ServingPrivileges, migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
+import { dropTestDatabase } from '../test-support/database.mjs'
 
 const testDatabase = process.env.HAKU_V1_TEST_DATABASE_URL
 
@@ -42,8 +43,7 @@ test('v1 PostgreSQL bootstraps atomically and keeps serving privileges separate'
   await admin.connect()
   t.after(async () => {
     try {
-      await admin.query(`DROP DATABASE IF EXISTS ${db} WITH (FORCE)`)
-      await admin.query(`DROP ROLE IF EXISTS ${role}`)
+      await dropTestDatabase(admin, db, role)
     } finally { await admin.end() }
   })
   await admin.query(`CREATE DATABASE ${db}`)

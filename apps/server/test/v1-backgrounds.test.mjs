@@ -9,6 +9,7 @@ import { acquireV1Database } from '../src/v1/database.ts'
 import { pruneUnusedImages, renderImage } from '../src/v1/modules/backgrounds/images.ts'
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
+import { dropTestDatabase } from '../test-support/database.mjs'
 
 const database = process.env.HAKU_V1_TEST_DATABASE_URL
 const origin = 'https://haku.test'
@@ -50,8 +51,7 @@ test('background images are shared by the household and shown only through publi
     try {
       await app?.close()
       await pool?.end()
-      await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`)
-      await admin.query(`DROP ROLE IF EXISTS ${role}`)
+      await dropTestDatabase(admin, name, role)
     } finally { await admin.end() }
   })
   await admin.query(`CREATE DATABASE ${name}`)

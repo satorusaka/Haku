@@ -6,6 +6,7 @@ import { acquireV1Database } from '../src/v1/database.ts'
 import { initializeHousehold } from '../src/v1/modules/identity/bootstrap.ts'
 import { invalidateV1RestoredAccess } from '../src/v1/restore.ts'
 import { checkV1Schema, migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
+import { dropTestDatabase } from '../test-support/database.mjs'
 
 const database = process.env.HAKU_V1_TEST_DATABASE_URL
 
@@ -17,8 +18,7 @@ test('v1 forward migration preserves data and restore cancels prior authority an
   await admin.connect()
   t.after(async () => {
     try {
-      await admin.query(`DROP DATABASE IF EXISTS ${databaseName} WITH (FORCE)`)
-      await admin.query(`DROP ROLE IF EXISTS ${role}`)
+      await dropTestDatabase(admin, databaseName, role)
     } finally { await admin.end() }
   })
   await admin.query(`CREATE DATABASE ${databaseName}`)

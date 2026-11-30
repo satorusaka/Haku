@@ -15,6 +15,7 @@ import { HttpReadError } from '../src/v1/modules/integrations/bounded-http.ts'
 import { createIntegrationLifecycle } from '../src/v1/modules/integrations/lifecycle.ts'
 import { createRuntimeCommands } from '../src/v1/modules/runtime/commands.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
+import { dropTestDatabase } from '../test-support/database.mjs'
 
 const origin = 'https://haku.test'
 const database = process.env.HAKU_V1_TEST_DATABASE_URL
@@ -128,8 +129,7 @@ test('external adapters serve extension capabilities and actions for linked conn
     await app?.close()
     await pool?.end()
     try {
-      await admin.query('DROP DATABASE IF EXISTS ' + name + ' WITH (FORCE)')
-      await admin.query('DROP ROLE IF EXISTS ' + role)
+      await dropTestDatabase(admin, name, role)
     } finally { await admin.end() }
   })
   await admin.query('CREATE DATABASE ' + name)
