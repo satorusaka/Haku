@@ -64,7 +64,10 @@ export function previewState(widget: DraftWidget, entry: CatalogEntry | undefine
       if (resource?.availability !== "ready" && resource?.availability !== "stale") {
         return [key, { availability: "unavailable" as const, value: null, receivedAt: null }]
       }
-      const value = capability === "light.power.v1" ? { isOn } : { value: null, unit: null }
+      const value = capability === "light.power.v1" ? { isOn }
+        : capability === "media.playback.v1" ? { state: "idle", supports: { play: false, pause: false, next: false, previous: false, setVolume: false } }
+        : capability === "calendar.events.v1" ? { events: [] }
+        : { value: null, unit: null }
       return [key, { availability: resource.availability, value, receivedAt: "2026-11-26T00:00:00Z" }]
     })),
     availableActions: Object.entries(inputs).flatMap(([key, capability]) => {

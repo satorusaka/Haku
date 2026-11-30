@@ -1,0 +1,169 @@
+import assert from 'node:assert/strict'
+import { randomBytes, randomUUID } from 'node:crypto'
+import { networkInterfaces } from 'node:os'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { test } from 'node:test'
+import pg from 'pg'
+import sharp from 'sharp'
+import { v1RuntimeSnapshotSchema } from '@haku/contracts'
+import { createV1App } from '../src/v1/app.ts'
+import { acquireV1Database } from '../src/v1/database.ts'
+import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
+import { createIntegrationLifecycle } from '../src/v1/modules/integrations/lifecycle.ts'
+import { createRuntimeCommands } from '../src/v1/modules/runtime/commands.ts'
+import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
+import { dropTestDatabase } from '../test-support/database.mjs'
+import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
+
+const origin = 'https://haku.test'
+const database = process.env.HAKU_V1_TEST_DATABASE_URL
+const password = 'test-only-media-widgets-password'
+const address = Object.values(networkInterfaces()).flat().find(item =>
+  item?.family === 'IPv4' && /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(item.address))?.address
+
+test('built-in Media and Calendar widgets show Home Assistant players and calendars, with artwork through the server', { skip: !database || !address, timeout: 30000 }, async t => {
+  const suffix = randomBytes(8).toString('hex')
+  const name = 'haku_media_widgets_' + suffix
+  const role = 'haku_media_widgets_' + suffix
+  const rolePassword = randomBytes(24).toString('hex')
+  const admin = new pg.Client({ connectionString: database })
+  await admin.connect()
+  let pool, app, lifecycle, commands
+  t.after(async () => {
+    await commands?.close()
+    await lifecycle?.close()
+    await app?.close()
+    await pool?.end()
+    try { await dropTestDatabase(admin, name, role) } finally { await admin.end() }
+  })
+  await admin.query('CREATE DATABASE ' + name)
+  await admin.query(`CREATE ROLE ${role} LOGIN PASSWORD '${rolePassword}'`)
+  const url = new URL(database)
+  url.pathname = '/' + name
+  const migration = await acquireV1Database(url.href, 'migrate', () => {})
+  try { await migrateV1Schema(migration.client, await readV1Migrations(), role) }
+  finally { await migration.close() }
+  url.username = role
+  url.password = rolePassword
+  pool = new pg.Pool({ connectionString: url.href })
+
+  const fixture = await fakeHomeAssistant(t, address)
+  const playerId = randomUUID().replaceAll('-', '')
+  const calendarId = randomUUID().replaceAll('-', '')
+  const picture = '/api/media_player_proxy/media_player.kitchen?cache=4f2a'
+  fixture.states = [...fixture.states, {
+    entity_id: 'media_player.kitchen', state: 'playing', last_updated: new Date().toISOString(),
+    attributes: {
+      friendly_name: 'Kitchen speaker', supported_features: 1 | 16 | 32 | 16384, media_title: 'Blue in Green', media_artist: 'Miles Davis',
+      entity_picture: picture + '&token=secret-token',
+    },
+  }, { entity_id: 'calendar.family', state: 'off', last_updated: new Date().toISOString(), attributes: { friendly_name: 'Family' } }]
+  fixture.registry = [...fixture.registry,
+    { id: playerId, entity_id: 'media_player.kitchen', disabled_by: null },
+    { id: calendarId, entity_id: 'calendar.family', disabled_by: null },
+  ]
+  const soon = Date.now() + 3600_000
+  fixture.serviceReply = call => call.domain === 'calendar'
+    ? { success: true, result: { context: {}, response: { 'calendar.family': { events: [
+      { summary: 'Dinner', start: new Date(soon).toISOString(), end: new Date(soon + 3600_000).toISOString() },
+    ] } } } }
+    : { success: true, result: {} }
+  fixture.images.set(picture, {
+    type: 'image/png', body: await sharp({ create: { width: 900, height: 900, channels: 3, background: { r: 20, g: 40, b: 200 } } }).png().toBuffer(),
+  })
+
+  lifecycle = createIntegrationLifecycle(pool, randomBytes(32), {})
+  commands = createRuntimeCommands(pool, lifecycle, () => assert.fail('Command worker failed.'))
+  const code = opaqueToken()
+  app = createV1App(() => true, false, {
+    pool, origin, cursorKey: randomBytes(32), integrations: lifecycle, commands, setup: { digest: digestToken(code), expiresAt: Date.now() + 600_000 },
+  })
+  await lifecycle.start()
+  await commands.start()
+  const inject = (method, path, payload, cookie) => app.inject({ method, url: path.startsWith('/api/') ? path : '/api/v1' + path, payload, headers: { origin, ...(cookie ? { cookie } : {}) } })
+  const login = await inject('POST', '/auth/bootstrap', { code, username: 'Owner', password })
+  const ownerCookie = login.headers['set-cookie'].split(';')[0]
+  async function owner(method, path, payload, status = 200) {
+    const response = await inject(method, path, payload, ownerCookie)
+    assert.equal(response.statusCode, status, method + ' ' + path + ' ' + response.body)
+    return response.body ? response.json() : undefined
+  }
+  async function waitFor(poll) {
+    for (let tick = 0; tick < 200; tick++) {
+      const result = await poll()
+      if (result) return result
+      await sleep(25)
+    }
+    assert.fail('The expected state was not reached.')
+  }
+
+  const integration = await owner('POST', '/integrations', { name: 'Home', kind: 'home-assistant', endpoint: fixture.origin, credential: fixture.credential }, 201)
+  const resources = await waitFor(async () => {
+    const { items } = await owner('GET', `/integrations/${integration.id}/resources`)
+    return items.length === 3 && items.every(item => item.availability === 'ready') && items
+  })
+  const player = resources.find(item => item.label === 'Kitchen speaker')
+  const family = resources.find(item => item.label === 'Family')
+  assert.deepEqual(player.capabilities, ['media.playback.v1'])
+  assert.deepEqual(family.capabilities, ['calendar.events.v1'])
+
+  const widgets = (await owner('GET', '/widgets')).items
+  const media = widgets.find(item => item.key === 'haku.media')
+  const calendar = widgets.find(item => item.key === 'haku.calendar')
+  assert.ok(media && calendar, 'both built-ins are installed')
+  const space = await owner('POST', '/spaces', { name: 'Kitchen' }, 201)
+  const display = await owner('POST', `/spaces/${space.id}/displays`, { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Kitchen screen' }, 201)
+  const displayPath = '/displays/' + display.id
+  const configuration = (await owner('GET', displayPath + '/draft')).configuration
+  const mediaId = randomUUID()
+  const calendarInstance = randomUUID()
+  configuration.pages[0].widgets.push(
+    { id: mediaId, definitionId: media.id, bindings: { media: player.id }, settings: {} },
+    { id: calendarInstance, definitionId: calendar.id, bindings: { calendar: family.id }, settings: {} },
+  )
+  configuration.pages[0].layouts.landscape.placements.push(
+    { instanceId: mediaId, col: 0, row: 0, cols: 4, rows: 2 }, { instanceId: calendarInstance, col: 0, row: 2, cols: 4, rows: 2 },
+  )
+  await owner('PUT', displayPath + '/draft', { expectedVersion: 0, configuration })
+  const revisionId = (await owner('POST', displayPath + '/publications', { expectedVersion: 1, expectedRevisionId: null }, 201)).id
+
+  const link = await owner('POST', displayPath + '/pairing-links', undefined, 201)
+  const pairCode = new URLSearchParams(new URL(link.pairingUrl).hash.slice(1)).get('pair')
+  const paired = await inject('POST', '/pairings/redeem', { displayId: display.id, code: pairCode })
+  assert.equal(paired.statusCode, 201, paired.body)
+  const device = paired.headers['set-cookie'].split(';')[0]
+  const snapshot = v1RuntimeSnapshotSchema.parse((await inject('GET', '/runtime/snapshot?revisionId=' + revisionId, undefined, device)).json())
+  const byInstance = id => snapshot.widgets.find(widget => widget.instanceId === id)
+  const playing = byInstance(mediaId).inputs.media.value
+  assert.equal(playing.title, 'Blue in Green')
+  assert.match(playing.artwork, new RegExp(`^/api/v1/runtime/media-artwork/${player.id}\\?v=[0-9a-f]{16}$`))
+  assert.ok(!JSON.stringify(snapshot).includes('secret-token') && !JSON.stringify(snapshot).includes('media_player_proxy'),
+    'the display never sees the provider reference')
+  assert.deepEqual(byInstance(mediaId).availableActions.map(item => item.action), ['next', 'pause', 'play', 'previous'])
+  assert.deepEqual(byInstance(calendarInstance).inputs.calendar.value.events.map(event => event.title), ['Dinner'])
+
+  // The artwork route serves the display's own media resource at its current version, re-encoded as WebP.
+  const artwork = await inject('GET', playing.artwork, undefined, device)
+  assert.equal(artwork.statusCode, 200, artwork.body)
+  assert.equal(artwork.headers['content-type'], 'image/webp')
+  assert.match(artwork.headers['cache-control'], /immutable/)
+  const metadata = await sharp(artwork.rawPayload).metadata()
+  assert.deepEqual([metadata.format, metadata.width], ['webp', 512])
+  assert.equal(fixture.httpRequests.filter(item => item.path === picture).length, 1)
+  assert.equal((await inject('GET', playing.artwork, undefined, device)).statusCode, 200)
+  assert.equal(fixture.httpRequests.filter(item => item.path === picture).length, 1, 'the second request is served from memory')
+  assert.equal((await inject('GET', playing.artwork.replace(/v=.*/, 'v=0000000000000000'), undefined, device)).statusCode, 404)
+  assert.equal((await inject('GET', `/api/v1/runtime/media-artwork/${family.id}?v=0000000000000000`, undefined, device)).statusCode, 404)
+  assert.equal((await inject('GET', playing.artwork)).statusCode, 401)
+  assert.equal((await inject('GET', playing.artwork, undefined, ownerCookie)).statusCode, 401, 'only paired displays load artwork')
+
+  // Media controls run through Home Assistant.
+  const commandId = randomUUID()
+  const sent = await inject('POST', '/runtime/commands', { commandId, revisionId, instanceId: mediaId, inputKey: 'media', action: 'next', args: {} }, device)
+  assert.equal(sent.statusCode, 202, sent.body)
+  assert.equal(await waitFor(async () => {
+    const { status } = (await inject('GET', '/runtime/commands/' + commandId, undefined, device)).json()
+    return !['accepted', 'dispatching'].includes(status) && status
+  }), 'confirmed')
+  assert.deepEqual(fixture.serviceCalls.filter(call => call.domain === 'media_player').map(call => call.service), ['media_next_track'])
+})

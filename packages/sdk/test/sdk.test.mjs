@@ -17,7 +17,7 @@ test('the built-in widgets are valid version 2 packages', () => {
     const result = v2WidgetPackageSchema.safeParse(pkg)
     assert.ok(result.success, `${pkg.key}: ${JSON.stringify(result.error?.issues)}`)
   }
-  assert.deepEqual(Object.values(builtins).map(widget => widget.package.key), ['haku.light', 'haku.clock', 'haku.date', 'haku.text'])
+  assert.deepEqual(Object.values(builtins).map(widget => widget.package.key), ['haku.light', 'haku.clock', 'haku.date', 'haku.text', 'haku.media', 'haku.calendar'])
 })
 
 test('builders compile to the package format and keep preview data out of it', () => {
