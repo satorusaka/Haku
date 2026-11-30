@@ -1,9 +1,10 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
-import type { V1RuntimeWidgetState, V2Color, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
+import { v2ControlArgument, v2StandardCapabilities } from '@haku/contracts'
+import type { V1CommandRequest, V1RuntimeWidgetState, V2CapabilityRegistry, V2Color, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
 import { statusTone, type DisplayWidget, type LightFeedback } from '../index.tsx'
 
-/** A control's request. Version 2 actions are declared by capabilities, so args are open (HAK-114 types them per capability). */
-export type WidgetIntent = { instanceId: string; inputKey: string; action: string; args: Record<string, unknown> }
+/** A control's request: an action its input's capability declares, with arguments the server checks against that action's schema. */
+export type WidgetIntent = Pick<V1CommandRequest, 'instanceId' | 'inputKey' | 'action' | 'args'>
 import { display, evaluate, truthy, type Scope } from './expressions.ts'
 import { renderPrimitive } from './primitives.tsx'
 import { useDisplayStyle } from './surface.tsx'
@@ -19,6 +20,8 @@ export type Context = {
   assetUrl: (path: string) => string
   scope: Scope
   slots?: Record<string, ReactNode>
+  /** Capability contracts, for the argument each control sends. */
+  capabilities: V2CapabilityRegistry
 }
 
 function useMinuteClock(fixed?: Date) {
@@ -89,6 +92,12 @@ export function available(context: Context, input: string, action: string) {
   return context.state?.availableActions.some(item => item.inputKey === input && item.action === action) ?? false
 }
 
+/** The argument name a toggle, slider or stepper sends its value in, from the input's capability. */
+export function controlArgument(context: Context, input: string, action: string) {
+  const capability = context.manifest.inputs[input]?.capability
+  return v2ControlArgument(capability && Object.hasOwn(context.capabilities, capability) ? context.capabilities[capability] : undefined, action)
+}
+
 export function renderNode(node: V2WidgetNode, context: Context, path: string): ReactNode {
   if (node.when !== undefined && !truthy(evaluate(node.when, context.scope))) return null
   const common = { 'data-priority': node.priority, 'data-accent': node.accent || undefined }
@@ -138,9 +147,8 @@ export function renderNode(node: V2WidgetNode, context: Context, path: string): 
       const reported = truthy(evaluate(node.value, context.scope))
       const isOn = context.feedback?.requested ?? reported
       const ready = current?.availability === 'ready' && context.feedback?.requested === undefined
-      if (!context.onIntent || !available(context, node.input, node.action)) return null
-      // Standard power actions take `isOn`; other toggles send `value`.
-      const arg = node.action === 'setPower' ? 'isOn' : 'value'
+      const arg = controlArgument(context, node.input, node.action)
+      if (!context.onIntent || !arg || !available(context, node.input, node.action)) return null
       return <button key={path} {...common} type="button" role="switch" className="hd2-toggle" aria-checked={isOn} disabled={!ready}
         aria-label={`${display(context.scope.settings.label ?? context.manifest.title)} ${node.action === 'setPower' ? 'power' : node.action}`}
         onClick={() => { if (ready) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg]: !isOn } }) }}>
@@ -183,7 +191,7 @@ function controlInputs(manifest: V2WidgetPackage) {
  * footprint, and the system owns the frame, type, spacing and motion; the package supplies structure,
  * palette and content.
  */
-export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOverride, state, feedback, onIntent, now, locale, assetUrl = path => path, slots }: {
+export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOverride, state, feedback, onIntent, now, locale, assetUrl = path => path, slots, capabilities = v2StandardCapabilities }: {
   widget: DisplayWidget
   manifest: V2WidgetPackage
   cols: number
@@ -199,6 +207,8 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
   assetUrl?: (path: string) => string
   /** Content for a Full Page layout's named slots, supplied by the page (complications). */
   slots?: Record<string, ReactNode>
+  /** Capability contracts for the bound inputs; defaults to Haku's standard capabilities. */
+  capabilities?: V2CapabilityRegistry
 }) {
   const clock = useMinuteClock(now)
   const contextStyle = useDisplayStyle()
@@ -210,7 +220,7 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
     settings: { ...manifest.settingDefaults, ...widget.settings },
     now: clock, locale,
   }
-  const context: Context = { widget, manifest, style, state, feedback, onIntent, assetUrl, scope, slots }
+  const context: Context = { widget, manifest, style, state, feedback, onIntent, assetUrl, scope, slots, capabilities }
   const label = display(scope.settings.label ?? manifest.title)
   const note = feedback?.message ?? status(context)
   const bg = background(context)

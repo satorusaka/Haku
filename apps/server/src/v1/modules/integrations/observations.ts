@@ -79,13 +79,15 @@ export function createObservationCache(monotonic = () => performance.now(), wall
       if (report.value === null) return { ...unavailableObservation, receivedAt: report.receivedAt }
       return { availability: fresh ? 'ready' : 'stale', value: report.value, receivedAt: report.receivedAt }
     },
-    readPower(integrationId: string, generation: string, resourceId: string) {
-      const { fresh, report } = current(integrationId, generation, resourceId, 'light.power.v1', true)
-      if (!fresh || !report?.value || !('isOn' in report.value)) return undefined
-      return { version: report.version, isOn: report.value.isOn, receivedAt: Date.parse(report.receivedAt) }
+    /** The fresh report of one capability on a connected resource, for command checks; undefined when stale or absent. */
+    readFresh(integrationId: string, generation: string, resourceId: string, capability: string) {
+      const { fresh, report } = current(integrationId, generation, resourceId, capability, true)
+      if (!fresh || !report?.value) return undefined
+      return { version: report.version, value: report.value as unknown, receivedAt: Date.parse(report.receivedAt) }
     },
-    markPowerStale(integrationId: string, generation: string, resourceId: string) {
-      const { fresh, report } = current(integrationId, generation, resourceId, 'light.power.v1', true)
+    /** Marks a capability's report stale after a command whose outcome is unknown. */
+    markStale(integrationId: string, generation: string, resourceId: string, capability: string) {
+      const { fresh, report } = current(integrationId, generation, resourceId, capability, true)
       if (!fresh || !report) return false
       report.acceptedAt = -Infinity
       return true

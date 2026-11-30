@@ -119,8 +119,14 @@ test('v1 forward migration preserves data and restore cancels prior authority an
     await client.query('UPDATE haku_v1.integrations SET write_policy_id = NULL WHERE id = $1', [integration])
     assert.deepEqual((await client.query('SELECT secret_envelope, write_policy_id FROM haku_v1.integrations')).rows,
       [{ secret_envelope: 'v1.fixture', write_policy_id: null }])
-    assert.deepEqual((await client.query('SELECT input_key, power_control FROM haku_v1.display_revision_bindings ORDER BY input_key')).rows,
-      [{ input_key: 'finishedLight', power_control: false }, { input_key: 'light', power_control: true }, { input_key: 'queuedLight', power_control: false }])
+    // HAK-121: the binding that allowed power keeps it as a declared action, and commands carry their action and arguments.
+    assert.deepEqual((await client.query('SELECT input_key, capability, actions FROM haku_v1.display_revision_bindings ORDER BY input_key')).rows, [
+      { input_key: 'finishedLight', capability: null, actions: [] },
+      { input_key: 'light', capability: 'light.power.v1', actions: ['setPower'] },
+      { input_key: 'queuedLight', capability: null, actions: [] },
+    ])
+    assert.deepEqual((await client.query('SELECT DISTINCT capability, action, args FROM haku_v1.runtime_commands')).rows,
+      [{ capability: 'light.power.v1', action: 'setPower', args: { isOn: true } }])
     const commandStatuses = async () => (await client.query('SELECT status FROM haku_v1.runtime_commands ORDER BY status')).rows.map(row => row.status)
     assert.deepEqual(await commandStatuses(), ['canceled', 'confirmed', 'unknown'])
 

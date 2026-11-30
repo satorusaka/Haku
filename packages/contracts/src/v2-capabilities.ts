@@ -34,7 +34,7 @@ export type V2CapabilityDefinition = V2CapabilityContract & { name: string }
 export const v2CapabilityNameSchema = z.string().max(128).regex(/^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+\.v[1-9][0-9]*$/,
   'Name a capability like light.power.v1 or github.contributions.v1.')
 const propertyName = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/, 'Name a field with letters, digits and underscores, starting with a letter.')
-const actionName = z.string().regex(/^[a-z][A-Za-z0-9]{0,63}$/, 'Name an action in camelCase, such as setPower or refresh.')
+export const v2ActionNameSchema = z.string().regex(/^[a-z][A-Za-z0-9]{0,63}$/, 'Name an action in camelCase, such as setPower or refresh.')
 const finite = z.number().refine(Number.isFinite)
 const enumValue = z.string().min(1).max(64).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value))
 
@@ -103,7 +103,7 @@ const jsonBytes = (value: unknown) => encoder.encode(JSON.stringify(value)).leng
 export const v2CapabilityDefinitionSchema = z.strictObject({
   name: v2CapabilityNameSchema,
   report: reportSchema,
-  actions: z.record(actionName, z.strictObject({ args: argumentsSchema }))
+  actions: z.record(v2ActionNameSchema, z.strictObject({ args: argumentsSchema }))
     .refine(actions => Object.keys(actions).length <= v2CapabilityLimits.maxActions, `A capability declares at most ${v2CapabilityLimits.maxActions} actions.`),
 }).superRefine((definition, ctx) => {
   const invalid: Issue = (path, message) => ctx.addIssue({ code: 'custom', path, message })
@@ -188,6 +188,19 @@ export function v2CapabilityRegistry(definitions: readonly V2CapabilityDefinitio
     registry[name] = { report, actions }
   }
   return registry
+}
+
+/**
+ * The argument a toggle, slider or stepper sends its value in: the action's one required argument, or its only
+ * argument. Undefined when the action has no such single argument; the widget validator rejects those controls.
+ */
+export function v2ControlArgument(contract: V2CapabilityContract | undefined, action: string) {
+  const declared = contract && Object.hasOwn(contract.actions, action) ? contract.actions[action] : undefined
+  if (!declared) return undefined
+  const names = Object.keys(declared.args.properties)
+  const required = names.filter(name => declared.args.required?.includes(name))
+  const sent = required.length ? required : names
+  return sent.length === 1 ? sent[0] : undefined
 }
 
 /** The schema reached by following a bind path's fields from a value schema, or undefined if no such field. */

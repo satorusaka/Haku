@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { gridProfileSchema } from './display.ts'
+import { v2ActionNameSchema } from './v2-capabilities.ts'
 import { adapterV1CapabilitySchema } from './v1-adapter.ts'
 import { v1ConfigurationSchema, v1DraftParkingSchema } from './v1-publication.ts'
 import { v1RuntimeSnapshotSchema } from './v1-runtime.ts'
@@ -47,7 +48,7 @@ export const v1InstalledWidgetPageSchema = page(z.object({
 }))
 export const v1IntegrationWriteImpactPageSchema = page(z.object({
   id, displayName: name, spaceName: name,
-  controls: z.array(z.object({ instanceId: id, inputKey: z.string(), resourceId: id, resourceLabel: name, action: z.literal('setPower') })),
+  controls: z.array(z.object({ instanceId: id, inputKey: z.string(), resourceId: id, resourceLabel: name, action: v2ActionNameSchema })),
 }))
 export const v1IntegrationImpactSchema = z.object({
   displayIds: z.array(id).max(500), ruleIds: z.array(id).max(256), resourceCount: z.int().nonnegative(),

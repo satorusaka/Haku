@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { v1ConfigurationSchema, v1PageIdSchema } from './v1-publication.ts'
+import { v2ActionNameSchema } from './v2-capabilities.ts'
 import { v2WidgetPackageSchema } from './v2-widgets.ts'
 
 export const v1SnapshotMaxBytes = 512 * 1024
@@ -19,7 +20,7 @@ const inputState = z.discriminatedUnion('availability', [
 const widgetState = z.strictObject({
   instanceId: id,
   inputs: z.record(key, inputState).refine(inputs => Object.keys(inputs).length <= 32),
-  availableActions: z.array(z.strictObject({ inputKey: key, action: z.literal('setPower') })).max(16),
+  availableActions: z.array(z.strictObject({ inputKey: key, action: v2ActionNameSchema })).max(16),
 })
 export const v1WidgetVersionSchema = z.strictObject({
   id,
@@ -40,8 +41,10 @@ export const v1CommandRequestSchema = z.strictObject({
   revisionId: id.toLowerCase(),
   instanceId: id.toLowerCase(),
   inputKey: key,
-  action: z.literal('setPower'),
-  args: z.strictObject({ isOn: z.boolean() }),
+  action: v2ActionNameSchema,
+  // Checked against the bound capability's argument schema by the server.
+  args: z.record(z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/), z.union([z.string().max(4096), z.number(), z.boolean(), z.null()]))
+    .refine(args => Object.keys(args).length <= 8, 'An action takes at most 8 arguments.'),
 })
 export const v1CommandSchema = z.strictObject({
   commandId: id,
