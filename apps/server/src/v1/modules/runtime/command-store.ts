@@ -2,7 +2,7 @@ import type { V1Command, V1CommandRequest } from '@haku/contracts'
 import type { Pool, PoolClient } from 'pg'
 import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
-import { powerControl } from '../displays/control-contract.ts'
+import { argumentsValidator } from '../displays/control-contract.ts'
 import { lockDisplaySession, readDisplaySession } from '../displays/pairings.ts'
 import { lockSpace } from '../spaces/store.ts'
 import type { CommandNotice } from './changes.ts'
@@ -17,18 +17,28 @@ type Command = Omit<V1Command, 'expiresAt'> & {
   enablementId: string | null
   writePolicyId: string | null
   generation: string
-  desiredPower: boolean
+  capability: string
+  action: string
+  args: Record<string, unknown>
   expiresAt: Date
 }
-type Target = { resourceId: string; resourceKey: string; integrationId: string; enablementId: string; writePolicyId: string; generation: string | null; online: boolean }
+type Target = {
+  resourceId: string; resourceKey: string; integrationId: string; enablementId: string; writePolicyId: string; generation: string | null; online: boolean
+  capability: string
+}
 const columns = `id, pairing_id AS "pairingId", command_id AS "commandId", display_id AS "displayId", revision_id AS "revisionId",
   instance_id AS "instanceId", input_key AS "inputKey", resource_id AS "resourceId", enablement_id AS "enablementId", write_policy_id AS "writePolicyId",
-  generation, desired_power AS "desiredPower", status, expires_at AS "expiresAt"`
+  generation, capability, action, args, status, expires_at AS "expiresAt"`
 const noticeColumns = 'pairing_id AS "pairingId", command_id AS "commandId", revision_id AS "revisionId", status AS outcome'
 const intakeLock = 68426713
 const maximumQueued = 32
 const maximumRetained = 10000
 const maximumPerMinute = 60
+
+/** JSON with sorted keys, to compare argument objects. */
+function canonical(value: Record<string, unknown>) {
+  return JSON.stringify(Object.keys(value).sort().map(key => [key, value[key]]))
+}
 
 function present(command: Command): V1Command {
   const { commandId, revisionId, status, expiresAt } = command
@@ -43,7 +53,7 @@ async function readCommand(db: PoolClient, pairingId: string, commandId: string)
   return row
 }
 
-async function lockTarget(db: PoolClient, displayId: string, scope: Pick<Command, 'revisionId' | 'instanceId' | 'inputKey'>) {
+async function lockTarget(db: PoolClient, displayId: string, scope: Pick<Command, 'revisionId' | 'instanceId' | 'inputKey' | 'action'>) {
   const ids = [displayId, scope.revisionId, scope.instanceId, scope.inputKey]
   // Provider changes and catalog reconciliation lock this row before writing integration or resource state.
   await db.query(`
@@ -56,16 +66,16 @@ async function lockTarget(db: PoolClient, displayId: string, scope: Pick<Command
   const { rows: [target] } = await db.query<Target>(`
     SELECT resource.id AS "resourceId", resource.external_key AS "resourceKey", integration.id AS "integrationId",
       integration.connection_generation AS generation, (integration.enabled AND integration.status = 'ready') AS online,
-      resource.enablement_id AS "enablementId", integration.write_policy_id AS "writePolicyId"
+      resource.enablement_id AS "enablementId", integration.write_policy_id AS "writePolicyId", binding.capability
     FROM haku_v1.display_revision_bindings AS binding
     JOIN haku_v1.resources AS resource ON resource.id = binding.resource_id AND resource.retired_at IS NULL
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id AND integration.retired_at IS NULL
     JOIN haku_v1.displays AS display ON display.id = binding.display_id
     JOIN haku_v1.spaces AS space ON space.id = display.space_id AND NOT space.archived
     WHERE binding.display_id = $1 AND binding.revision_id = $2 AND binding.instance_id = $3 AND binding.input_key = $4
-      AND binding.power_control AND integration.write_policy_id IS NOT NULL AND resource.enablement_id IS NOT NULL
-      AND $5 = ANY(resource.capabilities)
-  `, [...ids, powerControl.capability])
+      AND $5 = ANY(binding.actions) AND integration.write_policy_id IS NOT NULL AND resource.enablement_id IS NOT NULL
+      AND binding.capability = ANY(resource.capabilities)
+  `, [...ids, scope.action])
   return target
 }
 
@@ -80,10 +90,11 @@ export function createCommandStore(pool: Pool, isReady: IsReady) {
     submit(token: string | undefined, request: V1CommandRequest) {
       return inV1Transaction(pool, async db => {
         const { pairingId, displayId, activeRevisionId } = await lockDisplaySession(db, token)
-        const { commandId, revisionId, instanceId, inputKey, args } = request
+        const { commandId, revisionId, instanceId, inputKey, action, args } = request
         const prior = await readCommand(db, pairingId, commandId)
         if (prior) {
-          if (prior.revisionId !== revisionId || prior.instanceId !== instanceId || prior.inputKey !== inputKey || prior.desiredPower !== args.isOn) {
+          if (prior.revisionId !== revisionId || prior.instanceId !== instanceId || prior.inputKey !== inputKey || prior.action !== action
+            || canonical(prior.args) !== canonical(args)) {
             throw new V1Problem(409, 'COMMAND_ID_REUSED', 'Conflict')
           }
           return present(prior)
@@ -93,6 +104,9 @@ export function createCommandStore(pool: Pool, isReady: IsReady) {
         }
         const target = await lockTarget(db, displayId, request)
         if (!target) throw new V1Problem(403, 'CONTROL_NOT_ALLOWED', 'Forbidden')
+        if (!argumentsValidator(target.capability, action)?.safeParse(args).success) {
+          throw new V1Problem(422, 'INVALID_ARGUMENTS', 'Unprocessable Content')
+        }
         await db.query('SELECT pg_advisory_xact_lock($1::bigint)', [intakeLock])
         const generation = target.generation
         if (!generation || !target.online || !isReady({ ...target, generation })) throw unavailable()
@@ -104,10 +118,11 @@ export function createCommandStore(pool: Pool, isReady: IsReady) {
         if (capacity.full) throw busy()
         const { rows: [command] } = await db.query<Command>(`
           INSERT INTO haku_v1.runtime_commands (pairing_id, command_id, display_id, revision_id, instance_id, input_key,
-            enablement_id, write_policy_id, generation, resource_id, desired_power)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+            enablement_id, write_policy_id, generation, resource_id, capability, action, args)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
           ON CONFLICT DO NOTHING RETURNING ${columns}
-        `, [pairingId, commandId, displayId, revisionId, instanceId, inputKey, target.enablementId, target.writePolicyId, generation, target.resourceId, args.isOn])
+        `, [pairingId, commandId, displayId, revisionId, instanceId, inputKey, target.enablementId, target.writePolicyId, generation,
+          target.resourceId, target.capability, action, JSON.stringify(args)])
         if (!command) throw busy()
         return present(command)
       })
@@ -141,7 +156,7 @@ export function createCommandStore(pool: Pool, isReady: IsReady) {
         `, [command.pairingId, command.displayId, command.revisionId])
         const target = authority?.active ? await lockTarget(db, command.displayId, command) : undefined
         const current = target && target.enablementId === command.enablementId && target.writePolicyId === command.writePolicyId
-          && target.generation === command.generation && target.online && isReady({ ...target, generation: command.generation })
+          && target.capability === command.capability && target.generation === command.generation && target.online && isReady({ ...target, generation: command.generation })
           ? { ...target, generation: command.generation } : undefined
         const { rows: [updated] } = await db.query<{ status: V1Command['status'] }>(`
           UPDATE haku_v1.runtime_commands

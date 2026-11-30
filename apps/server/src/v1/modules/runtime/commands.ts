@@ -1,20 +1,21 @@
+import { adapterV1InvocationSchema } from '@haku/contracts'
 import type { V1CommandRequest } from '@haku/contracts'
 import type { Pool } from 'pg'
 import { V1Problem } from '../../problem.ts'
-import { powerControl } from '../displays/control-contract.ts'
+import { confirmationFor } from '../displays/control-contract.ts'
 import type { createIntegrationLifecycle } from '../integrations/lifecycle.ts'
 import type { CommandNotice } from './changes.ts'
 import { createCommandStore } from './command-store.ts'
 
-type Integrations = Pick<ReturnType<typeof createIntegrationLifecycle>, 'observations' | 'subscribe' | 'invoke' | 'markPowerStale'>
+type Integrations = Pick<ReturnType<typeof createIntegrationLifecycle>, 'observations' | 'subscribe' | 'invoke' | 'markStale'>
 const pollIntervalMs = 250
 const pruneIntervalMs = 60000
 const maxRunning = 4
 
 export function createRuntimeCommands(pool: Pool, integrations: Integrations, reportFailure: () => void = () => {}) {
   const { observations } = integrations
-  const store = createCommandStore(pool, ({ integrationId, generation, resourceId }) =>
-    Boolean(observations.readPower(integrationId, generation, resourceId)))
+  const store = createCommandStore(pool, ({ integrationId, generation, resourceId, capability }) =>
+    Boolean(observations.readFresh(integrationId, generation, resourceId, capability)))
   const life = new AbortController()
   const running = new Map<string, Promise<void>>()
   const listeners = new Set<(notice: CommandNotice) => void>()
@@ -23,12 +24,16 @@ export function createRuntimeCommands(pool: Pool, integrations: Integrations, re
   let tick: Promise<void> | undefined
   let nextPrune = 0
 
-  function awaitPower(
-    integrationId: string, generation: string, resourceId: string, desired: boolean, afterVersion: number, expiresAt: Date,
+  type Confirm = NonNullable<ReturnType<typeof confirmationFor>>
+  type Target = { integrationId: string; generation: string; resourceId: string; capability: string }
+
+  /** Waits for a fresh report, newer than the one seen before dispatch, that shows the command took effect. */
+  function awaitConfirmation(
+    { integrationId, generation, resourceId, capability }: Target, confirm: Confirm, args: Record<string, unknown>, afterVersion: number, expiresAt: Date,
   ): Promise<'confirmed' | 'different' | 'unknown'> {
     return new Promise(resolve => {
       function observed() {
-        const current = observations.readPower(integrationId, generation, resourceId)
+        const current = observations.readFresh(integrationId, generation, resourceId, capability)
         return current && current.version > afterVersion && current.receivedAt <= expiresAt.getTime() ? current : undefined
       }
       function finish(outcome: 'confirmed' | 'different' | 'unknown') {
@@ -39,12 +44,13 @@ export function createRuntimeCommands(pool: Pool, integrations: Integrations, re
       }
       function interrupt() { finish('unknown') }
       function update() {
-        if (Date.now() < expiresAt.getTime() && observed()?.isOn === desired) finish('confirmed')
+        const state = observed()
+        if (Date.now() < expiresAt.getTime() && state && confirm(args, state.value)) finish('confirmed')
       }
       const unsubscribe = integrations.subscribe(id => { if (id === integrationId) update() })
       const timeout = setTimeout(() => {
         const state = observed()
-        finish(state === undefined ? 'unknown' : state.isOn === desired ? 'confirmed' : 'different')
+        finish(state === undefined ? 'unknown' : confirm(args, state.value) ? 'confirmed' : 'different')
       }, Math.max(0, expiresAt.getTime() - Date.now()))
       if (life.signal.aborted) interrupt()
       else {
@@ -63,24 +69,30 @@ export function createRuntimeCommands(pool: Pool, integrations: Integrations, re
     if (!claim) return
     if (claim.notice) { notify(claim.notice); return }
     const { target } = claim
-    const { integrationId, generation, resourceId, resourceKey } = target
-    const snapshot = observations.readPower(integrationId, generation, resourceId)
+    const { integrationId, generation, resourceId, resourceKey, capability } = target
+    const { action, args } = command
+    const snapshot = observations.readFresh(integrationId, generation, resourceId, capability)
     if (life.signal.aborted || !snapshot || Date.now() >= command.expiresAt.getTime()) {
       notify(await store.finish(command.id, 'canceled'))
       return
     }
-    if (snapshot.isOn === command.desiredPower) {
+    const confirm = confirmationFor(capability, action)
+    if (confirm?.(args, snapshot.value)) {
       notify(await store.finish(command.id, 'confirmed'))
       return
     }
-    const result = await integrations.invoke(integrationId, generation, {
-      invocationId: command.id, key: resourceKey, capability: powerControl.capability, action: powerControl.action,
-      args: { isOn: command.desiredPower }, expiresAt: command.expiresAt.toISOString(),
-    }, life.signal)
-    const outcome = result === 'accepted'
-      ? await awaitPower(integrationId, generation, resourceId, command.desiredPower, snapshot.version, command.expiresAt)
-      : result === 'declined' ? 'failed' : result === 'unavailable' ? 'canceled' : 'unknown'
-    if (outcome === 'unknown') integrations.markPowerStale(integrationId, generation, resourceId)
+    const invocation = adapterV1InvocationSchema.safeParse({
+      invocationId: command.id, key: resourceKey, capability, action, args, expiresAt: command.expiresAt.toISOString(),
+    })
+    // The adapter protocol only carries actions it defines; anything else fails without dispatch.
+    if (!invocation.success) {
+      notify(await store.finish(command.id, 'failed'))
+      return
+    }
+    const result = await integrations.invoke(integrationId, generation, invocation.data, life.signal)
+    const outcome = result === 'declined' ? 'failed' : result === 'unavailable' ? 'canceled' : result === 'unknown' ? 'unknown'
+      : confirm ? await awaitConfirmation(target, confirm, args, snapshot.version, command.expiresAt) : 'confirmed'
+    if (outcome === 'unknown') integrations.markStale(integrationId, generation, resourceId, capability)
     notify(await store.finish(command.id, outcome))
   }
 

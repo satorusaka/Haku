@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // haku-widget: check, build and preview widget packages written with @haku/sdk.
-//   haku-widget check <entry.ts> [--capabilities caps.json]
-//   haku-widget build <entry.ts> [--out dir] [--capabilities caps.json]
+//   haku-widget check <entry.ts> [--capabilities a.capability.json,b.capability.json]
+//   haku-widget build <entry.ts> [--out dir] [--capabilities a.capability.json,...]
 //   haku-widget preview <entry.ts> [--port 5180]
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { v2WidgetPackageMaxBytes } from '@haku/contracts'
+import { v2CapabilityDefinitionSchema, v2CapabilityRegistry, v2WidgetPackageMaxBytes, type V2CapabilityDefinition } from '@haku/contracts'
 import { validate, type DefinedWidget, type V2CapabilityRegistry } from './index.ts'
 
 function option(args: string[], name: string) {
@@ -30,7 +30,7 @@ export async function loadWidgets(entry: string): Promise<DefinedWidget[]> {
 async function main(argv: string[]) {
   const [command, entry, ...rest] = argv
   if (!command || !entry || !['check', 'build', 'preview'].includes(command)) {
-    console.error('Usage: haku-widget <check|build|preview> <entry.ts> [--out dir] [--capabilities caps.json] [--port n]')
+    console.error('Usage: haku-widget <check|build|preview> <entry.ts> [--out dir] [--capabilities a.capability.json,...] [--port n]')
     return 2
   }
   if (command === 'preview') {
@@ -39,7 +39,20 @@ async function main(argv: string[]) {
     return undefined
   }
   const capsPath = option(rest, '--capabilities')
-  const capabilities: V2CapabilityRegistry = capsPath ? JSON.parse(await readFile(capsPath, 'utf8')) : {}
+  let capabilities: V2CapabilityRegistry = {}
+  if (capsPath) {
+    const definitions: V2CapabilityDefinition[] = []
+    for (const file of capsPath.split(',')) {
+      const result = v2CapabilityDefinitionSchema.safeParse(JSON.parse(await readFile(file, 'utf8')))
+      if (!result.success) {
+        console.error(`✖ ${file}`)
+        for (const issue of result.error.issues) console.error(`  ${issue.path.join('.') || '(capability)'}: ${issue.message}`)
+        return 1
+      }
+      definitions.push(result.data)
+    }
+    capabilities = v2CapabilityRegistry(definitions)
+  }
   const widgets = await loadWidgets(entry)
   let failed = false
   for (const { package: pkg } of widgets) {

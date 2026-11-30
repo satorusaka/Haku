@@ -23,7 +23,12 @@ const light = {
 
 const paths = result => result.error?.issues.map(issue => issue.path.join('.'))
 const messages = result => result.error?.issues.map(issue => issue.message)
-const extension = { 'github.contributions.v1': { fields: ['days', 'total'], actions: ['refresh'] } }
+const extension = { 'github.contributions.v1': { report: {
+  type: 'object', required: ['total', 'days'], properties: {
+    total: { type: 'integer', minimum: 0 },
+    days: { type: 'array', maxItems: 371, items: { type: 'object', required: ['date', 'count'], properties: { date: { type: 'string', maxLength: 10 }, count: { type: 'integer', minimum: 0 } } } },
+  },
+}, actions: { refresh: { args: { type: 'object', properties: {} } } } } }
 const contributions = {
   formatVersion: 2, key: 'github.contributions', release: '1.0.0', title: 'Contributions',
   inputs: { contrib: { capability: 'github.contributions.v1' } },

@@ -1,7 +1,10 @@
 // Widget package format version 2 (ADR-031). A package is data: one layout per footprint,
 // built from Haku primitives and styled through the system's roles, palette and transitions.
 import { z } from 'zod'
+import { v2CapabilityNameSchema, v2ResolveField, v2StandardCapabilities, type V2CapabilityRegistry, type V2ScalarSchema, type V2ValueSchema } from './v2-capabilities.ts'
 import { v2IconNames, type V2IconName } from './v2-icons.ts'
+
+export { v2StandardCapabilities, type V2CapabilityContract, type V2CapabilityRegistry } from './v2-capabilities.ts'
 
 export const v2WidgetPackageMaxBytes = 256 * 1024
 
@@ -24,15 +27,6 @@ export function v2NodeBudget(footprint: V2Footprint) {
   return Math.min(v2WidgetBudgets.maxNodesPerLayout, Math.max(v2WidgetBudgets.minNodesPerLayout, v2WidgetBudgets.nodesPerCell * cols * rows))
 }
 
-// Capabilities: what a bound resource reports (fields) and which actions it accepts.
-export type V2CapabilityContract = { fields: readonly string[]; actions: readonly string[] }
-export type V2CapabilityRegistry = Readonly<Record<string, V2CapabilityContract>>
-
-export const v2StandardCapabilities: V2CapabilityRegistry = {
-  'light.power.v1': { fields: ['isOn', 'level'], actions: ['setPower'] },
-  'sensor.number.v1': { fields: ['value', 'unit'], actions: [] },
-}
-
 // Display reference surfaces (Solid chassis) used for palette contrast checks.
 const referenceSurface = { light: '#f4f4f2', dark: '#1a1b1e' } as const
 
@@ -40,8 +34,7 @@ const key = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/)
 const boundedText = (max: number) => z.string().min(1).max(max).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value))
 const scalar = z.union([z.string().max(512).refine(value => !/[\p{Cs}\0]/u.test(value)), z.number(), z.boolean(), z.null()])
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a six-digit hex colour such as #3a7bd5.')
-const capabilityName = z.string().max(128).regex(/^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+\.v[1-9][0-9]*$/,
-  'Name a capability like light.power.v1 or github.contributions.v1.')
+const capabilityName = v2CapabilityNameSchema
 
 const footprintKey = z.string().regex(/^(?:[1-9]|[1-3][0-9]|40)x(?:[1-9]|[1-3][0-9]|40)$|^full$/, "Use a footprint such as '2x2', or 'full'.")
 export type V2Footprint = string
@@ -226,6 +219,21 @@ export function contrastRatio(a: string, b: string) {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
 }
 
+/** Why a literal does not fit an argument schema, or undefined when it fits. */
+function literalProblem(schema: V2ScalarSchema, value: string | number | boolean | null) {
+  if (value === null) return schema.nullable ? undefined : 'may not be null.'
+  if (schema.type === 'boolean') return typeof value === 'boolean' ? undefined : 'must be true or false.'
+  if (schema.type === 'string') {
+    if (typeof value !== 'string') return 'must be text.'
+    if (schema.enum && !schema.enum.includes(value)) return `must be one of ${schema.enum.join(', ')}.`
+    return value.length > schema.maxLength ? `is at most ${schema.maxLength} characters.` : undefined
+  }
+  if (typeof value !== 'number' || (schema.type === 'integer' && !Number.isInteger(value))) return schema.type === 'integer' ? 'must be a whole number.' : 'must be a number.'
+  if (schema.minimum !== undefined && value < schema.minimum) return `must be at least ${schema.minimum}.`
+  if (schema.maximum !== undefined && value > schema.maximum) return `must be at most ${schema.maximum}.`
+  return undefined
+}
+
 function iconIsSafe(svg: string) {
   return /^\s*<svg[\s>]/i.test(svg) && !/<script|<foreignObject|\son[a-z]+\s*=|javascript:|(?:xlink:)?href\s*=\s*["'](?!#)/i.test(svg)
 }
@@ -299,7 +307,8 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
     }
   }
 
-  type Ctx = { inRepeat: boolean }
+  // item is the element schema of the innermost repeat, when the repeat's items resolve to a typed list.
+  type Ctx = { inRepeat: boolean; item?: V2ValueSchema }
   function checkExpression(value: V2Expression, path: (string | number)[], ctx: Ctx) {
     let operations = 0
     function visit(expr: V2Expression, at: (string | number)[]) {
@@ -321,36 +330,92 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
     }
   }
 
-  function checkBind(bind: string, path: (string | number)[], ctx: Ctx) {
-    const [root = '', field] = bind.split('.')
+  /** Checks a bind path and returns the schema it reaches, when known. */
+  function checkBind(bind: string, path: (string | number)[], ctx: Ctx): V2ValueSchema | undefined {
+    const [root = '', ...fields] = bind.split('.')
     if (root === 'item' || root === 'index') {
       if (!ctx.inRepeat) invalid(path, `${root} is only available inside a repeat.`)
-      return
+      if (root === 'index') {
+        if (fields.length) invalid(path, 'index has no fields.')
+        return { type: 'integer', minimum: 0 }
+      }
+      if (!ctx.item) return undefined
+      const field = v2ResolveField(ctx.item, fields)
+      if (!field) invalid(path, `The repeated item has no field ${fields.join('.')}.`)
+      return field
     }
     if (root === 'setting') {
-      if (!field || !Object.hasOwn(manifest.settingDefaults, field)) invalid(path, `Declare setting ${field ?? ''} in settingDefaults.`)
-      return
+      const [field] = fields
+      if (!field || fields.length > 1 || !Object.hasOwn(manifest.settingDefaults, field)) invalid(path, `Declare setting ${field ?? ''} in settingDefaults.`)
+      return undefined
     }
     if (!Object.hasOwn(inputs, root)) {
       invalid(path, `Bind to a declared input, setting.<name>, or item inside a repeat; ${root} is not declared.`)
-      return
+      return undefined
     }
     const capability = inputs[root]?.capability ?? ''
-    const contract = capabilities[capability]
-    if (contract && field !== undefined && !contract.fields.includes(field)) {
-      invalid(path, `${capability} has no field ${field}.`)
-    }
+    const contract = Object.hasOwn(capabilities, capability) ? capabilities[capability] : undefined
+    if (!contract) return undefined
+    const field = v2ResolveField(contract.report, fields)
+    if (!field) invalid(path, `${capability} has no field ${fields.join('.')}.`)
+    return field
   }
 
-  function checkControl(input: string, action: string, path: (string | number)[]) {
+  /** Checks a bind that a repeat, sparkline or chart walks, and returns the element schema. */
+  function checkList(bind: string, path: (string | number)[], ctx: Ctx): V2ValueSchema | undefined {
+    const field = checkBind(bind, path, ctx)
+    if (field && field.type !== 'array') invalid(path, `${bind} is not a list.`)
+    return field?.type === 'array' ? field.items : undefined
+  }
+
+  type ControlNode = Extract<V2WidgetNode, { type: 'toggle' | 'button' | 'slider' | 'stepper' }>
+
+  function checkControl(item: ControlNode, path: (string | number)[]) {
+    const { input, action } = item
     if (!Object.hasOwn(inputs, input)) {
       invalid([...path, 'input'], 'Declare the resource input in inputs.')
       return
     }
     const capability = inputs[input]?.capability ?? ''
-    const contract = capabilities[capability]
-    if (contract && !contract.actions.includes(action)) {
+    const contract = Object.hasOwn(capabilities, capability) ? capabilities[capability] : undefined
+    if (!contract) return
+    const declared = Object.hasOwn(contract.actions, action) ? contract.actions[action] : undefined
+    if (!declared) {
       invalid([...path, 'action'], `${capability} has no action ${action}.`)
+      return
+    }
+    const args = Object.entries(declared.args.properties)
+    const required = new Set(declared.args.required ?? [])
+    if (item.type === 'button') {
+      const given = item.args ?? {}
+      for (const [name, value] of Object.entries(given)) {
+        const schema = Object.hasOwn(declared.args.properties, name) ? declared.args.properties[name] : undefined
+        if (!schema) invalid([...path, 'args', name], `${action} takes no argument ${name}.`)
+        else if (value === null || typeof value !== 'object') {
+          const problem = literalProblem(schema, value)
+          if (problem) invalid([...path, 'args', name], `${action} argument ${name} ${problem}`)
+        }
+      }
+      for (const name of required) if (!Object.hasOwn(given, name)) invalid([...path, 'args'], `${action} needs argument ${name}.`)
+      return
+    }
+    // A toggle, slider or stepper sends one value: the action's one required argument (or its only argument)
+    // must take that type. Other arguments must be optional.
+    const sent = required.size ? args.filter(([name]) => required.has(name)) : args
+    const [only] = sent
+    const wanted = item.type === 'toggle' ? 'a true or false' : 'a number'
+    const fits = only && (item.type === 'toggle' ? only[1].type === 'boolean' : only[1].type === 'number' || only[1].type === 'integer')
+    if (sent.length !== 1 || !fits) {
+      invalid([...path, 'action'], `A ${item.type} sends ${wanted} value, so ${action} must take one required argument of that type.`)
+      return
+    }
+    const schema = only[1]
+    if (item.type !== 'toggle' && (schema.type === 'number' || schema.type === 'integer')) {
+      if (schema.minimum !== undefined && item.min < schema.minimum) invalid([...path, 'min'], `${action} takes ${only[0]} from ${schema.minimum}.`)
+      if (schema.maximum !== undefined && item.max > schema.maximum) invalid([...path, 'max'], `${action} takes ${only[0]} up to ${schema.maximum}.`)
+      if (schema.type === 'integer' && (!Number.isInteger(item.min) || !Number.isInteger(item.step))) {
+        invalid([...path, 'step'], `${action} takes a whole number, so min and step must be whole numbers.`)
+      }
     }
   }
 
@@ -371,14 +436,16 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
         case 'stack': case 'grid': case 'overlay':
           item.children.forEach((child, i) => visit(child, [...at, 'children', i], depth + 1, ctx, multiplier))
           return
-        case 'repeat':
-          checkBind(item.items.bind, [...at, 'items'], ctx)
-          visit(item.template, [...at, 'template'], depth + 1, { inRepeat: true }, multiplier * item.limit)
+        case 'repeat': {
+          const element = checkList(item.items.bind, [...at, 'items'], ctx)
+          visit(item.template, [...at, 'template'], depth + 1, { inRepeat: true, item: element }, multiplier * item.limit)
           return
-        case 'gridRepeat':
-          checkBind(item.items.bind, [...at, 'items'], ctx)
-          visit(item.cell, [...at, 'cell'], depth + 1, { inRepeat: true }, multiplier * item.limit)
+        }
+        case 'gridRepeat': {
+          const element = checkList(item.items.bind, [...at, 'items'], ctx)
+          visit(item.cell, [...at, 'cell'], depth + 1, { inRepeat: true, item: element }, multiplier * item.limit)
           return
+        }
         case 'text':
           checkExpression(item.text, [...at, 'text'], ctx)
           checkColor(item.color, [...at, 'color'], ctx, item.role === 'display' || item.role === 'title' ? 3 : 4.5)
@@ -407,25 +474,25 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
           checkColor(item.color, [...at, 'color'], ctx, null)
           return
         case 'sparkline':
-          checkBind(item.points.bind, [...at, 'points'], ctx)
+          checkList(item.points.bind, [...at, 'points'], ctx)
           checkColor(item.color, [...at, 'color'], ctx, null)
           return
         case 'chart':
-          checkBind(item.series.bind, [...at, 'series'], ctx)
+          checkList(item.series.bind, [...at, 'series'], ctx)
           checkColor(item.color, [...at, 'color'], ctx, null)
           return
         case 'toggle':
-          checkControl(item.input, item.action, at)
+          checkControl(item, at)
           checkExpression(item.value, [...at, 'value'], ctx)
           return
         case 'button':
-          checkControl(item.input, item.action, at)
+          checkControl(item, at)
           if (item.label !== undefined) checkExpression(item.label, [...at, 'label'], ctx)
           if (item.icon && 'asset' in item.icon && !Object.hasOwn(icons, item.icon.asset)) invalid([...at, 'icon', 'asset'], `Declare icon ${item.icon.asset} in assets.`)
           for (const [name, arg] of Object.entries(item.args ?? {})) checkExpression(arg, [...at, 'args', name], ctx)
           return
         case 'slider': case 'stepper':
-          checkControl(item.input, item.action, at)
+          checkControl(item, at)
           checkExpression(item.value, [...at, 'value'], ctx)
           if (item.min >= item.max) invalid([...at, 'min'], `A ${item.type} runs from a lower min to a higher max.`)
           return

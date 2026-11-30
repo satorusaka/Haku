@@ -4,7 +4,7 @@ import { createElement, useState, type CSSProperties, type PointerEvent, type Re
 import type { V2WidgetNode } from '@haku/contracts'
 import { display, evaluate, type Scope } from './expressions.ts'
 import { namedIcons, type IconData } from './icons.ts'
-import { available, renderNode, resolveColor, Transition, type Context } from './widget.tsx'
+import { available, controlArgument, renderNode, resolveColor, Transition, type Context } from './widget.tsx'
 
 type RangeNode = Extract<V2WidgetNode, { min: number }>
 
@@ -57,9 +57,10 @@ function Slider({ node, context, path }: { node: RangeNode; context: Context; pa
   const ready = current?.availability === 'ready' && context.feedback?.pending !== true
   const value = dragging ?? (isNumber(reported) ? reported : node.min)
   const label = display(context.scope.settings.label ?? context.manifest.title)
+  const arg = controlArgument(context, node.input, node.action)
   const commit = (next: number) => {
     setDragging(null)
-    if (ready && next !== reported) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { value: next } })
+    if (ready && arg && next !== reported) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg]: next } })
   }
   const fill = ((value - node.min) / (node.max - node.min)) * 100
   return <label key={path} className="hd2-slider" {...holdGesture} style={{ '--hd2-fill-pct': `${fill}%` } as CSSProperties}>
@@ -136,7 +137,11 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
       if (!context.onIntent || !available(context, node.input, node.action)) return null
       const label = node.label === undefined ? undefined : display(evaluate(node.label, context.scope))
       const ready = context.scope.inputs[node.input]?.availability === 'ready' && context.feedback?.pending !== true
-      const args = Object.fromEntries(Object.entries(node.args ?? {}).map(([name, arg]) => [name, evaluate(arg, context.scope)]))
+      // Arguments are scalars; anything else is sent as null and the server rejects it if the action needs a value.
+      const args = Object.fromEntries(Object.entries(node.args ?? {}).map(([name, arg]) => {
+        const value = evaluate(arg, context.scope)
+        return [name, value === null || typeof value !== 'object' ? value : null]
+      }))
       const name = label ?? `${display(context.scope.settings.label ?? context.manifest.title)} ${node.action}`
       return <button key={path} {...common} type="button" className="hd2-button" disabled={!ready} aria-label={label ? undefined : name}
         onClick={() => { if (ready) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args }) }}>
@@ -144,17 +149,18 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
       </button>
     }
     case 'slider':
-      if (!context.onIntent || !available(context, node.input, node.action)) return null
+      if (!context.onIntent || !controlArgument(context, node.input, node.action) || !available(context, node.input, node.action)) return null
       return <Slider key={path} node={node} context={context} path={path} />
     case 'stepper': {
-      if (!context.onIntent || !available(context, node.input, node.action)) return null
+      const arg = controlArgument(context, node.input, node.action)
+      if (!context.onIntent || !arg || !available(context, node.input, node.action)) return null
       const reported = evaluate(node.value, context.scope)
       const value = isNumber(reported) ? reported : node.min
       const ready = context.scope.inputs[node.input]?.availability === 'ready' && context.feedback?.pending !== true
       const label = display(context.scope.settings.label ?? context.manifest.title)
       const send = (next: number) => {
         const clamped = Math.min(node.max, Math.max(node.min, next))
-        if (ready && clamped !== value) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { value: clamped } })
+        if (ready && clamped !== value) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg]: clamped } })
       }
       return <div key={path} {...common} className="hd2-stepper" role="group" aria-label={`${label} ${node.action}`} {...holdGesture}>
         <button type="button" disabled={!ready || value <= node.min} aria-label="Decrease" onClick={() => send(value - node.step)}>

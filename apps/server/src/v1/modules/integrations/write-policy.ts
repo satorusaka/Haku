@@ -1,6 +1,5 @@
 import type { Pool, PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
-import { powerControl } from '../displays/control-contract.ts'
 import { readIntegration } from './lifecycle-store.ts'
 
 export async function setIntegrationWritePolicy(db: PoolClient, id: string, allowDeviceControl: boolean) {
@@ -20,25 +19,27 @@ export async function listIntegrationWriteImpact(pool: Pool, id: string, after: 
   await readIntegration(pool, id)
   const { rows } = await pool.query<{
     id: string; displayName: string; spaceName: string
-    controls: Array<{ instanceId: string; inputKey: string; resourceId: string; resourceLabel: string; action: 'setPower' }>
+    controls: Array<{ instanceId: string; inputKey: string; resourceId: string; resourceLabel: string; action: string }>
   }>(`
     WITH eligible AS (
       SELECT display.id, display.name AS "displayName", space.name AS "spaceName",
-        binding.instance_id AS "instanceId", binding.input_key AS "inputKey", resource.id AS "resourceId", resource.label AS "resourceLabel"
+        binding.instance_id AS "instanceId", binding.input_key AS "inputKey", resource.id AS "resourceId", resource.label AS "resourceLabel",
+        action
       FROM haku_v1.resources AS resource
-      JOIN haku_v1.display_revision_bindings AS binding ON binding.resource_id = resource.id AND binding.power_control
+      JOIN haku_v1.display_revision_bindings AS binding ON binding.resource_id = resource.id
+      CROSS JOIN LATERAL unnest(binding.actions) AS action
       JOIN haku_v1.displays AS display ON display.id = binding.display_id AND display.active_revision_id = binding.revision_id
       JOIN haku_v1.spaces AS space ON space.id = display.space_id AND NOT space.archived
-      WHERE resource.integration_id = $1 AND resource.retired_at IS NULL AND resource.enablement_id IS NOT NULL AND $4 = ANY(resource.capabilities)
+      WHERE resource.integration_id = $1 AND resource.retired_at IS NULL AND resource.enablement_id IS NOT NULL AND binding.capability = ANY(resource.capabilities)
         AND NOT display.archived AND ($2::uuid IS NULL OR display.id > $2)
     ), selected_displays AS (
       SELECT DISTINCT id, "displayName", "spaceName" FROM eligible ORDER BY id LIMIT $3
     )
     SELECT selected.*, jsonb_agg(jsonb_build_object('instanceId', eligible."instanceId", 'inputKey', eligible."inputKey",
-      'resourceId', eligible."resourceId", 'resourceLabel', eligible."resourceLabel", 'action', $5::text)
-      ORDER BY eligible."instanceId", eligible."inputKey") AS controls
+      'resourceId', eligible."resourceId", 'resourceLabel', eligible."resourceLabel", 'action', eligible.action)
+      ORDER BY eligible."instanceId", eligible."inputKey", eligible.action) AS controls
     FROM selected_displays AS selected JOIN eligible USING (id)
     GROUP BY selected.id, selected."displayName", selected."spaceName" ORDER BY selected.id
-  `, [id, after, count, powerControl.capability, powerControl.action])
+  `, [id, after, count])
   return rows
 }
