@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { v1ConfigurationSchema, v1PageIdSchema } from './v1-publication.ts'
 import { v2ActionNameSchema } from './v2-capabilities.ts'
-import { v2WidgetPackageSchema } from './v2-widgets.ts'
+import { v2StoredWidgetPackageSchema } from './v2-widgets.ts'
 
 export const v1SnapshotMaxBytes = 512 * 1024
 export const v1DisplayFrameMaxBytes = 256 * 1024
@@ -28,7 +28,7 @@ export const v1WidgetVersionSchema = z.strictObject({
   id,
   definitionId: id,
   digest: z.string().regex(/^[a-f0-9]{64}$/),
-  package: v2WidgetPackageSchema,
+  package: v2StoredWidgetPackageSchema,
   createdAt: z.iso.datetime(),
 })
 const navigation = z.strictObject({

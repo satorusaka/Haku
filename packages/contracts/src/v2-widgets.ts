@@ -240,10 +240,10 @@ function iconIsSafe(svg: string) {
 
 type Issue = (path: (string | number)[], message: string) => void
 
-function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegistry, invalid: Issue) {
+function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegistry, invalid: Issue, allowUnknownCapabilities: boolean) {
   const inputs = manifest.inputs
   for (const [name, input] of Object.entries(inputs)) {
-    if (!Object.hasOwn(capabilities, input.capability)) invalid(['inputs', name, 'capability'], `Unknown capability ${input.capability}.`)
+    if (!allowUnknownCapabilities && !Object.hasOwn(capabilities, input.capability)) invalid(['inputs', name, 'capability'], `Unknown capability ${input.capability}.`)
   }
   const palette = manifest.palette ?? {}
   const icons = manifest.assets?.icons ?? {}
@@ -525,13 +525,21 @@ function withinRawDepth(value: unknown) {
   return true
 }
 
-export function v2WidgetPackageSchemaFor(capabilities: V2CapabilityRegistry = v2StandardCapabilities) {
+/**
+ * With allowUnknownCapabilities, inputs may name capabilities outside the registry, and binds and controls on those
+ * inputs go unchecked. The server checks those against the installed extensions when it stores a widget version.
+ */
+export function v2WidgetPackageSchemaFor(capabilities: V2CapabilityRegistry = v2StandardCapabilities, options: { allowUnknownCapabilities?: boolean } = {}) {
+  const allowUnknown = options.allowUnknownCapabilities ?? false
   return z.unknown().refine(withinRawDepth, `A widget package may nest at most ${maxRawDepth} levels of JSON.`).pipe(structure).superRefine((manifest, ctx) => {
-    checkPackage(manifest, capabilities, (path, message) => ctx.addIssue({ code: 'custom', path, message }))
+    checkPackage(manifest, capabilities, (path, message) => ctx.addIssue({ code: 'custom', path, message }), allowUnknown)
   })
 }
 
 export const v2WidgetPackageSchema = v2WidgetPackageSchemaFor()
+
+/** A widget version the server already accepted, which may use extension capabilities this client doesn't know. */
+export const v2StoredWidgetPackageSchema = v2WidgetPackageSchemaFor(v2StandardCapabilities, { allowUnknownCapabilities: true })
 
 // The footprints a package supports, for Studio and publish checks.
 export function v2Footprints(manifest: V2WidgetPackage) {

@@ -19,6 +19,8 @@ export const v1ExtensionManifestSchema = z.strictObject({
   version: extensionVersionSchema,
   compatibility: z.strictObject({ serverMajor: z.literal(1) }),
   widgets: z.array(artifact).max(8),
+  /** Capability definitions (ADR-031) the extension adds; each name starts with the extension id. */
+  capabilities: z.array(artifact).max(8).optional(),
   connector: artifact.optional(),
 })
 export const v1ExtensionCatalogSchema = z.strictObject({
