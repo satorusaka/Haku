@@ -105,6 +105,8 @@ test('v1 forward migration preserves data and restore cancels prior authority an
     await client.query('UPDATE haku_v1.integrations SET write_policy_id = $1 WHERE id = $2', [upgradePolicy, integration])
     await client.query(`UPDATE haku_v1.runtime_commands SET write_policy_id = $1, share_id = $2, status = 'accepted'
       WHERE status = 'canceled'`, [upgradePolicy, share])
+    await client.query(`INSERT INTO haku_v1.audit_history (actor_type, actor_id, action, target_ids, result, request_id)
+      VALUES ('owner', $1, 'rule.create', ARRAY[$2::uuid, $3::uuid], 'success', $4)`, [ownerId, rule, display, randomUUID()])
     await migrateV1Schema(client, migrations, role)
     await checkV1Schema(client, migrations)
     assert.equal((await client.query("SELECT to_regclass('haku_v1.resource_shares') AS name")).rows[0].name, null)
@@ -114,7 +116,11 @@ test('v1 forward migration preserves data and restore cancels prior authority an
       FROM haku_v1.runtime_commands AS command JOIN haku_v1.resources AS resource ON resource.id = command.resource_id
       WHERE command.status = 'accepted'`)).rows, [{ status: 'accepted', current: true }])
     assert.equal((await client.query('SELECT count(*)::int AS count FROM haku_v1.resources WHERE enablement_id IS NULL')).rows[0].count, 0)
-    assert.equal((await client.query('SELECT count(*)::int AS count FROM haku_v1.context_rule_activations')).rows[0].count, 1)
+    // ADR-026: upgrading removes Context rules with everything that referred to them, including their audit records.
+    assert.deepEqual((await client.query(`SELECT table_name FROM information_schema.tables
+      WHERE table_schema = 'haku_v1' AND table_name LIKE 'context%'`)).rows, [])
+    assert.equal((await client.query("SELECT count(*)::int AS count FROM haku_v1.audit_history WHERE action LIKE 'rule.%'")).rows[0].count, 0)
+    assert.equal((await client.query("SELECT count(*)::int AS count FROM pg_proc WHERE proname LIKE 'invalidate_context%'")).rows[0].count, 0)
     await client.query(`UPDATE haku_v1.runtime_commands SET status = 'canceled', write_policy_id = NULL WHERE status = 'accepted'`)
     await client.query('UPDATE haku_v1.integrations SET write_policy_id = NULL WHERE id = $1', [integration])
     assert.deepEqual((await client.query('SELECT secret_envelope, write_policy_id FROM haku_v1.integrations')).rows,
@@ -143,26 +149,17 @@ test('v1 forward migration preserves data and restore cancels prior authority an
     await client.query('ALTER TABLE haku_v1.integrations ADD CONSTRAINT fixture_reject_reset CHECK (enabled)')
     await assert.rejects(invalidateV1RestoredAccess(client), { code: '23514' })
     assert.equal(await count('human_sessions'), 1)
-    assert.equal(await count('context_rule_activations'), 1)
-    assert.equal(await count('context_navigation_intents'), 1)
-    assert.equal(await count('context_rule_runs'), 0)
     await client.query('ALTER TABLE haku_v1.integrations DROP CONSTRAINT fixture_reject_reset')
 
     await invalidateV1RestoredAccess(client)
     await invalidateV1RestoredAccess(client)
-    for (const table of ['human_sessions', 'context_rule_activations', 'context_navigation_intents', 'context_manual_navigation']) {
-      assert.equal(await count(table), 0, table)
-    }
+    assert.equal(await count('human_sessions'), 0)
     assert.deepEqual(await commandStatuses(), ['canceled', 'confirmed', 'unknown'])
-    assert.deepEqual((await client.query('SELECT outcome, reason FROM haku_v1.context_rule_runs')).rows,
-      [{ outcome: 'skipped', reason: 'restored_backup' }])
-    assert.equal((await client.query('SELECT finished_at IS NOT NULL AS done FROM haku_v1.context_events')).rows[0].done, true)
     assert.equal((await client.query('SELECT revoked_at IS NOT NULL AS revoked FROM haku_v1.display_pairings')).rows[0].revoked, true)
     assert.deepEqual((await client.query(`SELECT id, status, secret_envelope, connection_generation, configuration_version, write_policy_id
       FROM haku_v1.integrations`)).rows, [{ id: integration, status: 'disabled', secret_envelope: null, connection_generation: null, configuration_version: '1', write_policy_id: null }])
     assert.equal((await client.query('SELECT active_revision_id FROM haku_v1.displays')).rows[0].active_revision_id, revision)
     assert.equal(await count('resources'), 3)
-    assert.equal(await count('context_rule_versions'), 1)
     assert.equal(await count('accounts'), 2)
     await assert.rejects(client.query('UPDATE haku_v1.integrations SET enabled = true'), { code: '23514' })
   } finally { await close() }

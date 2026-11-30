@@ -1,7 +1,6 @@
 import {
   Activity01Icon as ActivityIcon,
   LayoutDashboardIcon as DashboardIcon,
-  GitBranchIcon as BranchIcon,
   Home01Icon as HomeIcon,
   Image01Icon as ImageIcon,
   Package01Icon as PackageIcon,
@@ -41,8 +40,6 @@ export const navGroups: NavGroup[] = [
     label: "Connect",
     items: [
       { id: "integrations", label: "Integrations", to: "/integrations", icon: PlugIcon, ownerOnly: true, available: false },
-      // The Context rules API is Owner-only. Whether Editors see the area is open until it ships.
-      { id: "context-rules", label: "Context rules", to: "/context-rules", icon: BranchIcon, ownerOnly: true, available: false },
       { id: "extensions", label: "Extensions", to: "/extensions", icon: PackageIcon, ownerOnly: true, available: false },
     ],
   },

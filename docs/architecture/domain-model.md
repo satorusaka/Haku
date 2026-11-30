@@ -18,7 +18,7 @@ This is the preferred conceptual model. Storage schema, identifiers, and ownersh
 | Integration instance | Configures a particular connection and provides typed resources, fields, actions, and events. |
 | Background source | Provides visual content independently of component placements. |
 | Theme | Describes the platform visual rules applied to pages and components. |
-| Context rule | Connects an event and conditions to a permitted display action. Scope and precedence are open. |
+| Smart rotate signal | Media playing or a calendar event starting, derived by the server from capability reports. It rotates displays whose pages hold a matching widget ([ADR-026](../decisions/ADR-026-smart-rotate.md)). |
 
 A custom component created by a user or agent is a reusable definition. Pages on different displays can reference the same definition through separate instances with their own settings and bindings. A display draft can reference custom or installed definitions from its pages. The [MCP authoring proposal](mcp-authoring.md) describes agent access to that authoring workflow. Published instances follow the active definition through their stable reference. The previous published definition is retained for rollback. Sharing permissions, the compatibility check details, and update delivery remain open.
 

@@ -10,8 +10,6 @@ import { createServer } from 'node:tls'
 import pg from 'pg'
 import { createV1App } from '../apps/server/src/v1/app.ts'
 import { acquireV1Database } from '../apps/server/src/v1/database.ts'
-import { createContextIngress } from '../apps/server/src/v1/modules/context/events.ts'
-import { createContextEvaluator } from '../apps/server/src/v1/modules/context/evaluation.ts'
 import { digestToken, opaqueToken } from '../apps/server/src/v1/modules/identity/sessions.ts'
 import { createIntegrationLifecycle } from '../apps/server/src/v1/modules/integrations/lifecycle.ts'
 import { createRuntimeCommands } from '../apps/server/src/v1/modules/runtime/commands.ts'
@@ -43,7 +41,7 @@ const digest = createHash('sha256').update(new X509Certificate(cert).publicKey.e
 const database = new URL(process.env.HAKU_BROWSER_FIXTURE_DATABASE)
 const admin = new pg.Client({ connectionString: database.href })
 const rolePassword = randomBytes(18).toString('hex')
-let pool, app, server, chrome, websocket, integrations, commands, context, endProvider
+let pool, app, server, chrome, websocket, integrations, commands, endProvider
 let appPort
 const clients = new Set()
 try {
@@ -65,9 +63,7 @@ try {
   const secondLight = { ...provider.states[0], entity_id: secondEntity, attributes: { friendly_name: secondLabel } }
   provider.states.push(secondLight)
   provider.registry.push({ id: randomUUID().replaceAll('-', ''), entity_id: secondEntity, disabled_by: null })
-  context = createContextEvaluator(pool)
-  integrations = createIntegrationLifecycle(pool, randomBytes(32), undefined, undefined,
-    createContextIngress(pool, undefined, context.wake))
+  integrations = createIntegrationLifecycle(pool, randomBytes(32))
   commands = createRuntimeCommands(pool, integrations)
   server = createServer({ cert, key }, socket => {
     const backend = connect(appPort, '127.0.0.1')
@@ -81,7 +77,7 @@ try {
   await listen(server)
   const origin = 'https://127.0.0.1:' + server.address().port
   const code = opaqueToken()
-  app = createV1App(() => true, false, { pool, origin, cursorKey: randomBytes(32), serveDisplay: true, serveStudio: true, integrations, commands, context,
+  app = createV1App(() => true, false, { pool, origin, cursorKey: randomBytes(32), serveDisplay: true, serveStudio: true, integrations, commands,
     setup: { digest: digestToken(code), expiresAt: Date.now() + 600000 } })
   await app.listen({ host: '127.0.0.1', port: 0 })
   await commands.start()
@@ -339,25 +335,11 @@ try {
   // The display's edge chevrons are labelled for assistive tech (ADR-029).
   await click('Next page')
   await until('browser navigation', async () => await pageTitle() === 'Second fixture page')
-  await until('the manual navigation acknowledgment', async () => {
-    const { rows: [row] } = await admin.query('SELECT page_id, revision_id FROM haku_v1.context_manual_navigation WHERE display_id = $1', [display.id])
-    return row?.page_id === second.id && row.revision_id === revision.id
-  })
   await click('Home')
-  await until('manual return to Home', async () => {
-    const { rows: [row] } = await admin.query('SELECT page_id FROM haku_v1.context_manual_navigation WHERE display_id = $1', [display.id])
-    return row?.page_id === home.id && await pageTitle() === 'Home'
-  })
-  const rule = await (await api(path + '/context-rules', 'POST', {
-    name: 'Fixture alert page', resourceId: resource.id, targetPageId: second.id, capability: 'light.power.v1', eventName: 'changed',
-    predicate: { field: 'isOn', comparison: 'eq', value: false }, priority: 0, holdSeconds: 2,
-  }, 201)).json()
-  await api('/context-rules/' + rule.id + '/enabled', 'PUT', { expectedVersion: rule.version, enabled: true })
+  await until('manual return to Home', async () => await pageTitle() === 'Home')
   const off = { ...on, state: 'off', last_updated: new Date().toISOString() }
   provider.stateChange(provider.entityId, off, on)
   provider.states = [off, secondLight]
-  await until('automatic Context navigation', async () => await pageTitle() === 'Second fixture page')
-  await until('return to the manual page after the Context intent expires', async () => await pageTitle() === 'Home')
   await until('an active service worker and stored v1 shell', () => evaluate('Boolean(navigator.serviceWorker.controller)'))
   await api('/integrations/' + adapter.id + '/write-policy', 'PUT', { allowDeviceControl: false })
   await until('live policy revocation with state still visible', async () => await readOnly() && await lightValue() === 'Off')
@@ -393,7 +375,6 @@ try {
   if (chrome && chrome.exitCode === null) chrome.kill()
   for (const socket of clients) socket.destroy()
   if (server) await new Promise(resolve => server.close(resolve))
-  await context?.close()
   await commands?.close()
   await integrations?.close()
   await endProvider?.()

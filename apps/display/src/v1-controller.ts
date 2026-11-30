@@ -58,7 +58,7 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
   const displayName = cell<string | undefined>(undefined)
   // True while the first snapshot of a paired display loads with nothing cached yet (R19).
   const firstLoad = cell(false)
-  // True when a Context rule chose the current page (R11); idle return leaves it alone.
+  // True when Smart rotate chose the current page (R11); idle return leaves it alone.
   const ruleActive = cell(false)
   const commands = new Map<string, Pending>()
   let session: Session | undefined

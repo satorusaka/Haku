@@ -50,7 +50,7 @@ export default function Diagnostics() {
             <dl>
               <DetailRow label="Active display connections" mono>{report.socketCount}</DetailRow>
               <DetailRow label="Pending commands" mono>{report.pendingCommands}</DetailRow>
-              <DetailRow label="Pending rule jobs" mono>{report.pendingRules}</DetailRow>
+              <DetailRow label="Smart rotate active" mono>{report.smartRotations}</DetailRow>
             </dl>
           </DetailSection>
         </div>

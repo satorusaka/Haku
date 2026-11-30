@@ -108,17 +108,13 @@ export async function resetIntegrations(pool: Pool) {
 }
 
 export async function readIntegrationImpact(db: Pool | PoolClient, id: string) {
-  const { rows: [impact] } = await db.query<{ displayIds: string[]; ruleIds: string[]; resourceCount: number }>(`
+  const { rows: [impact] } = await db.query<{ displayIds: string[]; resourceCount: number }>(`
     SELECT ARRAY(
       SELECT DISTINCT display.id FROM haku_v1.display_revision_bindings AS binding
       JOIN haku_v1.resources AS resource ON resource.id = binding.resource_id
       JOIN haku_v1.displays AS display ON display.id = binding.display_id AND display.active_revision_id = binding.revision_id
       WHERE resource.integration_id = integration.id AND NOT display.archived ORDER BY display.id LIMIT 500
-    ) AS "displayIds", ARRAY(
-      SELECT active.rule_id FROM haku_v1.context_rule_activations AS active
-      JOIN haku_v1.resources AS resource ON resource.id = active.resource_id
-      WHERE resource.integration_id = integration.id ORDER BY active.rule_id LIMIT 256
-    ) AS "ruleIds", (
+    ) AS "displayIds", (
       SELECT count(*)::int FROM haku_v1.resources AS resource
       WHERE resource.integration_id = integration.id AND resource.retired_at IS NULL
     ) AS "resourceCount"
@@ -132,9 +128,9 @@ export async function retireIntegration(db: PoolClient, id: string) {
   // Publication locks these same provider rows before validating bindings.
   const { rowCount } = await db.query('SELECT 1 FROM haku_v1.integrations WHERE id = $1 AND retired_at IS NULL FOR UPDATE', [id])
   if (!rowCount) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
-  const { displayIds, ruleIds } = await readIntegrationImpact(db, id)
-  if (displayIds.length || ruleIds.length) {
-    throw new V1Problem(409, 'INTEGRATION_IN_USE', 'Conflict', undefined, { affectedDisplayIds: displayIds, affectedRuleIds: ruleIds })
+  const { displayIds } = await readIntegrationImpact(db, id)
+  if (displayIds.length) {
+    throw new V1Problem(409, 'INTEGRATION_IN_USE', 'Conflict', undefined, { affectedDisplayIds: displayIds })
   }
   await db.query(`
     UPDATE haku_v1.integrations SET enabled = false, write_policy_id = NULL, status = 'disabled', retired_at = statement_timestamp(),

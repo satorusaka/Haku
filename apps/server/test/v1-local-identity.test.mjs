@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {
   generateGrid, v1CommandSchema, v1DisplayFrameMaxBytes, v1DisplayStreamSchema, v1DisplaySubprotocol,
-  v1PairingPageSchema, v1RuleRunSchema, v1RuleSchema, v1RuntimeSnapshotSchema, v2WidgetPackageSchema,
+  v1PairingPageSchema, v1RuntimeSnapshotSchema, v2WidgetPackageSchema,
 } from '@haku/contracts'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
@@ -12,8 +12,6 @@ import pg from 'pg'
 import { WebSocket, WebSocketServer } from 'ws'
 import { createV1App } from '../src/v1/app.ts'
 import { acquireV1Database, inV1Transaction } from '../src/v1/database.ts'
-import { createContextIngress } from '../src/v1/modules/context/events.ts'
-import { createContextEvaluator, evaluateNextContextEvent } from '../src/v1/modules/context/evaluation.ts'
 import { hashPassword } from '../src/v1/modules/identity/password.ts'
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
 import { applyResourceChanges, beginCatalogConnection, registerIntegration, replaceResourceCatalog } from '../src/v1/modules/integrations/catalog.ts'
@@ -606,9 +604,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         if (name !== hostname) throw new Error('Unknown fixture hostname')
         return [{ address: testAdapterAddress, family: 4 }]
       } }
-      let eventClock = 0
-      const ingest = createContextIngress(pool, () => eventClock)
-      let lifecycle = createIntegrationLifecycle(pool, fixtureKey, options, undefined, ingest)
+      let lifecycle = createIntegrationLifecycle(pool, fixtureKey, options)
       let server = createV1App(() => true, false, { pool, origin, cursorKey, integrations: lifecycle })
       try {
         const endpoint = 'ws://' + hostname + ':' + peer.address().port
@@ -661,49 +657,6 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         assert.ok(!JSON.stringify(report).includes(credential))
         assert.ok(!JSON.stringify(report).includes(endpoint))
 
-        const eventSpace = (await owner('POST', '/spaces', { name: 'Sensor events Space' })).json()
-        const eventSpacePath = '/spaces/' + eventSpace.id
-        const eventDisplay = (await owner('POST', eventSpacePath + '/displays', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Sensor events' })).json()
-        const eventDisplayPath = '/displays/' + eventDisplay.id
-        const eventDraft = (await owner('GET', eventDisplayPath + '/draft')).json().configuration
-        assert.equal((await owner('POST', eventDisplayPath + '/publications', { expectedVersion: 0, expectedRevisionId: null })).statusCode, 201)
-        const rule = (await owner('POST', eventDisplayPath + '/context-rules', {
-          name: 'Temperature alert', resourceId: resource.id, capability: 'sensor.number.v1', eventName: 'changed',
-          predicate: { field: 'value', comparison: 'gt', value: 20 }, targetPageId: eventDraft.homePageId, priority: 0, holdSeconds: 20,
-        })).json()
-        const toggle = (expectedVersion, enabled) => owner('PUT', '/context-rules/' + rule.id + '/enabled', { expectedVersion, enabled })
-        assert.equal((await toggle(1, true)).statusCode, 200)
-        const eventRows = async () => (await setupDb.query(`
-          SELECT event.provider_event_id AS id, event.generation, event.value, job.rule_id, job.rule_version, job.activation_id
-          FROM haku_v1.context_events AS event JOIN haku_v1.context_event_jobs AS job ON job.event_id = event.id
-          WHERE event.integration_id = $1 ORDER BY event.received_at, event.id
-        `, [integration.id])).rows
-        const received = async expected => {
-          for (let tick = 0; tick < 150; tick++) {
-            const rows = await eventRows()
-            if (rows.length >= expected) {
-              assert.equal(rows.length, expected)
-              return rows
-            }
-            await sleep(10)
-          }
-          assert.fail('Context input was not persisted.')
-        }
-        const event = (overrides = {}) => ({
-          type: 'event', eventId: randomUUID(), key: sensor.key, capability: 'sensor.number.v1', name: 'changed',
-          occurredAt: new Date().toISOString(), value: { value: 22.5, unit: '°C' }, ...overrides,
-        })
-        const originalEvent = event()
-        first.send(originalEvent)
-        first.send(originalEvent)
-        first.send(event({ occurredAt: new Date(Date.now() - 60000).toISOString() }))
-        first.send(event({ occurredAt: new Date(Date.now() + 60000).toISOString() }))
-        const check = event()
-        first.send(check)
-        const initialEvents = await received(2)
-        assert.deepEqual(initialEvents.map(item => item.id), [originalEvent.eventId, check.eventId])
-        assert.ok(initialEvents.every(item => item.rule_id === rule.id && item.rule_version === 2))
-
         const disabled = await owner('PUT', path + '/enabled', { enabled: false })
         assert.equal(disabled.statusCode, 200, disabled.body)
         assert.equal(disabled.json().status, 'disabled')
@@ -715,19 +668,6 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         assert.equal((await owner('PUT', path + '/enabled', { enabled: true })).statusCode, 200)
         const second = await ready(first.generation)
         assert.equal((await resources())[0].id, resource.id)
-        assert.equal((await eventRows()).length, 2)
-        assert.equal((await toggle(2, false)).json().version, 3)
-        assert.equal((await toggle(3, true)).json().version, 4)
-        eventClock += 1000
-        await ingest(integration.id, { ...event(), v: 1, seq: 1, generation: first.generation })
-        second.send(originalEvent)
-        const later = event()
-        // Exercise concurrent duplicate ingress for the same provider and event ID.
-        await Promise.all([1, 2].map(seq => ingest(integration.id, { ...later, v: 1, seq, generation: second.generation })))
-        const last = (await received(3)).at(-1)
-        assert.equal(last.id, later.eventId)
-        assert.equal(last.rule_version, 4)
-        assert.notEqual(last.activation_id, initialEvents[0].activation_id)
         second.socket.terminate()
         const retried = await ready(second.generation)
         assert.equal((await resources())[0].id, resource.id)
@@ -770,7 +710,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
 
         await lifecycle.close()
         await server.close()
-        lifecycle = createIntegrationLifecycle(pool, fixtureKey, options, undefined, ingest)
+        lifecycle = createIntegrationLifecycle(pool, fixtureKey, options)
         server = createV1App(() => true, false, { pool, origin, cursorKey, integrations: lifecycle })
         await lifecycle.start()
         await ready(restored.generation)
@@ -830,11 +770,10 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         t.mock.timers.reset()
       }
 
-      const lifecycle = createIntegrationLifecycle(pool, randomBytes(32), undefined, undefined, createContextIngress(pool))
+      const lifecycle = createIntegrationLifecycle(pool, randomBytes(32))
       const commands = createRuntimeCommands(pool, lifecycle, () => assert.fail('Display command worker failed.'))
-      const context = createContextEvaluator(pool, () => assert.fail('Context worker failed.'))
       const server = createV1App(() => true, false, {
-        pool, origin, cursorKey, integrations: lifecycle, commands, context, serverVersion: 'v1.0.0-test',
+        pool, origin, cursorKey, integrations: lifecycle, commands, serverVersion: 'v1.0.0-test',
       })
       const registered = collectV1Routes(server)
       try {
@@ -858,7 +797,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         assert.equal((await request('GET', diagnosticsPath, { server, session: editorCookie })).statusCode, 403)
         const health = await diagnostics()
         assert.deepEqual(Object.keys(health).sort(),
-          ['integrations', 'pendingCommands', 'pendingRules', 'schemaVersion', 'serverVersion', 'socketCount', 'storageReady'])
+          ['integrations', 'pendingCommands', 'schemaVersion', 'serverVersion', 'smartRotations', 'socketCount', 'storageReady'])
         assert.equal(health.serverVersion, 'v1.0.0-test')
         assert.equal(health.schemaVersion, Number((await readV1Migrations()).at(-1).name.slice(0, 4)))
         assert.equal(health.socketCount, 0)
@@ -1217,377 +1156,12 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.equal((await setupDb.query('SELECT 1 FROM haku_v1.runtime_commands WHERE command_id = $1', [unsent.commandId])).rowCount, 0)
         })
 
-        await t.test('Owner Context rules follow their published page, resource capability and resource enablement', async () => {
-          const space = (await owner('POST', '/spaces', { name: 'Context Space' })).json()
-          const spacePath = '/spaces/' + space.id
-          const share = path + '/resources/' + resource.id + '/enabled'
-          assert.equal((await owner('PUT', share, { enabled: true })).statusCode, 200)
-          const display = (await owner('POST', spacePath + '/displays', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Context screen' })).json()
-          const displayPath = '/displays/' + display.id
-          const catalog = displayPath + '/context-rules'
-          const initial = (await owner('GET', displayPath + '/draft')).json().configuration
-          const page = { ...initial.pages[0], id: randomUUID(), name: 'Alerts' }
-          const configuration = { ...initial, pages: [...initial.pages, page], pageOrder: [...initial.pageOrder, page.id] }
-          let revisionId = null
-          async function publish(configuration, prior) {
-            const saved = await owner('PUT', displayPath + '/draft', { expectedVersion: prior, configuration })
-            assert.equal(saved.statusCode, 200, saved.body)
-            const published = await owner('POST', displayPath + '/publications', { expectedVersion: prior + 1, expectedRevisionId: revisionId })
-            assert.equal(published.statusCode, 201, published.body)
-            revisionId = published.json().id
-          }
-          const definition = {
-            name: 'Show alerts', resourceId: resource.id, capability: 'light.power.v1', eventName: 'changed',
-            predicate: { field: 'isOn', comparison: 'eq', value: true }, targetPageId: page.id, priority: 25, holdSeconds: 30,
-          }
-          const insert = patch => owner('POST', catalog, { ...definition, ...patch })
-          const listed = async () => (await owner('GET', catalog)).json().items.map(item => v1RuleSchema.parse(item))
-          assert.equal((await insert()).statusCode, 422)
-          await publish(configuration, 0)
-          assert.equal((await request('GET', catalog, { server, session: editorCookie })).statusCode, 403)
-          assert.equal((await request('POST', catalog, { server, session: editorCookie, payload: definition })).statusCode, 403)
-          assert.equal((await insert({ eventName: 'anything' })).statusCode, 400)
-          assert.equal((await insert({ predicate: { field: 'isOn', comparison: 'gt', value: true } })).statusCode, 400)
-          assert.equal((await insert({ holdSeconds: 301 })).statusCode, 400)
-          assert.equal((await insert({ targetPageId: randomUUID() })).statusCode, 422)
-          assert.equal((await insert({ capability: 'sensor.number.v1', predicate: { field: 'value', comparison: 'lt', value: 42 } })).statusCode, 422)
-          assert.equal((await owner('PUT', share, { enabled: false })).statusCode, 200)
-          assert.equal((await insert()).statusCode, 422)
-          assert.equal((await owner('PUT', share, { enabled: true })).statusCode, 200)
-          const created = await insert()
-          assert.equal(created.statusCode, 201, created.body)
-          let rule = v1RuleSchema.parse(created.json())
-          assert.equal(rule.enabled, false)
-          assert.equal(rule.version, 1)
-          assert.deepEqual(rule.definition, definition)
-          const rulePath = '/context-rules/' + rule.id
-          const activate = (expectedVersion, enabled = true) => owner('PUT', rulePath + '/enabled', { expectedVersion, enabled })
-          const changes = await Promise.all([activate(1), activate(1)])
-          assert.deepEqual(changes.map(change => change.statusCode).sort(), [200, 409])
-          rule = v1RuleSchema.parse(changes.find(change => change.statusCode === 200).json())
-          assert.equal(rule.version, 2)
-          assert.equal(rule.enabled, true)
-          const start = fixture.states[0]
-          const next = { ...start, state: 'on', last_updated: new Date().toISOString() }
-          const final = { ...next, state: 'off', last_updated: new Date(Date.parse(next.last_updated) + 1).toISOString() }
-          fixture.stateChange(renamedEntity, next, start)
-          fixture.stateChange(renamedEntity, next, start)
-          fixture.stateChange(renamedEntity, final, next)
-          const haEvents = await waitFor(async () => {
-            const { rows } = await setupDb.query(`
-              SELECT event.value, job.rule_version FROM haku_v1.context_event_jobs AS job
-              JOIN haku_v1.context_events AS event ON event.id = job.event_id
-              WHERE job.rule_id = $1 ORDER BY event.occurred_at
-            `, [rule.id])
-            return rows.length >= 2 ? rows : undefined
-          })
-          assert.deepEqual(haEvents, [{ value: { isOn: true }, rule_version: 2 }, { value: { isOn: false }, rule_version: 2 }])
-          assert.deepEqual((await owner('GET', path + '/impact')).json().ruleIds, [rule.id])
-          const dependency = await owner('DELETE', path)
-          assert.equal(dependency.statusCode, 409, dependency.body)
-          assert.deepEqual(dependency.json().affectedRuleIds, [rule.id])
-          const updated = await owner('PUT', rulePath, { expectedVersion: 2, definition: { ...definition, name: 'Show front light' } })
-          assert.equal(updated.statusCode, 200, updated.body)
-          rule = v1RuleSchema.parse(updated.json())
-          assert.equal(rule.enabled, false)
-          assert.equal(rule.version, 3)
-          assert.equal((await activate(2)).json().code, 'RULE_CHANGED')
-          assert.equal((await activate(3)).json().enabled, true)
-          assert.equal((await owner('PUT', share, { enabled: false })).statusCode, 200)
-          assert.equal((await listed())[0].enabled, false)
-          assert.equal((await activate(4)).statusCode, 422)
-          assert.equal((await owner('PUT', share, { enabled: true })).statusCode, 200)
-          assert.equal((await listed())[0].enabled, false)
-          assert.equal((await activate(4)).json().enabled, true)
-          await publish(initial, 1)
-          assert.equal((await listed())[0].enabled, false)
-          assert.equal((await activate(5)).statusCode, 422)
-          await publish(configuration, 2)
-          assert.equal((await listed())[0].enabled, false)
-          assert.equal((await activate(5)).json().enabled, true)
-
-          const second = await insert({ name: 'Another trigger' })
-          assert.equal(second.statusCode, 201, second.body)
-          const firstPage = (await owner('GET', catalog + '?limit=1')).json()
-          assert.equal(firstPage.items.length, 1)
-          assert.ok(firstPage.nextCursor)
-          const nextPage = (await owner('GET', catalog + '?limit=1&cursor=' + firstPage.nextCursor)).json()
-          assert.notEqual(firstPage.items[0].id, nextPage.items[0].id)
-          assert.equal(nextPage.nextCursor, null)
-          const history = await setupDb.query('SELECT version, name FROM haku_v1.context_rule_versions WHERE rule_id = $1 ORDER BY version', [rule.id])
-          assert.deepEqual(history.rows.map(row => row.version), [1, 2, 3, 4, 5, 6])
-          assert.equal(history.rows[0].name, definition.name)
-          await assert.rejects(pool.query('UPDATE haku_v1.context_rule_versions SET name = $2 WHERE rule_id = $1', [rule.id, 'Blocked']),
-            error => error.code === '42501')
-          assert.equal((await owner('DELETE', rulePath)).statusCode, 204)
-          assert.deepEqual((await owner('GET', path + '/impact')).json().ruleIds, [])
-          assert.equal((await activate(6)).statusCode, 404)
-          assert.equal((await listed())[0].id, second.json().id)
-          const secondPath = '/context-rules/' + second.json().id + '/enabled'
-          const activateSecond = version => owner('PUT', secondPath, { expectedVersion: version, enabled: true })
-          assert.equal((await activateSecond(1)).json().enabled, true)
-          await setupDb.query("UPDATE haku_v1.resources SET capabilities = ARRAY['sensor.number.v1'] WHERE id = $1", [resource.id])
-          assert.equal((await listed())[0].enabled, false)
-          await setupDb.query("UPDATE haku_v1.resources SET capabilities = ARRAY['light.power.v1'] WHERE id = $1", [resource.id])
-          assert.equal((await listed())[0].enabled, false)
-          assert.equal((await activateSecond(2)).json().enabled, true)
-          assert.equal((await owner('DELETE', displayPath)).statusCode, 204)
-          assert.deepEqual((await owner('GET', path + '/impact')).json().ruleIds, [])
-        })
-
-        await t.test('Context evaluation fences captured activations and commits one ranked effect per display', async () => {
-          while (await evaluateNextContextEvent(pool)) { /* Drain earlier provider fixtures. */ }
-          const space = (await owner('POST', '/spaces', { name: 'Context evaluation Space' })).json()
-          const spacePath = '/spaces/' + space.id
-          const display = (await owner('POST', spacePath + '/displays', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Context evaluation screen' })).json()
-          const displayPath = '/displays/' + display.id
-          const configuration = (await owner('GET', displayPath + '/draft')).json().configuration
-          for (const name of ['Alert A', 'Alert B']) {
-            const page = { ...configuration.pages[0], name, id: randomUUID() }
-            configuration.pages.push(page)
-            configuration.pageOrder.push(page.id)
-          }
-          assert.equal((await owner('PUT', displayPath + '/draft', { expectedVersion: 0, configuration })).statusCode, 200)
-          const published = await owner('POST', displayPath + '/publications', { expectedVersion: 1, expectedRevisionId: null })
-          assert.equal(published.statusCode, 201, published.body)
-          const revisionId = published.json().id
-          const setEnabled = (id, expectedVersion, enabled) =>
-            owner('PUT', '/context-rules/' + id + '/enabled', { expectedVersion, enabled })
-          async function newRule(name, priority, targetPageId) {
-            const created = await owner('POST', displayPath + '/context-rules', {
-              name, priority, targetPageId, resourceId: resource.id, capability: 'light.power.v1', eventName: 'changed',
-              predicate: { field: 'isOn', comparison: 'eq', value: true }, holdSeconds: 60,
-            })
-            assert.equal(created.statusCode, 201, created.body)
-            const enabled = await setEnabled(created.json().id, 1, true)
-            assert.equal(enabled.statusCode, 200, enabled.body)
-            return v1RuleSchema.parse(enabled.json())
-          }
-          const top = await Promise.all([
-            newRule('Alert A', 10, configuration.pages[1].id),
-            newRule('Alert B', 10, configuration.pages[2].id),
-          ])
-          const [winner, runnerUp] = top.sort((a, b) => a.id.localeCompare(b.id))
-          const low = await newRule('Default alert', 0, configuration.homePageId)
-          const integrationId = path.split('/').at(-1)
-          const generation = async () => (await setupDb.query(
-            'SELECT connection_generation FROM haku_v1.integrations WHERE id = $1', [integrationId],
-          )).rows[0].connection_generation
-          let eventClock = 0
-          const ingest = createContextIngress(pool, () => eventClock)
-          async function queue(isOn) {
-            const eventId = randomUUID()
-            eventClock += 1000
-            await ingest(integrationId, {
-              v: 1, seq: 1, type: 'event', eventId, generation: await generation(), key: fixture.registryId,
-              capability: 'light.power.v1', name: 'changed', occurredAt: new Date().toISOString(), value: { isOn },
-            })
-            return eventId
-          }
-          const runs = async id => (await owner('GET', '/context-rules/' + id + '/runs')).json().items.map(run => v1RuleRunSchema.parse(run))
-          const intent = async () => (await setupDb.query(`
-            SELECT intent.id, intent.revision_id, intent.page_id, active.rule_id
-            FROM haku_v1.context_navigation_intents AS intent
-            JOIN haku_v1.context_rule_activations AS active ON active.id = intent.activation_id WHERE intent.display_id = $1
-          `, [display.id])).rows[0]
-          await queue(true)
-          assert.equal((await diagnostics()).pendingRules, 3)
-          await setupDb.query(`
-            CREATE FUNCTION haku_v1.reject_test_run() RETURNS trigger LANGUAGE plpgsql AS
-            $$ BEGIN RAISE EXCEPTION 'Forced test rollback'; END $$;
-            CREATE TRIGGER reject_test_run BEFORE INSERT ON haku_v1.context_rule_runs
-            FOR EACH ROW EXECUTE FUNCTION haku_v1.reject_test_run();
-          `)
-          try {
-            await assert.rejects(evaluateNextContextEvent(pool), /Forced test rollback/)
-            assert.equal(await intent(), undefined)
-            assert.deepEqual(await runs(winner.id), [])
-          } finally {
-            await setupDb.query('DROP TRIGGER reject_test_run ON haku_v1.context_rule_runs')
-            await setupDb.query('DROP FUNCTION haku_v1.reject_test_run()')
-          }
-          const processed = await Promise.all([evaluateNextContextEvent(pool), evaluateNextContextEvent(pool)])
-          assert.deepEqual(processed.sort(), [false, true])
-          assert.equal((await diagnostics()).pendingRules, 0)
-          const firstIntent = await intent()
-          assert.deepEqual(firstIntent, {
-            id: firstIntent.id, revision_id: revisionId, page_id: winner.definition.targetPageId, rule_id: winner.id,
-          })
-          assert.deepEqual((await runs(winner.id)).map(run => run.outcome), ['applied'])
-          assert.deepEqual((await runs(runnerUp.id)).map(run => run.outcome), ['superseded'])
-          assert.deepEqual((await runs(low.id)).map(run => run.outcome), ['superseded'])
-          assert.equal((await request('GET', '/context-rules/' + winner.id + '/runs', { server, session: editorCookie })).statusCode, 403)
-
-          await queue(false)
-          assert.equal(await evaluateNextContextEvent(pool), true)
-          assert.equal((await runs(winner.id))[0].reason, 'predicate_false')
-          assert.equal((await intent()).id, firstIntent.id)
-          const expired = await queue(true)
-          await setupDb.query(`
-            UPDATE haku_v1.context_events SET received_at = statement_timestamp() - interval '20 seconds',
-              expires_at = statement_timestamp() - interval '10 seconds' WHERE provider_event_id = $1
-          `, [expired])
-          assert.equal(await evaluateNextContextEvent(pool), true)
-          assert.equal((await runs(winner.id))[0].outcome, 'expired')
-
-          await queue(true)
-          assert.equal((await setEnabled(winner.id, 2, false)).statusCode, 200)
-          assert.equal((await setEnabled(winner.id, 3, true)).statusCode, 200)
-          assert.equal(await intent(), undefined)
-          assert.equal(await evaluateNextContextEvent(pool), true)
-          assert.equal((await runs(winner.id))[0].reason, 'scope_changed')
-          assert.equal((await intent()).rule_id, runnerUp.id)
-
-          await queue(true)
-          const old = await generation()
-          assert.equal((await owner('POST', path + '/reconnect')).statusCode, 202)
-          await waitFor(async () => {
-            const replacement = await generation()
-            return replacement && replacement !== old && (await owner('GET', path)).json().status === 'ready'
-          })
-          assert.equal(await evaluateNextContextEvent(pool), true)
-          assert.equal((await runs(winner.id))[0].reason, 'provider_changed')
-          const pageOfRuns = '/context-rules/' + winner.id + '/runs?limit=1'
-          const recent = (await owner('GET', pageOfRuns)).json()
-          assert.equal(recent.items.length, 1)
-          assert.ok(recent.nextCursor)
-          const earlier = (await owner('GET', pageOfRuns + '&cursor=' + recent.nextCursor)).json()
-          assert.notEqual(earlier.items[0].id, recent.items[0].id)
-        })
-
-        await t.test('paired Context navigation expires safely, respects manual choices and fences provider reconnect', async t => {
-          const space = (await owner('POST', '/spaces', { name: 'Paired Context Space' })).json()
-          const spacePath = '/spaces/' + space.id
-          const share = path + '/resources/' + resource.id + '/enabled'
-          assert.equal((await owner('PUT', share, { enabled: true })).statusCode, 200)
-          const display = (await owner('POST', spacePath + '/displays', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Context kiosk' })).json()
-          const displayPath = '/displays/' + display.id
-          const draft = (await owner('GET', displayPath + '/draft')).json().configuration
-          const quiet = 'quiet-room'
-          const alert = 'status/alert'
-          const configuration = structuredClone(draft)
-          configuration.pages.push({ ...draft.pages[0], id: quiet, name: 'Quiet room' }, { ...draft.pages[0], id: alert, name: 'Alert' })
-          configuration.pageOrder.push(quiet, alert)
-          assert.equal((await owner('PUT', displayPath + '/draft', { expectedVersion: 0, configuration })).statusCode, 200)
-          const published = await owner('POST', displayPath + '/publications', { expectedVersion: 1, expectedRevisionId: null })
-          assert.equal(published.statusCode, 201, published.body)
-          let revisionId = published.json().id
-          const definition = {
-            name: 'Show status alert', priority: 100, targetPageId: alert, resourceId: resource.id, capability: 'light.power.v1', eventName: 'changed',
-            predicate: null, holdSeconds: 2,
-          }
-          const rule = await owner('POST', displayPath + '/context-rules', definition)
-          assert.equal(rule.statusCode, 201, rule.body)
-          const rulePath = '/context-rules/' + rule.json().id
-          assert.equal((await owner('PUT', rulePath + '/enabled', { expectedVersion: 1, enabled: true })).statusCode, 200)
-          const otherDisplay = (await owner('POST', spacePath + '/displays', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Second Context kiosk' })).json()
-          const otherPublished = await owner('POST', '/displays/' + otherDisplay.id + '/publications', { expectedVersion: 0, expectedRevisionId: null })
-          assert.equal(otherPublished.statusCode, 201, otherPublished.body)
-          const otherRevisionId = otherPublished.json().id
-          async function pair(displayId) {
-            const link = await owner('POST', '/displays/' + displayId + '/pairing-links')
-            const code = new URLSearchParams(new URL(link.json().pairingUrl).hash.slice(1)).get('pair')
-            const pairResult = await request('POST', '/pairings/redeem', { server, payload: { displayId, code } })
-            assert.equal(pairResult.statusCode, 201, pairResult.body)
-            return authCookie(pairResult)
-          }
-          const cookie = await pair(display.id)
-          const otherCookie = await pair(otherDisplay.id)
-          const manual = (pageId, session = cookie, revision = revisionId) =>
-            request('POST', '/runtime/navigation', { server, session, payload: { revisionId: revision, pageId } })
-          const snapshot = async (session = cookie, revision = revisionId) => {
-            const result = await request('GET', '/runtime/snapshot?revisionId=' + revision, { server, session })
-            assert.equal(result.statusCode, 200, result.body)
-            return v1RuntimeSnapshotSchema.parse(result.json()).navigation
-          }
-          function connect(session) {
-            const port = server.server.address().port
-            const socket = new WebSocket('ws://127.0.0.1:' + port + '/api/v1/runtime/stream', v1DisplaySubprotocol, { headers: { cookie: session, origin } })
-            const frames = []
-            socket.on('message', bytes => frames.push(v1DisplayStreamSchema.parse(JSON.parse(bytes.toString()))))
-            t.after(() => socket.terminate())
-            return { frames, socket, wait: predicate => waitFor(() => frames.find(predicate), 225) }
-          }
-          const live = connect(cookie)
-          const unrelated = connect(otherCookie)
-          assert.equal((await live.wait(frame => frame.type === 'sync')).revisionId, revisionId)
-          assert.equal((await unrelated.wait(frame => frame.type === 'sync')).revisionId, otherRevisionId)
-          assert.equal((await manual(quiet, ownerSession)).statusCode, 401)
-          assert.equal((await manual(quiet, otherCookie)).statusCode, 409)
-          assert.equal((await manual('unpublished-page')).statusCode, 422)
-          assert.equal((await manual(quiet, cookie, randomUUID())).statusCode, 409)
-
-          const integrationId = path.split('/').at(-1)
-          const generation = async () => (await setupDb.query('SELECT connection_generation FROM haku_v1.integrations WHERE id = $1',
-            [integrationId])).rows[0].connection_generation
-          let eventClock = 0
-          const ingest = createContextIngress(pool, () => eventClock)
-          async function queue() {
-            eventClock += 1000
-            await ingest(integrationId, {
-              v: 1, seq: 1, type: 'event', eventId: randomUUID(), generation: await generation(), key: fixture.registryId,
-              capability: 'light.power.v1', name: 'changed', occurredAt: new Date().toISOString(), value: { isOn: true },
-            })
-          }
-          await queue()
-          assert.equal((await manual(quiet)).statusCode, 204)
-          context.wake()
-          await waitFor(async () => (await owner('GET', rulePath + '/runs')).json().items[0]?.reason === 'manual_override')
-          assert.equal(await snapshot(), null)
-
-          await queue()
-          context.wake()
-          const navigation = await live.wait(frame => frame.type === 'navigation')
-          assert.equal(navigation.pageId, alert)
-          assert.equal(navigation.returnPageId, quiet)
-          assert.equal((await snapshot()).navigationId, navigation.navigationId)
-          assert.equal(await snapshot(otherCookie, otherRevisionId), null)
-          assert.ok(unrelated.frames.every(frame => frame.type !== 'navigation'))
-          const restored = connect(cookie)
-          assert.equal((await restored.wait(frame => frame.type === 'navigation')).navigationId, navigation.navigationId)
-          restored.socket.terminate()
-          const expired = await live.wait(frame => frame.type === 'sync' && frame.seq > navigation.seq)
-          assert.equal(await snapshot(), null)
-
-          await queue()
-          context.wake()
-          const needsOverride = await live.wait(frame => frame.type === 'navigation' && frame.seq > expired.seq)
-          assert.equal((await manual(quiet)).statusCode, 204)
-          const overridden = await live.wait(frame => frame.type === 'sync' && frame.seq > needsOverride.seq)
-          assert.equal(await snapshot(), null)
-
-          configuration.pages = configuration.pages.filter(page => page.id !== quiet)
-          configuration.pageOrder = configuration.pageOrder.filter(page => page !== quiet)
-          assert.equal((await owner('PUT', displayPath + '/draft', { expectedVersion: 1, configuration })).statusCode, 200)
-          const changed = await owner('POST', displayPath + '/publications', { expectedVersion: 2, expectedRevisionId: revisionId })
-          assert.equal(changed.statusCode, 201, changed.body)
-          revisionId = changed.json().id
-          await live.wait(frame => frame.type === 'sync' && frame.revisionId === revisionId)
-          await queue()
-          context.wake()
-          const homeFallback = await live.wait(frame => frame.type === 'navigation' && frame.seq > overridden.seq)
-          assert.equal(homeFallback.returnPageId, configuration.homePageId)
-          const old = await generation()
-          assert.equal((await owner('POST', path + '/reconnect')).statusCode, 202)
-          await live.wait(frame => frame.type === 'sync' && frame.seq > homeFallback.seq)
-          assert.equal(await snapshot(), null)
-          await waitFor(async () => {
-            const next = await generation()
-            return next && next !== old && (await owner('GET', path)).json().status === 'ready'
-          })
-          assert.equal(await snapshot(), null)
-          assert.equal((await owner('PUT', share, { enabled: false })).statusCode, 200)
-          assert.equal(await snapshot(), null)
-          await context.close()
-        })
-
         fixture.accountId = randomUUID().replaceAll('-', '')
         assert.equal((await owner('PUT', path + '/credential', { credential: configuration.credential })).json().code, 'PROVIDER_CHANGED')
         assert.equal((await owner('POST', path + '/reconnect')).statusCode, 202)
         await available('incompatible')
         assert.equal((await resources())[0].id, resource.id)
       } finally {
-        await context.close()
         await commands.close()
         await lifecycle.close()
         await server.close()
@@ -1758,7 +1332,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.equal(await usage(), 1)
       assert.equal((await provider('GET', '/impact', editorCookie)).statusCode, 403)
       assert.equal((await provider('DELETE', '', editorCookie)).statusCode, 403)
-      assert.deepEqual((await provider('GET', '/impact')).json(), { displayIds: [displayId], ruleIds: [], resourceCount: 2 })
+      assert.deepEqual((await provider('GET', '/impact')).json(), { displayIds: [displayId], resourceCount: 2 })
       const referenced = await provider('DELETE')
       assert.equal(referenced.statusCode, 409, referenced.body)
       assert.deepEqual(referenced.json().affectedDisplayIds, [displayId])
@@ -1842,7 +1416,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         return result.json().id
       }
       const staticRevision = await publishStatic(activeRevision)
-      assert.deepEqual((await provider('GET', '/impact')).json(), { displayIds: [], ruleIds: [], resourceCount: 1 })
+      assert.deepEqual((await provider('GET', '/impact')).json(), { displayIds: [], resourceCount: 1 })
       const newLight = { ...light, key: 'replacement', label: 'Replacement fixture light' }
       assert.equal(await inV1Transaction(pool, db => applyResourceChanges(db, integration.id, generation, 5, {
         upserts: [newLight], retiredKeys: [],

@@ -14,7 +14,7 @@ Haku is a self-hosted platform for customizable smart displays. This is the init
 | [Widget format and identity](decisions/ADR-013-mvp-widget-format-and-identity.md) | MVP composition, owner sign-in, and display session lifetime |
 | [Design](design/README.md) | Design direction for Studio, displays and widgets. For implementation, start at the [design handoff](design/handoff/README.md). |
 | [Component framework](architecture/component-framework.md) | Components, presentations, compatible placements, and state |
-| [Integrations](architecture/integration-system.md) and [Context Engine](architecture/context-engine.md) | Provider contracts and event-driven behavior |
+| [Integrations](architecture/integration-system.md) and [Smart rotate](architecture/context-engine.md) | Provider contracts and signal-driven page changes |
 | [Backgrounds and themes](architecture/visual-system.md) and [security model](architecture/security-model.md) | Visual policy and trust boundaries |
 | [MCP authoring](architecture/mcp-authoring.md) | Agent-created pages, layouts, and shared presentations |
 | [Self-hosted deployment](deployment/README.md) | Docker Compose, PostgreSQL, reverse proxy, and operations |

@@ -22,7 +22,7 @@
 | Capability | A typed contract for fields, actions, or events exposed by a resource or adapter. |
 | Background source | A provider of page background content, separate from component placement. |
 | Theme | Platform-owned visual rules for typography, spacing, color, and surfaces. |
-| Context rule | A proposed trigger, condition, and action governing context-driven behavior. |
+| Smart rotate | The server showing a display the page with a Media or Calendar widget while something plays or an event starts ([ADR-026](decisions/ADR-026-smart-rotate.md)). It replaced Context rules. |
 | Data state / action state | Data state describes availability or freshness. Action state describes an invocation's progress or result. They can change independently. |
 
 See the [domain model](architecture/domain-model.md) for ownership and relationships.

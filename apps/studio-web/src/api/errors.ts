@@ -60,7 +60,7 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
     case "INTEGRATION_READ_ONLY":
       return "This connection supplies read-only measurements."
     case "INTEGRATION_IN_USE":
-      return "Remove this connection’s dependencies from published displays and active Context rules before retiring it."
+      return "Remove this connection’s widgets from published displays before retiring it."
     case "PROVIDER_CHANGED":
       return "This token identifies a different provider. Use a token for the original connection."
     case "EXTENSION_CATALOG_UNAVAILABLE":

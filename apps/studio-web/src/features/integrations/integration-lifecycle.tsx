@@ -93,7 +93,7 @@ function ActionDialog({ action, integration, phone, open, onOpenChange, onDone, 
     enabled: isRetire,
     refetchOnMount: "always",
   })
-  const blocked = isRetire && (!impact.isSuccess || impact.isFetching || Boolean(impact.data.displayIds.length || impact.data.ruleIds.length))
+  const blocked = isRetire && (!impact.isSuccess || impact.isFetching || Boolean(impact.data.displayIds.length))
   const valid = isRetire ? value === integration.name : !isRotate || Boolean(value.trim()) && !/[\p{Cc}\p{Cs}]/u.test(value)
   const { label, description } = actions[action]
   const change = useMutation({
@@ -166,15 +166,14 @@ function ActionDialog({ action, integration, phone, open, onOpenChange, onDone, 
 
 function RetirementImpact({ impact }: { impact: Awaited<ReturnType<typeof studioApi.integrationImpact>> }) {
   const fleet = useFleet()
-  const { displayIds, ruleIds, resourceCount } = impact
+  const { displayIds, resourceCount } = impact
   return <div className="grid gap-3 text-sm">
     <p>{resourceCount} {resourceCount === 1 ? "resource will be retired" : "resources will be retired"}.</p>
-    {(displayIds.length > 0 || ruleIds.length > 0) && <Alert variant="warning">
+    {displayIds.length > 0 && <Alert variant="warning">
       <p>Remove the connection’s dependencies before retiring it.</p>
-      {displayIds.length > 0 && <ul className="list-disc ps-5">{displayIds.map((id, index) => <li key={id}>
+      <ul className="list-disc ps-5">{displayIds.map((id, index) => <li key={id}>
         <Link className="underline" to={`/displays/${id}`}>{fleet.displays.find(display => display.id === id)?.name ?? `Affected display ${index + 1}`}</Link>
-      </li>)}</ul>}
-      {ruleIds.length > 0 && <p>{ruleIds.length} active {ruleIds.length === 1 ? "Context rule uses" : "Context rules use"} this connection.</p>}
+      </li>)}</ul>
     </Alert>}
   </div>
 }

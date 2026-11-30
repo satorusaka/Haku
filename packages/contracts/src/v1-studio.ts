@@ -51,7 +51,7 @@ export const v1IntegrationWriteImpactPageSchema = page(z.object({
   controls: z.array(z.object({ instanceId: id, inputKey: z.string(), resourceId: id, resourceLabel: name, action: v2ActionNameSchema })),
 }))
 export const v1IntegrationImpactSchema = z.object({
-  displayIds: z.array(id).max(500), ruleIds: z.array(id).max(256), resourceCount: z.int().nonnegative(),
+  displayIds: z.array(id).max(500), resourceCount: z.int().nonnegative(),
 })
 export const v1IntegrationSchema = z.object({
   id, name, kind: z.enum(['home-assistant', 'external', 'http-json']), enabled: z.boolean(), allowDeviceControl: z.boolean(), lastGoodAt: date.nullable(),
@@ -64,7 +64,7 @@ export const v1IntegrationSchema = z.object({
 export const v1IntegrationPageSchema = page(v1IntegrationSchema)
 export const v1OwnerDiagnosticsSchema = z.object({
   serverVersion: z.string().min(1).max(64), schemaVersion: z.int().nonnegative(), storageReady: z.boolean(),
-  socketCount: z.int().nonnegative(), pendingCommands: z.int().nonnegative(), pendingRules: z.int().nonnegative(),
+  socketCount: z.int().nonnegative(), pendingCommands: z.int().nonnegative(), smartRotations: z.int().nonnegative(),
   integrations: z.array(v1IntegrationSchema).max(100),
 })
 export const v1OwnerAuditPageSchema = page(z.object({

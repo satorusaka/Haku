@@ -11,6 +11,7 @@ import { acquireV1Database } from '../src/v1/database.ts'
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
 import { createIntegrationLifecycle } from '../src/v1/modules/integrations/lifecycle.ts'
 import { createRuntimeCommands } from '../src/v1/modules/runtime/commands.ts'
+import { createSmartRotate } from '../src/v1/modules/smart-rotate/engine.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { dropTestDatabase } from '../test-support/database.mjs'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
@@ -21,7 +22,7 @@ const password = 'test-only-media-widgets-password'
 const address = Object.values(networkInterfaces()).flat().find(item =>
   item?.family === 'IPv4' && /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(item.address))?.address
 
-test('built-in Media and Calendar widgets show Home Assistant players and calendars, with artwork through the server', { skip: !database || !address, timeout: 30000 }, async t => {
+test('built-in Media and Calendar widgets show Home Assistant players and calendars, with artwork through the server, and Smart rotate shows them', { skip: !database || !address, timeout: 30000 }, async t => {
   const suffix = randomBytes(8).toString('hex')
   const name = 'haku_media_widgets_' + suffix
   const role = 'haku_media_widgets_' + suffix
@@ -74,9 +75,12 @@ test('built-in Media and Calendar widgets show Home Assistant players and calend
 
   lifecycle = createIntegrationLifecycle(pool, randomBytes(32), {})
   commands = createRuntimeCommands(pool, lifecycle, () => assert.fail('Command worker failed.'))
+  // Smart rotate runs on a test clock and is evaluated by hand.
+  let clock = Date.now()
+  const smartRotate = createSmartRotate(pool, lifecycle.observations, { now: () => clock })
   const code = opaqueToken()
   app = createV1App(() => true, false, {
-    pool, origin, cursorKey: randomBytes(32), integrations: lifecycle, commands, setup: { digest: digestToken(code), expiresAt: Date.now() + 600_000 },
+    pool, origin, cursorKey: randomBytes(32), integrations: lifecycle, commands, smartRotate, setup: { digest: digestToken(code), expiresAt: Date.now() + 600_000 },
   })
   await lifecycle.start()
   await commands.start()
@@ -166,4 +170,57 @@ test('built-in Media and Calendar widgets show Home Assistant players and calend
     return !['accepted', 'dispatching'].includes(status) && status
   }), 'confirmed')
   assert.deepEqual(fixture.serviceCalls.filter(call => call.domain === 'media_player').map(call => call.service), ['media_next_track'])
+
+  // Smart rotate (ADR-026): a published Music page with a larger player is shown while the speaker plays.
+  const draft = (await owner('GET', displayPath + '/draft')).configuration
+  const home = draft.pages[0]
+  const musicInstance = randomUUID()
+  const music = { ...structuredClone(home), id: randomUUID(), name: 'Music', widgets: [{ id: musicInstance, definitionId: media.id, bindings: { media: player.id }, settings: {} }] }
+  music.layouts = { landscape: { type: 'grid', placements: [{ instanceId: musicInstance, col: 0, row: 0, cols: 4, rows: 4 }] } }
+  const other = { ...structuredClone(home), id: randomUUID(), name: 'Other', widgets: [], layouts: { landscape: { type: 'grid', placements: [] } } }
+  draft.pages.push(music, other)
+  draft.pageOrder.push(music.id, other.id)
+  const saved = await owner('PUT', displayPath + '/draft', { expectedVersion: 1, configuration: draft })
+  const second = (await owner('POST', displayPath + '/publications', { expectedVersion: saved.version, expectedRevisionId: revisionId }, 201)).id
+  const navigation = async () => v1RuntimeSnapshotSchema.parse((await inject('GET', '/runtime/snapshot?revisionId=' + second, undefined, device)).json()).navigation
+  await smartRotate.evaluate()
+  assert.equal(await navigation(), null, 'a signal must hold for 3 seconds')
+  clock += 3000
+  await smartRotate.evaluate()
+  const rotated = await navigation()
+  assert.deepEqual({ ...rotated, navigationId: undefined, expiresAt: undefined },
+    { revisionId: second, pageId: music.id, returnPageId: home.id, signal: 'mediaPlaying', navigationId: undefined, expiresAt: undefined })
+  assert.equal((await owner('GET', '/owner/diagnostics')).smartRotations, 1)
+
+  // The per-display switch turns it off and on.
+  const settings = async on => {
+    const current = await owner('GET', displayPath + '/settings')
+    await owner('PUT', displayPath + '/settings', { expectedVersion: current.version, settings: { ...current.settings, smartRotate: on } })
+    clock += 1000
+    await smartRotate.evaluate()
+  }
+  await settings(false)
+  assert.equal(await navigation(), null)
+  await settings(true)
+  assert.equal((await navigation()).pageId, music.id, 'the signal still holds')
+
+  // Choosing a page on the display ends the rotation; the player can't rotate the display again until it stops.
+  const chose = await inject('POST', '/runtime/navigation', { revisionId: second, pageId: other.id }, device)
+  assert.equal(chose.statusCode, 204, chose.body)
+  assert.equal(await navigation(), null)
+  assert.equal((await inject('POST', '/runtime/navigation', { revisionId: second, pageId: 'missing' }, device)).statusCode, 422)
+  clock += 1000
+  await smartRotate.evaluate()
+  assert.equal(await navigation(), null)
+
+  // Dinner outranks the player when it starts, and returns to the page chosen by hand.
+  clock = soon + 1000
+  await smartRotate.evaluate()
+  clock += 3000
+  await smartRotate.evaluate()
+  const dinner = await navigation()
+  assert.equal(dinner.pageId, home.id)
+  assert.equal(dinner.signal, 'calendarEvent')
+  assert.equal(dinner.returnPageId, other.id)
+  assert.equal(dinner.expiresAt, new Date(soon + 10 * 60_000).toISOString())
 })
