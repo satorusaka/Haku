@@ -1,5 +1,5 @@
 body { margin: 0; background: #0b0c0e; }
-.react-display { display: grid; place-items: center; width: 100vw; height: 100dvh; overflow: hidden; background: var(--hd-canvas); touch-action: none; }
+.react-display { position: relative; display: grid; place-items: center; width: 100vw; height: 100dvh; overflow: hidden; background: var(--hd-canvas); touch-action: none; }
 .react-display-viewport { overflow: hidden; }
 .react-display-message { display: grid; justify-items: start; align-content: center; gap: 12px; box-sizing: border-box; width: 100%; height: 100%; max-width: 640px; padding: 24px 12%; text-align: start; justify-self: start; }
 .react-display-message h1 { margin: 0; color: var(--hd-text); font-size: clamp(22px, 3.4vw, 28px); font-weight: 400; }
@@ -59,12 +59,14 @@ body { margin: 0; background: #0b0c0e; }
 .react-display-corner[data-corner="bottom-right"] { bottom: 10px; right: 10px; border-width: 0 3px 3px 0; }
 
 /* Paging (ADR-029): the page follows the finger and snaps. */
+/* The display default background stays behind the pager while pages slide over it. */
+.react-display-fixed-background { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
 .react-display-pager { position: relative; display: grid; place-items: center; width: 100%; height: 100%; will-change: transform; }
 .react-display-pager[data-settling] { transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 @media (prefers-reduced-motion: reduce) { .react-display-pager[data-settling] { transition: none; } }
 
 /* Settings page (ADR-029): coss UI controls (src/ui) in grouped rows, then actions. */
-.react-display-settings-page { touch-action: pan-y; box-sizing: border-box; width: 100vw; height: 100dvh; overflow: auto; padding: 28px 32px 88px; color: var(--hd-text); }
+.react-display-settings-page { touch-action: pan-y; box-sizing: border-box; background: var(--hd-canvas); width: 100vw; height: 100dvh; overflow: auto; padding: 28px 32px 88px; color: var(--hd-text); }
 /* Screen saver (ADR-030): a Full Page widget over everything; the first touch only wakes the display. */
 .react-display-saver { position: fixed; inset: 0; z-index: 10; display: grid; background: var(--hd-canvas); outline: none; }
 .react-display-saver > .hd2 { border-radius: 0; border: 0; }

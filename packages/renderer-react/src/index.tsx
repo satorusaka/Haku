@@ -26,7 +26,7 @@ export function DisplaySurface({ theme, style, children }: { theme?: 'dark' | 'l
   return <StyledSurface style={resolved}>{children}</StyledSurface>
 }
 
-export function DisplayGrid({ page, layout, profile, renderWidget, background = page.background, imageUrl }: {
+export function DisplayGrid({ page, layout, profile, renderWidget, background = page.background, imageUrl, transparent }: {
   page: Page
   layout: Layout | undefined
   profile: GridProfile
@@ -35,13 +35,15 @@ export function DisplayGrid({ page, layout, profile, renderWidget, background = 
   background?: V1Background | null
   /** Loads image backgrounds; without it they show the canvas colour. */
   imageUrl?: BackgroundImageUrl
+  /** Leaves the canvas unpainted, for a background drawn behind the grid instead. */
+  transparent?: boolean
 }) {
   const widgets = new Map(page.widgets.map(widget => [widget.id, widget]))
   const placements = [...(layout?.placements ?? [])].sort((a, b) => a.row - b.row || a.col - b.col)
   // The grid sets the cell pitch (ADR-028): type, spacing and touch targets scale with this profile's cells.
   const surface = useDisplayStyle()
   const style = { ...surface, cellPitch: gridPitch(profile) }
-  return <StyleContext.Provider value={style}><section className="hd-grid" aria-label={page.name} style={{
+  return <StyleContext.Provider value={style}><section className="hd-grid" aria-label={page.name} data-transparent={transparent || undefined} style={{
     ...styleVariables(style) as CSSProperties,
     width: profile.widthCssPx, height: profile.heightCssPx,
   }}>
