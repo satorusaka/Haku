@@ -30,7 +30,10 @@ import { setIntegrationWritePolicy } from './write-policy.ts'
 import type { CatalogResourceIdentity } from './observations.ts'
 
 type SocketOptions = Parameters<typeof connectExternalAdapter>[2]
-type Session = Awaited<ReturnType<typeof connectExternalAdapter>>
+/** A connection's session. Home Assistant also fetches media artwork (HAK-132). */
+type Session = Awaited<ReturnType<typeof connectExternalAdapter>> & {
+  fetchArtwork?: (key: string, reference: string, signal: AbortSignal) => Promise<Buffer | undefined>
+}
 type InvocationOutcome = Extract<AdapterSessionUpdate, { type: 'result' }>['outcome'] | 'unavailable'
 type Connected = {
   generation: string
@@ -323,6 +326,12 @@ export function createIntegrationLifecycle(
     observations,
     markStale(id: string, generation: string, resourceId: string, capability: string) {
       if (observations.markStale(id, generation, resourceId, capability)) changed(id)
+    },
+    /** A media resource's cover art from its connection, or undefined when the connection can't serve it. */
+    async artwork(id: string, generation: string, key: string, reference: string, signal: AbortSignal) {
+      const connection = connected.get(id)
+      if (!connection || connection.generation !== generation || closing.signal.aborted) return undefined
+      return connection.session.fetchArtwork?.(key, reference, AbortSignal.any([signal, closing.signal]))
     },
     invoke(id: string, generation: string, invocation: AdapterV1Invocation, signal: AbortSignal): Promise<InvocationOutcome> {
       const connection = connected.get(id)

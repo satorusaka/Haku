@@ -1,10 +1,11 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { adapterV1BatchSize, adapterV1InvocationSchema, adapterV1MaxResources, adapterV1ResourceSchema } from '@haku/contracts'
 import type { AdapterV1FromAdapter, AdapterV1Invocation, AdapterV1Resource } from '@haku/contracts'
 import { z, ZodError } from 'zod'
 import { HaRejected, HaSocket } from '../../../platform/home-assistant-socket.ts'
 import { AdapterProtocolError } from './adapter-ingress.ts'
-import { dialAdapterSocket } from './adapter-socket.ts'
+import { dialAdapterSocket, resolveHomeAssistantHttp } from './adapter-socket.ts'
+import { readHttpImage } from './bounded-http.ts'
 import type { AdapterSessionOutcome, AdapterSessionUpdate } from './external-session.ts'
 
 const light = 'light.power.v1'
@@ -112,20 +113,20 @@ function mediaState(value: HomeAssistantState) {
 }
 
 /**
- * The cover art reference without Home Assistant's access token. The server fetches it with the connection's own
- * credential (HAK-132), so the token never leaves Haku.
+ * The cover art reference: Home Assistant's own image proxy for the player, which serves both local and remote
+ * pictures, with a cache key that changes with the picture. It never carries Home Assistant's access token; the server
+ * fetches the picture with the connection's credential (HAK-132).
  */
-function artworkReference(value: unknown) {
-  if (typeof value !== 'string' || value.length > 4096) return null
-  try {
-    const url = new URL(value, 'http://home-assistant.invalid')
-    url.searchParams.delete('token')
-    const reference = url.origin === 'http://home-assistant.invalid' ? url.pathname + url.search : url.href
-    return reference.length <= 1024 && !/[\p{Cc}\p{Cs}]/u.test(reference) ? reference : null
-  } catch {
-    return null
-  }
+function artworkReference(entity: string, value: unknown) {
+  if (typeof value !== 'string' || !value || value.length > 4096) return null
+  let cache: string | null = null
+  try { cache = new URL(value, 'http://home-assistant.invalid').searchParams.get('cache') }
+  catch { return null }
+  if (!cache || !/^[A-Za-z0-9_-]{1,64}$/.test(cache)) cache = createHash('sha256').update(value).digest('hex').slice(0, 32)
+  return `/api/media_player_proxy/${entity}?cache=${cache}`
 }
+
+const artworkLimitBytes = 5 * 1024 * 1024
 
 /** A Home Assistant media player as media.playback.v1. An idle player reports no track. */
 export function mediaReport(value: HomeAssistantState) {
@@ -141,7 +142,7 @@ export function mediaReport(value: HomeAssistantState) {
     artist: track ? reportText(attributes.media_artist, 256) : null,
     album: track ? reportText(attributes.media_album_name, 256) : null,
     source: reportText(attributes.source ?? attributes.app_name, 120),
-    artwork: track ? artworkReference(attributes.entity_picture) : null,
+    artwork: track ? artworkReference(value.entity_id, attributes.entity_picture) : null,
     duration: track ? seconds(attributes.media_duration) : null,
     position,
     positionAt: position === null ? null : positionAt,
@@ -570,6 +571,21 @@ export async function connectHomeAssistant(
     return false
   }
 
+  /**
+   * Fetches a media player's cover art through Home Assistant's image proxy. Only the reference this player last
+   * reported is fetched, so the credential can't be used to read anything else.
+   */
+  async function fetchArtwork(key: string, reference: string, signal: AbortSignal) {
+    if (!live || status) return undefined
+    const found = [...known].find(([, resource]) => resource.descriptor.key === key && resource.capability === media)
+    if (!found) return undefined
+    const [entity, resource] = found
+    const match = /^\/api\/media_player_proxy\/([a-z0-9_]+\.[a-z0-9_]+)\?(cache=[A-Za-z0-9_-]{1,64})$/.exec(reference)
+    if (!match || match[1] !== entity || mediaReport(resource.state).artwork !== reference) return undefined
+    const { url, lookup } = await resolveHomeAssistantHttp(endpoint, '/api/media_player_proxy/' + entity, '?' + match[2], socketOptions)
+    return readHttpImage(url, { limit: artworkLimitBytes, lookup, headers: { Authorization: 'Bearer ' + credential }, signal: AbortSignal.any([signal, lifetime.signal]) })
+  }
+
   void initialize()
-  return { closed, invoke, close: () => close('stopped') }
+  return { closed, invoke, fetchArtwork, close: () => close('stopped') }
 }

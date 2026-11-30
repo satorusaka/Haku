@@ -1,15 +1,25 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
+import { createServer } from 'node:http'
 import { WebSocketServer } from 'ws'
 
 export async function fakeHomeAssistant(t, address) {
-  const server = new WebSocketServer({ host: address, port: 0 })
+  const http = createServer((request, response) => {
+    const url = new URL(request.url, 'http://fake')
+    fixture.httpRequests.push({ path: url.pathname + url.search, authorization: request.headers.authorization })
+    const image = fixture.images.get(url.pathname + url.search)
+    if (!image || request.headers.authorization !== 'Bearer ' + fixture.credential) return response.writeHead(image ? 401 : 404).end()
+    response.writeHead(200, { 'content-type': image.type }).end(image.body)
+  })
+  const server = new WebSocketServer({ server: http })
   t.after(async () => {
     for (const socket of server.clients) socket.terminate()
     await new Promise(resolve => server.close(resolve))
+    await new Promise(resolve => http.close(resolve))
   })
-  await once(server, 'listening')
+  http.listen(0, address)
+  await once(http, 'listening')
   const credential = 'disposable-home-assistant-key'
   const accountId = randomUUID().replaceAll('-', '')
   const entityId = 'light.fixture_front'
@@ -19,7 +29,9 @@ export async function fakeHomeAssistant(t, address) {
   }
   const fixture = {
     accountId, credential, entityId, registryId,
-    origin: 'http://' + address + ':' + server.address().port,
+    origin: 'http://' + address + ':' + http.address().port,
+    images: new Map(),
+    httpRequests: [],
     states: [original],
     registry: [
       { id: registryId, entity_id: entityId, disabled_by: null },

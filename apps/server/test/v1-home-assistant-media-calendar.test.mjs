@@ -53,7 +53,8 @@ test('a Home Assistant media player maps to media.playback.v1 without its access
   assert.equal(odd.title.length, 256)
   assert.deepEqual([odd.volume, odd.duration, odd.position, odd.positionAt], [null, null, null, null])
   assert.deepEqual(odd.supports, { pause: false, setVolume: false, previous: false, next: false, play: false })
-  assert.equal(odd.artwork, 'https://cdn.example/cover.jpg')
+  assert.match(odd.artwork, /^\/api\/media_player_proxy\/media_player\.kitchen\?cache=[0-9a-f]{32}$/, 'remote pictures go through the proxy too')
+  assert.ok(!odd.artwork.includes('abc'))
   assert.ok(validMedia.safeParse(odd).success)
   assert.equal(reportText('😀'.repeat(3), 5), '😀😀', 'text is cut at whole characters')
 })
@@ -165,6 +166,22 @@ test('Home Assistant serves media players and calendars, reports playback change
   assert.equal(session.invoke(invocation('setPower', { isOn: true })), false)
   assert.equal(session.invoke(invocation('play', {}, playerId, 'light.power.v1')), false)
   assert.equal(session.invoke(invocation('refresh', {}, calendarId, 'calendar.events.v1')), false)
+
+  // Artwork comes through Home Assistant's image proxy with the connection's credential, and only for the reference
+  // the player last reported.
+  const reference = updates.filter(update => update.type === 'observations').flatMap(update => update.observations)
+    .filter(item => item.key === playerId).at(-1).value.artwork
+  assert.equal(reference, '/api/media_player_proxy/media_player.kitchen?cache=4f2a')
+  fixture.images.set(reference, { type: 'image/png', body: Buffer.from('picture') })
+  const signal = AbortSignal.timeout(2000)
+  assert.deepEqual(await session.fetchArtwork(playerId, reference, signal), Buffer.from('picture'))
+  assert.equal(fixture.httpRequests.at(-1).authorization, 'Bearer ' + fixture.credential)
+  assert.equal(await session.fetchArtwork(playerId, '/api/media_player_proxy/media_player.kitchen?cache=other', signal), undefined)
+  assert.equal(await session.fetchArtwork(playerId, '/api/config', signal), undefined)
+  assert.equal(await session.fetchArtwork(calendarId, reference, signal), undefined)
+  assert.equal(fixture.httpRequests.length, 1, 'nothing else was requested')
+  fixture.images.set(reference, { type: 'text/html', body: Buffer.from('<html>') })
+  await assert.rejects(session.fetchArtwork(playerId, reference, signal))
 
   // An action the player doesn't support is refused before Home Assistant is called.
   fixture.stateChange('media_player.kitchen', speaker('playing', { supported_features: 1 }, '2026-11-30T09:00:03.000000+00:00'))
