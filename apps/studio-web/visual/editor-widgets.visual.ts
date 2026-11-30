@@ -10,6 +10,8 @@ test("add, bind, move and undo a Light widget", async ({ page }, info) => {
   const inspector = page.getByRole("complementary", { name: "Widget inspector" })
   await expect(inspector.getByRole("heading", { name: "Light", exact: true })).toBeVisible()
   await inspector.getByRole("combobox", { name: "Resource" }).click()
+  await expect(page.getByRole("option", { name: "Pendant" })).toBeVisible()
+  await page.screenshot({ path: info.outputPath("resource-picker.png"), scale: "css", animations: "disabled" })
   await page.getByRole("option", { name: "Pendant" }).click()
   await expect(inspector.getByText("Read-only", { exact: true }).first()).toBeVisible()
   await inspector.getByRole("combobox", { name: "Move to page" }).click()
@@ -19,7 +21,7 @@ test("add, bind, move and undo a Light widget", async ({ page }, info) => {
   await expect(inspector.getByText(/^Home ·/)).toBeVisible()
   await page.getByRole("button", { name: "Redo", exact: true }).click()
   await expect(inspector.getByText(/^Lights ·/)).toBeVisible()
-  await expect(inspector.getByRole("combobox", { name: "Resource" })).toHaveText("Pendant")
+  await expect(inspector.getByRole("combobox", { name: "Resource" })).toHaveValue("Pendant")
   await page.screenshot({ path: info.outputPath("widget-inspector.png"), scale: "css", animations: "disabled" })
 })
 

@@ -7,8 +7,6 @@ const owner = { id: "00000000-0000-4000-8000-000000000001", username: "Kai", rol
 const editor = { id: "00000000-0000-4000-8000-000000000002", username: "Mika", role: "editor", active: true, oidcLinked: false,
   spaceIds: [home.id, kitchen.id] }
 const disabled = { ...editor, id: "00000000-0000-4000-8000-000000000003", username: "Ines", active: false }
-const shared = { id: "00000000-0000-4000-8000-000000000021", integrationId: "00000000-0000-4000-8000-000000000022",
-  label: "Fixture light", allowDeviceControl: false, capabilities: ["light.power.v1"], availability: "ready" }
 const display = { id: "00000000-0000-4000-8000-000000000031", spaceId: home.id, name: "Hallway clock",
   activeRevisionId: null, lastSeenAt: null, archived: false }
 const invitation = { id: "00000000-0000-4000-8000-000000000041", expiresAt: "2026-11-28T04:00:00.000Z", spaceIds: [studio.id] }
@@ -35,7 +33,6 @@ async function mockSpaces(page: Page, mode: "owner" | "editor" | "default" = "ow
       if (mode !== "editor") return route.fulfill({ json: list([invitation]) })
     }
     if (path === `/spaces/${home.id}/displays`) return route.fulfill({ json: list([display]) })
-    if (path === `/spaces/${home.id}/resources`) return route.fulfill({ json: list([shared]) })
     return route.fulfill({ json: list([]) })
   })
   return state
@@ -56,12 +53,12 @@ for (const theme of ["dark", "light"] as const) {
     await expect(family).toContainText("Kai, Mika")
     await expect(family).not.toContainText("Ines")
     await expect(roster.getByText("Invitation pending")).toBeVisible()
-    if (phone) await expect(family).toContainText("1 shared")
+    if (phone) await expect(family).not.toContainText("shared")
     else {
-      for (const name of ["Space", "Displays", "Members", "Shared", "Status", "Actions"]) {
+      for (const name of ["Space", "Displays", "Members", "Status", "Actions"]) {
         await expect(roster.getByRole("columnheader", { name, exact: true })).toBeVisible()
       }
-      await expect(family.getByRole("cell", { name: "1", exact: true })).toBeVisible()
+      await expect(roster.getByRole("columnheader", { name: "Shared", exact: true })).toHaveCount(0)
     }
     await expect(page).toHaveScreenshot(`H5-spaces-${theme}.png`, { scale: "css" })
   })

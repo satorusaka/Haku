@@ -89,7 +89,7 @@ export function publicationChanges(next: V1Configuration, live?: V1Configuration
   return result
 }
 
-function sharedLights(resources: readonly BindableLight[]) {
+function availableLights(resources: readonly BindableLight[]) {
   return new Map(resources.filter(item => item.availability !== "retired" && item.capabilities.includes("light.power.v1"))
     .map(item => [item.id, item]))
 }
@@ -103,8 +103,13 @@ function targetForIssue(config: V1Configuration, path: string): ReviewTarget | u
   return { pageId: page.id, ...(part === "landscape" || part === "portrait" ? { orientation: part } : {}) }
 }
 
-export function reviewIssues(config: V1Configuration, resources: readonly BindableLight[], catalog: WidgetCatalog): ReviewIssue[] {
-  const shared = new Map(resources.filter(item => item.availability !== "retired").map(item => [item.id, item]))
+/**
+ * Publication problems Studio can see before the server checks. `published` is the display's active configuration:
+ * a binding it already holds may stay even after the Owner disables that resource (ADR-025).
+ */
+export function reviewIssues(config: V1Configuration, resources: readonly BindableLight[], catalog: WidgetCatalog, published?: V1Configuration): ReviewIssue[] {
+  const available = new Map(resources.filter(item => item.availability !== "retired").map(item => [item.id, item]))
+  const kept = new Set(published?.pages.flatMap(page => page.widgets.flatMap(widget => Object.values(widget.bindings))) ?? [])
   const result: ReviewIssue[] = v1PublicationIssues(config, true).flatMap(issue => {
     const target = targetForIssue(config, issue.path)
     const page = config.pages.find(item => item.id === target?.pageId)
@@ -119,10 +124,11 @@ export function reviewIssues(config: V1Configuration, resources: readonly Bindab
     for (const [index, widget] of page.widgets.entries()) {
       const inputs = catalog.get(widget.definitionId)?.manifest.inputs ?? { light: { capability: "light.power.v1" } }
       for (const [key, { capability }] of Object.entries(inputs)) {
-        if (shared.get(widget.bindings[key] ?? "")?.capabilities.includes(capability)) continue
+        const bound = widget.bindings[key] ?? ""
+        if (available.get(bound)?.capabilities.includes(capability) || (bound && !available.has(bound) && kept.has(bound))) continue
         result.push({
-          code: "RESOURCE_NOT_SHARED", path: `/configuration/pages/${pageIndex}/widgets/${index}/bindings/${key}`,
-          message: `Choose a shared ${capability === "light.power.v1" ? "light" : "resource"} for ${widgetName(widget)} on ${page.name}.`,
+          code: "RESOURCE_UNAVAILABLE", path: `/configuration/pages/${pageIndex}/widgets/${index}/bindings/${key}`,
+          message: `Choose ${capability === "light.power.v1" ? "a light" : "a resource"} for ${widgetName(widget)} on ${page.name}.`,
           target: { pageId: page.id, widgetId: widget.id },
         })
       }
@@ -150,7 +156,7 @@ export function PublishReview({ name, configuration, live, resources, catalog, i
   const pages = orderedPages(configuration)
   const home = pages.find(page => page.id === configuration.homePageId)
   const changed = publicationChanges(configuration, live)
-  const lights = sharedLights(resources)
+  const lights = availableLights(resources)
   const controls = { allowed: 0, readOnly: 0, unbound: 0 }
   for (const page of pages) {
     for (const widget of page.widgets) {

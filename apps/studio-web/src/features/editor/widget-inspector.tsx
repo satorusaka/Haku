@@ -8,8 +8,14 @@ import type { DraftWidget, EditorPage, GridPlacement } from "./model"
 import type { Footprint, Target } from "./placement"
 import { defaultFootprint, footprintsFor, nodesOf, type CatalogEntry } from "./catalog"
 import { Checkbox } from "@/components/ui/checkbox"
+import {
+  Combobox, ComboboxCollection, ComboboxEmpty, ComboboxGroup, ComboboxGroupLabel, ComboboxInput, ComboboxItem, ComboboxList, ComboboxPopup,
+  ComboboxStatus,
+} from "@/components/ui/combobox"
 
-export type BindableLight = { id: string; label: string; availability: string; allowDeviceControl: boolean; capabilities: readonly string[] }
+export type BindableLight = {
+  id: string; label: string; availability: string; allowDeviceControl: boolean; capabilities: readonly string[]; integrationName?: string
+}
 
 export function widgetName(widget: DraftWidget) {
   return typeof widget.settings.label === "string" && widget.settings.label.trim() ? widget.settings.label : "Light"
@@ -62,23 +68,14 @@ export function WidgetInspector({ widget, page, pages, placement, resources, ent
     </div>
     {inputs.map(([key, capability]) => {
       const items = resources.filter(item => item.capabilities.includes(capability) && item.availability !== "retired")
-      const bound = widget.bindings[key] ?? ""
-      const missing = bound && !items.some(item => item.id === bound)
       const labelId = `editor-resource-${key}`
-      const options = [{ value: "", label: "Unbound" }, ...(missing ? [{ value: bound, label: "Rebinding required" }] : []),
-        ...items.map(item => ({ value: item.id, label: item.label }))]
       return <Field key={key} className="items-stretch gap-1">
         <FieldLabel id={labelId} className={fieldLabel}>{inputs.length > 1 ? `Resource · ${key}` : "Resource"}</FieldLabel>
-        <Select items={options} value={bound} onValueChange={value => onEdit({ ...widget, bindings: { ...widget.bindings, [key]: value || null } })}>
-          <SelectTrigger aria-labelledby={labelId}><SelectValue placeholder={`Choose a ${capabilityLabel[capability] ?? "resource"}`} /></SelectTrigger>
-          <SelectPopup alignItemWithTrigger={false}>
-            <SelectItem value="">Unbound</SelectItem>
-            {missing && <SelectItem value={bound} disabled>Rebinding required</SelectItem>}
-            {items.map(item => <SelectItem key={item.id} value={item.id}>{item.label}</SelectItem>)}
-          </SelectPopup>
-        </Select>
+        <ResourcePicker labelId={labelId} items={items} bound={widget.bindings[key] ?? null}
+          placeholder={`Choose a ${capabilityLabel[capability] ?? "resource"}`}
+          onChange={id => onEdit({ ...widget, bindings: { ...widget.bindings, [key]: id } })} />
         {!items.length && <p className="text-xs text-haku-secondary" role="note">
-          No {capabilityLabel[capability] ?? "matching"} resources are shared with this display’s Space. Ask the Owner to share one.
+          No enabled {capabilityLabel[capability] ?? "matching"} resources yet. Add an integration, or ask the Owner to enable one.
         </p>}
       </Field>
     })}
@@ -154,4 +151,46 @@ export function WidgetInspector({ widget, page, pages, placement, resources, ent
       </Field>
     </div>
   </div>
+}
+
+type ResourceGroup = { value: string; items: BindableLight[] }
+/** Rendering stays quick for large Home Assistant catalogs; typing narrows the rest. */
+const pickerLimit = 100
+
+/** Every enabled resource with the input's capability, searchable and grouped by integration (ADR-025). */
+function ResourcePicker({ labelId, items, bound, placeholder, onChange }: {
+  labelId: string
+  items: readonly BindableLight[]
+  bound: string | null
+  placeholder: string
+  onChange: (id: string | null) => void
+}) {
+  const byIntegration = new Map<string, BindableLight[]>()
+  for (const item of items) {
+    const name = item.integrationName ?? "Resources"
+    byIntegration.set(name, [...(byIntegration.get(name) ?? []), item])
+  }
+  const groups = [...byIntegration].sort(([first], [second]) => first.localeCompare(second))
+    .map(([value, members]): ResourceGroup => ({ value, items: members.sort((a, b) => a.label.localeCompare(b.label)) }))
+  // A binding the list no longer offers (disabled, retired or incompatible) stays visible until it is changed.
+  const selected = bound ? items.find(item => item.id === bound)
+    ?? { id: bound, label: "Unavailable resource", availability: "unavailable", allowDeviceControl: false, capabilities: [] } : null
+  return <Combobox<BindableLight | null> items={groups} value={selected} limit={pickerLimit}
+    itemToStringLabel={item => item?.label ?? ""} isItemEqualToValue={(item, value) => item?.id === value?.id}
+    onValueChange={item => onChange(item?.id ?? null)}>
+    <ComboboxInput aria-labelledby={labelId} placeholder={placeholder} showClear={Boolean(selected)}
+      clearProps={{ "aria-label": "Unbind resource" }} />
+    <ComboboxPopup>
+      <ComboboxEmpty>No resources match.</ComboboxEmpty>
+      <ComboboxList>
+        {(group: ResourceGroup) => <ComboboxGroup key={group.value} items={group.items}>
+          <ComboboxGroupLabel>{group.value}</ComboboxGroupLabel>
+          <ComboboxCollection>
+            {(item: BindableLight) => <ComboboxItem key={item.id} value={item}>{item.label}</ComboboxItem>}
+          </ComboboxCollection>
+        </ComboboxGroup>}
+      </ComboboxList>
+      {items.length > pickerLimit && <ComboboxStatus>Showing up to {pickerLimit} of {items.length}. Type to narrow the list.</ComboboxStatus>}
+    </ComboboxPopup>
+  </Combobox>
 }

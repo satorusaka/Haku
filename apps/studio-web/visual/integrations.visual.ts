@@ -19,9 +19,12 @@ async function mockIntegrations(page: Page) {
     { ...active, id: garage, name: "Garage sensors", kind: "external", status: "incompatible" },
     { ...active, id: storage, name: "Storage metrics", kind: "http-json", enabled: false, status: "disabled" },
   ]
-  const power = { id: resourceId, integrationId: incumbent, label: "Front light", capabilities: ["light.power.v1"], availability: "ready", allowDeviceControl: false }
+  const power = { id: resourceId, integrationId: incumbent, label: "Front light", capabilities: ["light.power.v1"], availability: "ready", allowDeviceControl: false,
+    enabled: true, disabledAt: null, publishedWidgetCount: 1 }
+  const porch = { ...power, id: "b4ffb968-75ff-40f1-ad0f-621984ef9003", label: "Porch light", enabled: false,
+    disabledAt: lastGoodAt, publishedWidgetCount: 0 }
   const weatherResources = [{ ...power, id: "b4ffb968-75ff-40f1-ad0f-621984ef9002", integrationId: weather,
-    label: "Outdoor temperature", capabilities: ["sensor.number.v1"], availability: "stale" }]
+    label: "Outdoor temperature", capabilities: ["sensor.number.v1"], availability: "stale", publishedWidgetCount: 0 }]
   const state = { unavailable: false, testRequests: 0, addRequests: 0 }
   const paged = (items: unknown[]) => ({ items, nextCursor: null })
   await page.route("**/health/ready", route => route.fulfill({ status: 200 }))
@@ -35,7 +38,6 @@ async function mockIntegrations(page: Page) {
     })
     if (path === "/auth/state") return ok({ bootstrapRequired: false, account: owner, oidcAvailable: false })
     if (path === "/spaces") return ok(paged([home]))
-    if (path === `/spaces/${home.id}/resources`) return ok(paged([power]))
     if (path === "/integrations/test") {
       state.testRequests++
       return ok({ result: state.testRequests === 1 ? "unreachable" : "ready", capabilities: ["sensor.number.v1"] })
@@ -49,7 +51,7 @@ async function mockIntegrations(page: Page) {
     if (path === "/integrations") return state.unavailable ? failure(500, "INTERNAL") : ok(paged(list))
     const item = list.find(row => path.startsWith(`/integrations/${row.id}`))
     if (!item) return failure(404, "NOT_FOUND")
-    if (path.endsWith("/resources")) return ok(paged(item.id === incumbent ? [power] : item.id === weather ? weatherResources : []))
+    if (path.endsWith("/resources")) return ok(paged(item.id === incumbent ? [power, porch] : item.id === weather ? weatherResources : []))
     if (path.endsWith("/write-impact")) return ok(paged([{
       id: "67cadc45-e21b-4288-bec2-5b00b3a32d21", displayName: "Hallway clock", spaceName: "Home",
       controls: [{ instanceId: "0ebdd035-68ca-4d3b-b5b0-9395aabc0134", inputKey: "light", resourceId,
@@ -73,14 +75,15 @@ for (const theme of ["dark", "light"] as const) {
     if (info.project.name === "phone-390") {
       await page.getByRole("button", { name: "View Home Assistant · Home" }).click()
       const sheet = page.getByRole("dialog", { name: "Home Assistant · Home", exact: true })
-      await expect(sheet.getByText("Home", { exact: true })).toBeVisible()
+      await expect(sheet.getByText("2 resources · 1 disabled", { exact: true })).toBeVisible()
+      await expect(sheet.getByText("Off", { exact: true })).toBeVisible()
       await expect(page).toHaveScreenshot(`N6-${theme}.png`, { scale: "css" })
       await sheet.getByRole("button", { name: "Open details" }).click()
     } else {
       await page.getByRole("link", { name: "Home Assistant · Home" }).click()
     }
     await expect(page.getByRole("heading", { name: "Home Assistant · Home", level: 1 })).toBeFocused()
-    await expect(page.getByText("Home", { exact: true })).toBeVisible()
+    await expect(page.getByText("Every Space", { exact: true })).toBeVisible()
     await expect(page).toHaveScreenshot(`I6-${theme}.png`, { scale: "css" })
     await page.getByRole("button", { name: "Review device controls" }).click()
     const confirmation = page.getByRole("dialog", { name: "Allow device control for Home Assistant · Home?" })
@@ -91,6 +94,9 @@ for (const theme of ["dark", "light"] as const) {
     await page.getByRole("tab", { name: "Resources" }).click()
     const catalog = page.getByRole(info.project.name === "phone-390" ? "list" : "table", { name: "Resources", exact: true })
     await expect(catalog.getByText("Front light", { exact: true })).toBeVisible()
+    await expect(catalog.getByRole("switch", { name: "Enable Front light" })).toBeChecked()
+    await expect(catalog.getByRole("switch", { name: "Enable Porch light" })).not.toBeChecked()
+    await expect(catalog.getByText(/\b1 widget$/)).toBeVisible()
     await expect(page).toHaveScreenshot(`I7-${theme}.png`, { scale: "css" })
   })
 }

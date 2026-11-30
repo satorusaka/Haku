@@ -11,8 +11,7 @@ import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 import { LiveShell } from "@/features/live-shell"
 import { useIsOwner } from "@/session/session"
 import { ManageSpace } from "./space-actions"
-import { SharedResources } from "./shared-resources"
-import { useSpaceDisplays, useSpaceMembers, useSpaceResources } from "./space-detail-data"
+import { useSpaceDisplays, useSpaceMembers } from "./space-detail-data"
 import { SpaceDisplays } from "./space-displays"
 import { SpaceMembers } from "./space-members"
 
@@ -44,9 +43,8 @@ function PresentSpace({ space }: { space: Space }) {
   const heading = useRef<HTMLHeadingElement>(null)
   const displays = useSpaceDisplays(space.id)
   const members = useSpaceMembers(space.id, owner)
-  const resources = useSpaceResources(space.id)
   const requested = params.get("tab")
-  const tab = requested === "resources" || (requested === "members" && owner) ? requested : "displays"
+  const tab = requested === "members" && owner ? requested : "displays"
   useEffect(() => { heading.current?.focus() }, [])
 
   return <LiveShell title={space.name} section="spaces" detail>
@@ -57,7 +55,7 @@ function PresentSpace({ space }: { space: Space }) {
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <h1 tabIndex={-1} ref={heading} className="wrap-anywhere text-2xl leading-8 font-normal outline-none">{space.name}</h1>
-          <p className="mt-2 text-sm text-haku-secondary">Displays in this Space, who edits them and what they can use.</p>
+          <p className="mt-2 text-sm text-haku-secondary">Displays in this Space and who edits them. Editors can use every enabled resource.</p>
         </div>
         {owner && <ManageSpace space={space} />}
       </div>
@@ -73,12 +71,10 @@ function PresentSpace({ space }: { space: Space }) {
           <TabsTab value="displays" className="text-xs sm:text-sm">{tabLabel("Displays", displays.data?.length)}</TabsTab>
           {owner && <TabsTab value="members" className="text-xs sm:text-sm">{tabLabel("Members",
             members.accounts.isSuccess && members.memberships.isSuccess ? members.active.length : undefined)}</TabsTab>}
-          <TabsTab value="resources" className="text-xs sm:text-sm">{tabLabel("Shared resources", resources.data?.length)}</TabsTab>
         </TabsList>
       </div>
       <TabsPanel value="displays"><SpaceDisplays space={space} owner={owner} displays={displays} /></TabsPanel>
       {owner && <TabsPanel value="members"><SpaceMembers space={space} roster={members} /></TabsPanel>}
-      <TabsPanel value="resources"><SharedResources space={space} owner={owner} query={resources} /></TabsPanel>
     </Tabs>
   </LiveShell>
 }

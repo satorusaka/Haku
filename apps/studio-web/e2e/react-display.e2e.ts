@@ -101,12 +101,11 @@ test("React Display renders a published Light and reports device state without r
   }
   const { items: spaces } = await send("GET", "/spaces", 200)
   const space = spaces.find((item: { name: string }) => item.name === "Home")
-  const { id: connection } = await send("POST", "/integrations", 201, { name: "React fixture", kind: "home-assistant", endpoint, credential })
+  const { id: connection } = await send("POST", "/integrations", 201, { name: "React fixture", kind: "home-assistant", endpoint, credential, allowDeviceControl: false })
   const provider = `/integrations/${connection}`
   await expect.poll(async () => (await send("GET", provider, 200)).status).toBe("ready")
   const { items: resources } = await send("GET", provider + "/resources", 200)
   const resource = resources.find((item: { label: string }) => item.label === "Fixture front light")
-  await send("PUT", `/spaces/${space.id}/resources/${resource.id}`, 204)
   const { id } = await send("POST", `/spaces/${space.id}/displays`, 201, { name: "React Light" })
   const path = `/displays/${id}`
   const { items: catalog } = await send("GET", "/widgets", 200)
@@ -237,21 +236,14 @@ test("Owner installs an extension, connects it, and its read-only widget goes li
     await expect(edit).toHaveCount(0)
     await expect(page.getByRole("heading", { name: "Living room sensor", level: 1 })).toBeVisible()
 
-    // Share the reading with Home through Space sharing (K19).
+    // The reading is available to Home without a share step (ADR-025).
     await expect.poll(async () => (await send("GET", `/integrations/${connection}/resources`, 200)).items
       .some((item: { label: string; availability: string }) => item.label === "Living room temperature" && item.availability === "ready"),
     { timeout: 30_000 }).toBe(true)
     const { items: spaces } = await send("GET", "/spaces", 200)
     const space = spaces.find((item: { name: string }) => item.name === "Home")
-    await page.goto(studio(`spaces/${space.id}`))
-    await page.getByRole("tab", { name: "Shared resources" }).click()
-    const shared = page.getByRole("tabpanel", { name: "Shared resources" })
-    await shared.getByRole("button", { name: "Share resources" }).click()
-    const share = page.getByRole("dialog", { name: "Share resources with Home" })
-    await share.getByRole("searchbox", { name: "Search resources to share" }).fill("temperature")
-    await share.getByRole("checkbox", { name: /Living room temperature/ }).check()
-    await share.getByRole("button", { name: "Share 1 resource" }).click()
-    await expect(shared.getByRole("table", { name: "Shared resources" })).toContainText("Living room temperature")
+    expect((await send("GET", `/spaces/${space.id}/resources?capability=sensor.number.v1`, 200)).items
+      .some((item: { label: string }) => item.label === "Living room temperature")).toBe(true)
     const { id } = await send("POST", `/spaces/${space.id}/displays`, 201, { name: "Climate panel" })
     const { pairingUrl } = await send("POST", `/displays/${id}/pairing-links`, 201)
 
@@ -271,7 +263,9 @@ test("Owner installs an extension, connects it, and its read-only widget goes li
       await picker.getByRole("button", { name: "Add widget", exact: true }).click()
       await page.locator(".react-flow__node-widget").filter({ hasText: "Temperature" }).first().click()
       const inspector = page.getByRole("complementary", { name: "Widget inspector" })
-      await inspector.getByRole("combobox", { name: "Resource" }).click()
+      // The picker searches every enabled resource and groups it by integration.
+      await inspector.getByRole("combobox", { name: "Resource" }).fill("living")
+      await expect(page.getByRole("group", { name: "Living room sensor" })).toBeVisible()
       await page.getByRole("option", { name: "Living room temperature" }).click()
       await capture(page, info, "editor-temperature")
       await page.getByRole("button", { name: /^Review & publish/ }).click()

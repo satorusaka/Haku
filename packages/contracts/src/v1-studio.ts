@@ -33,10 +33,13 @@ const resourceSummary = z.object({
   id, integrationId: id, label: name, allowDeviceControl: z.boolean(), capabilities: z.array(adapterV1CapabilitySchema).min(1).max(16),
   availability: z.enum(['ready', 'stale', 'unavailable', 'retired']),
 })
-export const v1ResourcePageSchema = page(resourceSummary)
-export const v1SpaceResourcePageSchema = page(resourceSummary.extend({
-  integrationName: name.optional(), sharedAt: date.nullable().optional(), publishedWidgetCount: z.int().nonnegative().optional(),
+// The Owner catalog reports enablement and usage. Older servers omit them; Studio treats a missing value as enabled.
+export const v1ResourcePageSchema = page(resourceSummary.extend({
+  enabled: z.boolean().default(true), disabledAt: date.nullable().optional(), publishedWidgetCount: z.int().nonnegative().optional(),
 }))
+// Every enabled resource a Space's Editors can bind (ADR-025).
+export const v1SpaceResourcePageSchema = page(resourceSummary.extend({ integrationName: name.optional() }))
+export const v1ResourceEnablementSchema = z.object({ id, enabled: z.boolean() })
 export const v1InstalledWidgetPageSchema = page(z.object({
   id, key: z.string(), title: name, activeVersionId: id, retired: z.literal(false),
   // Older servers omit it; Studio treats a missing extension as built-in.

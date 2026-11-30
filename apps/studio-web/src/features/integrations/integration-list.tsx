@@ -24,7 +24,7 @@ import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/c
 import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { LiveShell } from "@/features/live-shell"
-import { resourcesQuery, supportsControl, useIntegrations, useReconnectIntegration, useResourceShares } from "./data"
+import { resourcesQuery, supportsControl, useIntegrations, useReconnectIntegration } from "./data"
 import {
   columnLabel, ConnectionStatus, IntegrationToolbar, kindLabel, lastContact, resourceCount, statusLabel,
   tableBodyClasses, tableClasses, tableHeadClasses,
@@ -51,7 +51,6 @@ export default function IntegrationList() {
   const navigate = useNavigate()
   const items = integrations.data ?? []
   const resources = useQueries({ queries: items.map(item => resourcesQuery(item.id)) })
-  const shares = useResourceShares()
   const rows = items.map((item, index) => ({ item, catalog: resources[index]! }))
   const search = params.get("q") ?? ""
   const status = params.get("status") ?? ""
@@ -70,7 +69,6 @@ export default function IntegrationList() {
 
   function refresh() {
     void integrations.refetch()
-    void shares.refresh()
     for (const catalog of resources) void catalog.refetch()
   }
 
@@ -149,7 +147,6 @@ export default function IntegrationList() {
         </ul>
       </>}
     {peek && <IntegrationSheet key={peek.item.id} integration={peek.item} resources={peek.catalog.data}
-      shared={shares.error ? "Unavailable" : shares.pending ? "Loading…" : [...(shares.byIntegration.get(peek.item.id) ?? [])].join(", ") || "No Spaces"}
       open={peekOpen} onOpenChange={setPeekOpen} afterClose={() => {
         setPeekId(null)
         if (openDetails.current) navigate(detailPath(peek.item.id))
@@ -159,10 +156,9 @@ export default function IntegrationList() {
   </LiveShell>
 }
 
-function IntegrationSheet({ integration, resources, shared, open, onOpenChange, afterClose, finalFocus, onDetails }: {
+function IntegrationSheet({ integration, resources, open, onOpenChange, afterClose, finalFocus, onDetails }: {
   integration: Integration
   resources: IntegrationResource[] | undefined
-  shared: string
   open: boolean
   onOpenChange: (open: boolean) => void
   afterClose: () => void
@@ -184,7 +180,7 @@ function IntegrationSheet({ integration, resources, shared, open, onOpenChange, 
     <dl>
       <DetailRow label="Status"><ConnectionStatus status={integration.status} /></DetailRow>
       <DetailRow label="Resources">{resourceCount(resources)}</DetailRow>
-      <DetailRow label="Shared with">{shared}</DetailRow>
+      <DetailRow label="Device control">{integration.kind === "http-json" ? "Read-only" : integration.allowDeviceControl ? "On" : "Off"}</DetailRow>
       <DetailRow label="Last contact">{lastContact(integration.lastGoodAt)}</DetailRow>
     </dl>
     {reconnect.isError && <Alert variant="error" className="mt-3">{problemMessage(reconnect.error)}</Alert>}

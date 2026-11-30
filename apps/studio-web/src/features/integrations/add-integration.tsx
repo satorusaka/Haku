@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardFooter, CardHeader, CardDescription, CardTitle } from "@/components/ui/card"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { Switch } from "@/components/ui/switch"
 import { LiveShell } from "@/features/live-shell"
 import { useInstalledExtensions, type InstalledExtension } from "@/features/extensions/data"
 import { useMediaQuery } from "@/shell/use-media-query"
@@ -132,11 +133,13 @@ function Connect({ kind, phone, open, onOpenChange, finalFocus, onDismissed }: {
   const pending = useRef(false)
   const [submitted, setSubmitted] = useState(false)
   const [config, setConfig] = useState<ConnectionConfig>({ kind, name: "", endpoint: "", credential: "" })
+  // ADR-025: writable connections start with device control on. The Owner can turn it off before saving.
+  const [allowDeviceControl, setAllowDeviceControl] = useState(true)
   const client = useQueryClient()
   const test = useMutation({ gcTime: 0, mutationFn: () => studioApi.testIntegration(normalized) })
   const create = useMutation({
     gcTime: 0,
-    mutationFn: () => studioApi.createIntegration(normalized),
+    mutationFn: () => studioApi.createIntegration({ ...normalized, allowDeviceControl }),
     onSuccess: integration => {
       client.setQueryData(integrationKeys.detail(integration.id), integration)
       void refreshIntegrations(client)
@@ -214,6 +217,15 @@ function Connect({ kind, phone, open, onOpenChange, finalFocus, onDismissed }: {
           autoComplete="off" maxLength={4096} disabled={busy} required />
         {submitted && !validCredential ? <FieldError match>Enter a valid token.</FieldError>
           : <FieldDescription>Haku stores this token encrypted on the server.</FieldDescription>}
+      </Field>
+      <Field>
+        <FieldLabel className="flex justify-between gap-3">
+          Allow device control
+          <Switch checked={allowDeviceControl} onCheckedChange={setAllowDeviceControl} disabled={busy} />
+        </FieldLabel>
+        <FieldDescription>{allowDeviceControl
+          ? "Anyone using a paired display can operate the controls published for this connection. You can turn this off later."
+          : "Published widgets show state only. You can turn device control on later from the integration page."}</FieldDescription>
       </Field>
       {(failure || testFailure) && <Alert variant="error" role="alert">
         <StudioIcon icon={CircleAlertIcon} aria-hidden /><AlertTitle>{testFailure ?? problemMessage(failure)}</AlertTitle>

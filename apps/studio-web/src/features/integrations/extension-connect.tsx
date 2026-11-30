@@ -106,7 +106,7 @@ export function ExtensionConnect({ extension, phone, open, onOpenChange, finalFo
   return <ResponsiveOverlay phone={phone} open={open} onOpenChange={next => { if (!busy) onOpenChange(next) }}
     onOpenChangeComplete={next => { if (!next) onDismissed() }}
     title={added ? "Integration added" : `Connect ${label}`}
-    description={added ? `${added.name} is connected. Share its resources with a Space so Editors can bind them.`
+    description={added ? `${added.name} is connected. Editors can bind its resources on displays in their Spaces.`
       : `Haku reads this service${connector ? ` every ${connector.pollSeconds} seconds` : ""}. It only reads; nothing is changed there.`}
     initialFocus={phone ? undefined : name} finalFocus={finalFocus} showCloseButton={!added}
     footer={added ? <Button variant="jade" render={<Link to={`/integrations/${added.id}`} />}>

@@ -229,7 +229,7 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, re
 
   async function publish() {
     if (!review || publishLock.current || unchecked || conflict || review.document !== store.getState().draft) return
-    if (reviewIssues(review.document.configuration, resources, catalog).length) return
+    if (reviewIssues(review.document.configuration, resources, catalog, review.published).length) return
     publishLock.current = true
     setPublishing(true)
     setPublishError("")
@@ -337,7 +337,7 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, re
         </Alert> : error !== null && <Alert variant="error">{problemMessage(error)}</Alert>}
       </>} />
     {review && <PublishReview name={name} configuration={review.document.configuration} live={review.published} resources={resources} catalog={catalog}
-      issues={reviewIssues(review.document.configuration, resources, catalog)} serverIssues={serverIssues} error={publishError}
+      issues={reviewIssues(review.document.configuration, resources, catalog, review.published)} serverIssues={serverIssues} error={publishError}
       busy={publishing} blocked={Boolean(unchecked) || conflict}
       onClose={() => setReview(null)} onPublish={() => void publish()}
       onGoTo={value => { setTarget({ ...value }); setReview(null) }} />}

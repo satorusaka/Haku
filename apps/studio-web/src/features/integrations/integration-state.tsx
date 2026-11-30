@@ -36,7 +36,8 @@ export function ResourceStatus({ availability }: { availability: IntegrationReso
 export function resourceCount(resources: IntegrationResource[] | undefined) {
   if (!resources) return "—"
   const active = resources.filter(resource => resource.availability !== "retired")
-  return `${active.length} ${active.length === 1 ? "resource" : "resources"}`
+  const disabled = active.filter(resource => !resource.enabled).length
+  return `${active.length} ${active.length === 1 ? "resource" : "resources"}${disabled ? ` · ${disabled} disabled` : ""}`
 }
 
 export const lastContact = (timestamp: string | null) => timestamp

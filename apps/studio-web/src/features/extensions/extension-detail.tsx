@@ -138,7 +138,7 @@ export default function ExtensionDetail() {
         <StudioIcon icon={CircleCheckIcon} aria-hidden />
         <AlertTitle>{installed.manifest.title} {installed.activeVersion} is installed.</AlertTitle>
         <AlertDescription>{installed.manifest.connector
-          ? "Set up a connection, then share its resources so Editors can use the widgets."
+          ? "Set up a connection so Editors can use the widgets with its resources."
           : "Its widgets are in the editor’s Add widgets picker."}</AlertDescription>
       </Alert>}
       <header className="mb-6 sm:flex sm:items-center sm:justify-between sm:gap-4">
@@ -393,7 +393,7 @@ function InstallDialog({ preview, open, onOpenChange, onInstalled, finalFocus }:
     {preview.hasConnector && <Alert variant="info" className="mt-4">
       <StudioIcon icon={InformationCircleIcon} aria-hidden />
       <AlertTitle>Next, set up a connection.</AlertTitle>
-      <AlertDescription>The widgets show data once a connection is added and its resources are shared with a Space.</AlertDescription>
+      <AlertDescription>The widgets show data once a connection is added and its resources report.</AlertDescription>
     </Alert>}
     {install.isError && <Alert variant="error" role="alert" className="mt-4">
       <StudioIcon icon={AlertCircleIcon} aria-hidden /><AlertTitle>{problemMessage(install.error)}</AlertTitle>
