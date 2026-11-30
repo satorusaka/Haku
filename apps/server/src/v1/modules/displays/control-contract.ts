@@ -36,8 +36,14 @@ export function argumentsValidator(capability: string, action: string, capabilit
  * report matches its arguments, and is skipped when the report already matches. Other actions settle on the
  * provider's answer.
  */
+const field = (report: unknown, name: string) =>
+  typeof report === 'object' && report !== null && Object.hasOwn(report, name) ? (report as Record<string, unknown>)[name] : undefined
+
 const confirmations: Readonly<Record<string, (args: Record<string, unknown>, report: unknown) => boolean>> = {
-  'light.power.v1/setPower': (args, report) => typeof report === 'object' && report !== null && 'isOn' in report && report.isOn === args.isOn,
+  'light.power.v1/setPower': (args, report) => field(report, 'isOn') === args.isOn,
+  'media.playback.v1/play': (_args, report) => field(report, 'state') === 'playing',
+  'media.playback.v1/pause': (_args, report) => field(report, 'state') === 'paused',
+  'media.playback.v1/setVolume': (args, report) => field(report, 'volume') === args.volume,
 }
 
 export function confirmationFor(capability: string, action: string) {

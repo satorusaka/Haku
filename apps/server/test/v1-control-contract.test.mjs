@@ -50,3 +50,19 @@ test('power confirms against the reported state; other actions settle on the pro
   assert.equal(confirm({ isOn: true }, null), false)
   assert.equal(confirmationFor('example.counter.v1', 'reset'), undefined)
 })
+
+test('media play, pause and volume confirm against the report; skipping tracks settles on the provider answer', () => {
+  const supports = { play: true, pause: true, next: true, previous: true, setVolume: true }
+  assert.equal(confirmationFor('media.playback.v1', 'play')({}, { state: 'playing', supports }), true)
+  assert.equal(confirmationFor('media.playback.v1', 'play')({}, { state: 'paused', supports }), false)
+  assert.equal(confirmationFor('media.playback.v1', 'pause')({}, { state: 'paused', supports }), true)
+  assert.equal(confirmationFor('media.playback.v1', 'pause')({}, { state: 'idle', supports }), false)
+  assert.equal(confirmationFor('media.playback.v1', 'setVolume')({ volume: 40 }, { state: 'idle', volume: 40, supports }), true)
+  assert.equal(confirmationFor('media.playback.v1', 'setVolume')({ volume: 40 }, { state: 'idle', supports }), false)
+  assert.equal(confirmationFor('media.playback.v1', 'next'), undefined)
+  assert.equal(confirmationFor('media.playback.v1', 'previous'), undefined)
+  assert.ok(argumentsValidator('media.playback.v1', 'setVolume').safeParse({ volume: 100 }).success)
+  assert.equal(argumentsValidator('media.playback.v1', 'setVolume').safeParse({ volume: 101 }).success, false)
+  assert.ok(argumentsValidator('media.playback.v1', 'next').safeParse({}).success)
+  assert.equal(argumentsValidator('calendar.events.v1', 'refresh'), undefined)
+})
