@@ -10,6 +10,7 @@ import { createV1SettingsStore } from './v1-settings.ts'
 import { clearV1Display } from './v1Cache.ts'
 import { snapshotCapabilities } from './v1View.ts'
 import { ScreenSaver, useScreenSaver } from './screen-saver.tsx'
+import { ChevronLeftIcon, ChevronRightIcon, HomeIcon, SettingsIcon } from './ui/icons.tsx'
 // The settings page and its coss controls load when first opened; the service worker keeps the chunk for offline use.
 const SettingsPage = lazy(() => import('./settings-page.tsx').then(module => ({ default: module.SettingsPage })))
 import './react-runtime.css'
@@ -31,6 +32,8 @@ function ReactDisplay() {
   // Settings is the last page (ADR-029), shown by the display itself rather than navigated on the server.
   const [onSettings, setOnSettings] = useState(false)
   const swipe = useRef<{ x: number; y: number; id: number; horizontal?: boolean } | null>(null)
+  // Set when a pointer moved far enough to be a drag, so the click that ends it doesn't press what it ends on.
+  const dragged = useRef(false)
   const [drag, setDrag] = useState(0)
   const [settling, setSettling] = useState(false)
   // A page change slides the outgoing page off as the next one comes in (ADR-029), for swipes, edge buttons and keys.
@@ -133,19 +136,27 @@ function ReactDisplay() {
     return () => window.removeEventListener('keydown', keyboard)
   })
 
-  // Swipes slide the page and snap (ADR-029). Controls stop their own pointer events, so dragging a slider never pages.
+  // Swipes and mouse drags slide the page and snap (ADR-029). A drag may start on a widget button; it then pages instead
+  // of pressing it. Sliders, fields and the toolbar keep their own pointer events, so dragging a slider never pages.
   const edge = 32
   function startSwipe(event: PointerEvent<HTMLElement>) {
-    if ((event.target as HTMLElement).closest('button, select, input, dialog, .react-display-controls')) return
+    if (event.pointerType === 'mouse' && event.button !== 0) return
+    if ((event.target as HTMLElement).closest('select, input, textarea, dialog, .react-display-toolbar')) return
+    dragged.current = false
     swipe.current = { x: event.clientX, y: event.clientY, id: event.pointerId }
   }
   function moveSwipe(event: PointerEvent<HTMLElement>) {
-    if (event.pointerType === 'mouse' && !swipe.current && event.clientY > bounds.height - 48) showControls()
+    if (event.pointerType === 'mouse' && !swipe.current && event.clientY > bounds.height - 72) showControls()
     const first = swipe.current
-    if (!first || first.id !== event.pointerId || event.pointerType === 'mouse' || !live) return
+    if (!first || first.id !== event.pointerId || !live) return
     const x = event.clientX - first.x
     const y = event.clientY - first.y
-    if (first.horizontal === undefined && Math.hypot(x, y) > 10) first.horizontal = Math.abs(x) > Math.abs(y) * 1.2
+    if (first.horizontal === undefined && Math.hypot(x, y) > 10) {
+      first.horizontal = Math.abs(x) > Math.abs(y) * 1.2
+      dragged.current = true
+      // Keep following a mouse that leaves the window mid-drag.
+      if (first.horizontal) event.currentTarget.setPointerCapture?.(event.pointerId)
+    }
     if (!first.horizontal) return
     // Past the first page or Settings the page resists.
     const blocked = (x > 0 && position === 0) || (x < 0 && position === order.length)
@@ -155,6 +166,8 @@ function ReactDisplay() {
     const first = swipe.current
     swipe.current = null
     if (!first || first.id !== event.pointerId) return
+    // The click that follows this release is swallowed below; later clicks, such as from a key, are not.
+    window.setTimeout(() => { dragged.current = false })
     const x = event.clientX - first.x
     const y = event.clientY - first.y
     if (first.horizontal && Math.abs(x) >= Math.min(120, bounds.width * 0.18)) {
@@ -269,11 +282,12 @@ function ReactDisplay() {
     return shown.id === page?.id ? content
       : <DisplaySurface style={{ ...displayStyle(settings, night, shown, true), cellPitch: referenceCellPitch }}>{content}</DisplaySurface>
   }
-  const dots = order.length > 0 && (drag !== 0 || controls)
   return <DisplaySurface style={style}>
     <main className="react-display" data-dimmed={dimmed || undefined} style={brightness < 100 ? { filter: `brightness(${brightness / 100})` } : undefined}
       onPointerDown={startSwipe} onPointerMove={moveSwipe} onPointerUp={finishSwipe}
-      onPointerCancel={() => { swipe.current = null; setSettling(true); setDrag(0) }}>
+      onPointerCancel={() => { swipe.current = null; dragged.current = false; setSettling(true); setDrag(0) }}
+      onClickCapture={event => { if (dragged.current) { event.stopPropagation(); event.preventDefault() } }}
+      onDragStart={event => event.preventDefault()}>
       {live ? <div className="react-display-pager" data-settling={settling || undefined} style={drag ? { transform: `translateX(${drag}px)` } : undefined}
         onTransitionEnd={() => setSettling(false)}>
         {slide ? <div key={slide.key} className="react-display-slide" data-moving={slide.moving || undefined}
@@ -296,20 +310,19 @@ function ReactDisplay() {
       </section>}
       {notice && <div className="react-display-status" role="status" data-kind={idle !== undefined ? 'idle'
         : state.ruleActive && !onSettings ? 'rotation' : mismatch && !(page && !state.ready) && !banners ? 'mismatch' : 'connection'}>{notice}</div>}
-      {live && <>
-        <button type="button" className="react-display-chevron" data-side="previous" data-visible={controls || undefined}
-          disabled={position <= 0} aria-label="Previous page" onFocus={showControls} onClick={() => { move(-1); showControls() }}>‹</button>
-        <button type="button" className="react-display-chevron" data-side="next" data-visible={controls || undefined}
-          disabled={position >= order.length} aria-label={position === order.length - 1 ? 'Settings' : 'Next page'}
-          onFocus={showControls} onClick={() => { move(1); showControls() }}>›</button>
-      </>}
-      {dots && <div className="react-display-dots" data-raised={controls || undefined} aria-hidden>
-        {order.map((id, at) => <span key={id} data-current={at === position || undefined} />)}
-        <span data-settings data-current={onSettings || undefined} />
-      </div>}
-      <nav className="react-display-controls" data-visible={controls || !live} aria-label="Display controls" onFocus={showControls}>
-        {order.length > 1 && <button type="button" onClick={() => { goHome(); showControls() }}>Home</button>}
-        <button type="button" aria-pressed={onSettings} onClick={() => { setOnSettings(true); showControls() }}>Settings</button>
+      <nav className="react-display-toolbar" data-visible={controls || drag !== 0 || !live || undefined} aria-label="Display controls"
+        onFocus={showControls}>
+        {live && <button type="button" disabled={position <= 0} aria-label="Previous page" onClick={() => { move(-1); showControls() }}>
+          <ChevronLeftIcon /></button>}
+        {order.length > 1 && <button type="button" aria-label="Home"
+          onClick={() => { goHome(); showControls() }}><HomeIcon /></button>}
+        {live && order.length > 0 && <span className="react-display-dots" aria-hidden>
+          {order.map((id, at) => <span key={id} data-current={at === position || undefined} />)}
+        </span>}
+        <button type="button" aria-label="Settings" aria-pressed={onSettings} onClick={() => { setOnSettings(true); showControls() }}>
+          <SettingsIcon /></button>
+        {live && <button type="button" disabled={position >= order.length} aria-label={position === order.length - 1 ? 'Next: Settings' : 'Next page'}
+          onClick={() => { move(1); showControls() }}><ChevronRightIcon /></button>}
       </nav>
       {calibrating && <Calibration profile={profile} bounds={bounds} onCalibrated={() => { if (fill) save({ fill: 'profile' }) }}
         onClose={() => setCalibrating(false)} />}
