@@ -63,7 +63,7 @@ test("React display switches revisions, restores an offline page and clears it a
       headers, data: { expectedVersion: (await saved.json()).version, expectedRevisionId: previous },
     })
     expect(next.status()).toBe(201)
-    await expect(display.getByRole("button", { name: "Next" })).toBeAttached()
+    await expect(display.getByRole("button", { name: "Next page" })).toBeAttached()
     await display.keyboard.press("ArrowRight")
     await expect(display.getByRole("region", { name: "Status", exact: true })).toBeVisible()
     await display.keyboard.press("Home")
@@ -453,9 +453,9 @@ test("the display flags a different screen size, returns Home when idle, and say
     await capture(display, info, "display-idle-return")
     await expect(display.getByRole("region", { name: "Home", exact: true })).toBeVisible({ timeout: 15_000 })
 
-    // Device settings (R13) and calibration (R15): fill this 1024 × 600 screen instead of the 800 × 480 profile.
+    // The settings page (ADR-029) and calibration (R15): fill this 1024 × 600 screen instead of the 800 × 480 profile.
     await display.keyboard.press("s")
-    const settings = display.getByRole("dialog", { name: "Landing panel" })
+    const settings = display.getByRole("region", { name: "Display settings" })
     await expect(settings).toContainText("Display settings")
     await expect(settings).toContainText("1024 × 600 · 10 × 6")
     await settings.getByRole("slider", { name: "Brightness" }).fill("60")
