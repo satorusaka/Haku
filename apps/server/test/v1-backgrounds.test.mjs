@@ -51,7 +51,8 @@ test('background images are shared by the household and shown only through publi
     try {
       await app?.close()
       await pool?.end()
-      console.log('DIAG left bg', JSON.stringify((await admin.query('SELECT pid, usename, application_name, state, backend_type, left(query, 80) AS query FROM pg_stat_activity WHERE datname = $1', [name])).rows))${name} WITH (FORCE)`)
+      console.log('DIAG left bg', JSON.stringify((await admin.query('SELECT pid, usename, application_name, state, backend_type, left(query, 80) AS query FROM pg_stat_activity WHERE datname = $1', [name])).rows))
+      await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`)
       await admin.query(`DROP ROLE IF EXISTS ${role}`)
     } finally { await admin.end() }
   })

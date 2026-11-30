@@ -91,7 +91,8 @@ test('extensions register capabilities that any widget can use, and names keep t
     await app?.close()
     await pool?.end()
     try {
-      console.log('DIAG left cap', JSON.stringify((await admin.query('SELECT pid, usename, application_name, state, backend_type, left(query, 80) AS query FROM pg_stat_activity WHERE datname = $1', [name])).rows))' + name + ' WITH (FORCE)')
+      console.log('DIAG left cap', JSON.stringify((await admin.query('SELECT pid, usename, application_name, state, backend_type, left(query, 80) AS query FROM pg_stat_activity WHERE datname = $1', [name])).rows))
+      await admin.query('DROP DATABASE IF EXISTS ' + name + ' WITH (FORCE)')
       await admin.query('DROP ROLE IF EXISTS ' + role)
     } finally { await admin.end() }
   })
