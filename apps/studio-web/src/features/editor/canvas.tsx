@@ -1,5 +1,5 @@
 import { ReactFlow, useReactFlow, useViewport, type Node, type NodeProps, type NodeChangeset, type OnNodeDrag, type Viewport } from "@xyflow/react"
-import { DisplayGrid, DisplaySurface, type DisplayStyle } from "@haku/renderer-react"
+import { DisplayGrid, DisplaySurface, referenceCellPitch, type DisplayStyle } from "@haku/renderer-react"
 import { gridPitch, gridRect, gridMetrics, type GridProfile, type Orientation, type V1Background, type V1Configuration } from "@haku/contracts"
 import { cloneElement, Fragment, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react"
 import type React from "react"
@@ -166,9 +166,19 @@ const widgetRadius = 16
  * The ring runs through the gutter centre, `offset` display pixels outside the widget; the arc is drawn in
  * screen pixels so its stroke keeps its size at every zoom.
  */
-function ResizeArc({ zoom, offset }: { zoom: number; offset: number }) {
-  const radius = (widgetRadius + offset) * zoom
-  const corner = -widgetRadius * zoom
+/**
+ * The corner radius a widget draws with on the display: a capsule's half height (or width), otherwise the display's
+ * corner size at this grid's scale and corner scale, as the renderer's --hd2-radius.
+ */
+function cornerRadius(data: WidgetNode["data"], width: number, height: number) {
+  if (data.entry?.manifest.container?.shape === "capsule") return Math.min(width, height) / 2
+  const style = data.style
+  return style ? widgetRadius * (style.cellPitch / referenceCellPitch) * style.cornerScale : widgetRadius
+}
+
+function ResizeArc({ zoom, offset, corner: cornerSize }: { zoom: number; offset: number; corner: number }) {
+  const radius = (cornerSize + offset) * zoom
+  const corner = -cornerSize * zoom
   const point = (degrees: number) => {
     const angle = degrees * Math.PI / 180
     return `${corner + radius * Math.cos(angle)} ${corner + radius * Math.sin(angle)}`
@@ -184,7 +194,8 @@ function ResizeArc({ zoom, offset }: { zoom: number; offset: number }) {
   </svg>
 }
 
-function WidgetFrame({ data, selected }: NodeProps<WidgetNode>) {
+function WidgetFrame({ data, selected, width = 0, height = 0 }: NodeProps<WidgetNode>) {
+  const corner = cornerRadius(data, width, height)
   const start = useRef<Point | null>(null)
   const { zoom } = useViewport()
   const resize = data.resize
@@ -202,7 +213,7 @@ function WidgetFrame({ data, selected }: NodeProps<WidgetNode>) {
 
   return <NodeMenu label={`Actions for ${widgetName(data.widget)}`} entries={data.ghost ? undefined : data.menu} onOpen={data.openMenu}
     trigger={<div className="editor-widget" data-selected={showSelection} data-ghost={data.ghost}
-      style={{ "--editor-ring-offset": `${data.ringOffset ?? 4}px` } as CSSProperties} />}>
+      style={{ "--editor-ring-offset": `${data.ringOffset ?? 4}px`, "--editor-widget-radius": `${corner}px` } as CSSProperties} />}>
     <DisplaySurface style={data.style}><WidgetPreview widget={data.widget} entry={data.entry} rows={data.rows} cols={data.cols}
       state={previewState(data.widget, data.entry, data.resources)} /></DisplaySurface>
     {resize && showSelection && <button type="button" className="editor-resize nodrag nopan" aria-label="Resize widget"
@@ -221,7 +232,7 @@ function WidgetFrame({ data, selected }: NodeProps<WidgetNode>) {
         const current = resize.options.findIndex(size => size.cols === resize.size.cols && size.rows === resize.size.rows)
         const next = resize.options[current + (event.key === "ArrowRight" ? 1 : -1)]
         if (next) resize.preview(next, true)
-      }}><ResizeArc zoom={zoom} offset={data.ringOffset ?? 4} /></button>}
+      }}><ResizeArc zoom={zoom} offset={data.ringOffset ?? 4} corner={corner} /></button>}
     {data.parked && !data.ghost && <>
       <div aria-hidden className="editor-parked-outline" />
       <span className="editor-parked-label absolute top-full left-0 mt-4" style={{ "--editor-zoom": zoom } as CSSProperties}>
