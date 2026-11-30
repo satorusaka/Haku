@@ -66,7 +66,7 @@ export async function seed() {
     catalogs.push(catalog.sort((left, right) => left.label.localeCompare(right.label)))
   }
   async function configure(name, resources) {
-    const display = await owner('/spaces/' + spaceId + '/displays', write('POST', { name }, 201))
+    const display = await owner('/spaces/' + spaceId + '/displays', write('POST', { screen: { widthCssPx: 800, heightCssPx: 480 }, name }, 201))
     const path = '/displays/' + display.id
     const draft = await owner(path + '/draft')
     const configuration = draft.configuration

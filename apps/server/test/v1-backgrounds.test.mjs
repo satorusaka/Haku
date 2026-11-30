@@ -98,7 +98,7 @@ test('background images are shared by the household and shown only through publi
   assert.equal((await sharp(fallback.rawPayload).metadata()).width, 1920)
 
   // A page shows the image; the display may load it only once that revision is published.
-  const display = await body('POST', '/spaces/' + spaceId + '/displays', { name: 'Kitchen' }, 201)
+  const display = await body('POST', '/spaces/' + spaceId + '/displays', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Kitchen' }, 201)
   const displayPath = '/displays/' + display.id
   const draft = await body('GET', displayPath + '/draft', undefined, 200, editor)
   draft.configuration.pages[0].background = { type: 'image', imageId: image.id, fit: 'fill', focus: { x: 0.5, y: 0.3 }, dim: 20 }

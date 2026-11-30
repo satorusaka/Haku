@@ -27,7 +27,7 @@ if (mode === 'prepare') {
   const ownerCookie = await signIn()
   const owner = (path, method, input) => request(path, method, input, ownerCookie)
   const { items: [{ id: spaceId }] } = await expect(await owner('/spaces'), 200)
-  const display = await expect(await owner('/spaces/' + spaceId + '/displays', 'POST', { name: fixtureName }), 201)
+  const display = await expect(await owner('/spaces/' + spaceId + '/displays', 'POST', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: fixtureName }), 201)
   const path = '/displays/' + display.id
   const draft = await expect(await owner(path + '/draft'), 200)
   const revision = await expect(await owner(path + '/publications', 'POST',

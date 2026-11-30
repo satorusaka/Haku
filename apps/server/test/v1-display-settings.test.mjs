@@ -102,8 +102,8 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   const otherSpace = (await body('POST', '/spaces', { name: 'Private' }, 201)).id
   const invite = await body('POST', '/invitations', { spaceIds: [spaceId] }, 201)
   const editor = cookie(await call('POST', '/auth/invitations/redeem', { code: invite.code, username: 'Editor', password }, 201, ''))
-  const display = await body('POST', '/spaces/' + spaceId + '/displays', { name: 'Kitchen' }, 201)
-  const hidden = await body('POST', '/spaces/' + otherSpace + '/displays', { name: 'Study' }, 201)
+  const display = await body('POST', '/spaces/' + spaceId + '/displays', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Kitchen' }, 201)
+  const hidden = await body('POST', '/spaces/' + otherSpace + '/displays', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Study' }, 201)
   const path = '/displays/' + display.id + '/settings'
 
   // A display that has never been saved has the defaults at version 0, with a custom-times schedule.
@@ -170,8 +170,38 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   const reported = await body('GET', path)
   assert.deepEqual([reported.viewport.widthCssPx, reported.viewport.heightCssPx], [1024, 600])
 
+  // Calibration (ADR-028): a display created without a screen size gets one from its first calibration.
+  const bare = await body('POST', '/spaces/' + spaceId + '/displays', { name: 'Porch' }, 201)
+  assert.deepEqual((await body('GET', '/displays/' + bare.id + '/draft')).configuration.profiles, {})
+  const bareLink = await body('POST', '/displays/' + bare.id + '/pairing-links', undefined, 201)
+  const barePairing = cookie(await call('POST', '/pairings/redeem', {
+    displayId: bare.id, code: new URLSearchParams(new URL(bareLink.pairingUrl).hash.slice(1)).get('pair'),
+  }, 201, ''))
+  const calibrated = await body('POST', '/runtime/calibration', { widthCssPx: 1024, heightCssPx: 600 }, 200, barePairing)
+  assert.equal(calibrated.orientation, 'landscape')
+  assert.deepEqual([calibrated.profile.widthCssPx, calibrated.profile.heightCssPx, calibrated.profile.zoom, calibrated.unplaced], [1024, 600, 100, 0])
+  const bareDraft = await body('GET', '/displays/' + bare.id + '/draft')
+  assert.equal(bareDraft.version, calibrated.version)
+  assert.equal(bareDraft.configuration.defaultOrientation, 'landscape')
+  assert.deepEqual(bareDraft.configuration.pages[0].layouts.landscape, { type: 'grid', placements: [] })
+  // A widget that no longer fits a smaller screen moves to Unplaced; the other orientation is added, not swapped.
+  const page = bareDraft.configuration.pages[0]
+  const widgetId = '44444444-4444-4444-8444-444444444444'
+  page.widgets = [{ id: widgetId, definitionId: '55555555-5555-4555-8555-555555555555', bindings: {}, settings: {} }]
+  page.layouts.landscape.placements = [{ instanceId: widgetId, col: calibrated.profile.cols - 2, row: 0, cols: 2, rows: 2 }]
+  await call('PUT', '/displays/' + bare.id + '/draft', { expectedVersion: bareDraft.version, configuration: bareDraft.configuration }, 200)
+  const smaller = await body('POST', '/runtime/calibration', { widthCssPx: 800, heightCssPx: 480 }, 200, barePairing)
+  assert.equal(smaller.unplaced, 1)
+  const portrait = await body('POST', '/runtime/calibration', { widthCssPx: 600, heightCssPx: 1024 }, 200, barePairing)
+  assert.equal(portrait.orientation, 'portrait')
+  const both = (await body('GET', '/displays/' + bare.id + '/draft')).configuration
+  assert.deepEqual([both.defaultOrientation, Object.keys(both.profiles).sort()], ['landscape', ['landscape', 'portrait']])
+  assert.equal(both.pages[0].widgets.length, 1)
+  const calibrations = await body('GET', '/owner/audit')
+  assert.ok(calibrations.items.some(item => item.action === 'display.calibrate' && item.actorType === 'pairing'))
+
   // A fresh display takes its local values once.
-  const second = await body('POST', '/spaces/' + spaceId + '/displays', { name: 'Hall' }, 201)
+  const second = await body('POST', '/spaces/' + spaceId + '/displays', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Hall' }, 201)
   const secondLink = await body('POST', '/displays/' + second.id + '/pairing-links', undefined, 201)
   const secondPairing = cookie(await call('POST', '/pairings/redeem', {
     displayId: second.id, code: new URLSearchParams(new URL(secondLink.pairingUrl).hash.slice(1)).get('pair'),

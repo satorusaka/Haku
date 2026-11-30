@@ -113,7 +113,7 @@ try {
   const { items: definitions } = await (await api('/widgets')).json()
   const light = definitions.find(item => item.key === 'haku.light')
   assert.ok(light)
-  const display = await (await api('/spaces/' + spaceId + '/displays', 'POST', { name: 'Browser fixture' }, 201)).json()
+  const display = await (await api('/spaces/' + spaceId + '/displays', 'POST', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Browser fixture' }, 201)).json()
   const path = '/displays/' + display.id
   const draft = await (await api(path + '/draft')).json()
   const second = { ...structuredClone(draft.configuration.pages[0]), id: randomUUID(), name: 'Second fixture page' }
@@ -239,7 +239,7 @@ try {
   assert.equal(new URL(pairingUrl).pathname, '/display/' + display.id)
 
   const privateSpace = await (await api('/spaces', 'POST', { name: 'Fixture private Space' }, 201)).json()
-  await api('/spaces/' + privateSpace.id + '/displays', 'POST', { name: 'Owner-only display' }, 201)
+  await api('/spaces/' + privateSpace.id + '/displays', 'POST', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Owner-only display' }, 201)
   const invite = await (await api('/invitations', 'POST', { spaceIds: [spaceId] }, 201)).json()
   const editorPassword = 'ephemeral-editor-fixture-password'
   const redeemed = await fetch(origin + '/api/v1/auth/invitations/redeem', {

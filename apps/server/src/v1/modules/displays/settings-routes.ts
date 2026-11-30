@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { inV1Transaction } from '../../database.ts'
 import { validate } from '../../http.ts'
 import { requireOwner, requireSession } from '../identity/http.ts'
+import { calibrateDraft } from './screen.ts'
 import { auditedChange, humanAudit, recordAudit, type AuditActor } from '../operations/audit.ts'
 import type { RuntimeChanges } from '../runtime/changes.ts'
 import { displayCookie, readDisplaySession } from './pairings.ts'
@@ -101,6 +102,20 @@ export function registerDisplaySettingsRoutes(app: FastifyInstance, pool: Pool, 
     })
     if (imported) changes.emit('display', session.displayId)
     return settings
+  })
+
+  // Calibration (ADR-028): the display's measured screen becomes the draft's grid for that orientation.
+  app.post('/api/v1/runtime/calibration', { bodyLimit: 1024 }, async (request) => {
+    const session = await readDisplaySession(pool, request.cookies[displayCookie])
+    const screen = validate(v1ViewportSchema, request.body)
+    const result = await inV1Transaction(pool, async db => {
+      await reportViewport(db, session.displayId, screen)
+      const calibrated = await calibrateDraft(db, session.displayId, screen)
+      await recordAudit(db, pairingAudit(session.pairingId, request.id), 'display.calibrate', [session.displayId])
+      return calibrated
+    })
+    changes.emit('display', session.displayId)
+    return result
   })
 
   app.post('/api/v1/runtime/viewport', { bodyLimit: 1024 }, async (request, reply) => {
