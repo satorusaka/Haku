@@ -49,4 +49,4 @@ node packages/sdk/src/cli.ts build path/to/widget.ts --out dist
 - `preview` serves a page on port 5180 that shows every layout in Solid and Glass, light and dark, Tinted, Low power and 200% zoom, using your preview data. It reloads as you save, and pressing a control shows the command it would send.
 - `build` writes `<key>.widget.json` for each widget the entry exports. An entry can export a single `defineWidget` result or a record of them.
 
-An extension that defines its own capabilities passes them with `--capabilities caps.json`, in the form `{ "github.contributions.v1": { "fields": ["days", "total"], "actions": ["refresh"] } }`.
+An extension that defines its own capabilities passes its capability files with `--capabilities contributions.capability.json`, comma-separated for several. Each file holds one capability in the [capability schema](presentation.md#capability-schemas) language, and `check` reports schema problems before it checks the widgets.

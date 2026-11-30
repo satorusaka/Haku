@@ -5,7 +5,7 @@ import type { V1Command, V1Navigation, V1RuntimeSnapshot } from '@haku/contracts
 import type { DisplayIntent, LightFeedback as PowerFeedback } from '@haku/renderer-react'
 import { clearV1Display, identifyV1Display, loadV1Display, saveV1Display } from './v1Cache.ts'
 import { v1Sync } from './v1Sync.ts'
-import { v1DisplayView } from './v1View.ts'
+import { actionKey, v1DisplayView } from './v1View.ts'
 import type { V1DisplayView } from './v1View.ts'
 
 // update: the server needs a newer display (R16). retired: the Owner retired this display (R17).
@@ -364,13 +364,16 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
   async function command(intent: DisplayIntent) {
     const { instanceId } = intent
     const current = view.value
-    if (!ready.value || !current?.powerAllowed.has(instanceId)
+    if (!ready.value || !current?.allowedActions.get(instanceId)?.has(actionKey(intent.inputKey, intent.action))
       || commands.has(instanceId)) return
     const revisionId = current.revisionId
     const id = crypto.randomUUID()
-    feedbackFor(instanceId, { requested: intent.args.isOn })
+    // A toggle shows its requested state while the command is in flight.
+    const [only] = Object.values(intent.args)
+    const requested = Object.keys(intent.args).length === 1 && typeof only === 'boolean' ? only : undefined
+    feedbackFor(instanceId, { requested })
     const wait = window.setTimeout(() => {
-      if (commands.get(instanceId)?.id === id) feedbackFor(instanceId, { requested: intent.args.isOn, pending: true })
+      if (commands.get(instanceId)?.id === id) feedbackFor(instanceId, { requested, pending: true })
     }, 300)
     const deadline = window.setTimeout(async () => {
       const result = await displayV1.command(id, AbortSignal.timeout(2000)).catch(() => undefined)
@@ -379,7 +382,7 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
     }, 8000)
     commands.set(instanceId, { id, wait, deadline })
     try {
-      const accepted = await displayV1.sendCommand({ ...intent, commandId: id, revisionId, inputKey: 'light' }, AbortSignal.timeout(6000))
+      const accepted = await displayV1.sendCommand({ ...intent, commandId: id, revisionId }, AbortSignal.timeout(6000))
       if (accepted.status in outcome) finish(instanceId, id, outcome[accepted.status as keyof typeof outcome])
     } catch (error) {
       if (commands.get(instanceId)?.id !== id || !(error instanceof RequestError)) return

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { DisplayGrid, DisplaySurface, referenceCellPitch, WidgetV2, type DisplayIntent, type WidgetIntent } from '@haku/renderer-react'
+import { DisplayGrid, DisplaySurface, referenceCellPitch, WidgetV2, type WidgetIntent } from '@haku/renderer-react'
 import { displayV1 } from '@haku/browser/v1'
 import type { GridProfile, V1AppearanceSchedule, V1DisplaySettings } from '@haku/contracts'
 import '@haku/renderer-react/style.css'
@@ -221,10 +221,8 @@ function ReactDisplay() {
                 [key, input.availability === 'ready' ? { ...input, availability: 'stale' as const } : input])),
             } : live
             const manifest = versions.get(widget.definitionId)
-            // Commands go through the server's typed actions; power is the action the runtime supports today.
-            const onIntent = state.ready ? (intent: WidgetIntent) => {
-              if (intent.action === 'setPower' && typeof intent.args.isOn === 'boolean') controller.command(intent as DisplayIntent)
-            } : undefined
+            // Commands go through the server, which checks each action and its arguments against the capability.
+            const onIntent = state.ready ? (intent: WidgetIntent) => { void controller.command(intent) } : undefined
             if (manifest) {
               return <WidgetV2 widget={widget} manifest={manifest} cols={cols} rows={rows} state={data} variant={dimmed ? 'ambient' : undefined}
                 feedback={state.feedback.get(widget.id)} onIntent={onIntent} />

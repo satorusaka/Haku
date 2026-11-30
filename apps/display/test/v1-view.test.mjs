@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { referenceProfile, v1RuntimeSnapshotSchema } from '@haku/contracts'
 import { v1DisplayView } from '../src/v1View.ts'
 
-test('the reference Display Runtime presents the v1 Light and treats other widget packages as read-only', () => {
+test('the Display Runtime allows the actions the server grants on inputs with a fresh report, for any widget package', () => {
   const light = randomUUID()
   const resource = randomUUID()
   const custom = randomUUID()
@@ -36,7 +36,9 @@ test('the reference Display Runtime presents the v1 Light and treats other widge
   assert.equal(view.revisionId, snapshot.revisionId)
   assert.equal(view.homePageId, 'home')
   assert.deepEqual(view.pageIds, ['home'])
-  assert.deepEqual([...view.powerAllowed], [instances[0].id])
+  assert.deepEqual([...view.allowedActions.keys()], instances.map(({ id }) => id))
+  assert.deepEqual([...view.allowedActions.get(instances[1].id)], ['light/setPower'])
   snapshot.widgets[0].inputs.light.availability = 'stale'
-  assert.equal(v1DisplayView(displayId, snapshot).powerAllowed.size, 0)
+  snapshot.widgets[1].availableActions = []
+  assert.equal(v1DisplayView(displayId, snapshot).allowedActions.size, 0)
 })

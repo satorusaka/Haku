@@ -305,8 +305,8 @@ export function createIntegrationLifecycle(
 
   return {
     observations,
-    markPowerStale(id: string, generation: string, resourceId: string) {
-      if (observations.markPowerStale(id, generation, resourceId)) changed(id)
+    markStale(id: string, generation: string, resourceId: string, capability: string) {
+      if (observations.markStale(id, generation, resourceId, capability)) changed(id)
     },
     invoke(id: string, generation: string, invocation: AdapterV1Invocation, signal: AbortSignal): Promise<InvocationOutcome> {
       const connection = connected.get(id)
