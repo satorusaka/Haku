@@ -25,6 +25,7 @@ export async function fakeHomeAssistant(t, address) {
       { id: registryId, entity_id: entityId, disabled_by: null },
       { id: randomUUID().replaceAll('-', ''), entity_id: 'light.inaccessible', disabled_by: null },
     ],
+    timeZone: 'Europe/London',
     serviceCalls: [],
     beforeRegistryReply: async () => {},
     serviceReply: () => ({ success: true, result: {} }),
@@ -66,6 +67,7 @@ export async function fakeHomeAssistant(t, address) {
         'auth/current_user': { id: fixture.accountId, is_admin: false },
         get_states: fixture.states,
         'config/entity_registry/list': fixture.registry,
+        get_config: { time_zone: fixture.timeZone },
         subscribe_events: null,
       }
       assert.ok(Object.hasOwn(results, type), 'unexpected Home Assistant request: ' + type)
