@@ -30,6 +30,8 @@ import { defaultParking, findPlacement, findWidget, firstFree, generateMissingLa
 import { WidgetInspector, type BindableLight } from "./widget-inspector"
 import { newWidget, placementSizes, type WidgetCatalog } from "./catalog"
 import { WidgetPicker } from "./widget-picker"
+import { ScreenNeeded } from "./screen-inspector"
+import { needsScreen } from "./screen"
 import { DisplayInspector, PageInspector, type DisplaySettingsEntry } from "./inspectors"
 import { PhonePreview } from "./phone-preview"
 
@@ -83,6 +85,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   const picked = !readOnly && widgetIds[0] ? findWidget(configuration, widgetIds[0]) : undefined
   const selected = picked?.page ?? pages.find(page => page.id === selection)
   const profile = configuration.profiles[orientation]
+  const screenNeeded = needsScreen(configuration)
   const full = configuration.pages.reduce((sum, page) => sum + page.widgets.length, 0) >= 100
   const unplaced = pages.reduce((total, page) => {
     const placed = new Set(page.layouts[orientation]?.placements.map(item => item.instanceId))
@@ -238,7 +241,8 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   const missing = !readOnly && wide && missingLayouts(configuration).length > 0
 
   const Heading = narrowShell ? "h1" : "h2"
-  const narrowContent = <div className="mx-auto grid w-full max-w-xl content-start gap-4 px-4 pt-4 pb-10">
+  const narrowContent = screenNeeded ? <ScreenNeeded configuration={configuration} reportedScreen={reportedScreen}
+    readOnly={readOnly || Boolean(viewConfiguration)} onChange={change} /> : <div className="mx-auto grid w-full max-w-xl content-start gap-4 px-4 pt-4 pb-10">
     <div>
       {pagesLink && <Breadcrumb aria-label="Breadcrumb" className="mb-2">
         <BreadcrumbList className="gap-2 text-xs text-haku-secondary sm:gap-2">
@@ -284,8 +288,8 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
       <section aria-label="Editor workspace" className="editor-canvas-column relative flex min-w-0 flex-1 flex-col overflow-hidden">
         <div ref={chromeRef} data-editor-chrome className="pointer-events-none absolute inset-x-0 top-0 z-10 grid gap-y-0.5 pb-2 *:*:pointer-events-auto">
           <div className="flex min-h-8 flex-wrap items-center justify-between gap-2 ps-8 pe-5 pt-6">
-            {orientationSwitch}
-            <div role="group" aria-label="Editor actions" className="flex flex-wrap items-center gap-2">{unplacedBadge}{controls}</div>
+            {!screenNeeded && orientationSwitch}
+            <div role="group" aria-label="Editor actions" className="ms-auto flex flex-wrap items-center gap-2">{unplacedBadge}{controls}</div>
           </div>
           <div className="flex min-h-5 flex-wrap items-end gap-x-3 ps-8 pe-5 text-xs text-haku-secondary">{feedback}</div>
           <div className="empty:hidden grid max-w-3xl gap-2 ps-8 pe-5 pt-1.5">
@@ -295,7 +299,8 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
             </Alert>}
           </div>
         </div>
-        {chrome > 0 && <ReactFlowProvider>
+        {screenNeeded ? <ScreenNeeded configuration={configuration} reportedScreen={reportedScreen} readOnly={readOnly || Boolean(viewConfiguration)}
+          onChange={change} /> : chrome > 0 && <ReactFlowProvider>
           <EditorCanvas configuration={configuration} orientation={orientation} selected={selected?.id} focusPage={focusPage} focusWidget={focusWidget}
             onSelect={selectPage} actions={pageActions} pageMenu={pageMenu} widgetMenu={widgetMenu}
             onAddWidget={!readOnly && catalog.size && !full ? id => { selectPage(id); setPicker(true) } : undefined}

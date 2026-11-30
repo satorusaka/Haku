@@ -1466,7 +1466,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Name"
+                "$ref": "#/components/schemas/DisplayCreation"
               }
             }
           }
@@ -6326,6 +6326,76 @@
         }
       }
     },
+    "/api/v1/runtime/calibration": {
+      "post": {
+        "operationId": "calibrateDisplay",
+        "summary": "Calibrate: the display's measured screen becomes the draft's grid for its orientation (ADR-028)",
+        "tags": [
+          "runtime"
+        ],
+        "security": [
+          {
+            "displaySession": []
+          }
+        ],
+        "x-authorization": "Pairing",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Viewport"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The calibrated draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Calibration"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "410": {
+            "$ref": "#/components/responses/Problem410"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
     "/api/v1/runtime/viewport": {
       "post": {
         "operationId": "reportViewport",
@@ -7882,7 +7952,13 @@
           "zoom": {
             "description": "Display zoom in percent (ADR-028). Omitted on profiles saved before zoom, which means 100. Publishing requires cols, rows, paddingCssPx (12) and gapCssPx (8) to equal the grid generated for widthCssPx, heightCssPx and zoom, or fails with GRID_MISMATCH.",
             "type": "integer",
-            "enum": [75, 100, 125, 150, 200]
+            "enum": [
+              75,
+              100,
+              125,
+              150,
+              200
+            ]
           }
         },
         "required": [
@@ -12989,6 +13065,56 @@
           }
         ],
         "description": "A page or display background (ADR-005, HAK-126)."
+      },
+      "DisplayCreation": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "screen": {
+            "$ref": "#/components/schemas/Viewport",
+            "description": "The screen size to lay out for. Without it the display has no profile until it is calibrated (ADR-028)."
+          }
+        }
+      },
+      "Calibration": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "orientation",
+          "profile",
+          "unplaced"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The draft version after calibration."
+          },
+          "orientation": {
+            "type": "string",
+            "enum": [
+              "landscape",
+              "portrait"
+            ]
+          },
+          "profile": {
+            "$ref": "#/components/schemas/Profile"
+          },
+          "unplaced": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Placements that no longer fit and moved to Unplaced."
+          }
+        }
       }
     },
     "parameters": {

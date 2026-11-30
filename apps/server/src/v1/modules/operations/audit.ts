@@ -12,7 +12,7 @@ type Action =
   | 'space.create' | 'space.rename' | 'space.archive' | 'membership.assign' | 'membership.remove'
   | 'resource.share' | 'resource.unshare' | 'resource.enable' | 'resource.disable'
   | 'display.create' | 'display.rename' | 'display.archive' | 'display.publish'
-  | 'display.settings' | 'display.settings.import' | 'display.pin.set' | 'display.pin.clear'
+  | 'display.settings' | 'display.settings.import' | 'display.calibrate' | 'display.pin.set' | 'display.pin.clear'
   | 'household.location.set' | 'household.location.clear' | 'background.upload' | 'background.delete'
   | 'pairing.link' | 'pairing.redeem' | 'pairing.revoke' | 'pairing.unpair' | 'control.grant' | 'control.revoke'
   | 'integration.create' | 'integration.update' | 'integration.credential' | 'integration.enable'

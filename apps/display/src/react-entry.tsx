@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type
 import { createRoot } from 'react-dom/client'
 import { DisplayGrid, DisplaySurface, referenceCellPitch, renditionWidth, WidgetV2, type WidgetIntent } from '@haku/renderer-react'
 import { displayV1 } from '@haku/browser/v1'
-import type { GridProfile, V1AppearanceSchedule, V1DisplaySettings } from '@haku/contracts'
+import { generateGrid, type GridProfile, type V1AppearanceSchedule, type V1Calibration, type V1DisplaySettings } from '@haku/contracts'
 import '@haku/renderer-react/style.css'
 import { displayStyle, isNight, pageBackground, screenBrightness } from './appearance.ts'
 import { createV1DisplayController } from './v1-controller.ts'
@@ -285,7 +285,7 @@ function ReactDisplay() {
         {message.body && <p>{message.body}</p>}
         {state.pairError && <p role="alert">{state.pairError}</p>}
         {state.mode === 'pairing' && state.token && <button type="button" disabled={state.pairing}
-          onClick={() => void controller.redeem()}>{state.pairing ? 'Pairing…' : 'Confirm pairing'}</button>}
+          onClick={() => void controller.redeem().then(paired => { if (paired) setCalibrating(true) })}>{state.pairing ? 'Pairing…' : 'Confirm pairing'}</button>}
         {state.mode === 'offline' && <button type="button" onClick={() => void controller.connect()}>Retry connection</button>}
         {state.mode === 'update' && <button type="button" onClick={() => location.reload()}>Reload</button>}
         {'progress' in message && <div className="react-display-progress" role="progressbar" aria-label="Saving pages for offline use" />}
@@ -307,8 +307,8 @@ function ReactDisplay() {
         {order.length > 1 && <button type="button" onClick={() => { goHome(); showControls() }}>Home</button>}
         <button type="button" aria-pressed={onSettings} onClick={() => { setOnSettings(true); showControls() }}>Settings</button>
       </nav>
-      {calibrating && profile && <Calibration profile={profile} bounds={bounds} fill={fill}
-        onChoose={next => { save({ fill: next ? 'screen' : 'profile' }); setCalibrating(false) }} onClose={() => setCalibrating(false)} />}
+      {calibrating && <Calibration profile={profile} bounds={bounds} onCalibrated={() => { if (fill) save({ fill: 'profile' }) }}
+        onClose={() => setCalibrating(false)} />}
       {saverOn && runtime?.screenSaver && <ScreenSaver saver={runtime.screenSaver}
         settings={settings.screenSaver.widget?.settings ?? {}} onWake={wake} />}
     </main>
@@ -331,26 +331,54 @@ const settingsView = '#settings'
 type SlideView = string
 type Slide = { from: SlideView; step: 1 | -1; offset: number; moving: boolean; key: number }
 
-/** Calibrate screen (R15): corner marks and the grid over the whole screen, then keep the profile or fill this screen. */
-function Calibration({ profile, bounds, fill, onChoose, onClose }: {
-  profile: GridProfile; bounds: { width: number; height: number }; fill: boolean
-  onChoose: (fill: boolean) => void; onClose: () => void
+/**
+ * Calibrate screen (R15, ADR-028): corner marks and this screen's grid over the whole screen. "Use this screen" makes
+ * the measured size the draft's grid for this orientation; it shows here once someone publishes in Studio. A new
+ * display calibrates right after pairing, since it has no screen size until then.
+ */
+function Calibration({ profile, bounds, onCalibrated, onClose }: {
+  profile: GridProfile | undefined; bounds: { width: number; height: number }
+  onCalibrated: () => void; onClose: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => { dialog.current?.showModal() }, [])
-  const cell = { width: bounds.width / profile.cols, height: bounds.height / profile.rows }
+  const [state, setState] = useState<{ kind: 'idle' | 'saving' } | { kind: 'done'; result: V1Calibration } | { kind: 'failed'; message: string }>({ kind: 'idle' })
+  const screen = { widthCssPx: Math.round(bounds.width), heightCssPx: Math.round(bounds.height) }
+  const grid = generateGrid(screen, profile?.zoom ?? 100)
+  const matches = profile && profile.widthCssPx === screen.widthCssPx && profile.heightCssPx === screen.heightCssPx
+  const cell = grid ? { width: bounds.width / grid.cols, height: bounds.height / grid.rows } : undefined
+  async function use() {
+    setState({ kind: 'saving' })
+    try {
+      const result = await displayV1.calibrate(screen.widthCssPx, screen.heightCssPx)
+      setState({ kind: 'done', result })
+      onCalibrated()
+    } catch (error) {
+      setState({ kind: 'failed', message: error instanceof Error ? error.message : 'Calibration failed.' })
+    }
+  }
   return <dialog ref={dialog} className="react-display-calibration" aria-labelledby="react-display-calibration-title" onClose={onClose}
-    style={{ backgroundSize: `${cell.width}px ${cell.height}px` }}>
+    style={cell ? { backgroundSize: `${cell.width}px ${cell.height}px` } : undefined}>
     {['top-left', 'top-right', 'bottom-left', 'bottom-right'].map(corner => <span key={corner} aria-hidden className="react-display-corner" data-corner={corner} />)}
     <section>
       <p className="react-display-eyebrow">Calibrate screen</p>
-      <h2 id="react-display-calibration-title">Check the edges</h2>
-      <p>All four corner marks should be fully visible, with the grid filling the screen.</p>
-      <div className="react-display-settings-actions">
-        <button type="button" aria-pressed={fill} onClick={() => onChoose(true)}>Use this size</button>
-        <button type="button" aria-pressed={!fill} onClick={() => onChoose(false)}>Keep profile</button>
-      </div>
-      <p className="react-display-note">Profile {profile.widthCssPx} × {profile.heightCssPx} · {profile.cols} × {profile.rows} · measured {bounds.width} × {bounds.height}</p>
+      {state.kind === 'done' ? <>
+        <h2 id="react-display-calibration-title">Screen saved</h2>
+        <p>The draft now lays out pages for {state.result.profile.widthCssPx} × {state.result.profile.heightCssPx}, a {state.result.profile.cols} × {state.result.profile.rows} grid.
+          {state.result.unplaced > 0 && ` ${state.result.unplaced} ${state.result.unplaced === 1 ? 'widget' : 'widgets'} no longer fit and moved to Unplaced.`} Publish in Studio to show it here.</p>
+        <div className="react-display-settings-actions"><button type="button" autoFocus onClick={() => dialog.current?.close()}>Done</button></div>
+      </> : <>
+        <h2 id="react-display-calibration-title">Check the edges</h2>
+        <p>All four corner marks should be fully visible, with the grid filling the screen. Studio then lays out pages for exactly this screen.</p>
+        {state.kind === 'failed' && <p role="alert">{state.message}</p>}
+        <div className="react-display-settings-actions">
+          <button type="button" aria-pressed={matches || undefined} disabled={state.kind === 'saving' || !grid} onClick={() => void use()}>
+            {state.kind === 'saving' ? 'Saving…' : 'Use this screen'}</button>
+          <button type="button" disabled={state.kind === 'saving'} onClick={() => dialog.current?.close()}>{profile ? 'Keep current size' : 'Not now'}</button>
+        </div>
+        <p className="react-display-note">Measured {screen.widthCssPx} × {screen.heightCssPx}{grid ? ` · grid ${grid.cols} × ${grid.rows}` : ''}
+          {profile ? ` · current ${profile.widthCssPx} × ${profile.heightCssPx}` : ' · no screen size yet'}</p>
+      </>}
     </section>
   </dialog>
 }

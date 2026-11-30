@@ -1,4 +1,4 @@
-import { v1ConfigurationSchema, v1DraftParkingSchema } from '@haku/contracts'
+import { v1ConfigurationSchema, v1DraftParkingSchema, v1ViewportSchema } from '@haku/contracts'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import { z } from 'zod'
@@ -16,6 +16,9 @@ const revisionParams = displayParams.extend({ revisionId: z.uuid().toLowerCase()
 const expectedVersion = z.int().min(0).max(maximumDraftVersion)
 const writeDraft = z.strictObject({ expectedVersion, configuration: v1ConfigurationSchema, parking: v1DraftParkingSchema.optional() })
 const publicationRequest = z.strictObject({ expectedVersion, expectedRevisionId: z.uuid().toLowerCase().nullable() })
+/** A new display's name and, optionally, its screen size; without one, calibrating the display sets it. */
+const displayCreation = namedEntity.extend({ screen: v1ViewportSchema.optional() })
+
 export function registerDisplayRoutes(app: FastifyInstance, pool: Pool, cursorKey: Buffer, changes: RuntimeChanges) {
   const { readPage, pageOf } = createPaging(cursorKey)
   app.get('/api/v1/spaces/:spaceId/displays', async request => {
@@ -29,9 +32,9 @@ export function registerDisplayRoutes(app: FastifyInstance, pool: Pool, cursorKe
   app.post('/api/v1/spaces/:spaceId/displays', { bodyLimit: 4096 }, async (request, reply) => {
     const owner = await requireOwner(pool, request)
     const { spaceId } = validate(spaceParams, request.params)
-    const { name } = validate(namedEntity, request.body)
+    const { name, screen } = validate(displayCreation, request.body)
     const display = await inV1Transaction(pool, async db => {
-      const created = await createDisplay(db, owner.id, spaceId, name)
+      const created = await createDisplay(db, owner.id, spaceId, name, screen)
       await recordAudit(db, humanAudit(owner, request.id), 'display.create', [created.id, spaceId])
       return created
     })

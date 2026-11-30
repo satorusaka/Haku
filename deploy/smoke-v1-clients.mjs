@@ -113,7 +113,7 @@ try {
   const { items: definitions } = await (await api('/widgets')).json()
   const light = definitions.find(item => item.key === 'haku.light')
   assert.ok(light)
-  const display = await (await api('/spaces/' + spaceId + '/displays', 'POST', { name: 'Browser fixture' }, 201)).json()
+  const display = await (await api('/spaces/' + spaceId + '/displays', 'POST', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Browser fixture' }, 201)).json()
   const path = '/displays/' + display.id
   const draft = await (await api(path + '/draft')).json()
   const second = { ...structuredClone(draft.configuration.pages[0]), id: randomUUID(), name: 'Second fixture page' }
@@ -239,7 +239,7 @@ try {
   assert.equal(new URL(pairingUrl).pathname, '/display/' + display.id)
 
   const privateSpace = await (await api('/spaces', 'POST', { name: 'Fixture private Space' }, 201)).json()
-  await api('/spaces/' + privateSpace.id + '/displays', 'POST', { name: 'Owner-only display' }, 201)
+  await api('/spaces/' + privateSpace.id + '/displays', 'POST', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Owner-only display' }, 201)
   const invite = await (await api('/invitations', 'POST', { spaceIds: [spaceId] }, 201)).json()
   const editorPassword = 'ephemeral-editor-fixture-password'
   const redeemed = await fetch(origin + '/api/v1/auth/invitations/redeem', {
@@ -271,6 +271,10 @@ try {
   copiedWidget.bindings.light = rebind.id
   copiedPage.widgets = [copiedWidget]
   copiedPage.layouts = { landscape: { type: 'grid', placements: [{ instanceId: copiedWidget.id, col: 0, row: 0, cols: 2, rows: 2 }] } }
+  // A display added in Studio has no screen size until it's calibrated; choose the 7-inch size, as the editor would.
+  target.configuration.profiles.landscape ??= { cols: 10, rows: 6, widthCssPx: 800, heightCssPx: 480, paddingCssPx: 12, gapCssPx: 8, zoom: 100 }
+  target.configuration.defaultOrientation = 'landscape'
+  for (const page of target.configuration.pages) page.layouts.landscape ??= { type: 'grid', placements: [] }
   target.configuration.pages.push(copiedPage)
   target.configuration.pageOrder.push(copiedPage.id)
   target.configuration.homePageId ??= copiedPage.id
@@ -306,6 +310,9 @@ try {
   await cdp('Page.navigate', { url: pairingUrl })
   await until('the pairing confirmation', () => bodyContains('Confirm pairing'))
   await click('Confirm pairing')
+  // A new pairing opens screen calibration; this display already has its 800×480 profile.
+  await until('the calibration prompt', () => bodyContains('Keep current size'))
+  await click('Keep current size')
   await until('the Home page through the v1 stream', async () => await pageTitle() === 'Home')
   assert.equal(await evaluate('location.hash'), '')
   const power = selector => evaluate('document.querySelector("[role=switch]")?.' + selector)

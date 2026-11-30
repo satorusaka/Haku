@@ -74,3 +74,24 @@ export function unplacedSummary(unplaced: ScreenChange["unplaced"]) {
   if (!total) return null
   return `${total} ${total === 1 ? "placement moves" : "placements move"} to Unplaced`
 }
+
+/**
+ * The first screen size for a display that has none (ADR-028): its shape picks the orientation, which becomes the
+ * default, at 100% zoom. Calibrating the display does the same on the server.
+ */
+export function firstScreen(configuration: V1Configuration, screen: Screen): V1Configuration | null {
+  const orientation: Orientation = screen.widthCssPx >= screen.heightCssPx ? "landscape" : "portrait"
+  const grid = generateGrid(screen, 100)
+  if (!grid) return null
+  return {
+    ...configuration,
+    defaultOrientation: orientation,
+    profiles: { [orientation]: grid },
+    pages: configuration.pages.map(page => ({
+      ...page, layouts: { ...page.layouts, [orientation]: page.layouts[orientation] ?? { type: "grid" as const, placements: [] } },
+    })),
+  }
+}
+
+/** Whether a draft has no screen size yet, so the display needs calibrating or a size chosen in Studio. */
+export const needsScreen = (configuration: V1Configuration) => !configuration.profiles.landscape && !configuration.profiles.portrait

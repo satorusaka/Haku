@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { v2WidgetPackageSchema } from './v2-widgets.ts'
+import { gridProfileSchema } from './display.ts'
 
 // Display settings stored on the server for each display (ADR-030), with the appearance settings of ADR-027.
 // Each field has a default, so settings saved by an older server gain new fields without a migration.
@@ -69,6 +70,16 @@ export const v1ViewportSchema = z.strictObject({
 })
 
 const version = z.int().min(0).max(2_147_483_646)
+
+/** What calibrating a display returns: the draft's new grid for the measured screen (ADR-028). */
+export const v1CalibrationSchema = z.strictObject({
+  version: z.int().min(0),
+  orientation: z.enum(['landscape', 'portrait']),
+  profile: gridProfileSchema,
+  /** Placements that no longer fit and moved to Unplaced. */
+  unplaced: z.int().min(0),
+})
+export type V1Calibration = z.infer<typeof v1CalibrationSchema>
 export const v1DisplaySettingsWriteSchema = z.strictObject({ expectedVersion: version, settings: v1DisplaySettingsSchema })
 
 /** What Studio reads and writes. */

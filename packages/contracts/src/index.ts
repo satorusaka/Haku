@@ -64,8 +64,8 @@ export type { V1ExtensionPreview, V1ExtensionReleaseList } from './v1-extension-
 export {
   defaultDisplaySettings, isTimeZone, v1AppearanceScheduleSchema, v1DisplaySettingsDocumentSchema, v1DisplaySettingsSchema,
   v1DisplaySettingsWriteSchema, v1HouseholdLocationSchema, v1HouseholdSchema, v1LocalSettingsImportSchema, v1PinVerifierSchema,
-  v1RuntimeSettingsSchema, v1SettingsPinWriteSchema, v1ViewportSchema,
+  v1RuntimeSettingsSchema, v1SettingsPinWriteSchema, v1ViewportSchema, v1CalibrationSchema,
 } from './v1-display-settings.ts'
 export type {
-  V1AppearanceSchedule, V1DisplaySettings, V1DisplaySettingsDocument, V1Household, V1HouseholdLocation, V1RuntimeSettings,
+  V1AppearanceSchedule, V1Calibration, V1DisplaySettings, V1DisplaySettingsDocument, V1Household, V1HouseholdLocation, V1RuntimeSettings,
 } from './v1-display-settings.ts'

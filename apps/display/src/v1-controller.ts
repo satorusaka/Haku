@@ -336,8 +336,9 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
     }
   }
 
+  /** Pairs this browser; true once paired, so the display can go on to calibrate its screen (ADR-028). */
   async function redeem() {
-    if (!token.value || pairing.value) return
+    if (!token.value || pairing.value) return false
     pairing.value = true
     pairError.value = ''
     try {
@@ -348,7 +349,8 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
       view.value = undefined
       snapshot.value = undefined
       await connect()
-    } catch (error) { pairError.value = errorMessage(error) }
+      return true
+    } catch (error) { pairError.value = errorMessage(error); return false }
     finally { pairing.value = false }
   }
 

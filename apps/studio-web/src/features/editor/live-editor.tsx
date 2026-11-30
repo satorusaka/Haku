@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import type { FieldIssue } from "@haku/contracts"
 import { Link, useBeforeUnload, useBlocker, useHref, useParams } from "react-router"
@@ -28,6 +28,7 @@ import { EditorWorkspace } from "./workspace"
 import type { WidgetCatalog } from "./catalog"
 import { useWidgetCatalog } from "./use-widget-catalog"
 import { appearanceSummary, editorStyle } from "@/features/displays/display-settings"
+import { needsScreen } from "./screen"
 import { DisplaySettingsSheet } from "@/features/displays/display-settings-sheet"
 
 export default function LiveEditor() {
@@ -118,6 +119,15 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, re
   const publishLock = useRef(false)
   const saveLock = useRef(false)
   const dirty = draft !== saved.document
+  // A display without a screen size gets one when it's calibrated on pairing; pick the new draft up when that happens.
+  const waitingForScreen = needsScreen(draft.configuration)
+  useEffect(() => {
+    if (!waitingForScreen || dirty) return
+    const timer = window.setInterval(() => {
+      void studioApi.draft(displayId).then(next => { if (next.version !== saved.version) void reload() }, () => undefined)
+    }, 3000)
+    return () => window.clearInterval(timer)
+  }, [waitingForScreen, dirty, saved.version])
   const unpublishedChanges = published ? publicationChanges(draft.configuration, published.configuration).length : undefined
   const noUnpublishedChanges = published?.id === saved.revision && unpublishedChanges === 0
   // Widgets whose definition isn't installed can't be previewed or sized, so the editor opens read-only.
