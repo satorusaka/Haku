@@ -1,11 +1,18 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import builtins from '@haku/sdk/builtins'
 
-test('the built-in widgets seeded by migration 0035 match packages/sdk/builtins', () => {
-  const sql = readFileSync(new URL('../../../apps/server/migrations/v1/0035_widget_format_v2.sql', import.meta.url), 'utf8')
-  const seeded = [...sql.matchAll(/\$widget\$\n([\s\S]*?)\n\$widget\$/g)].map(match => JSON.parse(match[1]))
-  assert.deepEqual(seeded, Object.values(builtins).map(widget => widget.package),
-    'Regenerate it with node packages/sdk/builtins/seed-sql.ts while nothing is deployed; after that, seed changes in a new migration.')
+test('the latest built-in widgets seeded by the migrations match packages/sdk/builtins', () => {
+  const folder = new URL('../../../apps/server/migrations/v1/', import.meta.url)
+  const latest = new Map()
+  for (const file of readdirSync(folder).filter(name => name.endsWith('.sql')).sort()) {
+    const sql = readFileSync(new URL(file, folder), 'utf8')
+    for (const match of sql.matchAll(/\$widget\$\n([\s\S]*?)\n\$widget\$/g)) {
+      const seeded = JSON.parse(match[1])
+      latest.set(seeded.key, seeded)
+    }
+  }
+  assert.deepEqual(Object.fromEntries(latest), Object.fromEntries(Object.values(builtins).map(widget => [widget.package.key, widget.package])),
+    'Seed a changed built-in in a new migration, with a new release.')
 })

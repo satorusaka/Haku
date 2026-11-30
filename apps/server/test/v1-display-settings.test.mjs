@@ -122,11 +122,12 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   assert.equal(saved.settings.surface, 'glass')
   assert.equal((await body('PUT', path, { expectedVersion: 0, settings: glass }, 409, editor)).code, 'SETTINGS_CHANGED')
   await call('PUT', path, { expectedVersion: 1, settings: { ...glass, brightness: 12 } }, 400, editor)
-  // A screen saver needs a Full Page widget that needs no resources; no built-in has one yet.
+  // A screen saver needs a Full Page widget that needs no resources: Clock has one, Light doesn't.
   const builtins = (await body('GET', '/widgets?limit=100')).items
-  const clock = builtins.find(item => item.title === 'Clock' || item.key === 'haku.clock') ?? builtins[0]
-  const screenSaver = { ...glass, screenSaver: { enabled: true, idleMinutes: 5, widget: { definitionId: clock.definitionId ?? clock.id, settings: {} } } }
-  assert.equal((await body('PUT', path, { expectedVersion: 1, settings: screenSaver }, 422, editor)).code, 'INVALID_SETTINGS')
+  const clock = builtins.find(item => item.title === 'Clock')
+  const light = builtins.find(item => item.title === 'Light')
+  const saverWith = widget => ({ ...glass, screenSaver: { enabled: true, idleMinutes: 5, widget: { definitionId: widget.definitionId ?? widget.id, settings: {} } } })
+  assert.equal((await body('PUT', path, { expectedVersion: 1, settings: saverWith(light) }, 422, editor)).code, 'INVALID_SETTINGS')
   assert.equal((await body('PUT', path, { expectedVersion: 1, settings: { ...glass, screenSaver: { enabled: true, idleMinutes: 5, widget: null } } }, 422, editor)).code, 'INVALID_SETTINGS')
 
   // Only the Owner sets the PIN. The display gets a verifier it can check offline.
@@ -232,6 +233,14 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   const cleared = await body('DELETE', path + '/pin')
   assert.equal(cleared.pinSet, false)
   assert.equal((await body('GET', '/runtime/settings', undefined, 200, pairing)).pin, null)
+
+  // The display gets the screen saver widget's package with its settings, to show it offline.
+  const current = await body('GET', path)
+  await body('PUT', path, { expectedVersion: current.version, settings: { ...current.settings, screenSaver: saverWith(clock).screenSaver } }, 200, editor)
+  const saver = v1RuntimeSettingsSchema.parse(await body('GET', '/runtime/settings', undefined, 200, pairing)).screenSaver
+  assert.equal(saver.package.key, 'haku.clock')
+  assert.ok(saver.package.layouts.some(layout => layout.footprint === 'full'))
+  assert.equal(runtime.screenSaver, null)
 
   // A display unpairs itself from its settings page (ADR-029); the pairing then reads as revoked.
   const unpaired = await call('DELETE', '/runtime/session', undefined, 204, pairing)

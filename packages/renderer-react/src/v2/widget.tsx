@@ -215,7 +215,7 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
   const note = feedback?.message ?? status(context)
   const bg = background(context)
   const root = layout ? (variant && layout[variant]) || layout.root : undefined
-  return <article className="hd2" aria-label={label} data-shape={manifest.container?.shape ?? 'standard'} data-on={bg.on}
+  return <article className="hd2" aria-label={label} data-shape={manifest.container?.shape ?? 'standard'} data-footprint={footprint} data-on={bg.on}
     data-compact={cols === 1 || rows === 1} data-stale={note === 'Stale'} style={bg.style}>
     {root ? renderNode(root, context, 'root') : <span className="hd2-text" data-role="caption">Unsupported size</span>}
     {note && <span className="hd-light-status" role="status" data-tone={statusTone(note, feedback)}>{note}</span>}

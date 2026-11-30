@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { v2WidgetPackageSchema } from './v2-widgets.ts'
 
 // Display settings stored on the server for each display (ADR-030), with the appearance settings of ADR-027.
 // Each field has a default, so settings saved by an older server gain new fields without a migration.
@@ -96,6 +97,8 @@ export const v1RuntimeSettingsSchema = z.strictObject({
   settings: v1DisplaySettingsSchema,
   pin: v1PinVerifierSchema.nullable(),
   schedule: v1AppearanceScheduleSchema,
+  /** The screen saver widget's active package, so the display can show it offline; null without one. */
+  screenSaver: z.strictObject({ definitionId: id, package: v2WidgetPackageSchema }).nullable(),
 })
 export type V1RuntimeSettings = z.infer<typeof v1RuntimeSettingsSchema>
 

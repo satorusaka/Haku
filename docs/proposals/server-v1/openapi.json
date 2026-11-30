@@ -12556,6 +12556,27 @@
               "days"
             ],
             "additionalProperties": false
+          },
+          "screenSaver": {
+            "description": "The screen saver widget's active package, so the display can show it offline; null without one.",
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "required": [
+              "definitionId",
+              "package"
+            ],
+            "properties": {
+              "definitionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "package": {
+                "$ref": "#/components/schemas/WidgetPackage"
+              }
+            }
           }
         },
         "required": [
@@ -12563,7 +12584,8 @@
           "householdVersion",
           "settings",
           "pin",
-          "schedule"
+          "schedule",
+          "screenSaver"
         ],
         "additionalProperties": false
       },

@@ -94,6 +94,19 @@ async function checkScreenSaver(db: PoolClient, settings: V1DisplaySettings) {
   if (!usable) throw invalid('/settings/screenSaver/widget/definitionId', 'SCREEN_SAVER_WIDGET', 'Choose an installed Full Page widget that needs no resources.')
 }
 
+/** The screen saver widget's active package, or null when there's none or it's no longer usable. */
+async function screenSaverPackage(db: PoolClient, settings: V1DisplaySettings) {
+  const widget = settings.screenSaver.widget
+  if (!widget) return null
+  const { rows: [active] } = await db.query<{ artifact: unknown }>(`
+    SELECT version.artifact FROM haku_v1.widget_definitions AS definition
+    JOIN haku_v1.widget_versions AS version ON version.definition_id = definition.id AND version.id = definition.active_version_id
+    WHERE definition.id = $1
+  `, [widget.definitionId])
+  const manifest = active && v2WidgetPackageSchema.safeParse(active.artifact)
+  return manifest && manifest.success ? { definitionId: widget.definitionId, package: manifest.data } : null
+}
+
 function invalid(path: string, code: string, message: string) {
   return new V1Problem(422, 'INVALID_SETTINGS', 'Unprocessable Content', undefined, { issues: [{ path, code, message }] })
 }
@@ -145,6 +158,7 @@ export async function readRuntimeSettings(db: PoolClient, displayId: string): Pr
   return {
     version: row.version, householdVersion: household.version, settings: row.settings, pin: row.pin,
     schedule: scheduleFor(household, row.settings, new Date()),
+    screenSaver: await screenSaverPackage(db, row.settings),
   }
 }
 
