@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
 import {
-  v1ExtensionManifestSchema, v1JsonConnectorSchema, v1WidgetPackageMaxBytes, v1WidgetPackageSchema,
+  v1ExtensionManifestSchema, v1JsonConnectorSchema, v2WidgetPackageMaxBytes, v2WidgetPackageSchema,
 } from '@haku/contracts'
-import type { V1ExtensionManifest, V1JsonConnector, V1WidgetPackage } from '@haku/contracts'
+import type { V1ExtensionManifest, V1JsonConnector, V2WidgetPackage } from '@haku/contracts'
 
 export const manifestPath = 'haku-extension.json'
 export const manifestMaxBytes = 32 * 1024
@@ -83,9 +83,9 @@ export async function validateExtensionRelease(
     }
     return json(data)
   }
-  const widgets: V1WidgetPackage[] = []
+  const widgets: V2WidgetPackage[] = []
   for (const ref of manifest.widgets) {
-    const widget = v1WidgetPackageSchema.safeParse(await checked(ref, v1WidgetPackageMaxBytes))
+    const widget = v2WidgetPackageSchema.safeParse(await checked(ref, v2WidgetPackageMaxBytes))
     if (!widget.success || !widget.data.key.startsWith(manifest.id + '.') || widgets.some(item => item.key === widget.data.key)) {
       throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT')
     }

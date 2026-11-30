@@ -17,7 +17,10 @@ export function v1DisplayView(displayId: string, snapshot: V1RuntimeSnapshot): V
   const versions = new Map(snapshot.definitions.map(version => [version.definitionId, version]))
   const powerWidgets = new Set<string>()
   const definitions: WidgetDefinitionV1[] = snapshot.definitions.map(version => ({
-    ...builtinLight, id: version.definitionId, definitionRevisionId: version.id, footprints: version.package.footprints,
+    ...builtinLight, id: version.definitionId, definitionRevisionId: version.id, footprints: version.package.layouts.flatMap(({ footprint }) => {
+      const [cols, rows] = footprint.split('x').map(Number)
+      return footprint === 'full' || !cols || !rows ? [] : [{ cols, rows }]
+    }),
     root: version.package.key === 'haku.light' ? builtinLight.root : { type: 'text', setting: 'label' },
   }))
   const renderedPages = pages.map(page => ({

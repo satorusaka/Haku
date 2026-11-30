@@ -6,6 +6,7 @@ import { statusTone, type DisplayWidget, type LightFeedback } from '../index.tsx
 export type WidgetIntent = { instanceId: string; inputKey: string; action: string; args: Record<string, unknown> }
 import { display, evaluate, truthy, type Scope } from './expressions.ts'
 import { renderPrimitive } from './primitives.tsx'
+import { useDisplayStyle } from './surface.tsx'
 import { isLight, rampColor, tintColor, typeRoles, type DisplayStyle } from './style.ts'
 
 export type Context = {
@@ -159,7 +160,22 @@ function status(context: Context) {
   if (inputs.some(current => !current || current.availability === 'unavailable')) return 'No data'
   if (inputs.some(current => current?.availability === 'stale')) return 'Stale'
   if (context.feedback?.pending) return 'Sending'
+  // Read-only (ADR-025): the widget has controls, but none of their actions is available.
+  const controls = controlInputs(context.manifest)
+  if (controls.size && ![...controls].some(input => context.state?.availableActions.some(action => action.inputKey === input))) return 'Read-only'
   return undefined
+}
+
+/** Inputs that a control node in any layout sends actions to. */
+function controlInputs(manifest: V2WidgetPackage) {
+  const inputs = new Set<string>()
+  const walk = (node: V2WidgetNode) => {
+    if ('input' in node && 'action' in node) inputs.add(node.input)
+    const children = 'children' in node ? node.children : node.type === 'repeat' ? [node.template] : node.type === 'gridRepeat' ? [node.cell] : []
+    children.forEach(walk)
+  }
+  for (const layout of manifest.layouts) [layout.root, layout.ambient, layout.interactive].forEach(root => { if (root) walk(root) })
+  return inputs
 }
 
 /**
@@ -167,13 +183,14 @@ function status(context: Context) {
  * footprint, and the system owns the frame, type, spacing and motion; the package supplies structure,
  * palette and content.
  */
-export function WidgetV2({ widget, manifest, cols, rows, variant, style, state, feedback, onIntent, now, locale, assetUrl = path => path, slots }: {
+export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOverride, state, feedback, onIntent, now, locale, assetUrl = path => path, slots }: {
   widget: DisplayWidget
   manifest: V2WidgetPackage
   cols: number
   rows: number
   variant?: 'ambient' | 'interactive'
-  style: DisplayStyle
+  /** Defaults to the style of the surrounding StyledSurface. */
+  style?: DisplayStyle
   state?: V1RuntimeWidgetState
   feedback?: LightFeedback
   onIntent?: (intent: WidgetIntent) => void
@@ -184,6 +201,8 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style, state, 
   slots?: Record<string, ReactNode>
 }) {
   const clock = useMinuteClock(now)
+  const contextStyle = useDisplayStyle()
+  const style = styleOverride ?? contextStyle
   const footprint = rows === 0 || cols === 0 ? 'full' : `${cols}x${rows}`
   const layout = manifest.layouts.find(item => item.footprint === footprint)
   const scope: Scope = {

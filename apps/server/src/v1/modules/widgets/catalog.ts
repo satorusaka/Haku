@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto'
-import type { V1WidgetPackage } from '@haku/contracts'
+import type { V2WidgetPackage } from '@haku/contracts'
 import type { Pool, PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 
-export type WidgetVersion = { id: string; definitionId: string; digest: string; package: V1WidgetPackage; createdAt: Date }
+export type WidgetVersion = { id: string; definitionId: string; digest: string; package: V2WidgetPackage; createdAt: Date }
 export const builtInLightKey = 'haku.light'
 type Definition = {
   id: string; key: string; title: string; activeVersionId: string; retired: false
@@ -12,7 +12,7 @@ type Definition = {
 }
 const columns = 'id, definition_id AS "definitionId", digest, artifact AS "package", created_at AS "createdAt"'
 
-export function widgetPackageDigest(manifest: V1WidgetPackage) {
+export function widgetPackageDigest(manifest: V2WidgetPackage) {
   const canonical = JSON.stringify(manifest, (_key, value: unknown) => {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return value
     const fields = value as Record<string, unknown>
@@ -21,7 +21,7 @@ export function widgetPackageDigest(manifest: V1WidgetPackage) {
   return createHash('sha256').update(canonical).digest('hex')
 }
 
-export async function stageWidgetVersion(db: PoolClient, manifest: V1WidgetPackage, extensionId: string | null = null) {
+export async function stageWidgetVersion(db: PoolClient, manifest: V2WidgetPackage, extensionId: string | null = null) {
   if (/^haku[.-]/.test(manifest.key)) throw new V1Problem(422, 'RESERVED_WIDGET_KEY', 'Unprocessable Content')
   await db.query(`
     INSERT INTO haku_v1.widget_definitions (id, key, extension_id) VALUES ($1, $2, $3) ON CONFLICT (key) DO NOTHING

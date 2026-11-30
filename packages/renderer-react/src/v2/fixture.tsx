@@ -5,18 +5,8 @@ import { StyledSurface } from './surface.tsx'
 import { defaultDisplayStyle, referenceCellPitch, type DisplayStyle } from './style.ts'
 import { WidgetV2 } from './widget.tsx'
 
-const light: V2WidgetPackage = {
-  formatVersion: 2, key: 'haku.light', release: '2.0.0', title: 'Light',
-  inputs: { light: { capability: 'light.power.v1' } }, settingDefaults: { label: 'Light' },
-  layouts: [
-    { footprint: '2x2', root: { type: 'stack', children: [
-      { type: 'text', text: { bind: 'setting.label' }, role: 'label' },
-      { type: 'value', accent: true, transition: 'numberRoll',
-        value: { op: 'default', args: [{ op: 'format', value: { bind: 'light.level' }, style: 'percent' }, { bind: 'light.isOn' }] } },
-      { type: 'toggle', input: 'light', action: 'setPower', value: { bind: 'light.isOn' } },
-    ] } },
-  ],
-}
+/** The built-in Light as the SDK defines it (packages/sdk/builtins/light.ts), for fixtures without a server. */
+export const light: V2WidgetPackage = {"formatVersion": 2, "key": "haku.light", "release": "2.0.0", "title": "Light", "inputs": {"light": {"capability": "light.power.v1"}}, "settingDefaults": {"label": "Light", "showLevelMeter": true}, "layouts": [{"footprint": "2x2", "root": {"type": "stack", "axis": "vertical", "children": [{"type": "stack", "axis": "horizontal", "justify": "between", "children": [{"type": "text", "role": "label", "text": {"bind": "setting.label"}}, {"type": "shape", "when": {"bind": "light.isOn"}, "shape": "circle", "fill": "accent"}, {"type": "shape", "when": {"op": "not", "arg": {"bind": "light.isOn"}}, "shape": "circle", "fill": "fillStrong"}]}, {"type": "value", "transition": "numberRoll", "value": {"op": "default", "args": [{"op": "format", "value": {"bind": "light.level"}, "style": "percent"}, {"bind": "light.isOn"}]}}, {"type": "bar", "when": {"op": "and", "args": [{"bind": "setting.showLevelMeter"}, {"bind": "light.isOn"}, {"bind": "light.level"}]}, "value": {"bind": "light.level"}}, {"type": "toggle", "input": "light", "action": "setPower", "value": {"bind": "light.isOn"}}]}}, {"footprint": "4x2", "root": {"type": "stack", "axis": "horizontal", "gap": 3, "align": "stretch", "children": [{"type": "stack", "axis": "vertical", "children": [{"type": "stack", "axis": "horizontal", "justify": "between", "children": [{"type": "text", "role": "label", "text": {"bind": "setting.label"}}, {"type": "shape", "when": {"bind": "light.isOn"}, "shape": "circle", "fill": "accent"}, {"type": "shape", "when": {"op": "not", "arg": {"bind": "light.isOn"}}, "shape": "circle", "fill": "fillStrong"}]}, {"type": "value", "transition": "numberRoll", "value": {"op": "default", "args": [{"op": "format", "value": {"bind": "light.level"}, "style": "percent"}, {"bind": "light.isOn"}]}}]}, {"type": "stack", "axis": "vertical", "justify": "end", "children": [{"type": "bar", "when": {"op": "and", "args": [{"bind": "setting.showLevelMeter"}, {"bind": "light.isOn"}, {"bind": "light.level"}]}, "value": {"bind": "light.level"}}, {"type": "toggle", "input": "light", "action": "setPower", "value": {"bind": "light.isOn"}}]}]}}, {"footprint": "2x1", "root": {"type": "stack", "axis": "horizontal", "justify": "between", "children": [{"type": "text", "role": "label", "text": {"bind": "setting.label"}}, {"type": "value", "role": "title", "value": {"op": "default", "args": [{"op": "format", "value": {"bind": "light.level"}, "style": "percent"}, {"bind": "light.isOn"}]}}, {"type": "toggle", "input": "light", "action": "setPower", "value": {"bind": "light.isOn"}}]}}, {"footprint": "1x1", "root": {"type": "toggle", "input": "light", "action": "setPower", "value": {"bind": "light.isOn"}}}]}
 const pill: V2WidgetPackage = {
   formatVersion: 2, key: 'haku.light-pill', release: '2.0.0', title: 'Light pill', container: { shape: 'capsule' },
   inputs: { light: { capability: 'light.power.v1' } }, settingDefaults: { label: 'Hall' },

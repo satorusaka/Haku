@@ -1,40 +1,103 @@
 {
-  "formatVersion": 1,
+  "formatVersion": 2,
   "key": "example.temperature.readout",
   "release": "1.1.0",
   "title": "Temperature",
-  "footprints": [
-    {
-      "cols": 2,
-      "rows": 2
-    },
-    {
-      "cols": 2,
-      "rows": 1
-    },
-    {
-      "cols": 4,
-      "rows": 2
-    }
-  ],
   "inputs": {
-    "reading": "sensor.number.v1"
+    "reading": {
+      "capability": "sensor.number.v1"
+    }
   },
   "settingDefaults": {
     "label": "Temperature"
   },
-  "root": {
-    "type": "stack",
-    "children": [
-      {
-        "type": "text",
-        "setting": "label"
-      },
-      {
-        "type": "value",
-        "input": "reading",
-        "field": "value"
+  "layouts": [
+    {
+      "footprint": "2x2",
+      "root": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "text",
+            "text": {
+              "bind": "setting.label"
+            },
+            "role": "label"
+          },
+          {
+            "type": "value",
+            "value": {
+              "op": "format",
+              "value": {
+                "bind": "reading.value"
+              },
+              "style": "number"
+            },
+            "unit": {
+              "bind": "reading.unit"
+            },
+            "transition": "numberRoll"
+          }
+        ]
       }
-    ]
-  }
+    },
+    {
+      "footprint": "2x1",
+      "root": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "text",
+            "text": {
+              "bind": "setting.label"
+            },
+            "role": "label"
+          },
+          {
+            "type": "value",
+            "value": {
+              "op": "format",
+              "value": {
+                "bind": "reading.value"
+              },
+              "style": "number"
+            },
+            "unit": {
+              "bind": "reading.unit"
+            },
+            "transition": "numberRoll"
+          }
+        ]
+      }
+    },
+    {
+      "footprint": "4x2",
+      "root": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "text",
+            "text": {
+              "bind": "setting.label"
+            },
+            "role": "label"
+          },
+          {
+            "type": "value",
+            "value": {
+              "op": "format",
+              "value": {
+                "bind": "reading.value"
+              },
+              "style": "number"
+            },
+            "unit": {
+              "bind": "reading.unit"
+            },
+            "transition": "numberRoll"
+          }
+        ]
+      }
+    }
+  ]
 }

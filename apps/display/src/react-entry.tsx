@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { DisplayGrid, DisplaySurface, LightWidget, PackageWidget } from '@haku/renderer-react'
+import { DisplayGrid, DisplaySurface, WidgetV2, type DisplayIntent, type WidgetIntent } from '@haku/renderer-react'
 import type { GridProfile, Orientation } from '@haku/contracts'
 import '@haku/renderer-react/style.css'
 import { createV1DisplayController } from './v1-controller.ts'
@@ -145,7 +145,7 @@ function ReactDisplay() {
     <main className="react-display" style={brightness < 100 ? { filter: `brightness(${brightness / 100})` } : undefined} onPointerDown={startSwipe} onPointerUp={finishSwipe} onPointerCancel={() => { swipe.current = null }}
       onPointerMove={event => { if (event.pointerType === 'mouse' && event.clientY > bounds.height - 48) showControls() }}>
       {page && profile && layout ? <Viewport profile={profile} bounds={bounds} mismatch={mismatch && !fill} fill={fill}>
-        <DisplayGrid page={page} layout={layout} profile={profile} renderWidget={(widget, rows) => {
+        <DisplayGrid page={page} layout={layout} profile={profile} renderWidget={(widget, rows, cols) => {
           const live = frames.get(widget.id)
           const data = live && !state.ready ? {
             ...live, availableActions: [],
@@ -153,13 +153,12 @@ function ReactDisplay() {
               [key, input.availability === 'ready' ? { ...input, availability: 'stale' as const } : input])),
           } : live
           const manifest = versions.get(widget.definitionId)
-          const onIntent = state.ready ? controller.command : undefined
-          if (manifest?.key === 'haku.light') {
-            return <LightWidget widget={widget} rows={rows} state={data} feedback={state.feedback.get(widget.id)} onIntent={onIntent} />
-          }
+          // Commands go through the server's typed actions; power is the action the runtime supports today.
+          const onIntent = state.ready ? (intent: WidgetIntent) => {
+            if (intent.action === 'setPower' && typeof intent.args.isOn === 'boolean') controller.command(intent as DisplayIntent)
+          } : undefined
           if (manifest) {
-            const cols = layout.placements.find(item => item.instanceId === widget.id)?.cols
-            return <PackageWidget widget={widget} manifest={manifest} rows={rows} cols={cols} state={data}
+            return <WidgetV2 widget={widget} manifest={manifest} cols={cols} rows={rows} state={data}
               feedback={state.feedback.get(widget.id)} onIntent={onIntent} />
           }
           const title = widget.settings.label

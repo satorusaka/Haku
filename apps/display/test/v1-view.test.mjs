@@ -9,9 +9,9 @@ test('the reference Display Runtime presents the v1 Light and treats other widge
   const resource = randomUUID()
   const custom = randomUUID()
   const createdAt = new Date().toISOString()
-  const manifest = { formatVersion: 1, title: 'Fixture light', release: '1.0.0', footprints: [{ cols: 2, rows: 2 }],
-    inputs: { light: 'light.power.v1' }, settingDefaults: { label: 'Bathroom' },
-    root: { type: 'powerControl', input: 'light', action: 'setPower' } }
+  const manifest = { formatVersion: 2, title: 'Fixture light', release: '1.0.0',
+    inputs: { light: { capability: 'light.power.v1' } }, settingDefaults: { label: 'Bathroom' },
+    layouts: [{ footprint: '2x2', root: { type: 'toggle', input: 'light', action: 'setPower', value: { bind: 'light.isOn' } } }] }
   const definitions = ['haku.light', 'vendor.light'].map((key, index) => ({
     id: randomUUID(), definitionId: [light, custom][index], createdAt, digest: 'a'.repeat(64), package: { ...manifest, key },
   }))

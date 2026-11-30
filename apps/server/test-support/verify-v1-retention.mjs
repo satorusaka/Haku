@@ -52,7 +52,7 @@ export async function verifyV1Retention(setup, serving) {
   const { rows: versions } = await setup.query(`
     INSERT INTO haku_v1.widget_versions (definition_id, id, release, digest, artifact, created_at)
     SELECT $1, gen_random_uuid(), 'fixture-' || n, lpad(to_hex(n), 64, '0'),
-      jsonb_build_object('formatVersion', 1, 'release', 'fixture-' || n),
+      jsonb_build_object('formatVersion', 2, 'release', 'fixture-' || n),
       now() - interval '100 days' + n * interval '1 second'
     FROM generate_series(1, 62) AS n RETURNING id, release, created_at
   `, [definition])

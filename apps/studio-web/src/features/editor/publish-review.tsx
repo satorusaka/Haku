@@ -117,9 +117,9 @@ export function reviewIssues(config: V1Configuration, resources: readonly Bindab
   })
   for (const [pageIndex, page] of config.pages.entries()) {
     for (const [index, widget] of page.widgets.entries()) {
-      const inputs = catalog.get(widget.definitionId)?.manifest.inputs ?? { light: "light.power.v1" as const }
-      for (const [key, capability] of Object.entries(inputs)) {
-        if (shared.get(widget.bindings[key] ?? "")?.capabilities.includes(capability as string)) continue
+      const inputs = catalog.get(widget.definitionId)?.manifest.inputs ?? { light: { capability: "light.power.v1" } }
+      for (const [key, { capability }] of Object.entries(inputs)) {
+        if (shared.get(widget.bindings[key] ?? "")?.capabilities.includes(capability)) continue
         result.push({
           code: "RESOURCE_NOT_SHARED", path: `/configuration/pages/${pageIndex}/widgets/${index}/bindings/${key}`,
           message: `Choose a shared ${capability === "light.power.v1" ? "light" : "resource"} for ${widgetName(widget)} on ${page.name}.`,

@@ -68,7 +68,7 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
       if (!manifest) throw new Error('Published widget is missing its definition.')
       const inputs: Array<[string, V1RuntimeInputState]> = []
       const availableActions: V1RuntimeWidgetState['availableActions'] = []
-      for (const [inputKey, capability] of Object.entries(manifest.inputs)) {
+      for (const [inputKey, { capability }] of Object.entries(manifest.inputs)) {
         const binding = bindings.get(instance.id + ':' + inputKey)
         const shared = binding && binding.capabilities.includes(capability)
         instance.bindings[inputKey] = shared ? binding.resourceId : null

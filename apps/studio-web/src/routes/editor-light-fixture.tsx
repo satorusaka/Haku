@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { referenceProfile, type V1Configuration, type V1RuntimeWidgetState } from "@haku/contracts"
-import { DisplayGrid, DisplaySurface, LightWidget } from "@haku/renderer-react"
+import { DisplayGrid, DisplaySurface, WidgetV2 } from "@haku/renderer-react"
+import builtins from "@haku/sdk/builtins"
 import "@haku/renderer-react/style.css"
 import { Button } from "@/components/ui/button"
 import { useTheme } from "@/theme/theme"
@@ -38,8 +39,8 @@ export default function EditorLightFixture() {
     </div>
     <div className="max-w-full overflow-auto">
       <DisplaySurface><DisplayGrid page={page} profile={referenceProfile} layout={page.layouts.landscape}
-        renderWidget={(widget, rows) => <LightWidget widget={widget} rows={rows} state={state}
-          onIntent={intent => setIsOn(intent.args.isOn)} />} /></DisplaySurface>
+        renderWidget={(widget, rows, cols) => <WidgetV2 widget={widget} manifest={builtins.light.package} cols={cols} rows={rows} state={state}
+          onIntent={intent => setIsOn(Boolean(intent.args.isOn))} />} /></DisplaySurface>
     </div>
   </main>
 }

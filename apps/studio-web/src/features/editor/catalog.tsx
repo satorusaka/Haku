@@ -1,13 +1,13 @@
 import "@haku/renderer-react/style.css"
-import type { V1RuntimeWidgetState, V1WidgetNode, V1WidgetPackage } from "@haku/contracts"
-import { LightWidget, PackageWidget, type DisplayIntent } from "@haku/renderer-react"
+import { v2GridFootprints, type V1RuntimeWidgetState, type V2WidgetNode, type V2WidgetPackage } from "@haku/contracts"
+import { WidgetV2, type WidgetIntent } from "@haku/renderer-react"
 import type { DraftWidget } from "./model"
 import { lightFootprint, type Footprint } from "./placement"
 import { widgetName, type BindableLight } from "./widget-inspector"
 
 /** An installed widget definition and the package of its active version, and the extension that supplies it, if any. */
 export type CatalogEntry = {
-  id: string; key: string; title: string; manifest: V1WidgetPackage
+  id: string; key: string; title: string; manifest: V2WidgetPackage
   extension?: { title: string; version: string } | null
 }
 /** Installed widgets by definition id. */
@@ -25,7 +25,7 @@ export function catalogOf(entries: CatalogEntry[]): WidgetCatalog {
 
 /** The footprints a widget may use; widgets without a known definition keep the Light's 2×2. */
 export function footprintsFor(entry?: CatalogEntry): Footprint[] {
-  return entry?.manifest.footprints.map(({ cols, rows }) => ({ cols, rows })) ?? [lightFootprint]
+  return entry ? v2GridFootprints(entry.manifest) : [lightFootprint]
 }
 
 /** The size a new widget gets first: 2×2 when offered, otherwise the smallest declared footprint. */
@@ -56,7 +56,7 @@ export function newWidget(entry: CatalogEntry, id: string = crypto.randomUUID())
  * value, and controls are offered only where the resource allows device control.
  */
 export function previewState(widget: DraftWidget, entry: CatalogEntry | undefined, resources: readonly BindableLight[], isOn = false): V1RuntimeWidgetState {
-  const inputs = entry?.manifest.inputs ?? { light: "light.power.v1" as const }
+  const inputs = Object.fromEntries(Object.entries(entry?.manifest.inputs ?? { light: { capability: "light.power.v1" } }).map(([key, input]) => [key, input.capability]))
   return {
     instanceId: widget.id,
     inputs: Object.fromEntries(Object.entries(inputs).map(([key, capability]) => {
@@ -74,18 +74,18 @@ export function previewState(widget: DraftWidget, entry: CatalogEntry | undefine
   }
 }
 
-/** Draws a widget instance the way the display will: the tuned Light, any other package, or a labelled placeholder. */
-export function WidgetPreview({ widget, entry, rows, cols, state, onIntent }: {
+/** Draws a widget instance the way the display will, or a labelled placeholder for an unknown definition. */
+export function WidgetPreview({ widget, entry, rows, cols = 2, state, onIntent }: {
   widget: DraftWidget; entry?: CatalogEntry; rows: number; cols?: number; state?: V1RuntimeWidgetState
-  onIntent?: (intent: DisplayIntent) => void
+  onIntent?: (intent: WidgetIntent) => void
 }) {
-  if (isLight(entry)) return <LightWidget widget={widget} rows={rows} state={state} onIntent={onIntent} />
-  if (entry) return <PackageWidget widget={widget} manifest={entry.manifest} rows={rows} cols={cols} state={state} onIntent={onIntent} />
+  if (entry) return <WidgetV2 widget={widget} manifest={entry.manifest} cols={cols} rows={rows} state={state} onIntent={onIntent} />
   return <div className="editor-unsupported">{widgetName(widget)}</div>
 }
 
-/** Every node of a package's tree, depth first. */
-export function nodesOf(manifest: V1WidgetPackage): V1WidgetNode[] {
-  const walk = (node: V1WidgetNode): V1WidgetNode[] => node.type === "stack" ? [node, ...node.children.flatMap(walk)] : [node]
-  return walk(manifest.root)
+/** Every node of a package's layouts, depth first. */
+export function nodesOf(manifest: V2WidgetPackage): V2WidgetNode[] {
+  const walk = (node: V2WidgetNode): V2WidgetNode[] => [node, ...("children" in node ? node.children
+    : node.type === "repeat" ? [node.template] : node.type === "gridRepeat" ? [node.cell] : []).flatMap(walk)]
+  return manifest.layouts.flatMap(layout => [layout.root, layout.ambient, layout.interactive].flatMap(root => root ? walk(root) : []))
 }

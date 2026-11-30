@@ -1,11 +1,11 @@
 import { readFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { z } from 'zod'
-import { v1ExtensionCatalogSchema, v1ExtensionManifestSchema, v1JsonConnectorSchema, v1WidgetPackageSchema } from '@haku/contracts'
+import { v1ExtensionCatalogSchema, v1ExtensionManifestSchema, v1JsonConnectorSchema, v2WidgetPackageSchema } from '@haku/contracts'
 import { manifestMaxBytes, validateExtensionRelease } from '../../apps/server/src/v1/modules/extensions/release.ts'
 
 const [input, option] = process.argv.slice(2)
-const schemas = { catalog: v1ExtensionCatalogSchema, manifest: v1ExtensionManifestSchema, connector: v1JsonConnectorSchema, widget: v1WidgetPackageSchema }
+const schemas = { catalog: v1ExtensionCatalogSchema, manifest: v1ExtensionManifestSchema, connector: v1JsonConnectorSchema, widget: v2WidgetPackageSchema }
 if (input === '--schema' && Object.hasOwn(schemas, option)) {
   console.log(JSON.stringify(z.toJSONSchema(schemas[option], { io: 'input' }), null, 2))
 } else if (input === '--catalog' && option) {

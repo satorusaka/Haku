@@ -311,7 +311,7 @@ try {
   const power = selector => evaluate('document.querySelector("[role=switch]")?.' + selector)
   // A read-only light is a readout: no switch, with its state still shown.
   const readOnly = () => evaluate('!document.querySelector("[role=switch]") && document.querySelector(".hd-light-status")?.textContent === "Read-only"')
-  const lightValue = () => evaluate('document.querySelector(".hd-light-well")?.textContent.trim()')
+  const lightValue = () => evaluate('document.querySelector(".hd2-value")?.textContent.trim()')
   await until('the read-only light readout with writes off', readOnly)
   await cdp('Page.navigate', { url: origin + '/studio/integrations/' + adapter.id })
   await click('Review device controls')

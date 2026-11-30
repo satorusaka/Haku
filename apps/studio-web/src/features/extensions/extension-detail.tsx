@@ -1,5 +1,5 @@
 import { RequestError } from "@haku/browser"
-import type { V1JsonConnector, V1WidgetPackage } from "@haku/contracts"
+import type { V1JsonConnector, V2WidgetPackage } from "@haku/contracts"
 import {
   Add01Icon,
   AlertCircleIcon,
@@ -38,7 +38,7 @@ type ReleaseView = {
   digest: string
   commit: string
   connector: V1JsonConnector | null
-  widgets: V1WidgetPackage[] | undefined
+  widgets: V2WidgetPackage[] | undefined
   widgetCount: number
 }
 
@@ -218,7 +218,7 @@ function Overview({ view, repository }: { view: ReleaseView; repository: string 
         <dl>
           {view.connector && <DetailRow label="Integration" meta={connectorSummary(view.connector)}>{view.connector.mapping.label}</DetailRow>}
           {view.widgets?.map(widget => <DetailRow key={widget.key} label="Widget"
-            meta={widget.footprints.map(size => `${size.cols}×${size.rows}`).join(", ")}>{widget.title}</DetailRow>)}
+            meta={footprintList(widget).join(", ")}>{widget.title}</DetailRow>)}
           {!view.widgets && view.widgetCount > 0 && <DetailRow label="Widgets">{view.widgetCount}</DetailRow>}
         </dl>
       </DetailSection>
@@ -251,7 +251,12 @@ function Overview({ view, repository }: { view: ReleaseView; repository: string 
   </div>
 }
 
-function WidgetPreviews({ widgets, labelled }: { widgets: V1WidgetPackage[]; labelled?: boolean }) {
+/** A package's sizes, such as 2×2 or Full Page. */
+function footprintList(widget: V2WidgetPackage) {
+  return widget.layouts.map(({ footprint }) => footprint === "full" ? "Full Page" : footprint.replace("x", "×"))
+}
+
+function WidgetPreviews({ widgets, labelled }: { widgets: V2WidgetPackage[]; labelled?: boolean }) {
   return <ul aria-label="Widget previews" className="flex flex-wrap items-start gap-4">
     {widgets.map(widget => <li key={widget.key} className="grid justify-items-start gap-2">
       <WidgetThumbnail entry={{ id: widget.key, key: widget.key, title: widget.title, manifest: widget }} scale={0.6} />
@@ -275,8 +280,8 @@ function Contents({ view }: { view: ReleaseView }) {
       <div className="p-4"><WidgetPreviews widgets={view.widgets} labelled /></div>
       <dl>
         {view.widgets.map(widget => <DetailRow key={widget.key} label={widget.title} mono
-          meta={Object.values(widget.inputs).join(", ") || "No inputs"}>
-          {widget.footprints.map(size => `${size.cols}×${size.rows}`).join(" · ")}
+          meta={Object.values(widget.inputs).map(input => input.capability).join(", ") || "No inputs"}>
+          {footprintList(widget).join(" · ")}
         </DetailRow>)}
       </dl>
     </DetailSection>}
