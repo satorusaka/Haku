@@ -1,7 +1,7 @@
-import type { ReactNode } from 'react'
-import { gridRect } from '@haku/contracts'
-import { StyledSurface } from './v2/surface.tsx'
-import { defaultDisplayStyle, type DisplayStyle } from './v2/style.ts'
+import type { CSSProperties, ReactNode } from 'react'
+import { gridPitch, gridRect } from '@haku/contracts'
+import { StyleContext, StyledSurface, useDisplayStyle } from './v2/surface.tsx'
+import { defaultDisplayStyle, styleVariables, type DisplayStyle } from './v2/style.ts'
 import type { GridProfile, V1CommandRequest, V1Configuration } from '@haku/contracts'
 
 export type DisplayIntent = Pick<V1CommandRequest, 'instanceId' | 'inputKey' | 'action' | 'args'>
@@ -33,7 +33,11 @@ export function DisplayGrid({ page, layout, profile, renderWidget }: {
 }) {
   const widgets = new Map(page.widgets.map(widget => [widget.id, widget]))
   const placements = [...(layout?.placements ?? [])].sort((a, b) => a.row - b.row || a.col - b.col)
-  return <section className="hd-grid" aria-label={page.name} style={{
+  // The grid sets the cell pitch (ADR-028): type, spacing and touch targets scale with this profile's cells.
+  const surface = useDisplayStyle()
+  const style = { ...surface, cellPitch: gridPitch(profile) }
+  return <StyleContext.Provider value={style}><section className="hd-grid" aria-label={page.name} style={{
+    ...styleVariables(style) as CSSProperties,
     width: profile.widthCssPx, height: profile.heightCssPx, backgroundColor: page.background?.type === 'solid' ? page.background.color : undefined,
   }}>
     {placements.map(placement => {
@@ -44,7 +48,7 @@ export function DisplayGrid({ page, layout, profile, renderWidget }: {
         {renderWidget(widget, placement.rows, placement.cols)}
       </div>
     })}
-  </section>
+  </section></StyleContext.Provider>
 }
 
 

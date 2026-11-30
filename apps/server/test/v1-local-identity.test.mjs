@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {
-  v1CommandSchema, v1DisplayFrameMaxBytes, v1DisplayStreamSchema, v1DisplaySubprotocol,
+  generateGrid, v1CommandSchema, v1DisplayFrameMaxBytes, v1DisplayStreamSchema, v1DisplaySubprotocol,
   v1PairingPageSchema, v1RuleRunSchema, v1RuleSchema, v1RuntimeSnapshotSchema, v2WidgetPackageSchema,
 } from '@haku/contracts'
 import { randomBytes, randomUUID } from 'node:crypto'
@@ -1142,7 +1142,8 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
             layouts: [{ footprint: '1x1', root: { type: 'text', text: { bind: 'setting.label' }, role: 'label' } }],
           })
           const tooBig = structuredClone(draft)
-          tooBig.profiles.landscape.rows = 10
+          // A generated 10 × 10 grid (ADR-028), so 90 widgets fit.
+          tooBig.profiles.landscape = generateGrid({ widthCssPx: 800, heightCssPx: 800 })
           const page = tooBig.pages[0]
           page.widgets = []
           page.layouts.landscape.placements = []

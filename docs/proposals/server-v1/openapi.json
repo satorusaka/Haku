@@ -7834,6 +7834,11 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1024
+          },
+          "zoom": {
+            "description": "Display zoom in percent (ADR-028). Omitted on profiles saved before zoom, which means 100. Publishing requires cols, rows, paddingCssPx (12) and gapCssPx (8) to equal the grid generated for widthCssPx, heightCssPx and zoom, or fails with GRID_MISMATCH.",
+            "type": "integer",
+            "enum": [75, 100, 125, 150, 200]
           }
         },
         "required": [

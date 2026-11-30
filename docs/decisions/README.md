@@ -28,7 +28,7 @@
 | [ADR-025 · Server-wide resources and device control on by default](ADR-025-server-wide-resources.md) | Accepted on 28 November 2026. Implementation pending. |
 | [ADR-026 · Smart rotate replaces Owner-defined Context rules](ADR-026-smart-rotate.md) | Accepted on 28 November 2026. Implementation pending. |
 | [ADR-027 · Display appearance: theme, surface and rendering mode](ADR-027-display-appearance.md) | Accepted on 29 November 2026. Implementation pending. |
-| [ADR-028 · Display zoom changes the grid](ADR-028-display-zoom.md) | Accepted on 29 November 2026. Implementation pending. |
+| [ADR-028 · Display zoom changes the grid](ADR-028-display-zoom.md) | Accepted on 29 November 2026. Amended on 30 November 2026 with generated grids; zoom selection in Studio pending (HAK-128). |
 | [ADR-029 · Display navigation: settings page and edge controls](ADR-029-display-navigation.md) | Accepted on 29 November 2026. Implementation pending. |
 | [ADR-030 · Display settings live on the server](ADR-030-display-settings.md) | Accepted on 29 November 2026. Implementation pending. |
 | [ADR-031 · Widget SDK and style system](ADR-031-widget-sdk-and-style-system.md) | Accepted on 29 November 2026. Implementation pending. |
