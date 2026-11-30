@@ -1,0 +1,142 @@
+import { useState, type FormEvent } from "react"
+import { availableZooms, type DisplayZoom, type Orientation, type V1Configuration } from "@haku/contracts"
+import { Alert } from "@/components/ui/alert"
+import {
+  AlertDialog, AlertDialogClose, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogPopup, AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import { Button } from "@/components/ui/button"
+import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "@/components/ui/dialog"
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { changeScreen, orientScreen, presetFor, screenPresets, unplacedSummary, type Screen, type ScreenChange } from "./screen"
+
+// The Display inspector's Screen rows (ADR-028): the screen size and zoom are part of the draft, so a change shows on
+// the display after publishing. A change that moves placements to Unplaced asks first.
+
+const zoomLabel = (zoom: DisplayZoom) => `${zoom}%`
+
+export function ScreenControls({ configuration, orientation, reportedScreen, readOnly, labelClassName, onChange }: {
+  configuration: V1Configuration
+  orientation: Orientation
+  /** The size the paired display last reported, for "Use this display's screen". */
+  reportedScreen?: Screen | null
+  readOnly: boolean
+  labelClassName: string
+  onChange: (configuration: V1Configuration) => void
+}) {
+  const profile = configuration.profiles[orientation] ?? configuration.profiles[configuration.defaultOrientation]
+  const [pending, setPending] = useState<ScreenChange | null>(null)
+  const [custom, setCustom] = useState<{ width: string; height: string; error?: string } | null>(null)
+  if (!profile) return null
+  const zoom = profile.zoom ?? 100
+  const screen = { widthCssPx: profile.widthCssPx, heightCssPx: profile.heightCssPx }
+  const reported = reportedScreen ? orientScreen(reportedScreen, "landscape") : null
+  const current = reported && sameScreen(reported, orientScreen(screen, "landscape")) ? "reported" : presetFor(screen)
+  const zooms = availableZooms(screen)
+
+  /** Applies at once when every placement fits, otherwise asks. Returns an error when no grid fits. */
+  function apply(next: Screen, nextZoom: DisplayZoom) {
+    const change = changeScreen(configuration, next, nextZoom)
+    if (!change) return "That size has no grid at this zoom. Try another zoom."
+    if (unplacedSummary(change.unplaced)) setPending(change)
+    else onChange(change.configuration)
+    return null
+  }
+
+  function choose(value: string | null) {
+    if (value === "custom") { setCustom({ width: String(screen.widthCssPx), height: String(screen.heightCssPx) }); return }
+    const next = value === "reported" ? reported : screenPresets.find(preset => preset.id === value)
+    if (!next) return
+    const nextZoom = availableZooms(next).includes(zoom) ? zoom : 100
+    apply({ widthCssPx: next.widthCssPx, heightCssPx: next.heightCssPx }, nextZoom)
+  }
+
+  function saveCustom(event: FormEvent) {
+    event.preventDefault()
+    if (!custom) return
+    const width = Number(custom.width)
+    const height = Number(custom.height)
+    if (![width, height].every(value => Number.isInteger(value) && value >= 100 && value <= 4096)) {
+      setCustom({ ...custom, error: "Use whole numbers from 100 to 4096." })
+      return
+    }
+    const error = apply({ widthCssPx: width, heightCssPx: height }, availableZooms({ widthCssPx: width, heightCssPx: height }).includes(zoom) ? zoom : 100)
+    if (error) setCustom({ ...custom, error })
+    else setCustom(null)
+  }
+
+  const sizes = [
+    ...(reported ? [{ value: "reported", label: `This display · ${reported.widthCssPx} × ${reported.heightCssPx}` }] : []),
+    ...screenPresets.map(preset => ({ value: preset.id, label: preset.label })),
+    { value: "custom", label: current === "custom" ? `Custom · ${orientScreen(screen, "landscape").widthCssPx} × ${orientScreen(screen, "landscape").heightCssPx}` : "Custom…" },
+  ]
+  return <>
+    <Field className="items-stretch gap-1.5">
+      <FieldLabel id="editor-screen-size" className={labelClassName}>Size</FieldLabel>
+      <Select items={sizes} value={current} disabled={readOnly} onValueChange={choose}>
+        <SelectTrigger aria-labelledby="editor-screen-size"><SelectValue /></SelectTrigger>
+        <SelectPopup alignItemWithTrigger={false}>{sizes.map(item => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectPopup>
+      </Select>
+    </Field>
+    <Field className="items-stretch gap-1.5">
+      <FieldLabel id="editor-screen-zoom" className={labelClassName}>Zoom</FieldLabel>
+      <Select items={zooms.map(item => ({ value: item, label: zoomLabel(item) }))} value={zoom} disabled={readOnly}
+        onValueChange={value => { if (value !== null && value !== zoom) apply(screen, value) }}>
+        <SelectTrigger aria-labelledby="editor-screen-zoom"><SelectValue /></SelectTrigger>
+        <SelectPopup alignItemWithTrigger={false}>{zooms.map(item => <SelectItem key={item} value={item}>{zoomLabel(item)}</SelectItem>)}</SelectPopup>
+      </Select>
+      <FieldDescription>Larger zoom makes fewer, bigger cells. Grid spacing stays 12 and 8 px.</FieldDescription>
+    </Field>
+
+    <AlertDialog open={pending !== null} onOpenChange={open => { if (!open) setPending(null) }}>
+      {pending && <AlertDialogPopup>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Change the screen?</AlertDialogTitle>
+          <AlertDialogDescription>
+            The grid becomes {gridLine(pending)}. {unplacedSummary(pending.unplaced)}. Unplaced widgets stay on their pages, so you can
+            place them again before publishing.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogClose render={<Button variant="ghost" />}>Cancel</AlertDialogClose>
+          <Button variant="jade" onClick={() => { onChange(pending.configuration); setPending(null) }}>Change screen</Button>
+        </AlertDialogFooter>
+      </AlertDialogPopup>}
+    </AlertDialog>
+
+    <Dialog open={custom !== null} onOpenChange={open => { if (!open) setCustom(null) }}>
+      {custom && <DialogPopup showCloseButton={false}>
+        <form onSubmit={saveCustom}>
+          <DialogHeader>
+            <DialogTitle>Custom screen size</DialogTitle>
+            <DialogDescription>The display's size in CSS pixels, in landscape. Portrait turns it on its side.</DialogDescription>
+            <div className="grid grid-cols-2 gap-3">
+              <Field>
+                <FieldLabel>Width</FieldLabel>
+                <Input inputMode="numeric" required value={custom.width} onChange={event => setCustom({ ...custom, width: event.target.value, error: undefined })} />
+              </Field>
+              <Field>
+                <FieldLabel>Height</FieldLabel>
+                <Input inputMode="numeric" required value={custom.height} onChange={event => setCustom({ ...custom, height: event.target.value, error: undefined })} />
+              </Field>
+            </div>
+            {custom.error && <Alert variant="error">{custom.error}</Alert>}
+          </DialogHeader>
+          <DialogFooter><DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
+            <Button type="submit" variant="jade">Use this size</Button>
+          </DialogFooter>
+        </form>
+      </DialogPopup>}
+    </Dialog>
+  </>
+}
+
+const sameScreen = (a: Screen, b: Screen) => a.widthCssPx === b.widthCssPx && a.heightCssPx === b.heightCssPx
+
+function gridLine(change: ScreenChange) {
+  return (["landscape", "portrait"] as const).flatMap(item => {
+    const grid = change.grids[item]
+    return grid ? [`${grid.cols} × ${grid.rows} in ${item}`] : []
+  }).join(" and ")
+}

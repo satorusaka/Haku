@@ -1,12 +1,12 @@
-import { useMemo, useRef, useState } from "react"
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useRef, useState } from "react"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import type { FieldIssue } from "@haku/contracts"
 import { Link, useBeforeUnload, useBlocker, useHref, useParams } from "react-router"
 import { ArrowLeft02Icon, ReloadIcon, Upload04Icon } from "@hugeicons/core-free-icons"
 import { RequestError } from "@haku/browser"
 import { studioApi, type Draft, type Revision } from "@/api/client"
 import { problemMessage } from "@/api/errors"
-import { keys, useDisplay, useDisplayConfiguration, useServerReady } from "@/api/queries"
+import { keys, useDisplay, useDisplayConfiguration, useDisplaySettings, useServerReady } from "@/api/queries"
 import { ActionMenu } from "@/components/haku/action-menu"
 import { StudioIcon } from "@/components/haku/icon"
 import { Alert } from "@/components/ui/alert"
@@ -25,7 +25,10 @@ import { createEditorStore } from "./store"
 import { copyPageInto, type EditorDraft, type EditorPage } from "./model"
 import { publicationChanges, PublishReview, reviewIssues, sameConfiguration, type ReviewTarget } from "./publish-review"
 import { EditorWorkspace } from "./workspace"
-import { catalogOf, type WidgetCatalog } from "./catalog"
+import type { WidgetCatalog } from "./catalog"
+import { useWidgetCatalog } from "./use-widget-catalog"
+import { appearanceSummary } from "@/features/displays/display-settings"
+import { DisplaySettingsSheet } from "@/features/displays/display-settings-sheet"
 
 export default function LiveEditor() {
   const { displayId = "" } = useParams()
@@ -39,21 +42,7 @@ function EditorLoader({ displayId }: { displayId: string }) {
     queryFn: ({ signal }) => studioApi.draft(displayId, signal),
     enabled: display.isSuccess,
   })
-  const definitions = useQuery({
-    queryKey: ["editor", "widgets"], queryFn: ({ signal }) => studioApi.widgets(signal), enabled: display.isSuccess,
-  })
-  // Every installed widget's active package, so the editor can preview, configure and size any of them.
-  const versions = useQueries({
-    queries: (definitions.data ?? []).map(widget => ({
-      queryKey: ["editor", "widgets", widget.id, widget.activeVersionId],
-      queryFn: ({ signal }: { signal: AbortSignal }) => studioApi.widgetVersion(widget.id, widget.activeVersionId, signal),
-    })),
-  })
-  const versionsReady = versions.every(query => query.isSuccess)
-  const catalog = useMemo(() => versionsReady && definitions.data ? catalogOf(definitions.data.flatMap((widget, index) => {
-    const version = versions[index]?.data
-    return version ? [{ id: widget.id, key: widget.key, title: widget.title, manifest: version.package, extension: widget.extension }] : []
-  })) : undefined, [definitions.data, versionsReady, versions])
+  const { catalog, error: catalogError, retry: retryCatalog } = useWidgetCatalog(display.isSuccess)
   const spaceId = display.data?.spaceId
   const resources = useQuery({
     queryKey: ["spaces", spaceId, "resources"],
@@ -67,9 +56,9 @@ function EditorLoader({ displayId }: { displayId: string }) {
   })
   const current = useDisplayConfiguration(display.data)
   const ready = useServerReady()
-  const error = display.error ?? draft.error ?? definitions.error ?? versions.find(query => query.error)?.error ?? resources.error
+  const error = display.error ?? draft.error ?? catalogError ?? resources.error
 
-  if (!display.data || !draft.data || !definitions.data || !catalog || !resources.data) {
+  if (!display.data || !draft.data || !catalog || !resources.data) {
     return <main className="grid content-start justify-items-start gap-4 p-6">
       <Button variant="outline" render={<Link to="/displays" />}><StudioIcon icon={ArrowLeft02Icon} />Back to Displays</Button>
       {error ? <>
@@ -77,8 +66,7 @@ function EditorLoader({ displayId }: { displayId: string }) {
         <Button variant="outline" onClick={() => {
           if (display.isError) void display.refetch()
           if (draft.isError) void draft.refetch()
-          if (definitions.isError) void definitions.refetch()
-          for (const query of versions) if (query.isError) void query.refetch()
+          retryCatalog()
           if (resources.isError) void resources.refetch()
         }}><StudioIcon icon={ReloadIcon} />Try again</Button>
       </> : <p role="status" className="flex items-center gap-2"><Spinner />Loading editor…</p>}
@@ -110,6 +98,8 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, re
   const session = useSession()
   const wide = useMediaQuery("(min-width: 1024px)")
   const editorHref = useHref(`/displays/${displayId}/editor`)
+  const settings = useDisplaySettings(displayId)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [store] = useState(() => createEditorStore(fromServer(initial)))
   const draft = useStore(store, state => state.draft)
   const [saved, setSaved] = useState<SaveSnapshot>(() => ({ document: draft, version: initial.version, revision: initial.activeRevisionId }))
@@ -304,7 +294,8 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, re
   return <>
     <EditorWorkspace name={name} initial={saved.document} store={store} catalog={catalog} resources={resources}
       editorLink={new URL(editorHref, window.location.origin).href}
-      pagesLink={pagesLink} feedback={feedback} saveState={saveState} copyTargets={copyTargets} onCopyPage={copyPage} readOnly={readOnly || publishing} viewConfiguration={publishedView} target={target} header={<>
+      pagesLink={pagesLink} feedback={feedback} saveState={saveState} copyTargets={copyTargets} onCopyPage={copyPage} reportedScreen={settings.data?.viewport}
+      displaySettings={{ summary: settings.data ? appearanceSummary(settings.data.settings) : null, open: () => setSettingsOpen(true) }} readOnly={readOnly || publishing} viewConfiguration={publishedView} target={target} header={<>
         <ServerStatus status={ready === undefined ? "checking" : ready ? "online" : "offline"} />
         {wide && <StudioPreferences account={initials(session.account.username)} accountSettings onSignOut={session.signOut} />}
       </>}
@@ -363,5 +354,6 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, re
         </DialogFooter>
       </DialogPopup>
     </Dialog>
+    <DisplaySettingsSheet displayId={displayId} displayName={name} open={settingsOpen} onOpenChange={setSettingsOpen} />
   </>
 }

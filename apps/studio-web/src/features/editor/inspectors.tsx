@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 import type { GridProfile, Orientation, V1Configuration } from "@haku/contracts"
-import { BulbIcon, DashboardSquare01Icon, GridViewIcon, Home01Icon, Image01Icon, Maximize01Icon, PaintBoardIcon, Rotate01Icon } from "@hugeicons/core-free-icons"
+import { BulbIcon, DashboardSquare01Icon, GridViewIcon, Home01Icon, Image01Icon, Maximize01Icon, PaintBoardIcon, Rotate01Icon, Settings02Icon } from "@hugeicons/core-free-icons"
 import type { IconSvgElement } from "@hugeicons/react"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
@@ -10,6 +10,10 @@ import { orientationLabel, type DraftWidget, type EditorPage } from "./model"
 import { findPlacement } from "./placement"
 import { widgetName } from "./widget-inspector"
 import { isLight, type WidgetCatalog } from "./catalog"
+import { ScreenControls } from "./screen-inspector"
+import type { Screen } from "./screen"
+
+export type DisplaySettingsEntry = { summary: string | null; open: () => void }
 
 export const inspectorLabel = "font-mono text-xs/4 font-normal tracking-wider text-haku-secondary uppercase sm:text-xs/4"
 
@@ -40,12 +44,17 @@ function ListRow({ icon, label, note, current, onClick }: { icon: IconSvgElement
 }
 
 /** The inspector shown when nothing on the canvas is selected. */
-export function DisplayInspector({ name, configuration, orientation, pages, onRevealPage }: {
+export function DisplayInspector({ name, configuration, orientation, pages, onRevealPage, readOnly = true, reportedScreen, onChangeConfiguration, displaySettings }: {
   name: string
   configuration: V1Configuration
   orientation: Orientation
   pages: EditorPage[]
   onRevealPage: (id: string) => void
+  readOnly?: boolean
+  reportedScreen?: Screen | null
+  onChangeConfiguration?: (configuration: V1Configuration) => void
+  /** The display's look, such as "Dark · Solid", and how to open its settings. */
+  displaySettings?: DisplaySettingsEntry
 }) {
   const profile: GridProfile | undefined = configuration.profiles[orientation]
   const enabled = (["landscape", "portrait"] as const).filter(item => configuration.profiles[item])
@@ -56,9 +65,15 @@ export function DisplayInspector({ name, configuration, orientation, pages, onRe
     </div>
     <InspectorSection title="Display">
       <Property icon={Rotate01Icon} label="Orientation" value={enabled.map(item => orientationLabel[item]).join(" · ")} />
-      {profile && <Property icon={Maximize01Icon} label="Resolution" value={`${profile.widthCssPx} × ${profile.heightCssPx}`} />}
+      {profile && !onChangeConfiguration && <Property icon={Maximize01Icon} label="Resolution" value={`${profile.widthCssPx} × ${profile.heightCssPx}`} />}
       {profile && <Property icon={GridViewIcon} label="Grid" value={`${profile.cols} × ${profile.rows}`} />}
     </InspectorSection>
+    {onChangeConfiguration && <InspectorSection title="Screen">
+      <div className="grid gap-3">
+        <ScreenControls configuration={configuration} orientation={orientation} reportedScreen={reportedScreen} readOnly={readOnly}
+          labelClassName="text-sm text-haku-secondary" onChange={onChangeConfiguration} />
+      </div>
+    </InspectorSection>}
     <InspectorSection title="Pages">
       <div role="group" aria-label="Pages" className="grid gap-0.5">{pages.map((page, index) => {
         const home = page.id === configuration.homePageId
@@ -68,7 +83,10 @@ export function DisplayInspector({ name, configuration, orientation, pages, onRe
     </InspectorSection>
     <InspectorSection title="Appearance">
       <Property icon={Image01Icon} label="Background" value={<span className="text-haku-tertiary">Coming later</span>} />
-      <Property icon={PaintBoardIcon} label="Display theme" value={<span className="text-haku-tertiary">Coming later</span>} />
+      <Property icon={PaintBoardIcon} label="Display theme" value={displaySettings?.summary ?? <span className="text-haku-tertiary">—</span>} />
+      {displaySettings && <Button variant="outline" size="sm" className="justify-self-start" onClick={displaySettings.open}>
+        <StudioIcon icon={Settings02Icon} />Display settings…
+      </Button>}
     </InspectorSection>
   </div>
 }

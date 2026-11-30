@@ -123,6 +123,7 @@ export const v1HouseholdSchema = z.strictObject({
   timeZone: z.string().min(1).max(64),
 })
 export type V1HouseholdLocation = z.infer<typeof v1HouseholdLocationSchema>
+export type V1Household = z.infer<typeof v1HouseholdSchema>
 
 export function isTimeZone(value: string) {
   try {
