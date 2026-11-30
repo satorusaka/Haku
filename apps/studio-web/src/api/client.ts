@@ -29,6 +29,7 @@ import {
   v1SessionListSchema,
   v1SpaceMemberPageSchema,
   v1SpaceResourcePageSchema,
+  v1ResourceEnablementSchema,
   v1SpacePageSchema,
   v1SpaceSchema,
 } from "@haku/contracts"
@@ -140,12 +141,12 @@ export const studioApi = {
   integration: (id: string, signal?: AbortSignal) => apiV1(integrationPath(id), v1IntegrationSchema, { signal }),
   integrationResources: (id: string, signal?: AbortSignal) => all(`${integrationPath(id)}/resources`, v1ResourcePageSchema, signal),
   spaceResources: (id: string, signal?: AbortSignal) => all(`/spaces/${path(id)}/resources`, v1SpaceResourcePageSchema, signal),
-  shareSpaceResource: (spaceId: string, resourceId: string) =>
-    apiNoContent(`/spaces/${path(spaceId)}/resources/${path(resourceId)}`, { method: "PUT" }),
-  unshareSpaceResource: (spaceId: string, resourceId: string) =>
-    apiNoContent(`/spaces/${path(spaceId)}/resources/${path(resourceId)}`, { method: "DELETE" }),
+  /** Owner only. A disabled resource leaves every picker and shows as unavailable wherever it is published. */
+  setResourceEnabled: (integrationId: string, resourceId: string, enabled: boolean) =>
+    apiV1(`${integrationPath(integrationId)}/resources/${path(resourceId)}/enabled`, v1ResourceEnablementSchema, { method: "PUT", body: { enabled } }),
   testIntegration: (body: ConnectionConfig) => apiV1("/integrations/test", v1IntegrationTestSchema, { method: "POST", body }),
-  createIntegration: (body: ConnectionConfig) => apiV1("/integrations", v1IntegrationSchema, { method: "POST", body }),
+  /** Home Assistant and external adapters start with device control on unless allowDeviceControl is false. */
+  createIntegration: (body: ConnectionConfig & { allowDeviceControl: boolean }) => apiV1("/integrations", v1IntegrationSchema, { method: "POST", body }),
   reconnectIntegration: (id: string) => apiNoContent(`${integrationPath(id)}/reconnect`, { method: "POST" }),
   setIntegrationEnabled: (id: string, enabled: boolean) =>
     apiV1(`${integrationPath(id)}/enabled`, v1IntegrationSchema, { method: "PUT", body: { enabled } }),

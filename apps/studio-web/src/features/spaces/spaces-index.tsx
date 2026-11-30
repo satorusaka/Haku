@@ -19,7 +19,6 @@ import { SearchToolbar } from "@/components/haku/search-toolbar"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { integrationKeys } from "@/features/integrations/data"
 import { LiveShell } from "@/features/live-shell"
 import { useAccounts, usePendingInvitations } from "@/features/people/data"
 import { useIsOwner } from "@/session/session"
@@ -45,10 +44,6 @@ export function Spaces() {
     queryKey: keys.displays(space.id), queryFn: ({ signal }: { signal: AbortSignal }) => studioApi.displays(space.id, signal),
     enabled: !onlyDefault,
   })) })
-  const resourceLists = useQueries({ queries: active.map(space => ({
-    queryKey: integrationKeys.spaceResources(space.id), queryFn: ({ signal }: { signal: AbortSignal }) => studioApi.spaceResources(space.id, signal),
-    enabled: !onlyDefault,
-  })) })
   const activeIds = new Set(active.map(space => space.id))
   const invitedSpaces = new Set((invitations.data ?? [])
     .filter(invitation => invitation.spaceIds.every(id => activeIds.has(id))).flatMap(invitation => invitation.spaceIds))
@@ -56,7 +51,6 @@ export function Spaces() {
     !account.active || account.role === "owner" || account.spaceIds !== undefined)
   const rows = active.map((space, index) => {
     const displays = displayLists[index]
-    const shared = resourceLists[index]
     const members = accounts.data?.filter(account => account.active && (account.role === "owner" || account.spaceIds?.includes(space.id)))
       .sort((a, b) => a.role === b.role ? a.username.localeCompare(b.username) : a.role === "owner" ? -1 : 1)
     const displayCount = displays?.isSuccess ? displays.data.filter(display => !display.archived).length : undefined
@@ -67,15 +61,13 @@ export function Spaces() {
         `${displayCount} ${displayCount === 1 ? "display" : "displays"}`,
       members: memberDataReady ? members?.map(member => member.username).join(", ") || "—" :
         accounts.isPending ? "Loading…" : "Unavailable",
-      sharedCount: shared?.isSuccess ? shared.data.length : undefined,
-      sharedState: shared?.isError ? "Unavailable" : "Loading…",
     }
   }).filter(({ space }) => space.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))
     .sort((a, b) => (sort === "ascending" ? 1 : -1) * a.space.name.localeCompare(b.space.name))
-  const someDetailsFailed = displayLists.some(query => query.isError) || resourceLists.some(query => query.isError)
+  const someDetailsFailed = displayLists.some(query => query.isError)
     || (owner && (accounts.isError || invitations.isError))
   const refreshing = spaces.isFetching || displayLists.some(query => query.isFetching)
-    || resourceLists.some(query => query.isFetching) || (owner && (accounts.isFetching || invitations.isFetching))
+    || (owner && (accounts.isFetching || invitations.isFetching))
 
   function setSearch(value: string) {
     const next = new URLSearchParams(params)
@@ -86,7 +78,7 @@ export function Spaces() {
 
   function refresh() {
     void spaces.refetch()
-    for (const query of [...displayLists, ...resourceLists]) void query.refetch()
+    for (const query of displayLists) void query.refetch()
     if (owner) {
       void accounts.refetch()
       void invitations.refetch()
@@ -118,7 +110,7 @@ export function Spaces() {
           <ManageSpace />
         </div>} /> :
       !active.length ? <EmptyState icon={<StudioIcon icon={HomeIcon} />} title="No Spaces available"
-        description={owner ? "Create a Space to group your displays and shared resources." : "Ask the Owner to add you to a Space."}
+        description={owner ? "Create a Space to group your displays and the Editors who edit them." : "Ask the Owner to add you to a Space."}
         action={owner && <ManageSpace />} /> :
       <>
         {someDetailsFailed && <Alert variant="error" className="mx-4 mb-4 sm:mx-6 lg:mx-10">
@@ -136,7 +128,6 @@ export function Spaces() {
                 </TableHead>
                 <TableHead scope="col" className={`w-[14%] ${column}`}>Displays</TableHead>
                 {owner && <TableHead scope="col" className={`w-[23%] lg:w-[16%] ${column}`}>Members</TableHead>}
-                <TableHead scope="col" className={`w-[12%] ${column}`}>Shared</TableHead>
                 <TableHead scope="col" className={`w-[14%] ${column}`}>Status</TableHead>
                 {owner && <TableHead scope="col" className="w-[72px] pe-6 text-end lg:w-[80px] lg:pe-10">
                   <span className="sr-only">Actions</span>
@@ -148,7 +139,6 @@ export function Spaces() {
                 <TableCell className="whitespace-normal wrap-anywhere ps-6 lg:ps-10"><SpaceName {...row} /></TableCell>
                 <TableCell className={cell}>{row.displays}</TableCell>
                 {owner && <TableCell className={cell}>{row.members}</TableCell>}
-                <TableCell className={cell}>{row.sharedCount ?? row.sharedState}</TableCell>
                 <TableCell><StatusBadge tone="positive">Active</StatusBadge></TableCell>
                 {owner && <TableCell className="pe-6 text-end lg:pe-10"><ManageSpace space={row.space} inList archiveFocus={heading} /></TableCell>}
               </TableRow>)}
@@ -161,7 +151,7 @@ export function Spaces() {
                 {owner && <ManageSpace space={row.space} inList archiveFocus={heading} />}
               </div>
               <p className="col-span-full min-w-0 wrap-anywhere text-xs text-haku-secondary">
-                {row.displays} · {row.sharedCount === undefined ? `Shared resources: ${row.sharedState.toLowerCase()}` : `${row.sharedCount} shared`}
+                {row.displays}
                 {owner && ` · ${row.members}`}
               </p>
             </li>)}

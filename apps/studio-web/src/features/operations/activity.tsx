@@ -38,6 +38,8 @@ export const actionLabels: Record<string, string> = {
   "membership.remove": "Space member removed",
   "resource.share": "Resource shared",
   "resource.unshare": "Resource sharing stopped",
+  "resource.enable": "Resource enabled",
+  "resource.disable": "Resource disabled",
   "display.create": "Display created",
   "display.rename": "Display renamed",
   "display.archive": "Display retired",

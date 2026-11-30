@@ -20,13 +20,14 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { MenuItem } from "@/components/ui/menu"
 import { Spinner } from "@/components/ui/spinner"
+import { Switch } from "@/components/ui/switch"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 import { LiveShell } from "@/features/live-shell"
 import { ExtensionConnectionSection } from "./extension-connect"
 import { StatusBadge } from "@/shell/status-badge"
 import { useMediaQuery } from "@/shell/use-media-query"
-import { integrationKeys, refreshIntegrations, supportsControl, useIntegration, useIntegrationResources, useReconnectIntegration, useResourceShares } from "./data"
+import { integrationKeys, refreshIntegrations, supportsControl, useIntegration, useIntegrationResources, useReconnectIntegration, useSetResourceEnabled } from "./data"
 import {
   columnLabel, ConnectionStatus, IntegrationToolbar, kindLabel, lastContact, resourceCount, ResourceStatus,
   tableBodyClasses, tableClasses, tableHeadClasses,
@@ -69,7 +70,6 @@ function IntegrationContent({ integration, heading, error }: {
   const desktop = useMediaQuery("(min-width: 1024px)")
   const phone = useMediaQuery("(width < 768px)")
   const catalog = useIntegrationResources(integration.id)
-  const shares = useResourceShares()
   const [params, setParams] = useSearchParams()
   const [resourceSearch, setResourceSearch] = useState("")
   const [policyOpen, setPolicyOpen] = useState(false)
@@ -78,8 +78,6 @@ function IntegrationContent({ integration, heading, error }: {
   const reconnect = useReconnectIntegration(integration.id)
   const active = params.get("tab") === "resources" ? "resources" : "overview"
   const cap = [...new Set(catalog.data?.filter(resource => resource.availability !== "retired").flatMap(resource => resource.capabilities) ?? [])]
-  const shareNames = [...(shares.byIntegration.get(integration.id) ?? [])].sort()
-  const shareText = shares.error ? "Unavailable" : shares.pending ? "Loading…" : shareNames.join(", ") || "No Spaces"
   const policyAction = integration.allowDeviceControl ? "Turn off device control" : "Review device controls"
   const canChangePolicy = integration.allowDeviceControl || integration.kind === "home-assistant" ||
     (integration.kind === "external" && catalog.data?.some(supportsControl))
@@ -120,10 +118,11 @@ function IntegrationContent({ integration, heading, error }: {
               <DetailRow label="Last contact">{lastContact(integration.lastGoodAt)}</DetailRow>
               <DetailRow label="Resources">{catalog.isError ? "Unavailable" : catalog.isPending ? "Loading…" : resourceCount(catalog.data)}</DetailRow>
               {cap.length > 0 && <DetailRow label="Capabilities" mono>{cap.join(", ")}</DetailRow>}
-              <DetailRow label="Shared with">{shareText}</DetailRow>
+              <DetailRow label="Available to">Every Space</DetailRow>
             </dl>
-            {(catalog.isError || shares.error) && <div className="px-4 py-3">
-              <Button variant="outline" onClick={() => { void catalog.refetch(); void shares.refresh() }}><StudioIcon icon={RefreshIcon} />Retry resource details</Button>
+            <p className="px-4 py-3 text-sm text-haku-secondary">{editorReach}</p>
+            {catalog.isError && <div className="px-4 py-3">
+              <Button variant="outline" onClick={() => void catalog.refetch()}><StudioIcon icon={RefreshIcon} />Retry resource details</Button>
             </div>}
           </DetailSection>
           <div className="grid gap-5">
@@ -137,7 +136,7 @@ function IntegrationContent({ integration, heading, error }: {
             </dl>
             <p className="px-4 py-3 text-sm text-haku-secondary">{integration.kind === "http-json"
               ? "This connection supplies read-only measurements."
-              : canChangePolicy ? "Shared resources can show state with device control off. Turning it on lets people use eligible controls on paired displays as soon as their resources report fresh state."
+              : canChangePolicy ? "Resources can show state with device control off. Turning it on lets people use eligible controls on paired displays as soon as their resources report fresh state."
               : "Device control is available when a compatible resource is reported."}</p>
           </DetailSection>
             {integration.kind === "http-json" && <ExtensionConnectionSection integration={integration} compact={phone} />}
@@ -147,14 +146,14 @@ function IntegrationContent({ integration, heading, error }: {
       <TabsPanel value="resources">
         <div className="px-4 pb-4 sm:px-6 lg:px-10">
           <IntegrationToolbar label="Search resources" search={resourceSearch} onSearch={setResourceSearch}
-            refreshing={catalog.isFetching} onRefresh={() => { void catalog.refetch(); void shares.refresh() }} />
-          {shares.error && <Alert variant="error" className="mt-4">Couldn’t load Space sharing. Refresh resources to try again.</Alert>}
+            refreshing={catalog.isFetching} onRefresh={() => void catalog.refetch()} />
+          <p className="mt-3 text-sm text-haku-secondary">{editorReach} Disable a resource to keep it out of widget pickers and off every display.</p>
         </div>
         {catalog.isPending ? <p role="status" className="flex items-center gap-2 px-4 py-6 sm:px-6 lg:px-10"><Spinner />Loading resources…</p>
           : catalog.isError ? <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="Couldn’t load resources" description={problemMessage(catalog.error)}
             action={<Button variant="outline" onClick={() => void catalog.refetch()}><StudioIcon icon={RefreshIcon} />Try again</Button>} />
-          : <ResourceList resources={catalog.data ?? []} search={resourceSearch} clearSearch={() => setResourceSearch("")}
-            shareLabel={id => shares.error ? "Unavailable" : shares.pending ? "Loading…" : shares.byResource.get(id)?.join(", ") || "No Spaces"} />}
+          : <ResourceList integration={integration} resources={catalog.data ?? []} search={resourceSearch} phone={phone}
+            clearSearch={() => setResourceSearch("")} />}
       </TabsPanel>
     </Tabs>
     {policyTarget !== null && <PolicyDialog integration={integration} enabled={policyTarget} phone={phone}
@@ -162,47 +161,119 @@ function IntegrationContent({ integration, heading, error }: {
   </LiveShell>
 }
 
-function ResourceList({ resources, search, clearSearch, shareLabel }: {
+const editorReach = "Editors can use every enabled resource on displays in their Spaces."
+
+const widgetCount = (count: number | undefined) => count === undefined ? "—" : count === 1 ? "1 widget" : `${count} widgets`
+
+function ResourceList({ integration, resources, search, clearSearch, phone }: {
+  integration: Integration
   resources: IntegrationResource[]
   search: string
   clearSearch: () => void
-  shareLabel: (id: string) => string
+  phone: boolean
 }) {
+  const toggle = useSetResourceEnabled(integration.id)
+  const [confirming, setConfirming] = useState<IntegrationResource | null>(null)
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  // The table and the phone list each render a switch; focus returns to the one on screen.
+  const switches = useRef(new Map<string, Set<HTMLElement>>())
   const visible = resources.filter(resource => `${resource.label} ${resource.capabilities.join(" ")}`.toLowerCase().includes(search.trim().toLowerCase()))
     .sort((first, second) => first.label.localeCompare(second.label))
   if (!resources.length) return <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="No resources yet"
     description="Resources will appear when the connection reports its catalog." />
   if (!visible.length) return <EmptyState icon={<StudioIcon icon={SearchIcon} />} title="No resources match your search"
     description="Search by name or capability." action={<Button variant="outline" onClick={clearSearch}>Clear search</Button>} />
+
+  function change(resource: IntegrationResource, enabled: boolean) {
+    if (enabled) toggle.mutate({ resourceId: resource.id, enabled })
+    else { toggle.reset(); setConfirming(resource); setConfirmOpen(true) }
+  }
+  const control = (resource: IntegrationResource) => resource.availability === "retired" ? null
+    : <Switch aria-label={`Enable ${resource.label}`} checked={resource.enabled}
+      disabled={toggle.isPending && toggle.variables?.resourceId === resource.id}
+      ref={element => {
+        if (!element) return
+        const set = switches.current.get(resource.id) ?? new Set<HTMLElement>()
+        set.add(element)
+        switches.current.set(resource.id, set)
+        return () => { set.delete(element) }
+      }}
+      onCheckedChange={enabled => change(resource, enabled)} />
+  const status = (resource: IntegrationResource) => resource.enabled || resource.availability === "retired"
+    ? <ResourceStatus availability={resource.availability} /> : <StatusBadge tone="neutral">Disabled</StatusBadge>
+
   return <>
+    {toggle.isError && !confirmOpen && <Alert variant="error" className="mx-4 mb-3 sm:mx-6 lg:mx-10">{problemMessage(toggle.error)}</Alert>}
     <Table aria-label="Resources" render={<div className="hidden md:block" />} className={tableClasses}>
       <TableHeader className={tableHeadClasses}>
         <TableRow>
           <TableHead scope="col" className={`w-2/5 ps-6 lg:ps-10 ${columnLabel}`}>Resource</TableHead>
           <TableHead scope="col" className={columnLabel}>Capability</TableHead>
-          <TableHead scope="col" className={columnLabel}>Shared with</TableHead>
-          <TableHead scope="col" className={`pe-6 lg:pe-10 ${columnLabel}`}>Status</TableHead>
+          <TableHead scope="col" className={columnLabel}>Used by</TableHead>
+          <TableHead scope="col" className={columnLabel}>Status</TableHead>
+          <TableHead scope="col" className={`pe-6 text-end lg:pe-10 ${columnLabel}`}>Enabled</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody className={tableBodyClasses}>
-        {visible.map(resource => <TableRow key={resource.id}>
-          <TableCell className="wrap-anywhere ps-6 whitespace-normal lg:ps-10">{resource.label}</TableCell>
+        {visible.map(resource => <TableRow key={resource.id} data-disabled={!resource.enabled || undefined}>
+          <TableCell className={`wrap-anywhere ps-6 whitespace-normal lg:ps-10 ${resource.enabled ? "" : "text-haku-secondary"}`}>{resource.label}</TableCell>
           <TableCell className="wrap-anywhere font-mono text-xs whitespace-normal text-haku-secondary">{resource.capabilities.join(", ")}</TableCell>
-          <TableCell className="wrap-anywhere whitespace-normal text-haku-secondary">{shareLabel(resource.id)}</TableCell>
-          <TableCell className="pe-6 lg:pe-10"><ResourceStatus availability={resource.availability} /></TableCell>
+          <TableCell className="text-haku-secondary">{widgetCount(resource.publishedWidgetCount)}</TableCell>
+          <TableCell>{status(resource)}</TableCell>
+          <TableCell className="pe-6 text-end lg:pe-10">{control(resource)}</TableCell>
         </TableRow>)}
       </TableBody>
     </Table>
     <ul aria-label="Resources" className="px-4 md:hidden">
       {visible.map(resource => <li key={resource.id} className="flex min-h-16 items-center justify-between gap-3 border-b border-haku-divider-subtle py-2">
         <div className="min-w-0 wrap-anywhere">
-          <p>{resource.label}</p>
-          <p className="text-xs text-haku-secondary">{resource.capabilities.join(", ")} · {shareLabel(resource.id)}</p>
+          <p className={resource.enabled ? undefined : "text-haku-secondary"}>{resource.label}</p>
+          <p className="text-xs text-haku-secondary">{resource.capabilities.join(", ")} · {widgetCount(resource.publishedWidgetCount)}</p>
+          <div className="mt-1">{status(resource)}</div>
         </div>
-        <ResourceStatus availability={resource.availability} />
+        {control(resource)}
       </li>)}
     </ul>
+    {confirming && <DisableResourceDialog resource={confirming} phone={phone} open={confirmOpen} onOpenChange={setConfirmOpen}
+      pending={toggle.isPending} error={toggle.error}
+      onConfirm={() => toggle.mutate({ resourceId: confirming.id, enabled: false }, { onSuccess: () => setConfirmOpen(false) })}
+      afterClose={() => setConfirming(null)} finalFocus={() => [...switches.current.get(confirming.id) ?? []].find(element => element.checkVisibility()) ?? null} />}
   </>
+}
+
+function DisableResourceDialog({ resource, phone, open, onOpenChange, pending, error, onConfirm, afterClose, finalFocus }: {
+  resource: IntegrationResource
+  phone: boolean
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  pending: boolean
+  error: Error | null
+  onConfirm: () => void
+  afterClose: () => void
+  finalFocus: () => HTMLElement | null
+}) {
+  const title = useRef<HTMLSpanElement>(null)
+  const count = resource.publishedWidgetCount ?? 0
+  const cancel = <Button variant="ghost" disabled={pending} onClick={() => onOpenChange(false)}>Cancel</Button>
+  const confirm = <Button variant="destructive-outline" loading={pending} onClick={onConfirm}>Disable resource</Button>
+  return <ResponsiveOverlay phone={phone} open={open} onOpenChange={next => { if (!pending) onOpenChange(next) }}
+    onOpenChangeComplete={next => { if (!next) afterClose() }} finalFocus={finalFocus}
+    title={<span ref={title} tabIndex={-1} className="outline-none">Disable {resource.label}?</span>}
+    description="It disappears from widget pickers in every Space, and its controls stop working."
+    initialFocus={title}
+    footer={phone ? <>{confirm}{cancel}</> : <>{cancel}{confirm}</>}>
+    <div className="grid gap-4">
+      <p className="text-sm">{count
+        ? `${widgetCount(count)} on published displays ${count === 1 ? "uses" : "use"} this resource. ${count === 1 ? "It shows" : "They show"} as unavailable until you enable it again.`
+        : "No published widgets use this resource."}</p>
+      <Alert variant="info">
+        <StudioIcon icon={InfoIcon} aria-hidden />
+        <AlertTitle>Nothing to republish.</AlertTitle>
+        <AlertDescription>Enabling it again restores those widgets on their displays.</AlertDescription>
+      </Alert>
+      {error && <Alert variant="error">{problemMessage(error)}</Alert>}
+    </div>
+  </ResponsiveOverlay>
 }
 
 function PolicyDialog({ integration, enabled, phone, open, onOpenChange, afterClose, finalFocus }: {
@@ -247,8 +318,8 @@ function PolicyDialog({ integration, enabled, phone, open, onOpenChange, afterCl
   return <ResponsiveOverlay phone={phone} open={open} onOpenChange={next => { if (!pending.current) onOpenChange(next) }}
     onOpenChangeComplete={next => { if (!next) afterClose() }} finalFocus={finalFocus}
     title={<span ref={title} tabIndex={-1} className="outline-none">{action} for {integration.name}?</span>}
-    description={enabled ? "Anyone at a paired display can use eligible published controls. Editors in shared Spaces can publish more."
-      : "Published controls become read-only. Shared resources still show state and commands waiting to be sent are cancelled."}
+    description={enabled ? "Anyone at a paired display can use eligible published controls. Editors can publish more for any enabled resource."
+      : "Published controls become read-only. Resources still show state and commands waiting to be sent are cancelled."}
     initialFocus={title}
     footer={phone ? <>{confirm}{cancel}</> : <>{cancel}{confirm}</>}>
     <div className="grid gap-4">

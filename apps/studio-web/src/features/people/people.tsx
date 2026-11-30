@@ -202,7 +202,7 @@ function InviteEditor({ open, setOpen, onDismissed, finalFocus }: OverlayState) 
     onOpenChangeComplete={next => { if (!next) onDismissed() }} finalFocus={finalFocus}
     title={invitation ? "Invitation ready" : "Invite an Editor"}
     description={invitation ? "Share this link privately. It works once and is shown only here." :
-      "They choose their own username when they join."}
+      "They choose their own username when they join. Editors can use every enabled resource on displays in their Spaces, including published controls where device control is on."}
     footer={<>
       {!invitation && <Button variant="ghost" disabled={busy} onClick={() => setOpen(false)}>Cancel</Button>}
       {invitation ? <><Button variant="destructive-outline" loading={revoke.isPending} onClick={() => {

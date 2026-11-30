@@ -1,18 +1,12 @@
 import { useQuery } from "@tanstack/react-query"
 import { studioApi } from "@/api/client"
 import { keys } from "@/api/queries"
-import { integrationKeys } from "@/features/integrations/data"
 import { peopleKeys, useAccounts } from "@/features/people/data"
 
 export const useSpaceDisplays = (id: string) => useQuery({
   queryKey: keys.displays(id),
   queryFn: ({ signal }) => studioApi.displays(id, signal),
   select: displays => displays.filter(display => !display.archived),
-})
-
-export const useSpaceResources = (id: string) => useQuery({
-  queryKey: integrationKeys.spaceResources(id),
-  queryFn: ({ signal }) => studioApi.spaceResources(id, signal),
 })
 
 export function useSpaceMembers(id: string, owner: boolean) {
