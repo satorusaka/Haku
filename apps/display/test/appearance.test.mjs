@@ -38,6 +38,8 @@ test('Automatic turns dark at night; page overrides set surface and rendering on
   const style = displayStyle(defaultDisplaySettings, false, page)
   assert.equal(style.surface, 'glass')
   assert.equal(style.rendering, defaultDisplaySettings.rendering)
+  assert.equal(style.lowPower, false)
+  assert.equal(displayStyle(defaultDisplaySettings, false, page, true).lowPower, true)
 })
 
 test('night dimming caps brightness at its level', () => {

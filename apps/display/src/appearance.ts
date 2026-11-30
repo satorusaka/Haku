@@ -43,8 +43,8 @@ export function isNight(schedule: V1AppearanceSchedule | undefined, appearance: 
   return light <= dark ? clock.minutes < light || clock.minutes >= dark : clock.minutes >= dark && clock.minutes < light
 }
 
-/** The display style for a page. The grid sets the cell pitch. */
-export function displayStyle(settings: V1DisplaySettings, night: boolean, page: Page | undefined): Omit<DisplayStyle, 'cellPitch'> {
+/** The display style for a page. The grid sets the cell pitch. Reduced motion turns Low power on too (HAK-127). */
+export function displayStyle(settings: V1DisplaySettings, night: boolean, page: Page | undefined, reducedMotion = false): Omit<DisplayStyle, 'cellPitch'> {
   const mode = settings.appearance.mode
   return {
     appearance: mode === 'automatic' ? (night ? 'dark' : 'light') : mode,
@@ -52,7 +52,7 @@ export function displayStyle(settings: V1DisplaySettings, night: boolean, page: 
     rendering: page?.appearance?.rendering ?? settings.rendering,
     keyColor: settings.keyColor,
     cornerScale: settings.cornerScale,
-    lowPower: settings.lowPower,
+    lowPower: settings.lowPower || reducedMotion,
   }
 }
 

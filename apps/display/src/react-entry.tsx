@@ -19,6 +19,7 @@ function ReactDisplay() {
   const { settings, runtime, saving, error: settingsError } = useSyncExternalStore(store.subscribe, store.getSnapshot)
   const save = (change: Partial<V1DisplaySettings>) => void store.save(change)
   const night = useNight(runtime?.schedule, settings.appearance)
+  const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const [bounds, setBounds] = useState({ width: window.innerWidth, height: window.innerHeight })
   const [banners, setBanners] = useState(false)
   const [controls, setControls] = useState(false)
@@ -93,7 +94,10 @@ function ReactDisplay() {
     else if (Math.abs(x) >= 56 && Math.abs(x) > Math.abs(y) * 1.4) move(x < 0 ? 1 : -1)
   }
   useEffect(() => {
-    if (state.mode === 'retired') store.clear()
+    if (state.mode !== 'retired') return
+    store.clear()
+    // Retiring clears the background images saved for offline use, with the pages.
+    if ('caches' in window) void caches.delete('haku-display-images').catch(() => undefined)
   }, [state.mode, store])
   // Studio offers this screen's size as a preset when it lays out pages (ADR-028).
   useEffect(() => {
@@ -127,7 +131,7 @@ function ReactDisplay() {
   const frames = new Map(state.snapshot?.widgets.map(widget => [widget.instanceId, widget]))
   const versions = new Map(state.snapshot?.definitions.map(version => [version.definitionId, version.package] as const))
   // Page overrides apply to the page on screen; light and dark stay per display (ADR-027).
-  const style = { ...displayStyle(settings, night, page), cellPitch: referenceCellPitch }
+  const style = { ...displayStyle(settings, night, page, reducedMotion), cellPitch: referenceCellPitch }
   // Night dimming lowers brightness and shows widgets' Ambient variants (ADR-030).
   const { brightness, dimmed } = screenBrightness(settings, night)
   return <DisplaySurface style={style}>
@@ -295,6 +299,17 @@ function useIdleReturn({ seconds, active, onReturn }: { seconds: number; active:
     }
   }, [active, seconds])
   return remaining
+}
+
+function useMediaQuery(query: string) {
+  const [matches, setMatches] = useState(() => matchMedia(query).matches)
+  useEffect(() => {
+    const list = matchMedia(query)
+    const changed = () => setMatches(list.matches)
+    list.addEventListener('change', changed)
+    return () => list.removeEventListener('change', changed)
+  }, [query])
+  return matches
 }
 
 /** Whether it's night by the server's schedule, checked each minute. */
