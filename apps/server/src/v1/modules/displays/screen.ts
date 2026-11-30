@@ -1,32 +1,20 @@
 import type { PoolClient } from 'pg'
-import { generateGrid, gridFits, v1ConfigurationSchema, type Orientation, type V1Configuration } from '@haku/contracts'
+import { generateGrid, v1ConfigurationSchema, withProfile, type Orientation, type V1Configuration } from '@haku/contracts'
 import { V1Problem } from '../../problem.ts'
 import { maximumDraftVersion } from './publications.ts'
 
 /**
  * Calibration (ADR-028): a paired display measured its screen and the person confirmed it. The draft takes the grid
  * generated for that screen, in the orientation its shape suggests, at that orientation's zoom (100% for a new one).
- * Placements that no longer fit move to Unplaced. Nothing goes live until someone publishes in Studio.
+ * Placements move with the grid, and only widgets with no room left go to Unplaced. Nothing goes live until someone
+ * publishes in Studio, where an open editor picks the new grid up.
  */
 export function calibratedConfiguration(configuration: V1Configuration, screen: { widthCssPx: number; heightCssPx: number }) {
   const orientation: Orientation = screen.widthCssPx >= screen.heightCssPx ? 'landscape' : 'portrait'
   const zoom = configuration.profiles[orientation]?.zoom ?? 100
   const profile = generateGrid(screen, zoom) ?? generateGrid(screen, 100)
   if (!profile) return null
-  let unplaced = 0
-  const pages = configuration.pages.map(page => {
-    const placements = page.layouts[orientation]?.placements ?? []
-    const kept = placements.filter(placement => gridFits(profile, placement))
-    unplaced += placements.length - kept.length
-    return { ...page, layouts: { ...page.layouts, [orientation]: { type: 'grid' as const, placements: kept } } }
-  })
-  const next: V1Configuration = {
-    ...configuration,
-    // The first measured screen becomes the default; a display calibrated in its other orientation keeps its default.
-    defaultOrientation: configuration.profiles[configuration.defaultOrientation] ? configuration.defaultOrientation : orientation,
-    profiles: { ...configuration.profiles, [orientation]: profile },
-    pages,
-  }
+  const { configuration: next, unplaced } = withProfile(configuration, orientation, profile)
   return { configuration: next, orientation, profile, unplaced }
 }
 

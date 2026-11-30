@@ -21,7 +21,9 @@ Type comes from the `Display/*` text styles in the [tokens](handoff/tokens.json)
 
 ### Screen size and calibration
 
-A new display has no screen size. Pairing opens the Calibrate screen: corner marks and the grid generated for the measured screen at 100% zoom. "Use this screen" writes that grid into the draft, in the orientation the screen's shape suggests (the first one becomes the default), and records it in Activity. Placements that no longer fit move to Unplaced. Nothing changes on the display until someone publishes in Studio. Until a size exists, the Studio editor shows "Pair the display to measure its screen" with a size menu, and picks up the calibrated draft by itself. Calibrate on the display's settings page does the same later.
+A new display has no screen size. Pairing opens the Calibrate screen: corner marks and the grid generated for the measured screen at 100% zoom. "Use this screen" writes that grid into the draft, in the orientation the screen's shape suggests (the first one becomes the default), and records it in Activity. Calibrate on the display's settings page does the same later. Nothing changes on the display until someone publishes in Studio.
+
+Recalibrating (or changing the size or zoom in Studio) moves the layout onto the new grid. Widgets keep their footprint and their position scales with the grid, so a widget in a corner stays in that corner. A widget that would clash takes the nearest free spot, and only a widget with no room left moves to Unplaced. Until a size exists, the Studio editor shows "Pair the display to measure its screen" with a size menu. An open editor picks up a recalibrated draft by itself, checking every few seconds: a clean draft reloads, unsaved edits move onto the new grid and are kept, and a toast says the new grid and how many widgets are unplaced.
 
 ## Tile anatomy and surfaces
 
