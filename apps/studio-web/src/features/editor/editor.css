@@ -139,7 +139,7 @@
   transform-origin: top left;
 }
 .editor-widget[data-ghost="true"] { opacity: .28; pointer-events: none; }
-.editor-drop { border: 3px dashed var(--editor-placement-accent); background: color-mix(in srgb, var(--editor-placement-accent) 12%, transparent); border-radius: 16px; }
+.editor-drop { border: 3px dashed var(--editor-placement-accent); background: color-mix(in srgb, var(--editor-placement-accent) 12%, transparent); border-radius: 16px; /* set to the widget's corners */ }
 .editor-drop[data-invalid="true"] { border-color: var(--destructive); background: color-mix(in srgb, var(--destructive) 12%, transparent); }
 /* A zero-size anchor at the widget's bottom-right corner, scaled back to screen pixels; the arc inside takes the pointer. */
 .editor-resize {
