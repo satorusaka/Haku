@@ -1,6 +1,5 @@
-import type { V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
-
-export const powerControl = { capability: 'light.power.v1', action: 'setPower' } as const
+import { v2StandardCapabilities, v2ValueValidator } from '@haku/contracts'
+import type { V2CapabilityRegistry, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
 
 /** Every node in a layout, including repeat templates and variants. */
 function nodes(node: V2WidgetNode): V2WidgetNode[] {
@@ -8,9 +7,39 @@ function nodes(node: V2WidgetNode): V2WidgetNode[] {
   return [node, ...children.flatMap(nodes)]
 }
 
-/** Whether any layout of the package has a control that sends setPower to this light input. */
-export function declaresPowerControl(manifest: V2WidgetPackage, inputKey: string) {
-  if (manifest.inputs[inputKey]?.capability !== powerControl.capability) return false
-  return manifest.layouts.some(layout => [layout.root, layout.ambient, layout.interactive].some(root => root && nodes(root).some(node =>
-    'input' in node && 'action' in node && node.input === inputKey && node.action === powerControl.action)))
+/** The actions that the package's controls send to an input, limited to those its capability declares, in name order. */
+export function declaredActions(manifest: V2WidgetPackage, inputKey: string, capabilities: V2CapabilityRegistry = v2StandardCapabilities) {
+  const capability = manifest.inputs[inputKey]?.capability
+  const contract = capability && Object.hasOwn(capabilities, capability) ? capabilities[capability] : undefined
+  if (!contract) return []
+  const actions = new Set<string>()
+  for (const layout of manifest.layouts) {
+    for (const root of [layout.root, layout.ambient, layout.interactive]) {
+      if (!root) continue
+      for (const node of nodes(root)) {
+        if ('input' in node && 'action' in node && node.input === inputKey && Object.hasOwn(contract.actions, node.action)) actions.add(node.action)
+      }
+    }
+  }
+  return [...actions].sort()
+}
+
+/** Validates a command's arguments against the capability's argument schema; undefined when the action is not declared. */
+export function argumentsValidator(capability: string, action: string, capabilities: V2CapabilityRegistry = v2StandardCapabilities) {
+  const contract = Object.hasOwn(capabilities, capability) ? capabilities[capability] : undefined
+  const declared = contract && Object.hasOwn(contract.actions, action) ? contract.actions[action] : undefined
+  return declared ? v2ValueValidator(declared.args) : undefined
+}
+
+/**
+ * Actions whose effect shows in the resource's own report. A command for one of these is confirmed when a fresh
+ * report matches its arguments, and is skipped when the report already matches. Other actions settle on the
+ * provider's answer.
+ */
+const confirmations: Readonly<Record<string, (args: Record<string, unknown>, report: unknown) => boolean>> = {
+  'light.power.v1/setPower': (args, report) => typeof report === 'object' && report !== null && 'isOn' in report && report.isOn === args.isOn,
+}
+
+export function confirmationFor(capability: string, action: string) {
+  return Object.hasOwn(confirmations, `${capability}/${action}`) ? confirmations[`${capability}/${action}`] : undefined
 }
