@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { RequestError } from "@haku/browser"
 import type { V1DisplaySettings } from "@haku/contracts"
@@ -19,8 +19,9 @@ import { lastSeenLabel } from "@/lib/display-profile"
 import { useIsOwner } from "@/session/session"
 import { useMediaQuery } from "@/shell/use-media-query"
 import {
-  appearanceLabels, idleChoices, scheduleSource, screenSaverDelays, screenSaverWidgets, surfaceLabels, todaySchedule,
+  appearanceLabels, idleChoices, keyColorName, keyColors, scheduleSource, screenSaverDelays, screenSaverWidgets, surfaceLabels, todaySchedule,
 } from "./display-settings"
+import { cn } from "@/lib/utils"
 import { HouseholdDialog } from "./household-dialog"
 import { PinDialog } from "./pin-dialog"
 
@@ -139,12 +140,8 @@ function SettingsForm({ displayId, document, onDialog }: {
         <Choice label="Widget colour" value={settings.rendering} options={{ fullColor: "Full colour", tinted: "Tinted" }}
           onChange={rendering => change({ rendering })} />
       </Row>
-      <Row label="Key colour">
-        <label className="flex items-center gap-2">
-          <input type="color" aria-label="Key colour" value={settings.keyColor} className="size-8 cursor-pointer rounded-md border border-input bg-transparent p-0.5"
-            onChange={event => change({ keyColor: event.target.value })} />
-          <span className="font-mono text-xs text-haku-secondary">{settings.keyColor}</span>
-        </label>
+      <Row label="Key colour" stacked note={`${keyColorName(settings.keyColor)} · Lit numerals, meters and accents use this colour.`}>
+        <KeyColor value={settings.keyColor} onChange={keyColor => change({ keyColor })} />
       </Row>
       <Row label="Corners">
         <SelectRow label="Corners" value={settings.cornerScale} onChange={cornerScale => change({ cornerScale })}
@@ -261,6 +258,31 @@ function Level({ label, min, value, onCommit }: { label: string; min: number; va
       onValueChange={next => setDraft(Array.isArray(next) ? next[0]! : next)}
       onValueCommitted={next => { const level = Array.isArray(next) ? next[0]! : next; setDraft(null); if (level !== value) onCommit(level) }} />
     <span className="w-10 text-end font-mono text-xs tabular-nums">{shown}%</span>
+  </div>
+}
+
+/** The key colour presets from Haku Flows, then a custom colour that saves once the picker settles. */
+function KeyColor({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const [custom, setCustom] = useState<string | null>(null)
+  const timer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  const preset = keyColors.some(item => item.hex === value)
+  const ring = "ring-2 ring-foreground ring-offset-2 ring-offset-popover"
+  return <div role="radiogroup" aria-label="Key colour" className="flex flex-wrap items-center gap-2.5">
+    {keyColors.map(item => <button key={item.hex} type="button" role="radio" aria-checked={value === item.hex} aria-label={item.name}
+      className={cn("size-8 rounded-full border border-black/10", value === item.hex && ring)} style={{ backgroundColor: item.hex }}
+      onClick={() => { if (value !== item.hex) onChange(item.hex) }} />)}
+    <label className={cn("relative grid size-8 cursor-pointer place-items-center rounded-full border border-dashed border-haku-secondary text-haku-secondary",
+      !preset && ring)} style={preset ? undefined : { backgroundColor: custom ?? value, borderStyle: "solid" }}>
+      {preset && <span aria-hidden>+</span>}
+      <input type="color" aria-label="Custom key colour" className="absolute inset-0 size-full cursor-pointer opacity-0" value={custom ?? value}
+        onChange={event => {
+          const next = event.target.value.toLowerCase()
+          setCustom(next)
+          window.clearTimeout(timer.current)
+          timer.current = window.setTimeout(() => { setCustom(null); if (next !== value) onChange(next) }, 400)
+        }} />
+    </label>
   </div>
 }
 
