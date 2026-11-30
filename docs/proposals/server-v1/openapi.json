@@ -3939,7 +3939,7 @@
           }
         ],
         "x-authorization": "Pairing",
-        "description": "Requires the configured Origin. An identical retry for the same pairing and retained command ID returns its stored status. A changed request yields 409. Commands expire after eight seconds and outcomes are retained for 24 hours. CONTROL_NOT_ALLOWED indicates that the active published binding, the resource's enablement, or the integration write policy does not permit the action.",
+        "description": "Requires the configured Origin. An identical retry for the same pairing and retained command ID returns its stored status. A changed request yields 409. Commands expire after eight seconds and outcomes are retained for 24 hours. CONTROL_NOT_ALLOWED indicates that the active published binding, the resource's enablement, or the integration write policy does not permit the action. INVALID_ARGUMENTS (422) indicates arguments that do not match the action's schema in the bound capability.",
         "requestBody": {
           "required": true,
           "content": {
@@ -9791,19 +9791,26 @@
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
           },
           "action": {
-            "const": "setPower"
+            "type": "string",
+            "pattern": "^[a-z][A-Za-z0-9]{0,63}$",
+            "description": "An action the bound input's capability declares and the widget's controls use, such as setPower."
           },
           "args": {
             "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "isOn": {
-                "type": "boolean"
-              }
+            "description": "The action's arguments, checked against the capability's argument schema. A mismatch returns 422 INVALID_ARGUMENTS.",
+            "maxProperties": 8,
+            "propertyNames": {
+              "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$"
             },
-            "required": [
-              "isOn"
-            ]
+            "additionalProperties": {
+              "type": [
+                "string",
+                "number",
+                "boolean",
+                "null"
+              ],
+              "maxLength": 4096
+            }
           }
         },
         "required": [
@@ -10259,7 +10266,8 @@
                         "maxLength": 120
                       },
                       "action": {
-                        "const": "setPower"
+                        "type": "string",
+                        "pattern": "^[a-z][A-Za-z0-9]{0,63}$"
                       }
                     },
                     "required": [

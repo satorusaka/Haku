@@ -69,7 +69,9 @@ Expressions are a literal, `{ "bind": "<input>.<field>" }`, or an operation: `co
 
 Validation reports each problem with the path of the node at fault and the limit it breaks. It rejects:
 - undeclared inputs, fields, settings, palette entries, icons, images and slots
-- actions that the capability doesn't declare
+- bind paths that the capability's report schema doesn't contain, including fields of repeated items
+- repeats, grid repeats, sparklines and charts over anything but a list
+- actions that the capability doesn't declare, and control arguments that don't match the action's argument schema
 - palette text colours below 4.5:1 contrast against the Solid surface in either appearance (3:1 for display and title text and for values)
 - unsafe SVG
 - layouts over the provisional render budgets in `v2WidgetBudgets`
@@ -77,3 +79,38 @@ Validation reports each problem with the path of the node at fault and the limit
 The render budgets are 32 to 256 nodes depending on footprint area, 12 levels of nesting, 400 items per repeat, 1,600 rendered nodes including repeats, and 32 operations per expression. [HAK-106](https://linear.app/haku-displays/issue/HAK-106) sets the final numbers.
 
 See the [runtime proposal](../proposals/presentation-runtime.md) for a concrete illustrative tree.
+
+### Capability schemas
+
+A capability declares the report a resource sends and the actions it accepts, in a bounded subset of JSON Schema ([`v2-capabilities.ts`](../../packages/contracts/src/v2-capabilities.ts)). Standard capabilities (`light.power.v1`, `sensor.number.v1`) are written in the same language. Extensions declare their own in capability files ([HAK-114](https://linear.app/haku-displays/issue/HAK-114)).
+
+```json
+{
+  "name": "github.contributions.v1",
+  "report": {
+    "type": "object", "required": ["total", "days"],
+    "properties": {
+      "total": { "type": "integer", "minimum": 0 },
+      "days": { "type": "array", "maxItems": 371, "items": {
+        "type": "object", "required": ["date", "count"],
+        "properties": { "date": { "type": "string", "maxLength": 10 }, "count": { "type": "integer", "minimum": 0 } }
+      } }
+    }
+  },
+  "actions": { "refresh": { "args": { "type": "object", "properties": {} } } }
+}
+```
+
+| Type | Keywords |
+| --- | --- |
+| `object` | `properties` (at most 32), `required`, `nullable` |
+| `array` | `items`, `maxItems` (required, at most 400), `nullable` |
+| `string` | `maxLength` (required, at most 4,096), `enum` (at most 32 values), `nullable` |
+| `number`, `integer` | `minimum`, `maximum`, `nullable` |
+| `boolean` | `nullable` |
+
+Objects and arrays nest at most 6 levels, and a schema declares at most 256 fields in all. No other keyword is accepted. The largest report a schema allows must fit in 64 KB, so every report that passes validation fits. Action names are camelCase, an action takes at most 8 arguments, and arguments are scalars.
+
+Controls are checked against the action. A button's literal arguments must match their types, and it must pass every required argument. A toggle, slider or stepper sends one value, so the action needs one required argument of that type: a boolean for a toggle, a number for a slider or stepper. A slider's or stepper's range must sit inside the argument's bounds, and an integer argument needs whole-number `min` and `step`.
+
+The same definition gives the server's report and argument validator (`v2ReportValidator`, `v2ValueValidator`) and the largest report used to size publications (`v2WorstCaseValue`).
