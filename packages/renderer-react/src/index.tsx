@@ -84,3 +84,9 @@ export function LightWidget({ widget, rows, state, feedback, onIntent }: {
 }
 
 export { PackageWidget } from './package-widget.tsx'
+export { WidgetV2, resolveColor } from './v2/widget.tsx'
+export type { WidgetIntent } from './v2/widget.tsx'
+export { StyledSurface } from './v2/surface.tsx'
+export { defaultDisplayStyle, referenceCellPitch, styleVariables, tintColor, typeRoles } from './v2/style.ts'
+export type { Appearance, DisplayStyle, RenderingMode, Surface, TypeRole } from './v2/style.ts'
+export { evaluate } from './v2/expressions.ts'
