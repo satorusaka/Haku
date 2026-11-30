@@ -1,15 +1,17 @@
 import { createHash } from 'node:crypto'
 import {
-  v1ExtensionManifestSchema, v1JsonConnectorSchema, v2WidgetPackageMaxBytes, v2WidgetPackageSchema,
+  fieldIssues, v1ExtensionManifestSchema, v1JsonConnectorSchema, v2CapabilityDefinitionSchema, v2CapabilityRegistry,
+  v2StandardCapabilities, v2WidgetPackageMaxBytes, v2WidgetPackageSchemaFor,
 } from '@haku/contracts'
-import type { V1ExtensionManifest, V1JsonConnector, V2WidgetPackage } from '@haku/contracts'
+import type { FieldIssue, V1ExtensionManifest, V1JsonConnector, V2CapabilityDefinition, V2WidgetPackage } from '@haku/contracts'
 
 export const manifestPath = 'haku-extension.json'
 export const manifestMaxBytes = 32 * 1024
 export const connectorMaxBytes = 16 * 1024
+export const capabilityMaxBytes = 64 * 1024
 
 type ReleaseErrorCode = 'INVALID_EXTENSION_MANIFEST' | 'INCOMPATIBLE_EXTENSION' | 'EXTENSION_SOURCE_MISMATCH'
-  | 'EXTENSION_ARTIFACT_MISMATCH' | 'INVALID_EXTENSION_ARTIFACT'
+  | 'EXTENSION_ARTIFACT_MISMATCH' | 'INVALID_EXTENSION_ARTIFACT' | 'INVALID_EXTENSION_CAPABILITY'
 
 /** The release file whose bytes didn't match the digest its manifest lists (K10). */
 export type ArtifactMismatch = { path: string; expectedSha256: string; receivedSha256: string }
@@ -17,12 +19,26 @@ export type ArtifactMismatch = { path: string; expectedSha256: string; receivedS
 export class ExtensionReleaseError extends Error {
   readonly code: ReleaseErrorCode
   readonly artifact?: ArtifactMismatch
+  /** What is wrong with a widget or capability file, with paths that start at the file's path in the release. */
+  readonly issues?: FieldIssue[]
 
-  constructor(code: ReleaseErrorCode, artifact?: ArtifactMismatch) {
+  constructor(code: ReleaseErrorCode, artifact?: ArtifactMismatch, issues?: FieldIssue[]) {
     super(code)
     this.code = code
     this.artifact = artifact
+    this.issues = issues
   }
+}
+
+/** Issues for one release file, bounded for the problem response. */
+export function fileIssues(file: string, issues: FieldIssue[]) {
+  return issues.slice(0, 100).map(issue => ({
+    ...issue, path: ('/' + file + issue.path).slice(0, 512), message: issue.message.slice(0, 512),
+  }))
+}
+
+function fileIssue(file: string, message: string, code = 'INVALID') {
+  return fileIssues(file, [{ path: '', code, message }])
 }
 
 export function sha256(bytes: Uint8Array) {
@@ -46,7 +62,10 @@ function readManifest(bytes: Uint8Array, repository: string, version: string) {
   if (!parsed.success) throw new ExtensionReleaseError('INVALID_EXTENSION_MANIFEST')
   const manifest = parsed.data
   if (manifest.repository !== repository || manifest.version !== version) throw new ExtensionReleaseError('EXTENSION_SOURCE_MISMATCH')
-  const paths = [...manifest.widgets.map(widget => widget.path), ...(manifest.connector ? [manifest.connector.path] : [])]
+  const paths = [
+    ...manifest.widgets.map(widget => widget.path), ...(manifest.capabilities ?? []).map(capability => capability.path),
+    ...(manifest.connector ? [manifest.connector.path] : []),
+  ]
   if (!paths.length || new Set(paths).size !== paths.length || paths.includes(manifestPath) || /^haku[.-]/.test(manifest.id)) {
     throw new ExtensionReleaseError('INVALID_EXTENSION_MANIFEST')
   }
@@ -83,11 +102,27 @@ export async function validateExtensionRelease(
     }
     return json(data)
   }
+  const capabilities: V2CapabilityDefinition[] = []
+  for (const ref of manifest.capabilities ?? []) {
+    const result = v2CapabilityDefinitionSchema.safeParse(await checked(ref, capabilityMaxBytes))
+    if (!result.success) throw new ExtensionReleaseError('INVALID_EXTENSION_CAPABILITY', undefined, fileIssues(ref.path, fieldIssues(result.error)))
+    const { name } = result.data
+    if (!name.startsWith(manifest.id + '.') || Object.hasOwn(v2StandardCapabilities, name)) {
+      throw new ExtensionReleaseError('INVALID_EXTENSION_CAPABILITY', undefined, fileIssue(ref.path, `Name the capability ${manifest.id}.<name>.v<number>.`))
+    }
+    if (capabilities.some(item => item.name === name)) {
+      throw new ExtensionReleaseError('INVALID_EXTENSION_CAPABILITY', undefined, fileIssue(ref.path, `${name} is defined twice.`))
+    }
+    capabilities.push(result.data)
+  }
+  // Capabilities of other installed extensions are checked when the release is installed.
+  const schema = v2WidgetPackageSchemaFor({ ...v2CapabilityRegistry(capabilities), ...v2StandardCapabilities }, { allowUnknownCapabilities: true })
   const widgets: V2WidgetPackage[] = []
   for (const ref of manifest.widgets) {
-    const widget = v2WidgetPackageSchema.safeParse(await checked(ref, v2WidgetPackageMaxBytes))
-    if (!widget.success || !widget.data.key.startsWith(manifest.id + '.') || widgets.some(item => item.key === widget.data.key)) {
-      throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT')
+    const widget = schema.safeParse(await checked(ref, v2WidgetPackageMaxBytes))
+    if (!widget.success) throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT', undefined, fileIssues(ref.path, fieldIssues(widget.error)))
+    if (!widget.data.key.startsWith(manifest.id + '.') || widgets.some(item => item.key === widget.data.key)) {
+      throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT', undefined, fileIssue(ref.path, `Give each widget a distinct key that starts with ${manifest.id}.`))
     }
     widgets.push(widget.data)
   }
@@ -97,5 +132,5 @@ export async function validateExtensionRelease(
     if (!result.success) throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT')
     connector = result.data
   }
-  return { manifest, widgets, connector, manifestDigest: sha256(bytes) }
+  return { manifest, widgets, capabilities, connector, manifestDigest: sha256(bytes) }
 }

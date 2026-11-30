@@ -1,6 +1,6 @@
 # Server v1 extension packages
 
-An extension release contains widgets, one read-only JSON connector, or both. The Owner manages source and release lifecycle. Editors can publish compatible widgets with any enabled resource in their assigned Spaces. Installation records the source, commit, manifest hash and artifact hashes. [Widget and adapter contracts](../decisions/ADR-016-v1-extensions.md) · [Extensions delivery plan](https://github.com/satorusaka/Haku/pull/91)
+An extension release contains widgets, capability definitions, one read-only JSON connector, or a combination of these. The Owner manages source and release lifecycle. Editors can publish compatible widgets with any enabled resource in their assigned Spaces. Installation records the source, commit, manifest hash and artifact hashes. [Widget and adapter contracts](../decisions/ADR-016-v1-extensions.md) · [Extensions delivery plan](https://github.com/satorusaka/Haku/pull/91)
 
 ## GitHub layout and verification
 
@@ -11,6 +11,22 @@ GitHub resolves the tag to a commit before Haku reads artifacts. The preview inc
 Optionally set `HAKU_V1_EXTENSION_CATALOG` to a public GitHub repository URL. Haku reads `haku-catalog.json` from its default branch and caches discovery results. The catalog lists recommended public repositories and versions. Owners can add sources through the API with or without a curated catalog. A custom repository can publish a GitHub release to make its latest version discoverable. Owners can also inspect a specific tagged version.
 
 For the Studio acceptance flow, set `HAKU_V1_EXTENSION_CATALOG=https://github.com/satorusaka/haku-extension-catalog` on a test instance. The catalog recommends `v1.1.0` of the sample storage metrics bundle. Use the tagged `v1.0.0` release to exercise an update to `v1.1.0` and rollback. [Public catalog](https://github.com/satorusaka/haku-extension-catalog) · [Metrics sample and provider](https://github.com/satorusaka/haku-sample-metrics)
+
+## Capabilities
+
+An extension can define capabilities under [ADR-031](../decisions/ADR-031-widget-sdk-and-style-system.md). List up to 8 capability files under `capabilities` in `haku-extension.json`, each with its path and SHA-256 digest like a widget. A capability file holds one definition in the [capability schema language](presentation.md#capability-schemas): its `name`, its `report` schema and its `actions`. Start the name with the package ID and a dot, and end it with a version, such as `example.github.contributions.v1`. A standard capability name can't be redefined.
+
+Haku checks the extension's widgets against the standard capabilities and the release's own when it opens a release. A widget may also use a capability another installed extension defines. Install checks those against the installed extensions, so install the defining extension first. Imported widgets can use the capabilities of any installed extension.
+
+A capability name belongs to the extension that first installs it and keeps the schema it was installed with. A later release must ship the same definition, or a new name with a higher version, such as `.v2`. Haku records the name even after a release drops it, so the name can't come back with a different schema. Haku refuses an update, rollback or removal that would remove a capability that an active widget or a published display still uses. It responds with `EXTENSION_CAPABILITY_IN_USE` and lists those widgets and displays.
+
+| Code | Meaning |
+| --- | --- |
+| `INVALID_EXTENSION_CAPABILITY` (422) | A capability file is invalid or misnamed. `issues` names the file and field. |
+| `INVALID_EXTENSION_ARTIFACT` (422) | A widget is invalid, including one that uses a capability that isn't installed. `issues` names the widget and field. |
+| `EXTENSION_CAPABILITY_CONFLICT` (409) | Another extension already owns a capability name in this release. |
+| `EXTENSION_CAPABILITY_CHANGED` (409) | The release changes the schema of a capability Haku already has. |
+| `EXTENSION_CAPABILITY_IN_USE` (409) | The change would remove a capability that widgets or displays still use. |
 
 ## Owner API
 
