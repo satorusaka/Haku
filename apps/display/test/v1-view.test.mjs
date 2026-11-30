@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
-import { referenceProfile, v1RuntimeSnapshotSchema } from '@haku/contracts'
-import { v1DisplayView } from '../src/v1View.ts'
+import { referenceProfile, v1RuntimeSnapshotSchema, v2ControlArgument, v2StandardCapabilities } from '@haku/contracts'
+import { snapshotCapabilities, v1DisplayView } from '../src/v1View.ts'
 
 test('the Display Runtime allows the actions the server grants on inputs with a fresh report, for any widget package', () => {
   const light = randomUUID()
@@ -41,4 +41,15 @@ test('the Display Runtime allows the actions the server grants on inputs with a 
   snapshot.widgets[0].inputs.light.availability = 'stale'
   snapshot.widgets[1].availableActions = []
   assert.equal(v1DisplayView(displayId, snapshot).allowedActions.size, 0)
+})
+
+test('the Display Runtime renders extension capabilities from the snapshot alongside the standard ones', () => {
+  assert.equal(snapshotCapabilities(null), v2StandardCapabilities)
+  const range = {
+    name: 'example.contrib.graph.v1', report: { type: 'object', properties: { total: { type: 'integer', minimum: 0 } } },
+    actions: { setRange: { args: { type: 'object', required: ['weeks'], properties: { weeks: { type: 'integer', minimum: 1, maximum: 53 } } } } },
+  }
+  const registry = snapshotCapabilities({ capabilities: [range, { ...range, name: 'light.power.v1' }] })
+  assert.equal(registry['light.power.v1'], v2StandardCapabilities['light.power.v1'], 'a standard name keeps its standard contract')
+  assert.ok(v2ControlArgument(registry['example.contrib.graph.v1'], 'setRange'), 'a stepper can build its argument')
 })

@@ -20,6 +20,8 @@ Haku checks the extension's widgets against the standard capabilities and the re
 
 A capability name belongs to the extension that first installs it and keeps the schema it was installed with. A later release must ship the same definition, or a new name with a higher version, such as `.v2`. Haku records the name even after a release drops it, so the name can't come back with a different schema. Haku refuses an update, rollback or removal that would remove a capability that an active widget or a published display still uses. It responds with `EXTENSION_CAPABILITY_IN_USE` and lists those widgets and displays.
 
+To serve live data and actions for its capabilities, run an adapter that speaks the [Haku adapter protocol](../proposals/server-v1/realtime.md#extension-capabilities). Add it in Studio as an external adapter and choose the extension it provides. Only that connection's resources can be bound to inputs with the extension's capabilities. Haku checks each report against the capability's schema and drops one that doesn't match. The integration page shows how many it dropped.
+
 | Code | Meaning |
 | --- | --- |
 | `INVALID_EXTENSION_CAPABILITY` (422) | A capability file is invalid or misnamed. `issues` names the file and field. |
@@ -27,6 +29,7 @@ A capability name belongs to the extension that first installs it and keeps the 
 | `EXTENSION_CAPABILITY_CONFLICT` (409) | Another extension already owns a capability name in this release. |
 | `EXTENSION_CAPABILITY_CHANGED` (409) | The release changes the schema of a capability Haku already has. |
 | `EXTENSION_CAPABILITY_IN_USE` (409) | The change would remove a capability that widgets or displays still use. |
+| `EXTENSION_LINK_UNSUPPORTED` (422) | Only an external adapter can be linked to an extension. |
 
 ## Owner API
 

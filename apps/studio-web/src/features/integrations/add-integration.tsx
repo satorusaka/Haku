@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardFooter, CardHeader, CardDescription, CardTitle } from "@/components/ui/card"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { LiveShell } from "@/features/live-shell"
 import { useInstalledExtensions, type InstalledExtension } from "@/features/extensions/data"
@@ -126,6 +127,9 @@ function Connect({ kind, phone, open, onOpenChange, finalFocus, onDismissed }: {
 }) {
   const homeAssistant = kind === "home-assistant"
   const formId = useId()
+  const extensionLabel = useId()
+  // An adapter can provide one installed extension's capabilities. The link is fixed once the connection is added.
+  const providers = (useInstalledExtensions().data ?? []).filter(item => item.manifest.capabilities?.length)
   const name = useRef<HTMLInputElement>(null)
   const endpoint = useRef<HTMLInputElement>(null)
   const credential = useRef<HTMLInputElement>(null)
@@ -146,7 +150,7 @@ function Connect({ kind, phone, open, onOpenChange, finalFocus, onDismissed }: {
       setConfig(current => ({ ...current, credential: "" }))
     },
   })
-  const normalized = { ...config, name: config.name.trim(), endpoint: config.endpoint.trim() }
+  const normalized = { ...config, name: config.name.trim(), endpoint: config.endpoint.trim(), extensionId: config.extensionId || undefined }
   const validName = Boolean(normalized.name) && !/[\p{Cc}\p{Cs}]/u.test(normalized.name)
   const validUrl = validEndpoint(normalized.endpoint, homeAssistant)
   const validCredential = Boolean(config.credential.trim()) && !/[\p{Cc}\p{Cs}]/u.test(config.credential)
@@ -162,7 +166,7 @@ function Connect({ kind, phone, open, onOpenChange, finalFocus, onDismissed }: {
 
   useEffect(() => { if (added) close.current?.focus() }, [added])
 
-  function change(field: "name" | "endpoint" | "credential", value: string) {
+  function change(field: "name" | "endpoint" | "credential" | "extensionId", value: string) {
     setConfig(current => ({ ...current, [field]: value }))
     test.reset()
     create.reset()
@@ -218,6 +222,18 @@ function Connect({ kind, phone, open, onOpenChange, finalFocus, onDismissed }: {
         {submitted && !validCredential ? <FieldError match>Enter a valid token.</FieldError>
           : <FieldDescription>Haku stores this token encrypted on the server.</FieldDescription>}
       </Field>
+      {!homeAssistant && providers.length > 0 && <Field>
+        <FieldLabel id={extensionLabel}>Extension</FieldLabel>
+        <Select items={[{ value: "", label: "None" }, ...providers.map(item => ({ value: item.id, label: item.manifest.title }))]}
+          value={config.extensionId ?? ""} onValueChange={value => change("extensionId", value ?? "")} disabled={busy}>
+          <SelectTrigger aria-labelledby={extensionLabel}><SelectValue /></SelectTrigger>
+          <SelectPopup alignItemWithTrigger={false}>
+            <SelectItem value="">None</SelectItem>
+            {providers.map(item => <SelectItem key={item.id} value={item.id}>{item.manifest.title}</SelectItem>)}
+          </SelectPopup>
+        </Select>
+        <FieldDescription>Choose the extension this adapter serves to use its capabilities. You can’t change this later.</FieldDescription>
+      </Field>}
       <Field>
         <FieldLabel className="flex justify-between gap-3">
           Allow device control

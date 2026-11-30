@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { v2ActionNameSchema, v2CapabilityNameSchema } from './v2-capabilities.ts'
 
 export const adapterV1Subprotocol = 'haku.adapter.v1'
 export const adapterV1FrameBytes = 256 * 1024
@@ -9,40 +10,46 @@ const text = (maximum: number) => z.string().min(1).max(maximum).refine(value =>
 const encoder = new TextEncoder()
 export const adapterV1ResourceKeySchema = text(128).refine(value => encoder.encode(value).length <= 128)
 const capabilityId = z.string().regex(/^[a-z0-9]+(?:[.-][a-z0-9]+)*\.v[1-9][0-9]*$/).max(100)
+/** The standard capabilities every Haku server supports. */
 export const adapterV1CapabilitySchema = z.enum(['light.power.v1', 'sensor.number.v1'])
+/**
+ * Any capability name: a standard one or one an installed extension defines (ADR-031). The server checks resources,
+ * reports and arguments against the capabilities it supports for the connection.
+ */
+export const adapterV1CapabilityNameSchema = v2CapabilityNameSchema
 const distinct = (ids: string[]) => new Set(ids).size === ids.length
 export const adapterV1ResourceSchema = z.strictObject({
   key: adapterV1ResourceKeySchema,
   label: text(120),
-  capabilities: z.array(adapterV1CapabilitySchema).min(1).max(16).refine(distinct),
+  capabilities: z.array(adapterV1CapabilityNameSchema).min(1).max(16).refine(distinct),
 })
 const resourceBatch = z.array(adapterV1ResourceSchema).max(adapterV1BatchSize)
 
 const frame = z.strictObject({ v: z.literal(1), generation: z.uuid().toLowerCase(), seq: z.int().positive() })
 const heartbeat = frame.extend({ type: z.enum(['ping', 'pong']), nonce: z.uuid() })
-const light = z.strictObject({ isOn: z.boolean() })
-// A light reports its power and, when the provider knows it, its brightness as a 0-100 level (ADR-024).
-const lightReport = light.extend({ level: z.int().min(0).max(100).optional() })
+/** An action's arguments: up to 8 scalars, checked against the capability's argument schema by the server. */
+export const adapterV1ArgumentsSchema = z.record(
+  z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/), z.union([z.string().max(4096), z.number(), z.boolean(), z.null()]),
+).refine(args => Object.keys(args).length <= 8, 'An action takes at most 8 arguments.')
 export const adapterV1InvocationSchema = z.strictObject({
-  invocationId: z.uuid(), key: adapterV1ResourceKeySchema, capability: z.literal('light.power.v1'),
-  action: z.literal('setPower'), args: light, expiresAt: z.iso.datetime(),
+  invocationId: z.uuid(), key: adapterV1ResourceKeySchema, capability: adapterV1CapabilityNameSchema,
+  action: v2ActionNameSchema, args: adapterV1ArgumentsSchema, expiresAt: z.iso.datetime(),
 })
-const sensor = z.strictObject({ value: z.number(), unit: text(32).optional() })
+/**
+ * A report is a JSON object. Its shape follows the capability's report schema, which the server checks with the
+ * size limit before accepting it: light.power.v1 reports isOn and an optional 0-100 level (ADR-024), sensor.number.v1
+ * a value and an optional unit.
+ */
+const report = z.record(z.string().max(64), z.json())
 const key = z.strictObject({ key: adapterV1ResourceKeySchema })
-const observation = key.extend({ reportedAt: z.iso.datetime(), availability: z.enum(['ready', 'unavailable']) })
-const observed = (report: { availability: 'ready' | 'unavailable'; value: unknown }) =>
-  (report.availability === 'unavailable') === (report.value === null)
-const observations = z.discriminatedUnion('capability', [
-  observation.extend({ capability: z.literal('light.power.v1'), value: lightReport.nullable() }).refine(observed),
-  observation.extend({ capability: z.literal('sensor.number.v1'), value: sensor.nullable() }).refine(observed),
-])
-const changeEvent = frame.extend({
+const observation = key.extend({
+  reportedAt: z.iso.datetime(), availability: z.enum(['ready', 'unavailable']), capability: adapterV1CapabilityNameSchema,
+  value: report.nullable(),
+}).refine(item => (item.availability === 'unavailable') === (item.value === null))
+export const adapterV1EventSchema = frame.extend({
   type: z.literal('event'), key: adapterV1ResourceKeySchema, eventId: z.uuid(), occurredAt: z.iso.datetime(), name: z.literal('changed'),
+  capability: adapterV1CapabilityNameSchema, value: report,
 })
-export const adapterV1EventSchema = z.discriminatedUnion('capability', [
-  changeEvent.extend({ capability: z.literal('light.power.v1'), value: lightReport }),
-  changeEvent.extend({ capability: z.literal('sensor.number.v1'), value: sensor }),
-])
 
 export const adapterV1FromAdapterSchema = z.discriminatedUnion('type', [
   frame.extend({
@@ -54,7 +61,7 @@ export const adapterV1FromAdapterSchema = z.discriminatedUnion('type', [
   frame.extend({
     type: z.literal('resources.changed'), upserts: resourceBatch, retiredKeys: z.array(adapterV1ResourceKeySchema).max(adapterV1BatchSize),
   }).refine(delta => delta.upserts.length + delta.retiredKeys.length <= adapterV1BatchSize),
-  frame.extend({ type: z.literal('observations'), observations: z.array(observations).max(adapterV1BatchSize) }),
+  frame.extend({ type: z.literal('observations'), observations: z.array(observation).max(adapterV1BatchSize) }),
   frame.extend({ type: z.literal('baseline.end'), snapshotId: z.uuid() }),
   adapterV1EventSchema,
   frame.extend({ type: z.literal('result'), invocationId: z.uuid(), outcome: z.enum(['accepted', 'declined', 'unknown']) }),

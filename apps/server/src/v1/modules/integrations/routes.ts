@@ -14,20 +14,23 @@ const params = z.strictObject({ integrationId: z.uuid().toLowerCase() })
 const writePolicyInput = z.strictObject({ allowDeviceControl: z.boolean() })
 const enabledInput = z.strictObject({ enabled: z.boolean() })
 const credentialInput = z.strictObject({ credential: integrationCredentialSchema })
-const createInput = integrationConfigurationSchema.extend({ allowDeviceControl: z.boolean().default(true) })
+// An external adapter may provide the capabilities of one installed extension, fixed for the connection's life (ADR-031).
+const testInput = integrationConfigurationSchema.extend({ extensionId: z.uuid().toLowerCase().nullable().optional() })
+const createInput = testInput.extend({ allowDeviceControl: z.boolean().default(true) })
 
 export function registerIntegrationRoutes(app: FastifyInstance, pool: Pool, cursorKey: Buffer, lifecycle: ReturnType<typeof createIntegrationLifecycle>, changes: RuntimeChanges) {
   const { readPage, pageOf } = createPaging(cursorKey)
 
   app.post('/api/v1/integrations/test', { bodyLimit: 32768 }, async request => {
     await requireOwner(pool, request)
-    return lifecycle.test(validate(integrationConfigurationSchema, request.body))
+    return lifecycle.test(validate(testInput, request.body))
   })
 
   app.get('/api/v1/integrations', async request => {
     const owner = await requireOwner(pool, request)
     const page = readPage(`integrations:${owner.id}`, request)
-    return pageOf(page, await listIntegrations(pool, page.after, page.count))
+    const items = await listIntegrations(pool, page.after, page.count)
+    return pageOf(page, items.map(item => ({ ...item, rejectedReports: lifecycle.rejectedReports(item.id) })))
   })
 
   app.post('/api/v1/integrations', { bodyLimit: 32768 }, async (request, reply) => {
@@ -40,7 +43,7 @@ export function registerIntegrationRoutes(app: FastifyInstance, pool: Pool, curs
   app.get('/api/v1/integrations/:integrationId', async request => {
     await requireOwner(pool, request)
     const { integrationId } = validate(params, request.params)
-    return readIntegration(pool, integrationId)
+    return { ...await readIntegration(pool, integrationId), rejectedReports: lifecycle.rejectedReports(integrationId) }
   })
 
   app.put('/api/v1/integrations/:integrationId', { bodyLimit: 32768 }, async request => {

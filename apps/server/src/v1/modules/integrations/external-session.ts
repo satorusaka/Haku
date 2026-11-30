@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { adapterV1FrameBytes, adapterV1FromHakuSchema } from '@haku/contracts'
-import type { AdapterV1FromHaku, AdapterV1Invocation } from '@haku/contracts'
+import type { AdapterV1FromHaku, AdapterV1Invocation, V2CapabilityRegistry } from '@haku/contracts'
 import { WebSocket } from 'ws'
 import type { RawData } from 'ws'
 import { AdapterProtocolError, createAdapterIngress } from './adapter-ingress.ts'
@@ -23,6 +23,10 @@ type Connection = {
   generation: string
   endpoint: string
   credential: string
+  /** The capabilities the connection may serve; standard ones when absent. */
+  capabilities?: V2CapabilityRegistry
+  /** Counts reports and events dropped for not matching their capability's schema. */
+  onRejected?: (count: number) => void
 }
 
 export async function connectExternalAdapter(
@@ -32,7 +36,7 @@ export async function connectExternalAdapter(
 ) {
   const socket = await dialAdapterSocket('external', connection.endpoint, connection.credential, socketOptions)
   const { generation, integrationId } = connection
-  const { accept } = createAdapterIngress(generation)
+  const { accept } = createAdapterIngress(generation, connection.capabilities, connection.onRejected)
   const lifetime = new AbortController()
   const queue: Buffer[] = []
   let queuedBytes = 0

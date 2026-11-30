@@ -1,4 +1,4 @@
-import { v1SnapshotMaxBytes, v2WorstCaseValue } from '@haku/contracts'
+import { v1SnapshotMaxBytes, v2StandardCapabilities, v2WorstCaseValue } from '@haku/contracts'
 import type { FieldIssue, V1Configuration, V1RuntimeInputState, V1RuntimeWidgetState } from '@haku/contracts'
 import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
@@ -21,7 +21,7 @@ export async function prepareRevisionBindings(
       for (const id of Object.values(widget.bindings)) if (id) resourceIds.add(id)
     }
   }
-  const resources = new Map<string, string[]>()
+  const resources = new Map<string, { capabilities: string[]; extensionId: string | null }>()
   if (resourceIds.size) {
     const selectedResources = [...resourceIds]
     // Hold the provider rows that serialize catalog writes and resource enablement, then read the committed catalog.
@@ -34,8 +34,8 @@ export async function prepareRevisionBindings(
     `, [selectedResources])
     // A disabled resource cannot be newly bound. One the display's active revision already binds may stay,
     // and shows as unavailable until it is enabled again.
-    const { rows } = await db.query<{ id: string; capabilities: string[] }>(`
-      SELECT resource.id, resource.capabilities FROM haku_v1.resources AS resource
+    const { rows } = await db.query<{ id: string; capabilities: string[]; extensionId: string | null }>(`
+      SELECT resource.id, resource.capabilities, integration.extension_id AS "extensionId" FROM haku_v1.resources AS resource
       JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id AND integration.retired_at IS NULL
       WHERE resource.id = ANY($2::uuid[]) AND resource.retired_at IS NULL AND (
         resource.enablement_id IS NOT NULL OR EXISTS (
@@ -46,10 +46,14 @@ export async function prepareRevisionBindings(
         )
       )
     `, [displayId, selectedResources])
-    for (const resource of rows) resources.set(resource.id, resource.capabilities)
+    for (const { id, ...resource } of rows) resources.set(id, resource)
   }
 
   const capabilities = await readCapabilityRegistry(db)
+  // Only a connection linked to the extension that defines a capability can supply resources for it.
+  const owners = new Map((await db.query<{ name: string; extensionId: string }>(
+    'SELECT name, extension_id AS "extensionId" FROM haku_v1.extension_capabilities',
+  )).rows.map(row => [row.name, row.extensionId]))
   const definitions = new Map(versions.map(version => [version.definitionId, version]))
   const widgets: WidgetReference[] = []
   const bindings: ResourceBinding[] = []
@@ -105,8 +109,10 @@ export async function prepareRevisionBindings(
         const bindingPath = path + '/bindings/' + key
         if (!id || !available) {
           issue(bindingPath, 'RESOURCE_UNAVAILABLE', 'Choose an active, enabled resource.')
-        } else if (!available.includes(capability)) {
+        } else if (!available.capabilities.includes(capability)) {
           issue(bindingPath, 'INCOMPATIBLE_RESOURCE', 'Choose a resource with the capability required by this input.')
+        } else if (!Object.hasOwn(v2StandardCapabilities, capability) && owners.get(capability) !== available.extensionId) {
+          issue(bindingPath, 'INCOMPATIBLE_RESOURCE', 'Choose a resource from a connection linked to the extension that defines this capability.')
         } else {
           const actions = declaredActions(manifest, key, capabilities)
           bindings.push({ instance_id: widget.id, input_key: key, resource_id: id, capability, actions })
@@ -121,6 +127,9 @@ export async function prepareRevisionBindings(
   const snapshot = {
     revisionId: sampleId, projectionVersion: Number.MAX_SAFE_INTEGER, configuration,
     definitions: versions, widgets: projectedStates,
+    capabilities: [...new Set(versions.flatMap(version => Object.values(version.package.inputs).map(input => input.capability)))]
+      .filter(name => !Object.hasOwn(v2StandardCapabilities, name) && Object.hasOwn(capabilities, name))
+      .map(name => ({ name, ...capabilities[name] })),
     navigation: {
       revisionId: sampleId, navigationId: sampleId, pageId: '\u0800'.repeat(128),
       returnPageId: '\u0800'.repeat(128), expiresAt: sampleTime,

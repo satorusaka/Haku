@@ -4,6 +4,7 @@ import { DisplayGrid, DisplaySurface, WidgetV2, type WidgetIntent } from '@haku/
 import type { GridProfile, Orientation } from '@haku/contracts'
 import '@haku/renderer-react/style.css'
 import { createV1DisplayController } from './v1-controller.ts'
+import { snapshotCapabilities } from './v1View.ts'
 import './react-runtime.css'
 
 const displayId = location.pathname.split('/').filter(Boolean).at(-1) ?? ''
@@ -141,6 +142,7 @@ function ReactDisplay() {
     : mismatch && profile ? `Screen size changed ${bounds.width} × ${bounds.height} vs ${profile.widthCssPx} × ${profile.heightCssPx}` : ''
   const frames = new Map(state.snapshot?.widgets.map(widget => [widget.instanceId, widget]))
   const versions = new Map(state.snapshot?.definitions.map(version => [version.definitionId, version.package] as const))
+  const capabilities = snapshotCapabilities(state.snapshot)
   return <DisplaySurface>
     <main className="react-display" style={brightness < 100 ? { filter: `brightness(${brightness / 100})` } : undefined} onPointerDown={startSwipe} onPointerUp={finishSwipe} onPointerCancel={() => { swipe.current = null }}
       onPointerMove={event => { if (event.pointerType === 'mouse' && event.clientY > bounds.height - 48) showControls() }}>
@@ -157,7 +159,7 @@ function ReactDisplay() {
           const onIntent = state.ready ? (intent: WidgetIntent) => { void controller.command(intent) } : undefined
           if (manifest) {
             return <WidgetV2 widget={widget} manifest={manifest} cols={cols} rows={rows} state={data}
-              feedback={state.feedback.get(widget.id)} onIntent={onIntent} />
+              feedback={state.feedback.get(widget.id)} onIntent={onIntent} capabilities={capabilities} />
           }
           const title = widget.settings.label
           return <article className="react-display-placeholder">{typeof title === 'string' && title ? title : 'Widget'}<small>Preview unavailable</small></article>

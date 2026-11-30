@@ -52,7 +52,8 @@ export type Integration = ReturnType<typeof v1IntegrationSchema.parse>
 export type IntegrationResource = ReturnType<typeof v1ResourcePageSchema.parse>["items"][number]
 export type SpaceResource = ReturnType<typeof v1SpaceResourcePageSchema.parse>["items"][number]
 export type ConnectionKind = "home-assistant" | "external"
-export type ConnectionConfig = { kind: ConnectionKind; name: string; endpoint: string; credential: string }
+/** extensionId links an external adapter to the installed extension whose capabilities it provides (ADR-031). */
+export type ConnectionConfig = { kind: ConnectionKind; name: string; endpoint: string; credential: string; extensionId?: string | null }
 
 type Page<T> = { items: T[]; nextCursor: string | null }
 

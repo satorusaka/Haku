@@ -1,5 +1,5 @@
-import { adapterV1FrameBytes, adapterV1FromAdapterSchema, adapterV1MaxResources } from '@haku/contracts'
-import type { AdapterV1FromAdapter, AdapterV1Resource } from '@haku/contracts'
+import { adapterV1FrameBytes, adapterV1FromAdapterSchema, adapterV1MaxResources, v2ReportValidator, v2StandardCapabilities } from '@haku/contracts'
+import type { AdapterV1FromAdapter, AdapterV1Resource, V2CapabilityRegistry } from '@haku/contracts'
 
 type CatalogFrame = Extract<AdapterV1FromAdapter, { type: 'catalog' }>
 type ObservationFrame = Extract<AdapterV1FromAdapter, { type: 'observations' }>
@@ -29,10 +29,28 @@ function parseFrame(data: Uint8Array): AdapterV1FromAdapter {
   return frame.data
 }
 
-// A transport must close this connection on an AdapterProtocolError and start a new generation.
-export function createAdapterIngress(generation: string) {
+/**
+ * A transport must close this connection on an AdapterProtocolError and start a new generation.
+ * `capabilities` are the ones this connection may serve: the standard ones and those of the extension it is linked to.
+ * The connection serves those its ready frame lists; other advertised capabilities, such as unknown versions or those of
+ * another extension, are unsupported and their resources, reports and events are left out. A report or event that
+ * doesn't match its capability's schema is dropped and counted with `onRejected`; the connection stays open.
+ */
+export function createAdapterIngress(
+  generation: string, capabilities: V2CapabilityRegistry = v2StandardCapabilities, onRejected: (count: number) => void = () => {},
+) {
   let lastSequence = 0
   let advertised: Set<string> | undefined
+  let supported = new Set<string>()
+  const validators = new Map<string, ReturnType<typeof v2ReportValidator>>()
+  function validReport(capability: string, value: unknown) {
+    let validator = validators.get(capability)
+    if (!validator) {
+      validator = v2ReportValidator(capabilities[capability])
+      validators.set(capability, validator)
+    }
+    return validator.safeParse(value).success
+  }
   let snapshotId: string | undefined
   let nextBatch = 0
   let stage: 'catalog' | 'baseline' | 'live' = 'catalog'
@@ -42,6 +60,12 @@ export function createAdapterIngress(generation: string) {
     if (entries.some(entry => entry.capabilities.some(id => !advertised?.has(id)))) {
       throw new AdapterProtocolError('Resource uses a capability the adapter has not advertised.')
     }
+  }
+
+  /** The resources as Haku records them: supported capabilities only, and none without one. */
+  function served(entries: AdapterV1Resource[]) {
+    return entries.map(entry => ({ ...entry, capabilities: entry.capabilities.filter(id => supported.has(id)) }))
+      .filter(entry => entry.capabilities.length)
   }
 
   function requireKnown(key: string, capability: AdapterV1Resource['capabilities'][number]) {
@@ -66,14 +90,15 @@ export function createAdapterIngress(generation: string) {
     nextBatch++
     if (!frame.final) return null
     stage = 'baseline'
-    return { type: 'catalog.complete', snapshotId, seq: frame.seq, resources: [...resources.values()] }
+    return { type: 'catalog.complete', snapshotId, seq: frame.seq, resources: served([...resources.values()]) }
   }
 
   function process(frame: AdapterV1FromAdapter): IngressUpdate {
     if (frame.type === 'ready') {
       if (advertised) throw new AdapterProtocolError('Only one ready frame is allowed per connection.')
       advertised = new Set(frame.capabilities)
-      return frame
+      supported = new Set(frame.capabilities.filter(id => Object.hasOwn(capabilities, id)))
+      return { ...frame, capabilities: [...supported] }
     }
     if (!advertised) throw new AdapterProtocolError('The first adapter frame must be ready.')
     switch (frame.type) {
@@ -82,7 +107,12 @@ export function createAdapterIngress(generation: string) {
       case 'observations':
         if (stage === 'catalog') throw new AdapterProtocolError('Observations require a complete catalog.')
         for (const observation of frame.observations) requireKnown(observation.key, observation.capability)
-        return { ...frame, baseline: stage === 'baseline' }
+        {
+          const relevant = frame.observations.filter(item => supported.has(item.capability))
+          const accepted = relevant.filter(item => item.value === null || validReport(item.capability, item.value))
+          if (accepted.length < relevant.length) onRejected(relevant.length - accepted.length)
+          return { ...frame, observations: accepted, baseline: stage === 'baseline' }
+        }
       case 'baseline.end':
         if (stage !== 'baseline' || frame.snapshotId !== snapshotId) throw new AdapterProtocolError('Baseline must match the completed catalog snapshot.')
         stage = 'live'
@@ -96,11 +126,18 @@ export function createAdapterIngress(generation: string) {
         requireAdvertised(frame.upserts)
         for (const key of frame.retiredKeys) resources.delete(key)
         for (const resource of frame.upserts) resources.set(resource.key, resource)
-        break
+        const upserts = served(frame.upserts)
+        const unserved = frame.upserts.filter(resource => !upserts.some(item => item.key === resource.key)).map(resource => resource.key)
+        return { ...frame, upserts, retiredKeys: [...frame.retiredKeys, ...unserved] }
       }
       case 'event':
         if (stage !== 'live') throw new AdapterProtocolError('Events require a complete baseline.')
         requireKnown(frame.key, frame.capability)
+        if (!supported.has(frame.capability)) return null
+        if (!validReport(frame.capability, frame.value)) {
+          onRejected(1)
+          return null
+        }
         break
       case 'result':
         if (stage !== 'live') throw new AdapterProtocolError('Results require a complete baseline.')

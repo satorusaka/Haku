@@ -24,6 +24,7 @@ import { Switch } from "@/components/ui/switch"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 import { LiveShell } from "@/features/live-shell"
+import { useInstalledExtensions } from "@/features/extensions/data"
 import { ExtensionConnectionSection } from "./extension-connect"
 import { StatusBadge } from "@/shell/status-badge"
 import { useMediaQuery } from "@/shell/use-media-query"
@@ -118,6 +119,10 @@ function IntegrationContent({ integration, heading, error }: {
               <DetailRow label="Last contact">{lastContact(integration.lastGoodAt)}</DetailRow>
               <DetailRow label="Resources">{catalog.isError ? "Unavailable" : catalog.isPending ? "Loading…" : resourceCount(catalog.data)}</DetailRow>
               {cap.length > 0 && <DetailRow label="Capabilities" mono>{cap.join(", ")}</DetailRow>}
+              {integration.kind === "external" && integration.extensionId && <LinkedExtension id={integration.extensionId} />}
+              {integration.rejectedReports ? <DetailRow label="Rejected reports">
+                {`${integration.rejectedReports} since the server started. The adapter sent data that doesn’t match its capability.`}
+              </DetailRow> : null}
               <DetailRow label="Available to">Every Space</DetailRow>
             </dl>
             <p className="px-4 py-3 text-sm text-haku-secondary">{editorReach}</p>
@@ -342,4 +347,12 @@ function PolicyDialog({ integration, enabled, phone, open, onOpenChange, afterCl
       {change.isError && <Alert variant="error">{problemMessage(change.error)}</Alert>}
     </div>
   </ResponsiveOverlay>
+}
+
+/** The installed extension whose capabilities an external adapter provides (ADR-031). */
+function LinkedExtension({ id }: { id: string }) {
+  const extension = useInstalledExtensions().data?.find(item => item.id === id)
+  return <DetailRow label="Extension">{extension
+    ? <Link className="underline underline-offset-2" to={`/extensions/${extension.repository}`}>{extension.manifest.title}</Link>
+    : "Not installed"}</DetailRow>
 }

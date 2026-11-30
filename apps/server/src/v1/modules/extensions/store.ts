@@ -94,8 +94,8 @@ async function lockExtensionWidgets(db: PoolClient, id: string) {
 }
 
 async function connections(db: PoolClient, id: string) {
-  return (await db.query<{ id: string; name: string }>(`
-    SELECT id, name FROM haku_v1.integrations WHERE extension_id = $1 AND retired_at IS NULL ORDER BY id
+  return (await db.query<{ id: string; name: string; kind: string }>(`
+    SELECT id, name, kind FROM haku_v1.integrations WHERE extension_id = $1 AND retired_at IS NULL ORDER BY id
   `, [id])).rows
 }
 
@@ -109,7 +109,7 @@ export async function extensionImpact(db: PoolClient, extension: Installed) {
     JOIN haku_v1.displays AS display ON display.id = binding.display_id AND display.active_revision_id = binding.revision_id
     WHERE resource.integration_id = ANY($1::uuid[]) AND NOT display.archived ORDER BY display.id LIMIT 500
   `, [attached.map(connection => connection.id)])
-  return { connections: attached, displayIds: [...new Set([...used.flat(), ...rows.map(row => row.id)])].sort().slice(0, 500) }
+  return { connections: attached.map(({ id, name }) => ({ id, name })), displayIds: [...new Set([...used.flat(), ...rows.map(row => row.id)])].sort().slice(0, 500) }
 }
 
 function connectorIdentity(connector: V1JsonConnector) {
@@ -125,8 +125,11 @@ async function activateRelease(db: PoolClient, extension: Installed, next: strin
   const release = await getExtensionRelease(db, id, next)
   const attached = await connections(db, id)
   const connector = current?.connector
-  if (attached.length && (!next || !connector || !release?.connector || connectorIdentity(connector) !== connectorIdentity(release.connector))) {
-    throw conflict(next ? 'INCOMPATIBLE_CONNECTOR_IDENTITY' : 'EXTENSION_IN_USE')
+  if (attached.length && !next) throw conflict('EXTENSION_IN_USE')
+  // External adapters linked to the extension keep their own wire contract; the connector identity is for JSON connections.
+  if (attached.some(connection => connection.kind === 'http-json')
+    && (!connector || !release?.connector || connectorIdentity(connector) !== connectorIdentity(release.connector))) {
+    throw conflict('INCOMPATIBLE_CONNECTOR_IDENTITY')
   }
   const before = await widgetReferences(db, id, extension.activeVersion)
   const after = await widgetReferences(db, id, next)

@@ -1,18 +1,19 @@
 import { randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { adapterV1CapabilitySchema } from '@haku/contracts'
-import type { AdapterV1Invocation } from '@haku/contracts'
+import { v2StandardCapabilities } from '@haku/contracts'
+import type { AdapterV1Invocation, V2CapabilityRegistry } from '@haku/contracts'
 import type { Pool } from 'pg'
 import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
 import { auditedChange, recordAudit } from '../operations/audit.ts'
 import type { AuditActor } from '../operations/audit.ts'
+import { connectionCapabilities } from '../extensions/capabilities.ts'
 import { getExtension, getExtensionRelease, lockExtensions } from '../extensions/store.ts'
 import type { createContextIngress } from '../context/events.ts'
 import { AdapterProtocolError } from './adapter-ingress.ts'
 import { AdapterEndpointError } from './adapter-socket.ts'
 import { activeCatalogIdentities, applyResourceChanges, beginCatalogConnection, replaceResourceCatalog } from './catalog.ts'
-import type { IntegrationConfiguration } from './catalog.ts'
+import type { ExternalEnrollment, IntegrationConfiguration } from './catalog.ts'
 import { integrationCredentialCipher } from './credentials.ts'
 import { connectExternalAdapter } from './external-session.ts'
 import type { AdapterSessionUpdate } from './external-session.ts'
@@ -64,6 +65,8 @@ export function createIntegrationLifecycle(
   const connected = new Map<string, Connected>()
   const probes = new Set<Promise<Probe>>()
   const closing = new AbortController()
+  // Reports and events dropped for not matching their capability's schema, per connection, since the server started.
+  const rejected = new Map<string, number>()
 
   function changed(id: string) {
     for (const listener of listeners) listener(id)
@@ -79,6 +82,8 @@ export function createIntegrationLifecycle(
       return { status: 'incompatible', reachedBaseline: false } as const
     }
     observations.begin(id, generation)
+    const capabilities = stored.kind === 'external' ? await connectionCapabilities(pool, stored.extensionId) : v2StandardCapabilities
+    const onRejected = (count: number) => { rejected.set(id, Math.min((rejected.get(id) ?? 0) + count, Number.MAX_SAFE_INTEGER)) }
     let reachedBaseline = false
     let status: Status
     const pending: Connected['pending'] = new Map()
@@ -88,8 +93,8 @@ export function createIntegrationLifecycle(
         let current = true
         let identities: CatalogResourceIdentity[] | null | undefined
         if (update.type === 'ready') {
-          if (update.providerInstanceId !== providerInstanceId
-            || !update.capabilities.some(id => adapterV1CapabilitySchema.safeParse(id).success)) {
+          // The ingress keeps only the capabilities this connection may serve.
+          if (update.providerInstanceId !== providerInstanceId || !update.capabilities.length) {
             throw new AdapterProtocolError('Adapter identity or capabilities do not match this integration.')
           }
         } else if (update.type === 'catalog.complete') {
@@ -124,7 +129,7 @@ export function createIntegrationLifecycle(
         session = json.connect({ endpoint: stored.endpoint, allowPrivateEndpoint: stored.allowPrivateEndpoint, token: token ?? undefined },
           stored.connector, providerInstanceId, generation, onUpdate)
       } else {
-        session = await adapterFor(stored.kind)({ integrationId: id, ...stored }, onUpdate, socketOptions)
+        session = await adapterFor(stored.kind)({ integrationId: id, ...stored, capabilities, onRejected }, onUpdate, socketOptions)
       }
       connected.set(id, { generation, session, pending })
       if (signal.aborted) session.close()
@@ -183,7 +188,7 @@ export function createIntegrationLifecycle(
     })
   }
 
-  async function testConnection(input: IntegrationConfiguration): Promise<Probe> {
+  async function testConnection(input: IntegrationConfiguration, capabilities: V2CapabilityRegistry): Promise<Probe> {
     const { kind, endpoint, credential } = input
     let capabilityIds: string[] = []
     let providerInstanceId: string | undefined
@@ -198,10 +203,10 @@ export function createIntegrationLifecycle(
     try {
       closing.signal.addEventListener('abort', stop, { once: true })
       timer = setTimeout(stop, probeDeadlineMs)
-      session = await adapterFor(kind)({ endpoint, credential, integrationId: randomUUID(), generation: randomUUID() }, async update => {
+      session = await adapterFor(kind)({ endpoint, credential, integrationId: randomUUID(), generation: randomUUID(), capabilities }, async update => {
         if (update.type === 'ready') {
           providerInstanceId = update.providerInstanceId
-          capabilityIds = update.capabilities.filter(id => adapterV1CapabilitySchema.safeParse(id).success)
+          capabilityIds = update.capabilities
         }
         if (update.type === 'baseline.end') {
           resolveBaseline(providerInstanceId && capabilityIds.length
@@ -228,15 +233,25 @@ export function createIntegrationLifecycle(
     }
   }
 
-  function probeCandidate(input: IntegrationConfiguration) {
+  /** The capabilities a new or edited connection may serve; an extension link is only for external adapters. */
+  async function enrollmentCapabilities(input: ExternalEnrollment) {
+    if (!input.extensionId) return v2StandardCapabilities
+    if (input.kind !== 'external') throw new V1Problem(422, 'EXTENSION_LINK_UNSUPPORTED', 'Unprocessable Content')
+    await getExtension(pool, input.extensionId)
+    return connectionCapabilities(pool, input.extensionId)
+  }
+
+  async function probeCandidate(input: ExternalEnrollment) {
     if (closing.signal.aborted) throw new V1Problem(503, 'UNAVAILABLE', 'Service Unavailable')
     if (probes.size >= maximumProbes) throw new V1Problem(429, 'TRY_LATER', 'Too Many Requests', 1)
-    const probe = testConnection(input).finally(() => { probes.delete(probe) })
+    const capabilities = await enrollmentCapabilities(input)
+    if (probes.size >= maximumProbes) throw new V1Problem(429, 'TRY_LATER', 'Too Many Requests', 1)
+    const probe = testConnection(input, capabilities).finally(() => { probes.delete(probe) })
     probes.add(probe)
     return probe
   }
 
-  async function requireTestedProvider(input: IntegrationConfiguration) {
+  async function requireTestedProvider(input: ExternalEnrollment) {
     const probe = await probeCandidate(input)
     if (closing.signal.aborted) throw new V1Problem(503, 'UNAVAILABLE', 'Service Unavailable')
     if (probe.result !== 'ready') throw new V1Problem(422, 'INTEGRATION_TEST_FAILED', 'Unprocessable Content')
@@ -248,7 +263,8 @@ export function createIntegrationLifecycle(
     audit: AuditActor, action: 'integration.update' | 'integration.credential',
   ) {
     if (!current.providerInstanceId || input.kind !== current.kind) throw new V1Problem(409, 'PROVIDER_CHANGED', 'Conflict')
-    const providerInstanceId = await requireTestedProvider(input)
+    // The extension link is fixed for the connection's life.
+    const providerInstanceId = await requireTestedProvider({ ...input, extensionId: current.extensionId })
     if (providerInstanceId !== current.providerInstanceId) throw new V1Problem(409, 'PROVIDER_CHANGED', 'Conflict')
     const envelope = cipher.seal(id, input.credential)
     const updated = await auditedChange(pool, audit, action, [id], db =>
@@ -353,16 +369,24 @@ export function createIntegrationLifecycle(
         wake(id)
       }
     },
-    async test(input: IntegrationConfiguration) {
+    /** Dropped reports and events for a connection since the server started. */
+    rejectedReports(id: string) {
+      return rejected.get(id) ?? 0
+    },
+    async test(input: ExternalEnrollment) {
       const { result, capabilities } = await probeCandidate(input)
       return { result, capabilities }
     },
     /** Home Assistant and external adapters start with device control on (ADR-025) unless the Owner turns it off. */
-    async create(input: IntegrationConfiguration, audit: AuditActor, allowDeviceControl = true) {
+    async create(input: ExternalEnrollment, audit: AuditActor, allowDeviceControl = true) {
       const providerInstanceId = await requireTestedProvider(input)
       const created = await inV1Transaction(pool, async db => {
+        if (input.extensionId) {
+          await lockExtensions(db)
+          await getExtension(db, input.extensionId)
+        }
         const integration = await createIntegration(db, cipher, input, providerInstanceId)
-        await recordAudit(db, audit, 'integration.create', [integration.id])
+        await recordAudit(db, audit, 'integration.create', input.extensionId ? [integration.id, input.extensionId] : [integration.id])
         if (!allowDeviceControl) return integration
         const writable = await setIntegrationWritePolicy(db, integration.id, true)
         await recordAudit(db, audit, 'integration.write.enable', [integration.id])
@@ -388,6 +412,7 @@ export function createIntegrationLifecycle(
     async retire(id: string, audit: AuditActor) {
       await auditedChange(pool, audit, 'integration.retire', [id], db => retireIntegration(db, id))
       observations.forget(id)
+      rejected.delete(id)
       changed(id)
       wake(id)
     },

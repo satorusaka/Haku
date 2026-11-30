@@ -6,7 +6,7 @@ export type { FieldIssue } from './messages.ts'
 export { v1ConfigurationSchema, v1DraftParkingSchema, v1PublicationIssues } from './v1-publication.ts'
 export type { V1Configuration, V1DraftParking } from './v1-publication.ts'
 export {
-  adapterV1BatchSize, adapterV1CapabilitySchema, adapterV1EventSchema, adapterV1FrameBytes, adapterV1FromAdapterSchema, adapterV1FromHakuSchema,
+  adapterV1ArgumentsSchema, adapterV1BatchSize, adapterV1CapabilityNameSchema, adapterV1CapabilitySchema, adapterV1EventSchema, adapterV1FrameBytes, adapterV1FromAdapterSchema, adapterV1FromHakuSchema,
   adapterV1InvocationSchema, adapterV1MaxResources, adapterV1ResourceKeySchema, adapterV1ResourceSchema, adapterV1Subprotocol,
 } from './v1-adapter.ts'
 export type { AdapterV1FromAdapter, AdapterV1FromHaku, AdapterV1Invocation, AdapterV1Resource } from './v1-adapter.ts'

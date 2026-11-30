@@ -34,7 +34,7 @@ const stateEvent = z.object({
 type HomeAssistantState = z.infer<typeof state>
 type Observation = Extract<AdapterV1FromAdapter, { type: 'observations' }>['observations'][number]
 type HomeAssistantResource = { descriptor: AdapterV1Resource; observedAt: string; eventAt: string; available: boolean }
-type LightEvent = Omit<Extract<AdapterV1FromAdapter, { type: 'event'; capability: typeof capability }>, 'v' | 'generation' | 'seq'>
+type LightEvent = Omit<Extract<AdapterV1FromAdapter, { type: 'event' }>, 'v' | 'generation' | 'seq'>
 type InvocationOutcome = Extract<AdapterSessionUpdate, { type: 'result' }>['outcome']
 
 function isLight(id: string) {
@@ -52,7 +52,7 @@ function reportedTime(value: string) {
 }
 
 /** Home Assistant reports brightness as 0-255 while a dimmable light is on; Haku reports it as a 0-100 level (ADR-024). */
-function lightReport(value: HomeAssistantState) {
+function lightReport(value: HomeAssistantState): { isOn: boolean; level?: number } {
   const isOn = value.state === 'on'
   const brightness = value.attributes.brightness
   return isOn && typeof brightness === 'number' && Number.isFinite(brightness) && brightness >= 0 && brightness <= 255
@@ -308,6 +308,9 @@ export async function connectHomeAssistant(
     const parsed = adapterV1InvocationSchema.safeParse(input)
     if (!parsed.success) return false
     const invocation = parsed.data
+    // Home Assistant lights take only setPower with a boolean isOn.
+    if (invocation.capability !== capability || invocation.action !== 'setPower' || typeof invocation.args.isOn !== 'boolean'
+      || Object.keys(invocation.args).length !== 1) return false
     if (invoking.has(invocation.key) || Date.parse(invocation.expiresAt) <= Date.now()) return false
     for (const [entity, resource] of known) {
       if (resource.descriptor.key !== invocation.key) continue

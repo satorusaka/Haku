@@ -81,6 +81,8 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
       return "Another installed extension already defines a capability in this release. Nothing was installed."
     case "EXTENSION_CAPABILITY_CHANGED":
       return "This release changes a capability Haku already has. The publisher must give a changed capability a new version, such as .v2."
+    case "EXTENSION_LINK_UNSUPPORTED":
+      return "Only an external adapter can provide an extension’s capabilities."
     case "EXTENSION_CAPABILITY_IN_USE":
       return "Widgets still use a capability this would remove. Remove those widgets first, or keep a release that defines it."
     case "EXTENSION_ALREADY_INSTALLED":

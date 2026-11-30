@@ -25,8 +25,8 @@ function matches(value: EventValue, predicate: V1RuleDraft['predicate']) {
   if (predicate.field === 'isOn') return 'isOn' in value && value.isOn === predicate.value
   if (!('value' in value)) return false
   if (predicate.field === 'unit') return value.unit === predicate.value
-  if (predicate.comparison === 'gt') return value.value > predicate.value
-  if (predicate.comparison === 'lt') return value.value < predicate.value
+  if (predicate.comparison === 'gt') return typeof value.value === 'number' && value.value > predicate.value
+  if (predicate.comparison === 'lt') return typeof value.value === 'number' && value.value < predicate.value
   return value.value === predicate.value
 }
 

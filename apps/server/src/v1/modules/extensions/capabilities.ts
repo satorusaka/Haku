@@ -110,3 +110,19 @@ export async function requireCapabilitiesUnused(db: PoolClient, removed: string[
   }))).slice(0, 100)
   throw new V1Problem(409, 'EXTENSION_CAPABILITY_IN_USE', 'Conflict', undefined, { affectedDisplayIds: displays.map(row => row.id), issues })
 }
+
+/**
+ * The capabilities a connection may serve: the standard ones, plus those its linked extension's active release
+ * defines. Only such a connection can supply resources for an extension's capabilities.
+ */
+export async function connectionCapabilities(db: Pool | PoolClient, extensionId: string | null): Promise<V2CapabilityRegistry> {
+  if (!extensionId) return v2StandardCapabilities
+  const { rows } = await db.query<{ definition: V2CapabilityDefinition }>(`
+    SELECT definition FROM haku_v1.extensions AS extension
+    JOIN haku_v1.extension_releases AS release ON release.extension_id = extension.id AND release.version = extension.active_version
+    CROSS JOIN LATERAL jsonb_array_elements(release.capabilities) AS definition
+    WHERE extension.id = $1
+  `, [extensionId])
+  const own = rows.map(({ definition: { name, ...contract } }) => [name, contract] as const)
+  return { ...Object.fromEntries(own), ...v2StandardCapabilities }
+}
