@@ -14,7 +14,7 @@ type Action =
   | 'display.create' | 'display.rename' | 'display.archive' | 'display.publish'
   | 'display.settings' | 'display.settings.import' | 'display.pin.set' | 'display.pin.clear'
   | 'household.location.set' | 'household.location.clear' | 'background.upload' | 'background.delete'
-  | 'pairing.link' | 'pairing.redeem' | 'pairing.revoke' | 'control.grant' | 'control.revoke'
+  | 'pairing.link' | 'pairing.redeem' | 'pairing.revoke' | 'pairing.unpair' | 'control.grant' | 'control.revoke'
   | 'integration.create' | 'integration.update' | 'integration.credential' | 'integration.enable'
   | 'integration.write.enable' | 'integration.write.disable'
   | 'integration.disable' | 'integration.reconnect' | 'integration.retire'

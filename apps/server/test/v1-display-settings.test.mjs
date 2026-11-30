@@ -232,4 +232,9 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   const cleared = await body('DELETE', path + '/pin')
   assert.equal(cleared.pinSet, false)
   assert.equal((await body('GET', '/runtime/settings', undefined, 200, pairing)).pin, null)
+
+  // A display unpairs itself from its settings page (ADR-029); the pairing then reads as revoked.
+  const unpaired = await call('DELETE', '/runtime/session', undefined, 204, pairing)
+  assert.match(unpaired.headers['set-cookie'], /Max-Age=0|Expires=Thu, 01 Jan 1970/)
+  assert.equal((await body('GET', '/runtime/session', undefined, 410, pairing)).code, 'PAIRING_REVOKED')
 })
