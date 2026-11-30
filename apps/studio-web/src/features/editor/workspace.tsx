@@ -34,7 +34,7 @@ import { PhonePreview } from "./phone-preview"
 
 const orientations = ["landscape", "portrait"] as const
 
-export function EditorWorkspace({ name, initial, store: suppliedStore, header, controls, notices, feedback, pagesLink, target, catalog, resources = [], readOnly = false, viewConfiguration, editorLink, narrowShell, narrowStatus, saveState, copyTargets = [], onCopyPage }: {
+export function EditorWorkspace({ name, initial, store: suppliedStore, header, controls, notices, feedback, pagesLink, target, catalog, resources = [], readOnly = false, viewConfiguration, editorLink, narrowShell, narrowStatus, saveState, copyTargets = [], onCopyPage, reportedScreen }: {
   name: string; initial: EditorDraft; store?: ReturnType<typeof createEditorStore>; header?: ReactNode; controls?: ReactNode; notices?: ReactNode;
   /** Installed widgets that can be added, previewed and configured. */
   catalog: WidgetCatalog;
@@ -50,6 +50,8 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   /** Other displays a page can be copied to, and the action that adds the copy to that display's draft. */
   copyTargets?: { id: string; name: string }[]
   onCopyPage?: (page: EditorPage, targetId: string) => Promise<void>
+  /** The screen the paired display last reported, offered as a screen size. */
+  reportedScreen?: { widthCssPx: number; heightCssPx: number } | null
 }) {
   const [store] = useState(() => suppliedStore ?? createEditorStore(initial))
   const { draft, before, after, undo, redo, commit } = useStore(store)
@@ -328,7 +330,9 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
               setWidgetIds([widget.id])
               setFocusWidget({ id: widget.id })
             }} />
-          : <DisplayInspector name={name} configuration={configuration} orientation={orientation} pages={pages} onRevealPage={revealPage} />}
+          : <DisplayInspector name={name} configuration={configuration} orientation={orientation} pages={pages} onRevealPage={revealPage}
+            readOnly={readOnly} reportedScreen={reportedScreen}
+            onChangeConfiguration={viewConfiguration ? undefined : next => commit({ ...draft, configuration: next })} />}
       </aside>
     </div> : narrowContent}
     <WidgetPicker open={picker} onOpenChange={setPicker} catalog={catalog} pageName={selected?.name ?? pages[0]?.name}

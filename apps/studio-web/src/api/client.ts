@@ -4,6 +4,10 @@ import {
   v1AccountPageSchema,
   v1AuthStateSchema,
   v1DisplayDraftSchema,
+  v1DisplaySettingsDocumentSchema,
+  v1HouseholdSchema,
+  type V1DisplaySettings,
+  type V1HouseholdLocation,
   v1InstalledWidgetPageSchema,
   v1WidgetVersionSchema,
   type V1DraftParking,
@@ -51,6 +55,8 @@ export type Configuration = Draft["configuration"]
 export type Integration = ReturnType<typeof v1IntegrationSchema.parse>
 export type IntegrationResource = ReturnType<typeof v1ResourcePageSchema.parse>["items"][number]
 export type SpaceResource = ReturnType<typeof v1SpaceResourcePageSchema.parse>["items"][number]
+export type DisplaySettingsDocument = ReturnType<typeof v1DisplaySettingsDocumentSchema.parse>
+export type Household = ReturnType<typeof v1HouseholdSchema.parse>
 export type ConnectionKind = "home-assistant" | "external"
 export type ConnectionConfig = { kind: ConnectionKind; name: string; endpoint: string; credential: string }
 
@@ -128,6 +134,21 @@ export const studioApi = {
   revision: (displayId: string, revisionId: string, signal?: AbortSignal) =>
     apiV1(`/displays/${path(displayId)}/publications/${path(revisionId)}`, v1DisplayRevisionSchema, { signal }),
   revisions: (id: string, signal?: AbortSignal) => all(`/displays/${path(id)}/publications`, v1DisplayRevisionPageSchema, signal),
+
+  /** Settings stored on the server for each display (ADR-030), with its reported screen and appearance schedule. */
+  displaySettings: (displayId: string, signal?: AbortSignal) =>
+    apiV1(`/displays/${path(displayId)}/settings`, v1DisplaySettingsDocumentSchema, { signal }),
+  saveDisplaySettings: (displayId: string, expectedVersion: number, settings: V1DisplaySettings) =>
+    apiV1(`/displays/${path(displayId)}/settings`, v1DisplaySettingsDocumentSchema, { method: "PUT", body: { expectedVersion, settings } }),
+  /** Owner only. The display checks the PIN itself, so it works offline (ADR-029). */
+  setSettingsPin: (displayId: string, pin: string) =>
+    apiV1(`/displays/${path(displayId)}/settings/pin`, v1DisplaySettingsDocumentSchema, { method: "PUT", body: { pin } }),
+  clearSettingsPin: (displayId: string) =>
+    apiV1(`/displays/${path(displayId)}/settings/pin`, v1DisplaySettingsDocumentSchema, { method: "DELETE" }),
+  household: (signal?: AbortSignal) => apiV1("/household", v1HouseholdSchema, { signal }),
+  /** Owner only. Sunrise and sunset for Automatic appearance come from this location (ADR-027). */
+  setHouseholdLocation: (location: V1HouseholdLocation) => apiV1("/household/location", v1HouseholdSchema, { method: "PUT", body: location }),
+  clearHouseholdLocation: () => apiV1("/household/location", v1HouseholdSchema, { method: "DELETE" }),
 
   /** Owner only. */
   pairings: (displayId: string, signal?: AbortSignal) => all(`/displays/${path(displayId)}/pairings`, v1PairingPageSchema, signal),

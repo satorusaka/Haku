@@ -1,0 +1,76 @@
+import { generateGrid, gridFits, type DisplayZoom, type GridProfile, type Orientation, type V1Configuration } from "@haku/contracts"
+
+// Changing a display's screen size or zoom (ADR-028). The grid is generated from the size and zoom; placements that
+// still fit keep their cells, and the rest stay on their page unplaced, so the editor asks for them before publishing.
+
+export type ScreenPreset = { id: string; label: string; widthCssPx: number; heightCssPx: number }
+
+/** Common panels, in landscape CSS px. Portrait swaps the sides. */
+export const screenPresets: ScreenPreset[] = [
+  { id: "7in", label: "7″ · 800 × 480", widthCssPx: 800, heightCssPx: 480 },
+  { id: "10in", label: "10″ · 1024 × 600", widthCssPx: 1024, heightCssPx: 600 },
+  { id: "wxga", label: "1280 × 800", widthCssPx: 1280, heightCssPx: 800 },
+  { id: "fhd", label: "1920 × 1080", widthCssPx: 1920, heightCssPx: 1080 },
+]
+
+export type Screen = { widthCssPx: number; heightCssPx: number }
+
+/** The screen in the orientation's shape: landscape is wider than tall, portrait taller than wide. */
+export function orientScreen(screen: Screen, orientation: Orientation): Screen {
+  const long = Math.max(screen.widthCssPx, screen.heightCssPx)
+  const short = Math.min(screen.widthCssPx, screen.heightCssPx)
+  return orientation === "landscape" ? { widthCssPx: long, heightCssPx: short } : { widthCssPx: short, heightCssPx: long }
+}
+
+/** The preset matching a profile's screen in either orientation, or "custom". */
+export function presetFor(screen: Screen | undefined) {
+  if (!screen) return "custom"
+  const { widthCssPx, heightCssPx } = orientScreen(screen, "landscape")
+  return screenPresets.find(preset => preset.widthCssPx === widthCssPx && preset.heightCssPx === heightCssPx)?.id ?? "custom"
+}
+
+export type ScreenChange = {
+  configuration: V1Configuration
+  /** Placements moved to Unplaced, per orientation. */
+  unplaced: Partial<Record<Orientation, number>>
+  /** The new grid for each enabled orientation. */
+  grids: Partial<Record<Orientation, GridProfile>>
+}
+
+/**
+ * Applies a screen size and zoom to every enabled orientation. Returns null when no grid fits that screen at that zoom.
+ * The screen is given in landscape or portrait shape; each orientation uses it turned to match.
+ */
+export function changeScreen(configuration: V1Configuration, screen: Screen, zoom: DisplayZoom): ScreenChange | null {
+  const profiles: V1Configuration["profiles"] = {}
+  const grids: ScreenChange["grids"] = {}
+  for (const orientation of ["landscape", "portrait"] as const) {
+    if (!configuration.profiles[orientation]) continue
+    const grid = generateGrid(orientScreen(screen, orientation), zoom)
+    if (!grid) return null
+    profiles[orientation] = grid
+    grids[orientation] = grid
+  }
+  const unplaced: ScreenChange["unplaced"] = {}
+  const pages = configuration.pages.map(page => {
+    const layouts: typeof page.layouts = { ...page.layouts }
+    for (const orientation of ["landscape", "portrait"] as const) {
+      const layout = page.layouts[orientation]
+      const profile = profiles[orientation]
+      if (!layout || !profile) continue
+      const kept = layout.placements.filter(item => gridFits(profile, item))
+      const moved = layout.placements.length - kept.length
+      if (moved) unplaced[orientation] = (unplaced[orientation] ?? 0) + moved
+      layouts[orientation] = { ...layout, placements: kept }
+    }
+    return { ...page, layouts }
+  })
+  return { configuration: { ...configuration, profiles, pages }, unplaced, grids }
+}
+
+/** "2 widgets move to Unplaced" for the confirmation, or null when every widget keeps its place. */
+export function unplacedSummary(unplaced: ScreenChange["unplaced"]) {
+  const total = (unplaced.landscape ?? 0) + (unplaced.portrait ?? 0)
+  if (!total) return null
+  return `${total} ${total === 1 ? "placement moves" : "placements move"} to Unplaced`
+}

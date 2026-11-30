@@ -10,6 +10,8 @@ import { orientationLabel, type DraftWidget, type EditorPage } from "./model"
 import { findPlacement } from "./placement"
 import { widgetName } from "./widget-inspector"
 import { isLight, type WidgetCatalog } from "./catalog"
+import { ScreenControls } from "./screen-inspector"
+import type { Screen } from "./screen"
 
 export const inspectorLabel = "font-mono text-xs/4 font-normal tracking-wider text-haku-secondary uppercase sm:text-xs/4"
 
@@ -40,12 +42,15 @@ function ListRow({ icon, label, note, current, onClick }: { icon: IconSvgElement
 }
 
 /** The inspector shown when nothing on the canvas is selected. */
-export function DisplayInspector({ name, configuration, orientation, pages, onRevealPage }: {
+export function DisplayInspector({ name, configuration, orientation, pages, onRevealPage, readOnly = true, reportedScreen, onChangeConfiguration }: {
   name: string
   configuration: V1Configuration
   orientation: Orientation
   pages: EditorPage[]
   onRevealPage: (id: string) => void
+  readOnly?: boolean
+  reportedScreen?: Screen | null
+  onChangeConfiguration?: (configuration: V1Configuration) => void
 }) {
   const profile: GridProfile | undefined = configuration.profiles[orientation]
   const enabled = (["landscape", "portrait"] as const).filter(item => configuration.profiles[item])
@@ -56,9 +61,15 @@ export function DisplayInspector({ name, configuration, orientation, pages, onRe
     </div>
     <InspectorSection title="Display">
       <Property icon={Rotate01Icon} label="Orientation" value={enabled.map(item => orientationLabel[item]).join(" · ")} />
-      {profile && <Property icon={Maximize01Icon} label="Resolution" value={`${profile.widthCssPx} × ${profile.heightCssPx}`} />}
+      {profile && !onChangeConfiguration && <Property icon={Maximize01Icon} label="Resolution" value={`${profile.widthCssPx} × ${profile.heightCssPx}`} />}
       {profile && <Property icon={GridViewIcon} label="Grid" value={`${profile.cols} × ${profile.rows}`} />}
     </InspectorSection>
+    {onChangeConfiguration && <InspectorSection title="Screen">
+      <div className="grid gap-3">
+        <ScreenControls configuration={configuration} orientation={orientation} reportedScreen={reportedScreen} readOnly={readOnly}
+          labelClassName="text-sm text-haku-secondary" onChange={onChangeConfiguration} />
+      </div>
+    </InspectorSection>}
     <InspectorSection title="Pages">
       <div role="group" aria-label="Pages" className="grid gap-0.5">{pages.map((page, index) => {
         const home = page.id === configuration.homePageId
