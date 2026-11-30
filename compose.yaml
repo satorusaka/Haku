@@ -79,23 +79,6 @@ services:
         host_ip: ${HAKU_BIND_ADDRESS:-127.0.0.1}
     networks: [data, egress]
 
-  postgres:
-    profiles: [dev]
-    image: postgres:17
-    environment:
-      POSTGRES_USER: haku
-      POSTGRES_PASSWORD: ${HAKU_DB_PASSWORD:-haku-local-only}
-      POSTGRES_DB: haku
-    ports:
-      - "127.0.0.1:${HAKU_DB_PORT:-5432}:5432"
-    volumes:
-      - haku-postgres:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U haku -d haku"]
-      interval: 3s
-      timeout: 3s
-      retries: 10
-
 networks:
   data:
     internal: true
@@ -103,7 +86,6 @@ networks:
 
 volumes:
   v1_pg_data: {}
-  haku-postgres: {}
 
 secrets:
   db_bootstrap_password:

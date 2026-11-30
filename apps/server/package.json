@@ -7,20 +7,17 @@
   },
   "devDependencies": {
     "@types/pg": "8.23.1",
-    "@types/qrcode": "1.5.6",
     "@types/ws": "8.18.2"
   },
   "dependencies": {
     "@fastify/cookie": "11.1.5",
-    "@fastify/rate-limit": "11.2.2",
     "@fastify/static": "10.1.11",
     "@fastify/websocket": "11.3.7",
+    "@haku/contracts": "*",
     "fastify": "5.12.8",
     "openid-client": "6.9.0",
     "pg": "8.23.1",
-    "qrcode": "1.5.4",
     "ws": "8.23.0",
-    "zod": "4.6.7",
-    "@haku/contracts": "*"
+    "zod": "4.6.7"
   }
 }

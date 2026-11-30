@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import test from 'node:test'
+import { referenceProfile, v1ConfigurationSchema, v1PublicationIssues } from '@haku/contracts'
+
+const definitionId = randomUUID()
+const widgets = [randomUUID(), randomUUID()].map(id => ({ id, definitionId, bindings: {}, settings: {} }))
+
+function issues(...placements) {
+  const config = v1ConfigurationSchema.parse({
+    formatVersion: 1, defaultOrientation: 'landscape', profiles: { landscape: referenceProfile }, homePageId: 'home', pageOrder: ['home'],
+    pages: [{ id: 'home', name: 'Home', background: null, widgets: widgets.slice(0, placements.length), layouts: {
+      landscape: { type: 'grid', placements: placements.map((placement, index) => ({ instanceId: widgets[index].id, cols: 2, rows: 2, ...placement })) },
+    } }],
+  })
+  return v1PublicationIssues(config).map(({ path, code }) => [path, code])
+}
+
+const placementPath = '/configuration/pages/0/layouts/landscape/placements/'
+
+test('accepts placements at the right and bottom edges and placements that share an edge', () => {
+  assert.deepEqual(issues({ col: 0, row: 0 }, { col: 8, row: 4 }), [])
+  assert.deepEqual(issues({ col: 0, row: 0 }, { col: 2, row: 0 }), [])
+})
+
+test('rejects placements beyond the right or bottom edge', () => {
+  for (const change of [{ col: 9, row: 0 }, { col: 0, row: 5 }]) {
+    assert.deepEqual(issues(change), [[placementPath + 0, 'OUT_OF_BOUNDS']])
+  }
+})
+
+test('rejects placements that overlap by one cell', () => {
+  assert.deepEqual(issues({ col: 0, row: 0 }, { col: 1, row: 1 }), [[placementPath + 1, 'OVERLAPPING_PLACEMENT']])
+})

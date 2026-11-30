@@ -15,7 +15,7 @@
     "typecheck": "tsc --noEmit && npm run typecheck --workspace @haku/studio-web",
     "build": "npm run build --workspaces --if-present",
     "test": "node --test && npm run test --workspace @haku/studio-web",
-    "start": "npm run start --workspace @haku/server"
+    "start": "npm run start --workspace @haku/server -- serve-v1"
   },
   "devDependencies": {
     "@types/node": "22.20.1",
