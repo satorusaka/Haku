@@ -1,8 +1,9 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { gridPitch, gridRect } from '@haku/contracts'
+import { DisplayBackground, type BackgroundImageUrl } from './v2/background.tsx'
 import { StyleContext, StyledSurface, useDisplayStyle } from './v2/surface.tsx'
 import { defaultDisplayStyle, styleVariables, type DisplayStyle } from './v2/style.ts'
-import type { GridProfile, V1CommandRequest, V1Configuration } from '@haku/contracts'
+import type { GridProfile, V1Background, V1CommandRequest, V1Configuration } from '@haku/contracts'
 
 export type DisplayIntent = Pick<V1CommandRequest, 'instanceId' | 'inputKey' | 'action' | 'args'>
 /** A command's local state: the requested value, whether it's still sending, and an outcome tag with its tone (display-runtime.md). */
@@ -25,11 +26,15 @@ export function DisplaySurface({ theme, style, children }: { theme?: 'dark' | 'l
   return <StyledSurface style={resolved}>{children}</StyledSurface>
 }
 
-export function DisplayGrid({ page, layout, profile, renderWidget }: {
+export function DisplayGrid({ page, layout, profile, renderWidget, background = page.background, imageUrl }: {
   page: Page
   layout: Layout | undefined
   profile: GridProfile
   renderWidget: (widget: DisplayWidget, rows: number, cols: number) => ReactNode
+  /** The background to show: the page's, or the display default when the page has none. */
+  background?: V1Background | null
+  /** Loads image backgrounds; without it they show the canvas colour. */
+  imageUrl?: BackgroundImageUrl
 }) {
   const widgets = new Map(page.widgets.map(widget => [widget.id, widget]))
   const placements = [...(layout?.placements ?? [])].sort((a, b) => a.row - b.row || a.col - b.col)
@@ -38,8 +43,9 @@ export function DisplayGrid({ page, layout, profile, renderWidget }: {
   const style = { ...surface, cellPitch: gridPitch(profile) }
   return <StyleContext.Provider value={style}><section className="hd-grid" aria-label={page.name} style={{
     ...styleVariables(style) as CSSProperties,
-    width: profile.widthCssPx, height: profile.heightCssPx, backgroundColor: page.background?.type === 'solid' ? page.background.color : undefined,
+    width: profile.widthCssPx, height: profile.heightCssPx,
   }}>
+    <DisplayBackground background={background} sizeCssPx={Math.max(profile.widthCssPx, profile.heightCssPx)} imageUrl={imageUrl} />
     {placements.map(placement => {
       const widget = widgets.get(placement.instanceId)
       if (!widget) return null
@@ -55,6 +61,9 @@ export function DisplayGrid({ page, layout, profile, renderWidget }: {
 export { WidgetV2, resolveColor } from './v2/widget.tsx'
 export type { WidgetIntent } from './v2/widget.tsx'
 export { StyledSurface, useDisplayStyle } from './v2/surface.tsx'
+export { DisplayBackground } from './v2/background.tsx'
+export type { BackgroundImageUrl } from './v2/background.tsx'
+export { keyRamp, renditionWidth, shaderAnimates, shaderFrame } from './v2/background.ts'
 export { defaultDisplayStyle, referenceCellPitch, styleVariables, tintColor, typeRoles } from './v2/style.ts'
 export type { Appearance, DisplayStyle, RenderingMode, Surface, TypeRole } from './v2/style.ts'
 export { evaluate } from './v2/expressions.ts'

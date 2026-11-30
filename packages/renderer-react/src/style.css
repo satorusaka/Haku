@@ -26,6 +26,10 @@
 }
 [data-haku-display-theme] .hd-grid { position: relative; flex: none; overflow: hidden; background: var(--hd-canvas); }
 [data-haku-display-theme] .hd-placement { position: absolute; }
+/* Backgrounds sit under the placements and never take touches (ADR-005). */
+[data-haku-display-theme] .hd-background { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+[data-haku-display-theme] .hd-background img { width: 100%; height: 100%; display: block; user-select: none; }
+[data-haku-display-theme] .hd-background-dim { position: absolute; inset: 0; background: #000; }
 [data-haku-display-theme] .hd-light-status { position: absolute; inset: auto 8px 8px; overflow: hidden; padding: 2px 3px; border-radius: 3px; background: var(--hd-well); color: var(--hd-well-text); font: 450 11px/1 "Geist Mono Variable", ui-monospace, monospace; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; pointer-events: none; }
 /* Status tags carry a short tone bar so stale, failed and unconfirmed states stay distinct without relying on colour alone (R20). */
 [data-haku-display-theme] .hd-light-status[data-tone="warning"],
