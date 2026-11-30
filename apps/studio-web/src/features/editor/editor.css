@@ -63,6 +63,9 @@
   isolation: isolate;
   overflow: hidden;
   border-radius: var(--editor-bezel);
+  /* A shader's WebGL canvas gets its own compositing layer, which Safari doesn't clip to a rounded overflow box
+     inside the transformed canvas, so it painted over the bezel. A clip path clips composited layers too. */
+  clip-path: inset(0 round var(--editor-bezel));
 }
 .editor-grid-guides {
   position: absolute;

@@ -97,3 +97,12 @@ export type V1OwnerOverview = z.infer<typeof v1OwnerOverviewSchema>
 
 /** One display's active revision with live widget states, for the Overview display wall. Null before its first publication. */
 export const v1OwnerDisplayLiveSchema = z.object({ displayId: id, snapshot: v1RuntimeSnapshotSchema.nullable() })
+
+/** An uploaded background image (HAK-126). Renditions are WebP widths the server made. */
+export const v1BackgroundImageSchema = z.object({
+  id, label: name, width: z.int().positive(), height: z.int().positive(), bytes: z.int().nonnegative(), uploadedAt: date,
+  renditions: z.array(z.int().positive()).max(8),
+})
+export const v1BackgroundImagePageSchema = page(v1BackgroundImageSchema)
+/** Images share one household allowance. */
+export const v1BackgroundImageUsageSchema = z.object({ usedBytes: z.int().nonnegative(), capBytes: z.int().positive(), count: z.int().nonnegative() })

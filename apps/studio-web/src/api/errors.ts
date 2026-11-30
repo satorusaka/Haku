@@ -29,6 +29,12 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
     case "INCOMPATIBLE_SERVER":
     case "UNSUPPORTED_PROTOCOL":
       return "This version of Studio doesn’t match the server. Reload the page to update it."
+    case "IMAGE_STORAGE_FULL":
+      return "Background images have used the household’s 1 GB. Delete images you no longer use, then try again."
+    case "IMAGE_IN_USE":
+      return "A draft or a published display shows this image. Choose another background there first."
+    case "INVALID_IMAGE":
+      return "Haku couldn’t read that image. Use a JPEG, PNG, WebP or AVIF file up to 20 MB."
     case "SETTINGS_CHANGED":
       return "Someone changed these settings at the same time. Haku loaded their change; make yours again."
     case "SETTINGS_LIMIT":

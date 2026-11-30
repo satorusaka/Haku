@@ -1,6 +1,6 @@
 import { ReactFlow, useReactFlow, useViewport, type Node, type NodeProps, type NodeChangeset, type OnNodeDrag, type Viewport } from "@xyflow/react"
-import { DisplayGrid, DisplaySurface } from "@haku/renderer-react"
-import { gridRect, gridMetrics, type GridProfile, type Orientation, type V1Configuration } from "@haku/contracts"
+import { DisplayGrid, DisplaySurface, type DisplayStyle } from "@haku/renderer-react"
+import { gridPitch, gridRect, gridMetrics, type GridProfile, type Orientation, type V1Background, type V1Configuration } from "@haku/contracts"
 import { cloneElement, Fragment, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react"
 import type React from "react"
 import type { IconSvgElement } from "@hugeicons/react"
@@ -13,7 +13,8 @@ import { ToolbarButton, ToolbarGroup } from "@/components/ui/toolbar"
 import { StudioIcon } from "@/components/haku/icon"
 import { StatusBadge } from "@/shell/status-badge"
 import { orderedPages } from "@/features/displays/page-order"
-import { PAGE_BEZEL_SIZE, PAGE_ORIGIN_Y, pageOrigins, type DraftWidget, type EditorPage, type ParkedPosition, type Point } from "./model"
+import { backgroundImageUrl } from "@/api/client"
+import { PAGE_BEZEL_SIZE, PAGE_ORIGIN_Y, pageOrigins, pageStyle, type DraftWidget, type EditorPage, type ParkedPosition, type Point } from "./model"
 import { defaultParking, findPlacement, findWidget, placementIssue, type Footprint, type WidgetMove } from "./placement"
 import { widgetName, type BindableLight } from "./widget-inspector"
 import { defaultFootprint, footprintsFor, previewState, WidgetPreview, type CatalogEntry, type WidgetCatalog } from "./catalog"
@@ -84,6 +85,9 @@ type PageNode = Node<{
   addWidget?: () => void
   actions: ReactNode
   menu?: EditorMenuEntry[]
+  /** The display's look with the page's overrides; the reference style without display settings. */
+  style?: DisplayStyle
+  background: V1Background | null
 }, "page">
 
 /** Guide positions inside the guides box: its edges and every gutter centre between cells. */
@@ -128,8 +132,8 @@ function PageFrame({ data }: NodeProps<PageNode>) {
     <div className="relative" style={{ marginInline: PAGE_BEZEL_SIZE, top: PAGE_BEZEL_SIZE }}>
       <div aria-hidden className="editor-bezel" data-selected={data.selected} />
       <div className="editor-display-screen">
-        <DisplaySurface><DisplayGrid page={page} layout={undefined} profile={profile}
-          renderWidget={() => null} /></DisplaySurface>
+        <DisplaySurface style={data.style}><DisplayGrid page={page} layout={undefined} profile={profile} background={data.background}
+          imageUrl={backgroundImageUrl} renderWidget={() => null} /></DisplaySurface>
         {data.showGrid && <GridGuides profile={profile} />}
         {data.empty && <div className="pointer-events-none absolute inset-0 grid place-content-center gap-2 text-center text-white [text-shadow:0_1px_4px_#000]">
           <p className="text-2xl font-medium">Empty page</p>
@@ -149,6 +153,7 @@ type WidgetNode = Node<{
   menu?: EditorMenuEntry[]; openMenu?: () => void
   /** Half the grid gap: the selection ring and resize arc run along the gutter centre this far outside the widget. */
   ringOffset?: number
+  style?: DisplayStyle
 }, "widget">
 type DropNode = Node<{ invalid: boolean; label?: string; issue?: string }, "drop">
 type EditorNode = PageNode | WidgetNode | DropNode
@@ -198,7 +203,7 @@ function WidgetFrame({ data, selected }: NodeProps<WidgetNode>) {
   return <NodeMenu label={`Actions for ${widgetName(data.widget)}`} entries={data.ghost ? undefined : data.menu} onOpen={data.openMenu}
     trigger={<div className="editor-widget" data-selected={showSelection} data-ghost={data.ghost}
       style={{ "--editor-ring-offset": `${data.ringOffset ?? 4}px` } as CSSProperties} />}>
-    <DisplaySurface><WidgetPreview widget={data.widget} entry={data.entry} rows={data.rows} cols={data.cols}
+    <DisplaySurface style={data.style}><WidgetPreview widget={data.widget} entry={data.entry} rows={data.rows} cols={data.cols}
       state={previewState(data.widget, data.entry, data.resources)} /></DisplaySurface>
     {resize && showSelection && <button type="button" className="editor-resize nodrag nopan" aria-label="Resize widget"
       onPointerDown={event => {
@@ -239,7 +244,9 @@ function DropFrame({ data }: NodeProps<DropNode>) {
 const nodeTypes = { page: PageFrame, widget: WidgetFrame, drop: DropFrame }
 
 export function EditorCanvas({ configuration, orientation, selected, focusPage, focusWidget, onSelect, onAddWidget, actions, pageMenu, widgetMenu, toolbar,
-  selectedWidgets, onSelectWidgets, onMoveWidgets, parking, resources, catalog, readOnly = false, chrome = 0 }: {
+  selectedWidgets, onSelectWidgets, onMoveWidgets, parking, resources, catalog, readOnly = false, chrome = 0, displayStyle }: {
+  /** The display's settings as a style, so pages preview as they will look; omitted in fixtures. */
+  displayStyle?: Omit<DisplayStyle, "cellPitch">
   configuration: V1Configuration
   orientation: Orientation
   selected: string | undefined
@@ -332,6 +339,8 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
     if (!userMoved.current) void flow.setViewport({ ...viewport, y: viewport.y + chrome - previous })
   }, [chrome, flow])
 
+  const styleFor = (page: EditorPage): DisplayStyle | undefined => displayStyle && profile
+    ? { ...pageStyle(displayStyle, page), cellPitch: gridPitch(profile) } : undefined
   if (profile) {
     for (const [index, page] of pages.entries()) {
       const point = origins.get(page.id)!
@@ -345,7 +354,8 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
           selected: page.id === selected, showGrid: !readOnly && page.id === activePage, select: () => onSelect(page.id),
           empty: !page.layouts[orientation]?.placements.length,
           addWidget: onAddWidget && (() => onAddWidget(page.id)),
-          actions: actions(page, index, pages.length), menu: pageMenu?.(page, index, pages.length) },
+          actions: actions(page, index, pages.length), menu: pageMenu?.(page, index, pages.length),
+          style: styleFor(page), background: page.background ?? configuration.background ?? null },
       })
       for (const [widgetIndex, widget] of page.widgets.entries()) {
         const placement = findPlacement(page, orientation, widget.id)
@@ -361,7 +371,7 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
           zIndex: 2, selected: !readOnly && selectedWidgets.includes(widget.id), draggable: !readOnly, selectable: !readOnly,
           data: { widget, rows: placement?.rows ?? defaultFootprint(footprints).rows, cols: placement?.cols ?? defaultFootprint(footprints).cols,
             entry, resources, parked: !placement, dragging: Boolean(transient[widget.id]),
-            menu: widgetMenu?.(widget.id), ringOffset: profile.gapCssPx / 2,
+            menu: widgetMenu?.(widget.id), ringOffset: profile.gapCssPx / 2, style: styleFor(page),
             openMenu: () => { if (!selectedWidgets.includes(widget.id)) onSelectWidgets([widget.id]) } },
         }
         if (!readOnly && footprints.length > 1 && placement && selectedWidgets.length === 1 && selectedWidgets[0] === widget.id) {

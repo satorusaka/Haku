@@ -77,3 +77,8 @@ export function copyPageInto(destination: V1Configuration, page: EditorPage, new
     },
   }
 }
+
+/** The display's look on one page: a page may override the surface and rendering mode, never light or dark (ADR-027). */
+export function pageStyle<T extends { surface: "solid" | "glass"; rendering: "fullColor" | "tinted" }>(display: T, page: Pick<EditorPage, "appearance">): T {
+  return { ...display, surface: page.appearance?.surface ?? display.surface, rendering: page.appearance?.rendering ?? display.rendering }
+}
