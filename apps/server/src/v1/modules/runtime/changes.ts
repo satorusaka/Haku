@@ -1,6 +1,6 @@
 import type { V1DisplayStreamFrame } from '@haku/contracts'
 
-type Refresh = { type: 'display' | 'space' | 'integration'; id: string }
+type Refresh = { type: 'display' | 'space' | 'integration' | 'household'; id: string }
 type CommandResult = Extract<V1DisplayStreamFrame, { type: 'command.result' }>
 export type CommandNotice = Pick<CommandResult, 'revisionId' | 'commandId' | 'outcome'> & { pairingId: string }
 type RuntimeChange = Refresh | ({ type: 'command.result' } & CommandNotice)

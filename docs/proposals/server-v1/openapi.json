@@ -5694,6 +5694,656 @@
           }
         }
       }
+    },
+    "/api/v1/displays/{displayId}/settings": {
+      "get": {
+        "operationId": "getDisplaySettings",
+        "summary": "Read a display's settings, PIN state, reported viewport and appearance schedule (ADR-030)",
+        "tags": [
+          "displays"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner or Editor in the target Space",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PathDisplayId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisplaySettingsDocument"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      },
+      "put": {
+        "operationId": "saveDisplaySettings",
+        "summary": "Save version-checked display settings; they apply without republishing",
+        "tags": [
+          "displays"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner or Editor in the target Space",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PathDisplayId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisplaySettingsWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisplaySettingsDocument"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
+    "/api/v1/displays/{displayId}/settings/pin": {
+      "put": {
+        "operationId": "setDisplaySettingsPin",
+        "summary": "Set the PIN that guards the display's settings page (ADR-029)",
+        "tags": [
+          "displays"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PathDisplayId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsPinWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisplaySettingsDocument"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "clearDisplaySettingsPin",
+        "summary": "Remove the settings page PIN",
+        "tags": [
+          "displays"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PathDisplayId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisplaySettingsDocument"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
+    "/api/v1/household": {
+      "get": {
+        "operationId": "getHousehold",
+        "summary": "Read the household location and time zone used for sunrise and sunset (ADR-027)",
+        "tags": [
+          "household"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Human",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Household"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
+    "/api/v1/household/location": {
+      "put": {
+        "operationId": "setHouseholdLocation",
+        "summary": "Set the household location and time zone",
+        "tags": [
+          "household"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HouseholdLocation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Household"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "clearHouseholdLocation",
+        "summary": "Remove the household location; Automatic then uses each display's custom times",
+        "tags": [
+          "household"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Household"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
+    "/api/v1/runtime/settings": {
+      "get": {
+        "operationId": "getRuntimeSettings",
+        "summary": "Read this display's settings, cached PIN verifier and appearance schedule",
+        "tags": [
+          "runtime"
+        ],
+        "security": [
+          {
+            "displaySession": []
+          }
+        ],
+        "x-authorization": "Pairing",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuntimeSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "410": {
+            "$ref": "#/components/responses/Problem410"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      },
+      "put": {
+        "operationId": "saveRuntimeSettings",
+        "summary": "Save settings changed on the display's settings page",
+        "tags": [
+          "runtime"
+        ],
+        "security": [
+          {
+            "displaySession": []
+          }
+        ],
+        "x-authorization": "Pairing",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisplaySettingsWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuntimeSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "410": {
+            "$ref": "#/components/responses/Problem410"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
+    "/api/v1/runtime/settings/import": {
+      "post": {
+        "operationId": "importLocalSettings",
+        "summary": "Send settings the browser kept before ADR-030; taken only if the display has never had settings saved",
+        "tags": [
+          "runtime"
+        ],
+        "security": [
+          {
+            "displaySession": []
+          }
+        ],
+        "x-authorization": "Pairing",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocalSettingsImport"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuntimeSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "410": {
+            "$ref": "#/components/responses/Problem410"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
+    "/api/v1/runtime/viewport": {
+      "post": {
+        "operationId": "reportViewport",
+        "summary": "Report the display's viewport in CSS px, for Studio's \"Use this display's screen\"",
+        "tags": [
+          "runtime"
+        ],
+        "security": [
+          {
+            "displaySession": []
+          }
+        ],
+        "x-authorization": "Pairing",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Viewport"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Completed"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "410": {
+            "$ref": "#/components/responses/Problem410"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5805,11 +6455,25 @@
             "description": "With EXTENSION_ARTIFACT_MISMATCH: the release file whose bytes did not match its manifest digest.",
             "type": "object",
             "properties": {
-              "path": { "type": "string", "minLength": 1, "maxLength": 256 },
-              "expectedSha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
-              "receivedSha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "expectedSha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "receivedSha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
             },
-            "required": ["path", "expectedSha256", "receivedSha256"],
+            "required": [
+              "path",
+              "expectedSha256",
+              "receivedSha256"
+            ],
             "additionalProperties": false
           }
         },
@@ -6066,115 +6730,118 @@
           "redirectUrl"
         ]
       },
-    "HouseholdAccount": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "id": {
-          "type": "string",
-          "format": "uuid"
-        },
-        "username": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 64
-        },
-        "role": {
-          "type": "string",
-          "enum": [
-            "owner",
-            "editor"
-          ]
-        },
-        "active": {
-          "type": "boolean"
-        },
-        "oidcLinked": {
-          "type": "boolean"
-        },
-        "spaceIds": {
-          "type": "array",
-          "description": "Explicit memberships in active Spaces, including those retained by disabled Editors. The Owner also has implicit access to all active Spaces.",
-          "items": {
+      "HouseholdAccount": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "username": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "editor"
+            ]
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "oidcLinked": {
+            "type": "boolean"
+          },
+          "spaceIds": {
+            "type": "array",
+            "description": "Explicit memberships in active Spaces, including those retained by disabled Editors. The Owner also has implicit access to all active Spaces.",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "lastSeenAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Latest activity on a retained browser session."
           }
         },
-        "lastSeenAt": {
-          "type": ["string", "null"],
-          "format": "date-time",
-          "description": "Latest activity on a retained browser session."
-        }
+        "required": [
+          "id",
+          "username",
+          "role",
+          "active",
+          "oidcLinked",
+          "spaceIds",
+          "lastSeenAt"
+        ]
       },
-      "required": [
-        "id",
-        "username",
-        "role",
-        "active",
-        "oidcLinked",
-        "spaceIds",
-        "lastSeenAt"
-      ]
-    },
-    "PendingInvitation": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "id": {
-          "type": "string",
-          "format": "uuid"
-        },
-        "expiresAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "spaceIds": {
-          "type": "array",
-          "items": {
+      "PendingInvitation": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
             "type": "string",
             "format": "uuid"
           },
-          "minItems": 1,
-          "maxItems": 32,
-          "description": "Assigned Spaces, including archived ones if an assignment became unavailable after issue."
-        }
-      },
-      "required": [
-        "id",
-        "expiresAt",
-        "spaceIds"
-      ]
-    },
-    "PendingInvitationPage": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "items": {
-          "type": "array",
-          "items": {
-            "$ref": "#/components/schemas/PendingInvitation"
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
           },
-          "minItems": 0,
-          "maxItems": 100
-        },
-        "nextCursor": {
-          "anyOf": [
-            {
+          "spaceIds": {
+            "type": "array",
+            "items": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 512
+              "format": "uuid"
             },
-            {
-              "type": "null"
-            }
-          ]
-        }
+            "minItems": 1,
+            "maxItems": 32,
+            "description": "Assigned Spaces, including archived ones if an assignment became unavailable after issue."
+          }
+        },
+        "required": [
+          "id",
+          "expiresAt",
+          "spaceIds"
+        ]
       },
-      "required": [
-        "items",
-        "nextCursor"
-      ]
-    },
+      "PendingInvitationPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PendingInvitation"
+            },
+            "minItems": 0,
+            "maxItems": 100
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
       "AccountPage": {
         "type": "object",
         "additionalProperties": false,
@@ -6316,7 +6983,10 @@
             "format": "uuid"
           },
           "joinedAt": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time",
             "description": "Time the retained membership was created, if recorded."
           }
@@ -6503,15 +7173,22 @@
             "type": "boolean"
           },
           "publishedAt": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time",
             "description": "Publication time of the active revision, included in Space display listings."
           },
           "profile": {
             "description": "Default-orientation profile from the active revision, or draft before first publication. Included in Space display listings.",
             "anyOf": [
-              { "$ref": "#/components/schemas/Profile" },
-              { "type": "null" }
+              {
+                "$ref": "#/components/schemas/Profile"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "publishedControlCount": {
@@ -6975,12 +7652,33 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "instanceId": { "type": "string", "format": "uuid" },
-            "orientation": { "enum": ["landscape", "portrait"] },
-            "x": { "type": "integer", "minimum": -100000, "maximum": 100000 },
-            "y": { "type": "integer", "minimum": -100000, "maximum": 100000 }
+            "instanceId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "orientation": {
+              "enum": [
+                "landscape",
+                "portrait"
+              ]
+            },
+            "x": {
+              "type": "integer",
+              "minimum": -100000,
+              "maximum": 100000
+            },
+            "y": {
+              "type": "integer",
+              "minimum": -100000,
+              "maximum": 100000
+            }
           },
-          "required": ["instanceId", "orientation", "x", "y"]
+          "required": [
+            "instanceId",
+            "orientation",
+            "x",
+            "y"
+          ]
         }
       },
       "Draft": {
@@ -9635,24 +10333,62 @@
             "items": {
               "type": "object",
               "properties": {
-                "version": { "type": "string", "maxLength": 64, "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?$" },
-                "publishedAt": { "type": ["string", "null"], "format": "date-time" },
-                "prerelease": { "type": "boolean" },
-                "compatibility": { "type": "string", "enum": ["compatible", "incompatible", "invalid", "unknown"] },
-                "serverMajor": { "type": ["integer", "null"], "minimum": 1 }
+                "version": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?$"
+                },
+                "publishedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "prerelease": {
+                  "type": "boolean"
+                },
+                "compatibility": {
+                  "type": "string",
+                  "enum": [
+                    "compatible",
+                    "incompatible",
+                    "invalid",
+                    "unknown"
+                  ]
+                },
+                "serverMajor": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1
+                }
               },
-              "required": ["version", "publishedAt", "prerelease", "compatibility", "serverMajor"],
+              "required": [
+                "version",
+                "publishedAt",
+                "prerelease",
+                "compatibility",
+                "serverMajor"
+              ],
               "additionalProperties": false
             }
           },
           "latestCompatible": {
             "description": "The newest compatible release that is not a prerelease.",
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "maxLength": 64,
             "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?$"
           }
         },
-        "required": ["items", "latestCompatible"],
+        "required": [
+          "items",
+          "latestCompatible"
+        ],
         "additionalProperties": false
       },
       "ExtensionPreview": {
@@ -10109,12 +10845,32 @@
             "items": {
               "type": "object",
               "properties": {
-                "key": { "type": "string", "minLength": 1, "maxLength": 128 },
-                "label": { "type": "string", "minLength": 1, "maxLength": 120 },
-                "value": { "type": ["number", "null"] },
-                "unit": { "type": "string", "maxLength": 32 }
+                "key": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "value": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "unit": {
+                  "type": "string",
+                  "maxLength": 32
+                }
               },
-              "required": ["key", "label", "value"],
+              "required": [
+                "key",
+                "label",
+                "value"
+              ],
               "additionalProperties": false
             }
           }
@@ -10123,6 +10879,1325 @@
           "result",
           "resourceCount",
           "preview"
+        ],
+        "additionalProperties": false
+      },
+      "DisplaySettings": {
+        "type": "object",
+        "properties": {
+          "appearance": {
+            "default": {
+              "mode": "dark",
+              "lightAt": "07:00",
+              "darkAt": "19:00"
+            },
+            "type": "object",
+            "properties": {
+              "mode": {
+                "default": "dark",
+                "type": "string",
+                "enum": [
+                  "light",
+                  "dark",
+                  "automatic"
+                ]
+              },
+              "lightAt": {
+                "default": "07:00",
+                "type": "string",
+                "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+              },
+              "darkAt": {
+                "default": "19:00",
+                "type": "string",
+                "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+              }
+            },
+            "required": [
+              "mode",
+              "lightAt",
+              "darkAt"
+            ],
+            "additionalProperties": false
+          },
+          "surface": {
+            "default": "solid",
+            "type": "string",
+            "enum": [
+              "solid",
+              "glass"
+            ]
+          },
+          "rendering": {
+            "default": "fullColor",
+            "type": "string",
+            "enum": [
+              "fullColor",
+              "tinted"
+            ]
+          },
+          "keyColor": {
+            "default": "#54d8f4"
+          },
+          "cornerScale": {
+            "default": 1,
+            "type": "number",
+            "minimum": 0.5,
+            "maximum": 1.5,
+            "multipleOf": 0.25
+          },
+          "brightness": {
+            "default": 100,
+            "type": "integer",
+            "minimum": 30,
+            "maximum": 100,
+            "multipleOf": 5
+          },
+          "nightDimming": {
+            "default": {
+              "enabled": false,
+              "level": 40
+            },
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "default": false,
+                "type": "boolean"
+              },
+              "level": {
+                "default": 40,
+                "type": "integer",
+                "minimum": 10,
+                "maximum": 100,
+                "multipleOf": 5
+              }
+            },
+            "required": [
+              "enabled",
+              "level"
+            ],
+            "additionalProperties": false
+          },
+          "screenSaver": {
+            "default": {
+              "enabled": false,
+              "idleMinutes": 10,
+              "widget": null
+            },
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "default": false,
+                "type": "boolean"
+              },
+              "idleMinutes": {
+                "default": 10,
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 120
+              },
+              "widget": {
+                "default": null,
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "definitionId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "settings": {
+                        "default": {},
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+                        },
+                        "additionalProperties": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 512
+                            },
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "boolean"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "definitionId",
+                      "settings"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "enabled",
+              "idleMinutes",
+              "widget"
+            ],
+            "additionalProperties": false
+          },
+          "fill": {
+            "default": "profile",
+            "type": "string",
+            "enum": [
+              "profile",
+              "screen"
+            ]
+          },
+          "orientation": {
+            "default": "auto",
+            "type": "string",
+            "enum": [
+              "auto",
+              "landscape",
+              "portrait"
+            ]
+          },
+          "idleReturnSeconds": {
+            "default": 60,
+            "anyOf": [
+              {
+                "type": "number",
+                "const": 0
+              },
+              {
+                "type": "integer",
+                "minimum": 15,
+                "maximum": 3600
+              }
+            ]
+          },
+          "lowPower": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "appearance",
+          "surface",
+          "rendering",
+          "keyColor",
+          "cornerScale",
+          "brightness",
+          "nightDimming",
+          "screenSaver",
+          "fill",
+          "orientation",
+          "idleReturnSeconds",
+          "lowPower"
+        ],
+        "additionalProperties": false
+      },
+      "DisplaySettingsWrite": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483646
+          },
+          "settings": {
+            "type": "object",
+            "properties": {
+              "appearance": {
+                "default": {
+                  "mode": "dark",
+                  "lightAt": "07:00",
+                  "darkAt": "19:00"
+                },
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "default": "dark",
+                    "type": "string",
+                    "enum": [
+                      "light",
+                      "dark",
+                      "automatic"
+                    ]
+                  },
+                  "lightAt": {
+                    "default": "07:00",
+                    "type": "string",
+                    "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+                  },
+                  "darkAt": {
+                    "default": "19:00",
+                    "type": "string",
+                    "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "surface": {
+                "default": "solid",
+                "type": "string",
+                "enum": [
+                  "solid",
+                  "glass"
+                ]
+              },
+              "rendering": {
+                "default": "fullColor",
+                "type": "string",
+                "enum": [
+                  "fullColor",
+                  "tinted"
+                ]
+              },
+              "keyColor": {
+                "type": "string",
+                "pattern": "^#[0-9a-fA-F]{6}$"
+              },
+              "cornerScale": {
+                "default": 1,
+                "type": "number",
+                "minimum": 0.5,
+                "maximum": 1.5,
+                "multipleOf": 0.25
+              },
+              "brightness": {
+                "default": 100,
+                "type": "integer",
+                "minimum": 30,
+                "maximum": 100,
+                "multipleOf": 5
+              },
+              "nightDimming": {
+                "default": {
+                  "enabled": false,
+                  "level": 40
+                },
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "level": {
+                    "default": 40,
+                    "type": "integer",
+                    "minimum": 10,
+                    "maximum": 100,
+                    "multipleOf": 5
+                  }
+                },
+                "additionalProperties": false
+              },
+              "screenSaver": {
+                "default": {
+                  "enabled": false,
+                  "idleMinutes": 10,
+                  "widget": null
+                },
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "idleMinutes": {
+                    "default": 10,
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 120
+                  },
+                  "widget": {
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "definitionId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "settings": {
+                            "default": {},
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+                            },
+                            "additionalProperties": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 512
+                                },
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "boolean"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "definitionId"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              },
+              "fill": {
+                "default": "profile",
+                "type": "string",
+                "enum": [
+                  "profile",
+                  "screen"
+                ]
+              },
+              "orientation": {
+                "default": "auto",
+                "type": "string",
+                "enum": [
+                  "auto",
+                  "landscape",
+                  "portrait"
+                ]
+              },
+              "idleReturnSeconds": {
+                "default": 60,
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "const": 0
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 15,
+                    "maximum": 3600
+                  }
+                ]
+              },
+              "lowPower": {
+                "default": false,
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "settings"
+        ],
+        "additionalProperties": false
+      },
+      "DisplaySettingsDocument": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483646
+          },
+          "settings": {
+            "type": "object",
+            "properties": {
+              "appearance": {
+                "default": {
+                  "mode": "dark",
+                  "lightAt": "07:00",
+                  "darkAt": "19:00"
+                },
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "default": "dark",
+                    "type": "string",
+                    "enum": [
+                      "light",
+                      "dark",
+                      "automatic"
+                    ]
+                  },
+                  "lightAt": {
+                    "default": "07:00",
+                    "type": "string",
+                    "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+                  },
+                  "darkAt": {
+                    "default": "19:00",
+                    "type": "string",
+                    "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+                  }
+                },
+                "required": [
+                  "mode",
+                  "lightAt",
+                  "darkAt"
+                ],
+                "additionalProperties": false
+              },
+              "surface": {
+                "default": "solid",
+                "type": "string",
+                "enum": [
+                  "solid",
+                  "glass"
+                ]
+              },
+              "rendering": {
+                "default": "fullColor",
+                "type": "string",
+                "enum": [
+                  "fullColor",
+                  "tinted"
+                ]
+              },
+              "keyColor": {
+                "default": "#54d8f4"
+              },
+              "cornerScale": {
+                "default": 1,
+                "type": "number",
+                "minimum": 0.5,
+                "maximum": 1.5,
+                "multipleOf": 0.25
+              },
+              "brightness": {
+                "default": 100,
+                "type": "integer",
+                "minimum": 30,
+                "maximum": 100,
+                "multipleOf": 5
+              },
+              "nightDimming": {
+                "default": {
+                  "enabled": false,
+                  "level": 40
+                },
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "level": {
+                    "default": 40,
+                    "type": "integer",
+                    "minimum": 10,
+                    "maximum": 100,
+                    "multipleOf": 5
+                  }
+                },
+                "required": [
+                  "enabled",
+                  "level"
+                ],
+                "additionalProperties": false
+              },
+              "screenSaver": {
+                "default": {
+                  "enabled": false,
+                  "idleMinutes": 10,
+                  "widget": null
+                },
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "idleMinutes": {
+                    "default": 10,
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 120
+                  },
+                  "widget": {
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "definitionId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "settings": {
+                            "default": {},
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+                            },
+                            "additionalProperties": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 512
+                                },
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "boolean"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "definitionId",
+                          "settings"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "enabled",
+                  "idleMinutes",
+                  "widget"
+                ],
+                "additionalProperties": false
+              },
+              "fill": {
+                "default": "profile",
+                "type": "string",
+                "enum": [
+                  "profile",
+                  "screen"
+                ]
+              },
+              "orientation": {
+                "default": "auto",
+                "type": "string",
+                "enum": [
+                  "auto",
+                  "landscape",
+                  "portrait"
+                ]
+              },
+              "idleReturnSeconds": {
+                "default": 60,
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "const": 0
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 15,
+                    "maximum": 3600
+                  }
+                ]
+              },
+              "lowPower": {
+                "default": false,
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "appearance",
+              "surface",
+              "rendering",
+              "keyColor",
+              "cornerScale",
+              "brightness",
+              "nightDimming",
+              "screenSaver",
+              "fill",
+              "orientation",
+              "idleReturnSeconds",
+              "lowPower"
+            ],
+            "additionalProperties": false
+          },
+          "pinSet": {
+            "type": "boolean"
+          },
+          "viewport": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "widthCssPx": {
+                    "type": "integer",
+                    "minimum": 100,
+                    "maximum": 8192
+                  },
+                  "heightCssPx": {
+                    "type": "integer",
+                    "minimum": 100,
+                    "maximum": 8192
+                  },
+                  "reportedAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  }
+                },
+                "required": [
+                  "widthCssPx",
+                  "heightCssPx",
+                  "reportedAt"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "schedule": {
+            "type": "object",
+            "properties": {
+              "source": {
+                "type": "string",
+                "enum": [
+                  "location",
+                  "custom"
+                ]
+              },
+              "timeZone": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "days": {
+                "maxItems": 14,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "date": {
+                      "type": "string",
+                      "format": "date",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                    },
+                    "lightAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "darkAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "allDay": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "light",
+                            "dark"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "date",
+                    "lightAt",
+                    "darkAt",
+                    "allDay"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "source",
+              "timeZone",
+              "days"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "version",
+          "settings",
+          "pinSet",
+          "viewport",
+          "schedule"
+        ],
+        "additionalProperties": false
+      },
+      "SettingsPinWrite": {
+        "type": "object",
+        "properties": {
+          "pin": {
+            "type": "string",
+            "pattern": "^\\d{4,8}$"
+          }
+        },
+        "required": [
+          "pin"
+        ],
+        "additionalProperties": false
+      },
+      "RuntimeSettings": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483646
+          },
+          "householdVersion": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483646
+          },
+          "settings": {
+            "type": "object",
+            "properties": {
+              "appearance": {
+                "default": {
+                  "mode": "dark",
+                  "lightAt": "07:00",
+                  "darkAt": "19:00"
+                },
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "default": "dark",
+                    "type": "string",
+                    "enum": [
+                      "light",
+                      "dark",
+                      "automatic"
+                    ]
+                  },
+                  "lightAt": {
+                    "default": "07:00",
+                    "type": "string",
+                    "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+                  },
+                  "darkAt": {
+                    "default": "19:00",
+                    "type": "string",
+                    "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+                  }
+                },
+                "required": [
+                  "mode",
+                  "lightAt",
+                  "darkAt"
+                ],
+                "additionalProperties": false
+              },
+              "surface": {
+                "default": "solid",
+                "type": "string",
+                "enum": [
+                  "solid",
+                  "glass"
+                ]
+              },
+              "rendering": {
+                "default": "fullColor",
+                "type": "string",
+                "enum": [
+                  "fullColor",
+                  "tinted"
+                ]
+              },
+              "keyColor": {
+                "default": "#54d8f4"
+              },
+              "cornerScale": {
+                "default": 1,
+                "type": "number",
+                "minimum": 0.5,
+                "maximum": 1.5,
+                "multipleOf": 0.25
+              },
+              "brightness": {
+                "default": 100,
+                "type": "integer",
+                "minimum": 30,
+                "maximum": 100,
+                "multipleOf": 5
+              },
+              "nightDimming": {
+                "default": {
+                  "enabled": false,
+                  "level": 40
+                },
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "level": {
+                    "default": 40,
+                    "type": "integer",
+                    "minimum": 10,
+                    "maximum": 100,
+                    "multipleOf": 5
+                  }
+                },
+                "required": [
+                  "enabled",
+                  "level"
+                ],
+                "additionalProperties": false
+              },
+              "screenSaver": {
+                "default": {
+                  "enabled": false,
+                  "idleMinutes": 10,
+                  "widget": null
+                },
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "idleMinutes": {
+                    "default": 10,
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 120
+                  },
+                  "widget": {
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "definitionId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "settings": {
+                            "default": {},
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+                            },
+                            "additionalProperties": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 512
+                                },
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "boolean"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "definitionId",
+                          "settings"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "enabled",
+                  "idleMinutes",
+                  "widget"
+                ],
+                "additionalProperties": false
+              },
+              "fill": {
+                "default": "profile",
+                "type": "string",
+                "enum": [
+                  "profile",
+                  "screen"
+                ]
+              },
+              "orientation": {
+                "default": "auto",
+                "type": "string",
+                "enum": [
+                  "auto",
+                  "landscape",
+                  "portrait"
+                ]
+              },
+              "idleReturnSeconds": {
+                "default": 60,
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "const": 0
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 15,
+                    "maximum": 3600
+                  }
+                ]
+              },
+              "lowPower": {
+                "default": false,
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "appearance",
+              "surface",
+              "rendering",
+              "keyColor",
+              "cornerScale",
+              "brightness",
+              "nightDimming",
+              "screenSaver",
+              "fill",
+              "orientation",
+              "idleReturnSeconds",
+              "lowPower"
+            ],
+            "additionalProperties": false
+          },
+          "pin": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "salt": {
+                    "type": "string",
+                    "minLength": 22,
+                    "maxLength": 22,
+                    "format": "base64url",
+                    "contentEncoding": "base64url",
+                    "pattern": "^(?:[A-Za-z0-9_-]{4})*(?:[A-Za-z0-9_-]{2,3})?$"
+                  },
+                  "hash": {
+                    "type": "string",
+                    "minLength": 43,
+                    "maxLength": 43,
+                    "format": "base64url",
+                    "contentEncoding": "base64url",
+                    "pattern": "^(?:[A-Za-z0-9_-]{4})*(?:[A-Za-z0-9_-]{2,3})?$"
+                  },
+                  "iterations": {
+                    "type": "integer",
+                    "minimum": 10000,
+                    "maximum": 1000000
+                  }
+                },
+                "required": [
+                  "salt",
+                  "hash",
+                  "iterations"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "schedule": {
+            "type": "object",
+            "properties": {
+              "source": {
+                "type": "string",
+                "enum": [
+                  "location",
+                  "custom"
+                ]
+              },
+              "timeZone": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "days": {
+                "maxItems": 14,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "date": {
+                      "type": "string",
+                      "format": "date",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                    },
+                    "lightAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "darkAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "allDay": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "light",
+                            "dark"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "date",
+                    "lightAt",
+                    "darkAt",
+                    "allDay"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "source",
+              "timeZone",
+              "days"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "version",
+          "householdVersion",
+          "settings",
+          "pin",
+          "schedule"
+        ],
+        "additionalProperties": false
+      },
+      "LocalSettingsImport": {
+        "type": "object",
+        "properties": {
+          "brightness": {
+            "type": "integer",
+            "minimum": 30,
+            "maximum": 100
+          },
+          "fill": {
+            "type": "string",
+            "enum": [
+              "profile",
+              "screen"
+            ]
+          },
+          "orientation": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "landscape",
+              "portrait"
+            ]
+          },
+          "idleReturnSeconds": {
+            "anyOf": [
+              {
+                "type": "number",
+                "const": 0
+              },
+              {
+                "type": "integer",
+                "minimum": 15,
+                "maximum": 3600
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "Viewport": {
+        "type": "object",
+        "properties": {
+          "widthCssPx": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 8192
+          },
+          "heightCssPx": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 8192
+          }
+        },
+        "required": [
+          "widthCssPx",
+          "heightCssPx"
+        ],
+        "additionalProperties": false
+      },
+      "HouseholdLocation": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "latitude": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "longitude": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          },
+          "timeZone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "label",
+          "latitude",
+          "longitude",
+          "timeZone"
+        ],
+        "additionalProperties": false
+      },
+      "Household": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483646
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "latitude": {
+                    "type": "number",
+                    "minimum": -90,
+                    "maximum": 90
+                  },
+                  "longitude": {
+                    "type": "number",
+                    "minimum": -180,
+                    "maximum": 180
+                  },
+                  "timeZone": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "label",
+                  "latitude",
+                  "longitude",
+                  "timeZone"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "timeZone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "version",
+          "location",
+          "timeZone"
         ],
         "additionalProperties": false
       }

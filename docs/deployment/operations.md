@@ -31,7 +31,7 @@ haku_compose up --no-deps --force-recreate --exit-code-from migrate migrate
 haku_compose up -d --wait haku
 ```
 
-Check the stable launch URL, current Owner and display sessions, and WebSocket reconnect. An image refuses to serve an unexpected migration history. A failed migration rolls back as one transaction. Verify the old image can start against the unchanged history if you need to resume service after a failure. When an older image requires the old schema, restore the matching backup and encryption key using a fresh volume. Plan PostgreSQL major upgrades separately.
+Check the stable launch URL, current Owner and display sessions, and WebSocket reconnect. Display settings are stored on the server from migration 0037 ([ADR-030](../decisions/ADR-030-display-settings.md)). After that upgrade, each paired display sends the brightness, fill, orientation and idle return it kept in its browser once, and the server keeps them only for displays whose settings were never saved. To use sunrise and sunset for Automatic appearance, the Owner sets the household location in Studio. An image refuses to serve an unexpected migration history. A failed migration rolls back as one transaction. Verify the old image can start against the unchanged history if you need to resume service after a failure. When an older image requires the old schema, restore the matching backup and encryption key using a fresh volume. Plan PostgreSQL major upgrades separately.
 
 ## Upgrading from v1 release candidates
 

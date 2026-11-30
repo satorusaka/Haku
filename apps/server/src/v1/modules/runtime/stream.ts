@@ -1,10 +1,11 @@
-import { v1DisplayFrameMaxBytes, v1DisplaySubprotocol } from '@haku/contracts'
+import { v1DisplayFrameMaxBytes, v1DisplaySettingsSubprotocol, v1DisplaySubprotocol } from '@haku/contracts'
 import type { V1DisplayStreamFrame } from '@haku/contracts'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Pool } from 'pg'
 import { WebSocket } from 'ws'
 import { V1Problem } from '../../problem.ts'
 import { displayCookie, readDisplaySession } from '../displays/pairings.ts'
+import { readSettingsVersions } from '../displays/settings.ts'
 import type { CommandNotice, RuntimeChanges } from './changes.ts'
 import type { createRuntimeProjection } from './snapshot.ts'
 
@@ -26,7 +27,8 @@ export function registerDisplayStream(
     preValidation: async (request, reply) => {
       if (request.headers.origin !== origin) throw new V1Problem(403, 'ORIGIN_DENIED', 'Forbidden')
       const protocols = request.headers['sec-websocket-protocol']
-      if (typeof protocols !== 'string' || !protocols.split(',').map(value => value.trim()).includes(v1DisplaySubprotocol)) {
+      const offered = typeof protocols === 'string' ? protocols.split(',').map(value => value.trim()) : []
+      if (!offered.includes(v1DisplaySubprotocol) && !offered.includes(v1DisplaySettingsSubprotocol)) {
         reply.header('Upgrade', 'websocket')
         reply.header('Sec-WebSocket-Protocol', v1DisplaySubprotocol)
         throw new V1Problem(426, 'UNSUPPORTED_PROTOCOL', 'Upgrade Required')
@@ -42,6 +44,7 @@ export function registerDisplayStream(
     sockets.add(socket)
     const token = request.cookies[displayCookie]
     const { displayId, pairingId } = actor
+    const wantsSettings = socket.protocol === v1DisplaySettingsSubprotocol
     let seq = 0
     let stopped = false
     let pending = false
@@ -52,6 +55,7 @@ export function registerDisplayStream(
     let spaceId: string | undefined
     let integrationIds = new Set<string>()
     let latest: { revisionId: string | null; projectionVersion: number; digest: string; navigationId: string | null } | undefined
+    let settingsSent: { version: number; householdVersion: number } | undefined
     const notices: CommandNotice[] = []
 
     function release() {
@@ -127,6 +131,13 @@ export function registerDisplayStream(
           navigationExpiry.unref()
         }
         latest = { revisionId, projectionVersion, digest: configurationDigest, navigationId }
+        // Settings apply without republishing (ADR-030), so they have their own frame. The first one is sent on connect.
+        const settings = wantsSettings ? await readSettingsVersions(pool, displayId) : undefined
+        if (stopped) return
+        if (settings && (!settingsSent || settingsSent.version !== settings.version || settingsSent.householdVersion !== settings.householdVersion)) {
+          send({ type: 'settings', ...settings })
+          settingsSent = settings
+        }
         for (const { revisionId: noticeRevision, commandId, outcome } of pendingNotices) {
           if (noticeRevision === revisionId) send({ type: 'command.result', revisionId, commandId, outcome })
         }
@@ -145,6 +156,7 @@ export function registerDisplayStream(
 
     const unsubscribe = changes.subscribe(change => {
       if (change.type === 'display' && change.id === displayId) schedule()
+      if (change.type === 'household') schedule()
       if (change.type === 'space' && (!spaceId || change.id === spaceId)) schedule()
       if (change.type === 'integration' && (!latest || integrationIds.has(change.id))) schedule()
       if (change.type === 'command.result' && change.pairingId === pairingId) {

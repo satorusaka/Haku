@@ -1,6 +1,6 @@
 # ADR-030 · Display settings live on the server
 
-**Status** · Accepted by the project owner on 29 November 2026. Implementation pending ([HAK-110](https://linear.app/haku-displays/issue/HAK-110)). Answers the open device settings question in the [display system](../architecture/display-system.md#page-ownership-and-device-settings).
+**Status** · Accepted by the project owner on 29 November 2026. Server storage implemented in [HAK-125](https://linear.app/haku-displays/issue/HAK-125); the display and Studio follow in HAK-127 and HAK-128 ([HAK-110](https://linear.app/haku-displays/issue/HAK-110)). Answers the open device settings question in the [display system](../architecture/display-system.md#page-ownership-and-device-settings).
 
 ## Context
 
