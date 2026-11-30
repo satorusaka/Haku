@@ -12,6 +12,7 @@ export const keys = {
   pairings: (displayId: string) => ["displays", displayId, "pairings"] as const,
   settings: (displayId: string) => ["displays", displayId, "settings"] as const,
   household: ["household"] as const,
+  backgroundImages: ["background-images"] as const,
   health: ["health"] as const,
 }
 
@@ -85,3 +86,8 @@ export const useDisplaySettings = (displayId: string, enabled = true) =>
   useQuery({ enabled, queryKey: keys.settings(displayId), queryFn: ({ signal }) => studioApi.displaySettings(displayId, signal) })
 
 export const useHousehold = () => useQuery({ queryKey: keys.household, queryFn: ({ signal }) => studioApi.household(signal), staleTime: 60_000 })
+
+export const useBackgroundImages = (enabled = true) =>
+  useQuery({ enabled, queryKey: keys.backgroundImages, queryFn: ({ signal }) => studioApi.backgroundImages(signal) })
+export const useBackgroundImageUsage = (enabled = true) =>
+  useQuery({ enabled, queryKey: [...keys.backgroundImages, "usage"], queryFn: ({ signal }) => studioApi.backgroundImageUsage(signal) })
