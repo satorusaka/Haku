@@ -1,0 +1,23 @@
+{
+  "name": "@haku/sdk",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./builtins": "./builtins/index.ts"
+  },
+  "bin": { "haku-widget": "./src/cli.ts" },
+  "scripts": {
+    "build:builtins": "node src/cli.ts build builtins/index.ts --out builtins/dist"
+  },
+  "dependencies": {
+    "@haku/contracts": "*",
+    "@haku/renderer-react": "*"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "6.3.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "vite": "8.3.8"
+  }
+}

@@ -1,6 +1,8 @@
 # Developer tooling and reference components
 
-**Proposed.** A Component Playground should use the production renderer to preview supported footprints and slots, orientations, light and dark themes, surface styles, touch target sizes, translations, long text, missing data, and loading, stale, unavailable, or failed states.
+**Implemented in part.** [`@haku/sdk`](getting-started.md) has builders and a `haku-widget` command that checks, previews and builds version 2 packages. The preview renders every layout in every display style with the production renderer.
+
+**Proposed.** A fuller Component Playground should use the production renderer to preview supported footprints and slots, orientations, light and dark themes, surface styles, touch target sizes, translations, long text, missing data, and loading, stale, unavailable, or failed states.
 
 Useful checks cover schema and primitive compatibility, bindings and expressions, slots and footprints, action contracts, render limits, and compatibility across schema versions. First-party samples should run through the same validators as community packages. Some should be tested as independently installable artifacts using only public exports.
 

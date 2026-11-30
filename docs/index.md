@@ -22,6 +22,7 @@ Haku is a self-hosted platform for customizable smart displays. This is the init
 | [Server v1 architecture proposal](proposals/server-v1/README.md) | Requirements, APIs, data, security, deployment, and release gates for review |
 | [Architecture review](proposals/implementation-readiness.md) | Open decisions and checks for the first development slice |
 | [SDK overview](sdk/overview.md) | Public contracts, presentation design, packaging, and tooling |
+| [Getting started with @haku/sdk](sdk/getting-started.md) | Write, check, preview and build a widget |
 | [Decision records](decisions/README.md) and [presentation proposal](proposals/presentation-runtime.md) | Accepted design rationale and work awaiting validation |
 
 ## Source of truth
