@@ -1,0 +1,112 @@
+import { createHash } from 'node:crypto'
+import { v2StandardCapabilities, v2WidgetPackageSchemaFor, fieldIssues } from '@haku/contracts'
+import type { FieldIssue, V2CapabilityDefinition, V2CapabilityRegistry, V2WidgetPackage } from '@haku/contracts'
+import type { Pool, PoolClient } from 'pg'
+import { V1Problem } from '../../problem.ts'
+
+/** JSON with sorted object keys, so the same schema always has the same digest. */
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']'
+  if (value && typeof value === 'object') {
+    const fields = value as Record<string, unknown>
+    return '{' + Object.keys(fields).sort().filter(key => fields[key] !== undefined)
+      .map(key => JSON.stringify(key) + ':' + canonical(fields[key])).join(',') + '}'
+  }
+  return JSON.stringify(value)
+}
+
+export function capabilityDigest(definition: V2CapabilityDefinition) {
+  return createHash('sha256').update(canonical(definition)).digest('hex')
+}
+
+/** The definitions of every installed extension's active release, without the standard capabilities. */
+async function activeDefinitions(db: Pool | PoolClient) {
+  const { rows } = await db.query<{ definition: V2CapabilityDefinition }>(`
+    SELECT definition FROM haku_v1.extensions AS extension
+    JOIN haku_v1.extension_releases AS release ON release.extension_id = extension.id AND release.version = extension.active_version
+    CROSS JOIN LATERAL jsonb_array_elements(release.capabilities) AS definition
+  `)
+  return rows.map(row => row.definition)
+}
+
+/** Standard capabilities plus those the installed extensions define. A standard name always keeps its standard contract. */
+export async function readCapabilityRegistry(db: Pool | PoolClient): Promise<V2CapabilityRegistry> {
+  const definitions = (await activeDefinitions(db)).map(({ name, ...contract }) => [name, contract] as const)
+  return { ...Object.fromEntries(definitions), ...v2StandardCapabilities }
+}
+
+const capabilityIssue = (name: string, code: string, message: string): FieldIssue => ({ path: '/capabilities/' + name, code, message })
+
+/**
+ * Records the capabilities a release defines. A name belongs to the extension that first installed it, and keeps
+ * the schema it was installed with, even after a later release drops it. Callers hold the extension lock.
+ */
+export async function registerCapabilities(db: PoolClient, extensionId: string, definitions: V2CapabilityDefinition[]) {
+  for (const definition of definitions) {
+    const digest = capabilityDigest(definition)
+    const { rows: [known] } = await db.query<{ extensionId: string; digest: string }>(`
+      SELECT extension_id AS "extensionId", schema_digest AS digest FROM haku_v1.extension_capabilities WHERE name = $1
+    `, [definition.name])
+    if (known && known.extensionId !== extensionId) {
+      throw new V1Problem(409, 'EXTENSION_CAPABILITY_CONFLICT', 'Conflict', undefined, {
+        issues: [capabilityIssue(definition.name, 'EXTENSION_CAPABILITY_CONFLICT', 'Another extension defines this capability.')],
+      })
+    }
+    if (known && known.digest !== digest) {
+      throw new V1Problem(409, 'EXTENSION_CAPABILITY_CHANGED', 'Conflict', undefined, {
+        issues: [capabilityIssue(definition.name, 'EXTENSION_CAPABILITY_CHANGED', 'Give a changed schema a new version, such as .v2.')],
+      })
+    }
+    if (!known) {
+      await db.query(`
+        INSERT INTO haku_v1.extension_capabilities (name, extension_id, schema_digest) VALUES ($1, $2, $3)
+      `, [definition.name, extensionId, digest])
+    }
+  }
+}
+
+/** Checks an extension's widgets against the capabilities installed once its release is active. */
+export function checkWidgetCapabilities(widgets: V2WidgetPackage[], registry: V2CapabilityRegistry) {
+  const schema = v2WidgetPackageSchemaFor(registry)
+  const issues: FieldIssue[] = []
+  for (const widget of widgets) {
+    const result = schema.safeParse(widget)
+    if (result.success) continue
+    for (const issue of fieldIssues(result.error)) {
+      if (issues.length < 100) issues.push({ ...issue, path: ('/widgets/' + widget.key + issue.path).slice(0, 512), message: issue.message.slice(0, 512) })
+    }
+  }
+  if (issues.length) throw new V1Problem(422, 'INVALID_EXTENSION_ARTIFACT', 'Unprocessable Content', undefined, { issues })
+}
+
+const declares = `EXISTS (
+  SELECT 1 FROM jsonb_each(version.artifact -> 'inputs') AS input WHERE input.value ->> 'capability' = ANY($1::text[])
+)`
+
+/**
+ * Refuses a change that would leave an active widget version, or a display's published widget, using a capability
+ * that is no longer installed. Run it after the change, inside its transaction.
+ */
+export async function requireCapabilitiesUnused(db: PoolClient, removed: string[]) {
+  if (!removed.length) return
+  const { rows: displays } = await db.query<{ id: string }>(`
+    SELECT DISTINCT display.id FROM haku_v1.displays AS display
+    JOIN haku_v1.display_revision_widgets AS widget ON widget.display_id = display.id AND widget.revision_id = display.active_revision_id
+    JOIN haku_v1.widget_versions AS version ON version.definition_id = widget.definition_id AND version.id = widget.version_id
+    WHERE NOT display.archived AND ${declares} ORDER BY display.id LIMIT 500
+  `, [removed])
+  const { rows: widgets } = await db.query<{ key: string; capabilities: string[] }>(`
+    SELECT definition.key, array(
+      SELECT DISTINCT input.value ->> 'capability' FROM jsonb_each(version.artifact -> 'inputs') AS input
+      WHERE input.value ->> 'capability' = ANY($1::text[]) ORDER BY 1
+    ) AS capabilities
+    FROM haku_v1.widget_definitions AS definition
+    JOIN haku_v1.widget_versions AS version ON version.definition_id = definition.id AND version.id = definition.active_version_id
+    WHERE NOT definition.retired AND ${declares} ORDER BY definition.key LIMIT 100
+  `, [removed])
+  if (!displays.length && !widgets.length) return
+  const issues = widgets.flatMap(widget => widget.capabilities.map(name => ({
+    path: '/widgets/' + widget.key, code: 'EXTENSION_CAPABILITY_IN_USE', message: `This widget uses ${name}.`,
+  }))).slice(0, 100)
+  throw new V1Problem(409, 'EXTENSION_CAPABILITY_IN_USE', 'Conflict', undefined, { affectedDisplayIds: displays.map(row => row.id), issues })
+}

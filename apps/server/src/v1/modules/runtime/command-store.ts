@@ -3,6 +3,7 @@ import type { Pool, PoolClient } from 'pg'
 import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
 import { argumentsValidator } from '../displays/control-contract.ts'
+import { readCapabilityRegistry } from '../extensions/capabilities.ts'
 import { lockDisplaySession, readDisplaySession } from '../displays/pairings.ts'
 import { lockSpace } from '../spaces/store.ts'
 import type { CommandNotice } from './changes.ts'
@@ -104,7 +105,7 @@ export function createCommandStore(pool: Pool, isReady: IsReady) {
         }
         const target = await lockTarget(db, displayId, request)
         if (!target) throw new V1Problem(403, 'CONTROL_NOT_ALLOWED', 'Forbidden')
-        if (!argumentsValidator(target.capability, action)?.safeParse(args).success) {
+        if (!argumentsValidator(target.capability, action, await readCapabilityRegistry(db))?.safeParse(args).success) {
           throw new V1Problem(422, 'INVALID_ARGUMENTS', 'Unprocessable Content')
         }
         await db.query('SELECT pg_advisory_xact_lock($1::bigint)', [intakeLock])

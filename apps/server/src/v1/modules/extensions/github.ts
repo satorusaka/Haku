@@ -183,7 +183,8 @@ export function createGitHubExtensions(curatedRepository?: string, read: GitHubR
         try { return { ...await validateExtensionRelease(manifest, repository, version, load), source, commit } }
         catch (error) {
           if (error instanceof ExtensionReleaseError) {
-            throw new V1Problem(422, error.code, 'Unprocessable Content', undefined, error.artifact ? { artifact: error.artifact } : undefined)
+            const details = error.artifact ? { artifact: error.artifact } : error.issues ? { issues: error.issues } : undefined
+            throw new V1Problem(422, error.code, 'Unprocessable Content', undefined, details)
           }
           throw error
         }
