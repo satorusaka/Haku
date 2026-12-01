@@ -48,7 +48,8 @@ function categoryOf(entry: CatalogEntry) {
 export function WidgetThumbnail({ entry, scale = 0.75, footprint }: { entry: CatalogEntry; scale?: number; footprint?: Footprint }) {
   const size = footprint ?? defaultFootprint(footprintsFor(entry))
   const { width, height } = gridRect(referenceProfile, { col: 0, row: 0, ...size })
-  return <div className="overflow-hidden" style={{ width: width * scale, height: height * scale }}>
+  // Clipped with a margin so the widget's drop shadow keeps its rounded shape instead of ending in square corners.
+  return <div className="[overflow-clip-margin:16px] [overflow:clip]" style={{ width: width * scale, height: height * scale }}>
     <div className="[&>[data-haku-display-theme]]:size-full" style={{ width, height, transform: `scale(${scale})`, transformOrigin: "top left" }}>
       <DisplaySurface><WidgetPreview widget={newWidget(entry, `preview-${entry.id}`)} entry={entry} rows={size.rows} cols={size.cols} /></DisplaySurface>
     </div>
