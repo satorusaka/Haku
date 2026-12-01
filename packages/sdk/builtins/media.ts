@@ -1,4 +1,4 @@
-import { and, bind, Button, Caption, defineWidget, eq, fallback, HStack, Icon, Image, Label, not, Progress, setting, Spacer, templates, Title, VStack } from '../src/index.ts'
+import { and, bind, Button, defineWidget, eq, fallback, HStack, Icon, Image, Label, not, Progress, setting, Spacer, templates, Title, VStack } from '../src/index.ts'
 
 // Media (ADR-032, HAK-140) for media.playback.v1. 4×2 as the Home board draws it: the artwork on the left, title and
 // artist, three transport targets in 2u and progress that counts forward between reports. 2×2 is a small card with a
