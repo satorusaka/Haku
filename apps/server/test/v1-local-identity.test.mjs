@@ -955,7 +955,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.equal((await policy(true)).statusCode, 200)
           const allowed = v1RuntimeSnapshotSchema.parse((await snapshot()).json())
           assert.ok(allowed.projectionVersion > projection.projectionVersion)
-          assert.deepEqual(allowed.widgets[0].availableActions, [{ inputKey: 'light', action: 'setPower' }])
+          assert.deepEqual(allowed.widgets[0].availableActions, [{ inputKey: 'light', action: 'setLevel' }, { inputKey: 'light', action: 'setPower' }])
           assert.equal((await live.wait(frame => frame.type === 'state' && frame.widgets[0].availableActions.length)).projectionVersion,
             allowed.projectionVersion)
           assert.equal((await policy(false)).statusCode, 200)
@@ -1066,7 +1066,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.equal((await result(startCommand.commandId)).statusCode, 410)
           assert.equal((await result(startCommand.commandId, renewed)).statusCode, 404)
           assert.equal((await owner('PUT', share, { enabled: true })).statusCode, 200)
-          assert.deepEqual((await snapshot(renewed)).json().widgets[0].availableActions, [{ inputKey: 'light', action: 'setPower' }])
+          assert.deepEqual((await snapshot(renewed)).json().widgets[0].availableActions, [{ inputKey: 'light', action: 'setLevel' }, { inputKey: 'light', action: 'setPower' }])
           const invalid = connect(renewed)
           assert.equal((await invalid.wait(frame => frame.type === 'sync')).revisionId, revisionId)
           const policyClose = once(invalid.socket, 'close')
