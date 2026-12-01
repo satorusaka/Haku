@@ -124,12 +124,13 @@ describe('states', () => {
     expect(article()).not.toHaveAttribute('data-lit')
   })
 
-  it('keeps a read-only switch in its state without the pressed depth', () => {
+  it('shows a read-only switch as a lit readout with no switch to press', () => {
     const intents = mount('light.test-dimmer.v1', '2x1', toggle, { isOn: true }, [])
     expect(article()).toHaveAttribute('data-state', 'readonly')
     expect(article()).toHaveAttribute('data-lit')
     expect(article()).not.toHaveAttribute('data-interactive')
-    fireEvent.click(screen.getByRole('switch'))
+    expect(screen.queryByRole('switch')).toBeNull()
+    fireEvent.click(article())
     expect(intents).toHaveLength(0)
   })
 })

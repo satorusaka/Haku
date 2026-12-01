@@ -122,7 +122,8 @@ test("editor page actions preserve Home independently of order", async ({ page }
     }).toBeLessThan(canvasBounds.x + canvasBounds.width)
     await expect(page.getByRole("complementary", { name: "Page inspector" }).getByRole("heading", { name: "Climate" })).toBeVisible()
     await page.getByRole("button", { name: "Fit pages" }).click()
-    await expectLabelAligned()
+    // Fit pages animates the viewport; the label and bezel line up once it settles.
+    await expect(expectLabelAligned).toPass()
     await clickEmptyCanvas()
     await page.getByRole("button", { name: "Actions for Lights" }).click()
     await page.getByRole("menuitem", { name: "Set as Home" }).click()

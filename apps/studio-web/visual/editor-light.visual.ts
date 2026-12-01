@@ -32,8 +32,9 @@ test("React Light has reference geometry and isolated simulated controls", async
   await page.getByRole("button", { name: "Unavailable", exact: true }).click()
   await page.getByRole("button", { name: "Stale" }).click()
   await page.getByRole("button", { name: "Read-only" }).click()
-  // Read-only surface controls carry no tag; the surface stops taking input (ADR-032).
+  // Read-only surface controls carry no tag; the slider becomes a level meter (ADR-032).
   await expect(light).toHaveAttribute("data-state", "readonly")
-  await expect(power).toHaveAttribute("tabindex", "-1")
+  await expect(power).toHaveCount(0)
+  await expect(light.getByRole("meter")).toHaveAttribute("aria-valuenow", "60")
   await page.screenshot({ path: test.info().outputPath("light-preview.png"), scale: "css" })
 })
