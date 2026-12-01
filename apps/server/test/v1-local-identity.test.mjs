@@ -971,7 +971,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
             const rejected = await send(commandRequest(true, { args }))
             assert.deepEqual([rejected.statusCode, rejected.json().code], [422, 'INVALID_ARGUMENTS'], JSON.stringify(args))
           }
-          assert.equal((await send(commandRequest(true, { action: 'setLevel', args: { level: 40 } }))).json().code, 'CONTROL_NOT_ALLOWED')
+          assert.equal((await send(commandRequest(true, { action: 'toggle', args: {} }))).json().code, 'CONTROL_NOT_ALLOWED')
           const startCommand = commandRequest(true)
           const [accepted, retry] = await Promise.all([send(startCommand), send(startCommand)])
           assert.equal(accepted.statusCode, 202, accepted.body)
