@@ -36,7 +36,7 @@ export const format = {
   percent: (value: Expr, options: { digits?: number } = {}): Expr => ({ op: 'format', value, style: 'percent', ...options }),
   date: (value: Expr): Expr => ({ op: 'format', value, style: 'date' }),
   time: (value: Expr): Expr => ({ op: 'format', value, style: 'time' }),
-  /** The hour alone: 08 on a 24-hour clock, 8 AM on a 12-hour one. */
+  /** The hour alone as two digits, without AM or PM: 20 on a 24-hour clock, 08 on a 12-hour one. */
   hour: (value: Expr): Expr => ({ op: 'format', value, style: 'hour' }),
   duration: (value: Expr): Expr => ({ op: 'format', value, style: 'duration' }),
   relative: (value: Expr): Expr => ({ op: 'format', value, style: 'relative' }),

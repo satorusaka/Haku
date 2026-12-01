@@ -54,6 +54,11 @@ test('expressions read inputs, settings and repeat items, and unavailable inputs
   assert.equal(evaluate({ op: 'clamp', value: 140, min: 0, max: 100 }, scope), 100)
   assert.equal(evaluate({ op: 'format', value: 3725, style: 'duration' }, scope), '1:02:05')
   assert.equal(evaluate({ op: 'format', value: '2026-11-29T14:00:00Z', style: 'relative' }, scope), 'in 2 hours')
+  // The hour is two digits with no period on either clock.
+  const at = new Date(2026, 10, 29, 14).toISOString()
+  assert.equal(evaluate({ op: 'format', value: at, style: 'hour' }, { ...scope, locale: 'en-GB' }), '14')
+  assert.equal(evaluate({ op: 'format', value: at, style: 'hour' }, { ...scope, locale: 'en-US' }), '02')
+  assert.equal(evaluate({ op: 'format', value: new Date(2026, 10, 29, 0).toISOString(), style: 'hour' }, { ...scope, locale: 'en-US' }), '12')
   assert.equal(display(null), '—')
   assert.equal(display(true), 'On')
 })

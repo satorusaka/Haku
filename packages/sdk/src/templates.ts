@@ -338,13 +338,13 @@ export function weatherIcon(condition: Expr): V2WidgetNode[] {
   return glyphs.map(([icon, conditions]) => Icon(icon, { when: conditions.length === 1 ? eq(condition, conditions[0]!) : or(...conditions.map(item => eq(condition, item))) }))
 }
 
-/** How many of a column's six dots light for a chance of rain: one per sixth, the bottom one for any chance at all (listed top first). */
-const rainDots = [83, 67, 50, 33, 17, 0]
+/** How many of a column's eight dots light for a chance of rain: one per eighth, the bottom one for any chance at all (listed top first). */
+const rainDots = [88, 75, 63, 50, 38, 25, 13, 0]
 
 /**
  * Weather, always tinted by the condition (ADR-032), laid out as the Home board draws it. On the left the place, the
  * condition's glyph, the temperature now and a summary: when rain is next likely ("Rain at 14:00"), else the condition.
- * 4×2 adds a well of the next six hours: the temperature, the chance of rain as six dots, and the hour. 2×2 is the left
+ * 4×2 adds a well of the next six hours: the temperature, the chance of rain as eight dots filling the height, and the hour. 2×2 is the left
  * half alone. Spread `weatherContainer(input)` and `weatherPalette` into the package.
  */
 export function Weather({ input, name }: WeatherOptions): Layouts<'2x2' | '4x2'> {
@@ -364,10 +364,9 @@ export function Weather({ input, name }: WeatherOptions): Layouts<'2x2' | '4x2'>
   const dots = VStack(rainDots.flatMap(above => [
     Shape('circle', 'accent', { when: gt(chance, above) }),
     Shape('circle', 'fillStrong', { when: not(gt(chance, above)) }),
-  ]), { gap: 1, align: 'center' })
+  ]), { gap: 0.5, align: 'center', justify: 'between' })
   const hour = VStack([
     Caption(format.number(item('temperature'), { digits: 0 }), { lines: 1 }),
-    Spacer(),
     dots,
     Caption(format.hour(item('time')), { lines: 1, color: 'secondary' }),
   ], { gap: 2, align: 'center' })
