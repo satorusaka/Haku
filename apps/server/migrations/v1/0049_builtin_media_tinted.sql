@@ -1,10 +1,10 @@
--- Built-in Media 3.0.0 (ADR-032): always tinted from the artwork under the satin finish, a slate while there is none,
--- as the "Custom widget backgrounds" board draws it, without its music glyph; 4×2 has NOW PLAYING, title, artist and a Play/Pause pill.
+-- Built-in Media 3.0.0 (ADR-032): always tinted from the artwork under the satin finish, a slate while there is none;
+-- the layout stays the Home board's: artwork, NOW PLAYING, title and artist, transport and counting progress.
 -- Published revisions keep the version they were published with; new placements use this one.
 -- packages/sdk/test/builtins-migration.test.mjs checks the latest seed of each built-in still matches packages/sdk/builtins.
 INSERT INTO haku_v1.widget_version_releases (definition_id, release) VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', '3.0.0');
 INSERT INTO haku_v1.widget_versions (definition_id, id, release, digest, artifact)
-VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', 'e5b7c9d1-2f4a-4b6c-8d0e-3a5c7e9f1b42', '3.0.0', 'f453d86e82ab351718e30226baa7e061e0a66c7cabf75eeea80f3ba73ccbe0e2', $widget$
+VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', 'e5b7c9d1-2f4a-4b6c-8d0e-3a5c7e9f1b42', '3.0.0', '1c05005113cf98a69f208a17efe54366e467fefab2771ed09acedadb849e7145', $widget$
 {
   "formatVersion": 2,
   "key": "haku.media",
@@ -41,16 +41,13 @@ VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', 'e5b7c9d1-2f4a-4b6c-8d0e-3a5c7e9
       "root": {
         "type": "stack",
         "axis": "vertical",
-        "gap": 1,
+        "gap": 0,
         "align": "stretch",
         "children": [
           {
-            "type": "spacer"
-          },
-          {
             "type": "stack",
             "axis": "vertical",
-            "gap": 0,
+            "gap": 1.5,
             "children": [
               {
                 "type": "text",
@@ -60,28 +57,68 @@ VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', 'e5b7c9d1-2f4a-4b6c-8d0e-3a5c7e9
                 }
               },
               {
-                "type": "text",
-                "role": "title",
-                "lines": 1,
-                "text": {
-                  "op": "default",
-                  "args": [
-                    {
-                      "bind": "media.title"
+                "type": "stack",
+                "axis": "vertical",
+                "gap": 1,
+                "children": [
+                  {
+                    "type": "text",
+                    "role": "title",
+                    "lines": 1,
+                    "text": {
+                      "op": "default",
+                      "args": [
+                        {
+                          "bind": "media.title"
+                        },
+                        "Nothing playing"
+                      ]
+                    }
+                  },
+                  {
+                    "type": "text",
+                    "role": "label",
+                    "lines": 1,
+                    "when": {
+                      "op": "not",
+                      "arg": {
+                        "op": "compare",
+                        "cmp": "eq",
+                        "args": [
+                          {
+                            "bind": "media.state"
+                          },
+                          "idle"
+                        ]
+                      }
                     },
-                    "Nothing playing"
-                  ]
-                }
-              },
+                    "text": {
+                      "bind": "media.artist"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "spacer"
+          },
+          {
+            "type": "stack",
+            "axis": "horizontal",
+            "justify": "between",
+            "gap": 0,
+            "children": [
               {
-                "type": "text",
-                "role": "body",
-                "lines": 1,
+                "type": "button",
+                "icon": {
+                  "name": "previous"
+                },
                 "when": {
                   "op": "and",
                   "args": [
                     {
-                      "bind": "media.artist"
+                      "bind": "media.supports.previous"
                     },
                     {
                       "op": "not",
@@ -98,24 +135,14 @@ VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', 'e5b7c9d1-2f4a-4b6c-8d0e-3a5c7e9
                     }
                   ]
                 },
-                "text": {
-                  "bind": "media.artist"
-                }
-              }
-            ]
-          },
-          {
-            "type": "stack",
-            "axis": "horizontal",
-            "gap": 0,
-            "children": [
+                "input": "media",
+                "action": "previous"
+              },
               {
                 "type": "button",
                 "icon": {
                   "name": "play"
                 },
-                "label": "Play",
-                "presentation": "pill",
                 "when": {
                   "op": "and",
                   "args": [
@@ -145,8 +172,6 @@ VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', 'e5b7c9d1-2f4a-4b6c-8d0e-3a5c7e9
                 "icon": {
                   "name": "pause"
                 },
-                "label": "Pause",
-                "presentation": "pill",
                 "when": {
                   "op": "and",
                   "args": [
@@ -167,6 +192,35 @@ VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', 'e5b7c9d1-2f4a-4b6c-8d0e-3a5c7e9
                 },
                 "input": "media",
                 "action": "pause"
+              },
+              {
+                "type": "button",
+                "icon": {
+                  "name": "next"
+                },
+                "when": {
+                  "op": "and",
+                  "args": [
+                    {
+                      "bind": "media.supports.next"
+                    },
+                    {
+                      "op": "not",
+                      "arg": {
+                        "op": "compare",
+                        "cmp": "eq",
+                        "args": [
+                          {
+                            "bind": "media.state"
+                          },
+                          "idle"
+                        ]
+                      }
+                    }
+                  ]
+                },
+                "input": "media",
+                "action": "next"
               }
             ]
           }
@@ -191,16 +245,13 @@ VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', 'e5b7c9d1-2f4a-4b6c-8d0e-3a5c7e9
           {
             "type": "stack",
             "axis": "vertical",
-            "gap": 1,
+            "gap": 0,
             "align": "stretch",
             "children": [
               {
-                "type": "spacer"
-              },
-              {
                 "type": "stack",
                 "axis": "vertical",
-                "gap": 0,
+                "gap": 1.5,
                 "children": [
                   {
                     "type": "text",
@@ -210,30 +261,29 @@ VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', 'e5b7c9d1-2f4a-4b6c-8d0e-3a5c7e9
                     }
                   },
                   {
-                    "type": "text",
-                    "role": "title",
-                    "lines": 1,
-                    "text": {
-                      "op": "default",
-                      "args": [
-                        {
-                          "bind": "media.title"
-                        },
-                        "Nothing playing"
-                      ]
-                    }
-                  },
-                  {
-                    "type": "text",
-                    "role": "body",
-                    "lines": 1,
-                    "when": {
-                      "op": "and",
-                      "args": [
-                        {
-                          "bind": "media.artist"
-                        },
-                        {
+                    "type": "stack",
+                    "axis": "vertical",
+                    "gap": 1,
+                    "children": [
+                      {
+                        "type": "text",
+                        "role": "title",
+                        "lines": 1,
+                        "text": {
+                          "op": "default",
+                          "args": [
+                            {
+                              "bind": "media.title"
+                            },
+                            "Nothing playing"
+                          ]
+                        }
+                      },
+                      {
+                        "type": "text",
+                        "role": "label",
+                        "lines": 1,
+                        "when": {
                           "op": "not",
                           "arg": {
                             "op": "compare",
@@ -245,78 +295,175 @@ VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', 'e5b7c9d1-2f4a-4b6c-8d0e-3a5c7e9
                               "idle"
                             ]
                           }
+                        },
+                        "text": {
+                          "bind": "media.artist"
                         }
-                      ]
-                    },
-                    "text": {
-                      "bind": "media.artist"
-                    }
+                      }
+                    ]
                   }
                 ]
               },
               {
+                "type": "spacer"
+              },
+              {
                 "type": "stack",
-                "axis": "horizontal",
-                "gap": 0,
+                "axis": "vertical",
+                "gap": 2.5,
+                "align": "stretch",
                 "children": [
                   {
-                    "type": "button",
-                    "icon": {
-                      "name": "play"
-                    },
-                    "label": "Play",
-                    "presentation": "pill",
-                    "when": {
-                      "op": "and",
-                      "args": [
-                        {
-                          "bind": "media.supports.play"
+                    "type": "stack",
+                    "axis": "horizontal",
+                    "justify": "between",
+                    "gap": 0,
+                    "children": [
+                      {
+                        "type": "button",
+                        "icon": {
+                          "name": "previous"
                         },
-                        {
-                          "op": "not",
-                          "arg": {
-                            "op": "compare",
-                            "cmp": "eq",
-                            "args": [
-                              {
-                                "bind": "media.state"
-                              },
-                              "playing"
-                            ]
-                          }
-                        }
-                      ]
-                    },
-                    "input": "media",
-                    "action": "play"
-                  },
-                  {
-                    "type": "button",
-                    "icon": {
-                      "name": "pause"
-                    },
-                    "label": "Pause",
-                    "presentation": "pill",
-                    "when": {
-                      "op": "and",
-                      "args": [
-                        {
-                          "bind": "media.supports.pause"
-                        },
-                        {
-                          "op": "compare",
-                          "cmp": "eq",
+                        "when": {
+                          "op": "and",
                           "args": [
                             {
-                              "bind": "media.state"
+                              "bind": "media.supports.previous"
                             },
-                            "playing"
+                            {
+                              "op": "not",
+                              "arg": {
+                                "op": "compare",
+                                "cmp": "eq",
+                                "args": [
+                                  {
+                                    "bind": "media.state"
+                                  },
+                                  "idle"
+                                ]
+                              }
+                            }
                           ]
-                        }
+                        },
+                        "input": "media",
+                        "action": "previous"
+                      },
+                      {
+                        "type": "button",
+                        "icon": {
+                          "name": "play"
+                        },
+                        "when": {
+                          "op": "and",
+                          "args": [
+                            {
+                              "bind": "media.supports.play"
+                            },
+                            {
+                              "op": "not",
+                              "arg": {
+                                "op": "compare",
+                                "cmp": "eq",
+                                "args": [
+                                  {
+                                    "bind": "media.state"
+                                  },
+                                  "playing"
+                                ]
+                              }
+                            }
+                          ]
+                        },
+                        "input": "media",
+                        "action": "play"
+                      },
+                      {
+                        "type": "button",
+                        "icon": {
+                          "name": "pause"
+                        },
+                        "when": {
+                          "op": "and",
+                          "args": [
+                            {
+                              "bind": "media.supports.pause"
+                            },
+                            {
+                              "op": "compare",
+                              "cmp": "eq",
+                              "args": [
+                                {
+                                  "bind": "media.state"
+                                },
+                                "playing"
+                              ]
+                            }
+                          ]
+                        },
+                        "input": "media",
+                        "action": "pause"
+                      },
+                      {
+                        "type": "button",
+                        "icon": {
+                          "name": "next"
+                        },
+                        "when": {
+                          "op": "and",
+                          "args": [
+                            {
+                              "bind": "media.supports.next"
+                            },
+                            {
+                              "op": "not",
+                              "arg": {
+                                "op": "compare",
+                                "cmp": "eq",
+                                "args": [
+                                  {
+                                    "bind": "media.state"
+                                  },
+                                  "idle"
+                                ]
+                              }
+                            }
+                          ]
+                        },
+                        "input": "media",
+                        "action": "next"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "progress",
+                    "at": {
+                      "bind": "media.positionAt"
+                    },
+                    "running": {
+                      "op": "compare",
+                      "cmp": "eq",
+                      "args": [
+                        {
+                          "bind": "media.state"
+                        },
+                        "playing"
                       ]
                     },
-                    "input": "media",
-                    "action": "pause"
+                    "when": {
+                      "bind": "media.duration"
+                    },
+                    "position": {
+                      "op": "default",
+                      "args": [
+                        {
+                          "bind": "media.position"
+                        },
+                        0
+                      ]
+                    },
+                    "duration": {
+                      "bind": "media.duration"
+                    }
                   }
                 ]
               }
@@ -346,7 +493,7 @@ VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', 'e5b7c9d1-2f4a-4b6c-8d0e-3a5c7e9
           {
             "type": "stack",
             "axis": "vertical",
-            "gap": 0,
+            "gap": 1.5,
             "children": [
               {
                 "type": "text",
@@ -356,30 +503,29 @@ VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', 'e5b7c9d1-2f4a-4b6c-8d0e-3a5c7e9
                 }
               },
               {
-                "type": "text",
-                "role": "title",
-                "lines": 1,
-                "text": {
-                  "op": "default",
-                  "args": [
-                    {
-                      "bind": "media.title"
-                    },
-                    "Nothing playing"
-                  ]
-                }
-              },
-              {
-                "type": "text",
-                "role": "body",
-                "lines": 1,
-                "when": {
-                  "op": "and",
-                  "args": [
-                    {
-                      "bind": "media.artist"
-                    },
-                    {
+                "type": "stack",
+                "axis": "vertical",
+                "gap": 1,
+                "children": [
+                  {
+                    "type": "text",
+                    "role": "title",
+                    "lines": 1,
+                    "text": {
+                      "op": "default",
+                      "args": [
+                        {
+                          "bind": "media.title"
+                        },
+                        "Nothing playing"
+                      ]
+                    }
+                  },
+                  {
+                    "type": "text",
+                    "role": "label",
+                    "lines": 1,
+                    "when": {
                       "op": "not",
                       "arg": {
                         "op": "compare",
@@ -391,12 +537,12 @@ VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', 'e5b7c9d1-2f4a-4b6c-8d0e-3a5c7e9
                           "idle"
                         ]
                       }
+                    },
+                    "text": {
+                      "bind": "media.artist"
                     }
-                  ]
-                },
-                "text": {
-                  "bind": "media.artist"
-                }
+                  }
+                ]
               }
             ]
           },
@@ -551,28 +697,20 @@ VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', 'e5b7c9d1-2f4a-4b6c-8d0e-3a5c7e9
               },
               {
                 "type": "text",
-                "role": "body",
+                "role": "label",
                 "lines": 1,
                 "when": {
-                  "op": "and",
-                  "args": [
-                    {
-                      "bind": "media.artist"
-                    },
-                    {
-                      "op": "not",
-                      "arg": {
-                        "op": "compare",
-                        "cmp": "eq",
-                        "args": [
-                          {
-                            "bind": "media.state"
-                          },
-                          "idle"
-                        ]
-                      }
-                    }
-                  ]
+                  "op": "not",
+                  "arg": {
+                    "op": "compare",
+                    "cmp": "eq",
+                    "args": [
+                      {
+                        "bind": "media.state"
+                      },
+                      "idle"
+                    ]
+                  }
                 },
                 "text": {
                   "bind": "media.artist"

@@ -375,7 +375,7 @@
   color: var(--hd2-primary); font: 500 var(--hd2-type-name-small)/1 "Geist Variable", ui-sans-serif, system-ui, sans-serif; cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
-/* A pill button (ADR-032, tinted Media): a filled capsule with its label. It draws 30 px tall on the 800×480 reference and
+/* A pill button (ADR-032): a filled capsule with its label. It draws 30 px tall on the 800×480 reference and
    keeps a 44 px target by reaching past its edges. */
 [data-haku-display-theme] .hd2-button[data-presentation="pill"] {
   position: relative; flex: none; align-self: flex-start; max-width: none; min-width: 0; min-height: 0;

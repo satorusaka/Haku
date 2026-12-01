@@ -197,9 +197,9 @@ const brand = { kind: 'color' as const, color: { palette: 'brand' } }
 /** The Sketch "Custom widget backgrounds · satin" board: the same colours on a dark page, a light page and glass. */
 export const customTiles: Tile[] = [
   { name: 'Media · artwork slate', x: 40, y: 60, ...size(u4, v2), pkg: tinted(pkg('media', 'media.playback.v1', only(media, '4x2'))),
-    value: { state: 'playing', title: 'Glass Lines', artist: 'Tele', artwork: artwork(), supports: { play: true, pause: true, next: true, previous: true } }, actions: ['play', 'pause'], label: 'Media' },
+    value: { state: 'playing', title: 'Glass Lines', artist: 'Tele', artwork: artwork(), duration: 248, position: 100, positionAt: '2026-11-29T09:41:00.000Z', supports: { play: true, pause: true, next: true, previous: true, setVolume: true } }, actions: ['previous', 'play', 'pause', 'next'], label: 'Media' },
   { name: 'Media · artwork olive', x: 361.6, y: 60, ...size(u4, v2), pkg: tinted(pkg('media', 'media.playback.v1', only(media, '4x2'))),
-    value: { state: 'playing', title: 'Mushi', artist: 'Tele', artwork: artwork('#2a2716', '#e0d496'), supports: { play: true, pause: true, next: true, previous: true } }, actions: ['play', 'pause'], label: 'Media' },
+    value: { state: 'playing', title: 'Mushi', artist: 'Tele', artwork: artwork('#2a2716', '#e0d496'), duration: 248, position: 100, positionAt: '2026-11-29T09:41:00.000Z', supports: { play: true, pause: true, next: true, previous: true, setVolume: true } }, actions: ['previous', 'play', 'pause', 'next'], label: 'Media' },
   { name: 'Weather · drizzle (bound colour)', x: 40, y: 222.67, ...size(u4, v2), pkg: custom(pkg('readout', 'fixture.reading.v1', only(indoor, '2x2')), { kind: 'color', color: { bind: 'x.color' } }),
     value: { value: '25°', detail: 'Drizzle · H 32° L 25°', color: '#59647a' }, label: 'Singapore', cols: 2, rows: 2 },
   { name: 'Weather · sunny 2×2', x: 683.2, y: 60, ...size(u2, v2), pkg: custom(pkg('readout', 'fixture.reading.v1', only(indoor, '2x2')), brand, '#3f78b0'),
