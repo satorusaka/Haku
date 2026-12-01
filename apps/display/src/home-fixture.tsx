@@ -18,7 +18,7 @@ const pkg = (key: string, capability: string, layouts: Record<string, V2WidgetNo
   layouts: Object.entries(layouts).map(([footprint, root]) => ({ footprint, root })),
 })
 
-type Tile = { name: string; col: number; row: number; cols: number; rows: number; pkg: V2WidgetPackage; value?: unknown; actions?: string[]; label?: string; input?: string }
+type Tile = { name: string; col: number; row: number; cols: number; rows: number; pkg: V2WidgetPackage; value?: unknown; actions?: string[]; label?: string; input?: string; settings?: Record<string, unknown> }
 const builtin = (key: keyof typeof builtins) => builtins[key].package
 const hourAt = (hour: number) => `2026-11-21T${String(hour).padStart(2, '0')}:00:00`
 /** A weather.forecast.v1 report with hours given as [hour, temperature, chance of rain], in the display's local time. */
@@ -28,7 +28,7 @@ export const weatherReport = (condition: string, temperature: number, high: numb
 })
 
 export const homeTiles: Tile[] = [
-  { name: 'Clock', col: 0, row: 0, cols: 2, rows: 2, pkg: builtin('clock'), label: 'Singapore' },
+  { name: 'Clock', col: 0, row: 0, cols: 2, rows: 2, pkg: builtin('clock'), settings: { caption: 'Singapore' } },
   { name: 'Date', col: 2, row: 0, cols: 2, rows: 2, pkg: builtin('date') },
   { name: 'Weather', col: 4, row: 0, cols: 4, rows: 2, pkg: builtin('weather'), input: 'weather', label: 'Singapore', value: weatherReport('cloudy', 24, 32, 25, [[10, 24, 10], [11, 25, 25], [12, 26, 55], [13, 26, 75], [14, 25, 45], [15, 24, 25]], 14) },
   { name: 'Front door', col: 8, row: 0, cols: 2, rows: 2, pkg: pkg('lock', 'fixture.lock.v1', only(IconSwitch({ input: 'x', action: 'setLocked', value: bind('x.locked'), name: setting('label'), icon: 'lock', state: { on: 'Locked', off: 'Unlocked' } }), '2x2')),
@@ -79,7 +79,7 @@ function HomeTile({ tile, index, style }: { tile: Tile; index: number; style: Di
   const [value, setValue] = useState(tile.value)
   const input = tile.input ?? 'x'
   const inputs = Object.keys(tile.pkg.inputs)
-  const widget: DisplayWidget = { id: ids(index + 1), definitionId: ids(index + 500), settings: tile.label ? { label: tile.label } : {}, bindings: Object.fromEntries(inputs.map(key => [key, ids(index + 900)])) }
+  const widget: DisplayWidget = { id: ids(index + 1), definitionId: ids(index + 500), settings: { ...(tile.label ? { label: tile.label } : {}), ...tile.settings }, bindings: Object.fromEntries(inputs.map(key => [key, ids(index + 900)])) }
   const state: V1RuntimeWidgetState = {
     instanceId: widget.id, availableActions: (tile.actions ?? []).map(action => ({ inputKey: input, action: action as 'setPower' })),
     inputs: Object.fromEntries(inputs.map(key => [key, { availability: 'ready', receivedAt: now.toISOString(), value: value as never }])),

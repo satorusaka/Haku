@@ -23,7 +23,7 @@ XS is 1×1, XS Wide is 2×1, S is 2×2, M is 4×2, L is 4×4, and XL is 6×4. Fu
 
 | Recipe | Candidate footprints | Visual brief |
 | --- | --- | --- |
-| Digital clock | XS, S, M, Full Page | clear tabular digits, optional date/weekday. XS just `09:41`; S time + date; M split digital time / upcoming day context; FP editorial oversized typography with optional complications. Define 12/24-hour options and time zone. |
+| Digital clock | XS, S, M, Full Page | clear tabular digits, optional date/weekday. XS just `09:41`; S time + date; M split digital time / upcoming day context; FP editorial oversized typography with optional complications. Define 12/24-hour options and time zone. The built-in Clock shows no name on the tile; its optional `caption` setting adds a mono caption such as a place. |
 | Analog clock face | S, L, Full Page | minimal thin hands, quiet tick marks, selectable indices and accent hand; no fake gloss or complex bezel. In FP, negative space is a feature and complication rings stay outside hands' readability region. |
 | Date tile | XS, S, M | `THU 19` with small month, optional weekday. S can display small week strip. M can show week or month context. |
 | Countdown | XS, S, M, L | compact remaining days/hours, primary event title, progress-to-date optional. Large shows multi-event countdown; time zone and end-state behavior defined. |
