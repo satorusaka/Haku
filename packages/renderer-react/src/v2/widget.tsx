@@ -233,7 +233,7 @@ function renderToggle(node: Extract<V2WidgetNode, { type: 'toggle' }>, context: 
   const current = context.scope.inputs[node.input]
   const reported = truthy(evaluate(node.value, context.scope))
   const isOn = context.feedback?.requested ?? reported
-  const ready = current?.availability === 'ready' && context.feedback?.requested === undefined
+  const ready = current?.availability === 'ready'
   const arg = controlArgument(context, node.input, node.action)
   if (!context.onIntent || !arg || !available(context, node.input, node.action)) return null
   return <button key={path} {...common} type="button" role="switch" className="hd2-toggle" aria-checked={isOn} disabled={!ready}
