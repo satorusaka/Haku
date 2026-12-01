@@ -3,8 +3,8 @@
 // `only`. Authors supply data and names; the system owns the finish, type, spacing and shapes.
 import type { V2Expression, V2IconName, V2WidgetNode } from '@haku/contracts'
 import {
-  and, bind, Button as ButtonNode, eq, Caption, fallback, format, HStack, Icon, Image, Label, match, not, or, item, Progress, Repeat, Slider as SliderNode, Spacer, Stepper as StepperNode, Text,
-  Title, Toggle, Value, VStack,
+  and, bind, Button as ButtonNode, eq, Caption, fallback, format, gt, HStack, Icon, Image, Label, match, not, or, item, Progress, Repeat, Shape, Slider as SliderNode, Spacer, Stepper as StepperNode, Text,
+  Title, Toggle, Value, VStack, Well,
 } from './index.ts'
 
 type Expr = V2Expression
@@ -324,39 +324,41 @@ export function weatherIcon(condition: Expr): V2WidgetNode[] {
   return glyphs.map(([icon, conditions]) => Icon(icon, { when: conditions.length === 1 ? eq(condition, conditions[0]!) : or(...conditions.map(item => eq(condition, item))) }))
 }
 
+/** How many of a column's six dots light for a chance of rain: one per sixth, the bottom one for any chance at all (listed top first). */
+const rainDots = [83, 67, 50, 33, 17, 0]
+
 /**
- * Weather, always tinted by the condition (ADR-032), from the "Custom widget backgrounds" board. 2×2: the place and the
- * condition's glyph, the temperature, the condition, and today's high and low. 4×2 adds the next five hours. Spread
- * `weatherContainer(input)` and `weatherPalette` into the package.
+ * Weather, always tinted by the condition (ADR-032), laid out as the Home board draws it. On the left the place, the
+ * condition's glyph, the temperature now and a summary: when rain is next likely ("Rain at 14:00"), else the condition.
+ * 4×2 adds a well of the next six hours: the temperature, the chance of rain as six dots, and the hour. 2×2 is the left
+ * half alone. Spread `weatherContainer(input)` and `weatherPalette` into the package.
  */
 export function Weather({ input, name }: WeatherOptions): Layouts<'2x2' | '4x2'> {
   const field = (path: string) => bind(`${input}.${path}`)
   const degrees = (value: Expr) => format.number(value, { digits: 0, unit: '°' })
-  const now = Text(degrees(field('temperature')), { role: 'display', lines: 1, when: field('temperature') })
-  const words = match(field('condition'), weatherWords)
-  const highLow = [
-    Label('H', { lines: 1, when: field('high') }), Label(degrees(field('high')), { lines: 1, when: field('high') }),
-    Label('L', { lines: 1, when: field('low') }), Label(degrees(field('low')), { lines: 1, when: field('low') }),
-  ]
-  const top = HStack([Title(name, { lines: 1 }), Spacer(), ...weatherIcon(field('condition'))], { gap: 1, align: 'start' })
+  const rainAt = field('rainAt')
+  const now = VStack([
+    HStack([Caption(name, { lines: 1 }), Spacer(), ...weatherIcon(field('condition'))], { gap: 1, align: 'start' }),
+    Spacer(),
+    Text(degrees(field('temperature')), { role: 'display', lines: 1, when: field('temperature') }),
+    HStack([
+      Label('Rain at', { lines: 1, when: rainAt }), Label(format.time(rainAt), { lines: 1, when: rainAt }),
+      Label(match(field('condition'), weatherWords), { lines: 1, when: and(not(rainAt), field('condition')) }),
+    ], { gap: 1 }),
+  ], { gap: 0, align: 'stretch' })
+  const chance = item('precipitation')
+  const dots = VStack(rainDots.flatMap(above => [
+    Shape('circle', 'accent', { when: gt(chance, above) }),
+    Shape('circle', 'fillStrong', { when: not(gt(chance, above)) }),
+  ]), { gap: 1, align: 'center' })
   const hour = VStack([
-    Caption(format.hour(item('time')), { lines: 1 }),
-    Text(degrees(item('temperature')), { role: 'label', lines: 1, weight: 'medium', color: 'primary' }),
-  ], { gap: 0.5, align: 'center' })
+    Caption(format.number(item('temperature'), { digits: 0 }), { lines: 1 }),
+    Spacer(),
+    dots,
+    Caption(format.hour(item('time')), { lines: 1, color: 'secondary' }),
+  ], { gap: 2, align: 'center' })
   return {
-    // As the board draws them: the temperature just under the place; at 2×2 the condition and high and low sit at the
-    // foot, at 4×2 the summary follows the temperature and the hours sit beside it.
-    '2x2': VStack([
-      top,
-      now,
-      Spacer(),
-      VStack([Text(words, { role: 'label', lines: 1, weight: 'medium', color: 'primary', when: field('condition') }), HStack(highLow, { gap: 1 })], { gap: 0 }),
-    ], { gap: 2, align: 'stretch' }),
-    '4x2': VStack([
-      top,
-      HStack([now, Spacer(), Repeat(`${input}.hourly`, 5, hour, { axis: 'horizontal', gap: 2.5 })], { gap: 2, align: 'center' }),
-      HStack([Label(words, { lines: 1, when: field('condition') }), Label('·', { when: and(field('condition'), field('high')) }), ...highLow], { gap: 1 }),
-      Spacer(),
-    ], { gap: 2, align: 'stretch' }),
+    '2x2': now,
+    '4x2': HStack([now, Well([Repeat(`${input}.hourly`, 6, hour, { axis: 'horizontal', gap: 0 })])], { gap: 2.5, align: 'stretch' }),
   }
 }

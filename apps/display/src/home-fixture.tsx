@@ -20,16 +20,17 @@ const pkg = (key: string, capability: string, layouts: Record<string, V2WidgetNo
 
 type Tile = { name: string; col: number; row: number; cols: number; rows: number; pkg: V2WidgetPackage; value?: unknown; actions?: string[]; label?: string; input?: string }
 const builtin = (key: keyof typeof builtins) => builtins[key].package
-/** A weather.forecast.v1 report with hours given as [hour, temperature], in the display's local time. */
-export const weatherReport = (condition: string, temperature: number, high: number, low: number, hours: [number, number][]) => ({
-  condition, temperature, unit: '°C', high, low, humidity: 78,
-  hourly: hours.map(([hour, temp]) => ({ time: `2026-11-21T${String(hour).padStart(2, '0')}:00:00`, condition, temperature: temp, precipitation: 40 })),
+const hourAt = (hour: number) => `2026-11-21T${String(hour).padStart(2, '0')}:00:00`
+/** A weather.forecast.v1 report with hours given as [hour, temperature, chance of rain], in the display's local time. */
+export const weatherReport = (condition: string, temperature: number, high: number, low: number, hours: [number, number, number?][], rainAt?: number) => ({
+  condition, temperature, unit: '°C', high, low, humidity: 78, rainAt: rainAt === undefined ? null : hourAt(rainAt),
+  hourly: hours.map(([hour, temp, precipitation = 40]) => ({ time: hourAt(hour), condition, temperature: temp, precipitation })),
 })
 
 export const homeTiles: Tile[] = [
   { name: 'Clock', col: 0, row: 0, cols: 2, rows: 2, pkg: builtin('clock'), label: 'Singapore' },
   { name: 'Date', col: 2, row: 0, cols: 2, rows: 2, pkg: builtin('date') },
-  { name: 'Weather', col: 4, row: 0, cols: 4, rows: 2, pkg: builtin('weather'), input: 'weather', label: 'Singapore', value: weatherReport('rainy', 24, 32, 25, [[10, 24], [11, 25], [12, 26], [13, 26], [14, 25]]) },
+  { name: 'Weather', col: 4, row: 0, cols: 4, rows: 2, pkg: builtin('weather'), input: 'weather', label: 'Singapore', value: weatherReport('cloudy', 24, 32, 25, [[10, 24, 10], [11, 25, 25], [12, 26, 55], [13, 26, 75], [14, 25, 45], [15, 24, 25]], 14) },
   { name: 'Front door', col: 8, row: 0, cols: 2, rows: 2, pkg: pkg('lock', 'fixture.lock.v1', only(IconSwitch({ input: 'x', action: 'setLocked', value: bind('x.locked'), name: setting('label'), icon: 'lock', state: { on: 'Locked', off: 'Unlocked' } }), '2x2')),
     value: { locked: true }, actions: ['setLocked'], label: 'Front door' },
   { name: 'Calendar', col: 0, row: 2, cols: 4, rows: 2, pkg: builtin('calendar'), input: 'calendar',
