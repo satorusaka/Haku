@@ -41,6 +41,13 @@
 }
 [data-haku-display-theme] .hd-light-status[data-tone="danger"]::before { background: #f0647a; }
 [data-haku-display-theme] .hd-light-status[data-tone="danger"] { color: #ffb3bf; }
+/* A state line showing the widget's status (Sending, Rejected, Stale) in place of the state: a tone dot leads it, so the
+   status reads without colour alone, and it never overlaps the value. */
+[data-haku-display-theme] .hd2-text[data-status-tone="warning"]::before,
+[data-haku-display-theme] .hd2-text[data-status-tone="danger"]::before {
+  content: ""; display: inline-block; width: 6px; height: 6px; margin-inline-end: 6px; border-radius: 50%; vertical-align: 0.1em; background: #e8a33d;
+}
+[data-haku-display-theme] .hd2-text[data-status-tone="danger"]::before { background: #f0647a; }
 /* Keyboard and remote focus (R14): a 2 px key-coloured ring 4 px outside the widget. */
 /* Without :has(), ring the control itself so focus is never invisible. */
 @supports not selector(:has(*)) {
@@ -261,17 +268,13 @@
 [data-haku-display-theme] .hd2-level-edge { position: absolute; inset: auto 0 calc(var(--hd2-level) * 100% - 2px) 0; height: 2px; border-radius: 1px; background: var(--hd2-level-edge); box-shadow: var(--hd2-level-glow); }
 [data-haku-display-theme] .hd2-level-edge[data-end] { display: none; }
 [data-haku-display-theme] :is(.hd2, .hd2-region)[data-axis="horizontal"] .hd2-level-fill { inset: 0 auto 0 0; inset-inline-start: 0; width: calc(var(--hd2-level) * 100%); height: auto; background: linear-gradient(to right, var(--hd2-level-tint-faint), var(--hd2-level-tint-strong)); }
-[data-haku-display-theme] :is(.hd2, .hd2-region)[data-axis="horizontal"] .hd2-level-edge { inset: 0 auto auto calc(var(--hd2-level) * 100% - 2px); width: 2px; height: calc(var(--hd2-space) * 3); }
-[data-haku-display-theme] :is(.hd2, .hd2-region)[data-axis="horizontal"] .hd2-level-edge[data-end] { display: block; inset-block: auto 0; }
+/* The level line runs the full height of a horizontal slider, as it runs the full width of a vertical one. */
+[data-haku-display-theme] :is(.hd2, .hd2-region)[data-axis="horizontal"] .hd2-level-edge { inset: 0 auto 0 calc(var(--hd2-level) * 100% - 2px); width: 2px; height: auto; }
 [dir="rtl"] [data-haku-display-theme] :is(.hd2, .hd2-region)[data-axis="horizontal"] .hd2-level-fill, [data-haku-display-theme][dir="rtl"] :is(.hd2, .hd2-region)[data-axis="horizontal"] .hd2-level-fill { inset: 0 0 0 auto; background: linear-gradient(to left, var(--hd2-level-tint-faint), var(--hd2-level-tint-strong)); }
 [dir="rtl"] [data-haku-display-theme] :is(.hd2, .hd2-region)[data-axis="horizontal"] .hd2-level-edge, [data-haku-display-theme][dir="rtl"] :is(.hd2, .hd2-region)[data-axis="horizontal"] .hd2-level-edge { inset-inline: auto calc(var(--hd2-level) * 100% - 2px); }
 [data-haku-display-theme] :is(.hd2, .hd2-region)[data-control="slider"] .hd2-surface { touch-action: none; }
-/* While dragging, the value shows large in the tile's corner. */
-[data-haku-display-theme] .hd2-drag-value { position: absolute; inset: auto var(--hd2-pad) var(--hd2-pad) auto; z-index: 3; color: var(--hd2-primary); font: 300 var(--hd2-value-small)/1 "Geist Variable", ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; pointer-events: none; }
-[data-haku-display-theme] .hd2[data-dragging] .hd2-surface-content .hd2-value { visibility: hidden; }
-[data-haku-display-theme] .hd2[data-dragging]:not([data-thin]) .hd2-drag-value { font-size: var(--hd2-value-large); }
-[data-haku-display-theme] .hd2[data-dragging][data-axis="vertical"]:not([data-thin]) .hd2-drag-value { inset: auto auto var(--hd2-pad) var(--hd2-pad); }
-[data-haku-display-theme] .hd2[data-dragging][data-thin="column"] .hd2-drag-value { inset: auto 0 calc(var(--hd2-pad-capsule) + var(--hd2-space)) 0; text-align: center; }
+/* While dragging the value updates in place, in its own font, without rolling on every step. */
+[data-haku-display-theme] .hd2[data-dragging] .hd2-tr { animation: none; }
 /* Steppers: each half is a target; vertical halves are split by a hairline, the name and + on top, the value and − below. */
 [data-haku-display-theme] :is(.hd2, .hd2-region)[data-control="stepper"] .hd2-surface { padding: 0; }
 [data-haku-display-theme] .hd2-half { all: unset; position: absolute; z-index: 1; box-sizing: border-box; display: flex; align-items: center; cursor: pointer; -webkit-tap-highlight-color: transparent; }

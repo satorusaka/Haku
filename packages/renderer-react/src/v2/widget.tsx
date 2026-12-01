@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { isPaletteRef, v2ControlArgument, v2IsSurfaceControl, v2LayoutShape, v2StandardCapabilities } from '@haku/contracts'
 import type { V1CommandRequest, V1RuntimeWidgetState, V2CapabilityRegistry, V2Color, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
-import { statusTone, type DisplayWidget, type LightFeedback } from '../index.tsx'
+import { statusTone, type DisplayWidget, type LightFeedback, type StatusTone } from '../index.tsx'
 
 /** A control's request: an action its input's capability declares, with arguments the server checks against that action's schema. */
 export type WidgetIntent = Pick<V1CommandRequest, 'instanceId' | 'inputKey' | 'action' | 'args'>
@@ -26,6 +26,8 @@ export type Context = {
   capabilities: V2CapabilityRegistry
   /** Set inside a surface control's content: whether the surface is lit, draws icons in a chip, or is being dragged. */
   surface?: { lit?: boolean; chip?: boolean; dragging?: number }
+  /** The tone of the widget's status, for a line that shows it. */
+  statusTone?: StatusTone
 }
 
 function useMinuteClock(fixed?: Date) {
@@ -161,7 +163,9 @@ export function renderNode(node: V2WidgetNode, context: Context, path: string): 
     case 'text': {
       const text = display(evaluate(node.text, context.scope))
       const role = typeRoles[node.role]
-      return <span key={path} {...common} className="hd2-text" data-role={node.role} title={text} style={{
+      // A line showing the widget's status takes the status tone (a red dot for Rejected, amber for Stale).
+      const tone = isStatusBind(node.text) && context.scope.status ? context.statusTone : undefined
+      return <span key={path} {...common} className="hd2-text" data-role={node.role} data-status-tone={tone} title={text} style={{
         color: resolveColor(node.color, context, node.accent), fontWeight: node.weight === 'bold' ? 650 : node.weight === 'medium' ? 500 : role.weight,
         WebkitLineClamp: node.lines ?? (node.role === 'body' ? 6 : node.role === 'title' ? 2 : 1),
       }}><Transition kind={node.transition} value={text}>{text}</Transition></span>
@@ -215,7 +219,7 @@ function ChipToggle({ node, context, common }: { node: Extract<V2WidgetNode, { t
   const isOn = context.feedback?.requested ?? reported
   const arg = controlArgument(context, node.input, node.action)
   const interactive = !!context.onIntent && !!arg && available(context, node.input, node.action)
-  const ready = interactive && context.scope.inputs[node.input]?.availability === 'ready' && context.feedback?.requested === undefined && context.feedback?.pending !== true
+  const ready = interactive && context.scope.inputs[node.input]?.availability === 'ready'
   const glyph = <Icon data={iconFor(node.icon!, context)} />
   if (!interactive) return <span {...common} className="hd2-chip" data-lit={isOn || undefined} aria-hidden>{glyph}</span>
   return <button {...common} type="button" role="switch" className="hd2-chip" data-lit={isOn || undefined} aria-checked={isOn} aria-disabled={!ready || undefined}
@@ -251,6 +255,15 @@ function status(context: Context) {
   const controls = controlInputs(context.manifest)
   if (controls.size && ![...controls].some(input => context.state?.availableActions.some(action => action.inputKey === input))) return 'Read-only'
   return undefined
+}
+
+const isStatusBind = (expr: unknown) => typeof expr === 'object' && expr !== null && 'bind' in expr && (expr as { bind: string }).bind === 'status'
+
+/** Whether a layout has a text line bound to the widget's status. */
+function showsStatus(node: V2WidgetNode): boolean {
+  if (node.type === 'text' && isStatusBind(node.text)) return true
+  const children = 'children' in node ? node.children : 'content' in node && node.content ? node.content : []
+  return children.some(showsStatus)
 }
 
 /** Inputs that a control node in any layout sends actions to. */
@@ -309,6 +322,9 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
   const note = feedback?.message ?? status(context)
   const bg = background(context, sampled)
   const root = layout ? (variant && layout[variant]) || layout.root : undefined
+  // A layout with a state line shows the status there, in place of the state, instead of a tag over the tile.
+  if (note && note !== 'Read-only') { scope.status = note; context.statusTone = statusTone(note, feedback) }
+  const inLine = !!root && !!scope.status && showsStatus(root)
   const shape = v2LayoutShape(manifest, footprint)
   const article = {
     className: 'hd2', 'aria-label': label, 'data-shape': shape, 'data-footprint': footprint, 'data-on': bg.on, 'data-compact': cols === 1 || rows === 1,
@@ -316,7 +332,7 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
     // ADR-032 states: stale and unavailable dim the tile and turn the lit tint into an outline; read-only drops pressed depth.
     'data-state': note === 'Stale' ? 'stale' : note === 'No data' ? 'unavailable' : note === 'Read-only' ? 'readonly' : undefined, 'data-thin': (cols === 1 || rows === 1) && footprint !== 'full' ? (rows === 1 ? 'row' : 'column') : undefined, style: bg.style,
   }
-  const tag = note && <span className="hd-light-status" role="status" data-tone={statusTone(note, feedback)}>{note}</span>
+  const tag = note && !inLine && <span className="hd-light-status" role="status" data-tone={statusTone(note, feedback)}>{note}</span>
   // A read-only surface control keeps its state and drops the pressed depth instead of carrying a tag (ADR-032); the
   // switch still announces itself as unavailable.
   if (v2IsSurfaceControl(root)) return <SurfaceArticle node={root} context={context} path="root" article={article} note={note === 'Read-only' ? undefined : tag} />

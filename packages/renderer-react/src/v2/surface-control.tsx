@@ -89,7 +89,8 @@ function useTap(onTap: () => void) {
 /** Whether the widget may send this control's action now. */
 function control(context: Context, input: string, action: string) {
   const interactive = !!context.onIntent && available(context, input, action)
-  const ready = interactive && context.scope.inputs[input]?.availability === 'ready' && context.feedback?.pending !== true
+  // A command still in flight never blocks the next one: the display sends the latest value when it settles.
+  const ready = interactive && context.scope.inputs[input]?.availability === 'ready'
   return { interactive, ready }
 }
 
@@ -98,7 +99,7 @@ function SurfaceToggle({ node, context, path, article, note, region }: Props<'to
   const isOn = context.feedback?.requested ?? reported
   const arg = controlArgument(context, node.input, node.action)
   const { interactive, ready: canSend } = control(context, node.input, node.action)
-  const ready = canSend && !!arg && context.feedback?.requested === undefined
+  const ready = canSend && !!arg
   const chip = node.presentation === 'chip'
   const mixed = isOn && node.mixed !== undefined && truthy(evaluate(node.mixed, context.scope))
   // Stale or unavailable: the state shows as an outline in the key, not a lit surface, so it doesn't read as current.
@@ -146,7 +147,7 @@ export function iconFor(icon: { name: string } | { asset: string }, context: Con
 }
 
 /** How often a slider sends while dragging a light, so the room follows the finger without flooding the hub. */
-const sliderThrottleMs = 300
+const sliderThrottleMs = 500
 
 /** How long a control shows its own value without a report confirming it. */
 const settleMs = 5000
@@ -254,13 +255,12 @@ function SurfaceSlider({ node, context, path, article, note, region }: Props<'sl
       <Content node={node} context={{ ...(dragging ?? settled.value) === null ? context : showing(context, shown, node.value), surface: { dragging: dragging === null ? undefined : shown } }} path={path}
         fallback={<div className="hd2-surface-content" data-fallback><span className="hd2-value" data-size="small">{display(shown)}</span></div>} />
     </div>
-    {dragging !== null && <span className="hd2-drag-value" aria-hidden>{display(shown)}</span>}
     {note}
   </Shell>
 }
 
 /** A stepper sends one command this long after the last change, so a run of taps is one request. */
-const stepperDebounceMs = 600
+const stepperDebounceMs = 500
 /** Hold to repeat: the first repeat after this delay, then one step per interval. */
 const repeatDelayMs = 400
 const repeatIntervalMs = 120

@@ -8,6 +8,9 @@ import { v1Sync } from './v1Sync.ts'
 import { actionKey, v1DisplayView } from './v1View.ts'
 import type { V1DisplayView } from './v1View.ts'
 
+/** How long a command runs before its control says Sending. */
+const sendingAfterMs = 3000
+
 // update: the server needs a newer display (R16). retired: the Owner retired this display (R17).
 type Mode = 'starting' | 'pairing' | 'waiting' | 'live' | 'offline' | 'update' | 'retired'
 type Session = Awaited<ReturnType<typeof displayV1.session>>
@@ -382,10 +385,15 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
     if (!ready.value || !current?.allowedActions.get(instanceId)?.has(actionKey(intent.inputKey, intent.action))) return
     const inFlight = commands.get(instanceId)
     if (inFlight) {
-      // A level dragged or stepped further while the last command is in flight: keep the latest and send it next, so
-      // the final value always lands. Taps on switches and buttons are dropped as before.
-      if (inFlight.action === actionKey(intent.inputKey, intent.action) && Object.values(intent.args).every(value => typeof value === 'number')) {
+      // A level dragged or stepped further, or a switch tapped again, while the last command is in flight: keep the
+      // latest and send it next, so the final value always lands and nothing waits on Sending. Button presses (no value)
+      // are dropped as before.
+      const values = Object.values(intent.args)
+      if (inFlight.action === actionKey(intent.inputKey, intent.action) && values.length && values.every(value => typeof value === 'number' || typeof value === 'boolean')) {
         nextCommands.set(instanceId, intent)
+        // A switch shows the state it was last tapped to straight away.
+        const [only] = values
+        if (values.length === 1 && typeof only === 'boolean') feedbackFor(instanceId, { ...feedback.value.get(instanceId), requested: only })
       }
       return
     }
@@ -395,9 +403,10 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
     const [only] = Object.values(intent.args)
     const requested = Object.keys(intent.args).length === 1 && typeof only === 'boolean' ? only : undefined
     feedbackFor(instanceId, { requested })
+    // Sending shows only for a command that takes a while: most land well inside 3 s, and the control already shows the value.
     const wait = window.setTimeout(() => {
       if (commands.get(instanceId)?.id === id) feedbackFor(instanceId, { requested, pending: true })
-    }, 300)
+    }, sendingAfterMs)
     const deadline = window.setTimeout(async () => {
       const result = await displayV1.command(id, AbortSignal.timeout(2000)).catch(() => undefined)
       const status = result?.status

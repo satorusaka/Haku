@@ -54,7 +54,7 @@ function Slider({ node, context, path }: { node: RangeNode; context: Context; pa
   const reported = evaluate(node.value, context.scope)
   const [dragging, setDragging] = useState<number | null>(null)
   const current = context.scope.inputs[node.input]
-  const ready = current?.availability === 'ready' && context.feedback?.pending !== true
+  const ready = current?.availability === 'ready'
   const value = dragging ?? (isNumber(reported) ? reported : node.min)
   const label = display(context.scope.settings.label ?? context.manifest.title)
   const arg = controlArgument(context, node.input, node.action)
@@ -142,7 +142,7 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
       // Without a display to send to (a Studio preview) the target still draws, inert, so the layout matches the device.
       if (context.onIntent && !available(context, node.input, node.action)) return null
       const label = node.label === undefined ? undefined : display(evaluate(node.label, context.scope))
-      const ready = !!context.onIntent && context.scope.inputs[node.input]?.availability === 'ready' && context.feedback?.pending !== true
+      const ready = !!context.onIntent && context.scope.inputs[node.input]?.availability === 'ready'
       // Arguments are scalars; anything else is sent as null and the server rejects it if the action needs a value.
       const args = Object.fromEntries(Object.entries(node.args ?? {}).map(([name, arg]) => {
         const value = evaluate(arg, context.scope)
@@ -162,7 +162,7 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
       if (!context.onIntent || !arg || !available(context, node.input, node.action)) return null
       const reported = evaluate(node.value, context.scope)
       const value = isNumber(reported) ? reported : node.min
-      const ready = context.scope.inputs[node.input]?.availability === 'ready' && context.feedback?.pending !== true
+      const ready = context.scope.inputs[node.input]?.availability === 'ready'
       const label = display(context.scope.settings.label ?? context.manifest.title)
       const send = (next: number) => {
         const clamped = Math.min(node.max, Math.max(node.min, next))
