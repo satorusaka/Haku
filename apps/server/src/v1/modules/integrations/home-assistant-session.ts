@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { adapterV1BatchSize, adapterV1InvocationSchema, adapterV1MaxResources, adapterV1ResourceSchema } from '@haku/contracts'
+import { adapterV1BatchSize, adapterV1InvocationSchema, adapterV1MaxResources, adapterV1ResourceSchema, v2WeatherConditions } from '@haku/contracts'
 import type { AdapterV1FromAdapter, AdapterV1Invocation, AdapterV1Resource } from '@haku/contracts'
 import { z, ZodError } from 'zod'
 import { HaRejected, HaSocket } from '../../../platform/home-assistant-socket.ts'
@@ -12,8 +12,11 @@ const light = 'light.power.v1'
 const media = 'media.playback.v1'
 const calendar = 'calendar.events.v1'
 const climate = 'climate.control.v1'
+const weather = 'weather.forecast.v1'
 /** The Home Assistant entity domains Haku maps, and the capability each reports. */
-const domains: Readonly<Record<string, string>> = { light, media_player: media, calendar, climate }
+const domains: Readonly<Record<string, string>> = { light, media_player: media, calendar, climate, weather }
+/** Capabilities whose report Haku fetches from a service (an event list, a forecast) rather than reading it from the state. */
+const fetched = new Set([calendar, weather])
 const startupDeadlineMs = 8000
 const refreshIntervalMs = 20000
 const calendarIntervalMs = 5 * 60 * 1000
@@ -44,6 +47,7 @@ const state = z.object({
     target_temp_step: z.unknown().optional(), fan_mode: z.unknown().optional(), fan_modes: z.unknown().optional(),
     swing_mode: z.unknown().optional(), swing_modes: z.unknown().optional(),
     swing_horizontal_mode: z.unknown().optional(), swing_horizontal_modes: z.unknown().optional(),
+    temperature_unit: z.unknown().optional(), humidity: z.unknown().optional(),
   }),
 })
 const statesSchema = z.array(state).max(maximumHomeAssistantEntries)
@@ -55,7 +59,7 @@ type HomeAssistantState = z.infer<typeof state>
 type Observation = Extract<AdapterV1FromAdapter, { type: 'observations' }>['observations'][number]
 type HomeAssistantResource = {
   descriptor: AdapterV1Resource; capability: string; observedAt: string; eventAt: string; available: boolean
-  state: HomeAssistantState; events?: { value: ReturnType<typeof calendarReport>; json: string }
+  state: HomeAssistantState; events?: { value: ReturnType<typeof calendarReport> | ReturnType<typeof weatherReport>; json: string }
 }
 type ChangeEvent = Omit<Extract<AdapterV1FromAdapter, { type: 'event' }>, 'v' | 'generation' | 'seq'>
 type InvocationOutcome = Extract<AdapterSessionUpdate, { type: 'result' }>['outcome']
@@ -227,6 +231,53 @@ export function climateReport(value: HomeAssistantState, unit = '°C') {
   }
 }
 
+const haConditions: Readonly<Record<string, (typeof v2WeatherConditions)[number]>> = {
+  ...Object.fromEntries(v2WeatherConditions.map(condition => [condition, condition])), partlycloudy: 'partly-cloudy', 'windy-variant': 'windy',
+}
+const weatherCondition = (value: unknown) => typeof value === 'string' && Object.hasOwn(haConditions, value) ? haConditions[value]! : null
+const forecastEntry = z.object({
+  datetime: z.string().max(64), condition: z.unknown().optional(), temperature: z.unknown().optional(),
+  templow: z.unknown().optional(), precipitation_probability: z.unknown().optional(),
+})
+const forecastResponse = z.object({ response: z.record(z.string(), z.object({ forecast: z.array(forecastEntry).max(500) })) })
+const percent = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100 ? Math.round(value) : null
+
+/** The day a time falls on in a time zone, as YYYY-MM-DD. */
+function dayIn(at: number, timeZone: string) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at)
+}
+
+/**
+ * A Home Assistant weather entity as weather.forecast.v1. The state is the condition now; hourly and daily come from
+ * weather.get_forecasts (either may be missing when the integration doesn't offer it). High and low are today's, in the
+ * household's time zone; hourly keeps the hours not yet over, at most 12.
+ */
+export function weatherReport(value: HomeAssistantState, hourlyResult: unknown, dailyResult: unknown, unit = '°C', timeZone = 'UTC', now = Date.now()) {
+  const entity = value.entity_id
+  const list = (result: unknown) => {
+    const parsed = forecastResponse.safeParse(result)
+    return parsed.success ? parsed.data.response[entity]?.forecast ?? [] : []
+  }
+  const today = dayIn(now, timeZone)
+  const day = list(dailyResult).find(entry => Number.isFinite(Date.parse(entry.datetime)) && dayIn(Date.parse(entry.datetime), timeZone) === today)
+  const hourly = list(hourlyResult)
+    .map(entry => ({ ...entry, at: Date.parse(entry.datetime) }))
+    .filter(entry => Number.isFinite(entry.at) && entry.at + 60 * 60 * 1000 > now)
+    .sort((left, right) => left.at - right.at)
+    .slice(0, 12)
+    .map(entry => ({
+      time: new Date(entry.at).toISOString(), condition: weatherCondition(entry.condition),
+      temperature: temperature(entry.temperature), precipitation: percent(entry.precipitation_probability),
+    }))
+  const own = value.attributes.temperature_unit
+  return {
+    condition: weatherCondition(value.state), temperature: temperature(value.attributes.temperature),
+    unit: own === '°C' || own === '°F' ? own : unit,
+    high: day ? temperature(day.temperature) : null, low: day ? temperature(day.templow) : null,
+    humidity: percent(value.attributes.humidity), hourly,
+  }
+}
+
 function observation(key: string, value: HomeAssistantState, unit?: string): Observation {
   const reportedAt = reportedTime(value.last_updated)
   const capability = capabilityOf(value.entity_id)!
@@ -332,21 +383,21 @@ export async function connectHomeAssistant(
             resource.descriptor = { ...resource.descriptor, label }
             updates.push(resource.descriptor)
           }
-          if (resource.capability === calendar) {
-            // A calendar's state only says whether an event is on now. Its report is the event list, fetched again
-            // when the state changes and every five minutes.
+          if (fetched.has(resource.capability)) {
+            // A calendar's state only says whether an event is on now, and a weather entity's has no forecast. Their
+            // report is fetched again when the state changes and every five minutes.
             const wasAvailable = resource.available
             resource.state = next
             resource.available = available(next)
             if (!resource.available) {
-              if (wasAvailable) reports.push(unavailableCalendar(resource))
+              if (wasAvailable) reports.push(unavailableFetched(resource))
             } else if (!refreshed || !wasAvailable || !resource.events) {
-              void refreshCalendar(entity)
+              void refreshFetched(entity)
             } else {
               // Between fetches, the regular state refresh reports the last list again so it does not go stale.
               resource.observedAt = reportedTime(new Date().toISOString())
               reports.push({
-                key: resource.descriptor.key, capability: calendar, reportedAt: resource.observedAt, availability: 'ready', value: resource.events.value,
+                key: resource.descriptor.key, capability: resource.capability, reportedAt: resource.observedAt, availability: 'ready', value: resource.events.value,
               })
             }
             continue
@@ -411,10 +462,26 @@ export async function connectHomeAssistant(
     if (live && !flushing) void flushStates()
   }
 
-  function unavailableCalendar(resource: HomeAssistantResource): Observation {
+  function unavailableFetched(resource: HomeAssistantResource): Observation {
     resource.events = undefined
     resource.observedAt = reportedTime(new Date().toISOString())
-    return { key: resource.descriptor.key, capability: calendar, reportedAt: resource.observedAt, availability: 'unavailable', value: null }
+    return { key: resource.descriptor.key, capability: resource.capability, reportedAt: resource.observedAt, availability: 'unavailable', value: null }
+  }
+
+  /** A weather entity's hourly and daily forecasts. A forecast the integration doesn't offer is left out, not an error. */
+  async function fetchWeather(entity: string, resource: HomeAssistantResource): Promise<Observation> {
+    const forecast = (type: 'hourly' | 'daily') => channel.request({
+      type: 'call_service', domain: 'weather', service: 'get_forecasts', target: { entity_id: entity }, service_data: { type }, return_response: true,
+    }, calendarRequestMs).catch(() => null)
+    const [hourly, daily] = await Promise.all([forecast('hourly'), forecast('daily')])
+    const value = weatherReport(resource.state, hourly, daily, temperatureUnit, timeZone)
+    resource.events = { value, json: JSON.stringify(value) }
+    resource.observedAt = reportedTime(new Date().toISOString())
+    return { key: resource.descriptor.key, capability: weather, reportedAt: resource.observedAt, availability: 'ready', value }
+  }
+
+  function fetchReport(entity: string, resource: HomeAssistantResource) {
+    return resource.capability === weather ? fetchWeather(entity, resource) : fetchCalendar(entity, resource)
   }
 
   /** Lists a calendar's events for the next 24 hours. A calendar that can't list them reports as unavailable until the next try. */
@@ -431,22 +498,22 @@ export async function connectHomeAssistant(
       resource.observedAt = reportedTime(new Date().toISOString())
       return { key: resource.descriptor.key, capability: calendar, reportedAt: resource.observedAt, availability: 'ready', value }
     } catch {
-      return unavailableCalendar(resource)
+      return unavailableFetched(resource)
     }
   }
 
-  async function refreshCalendar(entity: string) {
+  async function refreshFetched(entity: string) {
     const resource = known.get(entity)
     if (!resource || !live || status || fetching.has(entity)) return
     fetching.add(entity)
     try {
       const before = resource.events?.json
-      const report = await fetchCalendar(entity, resource)
+      const report = await fetchReport(entity, resource)
       if (status) return
       await emitObservations([report], false)
       if (report.value && before !== undefined && before !== resource.events?.json) {
         await emit({
-          ...envelope(), type: 'event', name: 'changed', capability: calendar, key: report.key,
+          ...envelope(), type: 'event', name: 'changed', capability: resource.capability, key: report.key,
           eventId: randomUUID(), occurredAt: report.reportedAt, value: report.value,
         })
       }
@@ -483,7 +550,7 @@ export async function connectHomeAssistant(
       const account = providerUser.parse(await channel.request({ type: 'auth/current_user' }))
       await emit({
         ...envelope(), type: 'ready', major: 1, adapterName: 'Home Assistant', adapterVersion: '1',
-        providerInstanceId: account.id, capabilities: [light, media, calendar, climate],
+        providerInstanceId: account.id, capabilities: [light, media, calendar, climate, weather],
       })
       if (status) return
       await channel.request({ type: 'subscribe_events', event_type: 'state_changed' })
@@ -517,11 +584,11 @@ export async function connectHomeAssistant(
         const at = reportedTime(item.last_updated)
         const resource = { descriptor, capability, observedAt: at, eventAt: at, available: available(item), state: item }
         known.set(item.entity_id, resource)
-        if (capability !== calendar) reports.push(observation(key, item, temperatureUnit))
+        if (!fetched.has(capability)) reports.push(observation(key, item, temperatureUnit))
         else if (resource.available) calendars.push(item.entity_id)
-        else reports.push(unavailableCalendar(resource))
+        else reports.push(unavailableFetched(resource))
       }
-      for (const report of await Promise.all(calendars.map(entity => fetchCalendar(entity, known.get(entity)!)))) {
+      for (const report of await Promise.all(calendars.map(entity => fetchReport(entity, known.get(entity)!)))) {
         if (status) return
         reports.push(report)
       }
@@ -534,7 +601,7 @@ export async function connectHomeAssistant(
       live = true
       refreshTimer = setInterval(() => void refreshStates(), refreshIntervalMs)
       calendarTimer = setInterval(() => {
-        for (const [entity, resource] of known) if (resource.capability === calendar && resource.available) void refreshCalendar(entity)
+        for (const [entity, resource] of known) if (fetched.has(resource.capability) && resource.available) void refreshFetched(entity)
       }, calendarIntervalMs)
       await flushStates()
     } catch (error) {

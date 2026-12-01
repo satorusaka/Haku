@@ -11,7 +11,7 @@ const encoder = new TextEncoder()
 export const adapterV1ResourceKeySchema = text(128).refine(value => encoder.encode(value).length <= 128)
 const capabilityId = z.string().regex(/^[a-z0-9]+(?:[.-][a-z0-9]+)*\.v[1-9][0-9]*$/).max(100)
 /** The standard capabilities every Haku server supports. */
-export const adapterV1CapabilitySchema = z.enum(['light.power.v1', 'sensor.number.v1', 'media.playback.v1', 'calendar.events.v1', 'climate.control.v1'])
+export const adapterV1CapabilitySchema = z.enum(['light.power.v1', 'sensor.number.v1', 'media.playback.v1', 'calendar.events.v1', 'climate.control.v1', 'weather.forecast.v1'])
 /**
  * Any capability name: a standard one or one an installed extension defines (ADR-031). The server checks resources,
  * reports and arguments against the capabilities it supports for the connection.
@@ -39,7 +39,7 @@ export const adapterV1InvocationSchema = z.strictObject({
  * A report is a JSON object. Its shape follows the capability's report schema, which the server checks with the
  * size limit before accepting it: light.power.v1 reports isOn and an optional 0-100 level (ADR-024), sensor.number.v1
  * a value and an optional unit, media.playback.v1 the player's state and track, calendar.events.v1 upcoming events, climate.control.v1 a thermostat's
- * power, mode, temperatures, fan and swing.
+ * power, mode, temperatures, fan and swing, and weather.forecast.v1 the weather now and hours ahead.
  */
 const report = z.record(z.string().max(64), z.json())
 const key = z.strictObject({ key: adapterV1ResourceKeySchema })

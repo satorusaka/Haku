@@ -92,7 +92,7 @@ See the [runtime proposal](../proposals/presentation-runtime.md) for a concrete 
 
 ### Capability schemas
 
-A capability declares the report a resource sends and the actions it accepts, in a bounded subset of JSON Schema ([`v2-capabilities.ts`](../../packages/contracts/src/v2-capabilities.ts)). Standard capabilities (`light.power.v1`, `sensor.number.v1`, `media.playback.v1`, `calendar.events.v1`, `climate.control.v1`) are written in the same language. Extensions declare their own in capability files ([HAK-114](https://linear.app/haku-displays/issue/HAK-114)).
+A capability declares the report a resource sends and the actions it accepts, in a bounded subset of JSON Schema ([`v2-capabilities.ts`](../../packages/contracts/src/v2-capabilities.ts)). Standard capabilities (`light.power.v1`, `sensor.number.v1`, `media.playback.v1`, `calendar.events.v1`, `climate.control.v1`, `weather.forecast.v1`) are written in the same language. Extensions declare their own in capability files ([HAK-114](https://linear.app/haku-displays/issue/HAK-114)).
 
 ```json
 {

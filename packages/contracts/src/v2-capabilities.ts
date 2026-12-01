@@ -247,6 +247,13 @@ export function v2ResolveField(schema: V2ValueSchema, fields: readonly string[])
   return current
 }
 
+/** weather.forecast.v1 conditions (Home Assistant's, partlycloudy written partly-cloudy). */
+export const v2WeatherConditions = [
+  'sunny', 'clear-night', 'partly-cloudy', 'cloudy', 'fog', 'rainy', 'pouring', 'lightning', 'lightning-rainy',
+  'snowy', 'snowy-rainy', 'hail', 'windy', 'exceptional',
+] as const
+const weatherConditions = v2WeatherConditions
+
 export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] = [
   {
     name: 'light.power.v1',
@@ -359,6 +366,38 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
         },
       },
       required: ['events'],
+    },
+    actions: {},
+  },
+  {
+    // Weather where the household is: the condition and temperature now, today's high and low, and up to 12 hours ahead.
+    // Temperatures are in unit. Conditions follow Home Assistant's, with partlycloudy written partly-cloudy and
+    // windy-variant folded into windy. hourly times are ISO 8601 with an offset, earliest first.
+    name: 'weather.forecast.v1',
+    report: {
+      type: 'object',
+      properties: {
+        condition: { type: 'string', maxLength: 24, enum: [...weatherConditions], nullable: true },
+        temperature: { type: 'number', minimum: -100, maximum: 200, nullable: true },
+        unit: { type: 'string', maxLength: 4, enum: ['°C', '°F'] },
+        high: { type: 'number', minimum: -100, maximum: 200, nullable: true },
+        low: { type: 'number', minimum: -100, maximum: 200, nullable: true },
+        humidity: { type: 'number', minimum: 0, maximum: 100, nullable: true },
+        hourly: {
+          type: 'array', maxItems: 12,
+          items: {
+            type: 'object',
+            properties: {
+              time: { type: 'string', maxLength: 40 },
+              condition: { type: 'string', maxLength: 24, enum: [...weatherConditions], nullable: true },
+              temperature: { type: 'number', minimum: -100, maximum: 200, nullable: true },
+              precipitation: { type: 'integer', minimum: 0, maximum: 100, nullable: true },
+            },
+            required: ['time'],
+          },
+        },
+      },
+      required: ['unit', 'hourly'],
     },
     actions: {},
   },
