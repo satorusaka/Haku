@@ -105,8 +105,8 @@ export function renderNode(node: V2WidgetNode, context: Context, path: string): 
   if (node.when !== undefined && !truthy(evaluate(node.when, context.scope))) return null
   const common = { 'data-priority': node.priority, 'data-accent': node.accent || undefined }
   switch (node.type) {
-    case 'stack':
-      return <div key={path} {...common} className="hd2-stack" data-axis={node.axis ?? 'vertical'} data-align={node.align} data-justify={node.justify}
+    case 'stack': case 'well':
+      return <div key={path} {...common} className={node.type === 'well' ? 'hd2-stack hd2-well' : 'hd2-stack'} data-axis={node.axis ?? 'vertical'} data-align={node.align} data-justify={node.justify}
         style={{ gap: `calc(var(--hd2-space) * ${node.gap ?? 1.5})` }}>
         {node.children.map((child, index) => renderNode(child, context, `${path}.${index}`))}
       </div>

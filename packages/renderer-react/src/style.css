@@ -104,6 +104,17 @@
 [data-haku-display-theme] .hd2 > .hd2-stack { flex: 1; }
 [data-haku-display-theme] .hd2-stack { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 [data-haku-display-theme] .hd2-stack[data-axis="horizontal"] { flex-direction: row; align-items: center; }
+/* The well (ADR-032): a flat inset screen for dense data. It sits 8 px from the tile's edges (closer than the 14 px
+   inset, so the radii nest: 16 outside, 10 inside) and carries its own text colour. */
+[data-haku-display-theme] .hd2-well {
+  --hd2-well-bleed: calc(var(--hd2-space) * 2 - var(--hd2-pad));
+  flex: 1; align-self: stretch; padding: calc(var(--hd2-space) * 2.5); border-radius: calc(var(--hd2-radius) - 6px);
+  background: var(--hd2-well); color: var(--hd2-well-text);
+  --hd2-primary: var(--hd2-well-text);
+}
+[data-haku-display-theme] .hd2 > .hd2-stack[data-axis="horizontal"] > .hd2-well { margin-block: var(--hd2-well-bleed); }
+[data-haku-display-theme] .hd2 > .hd2-stack[data-axis="horizontal"] > .hd2-well:first-child { margin-inline-start: var(--hd2-well-bleed); }
+[data-haku-display-theme] .hd2 > .hd2-stack[data-axis="horizontal"] > .hd2-well:last-child { margin-inline-end: var(--hd2-well-bleed); }
 [data-haku-display-theme] .hd2-stack[data-align="start"] { align-items: flex-start; }
 [data-haku-display-theme] .hd2-stack[data-align="center"] { align-items: center; }
 [data-haku-display-theme] .hd2-stack[data-align="end"] { align-items: flex-end; }

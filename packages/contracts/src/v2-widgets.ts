@@ -104,6 +104,8 @@ export type V2WidgetNode = Common & (
   | { type: 'stack'; axis?: 'vertical' | 'horizontal'; gap?: number; align?: 'start' | 'center' | 'end' | 'stretch'; justify?: 'start' | 'center' | 'end' | 'between'; children: V2WidgetNode[] }
   | { type: 'grid'; columns: number; gap?: number; children: V2WidgetNode[] }
   | { type: 'overlay'; children: V2WidgetNode[] }
+  /** An inset screen for dense data (charts, dot matrices, lists): the only place a widget draws a well (ADR-032). */
+  | { type: 'well'; axis?: 'vertical' | 'horizontal'; gap?: number; align?: 'start' | 'center' | 'end' | 'stretch'; justify?: 'start' | 'center' | 'end' | 'between'; children: V2WidgetNode[] }
   | { type: 'spacer' }
   | { type: 'text'; text: V2Expression; role: z.infer<typeof typeRole>; weight?: 'regular' | 'medium' | 'bold'; lines?: number; color?: V2Color }
   | { type: 'value'; value: V2Expression; unit?: V2Expression; role?: z.infer<typeof typeRole>; tabular?: boolean; color?: V2Color }
@@ -143,6 +145,11 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => z.discriminatedUnion('type', 
     children: z.array(node).min(1).max(32),
   }),
   z.strictObject({ ...common, type: z.literal('grid'), columns: z.int().min(1).max(12), gap: gap.optional(), children: z.array(node).min(1).max(48) }),
+  z.strictObject({
+    ...common, type: z.literal('well'), axis: z.enum(['vertical', 'horizontal']).optional(), gap: gap.optional(),
+    align: z.enum(['start', 'center', 'end', 'stretch']).optional(), justify: z.enum(['start', 'center', 'end', 'between']).optional(),
+    children: z.array(node).min(1).max(32),
+  }),
   z.strictObject({ ...common, type: z.literal('overlay'), children: z.array(node).min(2).max(3) }),
   z.strictObject({ ...common, type: z.literal('spacer') }),
   z.strictObject({
@@ -453,7 +460,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
       }
       if (item.when !== undefined) checkExpression(item.when, [...at, 'when'], ctx)
       switch (item.type) {
-        case 'stack': case 'grid': case 'overlay':
+        case 'stack': case 'grid': case 'overlay': case 'well':
           item.children.forEach((child, i) => visit(child, [...at, 'children', i], depth + 1, ctx, multiplier))
           return
         case 'repeat': {

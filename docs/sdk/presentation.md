@@ -51,11 +51,15 @@ A version 2 package has these parts:
 | `layouts` | One entry per footprint (`"2x2"`, `"1x1"`, or `"full"` for Full Page), each with a `root` tree and optional `ambient` and `interactive` variants. Full Page layouts declare named `slots` |
 
 Nodes come from five families:
-- **Layout:** `stack`, `grid`, `overlay`, `spacer`
+- **Layout:** `stack`, `grid`, `overlay`, `well`, `spacer`
 - **Content:** `text`, `value`, `icon`, `image`, `time`, `date`
 - **Data:** `repeat`, `gridRepeat`
 - **Drawing:** `shape`, `ring`, `bar`, `sparkline`, `chart`
 - **Controls:** `toggle`, `button`, `slider`, `stepper`
+
+Surface controls ([ADR-032](../decisions/ADR-032-surface-controls-and-widget-finish.md)): a control at a layout root owns the whole tile. It takes `content` (up to 8 nodes, no controls inside) drawn on the surface. A toggle lights the surface, or with `presentation: "chip"` only its icon chip. A slider takes an `axis` and an optional `tap` that toggles power, and a stepper takes an `axis` and a `unit`. A control layout on one row or one column is a capsule; every other layout is a rounded rectangle. `v2LayoutShape(manifest, footprint)` decides, and a layout may set `shape` to override it where the footprint allows. Controls inside a larger tile, such as Media transport, are flat target regions sized by the 1u guideline.
+
+Values, names and supporting text sit directly on the surface. A `well` is the only inset screen: use it for dense data such as an hourly forecast, a dot matrix or a list. Its children count toward the render budget like a stack's.
 
 Any node can carry:
 - `when`, to make it conditional
@@ -77,6 +81,10 @@ Validation reports each problem with the path of the node at fault and the limit
 - layouts over the provisional render budgets in `v2WidgetBudgets`
 
 The render budgets are 32 to 256 nodes depending on footprint area, 12 levels of nesting, 400 items per repeat, 1,600 rendered nodes including repeats, and 32 operations per expression. [HAK-106](https://linear.app/haku-displays/issue/HAK-106) sets the final numbers.
+
+### Visual change for packages published before ADR-032
+
+Packages published before ADR-032 render with the new finish without republishing. Their `value` nodes no longer draw a well: the value sits on the surface in Geist Light at 40, 32 or 24 px. Type follows the ramp (Geist Mono 11 for captions, Geist 13 for supporting text, names at 14 or 16 Medium) and tiles use a 14 px inset, 16 px in capsules. A package that relied on the old value well for contrast over a custom background should wrap the value in a `well` node.
 
 See the [runtime proposal](../proposals/presentation-runtime.md) for a concrete illustrative tree.
 

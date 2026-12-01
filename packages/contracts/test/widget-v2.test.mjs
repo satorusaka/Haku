@@ -221,3 +221,15 @@ test('one-row and one-column control layouts are capsules; information layouts s
   const square = v2WidgetPackageSchema.safeParse(withLayouts([{ footprint: '2x2', shape: 'capsule', root: surfaceSwitch() }]))
   assert.deepEqual(paths(square), ['layouts.0.shape'])
 })
+
+test('a well holds dense data, and its children count toward the render budget', () => {
+  const dot = { type: 'shape', shape: 'circle', fill: 'fill' }
+  const well = count => ({ type: 'stack', axis: 'horizontal', children: [
+    { type: 'text', text: { bind: 'setting.label' }, role: 'label' },
+    { type: 'well', axis: 'horizontal', gap: 2, children: Array.from({ length: count }, () => dot) },
+  ] })
+  const fits = v2WidgetPackageSchema.safeParse(withLayouts([{ footprint: '2x1', root: well(6) }]))
+  assert.ok(fits.success, JSON.stringify(fits.error?.issues))
+  const over = v2WidgetPackageSchema.safeParse(withLayouts([{ footprint: '1x1', root: well(30) }]))
+  assert.ok(messages(over).some(message => /budget/.test(message)), JSON.stringify(messages(over)))
+})
