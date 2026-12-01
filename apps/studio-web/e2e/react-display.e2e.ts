@@ -387,7 +387,7 @@ test("built-in Clock, Date and Text publish without resources and follow the dis
     await confirmPairing(display, pairingUrl)
     const clock = display.getByRole("article", { name: "Hall clock" })
     await expect(clock.locator("time.hd2-value")).toHaveText(/^9:41\s*pm$/i)
-    await expect(clock).toContainText("Sat 21 November")
+    await expect(clock).toContainText("Saturday 21 Nov")
     await expect(display.getByRole("article", { name: "Today" })).toContainText("Sat 21")
     await expect(display.getByRole("article", { name: "Notice" })).toContainText("Green bin out by 8 pm.")
     await expect(display.getByRole("article", { name: "Hall clock" }).getByRole("status")).toHaveCount(0)

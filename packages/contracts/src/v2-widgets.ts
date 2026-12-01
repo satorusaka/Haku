@@ -51,7 +51,8 @@ export type V2Expression =
   | { op: 'and' | 'or'; args: V2Expression[] }
   | { op: 'not'; arg: V2Expression }
   | { op: 'default'; args: [V2Expression, V2Expression] }
-  | { op: 'format'; value: V2Expression; style: 'number' | 'percent' | 'date' | 'time' | 'duration' | 'relative'; digits?: number; unit?: string }
+  /** `minutes` is whole minutes from now until a time, for countdowns such as "20 MIN TO GO". */
+  | { op: 'format'; value: V2Expression; style: 'number' | 'percent' | 'date' | 'time' | 'duration' | 'relative' | 'minutes'; digits?: number; unit?: string }
   | { op: 'scale'; value: V2Expression; domain: [number, number]; steps: number }
   | { op: 'clamp'; value: V2Expression; min: number; max: number }
 
@@ -64,7 +65,7 @@ const expression: z.ZodType<V2Expression> = z.lazy(() => z.union([
   z.strictObject({ op: z.literal('not'), arg: expression }),
   z.strictObject({ op: z.literal('default'), args: z.tuple([expression, expression]) }),
   z.strictObject({
-    op: z.literal('format'), value: expression, style: z.enum(['number', 'percent', 'date', 'time', 'duration', 'relative']),
+    op: z.literal('format'), value: expression, style: z.enum(['number', 'percent', 'date', 'time', 'duration', 'relative', 'minutes']),
     digits: z.int().min(0).max(3).optional(), unit: boundedText(16).optional(),
   }),
   z.strictObject({ op: z.literal('scale'), value: expression, domain: z.tuple([z.number(), z.number()]), steps: z.int().min(2).max(9) }),
@@ -113,7 +114,10 @@ export type V2WidgetNode = Common & (
   | { type: 'icon'; icon: { name: V2IconName } | { asset: string }; color?: V2Color }
   | { type: 'image'; source: { asset: string } | { bind: string }; fit?: 'fit' | 'fill' }
   | { type: 'time'; hourCycle?: V2Expression }
-  | { type: 'date'; style: 'long' | 'short' }
+  /** Today's date: `long` (Saturday 21 Nov), `short` (Sat 21), `weekday` (Saturday), `day` (21) or `monthYear` (November 2026). */
+  | { type: 'date'; style: 'long' | 'short' | 'weekday' | 'day' | 'monthYear'; role?: z.infer<typeof typeRole> }
+  /** Track progress that counts forward between reports: `position` seconds measured `at` a time, while `running`. */
+  | { type: 'progress'; position: V2Expression; duration: V2Expression; at?: V2Expression; running?: V2Expression; color?: V2Color }
   | { type: 'repeat'; items: { bind: string }; limit: number; axis?: 'vertical' | 'horizontal'; gap?: number; template: V2WidgetNode }
   | { type: 'gridRepeat'; items: { bind: string }; limit: number; flow: 'row' | 'column'; lines: number; gap?: number; cell: V2WidgetNode }
   | { type: 'shape'; shape: 'rect' | 'roundedSquare' | 'circle' | 'capsule'; fill: V2Color }
@@ -162,7 +166,10 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => z.discriminatedUnion('type', 
   z.strictObject({ ...common, type: z.literal('icon'), icon: iconRef, color: color.optional() }),
   z.strictObject({ ...common, type: z.literal('image'), source: imageSource, fit: z.enum(['fit', 'fill']).optional() }),
   z.strictObject({ ...common, type: z.literal('time'), hourCycle: expression.optional() }),
-  z.strictObject({ ...common, type: z.literal('date'), style: z.enum(['long', 'short']) }),
+  z.strictObject({ ...common, type: z.literal('date'), style: z.enum(['long', 'short', 'weekday', 'day', 'monthYear']), role: typeRole.optional() }),
+  z.strictObject({
+    ...common, type: z.literal('progress'), position: expression, duration: expression, at: expression.optional(), running: expression.optional(), color: color.optional(),
+  }),
   z.strictObject({
     ...common, type: z.literal('repeat'), items, limit: z.int().min(1).max(v2WidgetBudgets.maxRepeatItems),
     axis: z.enum(['vertical', 'horizontal']).optional(), gap: gap.optional(), template: node,
@@ -502,6 +509,10 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
           return
         case 'ring': case 'bar':
           checkExpression(item.value, [...at, 'value'], ctx)
+          checkColor(item.color, [...at, 'color'], ctx, null)
+          return
+        case 'progress':
+          for (const field of ['position', 'duration', 'at', 'running'] as const) if (item[field] !== undefined) checkExpression(item[field], [...at, field], ctx)
           checkColor(item.color, [...at, 'color'], ctx, null)
           return
         case 'sparkline':

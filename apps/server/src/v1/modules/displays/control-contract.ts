@@ -41,6 +41,10 @@ const field = (report: unknown, name: string) =>
 
 const confirmations: Readonly<Record<string, (args: Record<string, unknown>, report: unknown) => boolean>> = {
   'light.power.v1/setPower': (args, report) => field(report, 'isOn') === args.isOn,
+  // Level 0 is off. Otherwise the light is on within a percent of the level (Home Assistant keeps brightness in 0-255).
+  'light.power.v1/setLevel': (args, report) => args.level === 0
+    ? field(report, 'isOn') === false
+    : field(report, 'isOn') === true && typeof field(report, 'level') === 'number' && Math.abs((field(report, 'level') as number) - (args.level as number)) <= 1,
   'media.playback.v1/play': (_args, report) => field(report, 'state') === 'playing',
   'media.playback.v1/pause': (_args, report) => field(report, 'state') === 'paused',
   'media.playback.v1/setVolume': (args, report) => field(report, 'volume') === args.volume,

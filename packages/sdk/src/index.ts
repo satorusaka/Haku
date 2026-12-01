@@ -35,6 +35,8 @@ export const format = {
   time: (value: Expr): Expr => ({ op: 'format', value, style: 'time' }),
   duration: (value: Expr): Expr => ({ op: 'format', value, style: 'duration' }),
   relative: (value: Expr): Expr => ({ op: 'format', value, style: 'relative' }),
+  /** Whole minutes from now until a time. */
+  minutes: (value: Expr): Expr => ({ op: 'format', value, style: 'minutes' }),
 }
 
 // Colours.
@@ -66,7 +68,10 @@ export const Icon = (icon: V2IconName | { asset: string }, options: Options<'ico
 export const Image = (source: { asset: string } | Expr, options: Options<'image', 'source'> = {}): V2WidgetNode =>
   ({ type: 'image', ...options, source: source !== null && typeof source === 'object' && ('asset' in source || 'bind' in source) ? source as { asset: string } | { bind: string } : { bind: String(source) } })
 export const Time = (options: Options<'time'> = {}): V2WidgetNode => ({ type: 'time', ...options })
-export const DateText = (style: 'long' | 'short' = 'long', options: Common = {}): V2WidgetNode => ({ type: 'date', ...options, style })
+export const DateText = (style: Of<'date'>['style'] = 'long', options: Options<'date', 'style'> = {}): V2WidgetNode => ({ type: 'date', ...options, style })
+/** A progress bar that counts forward between reports, such as a track's position. */
+export const Progress = (position: Expr, duration: Expr, options: Options<'progress', 'position' | 'duration'> = {}): V2WidgetNode =>
+  ({ type: 'progress', ...options, position, duration })
 
 // Data.
 export const Repeat = (items: string, limit: number, template: V2WidgetNode, options: Options<'repeat', 'items' | 'limit' | 'template'> = {}): V2WidgetNode =>

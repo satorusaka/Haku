@@ -1,8 +1,8 @@
 // Version 2 primitives beyond the core text and value nodes (HAK-113): layout, icons, images,
 // repeats, drawing and controls. Each reads the display style variables, so Tinted and Low power apply.
-import { createElement, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
+import { createElement, useEffect, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import type { V2WidgetNode } from '@haku/contracts'
-import { display, evaluate, type Scope } from './expressions.ts'
+import { display, evaluate, truthy, type Scope } from './expressions.ts'
 import { namedIcons, type IconData } from './icons.ts'
 import { available, controlArgument, renderNode, resolveColor, Transition, type Context } from './widget.tsx'
 
@@ -129,6 +129,8 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
         <span style={{ [node.axis === 'vertical' ? 'height' : 'width']: `${value}%`, background: color }} />
       </span>
     }
+    case 'progress':
+      return <Progress key={path} node={node} context={context} common={common} />
     case 'sparkline': case 'chart': {
       const bind = node.type === 'sparkline' ? node.points.bind : node.series.bind
       const values = list(bind, context, node.limit).map(numeric)
@@ -217,3 +219,30 @@ function Chart({ values, kind, color, area }: { values: (number | null)[]; kind:
   </svg>
 }
 
+
+/**
+ * A progress bar that counts forward between reports (a track's position): the reported position plus the time since
+ * it was measured, while running. Ticks once a second; Low power ticks every five.
+ */
+function Progress({ node, context, common }: { node: Extract<V2WidgetNode, { type: 'progress' }>; context: Context; common: Record<string, unknown> }) {
+  const position = evaluate(node.position, context.scope)
+  const duration = evaluate(node.duration, context.scope)
+  const at = node.at === undefined ? null : evaluate(node.at, context.scope)
+  const running = node.running === undefined ? false : truthy(evaluate(node.running, context.scope))
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!running) return
+    const timer = setInterval(() => setNow(Date.now()), context.style.lowPower ? 5000 : 1000)
+    return () => clearInterval(timer)
+  }, [running, context.style.lowPower])
+  if (typeof position !== 'number' || typeof duration !== 'number' || duration <= 0) return null
+  const measured = typeof at === 'string' ? Date.parse(at) : NaN
+  // A clock pinned far from real time (fixtures, previews) counts from the pinned time instead.
+  const pinned = Math.abs(now - context.scope.now.getTime()) > 120_000
+  const elapsed = running && Number.isFinite(measured) ? Math.max(0, ((pinned ? context.scope.now.getTime() : now) - measured) / 1000) : 0
+  const value = Math.min(100, Math.max(0, ((position + elapsed) / duration) * 100))
+  const color = resolveColor(node.color, context, node.accent, 'fill') ?? 'var(--hd2-primary)'
+  return <span {...common} className="hd2-bar hd2-progress" role="progressbar" aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100}>
+    <span style={{ width: `${value}%`, background: color }} />
+  </span>
+}

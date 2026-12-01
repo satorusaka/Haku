@@ -73,7 +73,7 @@ const hexColor = /^#[0-9a-f]{6}$/i
  * appearance, Glass (at about 85%, blurred), Tinted and Low power; the satin sheen, rim and shadow go on top and text on
  * it is white. An image keeps a dark scrim.
  */
-function background(context: Context): { style: CSSProperties; on?: 'light' | 'dark' | 'custom' } {
+function background(context: Context, sampled?: string): { style: CSSProperties; on?: 'light' | 'dark' | 'custom' } {
   const bg = context.manifest.container?.background
   const { surface, rendering, appearance } = context.style
   if (!bg || bg.kind === 'system') return { style: {} }
@@ -86,7 +86,7 @@ function background(context: Context): { style: CSSProperties; on?: 'light' | 'd
     }
     let base: string | undefined
     if (bg.kind === 'color') {
-      const color = paint('palette' in bg.color ? hex(bg.color.palette) : display(evaluate(bg.color, context.scope)))
+      const color = paint('palette' in bg.color ? hex(bg.color.palette) : sampled ?? display(evaluate(bg.color, context.scope)))
       base = color && `linear-gradient(${color}, ${color})`
     } else {
       const from = paint(hex(bg.from.palette)), to = paint(hex(bg.to.palette))
@@ -99,6 +99,35 @@ function background(context: Context): { style: CSSProperties; on?: 'light' | 'd
   if (typeof url !== 'string' || !url) return { style: {} }
   const src = 'asset' in bg.source ? context.assetUrl(url) : url
   return { on: 'dark', style: { backgroundImage: `linear-gradient(#0000 30%, #000a), url("${src.replace(/["\\]/g, '')}")`, backgroundSize: 'cover', backgroundPosition: 'center' } }
+}
+
+/** The average colour of an image as #rrggbb, or undefined until it loads (or when it can't be read). */
+function useImageColor(url: string | undefined) {
+  const [color, setColor] = useState<{ url: string; hex: string }>()
+  useEffect(() => {
+    if (!url || typeof Image === 'undefined') return
+    let live = true
+    const image = new Image()
+    image.crossOrigin = 'anonymous'
+    image.onload = () => {
+      try {
+        const canvas = document.createElement('canvas')
+        canvas.width = canvas.height = 8
+        const draw = canvas.getContext('2d')
+        if (!draw) return
+        draw.drawImage(image, 0, 0, 8, 8)
+        const data = draw.getImageData(0, 0, 8, 8).data
+        let r = 0, g = 0, b = 0
+        for (let i = 0; i < data.length; i += 4) { r += data[i]!; g += data[i + 1]!; b += data[i + 2]! }
+        const n = data.length / 4
+        const hex = '#' + [r, g, b].map(v => Math.round(v / n).toString(16).padStart(2, '0')).join('')
+        if (live) setColor({ url, hex })
+      } catch { /* A cross-origin image without CORS can't be read: keep the system surface. */ }
+    }
+    image.src = url
+    return () => { live = false }
+  }, [url])
+  return color && color.url === url ? color.hex : undefined
 }
 
 export function Transition({ kind, value, children }: { kind?: V2WidgetNode['transition']; value: string; children: ReactNode }) {
@@ -155,10 +184,14 @@ export function renderNode(node: V2WidgetNode, context: Context, path: string): 
       </time>
     }
     case 'date': {
-      const text = new Intl.DateTimeFormat(context.scope.locale, node.style === 'long'
-        ? { weekday: 'short', day: 'numeric', month: 'long' } : { weekday: 'short', day: 'numeric' }).format(context.scope.now)
-      return <time key={path} {...common} className="hd2-text" data-role={node.style === 'long' ? 'label' : 'title'} dateTime={context.scope.now.toISOString().slice(0, 10)}
-        style={{ color: resolveColor(undefined, context, node.accent) }}>{text}</time>
+      const options: Record<typeof node.style, Intl.DateTimeFormatOptions> = {
+        long: { weekday: 'long', day: 'numeric', month: 'short' }, short: { weekday: 'short', day: 'numeric' },
+        weekday: { weekday: 'long' }, day: { day: 'numeric' }, monthYear: { month: 'long', year: 'numeric' },
+      }
+      const roles = { long: 'label', short: 'title', weekday: 'caption', day: 'display', monthYear: 'label' } as const
+      const text = new Intl.DateTimeFormat(context.scope.locale, options[node.style]).format(context.scope.now)
+      return <time key={path} {...common} className="hd2-text" data-role={node.role ?? roles[node.style]} dateTime={context.scope.now.toISOString().slice(0, 10)}
+        style={{ color: resolveColor(undefined, context, node.accent) }}>{node.transition ? <Transition kind={node.transition} value={text}>{text}</Transition> : text}</time>
     }
     case 'toggle': {
       const current = context.scope.inputs[node.input]
@@ -240,9 +273,13 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
     now: clock, locale,
   }
   const context: Context = { widget, manifest, style, state, feedback, onIntent, assetUrl, scope, slots, capabilities }
+  // A background bound to an image (album artwork) takes the image's average colour, clamped like any other (ADR-032).
+  const boundBackground = manifest.container?.background?.kind === 'color' && 'bind' in manifest.container.background.color
+    ? evaluate(manifest.container.background.color, scope) : null
+  const sampled = useImageColor(typeof boundBackground === 'string' && !hexColor.test(boundBackground) ? boundBackground : undefined)
   const label = display(scope.settings.label ?? manifest.title)
   const note = feedback?.message ?? status(context)
-  const bg = background(context)
+  const bg = background(context, sampled)
   const root = layout ? (variant && layout[variant]) || layout.root : undefined
   const shape = v2LayoutShape(manifest, footprint)
   const article = {
