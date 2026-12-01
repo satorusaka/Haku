@@ -232,10 +232,14 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
   const shape = v2LayoutShape(manifest, footprint)
   const article = {
     className: 'hd2', 'aria-label': label, 'data-shape': shape, 'data-footprint': footprint, 'data-on': bg.on, 'data-compact': cols === 1 || rows === 1,
-    'data-stale': note === 'Stale', 'data-thin': (cols === 1 || rows === 1) && footprint !== 'full' ? (rows === 1 ? 'row' : 'column') : undefined, style: bg.style,
+    'data-stale': note === 'Stale',
+    // ADR-032 states: stale and unavailable dim the tile and turn the lit tint into an outline; read-only drops pressed depth.
+    'data-state': note === 'Stale' ? 'stale' : note === 'No data' ? 'unavailable' : note === 'Read-only' ? 'readonly' : undefined, 'data-thin': (cols === 1 || rows === 1) && footprint !== 'full' ? (rows === 1 ? 'row' : 'column') : undefined, style: bg.style,
   }
   const tag = note && <span className="hd-light-status" role="status" data-tone={statusTone(note, feedback)}>{note}</span>
-  if (v2IsSurfaceControl(root)) return <SurfaceArticle node={root} context={context} path="root" article={article} note={tag} />
+  // A read-only surface control keeps its state and drops the pressed depth instead of carrying a tag (ADR-032); the
+  // switch still announces itself as unavailable.
+  if (v2IsSurfaceControl(root)) return <SurfaceArticle node={root} context={context} path="root" article={article} note={note === 'Read-only' ? undefined : tag} />
   return <article {...article}>
     {root ? renderNode(root, context, 'root') : <span className="hd2-text" data-role="caption">Unsupported size</span>}
     {tag}

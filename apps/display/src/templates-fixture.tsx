@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { V1RuntimeWidgetState, V2CapabilityRegistry, V2ScalarSchema, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
 import { v2StandardCapabilities } from '@haku/contracts'
-import { defaultDisplayStyle, StyledSurface, WidgetV2, type DisplayStyle, type DisplayWidget } from '@haku/renderer-react'
+import { defaultDisplayStyle, StyledSurface, WidgetV2, type DisplayStyle, type DisplayWidget, type LightFeedback } from '@haku/renderer-react'
 import { bind, setting, templates } from '@haku/sdk'
 
 const { Button, IconSwitch, Media, only, Readout, Slider, Stepper, Switch } = templates
@@ -43,6 +43,8 @@ type Tile = {
   actions?: string[]
   label: string
   pressed?: boolean
+  availability?: 'ready' | 'stale' | 'unavailable'
+  feedback?: LightFeedback
 }
 
 const pkg = (key: string, capability: string, layouts: Record<string, V2WidgetNode>): V2WidgetPackage => ({
@@ -62,6 +64,7 @@ const heating = Stepper({ input: 'x', action: 'setTarget', value: bind('x.target
 const setpoint = Stepper({ input: 'x', action: 'setTarget', value: bind('x.target'), range: { min: 5, max: 35, step: 0.5 }, name })
 const indoor = Readout({ label: name, value: bind('x.value'), detail: bind('x.detail') })
 const media = Media({ input: 'x' })
+const group = Switch({ input: 'x', value: bind('x.isOn'), name, icon: 'bulb', group: { mixed: true, count: '2 of 4' } })
 
 const u1 = 70.4, u2 = 148.8, u4 = 305.6, v1 = 69.33, v2 = 146.67
 const size = (w: number, h: number) => ({ cols: w === u1 ? 1 : w === u2 ? 2 : 4, rows: h === v1 ? 1 : 2 })
@@ -94,6 +97,14 @@ export const tiles: Tile[] = [
   { name: 'Media 4×2', x: 715.2, y: 672, ...size(u4, v2), pkg: pkg('media', 'media.playback.v1', only(media, '4x2')),
     value: { state: 'playing', title: 'Night Drive', artist: 'Analog Coast', artwork: artwork(), duration: 248, position: 100, positionAt: '2026-11-29T09:41:00.000Z', volume: 40, supports: { play: true, pause: true, next: true, previous: true, setVolume: true } },
     actions: ['previous', 'play', 'pause', 'next'], label: 'Media' },
+  // States (ADR-032), below the board.
+  { name: 'State · Stale', x: 40, y: 900, ...size(u2, v1), pkg: pkg('switch', 'fixture.dimmer.v1', only(light, '2x1')), value: { isOn: true }, actions: ['setPower'], label: 'Hall', availability: 'stale' },
+  { name: 'State · Unavailable', x: 212.8, y: 900, ...size(u2, v1), pkg: pkg('switch', 'fixture.dimmer.v1', only(light, '2x1')), value: { isOn: false }, actions: ['setPower'], label: 'Hall', availability: 'unavailable' },
+  { name: 'State · Sending', x: 385.6, y: 900, ...size(u2, v1), pkg: pkg('switch', 'fixture.dimmer.v1', only(light, '2x1')), value: { isOn: false }, actions: ['setPower'], label: 'Hall', feedback: { requested: true, pending: true } },
+  { name: 'State · Failed', x: 558.4, y: 900, ...size(u2, v1), pkg: pkg('switch', 'fixture.dimmer.v1', only(light, '2x1')), value: { isOn: false }, actions: ['setPower'], label: 'Hall', feedback: { message: 'Failed', tone: 'danger' } },
+  { name: 'State · Read-only', x: 731.2, y: 900, ...size(u2, v1), pkg: pkg('switch', 'fixture.dimmer.v1', only(light, '2x1')), value: { isOn: true }, actions: [], label: 'Hall' },
+  { name: 'State · Mixed', x: 904, y: 900, ...size(u2, v1), pkg: pkg('switch', 'fixture.dimmer.v1', only(group, '2x1')), value: { isOn: true }, actions: ['setPower'], label: 'Kitchen' },
+  { name: 'State · Mixed 2×2', x: 1076.8, y: 900, ...size(u2, v2), pkg: pkg('switch', 'fixture.dimmer.v1', only(group, '2x2')), value: { isOn: true }, actions: ['setPower'], label: 'Kitchen' },
 ]
 
 /** The board's placeholder artwork: a blue to rust gradient. */
@@ -107,6 +118,7 @@ const captions: { text: string; x: number; y: number }[] = [
   { text: 'BUTTON  ·  press darkens and sinks 1 px', x: 40, y: 232 }, { text: 'ICON SWITCH 2×2', x: 676.8, y: 232 }, { text: 'STEPPER 2×1', x: 1046.4, y: 232 },
   { text: 'SLIDER  ·  whole tile is the track, edge-lit level', x: 40, y: 452 }, { text: 'STEPPER 2×2  ·  tap a half', x: 1006.4, y: 452 },
   { text: 'READOUT  ·  no well', x: 369.6, y: 652 }, { text: 'MEDIA 4×2', x: 715.2, y: 652 },
+  { text: 'STATES  ·  stale, unavailable, sending, failed, read-only, mixed', x: 40, y: 880 },
 ]
 
 export const pages: Record<Theme, { style: Partial<DisplayStyle>; page: CSSProperties }> = {
@@ -132,9 +144,9 @@ function TileView({ tile, index, style }: { tile: Tile; index: number; style: Di
   const widget: DisplayWidget = { id: ids(index + 1), definitionId: ids(index + 500), settings: { label: tile.label }, bindings: { x: ids(index + 900) } }
   const state: V1RuntimeWidgetState = {
     instanceId: widget.id, availableActions: (tile.actions ?? []).map(action => ({ inputKey: 'x', action: action as 'setPower' })),
-    inputs: { x: { availability: 'ready', receivedAt: now.toISOString(), value: value as never } },
+    inputs: { x: { availability: tile.availability ?? 'ready', receivedAt: now.toISOString(), value: value as never } },
   }
-  const element = <WidgetV2 widget={widget} manifest={tile.pkg} cols={tile.cols} rows={tile.rows} style={style} state={state} now={now}
+  const element = <WidgetV2 widget={widget} manifest={tile.pkg} cols={tile.cols} rows={tile.rows} style={style} state={state} now={now} feedback={tile.feedback}
     capabilities={fixtureCapabilities} onIntent={intent => {
       const args = intent.args as Record<string, unknown>
       setValue((current: unknown) => {
@@ -151,12 +163,12 @@ function TileView({ tile, index, style }: { tile: Tile; index: number; style: Di
   </div>
 }
 
-export function TemplatesFixture({ theme = 'solid-dark', keyColor = defaultDisplayStyle.keyColor, lowPower = false }: { theme?: Theme; keyColor?: string; lowPower?: boolean }) {
+export function TemplatesFixture({ theme = 'solid-dark', keyColor = defaultDisplayStyle.keyColor, lowPower = false, night = false }: { theme?: Theme; keyColor?: string; lowPower?: boolean; night?: boolean }) {
   const { style: partial, page } = pages[theme]
-  const style: DisplayStyle = { ...defaultDisplayStyle, keyColor, lowPower, ...partial }
+  const style: DisplayStyle = { ...defaultDisplayStyle, keyColor, lowPower, night, ...partial }
   const ink = style.appearance === 'dark' ? '#fffffff5' : '#101214'
   return <StyledSurface style={style}>
-    <div data-board={theme} style={{ position: 'relative', width: 1440, height: 880, overflow: 'hidden', ...page }}>
+    <div data-board={theme} style={{ position: 'relative', width: 1440, height: 1100, overflow: 'hidden', ...page }}>
       {captions.map(caption => <span key={caption.text} style={{ position: 'absolute', left: caption.x, top: caption.y, color: ink, font: '400 11px/14px "Geist Mono Variable", monospace', whiteSpace: 'pre' }}>{caption.text}</span>)}
       {tiles.map((tile, index) => <TileView key={tile.name} tile={tile} index={index} style={style} />)}
     </div>

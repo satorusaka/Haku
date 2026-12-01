@@ -11,7 +11,7 @@ import type { V1DisplayView } from './v1View.ts'
 // update: the server needs a newer display (R16). retired: the Owner retired this display (R17).
 type Mode = 'starting' | 'pairing' | 'waiting' | 'live' | 'offline' | 'update' | 'retired'
 type Session = Awaited<ReturnType<typeof displayV1.session>>
-type Pending = { id: string; wait: number; deadline: number }
+type Pending = { id: string; wait: number; deadline: number; action: string }
 // Command outcome tags (display-runtime.md): FAILED is a danger, NO REPLY and MISMATCH warn, CANCELED keeps the last reported state.
 type Outcome = { message: string; tone?: 'warning' | 'danger' }
 const outcome: Record<Exclude<V1Command['status'], 'accepted' | 'dispatching'>, Outcome> = {
@@ -63,6 +63,8 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
   // What chose the page, for the R11 label; undefined when nothing did or the server didn't say.
   const rotationSignal = cell<V1Navigation['signal']>(undefined)
   const commands = new Map<string, Pending>()
+  // The latest value a slider or stepper asked for while its previous command was in flight; it goes out next.
+  const nextCommands = new Map<string, DisplayIntent>()
   let session: Session | undefined
   let saved: Awaited<ReturnType<typeof loadV1Display>>
   let socket: WebSocket | undefined
@@ -100,6 +102,7 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
       window.clearTimeout(pending.deadline)
     }
     commands.clear()
+    nextCommands.clear()
     feedback.value = new Map()
   }
 
@@ -368,13 +371,24 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
     window.clearTimeout(pending.deadline)
     commands.delete(instanceId)
     feedbackFor(instanceId, result.message ? result : undefined)
+    const next = nextCommands.get(instanceId)
+    nextCommands.delete(instanceId)
+    if (next) void command(next)
   }
 
   async function command(intent: DisplayIntent) {
     const { instanceId } = intent
     const current = view.value
-    if (!ready.value || !current?.allowedActions.get(instanceId)?.has(actionKey(intent.inputKey, intent.action))
-      || commands.has(instanceId)) return
+    if (!ready.value || !current?.allowedActions.get(instanceId)?.has(actionKey(intent.inputKey, intent.action))) return
+    const inFlight = commands.get(instanceId)
+    if (inFlight) {
+      // A level dragged or stepped further while the last command is in flight: keep the latest and send it next, so
+      // the final value always lands. Taps on switches and buttons are dropped as before.
+      if (inFlight.action === actionKey(intent.inputKey, intent.action) && Object.values(intent.args).every(value => typeof value === 'number')) {
+        nextCommands.set(instanceId, intent)
+      }
+      return
+    }
     const revisionId = current.revisionId
     const id = crypto.randomUUID()
     // A toggle shows its requested state while the command is in flight.
@@ -389,7 +403,7 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
       const status = result?.status
       finish(instanceId, id, status && status in outcome ? outcome[status as keyof typeof outcome] : outcome.unknown)
     }, 8000)
-    commands.set(instanceId, { id, wait, deadline })
+    commands.set(instanceId, { id, wait, deadline, action: actionKey(intent.inputKey, intent.action) })
     try {
       const accepted = await displayV1.sendCommand({ ...intent, commandId: id, revisionId }, AbortSignal.timeout(6000))
       if (accepted.status in outcome) finish(instanceId, id, outcome[accepted.status as keyof typeof outcome])

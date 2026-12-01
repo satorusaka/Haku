@@ -19,13 +19,13 @@ const capabilities = {
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const widget: DisplayWidget = { id: id(1), definitionId: id(2), settings: {}, bindings: { x: id(3) } }
 
-function mount(capability: string, footprint: string, root: V2WidgetNode, value: unknown, actions: string[]) {
+function mount(capability: string, footprint: string, root: V2WidgetNode, value: unknown, actions: string[], availability: 'ready' | 'stale' | 'unavailable' = 'ready') {
   const manifest: V2WidgetPackage = { formatVersion: 2, key: 'test.surface', release: '1.0.0', title: 'Test', inputs: { x: { capability } }, settingDefaults: {}, layouts: [{ footprint, root }] }
   const intents: WidgetIntent[] = []
   const [cols = 0, rows = 0] = footprint.split('x').map(Number)
   render(<WidgetV2 widget={widget} manifest={manifest} cols={cols} rows={rows} capabilities={capabilities} onIntent={intent => intents.push(intent)}
     state={{ instanceId: widget.id, availableActions: actions.map(action => ({ inputKey: 'x', action: action as 'setPower' })),
-      inputs: { x: { availability: 'ready', receivedAt: new Date().toISOString(), value: value as never } } }} />)
+      inputs: { x: { availability, receivedAt: new Date().toISOString(), value: value as never } } }} />)
   return intents
 }
 
@@ -102,5 +102,34 @@ describe('switch', () => {
     fireEvent.pointerDown(surface, { clientX: 10, clientY: 10 })
     fireEvent.click(surface)
     expect(intents.map(intent => intent.args)).toEqual([{ isOn: true }])
+  })
+})
+
+describe('states', () => {
+  const toggle: V2WidgetNode = { type: 'toggle', input: 'x', action: 'setPower', value: { bind: 'x.isOn' } }
+  const article = () => document.querySelector('article.hd2')!
+
+  it('shows a stale switch that reports on as a dimmed outline, not lit', () => {
+    mount('light.test-dimmer.v1', '2x1', toggle, { isOn: true }, ['setPower'], 'stale')
+    expect(article()).toHaveAttribute('data-state', 'stale')
+    expect(article()).not.toHaveAttribute('data-lit')
+    expect(article()).toHaveAttribute('data-lit-outline')
+    expect(screen.getByRole('status')).toHaveTextContent('Stale')
+  })
+
+  it('reads a partly-on group as mixed', () => {
+    mount('light.test-dimmer.v1', '2x1', { ...toggle, mixed: true }, { isOn: true }, ['setPower'])
+    expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'mixed')
+    expect(article()).toHaveAttribute('data-mixed')
+    expect(article()).not.toHaveAttribute('data-lit')
+  })
+
+  it('keeps a read-only switch in its state without the pressed depth', () => {
+    const intents = mount('light.test-dimmer.v1', '2x1', toggle, { isOn: true }, [])
+    expect(article()).toHaveAttribute('data-state', 'readonly')
+    expect(article()).toHaveAttribute('data-lit')
+    expect(article()).not.toHaveAttribute('data-interactive')
+    fireEvent.click(screen.getByRole('switch'))
+    expect(intents).toHaveLength(0)
   })
 })

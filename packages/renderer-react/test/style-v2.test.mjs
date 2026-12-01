@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { defaultDisplayStyle, hexToOklch, referenceCellPitch, rampColor, styleVariables, tintColor } from '../src/v2/style.ts'
+import { defaultDisplayStyle, hexToOklch, litColors, referenceCellPitch, rampColor, styleVariables, tintColor } from '../src/v2/style.ts'
 import { display, evaluate } from '../src/v2/expressions.ts'
 
 test('sizes scale with the cell pitch, so a widget looks the same at every zoom (ADR-028)', () => {
@@ -63,4 +63,36 @@ test('every name in the Haku icon set has icon data', async () => {
   const { namedIcons } = await import('../src/v2/icons.ts')
   for (const name of v2IconNames) assert.ok(Array.isArray(namedIcons[name]) && namedIcons[name].length > 0, name)
   assert.equal(Object.keys(namedIcons).length, v2IconNames.length)
+})
+
+// ADR-032: lit text and icon must read on the lit tint for every key, in both appearances and at night.
+const luminance = hex => {
+  const [r, g, b] = [1, 3, 5].map(at => {
+    const v = parseInt(hex.slice(at, at + 2), 16) / 255
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+const contrast = (a, b) => { const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05) }
+
+test('lit text and icons pass 4.5:1 on the lit tint for every key, day and night', () => {
+  const keys = ['#54d8f4', '#f5b84a', '#8f7cf7', '#7bd88f', '#ff6b8a', '#ff0000', '#00ff00', '#0000ff', '#ffff00', '#ff00ff', '#00ffff', '#888888', '#ffffff', '#000000']
+  for (const key of keys) for (const appearance of ['dark', 'light']) for (const night of [false, true]) {
+    const lit = litColors(key, appearance, night)
+    for (const background of [lit.top, lit.bottom]) {
+      assert.ok(contrast(lit.text, background) >= 4.5, `${key} ${appearance} night=${night} text ${contrast(lit.text, background).toFixed(2)}`)
+      assert.ok(contrast(lit.icon, background) >= 4.5, `${key} ${appearance} night=${night} icon ${contrast(lit.icon, background).toFixed(2)}`)
+    }
+  }
+})
+
+test('night dimming and Low power turn the glows off', () => {
+  const day = styleVariables(defaultDisplayStyle)
+  assert.match(day['--hd2-lit-shadow'], /22px/)
+  for (const style of [{ ...defaultDisplayStyle, night: true }, { ...defaultDisplayStyle, lowPower: true }]) {
+    const vars = styleVariables(style)
+    assert.equal(vars['--hd2-level-glow'], 'none')
+    assert.doesNotMatch(vars['--hd2-lit-shadow'], /22px/)
+  }
+  assert.ok(hexToOklch(styleVariables({ ...defaultDisplayStyle, night: true })['--hd2-lit-bottom']).l < 0.45)
 })

@@ -10,9 +10,10 @@ const params = new URLSearchParams(location.search)
 // /display/fixture?primitives shows the remaining version 2 primitives (HAK-113).
 const keyColor = params.get('key') ?? undefined
 // /display/fixture?backgrounds shows every background kind (HAK-127); add &light, &glass or &lowPower.
-// /display/fixture?templates&theme=glass-light rebuilds the Haku DS template board (ADR-032); &lowPower drops the glows.
+// /display/fixture?templates&theme=glass-light rebuilds the Haku DS template board (ADR-032); &lowPower drops the glows,
+// &night shows night dimming; the states row sits below the board.
 createRoot(document.getElementById('app')!).render(params.has('templates')
-  ? <TemplatesFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} keyColor={keyColor} lowPower={params.has('lowPower')} />
+  ? <TemplatesFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} keyColor={keyColor} lowPower={params.has('lowPower')} night={params.has('night')} />
   : params.has('backgrounds')
   ? <BackgroundsFixture appearance={params.has('light') ? 'light' : 'dark'} surface={params.has('glass') ? 'glass' : 'solid'} lowPower={params.has('lowPower')} />
   : params.has('styles') ? <StyleMatrixFixture keyColor={keyColor} />

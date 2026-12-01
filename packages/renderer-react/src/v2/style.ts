@@ -17,6 +17,8 @@ export type DisplayStyle = {
   /** Cell size plus gap, in CSS px (gridPitch of the profile). About 77.9 at 100% zoom on the reference profile. */
   cellPitch: number
   lowPower: boolean
+  /** Night dimming is on (ADR-030): the lit tint drops to a low-lightness version and glows turn off (ADR-032). */
+  night?: boolean
 }
 
 /** The reference profile's cell pitch (about 77.9 CSS px), so 100% zoom on 800 × 480 renders at scale 1. */
@@ -93,7 +95,8 @@ export function styleVariables(style: DisplayStyle): Record<string, string> {
   const tokens = solid[style.appearance]
   const glass = style.surface === 'glass'
   const finish = finishes[style.surface][style.appearance]
-  const lit = litColors(style.keyColor, style.appearance)
+  const lit = litColors(style.keyColor, style.appearance, style.night)
+  const glows = !style.lowPower && !style.night
   const scrim = glass && style.lowPower ? glassScrim[style.appearance] : undefined
   const vars: Record<string, string> = {
     '--hd2-scale': String(round(k)),
@@ -133,19 +136,20 @@ export function styleVariables(style: DisplayStyle): Record<string, string> {
     '--hd2-lit-text': lit.text,
     '--hd2-lit-text-secondary': withAlpha(lit.text, 0.7),
     '--hd2-lit-icon': lit.icon,
-    '--hd2-lit-rim': 'linear-gradient(to bottom right, #ffffff 0%, #ffffff59 45%, #ffffffb3 100%)',
-    '--hd2-lit-highlight': '#ffffffb3',
-    '--hd2-lit-shadow': style.lowPower ? '0 2px 4px #00000040'
+    '--hd2-lit-rim': style.night ? `linear-gradient(to bottom right, ${finish.rim[0]} 0%, ${finish.rim[1]} 45%, ${finish.rim[2]} 100%)`
+      : 'linear-gradient(to bottom right, #ffffff 0%, #ffffff59 45%, #ffffffb3 100%)',
+    '--hd2-lit-highlight': style.night ? '#ffffff1f' : '#ffffffb3',
+    '--hd2-lit-shadow': !glows ? '0 2px 4px #00000040'
       : style.appearance === 'dark'
         ? `0 0 22px ${withAlpha(lit.glow, glass ? 0.35 : 0.4)}${glass ? '' : ', 0 2px 4px #00000080'}`
         : `0 4px 18px ${withAlpha(lit.glow, 0.35)}${glass ? '' : ', 0 1px 2px #0000001f'}`,
     '--hd2-chip-on': lit.chip,
     // Levels are edge-lit: a glowing key line over a faint key tint.
     '--hd2-level-edge': lit.edge,
-    '--hd2-level-glow': style.lowPower ? 'none' : `0 0 8px ${withAlpha(lit.edge, 0.7)}`,
+    '--hd2-level-glow': !glows ? 'none' : `0 0 8px ${withAlpha(lit.edge, 0.7)}`,
     '--hd2-level-tint-strong': withAlpha(lit.edge, style.appearance === 'dark' ? 0.18 : 0.24),
     '--hd2-level-tint-faint': withAlpha(lit.edge, style.appearance === 'dark' ? 0.04 : 0.07),
-    '--hd2-led-glow': style.lowPower ? 'none' : `0 0 6px ${withAlpha(style.keyColor, 0.8)}`,
+    '--hd2-led-glow': !glows ? 'none' : `0 0 6px ${withAlpha(style.keyColor, 0.8)}`,
   }
   for (const [name, value] of Object.entries(tokens)) if (name !== 'chassis' && name !== 'well') vars[`--hd2-${kebab(name)}`] = value
   for (const [role, spec] of Object.entries(typeRoles)) vars[`--hd2-type-${role}`] = px(spec.size)
@@ -161,15 +165,17 @@ export function styleVariables(style: DisplayStyle): Record<string, string> {
  * restrained chroma, dark lit text, a mid-dark lit icon, and an edge that is the key itself on dark surfaces and a
  * darker key on light ones.
  */
-export function litColors(keyHex: string, appearance: Appearance) {
+export function litColors(keyHex: string, appearance: Appearance, night = false) {
   const key = hexToOklch(keyHex)
   const at = (l: number, c: number) => oklchToHex({ l, c: Math.min(key.c, c), h: key.h })
   const dark = appearance === 'dark'
+  // At night the lit tint is a deep key colour with light text, so a lit tile doesn't glare in a dark room.
+  if (night) return { top: at(0.42, 0.07), bottom: at(0.36, 0.08), text: at(0.94, 0.02), icon: at(0.88, 0.07), chip: at(0.42, 0.07), edge: at(0.62, 0.1), glow: at(0.62, 0.1) }
   return {
     top: at(dark ? 0.881 : 0.894, 0.062),
     bottom: at(dark ? 0.811 : 0.822, 0.086),
     text: at(0.2, 0.03),
-    icon: at(0.465, 0.1),
+    icon: at(0.425, 0.1),
     chip: at(0.894, 0.06),
     edge: dark ? keyHex : at(0.67, 0.14),
     glow: dark ? keyHex : at(0.72, 0.12),
