@@ -17,7 +17,7 @@ type ResourceRow = Omit<ResourceSummary, 'availability'> & {
 }
 type CatalogRow = ResourceRow & { disabledAt: Date | null; publishedWidgetCount: number }
 type AvailableRow = ResourceRow & { integrationName: string }
-export type ResourceFilter = { q?: string; capability?: string }
+export type ResourceFilter = { q?: string; capability?: string; values?: boolean }
 
 const resourceSummary = `resource.id, resource.integration_id AS "integrationId", resource.label, resource.capabilities,
   integration.write_policy_id IS NOT NULL AS "allowDeviceControl",
@@ -32,16 +32,26 @@ const publishedWidgetCount = `(
   WHERE binding.resource_id = resource.id AND NOT display.archived
 ) AS "publishedWidgetCount"`
 
-function presentResource<Row extends ResourceRow>({ retired, enabled, resourceEnabled, connected, generation, ...resource }: Row, observations?: ObservationCache) {
+function presentResource<Row extends ResourceRow>({ retired, enabled, resourceEnabled, connected, generation, ...resource }: Row, observations?: ObservationCache, withValues = false) {
   let availability: ResourceSummary['availability'] = retired ? 'retired' : 'unavailable'
+  const values: Record<string, unknown> = {}
   if (observations && enabled && resourceEnabled && !retired) {
     for (const capability of resource.capabilities) {
       const value = observations.read(resource.integrationId, generation, resource.id, capability, connected)
-      if (value.availability === 'ready') return { ...resource, availability: 'ready' as const }
-      if (value.availability === 'stale') availability = 'stale'
+      if (value.availability === 'ready') availability = 'ready'
+      else if (value.availability === 'stale' && availability !== 'ready') availability = 'stale'
+      if (withValues && value.availability !== 'unavailable') values[capability] = studioValue(capability, value.value)
     }
   }
-  return { ...resource, availability }
+  return { ...resource, availability, ...(withValues ? { values } : {}) }
+}
+
+/**
+ * A report as Studio's editor preview shows it. Media artwork is the provider's own reference, which only the
+ * display's artwork route resolves, so the preview draws the track without it.
+ */
+function studioValue(capability: string, value: unknown) {
+  return capability === 'media.playback.v1' && value && typeof value === 'object' ? { ...value, artwork: null } : value
 }
 
 function likePattern(text: string) {
@@ -79,7 +89,7 @@ export async function listSpaceResources(
       AND ($4::text IS NULL OR resource.label ILIKE $4 OR integration.name ILIKE $4)
     ORDER BY resource.id LIMIT $2
   `, [after, limit, filter.capability ?? null, filter.q ? likePattern(filter.q) : null])
-  return rows.map(row => presentResource(row, observations))
+  return rows.map(row => presentResource(row, observations, filter.values))
 }
 
 /** Enables or disables a resource for the whole server. Re-enabling issues a new enablement ID. */

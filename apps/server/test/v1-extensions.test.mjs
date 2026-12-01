@@ -304,6 +304,10 @@ test('extensions verify GitHub releases and retain published bindings through up
   assert.equal(enrolled.json().allowDeviceControl, false)
   assert.ok((await body('GET', '/spaces/' + spaceId + '/resources?capability=' + resource.capabilities[0], undefined, 200, editor))
     .items.some(item => item.id === resource.id))
+  // The live editor asks for current reports, which carry the observed value per capability.
+  const live = (await body('GET', '/spaces/' + spaceId + '/resources?values=true', undefined, 200, editor)).items.find(item => item.id === resource.id)
+  assert.ok(live.values[resource.capabilities[0]] && typeof live.values[resource.capabilities[0]] === 'object')
+  assert.equal((await body('GET', '/spaces/' + spaceId + '/resources', undefined, 200, editor)).items.find(item => item.id === resource.id).values, undefined)
   await call('GET', '/spaces/' + otherId + '/resources', undefined, 404, editor)
   await call('GET', provider + '/resources', undefined, 403, editor)
   const display = await body('POST', '/spaces/' + spaceId + '/displays', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Metrics screen' }, 201)

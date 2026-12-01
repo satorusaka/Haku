@@ -77,7 +77,7 @@ async function all<T>(base: string, schema: { parse(value: unknown): Page<T> }, 
   const seen = new Set<string>()
   let cursor: string | null = null
   do {
-    const query: string = cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""
+    const query: string = cursor ? `${base.includes("?") ? "&" : "?"}cursor=${encodeURIComponent(cursor)}` : ""
     const page: Page<T> = await apiV1(base + query, schema, { signal })
     rows.push(...page.items)
     cursor = page.nextCursor
@@ -177,6 +177,8 @@ export const studioApi = {
   integration: (id: string, signal?: AbortSignal) => apiV1(integrationPath(id), v1IntegrationSchema, { signal }),
   integrationResources: (id: string, signal?: AbortSignal) => all(`${integrationPath(id)}/resources`, v1ResourcePageSchema, signal),
   spaceResources: (id: string, signal?: AbortSignal) => all(`/spaces/${path(id)}/resources`, v1SpaceResourcePageSchema, signal),
+  /** The Space's resources with each capability's current report, for the editor's live preview. */
+  spaceResourceValues: (id: string, signal?: AbortSignal) => all(`/spaces/${path(id)}/resources?values=true`, v1SpaceResourcePageSchema, signal),
   /** Owner only. A disabled resource leaves every picker and shows as unavailable wherever it is published. */
   setResourceEnabled: (integrationId: string, resourceId: string, enabled: boolean) =>
     apiV1(`${integrationPath(integrationId)}/resources/${path(resourceId)}/enabled`, v1ResourceEnablementSchema, { method: "PUT", body: { enabled } }),

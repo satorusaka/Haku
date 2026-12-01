@@ -20,6 +20,9 @@ import {
 
 type Image = Extract<V1Background, { type: "image" }>
 type Shader = Extract<V1Background, { type: "shader" }>
+// Still frames of each preset in the default key colours, drawn by the display renderer (/display/fixture?shaderThumbs).
+const shaderPictures = Object.fromEntries(Object.entries(import.meta.glob<string>("./shaders/*.webp", { eager: true, import: "default" }))
+  .map(([path, url]) => [path.slice("./shaders/".length, -".webp".length), url]))
 
 /**
  * Chooses a background: none (or the display default, for a page), a colour, an uploaded image or a shader. Every
@@ -194,7 +197,12 @@ function ShaderOptions({ value, keyColor, appearance, readOnly, onChange }: {
       {shaderPresets.map(preset => <button key={preset.id} type="button" role="radio" aria-checked={value.preset === preset.id} disabled={readOnly}
         className={cn("grid gap-1.5 rounded-md border border-haku-divider p-1.5 text-start text-xs", value.preset === preset.id && "ring-2 ring-foreground ring-offset-2 ring-offset-background")}
         onClick={() => onChange({ ...value, preset: preset.id })}>
-        <span aria-hidden className="block aspect-video rounded-sm" style={{ backgroundImage: shaderFallback(colors) }} />
+        {/* A still picture of the real shader, recoloured toward the chosen colours: four live shaders beside the
+            canvas would cost more than they show. */}
+        <span aria-hidden className="relative block aspect-video overflow-hidden rounded-sm bg-cover bg-center"
+          style={{ backgroundImage: `url(${shaderPictures[`${preset.id}-${appearance}`]})` }}>
+          <span className="absolute inset-0 mix-blend-color" style={{ backgroundImage: shaderFallback(colors) }} />
+        </span>
         {preset.label}
       </button>)}
     </div>

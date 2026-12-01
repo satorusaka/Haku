@@ -1344,6 +1344,17 @@
             "description": "Case-insensitive substring of the resource label or integration name"
           },
           {
+            "name": "values",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ]
+            },
+            "description": "true adds `values`: each capability's current report (media artwork omitted), for the editor's live preview"
+          },
+          {
             "$ref": "#/components/parameters/QueryCursor"
           },
           {
@@ -7349,6 +7360,11 @@
             ],
             "format": "date-time",
             "description": "When the resource was disabled, or null while enabled. Included in the Owner catalog."
+          },
+          "values": {
+            "type": "object",
+            "description": "Only with values=true: the current report of each capability that has one, keyed by capability. Media artwork is null.",
+            "additionalProperties": true
           }
         },
         "required": [
@@ -7956,6 +7972,18 @@
               "type": "integer",
               "minimum": -100000,
               "maximum": 100000
+            },
+            "cols": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 40,
+              "description": "The widget's footprint columns when it was unplaced; it keeps this size."
+            },
+            "rows": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 40,
+              "description": "The widget's footprint rows when it was unplaced."
             }
           },
           "required": [

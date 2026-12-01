@@ -146,7 +146,8 @@ test("editor page actions preserve Home independently of order", async ({ page }
     await empty.click()
     const picker = page.getByRole("dialog", { name: "Add widgets" })
     await expect(picker).toHaveAccessibleDescription("Choose widgets for Morning.")
-    await expect(picker.getByRole("checkbox")).toHaveCount(4)
+    // One choice per widget size.
+    await expect(picker.getByRole("checkbox")).toHaveCount(14)
     await picker.getByRole("button", { name: "Cancel" }).click()
     await page.getByRole("button", { name: "Undo" }).click()
     await clickEmptyCanvas()

@@ -39,7 +39,10 @@ export const v1ResourcePageSchema = page(resourceSummary.extend({
   enabled: z.boolean().default(true), disabledAt: date.nullable().optional(), publishedWidgetCount: z.int().nonnegative().optional(),
 }))
 // Every enabled resource a Space's Editors can bind (ADR-025).
-export const v1SpaceResourcePageSchema = page(resourceSummary.extend({ integrationName: name.optional() }))
+// With values=true each row carries its capabilities' current reports, for the editor's live preview.
+export const v1SpaceResourcePageSchema = page(resourceSummary.extend({
+  integrationName: name.optional(), values: z.record(z.string().max(128), z.unknown()).optional(),
+}))
 export const v1ResourceEnablementSchema = z.object({ id, enabled: z.boolean() })
 export const v1InstalledWidgetPageSchema = page(z.object({
   id, key: z.string(), title: name, activeVersionId: id, retired: z.literal(false),

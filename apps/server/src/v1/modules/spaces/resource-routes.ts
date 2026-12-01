@@ -17,6 +17,8 @@ const enabledInput = z.strictObject({ enabled: z.boolean() })
 const filterQuery = z.looseObject({
   q: z.string().trim().max(128).optional().transform(value => value || undefined),
   capability: z.string().max(128).optional(),
+  // values=true adds each capability's current report, for the editor's live preview.
+  values: z.enum(['true', 'false']).optional().transform(value => value === 'true'),
 })
 
 export function registerResourceRoutes(app: FastifyInstance, pool: Pool, cursorKey: Buffer, changes: RuntimeChanges, observations?: ObservationCache) {
@@ -48,10 +50,10 @@ export function registerResourceRoutes(app: FastifyInstance, pool: Pool, cursorK
   app.get('/api/v1/spaces/:spaceId/resources', async request => {
     const actor = await requireSession(pool, request)
     const { spaceId } = validate(spaceParams, request.params)
-    const { q, capability, ...paging } = validate(filterQuery, request.query)
-    const page = readPage(`resources:${actor.id}:${spaceId}:${capability ?? ''}:${q ?? ''}`, request, paging)
+    const { q, capability, values, ...paging } = validate(filterQuery, request.query)
+    const page = readPage(`resources:${actor.id}:${spaceId}:${capability ?? ''}:${q ?? ''}:${values}`, request, paging)
     const rows = await inV1Transaction(pool, db =>
-      listSpaceResources(db, actor.id, spaceId, page.after, page.count, { q, capability }, observations))
+      listSpaceResources(db, actor.id, spaceId, page.after, page.count, { q, capability, values }, observations))
     return pageOf(page, rows)
   })
 }

@@ -91,6 +91,9 @@ export const v1DraftParkingSchema = z.array(z.strictObject({
   orientation,
   x: z.int().min(-100000).max(100000),
   y: z.int().min(-100000).max(100000),
+  // The footprint the widget had when it was unplaced, so it keeps its size off the page and when placed again.
+  cols: z.int().min(1).max(40).optional(),
+  rows: z.int().min(1).max(40).optional(),
 })).max(200).refine(items => new Set(items.map(item => item.orientation + ':' + item.instanceId)).size === items.length,
   'Use one parked position per widget and orientation.')
 

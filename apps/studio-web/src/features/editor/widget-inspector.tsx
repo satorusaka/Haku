@@ -15,6 +15,8 @@ import {
 
 export type BindableLight = {
   id: string; label: string; availability: string; allowDeviceControl: boolean; capabilities: readonly string[]; integrationName?: string
+  /** The current report of each capability, when Studio asked for them (the live editor's preview). */
+  values?: Record<string, unknown>
 }
 
 export function widgetName(widget: DraftWidget) {
@@ -32,12 +34,14 @@ const fieldLabel = "font-mono text-xs/4 font-normal tracking-wider text-haku-sec
 
 const capabilityLabel: Record<string, string> = { "light.power.v1": "light", "sensor.number.v1": "sensor", "media.playback.v1": "media player", "calendar.events.v1": "calendar", "climate.control.v1": "climate", "weather.forecast.v1": "weather" }
 
-export function WidgetInspector({ widget, page, pages, placement, resources, entry, selectedCount, onEdit, onMove, onPlace }: {
+export function WidgetInspector({ widget, page, pages, placement, parked, resources, entry, selectedCount, onEdit, onMove, onPlace }: {
   widget: DraftWidget
   page: EditorPage
   pages: EditorPage[]
   placement?: GridPlacement
   resources: readonly BindableLight[]
+  /** The size an unplaced widget remembers from the page. */
+  parked?: Footprint
   /** The widget's catalog entry: its title, inputs, settings and footprints. */
   entry?: CatalogEntry
   selectedCount: number
@@ -46,7 +50,7 @@ export function WidgetInspector({ widget, page, pages, placement, resources, ent
   onPlace: (pageId: string, size: Footprint) => void
 }) {
   const footprints = footprintsFor(entry)
-  const preferred = defaultFootprint(footprints)
+  const preferred = parked ?? defaultFootprint(footprints)
   const inputs = Object.entries(entry?.manifest.inputs ?? { light: { capability: "light.power.v1" } }).map(([key, input]) => [key, input.capability] as const)
   const settings = Object.entries(entry?.manifest.settingDefaults ?? {}).filter(([key]) => key !== "label")
   // Settings that a node gives meaning to get a fitting control: an hour cycle, or body text.

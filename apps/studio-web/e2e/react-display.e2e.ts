@@ -259,7 +259,7 @@ test("Owner installs an extension, connects it, and its read-only widget goes li
       const picker = page.getByRole("dialog", { name: "Add widgets" })
       await picker.getByRole("button", { name: /^Sample temperature readout/ }).click()
       await expect(picker.getByRole("region", { name: "Sample temperature readout · Extension 1.0.0" })).toBeVisible()
-      await picker.getByRole("checkbox", { name: /^Temperature / }).click()
+      await picker.getByRole("checkbox", { name: /^Temperature / }).first().click()
       await picker.getByRole("button", { name: "Add widget", exact: true }).click()
       await page.locator(".react-flow__node-widget").filter({ hasText: "Temperature" }).first().click()
       const inspector = page.getByRole("complementary", { name: "Widget inspector" })

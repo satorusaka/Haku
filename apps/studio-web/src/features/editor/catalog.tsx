@@ -1,5 +1,5 @@
 import "@haku/renderer-react/style.css"
-import { v2GridFootprints, type V1RuntimeWidgetState, type V2WidgetNode, type V2WidgetPackage } from "@haku/contracts"
+import { v2GridFootprints, v2StandardCapabilities, type V1RuntimeWidgetState, type V2WidgetNode, type V2WidgetPackage } from "@haku/contracts"
 import { WidgetV2, type WidgetIntent } from "@haku/renderer-react"
 import type { DraftWidget } from "./model"
 import { lightFootprint, type Footprint } from "./placement"
@@ -64,7 +64,10 @@ export function previewState(widget: DraftWidget, entry: CatalogEntry | undefine
       if (resource?.availability !== "ready" && resource?.availability !== "stale") {
         return [key, { availability: "unavailable" as const, value: null, receivedAt: null }]
       }
-      const value = capability === "light.power.v1" ? { isOn }
+      // The device's current report when Studio has it, else a neutral stand-in.
+      const live = resource.values && Object.hasOwn(resource.values, capability) ? resource.values[capability] : undefined
+      const value = live !== undefined ? live
+        : capability === "light.power.v1" ? { isOn }
         : capability === "media.playback.v1" ? { state: "idle", isOn: false, supports: { play: false, pause: false, next: false, previous: false, setVolume: false, setPower: false } }
         : capability === "calendar.events.v1" ? { events: [] }
         : capability === "weather.forecast.v1" ? { condition: null, temperature: null, unit: "°C", high: null, low: null, humidity: null, rainAt: null, hourly: [] }
@@ -74,8 +77,10 @@ export function previewState(widget: DraftWidget, entry: CatalogEntry | undefine
     })),
     availableActions: Object.entries(inputs).flatMap(([key, capability]) => {
       const resource = resources.find(item => item.id === widget.bindings[key])
-      return capability === "light.power.v1" && resource?.allowDeviceControl ? [{ inputKey: key, action: "setPower" as const }] : []
-    }),
+      // With device control on, the preview offers what the display would: every action of a standard capability.
+      const actions = Object.keys((v2StandardCapabilities as Record<string, { actions: object } | undefined>)[capability]?.actions ?? {})
+      return resource?.allowDeviceControl && resource.availability !== "retired" ? actions.map(action => ({ inputKey: key, action })) : []
+    }).slice(0, 16),
   }
 }
 

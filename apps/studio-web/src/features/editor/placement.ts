@@ -20,6 +20,13 @@ export function findPlacement(page: EditorPage, orientation: Orientation, instan
   return page.layouts[orientation]?.placements.find(item => item.instanceId === instanceId)
 }
 
+/** The size a parked widget remembers, when it is still one the widget offers. */
+export function parkedFootprint(parking: EditorDraft["parking"], orientation: Orientation, instanceId: string, footprints: Footprint[]) {
+  const parked = parking.find(item => item.orientation === orientation && item.instanceId === instanceId)
+  return parked?.cols && parked.rows && footprints.some(size => size.cols === parked.cols && size.rows === parked.rows)
+    ? { cols: parked.cols, rows: parked.rows } : undefined
+}
+
 function replacePlacement(page: EditorPage, orientation: Orientation, id: string, next?: GridPlacement) {
   const placements = (page.layouts[orientation]?.placements ?? []).filter(item => item.instanceId !== id)
   if (next) placements.push(next)
@@ -83,11 +90,15 @@ export function moveWidgets(draft: EditorDraft, orientation: Orientation, moves:
   }
 
   for (const { id, page, widget, target } of moving) {
-    next.parking = next.parking.filter(item => item.instanceId !== id || item.orientation !== orientation)
+    const parked = next.parking.find(item => item.instanceId === id && item.orientation === orientation)
+    next.parking = next.parking.filter(item => item !== parked)
     if ("parking" in target) {
       const { x, y } = target.parking
+      // An unplaced widget keeps the size it had on the page, or the size it was parked with.
+      const placed = previous.get(id)?.[orientation]?.placements.find(item => item.instanceId === id)
+      const size = placed ?? (parked?.cols && parked.rows ? parked : undefined)
       next.parking.push({ x: Math.round(Math.max(-100000, Math.min(100000, x))),
-        y: Math.round(Math.max(-100000, Math.min(100000, y))), instanceId: id, orientation })
+        y: Math.round(Math.max(-100000, Math.min(100000, y))), instanceId: id, orientation, ...(size ? { cols: size.cols, rows: size.rows } : {}) })
       continue
     }
     const destination = next.configuration.pages.find(item => item.id === target.pageId)!
