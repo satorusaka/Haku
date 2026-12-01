@@ -230,7 +230,7 @@ export type ClimateOptions = {
 
 /**
  * A climate tile (HAK-144, ADR-032). At 4×2 a power chip, the name, and what the unit is doing with the room
- * temperature sit on the left; the right half is the target stepper, TARGET above the divider and the target below.
+ * temperature sit on the left; the right half is the target stepper, the target just above the divider and TARGET just below.
  * At 2×2 the tile is the target stepper with the name, and at 2×1 a target capsule. The stepper keeps to the unit's
  * own range and step. Mode, fan and swing go in the More drawer (HAK-143).
  */

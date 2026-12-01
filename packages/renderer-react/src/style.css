@@ -419,6 +419,11 @@
 [data-haku-display-theme] .hd2 > .hd2-stack[data-axis="horizontal"] > .hd2-region:first-child { margin-inline-start: calc(-1 * var(--hd2-pad)); }
 [data-haku-display-theme] .hd2-region[data-interactive] .hd2-surface { cursor: pointer; }
 [data-haku-display-theme] .hd2-region .hd2-icon { width: var(--hd2-icon); height: var(--hd2-icon); }
+/* A vertical stepper region reads across its divider, as on the Climate board: the value sits just above the hairline
+   between the halves, and its caption (TARGET) just below. A standalone stepper keeps caption at the top, value at the foot. */
+[data-haku-display-theme] .hd2-region[data-axis="vertical"] .hd2-stepper-face { display: grid; grid-template-rows: 1fr 1fr; justify-items: start; padding-block: 0; }
+[data-haku-display-theme] .hd2-region[data-axis="vertical"] .hd2-stepper-face > .hd2-value { grid-row: 1; align-self: end; padding-block-end: calc(var(--hd2-space) * 2); }
+[data-haku-display-theme] .hd2-region[data-axis="vertical"] .hd2-stepper-face > .hd2-surface-content { grid-row: 2; align-self: start; padding-block-start: calc(var(--hd2-space) * 2.25); }
 
 /* A chip toggle inside a tile (ADR-032) is the icon switch's chip as a button: the chip is the state and the target. */
 [data-haku-display-theme] button.hd2-chip { all: unset; display: grid; flex: none; place-items: center; box-sizing: border-box; width: var(--hd2-chip); height: var(--hd2-chip); border-radius: 50%; background: var(--hd2-chip-off); cursor: pointer; -webkit-tap-highlight-color: transparent; }
