@@ -25,32 +25,66 @@ export const defaultDisplayStyle: DisplayStyle = {
   appearance: 'dark', surface: 'solid', rendering: 'fullColor', keyColor: '#54d8f4', cornerScale: 1, cellPitch: referenceCellPitch, lowPower: false,
 }
 
-/** Type roles at 100% zoom, in CSS px. Everything else scales with the cell pitch. */
+/**
+ * Type roles at 100% zoom, in CSS px (ADR-032, Haku DS "Widget language v2"). Labels are Geist Mono 11/14; supporting
+ * text Geist 13/16; names Geist Medium 16/20 (14/18 in one-row tiles); values Geist Light at 40, 32 or 24.
+ * Everything else scales with the cell pitch.
+ */
 export const typeRoles = {
-  display: { size: 40, weight: 400, mono: true, lineHeight: 1 },
-  title: { size: 18, weight: 500, mono: false, lineHeight: 1.2 },
-  body: { size: 14, weight: 400, mono: false, lineHeight: 1.35 },
-  label: { size: 13, weight: 400, mono: false, lineHeight: 1.1 },
-  caption: { size: 11, weight: 450, mono: true, lineHeight: 1 },
+  display: { size: 40, weight: 100, mono: false, lineHeight: 1.1 },
+  title: { size: 16, weight: 500, mono: false, lineHeight: 1.25 },
+  body: { size: 14, weight: 400, mono: false, lineHeight: 1.3 },
+  label: { size: 13, weight: 400, mono: false, lineHeight: 16 / 13 },
+  caption: { size: 11, weight: 400, mono: true, lineHeight: 14 / 11 },
 } as const
 export type TypeRole = keyof typeof typeRoles
+/** The value sizes: large (2×2 and up), medium (steppers and dense tiles), small (one-row and one-column tiles). */
+export const valueSizes = { large: 40, medium: 32, small: 24 } as const
 
-type Tokens = Record<'chassis' | 'edge' | 'primary' | 'secondary' | 'tertiary' | 'well' | 'wellText' | 'fill' | 'fillStrong' | 'success' | 'warning' | 'danger', string>
+type Tokens = Record<'chassis' | 'edge' | 'primary' | 'secondary' | 'tertiary' | 'well' | 'wellText' | 'fill' | 'fillStrong' | 'success' | 'warning' | 'danger' | 'hairline' | 'chipOff', string>
 
 const solid: Record<Appearance, Tokens> = {
   dark: {
-    chassis: '#1a1b1e', edge: '#ffffff29', primary: '#fffffff5', secondary: '#ffffffa3', tertiary: '#ffffff66',
-    well: '#050506', wellText: '#f5f6f7', fill: '#ffffff14', fillStrong: '#ffffff29', success: '#79d157', warning: '#e8a33d', danger: '#f0647a',
+    chassis: '#1a1b1e', edge: '#ffffff29', primary: '#fffffff5', secondary: '#ffffffa3', tertiary: '#ffffff7a',
+    well: '#050506', wellText: '#f5f6f7', fill: '#ffffff14', fillStrong: '#ffffff1f', success: '#79d157', warning: '#e8a33d', danger: '#f0647a',
+    hairline: '#ffffff1a', chipOff: '#ffffff1f',
   },
   light: {
-    chassis: '#f4f4f2', edge: '#10121433', primary: '#101214', secondary: '#101214a3', tertiary: '#10121466',
-    well: '#0d0d0e', wellText: '#f5f6f7', fill: '#1012140f', fillStrong: '#10121421', success: '#397f19', warning: '#9a5b00', danger: '#c0283f',
+    chassis: '#f4f4f2', edge: '#10121433', primary: '#101214', secondary: '#101214a3', tertiary: '#10121499',
+    well: '#dcdcd8', wellText: '#101214', fill: '#1012140f', fillStrong: '#10121426', success: '#397f19', warning: '#9a5b00', danger: '#c0283f',
+    hairline: '#1012141a', chipOff: '#1012140f',
   },
 }
-const glassChassis: Record<Appearance, { blurred: string; scrim: string }> = {
-  dark: { blurred: '#141518a6', scrim: '#141518e0' },
-  light: { blurred: '#ffffff99', scrim: '#f4f4f2eb' },
+
+/**
+ * The widget finish (ADR-032), from the Haku DS boards: a satin surface lit from the top with a glass rim, a 1 px top
+ * highlight and a soft shadow; Glass is smoked in dark (G1) and frosted in light (G4). `pressed` darkens the surface.
+ */
+type Finish = { top: string; bottom: string; pressedTop: string; pressedBottom: string; rim: [string, string, string]; highlight: string; shadow: string; shadowLow: string; well: string }
+const finishes: Record<Surface, Record<Appearance, Finish>> = {
+  solid: {
+    dark: {
+      top: '#242529', bottom: '#18191c', pressedTop: '#18191c', pressedBottom: '#141517', rim: ['#ffffff2e', '#ffffff08', '#ffffff14'],
+      highlight: '#ffffff1f', shadow: '0 3px 8px #00000099', shadowLow: '0 3px 8px #00000099', well: '#050506',
+    },
+    light: {
+      top: '#f3f3f1', bottom: '#e2e2df', pressedTop: '#e3e3e0', pressedBottom: '#d8d8d4', rim: ['#ffffff', '#ffffff40', '#ffffffb3'],
+      highlight: '#ffffffe6', shadow: '0 6px 14px -2px #0000001f, 0 1px 2px #00000014', shadowLow: '0 6px 14px -2px #0000001f', well: '#dcdcd8',
+    },
+  },
+  glass: {
+    dark: {
+      top: '#141518a6', bottom: '#141518a6', pressedTop: '#0b0c0ec7', pressedBottom: '#0b0c0ec7', rim: ['#ffffff40', '#ffffff0a', '#ffffff1f'],
+      highlight: '#ffffff14', shadow: '0 4px 12px #00000059', shadowLow: '0 4px 12px #00000059', well: '#00000059',
+    },
+    light: {
+      top: '#ffffffa6', bottom: '#ffffffa6', pressedTop: '#f2f2f0d9', pressedBottom: '#f2f2f0d9', rim: ['#ffffff', '#ffffff80', '#ffffffe6'],
+      highlight: '#ffffff80', shadow: '0 6px 14px -2px #0000001a', shadowLow: '0 6px 14px -2px #0000001a', well: '#10121426',
+    },
+  },
 }
+/** Glass without blur (Low power) needs a denser fill so text stays readable over the wallpaper. */
+const glassScrim: Record<Appearance, string> = { dark: '#141518e0', light: '#f4f4f2eb' }
 
 /** The CSS custom properties a display sets on its surface. */
 export function styleVariables(style: DisplayStyle): Record<string, string> {
@@ -58,25 +92,93 @@ export function styleVariables(style: DisplayStyle): Record<string, string> {
   const px = (value: number) => `${round(value * k)}px`
   const tokens = solid[style.appearance]
   const glass = style.surface === 'glass'
+  const finish = finishes[style.surface][style.appearance]
+  const lit = litColors(style.keyColor, style.appearance)
+  const scrim = glass && style.lowPower ? glassScrim[style.appearance] : undefined
   const vars: Record<string, string> = {
     '--hd2-scale': String(round(k)),
     '--hd2-space': px(4),
-    '--hd2-pad': px(8),
+    // Content sits 14 px in, 16 px in capsules (ADR-032).
+    '--hd2-pad': px(14),
+    '--hd2-pad-capsule': px(16),
     '--hd2-radius': `${round(16 * k * style.cornerScale)}px`,
     '--hd2-radius-inner': `${round(10 * k * style.cornerScale)}px`,
-    // Touch targets never drop below 44 CSS px, whatever the zoom.
-    '--hd2-touch': `${Math.max(44, round(44 * k))}px`,
+    // A target aims for one grid cell (1u) and never drops below 44 CSS px, whatever the zoom.
+    '--hd2-touch': `${Math.max(44, round(style.cellPitch - 8 * k))}px`,
+    '--hd2-cell': `${round(style.cellPitch - 8 * k)}px`,
+    '--hd2-icon': px(24),
+    '--hd2-chip': px(40),
+    '--hd2-chip-icon': px(20),
     '--hd2-key': style.keyColor,
     '--hd2-accent': style.keyColor,
     // The key colour as text: darkened on light surfaces and lightened on dark ones, so accent text stays readable.
     '--hd2-accent-text': accentText(style.keyColor, style.appearance),
-    '--hd2-chassis': glass ? (style.lowPower ? glassChassis[style.appearance].scrim : glassChassis[style.appearance].blurred) : tokens.chassis,
+    '--hd2-chassis': scrim ?? (glass ? finish.top : tokens.chassis),
     '--hd2-blur': glass && !style.lowPower ? `blur(${px(20)}) saturate(1.4)` : 'none',
     '--hd2-motion': style.lowPower ? '120ms' : '320ms',
+    // Finish.
+    '--hd2-satin-top': scrim ?? finish.top,
+    '--hd2-satin-bottom': scrim ?? finish.bottom,
+    '--hd2-pressed-top': finish.pressedTop,
+    '--hd2-pressed-bottom': finish.pressedBottom,
+    '--hd2-rim': `linear-gradient(to bottom right, ${finish.rim[0]} 0%, ${finish.rim[1]} 45%, ${finish.rim[2]} 100%)`,
+    '--hd2-rim-width': '1.5px',
+    '--hd2-highlight': finish.highlight,
+    // Low power drops the second shadow, the glows and the background blur.
+    '--hd2-shadow': style.lowPower ? finish.shadowLow : finish.shadow,
+    '--hd2-well': finish.well,
+    // Lit: the key colour at mid lightness with derived text and icon colours (OKLCH, every key gets its own lit tile).
+    '--hd2-lit-top': glass ? withAlpha(lit.top, 0.92) : lit.top,
+    '--hd2-lit-bottom': glass ? withAlpha(lit.bottom, 0.88) : lit.bottom,
+    '--hd2-lit-text': lit.text,
+    '--hd2-lit-text-secondary': withAlpha(lit.text, 0.7),
+    '--hd2-lit-icon': lit.icon,
+    '--hd2-lit-rim': 'linear-gradient(to bottom right, #ffffff 0%, #ffffff59 45%, #ffffffb3 100%)',
+    '--hd2-lit-highlight': '#ffffffb3',
+    '--hd2-lit-shadow': style.lowPower ? '0 2px 4px #00000040'
+      : style.appearance === 'dark'
+        ? `0 0 22px ${withAlpha(lit.glow, glass ? 0.35 : 0.4)}${glass ? '' : ', 0 2px 4px #00000080'}`
+        : `0 4px 18px ${withAlpha(lit.glow, 0.35)}${glass ? '' : ', 0 1px 2px #0000001f'}`,
+    '--hd2-chip-on': lit.chip,
+    // Levels are edge-lit: a glowing key line over a faint key tint.
+    '--hd2-level-edge': lit.edge,
+    '--hd2-level-glow': style.lowPower ? 'none' : `0 0 8px ${withAlpha(lit.edge, 0.7)}`,
+    '--hd2-level-tint-strong': withAlpha(lit.edge, style.appearance === 'dark' ? 0.18 : 0.24),
+    '--hd2-level-tint-faint': withAlpha(lit.edge, style.appearance === 'dark' ? 0.04 : 0.07),
+    '--hd2-led-glow': style.lowPower ? 'none' : `0 0 6px ${withAlpha(style.keyColor, 0.8)}`,
   }
-  for (const [name, value] of Object.entries(tokens)) if (name !== 'chassis') vars[`--hd2-${kebab(name)}`] = value
+  for (const [name, value] of Object.entries(tokens)) if (name !== 'chassis' && name !== 'well') vars[`--hd2-${kebab(name)}`] = value
   for (const [role, spec] of Object.entries(typeRoles)) vars[`--hd2-type-${role}`] = px(spec.size)
+  for (const [size, value] of Object.entries(valueSizes)) vars[`--hd2-value-${size}`] = px(value)
+  vars['--hd2-type-name-small'] = px(14)
+  vars['--hd2-value-weight'] = String(typeRoles.display.weight)
   return vars
+}
+
+/**
+ * The lit colours for a key (ADR-032), derived in OKLCH so every preset and any custom key gets its own lit tile. Tuned
+ * against the Haku Key libraries and the Widget language v2 boards: lit top and bottom at high and mid lightness with
+ * restrained chroma, dark lit text, a mid-dark lit icon, and an edge that is the key itself on dark surfaces and a
+ * darker key on light ones.
+ */
+export function litColors(keyHex: string, appearance: Appearance) {
+  const key = hexToOklch(keyHex)
+  const at = (l: number, c: number) => oklchToHex({ l, c: Math.min(key.c, c), h: key.h })
+  const dark = appearance === 'dark'
+  return {
+    top: at(dark ? 0.881 : 0.894, 0.062),
+    bottom: at(dark ? 0.811 : 0.822, 0.086),
+    text: at(0.2, 0.03),
+    icon: at(0.465, 0.1),
+    chip: at(0.894, 0.06),
+    edge: dark ? keyHex : at(0.67, 0.14),
+    glow: dark ? keyHex : at(0.72, 0.12),
+  }
+}
+
+/** #rrggbb plus an alpha, as #rrggbbaa. */
+export function withAlpha(hex: string, alpha: number) {
+  return hex.slice(0, 7) + Math.round(Math.min(1, Math.max(0, alpha)) * 255).toString(16).padStart(2, '0')
 }
 
 // Colour maths: hex ↔ OKLCH, so Tinted can keep an author colour's lightness and take the key's hue.
@@ -96,6 +198,37 @@ export function hexToOklch(hex: string): Oklch {
   const B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s
   const h = (Math.atan2(B, A) * 180) / Math.PI
   return { l: L, c: Math.hypot(A, B), h: h < 0 ? h + 360 : h }
+}
+
+/** An OKLCH colour as #rrggbb, reducing chroma until it fits sRGB so the hue holds. */
+export function oklchToHex({ l, c, h }: Oklch): string {
+  const toRgb = (chroma: number) => {
+    const a = chroma * Math.cos((h * Math.PI) / 180), b = chroma * Math.sin((h * Math.PI) / 180)
+    const l_ = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3
+    const m_ = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3
+    const s_ = (l - 0.0894841775 * a - 1.291485548 * b) ** 3
+    return [
+      4.0767416621 * l_ - 3.3077115913 * m_ + 0.2309699292 * s_,
+      -1.2684380046 * l_ + 2.6097574011 * m_ - 0.3413193965 * s_,
+      -0.0041960863 * l_ - 0.7034186147 * m_ + 1.707614701 * s_,
+    ]
+  }
+  let low = 0, high = c
+  let rgb = toRgb(c)
+  if (rgb.some(v => v < -1e-4 || v > 1 + 1e-4)) {
+    for (let i = 0; i < 24; i++) {
+      const mid = (low + high) / 2
+      if (toRgb(mid).some(v => v < -1e-4 || v > 1 + 1e-4)) high = mid
+      else low = mid
+    }
+    rgb = toRgb(low)
+  }
+  const encode = (v: number) => {
+    const x = Math.min(1, Math.max(0, v))
+    const e = x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055
+    return Math.round(e * 255).toString(16).padStart(2, '0')
+  }
+  return '#' + rgb.map(encode).join('')
 }
 
 export function oklchCss({ l, c, h }: Oklch) {

@@ -10,8 +10,9 @@ test('sizes scale with the cell pitch, so a widget looks the same at every zoom 
   assert.equal(doubled['--hd2-type-display'], '80px')
   assert.equal(doubled['--hd2-radius'], '32px')
   assert.equal(base['--hd2-space'], '4px')
-  // Touch targets never go below 44 px, even at 75%.
-  assert.equal(styleVariables({ ...defaultDisplayStyle, cellPitch: 58.5 })['--hd2-touch'], '44px')
+  // The touch target is the 1u cell (ADR-032 guideline) and never goes below 44 px.
+  assert.equal(base['--hd2-touch'], base['--hd2-cell'])
+  assert.equal(styleVariables({ ...defaultDisplayStyle, cellPitch: 40 })['--hd2-touch'], '44px')
 })
 
 test('appearance, surface and Low power set the chassis (ADR-027, ADR-030)', () => {

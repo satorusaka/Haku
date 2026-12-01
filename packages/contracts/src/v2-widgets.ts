@@ -94,6 +94,12 @@ type Common = {
   transition?: z.infer<typeof transition>
 }
 type Control = { input: string; action: string }
+/**
+ * Surface controls (ADR-032): a control that is a layout's root owns the whole tile, and its optional `content`
+ * draws on the surface. Content never takes touches of its own, so it may not hold controls.
+ */
+type SurfaceContent = { content?: V2WidgetNode[] }
+export type V2Axis = 'horizontal' | 'vertical'
 export type V2WidgetNode = Common & (
   | { type: 'stack'; axis?: 'vertical' | 'horizontal'; gap?: number; align?: 'start' | 'center' | 'end' | 'stretch'; justify?: 'start' | 'center' | 'end' | 'between'; children: V2WidgetNode[] }
   | { type: 'grid'; columns: number; gap?: number; children: V2WidgetNode[] }
@@ -112,9 +118,10 @@ export type V2WidgetNode = Common & (
   | { type: 'bar'; value: V2Expression; axis?: 'horizontal' | 'vertical'; color?: V2Color }
   | { type: 'sparkline'; points: { bind: string }; limit: number; color?: V2Color }
   | { type: 'chart'; kind: 'line' | 'bar' | 'heatmap'; series: { bind: string }; limit: number; color?: V2Color }
-  | ({ type: 'toggle'; value: V2Expression } & Control)
-  | ({ type: 'button'; label?: V2Expression; icon?: { name: V2IconName } | { asset: string }; args?: Record<string, V2Expression> } & Control)
-  | ({ type: 'slider' | 'stepper'; value: V2Expression; min: number; max: number; step: number } & Control)
+  | ({ type: 'toggle'; value: V2Expression; presentation?: 'lit' | 'chip' } & Control & SurfaceContent)
+  | ({ type: 'button'; label?: V2Expression; icon?: { name: V2IconName } | { asset: string }; args?: Record<string, V2Expression> } & Control & SurfaceContent)
+  | ({ type: 'slider'; value: V2Expression; min: number; max: number; step: number; axis?: V2Axis; tap?: { action: string; value: V2Expression } } & Control & SurfaceContent)
+  | ({ type: 'stepper'; value: V2Expression; min: number; max: number; step: number; axis?: V2Axis; unit?: string } & Control & SurfaceContent)
   | { type: 'slot'; slot: string }
 )
 
@@ -127,6 +134,8 @@ const common = {
   transition: transition.optional(),
 }
 const control = { input: key, action: key }
+const axis = z.enum(['horizontal', 'vertical'])
+const content = { content: z.array(z.lazy(() => node)).min(1).max(8).optional() }
 const node: z.ZodType<V2WidgetNode> = z.lazy(() => z.discriminatedUnion('type', [
   z.strictObject({
     ...common, type: z.literal('stack'), axis: z.enum(['vertical', 'horizontal']).optional(), gap: gap.optional(),
@@ -161,13 +170,19 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => z.discriminatedUnion('type', 
     ...common, type: z.literal('chart'), kind: z.enum(['line', 'bar', 'heatmap']), series: items,
     limit: z.int().min(1).max(v2WidgetBudgets.maxRepeatItems), color: color.optional(),
   }),
-  z.strictObject({ ...common, ...control, type: z.literal('toggle'), value: expression }),
+  z.strictObject({ ...common, ...control, ...content, type: z.literal('toggle'), value: expression, presentation: z.enum(['lit', 'chip']).optional() }),
   z.strictObject({
-    ...common, ...control, type: z.literal('button'), label: expression.optional(), icon: iconRef.optional(),
+    ...common, ...control, ...content, type: z.literal('button'), label: expression.optional(), icon: iconRef.optional(),
     args: z.record(key, expression).refine(args => Object.keys(args).length <= 8, 'A button passes at most 8 arguments.').optional(),
   }),
-  z.strictObject({ ...common, ...control, type: z.literal('slider'), value: expression, min: z.number(), max: z.number(), step: z.number().positive() }),
-  z.strictObject({ ...common, ...control, type: z.literal('stepper'), value: expression, min: z.number(), max: z.number(), step: z.number().positive() }),
+  z.strictObject({
+    ...common, ...control, ...content, type: z.literal('slider'), value: expression, min: z.number(), max: z.number(), step: z.number().positive(),
+    axis: axis.optional(), tap: z.strictObject({ action: key, value: expression }).optional(),
+  }),
+  z.strictObject({
+    ...common, ...control, ...content, type: z.literal('stepper'), value: expression, min: z.number(), max: z.number(), step: z.number().positive(),
+    axis: axis.optional(), unit: boundedText(8).optional(),
+  }),
   z.strictObject({ ...common, type: z.literal('slot'), slot: key }),
 ]))
 
@@ -178,8 +193,11 @@ const background = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('image'), source: imageSource }),
 ])
 
+const shape = z.enum(['standard', 'capsule'])
 const layout = z.strictObject({
   footprint: footprintKey,
+  /** Overrides the shape for this footprint; see v2LayoutShape for the default. */
+  shape: shape.optional(),
   root: node,
   ambient: node.optional(),
   interactive: node.optional(),
@@ -194,7 +212,7 @@ const structure = z.strictObject({
   inputs: z.record(key, z.strictObject({ capability: capabilityName })).refine(inputs => Object.keys(inputs).length <= 32, 'A widget declares at most 32 inputs.'),
   settingDefaults: z.record(key, scalar).refine(settings => Object.keys(settings).length <= 32, 'A widget declares at most 32 settings.'),
   palette: z.record(key, z.strictObject({ light: hex, dark: hex })).refine(palette => Object.keys(palette).length <= 16, 'A palette holds at most 16 colours.').optional(),
-  container: z.strictObject({ shape: z.enum(['standard', 'capsule']).optional(), background: background.optional() }).optional(),
+  container: z.strictObject({ shape: shape.optional(), background: background.optional() }).optional(),
   assets: z.strictObject({
     icons: z.record(key, z.string().min(1).max(v2WidgetBudgets.maxIconBytes)).refine(icons => Object.keys(icons).length <= v2WidgetBudgets.maxIcons,
       `A package bundles at most ${v2WidgetBudgets.maxIcons} icons.`).optional(),
@@ -261,9 +279,11 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
     if (layout.footprint !== 'full') {
       const { cols, rows } = parseFootprint(layout.footprint)
       if (cols > 12 || rows > 12) invalid([...path, 'footprint'], 'A widget footprint is at most 12 cells in each direction.')
-      if (capsule && cols !== 1 && rows !== 1) invalid([...path, 'footprint'], 'A capsule widget only supports one-row or one-column footprints.')
+      if ((layout.shape ?? (capsule ? 'capsule' : undefined)) === 'capsule' && cols !== 1 && rows !== 1) {
+        invalid([...path, layout.shape ? 'shape' : 'footprint'], 'A capsule widget only supports one-row or one-column footprints.')
+      }
       if (layout.slots) invalid([...path, 'slots'], 'Only Full Page layouts declare slots.')
-    }
+    } else if (layout.shape) invalid([...path, 'shape'], 'A Full Page layout fills the screen and has no shape.')
     const slots = new Set(Object.keys(layout.slots ?? {}))
     for (const variant of ['root', 'ambient', 'interactive'] as const) {
       const tree = layout[variant]
@@ -308,7 +328,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
   }
 
   // item is the element schema of the innermost repeat, when the repeat's items resolve to a typed list.
-  type Ctx = { inRepeat: boolean; item?: V2ValueSchema }
+  type Ctx = { inRepeat: boolean; item?: V2ValueSchema; inContent?: boolean }
   function checkExpression(value: V2Expression, path: (string | number)[], ctx: Ctx) {
     let operations = 0
     function visit(expr: V2Expression, at: (string | number)[]) {
@@ -438,12 +458,12 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
           return
         case 'repeat': {
           const element = checkList(item.items.bind, [...at, 'items'], ctx)
-          visit(item.template, [...at, 'template'], depth + 1, { inRepeat: true, item: element }, multiplier * item.limit)
+          visit(item.template, [...at, 'template'], depth + 1, { ...ctx, inRepeat: true, item: element }, multiplier * item.limit)
           return
         }
         case 'gridRepeat': {
           const element = checkList(item.items.bind, [...at, 'items'], ctx)
-          visit(item.cell, [...at, 'cell'], depth + 1, { inRepeat: true, item: element }, multiplier * item.limit)
+          visit(item.cell, [...at, 'cell'], depth + 1, { ...ctx, inRepeat: true, item: element }, multiplier * item.limit)
           return
         }
         case 'text':
@@ -481,20 +501,26 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
           checkList(item.series.bind, [...at, 'series'], ctx)
           checkColor(item.color, [...at, 'color'], ctx, null)
           return
-        case 'toggle':
+        case 'toggle': case 'button': case 'slider': case 'stepper':
+          // Content on the surface never takes touches (ADR-032), and only the layout's root is a surface control.
+          if (ctx.inContent) invalid(at, 'A surface control draws its content on the surface; content may not hold controls.')
+          if (item.content && depth !== 1) invalid([...at, 'content'], 'Only the layout root may be a surface control with content.')
+          if (item.content && ctx.inRepeat) invalid([...at, 'content'], 'A surface control may not sit in a repeat.')
           checkControl(item, at)
-          checkExpression(item.value, [...at, 'value'], ctx)
-          return
-        case 'button':
-          checkControl(item, at)
-          if (item.label !== undefined) checkExpression(item.label, [...at, 'label'], ctx)
-          if (item.icon && 'asset' in item.icon && !Object.hasOwn(icons, item.icon.asset)) invalid([...at, 'icon', 'asset'], `Declare icon ${item.icon.asset} in assets.`)
-          for (const [name, arg] of Object.entries(item.args ?? {})) checkExpression(arg, [...at, 'args', name], ctx)
-          return
-        case 'slider': case 'stepper':
-          checkControl(item, at)
-          checkExpression(item.value, [...at, 'value'], ctx)
-          if (item.min >= item.max) invalid([...at, 'min'], `A ${item.type} runs from a lower min to a higher max.`)
+          if (item.type === 'button') {
+            if (item.label !== undefined) checkExpression(item.label, [...at, 'label'], ctx)
+            if (item.icon && 'asset' in item.icon && !Object.hasOwn(icons, item.icon.asset)) invalid([...at, 'icon', 'asset'], `Declare icon ${item.icon.asset} in assets.`)
+            for (const [name, arg] of Object.entries(item.args ?? {})) checkExpression(arg, [...at, 'args', name], ctx)
+          } else {
+            checkExpression(item.value, [...at, 'value'], ctx)
+            if (item.type !== 'toggle' && item.min >= item.max) invalid([...at, 'min'], `A ${item.type} runs from a lower min to a higher max.`)
+          }
+          if (item.type === 'slider' && item.tap) {
+            // A tap on a slider toggles power: the tap action sends the opposite of its value, as a toggle does.
+            checkControl({ type: 'toggle', input: item.input, action: item.tap.action, value: item.tap.value }, [...at, 'tap'])
+            checkExpression(item.tap.value, [...at, 'tap', 'value'], ctx)
+          }
+          item.content?.forEach((child, i) => visit(child, [...at, 'content', i], depth + 1, { ...ctx, inContent: true }, multiplier))
           return
         case 'slot':
           if (!slots.has(item.slot)) invalid([...at, 'slot'], `Declare slot ${item.slot} in this layout's slots.`)
@@ -549,4 +575,28 @@ export function v2Footprints(manifest: V2WidgetPackage) {
 /** The grid footprints a package supports, without Full Page. */
 export function v2GridFootprints(manifest: V2WidgetPackage): { cols: number; rows: number }[] {
   return manifest.layouts.flatMap(layout => layout.footprint === 'full' ? [] : [parseFootprint(layout.footprint)])
+}
+
+export type V2Shape = 'standard' | 'capsule'
+const controlTypes = new Set(['toggle', 'button', 'slider', 'stepper'])
+
+/** Whether a layout's root is a surface control: a control that owns the whole tile (ADR-032). */
+export function v2IsSurfaceControl(node: V2WidgetNode | undefined): node is Extract<V2WidgetNode, { type: 'toggle' | 'button' | 'slider' | 'stepper' }> {
+  return !!node && controlTypes.has(node.type)
+}
+
+/**
+ * The shape a widget draws at a footprint (ADR-032). Switches, buttons, steppers and sliders that are one row or one
+ * column are capsules (a circle at 1×1); information and mode tiles are rounded rectangles at every size. A layout's
+ * own `shape` wins, then the package's container shape on one-row and one-column footprints.
+ */
+export function v2LayoutShape(manifest: Pick<V2WidgetPackage, 'container' | 'layouts'>, footprint: string): V2Shape {
+  if (footprint === 'full') return 'standard'
+  const layout = manifest.layouts.find(item => item.footprint === footprint)
+  if (layout?.shape) return layout.shape
+  const { cols, rows } = parseFootprint(footprint)
+  const thin = cols === 1 || rows === 1
+  if (!thin) return 'standard'
+  if (manifest.container?.shape) return manifest.container.shape
+  return v2IsSurfaceControl(layout?.root) ? 'capsule' : 'standard'
 }

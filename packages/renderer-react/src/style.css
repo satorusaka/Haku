@@ -51,6 +51,8 @@
    so a widget looks the same at every zoom, and appearance, surface and tint apply across packages. */
 [data-haku-display-theme] .hd2 {
   position: relative;
+  isolation: isolate;
+  container-type: size;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -58,19 +60,47 @@
   height: 100%;
   overflow: hidden;
   padding: var(--hd2-pad);
-  border: 1px solid var(--hd2-edge);
   border-radius: var(--hd2-radius);
-  background: var(--hd2-chassis);
+  /* The finish (ADR-032): satin lit from the top, a 1 px top highlight and a soft shadow; the rim is ::before. */
+  background: linear-gradient(var(--hd2-satin-top), var(--hd2-satin-bottom));
   backdrop-filter: var(--hd2-blur);
   -webkit-backdrop-filter: var(--hd2-blur);
-  box-shadow: inset 0 1px 0 #ffffff1a;
+  box-shadow: var(--hd2-shadow), inset 0 1px 0 var(--hd2-highlight);
   color: var(--hd2-primary);
   font-family: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  transition: background var(--hd2-motion) ease-out, box-shadow var(--hd2-motion) ease-out;
 }
-[data-haku-display-theme] .hd2[data-shape="capsule"] { border-radius: 9999px; padding-inline: calc(var(--hd2-pad) * 1.5); justify-content: center; }
+/* The glass rim: a 1.5 px gradient border, bright at the top left and fading through the sides. */
+[data-haku-display-theme] .hd2::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  padding: var(--hd2-rim-width);
+  border-radius: inherit;
+  background: var(--hd2-rim);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+/* One-row and one-column controls are capsules (a circle at 1×1), with 16 px content insets. */
+[data-haku-display-theme] .hd2[data-shape="capsule"] { border-radius: 9999px; padding: var(--hd2-pad-capsule); justify-content: center; }
+/* The lit surface: the key colour at mid lightness, dark lit text and icons, and a faint key glow. */
+[data-haku-display-theme] .hd2[data-lit] {
+  --hd2-primary: var(--hd2-lit-text);
+  --hd2-secondary: var(--hd2-lit-text-secondary);
+  --hd2-tertiary: var(--hd2-lit-text-secondary);
+  --hd2-icon-color: var(--hd2-lit-icon);
+  --hd2-highlight: var(--hd2-lit-highlight);
+  --hd2-rim: var(--hd2-lit-rim);
+  background: linear-gradient(var(--hd2-lit-top), var(--hd2-lit-bottom));
+  box-shadow: var(--hd2-lit-shadow), inset 0 1px 0 var(--hd2-lit-highlight);
+}
 /* Text over an author background follows that background, not the display appearance. */
 [data-haku-display-theme] .hd2[data-on="light"] { --hd2-primary: #101214; --hd2-secondary: #101214a3; --hd2-tertiary: #10121466; --hd2-fill: #1012140f; --hd2-fill-strong: #10121421; --hd2-edge: #10121426; }
-[data-haku-display-theme] .hd2[data-on="dark"] { --hd2-primary: #fffffff5; --hd2-secondary: #ffffffb8; --hd2-tertiary: #ffffff7a; --hd2-fill: #ffffff14; --hd2-fill-strong: #ffffff29; --hd2-edge: #ffffff29; }
+[data-haku-display-theme] .hd2[data-on="dark"] { --hd2-primary: #fffffff5; --hd2-secondary: #ffffffb3; --hd2-tertiary: #ffffff7a; --hd2-fill: #ffffff14; --hd2-fill-strong: #ffffff29; --hd2-edge: #ffffff29; }
 [data-haku-display-theme] .hd2 > .hd2-stack { flex: 1; }
 [data-haku-display-theme] .hd2-stack { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 [data-haku-display-theme] .hd2-stack[data-axis="horizontal"] { flex-direction: row; align-items: center; }
@@ -83,6 +113,8 @@
 [data-haku-display-theme] .hd2-stack[data-justify="between"] { justify-content: space-between; }
 [data-haku-display-theme] .hd2-stack > * { min-width: 0; }
 [data-haku-display-theme] .hd2-spacer { flex: 1; }
+/* Type ramp (ADR-032): labels Geist Mono 11/14, supporting Geist 13/16, names Geist Medium 16/20 (14/18 in one-row
+   tiles), values Geist Light at 40, 32 or 24. */
 [data-haku-display-theme] .hd2-text {
   display: -webkit-box;
   overflow: hidden;
@@ -90,51 +122,139 @@
   color: var(--hd2-secondary);
   overflow-wrap: anywhere;
 }
-[data-haku-display-theme] .hd2-text[data-role="title"] { color: var(--hd2-primary); font-size: var(--hd2-type-title); line-height: 1.2; }
-[data-haku-display-theme] .hd2-text[data-role="body"] { flex: 1; font-size: var(--hd2-type-body); line-height: 1.35; }
-[data-haku-display-theme] .hd2-text[data-role="label"] { font-size: var(--hd2-type-label); line-height: 1.15; }
-[data-haku-display-theme] .hd2-text[data-role="caption"] { font: 450 var(--hd2-type-caption)/1.1 "Geist Mono Variable", ui-monospace, monospace; letter-spacing: 0.06em; text-transform: uppercase; }
-[data-haku-display-theme] .hd2-text[data-role="display"] { color: var(--hd2-primary); font: 400 var(--hd2-type-display)/1 "Geist Mono Variable", ui-monospace, monospace; }
+[data-haku-display-theme] .hd2-text[data-role="title"] { color: var(--hd2-primary); font-size: var(--hd2-type-title); line-height: 1.25; }
+[data-haku-display-theme] .hd2[data-thin] .hd2-text[data-role="title"] { font-size: var(--hd2-type-name-small); line-height: calc(18 / 14); }
+[data-haku-display-theme] .hd2-text[data-role="body"] { flex: 1; font-size: var(--hd2-type-body); line-height: 1.3; }
+[data-haku-display-theme] .hd2-text[data-role="label"] { font-size: var(--hd2-type-label); line-height: calc(16 / 13); }
+[data-haku-display-theme] .hd2-text[data-role="caption"] { font: 400 var(--hd2-type-caption)/calc(14 / 11) "Geist Mono Variable", ui-monospace, monospace; text-transform: uppercase; }
+[data-haku-display-theme] .hd2-text[data-role="display"] { color: var(--hd2-primary); font: var(--hd2-value-weight) var(--hd2-value-large)/1.1 "Geist Variable", ui-sans-serif, system-ui, sans-serif; }
 /* Full Page layouts (screen saver, ambient faces) show the display role at three times its size. */
-[data-haku-display-theme] .hd2[data-footprint="full"] .hd2-value[data-role="display"] { flex: none; background: none; color: var(--hd2-primary); font-size: calc(var(--hd2-type-display) * 3); }
+[data-haku-display-theme] .hd2[data-footprint="full"] { background: none; box-shadow: none; }
+[data-haku-display-theme] .hd2[data-footprint="full"]::before { content: none; }
+[data-haku-display-theme] .hd2[data-footprint="full"] .hd2-value[data-role="display"] { flex: none; color: var(--hd2-primary); font-size: calc(var(--hd2-value-large) * 3); }
 [data-haku-display-theme] .hd2[data-footprint="full"] .hd2-text[data-role="label"] { font-size: calc(var(--hd2-type-label) * 1.6); }
+/* A value sits on the surface (ADR-032): large Geist Light, no well. */
 [data-haku-display-theme] .hd2-value {
   display: flex;
-  flex: 1;
-  align-items: center;
-  justify-content: center;
+  flex: none;
+  align-items: baseline;
   gap: calc(var(--hd2-space) * 0.75);
-  min-height: 0;
-  padding: calc(var(--hd2-space) * 1.5);
-  border-radius: var(--hd2-radius-inner);
-  background: var(--hd2-well);
-  color: var(--hd2-well-text);
-  font: 400 var(--hd2-type-display)/1 "Geist Mono Variable", ui-monospace, monospace;
+  min-width: 0;
+  color: var(--hd2-primary);
+  font: var(--hd2-value-weight) var(--hd2-value-large)/1.1 "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  white-space: nowrap;
 }
 [data-haku-display-theme] .hd2-value[data-tabular="true"] { font-variant-numeric: tabular-nums; }
-[data-haku-display-theme] .hd2-value[data-role="title"] { font-size: var(--hd2-type-title); }
-[data-haku-display-theme] .hd2-value[data-role="body"], [data-haku-display-theme] .hd2-value[data-role="label"] { font-size: var(--hd2-type-body); }
-[data-haku-display-theme] .hd2-value small { align-self: flex-end; color: color-mix(in srgb, var(--hd2-well-text) 64%, transparent); font-size: var(--hd2-type-label); text-transform: uppercase; }
-[data-haku-display-theme] .hd2[data-compact="true"] .hd2-value { font-size: calc(var(--hd2-type-display) * 0.6); padding: var(--hd2-space); }
+[data-haku-display-theme] .hd2-value[data-role="title"], [data-haku-display-theme] .hd2-value[data-size="medium"] { font-size: var(--hd2-value-medium); }
+[data-haku-display-theme] .hd2-value[data-role="body"], [data-haku-display-theme] .hd2-value[data-role="label"] { font-size: var(--hd2-type-body); font-weight: 400; }
+[data-haku-display-theme] .hd2[data-thin] .hd2-value, [data-haku-display-theme] .hd2-value[data-size="small"] { font-size: var(--hd2-value-small); }
+[data-haku-display-theme] .hd2-value small { color: var(--hd2-secondary); font: 400 var(--hd2-type-label)/1 "Geist Variable", ui-sans-serif, system-ui, sans-serif; }
 [data-haku-display-theme] .hd2[data-stale="true"] .hd2-value { opacity: 0.45; }
+
+/* Surface controls (ADR-032): the whole tile is the target; content draws on the surface and takes no touches. */
+[data-haku-display-theme] .hd2[data-control] { padding: 0; }
+[data-haku-display-theme] .hd2-surface {
+  all: unset;
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--hd2-pad);
+  color: inherit;
+  cursor: default;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+[data-haku-display-theme] .hd2[data-shape="capsule"] .hd2-surface { padding: var(--hd2-pad-capsule); justify-content: center; }
+[data-haku-display-theme] .hd2[data-interactive] .hd2-surface { cursor: pointer; }
+[data-haku-display-theme] .hd2-surface-content { display: flex; flex: 1; flex-direction: column; justify-content: space-between; align-items: flex-start; gap: calc(var(--hd2-space) * 1.5); min-width: 0; min-height: 0; pointer-events: none; transition: transform 80ms ease-out; }
+[data-haku-display-theme] .hd2-surface-content > * { max-width: 100%; }
+[data-haku-display-theme] .hd2[data-shape="capsule"] .hd2-surface-content { justify-content: center; }
+[data-haku-display-theme] .hd2[data-thin="row"] .hd2-surface-content > .hd2-stack[data-axis="horizontal"] { gap: calc(var(--hd2-space) * 3); }
+/* A circle at 1×1 centres its glyph; a one-column capsule centres its content. */
+[data-haku-display-theme] .hd2[data-footprint="1x1"] .hd2-surface-content,
+[data-haku-display-theme] .hd2-surface-content[data-fallback] { align-items: center; justify-content: center; }
+[data-haku-display-theme] .hd2[data-thin="row"] .hd2-surface-content[data-fallback] { flex-direction: row; justify-content: flex-start; gap: calc(var(--hd2-space) * 3); }
+[data-haku-display-theme] .hd2[data-thin="column"] .hd2-surface-content { align-items: center; justify-content: space-between; }
+[data-haku-display-theme] .hd2-surface-content > .hd2-stack[data-axis="horizontal"] { align-self: stretch; }
+/* One-row capsules: the text may run to 12 px from the end, as on the boards. */
+[data-haku-display-theme] .hd2[data-thin="row"][data-control]:not([data-footprint="1x1"]) .hd2-surface { padding-inline-end: calc(var(--hd2-space) * 3); }
+[data-haku-display-theme] .hd2[data-control] .hd2-icon { width: var(--hd2-icon); height: var(--hd2-icon); color: var(--hd2-icon-color, var(--hd2-secondary)); }
+[data-haku-display-theme] .hd2[data-control="button"] .hd2-icon,
+[data-haku-display-theme] .hd2[data-control="stepper"] .hd2-icon { color: var(--hd2-icon-color, var(--hd2-primary)); }
+[data-haku-display-theme] .hd2[data-control="slider"] .hd2-icon { color: var(--hd2-secondary); }
+[data-haku-display-theme] .hd2[data-control="slider"][data-thin="row"] .hd2-icon { color: var(--hd2-primary); }
+/* Press darkens the surface and sinks the content 1 px. Read-only controls keep their state and drop the depth. */
+[data-haku-display-theme] .hd2[data-interactive][data-pressed],
+[data-haku-display-theme] .hd2[data-interactive]:has(> .hd2-surface:active:not([aria-disabled])) { background: linear-gradient(var(--hd2-pressed-top), var(--hd2-pressed-bottom)); }
+[data-haku-display-theme] .hd2[data-interactive][data-lit]:has(> .hd2-surface:active:not([aria-disabled])) { background: linear-gradient(color-mix(in oklch, var(--hd2-lit-top), #000 8%), color-mix(in oklch, var(--hd2-lit-bottom), #000 8%)); }
+[data-haku-display-theme] .hd2-surface:active:not([aria-disabled]) .hd2-surface-content,
+[data-haku-display-theme] .hd2[data-interactive][data-pressed] .hd2-surface-content { transform: translateY(1px); }
+[data-haku-display-theme] .hd2[data-control="slider"] .hd2-surface:active .hd2-surface-content { transform: none; }
+/* The icon switch: a 40 px chip holds a 20 px glyph and is the state. */
+[data-haku-display-theme] .hd2-chip { display: grid; flex: none; place-items: center; width: var(--hd2-chip); height: var(--hd2-chip); border-radius: 50%; background: var(--hd2-chip-off); }
+[data-haku-display-theme] .hd2 .hd2-chip > .hd2-icon { width: var(--hd2-chip-icon); height: var(--hd2-chip-icon); color: var(--hd2-secondary); }
+[data-haku-display-theme] .hd2-chip[data-lit] { background: var(--hd2-chip-on); }
+[data-haku-display-theme] .hd2 .hd2-chip[data-lit] > .hd2-icon { color: var(--hd2-lit-icon); }
+[data-haku-display-theme] .hd2[data-thin="row"] .hd2-chip { margin-inline-start: calc(var(--hd2-pad-capsule) * -0.083); }
+/* Edge-lit levels: a glowing key line at the value over a faint key tint. Vertical fills grow up from the bottom;
+   horizontal ones from the start edge, with short edge ticks so the line doesn't cross the text. */
+[data-haku-display-theme] .hd2-level { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+[data-haku-display-theme] .hd2:not([data-level]) .hd2-level { display: none; }
+[data-haku-display-theme] .hd2-level-fill { position: absolute; inset: auto 0 0 0; height: calc(var(--hd2-level) * 100%); background: linear-gradient(var(--hd2-level-tint-strong), var(--hd2-level-tint-faint)); }
+[data-haku-display-theme] .hd2-level-edge { position: absolute; inset: auto 0 calc(var(--hd2-level) * 100% - 2px) 0; height: 2px; border-radius: 1px; background: var(--hd2-level-edge); box-shadow: var(--hd2-level-glow); }
+[data-haku-display-theme] .hd2-level-edge[data-end] { display: none; }
+[data-haku-display-theme] .hd2[data-axis="horizontal"] .hd2-level-fill { inset: 0 auto 0 0; inset-inline-start: 0; width: calc(var(--hd2-level) * 100%); height: auto; background: linear-gradient(to right, var(--hd2-level-tint-faint), var(--hd2-level-tint-strong)); }
+[data-haku-display-theme] .hd2[data-axis="horizontal"] .hd2-level-edge { inset: 0 auto auto calc(var(--hd2-level) * 100% - 2px); width: 2px; height: calc(var(--hd2-space) * 3); }
+[data-haku-display-theme] .hd2[data-axis="horizontal"] .hd2-level-edge[data-end] { display: block; inset-block: auto 0; }
+[dir="rtl"] [data-haku-display-theme] .hd2[data-axis="horizontal"] .hd2-level-fill, [data-haku-display-theme][dir="rtl"] .hd2[data-axis="horizontal"] .hd2-level-fill { inset: 0 0 0 auto; background: linear-gradient(to left, var(--hd2-level-tint-faint), var(--hd2-level-tint-strong)); }
+[dir="rtl"] [data-haku-display-theme] .hd2[data-axis="horizontal"] .hd2-level-edge, [data-haku-display-theme][dir="rtl"] .hd2[data-axis="horizontal"] .hd2-level-edge { inset-inline: auto calc(var(--hd2-level) * 100% - 2px); }
+[data-haku-display-theme] .hd2[data-control="slider"] .hd2-surface { touch-action: none; }
+/* While dragging, the value shows large in the tile's corner. */
+[data-haku-display-theme] .hd2-drag-value { position: absolute; inset: auto var(--hd2-pad) var(--hd2-pad) auto; z-index: 3; color: var(--hd2-primary); font: 300 var(--hd2-value-small)/1 "Geist Variable", ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; pointer-events: none; }
+[data-haku-display-theme] .hd2[data-dragging] .hd2-surface-content .hd2-value { visibility: hidden; }
+[data-haku-display-theme] .hd2[data-dragging]:not([data-thin]) .hd2-drag-value { font-size: var(--hd2-value-large); }
+[data-haku-display-theme] .hd2[data-dragging][data-axis="vertical"]:not([data-thin]) .hd2-drag-value { inset: auto auto var(--hd2-pad) var(--hd2-pad); }
+[data-haku-display-theme] .hd2[data-dragging][data-thin="column"] .hd2-drag-value { inset: auto 0 calc(var(--hd2-pad-capsule) + var(--hd2-space)) 0; text-align: center; }
+/* Steppers: each half is a target; vertical halves are split by a hairline, the name and + on top, the value and − below. */
+[data-haku-display-theme] .hd2[data-control="stepper"] .hd2-surface { padding: 0; }
+[data-haku-display-theme] .hd2-half { all: unset; position: absolute; z-index: 1; box-sizing: border-box; display: flex; align-items: center; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+[data-haku-display-theme] .hd2-half[aria-disabled] { cursor: default; }
+[data-haku-display-theme] .hd2-half[aria-disabled] .hd2-icon { opacity: 0.4; }
+[data-haku-display-theme] .hd2-half:active:not([aria-disabled]) { background: color-mix(in oklch, var(--hd2-pressed-bottom) 70%, transparent); }
+[data-haku-display-theme] .hd2-half:active:not([aria-disabled]) .hd2-icon { transform: translateY(1px); }
+[data-haku-display-theme] .hd2[data-axis="horizontal"] .hd2-half { inset-block: 0; width: 50%; padding-inline: var(--hd2-pad-capsule); }
+[data-haku-display-theme] .hd2[data-axis="horizontal"] .hd2-half[data-direction="decrease"] { inset-inline-start: 0; }
+[data-haku-display-theme] .hd2[data-axis="horizontal"] .hd2-half[data-direction="increase"] { inset-inline-end: 0; justify-content: flex-end; }
+[data-haku-display-theme] .hd2[data-axis="vertical"] .hd2-half { inset-inline: 0; height: 50%; justify-content: flex-end; padding-inline: var(--hd2-pad); }
+[data-haku-display-theme] .hd2[data-axis="vertical"] .hd2-half[data-direction="increase"] { top: 0; border-bottom: 1px solid var(--hd2-hairline); }
+[data-haku-display-theme] .hd2[data-axis="vertical"] .hd2-half[data-direction="decrease"] { bottom: 0; }
+[data-haku-display-theme] .hd2-stepper-face { position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+[data-haku-display-theme] .hd2[data-axis="vertical"] .hd2-stepper-face { flex-direction: column; align-items: flex-start; justify-content: space-between; padding: var(--hd2-pad); }
+[data-haku-display-theme] .hd2[data-axis="vertical"] .hd2-stepper-face > .hd2-surface-content { flex: none; }
+/* A toggle inside a larger tile (not the root): a small capsule that lights with the key. */
 [data-haku-display-theme] .hd2-toggle {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: calc(var(--hd2-space) * 1.5);
+  min-width: var(--hd2-touch);
   min-height: var(--hd2-touch);
-  border: 1px solid transparent;
-  border-radius: var(--hd2-radius-inner);
-  background: var(--hd2-fill-strong);
+  padding-inline: calc(var(--hd2-space) * 4);
+  border: 0;
+  border-radius: 9999px;
+  background: var(--hd2-chip-off);
   color: var(--hd2-primary);
-  font: 450 var(--hd2-type-title)/1 "Geist Mono Variable", ui-monospace, monospace;
-  text-transform: uppercase;
+  font: 500 var(--hd2-type-name-small)/1 "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   cursor: pointer;
 }
-[data-haku-display-theme] .hd2[data-shape="capsule"] .hd2-toggle { border-radius: 9999px; }
+[data-haku-display-theme] .hd2-toggle[aria-checked="true"] { background: linear-gradient(var(--hd2-lit-top), var(--hd2-lit-bottom)); color: var(--hd2-lit-text); }
 [data-haku-display-theme] .hd2-toggle:disabled { cursor: default; opacity: 0.6; }
-[data-haku-display-theme] .hd2-toggle-led { width: calc(var(--hd2-space) * 2); height: calc(var(--hd2-space) * 2); border-radius: 50%; background: var(--hd2-fill-strong); }
-[data-haku-display-theme] .hd2-toggle-led[data-lit="true"] { background: var(--hd2-accent); box-shadow: 0 0 calc(var(--hd2-space) * 2) var(--hd2-accent); }
+[data-haku-display-theme] .hd2-toggle-led { display: none; }
 [data-haku-display-theme] .hd2-pending { flex: 1; min-height: var(--hd2-space); border-radius: var(--hd2-radius-inner); background: repeating-linear-gradient(45deg, var(--hd2-fill), var(--hd2-fill) 4px, transparent 4px, transparent 8px); }
 [data-haku-display-theme] .hd2 .hd-light-status { inset: auto var(--hd2-pad) var(--hd2-pad); }
 [data-haku-display-theme] .hd2:has(:focus-visible) { outline: 2px solid var(--hd2-accent); outline-offset: 4px; }
@@ -160,9 +280,12 @@
 [data-haku-display-theme] .hd2-grid { display: grid; flex: 1; min-height: 0; }
 [data-haku-display-theme] .hd2-overlay { display: grid; flex: 1; min-height: 0; }
 [data-haku-display-theme] .hd2-overlay > * { grid-area: 1 / 1; min-width: 0; min-height: 0; }
-[data-haku-display-theme] .hd2-icon { display: inline-grid; flex: none; width: calc(var(--hd2-type-title) * 1.25); height: calc(var(--hd2-type-title) * 1.25); color: var(--hd2-secondary); }
+[data-haku-display-theme] .hd2-icon { display: inline-grid; flex: none; width: var(--hd2-icon); height: var(--hd2-icon); color: var(--hd2-icon-color, var(--hd2-primary)); }
 [data-haku-display-theme] span.hd2-icon > svg { width: 100%; height: 100%; }
 [data-haku-display-theme] .hd2-image { display: block; flex: 1; width: 100%; min-height: 0; object-fit: cover; border-radius: var(--hd2-radius-inner); background: var(--hd2-fill); }
+/* Artwork beside text in a horizontal tile is square and sits 12 px in, as on the Media boards. */
+[data-haku-display-theme] .hd2 > .hd2-stack[data-axis="horizontal"] > :is(.hd2-image, .hd2-tr:has(> .hd2-image)):first-child { --hd2-art: calc(100cqh + var(--hd2-space)); flex: none; align-self: flex-start; width: var(--hd2-art); height: var(--hd2-art); margin-block: calc(var(--hd2-space) * -0.5); margin-inline-start: calc(var(--hd2-space) * -0.5); }
+[data-haku-display-theme] .hd2-tr > .hd2-image { width: 100%; height: 100%; }
 [data-haku-display-theme] .hd2-image[data-fit="fit"] { object-fit: contain; background: none; }
 [data-haku-display-theme] .hd2-grid-repeat { display: grid; flex: 1; min-height: 0; align-content: center; }
 [data-haku-display-theme] .hd2-cell { display: flex; aspect-ratio: 1; min-width: 0; min-height: 0; }
@@ -183,13 +306,17 @@
 [data-haku-display-theme] .hd2-bar[data-axis="vertical"] { width: calc(var(--hd2-space) * 1.5); height: auto; flex: 1; }
 [data-haku-display-theme] .hd2-bar[data-axis="vertical"] > span { inset: auto 0 0 0; }
 [data-haku-display-theme] .hd2-chart { display: block; flex: 1; width: 100%; min-height: calc(var(--hd2-space) * 4); }
+/* A button inside a larger tile is a target region (Media transport): a flat glyph with a 1u guideline target that
+   darkens on press. Three of them fit in 2u, so a target may shrink to the 44 px floor beside its neighbours. */
 [data-haku-display-theme] .hd2-button {
-  display: inline-flex; align-items: center; justify-content: center; gap: var(--hd2-space);
-  min-width: var(--hd2-touch); min-height: var(--hd2-touch); padding: 0 calc(var(--hd2-space) * 3);
-  border: 1px solid transparent; border-radius: var(--hd2-radius-inner); background: var(--hd2-fill-strong);
-  color: var(--hd2-primary); font: 500 var(--hd2-type-label)/1 "Geist Variable", ui-sans-serif, system-ui, sans-serif; cursor: pointer;
+  display: inline-flex; flex: 1 1 0; align-items: center; justify-content: center; gap: var(--hd2-space);
+  min-width: 44px; max-width: var(--hd2-cell); min-height: var(--hd2-touch); padding: 0;
+  border: 0; border-radius: var(--hd2-radius-inner); background: none;
+  color: var(--hd2-primary); font: 500 var(--hd2-type-name-small)/1 "Geist Variable", ui-sans-serif, system-ui, sans-serif; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
-[data-haku-display-theme] .hd2-button:active:not(:disabled) { transform: translateY(1px); }
+[data-haku-display-theme] .hd2-button:active:not(:disabled) { background: color-mix(in oklch, var(--hd2-pressed-bottom) 70%, transparent); }
+[data-haku-display-theme] .hd2-button:active:not(:disabled) > * { transform: translateY(1px); }
 [data-haku-display-theme] .hd2-button:disabled { cursor: default; opacity: 0.6; }
 [data-haku-display-theme] .hd2-button .hd2-icon { color: currentColor; }
 [data-haku-display-theme] .hd2-slider { display: flex; align-items: center; min-height: var(--hd2-touch); touch-action: none; }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { contrastRatio, v2NodeBudget, v2WidgetPackageSchema, v2WidgetPackageSchemaFor } from '@haku/contracts'
+import { contrastRatio, v2LayoutShape, v2NodeBudget, v2WidgetPackageSchema, v2WidgetPackageSchemaFor } from '@haku/contracts'
 
 const light = {
   formatVersion: 2, key: 'example.light', release: '2.0.0', title: 'Light',
@@ -165,4 +165,59 @@ test('bundled icons must be inert SVG and be declared before use', () => {
   const missing = structuredClone(withIcon)
   missing.layouts[0].root.icon.asset = 'lamp'
   assert.deepEqual(paths(v2WidgetPackageSchema.safeParse(missing)), ['layouts.0.root.icon.asset'])
+})
+
+// ADR-032: surface controls, axis, tap and footprint shapes.
+const surfaceSwitch = (extra = {}) => ({
+  type: 'toggle', input: 'light', action: 'setPower', value: { bind: 'light.isOn' },
+  content: [{ type: 'icon', icon: { name: 'bulb' } }, { type: 'text', text: { bind: 'setting.label' }, role: 'label' }], ...extra,
+})
+const withLayouts = layouts => ({ ...light, layouts })
+
+test('a control at the layout root takes content and draws it on the surface', () => {
+  const result = v2WidgetPackageSchema.safeParse(withLayouts([{ footprint: '2x1', root: surfaceSwitch({ presentation: 'chip' }) }]))
+  assert.ok(result.success, JSON.stringify(result.error?.issues))
+})
+
+test('only the layout root is a surface control, and its content holds no controls', () => {
+  const nested = v2WidgetPackageSchema.safeParse(withLayouts([{ footprint: '2x2', root: { type: 'stack', children: [surfaceSwitch()] } }]))
+  assert.deepEqual(paths(nested), ['layouts.0.root.children.0.content'])
+  const inner = v2WidgetPackageSchema.safeParse(withLayouts([{ footprint: '2x2', root: surfaceSwitch({
+    content: [{ type: 'toggle', input: 'light', action: 'setPower', value: true }],
+  }) }]))
+  assert.deepEqual(paths(inner), ['layouts.0.root.content.0'])
+})
+
+test('a slider takes an axis and a tap that toggles power with a boolean action', () => {
+  const dimmer = { 'test.dimmer.v1': {
+    report: { type: 'object', properties: { isOn: { type: 'boolean' }, level: { type: 'integer', minimum: 0, maximum: 100 } }, required: ['isOn'] },
+    actions: {
+      setPower: { args: { type: 'object', properties: { isOn: { type: 'boolean' } }, required: ['isOn'] } },
+      setLevel: { args: { type: 'object', properties: { level: { type: 'integer', minimum: 0, maximum: 100 } }, required: ['level'] } },
+    },
+  } }
+  const schema = v2WidgetPackageSchemaFor(dimmer)
+  const slider = tap => ({ ...light, inputs: { light: { capability: 'test.dimmer.v1' } }, layouts: [{ footprint: '2x2', root: {
+    type: 'slider', input: 'light', action: 'setLevel', value: { bind: 'light.level' }, min: 0, max: 100, step: 1, axis: 'vertical', tap,
+  } }] })
+  const ok = schema.safeParse(slider({ action: 'setPower', value: { bind: 'light.isOn' } }))
+  assert.ok(ok.success, JSON.stringify(ok.error?.issues))
+  const wrong = schema.safeParse(slider({ action: 'setLevel', value: { bind: 'light.isOn' } }))
+  assert.deepEqual(paths(wrong), ['layouts.0.root.tap.action'])
+})
+
+test('one-row and one-column control layouts are capsules; information layouts stay standard', () => {
+  const pkg = withLayouts([
+    { footprint: '1x1', root: surfaceSwitch() },
+    { footprint: '2x1', root: surfaceSwitch() },
+    { footprint: '1x2', root: surfaceSwitch() },
+    { footprint: '2x2', root: surfaceSwitch() },
+    { footprint: '4x1', root: { type: 'text', text: 'Indoor', role: 'label' } },
+    { footprint: '3x1', shape: 'standard', root: surfaceSwitch() },
+  ])
+  assert.ok(v2WidgetPackageSchema.safeParse(pkg).success, JSON.stringify(v2WidgetPackageSchema.safeParse(pkg).error?.issues))
+  assert.deepEqual(['1x1', '2x1', '1x2', '2x2', '4x1', '3x1', 'full'].map(footprint => v2LayoutShape(pkg, footprint)),
+    ['capsule', 'capsule', 'capsule', 'standard', 'standard', 'standard', 'standard'])
+  const square = v2WidgetPackageSchema.safeParse(withLayouts([{ footprint: '2x2', shape: 'capsule', root: surfaceSwitch() }]))
+  assert.deepEqual(paths(square), ['layouts.0.shape'])
 })
