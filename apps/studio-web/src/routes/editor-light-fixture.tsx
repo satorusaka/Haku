@@ -20,14 +20,15 @@ const page: V1Configuration["pages"][number] = {
 export default function EditorLightFixture() {
   const { theme, setTheme } = useTheme()
   const [isOn, setIsOn] = useState(false)
+  const [level, setLevel] = useState(60)
   const [write, setWrite] = useState(true)
   const [stale, setStale] = useState(false)
   const [offline, setOffline] = useState(false)
   const state: V1RuntimeWidgetState = {
     instanceId: light.id,
     inputs: { light: offline ? { availability: "unavailable", receivedAt: null, value: null } :
-      { availability: stale ? "stale" : "ready", receivedAt: "2026-11-26T00:00:00.000Z", value: { isOn } } },
-    availableActions: write ? [{ inputKey: "light", action: "setPower" }] : [],
+      { availability: stale ? "stale" : "ready", receivedAt: "2026-11-26T00:00:00.000Z", value: isOn ? { isOn, level } : { isOn } } },
+    availableActions: write ? [{ inputKey: "light", action: "setPower" }, { inputKey: "light", action: "setLevel" }] : [],
   }
   return <main className="grid gap-4 p-4">
     <h1 className="text-xl">Light preview</h1>
@@ -40,7 +41,10 @@ export default function EditorLightFixture() {
     <div className="max-w-full overflow-auto">
       <DisplaySurface><DisplayGrid page={page} profile={referenceProfile} layout={page.layouts.landscape}
         renderWidget={(widget, rows, cols) => <WidgetV2 widget={widget} manifest={builtins.light.package} cols={cols} rows={rows} state={state}
-          onIntent={intent => setIsOn(Boolean(intent.args.isOn))} />} /></DisplaySurface>
+          onIntent={intent => {
+            if (intent.action === "setLevel") { setLevel(Number(intent.args.level)); setIsOn(Number(intent.args.level) > 0) }
+            else setIsOn(Boolean(intent.args.isOn))
+          }} />} /></DisplaySurface>
     </div>
   </main>
 }

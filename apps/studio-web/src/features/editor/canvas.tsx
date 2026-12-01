@@ -1,6 +1,6 @@
 import { ReactFlow, useReactFlow, useViewport, type Node, type NodeProps, type NodeChangeset, type OnNodeDrag, type Viewport } from "@xyflow/react"
 import { DisplayGrid, DisplaySurface, referenceCellPitch, type DisplayStyle } from "@haku/renderer-react"
-import { gridPitch, gridRect, gridMetrics, type GridProfile, type Orientation, type V1Background, type V1Configuration } from "@haku/contracts"
+import { gridPitch, gridRect, gridMetrics, v2LayoutShape, type GridProfile, type Orientation, type V1Background, type V1Configuration } from "@haku/contracts"
 import { cloneElement, Fragment, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react"
 import type React from "react"
 import type { IconSvgElement } from "@hugeicons/react"
@@ -167,11 +167,14 @@ const widgetRadius = 16
  * screen pixels so its stroke keeps its size at every zoom.
  */
 /**
- * The corner radius a widget draws with on the display: a capsule's half height (or width), otherwise the display's
- * corner size at this grid's scale and corner scale, as the renderer's --hd2-radius.
+ * The corner radius a widget draws with on the display at a footprint: a capsule's half height (or width), otherwise
+ * the display's corner size at this grid's scale and corner scale, as the renderer's --hd2-radius. The shape comes from
+ * the same rule the renderer uses (ADR-032): a control on one row or one column is a capsule, so a switch is a pill at
+ * 2×1 and a rounded rect at 2×2, and hover, selection, resize and drop outlines follow it.
  */
-function cornerRadius(data: WidgetNode["data"], width: number, height: number) {
-  if (data.entry?.manifest.container?.shape === "capsule") return Math.min(width, height) / 2
+function cornerRadius(data: WidgetNode["data"], width: number, height: number, footprint = { cols: data.cols, rows: data.rows }) {
+  const manifest = data.entry?.manifest
+  if (manifest && v2LayoutShape(manifest, `${footprint.cols}x${footprint.rows}`) === "capsule") return Math.min(width, height) / 2
   const style = data.style
   return style ? widgetRadius * (style.cellPitch / referenceCellPitch) * style.cornerScale : widgetRadius
 }
@@ -412,7 +415,7 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
       const { col, row } = target.placement
       // The drop outline takes the dragged widget's own corners, like its hover and selection rings.
       const source = nodes.find((item): item is WidgetNode => item.type === "widget" && item.id === id)
-      const radius = source ? cornerRadius(source.data, rect.width, rect.height) : widgetRadius
+      const radius = source ? cornerRadius(source.data, rect.width, rect.height, target.placement) : widgetRadius
       nodes.push({
         id: `drop:${id}`, type: "drop", draggable: false, selectable: false, zIndex: 3000,
         position: { x: rect.x + point.x, y: rect.y + point.y },
