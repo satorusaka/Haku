@@ -252,6 +252,8 @@ function dayIn(at: number, timeZone: string) {
  * weather.get_forecasts (either may be missing when the integration doesn't offer it). High and low are today's, in the
  * household's time zone; hourly keeps the hours not yet over, at most 12.
  */
+const wetConditions = new Set(['rainy', 'pouring', 'lightning-rainy', 'snowy-rainy'])
+
 export function weatherReport(value: HomeAssistantState, hourlyResult: unknown, dailyResult: unknown, unit = '°C', timeZone = 'UTC', now = Date.now()) {
   const entity = value.entity_id
   const list = (result: unknown) => {
@@ -270,11 +272,16 @@ export function weatherReport(value: HomeAssistantState, hourlyResult: unknown, 
       temperature: temperature(entry.temperature), precipitation: percent(entry.precipitation_probability),
     }))
   const own = value.attributes.temperature_unit
+  const condition = weatherCondition(value.state)
+  // When rain is next likely: the first hour ahead with a wet condition or a 50% chance, unless it is already raining.
+  const wet = (hour: { condition: string | null; precipitation?: number | null }) =>
+    wetConditions.has(hour.condition ?? '') || (hour.precipitation ?? 0) >= 50
+  const rain = wet({ condition }) ? undefined : hourly.find(hour => Date.parse(hour.time) >= now && wet(hour))
   return {
-    condition: weatherCondition(value.state), temperature: temperature(value.attributes.temperature),
+    condition, temperature: temperature(value.attributes.temperature),
     unit: own === '°C' || own === '°F' ? own : unit,
     high: day ? temperature(day.temperature) : null, low: day ? temperature(day.templow) : null,
-    humidity: percent(value.attributes.humidity), hourly,
+    humidity: percent(value.attributes.humidity), hourly, rainAt: rain?.time ?? null,
   }
 }
 

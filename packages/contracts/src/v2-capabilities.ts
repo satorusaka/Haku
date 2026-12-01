@@ -372,7 +372,8 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
   {
     // Weather where the household is: the condition and temperature now, today's high and low, and up to 12 hours ahead.
     // Temperatures are in unit. Conditions follow Home Assistant's, with partlycloudy written partly-cloudy and
-    // windy-variant folded into windy. hourly times are ISO 8601 with an offset, earliest first.
+    // windy-variant folded into windy. hourly times are ISO 8601 with an offset, earliest first. rainAt is the first hour
+    // ahead when rain is likely (a wet condition or a 50% chance), null when it is raining now or none is forecast.
     name: 'weather.forecast.v1',
     report: {
       type: 'object',
@@ -383,6 +384,7 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
         high: { type: 'number', minimum: -100, maximum: 200, nullable: true },
         low: { type: 'number', minimum: -100, maximum: 200, nullable: true },
         humidity: { type: 'number', minimum: 0, maximum: 100, nullable: true },
+        rainAt: { type: 'string', maxLength: 40, nullable: true },
         hourly: {
           type: 'array', maxItems: 12,
           items: {

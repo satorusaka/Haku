@@ -43,6 +43,7 @@ test('a Home Assistant weather entity maps to weather.forecast.v1 with today\'s 
   assert.equal(report.temperature, 25.4)
   assert.equal(report.humidity, 78)
   assert.deepEqual([report.high, report.low], [32, 25])
+  assert.equal(report.rainAt, null, 'it is raining now')
   assert.equal(report.hourly.length, 12)
   assert.deepEqual(report.hourly.slice(0, 3).map(hour => [hour.time, hour.condition, hour.temperature, hour.precipitation]), [
     ['2026-12-01T00:00:00.000Z', 'partly-cloudy', 25.5, null],
@@ -52,9 +53,21 @@ test('a Home Assistant weather entity maps to weather.forecast.v1 with today\'s 
   assert.ok(validWeather.safeParse(report).success, JSON.stringify(validWeather.safeParse(report).error?.issues))
 })
 
+test('rainAt is the first hour ahead when rain is likely', () => {
+  const hourly = forecasts([
+    { datetime: '2026-12-01T00:00:00+00:00', condition: 'rainy', temperature: 25 }, // the hour now, already started
+    { datetime: '2026-12-01T01:00:00+00:00', condition: 'cloudy', temperature: 25, precipitation_probability: 30 },
+    { datetime: '2026-12-01T02:00:00+00:00', condition: 'cloudy', temperature: 25, precipitation_probability: 55 },
+    { datetime: '2026-12-01T03:00:00+00:00', condition: 'pouring', temperature: 24 },
+  ])
+  assert.equal(weatherReport(home('cloudy'), hourly, null, '°C', 'UTC', now).rainAt, '2026-12-01T02:00:00.000Z')
+  const dry = forecasts([{ datetime: '2026-12-01T01:00:00+00:00', condition: 'sunny', temperature: 25, precipitation_probability: 10 }])
+  assert.equal(weatherReport(home('sunny'), dry, null, '°C', 'UTC', now).rainAt, null)
+})
+
 test('a weather entity without forecasts still reports the weather now', () => {
   const report = weatherReport(home('exceptional-new', { temperature_unit: 'K' }), null, { error: true }, '°F', 'UTC', now)
-  assert.deepEqual(report, { condition: null, temperature: 25.4, unit: '°F', high: null, low: null, humidity: 78, hourly: [] })
+  assert.deepEqual(report, { condition: null, temperature: 25.4, unit: '°F', high: null, low: null, humidity: 78, hourly: [], rainAt: null })
   assert.ok(validWeather.safeParse(report).success)
 })
 
