@@ -446,7 +446,7 @@ $widget$::jsonb);
 UPDATE haku_v1.widget_definitions SET previous_version_id = active_version_id, active_version_id = '0c51a7e2-4b8d-4f1a-9c3e-7d2b5f8a1e61' WHERE id = '70279dd1-697d-4d90-a96c-ae7ed2921e64';
 INSERT INTO haku_v1.widget_version_releases (definition_id, release) VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', '4.0.0');
 INSERT INTO haku_v1.widget_versions (definition_id, id, release, digest, artifact)
-VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', '4a95e1c6-8f2b-4d5e-9a7c-1b6f9d2e5ca5', '4.0.0', '59721fa058a9a9d8c25cea6328f7ea2f06e2f00a39b02a607f4ca6d63f6bb77b', $widget$
+VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', '4a95e1c6-8f2b-4d5e-9a7c-1b6f9d2e5ca5', '4.0.0', '46610f3556b444aef2c81b539c1220184718e4d1987ea88140a60b4c795c74f0', $widget$
 {
   "formatVersion": 2,
   "key": "haku.media",
@@ -526,7 +526,6 @@ VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', '4a95e1c6-8f2b-4d5e-9a7c-1b6f9d2
                     "icon": {
                       "name": "play"
                     },
-                    "presentation": "pill",
                     "when": {
                       "op": "and",
                       "args": [
@@ -556,7 +555,6 @@ VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', '4a95e1c6-8f2b-4d5e-9a7c-1b6f9d2
                     "icon": {
                       "name": "pause"
                     },
-                    "presentation": "pill",
                     "when": {
                       "op": "and",
                       "args": [
@@ -688,11 +686,26 @@ VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', '4a95e1c6-8f2b-4d5e-9a7c-1b6f9d2
                 "gap": 1.5,
                 "children": [
                   {
-                    "type": "text",
-                    "role": "caption",
-                    "text": {
-                      "bind": "setting.label"
-                    }
+                    "type": "stack",
+                    "axis": "horizontal",
+                    "gap": 2,
+                    "children": [
+                      {
+                        "type": "icon",
+                        "icon": {
+                          "name": "speaker"
+                        }
+                      },
+                      {
+                        "type": "text",
+                        "role": "label",
+                        "lines": 1,
+                        "color": "primary",
+                        "text": {
+                          "bind": "setting.label"
+                        }
+                      }
+                    ]
                   },
                   {
                     "type": "stack",

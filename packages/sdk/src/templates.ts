@@ -217,7 +217,8 @@ export function Media({ input, label = 'Now playing' }: MediaOptions): Layouts<'
       Image(field('artwork'), { fit: 'fill' }),
       VStack([
         VStack([
-          Caption(label),
+          // The player's name, as the 4×4 heads it.
+          HStack([Icon('speaker'), Label(label, { lines: 1, color: 'primary' })], { gap: 2 }),
           VStack([Title(fallback(field('title'), 'Nothing playing'), { lines: 1 }), Label(field('artist'), { lines: 1, when: not(idle) })], { gap: 1 }),
         ], { gap: 1.5 }),
         Spacer(),
@@ -231,13 +232,12 @@ export function Media({ input, label = 'Now playing' }: MediaOptions): Layouts<'
   }
 }
 
-/** Play or Pause for a media input: a pill with its label inside a tinted tile, or a flat glyph target. */
-/** Play or pause for a media input: a bare glyph, a labelled pill (`pill`), or a round filled button (`round`). */
-export function mediaPlayPause(input: string, { pill = false, round = false } = {}): V2WidgetNode {
+/** Play or pause for a media input: a bare glyph target, or a labelled pill (`pill`) inside a tinted tile. */
+export function mediaPlayPause(input: string, { pill = false } = {}): V2WidgetNode {
   const field = (name: string) => bind(`${input}.${name}`)
   const playing = eq(field('state'), 'playing')
-  const presentation = pill || round ? { presentation: 'pill' as const } : {}
-  const label = (text: string) => pill && !round ? { label: text } : {}
+  const presentation = pill ? { presentation: 'pill' as const } : {}
+  const label = (text: string) => pill ? { label: text } : {}
   return HStack([
     ButtonNode(input, 'play', { icon: { name: 'play' }, ...label('Play'), ...presentation, when: and(field('supports.play'), not(playing)) }),
     ButtonNode(input, 'pause', { icon: { name: 'pause' }, ...label('Pause'), ...presentation, when: and(field('supports.pause'), playing) }),
