@@ -116,7 +116,8 @@ try {
   const instanceId = randomUUID()
   const home = draft.configuration.pages[0]
   home.widgets.push({ id: instanceId, definitionId: light.id, bindings: { light: resource.id }, settings: { label: 'Fixture light' } })
-  home.layouts.landscape.placements.push({ instanceId, col: 0, row: 0, cols: 2, rows: 2 })
+  // 2×1 is the Light's capsule switch (ADR-032); larger footprints are brightness sliders.
+  home.layouts.landscape.placements.push({ instanceId, col: 0, row: 0, cols: 2, rows: 1 })
   draft.configuration.pages.push(second)
   draft.configuration.pageOrder.push(second.id)
   await api(path + '/draft', 'PUT', { expectedVersion: draft.version, configuration: draft.configuration })
@@ -312,16 +313,16 @@ try {
   await until('the Home page through the v1 stream', async () => await pageTitle() === 'Home')
   assert.equal(await evaluate('location.hash'), '')
   const power = selector => evaluate('document.querySelector("[role=switch]")?.' + selector)
-  // A read-only light is a readout: no switch, with its state still shown.
-  const readOnly = () => evaluate('!document.querySelector("[role=switch]") && document.querySelector(".hd-light-status")?.textContent === "Read-only"')
-  const lightValue = () => evaluate('document.querySelector(".hd2-value")?.textContent.trim()')
+  // A read-only light is a readout: no switch, with its state still shown on the surface (ADR-032).
+  const readOnly = () => evaluate('!document.querySelector("[role=switch]") && document.querySelector("article.hd2")?.dataset.state === "readonly"')
+  const lightValue = () => evaluate('[...document.querySelectorAll("article.hd2 .hd2-text")].map(node => node.textContent.trim()).find(text => text === "On" || text === "Off")')
   await until('the read-only light readout with writes off', readOnly)
   await cdp('Page.navigate', { url: origin + '/studio/integrations/' + adapter.id })
   await click('Review device controls')
   await until('the enable confirmation', () => bodyContains('Allow device control for'))
   await click('Allow device control')
   await until('device control enabled in Studio', () => bodyContains('Turn off device control'))
-  assert.deepEqual((await copyWidget()).availableActions, [{ inputKey: 'light', action: 'setPower' }])
+  assert.deepEqual((await copyWidget()).availableActions, [{ inputKey: 'light', action: 'setLevel' }, { inputKey: 'light', action: 'setPower' }])
   await cdp('Page.navigate', { url: origin + '/display/' + display.id })
   await until('power control on the existing publication', async () => await power('disabled') === false)
   assert.equal((await (await api(path)).json()).activeRevisionId, revision.id)
