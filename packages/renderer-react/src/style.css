@@ -211,18 +211,18 @@
 [data-haku-display-theme] .hd2-surface-content > .hd2-stack[data-axis="horizontal"] { align-self: stretch; }
 /* One-row capsules: the text may run to 12 px from the end, as on the boards. */
 [data-haku-display-theme] .hd2[data-thin="row"][data-control]:not([data-footprint="1x1"]) .hd2-surface { padding-inline-end: calc(var(--hd2-space) * 3); }
-[data-haku-display-theme] .hd2[data-control] .hd2-icon { width: var(--hd2-icon); height: var(--hd2-icon); color: var(--hd2-icon-color, var(--hd2-secondary)); }
-[data-haku-display-theme] .hd2[data-control="button"] .hd2-icon,
-[data-haku-display-theme] .hd2[data-control="stepper"] .hd2-icon { color: var(--hd2-icon-color, var(--hd2-primary)); }
-[data-haku-display-theme] .hd2[data-control="slider"] .hd2-icon { color: var(--hd2-secondary); }
-[data-haku-display-theme] .hd2[data-control="slider"][data-thin="row"] .hd2-icon { color: var(--hd2-primary); }
+[data-haku-display-theme] :is(.hd2, .hd2-region)[data-control] .hd2-icon { width: var(--hd2-icon); height: var(--hd2-icon); color: var(--hd2-icon-color, var(--hd2-secondary)); }
+[data-haku-display-theme] :is(.hd2, .hd2-region)[data-control="button"] .hd2-icon,
+[data-haku-display-theme] :is(.hd2, .hd2-region)[data-control="stepper"] .hd2-icon { color: var(--hd2-icon-color, var(--hd2-primary)); }
+[data-haku-display-theme] :is(.hd2, .hd2-region)[data-control="slider"] .hd2-icon { color: var(--hd2-secondary); }
+[data-haku-display-theme] :is(.hd2, .hd2-region)[data-control="slider"][data-thin="row"] .hd2-icon { color: var(--hd2-primary); }
 /* Press darkens the surface and sinks the content 1 px. Read-only controls keep their state and drop the depth. */
 [data-haku-display-theme] .hd2[data-interactive][data-pressed],
 [data-haku-display-theme] .hd2[data-interactive]:has(> .hd2-surface:active:not([aria-disabled])) { background: linear-gradient(var(--hd2-pressed-top), var(--hd2-pressed-bottom)); }
 [data-haku-display-theme] .hd2[data-interactive][data-lit]:has(> .hd2-surface:active:not([aria-disabled])) { background: linear-gradient(color-mix(in oklch, var(--hd2-lit-top), #000 8%), color-mix(in oklch, var(--hd2-lit-bottom), #000 8%)); }
 [data-haku-display-theme] .hd2-surface:active:not([aria-disabled]) .hd2-surface-content,
 [data-haku-display-theme] .hd2[data-interactive][data-pressed] .hd2-surface-content { transform: translateY(1px); }
-[data-haku-display-theme] .hd2[data-control="slider"] .hd2-surface:active .hd2-surface-content { transform: none; }
+[data-haku-display-theme] :is(.hd2, .hd2-region)[data-control="slider"] .hd2-surface:active .hd2-surface-content { transform: none; }
 /* States (ADR-032). Stale and unavailable dim the tile to 45%; a switch that reports on keeps a key outline instead of
    the lit tint, so old state never reads as current. The status tag stays at full strength. */
 [data-haku-display-theme] .hd2:is([data-state="stale"], [data-state="unavailable"]) { background: linear-gradient(color-mix(in oklch, var(--hd2-satin-top) 45%, transparent), color-mix(in oklch, var(--hd2-satin-bottom) 45%, transparent)); }
@@ -250,12 +250,12 @@
 [data-haku-display-theme] .hd2-level-fill { position: absolute; inset: auto 0 0 0; height: calc(var(--hd2-level) * 100%); background: linear-gradient(var(--hd2-level-tint-strong), var(--hd2-level-tint-faint)); }
 [data-haku-display-theme] .hd2-level-edge { position: absolute; inset: auto 0 calc(var(--hd2-level) * 100% - 2px) 0; height: 2px; border-radius: 1px; background: var(--hd2-level-edge); box-shadow: var(--hd2-level-glow); }
 [data-haku-display-theme] .hd2-level-edge[data-end] { display: none; }
-[data-haku-display-theme] .hd2[data-axis="horizontal"] .hd2-level-fill { inset: 0 auto 0 0; inset-inline-start: 0; width: calc(var(--hd2-level) * 100%); height: auto; background: linear-gradient(to right, var(--hd2-level-tint-faint), var(--hd2-level-tint-strong)); }
-[data-haku-display-theme] .hd2[data-axis="horizontal"] .hd2-level-edge { inset: 0 auto auto calc(var(--hd2-level) * 100% - 2px); width: 2px; height: calc(var(--hd2-space) * 3); }
-[data-haku-display-theme] .hd2[data-axis="horizontal"] .hd2-level-edge[data-end] { display: block; inset-block: auto 0; }
-[dir="rtl"] [data-haku-display-theme] .hd2[data-axis="horizontal"] .hd2-level-fill, [data-haku-display-theme][dir="rtl"] .hd2[data-axis="horizontal"] .hd2-level-fill { inset: 0 0 0 auto; background: linear-gradient(to left, var(--hd2-level-tint-faint), var(--hd2-level-tint-strong)); }
-[dir="rtl"] [data-haku-display-theme] .hd2[data-axis="horizontal"] .hd2-level-edge, [data-haku-display-theme][dir="rtl"] .hd2[data-axis="horizontal"] .hd2-level-edge { inset-inline: auto calc(var(--hd2-level) * 100% - 2px); }
-[data-haku-display-theme] .hd2[data-control="slider"] .hd2-surface { touch-action: none; }
+[data-haku-display-theme] :is(.hd2, .hd2-region)[data-axis="horizontal"] .hd2-level-fill { inset: 0 auto 0 0; inset-inline-start: 0; width: calc(var(--hd2-level) * 100%); height: auto; background: linear-gradient(to right, var(--hd2-level-tint-faint), var(--hd2-level-tint-strong)); }
+[data-haku-display-theme] :is(.hd2, .hd2-region)[data-axis="horizontal"] .hd2-level-edge { inset: 0 auto auto calc(var(--hd2-level) * 100% - 2px); width: 2px; height: calc(var(--hd2-space) * 3); }
+[data-haku-display-theme] :is(.hd2, .hd2-region)[data-axis="horizontal"] .hd2-level-edge[data-end] { display: block; inset-block: auto 0; }
+[dir="rtl"] [data-haku-display-theme] :is(.hd2, .hd2-region)[data-axis="horizontal"] .hd2-level-fill, [data-haku-display-theme][dir="rtl"] :is(.hd2, .hd2-region)[data-axis="horizontal"] .hd2-level-fill { inset: 0 0 0 auto; background: linear-gradient(to left, var(--hd2-level-tint-faint), var(--hd2-level-tint-strong)); }
+[dir="rtl"] [data-haku-display-theme] :is(.hd2, .hd2-region)[data-axis="horizontal"] .hd2-level-edge, [data-haku-display-theme][dir="rtl"] :is(.hd2, .hd2-region)[data-axis="horizontal"] .hd2-level-edge { inset-inline: auto calc(var(--hd2-level) * 100% - 2px); }
+[data-haku-display-theme] :is(.hd2, .hd2-region)[data-control="slider"] .hd2-surface { touch-action: none; }
 /* While dragging, the value shows large in the tile's corner. */
 [data-haku-display-theme] .hd2-drag-value { position: absolute; inset: auto var(--hd2-pad) var(--hd2-pad) auto; z-index: 3; color: var(--hd2-primary); font: 300 var(--hd2-value-small)/1 "Geist Variable", ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; pointer-events: none; }
 [data-haku-display-theme] .hd2[data-dragging] .hd2-surface-content .hd2-value { visibility: hidden; }
@@ -263,21 +263,21 @@
 [data-haku-display-theme] .hd2[data-dragging][data-axis="vertical"]:not([data-thin]) .hd2-drag-value { inset: auto auto var(--hd2-pad) var(--hd2-pad); }
 [data-haku-display-theme] .hd2[data-dragging][data-thin="column"] .hd2-drag-value { inset: auto 0 calc(var(--hd2-pad-capsule) + var(--hd2-space)) 0; text-align: center; }
 /* Steppers: each half is a target; vertical halves are split by a hairline, the name and + on top, the value and − below. */
-[data-haku-display-theme] .hd2[data-control="stepper"] .hd2-surface { padding: 0; }
+[data-haku-display-theme] :is(.hd2, .hd2-region)[data-control="stepper"] .hd2-surface { padding: 0; }
 [data-haku-display-theme] .hd2-half { all: unset; position: absolute; z-index: 1; box-sizing: border-box; display: flex; align-items: center; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 [data-haku-display-theme] .hd2-half[aria-disabled] { cursor: default; }
 [data-haku-display-theme] .hd2-half[aria-disabled] .hd2-icon { opacity: 0.4; }
 [data-haku-display-theme] .hd2-half:active:not([aria-disabled]) { background: color-mix(in oklch, var(--hd2-pressed-bottom) 70%, transparent); }
 [data-haku-display-theme] .hd2-half:active:not([aria-disabled]) .hd2-icon { transform: translateY(1px); }
-[data-haku-display-theme] .hd2[data-axis="horizontal"] .hd2-half { inset-block: 0; width: 50%; padding-inline: var(--hd2-pad-capsule); }
-[data-haku-display-theme] .hd2[data-axis="horizontal"] .hd2-half[data-direction="decrease"] { inset-inline-start: 0; }
-[data-haku-display-theme] .hd2[data-axis="horizontal"] .hd2-half[data-direction="increase"] { inset-inline-end: 0; justify-content: flex-end; }
-[data-haku-display-theme] .hd2[data-axis="vertical"] .hd2-half { inset-inline: 0; height: 50%; justify-content: flex-end; padding-inline: var(--hd2-pad); }
-[data-haku-display-theme] .hd2[data-axis="vertical"] .hd2-half[data-direction="increase"] { top: 0; border-bottom: 1px solid var(--hd2-hairline); }
-[data-haku-display-theme] .hd2[data-axis="vertical"] .hd2-half[data-direction="decrease"] { bottom: 0; }
+[data-haku-display-theme] :is(.hd2, .hd2-region)[data-axis="horizontal"] .hd2-half { inset-block: 0; width: 50%; padding-inline: var(--hd2-pad-capsule); }
+[data-haku-display-theme] :is(.hd2, .hd2-region)[data-axis="horizontal"] .hd2-half[data-direction="decrease"] { inset-inline-start: 0; }
+[data-haku-display-theme] :is(.hd2, .hd2-region)[data-axis="horizontal"] .hd2-half[data-direction="increase"] { inset-inline-end: 0; justify-content: flex-end; }
+[data-haku-display-theme] :is(.hd2, .hd2-region)[data-axis="vertical"] .hd2-half { inset-inline: 0; height: 50%; justify-content: flex-end; padding-inline: var(--hd2-pad); }
+[data-haku-display-theme] :is(.hd2, .hd2-region)[data-axis="vertical"] .hd2-half[data-direction="increase"] { top: 0; border-bottom: 1px solid var(--hd2-hairline); }
+[data-haku-display-theme] :is(.hd2, .hd2-region)[data-axis="vertical"] .hd2-half[data-direction="decrease"] { bottom: 0; }
 [data-haku-display-theme] .hd2-stepper-face { position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center; pointer-events: none; }
-[data-haku-display-theme] .hd2[data-axis="vertical"] .hd2-stepper-face { flex-direction: column; align-items: flex-start; justify-content: space-between; padding: var(--hd2-pad); }
-[data-haku-display-theme] .hd2[data-axis="vertical"] .hd2-stepper-face > .hd2-surface-content { flex: none; }
+[data-haku-display-theme] :is(.hd2, .hd2-region)[data-axis="vertical"] .hd2-stepper-face { flex-direction: column; align-items: flex-start; justify-content: space-between; padding: var(--hd2-pad); }
+[data-haku-display-theme] :is(.hd2, .hd2-region)[data-axis="vertical"] .hd2-stepper-face > .hd2-surface-content { flex: none; }
 /* A toggle inside a larger tile (not the root): a small capsule that lights with the key. */
 [data-haku-display-theme] .hd2-toggle {
   display: flex;
@@ -406,3 +406,22 @@
 [data-haku-display-theme] .hd2-slot { display: flex; min-width: 0; min-height: 0; }
 [data-haku-display-theme][data-low-power] .hd2-ring-value,
 [data-haku-display-theme][data-low-power] .hd2-bar > span { transition: none; }
+
+/* Regions (HAK-144): a control that owns part of a tile, to the tile's edges, behind a hairline: the target stepper of a
+   climate tile. The tile splits in halves around it, as beside a well. */
+[data-haku-display-theme] .hd2-region { position: relative; display: flex; flex: 1 1 0; min-width: 0; align-self: stretch; margin-block: calc(-1 * var(--hd2-pad)); color: inherit; }
+[data-haku-display-theme] .hd2 > .hd2-stack[data-axis="horizontal"]:has(> .hd2-region) { gap: 0; }
+/* The region's hairline sits on the tile's centre line: the other half is half the stack, the region the rest. */
+[data-haku-display-theme] .hd2 > .hd2-stack[data-axis="horizontal"]:has(> .hd2-region) { align-self: stretch; align-items: stretch; }
+[data-haku-display-theme] .hd2 > .hd2-stack[data-axis="horizontal"]:has(> .hd2-region) > :not(.hd2-region) { flex: 0 0 50%; box-sizing: border-box; min-width: 0; padding-inline-end: var(--hd2-pad); }
+[data-haku-display-theme] .hd2 > .hd2-stack[data-axis="horizontal"] > .hd2-region:not(:first-child) { border-inline-start: 1px solid var(--hd2-hairline); }
+[data-haku-display-theme] .hd2 > .hd2-stack[data-axis="horizontal"] > .hd2-region:last-child { margin-inline-end: calc(-1 * var(--hd2-pad)); }
+[data-haku-display-theme] .hd2 > .hd2-stack[data-axis="horizontal"] > .hd2-region:first-child { margin-inline-start: calc(-1 * var(--hd2-pad)); }
+[data-haku-display-theme] .hd2-region[data-interactive] .hd2-surface { cursor: pointer; }
+[data-haku-display-theme] .hd2-region .hd2-icon { width: var(--hd2-icon); height: var(--hd2-icon); }
+
+/* A chip toggle inside a tile (ADR-032) is the icon switch's chip as a button: the chip is the state and the target. */
+[data-haku-display-theme] button.hd2-chip { all: unset; display: grid; flex: none; place-items: center; box-sizing: border-box; width: var(--hd2-chip); height: var(--hd2-chip); border-radius: 50%; background: var(--hd2-chip-off); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+[data-haku-display-theme] button.hd2-chip[data-lit] { background: var(--hd2-chip-on); }
+[data-haku-display-theme] button.hd2-chip:active:not([aria-disabled]) { transform: translateY(1px); filter: brightness(0.92); }
+[data-haku-display-theme] button.hd2-chip:focus-visible { outline: 2px solid var(--hd2-accent); outline-offset: 2px; }

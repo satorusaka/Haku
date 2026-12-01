@@ -48,6 +48,14 @@ const confirmations: Readonly<Record<string, (args: Record<string, unknown>, rep
   'media.playback.v1/play': (_args, report) => field(report, 'state') === 'playing',
   'media.playback.v1/pause': (_args, report) => field(report, 'state') === 'paused',
   'media.playback.v1/setVolume': (args, report) => field(report, 'volume') === args.volume,
+  'climate.control.v1/setPower': (args, report) => field(report, 'isOn') === args.isOn,
+  // A target confirms within a hundredth, since providers round to their own step.
+  'climate.control.v1/setTarget': (args, report) => typeof field(report, 'target') === 'number'
+    && Math.abs((field(report, 'target') as number) - (args.target as number)) < 0.01 + 1e-9,
+  'climate.control.v1/setMode': (args, report) => field(report, 'mode') === args.mode,
+  'climate.control.v1/setFanMode': (args, report) => field(report, 'fanMode') === args.fanMode,
+  'climate.control.v1/setSwing': (args, report) => field(report, 'swing') === args.swing,
+  'climate.control.v1/setSwingHorizontal': (args, report) => field(report, 'swingHorizontal') === args.swingHorizontal,
 }
 
 export function confirmationFor(capability: string, action: string) {

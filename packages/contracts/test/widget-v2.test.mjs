@@ -188,6 +188,24 @@ test('only the layout root is a surface control, and its content holds no contro
   assert.deepEqual(paths(inner), ['layouts.0.root.content.0'])
 })
 
+test('a region of the root horizontal stack may be a surface control, and a chip toggle inside a tile takes an icon (HAK-144)', () => {
+  const chip = { type: 'toggle', input: 'light', action: 'setPower', value: { bind: 'light.isOn' }, presentation: 'chip', icon: { name: 'power' } }
+  const region = v2WidgetPackageSchema.safeParse(withLayouts([{ footprint: '4x2', root: { type: 'stack', axis: 'horizontal', children: [
+    { type: 'stack', axis: 'vertical', children: [chip, { type: 'text', text: { bind: 'setting.label' }, role: 'title' }] }, surfaceSwitch(),
+  ] } }]))
+  assert.ok(region.success, JSON.stringify(region.error?.issues))
+  // Deeper than the root's own children is not a region.
+  const deep = v2WidgetPackageSchema.safeParse(withLayouts([{ footprint: '4x2', root: { type: 'stack', axis: 'horizontal', children: [
+    { type: 'well', children: [surfaceSwitch()] },
+  ] } }]))
+  assert.deepEqual(paths(deep), ['layouts.0.root.children.0.children.0.content'])
+  // An icon belongs to a chip inside a tile; a surface toggle draws its content instead.
+  const lit = v2WidgetPackageSchema.safeParse(withLayouts([{ footprint: '2x2', root: { type: 'stack', children: [{ ...chip, presentation: 'lit' }] } }]))
+  assert.deepEqual(paths(lit), ['layouts.0.root.children.0.icon'])
+  const root = v2WidgetPackageSchema.safeParse(withLayouts([{ footprint: '1x1', root: chip }]))
+  assert.deepEqual(paths(root), ['layouts.0.root.icon'])
+})
+
 test('a slider takes an axis and a tap that toggles power with a boolean action', () => {
   const dimmer = { 'test.dimmer.v1': {
     report: { type: 'object', properties: { isOn: { type: 'boolean' }, level: { type: 'integer', minimum: 0, maximum: 100 } }, required: ['isOn'] },

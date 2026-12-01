@@ -98,7 +98,9 @@ type Common = {
 type Control = { input: string; action: string }
 /**
  * Surface controls (ADR-032): a control that is a layout's root owns the whole tile, and its optional `content`
- * draws on the surface. Content never takes touches of its own, so it may not hold controls.
+ * draws on the surface. Content never takes touches of its own, so it may not hold controls. A control with content
+ * may also be a region: a child of the root horizontal stack, which owns that part of the tile to its edges (the
+ * target stepper of a climate tile, HAK-144).
  */
 type SurfaceContent = { content?: V2WidgetNode[] }
 export type V2Axis = 'horizontal' | 'vertical'
@@ -126,10 +128,13 @@ export type V2WidgetNode = Common & (
   | { type: 'sparkline'; points: { bind: string }; limit: number; color?: V2Color }
   | { type: 'chart'; kind: 'line' | 'bar' | 'heatmap'; series: { bind: string }; limit: number; color?: V2Color }
   /** `mixed` is true when a group is partly on: the surface is half lit (ADR-032), with a count in the content. */
-  | ({ type: 'toggle'; value: V2Expression; presentation?: 'lit' | 'chip'; mixed?: V2Expression } & Control & SurfaceContent)
+  /** Inside a tile, a `chip` toggle with an `icon` draws as a round chip that is lit when on (a climate power chip). */
+  | ({ type: 'toggle'; value: V2Expression; presentation?: 'lit' | 'chip'; mixed?: V2Expression; icon?: { name: V2IconName } | { asset: string } } & Control & SurfaceContent)
   | ({ type: 'button'; label?: V2Expression; icon?: { name: V2IconName } | { asset: string }; args?: Record<string, V2Expression> } & Control & SurfaceContent)
   | ({ type: 'slider'; value: V2Expression; min: number; max: number; step: number; axis?: V2Axis; tap?: { action: string; value: V2Expression } } & Control & SurfaceContent)
-  | ({ type: 'stepper'; value: V2Expression; min: number; max: number; step: number; axis?: V2Axis; unit?: string } & Control & SurfaceContent)
+  /** `limits` narrow min, max and step to the resource's own bounds (a thermostat's range) when they bind to numbers. */
+  | ({ type: 'stepper'; value: V2Expression; min: number; max: number; step: number; axis?: V2Axis; unit?: string;
+    limits?: { min?: V2Expression; max?: V2Expression; step?: V2Expression } } & Control & SurfaceContent)
   | { type: 'slot'; slot: string }
 )
 
@@ -186,7 +191,10 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => z.discriminatedUnion('type', 
     ...common, type: z.literal('chart'), kind: z.enum(['line', 'bar', 'heatmap']), series: items,
     limit: z.int().min(1).max(v2WidgetBudgets.maxRepeatItems), color: color.optional(),
   }),
-  z.strictObject({ ...common, ...control, ...content, type: z.literal('toggle'), value: expression, presentation: z.enum(['lit', 'chip']).optional(), mixed: expression.optional() }),
+  z.strictObject({
+    ...common, ...control, ...content, type: z.literal('toggle'), value: expression, presentation: z.enum(['lit', 'chip']).optional(),
+    mixed: expression.optional(), icon: iconRef.optional(),
+  }),
   z.strictObject({
     ...common, ...control, ...content, type: z.literal('button'), label: expression.optional(), icon: iconRef.optional(),
     args: z.record(key, expression).refine(args => Object.keys(args).length <= 8, 'A button passes at most 8 arguments.').optional(),
@@ -198,6 +206,7 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => z.discriminatedUnion('type', 
   z.strictObject({
     ...common, ...control, ...content, type: z.literal('stepper'), value: expression, min: z.number(), max: z.number(), step: z.number().positive(),
     axis: axis.optional(), unit: boundedText(8).optional(),
+    limits: z.strictObject({ min: expression.optional(), max: expression.optional(), step: expression.optional() }).optional(),
   }),
   z.strictObject({ ...common, type: z.literal('slot'), slot: key }),
 ]))
@@ -346,7 +355,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
   }
 
   // item is the element schema of the innermost repeat, when the repeat's items resolve to a typed list.
-  type Ctx = { inRepeat: boolean; item?: V2ValueSchema; inContent?: boolean }
+  type Ctx = { inRepeat: boolean; item?: V2ValueSchema; inContent?: boolean; region?: boolean }
   function checkExpression(value: V2Expression, path: (string | number)[], ctx: Ctx) {
     let operations = 0
     function visit(expr: V2Expression, at: (string | number)[]) {
@@ -471,17 +480,20 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
       }
       if (item.when !== undefined) checkExpression(item.when, [...at, 'when'], ctx)
       switch (item.type) {
-        case 'stack': case 'grid': case 'overlay': case 'well':
-          item.children.forEach((child, i) => visit(child, [...at, 'children', i], depth + 1, ctx, multiplier))
+        case 'stack': case 'grid': case 'overlay': case 'well': {
+          // Only the children of the root horizontal stack are regions that may be surface controls.
+          const region = depth === 1 && item.type === 'stack' && item.axis === 'horizontal'
+          item.children.forEach((child, i) => visit(child, [...at, 'children', i], depth + 1, { ...ctx, region }, multiplier))
           return
+        }
         case 'repeat': {
           const element = checkList(item.items.bind, [...at, 'items'], ctx)
-          visit(item.template, [...at, 'template'], depth + 1, { ...ctx, inRepeat: true, item: element }, multiplier * item.limit)
+          visit(item.template, [...at, 'template'], depth + 1, { ...ctx, inRepeat: true, region: false, item: element }, multiplier * item.limit)
           return
         }
         case 'gridRepeat': {
           const element = checkList(item.items.bind, [...at, 'items'], ctx)
-          visit(item.cell, [...at, 'cell'], depth + 1, { ...ctx, inRepeat: true, item: element }, multiplier * item.limit)
+          visit(item.cell, [...at, 'cell'], depth + 1, { ...ctx, inRepeat: true, region: false, item: element }, multiplier * item.limit)
           return
         }
         case 'text':
@@ -526,7 +538,16 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
         case 'toggle': case 'button': case 'slider': case 'stepper':
           // Content on the surface never takes touches (ADR-032), and only the layout's root is a surface control.
           if (ctx.inContent) invalid(at, 'A surface control draws its content on the surface; content may not hold controls.')
-          if (item.content && depth !== 1) invalid([...at, 'content'], 'Only the layout root may be a surface control with content.')
+          if (item.content && depth !== 1 && !ctx.region) {
+            invalid([...at, 'content'], 'Only the layout root, or a region of its horizontal stack, may be a surface control with content.')
+          }
+          if (item.type === 'toggle' && item.icon) {
+            if (item.presentation !== 'chip' || item.content || depth === 1) invalid([...at, 'icon'], 'Only a chip toggle inside a tile takes an icon; a surface toggle draws its content.')
+            if ('asset' in item.icon && !Object.hasOwn(icons, item.icon.asset)) invalid([...at, 'icon', 'asset'], `Declare icon ${item.icon.asset} in assets.`)
+          }
+          if (item.type === 'stepper') for (const field of ['min', 'max', 'step'] as const) {
+            if (item.limits?.[field] !== undefined) checkExpression(item.limits[field], [...at, 'limits', field], ctx)
+          }
           if (item.content && ctx.inRepeat) invalid([...at, 'content'], 'A surface control may not sit in a repeat.')
           checkControl(item, at)
           if (item.type === 'button') {
@@ -543,7 +564,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
             checkControl({ type: 'toggle', input: item.input, action: item.tap.action, value: item.tap.value }, [...at, 'tap'])
             checkExpression(item.tap.value, [...at, 'tap', 'value'], ctx)
           }
-          item.content?.forEach((child, i) => visit(child, [...at, 'content', i], depth + 1, { ...ctx, inContent: true }, multiplier))
+          item.content?.forEach((child, i) => visit(child, [...at, 'content', i], depth + 1, { ...ctx, inContent: true, region: false }, multiplier))
           return
         case 'slot':
           if (!slots.has(item.slot)) invalid([...at, 'slot'], `Declare slot ${item.slot} in this layout's slots.`)

@@ -79,7 +79,7 @@ export async function fakeHomeAssistant(t, address) {
         'auth/current_user': { id: fixture.accountId, is_admin: false },
         get_states: fixture.states,
         'config/entity_registry/list': fixture.registry,
-        get_config: { time_zone: fixture.timeZone },
+        get_config: { time_zone: fixture.timeZone, ...(fixture.temperatureUnit ? { unit_system: { temperature: fixture.temperatureUnit } } : {}) },
         subscribe_events: null,
       }
       assert.ok(Object.hasOwn(results, type), 'unexpected Home Assistant request: ' + type)

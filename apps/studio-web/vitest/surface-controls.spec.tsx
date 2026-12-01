@@ -134,3 +134,38 @@ describe('states', () => {
     expect(intents).toHaveLength(0)
   })
 })
+
+describe('climate tile (HAK-144)', async () => {
+  const { default: builtins } = await import('@haku/sdk/builtins')
+  const climate = builtins.climate.package
+  const report = { isOn: true, mode: 'cool', modes: ['off', 'cool'], action: 'cooling', current: 33.5, target: 29.5, unit: '°C', min: 16, max: 30, step: 0.5 }
+
+  function mountClimate(value: unknown, actions: string[]) {
+    const intents: WidgetIntent[] = []
+    render(<WidgetV2 widget={{ ...widget, bindings: { climate: id(3) } }} manifest={climate} cols={4} rows={2} capabilities={capabilities}
+      onIntent={intent => intents.push(intent)} state={{ instanceId: widget.id, availableActions: actions.map(action => ({ inputKey: 'climate', action: action as 'setPower' })),
+        inputs: { climate: { availability: 'ready', receivedAt: new Date().toISOString(), value: value as never } } }} />)
+    return intents
+  }
+
+  it('turns the unit off from its chip and keeps the target stepper in the unit\'s range', () => {
+    const intents = mountClimate(report, ['setPower', 'setTarget'])
+    fireEvent.click(screen.getByRole('switch', { name: 'Living Room power' }))
+    expect(intents.map(intent => [intent.action, intent.args])).toEqual([['setPower', { isOn: false }]])
+    const spin = screen.getByRole('spinbutton')
+    expect(spin).toHaveAttribute('aria-valuemax', '30')
+    fireEvent.click(screen.getByRole('button', { name: 'Increase' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Increase' }))
+    expect(spin).toHaveAttribute('aria-valuenow', '30')
+    act(() => { vi.advanceTimersByTime(700) })
+    expect(intents.at(-1)).toMatchObject({ action: 'setTarget', args: { target: 30 } })
+    expect(screen.getByText('Cooling')).toBeInTheDocument()
+    expect(screen.getByText('33.5°')).toBeInTheDocument()
+  })
+
+  it('shows power as a readout without the action', () => {
+    mountClimate({ ...report, isOn: false, action: 'off' }, [])
+    expect(screen.queryByRole('switch')).toBeNull()
+    expect(screen.getByText('Off')).toBeInTheDocument()
+  })
+})
