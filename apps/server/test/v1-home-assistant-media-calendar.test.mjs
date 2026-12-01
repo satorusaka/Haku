@@ -34,9 +34,9 @@ const speaker = (state, attributes = {}, last_updated = '2026-11-30T09:00:00.000
 test('a Home Assistant media player maps to media.playback.v1 without its access token', () => {
   const playing = mediaReport(speaker('playing'))
   assert.deepEqual(playing, {
-    state: 'playing', title: 'Blue in Green', artist: 'Miles Davis', album: 'Kind of Blue', source: 'Spotify',
+    state: 'playing', isOn: true, title: 'Blue in Green', artist: 'Miles Davis', album: 'Kind of Blue', source: 'Spotify',
     artwork: '/api/media_player_proxy/media_player.kitchen?cache=4f2a', duration: 337, position: 12.5,
-    positionAt: '2026-11-30T09:00:00.000Z', volume: 35, supports: { pause: true, setVolume: true, previous: true, next: true, play: true },
+    positionAt: '2026-11-30T09:00:00.000Z', volume: 35, supports: { pause: true, setVolume: true, previous: true, next: true, play: true, setPower: false },
   })
   assert.ok(validMedia.safeParse(playing).success)
   assert.equal(mediaReport(speaker('buffering')).state, 'playing')
@@ -44,15 +44,19 @@ test('a Home Assistant media player maps to media.playback.v1 without its access
   for (const state of ['idle', 'on', 'off', 'standby']) {
     const idle = mediaReport(speaker(state))
     assert.deepEqual([idle.state, idle.title, idle.artwork, idle.position], ['idle', null, null, null], state)
+    assert.equal(idle.isOn, state !== 'off' && state !== 'standby', state)
     assert.ok(validMedia.safeParse(idle).success)
   }
+  // Power needs both TURN_ON (128) and TURN_OFF (256).
+  assert.equal(mediaReport(speaker('off', { supported_features: 128 | 256 })).supports.setPower, true)
+  assert.equal(mediaReport(speaker('off', { supported_features: 128 })).supports.setPower, false)
   const odd = mediaReport(speaker('playing', {
     supported_features: 'all', volume_level: 3, media_title: 'x'.repeat(300) + '\u0007', media_duration: -1,
     media_position_updated_at: 'yesterday', entity_picture: 'https://cdn.example/cover.jpg?token=abc',
   }))
   assert.equal(odd.title.length, 256)
   assert.deepEqual([odd.volume, odd.duration, odd.position, odd.positionAt], [null, null, null, null])
-  assert.deepEqual(odd.supports, { pause: false, setVolume: false, previous: false, next: false, play: false })
+  assert.deepEqual(odd.supports, { pause: false, setVolume: false, previous: false, next: false, play: false, setPower: false })
   assert.match(odd.artwork, /^\/api\/media_player_proxy\/media_player\.kitchen\?cache=[0-9a-f]{32}$/, 'remote pictures go through the proxy too')
   assert.ok(!odd.artwork.includes('abc'))
   assert.ok(validMedia.safeParse(odd).success)
@@ -188,4 +192,11 @@ test('Home Assistant serves media players and calendars, reports playback change
   await waitFor(() => updates.some(update => update.type === 'observations' && update.observations.some(item => item.value?.supports?.next === false)))
   assert.equal(session.invoke(invocation('next')), false)
   assert.equal(await send(invocation('pause')), 'accepted')
+
+  // A player with TURN_ON and TURN_OFF can be switched on and off.
+  fixture.stateChange('media_player.kitchen', speaker('playing', { supported_features: 1 | 128 | 256 }, '2026-11-30T09:00:04.000000+00:00'))
+  await waitFor(() => updates.some(update => update.type === 'observations' && update.observations.some(item => item.value?.supports?.setPower === true)))
+  assert.equal(await send(invocation('setPower', { isOn: false })), 'accepted')
+  assert.deepEqual(fixture.serviceCalls.filter(call => call.domain === 'media_player').at(-1).service, 'turn_off')
+  assert.equal(session.invoke(invocation('setPower', { isOn: 'no' })), false)
 })

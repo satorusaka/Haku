@@ -68,7 +68,7 @@ XS is 1×1, XS Wide is 2×1, S is 2×2, M is 4×2, L is 4×4, and XL is 6×4. Fu
 
 | Recipe | Candidate footprints | Visual brief |
 | --- | --- | --- |
-| Now Playing | S, M, L, XL, Full Page | album art (or fallback), title, artist, progress and source. S: art + title; M: art + metadata + 1–3 transport actions; L: artwork focal block, album context, timeline, volume. FP: artwork backdrop with contrast scrim and large central content; no unreadable rainbow gradients. Separate ambient and interactive variants. |
+| Now Playing | S, M, L, XL, Full Page | album art (or fallback), title, artist, progress and source. S: art + title; M: art + metadata + 1–3 transport actions; L: artwork focal block, album context, timeline, volume. FP: artwork backdrop with contrast scrim and large central content; no unreadable rainbow gradients. Separate ambient and interactive variants. The built-in Media: 2×1 title and play; 2×2 small artwork, a round play button, title, artist and progress; 4×2 artwork, title, artist, transport and progress; 4×4 full-bleed artwork with the player name, title, artist, an optional power button (a widget setting), transport and progress. No source picking. With nothing playing it shows the system surface. |
 | Compact playback control | XS, XS Wide, S | play/pause or previous/play/next where footprint allows; selected output device in larger version. Action feedback independent of media-data stale state. |
 | Media queue | M, L, XL | next items with cover thumbnails and durations; 3–6 rows, don't become a desktop spreadsheet. |
 | Jellyfin active sessions | M, L, XL | currently playing media, client, position, user scope where permitted, session status; sensitive personal information only where authorized. |

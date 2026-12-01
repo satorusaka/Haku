@@ -279,6 +279,8 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
       type: 'object',
       properties: {
         state: { type: 'string', maxLength: 16, enum: ['playing', 'paused', 'idle'] },
+        // Whether the player is on; a player that is off is idle. Missing when the provider doesn't say.
+        isOn: { type: 'boolean' },
         title: { type: 'string', maxLength: 256, nullable: true },
         artist: { type: 'string', maxLength: 256, nullable: true },
         album: { type: 'string', maxLength: 256, nullable: true },
@@ -292,7 +294,7 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
           type: 'object',
           properties: {
             play: { type: 'boolean' }, pause: { type: 'boolean' }, next: { type: 'boolean' },
-            previous: { type: 'boolean' }, setVolume: { type: 'boolean' },
+            previous: { type: 'boolean' }, setVolume: { type: 'boolean' }, setPower: { type: 'boolean' },
           },
           required: ['play', 'pause', 'next', 'previous', 'setVolume'],
         },
@@ -305,6 +307,7 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
       next: { args: { type: 'object', properties: {} } },
       previous: { args: { type: 'object', properties: {} } },
       setVolume: { args: { type: 'object', properties: { volume: { type: 'integer', minimum: 0, maximum: 100 } }, required: ['volume'] } },
+      setPower: { args: { type: 'object', properties: { isOn: { type: 'boolean' } }, required: ['isOn'] } },
     },
   },
   {

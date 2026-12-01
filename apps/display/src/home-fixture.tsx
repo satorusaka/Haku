@@ -42,14 +42,29 @@ export const homeTiles: Tile[] = [
   { name: 'Bedroom blinds', col: 8, row: 2, cols: 2, rows: 2, pkg: pkg('blinds', 'fixture.level.v1', only(Slider({ input: 'x', action: 'setLevel', value: bind('x.level'), range: { min: 0, max: 100 }, name: setting('label'), icon: 'sliders' }), '2x2')),
     value: { level: 60 }, actions: ['setLevel'], label: 'Bedroom blinds' },
   { name: 'Media', col: 0, row: 4, cols: 4, rows: 2, pkg: builtin('media'), input: 'media',
-    value: { state: 'playing', title: 'Night Drive', artist: 'Analog Coast', artwork: artwork(), duration: 248, position: 70, positionAt: '2026-11-21T09:41:00', volume: 40, supports: { play: true, pause: true, next: true, previous: true, setVolume: true } },
-    actions: ['previous', 'play', 'pause', 'next'] },
+    value: { state: 'playing', title: 'Night Drive', artist: 'Analog Coast', artwork: artwork(), duration: 248, position: 70, positionAt: '2026-11-21T09:41:00', volume: 40, isOn: true, supports: { play: true, pause: true, next: true, previous: true, setVolume: true, setPower: true } },
+    actions: ['previous', 'play', 'pause', 'next', 'setPower'] },
   { name: 'Kitchen', col: 4, row: 4, cols: 2, rows: 1, pkg: builtin('light'), input: 'light', value: { isOn: true, level: 80 }, actions: ['setPower', 'setLevel'], label: 'Kitchen' },
   { name: 'Indoor', col: 6, row: 4, cols: 2, rows: 1, pkg: pkg('readout', 'fixture.reading.v1', only(Readout({ label: setting('label'), value: bind('x.value'), detail: bind('x.detail') }), '2x1')),
     value: { value: '22.8°', detail: '54% RH' }, label: 'Indoor' },
   { name: 'Evening', col: 4, row: 5, cols: 2, rows: 1, pkg: pkg('scene', 'fixture.scene.v1', only(Button({ input: 'x', action: 'activate', name: setting('label'), icon: 'sun' }), '2x1')), value: {}, actions: ['activate'], label: 'Evening' },
   { name: 'All off', col: 6, row: 5, cols: 2, rows: 1, pkg: pkg('scene', 'fixture.scene.v1', only(Button({ input: 'x', action: 'activate', name: setting('label'), icon: 'power' }), '2x1')), value: {}, actions: ['activate'], label: 'All off' },
   { name: 'Living room', col: 8, row: 4, cols: 2, rows: 2, pkg: builtin('light'), input: 'light', value: { isOn: true, level: 64 }, actions: ['setPower', 'setLevel'], label: 'Living room' },
+]
+
+const playing = { state: 'playing', title: 'Night Drive', artist: 'Analog Coast', artwork: artwork(), duration: 248, position: 70, positionAt: '2026-11-21T09:41:00', volume: 40, isOn: true,
+  supports: { play: true, pause: true, next: true, previous: true, setVolume: true, setPower: true } }
+const idle = { state: 'idle', title: null, artist: null, artwork: null, duration: null, position: null, positionAt: null, volume: 40, isOn: true,
+  supports: { play: true, pause: true, next: true, previous: true, setVolume: true, setPower: true } }
+const mediaActions = ['previous', 'play', 'pause', 'next', 'setPower']
+/** /display/fixture?media: the Media built-in at every footprint, playing and with nothing playing. */
+export const mediaTiles: Tile[] = [
+  { name: 'Playing 4x4', col: 0, row: 0, cols: 4, rows: 4, pkg: builtin('media'), input: 'media', value: playing, actions: mediaActions, label: 'Living Room' },
+  { name: 'Idle 4x4', col: 4, row: 0, cols: 4, rows: 4, pkg: builtin('media'), input: 'media', value: idle, actions: mediaActions, label: 'Living Room' },
+  { name: 'Playing 2x2', col: 8, row: 0, cols: 2, rows: 2, pkg: builtin('media'), input: 'media', value: playing, actions: mediaActions },
+  { name: 'Idle 2x2', col: 8, row: 2, cols: 2, rows: 2, pkg: builtin('media'), input: 'media', value: idle, actions: mediaActions },
+  { name: 'Playing 4x2', col: 0, row: 4, cols: 4, rows: 2, pkg: builtin('media'), input: 'media', value: playing, actions: mediaActions },
+  { name: 'Idle 4x2', col: 4, row: 4, cols: 4, rows: 2, pkg: builtin('media'), input: 'media', value: idle, actions: mediaActions },
 ]
 
 function artwork() {
@@ -79,17 +94,19 @@ function HomeTile({ tile, index, style }: { tile: Tile; index: number; style: Di
         if ('level' in args) { next.level = args.level; next.isOn = Number(args.level) > 0 }
         if ('locked' in args) next.locked = args.locked
         if ('target' in args) next.target = args.target
+        if (intent.action === 'pause') next.state = 'paused'
+        if (intent.action === 'play') next.state = 'playing'
         return next
       })} />
   </div>
 }
 
-export function HomeFixture({ theme = 'solid-dark', keyColor = defaultDisplayStyle.keyColor, lowPower = false }: { theme?: Theme; keyColor?: string; lowPower?: boolean }) {
+export function HomeFixture({ theme = 'solid-dark', keyColor = defaultDisplayStyle.keyColor, lowPower = false, tiles = homeTiles }: { theme?: Theme; keyColor?: string; lowPower?: boolean; tiles?: Tile[] }) {
   const { style: partial, page } = pages[theme]
   const style: DisplayStyle = { ...defaultDisplayStyle, keyColor, lowPower, ...partial }
   return <StyledSurface style={style}>
     <div data-board={`home-${theme}`} style={{ position: 'relative', width: 800, height: 480, overflow: 'hidden', ...page }}>
-      {homeTiles.map((tile, index) => <HomeTile key={tile.name} tile={tile} index={index} style={style} />)}
+      {tiles.map((tile, index) => <HomeTile key={tile.name} tile={tile} index={index} style={style} />)}
     </div>
   </StyledSurface>
 }

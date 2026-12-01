@@ -111,11 +111,16 @@ const isoTime = (value: unknown) => typeof value === 'string' && value.length <=
 
 // Home Assistant media_player supported_features bits.
 const mediaFeatures = { pause: 1, setVolume: 4, previous: 16, next: 32, play: 16384 } as const
+// Home Assistant's TURN_ON (128) and TURN_OFF (256): Haku offers power only when the player has both.
+const mediaPowerBits = 128 | 256
 
 function mediaFeatureSet(value: HomeAssistantState) {
   const features = value.attributes.supported_features
   const bits = typeof features === 'number' && Number.isSafeInteger(features) && features >= 0 ? features : 0
-  return Object.fromEntries(Object.entries(mediaFeatures).map(([action, bit]) => [action, (bits & bit) !== 0])) as Record<keyof typeof mediaFeatures, boolean>
+  return {
+    ...Object.fromEntries(Object.entries(mediaFeatures).map(([action, bit]) => [action, (bits & bit) !== 0])) as Record<keyof typeof mediaFeatures, boolean>,
+    setPower: (bits & mediaPowerBits) === mediaPowerBits,
+  }
 }
 
 function mediaState(value: HomeAssistantState) {
@@ -148,6 +153,7 @@ export function mediaReport(value: HomeAssistantState) {
   const position = positionAt ? seconds(attributes.media_position) : null
   return {
     state,
+    isOn: value.state !== 'off' && value.state !== 'standby',
     title: track ? reportText(attributes.media_title, 256) : null,
     artist: track ? reportText(attributes.media_artist, 256) : null,
     album: track ? reportText(attributes.media_album_name, 256) : null,
@@ -657,6 +663,10 @@ export async function connectHomeAssistant(
         ? { domain: 'light', service: args.isOn ? 'turn_on' : 'turn_off' } : undefined
     }
     if (resource.capability === climate) return climateService(action, args, resource.state, lastModes.get(resource.state.entity_id))
+    if (resource.capability === media && action === 'setPower') {
+      return mediaFeatureSet(resource.state).setPower && typeof args.isOn === 'boolean' && Object.keys(args).length === 1
+        ? { domain: 'media_player', service: args.isOn ? 'turn_on' : 'turn_off' } : undefined
+    }
     if (resource.capability !== media || !Object.hasOwn(mediaFeatures, action) || !mediaFeatureSet(resource.state)[action as keyof typeof mediaFeatures]) {
       return undefined
     }

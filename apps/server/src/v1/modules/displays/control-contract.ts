@@ -48,6 +48,7 @@ const confirmations: Readonly<Record<string, (args: Record<string, unknown>, rep
   'media.playback.v1/play': (_args, report) => field(report, 'state') === 'playing',
   'media.playback.v1/pause': (_args, report) => field(report, 'state') === 'paused',
   'media.playback.v1/setVolume': (args, report) => field(report, 'volume') === args.volume,
+  'media.playback.v1/setPower': (args, report) => field(report, 'isOn') === args.isOn,
   'climate.control.v1/setPower': (args, report) => field(report, 'isOn') === args.isOn,
   // A target confirms within a hundredth, since providers round to their own step.
   'climate.control.v1/setTarget': (args, report) => typeof field(report, 'target') === 'number'

@@ -224,14 +224,18 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => z.discriminatedUnion('type', 
 export const isPaletteRef = (value: unknown): value is { palette: string } =>
   typeof value === 'object' && value !== null && !('op' in value) && 'palette' in value
 
+// `when` on a colour or image background: while it's false the tile shows the system surface (Media with nothing playing).
 const background = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('system') }),
   // A palette colour, or an expression over the data (ADR-032): #rrggbb, such as a weather condition matched to a colour,
   // or an image whose average colour is taken (album artwork). The fallback palette colour paints the tile while there is
   // no usable colour (no artwork, or while it loads), so a widget that is always tinted never shows the system surface.
-  z.strictObject({ kind: z.literal('color'), color: z.union([z.strictObject({ palette: key }), expression]), fallback: z.strictObject({ palette: key }).optional() }),
+  z.strictObject({
+    kind: z.literal('color'), color: z.union([z.strictObject({ palette: key }), expression]), fallback: z.strictObject({ palette: key }).optional(),
+    when: expression.optional(),
+  }),
   z.strictObject({ kind: z.literal('gradient'), from: z.strictObject({ palette: key }), to: z.strictObject({ palette: key }), angle: z.int().min(0).max(359).optional() }),
-  z.strictObject({ kind: z.literal('image'), source: imageSource }),
+  z.strictObject({ kind: z.literal('image'), source: imageSource, when: expression.optional() }),
 ])
 
 const shape = z.enum(['standard', 'capsule'])
@@ -239,6 +243,8 @@ const layout = z.strictObject({
   footprint: footprintKey,
   /** Overrides the shape for this footprint; see v2LayoutShape for the default. */
   shape: shape.optional(),
+  /** Overrides the package's background for this footprint, such as full-bleed artwork on a large Media tile. */
+  background: background.optional(),
   root: node,
   ambient: node.optional(),
   interactive: node.optional(),
@@ -333,19 +339,22 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
     }
   })
 
-  if (manifest.container?.background) {
-    const bg = manifest.container.background
-    if (bg.kind === 'color' && !isPaletteRef(bg.color)) checkExpression(bg.color, ['container', 'background', 'color'], { inRepeat: false })
+  const checkBackground = (bg: z.infer<typeof background>, at: (string | number)[]) => {
+    if (bg.kind === 'color' && !isPaletteRef(bg.color)) checkExpression(bg.color, [...at, 'color'], { inRepeat: false })
+    if ((bg.kind === 'color' || bg.kind === 'image') && bg.when !== undefined) checkExpression(bg.when, [...at, 'when'], { inRepeat: false })
     const refs: [string, string][] = bg.kind === 'color'
       ? [...(isPaletteRef(bg.color) ? [['color', bg.color.palette] as [string, string]] : []), ...(bg.fallback ? [['fallback', bg.fallback.palette] as [string, string]] : [])]
       : bg.kind === 'gradient' ? [['from', bg.from.palette], ['to', bg.to.palette]] : []
     for (const [field, name] of refs) {
-      if (!Object.hasOwn(palette, name)) invalid(['container', 'background', field], `Declare ${name} in the palette.`)
+      if (!Object.hasOwn(palette, name)) invalid([...at, field], `Declare ${name} in the palette.`)
     }
     if (bg.kind === 'image' && 'asset' in bg.source && !Object.hasOwn(images, bg.source.asset)) {
-      invalid(['container', 'background', 'source', 'asset'], `Declare image ${bg.source.asset} in assets.`)
+      invalid([...at, 'source', 'asset'], `Declare image ${bg.source.asset} in assets.`)
     }
+    if (bg.kind === 'image' && 'bind' in bg.source) checkExpression(bg.source, [...at, 'source'], { inRepeat: false })
   }
+  if (manifest.container?.background) checkBackground(manifest.container.background, ['container', 'background'])
+  manifest.layouts.forEach((item, index) => { if (item.background) checkBackground(item.background, ['layouts', index, 'background']) })
 
   function textBackground(appearance: 'light' | 'dark') {
     const bg = manifest.container?.background
