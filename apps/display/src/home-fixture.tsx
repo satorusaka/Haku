@@ -1,10 +1,10 @@
 // The Haku DS "Home · Final v2" boards (ADR-032, HAK-140, HAK-141) on the reference 800 × 480 grid: the built-in
-// widgets where Haku has one (Clock, Date, Calendar, Media, Light, Climate) and SDK templates for the rest.
+// widgets where Haku has one (Clock, Date, Calendar, Media, Light, Climate, Weather) and SDK templates for the rest.
 // /display/fixture?home&theme=solid-dark (solid-light, glass-dark, glass-light).
 import { useState } from 'react'
 import type { V1RuntimeWidgetState, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
 import { defaultDisplayStyle, StyledSurface, WidgetV2, type DisplayStyle, type DisplayWidget } from '@haku/renderer-react'
-import { bind, Caption, HStack, Icon, Label, setting, Shape, Spacer, templates, Value, VStack, Well } from '@haku/sdk'
+import { bind, setting, templates } from '@haku/sdk'
 import builtins from '@haku/sdk/builtins'
 import { fixtureCapabilities, pages, type Theme } from './templates-fixture.tsx'
 
@@ -18,24 +18,18 @@ const pkg = (key: string, capability: string, layouts: Record<string, V2WidgetNo
   layouts: Object.entries(layouts).map(([footprint, root]) => ({ footprint, root })),
 })
 
-// Weather 4×2: the reading on the surface and the hourly rain chance as a dot matrix in a well.
-const hours = [[24, 10, 1], [25, 11, 2], [26, 12, 4], [26, 13, 5], [25, 14, 4], [24, 15, 2]] as const
-const weather = HStack([
-  VStack([HStack([Caption(setting('label')), Spacer(), Icon('cloud')], { align: 'start' }), Spacer(), Value(bind('x.value')), Label(bind('x.detail'))], { gap: 0 }),
-  Well([HStack(hours.map(([temp, hour, rain]) => VStack([
-    Caption(`${temp}`), Spacer(),
-    ...Array.from({ length: 6 }, (_, dot) => Shape('circle', 5 - dot < rain ? 'accent' : 'fill')),
-    Spacer(), Caption(`${hour}`),
-  ], { gap: 1, align: 'center' })), { justify: 'between', align: 'stretch' })], { gap: 0 }),
-], { gap: 3.5, align: 'stretch' })
-
 type Tile = { name: string; col: number; row: number; cols: number; rows: number; pkg: V2WidgetPackage; value?: unknown; actions?: string[]; label?: string; input?: string }
 const builtin = (key: keyof typeof builtins) => builtins[key].package
+/** A weather.forecast.v1 report with hours given as [hour, temperature], in the display's local time. */
+export const weatherReport = (condition: string, temperature: number, high: number, low: number, hours: [number, number][]) => ({
+  condition, temperature, unit: '°C', high, low, humidity: 78,
+  hourly: hours.map(([hour, temp]) => ({ time: `2026-11-21T${String(hour).padStart(2, '0')}:00:00`, condition, temperature: temp, precipitation: 40 })),
+})
 
 export const homeTiles: Tile[] = [
   { name: 'Clock', col: 0, row: 0, cols: 2, rows: 2, pkg: builtin('clock'), label: 'Singapore' },
   { name: 'Date', col: 2, row: 0, cols: 2, rows: 2, pkg: builtin('date') },
-  { name: 'Weather', col: 4, row: 0, cols: 4, rows: 2, pkg: pkg('weather', 'fixture.reading.v1', { '4x2': weather }), value: { value: '24°', detail: 'Rain at 14:00' }, label: 'Singapore' },
+  { name: 'Weather', col: 4, row: 0, cols: 4, rows: 2, pkg: builtin('weather'), input: 'weather', label: 'Singapore', value: weatherReport('rainy', 24, 32, 25, [[10, 24], [11, 25], [12, 26], [13, 26], [14, 25]]) },
   { name: 'Front door', col: 8, row: 0, cols: 2, rows: 2, pkg: pkg('lock', 'fixture.lock.v1', only(IconSwitch({ input: 'x', action: 'setLocked', value: bind('x.locked'), name: setting('label'), icon: 'lock', state: { on: 'Locked', off: 'Unlocked' } }), '2x2')),
     value: { locked: true }, actions: ['setLocked'], label: 'Front door' },
   { name: 'Calendar', col: 0, row: 2, cols: 4, rows: 2, pkg: builtin('calendar'), input: 'calendar',

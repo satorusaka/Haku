@@ -188,3 +188,37 @@ describe('tinted media (ADR-032)', async () => {
     expect(screen.queryByRole('button', { name: 'Play' })).toBeNull()
   })
 })
+
+describe('tinted weather (ADR-032)', async () => {
+  const { default: builtins } = await import('@haku/sdk/builtins')
+  const weather = builtins.weather.package
+  const report = (condition: string | null) => ({
+    condition, temperature: 25.4, unit: '°C', high: 32, low: 24, humidity: 78,
+    hourly: [8, 9, 10, 11, 12, 13].map(hour => ({ time: `2026-12-01T${String(hour).padStart(2, '0')}:00:00`, condition: 'rainy', temperature: 20 + hour, precipitation: 40 })),
+  })
+  const mountWeather = (value: unknown, cols = 4) => render(<WidgetV2 widget={{ ...widget, bindings: { weather: id(3) }, settings: { label: 'Singapore' } }} manifest={weather}
+    cols={cols} rows={2} capabilities={capabilities} locale="en-GB"
+    state={{ instanceId: widget.id, availableActions: [], inputs: { weather: { availability: 'ready', receivedAt: new Date().toISOString(), value: value as never } } }} />)
+  const tint = () => (document.querySelector('article.hd2') as HTMLElement).style.getPropertyValue('--hd2-custom')
+
+  it('takes its colour from the condition and shows the next five hours', () => {
+    mountWeather(report('rainy'))
+    expect(document.querySelector('article.hd2')).toHaveAttribute('data-on', 'custom')
+    const rainy = tint()
+    expect(screen.getByText('25°')).toBeInTheDocument()
+    expect(screen.getByText('Rain')).toBeInTheDocument()
+    expect(screen.getByText('08')).toBeInTheDocument()
+    expect(screen.getByText('12')).toBeInTheDocument()
+    expect(screen.queryByText('13')).toBeNull()
+    document.body.innerHTML = ''
+    mountWeather(report('sunny'), 2)
+    expect(tint()).not.toBe(rainy)
+    expect(screen.getByText('Sunny')).toBeInTheDocument()
+  })
+
+  it('stays tinted with the slate when the condition is unknown', () => {
+    mountWeather(report(null), 2)
+    expect(document.querySelector('article.hd2')).toHaveAttribute('data-on', 'custom')
+    expect(tint()).toMatch(/#[0-9a-f]{6}/)
+  })
+})

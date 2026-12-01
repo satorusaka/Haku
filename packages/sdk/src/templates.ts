@@ -3,7 +3,7 @@
 // `only`. Authors supply data and names; the system owns the finish, type, spacing and shapes.
 import type { V2Expression, V2IconName, V2WidgetNode } from '@haku/contracts'
 import {
-  and, bind, Button as ButtonNode, eq, Caption, fallback, format, HStack, Icon, Image, Label, not, Slider as SliderNode, Spacer, Stepper as StepperNode, Text,
+  and, bind, Button as ButtonNode, eq, Caption, fallback, format, HStack, Icon, Image, Label, match, not, or, item, Repeat, Slider as SliderNode, Spacer, Stepper as StepperNode, Text,
   Title, Toggle, Value, VStack,
 } from './index.ts'
 
@@ -272,5 +272,81 @@ export function Climate({ input, name }: ClimateOptions): Layouts<'2x1' | '2x2' 
       ], { gap: 0 }),
       target('vertical', [Caption('Target')]),
     ], { gap: 0, align: 'stretch' }),
+  }
+}
+
+export type WeatherOptions = {
+  /** An input with the weather.forecast.v1 capability. */
+  input: string
+  name: Expr
+}
+
+/** What each condition is called on the tile. */
+export const weatherWords: Record<string, string> = {
+  sunny: 'Sunny', 'clear-night': 'Clear', 'partly-cloudy': 'Partly cloudy', cloudy: 'Cloudy', fog: 'Fog', rainy: 'Rain',
+  pouring: 'Pouring', lightning: 'Lightning', 'lightning-rainy': 'Thunderstorm', snowy: 'Snow', 'snowy-rainy': 'Sleet',
+  hail: 'Hail', windy: 'Windy', exceptional: 'Unusual weather',
+}
+
+/**
+ * The colour a Weather tile takes for each condition (ADR-032), from the "Custom widget backgrounds" board: sunny blue
+ * and rain slate are the board's own; the rest follow them. The renderer clamps each under the satin finish.
+ */
+export const weatherColors: Record<string, string> = {
+  sunny: '#3f78b0', 'clear-night': '#36406e', 'partly-cloudy': '#4c6d92', cloudy: '#5b6672', fog: '#646b74', rainy: '#59647a',
+  pouring: '#4b526a', lightning: '#4d4a6e', 'lightning-rainy': '#4d4a6e', snowy: '#6b7f99', 'snowy-rainy': '#62728a',
+  hail: '#62728a', windy: '#4f7884', exceptional: '#6b5b7a',
+}
+
+/** The slate a Weather tile shows while it has no condition. */
+export const weatherPalette = { weather: { light: '#59647a', dark: '#59647a' } }
+/** A Weather package's background: the condition's colour, else the slate. */
+export const weatherContainer = (input: string) => ({
+  background: { kind: 'color' as const, color: match(bind(`${input}.condition`), weatherColors), fallback: { palette: 'weather' } },
+})
+
+/** The condition's glyph, one icon drawn by condition. */
+export function weatherIcon(condition: Expr): V2WidgetNode[] {
+  const glyphs: [V2IconName, string[]][] = [
+    ['sun', ['sunny']], ['moon', ['clear-night']], ['sun-cloud', ['partly-cloudy']], ['cloud', ['cloudy', 'fog', 'exceptional']],
+    ['rain', ['rainy', 'pouring', 'lightning-rainy']], ['flash', ['lightning']], ['snow', ['snowy', 'snowy-rainy', 'hail']], ['wind', ['windy']],
+  ]
+  return glyphs.map(([icon, conditions]) => Icon(icon, { when: conditions.length === 1 ? eq(condition, conditions[0]!) : or(...conditions.map(item => eq(condition, item))) }))
+}
+
+/**
+ * Weather, always tinted by the condition (ADR-032), from the "Custom widget backgrounds" board. 2×2: the place and the
+ * condition's glyph, the temperature, the condition, and today's high and low. 4×2 adds the next five hours. Spread
+ * `weatherContainer(input)` and `weatherPalette` into the package.
+ */
+export function Weather({ input, name }: WeatherOptions): Layouts<'2x2' | '4x2'> {
+  const field = (path: string) => bind(`${input}.${path}`)
+  const degrees = (value: Expr) => format.number(value, { digits: 0, unit: '°' })
+  const now = Text(degrees(field('temperature')), { role: 'display', lines: 1, when: field('temperature') })
+  const words = match(field('condition'), weatherWords)
+  const highLow = [
+    Label('H', { lines: 1, when: field('high') }), Label(degrees(field('high')), { lines: 1, when: field('high') }),
+    Label('L', { lines: 1, when: field('low') }), Label(degrees(field('low')), { lines: 1, when: field('low') }),
+  ]
+  const top = HStack([Title(name, { lines: 1 }), Spacer(), ...weatherIcon(field('condition'))], { gap: 1, align: 'start' })
+  const hour = VStack([
+    Caption(format.hour(item('time')), { lines: 1 }),
+    Text(degrees(item('temperature')), { role: 'label', lines: 1, weight: 'medium', color: 'primary' }),
+  ], { gap: 0.5, align: 'center' })
+  return {
+    // As the board draws them: the temperature just under the place; at 2×2 the condition and high and low sit at the
+    // foot, at 4×2 the summary follows the temperature and the hours sit beside it.
+    '2x2': VStack([
+      top,
+      now,
+      Spacer(),
+      VStack([Text(words, { role: 'label', lines: 1, weight: 'medium', color: 'primary', when: field('condition') }), HStack(highLow, { gap: 1 })], { gap: 0 }),
+    ], { gap: 2, align: 'stretch' }),
+    '4x2': VStack([
+      top,
+      HStack([now, Spacer(), Repeat(`${input}.hourly`, 5, hour, { axis: 'horizontal', gap: 2.5 })], { gap: 2, align: 'center' }),
+      HStack([Label(words, { lines: 1, when: field('condition') }), Label('·', { when: and(field('condition'), field('high')) }), ...highLow], { gap: 1 }),
+      Spacer(),
+    ], { gap: 2, align: 'stretch' }),
   }
 }

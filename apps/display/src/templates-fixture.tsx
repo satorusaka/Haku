@@ -9,6 +9,16 @@ import { bind, setting, templates } from '@haku/sdk'
 
 const { Button, IconSwitch, Media, Mode, only, Readout, Slider, Stepper, Switch } = templates
 
+/** A Weather package tinted by its condition, as the built-in is. */
+const weatherPkg = (footprint: '2x2' | '4x2'): V2WidgetPackage => ({
+  ...pkg('weather', 'weather.forecast.v1', only(templates.Weather({ input: 'x', name: setting('label') }), footprint)),
+  palette: templates.weatherPalette, container: templates.weatherContainer('x'),
+})
+/** A weather.forecast.v1 report with hours as [hour, temperature] in the display's local time. */
+const weatherValue = (condition: string, temperature: number, high: number, low: number, hours: [number, number][]) => ({
+  condition, temperature, unit: '°C', high, low, humidity: 78,
+  hourly: hours.map(([hour, temp]) => ({ time: `2026-11-21T${String(hour).padStart(2, '0')}:00:00`, condition, temperature: temp, precipitation: 40 })),
+})
 /** A Media package tinted from its artwork, as the built-in is. */
 const tinted = (base: V2WidgetPackage): V2WidgetPackage => ({ ...base, palette: templates.mediaPalette, container: templates.mediaContainer('x') })
 
@@ -158,7 +168,7 @@ function TileView({ tile, index, style }: { tile: Tile; index: number; style: Di
     instanceId: widget.id, availableActions: (tile.actions ?? []).map(action => ({ inputKey: 'x', action: action as 'setPower' })),
     inputs: { x: { availability: tile.availability ?? 'ready', receivedAt: now.toISOString(), value: value as never } },
   }
-  const element = <WidgetV2 widget={widget} manifest={tile.pkg} cols={tile.cols} rows={tile.rows} style={style} state={state} now={now} feedback={tile.feedback}
+  const element = <WidgetV2 widget={widget} manifest={tile.pkg} cols={tile.cols} rows={tile.rows} style={style} state={state} now={now} locale="en-GB" feedback={tile.feedback}
     capabilities={fixtureCapabilities} onIntent={intent => {
       const args = intent.args as Record<string, unknown>
       setValue((current: unknown) => {
@@ -200,10 +210,8 @@ export const customTiles: Tile[] = [
     value: { state: 'playing', title: 'Glass Lines', artist: 'Tele', artwork: artwork(), supports: { play: true, pause: true, next: true, previous: true } }, actions: ['play', 'pause'], label: 'Media' },
   { name: 'Media · artwork olive', x: 361.6, y: 60, ...size(u4, v2), pkg: tinted(pkg('media', 'media.playback.v1', only(media, '4x2'))),
     value: { state: 'playing', title: 'Mushi', artist: 'Tele', artwork: artwork('#2a2716', '#e0d496'), supports: { play: true, pause: true, next: true, previous: true } }, actions: ['play', 'pause'], label: 'Media' },
-  { name: 'Weather · drizzle (bound colour)', x: 40, y: 222.67, ...size(u4, v2), pkg: custom(pkg('readout', 'fixture.reading.v1', only(indoor, '2x2')), { kind: 'color', color: { bind: 'x.color' } }),
-    value: { value: '25°', detail: 'Drizzle · H 32° L 25°', color: '#59647a' }, label: 'Singapore', cols: 2, rows: 2 },
-  { name: 'Weather · sunny 2×2', x: 683.2, y: 60, ...size(u2, v2), pkg: custom(pkg('readout', 'fixture.reading.v1', only(indoor, '2x2')), brand, '#3f78b0'),
-    value: { value: '31°', detail: 'Sunny · H 33° L 26°' }, label: 'Singapore' },
+  { name: 'Weather · drizzle', x: 40, y: 222.67, ...size(u4, v2), pkg: weatherPkg('4x2'), value: weatherValue('rainy', 25, 32, 25, [[8, 26], [9, 27], [10, 29], [11, 30], [12, 31]]), label: 'Singapore' },
+  { name: 'Weather · sunny 2×2', x: 683.2, y: 60, ...size(u2, v2), pkg: weatherPkg('2x2'), value: weatherValue('sunny', 31, 33, 26, []), label: 'Singapore' },
   { name: 'Brand · homelab 2×2', x: 848, y: 60, ...size(u2, v2), pkg: custom(pkg('readout', 'fixture.reading.v1', only(indoor, '2x2')), brand, '#4b3f8c'),
     value: { value: '12/12', detail: 'Proxmox · 3 nodes' }, label: 'Homelab' },
   { name: 'Brand switch · On', x: 1012.8, y: 60, ...size(u2, v1), pkg: custom(pkg('switch', 'fixture.dimmer.v1', only(light, '2x1')), brand, '#4b3f8c'),
