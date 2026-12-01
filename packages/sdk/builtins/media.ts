@@ -1,4 +1,4 @@
-import { and, bind, Button, Caption, defineWidget, eq, fallback, HStack, Icon, Image, not, setting, Spacer, templates, Text, Title, VStack } from '../src/index.ts'
+import { and, bind, Button, Caption, defineWidget, eq, fallback, HStack, Image, not, setting, Spacer, templates, Text, Title, VStack } from '../src/index.ts'
 
 // Media (ADR-032) for media.playback.v1, always tinted: the tile takes the artwork's colour under the satin finish, and a
 // slate while there is no artwork ("Custom widget backgrounds · satin" board). At 4×2 the artwork, NOW PLAYING, title and
@@ -22,7 +22,7 @@ export default defineWidget({
   palette: templates.mediaPalette,
   container: templates.mediaContainer('media'),
   layouts: {
-    '2x2': VStack([HStack([Spacer(), Icon('music')], { gap: 0 }), Spacer(), heading, templates.mediaPlayPause('media', { pill: true })], { gap: 1, align: 'stretch' }),
+    '2x2': VStack([Spacer(), heading, templates.mediaPlayPause('media', { pill: true })], { gap: 1, align: 'stretch' }),
     '4x2': templates.Media({ input: 'media', label: setting('label') })['4x2'],
     '4x4': VStack([
       Image(bind('media.artwork'), { fit: 'fill', when: bind('media.artwork') }),

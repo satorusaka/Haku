@@ -189,7 +189,7 @@ export type MediaOptions = {
 }
 
 /**
- * Media 4×2, always tinted (ADR-032): artwork on the left; a music glyph in the corner; NOW PLAYING, the title and the
+ * Media 4×2, always tinted (ADR-032): artwork on the left; NOW PLAYING, the title and the
  * artist; and one Play/Pause pill. Spread `mediaContainer(input)` and `mediaPalette` into the package so the tile takes
  * its colour from the artwork, and a slate while there is none.
  */
@@ -200,7 +200,6 @@ export function Media({ input, label = 'Now playing' }: MediaOptions): Layouts<'
     '4x2': HStack([
       Image(field('artwork'), { fit: 'fill' }),
       VStack([
-        HStack([Spacer(), Icon('music')], { gap: 0 }),
         Spacer(),
         VStack([
           Caption(label),
