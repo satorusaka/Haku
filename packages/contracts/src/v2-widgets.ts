@@ -204,7 +204,7 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => z.discriminatedUnion('type', 
   }),
   z.strictObject({
     ...common, ...control, ...content, type: z.literal('button'), label: expression.optional(), icon: iconRef.optional(),
-    /** Inside a tile: `flat` (default) is a glyph target region, as in Media transport; `pill` is a filled capsule with its label, as the tinted Media's Play/Pause. */
+    /** Inside a tile: `flat` (default) is a glyph target region, as in Media transport; `pill` is a filled capsule with its label. */
     presentation: z.enum(['flat', 'pill']).optional(),
     args: z.record(key, expression).refine(args => Object.keys(args).length <= 8, 'A button passes at most 8 arguments.').optional(),
   }),
