@@ -1,7 +1,7 @@
 // Version 2 primitives beyond the core text and value nodes (HAK-113): layout, icons, images,
 // repeats, drawing and controls. Each reads the display style variables, so Tinted and Low power apply.
 import { createElement, useEffect, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
-import type { V2WidgetNode } from '@haku/contracts'
+import type { V2IconRef, V2WidgetNode } from '@haku/contracts'
 import { display, evaluate, truthy, type Scope } from './expressions.ts'
 import { namedIcons, type IconData } from './icons.ts'
 import { available, controlArgument, renderNode, resolveColor, Transition, type Context } from './widget.tsx'
@@ -44,10 +44,18 @@ export function Icon({ data, label, color }: { data: IconData | string | undefin
   </svg>
 }
 
-function iconData(icon: { name: string } | { asset: string } | undefined, context: Context) {
-  if (!icon) return undefined
+/** An icon's drawing: a named Haku icon, a bundled asset, or the Haku icon a setting names (its default when unknown). */
+export function iconFor(icon: V2IconRef, context: Context) {
   if ('name' in icon) return namedIcons[icon.name as keyof typeof namedIcons]
+  if ('setting' in icon) {
+    const named = (value: unknown) => typeof value === 'string' && Object.hasOwn(namedIcons, value) ? namedIcons[value as keyof typeof namedIcons] : undefined
+    return named(context.scope.settings[icon.setting]) ?? named(context.manifest.settingDefaults[icon.setting])
+  }
   return context.manifest.assets?.icons?.[icon.asset]
+}
+
+function iconData(icon: V2IconRef | undefined, context: Context) {
+  return icon ? iconFor(icon, context) : undefined
 }
 
 function Slider({ node, context, path }: { node: RangeNode; context: Context; path: string }) {

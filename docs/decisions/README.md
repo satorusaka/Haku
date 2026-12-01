@@ -33,6 +33,7 @@
 | [ADR-030 · Display settings live on the server](ADR-030-display-settings.md) | Accepted on 29 November 2026. Implementation pending. |
 | [ADR-031 · Widget SDK and style system](ADR-031-widget-sdk-and-style-system.md) | Accepted on 29 November 2026. Style system and primitives amended by ADR-032. |
 | [ADR-032 · Surface controls and widget finish](ADR-032-surface-controls-and-widget-finish.md) | Accepted on 1 December 2026. Implementation pending. |
+| [ADR-033 · Generic controls and basic widgets](ADR-033-generic-controls-and-basic-widgets.md) | Accepted on 1 December 2026. Retires the Light widget. |
 
 **Proposed** awaits a decision. **Accepted** records a decision approved by the project owner. **Superseded** remains as history and links to its replacement. **Rejected** records a considered decision that was declined.
 

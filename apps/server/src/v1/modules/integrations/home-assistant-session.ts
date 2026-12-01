@@ -6,6 +6,7 @@ import { HaRejected, HaSocket } from '../../../platform/home-assistant-socket.ts
 import { AdapterProtocolError } from './adapter-ingress.ts'
 import { dialAdapterSocket, resolveHomeAssistantHttp } from './adapter-socket.ts'
 import { readHttpImage } from './bounded-http.ts'
+import { controlAvailable, controlCapabilities, controlDomains, controlLevel, controlMode, controlNumber, controlPower, controlPress, controlReport, controlService } from './home-assistant-controls.ts'
 import type { AdapterSessionOutcome, AdapterSessionUpdate } from './external-session.ts'
 
 const light = 'light.power.v1'
@@ -48,6 +49,10 @@ const state = z.object({
     swing_mode: z.unknown().optional(), swing_modes: z.unknown().optional(),
     swing_horizontal_mode: z.unknown().optional(), swing_horizontal_modes: z.unknown().optional(),
     temperature_unit: z.unknown().optional(), humidity: z.unknown().optional(),
+    // Generic controls (ADR-033).
+    supported_color_modes: z.unknown().optional(), percentage: z.unknown().optional(), current_position: z.unknown().optional(),
+    min: z.unknown().optional(), max: z.unknown().optional(), step: z.unknown().optional(),
+    unit_of_measurement: z.unknown().optional(), options: z.unknown().optional(),
   }),
 })
 const statesSchema = z.array(state).max(maximumHomeAssistantEntries)
@@ -69,6 +74,21 @@ function capabilityOf(id: string) {
   return Object.hasOwn(domains, domain) ? domains[domain] : undefined
 }
 
+/** Whether Haku maps the entity's domain at all: a domain with its own capability, or one with generic controls (ADR-033). */
+function mapped(id: string) {
+  return capabilityOf(id) !== undefined || controlDomains.has(id.slice(0, id.indexOf('.')))
+}
+
+/**
+ * Every capability an entity reports, its primary one first. A light reports light.power.v1 for the widgets placed
+ * before ADR-033, then the generic controls (control.level.v1 only when it dims).
+ */
+function capabilitiesOf(value: HomeAssistantState): string[] {
+  const own = capabilityOf(value.entity_id)
+  if (own === light) return [light, ...controlCapabilities(value)]
+  return own ? [own] : controlCapabilities(value)
+}
+
 function reportsPower(value: HomeAssistantState | null) {
   return value?.state === 'on' || value?.state === 'off'
 }
@@ -77,6 +97,7 @@ function reportsPower(value: HomeAssistantState | null) {
 function available(value: HomeAssistantState | null) {
   if (!value) return false
   if (capabilityOf(value.entity_id) === light) return reportsPower(value)
+  if (!capabilityOf(value.entity_id)) return controlAvailable(value)
   return value.state !== 'unavailable' && value.state !== 'unknown'
 }
 
@@ -306,12 +327,21 @@ export function weatherReport(value: HomeAssistantState, hourlyResult: unknown, 
   }
 }
 
-function observation(key: string, value: HomeAssistantState, unit?: string): Observation {
+function observation(key: string, value: HomeAssistantState, unit?: string, capability = capabilitiesOf(value)[0]!): Observation {
   const reportedAt = reportedTime(value.last_updated)
-  const capability = capabilityOf(value.entity_id)!
   if (!available(value)) return { key, capability, reportedAt, availability: 'unavailable', value: null }
+  if (capability.startsWith('control.')) {
+    const report = controlReport(capability, value)
+    return report ? { key, capability, reportedAt, availability: 'ready', value: report as Observation['value'] & object }
+      : { key, capability, reportedAt, availability: 'unavailable', value: null }
+  }
   const report = capability === light ? lightReport(value) : capability === climate ? climateReport(value, unit) : mediaReport(value)
   return { key, capability, reportedAt, availability: 'ready', value: report }
+}
+
+/** One observation for each capability the resource reports. */
+function observations(key: string, value: HomeAssistantState, capabilities: readonly string[], unit?: string) {
+  return capabilities.map(capability => observation(key, value, unit, capability))
 }
 
 /** Whether a state change starts or stops something a display reacts to: a light switching, or playback starting or stopping. */
@@ -412,8 +442,9 @@ export async function connectHomeAssistant(
           const resource = known.get(entity)
           if (!resource || !next) continue
           const label = entityLabel(next)
-          if (label !== resource.descriptor.label) {
-            resource.descriptor = { ...resource.descriptor, label }
+          const capabilities = capabilitiesOf(next)
+          if (label !== resource.descriptor.label || (capabilities.length && capabilities.join() !== resource.descriptor.capabilities.join())) {
+            resource.descriptor = { ...resource.descriptor, label, ...(capabilities.length ? { capabilities } : {}) }
             updates.push(resource.descriptor)
           }
           if (fetched.has(resource.capability)) {
@@ -441,7 +472,7 @@ export async function connectHomeAssistant(
           resource.state = next
           resource.available = available(next)
           rememberMode(entity, next)
-          reports.push(observation(resource.descriptor.key, next, temperatureUnit))
+          reports.push(...observations(resource.descriptor.key, next, resource.descriptor.capabilities, temperatureUnit))
         }
         for (let start = 0; start < updates.length && !status; start += adapterV1BatchSize) {
           await emit({ ...envelope(), type: 'resources.changed', upserts: updates.slice(start, start + adapterV1BatchSize), retiredKeys: [] })
@@ -472,7 +503,7 @@ export async function connectHomeAssistant(
     const event = stateEvent.safeParse(incoming)
     if (!event.success) return
     const { entity_id: entity, old_state: previous, new_state: next } = event.data.data
-    if (!capabilityOf(entity) || (next && next.entity_id !== entity)) return
+    if (!mapped(entity) || (next && next.entity_id !== entity)) return
     if (live && !next && known.has(entity)) {
       close('offline')
       return
@@ -560,7 +591,7 @@ export async function connectHomeAssistant(
 
   async function refreshStates() {
     try {
-      const entities = statesSchema.parse(await channel.request({ type: 'get_states' })).filter(item => capabilityOf(item.entity_id))
+      const entities = statesSchema.parse(await channel.request({ type: 'get_states' })).filter(item => mapped(item.entity_id))
       if (status) return
       if (entities.length !== readable.size || entities.some(item => !readable.has(item.entity_id))) {
         close('offline')
@@ -584,7 +615,8 @@ export async function connectHomeAssistant(
       const account = providerUser.parse(await channel.request({ type: 'auth/current_user' }))
       await emit({
         ...envelope(), type: 'ready', major: 1, adapterName: 'Home Assistant', adapterVersion: '1',
-        providerInstanceId: account.id, capabilities: [light, media, calendar, climate, weather],
+        providerInstanceId: account.id,
+        capabilities: [light, media, calendar, climate, weather, controlPower, controlLevel, controlNumber, controlPress, controlMode],
       })
       if (status) return
       await channel.request({ type: 'subscribe_events', event_type: 'state_changed' })
@@ -603,10 +635,13 @@ export async function connectHomeAssistant(
       const resourceKeys = new Set<string>()
       const calendars: string[] = []
       for (const item of statesSchema.parse(stateResult)) {
-        const capability = capabilityOf(item.entity_id)
-        if (!capability) continue
+        if (!mapped(item.entity_id)) continue
         if (readable.has(item.entity_id)) throw new AdapterProtocolError('Home Assistant state contains duplicate entities.')
         readable.add(item.entity_id)
+        const capabilities = capabilitiesOf(item)
+        const capability = capabilities[0]
+        // A cover that neither opens, closes nor moves to a position offers nothing to control.
+        if (!capability) continue
         const entry = registry.get(item.entity_id)
         if (!entry || entry.disabled_by) continue
         const key = entry.id
@@ -614,12 +649,12 @@ export async function connectHomeAssistant(
           throw new AdapterProtocolError('Home Assistant entity catalog is invalid.')
         }
         resourceKeys.add(key)
-        const descriptor: AdapterV1Resource = { key, label: entityLabel(item), capabilities: [capability] }
+        const descriptor: AdapterV1Resource = { key, label: entityLabel(item), capabilities }
         const at = reportedTime(item.last_updated)
         const resource = { descriptor, capability, observedAt: at, eventAt: at, available: available(item), state: item }
         known.set(item.entity_id, resource)
         rememberMode(item.entity_id, item)
-        if (!fetched.has(capability)) reports.push(observation(key, item, temperatureUnit))
+        if (!fetched.has(capability)) reports.push(...observations(key, item, capabilities, temperatureUnit))
         else if (resource.available) calendars.push(item.entity_id)
         else reports.push(unavailableFetched(resource))
       }
@@ -652,6 +687,7 @@ export async function connectHomeAssistant(
   /** The Home Assistant service call for an action, or undefined when the entity doesn't offer it. */
   function serviceFor(invocation: AdapterV1Invocation, resource: HomeAssistantResource) {
     const { action, args } = invocation
+    if (invocation.capability.startsWith('control.')) return controlService(invocation.capability, action, args, resource.state)
     if (resource.capability === light) {
       if (action === 'setLevel') {
         // Brightness as a percentage; level 0 turns the light off, as Home Assistant and Apple Home treat it (HAK-99).
@@ -731,7 +767,7 @@ export async function connectHomeAssistant(
     for (const [entity, resource] of known) {
       if (resource.descriptor.key !== invocation.key) continue
       // Lights take setPower with a boolean isOn or setLevel with a 0-100 level; media players the actions their features allow; calendars none.
-      const call = invocation.capability === resource.capability ? serviceFor(invocation, resource) : undefined
+      const call = resource.descriptor.capabilities.includes(invocation.capability) ? serviceFor(invocation, resource) : undefined
       if (!call || !canInvoke(entity, resource)) return false
       invoking.add(invocation.key)
       void callService(invocation, entity, resource, call)

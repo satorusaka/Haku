@@ -45,6 +45,17 @@ const confirmations: Readonly<Record<string, (args: Record<string, unknown>, rep
   'light.power.v1/setLevel': (args, report) => args.level === 0
     ? field(report, 'isOn') === false
     : field(report, 'isOn') === true && typeof field(report, 'level') === 'number' && Math.abs((field(report, 'level') as number) - (args.level as number)) <= 1,
+  // Generic controls (ADR-033). A level confirms within a percent, and level 0 confirms as off when the device switches.
+  'control.power.v1/setPower': (args, report) => field(report, 'isOn') === args.isOn,
+  'control.level.v1/setPower': (args, report) => field(report, 'isOn') === args.isOn,
+  'control.level.v1/setLevel': (args, report) => {
+    const level = field(report, 'level')
+    if (args.level === 0 && typeof field(report, 'isOn') === 'boolean') return field(report, 'isOn') === false
+    return typeof level === 'number' && Math.abs(level - (args.level as number)) <= 1
+  },
+  'control.number.v1/setValue': (args, report) => typeof field(report, 'value') === 'number'
+    && Math.abs((field(report, 'value') as number) - (args.value as number)) < 1e-6,
+  'control.mode.v1/setMode': (args, report) => field(report, 'mode') === args.mode,
   'media.playback.v1/play': (_args, report) => field(report, 'state') === 'playing',
   'media.playback.v1/pause': (_args, report) => field(report, 'state') === 'paused',
   'media.playback.v1/setVolume': (args, report) => field(report, 'volume') === args.volume,

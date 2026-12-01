@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react"
 import { gridRect, referenceProfile } from "@haku/contracts"
 import { DisplaySurface } from "@haku/renderer-react"
-import { BulbIcon, Clock01Icon, DashboardSquare01Icon, GridViewIcon, MusicNote01Icon, Package01Icon, Search01Icon, SnowflakeIcon, SunCloud01Icon, ThermometerIcon } from "@hugeicons/core-free-icons"
+import { BulbIcon, Clock01Icon, SlidersHorizontalIcon, DashboardSquare01Icon, GridViewIcon, MusicNote01Icon, Package01Icon, Search01Icon, SnowflakeIcon, SunCloud01Icon, ThermometerIcon } from "@hugeicons/core-free-icons"
 import type { IconSvgElement } from "@hugeicons/react"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
@@ -9,7 +9,8 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogClose, DialogDescription, DialogPopup, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
-import { defaultFootprint, footprintsFor, newWidget, nodesOf, placementSizes, WidgetPreview, type CatalogEntry, type WidgetCatalog } from "./catalog"
+import { defaultFootprint, footprintsFor, lightKey, newWidget, nodesOf, placementSizes, WidgetPreview, type CatalogEntry, type WidgetCatalog } from "./catalog"
+import { sliderKey } from "./light-migration"
 import type { Footprint } from "./placement"
 
 /** One widget at one size, as the picker offers it. */
@@ -18,6 +19,7 @@ const choiceId = (entry: CatalogEntry, size: Footprint) => `${entry.id}:${size.c
 
 type Category = { id: string; label: string; icon: IconSvgElement }
 const categories: Category[] = [
+  { id: "controls", label: "Controls", icon: SlidersHorizontalIcon },
   { id: "lights", label: "Lights", icon: BulbIcon },
   { id: "time", label: "Time & date", icon: Clock01Icon },
   { id: "media", label: "Media", icon: MusicNote01Icon },
@@ -34,6 +36,7 @@ function categoryOf(entry: CatalogEntry) {
   const extension = extensionCategory(entry)
   if (extension) return extension
   const capabilities = Object.values(entry.manifest.inputs).map(input => input.capability)
+  if (capabilities.some(capability => capability.startsWith("control."))) return "controls"
   if (capabilities.includes("light.power.v1")) return "lights"
   if (capabilities.includes("climate.control.v1")) return "climate"
   if (capabilities.includes("weather.forecast.v1")) return "weather"
@@ -71,7 +74,12 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
   const [query, setQuery] = useState("")
   const [category, setCategory] = useState<string>("all")
   const [chosen, setChosen] = useState<string[]>([])
-  const entries = useMemo(() => [...catalog.values()].sort((a, b) => a.title.localeCompare(b.title)), [catalog])
+  // The Light widget is retired once the basic controls are installed (ADR-033); placed Lights still render.
+  const entries = useMemo(() => {
+    const all = [...catalog.values()]
+    const retired = all.some(entry => entry.key === sliderKey) ? new Set([lightKey]) : new Set<string>()
+    return all.filter(entry => !retired.has(entry.key)).sort((a, b) => a.title.localeCompare(b.title))
+  }, [catalog])
   const extensionCategories: (Category & { section: string })[] = [...new Map(entries.flatMap(entry => entry.extension ? [[extensionCategory(entry)!, {
     id: extensionCategory(entry)!, label: entry.extension.title, icon: Package01Icon,
     section: `${entry.extension.title} · Extension ${entry.extension.version}`,

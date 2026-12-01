@@ -68,7 +68,7 @@ export const Label = (text: Expr, options: Partial<Options<'text', 'text' | 'rol
 export const Title = (text: Expr, options: Partial<Options<'text', 'text' | 'role'>> = {}) => Text(text, { ...options, role: 'title' })
 export const Caption = (text: Expr, options: Partial<Options<'text', 'text' | 'role'>> = {}) => Text(text, { ...options, role: 'caption' })
 export const Value = (value: Expr, options: Options<'value', 'value'> = {}): V2WidgetNode => ({ type: 'value', ...options, value })
-export const Icon = (icon: V2IconName | { asset: string }, options: Options<'icon', 'icon'> = {}): V2WidgetNode =>
+export const Icon = (icon: V2IconName | { asset: string } | { setting: string }, options: Options<'icon', 'icon'> = {}): V2WidgetNode =>
   ({ type: 'icon', ...options, icon: typeof icon === 'string' ? { name: icon } : icon })
 export const Image = (source: { asset: string } | Expr, options: Options<'image', 'source'> = {}): V2WidgetNode =>
   ({ type: 'image', ...options, source: source !== null && typeof source === 'object' && ('asset' in source || 'bind' in source) ? source as { asset: string } | { bind: string } : { bind: String(source) } })

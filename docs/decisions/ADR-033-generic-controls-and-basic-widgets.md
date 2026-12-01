@@ -1,0 +1,42 @@
+# ADR-033 · Generic controls and basic widgets
+
+**Status** · Accepted by the project owner on 1 December 2026 (clean-up pass, option "New generic capabilities"). Amends [ADR-031](ADR-031-widget-sdk-and-style-system.md) (standard capabilities, icon references) and [ADR-032](ADR-032-surface-controls-and-widget-finish.md) (the templates become built-in widgets). Retires the built-in Light widget.
+
+## Context
+
+The surface-control templates from ADR-032 (Switch, Icon switch, Slider, Stepper, Button, Mode, Readout) only reached the display through purpose-built widgets. Light was the only built-in control, and it was tied to `light.power.v1`. Home Assistant offers many more entities that switch, dim, set a number, run or choose: switches, fans, covers, numbers, buttons, scenes, scripts and selects. Each would have needed its own capability and widget.
+
+## Decision
+
+### Generic control capabilities
+
+Five standard capabilities describe what a device can do, whatever it is:
+
+| Capability | Report | Action | Home Assistant |
+| --- | --- | --- | --- |
+| `control.power.v1` | `isOn` | `setPower` | light, switch, input_boolean, fan; a cover that only opens and closes (open is on) |
+| `control.level.v1` | `level` 0 to 100, `isOn` | `setLevel`, `setPower` | a dimmable light (brightness), a fan with speeds (percentage), a cover with a position |
+| `control.number.v1` | `value`, `min`, `max`, `step`, `unit` | `setValue` | number, input_number |
+| `control.press.v1` | nothing | `press` | button, input_button, scene, script |
+| `control.mode.v1` | `mode`, `modes` (up to 16) | `setMode` | select, input_select |
+
+A resource reports every capability it supports, its primary one first. A light reports `light.power.v1`, `control.power.v1` and, when it dims, `control.level.v1`. Whether a light dims comes from Home Assistant's colour modes: a light whose only mode is `onoff` switches but doesn't dim. Integrations without colour modes dim when they report a brightness.
+
+### Basic widgets
+
+Each template becomes a built-in widget bound to one capability: Switch and Icon switch (`control.power.v1`), Slider (`control.level.v1`), Stepper (`control.number.v1`), Button (`control.press.v1`), Mode (`control.mode.v1`, up to five options at 4×1 until the More drawer lands) and Readout (`sensor.number.v1`). A widget's label defaults to the bound resource's name. Studio keeps following the resource's name until the Editor types their own label.
+
+### Pickable icons
+
+An icon reference may name a string setting, `{ "setting": "icon" }`, as well as a Haku icon or an asset. The setting's default must be a Haku icon name. The renderer draws the icon the setting names, or the default when the name is unknown. Studio offers the Haku icon set for any setting an icon node refers to. Switch, Icon switch, Slider and Button use this.
+
+### Retiring Light
+
+Studio no longer offers Light once the basic widgets are installed. When the Editor opens, placed Lights become Sliders (when the light dims and is shown as a level: 1×2, 2×2, 4×1 or 4×2) or Switches (otherwise, shrinking to the nearest Switch size). The label and resource carry over, with a bulb icon. The change shows as unsaved until the Editor saves the draft. The Light definition stays seeded so published revisions keep rendering until they are republished.
+
+## Consequences
+
+- New Home Assistant entity types reach the display without new widgets.
+- `light.power.v1` stays for existing extension widgets and published revisions; new widgets should use the control capabilities.
+- A select with more than five options shows its first five until the More drawer (HAK-143).
+- Readouts still bind only to `sensor.number.v1`.

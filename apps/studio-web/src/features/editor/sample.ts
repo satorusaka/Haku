@@ -5,8 +5,8 @@ import { catalogOf, type CatalogEntry } from "./catalog"
 
 export const sampleLightId = "00000000-0000-4000-8000-000000000010"
 export const sampleResources = [
-  { id: "00000000-0000-4000-8000-000000000011", label: "Desk lamp", availability: "ready", allowDeviceControl: true, capabilities: ["light.power.v1"] },
-  { id: "00000000-0000-4000-8000-000000000012", label: "Pendant", availability: "ready", allowDeviceControl: false, capabilities: ["light.power.v1"] },
+  { id: "00000000-0000-4000-8000-000000000011", label: "Desk lamp", availability: "ready", allowDeviceControl: true, capabilities: ["light.power.v1", "control.power.v1", "control.level.v1"] },
+  { id: "00000000-0000-4000-8000-000000000012", label: "Pendant", availability: "ready", allowDeviceControl: false, capabilities: ["light.power.v1", "control.power.v1"] },
   { id: "00000000-0000-4000-8000-000000000013", label: "Living room temperature", availability: "ready", allowDeviceControl: false, capabilities: ["sensor.number.v1"] },
 ] as const
 
@@ -25,6 +25,11 @@ const entries: CatalogEntry[] = [
   { id: sampleLightId, key: "haku.light", title: "Light", manifest: light.package },
   { id: "00000000-0000-4000-8000-000000000015", key: "haku.clock", title: "Clock", manifest: clock.package },
   { id: "00000000-0000-4000-8000-000000000016", key: "haku.text", title: "Text", manifest: text.package },
+  // The basic controls (ADR-033); with them installed the picker no longer offers Light.
+  ...(["switch", "icon-switch", "slider", "stepper", "button", "mode", "readout"] as const).map((name, index) => ({
+    id: `00000000-0000-4000-8000-0000000001${String(index).padStart(2, "0")}`, key: builtins[name].package.key,
+    title: builtins[name].package.title, manifest: builtins[name].package,
+  })),
   { id: sampleTemperatureId, key: "fixture.temperature", title: "Temperature", manifest: temperaturePackage, extension: { title: "Sample temperature readout", version: "1.1.0" } },
 ]
 export const sampleCatalog = catalogOf(entries)

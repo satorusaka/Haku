@@ -265,6 +265,56 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
       setLevel: { args: { type: 'object', properties: { level: { type: 'integer', minimum: 0, maximum: 100 } }, required: ['level'] } },
     },
   },
+  // Generic controls (ADR-033): any integration maps what it can switch, dim, set, press or choose to these, and the
+  // basic widgets (Switch, Icon switch, Slider, Stepper, Button, Mode) bind to them.
+  {
+    name: 'control.power.v1',
+    // Something that switches on and off: a light, a plug, a fan, a cover (open is on).
+    report: { type: 'object', properties: { isOn: { type: 'boolean' } }, required: ['isOn'] },
+    actions: { setPower: { args: { type: 'object', properties: { isOn: { type: 'boolean' } }, required: ['isOn'] } } },
+  },
+  {
+    name: 'control.level.v1',
+    // A 0-100 level: a dimmable light's brightness, a fan's speed, a cover's position. isOn is reported when the device
+    // also switches; level 0 then means off.
+    report: { type: 'object', properties: { level: { type: 'integer', minimum: 0, maximum: 100 }, isOn: { type: 'boolean' } }, required: ['level'] },
+    actions: {
+      setLevel: { args: { type: 'object', properties: { level: { type: 'integer', minimum: 0, maximum: 100 } }, required: ['level'] } },
+      setPower: { args: { type: 'object', properties: { isOn: { type: 'boolean' } }, required: ['isOn'] } },
+    },
+  },
+  {
+    name: 'control.number.v1',
+    // A settable number with its range and step: a target humidity, a timer, an input_number.
+    report: {
+      type: 'object',
+      properties: {
+        value: { type: 'number' }, min: { type: 'number' }, max: { type: 'number' },
+        step: { type: 'number', minimum: 0.001 }, unit: { type: 'string', maxLength: 32, nullable: true },
+      },
+      required: ['value', 'min', 'max', 'step'],
+    },
+    actions: { setValue: { args: { type: 'object', properties: { value: { type: 'number' } }, required: ['value'] } } },
+  },
+  {
+    name: 'control.press.v1',
+    // Something to press or run: a button, a scene, a script. It reports nothing beyond being reachable.
+    report: { type: 'object', properties: {}, required: [] },
+    actions: { press: { args: { type: 'object', properties: {}, required: [] } } },
+  },
+  {
+    name: 'control.mode.v1',
+    // One option from a list: a select, an input_select, a fan preset.
+    report: {
+      type: 'object',
+      properties: {
+        mode: { type: 'string', maxLength: 64, nullable: true },
+        modes: { type: 'array', items: { type: 'string', maxLength: 64 }, maxItems: 16 },
+      },
+      required: ['mode', 'modes'],
+    },
+    actions: { setMode: { args: { type: 'object', properties: { mode: { type: 'string', maxLength: 64 } }, required: ['mode'] } } },
+  },
   {
     name: 'sensor.number.v1',
     report: { type: 'object', properties: { value: { type: 'number' }, unit: { type: 'string', maxLength: 32 } }, required: ['value'] },

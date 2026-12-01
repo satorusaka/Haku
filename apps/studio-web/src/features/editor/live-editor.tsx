@@ -28,6 +28,7 @@ import { publicationChanges, PublishReview, reviewIssues, sameConfiguration, typ
 import { EditorWorkspace } from "./workspace"
 import type { WidgetCatalog } from "./catalog"
 import { useWidgetCatalog } from "./use-widget-catalog"
+import { migrateLights } from "./light-migration"
 import { appearanceSummary, editorStyle } from "@/features/displays/display-settings"
 import { needsScreen, recalibration } from "./screen"
 import { DisplaySettingsSheet, useSettingsSaver } from "@/features/displays/display-settings-sheet"
@@ -105,11 +106,19 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, re
   const settings = useDisplaySettings(displayId)
   const saveSettings = useSettingsSaver(displayId)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [store] = useState(() => createEditorStore(fromServer(initial)))
+  // Placed Light widgets become Sliders and Switches (ADR-033); the change shows as unsaved until the Editor saves it.
+  const [loaded] = useState(() => {
+    const base = fromServer(initial)
+    return { base, ...migrateLights(base, catalog, resources) }
+  })
+  const [store] = useState(() => createEditorStore(loaded.draft))
   const draft = useStore(store, state => state.draft)
-  const [saved, setSaved] = useState<SaveSnapshot>(() => ({ document: draft, version: initial.version, revision: initial.activeRevisionId }))
+  const [saved, setSaved] = useState<SaveSnapshot>(() => ({ document: loaded.base, version: initial.version, revision: initial.activeRevisionId }))
   const [view, setView] = useState<"draft" | "published">("draft")
   const [status, setStatus] = useState("")
+  // Shown beside Unsaved changes until the migrated draft is saved.
+  const migrated = loaded.count > 0 && saved.document === loaded.base
+    ? ` · ${loaded.count === 1 ? "A Light is" : `${loaded.count} Lights are`} now ${loaded.count === 1 ? "a Slider or Switch" : "Sliders and Switches"}` : ""
   const [error, setError] = useState<unknown>(null)
   const [conflict, setConflict] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -310,7 +319,7 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, re
   const pagesLink = `/displays/${displayId}?tab=pages`
   // Save state sits beside the display name in the top bar, where editors look for document status.
   const saveState = (dirty || status) ? <span role="status" className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-haku-secondary">
-    {dirty && <span aria-hidden className="size-1.5 rounded-full bg-warning" />}{dirty ? "Unsaved changes" : status}
+    {dirty && <span aria-hidden className="size-1.5 rounded-full bg-warning" />}{dirty ? `Unsaved changes${migrated}` : status}
   </span> : null
   const feedback = <>
     {published && <p role="status" className="text-xs text-haku-secondary">
