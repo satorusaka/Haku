@@ -352,7 +352,8 @@ try {
   await cdp('Page.reload')
   await until('offline reopen from the installed shell', async () => await pageTitle() === 'Home' && await bodyContains('Offline'))
   assert.equal(await power('disabled'), undefined)
-  assert.equal(await lightValue(), 'Off')
+  // The saved state reopens as Stale, a status, so it takes the On/Off line's place on the tile (display-runtime.md, states).
+  assert.equal(await evaluate('[...document.querySelectorAll("article.hd2 .hd2-text")].some(node => node.textContent.trim() === "Stale")'), true)
   await network(false)
   await until('reconnect to the current publication', async () => await pageTitle() === 'Home' && !await bodyContains('Offline'))
   console.log('Chromium reopened the publication offline without a power control, then reconnected.')
