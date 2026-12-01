@@ -97,6 +97,7 @@ export const Slot = (name: string): V2WidgetNode => ({ type: 'slot', slot: name 
 
 /** Templates over the surface controls (ADR-032): templates.Switch, IconSwitch, Button, Slider, Stepper, Readout, Media. */
 export * as templates from './templates.ts'
+export { measureTargets, targetFloor, targetWarnings, type TargetRect } from './target-size.ts'
 
 // Older compositions, kept for packages built on them.
 /** A label over one large reading, such as a temperature or a percentage. */

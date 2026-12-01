@@ -59,6 +59,8 @@ Nodes come from five families:
 
 Surface controls ([ADR-032](../decisions/ADR-032-surface-controls-and-widget-finish.md)): a control at a layout root owns the whole tile. It takes `content` (up to 8 nodes, no controls inside) drawn on the surface. A toggle lights the surface, or with `presentation: "chip"` only its icon chip. A slider takes an `axis` and an optional `tap` that toggles power, and a stepper takes an `axis` and a `unit`. A control layout on one row or one column is a capsule; every other layout is a rounded rectangle. `v2LayoutShape(manifest, footprint)` decides, and a layout may set `shape` to override it where the footprint allows. Controls inside a larger tile, such as Media transport, are flat target regions sized by the 1u guideline.
 
+`@haku/sdk` ships templates over these primitives as `templates.Switch`, `IconSwitch`, `Button`, `Slider`, `Stepper`, `Mode`, `Readout` and `Media`. Each returns layouts by footprint, matching the Haku DS "Widget language v2" boards, to spread into `defineWidget({ layouts })`; `templates.only(layouts, '2x1')` keeps the footprints you want. `haku-widget preview` measures every target and warns, without rejecting, when one falls under the 44 px floor, runs outside its tile or packs more than about three into 2u. Stack gaps take half steps of 4 px.
+
 Values, names and supporting text sit directly on the surface. A `well` is the only inset screen: use it for dense data such as an hourly forecast, a dot matrix or a list. Its children count toward the render budget like a stack's.
 
 Any node can carry:
