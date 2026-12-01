@@ -27,6 +27,9 @@ export const not = (arg: Expr): Expr => ({ op: 'not', arg })
 export const fallback = (value: Expr, otherwise: Expr): Expr => ({ op: 'default', args: [value, otherwise] })
 export const clamp = (value: Expr, min: number, max: number): Expr => ({ op: 'clamp', value, min, max })
 /** Which of `steps` equal bands of `domain` a value falls in, from 0. For ramps and heatmaps. */
+/** The case whose key equals the value, else `otherwise`: `match(bind('weather.condition'), { sunny: '#3f78b0' }, '#59647a')`. */
+export const match = (value: Expr, cases: Record<string, string | number | boolean | null>, otherwise?: string | number | boolean | null): Expr =>
+  ({ op: 'match', value, cases, ...(otherwise === undefined ? {} : { otherwise }) })
 export const scale = (value: Expr, domain: [number, number], steps: number): Expr => ({ op: 'scale', value, domain, steps })
 export const format = {
   number: (value: Expr, options: { digits?: number; unit?: string } = {}): Expr => ({ op: 'format', value, style: 'number', ...options }),

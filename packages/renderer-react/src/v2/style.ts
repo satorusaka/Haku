@@ -202,6 +202,16 @@ export function clampBackground(hex: string) {
   return out
 }
 
+/**
+ * The tone a tile takes from album artwork (ADR-032): the artwork's average colour, darker and quieter, so the cover
+ * stays the brightest thing on the tile. Tuned against the board's slate and olive Media tiles (OKLCH L about 0.41,
+ * chroma under 0.03): lightness × 0.8 within 0.36 to 0.44, chroma × 0.65 up to 0.06. clampBackground runs after.
+ */
+export function artworkTone(hex: string) {
+  const { l, c, h } = hexToOklch(hex)
+  return oklchToHex({ l: Math.min(0.44, Math.max(0.36, l * 0.8)), c: Math.min(0.06, c * 0.65), h })
+}
+
 /** #rrggbb plus an alpha, as #rrggbbaa. */
 export function withAlpha(hex: string, alpha: number) {
   return hex.slice(0, 7) + Math.round(Math.min(1, Math.max(0, alpha)) * 255).toString(16).padStart(2, '0')

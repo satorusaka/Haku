@@ -9,6 +9,9 @@ import { bind, setting, templates } from '@haku/sdk'
 
 const { Button, IconSwitch, Media, Mode, only, Readout, Slider, Stepper, Switch } = templates
 
+/** A Media package tinted from its artwork, as the built-in is. */
+const tinted = (base: V2WidgetPackage): V2WidgetPackage => ({ ...base, palette: templates.mediaPalette, container: templates.mediaContainer('x') })
+
 export type Theme = 'solid-dark' | 'solid-light' | 'glass-dark' | 'glass-light'
 export const themes: Theme[] = ['solid-dark', 'solid-light', 'glass-dark', 'glass-light']
 
@@ -102,7 +105,7 @@ export const tiles: Tile[] = [
   { name: 'Mode 4×1', x: 40, y: 672, ...size(u4, v1), pkg: pkg('mode', 'fixture.mode.v1', only(mode, '4x1')), value: { mode: 'cool' }, actions: ['setMode'], label: 'Mode' },
   { name: 'Readout 2×1', x: 369.6, y: 672, ...size(u2, v1), pkg: pkg('readout', 'fixture.reading.v1', only(indoor, '2x1')), value: { value: '22.8°', detail: '54% RH' }, label: 'Indoor' },
   { name: 'Readout 2×2 · Clock', x: 542.4, y: 672, ...size(u2, v2), pkg: pkg('readout', 'fixture.reading.v1', only(indoor, '2x2')), value: { value: '09:41', detail: 'Saturday 21 Nov' }, label: 'Singapore' },
-  { name: 'Media 4×2', x: 715.2, y: 672, ...size(u4, v2), pkg: pkg('media', 'media.playback.v1', only(media, '4x2')),
+  { name: 'Media 4×2', x: 715.2, y: 672, ...size(u4, v2), pkg: tinted(pkg('media', 'media.playback.v1', only(media, '4x2'))),
     value: { state: 'playing', title: 'Night Drive', artist: 'Analog Coast', artwork: artwork(), duration: 248, position: 100, positionAt: '2026-11-29T09:41:00.000Z', volume: 40, supports: { play: true, pause: true, next: true, previous: true, setVolume: true } },
     actions: ['previous', 'play', 'pause', 'next'], label: 'Media' },
   // States (ADR-032), below the board.
@@ -116,8 +119,9 @@ export const tiles: Tile[] = [
 ]
 
 /** The board's placeholder artwork: a blue to rust gradient. */
-function artwork() {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3c4f8c"/><stop offset="1" stop-color="#c0603e"/></linearGradient></defs><rect width="256" height="256" fill="url(#g)"/></svg>`
+/** Album artwork as the board draws it: a diagonal gradient (slate blue by default, or the olive "Mushi" cover). */
+function artwork(from = '#1f2a36', to = '#8fb0cc') {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient></defs><rect width="256" height="256" fill="url(#g)"/></svg>`
   return `data:image/svg+xml,${encodeURIComponent(svg)}`
 }
 
@@ -192,9 +196,11 @@ const brand = { kind: 'color' as const, color: { palette: 'brand' } }
 
 /** The Sketch "Custom widget backgrounds · satin" board: the same colours on a dark page, a light page and glass. */
 export const customTiles: Tile[] = [
-  { name: 'Media · artwork slate', x: 40, y: 60, ...size(u4, v2), pkg: custom(pkg('media', 'media.playback.v1', only(media, '4x2')), brand, '#3f4b58'),
-    value: { state: 'playing', title: 'Glass Lines', artist: 'Tele', artwork: artwork(), supports: { play: true, pause: true, next: true, previous: true } }, actions: ['previous', 'pause', 'next'], label: 'Media' },
-  { name: 'Weather · drizzle (bound colour)', x: 361.6, y: 60, ...size(u4, v2), pkg: custom(pkg('readout', 'fixture.reading.v1', only(indoor, '2x2')), { kind: 'color', color: { bind: 'x.color' } }),
+  { name: 'Media · artwork slate', x: 40, y: 60, ...size(u4, v2), pkg: tinted(pkg('media', 'media.playback.v1', only(media, '4x2'))),
+    value: { state: 'playing', title: 'Glass Lines', artist: 'Tele', artwork: artwork(), supports: { play: true, pause: true, next: true, previous: true } }, actions: ['play', 'pause'], label: 'Media' },
+  { name: 'Media · artwork olive', x: 361.6, y: 60, ...size(u4, v2), pkg: tinted(pkg('media', 'media.playback.v1', only(media, '4x2'))),
+    value: { state: 'playing', title: 'Mushi', artist: 'Tele', artwork: artwork('#2a2716', '#e0d496'), supports: { play: true, pause: true, next: true, previous: true } }, actions: ['play', 'pause'], label: 'Media' },
+  { name: 'Weather · drizzle (bound colour)', x: 40, y: 222.67, ...size(u4, v2), pkg: custom(pkg('readout', 'fixture.reading.v1', only(indoor, '2x2')), { kind: 'color', color: { bind: 'x.color' } }),
     value: { value: '25°', detail: 'Drizzle · H 32° L 25°', color: '#59647a' }, label: 'Singapore', cols: 2, rows: 2 },
   { name: 'Weather · sunny 2×2', x: 683.2, y: 60, ...size(u2, v2), pkg: custom(pkg('readout', 'fixture.reading.v1', only(indoor, '2x2')), brand, '#3f78b0'),
     value: { value: '31°', detail: 'Sunny · H 33° L 26°' }, label: 'Singapore' },
@@ -204,7 +210,7 @@ export const customTiles: Tile[] = [
     value: { isOn: true }, actions: ['setPower'], label: 'Desk' },
   { name: 'Brand switch · Off', x: 1012.8, y: 137.33, ...size(u2, v1), pkg: custom(pkg('switch', 'fixture.dimmer.v1', only(light, '2x1')), brand, '#4b3f8c'),
     value: { isOn: false }, actions: ['setPower'], label: 'Desk' },
-  { name: 'System surface', x: 1185.6, y: 60, ...size(u2, v2), pkg: pkg('readout', 'fixture.reading.v1', only(indoor, '2x2')), value: { value: 'Theme', detail: 'surface' }, label: 'System' },
+  { name: 'System surface', x: 361.6, y: 222.67, ...size(u2, v2), pkg: pkg('readout', 'fixture.reading.v1', only(indoor, '2x2')), value: { value: 'Theme', detail: 'surface' }, label: 'System' },
 ]
 
 /** Custom backgrounds in three bands: dark page, light page and glass (?custom). */
@@ -215,7 +221,7 @@ export function CustomFixture({ lowPower = false, tinted = false }: { lowPower?:
       const { style: partial, page } = pages[theme]
       const style: DisplayStyle = { ...defaultDisplayStyle, lowPower, ...(tinted ? { rendering: 'tinted' as const } : {}), ...partial }
       return <StyledSurface key={theme} style={style}>
-        <div data-board={theme} style={{ position: 'relative', height: 240, overflow: 'hidden', ...page }}>
+        <div data-board={theme} style={{ position: 'relative', height: 400, overflow: 'hidden', ...page }}>
           <span style={{ position: 'absolute', left: 40, top: 32, color: style.appearance === 'dark' ? '#fffffff5' : '#101214', font: '400 11px/14px "Geist Mono Variable", monospace' }}>{theme.toUpperCase()}</span>
           {customTiles.map((tile, index) => <TileView key={tile.name} tile={tile} index={index} style={style} />)}
         </div>

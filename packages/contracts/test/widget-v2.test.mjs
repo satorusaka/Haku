@@ -251,3 +251,25 @@ test('a well holds dense data, and its children count toward the render budget',
   const over = v2WidgetPackageSchema.safeParse(withLayouts([{ footprint: '1x1', root: well(30) }]))
   assert.ok(messages(over).some(message => /budget/.test(message)), JSON.stringify(messages(over)))
 })
+
+test('a background colour may be an expression over the data, with a palette fallback (tinted Weather and Media)', () => {
+  const tinted = (background, palette = { slate: { light: '#3f4b58', dark: '#3f4b58' } }) => ({ ...light, palette, container: { background } })
+  const byLevel = { op: 'match', value: { bind: 'light.isOn' }, cases: { true: '#3f78b0' }, otherwise: '#59647a' }
+  const ok = v2WidgetPackageSchema.safeParse(tinted({ kind: 'color', color: byLevel, fallback: { palette: 'slate' } }))
+  assert.ok(ok.success, JSON.stringify(ok.error?.issues))
+  const undeclared = v2WidgetPackageSchema.safeParse(tinted({ kind: 'color', color: { bind: 'light.isOn' }, fallback: { palette: 'night' } }))
+  assert.deepEqual(paths(undeclared), ['container.background.fallback'])
+  const unknownInput = v2WidgetPackageSchema.safeParse(tinted({ kind: 'color', color: { op: 'match', value: { bind: 'weather.condition' }, cases: { sunny: '#3f78b0' } } }))
+  assert.ok(paths(unknownInput)?.some(path => path.startsWith('container.background.color')), JSON.stringify(paths(unknownInput)))
+  const empty = v2WidgetPackageSchema.safeParse(tinted({ kind: 'color', color: { op: 'match', value: { bind: 'light.isOn' }, cases: {} } }))
+  assert.equal(empty.success, false)
+})
+
+test('a button inside a tile may be a pill', () => {
+  const pill = presentation => withLayouts([{ footprint: '2x2', root: { type: 'stack', children: [
+    { type: 'text', text: 'Lamp', role: 'title' },
+    { type: 'button', input: 'light', action: 'setPower', args: { isOn: false }, label: 'Off', icon: { name: 'power' }, presentation },
+  ] } }])
+  assert.ok(v2WidgetPackageSchema.safeParse(pill('pill')).success, JSON.stringify(v2WidgetPackageSchema.safeParse(pill('pill')).error?.issues))
+  assert.equal(v2WidgetPackageSchema.safeParse(pill('round')).success, false)
+})
