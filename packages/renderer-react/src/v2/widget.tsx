@@ -9,7 +9,7 @@ import { display, evaluate, truthy, type Scope } from './expressions.ts'
 import { renderPrimitive } from './primitives.tsx'
 import { SurfaceArticle } from './surface-control.tsx'
 import { useDisplayStyle } from './surface.tsx'
-import { isLight, rampColor, tintColor, typeRoles, type DisplayStyle } from './style.ts'
+import { clampBackground, rampColor, withAlpha, tintColor, typeRoles, type DisplayStyle } from './style.ts'
 
 export type Context = {
   widget: DisplayWidget
@@ -66,24 +66,39 @@ export function resolveColor(color: V2Color | undefined, context: Context, accen
 }
 
 /** The container background after the replacement rules: Glass and Tinted keep the system surface. */
-function background(context: Context): { style: CSSProperties; on?: 'light' | 'dark' } {
+const hexColor = /^#[0-9a-f]{6}$/i
+
+/**
+ * The widget's own background. A colour or gradient (ADR-032) is clamped to mid brightness and kept in every
+ * appearance, Glass (at about 85%, blurred), Tinted and Low power; the satin sheen, rim and shadow go on top and text on
+ * it is white. An image keeps a dark scrim.
+ */
+function background(context: Context): { style: CSSProperties; on?: 'light' | 'dark' | 'custom' } {
   const bg = context.manifest.container?.background
   const { surface, rendering, appearance } = context.style
-  if (!bg || bg.kind === 'system' || rendering === 'tinted') return { style: {} }
-  if (bg.kind === 'image') {
-    const url = 'asset' in bg.source ? context.manifest.assets?.images?.[bg.source.asset]?.path : evaluate(bg.source, context.scope)
-    if (typeof url !== 'string' || !url) return { style: {} }
-    const src = 'asset' in bg.source ? context.assetUrl(url) : url
-    return { on: 'dark', style: { backgroundImage: `linear-gradient(#0000 30%, #000a), url("${src.replace(/["\\]/g, '')}")`, backgroundSize: 'cover', backgroundPosition: 'center' } }
+  if (!bg || bg.kind === 'system') return { style: {} }
+  if (bg.kind !== 'image') {
+    const hex = (name: string) => context.manifest.palette?.[name]?.[appearance]
+    const paint = (color: string | undefined) => {
+      if (!color || !hexColor.test(color)) return undefined
+      const clamped = clampBackground(color)
+      return surface === 'glass' ? withAlpha(clamped, 0.85) : clamped
+    }
+    let base: string | undefined
+    if (bg.kind === 'color') {
+      const color = paint('palette' in bg.color ? hex(bg.color.palette) : display(evaluate(bg.color, context.scope)))
+      base = color && `linear-gradient(${color}, ${color})`
+    } else {
+      const from = paint(hex(bg.from.palette)), to = paint(hex(bg.to.palette))
+      base = from && to ? `linear-gradient(${bg.angle ?? 180}deg, ${from}, ${to})` : undefined
+    }
+    return base ? { on: 'custom', style: { '--hd2-custom': base } as CSSProperties } : { style: {} }
   }
-  if (surface === 'glass') return { style: {} }
-  const hex = (name: string) => context.manifest.palette?.[name]?.[appearance]
-  if (bg.kind === 'color') {
-    const color = hex(bg.color.palette)
-    return color ? { on: isLight(color) ? 'light' : 'dark', style: { background: color } } : { style: {} }
-  }
-  const from = hex(bg.from.palette), to = hex(bg.to.palette)
-  return from && to ? { on: isLight(from) ? 'light' : 'dark', style: { background: `linear-gradient(${bg.angle ?? 180}deg, ${from}, ${to})` } } : { style: {} }
+  if (rendering === 'tinted') return { style: {} }
+  const url = 'asset' in bg.source ? context.manifest.assets?.images?.[bg.source.asset]?.path : evaluate(bg.source, context.scope)
+  if (typeof url !== 'string' || !url) return { style: {} }
+  const src = 'asset' in bg.source ? context.assetUrl(url) : url
+  return { on: 'dark', style: { backgroundImage: `linear-gradient(#0000 30%, #000a), url("${src.replace(/["\\]/g, '')}")`, backgroundSize: 'cover', backgroundPosition: 'center' } }
 }
 
 export function Transition({ kind, value, children }: { kind?: V2WidgetNode['transition']; value: string; children: ReactNode }) {

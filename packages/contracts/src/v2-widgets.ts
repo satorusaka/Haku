@@ -196,7 +196,8 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => z.discriminatedUnion('type', 
 
 const background = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('system') }),
-  z.strictObject({ kind: z.literal('color'), color: z.strictObject({ palette: key }) }),
+  // A palette colour, or a colour from bound data (album artwork, a weather condition) as #rrggbb (ADR-032).
+  z.strictObject({ kind: z.literal('color'), color: z.union([z.strictObject({ palette: key }), z.strictObject({ bind: bindPath })]) }),
   z.strictObject({ kind: z.literal('gradient'), from: z.strictObject({ palette: key }), to: z.strictObject({ palette: key }), angle: z.int().min(0).max(359).optional() }),
   z.strictObject({ kind: z.literal('image'), source: imageSource }),
 ])
@@ -301,7 +302,8 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
 
   if (manifest.container?.background) {
     const bg = manifest.container.background
-    const refs: [string, string][] = bg.kind === 'color' ? [['color', bg.color.palette]] : bg.kind === 'gradient' ? [['from', bg.from.palette], ['to', bg.to.palette]] : []
+    if (bg.kind === 'color' && 'bind' in bg.color) checkExpression(bg.color, ['container', 'background', 'color', 'bind'], { inRepeat: false })
+    const refs: [string, string][] = bg.kind === 'color' ? 'palette' in bg.color ? [['color', bg.color.palette]] : [] : bg.kind === 'gradient' ? [['from', bg.from.palette], ['to', bg.to.palette]] : []
     for (const [field, name] of refs) {
       if (!Object.hasOwn(palette, name)) invalid(['container', 'background', field], `Declare ${name} in the palette.`)
     }
@@ -312,7 +314,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
 
   function textBackground(appearance: 'light' | 'dark') {
     const bg = manifest.container?.background
-    const entry = bg?.kind === 'color' ? palette[bg.color.palette] : undefined
+    const entry = bg?.kind === 'color' && 'palette' in bg.color ? palette[bg.color.palette] : undefined
     return entry ? entry[appearance] : referenceSurface[appearance]
   }
 

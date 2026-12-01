@@ -99,6 +99,20 @@
   box-shadow: var(--hd2-lit-shadow), inset 0 1px 0 var(--hd2-lit-highlight);
 }
 /* Text over an author background follows that background, not the display appearance. */
+/* A widget's own background (ADR-032): clamped mid-tone colour under the satin sheen, a bright glass rim and white text,
+   the same in every theme. The key colour is not used for lit state on it: lit brightens the colour instead. */
+[data-haku-display-theme] .hd2[data-on="custom"] {
+  --hd2-primary: #ffffff; --hd2-secondary: #ffffffbf; --hd2-tertiary: #ffffff8c; --hd2-icon-color: #ffffff;
+  --hd2-fill: #ffffff26; --hd2-fill-strong: #ffffff33; --hd2-edge: #ffffff33; --hd2-hairline: #ffffff2e;
+  --hd2-accent: #ffffff; --hd2-accent-text: #ffffff; --hd2-level-edge: #ffffff; --hd2-pressed-bottom: #00000033;
+  --hd2-lit-text: #ffffff; --hd2-lit-text-secondary: #ffffffbf; --hd2-lit-icon: #ffffff; --hd2-chip-on: #ffffff59; --hd2-chip-off: #ffffff26;
+  --hd2-well: #00000040; --hd2-well-text: #ffffff;
+  --hd2-rim: linear-gradient(to bottom right, #ffffff73 0%, #ffffff14 45%, #ffffff33 100%);
+  background: var(--hd2-custom-sheen), var(--hd2-custom);
+  box-shadow: var(--hd2-custom-shadow), inset 0 1px 0 #ffffff40;
+}
+[data-haku-display-theme] .hd2[data-on="custom"][data-lit] { background: linear-gradient(#ffffff40, #ffffff1f), var(--hd2-custom-sheen), var(--hd2-custom); box-shadow: var(--hd2-custom-shadow), inset 0 1px 0 #ffffff73; }
+[data-haku-display-theme] .hd2[data-on="custom"][data-interactive]:has(> .hd2-surface:active:not([aria-disabled])) { background: linear-gradient(#0000002e, #0000002e), var(--hd2-custom); }
 [data-haku-display-theme] .hd2[data-on="light"] { --hd2-primary: #101214; --hd2-secondary: #101214a3; --hd2-tertiary: #10121466; --hd2-fill: #1012140f; --hd2-fill-strong: #10121421; --hd2-edge: #10121426; }
 [data-haku-display-theme] .hd2[data-on="dark"] { --hd2-primary: #fffffff5; --hd2-secondary: #ffffffb3; --hd2-tertiary: #ffffff7a; --hd2-fill: #ffffff14; --hd2-fill-strong: #ffffff29; --hd2-edge: #ffffff29; }
 [data-haku-display-theme] .hd2 > .hd2-stack { flex: 1; }
