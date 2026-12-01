@@ -17,10 +17,6 @@ const playPause = HStack([
   Button('media', 'play', { icon: { name: 'play' }, when: and(bind('media.supports.play'), not(playing)) }),
   Button('media', 'pause', { icon: { name: 'pause' }, when: and(bind('media.supports.pause'), playing) }),
 ], { gap: 0 })
-const heading = VStack([
-  Caption(setting('label')),
-  VStack([Title(title, { lines: 1 }), Label(bind('media.artist'), { lines: 1, when: not(idle) })], { gap: 1 }),
-], { gap: 1.5 })
 const large = templates.Media({ input: 'media', label: setting('label') })['4x2']
 const progress = Progress(fallback(bind('media.position'), 0), bind('media.duration'), { at: bind('media.positionAt'), running: playing, when: bind('media.duration') })
 // The power button, when the player can be switched and the Owner hasn't turned it off in the widget's settings.
