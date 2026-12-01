@@ -1,0 +1,120 @@
+# ADR-032 · Surface controls and widget finish
+
+**Status** · Accepted by the project owner on 1 December 2026. Amends [ADR-031](ADR-031-widget-sdk-and-style-system.md) (style system and primitives) and the Display runtime section of the [design direction](../design/direction.md). Design reference: Haku DS, page "Widget language v2".
+
+## Context
+
+The display language makes the readout well the default home for a value. The version 2 renderer draws every `value` node as a near-black well in both appearances, and about half the tiles in the Haku DS Home sample sit in one. Tiles read as bezels around black rectangles, and the light appearance gets a dark hole in every tile.
+
+Controls are small parts inside the tile. The Light 2×2 shows its state three times (LED, well, button word), and its only target is a 34 px button. Touch targets have a 44 CSS px floor, which is about half a grid cell (1u is about 70 × 69 px at 100% on 800 × 480). The slider is a native range input with a thin thumb and no vertical form.
+
+Home control surfaces such as iOS Control Center make the whole tile the control and show state on its surface. The SPEC-01 primitives on the moodboard keep their LCD well for dense readouts only. ADR-031 already plans templates and a `capsule` shape, so most of the change fits format version 2.
+
+## Decision
+
+### The surface is the control
+
+A control tile is the control from edge to edge, and its surface shows the state. Labels, icons and values sit on the surface and never take touches of their own. A tile that mixes information and actions (Media, Climate) divides into regions, each a target sized by the 1u guideline, not necessarily full height or full width.
+
+| Template | Gesture | State |
+| --- | --- | --- |
+| Switch (1×1, 2×1, 2×2) | Tap anywhere | Off is the standard surface; on is the lit surface |
+| Icon switch | Tap anywhere | Neutral surface; the icon chip is lit when on. For locks and crowded switch rows |
+| Button | Tap anywhere | Press darkens the surface and sinks it 1 px |
+| Slider, vertical or horizontal | Relative drag anywhere; tap toggles if the capability has power | Edge-lit level: a glowing key-colour line at the value over a faint key tint |
+| Stepper | Tap a half; hold to repeat | Value on the surface |
+| Mode | Tap a segment | Flush full-height segments split by hairlines; the selected one is lit |
+| Readout | None | Large Geist Light value and mono label on the surface |
+
+A slider takes any drag that starts on it, horizontal ones included, so page swipes start on other tiles, gaps or the edge zones ([ADR-029](ADR-029-display-navigation.md)).
+
+### Targets
+
+Targets aim for about 1u, one grid cell, which scales with zoom. This is a guideline, not a validation rule. A row may fit three targets in 2u (media transport and similar rows). 44 CSS px stays the floor.
+
+### Wells are for screens
+
+The well holds dense data only: charts, dot matrices, hourly forecasts and lists. A single value, a ring or a control state never sits in one. Solid wells are near-black in dark and a light recess in light; Glass wells are smoked.
+
+### Shapes
+
+Switches, buttons, steppers and sliders that are one row or one column are capsules (a circle at 1×1). Mode tiles and information tiles are rounded rectangles at every size. Corner radius follows the display's corner scale.
+
+### Finish
+
+| Part | Dark | Light |
+| --- | --- | --- |
+| Standard surface | Satin gradient lit from the top, 1 px top highlight, soft shadow | Satin light gray, white highlight |
+| Rim | Glass rim: bright top left, fading through the sides | White highlight rim, no dark edge |
+| Lit surface | Key colour at mid lightness, dark text, faint key glow | Same, slightly lighter |
+| Glass | Smoked | Frost |
+| Depth | Controls sit flush; depth appears only on press | Same |
+
+The key colour marks what is lit: the lit surface, the icon chip, LEDs and level edges. Lit, lit text, lit icon and edge colours derive from each key in OKLCH, so every key preset gets its own lit tile.
+
+### Type and spacing
+
+Labels use Geist Mono 11. Supporting text uses Geist 13, names Geist 14 or 16 semibold, and values Geist Light at 24, 32 or 40. Content sits 14 px in (16 px in capsules), and the top and bottom lines of 2×2 and 4×2 tiles align across a page. Icons are 24 px, or 20 px inside a 40 px chip.
+
+### Custom backgrounds
+
+A widget may set its own background: an album colour for Media, a condition colour for Weather, or a brand colour. The colour is clamped to mid brightness (OKLCH lightness about 0.40 to 0.52, chroma up to about 0.10), so white text passes 4.5:1 on both themes. The system lays the satin finish on top. The theme, Tinted rendering and the key colour don't change it. Glass keeps it at about 85% with blur, and Low power drops the sheen.
+
+### States, gestures and accessibility
+
+| Case | How comparable systems handle it | Rule |
+| --- | --- | --- |
+| Stale, unavailable, pending, failed and read-only | Apple Home greys the tile and shows "No Response"; Home Assistant shows "Unavailable" and disables the tile | Stale and unavailable dim the whole tile to 45% and drop the lit tint to an outline; pending flips at once and shows SENDING after the delay; failed returns to the reported state with its tag; read-only keeps the state and drops pressed depth |
+| 1×1 switch state | Control Center changes the glyph as well as the fill | The icon changes too (filled glyph when on), so state never rests on colour alone |
+| Swipe starting on a switch or button | Control Center pages over buttons; sliders keep the drag | Only sliders capture drags. A drag starting on any other control pages and doesn't fire it |
+| Slider maths | Control Center: the full tile length covers the full range, relative to where the finger starts | Full tile length equals the full range; values snap to the capability's step; the value shows large while dragging; one command on release, plus throttled updates while dragging for lights |
+| Slider at zero | Apple Home and Home Assistant treat brightness 0 as off | Dragging to 0 turns the light off; tapping restores the last level |
+| Stepper commands | Home Assistant debounces the climate target | Taps and hold-repeat update the number at once and send one command about 600 ms after the last change |
+| Mixed or group state | Apple Home shows a count; Home Assistant shows an indeterminate state | A mixed state: half-lit surface plus a count label such as "2 of 4" |
+| Colour lights | Apple Home tints the tile with the bulb's colour | Optional: a colour light's lit tint follows the bulb colour, clamped like custom backgrounds, with the key colour as fallback |
+| Night dimming and Ambient | iOS StandBy dims and shifts red at night | In night dimming the lit tint drops to a low-lightness version and glows turn off |
+| Rendering cost | WidgetKit has no blur; Material avoids layered shadows | Low power drops the glows, background blur and second shadow; [HAK-106](https://linear.app/haku-displays/issue/HAK-106) measures the finish within the render budget |
+| Accessibility semantics | WidgetKit and Glance map controls to switch and slider roles | Surface controls expose switch, slider and spinbutton roles with value and label; arrow keys step sliders and steppers; the focus ring wraps the whole tile |
+| Contrast with any key | Material derives on-colours from its tonal palette | Lit text and icon are derived and checked for 4.5:1 against the lit tint for every preset and any custom key |
+| Right-to-left and long names | Platforms mirror horizontal sliders | Horizontal fill grows from the start edge; names truncate on one line, as the long-value rules already say |
+| Visual regression | — | Renderer fixtures for each template in four themes and five keys |
+| Existing v2 packages | — | The `value` default changing from a well to the plain surface changes the look of v2 packages already published; note it in the release notes (there are no third-party installs yet) |
+
+### More drawer (next slice)
+
+A widget may declare a `detail` layout for settings that don't fit the tile, such as mode, fan and swing on Climate. A More control or a long-press opens it; on a slider, holding still for about 500 ms opens it and moving starts the drag. The system draws it: anchored beside the widget, iOS context-menu style, when it fits next to the widget at the current zoom, and full screen otherwise. Drawer controls use the SPEC-01 treatment: a recessed segmented track with a raised thumb and LED labels, raised selects with a recessed chevron, and keycap buttons with a lip. Tiles stay flush.
+
+## Changes to format version 2 and the renderer
+
+Footprints are already free-form up to 12 × 12, so 1×2, 1×3 and 4×1 need no contract change.
+
+| Area | Change | Slice |
+| --- | --- | --- |
+| `value` node | Draws on the surface; the hard-coded well goes | This |
+| New `well` layout node | An inset screen for charts, lists and dot matrices; counts toward the render budget | This |
+| `toggle`, `slider`, `stepper`, `button` | Optional `content` children. When a control is a layout's root it becomes a surface control and draws its children on the surface. One per layout | This |
+| `toggle` | Optional `chip` presentation for the icon switch | This |
+| `slider` | Adds `axis` (`horizontal`, `vertical`) and optional `tap` (a toggle action and value) | This |
+| `stepper` | Adds `axis` for left and right or top and bottom halves | This |
+| Container shape | `capsule` is the default for one-row and one-column control templates; information layouts default to `standard` | This |
+| Container background | Author backgrounds are clamped and kept in every surface and rendering mode | This |
+| Style tokens | Add lit (top, bottom, text, icon), edge, level tint, satin (top, bottom), pressed, highlight, rim, hairline, chip and smoked well; `--hd2-touch` becomes the cell size with the 44 px floor | This |
+| Type roles | `display` moves to Geist Light; `caption` stays Geist Mono | This |
+| Validator and SDK preview | The preview warns when a target is below the guideline. Validation never rejects for target size | This |
+| `@haku/sdk` templates | Switch, IconSwitch, Button, Slider, Stepper, Mode, Readout, Media | This |
+| New `segmented` control | Sends one value from a fixed list, with options bound from the report. Needs enum string arguments in the control rules | Next |
+| New `more` node and `detail` layout | The drawer composition, at a fixed width, under its own render budget. Distinct from the existing `interactive` variant | Next |
+| Standard capability `climate.v1` | Current and target temperature, power, mode, fan mode, swing, and the supported lists, with an action for each; Home Assistant mapping; a Climate template | Next |
+
+### Amendment to ADR-031
+
+ADR-031 lets the system replace an author background in Glass, Tinted or Low power. This ADR keeps custom backgrounds in all three, clamped to mid brightness, with the satin finish laid on. It also adds a `well` node and surface controls to ADR-031's primitives, and, in the next slice, `detail` layouts and the `segmented` control.
+
+## Consequences
+
+- Built-in widgets are rebuilt on the templates: Light becomes a vertical slider tile with tap to toggle, Lock an icon switch, and Clock, Today, Weather and Blinds lose their wells. Weather 4×2 keeps a well for the hourly forecast only.
+- [HAK-119](https://linear.app/haku-displays/issue/HAK-119) (visual polish) carries the renderer and built-in work. [HAK-99](https://linear.app/haku-displays/issue/HAK-99) (light brightness) lands on the slider tile.
+- The OKLCH clamps for lit tints and custom backgrounds are tuned while building, against every key preset and wallpaper on the reference display.
+- The design direction changes: the tile anatomy loses the default readout well, and "the accent is an LED, not a fill" becomes "the key colour marks what is lit".
+- Haku Theme and Haku Key libraries gain matching swatches. They are added in the library source files; publishing them to Haku DS and relinking the Widget language v2 boards is pending.
+- Gesture handling grows: relative drag, sliders taking horizontal drags ahead of page swipes, and (next slice) long-press for the drawer. Needs testing on the reference display.

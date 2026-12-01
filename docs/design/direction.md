@@ -48,8 +48,8 @@ Studio is a precise, dense administration tool. Display Runtime is a tactile, gl
 
 The Display design uses Geist and Geist Mono, Hugeicons Stroke Rounded, and a 4 px spacing base. Use SPEC-01/HARDWARE as inspiration for original Haku components.
 
-- **Widget anatomy:** body (chassis) → content → **readout well** (a recessed, high-contrast area for the key value) → controls → **LED indicator**.
-- **The accent is an LED, not a fill.** "On" means something lights up: a lit dot, lit segments, or lit numerals. Whole tiles aren't tinted.
+- **Widget anatomy** ([ADR-032](../decisions/ADR-032-surface-controls-and-widget-finish.md)): a satin surface with a glass rim. A control tile is the control from edge to edge, and its surface shows the state. Values sit on the surface in Geist Light; a recessed **well** holds dense data only (charts, dot matrices, lists).
+- **The key colour marks what is lit.** On control tiles the whole surface takes a soft key tint; levels are a glowing key-colour edge; LEDs and icon chips light in the key colour. Information tiles keep the neutral surface.
 - **Motifs:** dot-matrix for meters, progress, bar graphs and calendars; tick rulers for sliders, scales and calibration.
 - **Type:** uppercase mono labels with wide tracking, big light-weight numerals for values. Labels stay at least 13–14 px at 800 × 480 with AA contrast.
 - **Tactile controls:** keycap buttons with visible pressed depth, plus sliders, steppers and dials sized for touch (44 × 44 CSS px target).
@@ -63,8 +63,8 @@ The Display design uses Geist and Geist Mono, Hugeicons Stroke Rounded, and a 4 
 
 | Mode | Description |
 | --- | --- |
-| **Hardware** | Light or dark chassis tiles with readout wells. |
-| **Glass** | Translucent blurred tiles over wallpaper or photos, with key values in opaque readout wells. Readability follows the [Glass scrim rules](handoff/glass-scrim.md). |
+| **Hardware** (Solid) | Light or dark satin tiles; wells only for dense data. |
+| **Glass** | Translucent blurred tiles over wallpaper or photos, with smoked wells for dense data. Readability follows the [Glass scrim rules](handoff/glass-scrim.md). |
 | LCD | Deferred. A possible future themed variant. |
 
 ### Parametric display themes

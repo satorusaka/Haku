@@ -31,7 +31,8 @@
 | [ADR-028 · Display zoom changes the grid](ADR-028-display-zoom.md) | Accepted on 29 November 2026. Amended on 30 November 2026 with generated grids; zoom selection in Studio pending (HAK-128). |
 | [ADR-029 · Display navigation: settings page and edge controls](ADR-029-display-navigation.md) | Accepted on 29 November 2026. Implementation pending. |
 | [ADR-030 · Display settings live on the server](ADR-030-display-settings.md) | Accepted on 29 November 2026. Implementation pending. |
-| [ADR-031 · Widget SDK and style system](ADR-031-widget-sdk-and-style-system.md) | Accepted on 29 November 2026. Implementation pending. |
+| [ADR-031 · Widget SDK and style system](ADR-031-widget-sdk-and-style-system.md) | Accepted on 29 November 2026. Style system and primitives amended by ADR-032. |
+| [ADR-032 · Surface controls and widget finish](ADR-032-surface-controls-and-widget-finish.md) | Accepted on 1 December 2026. Implementation pending. |
 
 **Proposed** awaits a decision. **Accepted** records a decision approved by the project owner. **Superseded** remains as history and links to its replacement. **Rejected** records a considered decision that was declined.
 
