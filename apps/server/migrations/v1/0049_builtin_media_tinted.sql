@@ -1,10 +1,10 @@
 -- Built-in Media 3.0.0 (ADR-032): always tinted from the artwork under the satin finish, a slate while there is none,
--- as the "Custom widget backgrounds" board draws it; 4×2 has NOW PLAYING, title, artist and a Play/Pause pill.
+-- as the "Custom widget backgrounds" board draws it, without its music glyph; 4×2 has NOW PLAYING, title, artist and a Play/Pause pill.
 -- Published revisions keep the version they were published with; new placements use this one.
 -- packages/sdk/test/builtins-migration.test.mjs checks the latest seed of each built-in still matches packages/sdk/builtins.
 INSERT INTO haku_v1.widget_version_releases (definition_id, release) VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', '3.0.0');
 INSERT INTO haku_v1.widget_versions (definition_id, id, release, digest, artifact)
-VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', 'e5b7c9d1-2f4a-4b6c-8d0e-3a5c7e9f1b42', '3.0.0', '0e6a5f9198ed6e6a4818de3f0aef08fefe6a91cdd97741df6faa607b97d9b68b', $widget$
+VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', 'e5b7c9d1-2f4a-4b6c-8d0e-3a5c7e9f1b42', '3.0.0', 'f453d86e82ab351718e30226baa7e061e0a66c7cabf75eeea80f3ba73ccbe0e2', $widget$
 {
   "formatVersion": 2,
   "key": "haku.media",
@@ -44,22 +44,6 @@ VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', 'e5b7c9d1-2f4a-4b6c-8d0e-3a5c7e9
         "gap": 1,
         "align": "stretch",
         "children": [
-          {
-            "type": "stack",
-            "axis": "horizontal",
-            "gap": 0,
-            "children": [
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "icon",
-                "icon": {
-                  "name": "music"
-                }
-              }
-            ]
-          },
           {
             "type": "spacer"
           },
@@ -210,22 +194,6 @@ VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', 'e5b7c9d1-2f4a-4b6c-8d0e-3a5c7e9
             "gap": 1,
             "align": "stretch",
             "children": [
-              {
-                "type": "stack",
-                "axis": "horizontal",
-                "gap": 0,
-                "children": [
-                  {
-                    "type": "spacer"
-                  },
-                  {
-                    "type": "icon",
-                    "icon": {
-                      "name": "music"
-                    }
-                  }
-                ]
-              },
               {
                 "type": "spacer"
               },
