@@ -8,7 +8,7 @@ ALTER TABLE haku_v1.widget_definitions DROP CONSTRAINT builtin_widgets_are_activ
 INSERT INTO haku_v1.widget_definitions (id, key) VALUES ('a3f1c5e7-9b2d-4f6a-8c0e-2d4f6a8c0e31', 'haku.weather');
 INSERT INTO haku_v1.widget_version_releases (definition_id, release) VALUES ('a3f1c5e7-9b2d-4f6a-8c0e-2d4f6a8c0e31', '1.0.0');
 INSERT INTO haku_v1.widget_versions (definition_id, id, release, digest, artifact)
-VALUES ('a3f1c5e7-9b2d-4f6a-8c0e-2d4f6a8c0e31', 'b8d0f2a4-6c8e-4a1c-9e3f-5b7d9f1b3d52', '1.0.0', 'db079b95fdd9c670b668d9da3580b288d01fb9b179eabcd1662520ecf17247be', $widget$
+VALUES ('a3f1c5e7-9b2d-4f6a-8c0e-2d4f6a8c0e31', 'b8d0f2a4-6c8e-4a1c-9e3f-5b7d9f1b3d52', '1.0.0', '2ab02eebae657943a0bfa105b8b6404a4d10f018b56093961ed41f1391aa11c1', $widget$
 {
   "formatVersion": 2,
   "key": "haku.weather",
@@ -38,19 +38,19 @@ VALUES ('a3f1c5e7-9b2d-4f6a-8c0e-2d4f6a8c0e31', 'b8d0f2a4-6c8e-4a1c-9e3f-5b7d9f1
         },
         "cases": {
           "sunny": "#3f78b0",
-          "clear-night": "#36406e",
-          "partly-cloudy": "#4c6d92",
-          "cloudy": "#5b6672",
-          "fog": "#646b74",
+          "clear-night": "#3f4177",
+          "partly-cloudy": "#4b718b",
+          "cloudy": "#646a70",
+          "fog": "#646a70",
           "rainy": "#59647a",
-          "pouring": "#4b526a",
-          "lightning": "#4d4a6e",
-          "lightning-rainy": "#4d4a6e",
-          "snowy": "#6b7f99",
-          "snowy-rainy": "#62728a",
-          "hail": "#62728a",
-          "windy": "#4f7884",
-          "exceptional": "#6b5b7a"
+          "pouring": "#59647a",
+          "lightning": "#574477",
+          "lightning-rainy": "#574477",
+          "snowy": "#577782",
+          "snowy-rainy": "#577782",
+          "hail": "#577782",
+          "windy": "#3f7773",
+          "exceptional": "#914f2f"
         }
       },
       "fallback": {
@@ -156,21 +156,27 @@ VALUES ('a3f1c5e7-9b2d-4f6a-8c0e-2d4f6a8c0e31', 'b8d0f2a4-6c8e-4a1c-9e3f-5b7d9f1
                         },
                         "fog"
                       ]
-                    },
-                    {
-                      "op": "compare",
-                      "cmp": "eq",
-                      "args": [
-                        {
-                          "bind": "weather.condition"
-                        },
-                        "exceptional"
-                      ]
                     }
                   ]
                 },
                 "icon": {
                   "name": "cloud"
+                }
+              },
+              {
+                "type": "icon",
+                "when": {
+                  "op": "compare",
+                  "cmp": "eq",
+                  "args": [
+                    {
+                      "bind": "weather.condition"
+                    },
+                    "exceptional"
+                  ]
+                },
+                "icon": {
+                  "name": "alert"
                 }
               },
               {
@@ -487,21 +493,27 @@ VALUES ('a3f1c5e7-9b2d-4f6a-8c0e-2d4f6a8c0e31', 'b8d0f2a4-6c8e-4a1c-9e3f-5b7d9f1
                             },
                             "fog"
                           ]
-                        },
-                        {
-                          "op": "compare",
-                          "cmp": "eq",
-                          "args": [
-                            {
-                              "bind": "weather.condition"
-                            },
-                            "exceptional"
-                          ]
                         }
                       ]
                     },
                     "icon": {
                       "name": "cloud"
+                    }
+                  },
+                  {
+                    "type": "icon",
+                    "when": {
+                      "op": "compare",
+                      "cmp": "eq",
+                      "args": [
+                        {
+                          "bind": "weather.condition"
+                        },
+                        "exceptional"
+                      ]
+                    },
+                    "icon": {
+                      "name": "alert"
                     }
                   },
                   {

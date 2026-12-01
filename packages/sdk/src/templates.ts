@@ -299,13 +299,19 @@ export const weatherWords: Record<string, string> = {
 }
 
 /**
- * The colour a Weather tile takes for each condition (ADR-032), from the "Custom widget backgrounds" board: sunny blue
- * and rain slate are the board's own; the rest follow them. The renderer clamps each under the satin finish.
+ * The colour a Weather tile takes for each condition (ADR-032), from the Haku DS "Weather colours" board: 9 colours for
+ * Home Assistant's 14 conditions, similar ones shared. Each sits inside the background clamp with white text at 4.5:1.
  */
 export const weatherColors: Record<string, string> = {
-  sunny: '#3f78b0', 'clear-night': '#36406e', 'partly-cloudy': '#4c6d92', cloudy: '#5b6672', fog: '#646b74', rainy: '#59647a',
-  pouring: '#4b526a', lightning: '#4d4a6e', 'lightning-rainy': '#4d4a6e', snowy: '#6b7f99', 'snowy-rainy': '#62728a',
-  hail: '#62728a', windy: '#4f7884', exceptional: '#6b5b7a',
+  sunny: '#3f78b0', // Clear
+  'clear-night': '#3f4177', // Clear night
+  'partly-cloudy': '#4b718b', // Partly cloudy
+  cloudy: '#646a70', fog: '#646a70', // Overcast
+  rainy: '#59647a', pouring: '#59647a', // Rain
+  lightning: '#574477', 'lightning-rainy': '#574477', // Storm
+  snowy: '#577782', 'snowy-rainy': '#577782', hail: '#577782', // Snow and ice
+  windy: '#3f7773', // Wind
+  exceptional: '#914f2f', // Exceptional
 }
 
 /** The slate a Weather tile shows while it has no condition. */
@@ -318,7 +324,7 @@ export const weatherContainer = (input: string) => ({
 /** The condition's glyph, one icon drawn by condition. */
 export function weatherIcon(condition: Expr): V2WidgetNode[] {
   const glyphs: [V2IconName, string[]][] = [
-    ['sun', ['sunny']], ['moon', ['clear-night']], ['sun-cloud', ['partly-cloudy']], ['cloud', ['cloudy', 'fog', 'exceptional']],
+    ['sun', ['sunny']], ['moon', ['clear-night']], ['sun-cloud', ['partly-cloudy']], ['cloud', ['cloudy', 'fog']], ['alert', ['exceptional']],
     ['rain', ['rainy', 'pouring', 'lightning-rainy']], ['flash', ['lightning']], ['snow', ['snowy', 'snowy-rainy', 'hail']], ['wind', ['windy']],
   ]
   return glyphs.map(([icon, conditions]) => Icon(icon, { when: conditions.length === 1 ? eq(condition, conditions[0]!) : or(...conditions.map(item => eq(condition, item))) }))
