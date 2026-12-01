@@ -71,18 +71,22 @@
   -webkit-font-smoothing: antialiased;
   transition: background var(--hd2-motion) ease-out, box-shadow var(--hd2-motion) ease-out;
 }
-/* The glass rim: a 1.5 px gradient border, bright at the top left and fading through the sides. */
+/* The glass rim: a 1.5 px gradient border, bright at the top left and fading through the sides. It is a real (transparent)
+   border masked to the border box, not padding masked to the content box: on tiles at fractional grid positions the
+   content-box mask snapped to different device pixels on each side (1 px left, 2 px right and bottom), while a border
+   rounds the same on all four. */
 [data-haku-display-theme] .hd2::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: 2;
-  padding: var(--hd2-rim-width);
+  box-sizing: border-box;
+  border: var(--hd2-rim-width) solid transparent;
   border-radius: inherit;
-  background: var(--hd2-rim);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  background: var(--hd2-rim) border-box;
+  -webkit-mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0) border-box;
   -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) padding-box exclude, linear-gradient(#000 0 0) border-box;
   pointer-events: none;
 }
 /* One-row and one-column controls are capsules (a circle at 1×1), with 16 px content insets. */
