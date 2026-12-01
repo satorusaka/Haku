@@ -5,7 +5,7 @@ import test from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { v2ReportValidator, v2StandardCapabilities } from '@haku/contracts'
 import { confirmationFor } from '../src/v1/modules/displays/control-contract.ts'
-import { climateReport, connectHomeAssistant } from '../src/v1/modules/integrations/home-assistant-session.ts'
+import { climatePower, climateReport, connectHomeAssistant } from '../src/v1/modules/integrations/home-assistant-session.ts'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
 
 const address = Object.values(networkInterfaces()).flat().find(item =>
@@ -50,6 +50,16 @@ test('a Home Assistant climate entity maps to climate.control.v1 (HAK-144)', () 
   assert.ok(validClimate.safeParse(bare).success)
 })
 
+test('climate power works through modes when the unit lists off as one', () => {
+  assert.deepEqual(climatePower(false, aircon('cool')), { domain: 'climate', service: 'set_hvac_mode', service_data: { hvac_mode: 'off' } })
+  assert.deepEqual(climatePower(true, aircon('off'), 'dry'), { domain: 'climate', service: 'set_hvac_mode', service_data: { hvac_mode: 'dry' } })
+  assert.deepEqual(climatePower(true, aircon('off')), { domain: 'climate', service: 'set_hvac_mode', service_data: { hvac_mode: 'cool' } }, 'cool without a last mode')
+  assert.deepEqual(climatePower(true, aircon('off', { hvac_modes: ['off', 'heat'] }), 'cool'), { domain: 'climate', service: 'set_hvac_mode', service_data: { hvac_mode: 'heat' } },
+    'a last mode the unit no longer lists is skipped')
+  assert.deepEqual(climatePower(true, aircon('off', { hvac_modes: ['heat', 'cool'] })), { domain: 'climate', service: 'turn_on' }, 'no off mode: turn_on')
+  assert.deepEqual(climatePower(false, aircon('cool', { hvac_modes: ['heat', 'cool'] })), { domain: 'climate', service: 'turn_off' })
+})
+
 test('climate commands confirm against the report', () => {
   assert.equal(confirmationFor('climate.control.v1', 'setTarget')({ target: 24.5 }, { target: 24.5 }), true)
   assert.equal(confirmationFor('climate.control.v1', 'setTarget')({ target: 24.5 }, { target: 24 }), false)
@@ -88,6 +98,7 @@ test('Home Assistant serves climate entities and calls only offered climate serv
     assert.equal(session.invoke(action), true)
     return (await waitFor(() => updates.find(update => update.type === 'result' && update.invocationId === action.invocationId))).outcome
   }
+  // Power on brings back the last mode that wasn't off (cool), through the mode, as the unit lists off as one.
   assert.equal(await send(invocation('setPower', { isOn: true })), 'accepted')
   assert.equal(await send(invocation('setTarget', { target: 22.5 })), 'accepted')
   assert.equal(await send(invocation('setMode', { mode: 'dry' })), 'accepted')
@@ -95,7 +106,7 @@ test('Home Assistant serves climate entities and calls only offered climate serv
   assert.equal(await send(invocation('setSwing', { swing: 'vertical' })), 'accepted')
   const calls = fixture.serviceCalls.filter(call => call.domain === 'climate')
   assert.deepEqual(calls.map(call => [call.service, call.service_data]), [
-    ['turn_on', undefined], ['set_temperature', { temperature: 22.5 }], ['set_hvac_mode', { hvac_mode: 'dry' }],
+    ['set_hvac_mode', { hvac_mode: 'cool' }], ['set_temperature', { temperature: 22.5 }], ['set_hvac_mode', { hvac_mode: 'dry' }],
     ['set_fan_mode', { fan_mode: 'low' }], ['set_swing_mode', { swing_mode: 'vertical' }],
   ])
   assert.deepEqual(calls[0].target, { entity_id: 'climate.living_room' })

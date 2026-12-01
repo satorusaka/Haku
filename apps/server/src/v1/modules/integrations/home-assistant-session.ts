@@ -231,6 +231,21 @@ export function climateReport(value: HomeAssistantState, unit = '°C') {
   }
 }
 
+/**
+ * Power for a climate unit. When the unit lists off as a mode, power works through modes, since many units accept
+ * climate.turn_on and turn_off without acting on them: off sets off, and on brings back the last mode that wasn't off,
+ * else cool, else the first mode that isn't off. A unit without an off mode uses turn_on and turn_off.
+ */
+export function climatePower(isOn: boolean, current: HomeAssistantState, lastMode?: string) {
+  const modes = names(current.attributes.hvac_modes, hvacModes)
+  if (!modes.includes('off')) return { domain: 'climate', service: isOn ? 'turn_on' : 'turn_off' }
+  if (!isOn) return { domain: 'climate', service: 'set_hvac_mode', service_data: { hvac_mode: 'off' } }
+  const on = modes.filter(mode => mode !== 'off')
+  const mode = current.state !== 'off' && on.includes(current.state) ? current.state
+    : lastMode && on.includes(lastMode) ? lastMode : on.includes('cool') ? 'cool' : on[0]
+  return mode ? { domain: 'climate', service: 'set_hvac_mode', service_data: { hvac_mode: mode } } : { domain: 'climate', service: 'turn_on' }
+}
+
 const haConditions: Readonly<Record<string, (typeof v2WeatherConditions)[number]>> = {
   ...Object.fromEntries(v2WeatherConditions.map(condition => [condition, condition])), partlycloudy: 'partly-cloudy', 'windy-variant': 'windy',
 }
@@ -317,6 +332,11 @@ export async function connectHomeAssistant(
   const known = new Map<string, HomeAssistantResource>()
   const readable = new Set<string>()
   const pending = new Map<string, { state: HomeAssistantState | null; refreshed: boolean }>()
+  // Each climate unit's last mode that wasn't off, so power on can bring it back (kept while the session runs).
+  const lastModes = new Map<string, string>()
+  const rememberMode = (entity: string, state: HomeAssistantState) => {
+    if (entity.startsWith('climate.') && state.state !== 'off' && (hvacModes as readonly string[]).includes(state.state)) lastModes.set(entity, state.state)
+  }
   const pendingEvents: ChangeEvent[] = []
   const invoking = new Set<string>()
   const fetching = new Set<string>()
@@ -414,6 +434,7 @@ export async function connectHomeAssistant(
           resource.observedAt = reportedAt
           resource.state = next
           resource.available = available(next)
+          rememberMode(entity, next)
           reports.push(observation(resource.descriptor.key, next, temperatureUnit))
         }
         for (let start = 0; start < updates.length && !status; start += adapterV1BatchSize) {
@@ -591,6 +612,7 @@ export async function connectHomeAssistant(
         const at = reportedTime(item.last_updated)
         const resource = { descriptor, capability, observedAt: at, eventAt: at, available: available(item), state: item }
         known.set(item.entity_id, resource)
+        rememberMode(item.entity_id, item)
         if (!fetched.has(capability)) reports.push(observation(key, item, temperatureUnit))
         else if (resource.available) calendars.push(item.entity_id)
         else reports.push(unavailableFetched(resource))
@@ -634,7 +656,7 @@ export async function connectHomeAssistant(
       return action === 'setPower' && typeof args.isOn === 'boolean' && Object.keys(args).length === 1
         ? { domain: 'light', service: args.isOn ? 'turn_on' : 'turn_off' } : undefined
     }
-    if (resource.capability === climate) return climateService(action, args, resource.state)
+    if (resource.capability === climate) return climateService(action, args, resource.state, lastModes.get(resource.state.entity_id))
     if (resource.capability !== media || !Object.hasOwn(mediaFeatures, action) || !mediaFeatureSet(resource.state)[action as keyof typeof mediaFeatures]) {
       return undefined
     }
@@ -648,12 +670,12 @@ export async function connectHomeAssistant(
   }
 
   /** climate.control.v1 actions as Home Assistant climate services; a mode, fan or swing must be one the entity lists. */
-  function climateService(action: string, args: AdapterV1Invocation['args'], current: HomeAssistantState) {
+  function climateService(action: string, args: AdapterV1Invocation['args'], current: HomeAssistantState, lastMode?: string) {
     const keys = Object.keys(args)
     if (keys.length !== 1) return undefined
     const value = args[keys[0]!]
     const { attributes } = current
-    if (action === 'setPower' && typeof value === 'boolean') return { domain: 'climate', service: value ? 'turn_on' : 'turn_off' }
+    if (action === 'setPower' && typeof value === 'boolean') return climatePower(value, current, lastMode)
     if (action === 'setTarget' && typeof value === 'number' && Number.isFinite(value)) {
       const report = climateReport(current, temperatureUnit)
       return value >= report.min && value <= report.max ? { domain: 'climate', service: 'set_temperature', service_data: { temperature: value } } : undefined
