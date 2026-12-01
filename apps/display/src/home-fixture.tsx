@@ -63,8 +63,8 @@ export const mediaTiles: Tile[] = [
   { name: 'Idle 4x4', col: 4, row: 0, cols: 4, rows: 4, pkg: builtin('media'), input: 'media', value: idle, actions: mediaActions, label: 'Living Room' },
   { name: 'Playing 2x2', col: 8, row: 0, cols: 2, rows: 2, pkg: builtin('media'), input: 'media', value: playing, actions: mediaActions },
   { name: 'Idle 2x2', col: 8, row: 2, cols: 2, rows: 2, pkg: builtin('media'), input: 'media', value: idle, actions: mediaActions },
-  { name: 'Playing 4x2', col: 0, row: 4, cols: 4, rows: 2, pkg: builtin('media'), input: 'media', value: playing, actions: mediaActions },
-  { name: 'Idle 4x2', col: 4, row: 4, cols: 4, rows: 2, pkg: builtin('media'), input: 'media', value: idle, actions: mediaActions },
+  { name: 'Playing 4x2', col: 0, row: 4, cols: 4, rows: 2, pkg: builtin('media'), input: 'media', value: playing, actions: mediaActions, label: 'Living Room' },
+  { name: 'Idle 4x2', col: 4, row: 4, cols: 4, rows: 2, pkg: builtin('media'), input: 'media', value: idle, actions: mediaActions, label: 'Living Room' },
 ]
 
 function artwork() {

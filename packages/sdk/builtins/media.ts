@@ -1,8 +1,8 @@
 import { and, bind, Button, defineWidget, eq, fallback, HStack, Icon, Image, Label, not, Progress, setting, Spacer, templates, Title, VStack } from '../src/index.ts'
 
 // Media (ADR-032, HAK-140) for media.playback.v1. 4×2 as the Home board draws it: the artwork on the left, title and
-// artist, three transport targets in 2u and progress that counts forward between reports. 2×2 is a small card with a
-// round play button; 4×4 sets the artwork full-bleed behind the controls, with an optional power button. Tinted from the
+// artist, three transport targets in 2u and progress that counts forward between reports. 2×2 is a small card with large
+// artwork and a plain play glyph; 4×4 sets the artwork full-bleed behind the controls, with an optional power button. Tinted from the
 // artwork while something plays (a slate without artwork); with nothing playing the tile is the system surface.
 const playing = eq(bind('media.state'), 'playing')
 const idle = eq(bind('media.state'), 'idle')
@@ -31,9 +31,9 @@ export default defineWidget({
   palette: templates.mediaPalette,
   container: templates.mediaContainer('media'),
   layouts: {
-    // A small card: the artwork and a round play or pause button, then the title, artist and progress.
+    // A small card: large artwork and a plain play or pause glyph, then the title, artist and progress.
     '2x2': VStack([
-      HStack([Image(bind('media.artwork'), { fit: 'fill' }), Spacer(), templates.mediaPlayPause('media', { round: true })], { gap: 2, align: 'start' }),
+      HStack([Image(bind('media.artwork'), { fit: 'fill' }), Spacer(), playPause], { gap: 2, align: 'start' }),
       Spacer(),
       VStack([Title(title, { lines: 1 }), Label(bind('media.artist'), { lines: 1, when: not(idle) })], { gap: 0 }),
       progress,
