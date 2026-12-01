@@ -1,6 +1,6 @@
 # ADR-031 · Widget SDK and style system
 
-**Status** · Accepted by the project owner on 29 November 2026 ([HAK-14](https://linear.app/haku-displays/issue/HAK-14)). Supersedes [ADR-007](ADR-007-presentation-runtime.md) and the format parts of [ADR-013](ADR-013-mvp-widget-format-and-identity.md). The render budget numbers are set by [HAK-106](https://linear.app/haku-displays/issue/HAK-106).
+**Status** · Accepted by the project owner on 29 November 2026 ([HAK-14](https://linear.app/haku-displays/issue/HAK-14)). Supersedes [ADR-007](ADR-007-presentation-runtime.md) and the format parts of [ADR-013](ADR-013-mvp-widget-format-and-identity.md). The render budget numbers are set by [HAK-106](https://linear.app/haku-displays/issue/HAK-106). Amended by [ADR-032](ADR-032-surface-controls-and-widget-finish.md): surface controls, the `well` node, and custom backgrounds kept in every surface and rendering mode.
 
 ## Context
 

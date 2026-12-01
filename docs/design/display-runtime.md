@@ -27,11 +27,11 @@ Recalibrating (or changing the size or zoom in Studio) moves the layout onto the
 
 ## Tile anatomy and surfaces
 
-A tile is a chassis with content, a recessed readout well for the key value, controls and an LED. Small tiles may only need the well and a label. Give the primary action an obvious touch target (44 × 44 CSS px or a profile-tested equivalent), keep digits aligned as they change, and give labels explicit line limits. A widget declares the footprints it supports.
+A tile is a satin surface with content; a control tile is the control from edge to edge and shows its state on the surface ([ADR-032](../decisions/ADR-032-surface-controls-and-widget-finish.md)). A recessed well holds dense data only. Targets aim for about one grid cell, never below 44 × 44 CSS px; keep digits aligned as they change, and give labels explicit line limits. A widget declares the footprints it supports.
 
 | Surface | Use |
 | --- | --- |
-| Hardware | Light or dark chassis tiles with readout wells. The default. |
+| Hardware | Light or dark satin tiles; wells only for dense data. The default. |
 | Glass | Translucent blurred tiles over a background, with opaque wells. Readability follows the [Glass scrim rules](handoff/glass-scrim.md), including the opaque fallback. |
 
 The surface is chosen per page. Themes, page backgrounds and widget content stay separate.
