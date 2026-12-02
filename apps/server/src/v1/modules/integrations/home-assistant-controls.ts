@@ -143,3 +143,27 @@ export function controlService(capability: string, action: string, args: Record<
   }
   return undefined
 }
+
+const coverIcons: Readonly<Record<string, string>> = {
+  garage: 'garage', door: 'door', gate: 'door', curtain: 'curtains',
+  awning: 'blinds', blind: 'blinds', shade: 'blinds', shutter: 'blinds', window: 'blinds', damper: 'blinds',
+}
+const mediaIcons: Readonly<Record<string, string>> = { tv: 'tv', speaker: 'speaker', receiver: 'speaker' }
+const domainIcons: Readonly<Record<string, string>> = {
+  light: 'bulb', switch: 'power', input_boolean: 'power', fan: 'fan', cover: 'blinds',
+  input_number: 'sliders', number: 'sliders', button: 'flash', input_button: 'flash', scene: 'home', script: 'play',
+  select: 'settings', input_select: 'settings', climate: 'thermometer', media_player: 'music', calendar: 'calendar', weather: 'sun-cloud',
+}
+
+/**
+ * The icon Haku suggests for an entity, from its domain and device class: a bulb for a light, a plug for an outlet,
+ * a garage for a garage door. Names come from the Haku icon set (packages/contracts/src/v2-icons.ts).
+ */
+export function controlIcon(value: ControlState): string | undefined {
+  const domain = domainOf(value)
+  const deviceClass = typeof value.attributes.device_class === 'string' ? value.attributes.device_class : ''
+  if (domain === 'switch' && deviceClass === 'outlet') return 'plug'
+  if (domain === 'cover' && Object.hasOwn(coverIcons, deviceClass)) return coverIcons[deviceClass]
+  if (domain === 'media_player' && Object.hasOwn(mediaIcons, deviceClass)) return mediaIcons[deviceClass]
+  return Object.hasOwn(domainIcons, domain) ? domainIcons[domain] : undefined
+}

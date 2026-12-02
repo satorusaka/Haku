@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { v2ReportValidator, v2StandardCapabilities } from '@haku/contracts'
+import { v2IconNames, v2ReportValidator, v2StandardCapabilities } from '@haku/contracts'
 import { confirmationFor } from '../src/v1/modules/displays/control-contract.ts'
-import { controlAvailable, controlCapabilities, controlReport, controlService } from '../src/v1/modules/integrations/home-assistant-controls.ts'
+import { controlAvailable, controlCapabilities, controlIcon, controlReport, controlService } from '../src/v1/modules/integrations/home-assistant-controls.ts'
 
 const entity = (entity_id, state, attributes = {}) => ({ entity_id, state, attributes })
 const valid = (capability, value) => v2ReportValidator(v2StandardCapabilities[capability]).safeParse(value).success
@@ -65,4 +65,27 @@ test('generic control actions call the matching Home Assistant service and confi
   assert.equal(confirmationFor('control.number.v1', 'setValue')({ value: 55 }, { value: 55, min: 0, max: 100, step: 1 }), true)
   assert.equal(confirmationFor('control.mode.v1', 'setMode')({ mode: 'Eco' }, { mode: 'Eco', modes: ['Eco'] }), true)
   assert.equal(confirmationFor('control.press.v1', 'press'), undefined, 'a press settles on the provider answer')
+})
+
+test('Home Assistant suggests an icon from the entity\'s domain and device class', () => {
+  assert.equal(controlIcon(entity('light.desk', 'on')), 'bulb')
+  assert.equal(controlIcon(entity('fan.bedroom', 'on')), 'fan')
+  assert.equal(controlIcon(entity('switch.kettle', 'off')), 'power')
+  assert.equal(controlIcon(entity('switch.heater', 'off', { device_class: 'outlet' })), 'plug')
+  assert.equal(controlIcon(entity('cover.garage', 'closed', { device_class: 'garage' })), 'garage')
+  assert.equal(controlIcon(entity('cover.lounge', 'open', { device_class: 'curtain' })), 'curtains')
+  assert.equal(controlIcon(entity('cover.study', 'open', { device_class: 'shade' })), 'blinds')
+  assert.equal(controlIcon(entity('cover.attic', 'open')), 'blinds', 'a cover without a device class')
+  assert.equal(controlIcon(entity('media_player.lounge', 'playing', { device_class: 'tv' })), 'tv')
+  assert.equal(controlIcon(entity('media_player.kitchen', 'idle')), 'music')
+  assert.equal(controlIcon(entity('climate.bedroom', 'cool')), 'thermometer')
+  assert.equal(controlIcon(entity('scene.evening', 'unknown')), 'home')
+  assert.equal(controlIcon(entity('sensor.unmapped', '1')), undefined)
+  const domains = ['light', 'switch', 'input_boolean', 'fan', 'cover', 'input_number', 'number', 'button', 'input_button', 'scene', 'script',
+    'select', 'input_select', 'climate', 'media_player', 'calendar', 'weather']
+  const classes = ['outlet', 'garage', 'door', 'gate', 'curtain', 'awning', 'blind', 'shade', 'shutter', 'window', 'damper', 'tv', 'speaker', 'receiver']
+  for (const domain of domains) for (const device_class of ['', ...classes]) {
+    const icon = controlIcon(entity(`${domain}.x`, 'on', { device_class }))
+    assert.ok(v2IconNames.includes(icon), `${domain} ${device_class} suggests ${icon}, an icon in the Haku set`)
+  }
 })

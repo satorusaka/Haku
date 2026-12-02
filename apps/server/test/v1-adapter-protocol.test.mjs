@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
-import { adapterV1FrameBytes, adapterV1FromAdapterSchema, adapterV1FromHakuSchema, v2StandardCapabilities } from '@haku/contracts'
+import { adapterV1FrameBytes, adapterV1FromAdapterSchema, adapterV1FromHakuSchema, adapterV1ResourceSchema, v2StandardCapabilities } from '@haku/contracts'
 import { AdapterProtocolError, createAdapterIngress } from '../src/v1/modules/integrations/adapter-ingress.ts'
 
 const generation = randomUUID()
@@ -25,6 +25,8 @@ test('v1 adapter schemas validate directions, capability names and bounded value
   assert.equal(adapterV1FromHakuSchema.safeParse(envelope(1, ready)).success, false)
   assert.equal(adapterV1FromAdapterSchema.safeParse(envelope(1, { ...ready, providerInstanceId: undefined })).success, false)
   assert.equal(adapterV1FromAdapterSchema.safeParse(envelope(1, { ...ready, capabilities: ['sensor.number.v2'] })).success, true)
+  assert.equal(adapterV1ResourceSchema.safeParse({ ...light, icon: 'bulb' }).success, true, 'an icon from the Haku set')
+  assert.equal(adapterV1ResourceSchema.safeParse({ ...light, icon: 'mdi:lightbulb' }).success, false)
   const invoke = envelope(2, { type: 'invoke', invocationId: randomUUID(), key: light.key, capability: 'light.power.v1',
     action: 'setPower', args: { isOn: false }, expiresAt: reportedAt })
   assert.equal(adapterV1FromHakuSchema.safeParse(invoke).success, true)

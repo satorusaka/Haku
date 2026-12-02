@@ -1,4 +1,4 @@
-import { Field, FieldLabel } from "@/components/ui/field"
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -18,6 +18,8 @@ import {
 
 export type BindableLight = {
   id: string; label: string; availability: string; allowDeviceControl: boolean; capabilities: readonly string[]; integrationName?: string
+  /** The icon the integration suggests, from the Haku icon set. Icon settings start with it. */
+  icon?: string | null
   /** The current report of each capability, when Studio asked for them (the live editor's preview). */
   values?: Record<string, unknown>
 }
@@ -49,7 +51,9 @@ const capabilityLabel: Record<string, string> = {
 const controllable = (capability: string) => capability === "light.power.v1" || capability.startsWith("control.")
 
 /** The Haku icon set, for settings that name an icon (ADR-033). */
-const iconNames = Object.keys(displayIcons).sort() as (keyof typeof displayIcons)[]
+type IconName = keyof typeof displayIcons
+const iconNames = Object.keys(displayIcons).sort() as IconName[]
+const isIconName = (name: string): name is IconName => Object.hasOwn(displayIcons, name)
 
 export function WidgetInspector({ widget, page, pages, placement, parked, parkedAt, resources, entry, selectedCount, onEdit, onMove, onPlace }: {
   widget: DraftWidget
@@ -98,15 +102,7 @@ export function WidgetInspector({ widget, page, pages, placement, parked, parked
         <FieldLabel id={labelId} className={fieldLabel}>{inputs.length > 1 ? `Resource · ${key}` : "Resource"}</FieldLabel>
         <ResourcePicker labelId={labelId} items={items} bound={widget.bindings[key] ?? null}
           placeholder={`Choose a ${capabilityLabel[capability] ?? "resource"}`}
-          onChange={id => {
-            // A label still at its default follows the resource's name, so a new Switch reads "Desk lamp".
-            const fallback = entry?.manifest.settingDefaults.label
-            const label = widget.settings.label
-            const named = resources.find(item => item.id === id)?.label
-            const follows = inputs.length === 1 && named && (label === undefined || label === "" || label === fallback || label === entry?.title
-              || resources.some(item => item.id === widget.bindings[key] && item.label === label))
-            onEdit({ ...widget, bindings: { ...widget.bindings, [key]: id }, ...(follows ? { settings: { ...widget.settings, label: named } } : {}) })
-          }} />
+          onChange={id => onEdit(bindResource(widget, entry, resources, key, id, iconSettings))} />
         {!items.length && <p className="text-xs text-haku-secondary" role="note">
           No enabled {capabilityLabel[capability] ?? "matching"} resources yet. Add an integration, or ask the Owner to enable one.
         </p>}
@@ -139,14 +135,12 @@ export function WidgetInspector({ widget, page, pages, placement, parked, parked
         </div>
         if (iconSettings.has(key)) return <Field key={key} className="items-stretch gap-1">
           <FieldLabel id={`editor-setting-${key}`} className={fieldLabel}>{settingLabel(key)}</FieldLabel>
-          <Select value={typeof value === "string" ? value : null} onValueChange={next => {
-            if (typeof next === "string" && next !== value) onEdit({ ...widget, settings: { ...widget.settings, [key]: next } })
-          }}>
-            <SelectTrigger aria-labelledby={`editor-setting-${key}`}><SelectValue /></SelectTrigger>
-            <SelectPopup alignItemWithTrigger={false}>{iconNames.map(name => <SelectItem key={name} value={name}>
-              <span className="flex items-center gap-2"><StudioIcon icon={displayIcons[name] as unknown as IconSvgElement} className="size-4" />{iconLabel(name)}</span>
-            </SelectItem>)}</SelectPopup>
-          </Select>
+          <IconPicker labelId={`editor-setting-${key}`} value={typeof value === "string" ? value : null}
+            onChange={next => { if (next !== value) onEdit({ ...widget, settings: { ...widget.settings, [key]: next } }) }} />
+          <FieldDescription className="text-xs">
+            Icons are from <a className="text-haku-primary underline underline-offset-2" href="https://hugeicons.com/icons?style=Stroke&type=Rounded"
+              target="_blank" rel="noreferrer">Hugeicons Stroke Rounded</a>. Type to search.
+          </FieldDescription>
         </Field>
         if (bodies.has(key)) return <Field key={key} className="items-stretch gap-1"><FieldLabel>{settingLabel(key)}</FieldLabel>
           <Textarea key={`${widget.id}-${key}-${String(value)}`} maxLength={512} rows={4} defaultValue={value === null ? "" : String(value)}
@@ -199,6 +193,29 @@ export function WidgetInspector({ widget, page, pages, placement, parked, parked
   </div>
 }
 
+/**
+ * Binds a resource to one of the widget's inputs. Settings still at their defaults follow the resource: the label takes
+ * its name, so a new Switch reads "Desk lamp", and icon settings take the icon its integration suggests. A setting
+ * that still shows the last resource's name or icon follows too; one the person chose stays.
+ */
+export function bindResource(widget: DraftWidget, entry: CatalogEntry | undefined, resources: readonly BindableLight[], key: string,
+  id: string | null, iconSettings: ReadonlySet<string>): DraftWidget {
+  const single = Object.keys(entry?.manifest.inputs ?? { light: true }).length === 1
+  const defaults = entry?.manifest.settingDefaults ?? {}
+  const before = resources.find(item => item.id === widget.bindings[key])
+  const after = resources.find(item => item.id === id)
+  const label = widget.settings.label
+  const follows = single && after && (label === undefined || label === "" || label === defaults.label || label === entry?.title
+    || before?.label === label)
+  const icons = Object.fromEntries([...iconSettings].flatMap(setting => {
+    const current = widget.settings[setting]
+    const untouched = current === undefined || current === defaults[setting] || (before?.icon && current === before.icon)
+    const next = after?.icon && isIconName(after.icon) ? after.icon : defaults[setting]
+    return single && untouched && next !== current ? [[setting, next]] : []
+  }))
+  return { ...widget, bindings: { ...widget.bindings, [key]: id }, settings: { ...widget.settings, ...(follows ? { label: after.label } : {}), ...icons } }
+}
+
 type ResourceGroup = { value: string; items: BindableLight[] }
 /** Rendering stays quick for large Home Assistant catalogs; typing narrows the rest. */
 const pickerLimit = 100
@@ -237,6 +254,24 @@ function ResourcePicker({ labelId, items, bound, placeholder, onChange }: {
         </ComboboxGroup>}
       </ComboboxList>
       {items.length > pickerLimit && <ComboboxStatus>Showing up to {pickerLimit} of {items.length}. Type to narrow the list.</ComboboxStatus>}
+    </ComboboxPopup>
+  </Combobox>
+}
+
+/** The Haku icon set, searchable by name, each shown as it draws. */
+function IconPicker({ labelId, value, onChange }: { labelId: string; value: string | null; onChange: (name: string) => void }) {
+  const selected = value && isIconName(value) ? value : null
+  return <Combobox<IconName | null> items={iconNames} value={selected} itemToStringLabel={name => name ? iconLabel(name) : ""}
+    onValueChange={name => { if (name) onChange(name) }}>
+    <ComboboxInput aria-labelledby={labelId} placeholder="Search icons"
+      startAddon={selected ? <StudioIcon icon={displayIcons[selected] as unknown as IconSvgElement} className="size-4" /> : undefined} />
+    <ComboboxPopup>
+      <ComboboxEmpty>No icons match.</ComboboxEmpty>
+      <ComboboxList>
+        {(name: IconName) => <ComboboxItem key={name} value={name}>
+          <span className="flex items-center gap-2"><StudioIcon icon={displayIcons[name] as unknown as IconSvgElement} className="size-4" />{iconLabel(name)}</span>
+        </ComboboxItem>}
+      </ComboboxList>
     </ComboboxPopup>
   </Combobox>
 }

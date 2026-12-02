@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { v2ActionNameSchema, v2CapabilityNameSchema } from './v2-capabilities.ts'
+import { v2IconNames } from './v2-icons.ts'
 
 export const adapterV1Subprotocol = 'haku.adapter.v1'
 export const adapterV1FrameBytes = 256 * 1024
@@ -22,6 +23,8 @@ export const adapterV1ResourceSchema = z.strictObject({
   key: adapterV1ResourceKeySchema,
   label: text(120),
   capabilities: z.array(adapterV1CapabilityNameSchema).min(1).max(16).refine(distinct),
+  /** The icon the integration suggests for the resource, from the Haku icon set. Widgets with an icon setting start with it. */
+  icon: z.enum(v2IconNames).optional(),
 })
 const resourceBatch = z.array(adapterV1ResourceSchema).max(adapterV1BatchSize)
 

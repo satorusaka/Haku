@@ -472,7 +472,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       }))
       const { generation } = await inV1Transaction(pool, db => beginCatalogConnection(db, cipher, integration.id))
       const sensor = { key: 'temperature', label: 'Temperature', capabilities: ['sensor.number.v1'] }
-      const light = { key: 'power', label: 'Light', capabilities: ['light.power.v1'] }
+      const light = { key: 'power', label: 'Light', capabilities: ['light.power.v1'], icon: 'bulb' }
       assert.equal(await inV1Transaction(pool, db => replaceResourceCatalog(db, integration.id, generation, 1, [sensor, light])), true)
       const catalogPath = '/integrations/' + integration.id + '/resources'
       const catalog = await request('GET', catalogPath, { session: ownerSession })
@@ -483,7 +483,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         availability: 'unavailable', allowDeviceControl: false, enabled: true, disabledAt: null, publishedWidgetCount: 0,
       })
       const summary = { id: resource.id, integrationId: integration.id, label: sensor.label, capabilities: sensor.capabilities,
-        availability: 'unavailable', allowDeviceControl: false, integrationName: 'Fixture adapter' }
+        availability: 'unavailable', allowDeviceControl: false, integrationName: 'Fixture adapter', icon: null }
       assert.equal((await request('GET', catalogPath, { session: editorCookie })).statusCode, 403)
       assert.equal((await request('GET', otherList, { session: editorCookie })).statusCode, 404)
       const list = async (query = '') => { const r = await request('GET', available + query, { session: editorCookie }); assert.equal(r.statusCode, 200, r.body); return r.json().items
@@ -493,6 +493,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.deepEqual(await list('?q=temp'), [summary])
       assert.deepEqual(await list('?q=fixture%20ad&capability=light.power.v1'), [(await list()).find(item => item.label === 'Light')])
       assert.deepEqual(await list('?q=%25'), [])
+      assert.equal((await list()).find(item => item.label === 'Light').icon, 'bulb', 'the icon the integration suggests')
       // The Owner sees the same resources from any Space.
       assert.equal((await request('GET', otherList, { session: ownerSession })).json().items
         .filter(item => item.integrationId === integration.id).length, 2)
@@ -742,7 +743,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       try {
         await waitFor(() => updates.some(update => update.type === 'baseline.end'))
         assert.deepEqual(updates[1].resources, [{
-          key: fixture.registryId, label: 'Fixture front light', capabilities: ['light.power.v1', 'control.power.v1'],
+          key: fixture.registryId, label: 'Fixture front light', capabilities: ['light.power.v1', 'control.power.v1'], icon: 'bulb',
         }])
         assert.equal(updates[2].baseline, true)
         assert.deepEqual(updates[2].observations[0].value, { isOn: false })
