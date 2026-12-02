@@ -1,4 +1,10 @@
-import { AlertCircleIcon, Alert02Icon, ArrowTurnBackwardIcon, Delete02Icon, ReloadIcon } from "@hugeicons/core-free-icons"
+import {
+  WarningCircleIcon,
+  WarningIcon,
+  ArrowUUpLeftIcon,
+  TrashIcon,
+  ArrowsClockwiseIcon,
+} from "@phosphor-icons/react"
 import { useRef, useState } from "react"
 import { useFleet } from "@/api/queries"
 import { problemMessage } from "@/api/errors"
@@ -44,11 +50,11 @@ export function ExtensionActions({ extension, onDone }: { extension: InstalledEx
   function show(next: Action) { setAction(next); setOpen(true) }
   return <>
     <ActionMenu label={`${extension.manifest.title} actions`} variant="ghost" triggerRef={trigger}>
-      {update && <MenuItem onClick={() => show("update")}><StudioIcon icon={ReloadIcon} aria-hidden />Update to {update.version}</MenuItem>}
+      {update && <MenuItem onClick={() => show("update")}><StudioIcon icon={ArrowsClockwiseIcon} aria-hidden />Update to {update.version}</MenuItem>}
       {extension.previousVersion && <MenuItem onClick={() => show("rollback")}>
-        <StudioIcon icon={ArrowTurnBackwardIcon} aria-hidden />Roll back to {extension.previousVersion}
+        <StudioIcon icon={ArrowUUpLeftIcon} aria-hidden />Roll back to {extension.previousVersion}
       </MenuItem>}
-      <MenuItem variant="destructive" onClick={() => show("remove")}><StudioIcon icon={Delete02Icon} aria-hidden />Remove</MenuItem>
+      <MenuItem variant="destructive" onClick={() => show("remove")}><StudioIcon icon={TrashIcon} aria-hidden />Remove</MenuItem>
     </ActionMenu>
     {action && <LifecycleDialog key={action} action={action} extension={extension} open={open} onOpenChange={setOpen}
       finalFocus={() => trigger.current} onDismissed={() => setAction(null)}
@@ -129,7 +135,7 @@ function LifecycleDialog({ action, extension, open, onOpenChange, finalFocus, on
       {action === "update" && <DetailRow label="Rollback" meta="Roll back from Installed any time">{active} is kept</DetailRow>}
     </dl>
     {blocked && <Alert variant="error" className="mt-4">
-      <StudioIcon icon={Alert02Icon} aria-hidden />
+      <StudioIcon icon={WarningIcon} aria-hidden />
       <AlertTitle>{displays.length ? "Can’t remove while a display uses it." : "Can’t remove while it has connections."}</AlertTitle>
       <AlertDescription>{[
         displays.length && `Remove its widgets from ${displays.join(", ")} and publish.`,
@@ -137,7 +143,7 @@ function LifecycleDialog({ action, extension, open, onOpenChange, finalFocus, on
       ].filter(Boolean).join(" ")} Then try again.</AlertDescription>
     </Alert>}
     {mutation.isError && <Alert variant="error" role="alert" className="mt-4">
-      <StudioIcon icon={AlertCircleIcon} aria-hidden />
+      <StudioIcon icon={WarningCircleIcon} aria-hidden />
       <AlertTitle>{action === "update" ? `The update didn’t finish. ${active} is still active.` : problemMessage(mutation.error)}</AlertTitle>
       {action === "update" && <AlertDescription>{problemMessage(mutation.error)}</AlertDescription>}
     </Alert>}

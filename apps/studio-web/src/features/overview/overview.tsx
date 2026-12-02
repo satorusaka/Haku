@@ -1,8 +1,4 @@
-import {
-  Add01Icon,
-  ArrowRight02Icon,
-  UserAdd01Icon,
-} from "@hugeicons/core-free-icons"
+import { PlusIcon, ArrowRightIcon, UserPlusIcon } from "@phosphor-icons/react"
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "react-router"
 import { studioApi, type Display } from "@/api/client"
@@ -69,15 +65,15 @@ export default function Overview() {
           {summary && <p className="mt-1 text-sm text-haku-secondary sm:mt-2">{summary}</p>}
         </div>
         <div className="mt-3 flex shrink-0 flex-wrap gap-2 sm:mt-0">
-          {owner && <Button variant="outline" render={<Link to="/people" />}><StudioIcon icon={UserAdd01Icon} />Invite Editor</Button>}
-          {owner && <Button variant="jade" render={<Link to="/displays" />}><StudioIcon icon={Add01Icon} />New display</Button>}
+          {owner && <Button variant="outline" render={<Link to="/people" />}><StudioIcon icon={UserPlusIcon} />Invite Editor</Button>}
+          {owner && <Button variant="jade" render={<Link to="/displays" />}><StudioIcon icon={PlusIcon} />New display</Button>}
         </div>
       </header>
       {loading ? <p role="status" className="flex items-center gap-2 py-6"><Spinner />Loading overview…</p>
         : fleet.error ? <Alert variant="error">{problemMessage(fleet.error)}</Alert>
         : owner ? <OwnerDashboard displays={displays} spaceNames={spaceNames} integrations={integrations.data ?? []} />
         : <DetailSection title="Displays" compact={phone} footer={<Button variant="outline" render={<Link to="/displays" />}>
-          Open displays<StudioIcon icon={ArrowRight02Icon} />
+          Open displays<StudioIcon icon={ArrowRightIcon} />
         </Button>}>
           {displays.length ? <dl>
             {displays.map(display => <DetailRow key={display.id} label={display.name} meta={displayMeta(display, spaceNames.get(display.spaceId))}>

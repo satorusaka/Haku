@@ -1,14 +1,14 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import {
-  ArrowUpRight01Icon as ArrowUpRightIcon,
-  QrCode01Icon as QrCodeIcon,
-  LinkOffIcon,
-  Edit02Icon,
-  Tv02Icon as DisplayIcon,
-  ArrowLeft02Icon,
-  ReloadIcon,
-  Settings02Icon,
-} from "@hugeicons/core-free-icons"
+  ArrowUpRightIcon,
+  QrCodeIcon,
+  LinkBreakIcon,
+  PencilSimpleIcon,
+  TelevisionSimpleIcon as DisplayIcon,
+  ArrowLeftIcon,
+  ArrowsClockwiseIcon,
+  GearSixIcon,
+} from "@phosphor-icons/react"
 import { StudioIcon } from "@/components/haku/icon"
 import { DisplaySettingsSheet } from "./display-settings-sheet"
 import { useEffect, useRef, useState } from "react"
@@ -85,8 +85,8 @@ function DisplayOverview({ displayId }: { displayId: string }) {
       {display.isPending ? <p role="status" className="flex items-center gap-2 px-4 py-6"><Spinner />Loading display…</p> :
         <EmptyState icon={<StudioIcon icon={DisplayIcon} />} title={isNotFound(display.error) ? "Display unavailable" : "Couldn’t load this display"}
           description={problemMessage(display.error)}
-          action={isNotFound(display.error) ? <Button variant="outline" render={<Link to="/displays" />}>Back to Displays<StudioIcon icon={ArrowLeft02Icon} /></Button> :
-            <Button variant="outline" onClick={() => void display.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>} />}
+          action={isNotFound(display.error) ? <Button variant="outline" render={<Link to="/displays" />}>Back to Displays<StudioIcon icon={ArrowLeftIcon} /></Button> :
+            <Button variant="outline" onClick={() => void display.refetch()}><StudioIcon icon={ArrowsClockwiseIcon} />Try again</Button>} />}
     </LiveShell>
   }
 
@@ -102,7 +102,7 @@ function DisplayOverview({ displayId }: { displayId: string }) {
       <StudioIcon icon={QrCodeIcon} aria-hidden />{paired ? "Pair replacement" : "Pair display"}
     </Button>
     {paired && <AlertDialogTrigger render={<Button ref={revokeButton} variant="destructive-outline" />}>
-      <StudioIcon icon={LinkOffIcon} />Revoke pairing
+      <StudioIcon icon={LinkBreakIcon} />Revoke pairing
     </AlertDialogTrigger>}
   </div>
 
@@ -144,9 +144,9 @@ function DisplayOverview({ displayId }: { displayId: string }) {
             <Button variant="outline" render={<a href={url} target="_blank" rel="noreferrer" />}>
               Open display<StudioIcon icon={ArrowUpRightIcon} />
             </Button>
-            <Button variant="outline" onClick={() => setSettingsOpen(true)}><StudioIcon icon={Settings02Icon} />Display settings</Button>
+            <Button variant="outline" onClick={() => setSettingsOpen(true)}><StudioIcon icon={GearSixIcon} />Display settings</Button>
             <Button variant="jade" render={<Link to={`/displays/${current.id}/editor`} />}>
-              <StudioIcon icon={Edit02Icon} />Open editor
+              <StudioIcon icon={PencilSimpleIcon} />Open editor
             </Button>
             {isOwner && <DisplayActions display={current} />}
           </div>
@@ -174,14 +174,14 @@ function DisplayOverview({ displayId }: { displayId: string }) {
                 </dl>
                 {config.isError && <div className="grid gap-2 px-4 py-3">
                   <Alert variant="error">{problemMessage(config.error)}</Alert>
-                  <Button variant="outline" className="justify-self-start" onClick={() => void config.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>
+                  <Button variant="outline" className="justify-self-start" onClick={() => void config.refetch()}><StudioIcon icon={ArrowsClockwiseIcon} />Try again</Button>
                 </div>}
               </DetailSection>
               {isOwner && <AlertDialog open={revokeTarget !== null} onOpenChange={changeRevokeOpen}>
                 <DetailSection title="Pairing" compact={compact} footer={pairings.isSuccess ? pairActions : undefined}>
                   {pairings.isError ? <div className="grid gap-2 px-4 py-3">
                     <Alert variant="error">{problemMessage(pairings.error)}</Alert>
-                    <Button variant="outline" className="justify-self-start" onClick={() => void pairings.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>
+                    <Button variant="outline" className="justify-self-start" onClick={() => void pairings.refetch()}><StudioIcon icon={ArrowsClockwiseIcon} />Try again</Button>
                   </div> : <dl>
                     <DetailRow label="Status">
                       <span role="status">{pairings.isPending ? "Checking…" : paired ? "Paired" : "Unpaired"}</span>

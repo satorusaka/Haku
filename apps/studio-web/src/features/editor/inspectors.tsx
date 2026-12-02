@@ -1,8 +1,17 @@
 import { useId, type ReactNode } from "react"
 import { InspectorSections } from "./inspector-sections"
 import type { GridProfile, Orientation, V1Background, V1Configuration } from "@haku/contracts"
-import { BulbIcon, DashboardSquare01Icon, GridViewIcon, Image01Icon, Maximize01Icon, PaintBoardIcon, Rotate01Icon, Settings02Icon } from "@hugeicons/core-free-icons"
-import type { IconSvgElement } from "@hugeicons/react"
+import {
+  LightbulbIcon,
+  SquaresFourIcon,
+  GridFourIcon,
+  ImageIcon,
+  CornersOutIcon,
+  PaletteIcon,
+  DeviceRotateIcon,
+  GearSixIcon,
+} from "@phosphor-icons/react"
+import type { StudioGlyph } from "@/components/haku/icon"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
@@ -36,7 +45,7 @@ function BackgroundEditor({ value, noneLabel, summaryNone = noneLabel, preview, 
   value: V1Background | null; noneLabel: string; summaryNone?: string; preview: PreviewStyle; readOnly: boolean; onChange?: (value: V1Background | null) => void
 }) {
   return <div className="grid gap-3">
-    {(!onChange || readOnly) && <Property icon={Image01Icon} label="Background" value={describeBackground(value, summaryNone)} />}
+    {(!onChange || readOnly) && <Property icon={ImageIcon} label="Background" value={describeBackground(value, summaryNone)} />}
     {onChange && !readOnly && <BackgroundPicker value={value} noneLabel={noneLabel} keyColor={preview.keyColor} appearance={preview.appearance} onChange={onChange} />}
   </div>
 }
@@ -76,7 +85,7 @@ function InspectorSection({ title, children }: { title: string; children: ReactN
 }
 
 /** A read-only property row: icon, label and value. */
-function Property({ icon, label, value }: { icon: IconSvgElement; label: string; value: ReactNode }) {
+function Property({ icon, label, value }: { icon: StudioGlyph; label: string; value: ReactNode }) {
   return <div className="flex min-h-8 items-center gap-2.5 text-sm">
     <StudioIcon icon={icon} className="size-4 shrink-0 text-haku-secondary" />
     <span className="text-haku-secondary">{label}</span>
@@ -106,10 +115,10 @@ export function DisplayInspector({ name, configuration, orientation, pages, onRe
       <p className="mt-1 font-mono text-xs text-haku-secondary">Display · {pages.length} {pages.length === 1 ? "page" : "pages"}</p>
     </div>
     <InspectorSection title="Display">
-      <Property icon={Rotate01Icon} label="Orientation" value={enabled.length ? enabled.map(item => orientationLabel[item]).join(" · ")
+      <Property icon={DeviceRotateIcon} label="Orientation" value={enabled.length ? enabled.map(item => orientationLabel[item]).join(" · ")
         : <span className="text-haku-tertiary">Not measured yet</span>} />
-      {profile && !onChangeConfiguration && <Property icon={Maximize01Icon} label="Resolution" value={`${profile.widthCssPx} × ${profile.heightCssPx}`} />}
-      {profile && <Property icon={GridViewIcon} label="Grid" value={`${profile.cols} × ${profile.rows}`} />}
+      {profile && !onChangeConfiguration && <Property icon={CornersOutIcon} label="Resolution" value={`${profile.widthCssPx} × ${profile.heightCssPx}`} />}
+      {profile && <Property icon={GridFourIcon} label="Grid" value={`${profile.cols} × ${profile.rows}`} />}
     </InspectorSection>
     {onChangeConfiguration && enabled.length > 0 && <InspectorSection title="Screen">
       <div className="grid gap-3">
@@ -122,9 +131,9 @@ export function DisplayInspector({ name, configuration, orientation, pages, onRe
         onReorder={!readOnly && onChangeConfiguration ? order => onChangeConfiguration({ ...configuration, pageOrder: order }) : undefined} />
     </InspectorSection>
     <InspectorSection title="Appearance">
-      <Property icon={PaintBoardIcon} label="Display theme" value={displaySettings?.summary ?? <span className="text-haku-tertiary">—</span>} />
+      <Property icon={PaletteIcon} label="Display theme" value={displaySettings?.summary ?? <span className="text-haku-tertiary">—</span>} />
       {displaySettings && <Button variant="outline" size="sm" className="justify-self-start" onClick={displaySettings.open}>
-        <StudioIcon icon={Settings02Icon} />Display settings…
+        <StudioIcon icon={GearSixIcon} />Display settings…
       </Button>}
     </InspectorSection>
     {displaySettings?.background !== undefined && <InspectorSection title="Background">
@@ -176,7 +185,7 @@ export function PageInspector({ page, index, profile, orientation, readOnly, cat
     </div>
     {page.widgets.length > 0 && <InspectorSection title="Widgets">
       <ul aria-label="Widgets" className="grid gap-1.5">{page.widgets.map(widget => <li key={widget.id}>
-        <InspectorCard icon={isLight(catalog.get(widget.definitionId)) ? BulbIcon : DashboardSquare01Icon} label={widgetName(widget)}
+        <InspectorCard icon={isLight(catalog.get(widget.definitionId)) ? LightbulbIcon : SquaresFourIcon} label={widgetName(widget)}
           trailing={findPlacement(page, orientation, widget.id) ? undefined : <span className="text-xs text-haku-secondary">Unplaced</span>}
           onClick={() => onSelectWidget(widget)} />
       </li>)}</ul>

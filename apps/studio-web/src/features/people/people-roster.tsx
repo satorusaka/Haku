@@ -1,10 +1,10 @@
 import {
-  ArrowDown02Icon as ArrowDownIcon,
-  ArrowUp02Icon as ArrowUpIcon,
-  MailRemove01Icon,
-  UserBlock01Icon,
-  UserCheck01Icon,
-} from "@hugeicons/core-free-icons"
+  ArrowDownIcon,
+  ArrowUpIcon,
+  XCircleIcon,
+  ProhibitIcon,
+  UserCheckIcon,
+} from "@phosphor-icons/react"
 import { StudioIcon } from "@/components/haku/icon"
 import { useRef } from "react"
 import type { HouseholdAccount, PendingInvitation } from "@/api/client"
@@ -110,7 +110,7 @@ function PersonMenu({ person, onAction }: {
   if (person.kind === "account" && person.account.role === "owner") return null
   const action = person.kind === "invitation" ? "revoke" : person.account.active ? "disable" : "enable"
   const label = { revoke: "Revoke invitation", disable: "Disable Editor", enable: "Re-enable account" }[action]
-  const icon = { revoke: MailRemove01Icon, disable: UserBlock01Icon, enable: UserCheck01Icon }[action]
+  const icon = { revoke: XCircleIcon, disable: ProhibitIcon, enable: UserCheckIcon }[action]
   const menuLabel = person.kind === "invitation" ? `Actions for invitation to ${person.spaces}` : `Actions for ${person.name}`
   return <ActionMenu label={menuLabel} triggerRef={trigger}>
     <MenuItem variant={action === "enable" ? "default" : "destructive"}

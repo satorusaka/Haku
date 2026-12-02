@@ -1,11 +1,11 @@
 import {
-  ArrowDown02Icon as ArrowDownIcon,
-  ArrowRight02Icon,
-  ArrowUp02Icon as ArrowUpIcon,
-  QrCode01Icon,
-  Search01Icon as SearchIcon,
-  Tv02Icon as DisplayIcon,
-} from "@hugeicons/core-free-icons"
+  ArrowDownIcon,
+  ArrowRightIcon,
+  ArrowUpIcon,
+  QrCodeIcon,
+  MagnifyingGlassIcon as SearchIcon,
+  TelevisionSimpleIcon as DisplayIcon,
+} from "@phosphor-icons/react"
 import { StudioIcon } from "@/components/haku/icon"
 import { useRef, useState } from "react"
 import { Link } from "react-router"
@@ -35,11 +35,11 @@ function DisplayActions({ display, to, isOwner, openOverlay }: {
   return (
     <ActionMenu label={`Actions for ${display.name}`} triggerRef={trigger}>
       <MenuLinkItem render={<Link to={to} />}>
-        <span className="flex-1">View display details</span><StudioIcon icon={ArrowRight02Icon} />
+        <span className="flex-1">View display details</span><StudioIcon icon={ArrowRightIcon} />
       </MenuLinkItem>
       {isOwner && (
         <MenuItem onClick={() => openOverlay({ kind: "pair", display }, trigger.current)}>
-          <StudioIcon icon={QrCode01Icon} />{display.paired ? "Pair replacement" : "Pair display"}
+          <StudioIcon icon={QrCodeIcon} />{display.paired ? "Pair replacement" : "Pair display"}
         </MenuItem>
       )}
     </ActionMenu>
@@ -117,11 +117,11 @@ export function DisplaysPreview({ isOwner, displays, createDisplay, view, onView
           isOwner={isOwner} create={create} openCreate={openCreate} />}
       </PageHeader>
       {displays.length === 0 ? (
-        <EmptyState icon={<StudioIcon icon={DisplayIcon} strokeWidth={1.5} />} title="No displays yet"
+        <EmptyState icon={<StudioIcon icon={DisplayIcon} />} title="No displays yet"
           description="Create a display, then pair a browser to it with a link or QR code."
           action={isOwner && <NewDisplayButton buttonRef={create} disabled={false} onClick={openCreate} />} />
       ) : rows.length === 0 ? (
-        <EmptyState icon={<StudioIcon icon={SearchIcon} strokeWidth={1.5} />} title={query ? `No displays match “${query}”` : "No displays in this Space"}
+        <EmptyState icon={<StudioIcon icon={SearchIcon} />} title={query ? `No displays match “${query}”` : "No displays in this Space"}
           description="Check the spelling or clear the filters."
           action={<Button variant="outline" onClick={() => onViewChange({ ...view, search: "", space: allSpaces })}>Clear filters</Button>} />
       ) : (

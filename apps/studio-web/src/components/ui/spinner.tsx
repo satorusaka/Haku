@@ -1,4 +1,4 @@
-import { Loading02Icon as LoadingIcon } from "@hugeicons/core-free-icons";
+import { CircleNotchIcon as LoadingIcon } from "@phosphor-icons/react";
 import { StudioIcon } from "@/components/haku/icon";
 import type React from "react";
 import { cn } from "@/lib/utils";

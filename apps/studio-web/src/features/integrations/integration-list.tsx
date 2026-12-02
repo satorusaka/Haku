@@ -1,13 +1,13 @@
 import {
-  ArrowDown02Icon as ArrowDownIcon,
-  ArrowRight01Icon,
-  ArrowRight02Icon,
-  ArrowUp02Icon as ArrowUpIcon,
-  FilterIcon,
-  Plug01Icon as PlugIcon,
-  ReloadIcon,
-  Search01Icon as SearchIcon,
-} from "@hugeicons/core-free-icons"
+  ArrowDownIcon,
+  CaretRightIcon,
+  ArrowRightIcon,
+  ArrowUpIcon,
+  FunnelSimpleIcon,
+  PlugIcon,
+  ArrowsClockwiseIcon,
+  MagnifyingGlassIcon as SearchIcon,
+} from "@phosphor-icons/react"
 import { StudioIcon } from "@/components/haku/icon"
 import { useQueries } from "@tanstack/react-query"
 import { useRef, useState } from "react"
@@ -74,7 +74,7 @@ export default function IntegrationList() {
 
   function add(className?: string) {
     return <Button variant="jade" className={className} render={<Link to={addPath} />}>
-      Add integration<StudioIcon icon={ArrowRight02Icon} />
+      Add integration<StudioIcon icon={ArrowRightIcon} />
     </Button>
   }
 
@@ -84,7 +84,7 @@ export default function IntegrationList() {
         refreshing={integrations.isFetching} onRefresh={refresh} action={add("ms-auto")}
         filter={<Menu>
           <MenuTrigger render={<Button variant="outline" size="icon" aria-label="Filter by status" aria-pressed={Boolean(activeStatus)} />}>
-            <StudioIcon icon={FilterIcon} aria-hidden />
+            <StudioIcon icon={FunnelSimpleIcon} aria-hidden />
           </MenuTrigger>
           <MenuPopup align="start">
             <MenuRadioGroup value={activeStatus} onValueChange={value => setFilter("status", value)}>
@@ -96,7 +96,7 @@ export default function IntegrationList() {
     </PageHeader>
     {integrations.isPending ? <p role="status" className="flex items-center gap-2 px-4 py-6 sm:px-6 lg:px-10"><Spinner />Loading integrations…</p>
       : integrations.isError ? <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="Couldn’t load integrations" description={problemMessage(integrations.error)}
-        action={<Button variant="outline" onClick={refresh}><StudioIcon icon={ReloadIcon} />Try again</Button>} />
+        action={<Button variant="outline" onClick={refresh}><StudioIcon icon={ArrowsClockwiseIcon} />Try again</Button>} />
       : !items.length ? <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="No integrations yet"
         description="Add a connection to bring resources into Haku." action={add()} />
       : !visible.length ? <EmptyState icon={<StudioIcon icon={SearchIcon} />} title="No integrations match your filters"
@@ -140,7 +140,7 @@ export default function IntegrationList() {
                 <span className="block text-xs text-haku-secondary">{kindLabel[item.kind]}{catalog.data ? ` · ${resourceCount(catalog.data)}` : ""}</span>
               </span>
               <span className="flex shrink-0 items-center gap-2">
-                <ConnectionStatus status={item.status} /><StudioIcon icon={ArrowRight01Icon} />
+                <ConnectionStatus status={item.status} /><StudioIcon icon={CaretRightIcon} />
               </span>
             </Button>
           </li>)}
@@ -171,10 +171,10 @@ function IntegrationSheet({ integration, resources, open, onOpenChange, afterClo
     title={integration.name} description={kindLabel[integration.kind]}
     footer={<>
       {integration.enabled && <Button variant="jade" loading={reconnect.isPending} onClick={() => reconnect.mutate()}>
-        <StudioIcon icon={ReloadIcon} />Reconnect
+        <StudioIcon icon={ArrowsClockwiseIcon} />Reconnect
       </Button>}
       <Button variant={integration.enabled ? "outline" : "jade"} onClick={onDetails}>
-        Open details<StudioIcon icon={ArrowRight02Icon} />
+        Open details<StudioIcon icon={ArrowRightIcon} />
       </Button>
     </>}>
     <dl>

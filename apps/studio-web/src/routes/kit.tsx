@@ -1,4 +1,4 @@
-import { ArrowDown01Icon as ChevronDownIcon } from "@hugeicons/core-free-icons"
+import { CaretDownIcon as ChevronDownIcon } from "@phosphor-icons/react"
 import { StudioIcon } from "@/components/haku/icon"
 import { useState } from "react"
 

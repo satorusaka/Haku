@@ -1,12 +1,12 @@
 import {
-  Add01Icon,
-  AlertCircleIcon,
-  Delete02Icon,
-  InformationCircleIcon,
-  Package01Icon as PackageIcon,
-  ReloadIcon,
-  Search01Icon as SearchIcon,
-} from "@hugeicons/core-free-icons"
+  PlusIcon,
+  WarningCircleIcon,
+  TrashIcon,
+  InfoIcon,
+  PuzzlePieceIcon as PackageIcon,
+  ArrowsClockwiseIcon,
+  MagnifyingGlassIcon as SearchIcon,
+} from "@phosphor-icons/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { useId, useRef, useState, type FormEvent } from "react"
 import { Link, useSearchParams } from "react-router"
@@ -50,7 +50,7 @@ export default function Extensions() {
 
   function addButton(variant: "outline" | "jade" = "outline") {
     return <Button variant={variant} onClick={event => { addTrigger.current = event.currentTarget; setAdding(true) }}>
-      <StudioIcon icon={Add01Icon} />Add repository
+      <StudioIcon icon={PlusIcon} />Add repository
     </Button>
   }
 
@@ -88,7 +88,7 @@ function Browse({ catalog, installed, addButton }: {
   if (catalog.isPending) return <p role="status" className="flex items-center gap-2 py-6"><Spinner />Loading extensions…</p>
   if (catalog.isError) {
     return <EmptyState icon={<StudioIcon icon={PackageIcon} />} title="Couldn’t load extensions" description={problemMessage(catalog.error)}
-      action={<Button variant="outline" onClick={() => void catalog.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>} />
+      action={<Button variant="outline" onClick={() => void catalog.refetch()}><StudioIcon icon={ArrowsClockwiseIcon} />Try again</Button>} />
   }
   const items = catalog.data.items
   const notice = curatedNotice(catalog.data.curatedStatus)
@@ -97,7 +97,7 @@ function Browse({ catalog, installed, addButton }: {
   const visible = items.filter(item => (origin === "all" || item.curated === (origin === "curated"))
     && (!term || `${item.title} ${item.repository}`.toLowerCase().includes(term)))
   return <div className="grid gap-4 pt-6">
-    {notice && <Alert variant="warning"><StudioIcon icon={AlertCircleIcon} aria-hidden />
+    {notice && <Alert variant="warning"><StudioIcon icon={WarningCircleIcon} aria-hidden />
       <AlertTitle>{notice.title}</AlertTitle><AlertDescription>{notice.detail}</AlertDescription>
     </Alert>}
     {items.length > 0 && <div className="flex flex-wrap items-center gap-2">
@@ -160,7 +160,7 @@ function Installed({ query }: { query: ReturnType<typeof useInstalledExtensions>
   if (query.isPending) return <p role="status" className="flex items-center gap-2 py-6"><Spinner />Loading installed extensions…</p>
   if (query.isError) {
     return <EmptyState icon={<StudioIcon icon={PackageIcon} />} title="Couldn’t load installed extensions" description={problemMessage(query.error)}
-      action={<Button variant="outline" onClick={() => void query.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>} />
+      action={<Button variant="outline" onClick={() => void query.refetch()}><StudioIcon icon={ArrowsClockwiseIcon} />Try again</Button>} />
   }
   if (!query.data.length) {
     return <EmptyState icon={<StudioIcon icon={PackageIcon} />} title="No extensions installed"
@@ -176,7 +176,7 @@ function Installed({ query }: { query: ReturnType<typeof useInstalledExtensions>
   return <div className="grid gap-4 pt-6">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <p role="status" className="text-sm text-haku-secondary">{notice}</p>
-      <Button variant="outline" loading={checking} onClick={() => void checkForUpdates()}><StudioIcon icon={ReloadIcon} />Check for updates</Button>
+      <Button variant="outline" loading={checking} onClick={() => void checkForUpdates()}><StudioIcon icon={ArrowsClockwiseIcon} />Check for updates</Button>
     </div>
     <Table aria-label="Installed extensions" className={tableClasses}>
       <TableHeader className={tableHeadClasses}>
@@ -220,10 +220,10 @@ function Sources({ query, addButton }: { query: ReturnType<typeof useSources>; a
   if (query.isPending) return <p role="status" className="flex items-center gap-2 py-6"><Spinner />Loading sources…</p>
   if (query.isError) {
     return <EmptyState icon={<StudioIcon icon={PackageIcon} />} title="Couldn’t load sources" description={problemMessage(query.error)}
-      action={<Button variant="outline" onClick={() => void query.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>} />
+      action={<Button variant="outline" onClick={() => void query.refetch()}><StudioIcon icon={ArrowsClockwiseIcon} />Try again</Button>} />
   }
   return <div className="grid gap-4 pt-6">
-    <Alert variant="info"><StudioIcon icon={InformationCircleIcon} aria-hidden />
+    <Alert variant="info"><StudioIcon icon={InfoIcon} aria-hidden />
       <AlertTitle>Repositories you add aren’t reviewed by Haku</AlertTitle>
       <AlertDescription>Haku still checks every release’s files against its manifest before installing. Extensions never run code on the server.</AlertDescription>
     </Alert>
@@ -236,7 +236,7 @@ function Sources({ query, addButton }: { query: ReturnType<typeof useSources>; a
             <Link to={extensionPath(source.repository)} className="min-w-0 flex-1 wrap-anywhere hover:underline">github.com/{source.repository}</Link>
             <StatusBadge>Custom</StatusBadge>
             <Button variant="ghost" size="icon" aria-label={`Remove ${source.repository}`} loading={remove.isPending && remove.variables === source.id}
-              onClick={() => remove.mutate(source.id)}><StudioIcon icon={Delete02Icon} /></Button>
+              onClick={() => remove.mutate(source.id)}><StudioIcon icon={TrashIcon} /></Button>
           </li>)}
         </ul>
         {remove.isError && <Alert variant="error" role="alert">{problemMessage(remove.error)}</Alert>}

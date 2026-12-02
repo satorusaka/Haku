@@ -1,6 +1,11 @@
 import { RequestError } from "@haku/browser"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Add01Icon as PlusIcon, Archive02Icon, ArrowRight02Icon, Edit02Icon } from "@hugeicons/core-free-icons"
+import {
+  PlusIcon,
+  ArchiveIcon,
+  ArrowRightIcon,
+  PencilSimpleIcon,
+} from "@phosphor-icons/react"
 import { StudioIcon } from "@/components/haku/icon"
 import { useId, useRef, useState, type FormEvent, type RefObject } from "react"
 import { useNavigate } from "react-router"
@@ -42,10 +47,10 @@ export function ManageSpace({ space, inList = false, className, archiveFocus }: 
 
   return <>
     {space ? <ActionMenu label={inList ? `Actions for ${space.name}` : "Space actions"} triggerRef={trigger}>
-      <MenuItem closeOnClick onClick={() => show({ action: "rename", space })}><StudioIcon icon={Edit02Icon} />Rename Space</MenuItem>
+      <MenuItem closeOnClick onClick={() => show({ action: "rename", space })}><StudioIcon icon={PencilSimpleIcon} />Rename Space</MenuItem>
       <MenuSeparator />
       <MenuItem closeOnClick variant="destructive" onClick={() => show({ action: "archive", space })}>
-        <StudioIcon icon={Archive02Icon} />Archive Space
+        <StudioIcon icon={ArchiveIcon} />Archive Space
       </MenuItem>
     </ActionMenu> : <Button ref={trigger} className={className} variant="jade" onClick={() => show({ action: "create" })}>
       <StudioIcon icon={PlusIcon} aria-hidden />New Space
@@ -149,7 +154,7 @@ function SpaceDialog(props: SpaceAction & {
       {archiveBlocked ? <Button variant="jade" className="h-auto min-h-9 min-w-0 shrink whitespace-normal py-1.5 text-start sm:h-auto sm:min-h-8"
         onClick={() => onDone(blocker ? `/displays/${blocker.id}` : `/displays?space=${spaceId}`)}>
         <span className="min-w-0 wrap-anywhere">{blocker ? `Open ${blocker.name}` : "View displays"}</span>
-        <StudioIcon icon={ArrowRight02Icon} />
+        <StudioIcon icon={ArrowRightIcon} />
       </Button> : <Button type="submit" form={formId} variant={action === "archive" ? "destructive-outline" : "jade"}
         loading={change.isPending}>{action === "create" ? "Create Space" : action === "rename" ? "Save name" : "Archive Space"}</Button>}
     </>}>

@@ -1,10 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import {
-  UserAdd02Icon as UserPlusIcon,
-  UserMinus02Icon,
-  UserMultiple02Icon as UsersIcon,
-  ReloadIcon,
-} from "@hugeicons/core-free-icons"
+  UserPlusIcon,
+  UserMinusIcon,
+  UsersIcon,
+  ArrowsClockwiseIcon,
+} from "@phosphor-icons/react"
 import { StudioIcon } from "@/components/haku/icon"
 import { useRef, useState } from "react"
 import { Link } from "react-router"
@@ -89,13 +89,13 @@ export function SpaceMembers({ space, roster }: { space: Space; roster: ReturnTy
           ? <time dateTime={account.lastSeenAt} title={lastSeenLabel(account.lastSeenAt)}>{spaceDate(account.lastSeenAt)}</time> : "—" },
       ]}
       renderStatus={() => <StatusBadge tone="positive">Active</StatusBadge>}
-      renderActions={account => account.role === "editor" && <SpaceRowAction name={account.username} label="Remove member" icon={UserMinus02Icon}
+      renderActions={account => account.role === "editor" && <SpaceRowAction name={account.username} label="Remove member" icon={UserMinusIcon}
         onSelect={button => show({ kind: "remove", account }, button)} />}>
       <p role="status" className={notice ? "px-4 pb-3 text-sm text-haku-secondary sm:px-6 lg:px-10" : "sr-only"}>{notice}</p>
       {accounts.isPending || memberships.isPending ? <p role="status" className="px-4 py-6 sm:px-6 lg:px-10">Loading members…</p> :
         accounts.isError || memberships.isError ? <EmptyState icon={<StudioIcon icon={UsersIcon} />} title="Couldn’t load members"
           description={problemMessage(accounts.error ?? memberships.error)}
-          action={<Button variant="outline" onClick={refresh}><StudioIcon icon={ReloadIcon} />Try again</Button>} /> :
+          action={<Button variant="outline" onClick={refresh}><StudioIcon icon={ArrowsClockwiseIcon} />Try again</Button>} /> :
           !active.length && <EmptyState icon={<StudioIcon icon={UsersIcon} />} title="No members yet" description="Members assigned to this Space will appear here." />}
     </SpaceRoster>
     {action && <ResponsiveOverlay phone={phone} open={open} onOpenChange={next => { if (!pending.current) setOpen(next) }}

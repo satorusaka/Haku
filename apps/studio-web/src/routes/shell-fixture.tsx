@@ -1,4 +1,4 @@
-import { Tv02Icon as DisplayIcon, ArrowLeft02Icon } from "@hugeicons/core-free-icons"
+import { TelevisionSimpleIcon as DisplayIcon, ArrowLeftIcon } from "@phosphor-icons/react"
 import { StudioIcon } from "@/components/haku/icon"
 import { useRef, useState } from "react"
 import { Link, useParams, useSearchParams } from "react-router"
@@ -66,7 +66,7 @@ function ShellFixtureContent({ destination, displayId, editor, empty }: {
       onRevoke={() => revokePairing(selected.id)} /> :
       current?.id === "displays" && displayId ? <EmptyState icon={<StudioIcon icon={DisplayIcon} />} title="Display unavailable"
         description="This display is unavailable in the current fixture."
-        action={<Button variant="outline" render={<Link to={displaysPath} />}>Back to Displays<StudioIcon icon={ArrowLeft02Icon} /></Button>} /> :
+        action={<Button variant="outline" render={<Link to={displaysPath} />}>Back to Displays<StudioIcon icon={ArrowLeftIcon} /></Button>} /> :
       current?.id === "displays" ? <DisplaysPreview isOwner={!editor} displays={displays} createDisplay={createDisplay}
         view={displaysView} onViewChange={setDisplaysView} detailPath={id => `/__shell/displays/${encodeURIComponent(id)}${suffix}`} /> :
       <h1 className="px-4 pt-2 text-2xl font-normal sm:px-6 sm:pt-4 lg:px-10 lg:pt-7">{title}</h1>}

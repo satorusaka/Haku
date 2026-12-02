@@ -3,8 +3,15 @@ import { DisplayGrid, DisplaySurface, referenceCellPitch, type DisplayStyle } fr
 import { gridPitch, gridRect, gridMetrics, pageProfile, v2LayoutShape, type GridProfile, type Orientation, type V1Background, type V1Configuration } from "@haku/contracts"
 import { cloneElement, Fragment, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react"
 import type React from "react"
-import type { IconSvgElement } from "@hugeicons/react"
-import { Add01Icon, GridViewIcon, PencilEdit02Icon, ZoomInIcon, ZoomOutIcon, ZoomSquareIcon } from "@hugeicons/core-free-icons"
+import type { StudioGlyph } from "@/components/haku/icon"
+import {
+  PlusIcon,
+  GridFourIcon,
+  PencilSimpleIcon,
+  MagnifyingGlassPlusIcon,
+  MagnifyingGlassMinusIcon,
+  FrameCornersIcon,
+} from "@phosphor-icons/react"
 import "@xyflow/react/dist/style.css"
 import "@haku/renderer-react/style.css"
 import { Button } from "@/components/ui/button"
@@ -54,7 +61,7 @@ function keepPageLabelVisible(previous: Viewport, next: Viewport, chrome: number
  * or "Shift+Z" when Shift joins it.
  */
 export type EditorMenuEntry = {
-  label: string; icon?: IconSvgElement; onSelect: () => void; disabled?: boolean; destructive?: boolean; separatorBefore?: boolean; shortcut?: string
+  label: string; icon?: StudioGlyph; onSelect: () => void; disabled?: boolean; destructive?: boolean; separatorBefore?: boolean; shortcut?: string
 }
 
 const apple = () => typeof navigator !== "undefined" && /Mac|iP(hone|ad)/.test(navigator.platform)
@@ -180,7 +187,7 @@ function PageName({ page, index, rename, editName, select }: { page: EditorPage;
     <Button variant="ghost" size="icon-xs" className="nodrag nopan text-haku-secondary" aria-label={`Rename ${page.name}`} title="Rename page" onClick={() => {
       input.current?.focus()
       input.current?.select()
-    }}><StudioIcon icon={PencilEdit02Icon} /></Button>
+    }}><StudioIcon icon={PencilSimpleIcon} /></Button>
   </div>
 }
 
@@ -207,7 +214,7 @@ function PageFrame({ data }: NodeProps<PageNode>) {
           <p className="text-2xl font-medium">Empty page</p>
           {data.addWidget && <p className="text-[23px] text-white/75">Drag a widget here, or add one.</p>}
           {data.addWidget && <Button variant="outline" size="lg" className="nodrag nopan pointer-events-auto mx-auto mt-2 min-h-12 gap-3 [text-shadow:none] sm:px-5 sm:text-[22px]"
-            aria-label={`Add widget to ${page.name}`} onClick={data.addWidget}><StudioIcon icon={Add01Icon} className="size-6" />Add widget</Button>}
+            aria-label={`Add widget to ${page.name}`} onClick={data.addWidget}><StudioIcon icon={PlusIcon} className="size-6" />Add widget</Button>}
         </div>}
       </div>
     </div>
@@ -582,8 +589,8 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
 
   const menu: EditorMenuEntry[] = [
     ...canvasMenu,
-    { label: "Fit canvas", icon: GridViewIcon, separatorBefore: canvasMenu.length > 0, onSelect: zoom.fit },
-    { label: "Actual size", icon: ZoomSquareIcon, onSelect: () => zoom.zoomTo(() => 1, canvas.current) },
+    { label: "Fit canvas", icon: GridFourIcon, separatorBefore: canvasMenu.length > 0, onSelect: zoom.fit },
+    { label: "Actual size", icon: FrameCornersIcon, onSelect: () => zoom.zoomTo(() => 1, canvas.current) },
   ]
   return <NodeMenu label="Canvas actions" entries={menu}
     trigger={<div ref={canvas} className="absolute inset-0 focus-visible:outline focus-visible:outline-ring" tabIndex={0} data-editor-canvas aria-label="Editor canvas" onPointerDownCapture={recordPointerDown} />}>
@@ -655,12 +662,12 @@ export function EditorZoom({ chrome = 0 }: { chrome?: number }) {
   const zoomTo = (next: (current: number) => number, event: { currentTarget: Element }) => zoomAround(next, event.currentTarget)
   return <ToolbarGroup className="gap-0 rounded-md bg-shell p-0.5" aria-label="Canvas zoom">
     <ToolbarButton aria-label="Zoom out" onClick={event => zoomTo(current => current / 1.2, event)}
-      render={<Button size="icon-sm" variant="ghost" />}><StudioIcon icon={ZoomOutIcon} /></ToolbarButton>
+      render={<Button size="icon-sm" variant="ghost" />}><StudioIcon icon={MagnifyingGlassMinusIcon} /></ToolbarButton>
     <ToolbarButton aria-label="Zoom to 100%" onClick={event => zoomTo(() => 1, event)}
       render={<Button size="sm" variant="ghost" className="font-mono font-normal text-haku-secondary" />}>{Math.round(zoom * 100)}%</ToolbarButton>
     <ToolbarButton aria-label="Zoom in" onClick={event => zoomTo(current => current * 1.2, event)}
-      render={<Button size="icon-sm" variant="ghost" />}><StudioIcon icon={ZoomInIcon} /></ToolbarButton>
+      render={<Button size="icon-sm" variant="ghost" />}><StudioIcon icon={MagnifyingGlassPlusIcon} /></ToolbarButton>
     <ToolbarButton aria-label="Fit pages" title="Fit pages" onClick={fit}
-      render={<Button size="icon-sm" variant="ghost" />}><StudioIcon icon={GridViewIcon} /></ToolbarButton>
+      render={<Button size="icon-sm" variant="ghost" />}><StudioIcon icon={GridFourIcon} /></ToolbarButton>
   </ToolbarGroup>
 }
