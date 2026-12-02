@@ -99,7 +99,7 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
     }
     case 'repeat': {
       const items = list(node.items.bind, context, node.limit)
-      return <div key={path} {...common} className="hd2-stack" data-axis={node.axis ?? 'vertical'} style={gapStyle(node.gap, 1)}>
+      return <div key={path} {...common} className="hd2-stack" data-axis={node.axis ?? 'vertical'} data-repeat="" style={gapStyle(node.gap, 1)}>
         {items.map((item, index) => renderNode(node.template, within(context, item, index), `${path}.${index}`))}
       </div>
     }

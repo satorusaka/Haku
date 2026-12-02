@@ -6,6 +6,7 @@ import date from './date.ts'
 import light from './light.ts'
 import media from './media.ts'
 import text from './text.ts'
+import weather from './weather.ts'
 
-export const builtins = { light, clock, date, text, media, calendar, climate }
+export const builtins = { light, clock, date, text, media, calendar, climate, weather }
 export default builtins

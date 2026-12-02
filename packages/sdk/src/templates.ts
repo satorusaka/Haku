@@ -3,8 +3,8 @@
 // `only`. Authors supply data and names; the system owns the finish, type, spacing and shapes.
 import type { V2Expression, V2IconName, V2WidgetNode } from '@haku/contracts'
 import {
-  and, bind, Button as ButtonNode, eq, Caption, fallback, format, HStack, Icon, Image, Label, not, Progress, Slider as SliderNode, Spacer, Stepper as StepperNode,
-  Title, Toggle, Value, VStack,
+  and, bind, Button as ButtonNode, eq, Caption, fallback, format, gt, HStack, Icon, Image, Label, match, not, or, item, Progress, Repeat, Shape, Slider as SliderNode, Spacer, Stepper as StepperNode, Text,
+  Title, Toggle, Value, VStack, Well,
 } from './index.ts'
 
 type Expr = V2Expression
@@ -282,5 +282,89 @@ export function Climate({ input, name }: ClimateOptions): Layouts<'2x1' | '2x2' 
       ], { gap: 0 }),
       target('vertical', [Caption('Target')]),
     ], { gap: 0, align: 'stretch' }),
+  }
+}
+
+export type WeatherOptions = {
+  /** An input with the weather.forecast.v1 capability. */
+  input: string
+  name: Expr
+}
+
+/** What each condition is called on the tile. */
+export const weatherWords: Record<string, string> = {
+  sunny: 'Sunny', 'clear-night': 'Clear', 'partly-cloudy': 'Partly cloudy', cloudy: 'Cloudy', fog: 'Fog', rainy: 'Rain',
+  pouring: 'Pouring', lightning: 'Lightning', 'lightning-rainy': 'Thunderstorm', snowy: 'Snow', 'snowy-rainy': 'Sleet',
+  hail: 'Hail', windy: 'Windy', exceptional: 'Unusual weather',
+}
+
+/**
+ * The colour a Weather tile takes for each condition (ADR-032), from the Haku DS "Weather colours" board: 9 colours for
+ * Home Assistant's 14 conditions, similar ones shared. Each sits inside the background clamp with white text at 4.5:1.
+ */
+export const weatherColors: Record<string, string> = {
+  sunny: '#3f78b0', // Clear
+  'clear-night': '#3f4177', // Clear night
+  'partly-cloudy': '#4b718b', // Partly cloudy
+  cloudy: '#646a70', fog: '#646a70', // Overcast
+  rainy: '#59647a', pouring: '#59647a', // Rain
+  lightning: '#574477', 'lightning-rainy': '#574477', // Storm
+  snowy: '#577782', 'snowy-rainy': '#577782', hail: '#577782', // Snow and ice
+  windy: '#3f7773', // Wind
+  exceptional: '#914f2f', // Exceptional
+}
+
+/** The slate a Weather tile shows while it has no condition. */
+export const weatherPalette = { weather: { light: '#59647a', dark: '#59647a' } }
+/** A Weather package's background: the condition's colour, else the slate. */
+export const weatherContainer = (input: string) => ({
+  background: { kind: 'color' as const, color: match(bind(`${input}.condition`), weatherColors), fallback: { palette: 'weather' } },
+})
+
+/** The condition's glyph, one icon drawn by condition. */
+export function weatherIcon(condition: Expr): V2WidgetNode[] {
+  const glyphs: [V2IconName, string[]][] = [
+    ['sun', ['sunny']], ['moon', ['clear-night']], ['sun-cloud', ['partly-cloudy']], ['cloud', ['cloudy', 'fog']], ['alert', ['exceptional']],
+    ['rain', ['rainy', 'pouring', 'lightning-rainy']], ['flash', ['lightning']], ['snow', ['snowy', 'snowy-rainy', 'hail']], ['wind', ['windy']],
+  ]
+  return glyphs.map(([icon, conditions]) => Icon(icon, { when: conditions.length === 1 ? eq(condition, conditions[0]!) : or(...conditions.map(item => eq(condition, item))) }))
+}
+
+/** How many of a column's six dots light for a chance of rain: one per sixth, the bottom one for any chance at all (listed top first). */
+const rainDots = [83, 67, 50, 33, 17, 0]
+
+/**
+ * Weather, always tinted by the condition (ADR-032), laid out as the Home board draws it. On the left the place, the
+ * condition's glyph, the temperature now and a summary: when rain is next likely ("Rain at 14:00"), else the condition.
+ * 4×2 adds a well of the next six hours: the temperature, the chance of rain as six dots, and the hour. 2×2 is the left
+ * half alone. Spread `weatherContainer(input)` and `weatherPalette` into the package.
+ */
+export function Weather({ input, name }: WeatherOptions): Layouts<'2x2' | '4x2'> {
+  const field = (path: string) => bind(`${input}.${path}`)
+  const degrees = (value: Expr) => format.number(value, { digits: 0, unit: '°' })
+  const rainAt = field('rainAt')
+  const now = VStack([
+    HStack([Caption(name, { lines: 1 }), Spacer(), ...weatherIcon(field('condition'))], { gap: 1, align: 'start' }),
+    Spacer(),
+    Text(degrees(field('temperature')), { role: 'display', lines: 1, when: field('temperature') }),
+    HStack([
+      Label('Rain at', { lines: 1, when: rainAt }), Label(format.time(rainAt), { lines: 1, when: rainAt }),
+      Label(match(field('condition'), weatherWords), { lines: 1, when: and(not(rainAt), field('condition')) }),
+    ], { gap: 1 }),
+  ], { gap: 0, align: 'stretch' })
+  const chance = item('precipitation')
+  const dots = VStack(rainDots.flatMap(above => [
+    Shape('circle', 'accent', { when: gt(chance, above) }),
+    Shape('circle', 'fillStrong', { when: not(gt(chance, above)) }),
+  ]), { gap: 1, align: 'center' })
+  const hour = VStack([
+    Caption(format.number(item('temperature'), { digits: 0 }), { lines: 1 }),
+    Spacer(),
+    dots,
+    Caption(format.hour(item('time')), { lines: 1, color: 'secondary' }),
+  ], { gap: 2, align: 'center' })
+  return {
+    '2x2': now,
+    '4x2': HStack([now, Well([Repeat(`${input}.hourly`, 6, hour, { axis: 'horizontal', gap: 0 })])], { gap: 2.5, align: 'stretch' }),
   }
 }

@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { v2ReportValidator, v2WidgetPackageSchema } from '@haku/contracts'
-import { bind, defineCapability, defineWidget, format, GridRepeat, HStack, Icon, Label, palette, ramp, scale, setting, Shape, Toggle, validate, Value, VStack } from '@haku/sdk'
+import { v2ReportValidator, v2StandardCapabilities as standardCapabilities, v2WeatherConditions, v2WidgetPackageSchema, v2WidgetPackageSchemaFor as schemaFor } from '@haku/contracts'
+import { bind, templates, defineCapability, defineWidget, format, GridRepeat, HStack, Icon, Label, palette, ramp, scale, setting, Shape, Toggle, validate, Value, VStack } from '@haku/sdk'
 import builtins from '@haku/sdk/builtins'
 import { previewCapabilities, previewState } from '../src/preview-data.ts'
 
@@ -17,7 +17,7 @@ test('the built-in widgets are valid version 2 packages', () => {
     const result = v2WidgetPackageSchema.safeParse(pkg)
     assert.ok(result.success, `${pkg.key}: ${JSON.stringify(result.error?.issues)}`)
   }
-  assert.deepEqual(Object.values(builtins).map(widget => widget.package.key), ['haku.light', 'haku.clock', 'haku.date', 'haku.text', 'haku.media', 'haku.calendar', 'haku.climate'])
+  assert.deepEqual(Object.values(builtins).map(widget => widget.package.key), ['haku.light', 'haku.clock', 'haku.date', 'haku.text', 'haku.media', 'haku.calendar', 'haku.climate', 'haku.weather'])
 })
 
 test('builders compile to the package format and keep preview data out of it', () => {
@@ -175,6 +175,7 @@ test('every template fills its footprints with layouts that validate (ADR-032)',
     ['test.setpoint.v1', templates.Readout({ label, value: bind('x.target') }), ['2x1', '2x2']],
     ['media.playback.v1', templates.Media({ input: 'x' }), ['4x2']],
     ['climate.control.v1', templates.Climate({ input: 'x', name: label }), ['2x1', '2x2', '4x2']],
+    ['weather.forecast.v1', templates.Weather({ input: 'x', name: label }), ['2x2', '4x2']],
   ]
   for (const [capability, layouts, footprints] of cases) {
     assert.deepEqual(Object.keys(layouts), footprints)
@@ -189,4 +190,15 @@ test('every template fills its footprints with layouts that validate (ADR-032)',
     }
   }
   assert.deepEqual(Object.keys(templates.only(templates.Switch({ input: 'x', value: true, name: 'A', icon: 'bulb' }), '2x1')), ['2x1'])
+})
+
+test('Weather and Media tiles are tinted by their data, with a fallback colour', () => {
+  const weather = { formatVersion: 2, key: 'test.weather', release: '1.0.0', title: 'Weather', inputs: { x: { capability: 'weather.forecast.v1' } }, settingDefaults: {},
+    palette: templates.weatherPalette, container: templates.weatherContainer('x'),
+    layouts: Object.entries(templates.Weather({ input: 'x', name: 'Home' })).map(([footprint, root]) => ({ footprint, root })) }
+  const parsed = schemaFor(standardCapabilities).safeParse(weather)
+  assert.ok(parsed.success, JSON.stringify(parsed.error?.issues))
+  assert.deepEqual(Object.keys(templates.weatherColors).sort(), [...v2WeatherConditions].sort(), 'every condition has a colour')
+  assert.deepEqual(Object.keys(templates.weatherWords).sort(), [...v2WeatherConditions].sort(), 'every condition has words')
+  assert.equal(templates.mediaContainer('media').background.fallback.palette, 'media')
 })

@@ -51,8 +51,8 @@ export type V2Expression =
   | { op: 'and' | 'or'; args: V2Expression[] }
   | { op: 'not'; arg: V2Expression }
   | { op: 'default'; args: [V2Expression, V2Expression] }
-  /** `minutes` is whole minutes from now until a time, for countdowns such as "20 MIN TO GO". */
-  | { op: 'format'; value: V2Expression; style: 'number' | 'percent' | 'date' | 'time' | 'duration' | 'relative' | 'minutes'; digits?: number; unit?: string }
+  /** `minutes` is whole minutes from now until a time, for countdowns such as "20 MIN TO GO"; `hour` is the hour alone, as an hourly forecast labels its columns (08, or 8 AM). */
+  | { op: 'format'; value: V2Expression; style: 'number' | 'percent' | 'date' | 'time' | 'hour' | 'duration' | 'relative' | 'minutes'; digits?: number; unit?: string }
   | { op: 'scale'; value: V2Expression; domain: [number, number]; steps: number }
   | { op: 'clamp'; value: V2Expression; min: number; max: number }
   /** The case whose key equals the value (as text), else `otherwise`: a weather condition to its colour or its words. */
@@ -67,7 +67,7 @@ const expression: z.ZodType<V2Expression> = z.lazy(() => z.union([
   z.strictObject({ op: z.literal('not'), arg: expression }),
   z.strictObject({ op: z.literal('default'), args: z.tuple([expression, expression]) }),
   z.strictObject({
-    op: z.literal('format'), value: expression, style: z.enum(['number', 'percent', 'date', 'time', 'duration', 'relative', 'minutes']),
+    op: z.literal('format'), value: expression, style: z.enum(['number', 'percent', 'date', 'time', 'hour', 'duration', 'relative', 'minutes']),
     digits: z.int().min(0).max(3).optional(), unit: boundedText(16).optional(),
   }),
   z.strictObject({ op: z.literal('scale'), value: expression, domain: z.tuple([z.number(), z.number()]), steps: z.int().min(2).max(9) }),

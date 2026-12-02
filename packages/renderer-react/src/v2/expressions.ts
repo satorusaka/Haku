@@ -95,12 +95,18 @@ function format(value: Value, expr: Extract<V2Expression, { op: 'format' }>, sco
       const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60
       return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`
     }
-    case 'date': case 'time': case 'relative': case 'minutes': {
+    case 'date': case 'time': case 'hour': case 'relative': case 'minutes': {
       const date = typeof value === 'string' || isNumber(value) ? new Date(value) : null
       if (!date || Number.isNaN(date.getTime())) return null
       if (expr.style === 'minutes') return String(Math.max(0, Math.ceil((date.getTime() - scope.now.getTime()) / 60000)))
       if (expr.style === 'date') return new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' }).format(date)
       if (expr.style === 'time') return new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(date)
+      if (expr.style === 'hour') {
+        // Two digits on a 24-hour clock (08), the hour and period on a 12-hour one (8 AM).
+        const clock = new Intl.DateTimeFormat(locale, { hour: 'numeric' })
+        const h12 = clock.resolvedOptions().hour12
+        return new Intl.DateTimeFormat(locale, h12 ? { hour: 'numeric' } : { hour: '2-digit', hourCycle: 'h23' }).format(date)
+      }
       const seconds = (date.getTime() - scope.now.getTime()) / 1000
       const units: [Intl.RelativeTimeFormatUnit, number][] = [['day', 86400], ['hour', 3600], ['minute', 60], ['second', 1]]
       const [unitName, size] = units.find(([, s]) => Math.abs(seconds) >= s) ?? ['second', 1]
