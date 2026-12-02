@@ -49,6 +49,9 @@ export const HStack = (children: V2WidgetNode[], options: Options<'stack', 'chil
   ({ type: 'stack', axis: 'horizontal', ...options, children })
 export const Grid = (columns: number, children: V2WidgetNode[], options: Options<'grid', 'children' | 'columns'> = {}): V2WidgetNode =>
   ({ type: 'grid', columns, ...options, children })
+/** An inset screen for dense data: hourly forecasts, dot matrices, lists. Values and names sit on the surface instead. */
+export const Well = (children: V2WidgetNode[], options: Options<'well', 'children'> = {}): V2WidgetNode =>
+  ({ type: 'well', ...options, children })
 export const Overlay = (children: V2WidgetNode[], options: Common = {}): V2WidgetNode => ({ type: 'overlay', ...options, children })
 export const Spacer = (): V2WidgetNode => ({ type: 'spacer' })
 
