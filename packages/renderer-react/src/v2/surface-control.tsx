@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import type { V2WidgetNode } from '@haku/contracts'
 import { display, evaluate, truthy } from './expressions.ts'
-import { Icon } from './primitives.tsx'
+import { Icon, iconFor } from './primitives.tsx'
 import { namedIcons } from './icons.ts'
 import { available, controlArgument, renderNode, Transition, type Context } from './widget.tsx'
 
@@ -141,10 +141,6 @@ function SurfaceButton({ node, context, path, article, note, region }: Props<'bu
   </Shell>
 }
 
-export function iconFor(icon: { name: string } | { asset: string }, context: Context) {
-  if ('name' in icon) return namedIcons[icon.name as keyof typeof namedIcons]
-  return context.manifest.assets?.icons?.[icon.asset]
-}
 
 /** How often a slider sends while dragging a light, so the room follows the finger without flooding the hub. */
 const sliderThrottleMs = 500

@@ -742,7 +742,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       try {
         await waitFor(() => updates.some(update => update.type === 'baseline.end'))
         assert.deepEqual(updates[1].resources, [{
-          key: fixture.registryId, label: 'Fixture front light', capabilities: ['light.power.v1'],
+          key: fixture.registryId, label: 'Fixture front light', capabilities: ['light.power.v1', 'control.power.v1'],
         }])
         assert.equal(updates[2].baseline, true)
         assert.deepEqual(updates[2].observations[0].value, { isOn: false })

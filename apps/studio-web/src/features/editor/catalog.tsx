@@ -67,7 +67,11 @@ export function previewState(widget: DraftWidget, entry: CatalogEntry | undefine
       // The device's current report when Studio has it, else a neutral stand-in.
       const live = resource.values && Object.hasOwn(resource.values, capability) ? resource.values[capability] : undefined
       const value = live !== undefined ? live
-        : capability === "light.power.v1" ? { isOn }
+        : capability === "light.power.v1" || capability === "control.power.v1" ? { isOn }
+        : capability === "control.level.v1" ? { level: isOn ? 64 : 0, isOn }
+        : capability === "control.number.v1" ? { value: 50, min: 0, max: 100, step: 1, unit: null }
+        : capability === "control.press.v1" ? {}
+        : capability === "control.mode.v1" ? { mode: null, modes: [] }
         : capability === "media.playback.v1" ? { state: "idle", isOn: false, supports: { play: false, pause: false, next: false, previous: false, setVolume: false, setPower: false } }
         : capability === "calendar.events.v1" ? { events: [] }
         : capability === "weather.forecast.v1" ? { condition: null, temperature: null, unit: "°C", high: null, low: null, humidity: null, rainAt: null, hourly: [] }

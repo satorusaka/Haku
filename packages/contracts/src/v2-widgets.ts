@@ -111,6 +111,8 @@ type Control = { input: string; action: string }
  */
 type SurfaceContent = { content?: V2WidgetNode[] }
 export type V2Axis = 'horizontal' | 'vertical'
+/** A named Haku icon, a bundled asset, or the icon a string setting names (ADR-033). */
+export type V2IconRef = { name: V2IconName } | { asset: string } | { setting: string }
 export type V2WidgetNode = Common & (
   | { type: 'stack'; axis?: 'vertical' | 'horizontal'; gap?: number; align?: 'start' | 'center' | 'end' | 'stretch'; justify?: 'start' | 'center' | 'end' | 'between'; children: V2WidgetNode[] }
   | { type: 'grid'; columns: number; gap?: number; children: V2WidgetNode[] }
@@ -120,7 +122,7 @@ export type V2WidgetNode = Common & (
   | { type: 'spacer' }
   | { type: 'text'; text: V2Expression; role: z.infer<typeof typeRole>; weight?: 'regular' | 'medium' | 'bold'; lines?: number; color?: V2Color }
   | { type: 'value'; value: V2Expression; unit?: V2Expression; role?: z.infer<typeof typeRole>; tabular?: boolean; color?: V2Color }
-  | { type: 'icon'; icon: { name: V2IconName } | { asset: string }; color?: V2Color }
+  | { type: 'icon'; icon: V2IconRef; color?: V2Color }
   | { type: 'image'; source: { asset: string } | { bind: string }; fit?: 'fit' | 'fill' }
   | { type: 'time'; hourCycle?: V2Expression }
   /** Today's date: `long` (Saturday 21 Nov), `short` (Sat 21), `weekday` (Saturday), `day` (21) or `monthYear` (November 2026). */
@@ -136,8 +138,8 @@ export type V2WidgetNode = Common & (
   | { type: 'chart'; kind: 'line' | 'bar' | 'heatmap'; series: { bind: string }; limit: number; color?: V2Color }
   /** `mixed` is true when a group is partly on: the surface is half lit (ADR-032), with a count in the content. */
   /** Inside a tile, a `chip` toggle with an `icon` draws as a round chip that is lit when on (a climate power chip). */
-  | ({ type: 'toggle'; value: V2Expression; presentation?: 'lit' | 'chip'; mixed?: V2Expression; icon?: { name: V2IconName } | { asset: string } } & Control & SurfaceContent)
-  | ({ type: 'button'; label?: V2Expression; icon?: { name: V2IconName } | { asset: string }; args?: Record<string, V2Expression>; presentation?: 'flat' | 'pill' } & Control & SurfaceContent)
+  | ({ type: 'toggle'; value: V2Expression; presentation?: 'lit' | 'chip'; mixed?: V2Expression; icon?: V2IconRef } & Control & SurfaceContent)
+  | ({ type: 'button'; label?: V2Expression; icon?: V2IconRef; args?: Record<string, V2Expression>; presentation?: 'flat' | 'pill' } & Control & SurfaceContent)
   | ({ type: 'slider'; value: V2Expression; min: number; max: number; step: number; axis?: V2Axis; tap?: { action: string; value: V2Expression } } & Control & SurfaceContent)
   /** `limits` narrow min, max and step to the resource's own bounds (a thermostat's range) when they bind to numbers. */
   | ({ type: 'stepper'; value: V2Expression; min: number; max: number; step: number; axis?: V2Axis; unit?: string;
@@ -145,7 +147,12 @@ export type V2WidgetNode = Common & (
   | { type: 'slot'; slot: string }
 )
 
-const iconRef = z.union([z.strictObject({ name: z.enum(v2IconNames, { error: 'Use a name from the Haku icon set (v2IconNames), or bundle the icon in assets.' }) }), z.strictObject({ asset: key })])
+const iconRef = z.union([
+  z.strictObject({ name: z.enum(v2IconNames, { error: 'Use a name from the Haku icon set (v2IconNames), or bundle the icon in assets.' }) }),
+  z.strictObject({ asset: key }),
+  // The icon named by a string setting, so the Owner can pick it (ADR-033). Its default must name a Haku icon.
+  z.strictObject({ setting: key }),
+])
 const common = {
   id: key.optional(),
   when: expression.optional(),
@@ -316,6 +323,15 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
   const images = manifest.assets?.images ?? {}
   for (const [name, svg] of Object.entries(icons)) {
     if (!iconIsSafe(svg)) invalid(['assets', 'icons', name], 'Icons must be plain SVG without scripts, event handlers or external links.')
+  }
+  const checkIcon = (icon: V2IconRef, at: (string | number)[]) => {
+    if ('asset' in icon && !Object.hasOwn(icons, icon.asset)) invalid([...at, 'asset'], `Declare icon ${icon.asset} in assets.`)
+    if ('setting' in icon) {
+      const fallback = Object.hasOwn(manifest.settingDefaults, icon.setting) ? manifest.settingDefaults[icon.setting] : undefined
+      if (typeof fallback !== 'string' || !(v2IconNames as readonly string[]).includes(fallback)) {
+        invalid([...at, 'setting'], `Declare setting ${icon.setting} in settingDefaults with a Haku icon name as its default.`)
+      }
+    }
   }
 
   const seen = new Set<string>()
@@ -543,7 +559,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
           checkColor(item.color, [...at, 'color'], ctx, 3)
           return
         case 'icon':
-          if ('asset' in item.icon && !Object.hasOwn(icons, item.icon.asset)) invalid([...at, 'icon', 'asset'], `Declare icon ${item.icon.asset} in assets.`)
+          checkIcon(item.icon, [...at, 'icon'])
           checkColor(item.color, [...at, 'color'], ctx, 3)
           return
         case 'image':
@@ -580,7 +596,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
           }
           if (item.type === 'toggle' && item.icon) {
             if (item.presentation !== 'chip' || item.content || depth === 1) invalid([...at, 'icon'], 'Only a chip toggle inside a tile takes an icon; a surface toggle draws its content.')
-            if ('asset' in item.icon && !Object.hasOwn(icons, item.icon.asset)) invalid([...at, 'icon', 'asset'], `Declare icon ${item.icon.asset} in assets.`)
+            checkIcon(item.icon, [...at, 'icon'])
           }
           if (item.type === 'stepper') for (const field of ['min', 'max', 'step'] as const) {
             if (item.limits?.[field] !== undefined) checkExpression(item.limits[field], [...at, 'limits', field], ctx)
@@ -589,7 +605,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
           checkControl(item, at)
           if (item.type === 'button') {
             if (item.label !== undefined) checkExpression(item.label, [...at, 'label'], ctx)
-            if (item.icon && 'asset' in item.icon && !Object.hasOwn(icons, item.icon.asset)) invalid([...at, 'icon', 'asset'], `Declare icon ${item.icon.asset} in assets.`)
+            if (item.icon) checkIcon(item.icon, [...at, 'icon'])
             for (const [name, arg] of Object.entries(item.args ?? {})) checkExpression(arg, [...at, 'args', name], ctx)
           } else {
             checkExpression(item.value, [...at, 'value'], ctx)

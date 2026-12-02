@@ -9,7 +9,9 @@ const source = fileURLToPath(new URL('../src/', import.meta.url))
 const v1 = resolve(source, 'v1')
 const modules = resolve(v1, 'modules')
 const integrations = resolve(modules, 'integrations')
-const transports = new Set(['adapter-ingress.ts', 'adapter-socket.ts', 'bounded-http.ts', 'external-session.ts', 'home-assistant-session.ts'])
+const transports = new Set(['adapter-ingress.ts', 'adapter-socket.ts', 'bounded-http.ts', 'external-session.ts', 'home-assistant-session.ts',
+  // Pure Home Assistant mapping the session shares with its tests; it imports nothing.
+  'home-assistant-controls.ts'])
 const sharedChannel = resolve(source, 'platform/home-assistant-socket.ts')
 const transportPackages = new Set(['@haku/contracts', 'ws', 'zod'])
 

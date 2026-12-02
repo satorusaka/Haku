@@ -4,6 +4,9 @@ import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { StatusBadge } from "@/shell/status-badge"
+import { StudioIcon } from "@/components/haku/icon"
+import type { IconSvgElement } from "@hugeicons/react"
+import { displayIcons } from "@haku/renderer-react"
 import type { DraftWidget, EditorPage, GridPlacement } from "./model"
 import type { Footprint, Target } from "./placement"
 import { defaultFootprint, footprintsFor, nodesOf, type CatalogEntry } from "./catalog"
@@ -30,9 +33,23 @@ function settingLabel(key: string) {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
+/** "volume-high" → "Volume high". */
+function iconLabel(name: string) {
+  const words = name.replace(/-/g, " ")
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
 const fieldLabel = "font-mono text-xs/4 font-normal tracking-wider text-haku-secondary uppercase sm:text-xs/4"
 
-const capabilityLabel: Record<string, string> = { "light.power.v1": "light", "sensor.number.v1": "sensor", "media.playback.v1": "media player", "calendar.events.v1": "calendar", "climate.control.v1": "climate", "weather.forecast.v1": "weather" }
+const capabilityLabel: Record<string, string> = {
+  "control.power.v1": "switch", "control.level.v1": "dimmer or level", "control.number.v1": "number", "control.press.v1": "button or scene",
+  "control.mode.v1": "mode list", "light.power.v1": "light", "sensor.number.v1": "sensor", "media.playback.v1": "media player", "calendar.events.v1": "calendar", "climate.control.v1": "climate", "weather.forecast.v1": "weather",
+}
+/** Capabilities that take commands, for the Control status. */
+const controllable = (capability: string) => capability === "light.power.v1" || capability.startsWith("control.")
+
+/** The Haku icon set, for settings that name an icon (ADR-033). */
+const iconNames = Object.keys(displayIcons).sort() as (keyof typeof displayIcons)[]
 
 export function WidgetInspector({ widget, page, pages, placement, parked, resources, entry, selectedCount, onEdit, onMove, onPlace }: {
   widget: DraftWidget
@@ -59,7 +76,9 @@ export function WidgetInspector({ widget, page, pages, placement, parked, resour
     && value.bind.startsWith("setting.") ? [value.bind.slice("setting.".length)] : []
   const hourCycles = new Set(nodes.flatMap(node => node.type === "time" ? settingOf(node.hourCycle) : []))
   const bodies = new Set(nodes.flatMap(node => node.type === "text" && node.role === "body" ? settingOf(node.text) : []))
-  const controlled = inputs.filter(([, capability]) => capability === "light.power.v1")
+  const iconSettings = new Set(nodes.flatMap(node => (node.type === "icon" || node.type === "toggle" || node.type === "button")
+    && node.icon && "setting" in node.icon ? [node.icon.setting] : []))
+  const controlled = inputs.filter(([, capability]) => controllable(capability))
     .map(([key]) => resources.find(item => item.id === widget.bindings[key])).filter(item => item !== undefined)
   const width = placement?.cols ?? preferred.cols
   const height = placement?.rows ?? preferred.rows
@@ -77,7 +96,15 @@ export function WidgetInspector({ widget, page, pages, placement, parked, resour
         <FieldLabel id={labelId} className={fieldLabel}>{inputs.length > 1 ? `Resource · ${key}` : "Resource"}</FieldLabel>
         <ResourcePicker labelId={labelId} items={items} bound={widget.bindings[key] ?? null}
           placeholder={`Choose a ${capabilityLabel[capability] ?? "resource"}`}
-          onChange={id => onEdit({ ...widget, bindings: { ...widget.bindings, [key]: id } })} />
+          onChange={id => {
+            // A label still at its default follows the resource's name, so a new Switch reads "Desk lamp".
+            const fallback = entry?.manifest.settingDefaults.label
+            const label = widget.settings.label
+            const named = resources.find(item => item.id === id)?.label
+            const follows = inputs.length === 1 && named && (label === undefined || label === "" || label === fallback || label === entry?.title
+              || resources.some(item => item.id === widget.bindings[key] && item.label === label))
+            onEdit({ ...widget, bindings: { ...widget.bindings, [key]: id }, ...(follows ? { settings: { ...widget.settings, label: named } } : {}) })
+          }} />
         {!items.length && <p className="text-xs text-haku-secondary" role="note">
           No enabled {capabilityLabel[capability] ?? "matching"} resources yet. Add an integration, or ask the Owner to enable one.
         </p>}
@@ -108,6 +135,17 @@ export function WidgetInspector({ widget, page, pages, placement, parked, resour
               onClick={() => onEdit({ ...widget, settings: { ...widget.settings, [key]: cycle } })}>{label}</SegmentedControlItem>)}
           </SegmentedControl>
         </div>
+        if (iconSettings.has(key)) return <Field key={key} className="items-stretch gap-1">
+          <FieldLabel id={`editor-setting-${key}`} className={fieldLabel}>{settingLabel(key)}</FieldLabel>
+          <Select value={typeof value === "string" ? value : null} onValueChange={next => {
+            if (typeof next === "string" && next !== value) onEdit({ ...widget, settings: { ...widget.settings, [key]: next } })
+          }}>
+            <SelectTrigger aria-labelledby={`editor-setting-${key}`}><SelectValue /></SelectTrigger>
+            <SelectPopup alignItemWithTrigger={false}>{iconNames.map(name => <SelectItem key={name} value={name}>
+              <span className="flex items-center gap-2"><StudioIcon icon={displayIcons[name] as unknown as IconSvgElement} className="size-4" />{iconLabel(name)}</span>
+            </SelectItem>)}</SelectPopup>
+          </Select>
+        </Field>
         if (bodies.has(key)) return <Field key={key} className="items-stretch gap-1"><FieldLabel>{settingLabel(key)}</FieldLabel>
           <Textarea key={`${widget.id}-${key}-${String(value)}`} maxLength={512} rows={4} defaultValue={value === null ? "" : String(value)}
             onBlur={event => { if (event.target.value !== value) onEdit({ ...widget, settings: { ...widget.settings, [key]: event.target.value } }) }} />

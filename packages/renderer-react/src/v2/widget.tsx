@@ -7,8 +7,8 @@ import { statusTone, type DisplayWidget, type LightFeedback, type StatusTone } f
 export type WidgetIntent = Pick<V1CommandRequest, 'instanceId' | 'inputKey' | 'action' | 'args'>
 import { display, evaluate, truthy, type Scope } from './expressions.ts'
 import { renderPrimitive } from './primitives.tsx'
-import { iconFor, SurfaceArticle } from './surface-control.tsx'
-import { Icon } from './primitives.tsx'
+import { SurfaceArticle } from './surface-control.tsx'
+import { Icon, iconFor } from './primitives.tsx'
 import { useDisplayStyle } from './surface.tsx'
 import { artworkTone, clampBackground, rampColor, withAlpha, tintColor, typeRoles, type DisplayStyle } from './style.ts'
 

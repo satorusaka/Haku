@@ -50,7 +50,7 @@ XS is 1×1, XS Wide is 2×1, S is 2×2, M is 4×2, L is 4×4, and XL is 6×4. Fu
 
 | Recipe | Candidate footprints | Visual brief |
 | --- | --- | --- |
-| Light switch | XS, XS Wide, S, M | First-slice reference is 2×2 with a label, reported state, and explicit on/off control. A larger presentation can explore brightness and color only where a later capability supports them. |
+| Light switch | XS, XS Wide, S, M | Built in as the basic Switch (1×1, 2×1, 2×2) and Slider (1×2, 2×1, 2×2, 4×1, 4×2) on the generic control capabilities ([ADR-033](../decisions/ADR-033-generic-controls-and-basic-widgets.md)); the Light widget is retired and placed Lights become Sliders or Switches. Icon switch, Stepper, Button, Mode (4×1) and Readout are built in too. Labels default to the resource name and the Owner picks the icon. |
 | Light group / scene | S, M, L | group name, count on, group action. For scenes, present one-tap preset chips/cards with clear active state only when the platform can establish which scene is active. |
 | Thermostat | S, M, L | large current and target temperatures; ambient state secondary. L can show setpoint controls, current heating/cooling mode, running indicator, schedule preview. Avoid unsafe tiny up/down controls. |
 | Climate/HVAC control | M, L, XL | setpoint, fan/mode icons, on/off, humidity, filtered state; only expose supported provider features. |

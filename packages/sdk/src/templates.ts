@@ -9,7 +9,8 @@ import {
 
 type Expr = V2Expression
 type Layouts<F extends string> = Record<F, V2WidgetNode>
-type IconRef = V2IconName | { asset: string }
+/** A template's icon: a named icon, a declared asset, or the icon named by a string setting the Owner picks (ADR-033). */
+export type IconRef = V2IconName | { asset: string } | { setting: string }
 
 /** Keeps only the named footprints of a template, for example `only(Switch({...}), '1x1', '2x1')`. */
 export function only<F extends string, K extends F>(layouts: Layouts<F>, ...footprints: K[]): Layouts<K> {
@@ -127,11 +128,13 @@ export type StepperOptions = {
   range: { min: number; max: number; step?: number }
   name: Expr
   unit?: string
+  /** Bounds the resource reports, narrowing `range`: a number's own min, max and step. */
+  limits?: { min?: Expr; max?: Expr; step?: Expr }
 }
 
 /** A stepper: tap a half, hold to repeat. 2×1 is − value +; 2×2 splits top (name, +) and bottom (value, −). */
-export function Stepper({ input, action, value, range, name, unit }: StepperOptions): Layouts<'2x1' | '2x2'> {
-  const options = unit ? { unit } : {}
+export function Stepper({ input, action, value, range, name, unit, limits }: StepperOptions): Layouts<'2x1' | '2x2'> {
+  const options = { ...(unit ? { unit } : {}), ...(limits ? { limits } : {}) }
   return {
     '2x1': StepperNode(input, action, value, range, { axis: 'horizontal', ...options }),
     '2x2': StepperNode(input, action, value, range, { axis: 'vertical', content: [Title(name, { lines: 1 })], ...options }),
@@ -142,21 +145,23 @@ export type ReadoutOptions = {
   /** The mono label, such as INDOOR. */
   label: Expr
   value: Expr
+  /** A unit set small after the value, such as °C. */
+  unit?: Expr
   /** Supporting text: beside the value at 2×1, under it at 2×2. */
   detail?: Expr
 }
 
 /** A readout: a large Geist Light value and a mono label on the surface, no well. */
-export function Readout({ label, value, detail }: ReadoutOptions): Layouts<'2x1' | '2x2'> {
+export function Readout({ label, value, unit, detail }: ReadoutOptions): Layouts<'2x1' | '2x2'> {
   return {
     '2x1': VStack([
       Caption(label),
-      HStack([Value(value, { transition: 'numberRoll' }), Spacer(), ...(detail === undefined ? [] : [Label(detail, { lines: 1 })])], { align: 'end' }),
+      HStack([Value(value, { transition: 'numberRoll', ...(unit === undefined ? {} : { unit }) }), Spacer(), ...(detail === undefined ? [] : [Label(detail, { lines: 1 })])], { align: 'end' }),
     ], { gap: 1, justify: 'center' }),
     '2x2': VStack([
       Caption(label),
       Spacer(),
-      VStack([Value(value, { transition: 'numberRoll' }), ...(detail === undefined ? [] : [Label(detail, { lines: 1 })])], { gap: 1.5 }),
+      VStack([Value(value, { transition: 'numberRoll', ...(unit === undefined ? {} : { unit }) }), ...(detail === undefined ? [] : [Label(detail, { lines: 1 })])], { gap: 1.5 }),
     ], { gap: 0 }),
   }
 }

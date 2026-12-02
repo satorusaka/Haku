@@ -1,19 +1,21 @@
 import { expect, test } from "@playwright/test"
 
-test("add, bind, move and undo a Light widget", async ({ page }, info) => {
+test("add, bind, move and undo a Switch widget", async ({ page }, info) => {
   test.skip(info.project.name === "phone-390", "Editing starts at 1024 CSS pixels.")
   if (info.project.name === "tablet-768") await page.setViewportSize({ width: 1024, height: 768 })
   await page.goto("__editor")
   await page.getByRole("button", { name: "Add widget", exact: true }).click()
-  await page.getByRole("dialog", { name: "Add widgets" }).getByRole("checkbox", { name: /^Light / }).first().click()
+  await page.getByRole("dialog", { name: "Add widgets" }).getByRole("checkbox", { name: /^Switch / }).first().click()
   await page.getByRole("dialog", { name: "Add widgets" }).getByRole("button", { name: "Add widget", exact: true }).click()
   const inspector = page.getByRole("complementary", { name: "Widget inspector" })
-  await expect(inspector.getByRole("heading", { name: "Light", exact: true })).toBeVisible()
+  await expect(inspector.getByRole("heading", { name: "Switch", exact: true })).toBeVisible()
   await inspector.getByRole("combobox", { name: "Resource" }).click()
   await expect(page.getByRole("option", { name: "Pendant" })).toBeVisible()
   await page.screenshot({ path: info.outputPath("resource-picker.png"), scale: "css", animations: "disabled" })
   await page.getByRole("option", { name: "Pendant" }).click()
   await expect(inspector.getByText("Read-only", { exact: true }).first()).toBeVisible()
+  // The label still at its default follows the resource's name.
+  await expect(inspector.getByRole("heading", { name: "Pendant", exact: true })).toBeVisible()
   await inspector.getByRole("combobox", { name: "Move to page" }).click()
   await page.getByRole("option", { name: "Lights" }).click()
   await expect(inspector.getByText(/^Lights ·/)).toBeVisible()

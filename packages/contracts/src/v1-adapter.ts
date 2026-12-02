@@ -11,7 +11,7 @@ const encoder = new TextEncoder()
 export const adapterV1ResourceKeySchema = text(128).refine(value => encoder.encode(value).length <= 128)
 const capabilityId = z.string().regex(/^[a-z0-9]+(?:[.-][a-z0-9]+)*\.v[1-9][0-9]*$/).max(100)
 /** The standard capabilities every Haku server supports. */
-export const adapterV1CapabilitySchema = z.enum(['light.power.v1', 'sensor.number.v1', 'media.playback.v1', 'calendar.events.v1', 'climate.control.v1', 'weather.forecast.v1'])
+export const adapterV1CapabilitySchema = z.enum(['light.power.v1', 'control.power.v1', 'control.level.v1', 'control.number.v1', 'control.press.v1', 'control.mode.v1', 'sensor.number.v1', 'media.playback.v1', 'calendar.events.v1', 'climate.control.v1', 'weather.forecast.v1'])
 /**
  * Any capability name: a standard one or one an installed extension defines (ADR-031). The server checks resources,
  * reports and arguments against the capabilities it supports for the connection.
