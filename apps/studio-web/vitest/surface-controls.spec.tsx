@@ -169,3 +169,22 @@ describe('climate tile (HAK-144)', async () => {
     expect(screen.getByText('Off')).toBeInTheDocument()
   })
 })
+
+describe('tinted media (ADR-032)', async () => {
+  const { default: builtins } = await import('@haku/sdk/builtins')
+  const media = builtins.media.package
+  const report = { state: 'playing', title: 'Glass Lines', artist: 'Tele', artwork: null, supports: { play: true, pause: true, next: true, previous: true, setVolume: false } }
+
+  it('is tinted with the slate while there is no artwork, and pauses from its transport', () => {
+    const intents: WidgetIntent[] = []
+    render(<WidgetV2 widget={{ ...widget, bindings: { media: id(3) } }} manifest={media} cols={4} rows={2} capabilities={capabilities}
+      onIntent={intent => intents.push(intent)} state={{ instanceId: widget.id, availableActions: ['play', 'pause'].map(action => ({ inputKey: 'media', action: action as 'setPower' })),
+        inputs: { media: { availability: 'ready', receivedAt: new Date().toISOString(), value: report as never } } }} />)
+    const article = document.querySelector('article.hd2') as HTMLElement
+    expect(article).toHaveAttribute('data-on', 'custom')
+    expect(article.style.getPropertyValue('--hd2-custom')).toMatch(/#[0-9a-f]{6}/)
+    fireEvent.click(screen.getByRole('button', { name: 'Now playing pause' }))
+    expect(intents.map(intent => intent.action)).toEqual(['pause'])
+    expect(screen.queryByRole('button', { name: 'Now playing play' })).toBeNull()
+  })
+})

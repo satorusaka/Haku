@@ -53,6 +53,11 @@ export function evaluate(expr: V2Expression | undefined, scope: Scope): Value {
       const value = evaluate(expr.args[0], scope)
       return value === null || value === '' ? evaluate(expr.args[1], scope) : value
     }
+    case 'match': {
+      const value = evaluate(expr.value, scope)
+      const key = value === null || typeof value === 'object' ? undefined : String(value)
+      return key !== undefined && Object.hasOwn(expr.cases, key) ? expr.cases[key] ?? null : expr.otherwise ?? null
+    }
     case 'clamp': {
       const value = evaluate(expr.value, scope)
       return isNumber(value) ? Math.min(expr.max, Math.max(expr.min, value)) : null

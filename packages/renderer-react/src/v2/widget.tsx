@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
-import { v2ControlArgument, v2IsSurfaceControl, v2LayoutShape, v2StandardCapabilities } from '@haku/contracts'
+import { isPaletteRef, v2ControlArgument, v2IsSurfaceControl, v2LayoutShape, v2StandardCapabilities } from '@haku/contracts'
 import type { V1CommandRequest, V1RuntimeWidgetState, V2CapabilityRegistry, V2Color, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
 import { statusTone, type DisplayWidget, type LightFeedback } from '../index.tsx'
 
@@ -10,7 +10,7 @@ import { renderPrimitive } from './primitives.tsx'
 import { iconFor, SurfaceArticle } from './surface-control.tsx'
 import { Icon } from './primitives.tsx'
 import { useDisplayStyle } from './surface.tsx'
-import { clampBackground, rampColor, withAlpha, tintColor, typeRoles, type DisplayStyle } from './style.ts'
+import { artworkTone, clampBackground, rampColor, withAlpha, tintColor, typeRoles, type DisplayStyle } from './style.ts'
 
 export type Context = {
   widget: DisplayWidget
@@ -87,7 +87,8 @@ function background(context: Context, sampled?: string): { style: CSSProperties;
     }
     let base: string | undefined
     if (bg.kind === 'color') {
-      const color = paint('palette' in bg.color ? hex(bg.color.palette) : sampled ?? display(evaluate(bg.color, context.scope)))
+      const color = paint(isPaletteRef(bg.color) ? hex(bg.color.palette) : sampled ? artworkTone(sampled) : display(evaluate(bg.color, context.scope)))
+        ?? (bg.fallback ? paint(hex(bg.fallback.palette)) : undefined)
       base = color && `linear-gradient(${color}, ${color})`
     } else {
       const from = paint(hex(bg.from.palette)), to = paint(hex(bg.to.palette))
@@ -301,7 +302,7 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
   }
   const context: Context = { widget, manifest, style, state, feedback, onIntent, assetUrl, scope, slots, capabilities }
   // A background bound to an image (album artwork) takes the image's average colour, clamped like any other (ADR-032).
-  const boundBackground = manifest.container?.background?.kind === 'color' && 'bind' in manifest.container.background.color
+  const boundBackground = manifest.container?.background?.kind === 'color' && !isPaletteRef(manifest.container.background.color)
     ? evaluate(manifest.container.background.color, scope) : null
   const sampled = useImageColor(typeof boundBackground === 'string' && !hexColor.test(boundBackground) ? boundBackground : undefined)
   const label = display(scope.settings.label ?? manifest.title)

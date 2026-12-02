@@ -55,6 +55,8 @@ export type V2Expression =
   | { op: 'format'; value: V2Expression; style: 'number' | 'percent' | 'date' | 'time' | 'duration' | 'relative' | 'minutes'; digits?: number; unit?: string }
   | { op: 'scale'; value: V2Expression; domain: [number, number]; steps: number }
   | { op: 'clamp'; value: V2Expression; min: number; max: number }
+  /** The case whose key equals the value (as text), else `otherwise`: a weather condition to its colour or its words. */
+  | { op: 'match'; value: V2Expression; cases: Record<string, string | number | boolean | null>; otherwise?: string | number | boolean | null }
 
 const bindPath = z.string().max(128).regex(/^[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+){0,4}$/)
 const expression: z.ZodType<V2Expression> = z.lazy(() => z.union([
@@ -70,6 +72,11 @@ const expression: z.ZodType<V2Expression> = z.lazy(() => z.union([
   }),
   z.strictObject({ op: z.literal('scale'), value: expression, domain: z.tuple([z.number(), z.number()]), steps: z.int().min(2).max(9) }),
   z.strictObject({ op: z.literal('clamp'), value: expression, min: z.number(), max: z.number() }),
+  z.strictObject({
+    op: z.literal('match'), value: expression,
+    cases: z.record(z.string().max(64), scalar).refine(cases => Object.keys(cases).length >= 1 && Object.keys(cases).length <= 24, 'A match has 1 to 24 cases.'),
+    otherwise: scalar.optional(),
+  }),
 ]))
 
 // Colour: a semantic token, an author palette entry, or a step of a ramp (accent or palette).
@@ -130,7 +137,7 @@ export type V2WidgetNode = Common & (
   /** `mixed` is true when a group is partly on: the surface is half lit (ADR-032), with a count in the content. */
   /** Inside a tile, a `chip` toggle with an `icon` draws as a round chip that is lit when on (a climate power chip). */
   | ({ type: 'toggle'; value: V2Expression; presentation?: 'lit' | 'chip'; mixed?: V2Expression; icon?: { name: V2IconName } | { asset: string } } & Control & SurfaceContent)
-  | ({ type: 'button'; label?: V2Expression; icon?: { name: V2IconName } | { asset: string }; args?: Record<string, V2Expression> } & Control & SurfaceContent)
+  | ({ type: 'button'; label?: V2Expression; icon?: { name: V2IconName } | { asset: string }; args?: Record<string, V2Expression>; presentation?: 'flat' | 'pill' } & Control & SurfaceContent)
   | ({ type: 'slider'; value: V2Expression; min: number; max: number; step: number; axis?: V2Axis; tap?: { action: string; value: V2Expression } } & Control & SurfaceContent)
   /** `limits` narrow min, max and step to the resource's own bounds (a thermostat's range) when they bind to numbers. */
   | ({ type: 'stepper'; value: V2Expression; min: number; max: number; step: number; axis?: V2Axis; unit?: string;
@@ -197,6 +204,8 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => z.discriminatedUnion('type', 
   }),
   z.strictObject({
     ...common, ...control, ...content, type: z.literal('button'), label: expression.optional(), icon: iconRef.optional(),
+    /** Inside a tile: `flat` (default) is a glyph target region, as in Media transport; `pill` is a filled capsule with its label. */
+    presentation: z.enum(['flat', 'pill']).optional(),
     args: z.record(key, expression).refine(args => Object.keys(args).length <= 8, 'A button passes at most 8 arguments.').optional(),
   }),
   z.strictObject({
@@ -211,10 +220,16 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => z.discriminatedUnion('type', 
   z.strictObject({ ...common, type: z.literal('slot'), slot: key }),
 ]))
 
+/** A background colour that names a palette entry, not an expression over the data. */
+export const isPaletteRef = (value: unknown): value is { palette: string } =>
+  typeof value === 'object' && value !== null && !('op' in value) && 'palette' in value
+
 const background = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('system') }),
-  // A palette colour, or a colour from bound data (album artwork, a weather condition) as #rrggbb (ADR-032).
-  z.strictObject({ kind: z.literal('color'), color: z.union([z.strictObject({ palette: key }), z.strictObject({ bind: bindPath })]) }),
+  // A palette colour, or an expression over the data (ADR-032): #rrggbb, such as a weather condition matched to a colour,
+  // or an image whose average colour is taken (album artwork). The fallback palette colour paints the tile while there is
+  // no usable colour (no artwork, or while it loads), so a widget that is always tinted never shows the system surface.
+  z.strictObject({ kind: z.literal('color'), color: z.union([z.strictObject({ palette: key }), expression]), fallback: z.strictObject({ palette: key }).optional() }),
   z.strictObject({ kind: z.literal('gradient'), from: z.strictObject({ palette: key }), to: z.strictObject({ palette: key }), angle: z.int().min(0).max(359).optional() }),
   z.strictObject({ kind: z.literal('image'), source: imageSource }),
 ])
@@ -319,8 +334,10 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
 
   if (manifest.container?.background) {
     const bg = manifest.container.background
-    if (bg.kind === 'color' && 'bind' in bg.color) checkExpression(bg.color, ['container', 'background', 'color', 'bind'], { inRepeat: false })
-    const refs: [string, string][] = bg.kind === 'color' ? 'palette' in bg.color ? [['color', bg.color.palette]] : [] : bg.kind === 'gradient' ? [['from', bg.from.palette], ['to', bg.to.palette]] : []
+    if (bg.kind === 'color' && !isPaletteRef(bg.color)) checkExpression(bg.color, ['container', 'background', 'color'], { inRepeat: false })
+    const refs: [string, string][] = bg.kind === 'color'
+      ? [...(isPaletteRef(bg.color) ? [['color', bg.color.palette] as [string, string]] : []), ...(bg.fallback ? [['fallback', bg.fallback.palette] as [string, string]] : [])]
+      : bg.kind === 'gradient' ? [['from', bg.from.palette], ['to', bg.to.palette]] : []
     for (const [field, name] of refs) {
       if (!Object.hasOwn(palette, name)) invalid(['container', 'background', field], `Declare ${name} in the palette.`)
     }
@@ -331,7 +348,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
 
   function textBackground(appearance: 'light' | 'dark') {
     const bg = manifest.container?.background
-    const entry = bg?.kind === 'color' && 'palette' in bg.color ? palette[bg.color.palette] : undefined
+    const entry = bg?.kind === 'color' && isPaletteRef(bg.color) ? palette[bg.color.palette] : undefined
     return entry ? entry[appearance] : referenceSurface[appearance]
   }
 
@@ -363,6 +380,10 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
       operations += 1
       if ('bind' in expr) {
         checkBind(expr.bind, at, ctx)
+        return
+      }
+      if (expr.op === 'match') {
+        visit(expr.value, [...at, 'value'])
         return
       }
       if (expr.op === 'not') visit(expr.arg, [...at, 'arg'])

@@ -11,7 +11,7 @@ export {
 } from './v1-adapter.ts'
 export type { AdapterV1FromAdapter, AdapterV1FromHaku, AdapterV1Invocation, AdapterV1Resource } from './v1-adapter.ts'
 export {
-  contrastRatio, v2Footprints, v2GridFootprints, v2IsSurfaceControl, v2LayoutShape, v2NodeBudget, v2StandardCapabilities, v2WidgetBudgets, v2WidgetPackageMaxBytes, v2StoredWidgetPackageSchema, v2WidgetPackageSchema, v2WidgetPackageSchemaFor,
+  contrastRatio, isPaletteRef, v2Footprints, v2GridFootprints, v2IsSurfaceControl, v2LayoutShape, v2NodeBudget, v2StandardCapabilities, v2WidgetBudgets, v2WidgetPackageMaxBytes, v2StoredWidgetPackageSchema, v2WidgetPackageSchema, v2WidgetPackageSchemaFor,
 } from './v2-widgets.ts'
 export { v2IconNames } from './v2-icons.ts'
 export type { V2IconName } from './v2-icons.ts'

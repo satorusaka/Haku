@@ -1,7 +1,8 @@
 import { and, bind, Button, defineWidget, eq, fallback, HStack, Image, not, setting, templates, Title, VStack, Label, Caption, Spacer } from '../src/index.ts'
 
-// Media (ADR-032, HAK-140) for media.playback.v1: at 4×2 the artwork on the left, title and artist, three transport
-// targets in 2u and progress that counts forward between reports. Smaller footprints keep the same parts.
+// Media (ADR-032, HAK-140) for media.playback.v1, as the Home board draws it: at 4×2 the artwork on the left, title and
+// artist, three transport targets in 2u and progress that counts forward between reports. Smaller footprints keep the
+// same parts. Always tinted: the tile takes the artwork's colour under the satin finish, and a slate while there is none.
 const playing = eq(bind('media.state'), 'playing')
 const idle = eq(bind('media.state'), 'idle')
 const title = fallback(bind('media.title'), 'Nothing playing')
@@ -22,9 +23,11 @@ const heading = VStack([
 const large = templates.Media({ input: 'media', label: setting('label') })['4x2']
 
 export default defineWidget({
-  key: 'haku.media', release: '2.0.0', title: 'Media',
+  key: 'haku.media', release: '3.0.0', title: 'Media',
   inputs: { media: 'media.playback.v1' },
   settings: { label: 'Now playing' },
+  palette: templates.mediaPalette,
+  container: templates.mediaContainer('media'),
   layouts: {
     '2x2': VStack([heading, Spacer(), transport], { gap: 0, align: 'stretch' }),
     '4x2': large,

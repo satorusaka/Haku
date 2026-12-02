@@ -379,6 +379,16 @@
   color: var(--hd2-primary); font: 500 var(--hd2-type-name-small)/1 "Geist Variable", ui-sans-serif, system-ui, sans-serif; cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
+/* A pill button (ADR-032): a filled capsule with its label. It draws 30 px tall on the 800×480 reference and
+   keeps a 44 px target by reaching past its edges. */
+[data-haku-display-theme] .hd2-button[data-presentation="pill"] {
+  position: relative; flex: none; align-self: flex-start; max-width: none; min-width: 0; min-height: 0;
+  height: calc(var(--hd2-space) * 7.5); gap: calc(var(--hd2-space) * 2.25); padding-inline: calc(var(--hd2-space) * 3.5) calc(var(--hd2-space) * 4);
+  border-radius: 999px; background: var(--hd2-fill); font: 400 var(--hd2-type-label)/1 "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+}
+[data-haku-display-theme] .hd2-button[data-presentation="pill"]::after { content: ""; position: absolute; inset: calc(var(--hd2-space) * -1.75) 0; }
+[data-haku-display-theme] .hd2-button[data-presentation="pill"] .hd2-icon { width: calc(var(--hd2-space) * 3.25); height: calc(var(--hd2-space) * 3.25); }
+[data-haku-display-theme] .hd2-button[data-presentation="pill"]:active:not(:disabled) { background: var(--hd2-fill-strong); }
 [data-haku-display-theme] .hd2-button:active:not(:disabled) { background: color-mix(in oklch, var(--hd2-pressed-bottom) 70%, transparent); }
 [data-haku-display-theme] .hd2-button:active:not(:disabled) > * { transform: translateY(1px); }
 [data-haku-display-theme] .hd2-button:disabled { cursor: default; opacity: 0.6; }

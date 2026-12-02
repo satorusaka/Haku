@@ -189,9 +189,10 @@ export type MediaOptions = {
 }
 
 /**
- * Media 4×2: artwork on the left, the title and artist, three transport targets in 2u, and progress that counts
- * forward. The transport targets are regions of the tile, each sized by the 1u guideline. To take the background from
- * the artwork, give the package `container: { background: { kind: 'color', color: bind('<input>.artwork') } }`.
+ * Media 4×2, as the Home board draws it: artwork on the left, the title and artist, three transport targets in 2u, and
+ * progress that counts forward. The transport targets are regions of the tile, each sized by the 1u guideline. Always
+ * tinted (ADR-032): spread `mediaContainer(input)` and `mediaPalette` into the package so the tile takes its colour from
+ * the artwork, and a slate while there is none.
  */
 export function Media({ input, label = 'Now playing' }: MediaOptions): Layouts<'4x2'> {
   const field = (name: string) => bind(`${input}.${name}`)
@@ -221,6 +222,24 @@ export function Media({ input, label = 'Now playing' }: MediaOptions): Layouts<'
     ], { gap: 3.5, align: 'stretch' }),
   }
 }
+
+/** Play or Pause for a media input: a pill with its label inside a tinted tile, or a flat glyph target. */
+export function mediaPlayPause(input: string, { pill = false } = {}): V2WidgetNode {
+  const field = (name: string) => bind(`${input}.${name}`)
+  const playing = eq(field('state'), 'playing')
+  const presentation = pill ? { presentation: 'pill' as const } : {}
+  return HStack([
+    ButtonNode(input, 'play', { icon: { name: 'play' }, ...(pill ? { label: 'Play' } : {}), ...presentation, when: and(field('supports.play'), not(playing)) }),
+    ButtonNode(input, 'pause', { icon: { name: 'pause' }, ...(pill ? { label: 'Pause' } : {}), ...presentation, when: and(field('supports.pause'), playing) }),
+  ], { gap: 0 })
+}
+
+/** The slate a Media tile shows while it has no artwork colour, from the "Custom widget backgrounds" board. */
+export const mediaPalette = { media: { light: '#3f4b58', dark: '#3f4b58' } }
+/** A Media package's background: the artwork's colour, clamped under the satin finish, else the slate. */
+export const mediaContainer = (input: string) => ({
+  background: { kind: 'color' as const, color: bind(`${input}.artwork`), fallback: { palette: 'media' } },
+})
 
 export type ClimateOptions = {
   /** An input with the climate.control.v1 capability. */
