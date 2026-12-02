@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { DisplayBackground, DisplayGrid, DisplaySurface, referenceCellPitch, renditionWidth, WidgetV2, type WidgetIntent } from '@haku/renderer-react'
+import { DisplayBackground, DisplayGrid, DisplaySurface, HakuIcon, referenceCellPitch, renditionWidth, WidgetV2, type WidgetIntent } from '@haku/renderer-react'
 import { displayV1 } from '@haku/browser/v1'
 import { generateGrid, pageProfile, type GridProfile, type V1AppearanceSchedule, type V1Calibration, type V1DisplaySettings } from '@haku/contracts'
 import '@haku/renderer-react/style.css'
@@ -10,7 +10,6 @@ import { createV1SettingsStore } from './v1-settings.ts'
 import { clearV1Display } from './v1Cache.ts'
 import { snapshotCapabilities } from './v1View.ts'
 import { ScreenSaver, useScreenSaver } from './screen-saver.tsx'
-import { ChevronLeftIcon, ChevronRightIcon, HomeIcon, SettingsIcon } from './ui/icons.tsx'
 // The settings page and its coss controls load when first opened; the service worker keeps the chunk for offline use.
 const SettingsPage = lazy(() => import('./settings-page.tsx').then(module => ({ default: module.SettingsPage })))
 import './react-runtime.css'
@@ -332,16 +331,18 @@ function ReactDisplay() {
       <nav className="react-display-toolbar" data-visible={controls || drag !== 0 || !live || undefined} aria-label="Display controls"
         onFocus={showControls}>
         {live && <button type="button" disabled={position <= 0} aria-label="Previous page" onClick={() => { move(-1); showControls() }}>
-          <ChevronLeftIcon /></button>}
+          <HakuIcon name="caret-left" /></button>}
         {order.length > 1 && <button type="button" aria-label="Home"
-          onClick={() => { goHome(); showControls() }}><HomeIcon /></button>}
+          onClick={() => { goHome(); showControls() }}>
+          {/* Fill marks where you are: Home on the first page, Settings on its page. */}
+          <HakuIcon name="home" weight={position === 0 && !onSettings ? 'fill' : 'regular'} /></button>}
         {live && order.length > 0 && <span className="react-display-dots" aria-hidden>
           {order.map((id, at) => <span key={id} data-current={at === position || undefined} />)}
         </span>}
         <button type="button" aria-label="Settings" aria-pressed={onSettings} onClick={() => { setOnSettings(true); showControls() }}>
-          <SettingsIcon /></button>
+          <HakuIcon name="settings" weight={onSettings ? 'fill' : 'regular'} /></button>
         {live && <button type="button" disabled={position >= order.length} aria-label={position === order.length - 1 ? 'Next: Settings' : 'Next page'}
-          onClick={() => { move(1); showControls() }}><ChevronRightIcon /></button>}
+          onClick={() => { move(1); showControls() }}><HakuIcon name="caret-right" /></button>}
       </nav>
       {calibrating && <Calibration profile={profile} bounds={bounds}
         onClose={() => setCalibrating(false)} />}

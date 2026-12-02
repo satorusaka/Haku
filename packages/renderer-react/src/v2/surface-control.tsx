@@ -108,7 +108,7 @@ function SurfaceToggle({ node, context, path, article, note, region }: Props<'to
   const send = () => { if (ready && arg) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg]: !isOn } }) }
   const tap = useTap(send)
   // A 1×1 switch changes its glyph as well as its fill, so state never rests on colour alone.
-  const fallback = <Icon data={namedIcons.power} />
+  const fallback = <Icon data={namedIcons.power} weight={!chip && isOn && !dim && !mixed ? 'fill' : 'regular'} />
   return <Shell region={region} {...article} data-control="switch" data-lit={(!chip && isOn && !dim && !mixed) || undefined} data-chip-lit={(chip && isOn && !dim) || undefined}
     data-lit-outline={(isOn && dim) || undefined} data-mixed={(mixed && !chip && !dim) || undefined} data-interactive={interactive || undefined}>
     {/* Without the action (read-only, or offline with no actions) the tile is a readout, not a switch. */}
@@ -262,6 +262,8 @@ function SurfaceSlider({ node, context, path, article, note, region }: Props<'sl
     send(fixed(clamp(current + step * node.step, node.min, node.max), node.step))
   }
   const shown = fixed(value, node.step)
+  // On (its power, or any level without one) fills the glyph, like a lit switch.
+  const on = tap ? truthy(evaluate(tap.value, context.scope)) : fraction > 0
   return <Shell region={region} {...article} data-control="slider" data-axis={node.axis ?? 'horizontal'} data-dragging={dragging !== null || undefined}
     data-interactive={interactive || undefined} data-level={fraction > 0 || undefined} style={{ ...article.style, '--hd2-level': String(fraction) } as CSSProperties}>
     <span className="hd2-level" aria-hidden><span className="hd2-level-fill" /><span className="hd2-level-edge" /><span className="hd2-level-edge" data-end /></span>
@@ -269,7 +271,7 @@ function SurfaceSlider({ node, context, path, article, note, region }: Props<'sl
       aria-valuemin={node.min} aria-valuemax={node.max} aria-valuenow={shown} aria-disabled={(interactive && !ready) || undefined} data-path={path}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => { gesture.current = null; setDragging(null) }}
       onKeyDown={onKeyDown}>
-      <Content node={node} context={{ ...(dragging ?? settled.value) === null ? context : showing(context, shown, node.value), surface: { dragging: dragging === null ? undefined : shown } }} path={path}
+      <Content node={node} context={{ ...(dragging ?? settled.value) === null ? context : showing(context, shown, node.value), surface: { dragging: dragging === null ? undefined : shown, lit: on } }} path={path}
         fallback={<div className="hd2-surface-content" data-fallback><span className="hd2-value" data-size="small">{display(shown)}</span></div>} />
     </div>
     {note}

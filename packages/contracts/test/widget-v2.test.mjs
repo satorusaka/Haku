@@ -83,6 +83,15 @@ test('bindings must name declared inputs, fields and settings', () => {
   ])
 })
 
+test('an icon can draw filled from a bound state, and the binding is checked', () => {
+  const good = structuredClone(light)
+  good.layouts[0].root.children.push({ type: 'icon', icon: { name: 'bulb' }, fill: { bind: 'light.isOn' } })
+  assert.ok(v2WidgetPackageSchema.safeParse(good).success)
+  const bad = structuredClone(light)
+  bad.layouts[0].root.children.push({ type: 'icon', icon: { name: 'lock' }, fill: { bind: 'light.locked' } })
+  assert.deepEqual(paths(v2WidgetPackageSchema.safeParse(bad)), ['layouts.0.root.children.3.fill'])
+})
+
 test('controls must use an action the capability declares', () => {
   const bad = structuredClone(light)
   bad.layouts[1].root.action = 'toggle'

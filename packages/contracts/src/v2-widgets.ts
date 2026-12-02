@@ -122,7 +122,8 @@ export type V2WidgetNode = Common & (
   | { type: 'spacer' }
   | { type: 'text'; text: V2Expression; role: z.infer<typeof typeRole>; weight?: 'regular' | 'medium' | 'bold'; lines?: number; color?: V2Color }
   | { type: 'value'; value: V2Expression; unit?: V2Expression; role?: z.infer<typeof typeRole>; tabular?: boolean; color?: V2Color }
-  | { type: 'icon'; icon: V2IconRef; color?: V2Color }
+  /** `fill`, when true, draws the filled glyph: for a state the glyph alone shows (locked, detected, active). */
+  | { type: 'icon'; icon: V2IconRef; fill?: V2Expression; color?: V2Color }
   | { type: 'image'; source: { asset: string } | { bind: string }; fit?: 'fit' | 'fill' }
   | { type: 'time'; hourCycle?: V2Expression }
   /** Today's date: `long` (Saturday 21 Nov), `short` (Sat 21), `weekday` (Saturday), `day` (21) or `monthYear` (November 2026). */
@@ -182,7 +183,7 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => z.discriminatedUnion('type', 
     lines: z.int().min(1).max(4).optional(), color: color.optional(),
   }),
   z.strictObject({ ...common, type: z.literal('value'), value: expression, unit: expression.optional(), role: typeRole.optional(), tabular: z.boolean().optional(), color: color.optional() }),
-  z.strictObject({ ...common, type: z.literal('icon'), icon: iconRef, color: color.optional() }),
+  z.strictObject({ ...common, type: z.literal('icon'), icon: iconRef, fill: expression.optional(), color: color.optional() }),
   z.strictObject({ ...common, type: z.literal('image'), source: imageSource, fit: z.enum(['fit', 'fill']).optional() }),
   z.strictObject({ ...common, type: z.literal('time'), hourCycle: expression.optional() }),
   z.strictObject({ ...common, type: z.literal('date'), style: z.enum(['long', 'short', 'weekday', 'day', 'monthYear']), role: typeRole.optional() }),
@@ -560,6 +561,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
           return
         case 'icon':
           checkIcon(item.icon, [...at, 'icon'])
+          if (item.fill !== undefined) checkExpression(item.fill, [...at, 'fill'], ctx)
           checkColor(item.color, [...at, 'color'], ctx, 3)
           return
         case 'image':

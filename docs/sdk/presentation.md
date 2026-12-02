@@ -55,6 +55,8 @@ Nodes come from five families:
 - **Content:** `text`, `value`, `icon`, `image`, `time`, `date`
 
 An `icon` (on an icon node, a chip toggle or a button) is `{ "name": … }` from the Haku icon set, `{ "asset": … }`, or `{ "setting": … }`: the icon a string setting names, so the Owner can pick it in Studio. That setting's default must be a Haku icon name ([ADR-033](../decisions/ADR-033-generic-controls-and-basic-widgets.md)).
+
+The Haku icon set is [Phosphor](https://phosphoricons.com) (MIT), drawn in Regular with a Fill weight for state, plus Haku's own blinds, curtains and power-socket glyphs. Icons draw Regular by default. An icon node's optional `fill` expression draws the filled glyph when it is true, for a state the glyph alone shows, such as `{ "bind": "lock.isLocked" }`. The renderer fills a glyph on a lit switch or slider surface. A glyph in a chip (an icon switch, or a chip toggle such as Climate's power) stays Regular, because the lit chip already shows the state. Media transport glyphs (`play`, `pause`, `next`, `previous`) are always filled. Bundled icons draw as they are.
 - **Data:** `repeat`, `gridRepeat`
 - **Drawing:** `shape`, `ring`, `bar`, `sparkline`, `chart`
 - **Controls:** `toggle`, `button`, `slider`, `stepper`

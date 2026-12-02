@@ -4,9 +4,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { StatusBadge } from "@/shell/status-badge"
-import { StudioIcon } from "@/components/haku/icon"
-import type { IconSvgElement } from "@hugeicons/react"
-import { displayIcons } from "@haku/renderer-react"
+import { displayIcons, HakuIcon } from "@haku/renderer-react"
 import { InspectorSections } from "./inspector-sections"
 import type { DraftWidget, EditorPage, GridPlacement, Point } from "./model"
 import type { Footprint, Target } from "./placement"
@@ -139,8 +137,8 @@ export function WidgetInspector({ widget, page, pages, placement, parked, parked
           <IconPicker labelId={`editor-setting-${key}`} value={typeof value === "string" ? value : null}
             onChange={next => { if (next !== value) onEdit({ ...widget, settings: { ...widget.settings, [key]: next } }) }} />
           <FieldDescription className="text-xs">
-            Icons are from <a className="text-haku-primary underline underline-offset-2" href="https://hugeicons.com/icons?style=Stroke&type=Rounded"
-              target="_blank" rel="noreferrer">Hugeicons Stroke Rounded</a>. Type to search.
+            Icons are from <a className="text-haku-primary underline underline-offset-2" href="https://phosphoricons.com"
+              target="_blank" rel="noreferrer">Phosphor</a>. Type to search.
           </FieldDescription>
         </Field>
         if (bodies.has(key)) return <Field key={key} className="items-stretch gap-1"><FieldLabel>{settingLabel(key)}</FieldLabel>
@@ -265,12 +263,12 @@ function IconPicker({ labelId, value, onChange }: { labelId: string; value: stri
   return <Combobox<IconName | null> items={iconNames} value={selected} itemToStringLabel={name => name ? iconLabel(name) : ""}
     onValueChange={name => { if (name) onChange(name) }}>
     <ComboboxInput aria-labelledby={labelId} placeholder="Search icons"
-      startAddon={selected ? <StudioIcon icon={displayIcons[selected] as unknown as IconSvgElement} className="size-4" /> : undefined} />
+      startAddon={selected ? <HakuIcon name={selected} className="size-4" /> : undefined} />
     <ComboboxPopup>
       <ComboboxEmpty>No icons match.</ComboboxEmpty>
       <ComboboxList>
         {(name: IconName) => <ComboboxItem key={name} value={name}>
-          <span className="flex items-center gap-2"><StudioIcon icon={displayIcons[name] as unknown as IconSvgElement} className="size-4" />{iconLabel(name)}</span>
+          <span className="flex items-center gap-2"><HakuIcon name={name} className="size-4" />{iconLabel(name)}</span>
         </ComboboxItem>}
       </ComboboxList>
     </ComboboxPopup>

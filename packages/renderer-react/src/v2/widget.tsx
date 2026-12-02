@@ -222,6 +222,7 @@ function ChipToggle({ node, context, common }: { node: Extract<V2WidgetNode, { t
   const arg = controlArgument(context, node.input, node.action)
   const interactive = !!context.onIntent && !!arg && available(context, node.input, node.action)
   const ready = interactive && context.scope.inputs[node.input]?.availability === 'ready'
+  // The glyph stays Regular: the lit chip shows the state, as on an icon switch.
   const glyph = <Icon data={iconFor(node.icon!, context)} />
   if (!interactive) return <span {...common} className="hd2-chip" data-lit={isOn || undefined} aria-hidden>{glyph}</span>
   return <button {...common} type="button" role="switch" className="hd2-chip" data-lit={isOn || undefined} aria-checked={isOn} aria-disabled={!ready || undefined}

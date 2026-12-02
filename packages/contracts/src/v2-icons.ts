@@ -1,4 +1,4 @@
-// The named icon set version 2 widgets can use (ADR-031): Hugeicons Stroke Rounded, free set.
+// The named icon set version 2 widgets can use (ADR-031): Phosphor (MIT) in Regular and Fill, plus Haku's own glyphs.
 // Bundled icons cover anything else. The renderer maps each name to its icon.
 export const v2IconNames = [
   'activity',
@@ -25,6 +25,7 @@ export const v2IconNames = [
   'coffee',
   'curtains',
   'door',
+  'door-open',
   'droplet',
   'fan',
   'fire',
