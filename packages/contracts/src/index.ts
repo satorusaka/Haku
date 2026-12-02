@@ -17,7 +17,7 @@ export { v2IconNames } from './v2-icons.ts'
 export type { V2IconName } from './v2-icons.ts'
 export {
   v2ActionNameSchema, v2CapabilityDefinitionSchema, v2CapabilityLimits, v2CapabilityNameSchema, v2CapabilityRegistry, v2CapabilityReportMaxBytes, v2ReportValidator,
-  v2ControlArgument, v2ResolveField, v2SampleValue, v2StandardCapabilityDefinitions, v2ValueValidator, v2WorstCaseValue,
+  v2ControlArgument, v2ResolveField, v2SampleValue, v2StandardCapabilityDefinitions, v2ValueValidator, v2WeatherConditions, v2WorstCaseValue,
 } from './v2-capabilities.ts'
 export type { V2ArgumentsSchema, V2ArraySchema, V2CapabilityDefinition, V2ObjectSchema, V2ScalarSchema, V2ValueSchema } from './v2-capabilities.ts'
 export type { V2Axis, V2CapabilityContract, V2CapabilityRegistry, V2Color, V2Expression, V2Shape, V2WidgetLayout, V2WidgetNode, V2WidgetPackage } from './v2-widgets.ts'
