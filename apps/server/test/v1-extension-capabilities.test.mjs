@@ -33,7 +33,7 @@ const feed = {
   actions: {},
 }
 const widget = (key, release, capability = graph.name) => ({
-  formatVersion: 2, key, release, title: 'Graph', inputs: { contrib: { capability } }, settingDefaults: {},
+  formatVersion: 2, key, release, title: 'Graph', inputs: { contrib: { capability } }, settings: {},
   layouts: [{
     footprint: '4x2',
     root: capability === graph.name
