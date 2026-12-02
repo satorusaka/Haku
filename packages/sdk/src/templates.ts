@@ -224,7 +224,8 @@ export function Media({ input, label = 'Now playing' }: MediaOptions): Layouts<'
         VStack([
           // The player's name, as the 4×4 heads it.
           HStack([Icon('speaker'), Label(label, { lines: 1, color: 'primary' })], { gap: 2 }),
-          VStack([Title(fallback(field('title'), 'Nothing playing'), { lines: 1 }), Label(field('artist'), { lines: 1, when: not(idle) })], { gap: 1 }),
+          // The widget's status (No reply, Stale) takes the artist's line while there is one.
+          VStack([Title(fallback(field('title'), 'Nothing playing'), { lines: 1 }), ...withStatus([Label(field('artist'), { lines: 1, when: not(idle) })])], { gap: 1 }),
         ], { gap: 1.5 }),
         Spacer(),
         VStack([
@@ -266,7 +267,7 @@ export type ClimateOptions = {
 }
 
 /**
- * A climate tile (HAK-144, ADR-032). At 4×2 a power chip, the name, and what the unit is doing with the room
+ * A climate tile (HAK-144, ADR-032). At 4×2 a power chip, the name, and the unit's mode with the room
  * temperature sit on the left; the right half is the target stepper, the target just above the divider and TARGET just below.
  * At 2×2 the tile is the target stepper with the name, and at 2×1 a target capsule. The stepper keeps to the unit's
  * own range and step. Mode, fan and swing go in the More drawer (HAK-143).
@@ -277,18 +278,20 @@ export function Climate({ input, name }: ClimateOptions): Layouts<'2x1' | '2x2' 
   const target = (axis: 'horizontal' | 'vertical', content?: V2WidgetNode[]) => StepperNode(input, 'setTarget', field('target'), { min: -100, max: 200, step: 0.5 }, {
     axis, unit: '°', limits: { min: field('min'), max: field('max'), step: field('step') }, ...(content ? { content } : {}),
   })
-  const doing = [
-    ['heating', 'Heating'], ['cooling', 'Cooling'], ['drying', 'Drying'], ['fan', 'Fan'], ['idle', 'Idle'],
-    ['preheating', 'Preheating'], ['defrosting', 'Defrosting'],
+  // The unit's HVAC mode, which is its state, rather than hvac_action: many units report idle while they run.
+  const modes = [
+    ['heat', 'Heat'], ['cool', 'Cool'], ['heat_cool', 'Heat/Cool'], ['auto', 'Auto'], ['dry', 'Dry'], ['fan_only', 'Fan'],
   ] as const
-  // "Cooling · now 33.5°": what the unit is doing, then the room temperature when the unit reports one.
-  const status = HStack([
+  // "Cool · now 33.5°": the mode, then the room temperature when the unit reports one. The widget's status (No reply,
+  // Stale) takes the line's place while there is one.
+  const state = HStack(withStatus([
     Label('Off', { when: not(isOn), lines: 1 }),
-    ...doing.map(([action, word]) => Label(word, { when: and(isOn, eq(field('action'), action)), lines: 1 })),
-    Label('On', { when: and(isOn, not(field('action'))), lines: 1 }),
+    ...modes.map(([mode, word]) => Label(word, { when: and(isOn, eq(field('mode'), mode)), lines: 1 })),
+    // On with no mode yet: just powered on, before the unit reports the mode it came back in.
+    Label('On', { when: and(isOn, or(not(field('mode')), eq(field('mode'), 'off'))), lines: 1 }),
     Label('· now', { when: field('current'), lines: 1 }),
     Label(format.number(field('current'), { digits: 1, unit: '°' }), { when: field('current'), lines: 1 }),
-  ], { gap: 1 })
+  ]), { gap: 1 })
   return {
     '2x1': target('horizontal'),
     '2x2': target('vertical', [Title(name, { lines: 1 })]),
@@ -296,7 +299,7 @@ export function Climate({ input, name }: ClimateOptions): Layouts<'2x1' | '2x2' 
       VStack([
         Toggle(input, 'setPower', isOn, { presentation: 'chip', icon: { name: 'power' } }),
         Spacer(),
-        VStack([Title(name, { lines: 1 }), status], { gap: 0 }),
+        VStack([Title(name, { lines: 1 }), state], { gap: 0 }),
       ], { gap: 0 }),
       target('vertical', [Caption('Target')]),
     ], { gap: 0, align: 'stretch' }),

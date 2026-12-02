@@ -367,6 +367,8 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
     finally { pairing.value = false }
   }
 
+  const asked = ({ inputKey, action, args }: DisplayIntent) => ({ inputKey, action, args })
+
   function finish(instanceId: string, id: string, result: Outcome) {
     const pending = commands.get(instanceId)
     if (pending?.id !== id) return
@@ -385,15 +387,15 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
     if (!ready.value || !current?.allowedActions.get(instanceId)?.has(actionKey(intent.inputKey, intent.action))) return
     const inFlight = commands.get(instanceId)
     if (inFlight) {
-      // A level dragged or stepped further, or a switch tapped again, while the last command is in flight: keep the
-      // latest and send it next, so the final value always lands and nothing waits on Sending. Button presses (no value)
-      // are dropped as before.
+      // A level dragged or stepped further, a switch tapped again or another mode chosen while the last command is in
+      // flight: keep the latest and send it next, so the final value always lands and nothing waits on Sending. The
+      // widget shows the latest straight away. Button presses (no value) are dropped as before.
       const values = Object.values(intent.args)
-      if (inFlight.action === actionKey(intent.inputKey, intent.action) && values.length && values.every(value => typeof value === 'number' || typeof value === 'boolean')) {
+      if (inFlight.action === actionKey(intent.inputKey, intent.action) && values.length && values.every(value => ['number', 'boolean', 'string'].includes(typeof value))) {
         nextCommands.set(instanceId, intent)
-        // A switch shows the state it was last tapped to straight away.
         const [only] = values
-        if (values.length === 1 && typeof only === 'boolean') feedbackFor(instanceId, { ...feedback.value.get(instanceId), requested: only })
+        const requested = values.length === 1 && typeof only === 'boolean' ? only : feedback.value.get(instanceId)?.requested
+        feedbackFor(instanceId, { ...feedback.value.get(instanceId), requested, intent: asked(intent) })
       }
       return
     }
@@ -402,10 +404,11 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
     // A toggle shows its requested state while the command is in flight.
     const [only] = Object.values(intent.args)
     const requested = Object.keys(intent.args).length === 1 && typeof only === 'boolean' ? only : undefined
-    feedbackFor(instanceId, { requested })
+    // The widget shows what was asked for until the command settles (optimistic rendering).
+    feedbackFor(instanceId, { requested, intent: asked(intent) })
     // Sending shows only for a command that takes a while: most land well inside 3 s, and the control already shows the value.
     const wait = window.setTimeout(() => {
-      if (commands.get(instanceId)?.id === id) feedbackFor(instanceId, { requested, pending: true })
+      if (commands.get(instanceId)?.id === id) feedbackFor(instanceId, { ...feedback.value.get(instanceId), pending: true })
     }, sendingAfterMs)
     const deadline = window.setTimeout(async () => {
       const result = await displayV1.command(id, AbortSignal.timeout(2000)).catch(() => undefined)

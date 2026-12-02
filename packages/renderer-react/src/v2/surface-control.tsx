@@ -5,7 +5,7 @@ import type { V2WidgetNode } from '@haku/contracts'
 import { display, evaluate, truthy } from './expressions.ts'
 import { Icon, iconFor } from './primitives.tsx'
 import { namedIcons } from './icons.ts'
-import { available, controlArgument, renderNode, Transition, type Context } from './widget.tsx'
+import { available, controlArgument, renderNode, Transition, valueLength, type Context } from './widget.tsx'
 
 export type SurfaceNode = Extract<V2WidgetNode, { type: 'toggle' | 'button' | 'slider' | 'stepper' }>
 type ArticleProps = HTMLAttributes<HTMLElement> & Record<`data-${string}`, unknown>
@@ -145,22 +145,40 @@ function SurfaceButton({ node, context, path, article, note, region }: Props<'bu
 /** How often a slider sends while dragging a light, so the room follows the finger without flooding the hub. */
 const sliderThrottleMs = 500
 
-/** How long a control shows its own value without a report confirming it. */
-const settleMs = 5000
+/** The longest a control shows its own value with nothing settling it: past the display's 8 s command deadline. */
+const holdMs = 10000
 
-/** A value the control shows until the next report arrives (or a few seconds pass with none). */
-function useSettled(reported: unknown) {
+/**
+ * The value a control shows after a change until the device settles it (optimistic rendering). It lets go when a report
+ * matches it, when the command for it finishes (the report then stands, even if the device rounded it), or when a
+ * command fails, gets no reply or reports something else, so the device's value shows again with its tag. A report for
+ * an earlier value, from commands still catching up with a run of taps, never shows: the control goes straight from
+ * the value asked for to the one confirmed.
+ */
+function useHeld(reported: unknown, feedback: Context['feedback']) {
   const [value, setValue] = useState<number | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => { setValue(null) }, [reported])
+  const sent = useRef<number | null>(null)
+  const busy = !!feedback?.intent
+  const failed = !!feedback?.message
+  const release = () => { clearTimeout(timer.current); sent.current = null; setValue(null) }
+  useEffect(() => { if (value !== null && reported === value) release() }, [reported, value])
+  useEffect(() => { if (failed) release() }, [failed])
+  const wasBusy = useRef(busy)
+  useEffect(() => {
+    if (wasBusy.current && !busy && value !== null && sent.current === value) release()
+    wasBusy.current = busy
+  }, [busy, value])
   useEffect(() => () => clearTimeout(timer.current), [])
   return {
     value,
     hold: (next: number) => {
       setValue(next)
       clearTimeout(timer.current)
-      timer.current = setTimeout(() => setValue(null), settleMs)
+      timer.current = setTimeout(release, holdMs)
     },
+    /** Marks the held value as sent, so the end of its command settles it. */
+    sent: (next: number) => { sent.current = next },
   }
 }
 
@@ -179,16 +197,19 @@ function SurfaceSlider({ node, context, path, article, note, region }: Props<'sl
   const tapReady = !!tap && !!tapArg && control(context, node.input, tap.action).ready
   const vertical = node.axis === 'vertical'
   const current = isNumber(reported) ? reported : node.min
-  // After release the tile holds the released value until the report catches up, so the level never jumps back.
-  const settled = useSettled(reported)
+  // After release the tile holds the released value until the device settles it, so the level never jumps back.
+  const settled = useHeld(reported, context.feedback)
   const value = dragging ?? settled.value ?? current
   const fraction = (clamp(value, node.min, node.max) - node.min) / (node.max - node.min)
   const label = controlLabel(context)
   const send = (next: number) => {
-    if (!arg || next === reported || next === sent.current.value) return
+    if (!arg || next === reported) return
+    // Sent already while dragging: the release only marks it, so the end of that command settles the tile.
+    if (next === sent.current.value) { if (gesture.current === null) settled.sent(next); return }
     if (!ready) { queued.current = next; return }
     queued.current = null
     sent.current = { value: next, at: Date.now() }
+    if (gesture.current === null) settled.sent(next)
     context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg]: next } })
   }
   // A release while the previous command is still pending goes out once it finishes, so the last value always lands.
@@ -273,8 +294,11 @@ export function stepperBounds(node: Extract<SurfaceNode, { type: 'stepper' }>, c
 function SurfaceStepper({ node: declared, context, path, article, note, region }: Props<'stepper'>) {
   const node = { ...declared, ...stepperBounds(declared, context) }
   const reported = evaluate(node.value, context.scope)
-  const current = isNumber(reported) ? reported : node.min
-  const settled = useSettled(reported)
+  // With no reported value (no data yet, or a unit that doesn't report one) the face shows a dash and the halves wait,
+  // rather than showing the range's minimum as if it were the value.
+  const known = isNumber(reported)
+  const current = known ? reported : node.min
+  const settled = useHeld(reported, context.feedback)
   const value = settled.value ?? current
   // The latest local value, read by timers that outlive a render.
   const latest = useRef(value)
@@ -289,11 +313,13 @@ function SurfaceStepper({ node: declared, context, path, article, note, region }
   const commit = useRef(() => {})
   commit.current = () => {
     const next = latest.current
-    if (ready && arg && next !== reported) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg]: next } })
+    if (!ready || !arg || next === reported) return
+    settled.sent(next)
+    context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg]: next } })
   }
   // The number changes at once; the command goes out once the changes stop.
   const step = (direction: number) => {
-    if (!ready) return
+    if (!ready || (!known && settled.value === null)) return
     const next = fixed(clamp(latest.current + direction * node.step, node.min, node.max), node.step)
     if (next === latest.current) return
     latest.current = next
@@ -313,12 +339,13 @@ function SurfaceStepper({ node: declared, context, path, article, note, region }
     repeat.current = { fired: false, timer: setTimeout(() => { step(direction); tick(repeatIntervalMs) }, repeatDelayMs) }
   }
   const label = controlLabel(context)
-  const shown = <span className="hd2-value" data-size={vertical ? 'medium' : 'small'}>
-    <Transition kind={node.transition ?? 'numberRoll'} value={String(value)}>{new Intl.NumberFormat(context.scope.locale, {
-      minimumFractionDigits: decimals(node.step), maximumFractionDigits: decimals(node.step) }).format(value)}{node.unit ?? ''}</Transition>
+  const text = known || settled.value !== null ? new Intl.NumberFormat(context.scope.locale, {
+    minimumFractionDigits: decimals(node.step), maximumFractionDigits: decimals(node.step) }).format(value) + (node.unit ?? '') : '—'
+  const shown = <span className="hd2-value" data-size={vertical ? 'medium' : 'small'} data-chars={valueLength(text)}>
+    <Transition kind={node.transition ?? 'numberRoll'} value={text}>{text}</Transition>
   </span>
   const half = (direction: 1 | -1) => <button type="button" className="hd2-half" data-direction={direction > 0 ? 'increase' : 'decrease'}
-    aria-label={direction > 0 ? 'Increase' : 'Decrease'} aria-disabled={!ready || (direction > 0 ? value >= node.max : value <= node.min) || undefined}
+    aria-label={direction > 0 ? 'Increase' : 'Decrease'} aria-disabled={!ready || (!known && settled.value === null) || (direction > 0 ? value >= node.max : value <= node.min) || undefined}
     onPointerDown={event => startRepeat(event, direction)} onPointerUp={stopRepeat} onPointerLeave={stopRepeat} onPointerCancel={stopRepeat}
     onPointerMove={event => {
       const p = press.current
@@ -336,7 +363,7 @@ function SurfaceStepper({ node: declared, context, path, article, note, region }
   </button>
   return <Shell region={region} {...article} data-control="stepper" data-axis={node.axis ?? 'horizontal'} data-interactive={interactive || undefined}>
     <div className="hd2-surface" role="spinbutton" tabIndex={interactive ? 0 : -1} aria-label={label} aria-valuemin={node.min} aria-valuemax={node.max}
-      aria-valuenow={value} aria-disabled={!ready || undefined} data-path={path}
+      aria-valuenow={known || settled.value !== null ? value : undefined} aria-disabled={!ready || undefined} data-path={path}
       onKeyDown={event => {
         const direction = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[event.key]
         if (direction === undefined) return

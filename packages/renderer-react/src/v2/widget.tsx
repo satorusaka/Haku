@@ -9,6 +9,7 @@ import { display, evaluate, truthy, type Scope } from './expressions.ts'
 import { renderPrimitive } from './primitives.tsx'
 import { SurfaceArticle } from './surface-control.tsx'
 import { Icon, iconFor } from './primitives.tsx'
+import { namedIcons } from './icons.ts'
 import { useDisplayStyle } from './surface.tsx'
 import { artworkTone, clampBackground, rampColor, withAlpha, tintColor, typeRoles, type DisplayStyle } from './style.ts'
 
@@ -174,7 +175,7 @@ export function renderNode(node: V2WidgetNode, context: Context, path: string): 
     case 'value': {
       const shown = display(evaluate(node.value, context.scope))
       const unit = node.unit === undefined || shown === '—' ? '' : display(evaluate(node.unit, context.scope)).replace('—', '')
-      return <div key={path} {...common} className="hd2-value" role="status" data-role={node.role ?? 'display'} data-tabular={node.tabular !== false}
+      return <div key={path} {...common} className="hd2-value" role="status" data-role={node.role ?? 'display'} data-tabular={node.tabular !== false} data-chars={valueLength(shown + unit)}
         style={{ color: resolveColor(node.color, context, node.accent) }}>
         <Transition kind={node.transition} value={shown}><span>{shown}</span></Transition>{unit && <small>{unit}</small>}
       </div>
@@ -280,6 +281,25 @@ function controlInputs(manifest: V2WidgetPackage) {
   return inputs
 }
 
+/** A long number steps its type down so it fits its slot: "long" from 6 characters, "longer" from 8. */
+export function valueLength(text: string) {
+  return text.length >= 8 ? 'longer' : text.length >= 6 ? 'long' : undefined
+}
+
+/**
+ * An input's report with the action asked for laid over it while its command is in flight or queued (optimistic
+ * rendering): each argument that names a field of the report, such as `mode`, `target` or `isOn`, shows the value asked
+ * for, so a Mode option lights and a target reads its new value at once. The controller drops the intent when the
+ * command finishes; a failure then shows the device's value again, with its tag.
+ */
+function asked(input: V1RuntimeWidgetState['inputs'][string] | undefined, key: string, feedback?: LightFeedback) {
+  const intent = feedback?.intent
+  if (!input || intent?.inputKey !== key || !input.value || typeof input.value !== 'object' || Array.isArray(input.value)) return input
+  const value = input.value as Record<string, unknown>
+  const fields = Object.entries(intent.args).filter(([name]) => Object.hasOwn(value, name))
+  return fields.length ? { ...input, value: { ...value, ...Object.fromEntries(fields) } } : input
+}
+
 /**
  * Renders a version 2 widget package with the display's style (ADR-031). The layout is chosen by
  * footprint, and the system owns the frame, type, spacing and motion; the package supplies structure,
@@ -310,7 +330,7 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
   const footprint = rows === 0 || cols === 0 ? 'full' : `${cols}x${rows}`
   const layout = manifest.layouts.find(item => item.footprint === footprint)
   const scope: Scope = {
-    inputs: Object.fromEntries(Object.keys(manifest.inputs).map(key => [key, widget.bindings[key] ? state?.inputs[key] : undefined])),
+    inputs: Object.fromEntries(Object.keys(manifest.inputs).map(key => [key, widget.bindings[key] ? asked(state?.inputs[key], key, feedback) : undefined])),
     settings: { ...manifest.settingDefaults, ...widget.settings },
     now: clock, locale,
   }
@@ -334,7 +354,12 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
     // ADR-032 states: stale and unavailable dim the tile and turn the lit tint into an outline; read-only drops pressed depth.
     'data-state': note === 'Stale' ? 'stale' : note === 'No data' ? 'unavailable' : note === 'Read-only' ? 'readonly' : undefined, 'data-thin': (cols === 1 || rows === 1) && footprint !== 'full' ? (rows === 1 ? 'row' : 'column') : undefined, style: bg.style,
   }
-  const tag = note && !inLine && <span className="hd-light-status" role="status" data-tone={statusTone(note, feedback)}>{note}</span>
+  // Without a status line the status is a small mark in the corner, never over the content: a triangle for a warning, a
+  // crossed circle for a failure, a dot for the rest, so it never rests on colour alone. The words stay in its name.
+  const tone = note ? statusTone(note, feedback) : undefined
+  const tag = note && !inLine && <span className="hd-light-status" role="status" title={note} data-tone={tone}>
+    {tone === 'warning' || tone === 'danger' ? <Icon data={namedIcons[tone === 'warning' ? 'alert' : 'alert-circle']} /> : null}<span className="hd2-sr">{note}</span>
+  </span>
   // A read-only surface control keeps its state and drops the pressed depth instead of carrying a tag (ADR-032); the
   // switch still announces itself as unavailable.
   if (v2IsSurfaceControl(root)) return <SurfaceArticle node={root} context={context} path="root" article={article} note={note === 'Read-only' ? undefined : tag} />

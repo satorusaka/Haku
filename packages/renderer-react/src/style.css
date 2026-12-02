@@ -192,6 +192,9 @@
   white-space: nowrap;
 }
 [data-haku-display-theme] .hd2-value[data-tabular="true"] { font-variant-numeric: tabular-nums; }
+/* A long number steps down so it stays inside its slot instead of running under the controls beside it. */
+[data-haku-display-theme] .hd2-value[data-chars="long"] { zoom: 0.8; }
+[data-haku-display-theme] .hd2-value[data-chars="longer"] { zoom: 0.64; }
 [data-haku-display-theme] .hd2-value[data-role="title"], [data-haku-display-theme] .hd2-value[data-size="medium"] { font-size: var(--hd2-value-medium); }
 [data-haku-display-theme] .hd2-value[data-role="body"], [data-haku-display-theme] .hd2-value[data-role="label"] { font-size: var(--hd2-type-body); font-weight: 400; }
 [data-haku-display-theme] .hd2[data-thin] .hd2-value, [data-haku-display-theme] .hd2-value[data-size="small"] { font-size: var(--hd2-value-small); }
@@ -254,8 +257,8 @@
   background: linear-gradient(var(--hd2-level-tint-strong), var(--hd2-level-tint-strong)), linear-gradient(var(--hd2-satin-top), var(--hd2-satin-bottom));
   box-shadow: var(--hd2-shadow), inset 0 1px 0 var(--hd2-highlight), inset 0 0 0 1.5px var(--hd2-level-edge);
 }
-/* A lit 1×1 switch fills its glyph too, so the state never rests on colour alone. */
-[data-haku-display-theme] .hd2[data-footprint="1x1"][data-lit] .hd2-icon :is(path, circle, rect, ellipse) { fill: currentColor; fill-opacity: 0.35; }
+/* A lit 1×1 switch keeps its glyph as drawn: filling open strokes (the power glyph's arc) left a stray blob. The lit tint
+   and its brightness carry the state without colour alone. */
 /* The icon switch: a 40 px chip holds a 20 px glyph and is the state. */
 [data-haku-display-theme] .hd2-chip { display: grid; flex: none; place-items: center; width: var(--hd2-chip); height: var(--hd2-chip); border-radius: 50%; background: var(--hd2-chip-off); }
 [data-haku-display-theme] .hd2 .hd2-chip > .hd2-icon { width: var(--hd2-chip-icon); height: var(--hd2-chip-icon); color: var(--hd2-secondary); }
@@ -313,21 +316,29 @@
 [data-haku-display-theme] .hd2-toggle:disabled { cursor: default; opacity: 0.6; }
 [data-haku-display-theme] .hd2-toggle-led { display: none; }
 [data-haku-display-theme] .hd2-pending { flex: 1; min-height: var(--hd2-space); border-radius: var(--hd2-radius-inner); background: repeating-linear-gradient(45deg, var(--hd2-fill), var(--hd2-fill) 4px, transparent 4px, transparent 8px); }
-/* On a v2 tile the status tag is a mono label on the surface (no well, ADR-032) at the bottom end, or the end of a
-   one-row capsule, where it never covers the name or the state line. */
+/* On a v2 tile without a status line the status is a small mark in the top end corner, inside the corner's curve and
+   outside the padded content box, so it never covers a name, a value or a control: a 12 px triangle for a warning, a
+   crossed circle for a failure, a 6 px dot for the rest. The words stay in the accessible name and the tooltip; a layout
+   with a status line shows them there instead. */
 [data-haku-display-theme] .hd2 .hd-light-status {
-  inset: auto var(--hd2-pad) var(--hd2-pad) auto; max-width: calc(100% - var(--hd2-pad) * 2); padding: 0; border-radius: 0;
-  background: none; color: var(--hd2-secondary); font: 500 var(--hd2-type-caption)/14px "Geist Mono Variable", ui-monospace, monospace; letter-spacing: 0.02em;
+  --hd2-mark: 6px;
+  inset: calc(var(--hd2-radius) * 0.3 + 5px - var(--hd2-mark) / 2) calc(var(--hd2-radius) * 0.3 + 5px - var(--hd2-mark) / 2) auto auto;
+  display: grid; place-items: center; width: var(--hd2-mark); height: var(--hd2-mark); max-width: none; padding: 0;
+  border-radius: 50%; background: none; color: var(--hd2-secondary); font-size: 0; line-height: 0;
 }
-[data-haku-display-theme] .hd2[data-thin="row"] .hd-light-status { inset: 50% var(--hd2-pad-capsule) auto auto; transform: translateY(-50%); }
-[data-haku-display-theme] .hd2 .hd-light-status:is([data-tone="warning"], [data-tone="danger"]) { padding-inline-start: 10px; }
-[data-haku-display-theme] .hd2 .hd-light-status:is([data-tone="warning"], [data-tone="danger"])::before { inset: 4px auto 4px 0; width: 6px; height: 6px; border-radius: 50%; }
-[data-haku-display-theme] .hd2 .hd-light-status[data-tone="danger"] { color: var(--hd2-secondary); }
-/* A 1×1 circle has no room for words: the tag is a dot under the glyph, and the label stays in the accessible name. */
-[data-haku-display-theme] .hd2[data-footprint="1x1"] .hd-light-status { inset: auto auto 8px 50%; width: 6px; height: 6px; padding: 0; transform: translateX(-50%); font-size: 0; }
-[data-haku-display-theme] .hd2[data-footprint="1x1"] .hd-light-status::before { content: ""; position: absolute; inset: 0; width: 6px; height: 6px; border-radius: 50%; background: var(--hd2-secondary); }
-[data-haku-display-theme] .hd2 .hd-light-status[data-tone="warning"]::before { background: var(--hd2-warning); }
-[data-haku-display-theme] .hd2 .hd-light-status[data-tone="danger"]::before { background: var(--hd2-danger); }
+[data-haku-display-theme] .hd2 .hd-light-status:not([data-tone="warning"], [data-tone="danger"])::before {
+  content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--hd2-secondary);
+}
+[data-haku-display-theme] .hd2 .hd-light-status:is([data-tone="warning"], [data-tone="danger"]) { --hd2-mark: 12px; padding: 0; }
+[data-haku-display-theme] .hd2 .hd-light-status:is([data-tone="warning"], [data-tone="danger"])::before { content: none; }
+[data-haku-display-theme] .hd2 .hd-light-status .hd2-icon { width: 100%; height: 100%; color: inherit !important; }
+[data-haku-display-theme] .hd2 .hd-light-status[data-tone="warning"] { color: var(--hd2-warning); }
+[data-haku-display-theme] .hd2 .hd-light-status[data-tone="danger"] { color: var(--hd2-danger); }
+/* A one-row capsule: at its round end, clear of the text. */
+[data-haku-display-theme] .hd2[data-thin="row"] .hd-light-status { inset: 50% calc(var(--hd2-pad-capsule) / 2 - var(--hd2-mark) / 2) auto auto; transform: translateY(-50%); }
+/* A 1×1 circle or a one-column capsule: under the glyph. */
+[data-haku-display-theme] .hd2:is([data-footprint="1x1"], [data-thin="column"]) .hd-light-status { inset: auto auto 6px 50%; transform: translateX(-50%); }
+[data-haku-display-theme] .hd2-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 [data-haku-display-theme] .hd2:has(:focus-visible) { outline: 2px solid var(--hd2-accent); outline-offset: 4px; }
 [data-haku-display-theme] .hd2 :focus-visible { outline: none; }
 
