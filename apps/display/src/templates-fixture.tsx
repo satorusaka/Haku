@@ -30,7 +30,7 @@ export const fixtureCapabilities: V2CapabilityRegistry = {
     actions: { setLevel: set('level', { type: 'integer', minimum: 0, maximum: 100 }) },
   },
   'fixture.reading.v1': {
-    report: { type: 'object', properties: { value: { type: 'string', maxLength: 16 }, detail: { type: 'string', maxLength: 32 } }, required: ['value'] },
+    report: { type: 'object', properties: { value: { type: 'string', maxLength: 16 }, detail: { type: 'string', maxLength: 32 }, color: { type: 'string', maxLength: 7 } }, required: ['value'] },
     actions: {},
   },
 }
@@ -173,4 +173,44 @@ export function TemplatesFixture({ theme = 'solid-dark', keyColor = defaultDispl
       {tiles.map((tile, index) => <TileView key={tile.name} tile={tile} index={index} style={style} />)}
     </div>
   </StyledSurface>
+}
+
+/** A package with its own background (ADR-032, HAK-138): a palette colour, or a colour bound from the input. */
+const custom = (base: V2WidgetPackage, background: NonNullable<V2WidgetPackage['container']>['background'], color?: string): V2WidgetPackage => ({
+  ...base, ...(color ? { palette: { brand: { light: color, dark: color } } } : {}), container: { background },
+})
+const brand = { kind: 'color' as const, color: { palette: 'brand' } }
+
+/** The Sketch "Custom widget backgrounds · satin" board: the same colours on a dark page, a light page and glass. */
+export const customTiles: Tile[] = [
+  { name: 'Media · artwork slate', x: 40, y: 60, ...size(u4, v2), pkg: custom(pkg('media', 'media.playback.v1', only(media, '4x2')), brand, '#3f4b58'),
+    value: { state: 'playing', title: 'Glass Lines', artist: 'Tele', artwork: artwork(), supports: { play: true, pause: true, next: true, previous: true } }, actions: ['previous', 'pause', 'next'], label: 'Media' },
+  { name: 'Weather · drizzle (bound colour)', x: 361.6, y: 60, ...size(u4, v2), pkg: custom(pkg('readout', 'fixture.reading.v1', only(indoor, '2x2')), { kind: 'color', color: { bind: 'x.color' } }),
+    value: { value: '25°', detail: 'Drizzle · H 32° L 25°', color: '#59647a' }, label: 'Singapore', cols: 2, rows: 2 },
+  { name: 'Weather · sunny 2×2', x: 683.2, y: 60, ...size(u2, v2), pkg: custom(pkg('readout', 'fixture.reading.v1', only(indoor, '2x2')), brand, '#3f78b0'),
+    value: { value: '31°', detail: 'Sunny · H 33° L 26°' }, label: 'Singapore' },
+  { name: 'Brand · homelab 2×2', x: 848, y: 60, ...size(u2, v2), pkg: custom(pkg('readout', 'fixture.reading.v1', only(indoor, '2x2')), brand, '#4b3f8c'),
+    value: { value: '12/12', detail: 'Proxmox · 3 nodes' }, label: 'Homelab' },
+  { name: 'Brand switch · On', x: 1012.8, y: 60, ...size(u2, v1), pkg: custom(pkg('switch', 'fixture.dimmer.v1', only(light, '2x1')), brand, '#4b3f8c'),
+    value: { isOn: true }, actions: ['setPower'], label: 'Desk' },
+  { name: 'Brand switch · Off', x: 1012.8, y: 137.33, ...size(u2, v1), pkg: custom(pkg('switch', 'fixture.dimmer.v1', only(light, '2x1')), brand, '#4b3f8c'),
+    value: { isOn: false }, actions: ['setPower'], label: 'Desk' },
+  { name: 'System surface', x: 1185.6, y: 60, ...size(u2, v2), pkg: pkg('readout', 'fixture.reading.v1', only(indoor, '2x2')), value: { value: 'Theme', detail: 'surface' }, label: 'System' },
+]
+
+/** Custom backgrounds in three bands: dark page, light page and glass (?custom). */
+export function CustomFixture({ lowPower = false, tinted = false }: { lowPower?: boolean; tinted?: boolean }) {
+  const bands: Theme[] = ['solid-dark', 'solid-light', 'glass-dark']
+  return <div style={{ width: 1440 }}>
+    {bands.map(theme => {
+      const { style: partial, page } = pages[theme]
+      const style: DisplayStyle = { ...defaultDisplayStyle, lowPower, ...(tinted ? { rendering: 'tinted' as const } : {}), ...partial }
+      return <StyledSurface key={theme} style={style}>
+        <div data-board={theme} style={{ position: 'relative', height: 240, overflow: 'hidden', ...page }}>
+          <span style={{ position: 'absolute', left: 40, top: 32, color: style.appearance === 'dark' ? '#fffffff5' : '#101214', font: '400 11px/14px "Geist Mono Variable", monospace' }}>{theme.toUpperCase()}</span>
+          {customTiles.map((tile, index) => <TileView key={tile.name} tile={tile} index={index} style={style} />)}
+        </div>
+      </StyledSurface>
+    })}
+  </div>
 }

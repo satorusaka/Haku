@@ -46,7 +46,7 @@ A version 2 package has these parts:
 | `inputs` | Each input names a capability, such as `{ "capability": "light.power.v1" }`. Standard capabilities come with Haku. An extension supplies its own to `v2WidgetPackageSchemaFor` |
 | `settingDefaults` | Settings and their defaults, read with `{ "bind": "setting.<name>" }` |
 | `palette` | Author colours, each with a `light` and a `dark` hex value |
-| `container` | `shape` (`standard`, or `capsule` on one-row or one-column footprints) and `background` (system, palette colour, gradient or image) |
+| `container` | `shape` (`standard`, or `capsule` on one-row or one-column footprints) and `background` (system, palette colour, a colour bound from an input as `{ "bind": "<input>.<field>" }` in #rrggbb, gradient or image). A colour or gradient is clamped to mid brightness (OKLCH lightness 0.40 to 0.56, chroma up to 0.13, then darkened until white passes 4.5:1), keeps the same look in every appearance, Glass, Tinted and Low power, gets the satin finish on top and always takes white text (ADR-032) |
 | `assets` | Bundled monochrome SVG icons, plus image paths under `assets/` |
 | `layouts` | One entry per footprint (`"2x2"`, `"1x1"`, or `"full"` for Full Page), each with a `root` tree and optional `ambient` and `interactive` variants. Full Page layouts declare named `slots` |
 

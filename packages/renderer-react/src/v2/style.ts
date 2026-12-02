@@ -1,4 +1,4 @@
-import { gridPitch, referenceProfile } from '@haku/contracts'
+import { contrastRatio, gridPitch, referenceProfile } from '@haku/contracts'
 // The display style system (ADR-027, ADR-028, ADR-031): the display's settings become CSS
 // custom properties that every version 2 widget reads. Pure functions, so they are testable in Node.
 
@@ -149,6 +149,9 @@ export function styleVariables(style: DisplayStyle): Record<string, string> {
     '--hd2-level-glow': !glows ? 'none' : `0 0 8px ${withAlpha(lit.edge, 0.7)}`,
     '--hd2-level-tint-strong': withAlpha(lit.edge, style.appearance === 'dark' ? 0.18 : 0.24),
     '--hd2-level-tint-faint': withAlpha(lit.edge, style.appearance === 'dark' ? 0.04 : 0.07),
+    // A widget's own background (ADR-032): the satin sheen and a glass rim over the author colour; Low power drops the sheen.
+    '--hd2-custom-sheen': style.lowPower ? 'linear-gradient(#0000, #0000)' : 'linear-gradient(#ffffff1f, #ffffff00 50%, #0000001f)',
+    '--hd2-custom-shadow': style.lowPower ? finish.shadowLow : style.appearance === 'dark' ? '0 4px 12px #00000066' : '0 6px 14px -2px #00000029',
     '--hd2-led-glow': !glows ? 'none' : `0 0 6px ${withAlpha(style.keyColor, 0.8)}`,
   }
   for (const [name, value] of Object.entries(tokens)) if (name !== 'chassis' && name !== 'well') vars[`--hd2-${kebab(name)}`] = value
@@ -180,6 +183,23 @@ export function litColors(keyHex: string, appearance: Appearance, night = false)
     edge: dark ? keyHex : at(0.67, 0.14),
     glow: dark ? keyHex : at(0.72, 0.12),
   }
+}
+
+/**
+ * An author background clamped to mid brightness (ADR-032), so white text passes 4.5:1 and the tile sits on both
+ * themes. The hue is the author's. Tuned against the Sketch "Custom widget backgrounds" board, whose sunny blue and
+ * brand violet sit a little past ADR-032's first guess (L 0.40 to 0.52, C up to 0.10): lightness 0.40 to 0.56 and
+ * chroma up to 0.13, then darkened until white text passes.
+ */
+export function clampBackground(hex: string) {
+  const { l, c, h } = hexToOklch(hex)
+  let lightness = Math.min(0.56, Math.max(0.4, l))
+  let out = oklchToHex({ l: lightness, c: Math.min(0.13, c), h })
+  while (contrastRatio('#ffffff', out) < 4.5 && lightness > 0.4) {
+    lightness -= 0.005
+    out = oklchToHex({ l: lightness, c: Math.min(0.13, c), h })
+  }
+  return out
 }
 
 /** #rrggbb plus an alpha, as #rrggbbaa. */

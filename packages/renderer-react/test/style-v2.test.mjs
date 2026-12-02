@@ -96,3 +96,15 @@ test('night dimming and Low power turn the glows off', () => {
   }
   assert.ok(hexToOklch(styleVariables({ ...defaultDisplayStyle, night: true })['--hd2-lit-bottom']).l < 0.45)
 })
+
+test('author backgrounds clamp to mid brightness so white text passes 4.5:1 (ADR-032)', async () => {
+  const { clampBackground } = await import('../src/v2/style.ts')
+  for (const color of ['#ffffff', '#000000', '#ffd400', '#3f78b0', '#4b3f8c', '#ff00ff', '#00ff88', '#59647a']) {
+    const clamped = clampBackground(color)
+    const { l, c } = hexToOklch(clamped)
+    assert.ok(l >= 0.395 && l <= 0.565 && c <= 0.135, `${color} → ${clamped}`)
+    assert.ok(contrast('#ffffff', clamped) >= 4.5, `${color} → ${clamped} ${contrast('#ffffff', clamped).toFixed(2)}`)
+  }
+  // Colours already in range keep their value.
+  for (const board of ['#3f4b58', '#4a493c', '#59647a', '#3f78b0', '#4b3f8c']) assert.equal(clampBackground(board), board)
+})
