@@ -1,4 +1,4 @@
-import { gridFits, gridRect, overlaps, type GridProfile, type Orientation, type V1Configuration } from "@haku/contracts"
+import { gridFits, gridRect, overlaps, pageProfile, type GridProfile, type Orientation, type V1Configuration } from "@haku/contracts"
 import { orderedPages } from "@/features/displays/page-order"
 import type { DraftWidget, EditorDraft, EditorPage, GridPlacement, Point } from "./model"
 import { pageOrigins } from "./model"
@@ -44,14 +44,15 @@ export function firstFree(profile: GridProfile, placements: GridPlacement[], id:
 }
 
 export function placementIssue(configuration: V1Configuration, orientation: Orientation, moves: WidgetMove[]) {
-  const profile = configuration.profiles[orientation]
-  if (!profile) return "This orientation has no grid."
+  if (!configuration.profiles[orientation]) return "This orientation has no grid."
   const ids = new Set(moves.map(move => move.id))
   const pending = new Map<string, GridPlacement[]>()
   for (const { target } of moves) {
     if ("parking" in target) continue
     const page = configuration.pages.find(item => item.id === target.pageId)
-    if (!page || !gridFits(profile, target.placement)) return "Outside the page"
+    // Each page has its own grid when it sets its own zoom.
+    const profile = page && pageProfile(configuration, page, orientation)
+    if (!page || !profile || !gridFits(profile, target.placement)) return "Outside the page"
     const occupied = pending.get(page.id) ?? page.layouts[orientation]?.placements.filter(item => !ids.has(item.instanceId)) ?? []
     const blockedBy = occupied.find(item => overlaps(target.placement, item))
     if (blockedBy) {
@@ -72,7 +73,8 @@ const parkingTop = 64
  * wide as its widget. `sizes` is the size of each unplaced widget in order.
  */
 export function parkingSpots(configuration: V1Configuration, pageId: string, orientation: Orientation, sizes: Footprint[]): Point[] {
-  const profile = configuration.profiles[orientation]
+  const page = configuration.pages.find(item => item.id === pageId)
+  const profile = page ? pageProfile(configuration, page, orientation) : configuration.profiles[orientation]
   if (!profile) return sizes.map(() => ({ x: 0, y: 0 }))
   const home = pageOrigins(configuration, profile).get(pageId) ?? { x: 0, y: 0 }
   const left = home.x
@@ -144,7 +146,7 @@ export function moveWidgets(draft: EditorDraft, orientation: Orientation, moves:
     destination.widgets.push(widget)
     next.parking = next.parking.filter(item => item.instanceId !== id)
     for (const other of directions) {
-      const grid = next.configuration.profiles[other]
+      const grid = pageProfile(next.configuration, destination, other)
       if (other === orientation || !grid) continue
       const prior = previous.get(id)?.[other]?.placements.find(item => item.instanceId === id)
       const occupied = destination.layouts[other]?.placements ?? []
@@ -167,7 +169,7 @@ export function insertWidget(draft: EditorDraft, pageId: string, widget: DraftWi
   const page = next.configuration.pages.find(item => item.id === pageId) ?? orderedPages(next.configuration)[0]
   if (!page || !sizes.length || next.configuration.pages.reduce((sum, item) => sum + item.widgets.length, 0) >= 100) return draft
   for (const direction of directions) {
-    const profile = next.configuration.profiles[direction]
+    const profile = pageProfile(next.configuration, page, direction)
     if (!profile) continue
     const size = preferred[direction] ?? sizes[0]!
     const placement = firstFree(profile, page.layouts[direction]?.placements ?? [], widget.id, size)
@@ -210,7 +212,7 @@ export function generateMissingLayouts(draft: EditorDraft, preferred: Footprint)
   const next = structuredClone(draft)
   for (const { pageId, orientation } of missingLayouts(next.configuration)) {
     const page = next.configuration.pages.find(item => item.id === pageId)!
-    const profile = next.configuration.profiles[orientation]!
+    const profile = pageProfile(next.configuration, page, orientation)!
     const alternate = orientation === "portrait" ? "landscape" : "portrait"
     const placements: GridPlacement[] = []
     for (const widget of page.widgets) {

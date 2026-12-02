@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react"
-import { availableZooms, type DisplayZoom, type Orientation, type V1Configuration } from "@haku/contracts"
+import { availableZooms, displayZooms, pageZoomAvailable, setPageZoom, type DisplayZoom, type Orientation, type V1Configuration } from "@haku/contracts"
 import { Alert } from "@/components/ui/alert"
 import {
   AlertDialog, AlertDialogClose, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogPopup, AlertDialogTitle,
@@ -173,4 +173,56 @@ export function ScreenNeeded({ configuration, reportedScreen, readOnly, onChange
       </Field>}
     </div>
   </div>
+}
+
+/**
+ * A page's own zoom (ADR-028): its grid is generated from the display's screen at that zoom, so a page can have bigger
+ * or smaller cells than the rest. "Display" follows the display's zoom. A change that unplaces widgets asks first.
+ */
+export function PageZoomControl({ configuration, pageId, readOnly, labelClassName, onChange }: {
+  configuration: V1Configuration
+  pageId: string
+  readOnly: boolean
+  labelClassName: string
+  onChange: (configuration: V1Configuration) => void
+}) {
+  const [pending, setPending] = useState<ReturnType<typeof setPageZoom> | null>(null)
+  const page = configuration.pages.find(item => item.id === pageId)
+  const display = configuration.profiles[configuration.defaultOrientation]
+  if (!page || !display) return null
+  const displayZoom = display.zoom ?? 100
+  // The display's own zoom is the Display choice, so it isn't listed twice.
+  const zooms = displayZooms.filter(zoom => zoom !== displayZoom && pageZoomAvailable(configuration, zoom))
+  const items = [{ value: "display", label: `Display · ${zoomLabel(displayZoom)}` },
+    ...zooms.map(zoom => ({ value: String(zoom), label: zoomLabel(zoom) }))]
+  const current = page.zoom === undefined ? "display" : String(page.zoom)
+  function choose(value: string | null) {
+    if (value === null || value === current) return
+    const result = setPageZoom(configuration, pageId, value === "display" ? undefined : Number(value) as DisplayZoom)
+    if (!result.changed) return
+    if (unplacedSummary(result.unplaced)) setPending(result)
+    else onChange(result.configuration)
+  }
+  return <Field className="items-stretch gap-1.5">
+    <FieldLabel id="editor-page-zoom" className={labelClassName}>Zoom</FieldLabel>
+    <Select items={items} value={current} disabled={readOnly} onValueChange={choose}>
+      <SelectTrigger aria-labelledby="editor-page-zoom"><SelectValue /></SelectTrigger>
+      <SelectPopup alignItemWithTrigger={false}>{items.map(item => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectPopup>
+    </Select>
+    <FieldDescription>Overrides the display's zoom on this page only. Larger zoom makes fewer, bigger cells.</FieldDescription>
+    <AlertDialog open={pending !== null} onOpenChange={open => { if (!open) setPending(null) }}>
+      {pending && <AlertDialogPopup>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Change this page's zoom?</AlertDialogTitle>
+          <AlertDialogDescription>
+            {unplacedSummary(pending.unplaced)}. Unplaced widgets stay with the display, so you can place them again before publishing.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogClose render={<Button variant="ghost" />}>Cancel</AlertDialogClose>
+          <Button variant="jade" onClick={() => { onChange(pending.configuration); setPending(null) }}>Change zoom</Button>
+        </AlertDialogFooter>
+      </AlertDialogPopup>}
+    </AlertDialog>
+  </Field>
 }

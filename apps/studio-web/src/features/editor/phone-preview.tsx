@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type TouchEvent } from "react"
-import type { GridProfile, Orientation } from "@haku/contracts"
+import { pageProfile, type GridProfile, type Orientation } from "@haku/contracts"
 import { DisplayGrid, DisplaySurface } from "@haku/renderer-react"
 import { Copy01Icon, InformationCircleIcon } from "@hugeicons/core-free-icons"
 import { copyFieldValue } from "@/components/haku/copy-field"
@@ -69,7 +69,7 @@ export function PhonePreview({ pages, selectedId, onSelect, orientation, profile
             onTouchCancel={() => { start.current = null }}
             onTouchEnd={event => finishSwipe(event, index)}>
             <div style={{ "--editor-width": profile.widthCssPx, "--editor-height": profile.heightCssPx } as CSSProperties}>
-              <DisplaySurface><DisplayGrid page={item} profile={profile} layout={item.layouts[orientation]}
+              <DisplaySurface><DisplayGrid page={item} profile={pageProfile({ profiles: { [orientation]: profile } }, item, orientation) ?? profile} layout={item.layouts[orientation]}
                 renderWidget={(widget, rows) => {
                   const entry = catalog.get(widget.definitionId)
                   const cols = item.layouts[orientation]?.placements.find(placement => placement.instanceId === widget.id)?.cols

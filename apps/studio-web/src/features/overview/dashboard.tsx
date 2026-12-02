@@ -1,4 +1,4 @@
-import type { V1OwnerOverview, V1RuntimeSnapshot } from "@haku/contracts"
+import { pageProfile, type V1OwnerOverview, type V1RuntimeSnapshot } from "@haku/contracts"
 import { DisplayGrid, DisplaySurface, WidgetV2 } from "@haku/renderer-react"
 import "@haku/renderer-react/style.css"
 import {
@@ -357,7 +357,7 @@ function Miniature({ snapshot }: { snapshot: V1RuntimeSnapshot }) {
     {width > 0 && <div style={{ width: profile.widthCssPx, height: profile.heightCssPx, transform: `scale(${scale})`, transformOrigin: "top left" }}
       className="[&>[data-haku-display-theme]]:size-full">
       <DisplaySurface>
-        <DisplayGrid page={page} layout={layout} profile={profile} renderWidget={(widget, rows, cols) => {
+        <DisplayGrid page={page} layout={layout} profile={pageProfile(configuration, page, orientation) ?? profile} renderWidget={(widget, rows, cols) => {
           const manifest = packages.get(widget.definitionId)
           return manifest ? <WidgetV2 widget={widget} manifest={manifest} cols={cols} rows={rows} state={states.get(widget.id)} /> : null
         }} />

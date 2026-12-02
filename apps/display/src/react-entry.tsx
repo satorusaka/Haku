@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type
 import { createRoot } from 'react-dom/client'
 import { DisplayBackground, DisplayGrid, DisplaySurface, referenceCellPitch, renditionWidth, WidgetV2, type WidgetIntent } from '@haku/renderer-react'
 import { displayV1 } from '@haku/browser/v1'
-import { generateGrid, type GridProfile, type V1AppearanceSchedule, type V1Calibration, type V1DisplaySettings } from '@haku/contracts'
+import { generateGrid, pageProfile, type GridProfile, type V1AppearanceSchedule, type V1Calibration, type V1DisplaySettings } from '@haku/contracts'
 import '@haku/renderer-react/style.css'
 import { displayStyle, isNight, pageBackground, screenBrightness } from './appearance.ts'
 import { createV1DisplayController } from './v1-controller.ts'
@@ -271,7 +271,7 @@ function ReactDisplay() {
     const shownLayout = shown?.layouts[orientation]
     if (!shown || !shownLayout) return null
     const content = <Viewport profile={profile!} bounds={bounds} mismatch={mismatch}>
-          <DisplayGrid page={shown} layout={shownLayout} profile={profile!} background={fixedBackground && !shown.background ? null : pageBackground(settings, shown)}
+          <DisplayGrid page={shown} layout={shownLayout} profile={pageProfile(config!, shown, orientation) ?? profile!} background={fixedBackground && !shown.background ? null : pageBackground(settings, shown)}
             transparent={fixedBackground && !shown.background} imageUrl={displayV1.imageUrl} renderWidget={(widget, rows, cols) => {
             const live = frames.get(widget.id)
             const data = live && !state.ready ? {

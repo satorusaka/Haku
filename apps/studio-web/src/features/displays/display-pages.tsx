@@ -1,3 +1,4 @@
+import { pageProfile } from "@haku/contracts"
 import { LayoutPanelTopIcon as PagesIcon, ReloadIcon } from "@hugeicons/core-free-icons"
 import { useQuery } from "@tanstack/react-query"
 import { useState } from "react"
@@ -91,7 +92,6 @@ function PagesOverview({ configuration, published, isDraft }: {
   const primary = configuration.defaultOrientation
   const alternate = primary === "landscape" ? "portrait" : "landscape"
   const layoutHeader = `${orientationNames[alternate]} layout`
-  const profile = configuration.profiles[primary]
   const publishedPages = new Map(published?.pages.map(page => [page.id, page]))
   const rows = orderedPages(configuration).map((page, index) => {
     const live = publishedPages.get(page.id)
@@ -102,8 +102,9 @@ function PagesOverview({ configuration, published, isDraft }: {
       else if (!live) status = "New"
       else if (home !== (live.id === published.homePageId) || configurationValue(page) !== configurationValue(live)) status = "Edited"
     }
+    const grid = pageProfile(configuration, page, primary)
     const layout = page.layouts[primary]
-      ? profile ? `Grid · ${profile.cols} × ${profile.rows}` : "Grid"
+      ? grid ? `Grid · ${grid.cols} × ${grid.rows}${page.zoom === undefined ? "" : ` · ${page.zoom}%`}` : "Grid"
       : `No ${orientationNames[primary].toLowerCase()} layout`
 
     return {

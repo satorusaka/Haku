@@ -7874,6 +7874,17 @@
                 ]
               }
             }
+          },
+          "zoom": {
+            "description": "The page's own zoom in percent (ADR-028, amended 2 December 2026). Its grid in each orientation is generated from that orientation's profile screen at this zoom, and its placements are checked against that grid. Omitted when the page follows the display. Publishing fails with PAGE_ZOOM_UNAVAILABLE when a profile's screen has no grid at this zoom.",
+            "type": "integer",
+            "enum": [
+              75,
+              100,
+              125,
+              150,
+              200
+            ]
           }
         },
         "required": [

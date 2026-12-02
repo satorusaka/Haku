@@ -13,7 +13,7 @@ import { orientationLabel, type DraftWidget, type EditorPage } from "./model"
 import { findPlacement } from "./placement"
 import { widgetName } from "./widget-inspector"
 import { isLight, type WidgetCatalog } from "./catalog"
-import { ScreenControls } from "./screen-inspector"
+import { PageZoomControl, ScreenControls } from "./screen-inspector"
 import { PageCards } from "./page-cards"
 import type { Screen } from "./screen"
 
@@ -145,8 +145,11 @@ export function DisplayInspector({ name, configuration, orientation, pages, onRe
 }
 
 /** The inspector shown when a page is selected. */
-export function PageInspector({ page, index, profile, orientation, readOnly, catalog, onSelectWidget, onChangePage, preview = fallbackPreview }: {
+export function PageInspector({ page, index, profile, orientation, readOnly, catalog, onSelectWidget, onChangePage, configuration, onChangeConfiguration, preview = fallbackPreview }: {
   page: EditorPage
+  /** For the page's zoom, which moves its placements onto a new grid. */
+  configuration?: V1Configuration
+  onChangeConfiguration?: (configuration: V1Configuration) => void
   index: number
   profile?: GridProfile
   orientation: Orientation
@@ -176,6 +179,8 @@ export function PageInspector({ page, index, profile, orientation, readOnly, cat
         <SelectPopup alignItemWithTrigger={false}><SelectItem value="grid">Grid</SelectItem></SelectPopup>
       </Select>
     </Field>
+    {configuration && onChangeConfiguration && <PageZoomControl configuration={configuration} pageId={page.id} readOnly={readOnly}
+      labelClassName={inspectorLabel} onChange={onChangeConfiguration} />}
     {page.widgets.length > 0 && <InspectorSection title="Widgets">
       <div role="group" aria-label="Widgets" className="grid gap-0.5">{page.widgets.map(widget =>
         <ListRow key={widget.id} icon={isLight(catalog.get(widget.definitionId)) ? BulbIcon : DashboardSquare01Icon} label={widgetName(widget)}
