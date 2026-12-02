@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from "react"
+import { InspectorSections } from "./inspector-sections"
 import type { GridProfile, Orientation, V1Background, V1Configuration } from "@haku/contracts"
 import { BulbIcon, DashboardSquare01Icon, GridViewIcon, Image01Icon, Maximize01Icon, PaintBoardIcon, Rotate01Icon, Settings02Icon } from "@hugeicons/core-free-icons"
 import type { IconSvgElement } from "@hugeicons/react"
@@ -109,7 +110,7 @@ export function DisplayInspector({ name, configuration, orientation, pages, onRe
 }) {
   const profile: GridProfile | undefined = configuration.profiles[orientation]
   const enabled = (["landscape", "portrait"] as const).filter(item => configuration.profiles[item])
-  return <div className="grid gap-6 text-sm">
+  return <InspectorSections>
     <div>
       <h2 className="wrap-anywhere text-xl font-normal">{name}</h2>
       <p className="mt-1 font-mono text-xs text-haku-secondary">Display · {pages.length} {pages.length === 1 ? "page" : "pages"}</p>
@@ -141,7 +142,7 @@ export function DisplayInspector({ name, configuration, orientation, pages, onRe
         onChange={displaySettings.onBackground} />
       <p className="text-xs text-haku-secondary">Shows behind pages without their own. Changes reach the display right away.</p>
     </InspectorSection>}
-  </div>
+  </InspectorSections>
 }
 
 /** The inspector shown when a page is selected. */
@@ -165,13 +166,14 @@ export function PageInspector({ page, index, profile, orientation, readOnly, cat
     onChangePage?.(Object.keys(kept).length ? { ...rest, appearance: kept } : rest)
   }
   const placed = page.layouts[orientation]?.placements.length ?? 0
-  return <div className="grid gap-6 text-sm">
+  return <InspectorSections>
     <div>
       <h2 className="wrap-anywhere text-xl font-normal">{page.name}</h2>
       {profile && <p className="mt-1 font-mono text-xs text-haku-secondary">
         Page {String(index + 1).padStart(2, "0")} · Grid {profile.cols}×{profile.rows}{!placed && " · empty"}
       </p>}
     </div>
+    <div className="grid gap-5">
     <Field className="items-stretch gap-1.5">
       <FieldLabel id="editor-layout-label" className={inspectorLabel}>Layout</FieldLabel>
       <Select items={[{ value: "grid", label: "Grid" }]} value="grid" disabled={readOnly}>
@@ -181,6 +183,7 @@ export function PageInspector({ page, index, profile, orientation, readOnly, cat
     </Field>
     {configuration && onChangeConfiguration && <PageZoomControl configuration={configuration} pageId={page.id} readOnly={readOnly}
       labelClassName={inspectorLabel} onChange={onChangeConfiguration} />}
+    </div>
     {page.widgets.length > 0 && <InspectorSection title="Widgets">
       <div role="group" aria-label="Widgets" className="grid gap-0.5">{page.widgets.map(widget =>
         <ListRow key={widget.id} icon={isLight(catalog.get(widget.definitionId)) ? BulbIcon : DashboardSquare01Icon} label={widgetName(widget)}
@@ -200,5 +203,5 @@ export function PageInspector({ page, index, profile, orientation, readOnly, cat
         </>}
       </div>
     </InspectorSection>
-  </div>
+  </InspectorSections>
 }

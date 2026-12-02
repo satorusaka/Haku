@@ -4,12 +4,12 @@ import { gridPitch, gridRect, gridMetrics, pageProfile, v2LayoutShape, type Grid
 import { cloneElement, Fragment, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react"
 import type React from "react"
 import type { IconSvgElement } from "@hugeicons/react"
-import { Add01Icon, GridViewIcon, PencilEdit02Icon, ZoomInIcon, ZoomOutIcon } from "@hugeicons/core-free-icons"
+import { Add01Icon, GridViewIcon, PencilEdit02Icon, ZoomInIcon, ZoomOutIcon, ZoomSquareIcon } from "@hugeicons/core-free-icons"
 import "@xyflow/react/dist/style.css"
 import "@haku/renderer-react/style.css"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { ContextMenu, ContextMenuItem, ContextMenuPopup, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu"
+import { ContextMenu, ContextMenuItem, ContextMenuPopup, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { ToolbarButton, ToolbarGroup } from "@/components/ui/toolbar"
 import { StudioIcon } from "@/components/haku/icon"
 import { StatusBadge } from "@/shell/status-badge"
@@ -49,8 +49,22 @@ function keepPageLabelVisible(previous: Viewport, next: Viewport, chrome: number
   return { ...next, y: pageTopInset(chrome) - pageTop * next.zoom }
 }
 
-/** One action in a page or widget context menu. */
-export type EditorMenuEntry = { label: string; icon?: IconSvgElement; onSelect: () => void; disabled?: boolean; destructive?: boolean; separatorBefore?: boolean }
+/** One action in a page, widget or canvas context menu. `shortcut` is the key it pairs with the platform modifier, as "C". */
+export type EditorMenuEntry = {
+  label: string; icon?: IconSvgElement; onSelect: () => void; disabled?: boolean; destructive?: boolean; separatorBefore?: boolean; shortcut?: string
+}
+
+const apple = () => typeof navigator !== "undefined" && /Mac|iP(hone|ad)/.test(navigator.platform)
+
+/** A shortcut as the platform writes it: ⌘C on Apple devices, Ctrl+C elsewhere. */
+export function shortcutLabel(key: string) {
+  return apple() ? `⌘${key}` : `Ctrl+${key}`
+}
+
+/** A shortcut for `aria-keyshortcuts`, such as Meta+C. */
+export function shortcutKeys(key: string) {
+  return `${apple() ? "Meta" : "Control"}+${key}`
+}
 
 /** Opens `entries` on right-click (or the context-menu key) anywhere on `children`, which render as the trigger element. */
 function NodeMenu({ label, entries, onOpen, trigger, children }: {
@@ -62,8 +76,10 @@ function NodeMenu({ label, entries, onOpen, trigger, children }: {
     <ContextMenuPopup aria-label={label} align="start">
       {entries.map(entry => <Fragment key={entry.label}>
         {entry.separatorBefore && <ContextMenuSeparator />}
-        <ContextMenuItem disabled={entry.disabled} variant={entry.destructive ? "destructive" : "default"} onClick={entry.onSelect}>
+        <ContextMenuItem disabled={entry.disabled} variant={entry.destructive ? "destructive" : "default"} onClick={entry.onSelect}
+          aria-keyshortcuts={entry.shortcut && shortcutKeys(entry.shortcut)}>
           {entry.icon && <StudioIcon icon={entry.icon} />}{entry.label}
+          {entry.shortcut && <ContextMenuShortcut aria-hidden>{shortcutLabel(entry.shortcut)}</ContextMenuShortcut>}
         </ContextMenuItem>
       </Fragment>)}
     </ContextMenuPopup>
@@ -301,7 +317,7 @@ function DropFrame({ data }: NodeProps<DropNode>) {
 
 const nodeTypes = { page: PageFrame, widget: WidgetFrame, drop: DropFrame }
 
-export function EditorCanvas({ configuration, orientation, selected, focusPage, focusWidget, onSelect, onAddWidget, actions, pageMenu, widgetMenu, toolbar,
+export function EditorCanvas({ configuration, orientation, selected, focusPage, focusWidget, onSelect, onAddWidget, actions, pageMenu, widgetMenu, canvasMenu = [], toolbar,
   selectedWidgets, onSelectWidgets, onMoveWidgets, parking, resources, catalog, readOnly = false, chrome = 0, displayStyle, displayBackground = null, onRenamePage, editName }: {
   /** Renames a page from the name field above it; absent when read-only. */
   onRenamePage?: (id: string, name: string) => void
@@ -324,6 +340,8 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
   pageMenu?: (page: EditorPage, index: number, total: number) => EditorMenuEntry[]
   /** Right-click actions for a widget; none when read-only. */
   widgetMenu?: (id: string) => EditorMenuEntry[]
+  /** Right-click actions for empty canvas, shown before the zoom actions. */
+  canvasMenu?: EditorMenuEntry[]
   toolbar: ReactNode
   selectedWidgets: string[]
   onSelectWidgets: (ids: string[]) => void
@@ -338,6 +356,7 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
 }) {
   const flow = useReactFlow<EditorNode>()
   const canvas = useRef<HTMLDivElement>(null)
+  const zoom = useCanvasZoom(chrome)
   const gestureViewport = useRef<Viewport | null>(null)
   const dragOrigin = useRef<{ pointer: Point; nodes: Map<string, Point> } | null>(null)
   const [transient, setTransient] = useState<Record<string, Point>>({})
@@ -556,7 +575,13 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
     style?.setProperty("--editor-zoom", String(zoom))
   }
 
-  return <div ref={canvas} className="absolute inset-0 focus-visible:outline focus-visible:outline-ring" tabIndex={0} data-editor-canvas aria-label="Editor canvas" onPointerDownCapture={recordPointerDown}>
+  const menu: EditorMenuEntry[] = [
+    ...canvasMenu,
+    { label: "Fit canvas", icon: GridViewIcon, separatorBefore: canvasMenu.length > 0, onSelect: zoom.fit },
+    { label: "Actual size", icon: ZoomSquareIcon, onSelect: () => zoom.zoomTo(() => 1, canvas.current) },
+  ]
+  return <NodeMenu label="Canvas actions" entries={menu}
+    trigger={<div ref={canvas} className="absolute inset-0 focus-visible:outline focus-visible:outline-ring" tabIndex={0} data-editor-canvas aria-label="Editor canvas" onPointerDownCapture={recordPointerDown} />}>
     <ReactFlow key={orientation} nodes={nodes} edges={[]} nodeTypes={nodeTypes}
       defaultViewport={defaultViewport(chrome)} minZoom={0.15} maxZoom={2}
       onInit={instance => styleViewport(instance.getViewport())} onMove={(_event, viewport) => styleViewport(viewport)}
@@ -590,18 +615,19 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
       // Dragging empty canvas pans; Shift-drag draws a selection box and Shift-click adds to the selection.
       panOnScroll panOnDrag zoomOnScroll={false} zoomActivationKeyCode={["Meta", "Control"]}
       selectionKeyCode={readOnly ? null : "Shift"} multiSelectionKeyCode="Shift" onPaneClick={() => { onSelect(undefined); onSelectWidgets([]) }} proOptions={{ hideAttribution: true }} />
-    {toolbar}
-  </div>
+    {/* The floating tools keep the browser's own menu rather than the canvas's. */}
+    <div className="contents" onContextMenu={event => event.stopPropagation()}>{toolbar}</div>
+  </NodeMenu>
 }
 
-export function EditorZoom({ chrome = 0 }: { chrome?: number }) {
+/** Zooms the canvas: to a zoom around its centre, or to fit every page. */
+function useCanvasZoom(chrome: number) {
   const flow = useReactFlow()
-  const { zoom } = useViewport()
   // Where a running zoom animation will end, so quick repeated clicks step from that zoom rather than a frame mid-way.
   const pending = useRef<Viewport | null>(null)
-  /** Animates to a zoom around the canvas centre, ending where page labels stay clear of the controls. */
-  function zoomTo(next: (current: number) => number, event: { currentTarget: Element }) {
-    const surface = event.currentTarget.closest("[data-editor-canvas]")
+  /** Animates to a zoom around the centre of `element`'s canvas, ending where page labels stay clear of the controls. */
+  function zoomTo(next: (current: number) => number, element: Element | null) {
+    const surface = element?.closest("[data-editor-canvas]")
     if (!surface) return
     const { width, height } = surface.getBoundingClientRect()
     const viewport = pending.current ?? flow.getViewport()
@@ -614,6 +640,14 @@ export function EditorZoom({ chrome = 0 }: { chrome?: number }) {
       if (pending.current === settled) pending.current = null
     })
   }
+  const fit = () => void flow.fitView({ padding: fitPadding(chrome), maxZoom: 1, duration: fitDuration })
+  return { zoomTo, fit }
+}
+
+export function EditorZoom({ chrome = 0 }: { chrome?: number }) {
+  const { zoom } = useViewport()
+  const { zoomTo: zoomAround, fit } = useCanvasZoom(chrome)
+  const zoomTo = (next: (current: number) => number, event: { currentTarget: Element }) => zoomAround(next, event.currentTarget)
   return <ToolbarGroup className="gap-0 rounded-md bg-shell p-0.5" aria-label="Canvas zoom">
     <ToolbarButton aria-label="Zoom out" onClick={event => zoomTo(current => current / 1.2, event)}
       render={<Button size="icon-sm" variant="ghost" />}><StudioIcon icon={ZoomOutIcon} /></ToolbarButton>
@@ -621,7 +655,7 @@ export function EditorZoom({ chrome = 0 }: { chrome?: number }) {
       render={<Button size="sm" variant="ghost" className="font-mono font-normal text-haku-secondary" />}>{Math.round(zoom * 100)}%</ToolbarButton>
     <ToolbarButton aria-label="Zoom in" onClick={event => zoomTo(current => current * 1.2, event)}
       render={<Button size="icon-sm" variant="ghost" />}><StudioIcon icon={ZoomInIcon} /></ToolbarButton>
-    <ToolbarButton aria-label="Fit pages" title="Fit pages" onClick={() => void flow.fitView({ padding: fitPadding(chrome), maxZoom: 1, duration: fitDuration })}
+    <ToolbarButton aria-label="Fit pages" title="Fit pages" onClick={fit}
       render={<Button size="icon-sm" variant="ghost" />}><StudioIcon icon={GridViewIcon} /></ToolbarButton>
   </ToolbarGroup>
 }

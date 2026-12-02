@@ -292,11 +292,12 @@ function dayIn(at: number, timeZone: string) {
 /**
  * A Home Assistant weather entity as weather.forecast.v1. The state is the condition now; hourly and daily come from
  * weather.get_forecasts (either may be missing when the integration doesn't offer it). High and low are today's, in the
- * household's time zone; hourly keeps the hours not yet over, at most 12.
+ * household's time zone; hourly keeps the hours not yet over, at most 12. location is the household's location name in
+ * Home Assistant, when it has one.
  */
 const wetConditions = new Set(['rainy', 'pouring', 'lightning-rainy', 'snowy-rainy'])
 
-export function weatherReport(value: HomeAssistantState, hourlyResult: unknown, dailyResult: unknown, unit = '°C', timeZone = 'UTC', now = Date.now()) {
+export function weatherReport(value: HomeAssistantState, hourlyResult: unknown, dailyResult: unknown, unit = '°C', timeZone = 'UTC', now = Date.now(), location: string | null = null) {
   const entity = value.entity_id
   const list = (result: unknown) => {
     const parsed = forecastResponse.safeParse(result)
@@ -320,7 +321,7 @@ export function weatherReport(value: HomeAssistantState, hourlyResult: unknown, 
     wetConditions.has(hour.condition ?? '') || (hour.precipitation ?? 0) >= 50
   const rain = wet({ condition }) ? undefined : hourly.find(hour => Date.parse(hour.time) >= now && wet(hour))
   return {
-    condition, temperature: temperature(value.attributes.temperature),
+    location, condition, temperature: temperature(value.attributes.temperature),
     unit: own === '°C' || own === '°F' ? own : unit,
     high: day ? temperature(day.temperature) : null, low: day ? temperature(day.templow) : null,
     humidity: percent(value.attributes.humidity), hourly, rainAt: rain?.time ?? null,
@@ -384,6 +385,7 @@ export async function connectHomeAssistant(
   const fetching = new Set<string>()
   let timeZone = 'UTC'
   let temperatureUnit = '°C'
+  let locationName: string | null = null
   let calendarTimer: NodeJS.Timeout | undefined
   let status: AdapterSessionOutcome | undefined
   let live = false
@@ -546,7 +548,7 @@ export async function connectHomeAssistant(
       type: 'call_service', domain: 'weather', service: 'get_forecasts', target: { entity_id: entity }, service_data: { type }, return_response: true,
     }, calendarRequestMs).catch(() => null)
     const [hourly, daily] = await Promise.all([forecast('hourly'), forecast('daily')])
-    const value = weatherReport(resource.state, hourly, daily, temperatureUnit, timeZone)
+    const value = weatherReport(resource.state, hourly, daily, temperatureUnit, timeZone, Date.now(), locationName)
     resource.events = { value, json: JSON.stringify(value) }
     resource.observedAt = reportedTime(new Date().toISOString())
     return { key: resource.descriptor.key, capability: weather, reportedAt: resource.observedAt, availability: 'ready', value }
@@ -637,6 +639,8 @@ export async function connectHomeAssistant(
       catch { timeZone = 'UTC' }
       const units = z.object({ unit_system: z.object({ temperature: z.enum(['°C', '°F']) }) }).safeParse(configResult)
       if (units.success) temperatureUnit = units.data.unit_system.temperature
+      const place = z.object({ location_name: z.string().trim().min(1).max(80) }).safeParse(configResult)
+      locationName = place.success ? place.data.location_name : null
       const registry = new Map(registrySchema.parse(registryResult).map(entry => [entry.entity_id, entry]))
       const reports: Observation[] = []
       const resourceKeys = new Set<string>()

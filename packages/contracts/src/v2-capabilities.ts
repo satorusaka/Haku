@@ -427,10 +427,12 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
     // Temperatures are in unit. Conditions follow Home Assistant's, with partlycloudy written partly-cloudy and
     // windy-variant folded into windy. hourly times are ISO 8601 with an offset, earliest first. rainAt is the first hour
     // ahead when rain is likely (a wet condition or a 50% chance), null when it is raining now or none is forecast.
+    // location names the place the forecast is for, when the provider knows it.
     name: 'weather.forecast.v1',
     report: {
       type: 'object',
       properties: {
+        location: { type: 'string', maxLength: 80, nullable: true },
         condition: { type: 'string', maxLength: 24, enum: [...weatherConditions], nullable: true },
         temperature: { type: 'number', minimum: -100, maximum: 200, nullable: true },
         unit: { type: 'string', maxLength: 4, enum: ['°C', '°F'] },

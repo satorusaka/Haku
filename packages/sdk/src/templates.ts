@@ -263,6 +263,7 @@ export const mediaContainer = (input: string) => ({
 export type ClimateOptions = {
   /** An input with the climate.control.v1 capability. */
   input: string
+  /** Shown when the forecast doesn't name its location. */
   name: Expr
 }
 
@@ -365,7 +366,7 @@ export function Weather({ input, name }: WeatherOptions): Layouts<'2x2' | '4x2'>
   const degrees = (value: Expr) => format.number(value, { digits: 0, unit: '°' })
   const rainAt = field('rainAt')
   const now = VStack([
-    HStack([Caption(name, { lines: 1 }), Spacer(), ...weatherIcon(field('condition'))], { gap: 1, align: 'start' }),
+    HStack([Caption(fallback(field('location'), name), { lines: 1 }), Spacer(), ...weatherIcon(field('condition'))], { gap: 1, align: 'start' }),
     Spacer(),
     Text(degrees(field('temperature')), { role: 'display', lines: 1, when: field('temperature') }),
     HStack([

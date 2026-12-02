@@ -79,8 +79,10 @@ export default function Kit() {
               <section className="rounded-xl border bg-card text-card-foreground">
                 <h2 className="border-b px-5 py-4 font-semibold">Widget preview</h2>
                 <div className="p-5">
+                  {/* Square corners: a rounded iframe is composited through a mask, which antialiases the widget's curves
+                      differently from Display Runtime, and visual/kit.visual.ts compares the two pixel for pixel. */}
                   <iframe key={revision} title="Kitchen light widget" src={import.meta.env.BASE_URL + "__kit/preview.html"}
-                    className="h-44 w-44 rounded-lg border" />
+                    className="h-44 w-44 border" />
                   <p className="mt-3 text-sm text-muted-foreground">Toggle the light to test the preview.</p>
                 </div>
               </section>
