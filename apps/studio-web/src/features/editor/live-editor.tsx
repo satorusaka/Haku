@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { withProfile, type FieldIssue } from "@haku/contracts"
 import { Link, useBeforeUnload, useBlocker, useHref, useParams } from "react-router"
-import { ArrowLeft02Icon, ReloadIcon, Upload04Icon } from "@hugeicons/core-free-icons"
+import { ArrowLeftIcon, ArrowsClockwiseIcon, UploadSimpleIcon } from "@phosphor-icons/react"
 import { RequestError } from "@haku/browser"
 import { studioApi, type Draft, type Revision } from "@/api/client"
 import { problemMessage } from "@/api/errors"
@@ -65,7 +65,7 @@ function EditorLoader({ displayId }: { displayId: string }) {
 
   if (!display.data || !draft.data || !catalog || !resources.data) {
     return <main className="grid content-start justify-items-start gap-4 p-6">
-      <Button variant="outline" render={<Link to="/displays" />}><StudioIcon icon={ArrowLeft02Icon} />Back to Displays</Button>
+      <Button variant="outline" render={<Link to="/displays" />}><StudioIcon icon={ArrowLeftIcon} />Back to Displays</Button>
       {error ? <>
         <Alert variant="error">{problemMessage(error)}</Alert>
         <Button variant="outline" onClick={() => {
@@ -73,7 +73,7 @@ function EditorLoader({ displayId }: { displayId: string }) {
           if (draft.isError) void draft.refetch()
           retryCatalog()
           if (resources.isError) void resources.refetch()
-        }}><StudioIcon icon={ReloadIcon} />Try again</Button>
+        }}><StudioIcon icon={ArrowsClockwiseIcon} />Try again</Button>
       </> : <p role="status" className="flex items-center gap-2"><Spinner />Loading editor…</p>}
     </main>
   }
@@ -358,7 +358,7 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, re
       </>}
       controls={wide ? <>
         {!readOnly && <Button variant="jade" size="sm" disabled={conflict || saving || publishing || Boolean(unchecked) || noUnpublishedChanges}
-          onClick={openReview}><StudioIcon icon={Upload04Icon} />
+          onClick={openReview}><StudioIcon icon={UploadSimpleIcon} />
           {unpublishedChanges ? <>Review &amp; publish<span className="opacity-80">· {unpublishedChanges}</span></> : "Review & publish…"}</Button>}
         {!readOnly && <ActionMenu label="More editor actions">
           <MenuItem disabled={!dirty || conflict || saving || publishing} onClick={() => void save()}>{saving ? "Saving…" : "Save draft"}</MenuItem>

@@ -3,11 +3,11 @@ import { closestCenter, DndContext, PointerSensor, useSensor, useSensors, type D
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers"
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { DashboardSquare01Icon, DragDropVerticalIcon, Home01Icon } from "@hugeicons/core-free-icons"
+import { SquaresFourIcon, DotsSixVerticalIcon, HouseIcon } from "@phosphor-icons/react"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import type { IconSvgElement } from "@hugeicons/react"
+import type { StudioGlyph } from "@/components/haku/icon"
 import { cn } from "@/lib/utils"
 import type { EditorPage } from "./model"
 
@@ -64,12 +64,12 @@ function PageCard({ page, index, home, sortable, onReveal, onMoveKey }: {
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: page.id, disabled: !sortable })
   return <li ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }} className={cn("relative", isDragging && "z-10")}>
-    <InspectorCard icon={home ? Home01Icon : DashboardSquare01Icon} label={page.name} lifted={isDragging} onClick={onReveal}
+    <InspectorCard icon={home ? HouseIcon : SquaresFourIcon} label={page.name} lifted={isDragging} onClick={onReveal}
       accessibleName={`${page.name}${home ? ", Home" : ""}, page ${index + 1}`}
       trailing={<span className="font-mono text-xs text-haku-secondary">{String(index + 1).padStart(2, "0")}</span>}
       leading={sortable && <Button ref={setActivatorNodeRef} variant="ghost" size="icon-sm" aria-label={`Move ${page.name}`}
         className="cursor-grab touch-none text-haku-secondary active:cursor-grabbing" {...attributes} {...listeners} onKeyDown={onMoveKey}>
-        <StudioIcon icon={DragDropVerticalIcon} />
+        <StudioIcon icon={DotsSixVerticalIcon} />
       </Button>} />
   </li>
 }
@@ -79,7 +79,7 @@ function PageCard({ page, index, home, sortable, onReveal, onMoveKey }: {
  * trailing detail, such as a page number or "Unplaced".
  */
 export function InspectorCard({ icon, label, trailing, leading, lifted, accessibleName, onClick }: {
-  icon: IconSvgElement; label: string; trailing?: ReactNode; leading?: ReactNode; lifted?: boolean
+  icon: StudioGlyph; label: string; trailing?: ReactNode; leading?: ReactNode; lifted?: boolean
   /** Replaces the button's name when its text alone doesn't say enough, such as which page is Home. */
   accessibleName?: string
   onClick: () => void

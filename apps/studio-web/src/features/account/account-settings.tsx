@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ArrowRight02Icon, Logout01Icon, ReloadIcon } from "@hugeicons/core-free-icons"
+import { ArrowRightIcon, SignOutIcon, ArrowsClockwiseIcon } from "@phosphor-icons/react"
 import { useId, useRef, useState, type FormEvent } from "react"
 import { useNavigate, useSearchParams } from "react-router"
 import { studioApi } from "@/api/client"
@@ -101,7 +101,7 @@ export default function AccountSettings() {
         <div className="flex flex-wrap items-center justify-between gap-3 pb-2">
           <h2 id="account-sessions" ref={heading} tabIndex={-1} className="font-medium outline-none">Browser sessions</h2>
           <Button variant="outline" size="sm" loading={sessions.isFetching}
-            onClick={() => void sessions.refetch()}><StudioIcon icon={ReloadIcon} />Refresh sessions</Button>
+            onClick={() => void sessions.refetch()}><StudioIcon icon={ArrowsClockwiseIcon} />Refresh sessions</Button>
         </div>
         <p role="status" className={notice ? "pb-2 text-sm text-haku-secondary" : "sr-only"}>{notice}</p>
         {sessions.isPending ? <p role="status" className="text-sm text-haku-secondary">Loading sessions…</p> :
@@ -117,7 +117,7 @@ export default function AccountSettings() {
               <Button variant="destructive-outline" size="sm" className="col-start-2 justify-self-end sm:ms-auto"
                 aria-label={session.current ? "Sign out this session" : `Revoke session ${session.id.slice(0, 8)}`}
                 onClick={event => show({ kind: "session", session }, event.currentTarget)}>
-                <StudioIcon icon={Logout01Icon} />{session.current ? "Sign out" : "Revoke"}
+                <StudioIcon icon={SignOutIcon} />{session.current ? "Sign out" : "Revoke"}
               </Button>
             </li>)}
           </ul> : <p className="text-sm text-haku-secondary">No active sessions found.</p>}
@@ -223,7 +223,7 @@ function SecurityDialog({ action, open, setOpen, phone, onDismissed, finalFocus,
     footer={<>
       <Button variant="ghost" disabled={busy} onClick={() => setOpen(false)}>Cancel</Button>
       <Button type="submit" form={formId} loading={busy} variant={action === "unlink" ? "destructive-outline" : "jade"}>
-        {action === "link" ? <>Continue to provider<StudioIcon icon={ArrowRight02Icon} /></> : detail.title}
+        {action === "link" ? <>Continue to provider<StudioIcon icon={ArrowRightIcon} /></> : detail.title}
       </Button>
     </>}>
     <form id={formId} className="grid gap-4" onSubmit={submit} noValidate>

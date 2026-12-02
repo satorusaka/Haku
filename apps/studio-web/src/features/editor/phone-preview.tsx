@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type TouchEvent } from "react"
 import { pageProfile, type GridProfile, type Orientation } from "@haku/contracts"
 import { DisplayGrid, DisplaySurface } from "@haku/renderer-react"
-import { Copy01Icon, InformationCircleIcon } from "@hugeicons/core-free-icons"
+import { CopyIcon, InfoIcon } from "@phosphor-icons/react"
 import { copyFieldValue } from "@/components/haku/copy-field"
 import { StudioIcon } from "@/components/haku/icon"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -84,14 +84,14 @@ export function PhonePreview({ pages, selectedId, onSelect, orientation, profile
       {pages.length > 1 ? "Read-only preview · swipe to change pages" : "Read-only preview"}
     </p>}
     <Alert variant="info" role="note">
-      <StudioIcon icon={InformationCircleIcon} />
+      <StudioIcon icon={InfoIcon} />
       <AlertTitle>Editing needs a larger screen.</AlertTitle>
       <AlertDescription>Use a tablet or computer to place widgets.</AlertDescription>
     </Alert>
     {editorLink && <>
       <Button variant="outline" onClick={async () => {
         setCopyStatus(await copyFieldValue(editorLink, linkInput) ? "copied" : "manual")
-      }}><StudioIcon icon={Copy01Icon} />Copy editor link</Button>
+      }}><StudioIcon icon={CopyIcon} />Copy editor link</Button>
       {copyStatus === "manual" && <Input ref={linkInput} aria-label="Editor link" value={editorLink} readOnly
         onFocus={event => event.currentTarget.select()} />}
       {copyStatus && <p role="status" className="text-sm text-haku-secondary">

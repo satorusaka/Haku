@@ -1,10 +1,10 @@
 import {
-  ArrowDown02Icon as ArrowDownIcon,
-  ArrowUp02Icon as ArrowUpIcon,
-  Search01Icon as SearchIcon,
-  Tv02Icon as DisplayIcon,
-  ReloadIcon,
-} from "@hugeicons/core-free-icons"
+  ArrowDownIcon,
+  ArrowUpIcon,
+  MagnifyingGlassIcon as SearchIcon,
+  TelevisionSimpleIcon as DisplayIcon,
+  ArrowsClockwiseIcon,
+} from "@phosphor-icons/react"
 import { StudioIcon } from "@/components/haku/icon"
 import { useRef, useState } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router"
@@ -109,7 +109,7 @@ export function DisplayFleet() {
       ) : fleet.error ? (
         <EmptyState icon={<StudioIcon icon={DisplayIcon} />} title="Couldn’t load displays"
           description={problemMessage(fleet.error)}
-          action={<Button variant="outline" onClick={() => void fleet.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>} />
+          action={<Button variant="outline" onClick={() => void fleet.refetch()}><StudioIcon icon={ArrowsClockwiseIcon} />Try again</Button>} />
       ) : firstRun ? (
         <EmptyState icon={<StudioIcon icon={DisplayIcon} />} title="No displays yet"
           description={isOwner ? "Create a display, then pair a browser to it with a link or QR code." : "Displays shared with your Spaces will appear here."}

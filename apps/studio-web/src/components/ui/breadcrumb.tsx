@@ -2,7 +2,7 @@
 
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
-import { ArrowRight01Icon as ChevronRightIcon, MoreHorizontalIcon } from "@hugeicons/core-free-icons";
+import { CaretRightIcon as ChevronRightIcon, DotsThreeIcon } from "@phosphor-icons/react";
 import { StudioIcon } from "@/components/haku/icon";
 import type * as React from "react";
 import { cn } from "@/lib/utils";
@@ -103,7 +103,7 @@ export function BreadcrumbEllipsis({
       role="presentation"
       {...props}
     >
-      <StudioIcon icon={MoreHorizontalIcon} className="size-4" />
+      <StudioIcon icon={DotsThreeIcon} className="size-4" />
       <span className="sr-only">More</span>
     </span>
   );

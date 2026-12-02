@@ -1,7 +1,7 @@
 "use client";
 
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
-import { Tick02Icon as CheckIcon, ArrowRight01Icon as ChevronRightIcon } from "@hugeicons/core-free-icons";
+import { CheckIcon, CaretRightIcon as ChevronRightIcon } from "@phosphor-icons/react";
 import { StudioIcon } from "@/components/haku/icon";
 import type * as React from "react";
 import { cn } from "@/lib/utils";

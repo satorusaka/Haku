@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type ChangeEvent, type MouseEvent }
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { keyRamp, shaderFallback } from "@haku/renderer-react"
 import type { V1Background } from "@haku/contracts"
-import { Delete02Icon, Upload01Icon } from "@hugeicons/core-free-icons"
+import { TrashIcon, UploadSimpleIcon } from "@phosphor-icons/react"
 import { backgroundImageUrl, studioApi, type BackgroundImage } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { keys, useBackgroundImageUsage, useBackgroundImages } from "@/api/queries"
@@ -154,12 +154,12 @@ function ImageOptions({ value, readOnly, onChange }: { value: Image | null; read
           {!readOnly && value?.imageId !== image.id && <Button variant="ghost" size="icon-xs" aria-label={`Delete ${image.label}`}
             className="absolute end-1 top-1 bg-black/60 text-white opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
             loading={remove.isPending && remove.variables === image.id} onClick={() => { setProblem(""); remove.mutate(image.id) }}>
-            <StudioIcon icon={Delete02Icon} />
+            <StudioIcon icon={TrashIcon} />
           </Button>}
         </div>)}
         {!readOnly && <button type="button" onClick={() => file.current?.click()} disabled={upload.isPending}
           className="grid aspect-video place-content-center justify-items-center gap-1 rounded-md border border-dashed border-haku-divider text-xs text-haku-secondary hover:bg-accent">
-          {upload.isPending ? <Spinner /> : <StudioIcon icon={Upload01Icon} />}{upload.isPending ? "Uploading…" : "Upload"}
+          {upload.isPending ? <Spinner /> : <StudioIcon icon={UploadSimpleIcon} />}{upload.isPending ? "Uploading…" : "Upload"}
         </button>}
       </div>}
     <input ref={file} type="file" accept={uploadTypes.join(",")} className="hidden" onChange={picked} />

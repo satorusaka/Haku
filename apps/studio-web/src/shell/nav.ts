@@ -1,21 +1,21 @@
 import {
-  Activity01Icon as ActivityIcon,
-  LayoutDashboardIcon as DashboardIcon,
-  Home01Icon as HomeIcon,
-  Image01Icon as ImageIcon,
-  Package01Icon as PackageIcon,
-  Plug01Icon as PlugIcon,
-  Settings01Icon as SettingsIcon,
-  Tv02Icon as DisplayIcon,
-  UserMultiple02Icon as UsersIcon,
-} from "@hugeicons/core-free-icons"
-import type { IconSvgElement } from "@hugeicons/react"
+  PulseIcon as ActivityIcon,
+  SquaresFourIcon as DashboardIcon,
+  HouseIcon as HomeIcon,
+  ImageIcon,
+  PuzzlePieceIcon as ExtensionsIcon,
+  PlugIcon,
+  GearSixIcon as SettingsIcon,
+  TelevisionSimpleIcon as DisplayIcon,
+  UsersIcon,
+} from "@phosphor-icons/react"
+import type { StudioGlyph } from "@/components/haku/icon"
 
 export type NavItem = {
   id: string
   label: string
   to: string
-  icon: IconSvgElement
+  icon: StudioGlyph
   /** Editors never see Owner-only areas (direction.md; ADR-015). */
   ownerOnly: boolean
   /** Built in the new Studio. Until then the live UI hides it (D3); fixtures show it for review. */
@@ -40,7 +40,7 @@ export const navGroups: NavGroup[] = [
     label: "Connect",
     items: [
       { id: "integrations", label: "Integrations", to: "/integrations", icon: PlugIcon, ownerOnly: true, available: false },
-      { id: "extensions", label: "Extensions", to: "/extensions", icon: PackageIcon, ownerOnly: true, available: false },
+      { id: "extensions", label: "Extensions", to: "/extensions", icon: ExtensionsIcon, ownerOnly: true, available: false },
     ],
   },
   {

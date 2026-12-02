@@ -1,4 +1,9 @@
-import { ArrowDown01Icon, ArrowUpRight01Icon, Copy01Icon, InformationCircleIcon as InfoIcon } from "@hugeicons/core-free-icons"
+import {
+  CaretDownIcon,
+  ArrowUpRightIcon,
+  CopyIcon,
+  InfoIcon,
+} from "@phosphor-icons/react"
 import { StudioIcon } from "@/components/haku/icon"
 import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import { CopyField, copyFieldValue } from "@/components/haku/copy-field"
@@ -107,10 +112,10 @@ export function DisplaysOverlay({ overlay, phone, open, onOpenChange, onDismisse
     const nativeShare = typeof navigator.share === "function"
     footer = phone
       ? <><Button type="button" variant="jade" onClick={shareLink}>
-        {!nativeShare && <StudioIcon icon={Copy01Icon} />}Share link{nativeShare && <StudioIcon icon={ArrowDown01Icon} />}
+        {!nativeShare && <StudioIcon icon={CopyIcon} />}Share link{nativeShare && <StudioIcon icon={CaretDownIcon} />}
       </Button>{done}</>
       : <><Button variant="outline" render={<a href={url} target="_blank" rel="noreferrer" />}>
-        Open pairing link<StudioIcon icon={ArrowUpRight01Icon} />
+        Open pairing link<StudioIcon icon={ArrowUpRightIcon} />
       </Button>{done}</>
   }
 

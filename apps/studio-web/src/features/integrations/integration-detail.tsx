@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
-  InformationCircleIcon as InfoIcon,
-  Plug01Icon as PlugIcon,
-  ReloadIcon as RefreshIcon,
-  Search01Icon as SearchIcon,
-  Alert02Icon as TriangleAlertIcon,
-  ArrowLeft02Icon,
-} from "@hugeicons/core-free-icons"
+  InfoIcon,
+  PlugIcon,
+  ArrowsClockwiseIcon as RefreshIcon,
+  MagnifyingGlassIcon as SearchIcon,
+  WarningIcon as TriangleAlertIcon,
+  ArrowLeftIcon,
+} from "@phosphor-icons/react"
 import { StudioIcon } from "@/components/haku/icon"
 import { useEffect, useRef, useState } from "react"
 import { Link, useParams, useSearchParams } from "react-router"
@@ -45,7 +45,7 @@ export default function IntegrationDetail() {
 function Unavailable() {
   return <LiveShell section="integrations" title="Integration" detail>
     <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="Integration unavailable" description="This connection may have been retired."
-      action={<Button variant="outline" render={<Link to="/integrations" />}>Back to Integrations<StudioIcon icon={ArrowLeft02Icon} /></Button>} />
+      action={<Button variant="outline" render={<Link to="/integrations" />}>Back to Integrations<StudioIcon icon={ArrowLeftIcon} /></Button>} />
   </LiveShell>
 }
 

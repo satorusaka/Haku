@@ -1,5 +1,5 @@
 import { extensionsV1 } from "@haku/browser/v1"
-import { AlertCircleIcon, ArrowRight02Icon, CheckmarkCircle02Icon as CircleCheckIcon } from "@hugeicons/core-free-icons"
+import { WarningCircleIcon, ArrowRightIcon, CheckCircleIcon as CircleCheckIcon } from "@phosphor-icons/react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useId, useRef, useState, type FormEvent } from "react"
 import { Link } from "react-router"
@@ -110,7 +110,7 @@ export function ExtensionConnect({ extension, phone, open, onOpenChange, finalFo
       : `Haku reads this service${connector ? ` every ${connector.pollSeconds} seconds` : ""}. It only reads; nothing is changed there.`}
     initialFocus={phone ? undefined : name} finalFocus={finalFocus} showCloseButton={!added}
     footer={added ? <Button variant="jade" render={<Link to={`/integrations/${added.id}`} />}>
-      Open integration<StudioIcon icon={ArrowRight02Icon} />
+      Open integration<StudioIcon icon={ArrowRightIcon} />
     </Button> : <>
       <Button variant="ghost" disabled={busy} onClick={() => onOpenChange(false)}>Cancel</Button>
       <Button variant="jade" type="submit" form={formId} loading={busy}>{verified ? "Add integration" : "Test connection"}</Button>
@@ -142,10 +142,10 @@ export function ExtensionConnect({ extension, phone, open, onOpenChange, finalFo
           : <FieldDescription>Sent as a bearer token. Stored encrypted on the server; Haku never shows it again.</FieldDescription>}
       </Field>
       {requestError && <Alert variant="error" role="alert">
-        <StudioIcon icon={AlertCircleIcon} aria-hidden /><AlertTitle>{problemMessage(requestError)}</AlertTitle>
+        <StudioIcon icon={WarningCircleIcon} aria-hidden /><AlertTitle>{problemMessage(requestError)}</AlertTitle>
       </Alert>}
       {failure && <Alert variant="error" role="alert">
-        <StudioIcon icon={AlertCircleIcon} aria-hidden /><AlertTitle>The test didn’t pass. Nothing was saved.</AlertTitle>
+        <StudioIcon icon={WarningCircleIcon} aria-hidden /><AlertTitle>The test didn’t pass. Nothing was saved.</AlertTitle>
       </Alert>}
       {verified && !requestError && <Alert variant="success" role="status">
         <StudioIcon icon={CircleCheckIcon} aria-hidden />
@@ -225,7 +225,7 @@ function EditConnection({ extensionId, integration, connection, open, onOpenChan
         <FieldDescription>Leave this empty to keep the stored token, or enter a new one to replace it.</FieldDescription>
       </Field>
       {save.isError && <Alert variant="error" role="alert">
-        <StudioIcon icon={AlertCircleIcon} aria-hidden /><AlertTitle>{problemMessage(save.error)}</AlertTitle>
+        <StudioIcon icon={WarningCircleIcon} aria-hidden /><AlertTitle>{problemMessage(save.error)}</AlertTitle>
       </Alert>}
     </form>
   </ResponsiveOverlay>

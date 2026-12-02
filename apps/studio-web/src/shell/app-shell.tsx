@@ -1,15 +1,15 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react"
 import {
-  ArrowRight02Icon,
-  Logout01Icon,
-  Moon02Icon,
-  Notification02Icon as BellIcon,
-  PanelLeftIcon as SidebarIcon,
-  SunMoonIcon as ThemeIcon,
-  Sun01Icon,
-  ComputerIcon,
-  Cancel01Icon as CloseIcon,
-} from "@hugeicons/core-free-icons"
+  ArrowRightIcon,
+  SignOutIcon,
+  MoonIcon,
+  BellIcon,
+  SidebarSimpleIcon as SidebarIcon,
+  CircleHalfIcon as ThemeIcon,
+  SunIcon,
+  DesktopIcon,
+  XIcon as CloseIcon,
+} from "@phosphor-icons/react"
 import { StudioIcon } from "@/components/haku/icon"
 import { Link } from "react-router"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -48,9 +48,9 @@ export function Brand({ label }: { label?: string }) {
 }
 
 const themeOptions = [
-  { value: "light", label: "Light", icon: Sun01Icon },
-  { value: "dark", label: "Dark", icon: Moon02Icon },
-  { value: "system", label: "System", icon: ComputerIcon },
+  { value: "light", label: "Light", icon: SunIcon },
+  { value: "dark", label: "Dark", icon: MoonIcon },
+  { value: "system", label: "System", icon: DesktopIcon },
 ] as const
 
 export function StudioPreferences({ account, accountSettings, onSignOut }: Pick<ShellProps, "account" | "accountSettings" | "onSignOut">) {
@@ -60,9 +60,9 @@ export function StudioPreferences({ account, accountSettings, onSignOut }: Pick<
     <MenuTrigger render={<Button variant="outline" size="icon" className={cn("rounded-full before:hidden", account && "size-8 border-haku-divider bg-haku-raised font-mono text-xs font-normal text-haku-secondary shadow-none dark:bg-haku-raised")} aria-label="Studio preferences" />}>{account || <StudioIcon icon={ThemeIcon} />}</MenuTrigger>
     <MenuPopup align="end">
       {accountSettings && <MenuItem render={<Link to="/account" />}>
-        <span className="flex-1">Account settings</span><StudioIcon icon={ArrowRight02Icon} />
+        <span className="flex-1">Account settings</span><StudioIcon icon={ArrowRightIcon} />
       </MenuItem>}
-      {onSignOut && <MenuItem onClick={onSignOut}><StudioIcon icon={Logout01Icon} />Sign out</MenuItem>}
+      {onSignOut && <MenuItem onClick={onSignOut}><StudioIcon icon={SignOutIcon} />Sign out</MenuItem>}
       {(accountSettings || onSignOut) && <MenuSeparator />}
       {/* One row: the label, then icon-only options. They are menu radio items so arrow keys reach them with the rest of the menu. */}
       <div className="flex min-w-56 items-center gap-3 py-1 ps-2 pe-1">
@@ -152,7 +152,7 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
             "mb-0.5 flex justify-start overflow-hidden whitespace-nowrap text-sm font-normal text-haku-secondary transition-[width,height,padding] hover:text-haku-primary aria-[current=page]:bg-accent aria-[current=page]:text-haku-primary",
             navMotion, rail ? "h-10 w-10 ps-3.5 pe-0 sm:h-10" : "h-8 w-full ps-2.5 pe-2.5",
           )}>
-          <StudioIcon icon={item.icon} strokeWidth={1.5} aria-hidden />
+          <StudioIcon icon={item.icon} weight={active === item.id ? "fill" : "regular"} aria-hidden />
           <span className={cn("transition-opacity", navMotion, rail && "opacity-0")}>{item.label}</span>
           {count !== undefined && <span id={countId} className={cn("ml-auto font-mono text-xs text-haku-tertiary transition-opacity", navMotion, rail && "opacity-0")}>{count}</span>}
         </Link>
@@ -166,7 +166,7 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
   // The collapse button sits at the end of the top bar's brand cell, above the sidebar it controls.
   const toggleButton = <Button variant="ghost" size="icon-sm" aria-expanded={!rail}
     aria-label={rail ? "Expand sidebar" : "Collapse sidebar"} onClick={toggle} className="text-haku-secondary hover:text-haku-primary">
-    <StudioIcon icon={SidebarIcon} strokeWidth={1.5} /></Button>
+    <StudioIcon icon={SidebarIcon} /></Button>
   return <div className="studio-shell-type flex min-h-dvh flex-col text-sm text-haku-primary">
     <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:bg-popover focus:p-2">Skip to content</a>
     <ShellHeader>
@@ -187,11 +187,11 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
         </nav>
       </> : <>
         <Drawer open={open} onOpenChange={setOpen} position="left">
-          <DrawerTrigger render={<Button variant="ghost" size="icon" className="ml-2 mr-2 size-10" aria-label="Open navigation" />}><StudioIcon icon={SidebarIcon} strokeWidth={1.5} /></DrawerTrigger>
+          <DrawerTrigger render={<Button variant="ghost" size="icon" className="ml-2 mr-2 size-10" aria-label="Open navigation" />}><StudioIcon icon={SidebarIcon} /></DrawerTrigger>
           <DrawerPopup variant="straight" className="studio-shell-type w-[min(300px,90vw)] border-haku-divider bg-shell text-sm text-haku-primary shadow-none" backdropClassName="bg-black/60 backdrop-blur-none">
             <div className="flex h-14 shrink-0 items-center justify-between border-b border-haku-divider-subtle pl-[18px] pr-2">
               <DrawerTitle><Brand label="Haku" /></DrawerTitle>
-              <DrawerClose render={<Button variant="ghost" size="icon" aria-label="Close navigation" />}><StudioIcon icon={CloseIcon} strokeWidth={1.5} /></DrawerClose>
+              <DrawerClose render={<Button variant="ghost" size="icon" aria-label="Close navigation" />}><StudioIcon icon={CloseIcon} /></DrawerClose>
             </div>{navigation}
           </DrawerPopup>
         </Drawer>
@@ -199,7 +199,7 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
       </>}
       <ShellHeaderActions>
         {desktop && status && <ServerStatus status={status} />}
-        {showNotifications && <Button variant="ghost" size="icon" disabled aria-label="Notifications unavailable"><StudioIcon icon={BellIcon} strokeWidth={1.5} /></Button>}
+        {showNotifications && <Button variant="ghost" size="icon" disabled aria-label="Notifications unavailable"><StudioIcon icon={BellIcon} /></Button>}
         <StudioPreferences account={account} accountSettings={accountSettings} onSignOut={onSignOut} />
       </ShellHeaderActions>
     </ShellHeader>

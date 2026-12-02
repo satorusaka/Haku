@@ -1,4 +1,4 @@
-import { MoreHorizontalIcon as EllipsisIcon } from "@hugeicons/core-free-icons"
+import { DotsThreeIcon as EllipsisIcon } from "@phosphor-icons/react"
 import { StudioIcon } from "@/components/haku/icon"
 import type { ReactNode, Ref } from "react"
 import { Button } from "@/components/ui/button"
