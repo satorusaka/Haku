@@ -1,4 +1,4 @@
-import { generateGrid, remapPlacements, withProfile, type DisplayZoom, type GridProfile, type Orientation, type V1Configuration } from "@haku/contracts"
+import { generateGrid, pageZoomAvailable, remapPages, withProfile, type DisplayZoom, type GridProfile, type Orientation, type V1Configuration } from "@haku/contracts"
 
 // Changing a display's screen size or zoom (ADR-028). The grid is generated from the size and zoom; placements move
 // with the grid and keep their footprint, and only widgets with no room left stay on their page unplaced, so the editor
@@ -52,21 +52,15 @@ export function changeScreen(configuration: V1Configuration, screen: Screen, zoo
     profiles[orientation] = grid
     grids[orientation] = grid
   }
-  const unplaced: ScreenChange["unplaced"] = {}
+  // Pages with their own zoom keep it, on the grid it generates for the new screen; a zoom the new screen has no grid
+  // for is dropped, so the page follows the display.
   const pages = configuration.pages.map(page => {
-    const layouts: typeof page.layouts = { ...page.layouts }
-    for (const orientation of ["landscape", "portrait"] as const) {
-      const layout = page.layouts[orientation]
-      const profile = profiles[orientation]
-      if (!layout || !profile) continue
-      const remapped = remapPlacements(layout.placements, configuration.profiles[orientation], profile)
-      const moved = remapped.unplaced.length
-      if (moved) unplaced[orientation] = (unplaced[orientation] ?? 0) + moved
-      layouts[orientation] = { ...layout, placements: remapped.placements }
-    }
-    return { ...page, layouts }
+    if (page.zoom === undefined || pageZoomAvailable({ profiles }, page.zoom)) return page
+    const { zoom: _, ...rest } = page
+    return rest
   })
-  return { configuration: { ...configuration, profiles, pages }, unplaced, grids }
+  const { configuration: next, unplaced } = remapPages(configuration, { ...configuration, profiles, pages })
+  return { configuration: next, unplaced, grids }
 }
 
 /** "2 widgets move to Unplaced" for the confirmation, or null when every widget keeps its place. */

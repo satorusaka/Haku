@@ -1,4 +1,4 @@
-import type { GridProfile, Orientation, V1Configuration } from "@haku/contracts"
+import { pageProfile, pageZoomAvailable, type GridProfile, type Orientation, type V1Configuration } from "@haku/contracts"
 import { orderedPages } from "@/features/displays/page-order"
 
 export type EditorPage = V1Configuration["pages"][number]
@@ -95,16 +95,19 @@ export function copyPageInto(destination: V1Configuration, page: EditorPage, new
   const pageId = newId()
   const ids = new Map(page.widgets.map(widget => [widget.id, newId()]))
   const layouts: EditorPage["layouts"] = {}
+  // A page with its own zoom keeps it where the destination's screen has a grid for it.
+  const zoom = page.zoom !== undefined && pageZoomAvailable(destination, page.zoom) ? page.zoom : undefined
   for (const orientation of ["landscape", "portrait"] as const) {
-    const profile = destination.profiles[orientation]
+    const profile = pageProfile(destination, { zoom }, orientation)
     if (!profile) continue
     const placements = (page.layouts[orientation]?.placements ?? [])
       .filter(item => item.col + item.cols <= profile.cols && item.row + item.rows <= profile.rows)
       .map(item => ({ ...item, instanceId: ids.get(item.instanceId)! }))
     layouts[orientation] = { type: "grid", placements }
   }
+  const { zoom: _, ...rest } = structuredClone(page)
   const copy: EditorPage = {
-    ...structuredClone(page), id: pageId, name: `${page.name.slice(0, 113)} (copy)`,
+    ...rest, ...(zoom === undefined ? {} : { zoom }), id: pageId, name: `${page.name.slice(0, 113)} (copy)`,
     widgets: page.widgets.map(widget => ({ ...structuredClone(widget), id: ids.get(widget.id)! })), layouts,
   }
   return {

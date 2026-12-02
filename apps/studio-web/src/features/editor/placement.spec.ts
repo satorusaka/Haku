@@ -1,9 +1,22 @@
 import { describe, expect, it } from "vitest"
-import { gridRect } from "@haku/contracts"
+import { gridRect, setPageZoom } from "@haku/contracts"
 import { editorSample } from "./sample"
 import { findPlacement, findWidget, insertWidget, moveWidgets, parkedFootprint, parkingSpots, placementIssue } from "./placement"
 
 describe("editor placement", () => {
+  it("places on a page's own grid when it sets its own zoom", () => {
+    const draft = editorSample()
+    // Lights at 200% has a 5 × 3 grid on the 800 × 480 screen.
+    const zoomed = { ...draft, configuration: setPageZoom(draft.configuration, "lights", 200).configuration }
+    const widget = draft.configuration.pages[0]!.widgets[0]!
+    const at = (col: number) => [{ id: widget.id, target: { pageId: "lights", placement: { instanceId: widget.id, col, row: 0, cols: 2, rows: 2 } } }]
+    expect(placementIssue(zoomed.configuration, "landscape", at(4))).toBe("Outside the page")
+    expect(placementIssue(draft.configuration, "landscape", at(4)), "the display grid is 10 wide").toBeUndefined()
+    const added = insertWidget(zoomed, "lights", { ...widget, id: "00000000-0000-4000-8000-0000000000c1" }, [{ cols: 2, rows: 2 }])
+    const placed = findPlacement(added.configuration.pages.find(page => page.id === "lights")!, "landscape", "00000000-0000-4000-8000-0000000000c1")
+    if (placed) expect(placed.col + placed.cols).toBeLessThanOrEqual(5)
+  })
+
   it("moves the same instance to the destination in both orientations", () => {
     const draft = editorSample()
     const widget = draft.configuration.pages[0]!.widgets[0]!

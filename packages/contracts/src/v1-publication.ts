@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { gridFits, isGeneratedGrid } from './grid-geometry.ts'
-import { gridProfileSchema, overlaps } from './display.ts'
+import { displayZoomSchema, gridProfileSchema, overlaps } from './display.ts'
+import { pageProfile, pageZoomAvailable } from './page-grid.ts'
 import type { FieldIssue } from './messages.ts'
 
 const orientation = z.enum(['landscape', 'portrait'])
@@ -66,6 +67,8 @@ const page = z.strictObject({
   background: v1BackgroundSchema.nullable(),
   /** Omitted when the page follows the display. */
   appearance: pageAppearance.optional(),
+  /** The page's own zoom, with its own grid from the display's screen (ADR-028). Omitted when the page follows the display. */
+  zoom: displayZoomSchema.optional(),
   widgets: z.array(widget).max(100),
   layouts: z.partialRecord(orientation, layout),
 })
@@ -138,9 +141,12 @@ export function v1PublicationIssues(config: V1Configuration, requireEnabledLayou
       instanceIds.add(widget.id)
     }
 
+    if (page.zoom !== undefined && !pageZoomAvailable(config, page.zoom)) {
+      add(`${pagePath}/zoom`, 'PAGE_ZOOM_UNAVAILABLE', 'Choose a zoom this screen has a grid for.')
+    }
     for (const direction of orientation.options) {
       const layout = page.layouts[direction]
-      const profile = config.profiles[direction]
+      const profile = pageProfile(config, page, direction)
       const path = `${pagePath}/layouts/${direction}`
       if (!layout) {
         if (direction === config.defaultOrientation || (requireEnabledLayouts && profile)) {

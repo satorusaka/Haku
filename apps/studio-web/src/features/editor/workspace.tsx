@@ -1,7 +1,7 @@
 import type { DisplayStyle } from "@haku/renderer-react"
 import { Fragment, useCallback, useEffect, useState, type KeyboardEvent, type FormEvent, type ReactNode } from "react"
 import { ReactFlowProvider } from "@xyflow/react"
-import type { Orientation, V1Configuration } from "@haku/contracts"
+import { pageProfile, type Orientation, type V1Configuration } from "@haku/contracts"
 import { useStore } from "zustand"
 import { Link } from "react-router"
 import { Add01Icon, ArrowLeft02Icon, ArrowRight02Icon, Copy01Icon, DashboardSquareRemoveIcon, Delete02Icon, Home01Icon, Layers01Icon, PencilEdit02Icon, Redo02Icon, Undo02Icon } from "@hugeicons/core-free-icons"
@@ -384,14 +384,16 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
               ? { ...page, widgets: page.widgets.map(item => item.id === widget.id ? widget : item) } : page) })}
             onMove={target => move([{ id: picked.widget.id, target }])}
             onPlace={(pageId, size) => {
-              if (!profile) return
               const page = pages.find(item => item.id === pageId)
-              const occupied = page?.layouts[orientation]?.placements.filter(item => item.instanceId !== picked.widget.id) ?? []
-              const placement = firstFree(profile, occupied, picked.widget.id, size)
+              const grid = page && pageProfile(configuration, page, orientation)
+              if (!page || !grid) return
+              const occupied = page.layouts[orientation]?.placements.filter(item => item.instanceId !== picked.widget.id) ?? []
+              const placement = firstFree(grid, occupied, picked.widget.id, size)
               if (placement) move([{ id: picked.widget.id, target: { pageId, placement } }])
               else showPlacementIssue("No free space for that size.")
             }} />
-          : selected ? <PageInspector page={selected} index={pages.indexOf(selected)} profile={profile} orientation={orientation}
+          : selected ? <PageInspector page={selected} index={pages.indexOf(selected)} profile={pageProfile(configuration, selected, orientation)} orientation={orientation}
+            configuration={configuration} onChangeConfiguration={viewConfiguration ? undefined : next => change(next)}
             readOnly={readOnly} catalog={catalog} preview={displayStyle}
             onChangePage={viewConfiguration ? undefined : next => change({ ...configuration, pages: configuration.pages.map(page => page.id === next.id ? next : page) })}
             onSelectWidget={widget => {

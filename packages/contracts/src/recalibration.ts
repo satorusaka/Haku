@@ -2,6 +2,7 @@ import type { GridProfile, Placement } from './display.ts'
 import { overlaps } from './display.ts'
 import { gridFits } from './grid-geometry.ts'
 import type { V1Configuration } from './v1-publication.ts'
+import { pageZoomAvailable, remapPages } from './page-grid.ts'
 
 type Orientation = V1Configuration['defaultOrientation']
 
@@ -49,22 +50,25 @@ function nearestFree(wanted: Placement, taken: readonly Placement[], grid: GridP
 
 /**
  * A configuration with a new grid for one orientation, as calibration makes it: every page's layout for that
- * orientation is remapped, and the first measured screen becomes the default orientation.
+ * orientation is remapped onto its grid (a page with its own zoom gets the grid for its zoom on the new screen), and the
+ * first measured screen becomes the default orientation.
  */
 export function withProfile(configuration: V1Configuration, orientation: Orientation, profile: GridProfile) {
-  const previous = configuration.profiles[orientation]
-  let unplaced = 0
-  const pages = configuration.pages.map(page => {
-    const result = remapPlacements(page.layouts[orientation]?.placements ?? [], previous, profile)
-    unplaced += result.unplaced.length
-    return { ...page, layouts: { ...page.layouts, [orientation]: { type: 'grid' as const, placements: result.placements } } }
-  })
   const next: V1Configuration = {
     ...configuration,
     // A display calibrated in its other orientation keeps its default.
     defaultOrientation: configuration.profiles[configuration.defaultOrientation] ? configuration.defaultOrientation : orientation,
     profiles: { ...configuration.profiles, [orientation]: profile },
-    pages,
+    // A page without a layout for a newly measured orientation gets an empty one.
+    pages: configuration.pages.map(page => page.layouts[orientation] ? page
+      : { ...page, layouts: { ...page.layouts, [orientation]: { type: 'grid' as const, placements: [] } } }),
   }
-  return { configuration: next, unplaced }
+  // A page zoom the new screen has no grid for is dropped, so the page follows the display.
+  next.pages = next.pages.map(page => {
+    if (page.zoom === undefined || pageZoomAvailable(next, page.zoom)) return page
+    const { zoom: _, ...rest } = page
+    return rest
+  })
+  const result = remapPages(configuration, next)
+  return { configuration: result.configuration, unplaced: result.unplaced[orientation] ?? 0 }
 }

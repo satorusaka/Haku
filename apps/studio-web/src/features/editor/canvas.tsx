@@ -1,6 +1,6 @@
 import { ReactFlow, useReactFlow, useViewport, type Node, type NodeProps, type NodeChangeset, type OnNodeDrag, type Viewport } from "@xyflow/react"
 import { DisplayGrid, DisplaySurface, referenceCellPitch, type DisplayStyle } from "@haku/renderer-react"
-import { gridPitch, gridRect, gridMetrics, v2LayoutShape, type GridProfile, type Orientation, type V1Background, type V1Configuration } from "@haku/contracts"
+import { gridPitch, gridRect, gridMetrics, pageProfile, v2LayoutShape, type GridProfile, type Orientation, type V1Background, type V1Configuration } from "@haku/contracts"
 import { cloneElement, Fragment, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react"
 import type React from "react"
 import type { IconSvgElement } from "@hugeicons/react"
@@ -404,18 +404,21 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
     if (!userMoved.current) void flow.setViewport({ ...viewport, y: viewport.y + chrome - previous })
   }, [chrome, flow])
 
+  // Every page is the display's screen size; a page with its own zoom has its own grid on it (ADR-028).
+  const gridOf = (page: EditorPage) => pageProfile(configuration, page, orientation) ?? profile!
   const styleFor = (page: EditorPage): DisplayStyle | undefined => displayStyle && profile
-    ? { ...pageStyle(displayStyle, page), cellPitch: gridPitch(profile) } : undefined
+    ? { ...pageStyle(displayStyle, page), cellPitch: gridPitch(gridOf(page)) } : undefined
   if (profile) {
     for (const [index, page] of pages.entries()) {
       const point = origins.get(page.id)!
+      const grid = gridOf(page)
       const width = profile.widthCssPx + 2 * PAGE_BEZEL_SIZE
       const height = profile.heightCssPx + 2 * PAGE_BEZEL_SIZE
       nodes.push({
         id: `page:${page.id}`, type: "page", position: { x: point.x - PAGE_BEZEL_SIZE, y: point.y - PAGE_BEZEL_SIZE },
         width, height, measured: { width, height },
         draggable: false, selectable: false, style: { pointerEvents: "auto" },
-        data: { page, profile, index, home: page.id === configuration.homePageId,
+        data: { page, profile: grid, index, home: page.id === configuration.homePageId,
           selected: page.id === selected, showGrid: !readOnly && page.id === activePage, select: () => onSelect(page.id),
           empty: !page.layouts[orientation]?.placements.length,
           addWidget: onAddWidget && (() => onAddWidget(page.id)),
@@ -431,7 +434,7 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
         const footprints = footprintsFor(entry)
         const resizing = !placement && parkedResize?.id === widget.id ? parkedResize.size : undefined
         const size = placement ?? resizing ?? unplacedSize(catalog, parking, orientation, widget)
-        const local = gridRect(profile, { col: 0, row: 0, ...size, ...placement })
+        const local = gridRect(grid, { col: 0, row: 0, ...size, ...placement })
         const position = placement ? { x: point.x + local.x, y: point.y + local.y } : spots.get(widget.id)!
         const node: WidgetNode = {
           id: widget.id, type: "widget", position: transient[widget.id] ?? position,
@@ -439,13 +442,13 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
           zIndex: 2, selected: !readOnly && selectedWidgets.includes(widget.id), draggable: !readOnly, selectable: !readOnly,
           data: { widget, rows: size.rows, cols: size.cols,
             entry, resources, parked: !placement, dragging: Boolean(transient[widget.id]), attention: !readOnly && needsSetup(widget, entry, resources),
-            menu: widgetMenu?.(widget.id), ringOffset: profile.gapCssPx / 2, style: styleFor(page),
+            menu: widgetMenu?.(widget.id), ringOffset: grid.gapCssPx / 2, style: styleFor(page),
             openMenu: () => { if (!selectedWidgets.includes(widget.id)) onSelectWidgets([widget.id]) } },
         }
         // An unplaced widget resizes in place: the outline follows the drag and the new size is kept on release.
         if (!readOnly && footprints.length > 1 && !placement && selectedWidgets.length === 1 && selectedWidgets[0] === widget.id) {
           const current = unplacedSize(catalog, parking, orientation, widget)
-          node.data.resize = { size: current, options: footprints, ...gridMetrics(profile), preview: (next, commit) => {
+          node.data.resize = { size: current, options: footprints, ...gridMetrics(grid), preview: (next, commit) => {
             if (commit) {
               if (next && (next.cols !== current.cols || next.rows !== current.rows)) onMoveWidgets([{ id: widget.id, target: { parking: position, size: next } }])
               setParkedResize(null)
@@ -453,7 +456,7 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
           } }
         }
         if (!readOnly && footprints.length > 1 && placement && selectedWidgets.length === 1 && selectedWidgets[0] === widget.id) {
-          node.data.resize = { size: placement, options: footprints, ...gridMetrics(profile), preview: (size, commit) => {
+          node.data.resize = { size: placement, options: footprints, ...gridMetrics(grid), preview: (size, commit) => {
             const moves = size ? [{ id: widget.id, target: { pageId: page.id, placement: { ...placement, ...size } } }] : []
             if (commit) {
               if (size && (size.cols !== placement.cols || size.rows !== placement.rows)) onMoveWidgets(moves)
@@ -472,8 +475,8 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
       if (!("pageId" in target)) continue
       const point = origins.get(target.pageId)
       if (!point) continue
-      const rect = gridRect(profile, target.placement)
       const page = pages.find(item => item.id === target.pageId)
+      const rect = gridRect(page ? gridOf(page) : profile, target.placement)
       const { col, row } = target.placement
       // The drop outline takes the dragged widget's own corners, like its hover and selection rings.
       const source = nodes.find((item): item is WidgetNode => item.type === "widget" && item.id === id)
@@ -503,7 +506,8 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
     if (!profile || !pointer) return []
     const targetPage = [...origins.entries()].find(([, origin]) => pointer.x >= origin.x && pointer.x < origin.x + profile.widthCssPx
       && pointer.y >= origin.y && pointer.y < origin.y + profile.heightCssPx)
-    const { stepX, stepY } = gridMetrics(profile)
+    const targetGrid = targetPage ? gridOf(pages.find(page => page.id === targetPage[0])!) : profile
+    const { stepX, stepY } = gridMetrics(targetGrid)
     return [primary, ...group.filter(node => node.id !== primary.id)].flatMap<WidgetMove>(node => {
       const source = findWidget(configuration, node.id)
       if (!source) return []
@@ -514,8 +518,8 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
         : node.position
       if (!targetPage) return [{ id: node.id, target: { parking: point } }]
       const [pageId, origin] = targetPage
-      const col = Math.round((point.x - origin.x - profile.paddingCssPx) / stepX)
-      const row = Math.round((point.y - origin.y - profile.paddingCssPx) / stepY)
+      const col = Math.round((point.x - origin.x - targetGrid.paddingCssPx) / stepX)
+      const row = Math.round((point.y - origin.y - targetGrid.paddingCssPx) / stepY)
       const footprints = footprintsFor(catalog.get(source.widget.definitionId))
       const footprint = findPlacement(source.page, orientation, node.id) ?? parkedFootprint(parking, orientation, node.id, footprints) ?? defaultFootprint(footprints)
       return [{ id: node.id, target: { pageId, placement: { instanceId: node.id, col, row, cols: footprint.cols, rows: footprint.rows } } }]

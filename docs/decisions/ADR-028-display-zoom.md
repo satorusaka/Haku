@@ -1,6 +1,6 @@
 # ADR-028 · Display zoom changes the grid
 
-**Status** · Accepted by the project owner on 29 November 2026 ([HAK-108](https://linear.app/haku-displays/issue/HAK-108)). Amended on 30 November 2026: grids are generated from any screen size, and the contract's spacing is kept ([HAK-117](https://linear.app/haku-displays/issue/HAK-117)).
+**Status** · Accepted by the project owner on 29 November 2026 ([HAK-108](https://linear.app/haku-displays/issue/HAK-108)). Amended on 30 November 2026: grids are generated from any screen size, and the contract's spacing is kept ([HAK-117](https://linear.app/haku-displays/issue/HAK-117)). Amended on 2 December 2026: a page may set its own zoom ([Page zoom](#page-zoom)).
 
 ## Context
 
@@ -35,6 +35,16 @@ Added on 30 November 2026. A profile is a screen size in CSS px plus a zoom, and
 
 Portrait screens use the same grids transposed.
 
+## Page zoom
+
+Added on 2 December 2026, at the project owner's request: a page of large controls and a page of small readouts can share one display.
+
+- A page may set its own zoom, one of the same steps. Without one, the page follows the display's zoom, as before.
+- The page's grid in each orientation is generated from that orientation's profile screen at the page's zoom (`pageProfile` in `@haku/contracts`). The page's placements are laid out and checked against that grid, and the renderer takes the cell pitch from it. Every page stays the display's screen size.
+- Studio sets it in the Page inspector. Choosing the display's zoom clears it. A change moves the page's placements onto the new grid like a display zoom change does, and asks first when widgets would go to Unplaced.
+- A screen change keeps a page's zoom, on the grid it generates for the new screen. A zoom the new screen has no grid for is dropped, and the page follows the display. Publishing fails with `PAGE_ZOOM_UNAVAILABLE` if a page's zoom has no grid for a profile's screen.
+- Revisions without page zooms run unchanged.
+
 ## Alternatives
 
 - **Pure magnification** of the 100% layout. This is simpler, but it blurs, overflows small screens and wastes space on large ones.
@@ -45,3 +55,4 @@ Portrait screens use the same grids transposed.
 - Layouts belong to a profile, so changing zoom can force a re-layout before publishing.
 - Footprint sizes (1×1 to 6×4) keep their meaning, so packages don't change.
 - The display profile contract, the Studio editor, the OpenAPI and the renderer gain the zoom field.
+- Pages gain an optional zoom (2 December 2026). Anything that lays out or draws a page uses its page grid rather than the display profile.
