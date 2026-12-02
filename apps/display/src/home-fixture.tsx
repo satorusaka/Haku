@@ -1,6 +1,6 @@
 // The Haku DS "Home · Final v2" boards (ADR-032, HAK-140, HAK-141) on the reference 800 × 480 grid: the built-in
-// widgets where Haku has one (Clock, Date, Calendar, Media, Light) and SDK templates for the rest. Climate is the next
-// slice, so its tile is left empty. /display/fixture?home&theme=solid-dark (solid-light, glass-dark, glass-light).
+// widgets where Haku has one (Clock, Date, Calendar, Media, Light, Climate) and SDK templates for the rest.
+// /display/fixture?home&theme=solid-dark (solid-light, glass-dark, glass-light).
 import { useState } from 'react'
 import type { V1RuntimeWidgetState, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
 import { defaultDisplayStyle, StyledSurface, WidgetV2, type DisplayStyle, type DisplayWidget } from '@haku/renderer-react'
@@ -40,6 +40,10 @@ export const homeTiles: Tile[] = [
     value: { locked: true }, actions: ['setLocked'], label: 'Front door' },
   { name: 'Calendar', col: 0, row: 2, cols: 4, rows: 2, pkg: builtin('calendar'), input: 'calendar',
     value: { events: [{ title: 'Design review', start: '2026-11-21T10:00:00', end: '2026-11-21T10:45:00', allDay: false, calendar: 'Studio room' }] } },
+  { name: 'Climate', col: 4, row: 2, cols: 4, rows: 2, pkg: builtin('climate'), input: 'climate', label: 'Living Room',
+    value: { isOn: true, mode: 'cool', modes: ['off', 'cool', 'dry', 'fan_only'], action: 'cooling', current: 33.5, target: 24, unit: '°C', min: 16, max: 30, step: 0.5,
+      fanMode: 'auto', fanModes: ['auto', 'low', 'high'], swing: 'off', swingModes: ['off', 'vertical'], swingHorizontal: null, swingHorizontalModes: [] },
+    actions: ['setPower', 'setTarget'] },
   { name: 'Bedroom blinds', col: 8, row: 2, cols: 2, rows: 2, pkg: pkg('blinds', 'fixture.level.v1', only(Slider({ input: 'x', action: 'setLevel', value: bind('x.level'), range: { min: 0, max: 100 }, name: setting('label'), icon: 'sliders' }), '2x2')),
     value: { level: 60 }, actions: ['setLevel'], label: 'Bedroom blinds' },
   { name: 'Media', col: 0, row: 4, cols: 4, rows: 2, pkg: builtin('media'), input: 'media',
@@ -79,6 +83,7 @@ function HomeTile({ tile, index, style }: { tile: Tile; index: number; style: Di
         if ('isOn' in args) next.isOn = args.isOn
         if ('level' in args) { next.level = args.level; next.isOn = Number(args.level) > 0 }
         if ('locked' in args) next.locked = args.locked
+        if ('target' in args) next.target = args.target
         return next
       })} />
   </div>

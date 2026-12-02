@@ -221,3 +221,47 @@ export function Media({ input, label = 'Now playing' }: MediaOptions): Layouts<'
     ], { gap: 3.5, align: 'stretch' }),
   }
 }
+
+export type ClimateOptions = {
+  /** An input with the climate.control.v1 capability. */
+  input: string
+  name: Expr
+}
+
+/**
+ * A climate tile (HAK-144, ADR-032). At 4×2 a power chip, the name, and what the unit is doing with the room
+ * temperature sit on the left; the right half is the target stepper, the target just above the divider and TARGET just below.
+ * At 2×2 the tile is the target stepper with the name, and at 2×1 a target capsule. The stepper keeps to the unit's
+ * own range and step. Mode, fan and swing go in the More drawer (HAK-143).
+ */
+export function Climate({ input, name }: ClimateOptions): Layouts<'2x1' | '2x2' | '4x2'> {
+  const field = (name: string) => bind(`${input}.${name}`)
+  const isOn = field('isOn')
+  const target = (axis: 'horizontal' | 'vertical', content?: V2WidgetNode[]) => StepperNode(input, 'setTarget', field('target'), { min: -100, max: 200, step: 0.5 }, {
+    axis, unit: '°', limits: { min: field('min'), max: field('max'), step: field('step') }, ...(content ? { content } : {}),
+  })
+  const doing = [
+    ['heating', 'Heating'], ['cooling', 'Cooling'], ['drying', 'Drying'], ['fan', 'Fan'], ['idle', 'Idle'],
+    ['preheating', 'Preheating'], ['defrosting', 'Defrosting'],
+  ] as const
+  // "Cooling · now 33.5°": what the unit is doing, then the room temperature when the unit reports one.
+  const status = HStack([
+    Label('Off', { when: not(isOn), lines: 1 }),
+    ...doing.map(([action, word]) => Label(word, { when: and(isOn, eq(field('action'), action)), lines: 1 })),
+    Label('On', { when: and(isOn, not(field('action'))), lines: 1 }),
+    Label('· now', { when: field('current'), lines: 1 }),
+    Label(format.number(field('current'), { digits: 1, unit: '°' }), { when: field('current'), lines: 1 }),
+  ], { gap: 1 })
+  return {
+    '2x1': target('horizontal'),
+    '2x2': target('vertical', [Title(name, { lines: 1 })]),
+    '4x2': HStack([
+      VStack([
+        Toggle(input, 'setPower', isOn, { presentation: 'chip', icon: { name: 'power' } }),
+        Spacer(),
+        VStack([Title(name, { lines: 1 }), status], { gap: 0 }),
+      ], { gap: 0 }),
+      target('vertical', [Caption('Target')]),
+    ], { gap: 0, align: 'stretch' }),
+  }
+}

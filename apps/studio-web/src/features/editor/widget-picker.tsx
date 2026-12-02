@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react"
 import { gridRect, referenceProfile } from "@haku/contracts"
 import { DisplaySurface } from "@haku/renderer-react"
-import { BulbIcon, Clock01Icon, DashboardSquare01Icon, GridViewIcon, MusicNote01Icon, Package01Icon, Search01Icon, ThermometerIcon } from "@hugeicons/core-free-icons"
+import { BulbIcon, Clock01Icon, DashboardSquare01Icon, GridViewIcon, MusicNote01Icon, Package01Icon, Search01Icon, SnowflakeIcon, ThermometerIcon } from "@hugeicons/core-free-icons"
 import type { IconSvgElement } from "@hugeicons/react"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
@@ -16,6 +16,7 @@ const categories: Category[] = [
   { id: "lights", label: "Lights", icon: BulbIcon },
   { id: "time", label: "Time & date", icon: Clock01Icon },
   { id: "media", label: "Media", icon: MusicNote01Icon },
+  { id: "climate", label: "Climate", icon: SnowflakeIcon },
   { id: "sensors", label: "Sensors", icon: ThermometerIcon },
   { id: "other", label: "Other", icon: DashboardSquare01Icon },
 ]
@@ -28,6 +29,7 @@ function categoryOf(entry: CatalogEntry) {
   if (extension) return extension
   const capabilities = Object.values(entry.manifest.inputs).map(input => input.capability)
   if (capabilities.includes("light.power.v1")) return "lights"
+  if (capabilities.includes("climate.control.v1")) return "climate"
   if (capabilities.includes("sensor.number.v1")) return "sensors"
   if (capabilities.includes("media.playback.v1")) return "media"
   if (capabilities.includes("calendar.events.v1")) return "time"

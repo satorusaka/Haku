@@ -17,7 +17,7 @@ test('the built-in widgets are valid version 2 packages', () => {
     const result = v2WidgetPackageSchema.safeParse(pkg)
     assert.ok(result.success, `${pkg.key}: ${JSON.stringify(result.error?.issues)}`)
   }
-  assert.deepEqual(Object.values(builtins).map(widget => widget.package.key), ['haku.light', 'haku.clock', 'haku.date', 'haku.text', 'haku.media', 'haku.calendar'])
+  assert.deepEqual(Object.values(builtins).map(widget => widget.package.key), ['haku.light', 'haku.clock', 'haku.date', 'haku.text', 'haku.media', 'haku.calendar', 'haku.climate'])
 })
 
 test('builders compile to the package format and keep preview data out of it', () => {
@@ -174,6 +174,7 @@ test('every template fills its footprints with layouts that validate (ADR-032)',
     ['test.mode.v1', templates.Mode({ input: 'x', action: 'setMode', arg: 'mode', value: bind('x.mode'), options: [{ value: 'auto', label: 'Auto' }, { value: 'cool', label: 'Cool' }] }), ['4x1']],
     ['test.setpoint.v1', templates.Readout({ label, value: bind('x.target') }), ['2x1', '2x2']],
     ['media.playback.v1', templates.Media({ input: 'x' }), ['4x2']],
+    ['climate.control.v1', templates.Climate({ input: 'x', name: label }), ['2x1', '2x2', '4x2']],
   ]
   for (const [capability, layouts, footprints] of cases) {
     assert.deepEqual(Object.keys(layouts), footprints)

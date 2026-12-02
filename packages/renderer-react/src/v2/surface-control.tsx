@@ -47,16 +47,21 @@ function Content({ node, context, path, fallback }: { node: SurfaceNode; context
  * Renders the widget's article for a surface-control layout. The article carries the finish and the state (lit,
  * pressed); the control inside it covers the whole tile.
  */
-export function SurfaceArticle({ node, context, path, article, note }: { node: SurfaceNode; context: Context; path: string; article: ArticleProps; note?: ReactNode }) {
+export function SurfaceArticle({ node, context, path, article, note, region }: { node: SurfaceNode; context: Context; path: string; article: ArticleProps; note?: ReactNode; region?: boolean }) {
   switch (node.type) {
-    case 'toggle': return <SurfaceToggle node={node} context={context} path={path} article={article} note={note} />
-    case 'button': return <SurfaceButton node={node} context={context} path={path} article={article} note={note} />
-    case 'slider': return <SurfaceSlider node={node} context={context} path={path} article={article} note={note} />
-    case 'stepper': return <SurfaceStepper node={node} context={context} path={path} article={article} note={note} />
+    case 'toggle': return <SurfaceToggle node={node} context={context} path={path} article={article} note={note} region={region} />
+    case 'button': return <SurfaceButton node={node} context={context} path={path} article={article} note={note} region={region} />
+    case 'slider': return <SurfaceSlider node={node} context={context} path={path} article={article} note={note} region={region} />
+    case 'stepper': return <SurfaceStepper node={node} context={context} path={path} article={article} note={note} region={region} />
   }
 }
 
-type Props<T extends SurfaceNode['type']> = { node: Extract<SurfaceNode, { type: T }>; context: Context; path: string; article: ArticleProps; note?: ReactNode }
+/** A surface control's shell: the widget's article, or for a region (part of a tile, HAK-144) a plain element. */
+function Shell({ region, children, ...props }: ArticleProps & { region?: boolean; children?: ReactNode }) {
+  return region ? <div {...props} className="hd2-region">{children}</div> : <article {...props}>{children}</article>
+}
+
+type Props<T extends SurfaceNode['type']> = { node: Extract<SurfaceNode, { type: T }>; context: Context; path: string; article: ArticleProps; note?: ReactNode; region?: boolean }
 
 /** A drag must travel this far (CSS px) before it counts as a drag rather than a tap. */
 const dragSlop = 6
@@ -88,7 +93,7 @@ function control(context: Context, input: string, action: string) {
   return { interactive, ready }
 }
 
-function SurfaceToggle({ node, context, path, article, note }: Props<'toggle'>) {
+function SurfaceToggle({ node, context, path, article, note, region }: Props<'toggle'>) {
   const reported = truthy(evaluate(node.value, context.scope))
   const isOn = context.feedback?.requested ?? reported
   const arg = controlArgument(context, node.input, node.action)
@@ -103,7 +108,7 @@ function SurfaceToggle({ node, context, path, article, note }: Props<'toggle'>) 
   const tap = useTap(send)
   // A 1×1 switch changes its glyph as well as its fill, so state never rests on colour alone.
   const fallback = <Icon data={namedIcons.power} />
-  return <article {...article} data-control="switch" data-lit={(!chip && isOn && !dim && !mixed) || undefined} data-chip-lit={(chip && isOn && !dim) || undefined}
+  return <Shell region={region} {...article} data-control="switch" data-lit={(!chip && isOn && !dim && !mixed) || undefined} data-chip-lit={(chip && isOn && !dim) || undefined}
     data-lit-outline={(isOn && dim) || undefined} data-mixed={(mixed && !chip && !dim) || undefined} data-interactive={interactive || undefined}>
     {/* Without the action (read-only, or offline with no actions) the tile is a readout, not a switch. */}
     {interactive ? <button type="button" role="switch" className="hd2-surface" aria-checked={mixed ? 'mixed' : isOn} aria-label={controlLabel(context)}
@@ -113,10 +118,10 @@ function SurfaceToggle({ node, context, path, article, note }: Props<'toggle'>) 
       <Content node={node} context={inner} path={path} fallback={fallback} />
     </div>}
     {note}
-  </article>
+  </Shell>
 }
 
-function SurfaceButton({ node, context, path, article, note }: Props<'button'>) {
+function SurfaceButton({ node, context, path, article, note, region }: Props<'button'>) {
   const { interactive, ready } = control(context, node.input, node.action)
   const label = node.label === undefined ? undefined : display(evaluate(node.label, context.scope))
   const args = Object.fromEntries(Object.entries(node.args ?? {}).map(([name, arg]) => {
@@ -126,13 +131,13 @@ function SurfaceButton({ node, context, path, article, note }: Props<'button'>) 
   const send = () => { if (ready) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args }) }
   const tap = useTap(send)
   const fallback = <>{node.icon && <Icon data={iconFor(node.icon, context)} />}{label && <span className="hd2-text" data-role="title">{label}</span>}</>
-  return <article {...article} data-control="button" data-interactive={interactive || undefined}>
+  return <Shell region={region} {...article} data-control="button" data-interactive={interactive || undefined}>
     <button type="button" className="hd2-surface" aria-label={label ?? controlLabel(context)} aria-disabled={!ready || undefined}
       data-path={path} {...tap}>
       <Content node={node} context={{ ...context, surface: {} }} path={path} fallback={<div className="hd2-surface-content" data-fallback>{fallback}</div>} />
     </button>
     {note}
-  </article>
+  </Shell>
 }
 
 export function iconFor(icon: { name: string } | { asset: string }, context: Context) {
@@ -162,7 +167,7 @@ function useSettled(reported: unknown) {
   }
 }
 
-function SurfaceSlider({ node, context, path, article, note }: Props<'slider'>) {
+function SurfaceSlider({ node, context, path, article, note, region }: Props<'slider'>) {
   const reported = evaluate(node.value, context.scope)
   const [dragging, setDragging] = useState<number | null>(null)
   const gesture = useRef<{ x: number; y: number; start: number; size: number; moved: boolean; id: number } | null>(null)
@@ -239,7 +244,7 @@ function SurfaceSlider({ node, context, path, article, note }: Props<'slider'>) 
     send(fixed(clamp(current + step * node.step, node.min, node.max), node.step))
   }
   const shown = fixed(value, node.step)
-  return <article {...article} data-control="slider" data-axis={node.axis ?? 'horizontal'} data-dragging={dragging !== null || undefined}
+  return <Shell region={region} {...article} data-control="slider" data-axis={node.axis ?? 'horizontal'} data-dragging={dragging !== null || undefined}
     data-interactive={interactive || undefined} data-level={fraction > 0 || undefined} style={{ ...article.style, '--hd2-level': String(fraction) } as CSSProperties}>
     <span className="hd2-level" aria-hidden><span className="hd2-level-fill" /><span className="hd2-level-edge" /><span className="hd2-level-edge" data-end /></span>
     <div className="hd2-surface" role={interactive ? 'slider' : 'meter'} tabIndex={interactive ? 0 : undefined} aria-label={label} aria-orientation={vertical ? 'vertical' : 'horizontal'}
@@ -251,7 +256,7 @@ function SurfaceSlider({ node, context, path, article, note }: Props<'slider'>) 
     </div>
     {dragging !== null && <span className="hd2-drag-value" aria-hidden>{display(shown)}</span>}
     {note}
-  </article>
+  </Shell>
 }
 
 /** A stepper sends one command this long after the last change, so a run of taps is one request. */
@@ -260,7 +265,17 @@ const stepperDebounceMs = 600
 const repeatDelayMs = 400
 const repeatIntervalMs = 120
 
-function SurfaceStepper({ node, context, path, article, note }: Props<'stepper'>) {
+/** A stepper's bounds: its own, narrowed by `limits` that bind to numbers (a thermostat's range and step). */
+export function stepperBounds(node: Extract<SurfaceNode, { type: 'stepper' }>, context: Context) {
+  const bound = (expr: unknown) => { const value = expr === undefined ? undefined : evaluate(expr as never, context.scope); return isNumber(value) ? value : undefined }
+  const min = Math.max(node.min, bound(node.limits?.min) ?? node.min)
+  const max = Math.min(node.max, bound(node.limits?.max) ?? node.max)
+  const step = bound(node.limits?.step) ?? node.step
+  return min < max && step > 0 ? { min, max, step } : { min: node.min, max: node.max, step: node.step }
+}
+
+function SurfaceStepper({ node: declared, context, path, article, note, region }: Props<'stepper'>) {
+  const node = { ...declared, ...stepperBounds(declared, context) }
   const reported = evaluate(node.value, context.scope)
   const current = isNumber(reported) ? reported : node.min
   const settled = useSettled(reported)
@@ -323,7 +338,7 @@ function SurfaceStepper({ node, context, path, article, note }: Props<'stepper'>
     }}>
     <Icon data={direction > 0 ? namedIcons.plus : namedIcons.minus} />
   </button>
-  return <article {...article} data-control="stepper" data-axis={node.axis ?? 'horizontal'} data-interactive={interactive || undefined}>
+  return <Shell region={region} {...article} data-control="stepper" data-axis={node.axis ?? 'horizontal'} data-interactive={interactive || undefined}>
     <div className="hd2-surface" role="spinbutton" tabIndex={interactive ? 0 : -1} aria-label={label} aria-valuemin={node.min} aria-valuemax={node.max}
       aria-valuenow={value} aria-disabled={!ready || undefined} data-path={path}
       onKeyDown={event => {
@@ -339,5 +354,5 @@ function SurfaceStepper({ node, context, path, article, note }: Props<'stepper'>
       </div>
     </div>
     {note}
-  </article>
+  </Shell>
 }

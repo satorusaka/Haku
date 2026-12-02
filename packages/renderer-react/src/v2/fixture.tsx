@@ -100,7 +100,7 @@ const contributions: V2WidgetPackage = {
 }
 const thermostat: V2WidgetPackage = {
   formatVersion: 2, key: 'example.thermostat', release: '1.0.0', title: 'Thermostat',
-  inputs: { climate: { capability: 'example.climate.v1' } }, settingDefaults: { label: 'Living room' },
+  inputs: { climate: { capability: 'example.climate.control.v1' } }, settingDefaults: { label: 'Living room' },
   layouts: [{ footprint: '2x2', root: { type: 'stack', children: [
     { type: 'stack', axis: 'horizontal', gap: 1.5, children: [{ type: 'icon', icon: { name: 'thermometer-warm' }, accent: true }, { type: 'text', text: { bind: 'setting.label' }, role: 'label' }] },
     { type: 'value', value: { op: 'format', value: { bind: 'climate.current' }, style: 'number', digits: 1 }, unit: '°C' },

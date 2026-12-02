@@ -11,8 +11,9 @@ import type { AdapterSessionOutcome, AdapterSessionUpdate } from './external-ses
 const light = 'light.power.v1'
 const media = 'media.playback.v1'
 const calendar = 'calendar.events.v1'
+const climate = 'climate.control.v1'
 /** The Home Assistant entity domains Haku maps, and the capability each reports. */
-const domains: Readonly<Record<string, string>> = { light, media_player: media, calendar }
+const domains: Readonly<Record<string, string>> = { light, media_player: media, calendar, climate }
 const startupDeadlineMs = 8000
 const refreshIntervalMs = 20000
 const calendarIntervalMs = 5 * 60 * 1000
@@ -38,6 +39,11 @@ const state = z.object({
     source: z.unknown().optional(), app_name: z.unknown().optional(), entity_picture: z.unknown().optional(),
     media_duration: z.unknown().optional(), media_position: z.unknown().optional(), media_position_updated_at: z.unknown().optional(),
     volume_level: z.unknown().optional(),
+    hvac_modes: z.unknown().optional(), hvac_action: z.unknown().optional(), current_temperature: z.unknown().optional(),
+    temperature: z.unknown().optional(), min_temp: z.unknown().optional(), max_temp: z.unknown().optional(),
+    target_temp_step: z.unknown().optional(), fan_mode: z.unknown().optional(), fan_modes: z.unknown().optional(),
+    swing_mode: z.unknown().optional(), swing_modes: z.unknown().optional(),
+    swing_horizontal_mode: z.unknown().optional(), swing_horizontal_modes: z.unknown().optional(),
   }),
 })
 const statesSchema = z.array(state).max(maximumHomeAssistantEntries)
@@ -193,18 +199,47 @@ export function calendarReport(result: unknown, entity: string, label: string, t
   }
 }
 
-function observation(key: string, value: HomeAssistantState): Observation {
+const hvacModes = ['off', 'heat', 'cool', 'heat_cool', 'auto', 'dry', 'fan_only'] as const
+const hvacActions = ['off', 'heating', 'cooling', 'drying', 'idle', 'fan', 'preheating', 'defrosting'] as const
+const temperature = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= -100 && value <= 200 ? value : null
+const names = (value: unknown, allowed?: readonly string[]) => Array.isArray(value)
+  ? [...new Set(value.map(item => reportText(item, 32)).filter((item): item is string => item !== null && (!allowed || allowed.includes(item))))].slice(0, 12)
+  : []
+
+/**
+ * A Home Assistant climate entity as climate.control.v1 (HAK-144). The entity's state is its HVAC mode, so "off" is power off;
+ * hvac_action says what it is doing now. Temperatures are in the household's unit.
+ */
+export function climateReport(value: HomeAssistantState, unit = '°C') {
+  const { attributes } = value
+  const mode = (hvacModes as readonly string[]).includes(value.state) ? value.state : null
+  const action = typeof attributes.hvac_action === 'string' && (hvacActions as readonly string[]).includes(attributes.hvac_action) ? attributes.hvac_action : null
+  const min = temperature(attributes.min_temp) ?? 7
+  const max = Math.max(temperature(attributes.max_temp) ?? 35, min)
+  const step = typeof attributes.target_temp_step === 'number' && attributes.target_temp_step >= 0.01 && attributes.target_temp_step <= 10
+    ? attributes.target_temp_step : unit === '°F' ? 1 : 0.5
+  return {
+    isOn: mode !== null && mode !== 'off', mode, modes: names(attributes.hvac_modes, hvacModes).slice(0, 8), action,
+    current: temperature(attributes.current_temperature), target: temperature(attributes.temperature), unit, min, max, step,
+    fanMode: reportText(attributes.fan_mode, 32), fanModes: names(attributes.fan_modes),
+    swing: reportText(attributes.swing_mode, 32), swingModes: names(attributes.swing_modes),
+    swingHorizontal: reportText(attributes.swing_horizontal_mode, 32), swingHorizontalModes: names(attributes.swing_horizontal_modes),
+  }
+}
+
+function observation(key: string, value: HomeAssistantState, unit?: string): Observation {
   const reportedAt = reportedTime(value.last_updated)
   const capability = capabilityOf(value.entity_id)!
   if (!available(value)) return { key, capability, reportedAt, availability: 'unavailable', value: null }
-  return { key, capability, reportedAt, availability: 'ready', value: capability === light ? lightReport(value) : mediaReport(value) }
+  const report = capability === light ? lightReport(value) : capability === climate ? climateReport(value, unit) : mediaReport(value)
+  return { key, capability, reportedAt, availability: 'ready', value: report }
 }
 
 /** Whether a state change starts or stops something a display reacts to: a light switching, or playback starting or stopping. */
 function changeEvent(previous: HomeAssistantState | null | undefined, next: HomeAssistantState) {
   if (!previous || previous.entity_id !== next.entity_id || !available(previous) || !available(next)) return false
   const capability = capabilityOf(next.entity_id)
-  if (capability === light) return previous.state !== next.state
+  if (capability === light || capability === climate) return previous.state !== next.state
   return capability === media && mediaState(previous) !== mediaState(next)
 }
 
@@ -228,6 +263,7 @@ export async function connectHomeAssistant(
   const invoking = new Set<string>()
   const fetching = new Set<string>()
   let timeZone = 'UTC'
+  let temperatureUnit = '°C'
   let calendarTimer: NodeJS.Timeout | undefined
   let status: AdapterSessionOutcome | undefined
   let live = false
@@ -320,7 +356,7 @@ export async function connectHomeAssistant(
           resource.observedAt = reportedAt
           resource.state = next
           resource.available = available(next)
-          reports.push(observation(resource.descriptor.key, next))
+          reports.push(observation(resource.descriptor.key, next, temperatureUnit))
         }
         for (let start = 0; start < updates.length && !status; start += adapterV1BatchSize) {
           await emit({ ...envelope(), type: 'resources.changed', upserts: updates.slice(start, start + adapterV1BatchSize), retiredKeys: [] })
@@ -364,7 +400,7 @@ export async function connectHomeAssistant(
         resource.eventAt = at
         if (changeEvent(previous, next)) {
           if (pendingEvents.length >= maximumPendingEvents) { close('overloaded'); return }
-          const { value } = observation(resource.descriptor.key, next)
+          const { value } = observation(resource.descriptor.key, next, temperatureUnit)
           pendingEvents.push({
             type: 'event', name: 'changed', capability: resource.capability, key: resource.descriptor.key,
             eventId: randomUUID(), occurredAt: at, value: value!,
@@ -447,7 +483,7 @@ export async function connectHomeAssistant(
       const account = providerUser.parse(await channel.request({ type: 'auth/current_user' }))
       await emit({
         ...envelope(), type: 'ready', major: 1, adapterName: 'Home Assistant', adapterVersion: '1',
-        providerInstanceId: account.id, capabilities: [light, media, calendar],
+        providerInstanceId: account.id, capabilities: [light, media, calendar, climate],
       })
       if (status) return
       await channel.request({ type: 'subscribe_events', event_type: 'state_changed' })
@@ -459,6 +495,8 @@ export async function connectHomeAssistant(
       const zone = z.object({ time_zone: z.string().max(64) }).safeParse(configResult)
       try { if (zone.success) timeZone = new Intl.DateTimeFormat('en-US', { timeZone: zone.data.time_zone }).resolvedOptions().timeZone }
       catch { timeZone = 'UTC' }
+      const units = z.object({ unit_system: z.object({ temperature: z.enum(['°C', '°F']) }) }).safeParse(configResult)
+      if (units.success) temperatureUnit = units.data.unit_system.temperature
       const registry = new Map(registrySchema.parse(registryResult).map(entry => [entry.entity_id, entry]))
       const reports: Observation[] = []
       const resourceKeys = new Set<string>()
@@ -479,7 +517,7 @@ export async function connectHomeAssistant(
         const at = reportedTime(item.last_updated)
         const resource = { descriptor, capability, observedAt: at, eventAt: at, available: available(item), state: item }
         known.set(item.entity_id, resource)
-        if (capability !== calendar) reports.push(observation(key, item))
+        if (capability !== calendar) reports.push(observation(key, item, temperatureUnit))
         else if (resource.available) calendars.push(item.entity_id)
         else reports.push(unavailableCalendar(resource))
       }
@@ -522,6 +560,7 @@ export async function connectHomeAssistant(
       return action === 'setPower' && typeof args.isOn === 'boolean' && Object.keys(args).length === 1
         ? { domain: 'light', service: args.isOn ? 'turn_on' : 'turn_off' } : undefined
     }
+    if (resource.capability === climate) return climateService(action, args, resource.state)
     if (resource.capability !== media || !Object.hasOwn(mediaFeatures, action) || !mediaFeatureSet(resource.state)[action as keyof typeof mediaFeatures]) {
       return undefined
     }
@@ -532,6 +571,27 @@ export async function connectHomeAssistant(
     }
     const services: Record<string, string> = { play: 'media_play', pause: 'media_pause', next: 'media_next_track', previous: 'media_previous_track' }
     return Object.keys(args).length === 0 ? { domain: 'media_player', service: services[action] } : undefined
+  }
+
+  /** climate.control.v1 actions as Home Assistant climate services; a mode, fan or swing must be one the entity lists. */
+  function climateService(action: string, args: AdapterV1Invocation['args'], current: HomeAssistantState) {
+    const keys = Object.keys(args)
+    if (keys.length !== 1) return undefined
+    const value = args[keys[0]!]
+    const { attributes } = current
+    if (action === 'setPower' && typeof value === 'boolean') return { domain: 'climate', service: value ? 'turn_on' : 'turn_off' }
+    if (action === 'setTarget' && typeof value === 'number' && Number.isFinite(value)) {
+      const report = climateReport(current, temperatureUnit)
+      return value >= report.min && value <= report.max ? { domain: 'climate', service: 'set_temperature', service_data: { temperature: value } } : undefined
+    }
+    const choices: Record<string, [string, string, unknown]> = {
+      setMode: ['set_hvac_mode', 'hvac_mode', attributes.hvac_modes], setFanMode: ['set_fan_mode', 'fan_mode', attributes.fan_modes],
+      setSwing: ['set_swing_mode', 'swing_mode', attributes.swing_modes],
+      setSwingHorizontal: ['set_swing_horizontal_mode', 'swing_horizontal_mode', attributes.swing_horizontal_modes],
+    }
+    if (!Object.hasOwn(choices, action) || typeof value !== 'string') return undefined
+    const [service, field, offered] = choices[action]!
+    return Array.isArray(offered) && offered.includes(value) ? { domain: 'climate', service, service_data: { [field]: value } } : undefined
   }
 
   async function callService(

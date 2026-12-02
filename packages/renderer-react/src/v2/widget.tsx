@@ -7,7 +7,8 @@ import { statusTone, type DisplayWidget, type LightFeedback } from '../index.tsx
 export type WidgetIntent = Pick<V1CommandRequest, 'instanceId' | 'inputKey' | 'action' | 'args'>
 import { display, evaluate, truthy, type Scope } from './expressions.ts'
 import { renderPrimitive } from './primitives.tsx'
-import { SurfaceArticle } from './surface-control.tsx'
+import { iconFor, SurfaceArticle } from './surface-control.tsx'
+import { Icon } from './primitives.tsx'
 import { useDisplayStyle } from './surface.tsx'
 import { clampBackground, rampColor, withAlpha, tintColor, typeRoles, type DisplayStyle } from './style.ts'
 
@@ -193,23 +194,49 @@ export function renderNode(node: V2WidgetNode, context: Context, path: string): 
       return <time key={path} {...common} className="hd2-text" data-role={node.role ?? roles[node.style]} dateTime={context.scope.now.toISOString().slice(0, 10)}
         style={{ color: resolveColor(undefined, context, node.accent) }}>{node.transition ? <Transition kind={node.transition} value={text}>{text}</Transition> : text}</time>
     }
-    case 'toggle': {
-      const current = context.scope.inputs[node.input]
-      const reported = truthy(evaluate(node.value, context.scope))
-      const isOn = context.feedback?.requested ?? reported
-      const ready = current?.availability === 'ready' && context.feedback?.requested === undefined
-      const arg = controlArgument(context, node.input, node.action)
-      if (!context.onIntent || !arg || !available(context, node.input, node.action)) return null
-      return <button key={path} {...common} type="button" role="switch" className="hd2-toggle" aria-checked={isOn} disabled={!ready}
-        aria-label={`${display(context.scope.settings.label ?? context.manifest.title)} ${node.action === 'setPower' ? 'power' : node.action}`}
-        onClick={() => { if (ready) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg]: !isOn } }) }}>
-        <span className="hd2-toggle-led" aria-hidden data-lit={isOn} />
-        <span>{isOn ? 'On' : 'Off'}</span>
-      </button>
-    }
+    case 'toggle': case 'button': case 'slider': case 'stepper':
+      // A region: a control with content that owns its part of the tile to the edges (HAK-144).
+      if (node.content) return <SurfaceArticle key={path} node={node} context={context} path={path} article={{ ...common }} region />
+      if (node.type === 'toggle' && node.icon) return <ChipToggle key={path} node={node} context={context} common={common} />
+      if (node.type !== 'toggle') return renderPrimitive(node, context, path)
+      return renderToggle(node, context, path, common)
     default:
       return renderPrimitive(node, context, path)
   }
+}
+
+/**
+ * A round icon chip inside a tile (a climate unit's power, ADR-032): lit when on. Without its action it is a readout
+ * that shows the state and takes no touches.
+ */
+function ChipToggle({ node, context, common }: { node: Extract<V2WidgetNode, { type: 'toggle' }>; context: Context; common: Record<string, unknown> }) {
+  const reported = truthy(evaluate(node.value, context.scope))
+  const isOn = context.feedback?.requested ?? reported
+  const arg = controlArgument(context, node.input, node.action)
+  const interactive = !!context.onIntent && !!arg && available(context, node.input, node.action)
+  const ready = interactive && context.scope.inputs[node.input]?.availability === 'ready' && context.feedback?.requested === undefined && context.feedback?.pending !== true
+  const glyph = <Icon data={iconFor(node.icon!, context)} />
+  if (!interactive) return <span {...common} className="hd2-chip" data-lit={isOn || undefined} aria-hidden>{glyph}</span>
+  return <button {...common} type="button" role="switch" className="hd2-chip" data-lit={isOn || undefined} aria-checked={isOn} aria-disabled={!ready || undefined}
+    aria-label={`${display(context.scope.settings.label ?? context.manifest.title)} ${node.action === 'setPower' ? 'power' : node.action}`}
+    onClick={() => { if (ready && arg) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg]: !isOn } }) }}>
+    {glyph}
+  </button>
+}
+
+function renderToggle(node: Extract<V2WidgetNode, { type: 'toggle' }>, context: Context, path: string, common: Record<string, unknown>): ReactNode {
+  const current = context.scope.inputs[node.input]
+  const reported = truthy(evaluate(node.value, context.scope))
+  const isOn = context.feedback?.requested ?? reported
+  const ready = current?.availability === 'ready' && context.feedback?.requested === undefined
+  const arg = controlArgument(context, node.input, node.action)
+  if (!context.onIntent || !arg || !available(context, node.input, node.action)) return null
+  return <button key={path} {...common} type="button" role="switch" className="hd2-toggle" aria-checked={isOn} disabled={!ready}
+    aria-label={`${display(context.scope.settings.label ?? context.manifest.title)} ${node.action === 'setPower' ? 'power' : node.action}`}
+    onClick={() => { if (ready) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg]: !isOn } }) }}>
+    <span className="hd2-toggle-led" aria-hidden data-lit={isOn} />
+    <span>{isOn ? 'On' : 'Off'}</span>
+  </button>
 }
 
 function status(context: Context) {

@@ -301,6 +301,42 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
     },
   },
   {
+    // A thermostat or air conditioner (HAK-144, ADR-032). mode is the HVAC mode the unit is set to and action what it is
+    // doing now, so "Cool" can be "idle" at the target. Temperatures are in unit; min, max and step bound the target.
+    // The mode, fan and swing lists say what this unit offers; an empty list hides that control.
+    name: 'climate.control.v1',
+    report: {
+      type: 'object',
+      properties: {
+        isOn: { type: 'boolean' },
+        mode: { type: 'string', maxLength: 16, enum: ['off', 'heat', 'cool', 'heat_cool', 'auto', 'dry', 'fan_only'], nullable: true },
+        modes: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 16, enum: ['off', 'heat', 'cool', 'heat_cool', 'auto', 'dry', 'fan_only'] } },
+        action: { type: 'string', maxLength: 16, enum: ['off', 'heating', 'cooling', 'drying', 'idle', 'fan', 'preheating', 'defrosting'], nullable: true },
+        current: { type: 'number', minimum: -100, maximum: 200, nullable: true },
+        target: { type: 'number', minimum: -100, maximum: 200, nullable: true },
+        unit: { type: 'string', maxLength: 8 },
+        min: { type: 'number', minimum: -100, maximum: 200 },
+        max: { type: 'number', minimum: -100, maximum: 200 },
+        step: { type: 'number', minimum: 0.01, maximum: 10 },
+        fanMode: { type: 'string', maxLength: 32, nullable: true },
+        fanModes: { type: 'array', maxItems: 12, items: { type: 'string', maxLength: 32 } },
+        swing: { type: 'string', maxLength: 32, nullable: true },
+        swingModes: { type: 'array', maxItems: 12, items: { type: 'string', maxLength: 32 } },
+        swingHorizontal: { type: 'string', maxLength: 32, nullable: true },
+        swingHorizontalModes: { type: 'array', maxItems: 12, items: { type: 'string', maxLength: 32 } },
+      },
+      required: ['isOn', 'unit', 'min', 'max', 'step'],
+    },
+    actions: {
+      setPower: { args: { type: 'object', properties: { isOn: { type: 'boolean' } }, required: ['isOn'] } },
+      setTarget: { args: { type: 'object', properties: { target: { type: 'number', minimum: -100, maximum: 200 } }, required: ['target'] } },
+      setMode: { args: { type: 'object', properties: { mode: { type: 'string', maxLength: 16, enum: ['off', 'heat', 'cool', 'heat_cool', 'auto', 'dry', 'fan_only'] } }, required: ['mode'] } },
+      setFanMode: { args: { type: 'object', properties: { fanMode: { type: 'string', maxLength: 32 } }, required: ['fanMode'] } },
+      setSwing: { args: { type: 'object', properties: { swing: { type: 'string', maxLength: 32 } }, required: ['swing'] } },
+      setSwingHorizontal: { args: { type: 'object', properties: { swingHorizontal: { type: 'string', maxLength: 32 } }, required: ['swingHorizontal'] } },
+    },
+  },
+  {
     // A calendar's upcoming events (HAK-130): at most 20 in the next 24 hours, earliest first. start and end are ISO
     // 8601 times with an offset; an all-day event starts and ends at midnight in the household's time zone.
     name: 'calendar.events.v1',

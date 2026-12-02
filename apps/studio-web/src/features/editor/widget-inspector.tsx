@@ -30,7 +30,7 @@ function settingLabel(key: string) {
 
 const fieldLabel = "font-mono text-xs/4 font-normal tracking-wider text-haku-secondary uppercase sm:text-xs/4"
 
-const capabilityLabel: Record<string, string> = { "light.power.v1": "light", "sensor.number.v1": "sensor", "media.playback.v1": "media player", "calendar.events.v1": "calendar" }
+const capabilityLabel: Record<string, string> = { "light.power.v1": "light", "sensor.number.v1": "sensor", "media.playback.v1": "media player", "calendar.events.v1": "calendar", "climate.control.v1": "climate" }
 
 export function WidgetInspector({ widget, page, pages, placement, resources, entry, selectedCount, onEdit, onMove, onPlace }: {
   widget: DraftWidget

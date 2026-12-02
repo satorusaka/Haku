@@ -76,7 +76,8 @@ function format(value: Value, expr: Extract<V2Expression, { op: 'format' }>, sco
   if (value === null) return null
   const locale = scope.locale
   const digits = expr.digits
-  const unit = expr.unit ? ` ${expr.unit}` : ''
+  // A bare degree sign or percent sign sits against the number (24.0°); other units take a space (21 km/h).
+  const unit = expr.unit ? (expr.unit === '°' || expr.unit === '%' ? expr.unit : ` ${expr.unit}`) : ''
   switch (expr.style) {
     case 'number':
       return isNumber(value) ? new Intl.NumberFormat(locale, { maximumFractionDigits: digits ?? 1, minimumFractionDigits: digits ?? 0 }).format(value) + unit : null

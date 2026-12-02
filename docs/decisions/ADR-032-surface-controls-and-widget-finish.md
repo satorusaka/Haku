@@ -104,7 +104,7 @@ Footprints are already free-form up to 12 × 12, so 1×2, 1×3 and 4×1 need no 
 | `@haku/sdk` templates | Switch, IconSwitch, Button, Slider, Stepper, Mode, Readout, Media | This |
 | New `segmented` control | Sends one value from a fixed list, with options bound from the report. Needs enum string arguments in the control rules | Next |
 | New `more` node and `detail` layout | The drawer composition, at a fixed width, under its own render budget. Distinct from the existing `interactive` variant | Next |
-| Standard capability `climate.v1` | Current and target temperature, power, mode, fan mode, swing, and the supported lists, with an action for each; Home Assistant mapping; a Climate template | Next |
+| Standard capability `climate.control.v1` | Current and target temperature, power, mode, fan mode, swing, and the supported lists, with an action for each; Home Assistant mapping; a Climate template | This (mode, fan and swing in the drawer: Next) |
 
 ### Amendment to ADR-031
 
