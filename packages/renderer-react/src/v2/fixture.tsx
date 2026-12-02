@@ -1,6 +1,5 @@
 import { useState, type CSSProperties } from 'react'
-import { v2SettingDefaults } from '@haku/contracts'
-import type { V1RuntimeWidgetState, V2WidgetPackage } from '@haku/contracts'
+import { v2SettingDefaults, type V1RuntimeWidgetState, type V2WidgetPackage } from '@haku/contracts'
 import type { DisplayWidget } from '../index.tsx'
 import { StyledSurface } from './surface.tsx'
 import { defaultDisplayStyle, referenceCellPitch, type DisplayStyle } from './style.ts'

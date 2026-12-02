@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { WidgetV2 } from '@haku/renderer-react'
-import type { V1RuntimeSettings } from '@haku/contracts'
+import type { V1RuntimeSettings, V2SettingValue } from '@haku/contracts'
 
 // The screen saver (ADR-030) shows a Full Page widget with no resource inputs after the idle time. The first touch
 // only wakes the display; it never reaches the page underneath.
@@ -29,7 +29,7 @@ export function useScreenSaver(enabled: boolean, minutes: number) {
 
 export function ScreenSaver({ saver, settings, onWake }: {
   saver: NonNullable<V1RuntimeSettings['screenSaver']>
-  settings: Record<string, string | number | boolean | null>
+  settings: Record<string, V2SettingValue>
   onWake: () => void
 }) {
   const widget = { id: '00000000-0000-4000-8000-00000000ffff', definitionId: saver.definitionId, bindings: {}, settings }
