@@ -10,6 +10,8 @@ export type Scope = {
   index?: number
   now: Date
   locale?: string
+  /** The widget's status while it has one, such as Sending or Rejected. */
+  status?: string
 }
 
 export type Value = string | number | boolean | null | unknown[] | Record<string, unknown>
@@ -18,6 +20,7 @@ function read(path: string, scope: Scope): Value {
   const [root = '', ...fields] = path.split('.')
   let current: unknown
   if (root === 'setting') return (scope.settings[fields[0] ?? ''] ?? null) as Value
+  if (root === 'status') return scope.status ?? null
   if (root === 'item') current = scope.item
   else if (root === 'index') return scope.index ?? null
   else {

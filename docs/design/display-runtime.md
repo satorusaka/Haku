@@ -46,8 +46,10 @@ The surface is chosen per page. Themes, page backgrounds and widget content stay
 | Unavailable | Show NO DATA in the same footprint. A device outage keeps the widget in place. |
 | Setup required | Show SETUP and a short hint to finish in Studio. |
 | Read-only | When the Owner hasn't allowed device control ([ADR-018](../decisions/ADR-018-integration-write-policy.md)), show live state as a readout without a pressable look. |
-| Command pending | Reflect the requested state immediately; show SENDING only after a short delay. |
+| Command pending | Reflect the requested state immediately; show Sending only after 3 s. A pending command never blocks the control: further changes are kept and the latest is sent when the command settles. Sliders send at most every 500 ms while dragging, steppers 500 ms after the taps stop. |
 | Command outcome | FAILED (danger), NO REPLY (outcome unknown), MISMATCH (the reported state differs) and CANCELED (expired after 8 s; keep the last reported state). |
+
+A layout with a state line binds it to `status`: while the widget has a status (Sending, Rejected, Stale, No data and the rest) the line shows it, led by a tone dot, in place of the state, and the tile carries no tag. Layouts without one keep the tag.
 
 The [display contract](../decisions/ADR-012-mvp-display-contract.md) governs cache, readiness and commands. Don't re-enable a control until the display has fresh state and the server allows the action. Status always carries a word or icon, never colour alone.
 

@@ -40,9 +40,9 @@ describe('stepper', () => {
     const increase = screen.getByRole('button', { name: 'Increase' })
     for (let i = 0; i < 3; i += 1) fireEvent.click(increase)
     expect(screen.getByRole('spinbutton')).toHaveAttribute('aria-valuenow', '22.5')
-    act(() => { vi.advanceTimersByTime(500) })
+    act(() => { vi.advanceTimersByTime(450) })
     expect(intents).toHaveLength(0)
-    act(() => { vi.advanceTimersByTime(200) })
+    act(() => { vi.advanceTimersByTime(100) })
     expect(intents.map(intent => intent.args)).toEqual([{ target: 22.5 }])
   })
 
@@ -186,6 +186,33 @@ describe('tinted media (ADR-032)', async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Now playing pause' }))
     expect(intents.map(intent => intent.action)).toEqual(['pause'])
     expect(screen.queryByRole('button', { name: 'Now playing play' })).toBeNull()
+  })
+})
+
+describe('status in the state line', async () => {
+  const { default: builtins } = await import('@haku/sdk/builtins')
+  const light = builtins.light.package
+  const mountLight = (cols: number, rows: number, feedback: object, value: object = { isOn: true, level: 49 }) => {
+    const intents: unknown[] = []
+    render(<WidgetV2 widget={{ ...widget, bindings: { light: id(4) }, settings: { label: 'Light' } }} manifest={light} cols={cols} rows={rows}
+      capabilities={capabilities} feedback={feedback} onIntent={intent => intents.push(intent)}
+      state={{ instanceId: widget.id, availableActions: [{ inputKey: 'light', action: 'setPower' }, { inputKey: 'light', action: 'setLevel' }],
+        inputs: { light: { availability: 'ready', receivedAt: new Date().toISOString(), value: value as never } } }} />)
+    return intents
+  }
+
+  it('shows Rejected under the name instead of a tag over the value', () => {
+    mountLight(4, 1, { message: 'Rejected', tone: 'danger' })
+    expect(screen.getByText('Rejected')).toHaveAttribute('data-status-tone', 'danger')
+    expect(document.querySelector('.hd-light-status')).toBeNull()
+  })
+
+  it('replaces On with Sending on a switch, and a tap still goes through', () => {
+    const intents = mountLight(2, 1, { requested: false, pending: true }, { isOn: true })
+    expect(screen.getByText('Sending')).toBeInTheDocument()
+    expect(screen.queryByText('On')).toBeNull()
+    fireEvent.click(screen.getByRole('switch'))
+    expect(intents).toHaveLength(1)
   })
 })
 

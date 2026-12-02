@@ -16,10 +16,18 @@ export function only<F extends string, K extends F>(layouts: Layouts<F>, ...foot
   return Object.fromEntries(footprints.map(footprint => [footprint, layouts[footprint]])) as Layouts<K>
 }
 
+/** The widget's status while it has one (Sending, Rejected, Stale), shown in a state line in place of the state. */
+const status: Expr = { bind: 'status' }
+
+/** A state line's texts with the widget's status taking their place while there is one. */
+function withStatus(lines: V2WidgetNode[]): V2WidgetNode[] {
+  return [Label(status, { when: status }), ...lines.map(line => ({ ...line, when: line.when === undefined ? not(status) : and(not(status), line.when) }))]
+}
+
 /** The state line under a name: one text for on, one for off, so the words are the author's; a group partly on shows its count. */
 function stateLine(value: Expr, words: { on: string; off: string }, group?: SwitchOptions['group']) {
-  if (!group) return [Label(words.on, { when: value }), Label(words.off, { when: not(value) })]
-  return [Label(group.count, { when: and(value, group.mixed) }), Label(words.on, { when: and(value, not(group.mixed)) }), Label(words.off, { when: not(value) })]
+  if (!group) return withStatus([Label(words.on, { when: value }), Label(words.off, { when: not(value) })])
+  return withStatus([Label(group.count, { when: and(value, group.mixed) }), Label(words.on, { when: and(value, not(group.mixed)) }), Label(words.off, { when: not(value) })])
 }
 const nameBlock = (name: Expr, lines: V2WidgetNode[]) => VStack([Title(name, { lines: 1 }), ...lines], { gap: 0 })
 
@@ -104,10 +112,10 @@ export function Slider({ input, action, value, range, name, icon, reading, detai
   const slider = (axis: 'horizontal' | 'vertical', content: V2WidgetNode[]) => SliderNode(input, action, value, range, { axis, content, ...(tap ? { tap } : {}) })
   return {
     '1x2': slider('vertical', [Icon(icon), Value(reading ?? format.number(value), { role: 'title', transition: 'numberRoll', when: value }), Value('Off', { role: 'title', color: 'secondary', when: not(value) })]),
-    '2x2': slider('vertical', [Title(name, { lines: 1 }), ...level('large')]),
-    '2x1': slider('horizontal', [HStack([Icon(icon), nameBlock(name, [Label(shown)])], { gap: 3 })]),
+    '2x2': slider('vertical', [nameBlock(name, withStatus([])), ...level('large')]),
+    '2x1': slider('horizontal', [HStack([Icon(icon), nameBlock(name, withStatus([Label(shown)]))], { gap: 3 })]),
     '4x1': slider('horizontal', [HStack([
-      Icon(icon), nameBlock(name, detail === undefined ? [] : [Label(detail)]), Spacer(), ...level('small'),
+      Icon(icon), nameBlock(name, withStatus(detail === undefined ? [] : [Label(detail)])), Spacer(), ...level('small'),
     ], { gap: 3 })]),
   }
 }

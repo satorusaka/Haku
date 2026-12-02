@@ -71,7 +71,7 @@ Any node can carry:
 
 Text takes a type role (`display`, `title`, `body`, `label` or `caption`) and never a pixel size or font. Colours are semantic tokens, `{ "palette": name }`, or a ramp step `{ "ramp": "accent", "step": <expression>, "steps": 5 }`.
 
-Expressions are a literal, `{ "bind": "<input>.<field>" }`, or an operation: `compare`, `and`, `or`, `not`, `default`, `format` (number, percent, date, time, `hour`, duration, relative, minutes), `scale`, `clamp` or `match` (the case whose key equals the value, else `otherwise`: a condition to its colour or its words). Inside a repeat, `item` and `index` refer to the current element.
+Expressions are a literal, `{ "bind": "<input>.<field>" }`, or an operation: `compare`, `and`, `or`, `not`, `default`, `format` (number, percent, date, time, `hour`, duration, relative, minutes), `scale`, `clamp` or `match` (the case whose key equals the value, else `otherwise`: a condition to its colour or its words). Inside a repeat, `item` and `index` refer to the current element. `{ "bind": "status" }` is the widget's status while it has one (Sending, Rejected, Stale, No data, Setup), else null: bind a state line to it, as the templates do, and the status shows there instead of as a tag over the tile. `status` is reserved and can't name an input.
 
 Validation reports each problem with the path of the node at fault and the limit it breaks. It rejects:
 - undeclared inputs, fields, settings, palette entries, icons, images and slots

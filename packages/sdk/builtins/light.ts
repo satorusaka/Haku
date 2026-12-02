@@ -12,7 +12,7 @@ const level = templates.Slider({
 const wide = level['2x2'].type === 'slider' ? { ...level['2x2'], axis: 'horizontal' as const } : level['2x2']
 
 export default defineWidget({
-  key: 'haku.light', release: '3.0.0', title: 'Light',
+  key: 'haku.light', release: '3.1.0', title: 'Light',
   inputs: { light: 'light.power.v1' },
   // showLevelMeter is no longer read (the level is the tile); it stays so existing placements keep validating.
   settings: { label: 'Light', showLevelMeter: true },

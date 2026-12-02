@@ -250,7 +250,8 @@ const structure = z.strictObject({
   key: z.string().max(128).regex(/^[a-z0-9]+(?:[.-][a-z0-9]+)+$/),
   release: boundedText(64),
   title: boundedText(120),
-  inputs: z.record(key, z.strictObject({ capability: capabilityName })).refine(inputs => Object.keys(inputs).length <= 32, 'A widget declares at most 32 inputs.'),
+  inputs: z.record(key, z.strictObject({ capability: capabilityName })).refine(inputs => Object.keys(inputs).length <= 32, 'A widget declares at most 32 inputs.')
+    .refine(inputs => !Object.hasOwn(inputs, 'status'), 'status is reserved for the widget\'s status; name the input something else.'),
   settingDefaults: z.record(key, scalar).refine(settings => Object.keys(settings).length <= 32, 'A widget declares at most 32 settings.'),
   palette: z.record(key, z.strictObject({ light: hex, dark: hex })).refine(palette => Object.keys(palette).length <= 16, 'A palette holds at most 16 colours.').optional(),
   container: z.strictObject({ shape: shape.optional(), background: background.optional() }).optional(),
@@ -411,6 +412,12 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
       const field = v2ResolveField(ctx.item, fields)
       if (!field) invalid(path, `The repeated item has no field ${fields.join('.')}.`)
       return field
+    }
+    // The widget's own status while it has one (Sending, Rejected, Stale, No data, Setup), else null: a state line shows
+    // it in place of the state, and the tile then carries no status tag.
+    if (root === 'status') {
+      if (fields.length) invalid(path, 'status has no fields.')
+      return { type: 'string', maxLength: 24, nullable: true }
     }
     if (root === 'setting') {
       const [field] = fields
