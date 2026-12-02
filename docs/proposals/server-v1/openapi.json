@@ -7803,6 +7803,14 @@
                       },
                       {
                         "type": "null"
+                      },
+                      {
+                        "type": "array",
+                        "maxItems": 16,
+                        "items": {
+                          "type": "string",
+                          "maxLength": 64
+                        }
                       }
                     ]
                   }
@@ -8556,27 +8564,399 @@
               ]
             }
           },
-          "settingDefaults": {
+          "settings": {
             "type": "object",
             "maxProperties": 32,
             "propertyNames": {
               "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
             },
             "additionalProperties": {
-              "anyOf": [
+              "oneOf": [
                 {
-                  "type": "string",
-                  "minLength": 0,
-                  "maxLength": 512
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "text"
+                    },
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "default": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "nullable": {
+                      "type": "boolean"
+                    },
+                    "maxLength": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 512
+                    },
+                    "multiline": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "label",
+                    "default"
+                  ]
                 },
                 {
-                  "type": "number"
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "number"
+                    },
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "default": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "nullable": {
+                      "type": "boolean"
+                    },
+                    "min": {
+                      "type": "number"
+                    },
+                    "max": {
+                      "type": "number"
+                    },
+                    "step": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "label",
+                    "default"
+                  ]
                 },
                 {
-                  "type": "boolean"
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "toggle"
+                    },
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "default": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "label",
+                    "default"
+                  ]
                 },
                 {
-                  "type": "null"
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "choice"
+                    },
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "choices": {
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "minItems": 1,
+                          "maxItems": 24,
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "value": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64
+                              },
+                              "label": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64
+                              },
+                              "icon": {
+                                "type": "string",
+                                "description": "A name from the Haku icon set."
+                              }
+                            },
+                            "required": [
+                              "value",
+                              "label"
+                            ]
+                          }
+                        },
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "from": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "properties": {
+                                "input": {
+                                  "type": "string",
+                                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                                },
+                                "field": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 128
+                                }
+                              },
+                              "required": [
+                                "input",
+                                "field"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "from"
+                          ]
+                        }
+                      ]
+                    },
+                    "default": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "nullable": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "label",
+                    "choices",
+                    "default"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "icon"
+                    },
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "default": {
+                      "type": "string",
+                      "description": "A name from the Haku icon set."
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "label",
+                    "default"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "hourCycle"
+                    },
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "default": {
+                      "type": "string",
+                      "enum": [
+                        "h23",
+                        "h12"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "label",
+                    "default"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "list"
+                    },
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "of": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "choices": {
+                          "anyOf": [
+                            {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 24,
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                  "value": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 64
+                                  },
+                                  "label": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 64
+                                  },
+                                  "icon": {
+                                    "type": "string",
+                                    "description": "A name from the Haku icon set."
+                                  }
+                                },
+                                "required": [
+                                  "value",
+                                  "label"
+                                ]
+                              }
+                            },
+                            {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "properties": {
+                                "from": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "input": {
+                                      "type": "string",
+                                      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                                    },
+                                    "field": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 128
+                                    }
+                                  },
+                                  "required": [
+                                    "input",
+                                    "field"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "from"
+                              ]
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "choices"
+                      ]
+                    },
+                    "max": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 16
+                    },
+                    "min": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "default": {
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "offeredBy": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "input": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                        },
+                        "field": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        }
+                      },
+                      "required": [
+                        "input",
+                        "field"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "label",
+                    "of",
+                    "max",
+                    "default"
+                  ]
                 }
               ]
             }
@@ -8717,7 +9097,7 @@
           "release",
           "title",
           "inputs",
-          "settingDefaults",
+          "settings",
           "layouts"
         ]
       },
@@ -9206,6 +9586,14 @@
                     },
                     {
                       "type": "null"
+                    },
+                    {
+                      "type": "array",
+                      "maxItems": 16,
+                      "items": {
+                        "type": "string",
+                        "maxLength": 64
+                      }
                     }
                   ]
                 }
@@ -11188,6 +11576,14 @@
                             },
                             {
                               "type": "null"
+                            },
+                            {
+                              "type": "array",
+                              "maxItems": 16,
+                              "items": {
+                                "type": "string",
+                                "maxLength": 64
+                              }
                             }
                           ]
                         }
@@ -11420,6 +11816,14 @@
                                 },
                                 {
                                   "type": "null"
+                                },
+                                {
+                                  "type": "array",
+                                  "maxItems": 16,
+                                  "items": {
+                                    "type": "string",
+                                    "maxLength": 64
+                                  }
                                 }
                               ]
                             }
@@ -11641,6 +12045,14 @@
                                 },
                                 {
                                   "type": "null"
+                                },
+                                {
+                                  "type": "array",
+                                  "maxItems": 16,
+                                  "items": {
+                                    "type": "string",
+                                    "maxLength": 64
+                                  }
                                 }
                               ]
                             }
@@ -12021,6 +12433,14 @@
                                 },
                                 {
                                   "type": "null"
+                                },
+                                {
+                                  "type": "array",
+                                  "maxItems": 16,
+                                  "items": {
+                                    "type": "string",
+                                    "maxLength": 64
+                                  }
                                 }
                               ]
                             }

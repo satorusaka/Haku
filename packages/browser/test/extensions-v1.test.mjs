@@ -20,7 +20,7 @@ const preview = {
     key: 'example.metrics.storage', title: 'Available storage', release: pin.version,
     package: {
       formatVersion: 2, key: 'example.metrics.storage', release: pin.version, title: 'Available storage',
-      inputs: { metric: { capability: 'sensor.number.v1' } }, settingDefaults: { label: 'Storage' },
+      inputs: { metric: { capability: 'sensor.number.v1' } }, settings: { label: { kind: 'text', label: 'Name', default: 'Storage' } },
       layouts: [{ footprint: '2x2', root: { type: 'value', value: { bind: 'metric.value' } } }],
     },
   }],

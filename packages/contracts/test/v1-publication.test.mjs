@@ -38,3 +38,15 @@ test('a Waves shader background from before the swap reads as Warp', () => {
   assert.deepEqual(v1BackgroundSchema.parse(background), { ...background, preset: 'warp' })
   assert.equal(v1BackgroundSchema.safeParse({ ...background, preset: 'ripples' }).success, false)
 })
+
+test('a publication carries a list setting', () => {
+  const parse = value => v1ConfigurationSchema.safeParse({
+    formatVersion: 1, defaultOrientation: 'landscape', profiles: { landscape: referenceProfile }, homePageId: 'home', pageOrder: ['home'],
+    pages: [{ id: 'home', name: 'Home', background: null, widgets: [{ ...widgets[0], settings: { modes: value } }], layouts: {
+      landscape: { type: 'grid', placements: [{ instanceId: widgets[0].id, col: 0, row: 0, cols: 2, rows: 2 }] },
+    } }],
+  })
+  assert.equal(parse(['heat', 'cool']).success, true)
+  assert.equal(parse(Array.from({ length: 17 }, (_, index) => `mode${index}`)).success, false)
+  assert.equal(parse(['x'.repeat(65)]).success, false)
+})
