@@ -1,12 +1,15 @@
 // Evaluates version 2 expressions (ADR-031) against live inputs, settings and repeat items.
 // The set is fixed and bounded by the validator; nothing here runs author code.
-import { v2SettingDefaults, type V2Expression, type V2WidgetPackage } from '@haku/contracts'
+import { v2ListItemChoice, v2RepeatItemSetting, v2SettingDefaults, type V2Expression, type V2IconName, type V2WidgetPackage } from '@haku/contracts'
 
 export type InputState = { availability: 'ready' | 'stale' | 'unavailable'; value: unknown }
 export type Scope = {
   inputs: Record<string, InputState | undefined>
   settings: Record<string, unknown>
   item?: unknown
+  /** When the repeat walks a list setting: the item's label, and the icon of its fixed choice. */
+  itemLabel?: string
+  itemIcon?: V2IconName
   index?: number
   now: Date
   locale?: string
@@ -26,7 +29,10 @@ function read(path: string, scope: Scope): Value {
   let current: unknown
   if (root === 'setting') return (scope.settings[fields[0] ?? ''] ?? null) as Value
   if (root === 'status') return scope.status ?? null
-  if (root === 'item') current = scope.item
+  if (root === 'item') {
+    if (fields.length === 1 && fields[0] === 'label' && scope.itemLabel !== undefined) return scope.itemLabel
+    current = scope.item
+  }
   else if (root === 'index') return scope.index ?? null
   else {
     const input = scope.inputs[root]
@@ -38,6 +44,25 @@ function read(path: string, scope: Scope): Value {
     current = (current as Record<string, unknown>)[field]
   }
   return current === undefined ? null : current as Value
+}
+
+/** One repeated item: its value, its place after filtering, and the label and icon its list setting's choice gives it. */
+export type RepeatEntry = { item: unknown; index: number; itemLabel?: string; itemIcon?: V2IconName }
+
+/** What a repeat draws: the items, kept where `where` holds with the item in scope, then capped at the limit. */
+export function repeatEntries(node: { items: V2Expression; where?: V2Expression; limit: number }, manifest: Pick<V2WidgetPackage, 'settings'>, scope: Scope): RepeatEntry[] {
+  const value = evaluate(node.items, scope)
+  if (!Array.isArray(value)) return []
+  const setting = v2RepeatItemSetting(node.items)
+  const declaration = setting !== null && Object.hasOwn(manifest.settings, setting) ? manifest.settings[setting] : undefined
+  const entries: RepeatEntry[] = []
+  for (const item of value) {
+    if (entries.length === node.limit) break
+    const choice = v2ListItemChoice(declaration, item)
+    const entry: RepeatEntry = { item, index: entries.length, itemLabel: choice?.label, itemIcon: choice?.icon }
+    if (node.where === undefined || truthy(evaluate(node.where, { ...scope, item, index: entry.index, itemLabel: entry.itemLabel, itemIcon: entry.itemIcon }))) entries.push(entry)
+  }
+  return entries
 }
 
 const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)

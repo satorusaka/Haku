@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { defaultDisplayStyle, hexToOklch, litColors, referenceCellPitch, rampColor, styleVariables, tintColor } from '../src/v2/style.ts'
-import { display, evaluate, settingValues } from '../src/v2/expressions.ts'
+import { display, evaluate, repeatEntries, settingValues } from '../src/v2/expressions.ts'
 
 test('sizes scale with the cell pitch, so a widget looks the same at every zoom (ADR-028)', () => {
   const base = styleVariables(defaultDisplayStyle)
@@ -140,4 +140,37 @@ test('capitalize upper-cases the first letter', () => {
   assert.equal(capitalize(''), '')
   assert.equal(capitalize(null), null)
   assert.equal(capitalize(5), null)
+})
+
+const repeatScope = (settings, inputs = {}) => ({ inputs, settings, now: new Date('2026-11-29T12:00:00Z') })
+
+test('where filters before limit', () => {
+  const scope = repeatScope({}, { list: { availability: 'ready', value: ['a', 'b', 'c', 'd'] } })
+  const node = { items: { bind: 'list' }, where: { op: 'compare', cmp: 'ne', args: [{ bind: 'item' }, 'b'] }, limit: 2 }
+  const entries = repeatEntries(node, { settings: {} }, scope)
+  assert.deepEqual(entries.map(entry => entry.item), ['a', 'c'])
+  assert.deepEqual(entries.map(entry => entry.index), [0, 1])
+})
+
+test('repeat items from default(...) read the setting, else the device', () => {
+  const manifest = { settings: { options: { kind: 'list', label: 'Modes', of: { choices: { from: { input: 'control', field: 'modes' } } }, max: 4, default: null } } }
+  const inputs = { control: { availability: 'ready', value: { modes: ['auto', 'dry'] } } }
+  const node = { items: { op: 'default', args: [{ bind: 'setting.options' }, { bind: 'control.modes' }] }, limit: 8 }
+  assert.deepEqual(repeatEntries(node, manifest, repeatScope({ options: null }, inputs)).map(entry => entry.item), ['auto', 'dry'])
+  const chosen = repeatEntries(node, manifest, repeatScope({ options: ['x'] }, inputs))
+  assert.deepEqual(chosen.map(entry => entry.item), ['x'])
+  // A list from an input labels each item with itself and has no icon.
+  assert.deepEqual(chosen.map(entry => [entry.itemLabel, entry.itemIcon]), [['x', undefined]])
+})
+
+test('a repeat over fixed choices gives each item its label and icon', () => {
+  const manifest = { settings: { modes: { kind: 'list', label: 'Modes', of: { choices: [{ value: 'cool', label: 'Cool', icon: 'snowflake' }, { value: 'heat', label: 'Heat', icon: 'fire' }] }, max: 4, default: ['heat'] } } }
+  const scope = repeatScope({ modes: ['cool', 'heat'] })
+  const entries = repeatEntries({ items: { bind: 'setting.modes' }, limit: 8 }, manifest, scope)
+  assert.deepEqual(entries.map(entry => [entry.itemLabel, entry.itemIcon]), [['Cool', 'snowflake'], ['Heat', 'fire']])
+  const inside = entry => ({ ...scope, item: entry.item, index: entry.index, itemLabel: entry.itemLabel, itemIcon: entry.itemIcon })
+  assert.equal(evaluate({ bind: 'item.label' }, inside(entries[0])), 'Cool')
+  // A button in the repeat sends the item as its argument.
+  const args = { mode: { bind: 'item' } }
+  assert.deepEqual(entries.map(entry => evaluate(args.mode, inside(entry))), ['cool', 'heat'])
 })

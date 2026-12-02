@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { v2ReportValidator, v2SettingDefaults, v2StandardCapabilities as standardCapabilities, v2WeatherConditions, v2WidgetPackageSchema, v2WidgetPackageSchemaFor as schemaFor } from '@haku/contracts'
-import { bind, choice, templates, defineCapability, defineWidget, format, fromInput, GridRepeat, hourCycle, HStack, Icon, icon, Label, list, number, palette, ramp, scale, setting, Shape, text, Toggle, toggle, validate, Value, VStack } from '@haku/sdk'
+import { bind, choice, templates, defineCapability, defineWidget, format, fromInput, GridRepeat, Repeat, Text, hourCycle, HStack, Icon, icon, Label, list, number, palette, ramp, scale, setting, Shape, text, Toggle, toggle, validate, Value, VStack } from '@haku/sdk'
 import builtins from '@haku/sdk/builtins'
 import { previewCapabilities, previewState } from '../src/preview-data.ts'
 
@@ -272,4 +272,12 @@ test('includes and format.capitalize build expressions', async () => {
   const { includes } = await import('@haku/sdk')
   assert.deepEqual(includes(bind('climate.modes'), 'cool'), { op: 'includes', list: { bind: 'climate.modes' }, value: 'cool' })
   assert.deepEqual(format.capitalize(bind('climate.mode')), { op: 'format', value: { bind: 'climate.mode' }, style: 'capitalize' })
+})
+
+test('Repeat takes a bind or an expression for its items, and a where', () => {
+  const where = { op: 'compare', cmp: 'ne', args: [{ bind: 'item' }, 'off'] }
+  assert.deepEqual(Repeat('control.modes', 4, Text('x')).items, { bind: 'control.modes' })
+  const items = { op: 'default', args: [{ bind: 'setting.modes' }, { bind: 'control.modes' }] }
+  const node = Repeat(items, 4, Icon({ item: 'icon' }), { where })
+  assert.deepEqual([node.items, node.where, node.template.icon], [items, where, { item: 'icon' }])
 })

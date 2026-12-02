@@ -89,7 +89,7 @@ export const Label = (text: Expr, options: Partial<Options<'text', 'text' | 'rol
 export const Title = (text: Expr, options: Partial<Options<'text', 'text' | 'role'>> = {}) => Text(text, { ...options, role: 'title' })
 export const Caption = (text: Expr, options: Partial<Options<'text', 'text' | 'role'>> = {}) => Text(text, { ...options, role: 'caption' })
 export const Value = (value: Expr, options: Options<'value', 'value'> = {}): V2WidgetNode => ({ type: 'value', ...options, value })
-export const Icon = (icon: V2IconName | { asset: string } | { setting: string }, options: Options<'icon', 'icon'> = {}): V2WidgetNode =>
+export const Icon = (icon: V2IconName | { asset: string } | { setting: string } | { item: 'icon' }, options: Options<'icon', 'icon'> = {}): V2WidgetNode =>
   ({ type: 'icon', ...options, icon: typeof icon === 'string' ? { name: icon } : icon })
 export const Image = (source: { asset: string } | Expr, options: Options<'image', 'source'> = {}): V2WidgetNode =>
   ({ type: 'image', ...options, source: source !== null && typeof source === 'object' && ('asset' in source || 'bind' in source) ? source as { asset: string } | { bind: string } : { bind: String(source) } })
@@ -100,10 +100,13 @@ export const Progress = (position: Expr, duration: Expr, options: Options<'progr
   ({ type: 'progress', ...options, position, duration })
 
 // Data.
-export const Repeat = (items: string, limit: number, template: V2WidgetNode, options: Options<'repeat', 'items' | 'limit' | 'template'> = {}): V2WidgetNode =>
-  ({ type: 'repeat', ...options, items: { bind: items }, limit, template })
-export const GridRepeat = (items: string, options: Omit<Options<'gridRepeat', 'items'>, never>): V2WidgetNode =>
-  ({ type: 'gridRepeat', ...options, items: { bind: items } })
+// A repeat's items are a bind path, or an expression that yields a list (a default of lists); `where` keeps the items
+// it holds for, with the item in scope, before the limit applies.
+const itemsOf = (items: string | Expr): Expr => typeof items === 'string' ? { bind: items } : items
+export const Repeat = (items: string | Expr, limit: number, template: V2WidgetNode, options: Options<'repeat', 'items' | 'limit' | 'template'> = {}): V2WidgetNode =>
+  ({ type: 'repeat', ...options, items: itemsOf(items), limit, template })
+export const GridRepeat = (items: string | Expr, options: Omit<Options<'gridRepeat', 'items'>, never>): V2WidgetNode =>
+  ({ type: 'gridRepeat', ...options, items: itemsOf(items) })
 
 // Drawing.
 export const Shape = (shape: Of<'shape'>['shape'], fill: V2Color, options: Common = {}): V2WidgetNode => ({ type: 'shape', ...options, shape, fill })

@@ -2,7 +2,7 @@
 // repeats, drawing and controls. Each reads the display style variables, so Tinted and Low power apply.
 import { useEffect, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { v2SettingDefaults, type V2IconRef, type V2WidgetNode } from '@haku/contracts'
-import { display, evaluate, truthy, type Scope } from './expressions.ts'
+import { display, evaluate, repeatEntries, truthy, type RepeatEntry, type Scope } from './expressions.ts'
 import { namedIcons, type IconData, type IconWeight } from './icons.ts'
 import { available, controlArgument, renderNode, resolveColor, Transition, type Context } from './widget.tsx'
 
@@ -23,8 +23,8 @@ function numeric(item: unknown): number | null {
   if (item && typeof item === 'object' && isNumber((item as { value?: unknown }).value)) return (item as { value: number }).value
   return null
 }
-function within(context: Context, item: unknown, index: number): Context {
-  const scope: Scope = { ...context.scope, item, index }
+function within(context: Context, item: unknown, index: number, entry?: RepeatEntry): Context {
+  const scope: Scope = { ...context.scope, item, index, itemLabel: entry?.itemLabel, itemIcon: entry?.itemIcon }
   return { ...context, scope }
 }
 
@@ -51,6 +51,7 @@ export function Icon({ data, weight = 'regular', label, color }: { data: IconDat
 /** An icon's drawing: a named Haku icon, a bundled asset, or the Haku icon a setting names (its default when unknown). */
 export function iconFor(icon: V2IconRef, context: Context) {
   if ('name' in icon) return namedIcons[icon.name as keyof typeof namedIcons]
+  if ('item' in icon) return context.scope.itemIcon ? namedIcons[context.scope.itemIcon as keyof typeof namedIcons] : undefined
   if ('setting' in icon) {
     const named = (value: unknown) => typeof value === 'string' && Object.hasOwn(namedIcons, value) ? namedIcons[value as keyof typeof namedIcons] : undefined
     return named(context.scope.settings[icon.setting]) ?? named(v2SettingDefaults(context.manifest.settings)[icon.setting])
@@ -113,18 +114,18 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
       </Transition>
     }
     case 'repeat': {
-      const items = list(node.items.bind, context, node.limit)
+      const entries = repeatEntries(node, context.manifest, context.scope)
       return <div key={path} {...common} className="hd2-stack" data-axis={node.axis ?? 'vertical'} data-repeat="" style={gapStyle(node.gap, 1)}>
-        {items.map((item, index) => renderNode(node.template, within(context, item, index), `${path}.${index}`))}
+        {entries.map(entry => renderNode(node.template, within(context, entry.item, entry.index, entry), `${path}.${entry.index}`))}
       </div>
     }
     case 'gridRepeat': {
-      const items = list(node.items.bind, context, node.limit)
+      const entries = repeatEntries(node, context.manifest, context.scope)
       // Cells are square, like a contribution graph or a month grid: column width sets the size.
       const lines = node.flow === 'column' ? { gridTemplateRows: `repeat(${node.lines}, auto)`, gridAutoFlow: 'column', gridAutoColumns: 'minmax(0, 1fr)' }
         : { gridTemplateColumns: `repeat(${node.lines}, minmax(0, 1fr))` }
       return <div key={path} {...common} className="hd2-grid-repeat" style={{ ...lines, gap: `calc(var(--hd2-space) * ${(node.gap ?? 1) * 0.25})` } as CSSProperties}>
-        {items.map((item, index) => <div key={index} className="hd2-cell">{renderNode(node.cell, within(context, item, index), `${path}.${index}`)}</div>)}
+        {entries.map(entry => <div key={entry.index} className="hd2-cell">{renderNode(node.cell, within(context, entry.item, entry.index, entry), `${path}.${entry.index}`)}</div>)}
       </div>
     }
     case 'shape':
