@@ -7344,6 +7344,19 @@
             "maxLength": 120,
             "description": "Integration display name, included in available resource lists for grouping."
           },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The icon the integration suggests for the resource, a name from the Haku icon set (Hugeicons Stroke Rounded). Included in available resource lists; Studio starts a bound widget's icon setting with it."
+          },
           "publishedWidgetCount": {
             "type": "integer",
             "minimum": 0,

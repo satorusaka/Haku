@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { gridProfileSchema } from './display.ts'
 import { v2ActionNameSchema } from './v2-capabilities.ts'
 import { adapterV1CapabilityNameSchema } from './v1-adapter.ts'
+import { v2IconNames } from './v2-icons.ts'
 import { v1ConfigurationSchema, v1DraftParkingSchema } from './v1-publication.ts'
 import { v1RuntimeSnapshotSchema } from './v1-runtime.ts'
 
@@ -40,8 +41,9 @@ export const v1ResourcePageSchema = page(resourceSummary.extend({
 }))
 // Every enabled resource a Space's Editors can bind (ADR-025).
 // With values=true each row carries its capabilities' current reports, for the editor's live preview.
+// icon is the integration's suggestion; an icon this Studio doesn't know reads as none.
 export const v1SpaceResourcePageSchema = page(resourceSummary.extend({
-  integrationName: name.optional(), values: z.record(z.string().max(128), z.unknown()).optional(),
+  integrationName: name.optional(), icon: z.enum(v2IconNames).nullable().optional().catch(null), values: z.record(z.string().max(128), z.unknown()).optional(),
 }))
 export const v1ResourceEnablementSchema = z.object({ id, enabled: z.boolean() })
 export const v1InstalledWidgetPageSchema = page(z.object({

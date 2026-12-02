@@ -5,8 +5,8 @@ import { catalogOf, type CatalogEntry } from "./catalog"
 
 export const sampleLightId = "00000000-0000-4000-8000-000000000010"
 export const sampleResources = [
-  { id: "00000000-0000-4000-8000-000000000011", label: "Desk lamp", availability: "ready", allowDeviceControl: true, capabilities: ["light.power.v1", "control.power.v1", "control.level.v1"] },
-  { id: "00000000-0000-4000-8000-000000000012", label: "Pendant", availability: "ready", allowDeviceControl: false, capabilities: ["light.power.v1", "control.power.v1"] },
+  { id: "00000000-0000-4000-8000-000000000011", label: "Desk lamp", icon: "lamp", availability: "ready", allowDeviceControl: true, capabilities: ["light.power.v1", "control.power.v1", "control.level.v1"] },
+  { id: "00000000-0000-4000-8000-000000000012", label: "Pendant", icon: "bulb", availability: "ready", allowDeviceControl: false, capabilities: ["light.power.v1", "control.power.v1"] },
   { id: "00000000-0000-4000-8000-000000000013", label: "Living room temperature", availability: "ready", allowDeviceControl: false, capabilities: ["sensor.number.v1"] },
 ] as const
 

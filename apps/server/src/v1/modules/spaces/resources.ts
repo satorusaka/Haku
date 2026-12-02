@@ -16,7 +16,7 @@ type ResourceRow = Omit<ResourceSummary, 'availability'> & {
   retired: boolean; enabled: boolean; resourceEnabled: boolean; connected: boolean; generation: string | null
 }
 type CatalogRow = ResourceRow & { disabledAt: Date | null; publishedWidgetCount: number }
-type AvailableRow = ResourceRow & { integrationName: string }
+type AvailableRow = ResourceRow & { integrationName: string; icon: string | null }
 export type ResourceFilter = { q?: string; capability?: string; values?: boolean }
 
 const resourceSummary = `resource.id, resource.integration_id AS "integrationId", resource.label, resource.capabilities,
@@ -79,7 +79,7 @@ export async function listSpaceResources(
 ) {
   await requireSpaceAccess(db, accountId, spaceId)
   const { rows } = await db.query<AvailableRow>(`
-    SELECT ${resourceSummary}, integration.name AS "integrationName"
+    SELECT ${resourceSummary}, integration.name AS "integrationName", resource.icon
     FROM haku_v1.resources AS resource
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id
       AND integration.enabled AND integration.retired_at IS NULL

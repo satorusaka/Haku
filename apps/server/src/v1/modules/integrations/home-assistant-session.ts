@@ -6,7 +6,7 @@ import { HaRejected, HaSocket } from '../../../platform/home-assistant-socket.ts
 import { AdapterProtocolError } from './adapter-ingress.ts'
 import { dialAdapterSocket, resolveHomeAssistantHttp } from './adapter-socket.ts'
 import { readHttpImage } from './bounded-http.ts'
-import { controlAvailable, controlCapabilities, controlDomains, controlLevel, controlMode, controlNumber, controlPower, controlPress, controlReport, controlService } from './home-assistant-controls.ts'
+import { controlAvailable, controlCapabilities, controlDomains, controlIcon, controlLevel, controlMode, controlNumber, controlPower, controlPress, controlReport, controlService } from './home-assistant-controls.ts'
 import type { AdapterSessionOutcome, AdapterSessionUpdate } from './external-session.ts'
 
 const light = 'light.power.v1'
@@ -357,6 +357,12 @@ function entityLabel(item: HomeAssistantState) {
   return label.success ? label.data : item.entity_id.slice(0, 120)
 }
 
+/** The resource as the catalog lists it: its name, capabilities and the icon its domain and device class suggest. */
+function describe(key: string, item: HomeAssistantState, capabilities: string[]): AdapterV1Resource {
+  const icon = adapterV1ResourceSchema.shape.icon.safeParse(controlIcon(item))
+  return { key, label: entityLabel(item), capabilities, ...(icon.success && icon.data ? { icon: icon.data } : {}) }
+}
+
 export async function connectHomeAssistant(
   connection: { generation: string; endpoint: string; credential: string },
   onUpdate: (update: AdapterSessionUpdate, signal: AbortSignal) => Promise<void>,
@@ -441,10 +447,11 @@ export async function connectHomeAssistant(
           }
           const resource = known.get(entity)
           if (!resource || !next) continue
-          const label = entityLabel(next)
           const capabilities = capabilitiesOf(next)
-          if (label !== resource.descriptor.label || (capabilities.length && capabilities.join() !== resource.descriptor.capabilities.join())) {
-            resource.descriptor = { ...resource.descriptor, label, ...(capabilities.length ? { capabilities } : {}) }
+          const described = describe(resource.descriptor.key, next, capabilities.length ? capabilities : resource.descriptor.capabilities)
+          if (described.label !== resource.descriptor.label || described.icon !== resource.descriptor.icon
+            || described.capabilities.join() !== resource.descriptor.capabilities.join()) {
+            resource.descriptor = described
             updates.push(resource.descriptor)
           }
           if (fetched.has(resource.capability)) {
@@ -649,7 +656,7 @@ export async function connectHomeAssistant(
           throw new AdapterProtocolError('Home Assistant entity catalog is invalid.')
         }
         resourceKeys.add(key)
-        const descriptor: AdapterV1Resource = { key, label: entityLabel(item), capabilities }
+        const descriptor = describe(key, item, capabilities)
         const at = reportedTime(item.last_updated)
         const resource = { descriptor, capability, observedAt: at, eventAt: at, available: available(item), state: item }
         known.set(item.entity_id, resource)
