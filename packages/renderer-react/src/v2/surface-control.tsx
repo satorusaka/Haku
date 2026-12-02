@@ -1,6 +1,6 @@
 // Surface controls (ADR-032): when a toggle, button, slider or stepper is a layout's root, the whole tile is the
 // control and its surface shows the state. Content draws on the surface and never takes touches of its own.
-import { useRef, useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import type { V2WidgetNode } from '@haku/contracts'
 import { display, evaluate, truthy } from './expressions.ts'
 import { Icon } from './primitives.tsx'
@@ -42,6 +42,29 @@ export function SurfaceArticle({ node, context, path, article, note }: { node: S
 
 type Props<T extends SurfaceNode['type']> = { node: Extract<SurfaceNode, { type: T }>; context: Context; path: string; article: ArticleProps; note?: ReactNode }
 
+/** A drag must travel this far (CSS px) before it counts as a drag rather than a tap. */
+const dragSlop = 6
+
+/**
+ * Taps only: a drag that starts on a switch or button pages the display instead and never fires the control
+ * (ADR-032). Returns pointer handlers and a guard for the click.
+ */
+function useTap(onTap: () => void) {
+  const start = useRef<{ x: number; y: number; moved: boolean } | null>(null)
+  return {
+    onPointerDown: (event: PointerEvent) => { start.current = { x: event.clientX, y: event.clientY, moved: false } },
+    onPointerMove: (event: PointerEvent) => {
+      const s = start.current
+      if (s && !s.moved && Math.hypot(event.clientX - s.x, event.clientY - s.y) >= dragSlop) s.moved = true
+    },
+    onClick: () => {
+      const moved = start.current?.moved ?? false
+      start.current = null
+      if (!moved) onTap()
+    },
+  }
+}
+
 /** Whether the widget may send this control's action now. */
 function control(context: Context, input: string, action: string) {
   const interactive = !!context.onIntent && available(context, input, action)
@@ -58,12 +81,13 @@ function SurfaceToggle({ node, context, path, article, note }: Props<'toggle'>) 
   const chip = node.presentation === 'chip'
   const inner: Context = { ...context, surface: { lit: isOn, chip } }
   const send = () => { if (ready && arg) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg]: !isOn } }) }
+  const tap = useTap(send)
   // A 1×1 switch changes its glyph as well as its fill, so state never rests on colour alone.
   const fallback = <Icon data={namedIcons.power} />
   return <article {...article} data-control="switch" data-lit={(!chip && isOn) || undefined} data-chip-lit={(chip && isOn) || undefined}
     data-interactive={interactive || undefined}>
     <button type="button" role="switch" className="hd2-surface" aria-checked={isOn} aria-label={controlLabel(context)}
-      aria-disabled={!ready || undefined} data-path={path} onClick={send}>
+      aria-disabled={!ready || undefined} data-path={path} {...tap}>
       <Content node={node} context={inner} path={path} fallback={fallback} />
     </button>
     {note}
@@ -78,10 +102,11 @@ function SurfaceButton({ node, context, path, article, note }: Props<'button'>) 
     return [name, value === null || typeof value !== 'object' ? value : null]
   }))
   const send = () => { if (ready) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args }) }
+  const tap = useTap(send)
   const fallback = <>{node.icon && <Icon data={iconFor(node.icon, context)} />}{label && <span className="hd2-text" data-role="title">{label}</span>}</>
   return <article {...article} data-control="button" data-interactive={interactive || undefined}>
     <button type="button" className="hd2-surface" aria-label={label ?? controlLabel(context)} aria-disabled={!ready || undefined}
-      data-path={path} onClick={send}>
+      data-path={path} {...tap}>
       <Content node={node} context={{ ...context, surface: {} }} path={path} fallback={<div className="hd2-surface-content" data-fallback>{fallback}</div>} />
     </button>
     {note}
@@ -93,8 +118,27 @@ export function iconFor(icon: { name: string } | { asset: string }, context: Con
   return context.manifest.assets?.icons?.[icon.asset]
 }
 
-/** A drag must travel this far (CSS px) before it counts as a drag rather than a tap. */
-const dragSlop = 6
+/** How often a slider sends while dragging a light, so the room follows the finger without flooding the hub. */
+const sliderThrottleMs = 300
+
+/** How long a control shows its own value without a report confirming it. */
+const settleMs = 5000
+
+/** A value the control shows until the next report arrives (or a few seconds pass with none). */
+function useSettled(reported: unknown) {
+  const [value, setValue] = useState<number | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => { setValue(null) }, [reported])
+  useEffect(() => () => clearTimeout(timer.current), [])
+  return {
+    value,
+    hold: (next: number) => {
+      setValue(next)
+      clearTimeout(timer.current)
+      timer.current = setTimeout(() => setValue(null), settleMs)
+    },
+  }
+}
 
 function SurfaceSlider({ node, context, path, article, note }: Props<'slider'>) {
   const reported = evaluate(node.value, context.scope)
@@ -102,23 +146,37 @@ function SurfaceSlider({ node, context, path, article, note }: Props<'slider'>) 
   const gesture = useRef<{ x: number; y: number; start: number; size: number; moved: boolean; id: number } | null>(null)
   const arg = controlArgument(context, node.input, node.action)
   const { interactive, ready } = control(context, node.input, node.action)
+  // The last value sent and when; a value waiting for the previous command to finish, sent when it does.
+  const sent = useRef<{ value: unknown; at: number }>({ value: undefined, at: 0 })
+  const queued = useRef<number | null>(null)
+  const live = context.manifest.inputs[node.input]?.capability.startsWith('light.') ?? false
   const tap = node.tap
   const tapArg = tap ? controlArgument(context, node.input, tap.action) : undefined
   const tapReady = !!tap && !!tapArg && control(context, node.input, tap.action).ready
   const vertical = node.axis === 'vertical'
   const current = isNumber(reported) ? reported : node.min
-  const value = dragging ?? current
+  // After release the tile holds the released value until the report catches up, so the level never jumps back.
+  const settled = useSettled(reported)
+  const value = dragging ?? settled.value ?? current
   const fraction = (clamp(value, node.min, node.max) - node.min) / (node.max - node.min)
   const label = controlLabel(context)
   const send = (next: number) => {
-    if (ready && arg && next !== reported) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg]: next } })
+    if (!arg || next === reported || next === sent.current.value) return
+    if (!ready) { queued.current = next; return }
+    queued.current = null
+    sent.current = { value: next, at: Date.now() }
+    context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg]: next } })
   }
+  // A release while the previous command is still pending goes out once it finishes, so the last value always lands.
+  useEffect(() => {
+    if (ready && queued.current !== null && gesture.current === null) send(queued.current)
+  })
+  useEffect(() => { sent.current = { value: undefined, at: 0 } }, [reported])
   const toggle = () => {
     if (!tap || !tapReady || !tapArg) return
     context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: tap.action, args: { [tapArg]: !truthy(evaluate(tap.value, context.scope)) } })
   }
-  const valueAt = (event: PointerEvent) => {
-    const g = gesture.current!
+  const valueAt = (g: NonNullable<typeof gesture.current>, event: PointerEvent) => {
     const rtl = getComputedStyle(event.currentTarget).direction === 'rtl'
     // Relative drag: the full tile length covers the full range, from wherever the finger starts.
     const delta = vertical ? (g.y - event.clientY) / g.size : ((event.clientX - g.x) / g.size) * (rtl ? -1 : 1)
@@ -137,16 +195,19 @@ function SurfaceSlider({ node, context, path, article, note }: Props<'slider'>) 
     if (!g || g.id !== event.pointerId) return
     if (!g.moved && Math.hypot(event.clientX - g.x, event.clientY - g.y) < dragSlop) return
     g.moved = true
-    if (ready) setDragging(valueAt(event))
+    const next = valueAt(g, event)
+    setDragging(next)
+    // Lights follow the finger: throttled updates while dragging, then one command on release.
+    if (live && ready && Date.now() - sent.current.at >= sliderThrottleMs) send(next)
   }
   const onPointerUp = (event: PointerEvent<HTMLDivElement>) => {
     const g = gesture.current
     gesture.current = null
     if (!g || g.id !== event.pointerId) return
     if (!g.moved) { toggle(); return }
-    const next = ready ? valueAt(event) : current
+    const next = valueAt(g, event)
     setDragging(null)
-    send(next)
+    if (interactive) { settled.hold(next); send(next) }
   }
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const step = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[event.key]
@@ -171,15 +232,52 @@ function SurfaceSlider({ node, context, path, article, note }: Props<'slider'>) 
   </article>
 }
 
+/** A stepper sends one command this long after the last change, so a run of taps is one request. */
+const stepperDebounceMs = 600
+/** Hold to repeat: the first repeat after this delay, then one step per interval. */
+const repeatDelayMs = 400
+const repeatIntervalMs = 120
+
 function SurfaceStepper({ node, context, path, article, note }: Props<'stepper'>) {
   const reported = evaluate(node.value, context.scope)
-  const value = isNumber(reported) ? reported : node.min
+  const current = isNumber(reported) ? reported : node.min
+  const settled = useSettled(reported)
+  const value = settled.value ?? current
+  // The latest local value, read by timers that outlive a render.
+  const latest = useRef(value)
+  latest.current = value
   const arg = controlArgument(context, node.input, node.action)
   const { interactive, ready } = control(context, node.input, node.action)
   const vertical = node.axis === 'vertical'
-  const send = (next: number) => {
-    const clamped = fixed(clamp(next, node.min, node.max), node.step)
-    if (ready && arg && clamped !== value) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg]: clamped } })
+  const debounce = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const repeat = useRef<{ timer: ReturnType<typeof setTimeout>; fired: boolean } | null>(null)
+  useEffect(() => () => { clearTimeout(debounce.current); if (repeat.current) clearTimeout(repeat.current.timer) }, [])
+  // Timers call the latest render's commit, so they see the current report and readiness.
+  const commit = useRef(() => {})
+  commit.current = () => {
+    const next = latest.current
+    if (ready && arg && next !== reported) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg]: next } })
+  }
+  // The number changes at once; the command goes out once the changes stop.
+  const step = (direction: number) => {
+    if (!ready) return
+    const next = fixed(clamp(latest.current + direction * node.step, node.min, node.max), node.step)
+    if (next === latest.current) return
+    latest.current = next
+    settled.hold(next)
+    clearTimeout(debounce.current)
+    debounce.current = setTimeout(() => commit.current(), stepperDebounceMs)
+  }
+  // A drag that starts on a half pages the display: it stops any repeat and the release does not step.
+  const press = useRef<{ x: number; y: number; moved: boolean } | null>(null)
+  const stopRepeat = () => { if (repeat.current) clearTimeout(repeat.current.timer) }
+  const startRepeat = (event: PointerEvent, direction: 1 | -1) => {
+    press.current = { x: event.clientX, y: event.clientY, moved: false }
+    stopRepeat()
+    const tick = (delay: number) => {
+      repeat.current = { fired: true, timer: setTimeout(() => { step(direction); tick(repeatIntervalMs) }, delay) }
+    }
+    repeat.current = { fired: false, timer: setTimeout(() => { step(direction); tick(repeatIntervalMs) }, repeatDelayMs) }
   }
   const label = controlLabel(context)
   const shown = <span className="hd2-value" data-size={vertical ? 'medium' : 'small'}>
@@ -188,17 +286,29 @@ function SurfaceStepper({ node, context, path, article, note }: Props<'stepper'>
   </span>
   const half = (direction: 1 | -1) => <button type="button" className="hd2-half" data-direction={direction > 0 ? 'increase' : 'decrease'}
     aria-label={direction > 0 ? 'Increase' : 'Decrease'} aria-disabled={!ready || (direction > 0 ? value >= node.max : value <= node.min) || undefined}
-    onClick={() => send(value + direction * node.step)}>
+    onPointerDown={event => startRepeat(event, direction)} onPointerUp={stopRepeat} onPointerLeave={stopRepeat} onPointerCancel={stopRepeat}
+    onPointerMove={event => {
+      const p = press.current
+      if (p && !p.moved && Math.hypot(event.clientX - p.x, event.clientY - p.y) >= dragSlop) { p.moved = true; stopRepeat() }
+    }}
+    onClick={() => {
+      // A hold that already repeated has made its changes, and a drag pages; a plain tap (or keyboard press) steps once.
+      const held = repeat.current?.fired ?? false
+      const moved = press.current?.moved ?? false
+      repeat.current = null
+      press.current = null
+      if (!held && !moved) step(direction)
+    }}>
     <Icon data={direction > 0 ? namedIcons.plus : namedIcons.minus} />
   </button>
   return <article {...article} data-control="stepper" data-axis={node.axis ?? 'horizontal'} data-interactive={interactive || undefined}>
     <div className="hd2-surface" role="spinbutton" tabIndex={interactive ? 0 : -1} aria-label={label} aria-valuemin={node.min} aria-valuemax={node.max}
       aria-valuenow={value} aria-disabled={!ready || undefined} data-path={path}
       onKeyDown={event => {
-        const step = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[event.key]
-        if (step === undefined) return
+        const direction = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[event.key]
+        if (direction === undefined) return
         event.preventDefault()
-        send(value + step * node.step)
+        step(direction)
       }}>
       {vertical ? <>{half(1)}{half(-1)}</> : <>{half(-1)}{half(1)}</>}
       <div className="hd2-stepper-face" aria-hidden>

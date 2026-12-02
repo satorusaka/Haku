@@ -1,0 +1,106 @@
+// Surface control gestures (ADR-032, HAK-136): stepper debounce and hold to repeat, slider throttling and release,
+// and drags on switches that page instead of firing.
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { v2StandardCapabilities, type V2CapabilityRegistry, type V2WidgetNode, type V2WidgetPackage } from '@haku/contracts'
+import { WidgetV2, type DisplayWidget, type WidgetIntent } from '@haku/renderer-react'
+
+const integer = { type: 'integer', minimum: 0, maximum: 100 } as const
+const set = (name: string, schema: object) => ({ args: { type: 'object', properties: { [name]: schema }, required: [name] } })
+const capabilities = {
+  ...v2StandardCapabilities,
+  'light.test-dimmer.v1': {
+    report: { type: 'object', properties: { isOn: { type: 'boolean' }, level: integer }, required: ['isOn'] },
+    actions: { setPower: set('isOn', { type: 'boolean' }), setLevel: set('level', integer) },
+  },
+  'test.setpoint.v1': { report: { type: 'object', properties: { target: { type: 'number' } }, required: ['target'] }, actions: { setTarget: set('target', { type: 'number', minimum: 5, maximum: 35 }) } },
+} as V2CapabilityRegistry
+
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const widget: DisplayWidget = { id: id(1), definitionId: id(2), settings: {}, bindings: { x: id(3) } }
+
+function mount(capability: string, footprint: string, root: V2WidgetNode, value: unknown, actions: string[]) {
+  const manifest: V2WidgetPackage = { formatVersion: 2, key: 'test.surface', release: '1.0.0', title: 'Test', inputs: { x: { capability } }, settingDefaults: {}, layouts: [{ footprint, root }] }
+  const intents: WidgetIntent[] = []
+  const [cols = 0, rows = 0] = footprint.split('x').map(Number)
+  render(<WidgetV2 widget={widget} manifest={manifest} cols={cols} rows={rows} capabilities={capabilities} onIntent={intent => intents.push(intent)}
+    state={{ instanceId: widget.id, availableActions: actions.map(action => ({ inputKey: 'x', action: action as 'setPower' })),
+      inputs: { x: { availability: 'ready', receivedAt: new Date().toISOString(), value: value as never } } }} />)
+  return intents
+}
+
+beforeEach(() => { vi.useFakeTimers() })
+afterEach(() => { vi.useRealTimers() })
+
+describe('stepper', () => {
+  const stepper: V2WidgetNode = { type: 'stepper', input: 'x', action: 'setTarget', value: { bind: 'x.target' }, min: 5, max: 35, step: 0.5, unit: '°' }
+
+  it('updates the number at once and sends one command after the taps stop', () => {
+    const intents = mount('test.setpoint.v1', '2x1', stepper, { target: 21 }, ['setTarget'])
+    const increase = screen.getByRole('button', { name: 'Increase' })
+    for (let i = 0; i < 3; i += 1) fireEvent.click(increase)
+    expect(screen.getByRole('spinbutton')).toHaveAttribute('aria-valuenow', '22.5')
+    act(() => { vi.advanceTimersByTime(500) })
+    expect(intents).toHaveLength(0)
+    act(() => { vi.advanceTimersByTime(200) })
+    expect(intents.map(intent => intent.args)).toEqual([{ target: 22.5 }])
+  })
+
+  it('repeats while held and does not step again on release', () => {
+    const intents = mount('test.setpoint.v1', '2x1', stepper, { target: 21 }, ['setTarget'])
+    const decrease = screen.getByRole('button', { name: 'Decrease' })
+    fireEvent.pointerDown(decrease, { clientX: 10, clientY: 10 })
+    act(() => { vi.advanceTimersByTime(400 + 120 * 2) })
+    fireEvent.pointerUp(decrease)
+    fireEvent.click(decrease)
+    expect(screen.getByRole('spinbutton')).toHaveAttribute('aria-valuenow', '19.5')
+    act(() => { vi.advanceTimersByTime(700) })
+    expect(intents.map(intent => intent.args)).toEqual([{ target: 19.5 }])
+  })
+})
+
+describe('slider', () => {
+  const slider: V2WidgetNode = { type: 'slider', input: 'x', action: 'setLevel', value: { bind: 'x.level' }, min: 0, max: 100, step: 1, axis: 'horizontal',
+    tap: { action: 'setPower', value: { bind: 'x.isOn' } } }
+  const rect = { x: 0, y: 0, left: 0, top: 0, width: 200, height: 70, right: 200, bottom: 70, toJSON: () => ({}) }
+
+  it('drags relative to the whole tile, throttles a light while dragging, and sends the release', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(rect as DOMRect)
+    const intents = mount('light.test-dimmer.v1', '2x1', slider, { isOn: true, level: 20 }, ['setLevel', 'setPower'])
+    const track = screen.getByRole('slider')
+    fireEvent.pointerDown(track, { clientX: 100, clientY: 30, pointerId: 1 })
+    fireEvent.pointerMove(track, { clientX: 120, clientY: 30, pointerId: 1 }) // +10%
+    fireEvent.pointerMove(track, { clientX: 140, clientY: 30, pointerId: 1 }) // +20%, inside the throttle window
+    expect(track).toHaveAttribute('aria-valuenow', '40')
+    expect(intents.map(intent => intent.args)).toEqual([{ level: 30 }])
+    act(() => { vi.advanceTimersByTime(300) })
+    fireEvent.pointerUp(track, { clientX: 160, clientY: 30, pointerId: 1 }) // +30%
+    expect(intents.map(intent => intent.args)).toEqual([{ level: 30 }, { level: 50 }])
+    // The released level holds until the report catches up.
+    expect(track).toHaveAttribute('aria-valuenow', '50')
+  })
+
+  it('toggles power on a tap', () => {
+    const intents = mount('light.test-dimmer.v1', '2x1', slider, { isOn: true, level: 20 }, ['setLevel', 'setPower'])
+    const track = screen.getByRole('slider')
+    fireEvent.pointerDown(track, { clientX: 100, clientY: 30, pointerId: 1 })
+    fireEvent.pointerUp(track, { clientX: 101, clientY: 30, pointerId: 1 })
+    expect(intents).toEqual([expect.objectContaining({ action: 'setPower', args: { isOn: false } })])
+  })
+})
+
+describe('switch', () => {
+  const toggle: V2WidgetNode = { type: 'toggle', input: 'x', action: 'setPower', value: { bind: 'x.isOn' } }
+
+  it('fires on a tap but not when a drag starts on it', () => {
+    const intents = mount('light.test-dimmer.v1', '2x1', toggle, { isOn: false }, ['setPower'])
+    const surface = screen.getByRole('switch')
+    fireEvent.pointerDown(surface, { clientX: 10, clientY: 10 })
+    fireEvent.pointerMove(surface, { clientX: 60, clientY: 12 })
+    fireEvent.click(surface)
+    expect(intents).toHaveLength(0)
+    fireEvent.pointerDown(surface, { clientX: 10, clientY: 10 })
+    fireEvent.click(surface)
+    expect(intents.map(intent => intent.args)).toEqual([{ isOn: true }])
+  })
+})
