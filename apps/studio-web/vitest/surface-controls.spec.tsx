@@ -228,7 +228,7 @@ describe('tinted weather (ADR-032)', async () => {
     state={{ instanceId: widget.id, availableActions: [], inputs: { weather: { availability: 'ready', receivedAt: new Date().toISOString(), value: value as never } } }} />)
   const tint = () => (document.querySelector('article.hd2') as HTMLElement).style.getPropertyValue('--hd2-custom')
 
-  it('takes its colour from the condition and shows the next six hours with the chance of rain as dots', () => {
+  it('takes its colour from the condition and shows the next six hours with the chance of rain as eight dots', () => {
     mountWeather(report('rainy'))
     expect(document.querySelector('article.hd2')).toHaveAttribute('data-on', 'custom')
     const rainy = tint()
@@ -237,9 +237,9 @@ describe('tinted weather (ADR-032)', async () => {
     expect(screen.getByText('08')).toBeInTheDocument()
     expect(screen.getByText('13')).toBeInTheDocument()
     expect(screen.queryByText('14')).toBeNull()
-    // 40% lights three of 08's six dots; 0% lights none of the other hours'.
-    expect(document.querySelectorAll('.hd2-well .hd2-shape').length).toBe(36)
-    expect([...document.querySelectorAll('.hd2-well .hd2-shape')].filter(dot => (dot as HTMLElement).style.background.includes('accent')).length).toBe(3)
+    // 40% lights four of 08's eight dots; 0% lights none of the other hours'.
+    expect(document.querySelectorAll('.hd2-well .hd2-shape').length).toBe(48)
+    expect([...document.querySelectorAll('.hd2-well .hd2-shape')].filter(dot => (dot as HTMLElement).style.background.includes('accent')).length).toBe(4)
     document.body.innerHTML = ''
     mountWeather(report('sunny'), 2)
     expect(tint()).not.toBe(rainy)

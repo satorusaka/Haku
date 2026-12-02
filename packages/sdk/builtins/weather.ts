@@ -4,7 +4,7 @@ import { defineWidget, setting, templates } from '../src/index.ts'
 // the satin finish: the place, glyph, temperature and when rain is next likely; 4×2 adds a well of the next six hours
 // with the chance of rain as dots.
 export default defineWidget({
-  key: 'haku.weather', release: '1.0.0', title: 'Weather',
+  key: 'haku.weather', release: '1.1.0', title: 'Weather',
   inputs: { weather: 'weather.forecast.v1' },
   settings: { label: 'Weather' },
   palette: templates.weatherPalette,
