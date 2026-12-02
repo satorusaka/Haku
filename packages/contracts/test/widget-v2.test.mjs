@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { contrastRatio, v2LayoutShape, v2NodeBudget, v2WidgetPackageSchema, v2WidgetPackageSchemaFor } from '@haku/contracts'
+import { contrastRatio, v2LayoutShape, v2NodeBudget, v2SettingDefaults, v2SettingValueIssue, v2WidgetPackageSchema, v2WidgetPackageSchemaFor } from '@haku/contracts'
 
 const light = {
   formatVersion: 2, key: 'example.light', release: '2.0.0', title: 'Light',
   inputs: { light: { capability: 'light.power.v1' } },
-  settingDefaults: { label: 'Lamp' },
+  settings: { label: { kind: 'text', label: 'Name', default: 'Lamp' } },
   layouts: [
     {
       footprint: '2x2',
@@ -32,7 +32,7 @@ const extension = { 'github.contributions.v1': { report: {
 const contributions = {
   formatVersion: 2, key: 'github.contributions', release: '1.0.0', title: 'Contributions',
   inputs: { contrib: { capability: 'github.contributions.v1' } },
-  settingDefaults: {},
+  settings: {},
   palette: { leaf: { light: '#1f6f3d', dark: '#7ee2a0' } },
   layouts: [{
     footprint: '4x2',
@@ -54,7 +54,7 @@ test('a version 2 package with one layout per footprint validates', () => {
 })
 
 test('version 2 does not accept version 1 packages', () => {
-  const v1 = { formatVersion: 1, key: 'example.clock', release: '1.0.0', title: 'Clock', footprints: [{ cols: 2, rows: 2 }], inputs: {}, settingDefaults: {}, root: { type: 'date', style: 'long' } }
+  const v1 = { formatVersion: 1, key: 'example.clock', release: '1.0.0', title: 'Clock', footprints: [{ cols: 2, rows: 2 }], inputs: {}, settings: {}, root: { type: 'date', style: 'long' } }
   assert.equal(v2WidgetPackageSchema.safeParse(v1).success, false)
 })
 
@@ -281,4 +281,68 @@ test('a button inside a tile may be a pill', () => {
   ] } }])
   assert.ok(v2WidgetPackageSchema.safeParse(pill('pill')).success, JSON.stringify(v2WidgetPackageSchema.safeParse(pill('pill')).error?.issues))
   assert.equal(v2WidgetPackageSchema.safeParse(pill('round')).success, false)
+})
+
+const climateInputs = { control: { capability: 'climate.control.v1' } }
+const withSettings = (settings, inputs = climateInputs) => ({ ...light, inputs: { ...light.inputs, ...inputs }, settings: { ...light.settings, ...settings } })
+const fixed = [{ value: 'heat', label: 'Heat', icon: 'fire' }, { value: 'cool', label: 'Cool' }]
+const fixedList = { kind: 'list', label: 'Modes', of: { choices: fixed }, max: 4, default: ['heat'] }
+const fromList = { kind: 'list', label: 'Modes', of: { choices: { from: { input: 'control', field: 'modes' } } }, max: 4, default: null }
+
+test('a widget declares typed settings', () => {
+  const settings = { label: { kind: 'text', label: 'Name', default: 'Climate' }, modes: fixedList, follow: fromList, hours: { kind: 'hourCycle', label: 'Clock', default: 'h12' } }
+  const result = v2WidgetPackageSchema.safeParse(withSettings(settings))
+  assert.ok(result.success, JSON.stringify(result.error?.issues))
+})
+
+test('settingDefaults is no longer accepted', () => {
+  const result = v2WidgetPackageSchema.safeParse({ ...light, settingDefaults: { label: 'Lamp' } })
+  assert.equal(result.success, false)
+  assert.ok(result.error.issues.some(issue => issue.code === 'unrecognized_keys'))
+})
+
+test('declarations are checked', () => {
+  const bad = (settings, inputs) => assert.equal(v2WidgetPackageSchema.safeParse(withSettings(settings, inputs)).success, false, JSON.stringify(settings))
+  bad(Object.fromEntries(Array.from({ length: 33 }, (_, i) => [`s${i}`, { kind: 'toggle', label: 'T', default: true }])))
+  bad({ a: { kind: 'text', label: 'x'.repeat(65), default: 'a' } })
+  bad({ a: { kind: 'choice', label: 'C', choices: [fixed[0], fixed[0]], default: 'heat' } })
+  bad({ a: { kind: 'choice', label: 'C', choices: Array.from({ length: 25 }, (_, i) => ({ value: `v${i}`, label: 'V' })), default: 'v0' } })
+  bad({ a: { ...fixedList, max: 17 } })
+  bad({ a: { ...fixedList, max: 1, default: ['heat', 'cool'] } })
+  bad({ a: { ...fixedList, default: ['steam'] } })
+  bad({ a: { kind: 'hourCycle', label: 'Clock', default: 'h24' } })
+  bad({ a: { kind: 'icon', label: 'Icon', default: 'not-an-icon' } })
+  bad({ a: { kind: 'toggle', label: 'T', default: true, nullable: true } })
+  bad({ a: { ...fromList, of: { choices: { from: { input: 'nowhere', field: 'modes' } } } } })
+  bad({ a: { ...fromList, of: { choices: { from: { input: 'control', field: 'target' } } } } })
+  bad({ a: { ...fromList, offeredBy: { input: 'control', field: 'modes' } } })
+  bad({ a: { ...fixedList, offeredBy: { input: 'control', field: 'target' } } })
+  bad({ a: { ...fixedList, default: null } })
+  const offered = v2WidgetPackageSchema.safeParse(withSettings({ a: { ...fixedList, offeredBy: { input: 'control', field: 'modes' } } }))
+  assert.ok(offered.success, JSON.stringify(offered.error?.issues))
+})
+
+test('setting values are checked against declarations', () => {
+  const list = { ...fixedList, of: { choices: [...fixed, { value: 'off', label: 'Off' }] } }
+  assert.equal(v2SettingValueIssue(list, ['heat', 'cool']), null)
+  for (const value of [['heat', 'heat'], ['heat', 'cool', 'off', 'a', 'b'], 'heat', ['steam']]) assert.equal(typeof v2SettingValueIssue(list, value), 'string', JSON.stringify(value))
+  assert.equal(typeof v2SettingValueIssue({ kind: 'text', label: 'T', default: 'a', maxLength: 64 }, 'x'.repeat(65)), 'string')
+  assert.equal(typeof v2SettingValueIssue({ kind: 'number', label: 'N', default: 1, max: 5 }, 7), 'string')
+  assert.equal(typeof v2SettingValueIssue({ kind: 'text', label: 'T', default: 'a' }, null), 'string')
+  assert.equal(v2SettingValueIssue({ kind: 'text', label: 'T', default: 'a', nullable: true }, null), null)
+  assert.equal(v2SettingValueIssue(fromList, ['anything', 'else']), null)
+  assert.equal(typeof v2SettingValueIssue(fromList, ['a', 'a']), 'string')
+  assert.equal(typeof v2SettingValueIssue(fromList, ['a', 'b', 'c', 'd', 'e']), 'string')
+})
+
+test('v2SettingDefaults maps declarations to their defaults', () => {
+  assert.deepEqual(v2SettingDefaults({ label: { kind: 'text', label: 'Name', default: 'Lamp' }, modes: fixedList, follow: fromList }), { label: 'Lamp', modes: ['heat'], follow: null })
+})
+
+test('an icon reference to a setting needs a declared icon setting', () => {
+  const widget = settings => withSettings(settings, {})
+  const root = { type: 'icon', icon: { setting: 'glyph' } }
+  const make = settings => ({ ...widget(settings), layouts: [{ footprint: '1x1', root }] })
+  assert.equal(v2WidgetPackageSchema.safeParse(make({ glyph: { kind: 'text', label: 'Glyph', default: 'fire' } })).success, false)
+  assert.ok(v2WidgetPackageSchema.safeParse(make({ glyph: { kind: 'icon', label: 'Glyph', default: 'fire' } })).success)
 })

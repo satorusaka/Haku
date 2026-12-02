@@ -3,6 +3,7 @@
 import { z } from 'zod'
 import { v2CapabilityNameSchema, v2ResolveField, v2StandardCapabilities, type V2CapabilityRegistry, type V2ScalarSchema, type V2ValueSchema } from './v2-capabilities.ts'
 import { v2IconNames, type V2IconName } from './v2-icons.ts'
+import { v2SettingDeclaration, type V2SettingDeclaration } from './v2-settings.ts'
 
 export { v2StandardCapabilities, type V2CapabilityContract, type V2CapabilityRegistry } from './v2-capabilities.ts'
 
@@ -266,7 +267,7 @@ const structure = z.strictObject({
   title: boundedText(120),
   inputs: z.record(key, z.strictObject({ capability: capabilityName })).refine(inputs => Object.keys(inputs).length <= 32, 'A widget declares at most 32 inputs.')
     .refine(inputs => !Object.hasOwn(inputs, 'status'), 'status is reserved for the widget\'s status; name the input something else.'),
-  settingDefaults: z.record(key, scalar).refine(settings => Object.keys(settings).length <= 32, 'A widget declares at most 32 settings.'),
+  settings: z.record(key, v2SettingDeclaration).refine(settings => Object.keys(settings).length <= 32, 'A widget declares at most 32 settings.'),
   palette: z.record(key, z.strictObject({ light: hex, dark: hex })).refine(palette => Object.keys(palette).length <= 16, 'A palette holds at most 16 colours.').optional(),
   container: z.strictObject({ shape: shape.optional(), background: background.optional() }).optional(),
   assets: z.strictObject({
@@ -319,6 +320,21 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
   for (const [name, input] of Object.entries(inputs)) {
     if (!allowUnknownCapabilities && !Object.hasOwn(capabilities, input.capability)) invalid(['inputs', name, 'capability'], `Unknown capability ${input.capability}.`)
   }
+  // A choice source or offeredBy names a declared input and a field its capability reports as an array of strings.
+  const checkSource = (source: { input: string; field: string }, at: (string | number)[]) => {
+    if (!Object.hasOwn(inputs, source.input)) return invalid([...at, 'input'], `Declare input ${source.input} in inputs.`)
+    const capability = inputs[source.input]?.capability ?? ''
+    const contract = Object.hasOwn(capabilities, capability) ? capabilities[capability] : undefined
+    if (!contract) return
+    const field = v2ResolveField(contract.report, source.field.split('.'))
+    if (field?.type !== 'array' || field.items.type !== 'string') invalid([...at, 'field'], `${capability} field ${source.field} must be an array of strings.`)
+  }
+  for (const [name, setting] of Object.entries(manifest.settings)) {
+    const sourced = setting.kind === 'list' ? setting.of.choices : 'choices' in setting ? setting.choices : undefined
+    const at = setting.kind === 'list' ? ['settings', name, 'of', 'choices', 'from'] : ['settings', name, 'choices', 'from']
+    if (sourced && !Array.isArray(sourced)) checkSource(sourced.from, at)
+    if (setting.kind === 'list' && setting.offeredBy) checkSource(setting.offeredBy, ['settings', name, 'offeredBy'])
+  }
   const palette = manifest.palette ?? {}
   const icons = manifest.assets?.icons ?? {}
   const images = manifest.assets?.images ?? {}
@@ -328,10 +344,8 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
   const checkIcon = (icon: V2IconRef, at: (string | number)[]) => {
     if ('asset' in icon && !Object.hasOwn(icons, icon.asset)) invalid([...at, 'asset'], `Declare icon ${icon.asset} in assets.`)
     if ('setting' in icon) {
-      const fallback = Object.hasOwn(manifest.settingDefaults, icon.setting) ? manifest.settingDefaults[icon.setting] : undefined
-      if (typeof fallback !== 'string' || !(v2IconNames as readonly string[]).includes(fallback)) {
-        invalid([...at, 'setting'], `Declare setting ${icon.setting} in settingDefaults with a Haku icon name as its default.`)
-      }
+      const declared = Object.hasOwn(manifest.settings, icon.setting) ? manifest.settings[icon.setting] : undefined
+      if (declared?.kind !== 'icon') invalid([...at, 'setting'], `Declare setting ${icon.setting} in settings with kind icon.`)
     }
   }
 
@@ -447,7 +461,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
     }
     if (root === 'setting') {
       const [field] = fields
-      if (!field || fields.length > 1 || !Object.hasOwn(manifest.settingDefaults, field)) invalid(path, `Declare setting ${field ?? ''} in settingDefaults.`)
+      if (!field || fields.length > 1 || !Object.hasOwn(manifest.settings, field)) invalid(path, `Declare setting ${field ?? ''} in settings.`)
       return undefined
     }
     if (!Object.hasOwn(inputs, root)) {
