@@ -16,9 +16,10 @@ export function only<F extends string, K extends F>(layouts: Layouts<F>, ...foot
   return Object.fromEntries(footprints.map(footprint => [footprint, layouts[footprint]])) as Layouts<K>
 }
 
-/** The state line under a name: one text for on, one for off, so the words are the author's. */
-function stateLine(value: Expr, words: { on: string; off: string }) {
-  return [Label(words.on, { when: value }), Label(words.off, { when: not(value) })]
+/** The state line under a name: one text for on, one for off, so the words are the author's; a group partly on shows its count. */
+function stateLine(value: Expr, words: { on: string; off: string }, group?: SwitchOptions['group']) {
+  if (!group) return [Label(words.on, { when: value }), Label(words.off, { when: not(value) })]
+  return [Label(group.count, { when: and(value, group.mixed) }), Label(words.on, { when: and(value, not(group.mixed)) }), Label(words.off, { when: not(value) })]
 }
 const nameBlock = (name: Expr, lines: V2WidgetNode[]) => VStack([Title(name, { lines: 1 }), ...lines], { gap: 0 })
 
@@ -31,25 +32,27 @@ export type SwitchOptions = {
   icon: IconRef
   /** The words under the name. */
   state?: { on: string; off: string }
+  /** A group of devices: `mixed` is true when only some are on, and `count` reads like "2 of 4". */
+  group?: { mixed: Expr; count: Expr }
 }
 
 /** A switch: tap anywhere; off is the standard surface and on is lit (1×1 circle, 2×1 pill, 2×2 tile). */
-export function Switch({ input, action = 'setPower', value, name, icon, state = { on: 'On', off: 'Off' } }: SwitchOptions): Layouts<'1x1' | '2x1' | '2x2'> {
-  const toggle = (content: V2WidgetNode[]) => Toggle(input, action, value, { content })
+export function Switch({ input, action = 'setPower', value, name, icon, state = { on: 'On', off: 'Off' }, group }: SwitchOptions): Layouts<'1x1' | '2x1' | '2x2'> {
+  const toggle = (content: V2WidgetNode[]) => Toggle(input, action, value, { content, ...(group ? { mixed: group.mixed } : {}) })
   return {
     '1x1': toggle([Icon(icon)]),
-    '2x1': toggle([HStack([Icon(icon), nameBlock(name, stateLine(value, state))], { gap: 3 })]),
-    '2x2': toggle([Icon(icon), nameBlock(name, stateLine(value, state))]),
+    '2x1': toggle([HStack([Icon(icon), nameBlock(name, stateLine(value, state, group))], { gap: 3 })]),
+    '2x2': toggle([Icon(icon), nameBlock(name, stateLine(value, state, group))]),
   }
 }
 
 /** An icon switch: a neutral surface whose icon chip is lit when on. For locks and crowded switch rows. */
-export function IconSwitch({ input, action = 'setPower', value, name, icon, state = { on: 'On', off: 'Off' } }: SwitchOptions): Layouts<'1x1' | '2x1' | '2x2'> {
-  const toggle = (content: V2WidgetNode[]) => Toggle(input, action, value, { presentation: 'chip', content })
+export function IconSwitch({ input, action = 'setPower', value, name, icon, state = { on: 'On', off: 'Off' }, group }: SwitchOptions): Layouts<'1x1' | '2x1' | '2x2'> {
+  const toggle = (content: V2WidgetNode[]) => Toggle(input, action, value, { presentation: 'chip', content, ...(group ? { mixed: group.mixed } : {}) })
   return {
     '1x1': toggle([Icon(icon)]),
-    '2x1': toggle([HStack([Icon(icon), nameBlock(name, stateLine(value, state))], { gap: 3 })]),
-    '2x2': toggle([Icon(icon), nameBlock(name, stateLine(value, state))]),
+    '2x1': toggle([HStack([Icon(icon), nameBlock(name, stateLine(value, state, group))], { gap: 3 })]),
+    '2x2': toggle([Icon(icon), nameBlock(name, stateLine(value, state, group))]),
   }
 }
 

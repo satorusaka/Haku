@@ -241,9 +241,10 @@ function ReactDisplay() {
   const capabilities = snapshotCapabilities(state.snapshot)
   // Page overrides apply to the page on screen; light and dark stay per display (ADR-027). Behind the screen saver
   // shaders hold still.
-  const style = { ...displayStyle(settings, night, onSettings ? undefined : page, reducedMotion || saverOn), cellPitch: referenceCellPitch }
-  // Night dimming lowers brightness and shows widgets' Ambient variants (ADR-030).
+  // Night dimming lowers brightness and shows widgets' Ambient variants (ADR-030), and lit tiles take their night tint
+  // with no glows (ADR-032).
   const { brightness, dimmed } = screenBrightness(settings, night)
+  const style = { ...displayStyle(settings, night, onSettings ? undefined : page, reducedMotion || saverOn), cellPitch: referenceCellPitch, night: dimmed }
   // The settings page's coss controls and their portals take the display's appearance and key colour from <html>.
   useEffect(() => {
     document.documentElement.dataset.hdUi = style.appearance

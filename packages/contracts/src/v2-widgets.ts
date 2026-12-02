@@ -120,7 +120,8 @@ export type V2WidgetNode = Common & (
   | { type: 'bar'; value: V2Expression; axis?: 'horizontal' | 'vertical'; color?: V2Color }
   | { type: 'sparkline'; points: { bind: string }; limit: number; color?: V2Color }
   | { type: 'chart'; kind: 'line' | 'bar' | 'heatmap'; series: { bind: string }; limit: number; color?: V2Color }
-  | ({ type: 'toggle'; value: V2Expression; presentation?: 'lit' | 'chip' } & Control & SurfaceContent)
+  /** `mixed` is true when a group is partly on: the surface is half lit (ADR-032), with a count in the content. */
+  | ({ type: 'toggle'; value: V2Expression; presentation?: 'lit' | 'chip'; mixed?: V2Expression } & Control & SurfaceContent)
   | ({ type: 'button'; label?: V2Expression; icon?: { name: V2IconName } | { asset: string }; args?: Record<string, V2Expression> } & Control & SurfaceContent)
   | ({ type: 'slider'; value: V2Expression; min: number; max: number; step: number; axis?: V2Axis; tap?: { action: string; value: V2Expression } } & Control & SurfaceContent)
   | ({ type: 'stepper'; value: V2Expression; min: number; max: number; step: number; axis?: V2Axis; unit?: string } & Control & SurfaceContent)
@@ -177,7 +178,7 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => z.discriminatedUnion('type', 
     ...common, type: z.literal('chart'), kind: z.enum(['line', 'bar', 'heatmap']), series: items,
     limit: z.int().min(1).max(v2WidgetBudgets.maxRepeatItems), color: color.optional(),
   }),
-  z.strictObject({ ...common, ...control, ...content, type: z.literal('toggle'), value: expression, presentation: z.enum(['lit', 'chip']).optional() }),
+  z.strictObject({ ...common, ...control, ...content, type: z.literal('toggle'), value: expression, presentation: z.enum(['lit', 'chip']).optional(), mixed: expression.optional() }),
   z.strictObject({
     ...common, ...control, ...content, type: z.literal('button'), label: expression.optional(), icon: iconRef.optional(),
     args: z.record(key, expression).refine(args => Object.keys(args).length <= 8, 'A button passes at most 8 arguments.').optional(),
@@ -520,6 +521,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
             for (const [name, arg] of Object.entries(item.args ?? {})) checkExpression(arg, [...at, 'args', name], ctx)
           } else {
             checkExpression(item.value, [...at, 'value'], ctx)
+            if (item.type === 'toggle' && item.mixed !== undefined) checkExpression(item.mixed, [...at, 'mixed'], ctx)
             if (item.type !== 'toggle' && item.min >= item.max) invalid([...at, 'min'], `A ${item.type} runs from a lower min to a higher max.`)
           }
           if (item.type === 'slider' && item.tap) {

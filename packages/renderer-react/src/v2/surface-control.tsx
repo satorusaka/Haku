@@ -16,6 +16,22 @@ const snap = (value: number, min: number, step: number) => min + Math.round((val
 const decimals = (step: number) => (String(step).split('.')[1] ?? '').length
 const fixed = (value: number, step: number) => Number(value.toFixed(decimals(step)))
 
+/**
+ * The scope with the control's bound field set to the value it shows now (a requested switch state, a dragged or
+ * stepped level), so the content on the surface agrees with the surface before the report catches up.
+ */
+function showing(context: Context, value: unknown, expr: unknown): Context {
+  if (!expr || typeof expr !== 'object' || !('bind' in expr) || typeof expr.bind !== 'string') return context
+  const [root = '', ...fields] = expr.bind.split('.')
+  const input = context.scope.inputs[root]
+  if (!input || !fields.length || root === 'setting' || root === 'item') return context
+  const set = (current: unknown, [field, ...rest]: string[]): unknown => {
+    const object = current !== null && typeof current === 'object' ? current as Record<string, unknown> : {}
+    return { ...object, [field!]: rest.length ? set(object[field!], rest) : value }
+  }
+  return { ...context, scope: { ...context.scope, inputs: { ...context.scope.inputs, [root]: { ...input, value: set(input.value, fields) as never } } } }
+}
+
 /** The label a surface control reads out: the widget's label setting, or its title. */
 function controlLabel(context: Context) {
   return display(context.scope.settings.label ?? context.manifest.title)
@@ -79,14 +95,17 @@ function SurfaceToggle({ node, context, path, article, note }: Props<'toggle'>) 
   const { interactive, ready: canSend } = control(context, node.input, node.action)
   const ready = canSend && !!arg && context.feedback?.requested === undefined
   const chip = node.presentation === 'chip'
-  const inner: Context = { ...context, surface: { lit: isOn, chip } }
+  const mixed = isOn && node.mixed !== undefined && truthy(evaluate(node.mixed, context.scope))
+  // Stale or unavailable: the state shows as an outline in the key, not a lit surface, so it doesn't read as current.
+  const dim = article['data-state'] === 'stale' || article['data-state'] === 'unavailable'
+  const inner: Context = { ...(context.feedback?.requested === undefined ? context : showing(context, isOn, node.value)), surface: { lit: isOn && !dim && !mixed, chip } }
   const send = () => { if (ready && arg) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg]: !isOn } }) }
   const tap = useTap(send)
   // A 1×1 switch changes its glyph as well as its fill, so state never rests on colour alone.
   const fallback = <Icon data={namedIcons.power} />
-  return <article {...article} data-control="switch" data-lit={(!chip && isOn) || undefined} data-chip-lit={(chip && isOn) || undefined}
-    data-interactive={interactive || undefined}>
-    <button type="button" role="switch" className="hd2-surface" aria-checked={isOn} aria-label={controlLabel(context)}
+  return <article {...article} data-control="switch" data-lit={(!chip && isOn && !dim && !mixed) || undefined} data-chip-lit={(chip && isOn && !dim) || undefined}
+    data-lit-outline={(isOn && dim) || undefined} data-mixed={(mixed && !chip && !dim) || undefined} data-interactive={interactive || undefined}>
+    <button type="button" role="switch" className="hd2-surface" aria-checked={mixed ? 'mixed' : isOn} aria-label={controlLabel(context)}
       aria-disabled={!ready || undefined} data-path={path} {...tap}>
       <Content node={node} context={inner} path={path} fallback={fallback} />
     </button>
@@ -224,7 +243,7 @@ function SurfaceSlider({ node, context, path, article, note }: Props<'slider'>) 
       aria-valuemin={node.min} aria-valuemax={node.max} aria-valuenow={shown} aria-disabled={!ready || undefined} data-path={path}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => { gesture.current = null; setDragging(null) }}
       onKeyDown={onKeyDown}>
-      <Content node={node} context={{ ...context, surface: { dragging: dragging === null ? undefined : shown } }} path={path}
+      <Content node={node} context={{ ...(dragging ?? settled.value) === null ? context : showing(context, shown, node.value), surface: { dragging: dragging === null ? undefined : shown } }} path={path}
         fallback={<div className="hd2-surface-content" data-fallback><span className="hd2-value" data-size="small">{display(shown)}</span></div>} />
     </div>
     {dragging !== null && <span className="hd2-drag-value" aria-hidden>{display(shown)}</span>}
@@ -312,7 +331,7 @@ function SurfaceStepper({ node, context, path, article, note }: Props<'stepper'>
       }}>
       {vertical ? <>{half(1)}{half(-1)}</> : <>{half(-1)}{half(1)}</>}
       <div className="hd2-stepper-face" aria-hidden>
-        {vertical && <Content node={node} context={{ ...context, surface: {} }} path={path} />}
+        {vertical && <Content node={node} context={{ ...(settled.value === null ? context : showing(context, value, node.value)), surface: {} }} path={path} />}
         {shown}
       </div>
     </div>

@@ -206,6 +206,20 @@
 [data-haku-display-theme] .hd2-surface:active:not([aria-disabled]) .hd2-surface-content,
 [data-haku-display-theme] .hd2[data-interactive][data-pressed] .hd2-surface-content { transform: translateY(1px); }
 [data-haku-display-theme] .hd2[data-control="slider"] .hd2-surface:active .hd2-surface-content { transform: none; }
+/* States (ADR-032). Stale and unavailable dim the tile to 45%; a switch that reports on keeps a key outline instead of
+   the lit tint, so old state never reads as current. The status tag stays at full strength. */
+[data-haku-display-theme] .hd2:is([data-state="stale"], [data-state="unavailable"]) { background: linear-gradient(color-mix(in oklch, var(--hd2-satin-top) 45%, transparent), color-mix(in oklch, var(--hd2-satin-bottom) 45%, transparent)); }
+[data-haku-display-theme] .hd2:is([data-state="stale"], [data-state="unavailable"])::before { opacity: 0.45; }
+[data-haku-display-theme] .hd2:is([data-state="stale"], [data-state="unavailable"]) > :not(.hd-light-status) { opacity: 0.45; }
+[data-haku-display-theme] .hd2[data-lit-outline] { box-shadow: var(--hd2-shadow), inset 0 0 0 1.5px var(--hd2-level-edge); }
+/* A partly-on group is half lit: a key wash over the satin and a key outline, with the theme's own text so it reads
+   on every key, plus a count such as "2 of 4" in the content. */
+[data-haku-display-theme] .hd2[data-mixed] {
+  background: linear-gradient(var(--hd2-level-tint-strong), var(--hd2-level-tint-strong)), linear-gradient(var(--hd2-satin-top), var(--hd2-satin-bottom));
+  box-shadow: var(--hd2-shadow), inset 0 1px 0 var(--hd2-highlight), inset 0 0 0 1.5px var(--hd2-level-edge);
+}
+/* A lit 1×1 switch fills its glyph too, so the state never rests on colour alone. */
+[data-haku-display-theme] .hd2[data-footprint="1x1"][data-lit] .hd2-icon :is(path, circle, rect, ellipse) { fill: currentColor; fill-opacity: 0.35; }
 /* The icon switch: a 40 px chip holds a 20 px glyph and is the state. */
 [data-haku-display-theme] .hd2-chip { display: grid; flex: none; place-items: center; width: var(--hd2-chip); height: var(--hd2-chip); border-radius: 50%; background: var(--hd2-chip-off); }
 [data-haku-display-theme] .hd2 .hd2-chip > .hd2-icon { width: var(--hd2-chip-icon); height: var(--hd2-chip-icon); color: var(--hd2-secondary); }
@@ -267,7 +281,21 @@
 [data-haku-display-theme] .hd2-toggle:disabled { cursor: default; opacity: 0.6; }
 [data-haku-display-theme] .hd2-toggle-led { display: none; }
 [data-haku-display-theme] .hd2-pending { flex: 1; min-height: var(--hd2-space); border-radius: var(--hd2-radius-inner); background: repeating-linear-gradient(45deg, var(--hd2-fill), var(--hd2-fill) 4px, transparent 4px, transparent 8px); }
-[data-haku-display-theme] .hd2 .hd-light-status { inset: auto var(--hd2-pad) var(--hd2-pad); }
+/* On a v2 tile the status tag is a mono label on the surface (no well, ADR-032) at the bottom end, or the end of a
+   one-row capsule, where it never covers the name or the state line. */
+[data-haku-display-theme] .hd2 .hd-light-status {
+  inset: auto var(--hd2-pad) var(--hd2-pad) auto; max-width: calc(100% - var(--hd2-pad) * 2); padding: 0; border-radius: 0;
+  background: none; color: var(--hd2-secondary); font: 500 var(--hd2-type-caption)/14px "Geist Mono Variable", ui-monospace, monospace; letter-spacing: 0.02em;
+}
+[data-haku-display-theme] .hd2[data-thin="row"] .hd-light-status { inset: 50% var(--hd2-pad-capsule) auto auto; transform: translateY(-50%); }
+[data-haku-display-theme] .hd2 .hd-light-status:is([data-tone="warning"], [data-tone="danger"]) { padding-inline-start: 10px; }
+[data-haku-display-theme] .hd2 .hd-light-status:is([data-tone="warning"], [data-tone="danger"])::before { inset: 4px auto 4px 0; width: 6px; height: 6px; border-radius: 50%; }
+[data-haku-display-theme] .hd2 .hd-light-status[data-tone="danger"] { color: var(--hd2-secondary); }
+/* A 1×1 circle has no room for words: the tag is a dot under the glyph, and the label stays in the accessible name. */
+[data-haku-display-theme] .hd2[data-footprint="1x1"] .hd-light-status { inset: auto auto 8px 50%; width: 6px; height: 6px; padding: 0; transform: translateX(-50%); font-size: 0; }
+[data-haku-display-theme] .hd2[data-footprint="1x1"] .hd-light-status::before { content: ""; position: absolute; inset: 0; width: 6px; height: 6px; border-radius: 50%; background: var(--hd2-secondary); }
+[data-haku-display-theme] .hd2 .hd-light-status[data-tone="warning"]::before { background: var(--hd2-warning); }
+[data-haku-display-theme] .hd2 .hd-light-status[data-tone="danger"]::before { background: var(--hd2-danger); }
 [data-haku-display-theme] .hd2:has(:focus-visible) { outline: 2px solid var(--hd2-accent); outline-offset: 4px; }
 [data-haku-display-theme] .hd2 :focus-visible { outline: none; }
 
