@@ -19,14 +19,18 @@ const row = HStack([...when(item), Text(item('title'), { lines: 1 })], { gap: 2 
 const empty = Label('No upcoming events', { when: not(bind('calendar.events.0')) })
 
 export default defineWidget({
-  key: 'haku.calendar', release: '2.0.0', title: 'Calendar',
+  key: 'haku.calendar', release: '2.1.0', title: 'Calendar',
   inputs: { calendar: 'calendar.events.v1' },
   settings: { label: 'Calendar' },
   layouts: {
     '2x2': VStack([caption('Next up'), Spacer(), details, empty], { gap: 0 }),
     '4x2': VStack([caption('Next up'), Spacer(), HStack([details, Spacer(), countdown], { align: 'end' }), empty], { gap: 0 }),
     '4x4': VStack([Caption(setting('label')), Repeat('calendar.events', 7, row, { gap: 1.5 }), empty], { gap: 2 }),
-    '2x1': VStack([caption('Next up'), HStack([Title(next('title'), { lines: 1, when: next('title') }), Spacer(), ...when(next)], { align: 'end' }), empty], { gap: 1, justify: 'center' }),
+    // The start time rides on the caption row, so the title has the whole width.
+    '2x1': VStack([
+      HStack([Shape('circle', 'accent'), Caption('Next up'), Spacer(), ...when(next)], { gap: 2 }),
+      Title(next('title'), { lines: 1, when: next('title') }), empty,
+    ], { gap: 1, justify: 'center' }),
   },
   preview: {
     inputs: {

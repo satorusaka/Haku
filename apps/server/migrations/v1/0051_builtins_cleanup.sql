@@ -444,6 +444,275 @@ VALUES ('70279dd1-697d-4d90-a96c-ae7ed2921e64', '0c51a7e2-4b8d-4f1a-9c3e-7d2b5f8
 }
 $widget$::jsonb);
 UPDATE haku_v1.widget_definitions SET previous_version_id = active_version_id, active_version_id = '0c51a7e2-4b8d-4f1a-9c3e-7d2b5f8a1e61' WHERE id = '70279dd1-697d-4d90-a96c-ae7ed2921e64';
+INSERT INTO haku_v1.widget_version_releases (definition_id, release) VALUES ('3c5bd1f0-4c37-4bd3-9a5e-2a1f0d0c6b11', '3.1.0');
+INSERT INTO haku_v1.widget_versions (definition_id, id, release, digest, artifact)
+VALUES ('3c5bd1f0-4c37-4bd3-9a5e-2a1f0d0c6b11', '1d62b8f3-5c9e-4a2b-8d4f-8e3c6a9b2f72', '3.1.0', '70cb5d04a955ede7b6b36b7be4809b77d11a2dcdc4221df483342e7f22f2ad53', $widget$
+{
+  "formatVersion": 2,
+  "key": "haku.clock",
+  "release": "3.1.0",
+  "title": "Clock",
+  "inputs": {},
+  "settingDefaults": {
+    "label": "Clock",
+    "caption": "",
+    "hourCycle": "h23"
+  },
+  "layouts": [
+    {
+      "footprint": "2x2",
+      "root": {
+        "type": "stack",
+        "axis": "vertical",
+        "gap": 0,
+        "children": [
+          {
+            "type": "text",
+            "role": "caption",
+            "when": {
+              "bind": "setting.caption"
+            },
+            "text": {
+              "bind": "setting.caption"
+            }
+          },
+          {
+            "type": "spacer"
+          },
+          {
+            "type": "stack",
+            "axis": "vertical",
+            "gap": 1.5,
+            "children": [
+              {
+                "type": "time",
+                "hourCycle": {
+                  "bind": "setting.hourCycle"
+                }
+              },
+              {
+                "type": "date",
+                "style": "long"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "footprint": "4x2",
+      "root": {
+        "type": "stack",
+        "axis": "vertical",
+        "gap": 0,
+        "children": [
+          {
+            "type": "text",
+            "role": "caption",
+            "when": {
+              "bind": "setting.caption"
+            },
+            "text": {
+              "bind": "setting.caption"
+            }
+          },
+          {
+            "type": "spacer"
+          },
+          {
+            "type": "stack",
+            "axis": "horizontal",
+            "align": "end",
+            "children": [
+              {
+                "type": "time",
+                "hourCycle": {
+                  "bind": "setting.hourCycle"
+                }
+              },
+              {
+                "type": "spacer"
+              },
+              {
+                "type": "date",
+                "style": "long"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "footprint": "2x1",
+      "root": {
+        "type": "stack",
+        "axis": "vertical",
+        "gap": 1,
+        "justify": "center",
+        "children": [
+          {
+            "type": "text",
+            "role": "caption",
+            "when": {
+              "bind": "setting.caption"
+            },
+            "text": {
+              "bind": "setting.caption"
+            }
+          },
+          {
+            "type": "stack",
+            "axis": "horizontal",
+            "align": "end",
+            "children": [
+              {
+                "type": "time",
+                "hourCycle": {
+                  "bind": "setting.hourCycle"
+                }
+              },
+              {
+                "type": "spacer"
+              },
+              {
+                "type": "date",
+                "role": "label",
+                "style": "short"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "footprint": "full",
+      "root": {
+        "type": "stack",
+        "axis": "vertical",
+        "align": "center",
+        "justify": "center",
+        "gap": 2,
+        "children": [
+          {
+            "type": "time",
+            "hourCycle": {
+              "bind": "setting.hourCycle"
+            }
+          },
+          {
+            "type": "date",
+            "style": "long"
+          }
+        ]
+      }
+    }
+  ]
+}
+$widget$::jsonb);
+UPDATE haku_v1.widget_definitions SET previous_version_id = active_version_id, active_version_id = '1d62b8f3-5c9e-4a2b-8d4f-8e3c6a9b2f72' WHERE id = '3c5bd1f0-4c37-4bd3-9a5e-2a1f0d0c6b11';
+INSERT INTO haku_v1.widget_version_releases (definition_id, release) VALUES ('5e8f2a77-1d4b-4c8e-8f3a-6b2c9d0e4f31', '3.1.0');
+INSERT INTO haku_v1.widget_versions (definition_id, id, release, digest, artifact)
+VALUES ('5e8f2a77-1d4b-4c8e-8f3a-6b2c9d0e4f31', '2e73c9a4-6d0f-4b3c-9e5a-9f4d7b0c3a83', '3.1.0', 'fce0ac0c1aade4c9de1d10eecf816886d849795ddb2646dfb4d1405128e96127', $widget$
+{
+  "formatVersion": 2,
+  "key": "haku.date",
+  "release": "3.1.0",
+  "title": "Date",
+  "inputs": {},
+  "settingDefaults": {
+    "label": "Date"
+  },
+  "layouts": [
+    {
+      "footprint": "2x2",
+      "root": {
+        "type": "stack",
+        "axis": "vertical",
+        "gap": 0,
+        "children": [
+          {
+            "type": "stack",
+            "axis": "horizontal",
+            "gap": 2,
+            "children": [
+              {
+                "type": "shape",
+                "shape": "circle",
+                "fill": "accent"
+              },
+              {
+                "type": "date",
+                "style": "weekday"
+              }
+            ]
+          },
+          {
+            "type": "spacer"
+          },
+          {
+            "type": "stack",
+            "axis": "vertical",
+            "gap": 1.5,
+            "children": [
+              {
+                "type": "date",
+                "style": "day"
+              },
+              {
+                "type": "date",
+                "style": "monthYear"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "footprint": "2x1",
+      "root": {
+        "type": "stack",
+        "axis": "horizontal",
+        "gap": 3,
+        "align": "center",
+        "children": [
+          {
+            "type": "date",
+            "style": "day"
+          },
+          {
+            "type": "stack",
+            "axis": "vertical",
+            "gap": 0.5,
+            "children": [
+              {
+                "type": "stack",
+                "axis": "horizontal",
+                "gap": 2,
+                "children": [
+                  {
+                    "type": "shape",
+                    "shape": "circle",
+                    "fill": "accent"
+                  },
+                  {
+                    "type": "date",
+                    "style": "weekday"
+                  }
+                ]
+              },
+              {
+                "type": "date",
+                "style": "monthYear"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
+$widget$::jsonb);
+UPDATE haku_v1.widget_definitions SET previous_version_id = active_version_id, active_version_id = '2e73c9a4-6d0f-4b3c-9e5a-9f4d7b0c3a83' WHERE id = '5e8f2a77-1d4b-4c8e-8f3a-6b2c9d0e4f31';
 INSERT INTO haku_v1.widget_version_releases (definition_id, release) VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', '4.0.0');
 INSERT INTO haku_v1.widget_versions (definition_id, id, release, digest, artifact)
 VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', '4a95e1c6-8f2b-4d5e-9a7c-1b6f9d2e5ca5', '4.0.0', '46610f3556b444aef2c81b539c1220184718e4d1987ea88140a60b4c795c74f0', $widget$
@@ -1320,6 +1589,514 @@ VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', '4a95e1c6-8f2b-4d5e-9a7c-1b6f9d2
 }
 $widget$::jsonb);
 UPDATE haku_v1.widget_definitions SET previous_version_id = active_version_id, active_version_id = '4a95e1c6-8f2b-4d5e-9a7c-1b6f9d2e5ca5' WHERE id = 'b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73';
+INSERT INTO haku_v1.widget_version_releases (definition_id, release) VALUES ('4f9a2c6e-8d13-4b7f-a5e0-9c2d6b8f1e47', '2.1.0');
+INSERT INTO haku_v1.widget_versions (definition_id, id, release, digest, artifact)
+VALUES ('4f9a2c6e-8d13-4b7f-a5e0-9c2d6b8f1e47', '5ba6f2d7-9a3c-4e6f-8b8d-2c7a0e3f6db6', '2.1.0', '67c30a36789ca6c30c2829c017e044e59afe29be032024c9602eb341f77565e7', $widget$
+{
+  "formatVersion": 2,
+  "key": "haku.calendar",
+  "release": "2.1.0",
+  "title": "Calendar",
+  "inputs": {
+    "calendar": {
+      "capability": "calendar.events.v1"
+    }
+  },
+  "settingDefaults": {
+    "label": "Calendar"
+  },
+  "layouts": [
+    {
+      "footprint": "2x2",
+      "root": {
+        "type": "stack",
+        "axis": "vertical",
+        "gap": 0,
+        "children": [
+          {
+            "type": "stack",
+            "axis": "horizontal",
+            "gap": 2,
+            "children": [
+              {
+                "type": "shape",
+                "shape": "circle",
+                "fill": "accent"
+              },
+              {
+                "type": "text",
+                "role": "caption",
+                "text": "Next up"
+              }
+            ]
+          },
+          {
+            "type": "spacer"
+          },
+          {
+            "type": "stack",
+            "axis": "vertical",
+            "gap": 1,
+            "children": [
+              {
+                "type": "text",
+                "role": "title",
+                "lines": 1,
+                "when": {
+                  "bind": "calendar.events.0.title"
+                },
+                "text": {
+                  "bind": "calendar.events.0.title"
+                }
+              },
+              {
+                "type": "stack",
+                "axis": "vertical",
+                "gap": 0,
+                "children": [
+                  {
+                    "type": "stack",
+                    "axis": "horizontal",
+                    "gap": 1,
+                    "when": {
+                      "op": "and",
+                      "args": [
+                        {
+                          "bind": "calendar.events.0.title"
+                        },
+                        {
+                          "op": "not",
+                          "arg": {
+                            "bind": "calendar.events.0.allDay"
+                          }
+                        }
+                      ]
+                    },
+                    "children": [
+                      {
+                        "type": "text",
+                        "role": "label",
+                        "text": {
+                          "op": "format",
+                          "value": {
+                            "bind": "calendar.events.0.start"
+                          },
+                          "style": "time"
+                        }
+                      },
+                      {
+                        "type": "text",
+                        "role": "label",
+                        "text": "–"
+                      },
+                      {
+                        "type": "text",
+                        "role": "label",
+                        "text": {
+                          "op": "format",
+                          "value": {
+                            "bind": "calendar.events.0.end"
+                          },
+                          "style": "time"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "text",
+                    "role": "label",
+                    "when": {
+                      "bind": "calendar.events.0.allDay"
+                    },
+                    "text": "All day"
+                  },
+                  {
+                    "type": "text",
+                    "role": "label",
+                    "lines": 1,
+                    "when": {
+                      "bind": "calendar.events.0.calendar"
+                    },
+                    "text": {
+                      "bind": "calendar.events.0.calendar"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "role": "label",
+            "when": {
+              "op": "not",
+              "arg": {
+                "bind": "calendar.events.0"
+              }
+            },
+            "text": "No upcoming events"
+          }
+        ]
+      }
+    },
+    {
+      "footprint": "4x2",
+      "root": {
+        "type": "stack",
+        "axis": "vertical",
+        "gap": 0,
+        "children": [
+          {
+            "type": "stack",
+            "axis": "horizontal",
+            "gap": 2,
+            "children": [
+              {
+                "type": "shape",
+                "shape": "circle",
+                "fill": "accent"
+              },
+              {
+                "type": "text",
+                "role": "caption",
+                "text": "Next up"
+              }
+            ]
+          },
+          {
+            "type": "spacer"
+          },
+          {
+            "type": "stack",
+            "axis": "horizontal",
+            "align": "end",
+            "children": [
+              {
+                "type": "stack",
+                "axis": "vertical",
+                "gap": 1,
+                "children": [
+                  {
+                    "type": "text",
+                    "role": "title",
+                    "lines": 1,
+                    "when": {
+                      "bind": "calendar.events.0.title"
+                    },
+                    "text": {
+                      "bind": "calendar.events.0.title"
+                    }
+                  },
+                  {
+                    "type": "stack",
+                    "axis": "vertical",
+                    "gap": 0,
+                    "children": [
+                      {
+                        "type": "stack",
+                        "axis": "horizontal",
+                        "gap": 1,
+                        "when": {
+                          "op": "and",
+                          "args": [
+                            {
+                              "bind": "calendar.events.0.title"
+                            },
+                            {
+                              "op": "not",
+                              "arg": {
+                                "bind": "calendar.events.0.allDay"
+                              }
+                            }
+                          ]
+                        },
+                        "children": [
+                          {
+                            "type": "text",
+                            "role": "label",
+                            "text": {
+                              "op": "format",
+                              "value": {
+                                "bind": "calendar.events.0.start"
+                              },
+                              "style": "time"
+                            }
+                          },
+                          {
+                            "type": "text",
+                            "role": "label",
+                            "text": "–"
+                          },
+                          {
+                            "type": "text",
+                            "role": "label",
+                            "text": {
+                              "op": "format",
+                              "value": {
+                                "bind": "calendar.events.0.end"
+                              },
+                              "style": "time"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "text",
+                        "role": "label",
+                        "when": {
+                          "bind": "calendar.events.0.allDay"
+                        },
+                        "text": "All day"
+                      },
+                      {
+                        "type": "text",
+                        "role": "label",
+                        "lines": 1,
+                        "when": {
+                          "bind": "calendar.events.0.calendar"
+                        },
+                        "text": {
+                          "bind": "calendar.events.0.calendar"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "spacer"
+              },
+              {
+                "type": "stack",
+                "axis": "vertical",
+                "align": "end",
+                "gap": 1,
+                "when": {
+                  "op": "and",
+                  "args": [
+                    {
+                      "op": "and",
+                      "args": [
+                        {
+                          "bind": "calendar.events.0.title"
+                        },
+                        {
+                          "op": "not",
+                          "arg": {
+                            "bind": "calendar.events.0.allDay"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "op": "compare",
+                      "cmp": "ne",
+                      "args": [
+                        {
+                          "op": "format",
+                          "value": {
+                            "bind": "calendar.events.0.start"
+                          },
+                          "style": "minutes"
+                        },
+                        "0"
+                      ]
+                    }
+                  ]
+                },
+                "children": [
+                  {
+                    "type": "value",
+                    "transition": "numberRoll",
+                    "value": {
+                      "op": "format",
+                      "value": {
+                        "bind": "calendar.events.0.start"
+                      },
+                      "style": "minutes"
+                    }
+                  },
+                  {
+                    "type": "text",
+                    "role": "caption",
+                    "text": "min to go"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "role": "label",
+            "when": {
+              "op": "not",
+              "arg": {
+                "bind": "calendar.events.0"
+              }
+            },
+            "text": "No upcoming events"
+          }
+        ]
+      }
+    },
+    {
+      "footprint": "4x4",
+      "root": {
+        "type": "stack",
+        "axis": "vertical",
+        "gap": 2,
+        "children": [
+          {
+            "type": "text",
+            "role": "caption",
+            "text": {
+              "bind": "setting.label"
+            }
+          },
+          {
+            "type": "repeat",
+            "gap": 1.5,
+            "items": {
+              "bind": "calendar.events"
+            },
+            "limit": 7,
+            "template": {
+              "type": "stack",
+              "axis": "horizontal",
+              "gap": 2,
+              "children": [
+                {
+                  "type": "text",
+                  "role": "caption",
+                  "when": {
+                    "bind": "item.allDay"
+                  },
+                  "text": "All day"
+                },
+                {
+                  "type": "text",
+                  "role": "caption",
+                  "when": {
+                    "op": "not",
+                    "arg": {
+                      "bind": "item.allDay"
+                    }
+                  },
+                  "text": {
+                    "op": "format",
+                    "value": {
+                      "bind": "item.start"
+                    },
+                    "style": "time"
+                  }
+                },
+                {
+                  "type": "text",
+                  "role": "body",
+                  "lines": 1,
+                  "text": {
+                    "bind": "item.title"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "type": "text",
+            "role": "label",
+            "when": {
+              "op": "not",
+              "arg": {
+                "bind": "calendar.events.0"
+              }
+            },
+            "text": "No upcoming events"
+          }
+        ]
+      }
+    },
+    {
+      "footprint": "2x1",
+      "root": {
+        "type": "stack",
+        "axis": "vertical",
+        "gap": 1,
+        "justify": "center",
+        "children": [
+          {
+            "type": "stack",
+            "axis": "horizontal",
+            "gap": 2,
+            "children": [
+              {
+                "type": "shape",
+                "shape": "circle",
+                "fill": "accent"
+              },
+              {
+                "type": "text",
+                "role": "caption",
+                "text": "Next up"
+              },
+              {
+                "type": "spacer"
+              },
+              {
+                "type": "text",
+                "role": "caption",
+                "when": {
+                  "bind": "calendar.events.0.allDay"
+                },
+                "text": "All day"
+              },
+              {
+                "type": "text",
+                "role": "caption",
+                "when": {
+                  "op": "not",
+                  "arg": {
+                    "bind": "calendar.events.0.allDay"
+                  }
+                },
+                "text": {
+                  "op": "format",
+                  "value": {
+                    "bind": "calendar.events.0.start"
+                  },
+                  "style": "time"
+                }
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "role": "title",
+            "lines": 1,
+            "when": {
+              "bind": "calendar.events.0.title"
+            },
+            "text": {
+              "bind": "calendar.events.0.title"
+            }
+          },
+          {
+            "type": "text",
+            "role": "label",
+            "when": {
+              "op": "not",
+              "arg": {
+                "bind": "calendar.events.0"
+              }
+            },
+            "text": "No upcoming events"
+          }
+        ]
+      }
+    }
+  ]
+}
+$widget$::jsonb);
+UPDATE haku_v1.widget_definitions SET previous_version_id = active_version_id, active_version_id = '5ba6f2d7-9a3c-4e6f-8b8d-2c7a0e3f6db6' WHERE id = '4f9a2c6e-8d13-4b7f-a5e0-9c2d6b8f1e47';
 INSERT INTO haku_v1.widget_version_releases (definition_id, release) VALUES ('a3f1c5e7-9b2d-4f6a-8c0e-2d4f6a8c0e31', '1.1.0');
 INSERT INTO haku_v1.widget_versions (definition_id, id, release, digest, artifact)
 VALUES ('a3f1c5e7-9b2d-4f6a-8c0e-2d4f6a8c0e31', '7dc8b4f9-1c5e-4a8b-8d0f-4e9c2a5b8fd8', '1.1.0', '42ab1f6ffb4cbabce46a4d8376b8487d41c549cb0dc53ddfe2f36dcb3647b12f', $widget$
