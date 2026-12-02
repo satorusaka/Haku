@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from "react"
+import { InspectorSections } from "./inspector-sections"
 import type { GridProfile, Orientation, V1Background, V1Configuration } from "@haku/contracts"
 import { BulbIcon, DashboardSquare01Icon, GridViewIcon, Image01Icon, Maximize01Icon, PaintBoardIcon, Rotate01Icon, Settings02Icon } from "@hugeicons/core-free-icons"
 import type { IconSvgElement } from "@hugeicons/react"
@@ -14,7 +15,7 @@ import { findPlacement } from "./placement"
 import { widgetName } from "./widget-inspector"
 import { isLight, type WidgetCatalog } from "./catalog"
 import { PageZoomControl, ScreenControls } from "./screen-inspector"
-import { PageCards } from "./page-cards"
+import { InspectorCard, PageCards } from "./page-cards"
 import type { Screen } from "./screen"
 
 /**
@@ -83,16 +84,6 @@ function Property({ icon, label, value }: { icon: IconSvgElement; label: string;
   </div>
 }
 
-/** A selectable row in an inspector list, with a leading icon and an optional trailing note. */
-function ListRow({ icon, label, note, current, onClick }: { icon: IconSvgElement; label: string; note?: ReactNode; current?: boolean; onClick: () => void }) {
-  return <Button variant={current ? "secondary" : "ghost"} className="w-full justify-start gap-2.5 overflow-hidden px-2 font-normal"
-    aria-current={current || undefined} onClick={onClick}>
-    <StudioIcon icon={icon} className="text-haku-secondary" />
-    <span className="truncate">{label}</span>
-    {note && <span className="ms-auto shrink-0 text-xs text-haku-secondary">{note}</span>}
-  </Button>
-}
-
 /** The inspector shown when nothing on the canvas is selected. */
 export function DisplayInspector({ name, configuration, orientation, pages, onRevealPage, readOnly = true, reportedScreen, onChangeConfiguration, displaySettings, preview = fallbackPreview }: {
   name: string
@@ -109,7 +100,7 @@ export function DisplayInspector({ name, configuration, orientation, pages, onRe
 }) {
   const profile: GridProfile | undefined = configuration.profiles[orientation]
   const enabled = (["landscape", "portrait"] as const).filter(item => configuration.profiles[item])
-  return <div className="grid gap-6 text-sm">
+  return <InspectorSections>
     <div>
       <h2 className="wrap-anywhere text-xl font-normal">{name}</h2>
       <p className="mt-1 font-mono text-xs text-haku-secondary">Display · {pages.length} {pages.length === 1 ? "page" : "pages"}</p>
@@ -141,7 +132,7 @@ export function DisplayInspector({ name, configuration, orientation, pages, onRe
         onChange={displaySettings.onBackground} />
       <p className="text-xs text-haku-secondary">Shows behind pages without their own. Changes reach the display right away.</p>
     </InspectorSection>}
-  </div>
+  </InspectorSections>
 }
 
 /** The inspector shown when a page is selected. */
@@ -165,13 +156,14 @@ export function PageInspector({ page, index, profile, orientation, readOnly, cat
     onChangePage?.(Object.keys(kept).length ? { ...rest, appearance: kept } : rest)
   }
   const placed = page.layouts[orientation]?.placements.length ?? 0
-  return <div className="grid gap-6 text-sm">
+  return <InspectorSections>
     <div>
       <h2 className="wrap-anywhere text-xl font-normal">{page.name}</h2>
       {profile && <p className="mt-1 font-mono text-xs text-haku-secondary">
         Page {String(index + 1).padStart(2, "0")} · Grid {profile.cols}×{profile.rows}{!placed && " · empty"}
       </p>}
     </div>
+    <div className="grid gap-5">
     <Field className="items-stretch gap-1.5">
       <FieldLabel id="editor-layout-label" className={inspectorLabel}>Layout</FieldLabel>
       <Select items={[{ value: "grid", label: "Grid" }]} value="grid" disabled={readOnly}>
@@ -181,11 +173,13 @@ export function PageInspector({ page, index, profile, orientation, readOnly, cat
     </Field>
     {configuration && onChangeConfiguration && <PageZoomControl configuration={configuration} pageId={page.id} readOnly={readOnly}
       labelClassName={inspectorLabel} onChange={onChangeConfiguration} />}
+    </div>
     {page.widgets.length > 0 && <InspectorSection title="Widgets">
-      <div role="group" aria-label="Widgets" className="grid gap-0.5">{page.widgets.map(widget =>
-        <ListRow key={widget.id} icon={isLight(catalog.get(widget.definitionId)) ? BulbIcon : DashboardSquare01Icon} label={widgetName(widget)}
-          note={findPlacement(page, orientation, widget.id) ? undefined : "Unplaced"} onClick={() => onSelectWidget(widget)} />)}
-      </div>
+      <ul aria-label="Widgets" className="grid gap-1.5">{page.widgets.map(widget => <li key={widget.id}>
+        <InspectorCard icon={isLight(catalog.get(widget.definitionId)) ? BulbIcon : DashboardSquare01Icon} label={widgetName(widget)}
+          trailing={findPlacement(page, orientation, widget.id) ? undefined : <span className="text-xs text-haku-secondary">Unplaced</span>}
+          onClick={() => onSelectWidget(widget)} />
+      </li>)}</ul>
     </InspectorSection>}
     <InspectorSection title="Appearance">
       <div className="grid gap-4">
@@ -200,5 +194,5 @@ export function PageInspector({ page, index, profile, orientation, readOnly, cat
         </>}
       </div>
     </InspectorSection>
-  </div>
+  </InspectorSections>
 }

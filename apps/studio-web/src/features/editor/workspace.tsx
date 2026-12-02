@@ -4,7 +4,7 @@ import { ReactFlowProvider } from "@xyflow/react"
 import { pageProfile, type Orientation, type V1Configuration } from "@haku/contracts"
 import { useStore } from "zustand"
 import { Link } from "react-router"
-import { Add01Icon, ArrowLeft02Icon, ArrowRight02Icon, Copy01Icon, DashboardSquareRemoveIcon, Delete02Icon, Home01Icon, Layers01Icon, PencilEdit02Icon, Redo02Icon, Undo02Icon } from "@hugeicons/core-free-icons"
+import { Add01Icon, ArrowLeft02Icon, ArrowRight02Icon, ClipboardPasteIcon, Copy01Icon, Copy02Icon, DashboardSquareRemoveIcon, Delete02Icon, Home01Icon, Layers01Icon, PencilEdit02Icon, Redo02Icon, Undo02Icon } from "@hugeicons/core-free-icons"
 import { Alert } from "@/components/ui/alert"
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb"
 import { ActionMenu } from "@/components/haku/action-menu"
@@ -12,7 +12,7 @@ import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "@/components/ui/dialog"
 import { Field, FieldLabel } from "@/components/ui/field"
-import { MenuItem, MenuSeparator } from "@/components/ui/menu"
+import { MenuItem, MenuSeparator, MenuShortcut } from "@/components/ui/menu"
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ToastProvider, toastManager } from "@/components/ui/toast"
@@ -21,7 +21,8 @@ import { orderedPages } from "@/features/displays/page-order"
 import { Brand, ShellBrand, ShellHeader, ShellHeaderActions } from "@/shell/app-shell"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { StatusBadge } from "@/shell/status-badge"
-import { EditorCanvas, EditorZoom, type EditorMenuEntry } from "./canvas"
+import { EditorCanvas, EditorZoom, shortcutKeys, shortcutLabel, type EditorMenuEntry } from "./canvas"
+import { copyWidgets, pasteWidgets, setCopiedWidgets, useCopiedWidgets } from "./clipboard"
 import { addPage, orientationLabel, removePage, reorderPage, type DraftWidget, type EditorDraft, type EditorPage } from "./model"
 import type { ReviewTarget } from "./publish-review"
 import { createEditorStore } from "./store"
@@ -72,6 +73,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   const [editName, setEditName] = useState<{ id: string; token: number }>()
   const [copying, setCopying] = useState<{ page: EditorPage; targetId: string | null; busy: boolean; error?: string } | null>(null)
   const [chromeRef, chrome] = useElementHeight<HTMLDivElement>()
+  const copied = useCopiedWidgets()
   useEffect(() => {
     if (!target) return
     setSelection(target.pageId)
@@ -145,6 +147,32 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     addWidgets([{ ...structuredClone(copy), id: crypto.randomUUID() }], pageId ?? page?.id, preferred)
   }
 
+  /** Copies the widgets to the Studio's widget clipboard, at the size each has now. */
+  function copy(ids: string[]) {
+    const widgets = copyWidgets(draft, ids)
+    if (!widgets.length) return
+    setCopiedWidgets(widgets)
+    toastManager.add({ type: "info", title: widgets.length === 1 ? "Widget copied" : `${widgets.length} widgets copied` })
+  }
+
+  /** Pastes the copied widgets onto a page, at their copied sizes; one with no room goes to Unplaced. */
+  function paste(pageId = selected?.id ?? pages[0]?.id) {
+    if (!pageId || !copied.length || full) return
+    const usable = copied.filter(item => catalog.has(item.widget.definitionId))
+    const room = Math.max(0, 100 - configuration.pages.reduce((sum, page) => sum + page.widgets.length, 0))
+    const result = pasteWidgets(draft, pageId, usable.slice(0, room), widget => placementSizes(catalog.get(widget.definitionId)), sizeOf)
+    if (!result.ids.length) {
+      toastManager.add({ id: "editor-paste", type: "error", title: "Can't paste", description: copied.length === 1
+        ? "That widget isn't installed for this display." : "Those widgets aren't installed for this display." })
+      return
+    }
+    commit(result.draft)
+    setWidgetIds(result.ids)
+    const left = copied.length - result.ids.length
+    if (left > 0) toastManager.add({ type: "warning", title: `${result.ids.length} of ${copied.length} widgets pasted`,
+      description: room < usable.length ? "A display holds at most 100 widgets." : "Some widgets aren't installed for this display." })
+  }
+
   function move(moves: WidgetMove[]) {
     const error = placementIssue(configuration, orientation, moves)
     if (error) showPlacementIssue(error)
@@ -161,7 +189,18 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
       else undo()
       return
     }
+    if (modifier && event.key.toLowerCase() === "v" && !event.shiftKey && !event.altKey) {
+      event.preventDefault()
+      paste()
+      return
+    }
     if (!picked) return
+    if (modifier && event.key.toLowerCase() === "c" && !event.shiftKey && !event.altKey) {
+      if (window.getSelection()?.toString()) return
+      event.preventDefault()
+      copy(widgetIds)
+      return
+    }
     if (event.key === "Escape") {
       selectPage(picked.page.id)
       return
@@ -193,9 +232,18 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   const change = (next: V1Configuration) => {
     if (next !== configuration) commit({ ...draft, configuration: next })
   }
+  /** Undo and Redo, first in every right-click menu; the next entry starts after a separator. */
+  const history: EditorMenuEntry[] = readOnly ? [] : [
+    { label: "Undo", icon: Undo02Icon, disabled: !before.length, shortcut: "Z", onSelect: undo },
+    { label: "Redo", icon: Redo02Icon, disabled: !after.length, shortcut: "Shift+Z", onSelect: redo },
+  ]
+  const withHistory = (entries: EditorMenuEntry[]): EditorMenuEntry[] => entries.length && history.length
+    ? [...history, { ...entries[0]!, separatorBefore: true }, ...entries.slice(1)] : entries
+  const pasteLabel = copied.length > 1 ? `Paste ${copied.length} widgets` : "Paste"
   const pageMenu = (page: EditorPage, index: number, total: number): EditorMenuEntry[] => readOnly ? [] : [
     { label: "Rename", icon: PencilEdit02Icon, onSelect: () => setEditName({ id: page.id, token: Date.now() }) },
     { label: "Set as Home", icon: Home01Icon, disabled: configuration.homePageId === page.id, onSelect: () => change({ ...configuration, homePageId: page.id }) },
+    { label: pasteLabel, icon: ClipboardPasteIcon, separatorBefore: true, disabled: !copied.length || full, shortcut: "V", onSelect: () => paste(page.id) },
     { label: "Move earlier", icon: ArrowLeft02Icon, separatorBefore: true, disabled: index === 0, onSelect: () => change(reorderPage(configuration, page.id, -1)) },
     { label: "Move later", icon: ArrowRight02Icon, disabled: index >= total - 1, onSelect: () => change(reorderPage(configuration, page.id, 1)) },
     ...(onCopyPage && copyTargets.length ? [{ label: "Copy to display…", icon: Copy01Icon, separatorBefore: true,
@@ -224,7 +272,10 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   const pageActions = (page: EditorPage, index: number, total: number) => readOnly ? null : <ActionMenu variant="ghost" label={`Actions for ${page.name}`}>
     {pageMenu(page, index, total).map(entry => <Fragment key={entry.label}>
       {entry.separatorBefore && <MenuSeparator />}
-      <MenuItem disabled={entry.disabled} variant={entry.destructive ? "destructive" : "default"} onClick={entry.onSelect}>{entry.icon && <StudioIcon icon={entry.icon} />}{entry.label}</MenuItem>
+      <MenuItem disabled={entry.disabled} variant={entry.destructive ? "destructive" : "default"} onClick={entry.onSelect}
+        aria-keyshortcuts={entry.shortcut && shortcutKeys(entry.shortcut)}>
+        {entry.icon && <StudioIcon icon={entry.icon} />}{entry.label}{entry.shortcut && <MenuShortcut aria-hidden>{shortcutLabel(entry.shortcut)}</MenuShortcut>}
+      </MenuItem>
     </Fragment>)}
   </ActionMenu>
 
@@ -242,11 +293,19 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     const targets = widgetIds.includes(id) ? widgetIds : [id]
     return [
       ...(findPlacement(found.page, orientation, id) ? [{ label: "Unplace", icon: DashboardSquareRemoveIcon, onSelect: () => unplace(id) }] : []),
-      { label: "Duplicate", icon: Copy01Icon, disabled: full, onSelect: () => duplicate(found.widget, found.page.id) },
+      { label: targets.length > 1 ? `Copy ${targets.length} widgets` : "Copy", icon: Copy01Icon, shortcut: "C", onSelect: () => copy(targets) },
+      { label: "Duplicate", icon: Copy02Icon, disabled: full, shortcut: "D", onSelect: () => duplicate(found.widget, found.page.id) },
       { label: targets.length > 1 ? `Remove ${targets.length} widgets` : "Remove", icon: Delete02Icon, destructive: true, separatorBefore: true,
         onSelect: () => { commit(removeWidgets(draft, targets)); selectPage(found.page.id) } },
     ]
   }
+
+  /** Right-click actions for empty canvas; the canvas adds its zoom actions after these. */
+  const canvasMenu: EditorMenuEntry[] = readOnly ? [] : [
+    ...(catalog.size > 0 ? [{ label: "Add widget", icon: Add01Icon, disabled: full || !pages.length, onSelect: () => setPicker(true) }] : []),
+    { label: "Add page", icon: Layers01Icon, disabled: configuration.pages.length >= 32, onSelect: addPageNow },
+    { label: pasteLabel, icon: ClipboardPasteIcon, disabled: !copied.length || full || !pages.length, shortcut: "V", onSelect: () => paste() },
+  ]
 
   async function copyPage(event: FormEvent) {
     event.preventDefault()
@@ -349,7 +408,8 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
         {screenNeeded ? <ScreenNeeded configuration={configuration} reportedScreen={reportedScreen} readOnly={readOnly || Boolean(viewConfiguration)}
           onChange={change} /> : chrome > 0 && <ReactFlowProvider>
           <EditorCanvas configuration={configuration} orientation={orientation} selected={selected?.id} focusPage={focusPage} focusWidget={focusWidget}
-            onSelect={selectPage} actions={pageActions} pageMenu={pageMenu} widgetMenu={widgetMenu}
+            onSelect={selectPage} actions={pageActions} pageMenu={(page, index, total) => withHistory(pageMenu(page, index, total))}
+            widgetMenu={id => withHistory(widgetMenu(id))} canvasMenu={withHistory(canvasMenu)}
             onAddWidget={!readOnly && catalog.size && !full ? id => { selectPage(id); setPicker(true) } : undefined}
             selectedWidgets={widgetIds} onSelectWidgets={setWidgetIds} onMoveWidgets={move} parking={draft.parking} resources={resources} catalog={catalog} readOnly={readOnly}
             onRenamePage={viewConfiguration ? undefined : renamePage} editName={editName}

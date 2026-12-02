@@ -116,7 +116,7 @@ test("editor page actions preserve Home independently of order", async ({ page }
     const canvasBounds = await canvas.boundingBox()
     if (!canvasBounds) throw new Error("Expected a desktop canvas.")
     await expect.poll(async () => (await climate.boundingBox())!.x).toBeGreaterThan(canvasBounds.width - 180)
-    await pages.getByRole("button", { name: /^\d+\s*Climate/ }).click()
+    await pages.getByRole("button", { name: "Climate, page 3" }).click()
     await expect.poll(async () => {
       const frame = (await climate.boundingBox())!
       return frame.x + frame.width
@@ -128,19 +128,21 @@ test("editor page actions preserve Home independently of order", async ({ page }
     await clickEmptyCanvas()
     await page.getByRole("button", { name: "Actions for Lights" }).click()
     await page.getByRole("menuitem", { name: "Set as Home" }).click()
-    await expect(pages.getByRole("button", { name: /^\d+\s*Lights.*Home/ })).toBeVisible()
+    await expect(pages.getByRole("button", { name: "Lights, Home, page 2" })).toBeVisible()
     await clickEmptyCanvas()
     await page.getByRole("button", { name: "Actions for Climate" }).click()
     await page.getByRole("menuitem", { name: "Move earlier" }).click()
     await clickEmptyCanvas()
-    await expect(pages.getByRole("list", { name: "Pages" }).getByRole("button", { name: /^\d+/ })).toHaveText([/Home$/, /Climate$/, /Lights\s*Home$/])
+    const cardNames = () => pages.getByRole("list", { name: "Pages" }).getByRole("button", { name: /, page \d+$/ })
+      .evaluateAll(cards => cards.map(card => card.getAttribute("aria-label")))
+    await expect.poll(cardNames).toEqual(["Home, page 1", "Climate, page 2", "Lights, Home, page 3"])
     // Dragging a card reorders the pages; the arrow keys move the focused handle's page, and focus stays on it.
     const handle = pages.getByRole("button", { name: "Move Home" })
     await handle.focus()
     await page.keyboard.press("ArrowDown")
     await expect(pages.getByRole("status").filter({ hasText: "moved" })).toHaveText("Home moved to position 2 of 3.")
     await expect(handle).toBeFocused()
-    await expect(pages.getByRole("list", { name: "Pages" }).getByRole("button", { name: /^\d+/ })).toHaveText([/Climate$/, /Home$/, /Lights\s*Home$/])
+    await expect.poll(cardNames).toEqual(["Climate, page 1", "Home, page 2", "Lights, Home, page 3"])
     await page.getByRole("button", { name: "Add page" }).click()
     const newName = page.locator('input[aria-label="Page name"]:focus')
     await expect(newName).toHaveValue("Page 4")

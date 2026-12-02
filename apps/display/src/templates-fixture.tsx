@@ -15,8 +15,8 @@ const weatherPkg = (footprint: '2x2' | '4x2'): V2WidgetPackage => ({
   palette: templates.weatherPalette, container: templates.weatherContainer('x'),
 })
 /** A weather.forecast.v1 report with hours as [hour, temperature] in the display's local time. */
-const weatherValue = (condition: string, temperature: number, high: number, low: number, hours: [number, number, number?][]) => ({
-  condition, temperature, unit: '°C', high, low, humidity: 78, rainAt: null,
+const weatherValue = (condition: string, temperature: number, high: number, low: number, hours: [number, number, number?][], location?: string) => ({
+  ...(location ? { location } : {}), condition, temperature, unit: '°C', high, low, humidity: 78, rainAt: null,
   hourly: hours.map(([hour, temp, precipitation = 40]) => ({ time: `2026-11-21T${String(hour).padStart(2, '0')}:00:00`, condition, temperature: temp, precipitation })),
 })
 /** A Media package tinted from its artwork, as the built-in is. */
@@ -210,7 +210,8 @@ export const customTiles: Tile[] = [
     value: { state: 'playing', title: 'Glass Lines', artist: 'Tele', artwork: artwork(), duration: 248, position: 100, positionAt: '2026-11-29T09:41:00.000Z', supports: { play: true, pause: true, next: true, previous: true, setVolume: true } }, actions: ['previous', 'play', 'pause', 'next'], label: 'Media' },
   { name: 'Media · artwork olive', x: 361.6, y: 60, ...size(u4, v2), pkg: tinted(pkg('media', 'media.playback.v1', only(media, '4x2'))),
     value: { state: 'playing', title: 'Mushi', artist: 'Tele', artwork: artwork('#2a2716', '#e0d496'), duration: 248, position: 100, positionAt: '2026-11-29T09:41:00.000Z', supports: { play: true, pause: true, next: true, previous: true, setVolume: true } }, actions: ['previous', 'play', 'pause', 'next'], label: 'Media' },
-  { name: 'Weather · drizzle', x: 40, y: 222.67, ...size(u4, v2), pkg: weatherPkg('4x2'), value: weatherValue('rainy', 25, 32, 25, [[8, 26, 80], [9, 27, 70], [10, 29, 45], [11, 30, 30], [12, 31, 15], [13, 31, 5]]), label: 'Singapore' },
+  { name: 'Weather · drizzle', x: 40, y: 222.67, ...size(u4, v2), pkg: weatherPkg('4x2'), value: weatherValue('rainy', 25, 32, 25, [[8, 26, 80], [9, 27, 70], [10, 29, 45], [11, 30, 30], [12, 31, 15], [13, 31, 5]], 'Singapore'), label: 'Weather' },
+  // The drizzle forecast names its location, which the widget shows over its label; the sunny one falls back to the label.
   { name: 'Weather · sunny 2×2', x: 683.2, y: 60, ...size(u2, v2), pkg: weatherPkg('2x2'), value: weatherValue('sunny', 31, 33, 26, []), label: 'Singapore' },
   { name: 'Brand · homelab 2×2', x: 848, y: 60, ...size(u2, v2), pkg: custom(pkg('readout', 'fixture.reading.v1', only(indoor, '2x2')), brand, '#4b3f8c'),
     value: { value: '12/12', detail: 'Proxmox · 3 nodes' }, label: 'Homelab' },

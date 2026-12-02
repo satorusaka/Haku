@@ -33,11 +33,12 @@ async function widgetPixels(page: Page, widget: Locator) {
 }
 
 // The ADR-032 satin finish is a gradient, and Chromium dithers gradients by up to one level
-// per channel depending on the page origin. Geometry and colour must still match exactly otherwise.
+// per channel depending on the page origin. Both captures are dithered, so they can differ by two.
+// Geometry and colour must still match exactly otherwise.
 function samePixels(a: Buffer, b: Buffer) {
   const [x, y] = [PNG.sync.read(a), PNG.sync.read(b)]
   if (x.width !== y.width || x.height !== y.height) return false
-  return x.data.every((value, index) => Math.abs(value - y.data[index]!) <= 1)
+  return x.data.every((value, index) => Math.abs(value - y.data[index]!) <= 2)
 }
 
 for (const theme of ["Dark", "Light"] as const) {

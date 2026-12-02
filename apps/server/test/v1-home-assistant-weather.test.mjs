@@ -38,7 +38,8 @@ test('a Home Assistant weather entity maps to weather.forecast.v1 with today\'s 
     { datetime: '2026-11-30T16:00:00+00:00', condition: 'rainy', temperature: 32, templow: 25 }, // 1 Dec in Singapore
     { datetime: '2026-12-01T16:00:00+00:00', condition: 'sunny', temperature: 33, templow: 26 },
   ])
-  const report = weatherReport(home('rainy'), hourly, daily, '°C', 'Asia/Singapore', now)
+  const report = weatherReport(home('rainy'), hourly, daily, '°C', 'Asia/Singapore', now, 'Singapore')
+  assert.equal(report.location, 'Singapore')
   assert.equal(report.condition, 'rainy')
   assert.equal(report.temperature, 25.4)
   assert.equal(report.humidity, 78)
@@ -67,13 +68,14 @@ test('rainAt is the first hour ahead when rain is likely', () => {
 
 test('a weather entity without forecasts still reports the weather now', () => {
   const report = weatherReport(home('exceptional-new', { temperature_unit: 'K' }), null, { error: true }, '°F', 'UTC', now)
-  assert.deepEqual(report, { condition: null, temperature: 25.4, unit: '°F', high: null, low: null, humidity: 78, hourly: [], rainAt: null })
+  assert.deepEqual(report, { location: null, condition: null, temperature: 25.4, unit: '°F', high: null, low: null, humidity: 78, hourly: [], rainAt: null })
   assert.ok(validWeather.safeParse(report).success)
 })
 
 test('Home Assistant serves weather entities with forecasts from weather.get_forecasts', { skip: !address, timeout: 12000 }, async t => {
   const fixture = await fakeHomeAssistant(t, address)
   const weatherId = randomUUID().replaceAll('-', '')
+  fixture.locationName = 'Tiong Bahru'
   fixture.states = [...fixture.states, home('sunny')]
   fixture.registry = [...fixture.registry, { id: weatherId, entity_id: 'weather.home', disabled_by: null }]
   const ahead = Date.now() + 3600_000
@@ -93,6 +95,7 @@ test('Home Assistant serves weather entities with forecasts from weather.get_for
   const reported = baseline.find(item => item.key === weatherId)
   assert.equal(reported.availability, 'ready')
   assert.equal(reported.value.condition, 'sunny')
+  assert.equal(reported.value.location, 'Tiong Bahru', "the household's location name in Home Assistant")
   assert.deepEqual(reported.value.hourly.map(hour => hour.condition), ['pouring'])
   assert.equal(reported.value.high, null, 'a daily forecast the integration does not offer is left out')
   assert.deepEqual(fixture.serviceCalls.filter(call => call.domain === 'weather').map(call => [call.service, call.service_data.type, call.return_response]).sort(),

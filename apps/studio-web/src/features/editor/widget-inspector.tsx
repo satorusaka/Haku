@@ -7,6 +7,7 @@ import { StatusBadge } from "@/shell/status-badge"
 import { StudioIcon } from "@/components/haku/icon"
 import type { IconSvgElement } from "@hugeicons/react"
 import { displayIcons } from "@haku/renderer-react"
+import { InspectorSections } from "./inspector-sections"
 import type { DraftWidget, EditorPage, GridPlacement, Point } from "./model"
 import type { Footprint, Target } from "./placement"
 import { defaultFootprint, footprintsFor, nodesOf, type CatalogEntry } from "./catalog"
@@ -89,13 +90,13 @@ export function WidgetInspector({ widget, page, pages, placement, parked, parked
   const width = placement?.cols ?? preferred.cols
   const height = placement?.rows ?? preferred.rows
   const kind = entry?.manifest.title ?? "Light"
-  return <div className="grid gap-5 text-sm">
+  return <InspectorSections>
     <div>
       <h2 className="min-w-0 wrap-anywhere text-xl font-normal">{widgetName(widget)}</h2>
       <p className="mt-1 wrap-anywhere font-mono text-xs text-haku-secondary">{page.name} · {placement ? `${kind} ${width}×${height} · col ${placement.col + 1}, row ${placement.row + 1}` : "Unplaced"}</p>
       {selectedCount > 1 && <p className="mt-1 text-xs text-haku-secondary">{selectedCount} widgets selected</p>}
     </div>
-    {inputs.map(([key, capability]) => {
+    {inputs.length > 0 && <div className="grid gap-5">{inputs.map(([key, capability]) => {
       const items = resources.filter(item => item.capabilities.includes(capability) && item.availability !== "retired")
       const labelId = `editor-resource-${key}`
       return <Field key={key} className="items-stretch gap-1">
@@ -107,7 +108,7 @@ export function WidgetInspector({ widget, page, pages, placement, parked, parked
           No enabled {capabilityLabel[capability] ?? "matching"} resources yet. Add an integration, or ask the Owner to enable one.
         </p>}
       </Field>
-    })}
+    })}</div>}
     {controlled.length > 0 && <section aria-labelledby="editor-control-label" className="grid justify-items-start gap-1.5">
       <h3 id="editor-control-label" className={fieldLabel}>Control</h3>
       <StatusBadge tone={controlled.every(item => item.allowDeviceControl) ? "positive" : "neutral"}>
@@ -171,7 +172,7 @@ export function WidgetInspector({ widget, page, pages, placement, parked, parked
         })}
       </SegmentedControl>
     </div>}
-    <div className="grid gap-4 border-t border-haku-divider-subtle pt-4">
+    <div className="grid gap-4">
       <Field className="items-stretch gap-1"><FieldLabel className={fieldLabel}>Widget label</FieldLabel>
         <Input maxLength={120} defaultValue={widgetName(widget)} key={`${widget.id}-${widget.settings.label}`}
           onBlur={event => {
@@ -190,7 +191,7 @@ export function WidgetInspector({ widget, page, pages, placement, parked, parked
         </Select>
       </Field>
     </div>
-  </div>
+  </InspectorSections>
 }
 
 /**

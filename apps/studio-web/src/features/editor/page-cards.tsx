@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from "react"
+import { useState, type KeyboardEvent, type ReactNode } from "react"
 import { closestCenter, DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core"
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers"
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
@@ -7,7 +7,7 @@ import { DashboardSquare01Icon, DragDropVerticalIcon, Home01Icon } from "@hugeic
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import { StatusBadge } from "@/shell/status-badge"
+import type { IconSvgElement } from "@hugeicons/react"
 import { cn } from "@/lib/utils"
 import type { EditorPage } from "./model"
 
@@ -64,17 +64,32 @@ function PageCard({ page, index, home, sortable, onReveal, onMoveKey }: {
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: page.id, disabled: !sortable })
   return <li ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }} className={cn("relative", isDragging && "z-10")}>
-    <Card className={cn("flex-row items-center gap-0.5 rounded-xl p-1", isDragging && "shadow-lg/10")}>
-    {sortable && <Button ref={setActivatorNodeRef} variant="ghost" size="icon-sm" aria-label={`Move ${page.name}`}
-      className="cursor-grab touch-none text-haku-secondary active:cursor-grabbing" {...attributes} {...listeners} onKeyDown={onMoveKey}>
-      <StudioIcon icon={DragDropVerticalIcon} />
-    </Button>}
-    <Button variant="ghost" size="sm" className="min-w-0 flex-1 justify-start gap-2.5 px-2 font-normal" onClick={onReveal}>
-      <StudioIcon icon={home ? Home01Icon : DashboardSquare01Icon} className="text-haku-secondary" />
-      <span className="font-mono text-xs text-haku-secondary">{String(index + 1).padStart(2, "0")}</span>
-      <span className="truncate">{page.name}</span>
-      {home && <span className="ms-auto"><StatusBadge>Home</StatusBadge></span>}
-    </Button>
-    </Card>
+    <InspectorCard icon={home ? Home01Icon : DashboardSquare01Icon} label={page.name} lifted={isDragging} onClick={onReveal}
+      accessibleName={`${page.name}${home ? ", Home" : ""}, page ${index + 1}`}
+      trailing={<span className="font-mono text-xs text-haku-secondary">{String(index + 1).padStart(2, "0")}</span>}
+      leading={sortable && <Button ref={setActivatorNodeRef} variant="ghost" size="icon-sm" aria-label={`Move ${page.name}`}
+        className="cursor-grab touch-none text-haku-secondary active:cursor-grabbing" {...attributes} {...listeners} onKeyDown={onMoveKey}>
+        <StudioIcon icon={DragDropVerticalIcon} />
+      </Button>} />
   </li>
+}
+
+/**
+ * A card in an inspector list: an optional leading control (a drag handle), then a button with an icon, a label and a
+ * trailing detail, such as a page number or "Unplaced".
+ */
+export function InspectorCard({ icon, label, trailing, leading, lifted, accessibleName, onClick }: {
+  icon: IconSvgElement; label: string; trailing?: ReactNode; leading?: ReactNode; lifted?: boolean
+  /** Replaces the button's name when its text alone doesn't say enough, such as which page is Home. */
+  accessibleName?: string
+  onClick: () => void
+}) {
+  return <Card className={cn("flex-row items-center gap-0.5 rounded-xl p-1", lifted && "shadow-lg/10")}>
+    {leading}
+    <Button variant="ghost" size="sm" className="min-w-0 flex-1 justify-start gap-2.5 px-2 font-normal" aria-label={accessibleName} onClick={onClick}>
+      <StudioIcon icon={icon} className="text-haku-secondary" />
+      <span className="truncate">{label}</span>
+      {trailing && <span className="ms-auto shrink-0">{trailing}</span>}
+    </Button>
+  </Card>
 }
