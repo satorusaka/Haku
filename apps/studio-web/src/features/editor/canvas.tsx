@@ -4,10 +4,11 @@ import { gridPitch, gridRect, gridMetrics, v2LayoutShape, type GridProfile, type
 import { cloneElement, Fragment, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react"
 import type React from "react"
 import type { IconSvgElement } from "@hugeicons/react"
-import { Add01Icon, GridViewIcon, ZoomInIcon, ZoomOutIcon } from "@hugeicons/core-free-icons"
+import { Add01Icon, GridViewIcon, PencilEdit02Icon, ZoomInIcon, ZoomOutIcon } from "@hugeicons/core-free-icons"
 import "@xyflow/react/dist/style.css"
 import "@haku/renderer-react/style.css"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { ContextMenu, ContextMenuItem, ContextMenuPopup, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { ToolbarButton, ToolbarGroup } from "@/components/ui/toolbar"
 import { StudioIcon } from "@/components/haku/icon"
@@ -15,9 +16,9 @@ import { StatusBadge } from "@/shell/status-badge"
 import { orderedPages } from "@/features/displays/page-order"
 import { backgroundImageUrl } from "@/api/client"
 import { PAGE_BEZEL_SIZE, PAGE_ORIGIN_Y, pageOrigins, pageStyle, type DraftWidget, type EditorPage, type ParkedPosition, type Point } from "./model"
-import { defaultParking, findPlacement, findWidget, parkedFootprint, placementIssue, type Footprint, type WidgetMove } from "./placement"
+import { findPlacement, findWidget, parkedFootprint, placementIssue, type Footprint, type WidgetMove } from "./placement"
 import { widgetName, type BindableLight } from "./widget-inspector"
-import { defaultFootprint, footprintsFor, previewState, WidgetPreview, type CatalogEntry, type WidgetCatalog } from "./catalog"
+import { defaultFootprint, footprintsFor, needsSetup, previewState, unplacedSize, unplacedSpots, WidgetPreview, type CatalogEntry, type WidgetCatalog } from "./catalog"
 import "./editor.css"
 
 const pageLabelSpace = 36
@@ -85,6 +86,10 @@ type PageNode = Node<{
   addWidget?: () => void
   actions: ReactNode
   menu?: EditorMenuEntry[]
+  /** Renames the page from its name field; absent when read-only. */
+  rename?: (name: string) => void
+  /** Changes when the page's name field should take focus, as after Add page or Rename. */
+  editName?: number
   /** The display's look with the page's overrides; the reference style without display settings. */
   style?: DisplayStyle
   background: V1Background | null
@@ -117,15 +122,57 @@ function GridGuides({ profile }: { profile: GridProfile }) {
   </div>
 }
 
+/**
+ * A page's name as a ghost field: no outline or fill, the name itself is the input, and the pencil beside it focuses it.
+ * Enter or leaving the field saves; Escape puts the name back.
+ */
+function PageName({ page, index, rename, editName, select }: { page: EditorPage; index: number; rename: (name: string) => void; editName?: number; select: () => void }) {
+  const input = useRef<HTMLInputElement>(null)
+  const cancelled = useRef(false)
+  const [value, setValue] = useState(page.name)
+  useEffect(() => setValue(page.name), [page.name])
+  useEffect(() => {
+    if (!editName) return
+    const frame = requestAnimationFrame(() => {
+      input.current?.focus()
+      input.current?.select()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [editName])
+  function save() {
+    const name = value.trim()
+    if (cancelled.current || !name) setValue(page.name)
+    else if (name !== page.name) rename(name)
+    cancelled.current = false
+  }
+  return <div className="flex min-w-0 items-center gap-1.5">
+    <span aria-hidden className="font-mono text-xs text-haku-secondary">{String(index + 1).padStart(2, "0")}</span>
+    <Input unstyled nativeInput ref={input} className="editor-page-name nodrag nopan inline-flex min-w-0" aria-label="Page name" maxLength={120}
+      value={value} onChange={event => setValue(event.target.value)} onFocus={select} onBlur={save} onKeyDown={event => {
+        event.stopPropagation()
+        if (event.key === "Enter") event.currentTarget.blur()
+        if (event.key === "Escape") {
+          cancelled.current = true
+          event.currentTarget.blur()
+        }
+      }} />
+    <Button variant="ghost" size="icon-xs" className="nodrag nopan text-haku-secondary" aria-label={`Rename ${page.name}`} title="Rename page" onClick={() => {
+      input.current?.focus()
+      input.current?.select()
+    }}><StudioIcon icon={PencilEdit02Icon} /></Button>
+  </div>
+}
+
 function PageFrame({ data }: NodeProps<PageNode>) {
   const { page, profile } = data
   return <NodeMenu label={`Actions for ${page.name}`} entries={data.menu} onOpen={data.select}
     trigger={<div className="relative" style={{ "--editor-bezel": `${PAGE_BEZEL_SIZE}px` } as CSSProperties} />}>
     <div className="editor-page-label absolute inset-s-0 top-0 flex h-7 items-center gap-2">
-      <Button className="nodrag nopan h-7 min-w-0 justify-start px-0 font-normal hover:bg-transparent" variant="ghost" onClick={data.select}>
-        <span aria-hidden className="font-mono text-xs text-haku-secondary">{String(data.index + 1).padStart(2, "0")}</span>
-        <span className="truncate">{page.name}</span>
-      </Button>
+      {data.rename ? <PageName page={page} index={data.index} rename={data.rename} editName={data.editName} select={data.select} />
+        : <Button className="nodrag nopan h-7 min-w-0 justify-start px-0 font-normal hover:bg-transparent" variant="ghost" onClick={data.select}>
+          <span aria-hidden className="font-mono text-xs text-haku-secondary">{String(data.index + 1).padStart(2, "0")}</span>
+          <span className="truncate">{page.name}</span>
+        </Button>}
       {data.home && <StatusBadge tone="positive">Home</StatusBadge>}
       <div className="editor-page-actions nodrag nopan ms-auto">{data.actions}</div>
     </div>
@@ -149,6 +196,8 @@ function PageFrame({ data }: NodeProps<PageNode>) {
 type WidgetNode = Node<{
   widget: DraftWidget; rows: number; cols: number; entry?: CatalogEntry; resources: readonly BindableLight[]
   parked?: boolean; ghost?: boolean; dragging?: boolean
+  /** Not ready to publish: an input still needs a resource. */
+  attention?: boolean
   resize?: { size: Footprint; options: Footprint[]; stepX: number; stepY: number; preview: (size?: Footprint, commit?: boolean) => void }
   menu?: EditorMenuEntry[]; openMenu?: () => void
   /** Half the grid gap: the selection ring and resize arc run along the gutter centre this far outside the widget. */
@@ -215,7 +264,7 @@ function WidgetFrame({ data, selected, width = 0, height = 0 }: NodeProps<Widget
   }
 
   return <NodeMenu label={`Actions for ${widgetName(data.widget)}`} entries={data.ghost ? undefined : data.menu} onOpen={data.openMenu}
-    trigger={<div className="editor-widget" data-selected={showSelection} data-ghost={data.ghost}
+    trigger={<div className="editor-widget" data-selected={showSelection} data-ghost={data.ghost} data-attention={data.attention && !data.ghost || undefined}
       style={{ "--editor-ring-offset": `${data.ringOffset ?? 4}px`, "--editor-widget-radius": `${corner}px` } as CSSProperties} />}>
     <DisplaySurface style={data.style}><WidgetPreview widget={data.widget} entry={data.entry} rows={data.rows} cols={data.cols}
       state={previewState(data.widget, data.entry, data.resources)} /></DisplaySurface>
@@ -236,12 +285,7 @@ function WidgetFrame({ data, selected, width = 0, height = 0 }: NodeProps<Widget
         const next = resize.options[current + (event.key === "ArrowRight" ? 1 : -1)]
         if (next) resize.preview(next, true)
       }}><ResizeArc zoom={zoom} offset={data.ringOffset ?? 4} corner={corner} /></button>}
-    {data.parked && !data.ghost && <>
-      <div aria-hidden className="editor-parked-outline" style={{ borderRadius: corner + 13 }} />
-      <span className="editor-parked-label absolute top-full left-0 mt-4" style={{ "--editor-zoom": zoom } as CSSProperties}>
-        <StatusBadge>Unplaced</StatusBadge>
-      </span>
-    </>}
+    {data.parked && !data.ghost && <div aria-hidden className="editor-parked-outline" style={{ borderRadius: corner + 13 }} />}
   </NodeMenu>
 }
 
@@ -258,7 +302,11 @@ function DropFrame({ data }: NodeProps<DropNode>) {
 const nodeTypes = { page: PageFrame, widget: WidgetFrame, drop: DropFrame }
 
 export function EditorCanvas({ configuration, orientation, selected, focusPage, focusWidget, onSelect, onAddWidget, actions, pageMenu, widgetMenu, toolbar,
-  selectedWidgets, onSelectWidgets, onMoveWidgets, parking, resources, catalog, readOnly = false, chrome = 0, displayStyle, displayBackground = null }: {
+  selectedWidgets, onSelectWidgets, onMoveWidgets, parking, resources, catalog, readOnly = false, chrome = 0, displayStyle, displayBackground = null, onRenamePage, editName }: {
+  /** Renames a page from the name field above it; absent when read-only. */
+  onRenamePage?: (id: string, name: string) => void
+  /** A page whose name field should take focus; `token` changes for each request. */
+  editName?: { id: string; token: number }
   /** The display's settings as a style, so pages preview as they will look; omitted in fixtures. */
   displayStyle?: Omit<DisplayStyle, "cellPitch">
   /** The display-wide background from the display's settings, behind pages without their own. */
@@ -294,6 +342,7 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
   const dragOrigin = useRef<{ pointer: Point; nodes: Map<string, Point> } | null>(null)
   const [transient, setTransient] = useState<Record<string, Point>>({})
   const [preview, setPreview] = useState<WidgetMove[]>([])
+  const [parkedResize, setParkedResize] = useState<{ id: string; size: Footprint } | null>(null)
   const profile = configuration.profiles[orientation]
   const pages = orderedPages(configuration)
   const origins = profile ? pageOrigins(configuration, profile) : new Map<string, Point>()
@@ -371,25 +420,37 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
           empty: !page.layouts[orientation]?.placements.length,
           addWidget: onAddWidget && (() => onAddWidget(page.id)),
           actions: actions(page, index, pages.length), menu: pageMenu?.(page, index, pages.length),
+          rename: !readOnly && onRenamePage ? name => onRenamePage(page.id, name) : undefined,
+          editName: editName?.id === page.id ? editName.token : undefined,
           style: styleFor(page), background: page.background ?? displayBackground },
       })
-      for (const [widgetIndex, widget] of page.widgets.entries()) {
+      const spots = unplacedSpots(configuration, parking, page, orientation, catalog)
+      for (const widget of page.widgets) {
         const placement = findPlacement(page, orientation, widget.id)
         const entry = catalog.get(widget.definitionId)
         const footprints = footprintsFor(entry)
-        const size = placement ?? parkedFootprint(parking, orientation, widget.id, footprints) ?? defaultFootprint(footprints)
+        const resizing = !placement && parkedResize?.id === widget.id ? parkedResize.size : undefined
+        const size = placement ?? resizing ?? unplacedSize(catalog, parking, orientation, widget)
         const local = gridRect(profile, { col: 0, row: 0, ...size, ...placement })
-        const parkingPoint = parking.find(item => item.orientation === orientation && item.instanceId === widget.id)
-        const position = placement ? { x: point.x + local.x, y: point.y + local.y } :
-          parkingPoint ?? defaultParking(configuration, page.id, orientation, widgetIndex)
+        const position = placement ? { x: point.x + local.x, y: point.y + local.y } : spots.get(widget.id)!
         const node: WidgetNode = {
           id: widget.id, type: "widget", position: transient[widget.id] ?? position,
           width: local.width, height: local.height, measured: { width: local.width, height: local.height },
           zIndex: 2, selected: !readOnly && selectedWidgets.includes(widget.id), draggable: !readOnly, selectable: !readOnly,
           data: { widget, rows: size.rows, cols: size.cols,
-            entry, resources, parked: !placement, dragging: Boolean(transient[widget.id]),
+            entry, resources, parked: !placement, dragging: Boolean(transient[widget.id]), attention: !readOnly && needsSetup(widget, entry, resources),
             menu: widgetMenu?.(widget.id), ringOffset: profile.gapCssPx / 2, style: styleFor(page),
             openMenu: () => { if (!selectedWidgets.includes(widget.id)) onSelectWidgets([widget.id]) } },
+        }
+        // An unplaced widget resizes in place: the outline follows the drag and the new size is kept on release.
+        if (!readOnly && footprints.length > 1 && !placement && selectedWidgets.length === 1 && selectedWidgets[0] === widget.id) {
+          const current = unplacedSize(catalog, parking, orientation, widget)
+          node.data.resize = { size: current, options: footprints, ...gridMetrics(profile), preview: (next, commit) => {
+            if (commit) {
+              if (next && (next.cols !== current.cols || next.rows !== current.rows)) onMoveWidgets([{ id: widget.id, target: { parking: position, size: next } }])
+              setParkedResize(null)
+            } else setParkedResize(next ? { id: widget.id, size: next } : null)
+          } }
         }
         if (!readOnly && footprints.length > 1 && placement && selectedWidgets.length === 1 && selectedWidgets[0] === widget.id) {
           node.data.resize = { size: placement, options: footprints, ...gridMetrics(profile), preview: (size, commit) => {

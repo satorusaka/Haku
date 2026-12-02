@@ -105,7 +105,8 @@ test("editor page actions preserve Home independently of order", async ({ page }
       await canvas.click({ position: { x: 12, y: box.height - 40 } })
     }
     await expect(pages.getByRole("heading", { name: "Kitchen panel" })).toBeVisible()
-    await home.locator(".editor-page-label").getByRole("button", { name: "Home", exact: true }).click()
+    // The page name is a field: focusing it selects the page.
+    await home.locator(".editor-page-label").getByRole("textbox", { name: "Page name" }).click()
     await expect(page.getByRole("complementary", { name: "Page inspector" }).getByRole("heading", { name: "Home" })).toBeVisible()
     await expect(page.locator(".editor-grid-guides")).toHaveCount(0)
     await page.keyboard.press("Escape")
@@ -134,9 +135,10 @@ test("editor page actions preserve Home independently of order", async ({ page }
     await clickEmptyCanvas()
     await expect(pages.getByRole("group", { name: "Pages" }).getByRole("button")).toHaveText([/Home$/, /Climate$/, /Lights\s*Home$/])
     await page.getByRole("button", { name: "Add page" }).click()
-    const add = page.getByRole("dialog", { name: "Add page" })
-    await add.getByLabel("Page name").fill("Morning")
-    await add.getByRole("button", { name: "Add page" }).click()
+    const newName = page.locator('input[aria-label="Page name"]:focus')
+    await expect(newName).toHaveValue("Page 4")
+    await newName.fill("Morning")
+    await newName.press("Enter")
     await expect(page.getByRole("complementary", { name: "Page inspector" }).getByRole("heading", { name: "Morning" })).toBeVisible()
     const empty = page.getByRole("button", { name: "Add widget to Morning" })
     await expect(empty).toBeInViewport()

@@ -125,6 +125,21 @@
 /* Hover never replaces the selection ring: a selected widget keeps its accent outline under the pointer. */
 .react-flow__node-widget:hover .editor-widget:not([data-ghost="true"]):not([data-selected="true"])::after { border-color: #ffffff4d; }
 .editor-widget[data-selected="true"]::after { border-color: var(--editor-placement-accent); }
+/* Studio previews are pictures of the display: their controls take no pointer input, so a drag that starts on any part
+   of a widget, a disabled button included, moves the widget. */
+.editor-widget > [data-haku-display-theme] { pointer-events: none; }
+/* Not ready to publish (an input still needs a resource): a dashed amber edge in the widget's own shape, inside the
+   selection ring so both show at once. */
+.editor-widget[data-attention]::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border: calc(2 * var(--editor-px)) dashed #e8a33d;
+  border-radius: var(--editor-widget-radius, 16px);
+  pointer-events: none;
+}
+.editor-page-name input { field-sizing: content; min-width: 4ch; max-width: 40ch; height: 28px; padding-inline: 0; line-height: 28px; font-size: inherit; }
 .editor-parked-outline {
   position: absolute;
   pointer-events: none;
@@ -133,10 +148,6 @@
   inset: -13px;
   border: 2px dashed var(--haku-studio-divider);
   border-radius: 28px;
-}
-.editor-parked-label {
-  transform: scale(calc(1 / var(--editor-zoom)));
-  transform-origin: top left;
 }
 .editor-widget[data-ghost="true"] { opacity: .28; pointer-events: none; }
 .editor-drop { border: 3px dashed var(--editor-placement-accent); background: color-mix(in srgb, var(--editor-placement-accent) 12%, transparent); border-radius: 16px; /* set to the widget's corners */ }
