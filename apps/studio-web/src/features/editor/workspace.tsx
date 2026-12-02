@@ -12,7 +12,6 @@ import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "@/components/ui/dialog"
 import { Field, FieldLabel } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
 import { MenuItem, MenuSeparator } from "@/components/ui/menu"
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -26,9 +25,9 @@ import { EditorCanvas, EditorZoom, type EditorMenuEntry } from "./canvas"
 import { addPage, orientationLabel, removePage, reorderPage, type DraftWidget, type EditorDraft, type EditorPage } from "./model"
 import type { ReviewTarget } from "./publish-review"
 import { createEditorStore } from "./store"
-import { defaultParking, findPlacement, findWidget, firstFree, generateMissingLayouts, insertWidget, lightFootprint, missingLayouts, moveWidgets, parkedFootprint, placementIssue, removeWidgets, type Footprint, type WidgetMove } from "./placement"
+import { findPlacement, findWidget, firstFree, generateMissingLayouts, insertWidget, lightFootprint, missingLayouts, moveWidgets, nextParkingSpot, parkedFootprint, placementIssue, removeWidgets, type Footprint, type WidgetMove } from "./placement"
 import { WidgetInspector, type BindableLight } from "./widget-inspector"
-import { footprintsFor, newWidget, placementSizes, type WidgetCatalog } from "./catalog"
+import { footprintsFor, needsSetup, newWidget, placementSizes, unplacedSize, unplacedSpots, type WidgetCatalog } from "./catalog"
 import { WidgetPicker, type WidgetChoice } from "./widget-picker"
 import { ScreenNeeded } from "./screen-inspector"
 import { needsScreen } from "./screen"
@@ -70,7 +69,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   const orientation = configuration.profiles[requestedOrientation] ? requestedOrientation : configuration.defaultOrientation
   const [widgetIds, setWidgetIds] = useState<string[]>([])
   const [picker, setPicker] = useState(false)
-  const [editPage, setEditPage] = useState<{ id?: string; name: string } | null>(null)
+  const [editName, setEditName] = useState<{ id: string; token: number }>()
   const [copying, setCopying] = useState<{ page: EditorPage; targetId: string | null; busy: boolean; error?: string } | null>(null)
   const [chromeRef, chrome] = useElementHeight<HTMLDivElement>()
   useEffect(() => {
@@ -91,6 +90,9 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     const placed = new Set(page.layouts[orientation]?.placements.map(item => item.instanceId))
     return total + page.widgets.filter(widget => !placed.has(widget.id)).length
   }, 0)
+  // Widgets not ready to publish: an input still needs a resource.
+  const unready = readOnly ? [] : pages.flatMap(page => page.widgets.filter(widget => needsSetup(widget, catalog.get(widget.definitionId), resources)))
+  const sizeOf = (widget: DraftWidget, direction: Orientation) => unplacedSize(catalog, draft.parking, direction, widget)
 
   function selectPage(id?: string) {
     setFocusWidget(undefined)
@@ -109,14 +111,14 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     if (!pageId || !widgets.length) return
     let next = draft
     const room = Math.max(0, 100 - configuration.pages.reduce((sum, page) => sum + page.widgets.length, 0))
-    for (const widget of widgets.slice(0, room)) next = insertWidget(next, pageId, widget, placementSizes(catalog.get(widget.definitionId)), preferred)
+    for (const widget of widgets.slice(0, room)) next = insertWidget(next, pageId, widget, placementSizes(catalog.get(widget.definitionId)), preferred, sizeOf)
     if (next === draft) return
     commit(next)
     setWidgetIds(widgets.slice(0, room).map(widget => widget.id))
     setPicker(false)
   }
 
-  /** Adds the picker's choices, each at the size picked in both orientations where it fits. */
+  /** Adds the picker's choices, each at the size picked in both orientations; one with no room goes to Unplaced at that size. */
   function addChoices(choices: WidgetChoice[]) {
     const pageId = selected?.id ?? pages[0]?.id
     if (!pageId || !choices.length) return
@@ -124,7 +126,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     const room = Math.max(0, 100 - configuration.pages.reduce((sum, page) => sum + page.widgets.length, 0))
     const widgets = choices.slice(0, room).map(({ entry, size }) => {
       const widget = newWidget(entry)
-      next = insertWidget(next, pageId, widget, placementSizes(entry), { landscape: size, portrait: size })
+      next = insertWidget(next, pageId, widget, placementSizes(entry), { landscape: size, portrait: size }, sizeOf)
       return widget
     })
     if (next === draft) return
@@ -151,7 +153,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
 
   function shortcut(event: KeyboardEvent<HTMLElement>) {
     const target = event.target as HTMLElement
-    if (readOnly || !wide || picker || editPage || target.closest("input,textarea,select,[contenteditable], [role=menu], [role=dialog]")) return
+    if (readOnly || !wide || picker || target.closest("input,textarea,select,[contenteditable], [role=menu], [role=dialog]")) return
     const modifier = event.metaKey || event.ctrlKey
     if (modifier && event.key.toLowerCase() === "z") {
       event.preventDefault()
@@ -192,7 +194,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     if (next !== configuration) commit({ ...draft, configuration: next })
   }
   const pageMenu = (page: EditorPage, index: number, total: number): EditorMenuEntry[] => readOnly ? [] : [
-    { label: "Rename…", icon: PencilEdit02Icon, onSelect: () => setEditPage({ id: page.id, name: page.name }) },
+    { label: "Rename", icon: PencilEdit02Icon, onSelect: () => setEditName({ id: page.id, token: Date.now() }) },
     { label: "Set as Home", icon: Home01Icon, disabled: configuration.homePageId === page.id, onSelect: () => change({ ...configuration, homePageId: page.id }) },
     { label: "Move earlier", icon: ArrowLeft02Icon, separatorBefore: true, disabled: index === 0, onSelect: () => change(reorderPage(configuration, page.id, -1)) },
     { label: "Move later", icon: ArrowRight02Icon, disabled: index >= total - 1, onSelect: () => change(reorderPage(configuration, page.id, 1)) },
@@ -208,10 +210,12 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     </Fragment>)}
   </ActionMenu>
 
+  /** Takes a widget off its page to the spot after the page's other unplaced widgets, at the size it had. */
   function unplace(id: string) {
     const found = findWidget(configuration, id)
-    if (!found) return
-    move([{ id, target: { parking: defaultParking(configuration, found.page.id, orientation, found.page.widgets.indexOf(found.widget)) } }])
+    const placement = found && findPlacement(found.page, orientation, id)
+    if (!found || !placement) return
+    move([{ id, target: { parking: nextParkingSpot(draft, found.page, orientation, placement, widget => sizeOf(widget, orientation)) } }])
   }
 
   const widgetMenu = (id: string): EditorMenuEntry[] => {
@@ -240,23 +244,29 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     }
   }
 
-  function savePage(event: FormEvent) {
-    event.preventDefault()
-    const name = editPage?.name.trim()
-    if (!name || !editPage) return
-    if (editPage.id) {
-      const id = editPage.id
-      change({ ...configuration, pages: configuration.pages.map(page => page.id === id ? { ...page, name } : page) })
-    } else {
-      const id = crypto.randomUUID()
-      change(addPage(configuration, id, name))
-      revealPage(id)
-    }
-    setEditPage(null)
+  /** Adds a page named "Page N" straight away and puts its name field in focus, so typing renames it. */
+  function addPageNow() {
+    const names = new Set(configuration.pages.map(page => page.name))
+    let number = configuration.pages.length + 1
+    while (names.has(`Page ${number}`)) number++
+    const id = crypto.randomUUID()
+    change(addPage(configuration, id, `Page ${number}`))
+    revealPage(id)
+    setEditName({ id, token: Date.now() })
+  }
+
+  function renamePage(id: string, name: string) {
+    change({ ...configuration, pages: configuration.pages.map(page => page.id === id ? { ...page, name } : page) })
   }
 
   const orientationSwitch = <OrientationSwitch value={orientation} available={orientations.filter(item => configuration.profiles[item])} onChange={setOrientation} />
   const unplacedBadge = unplaced > 0 && <StatusBadge tone="warning">{unplaced} unplaced</StatusBadge>
+  // Selects every widget that still needs a resource, so each can be set up from the inspector in turn.
+  const unreadyButton = wide && unready.length > 0 && <Button variant="ghost" size="sm" className="h-auto p-0 hover:bg-transparent"
+    onClick={() => {
+      setWidgetIds(unready.map(widget => widget.id))
+      setFocusWidget({ id: unready[0]!.id })
+    }}><StatusBadge tone="warning">{unready.length} {unready.length === 1 ? "needs" : "need"} setup</StatusBadge></Button>
   const missing = !readOnly && wide && missingLayouts(configuration).length > 0
 
   const Heading = narrowShell ? "h1" : "h2"
@@ -308,7 +318,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
         <div ref={chromeRef} data-editor-chrome className="pointer-events-none absolute inset-x-0 top-0 z-10 grid gap-y-0.5 pb-2 *:*:pointer-events-auto">
           <div className="flex min-h-8 flex-wrap items-center justify-between gap-2 ps-8 pe-5 pt-6">
             {!screenNeeded && orientationSwitch}
-            <div role="group" aria-label="Editor actions" className="ms-auto flex flex-wrap items-center gap-2">{unplacedBadge}{controls}</div>
+            <div role="group" aria-label="Editor actions" className="ms-auto flex flex-wrap items-center gap-2">{unreadyButton}{unplacedBadge}{controls}</div>
           </div>
           <div className="flex min-h-5 flex-wrap items-end gap-x-3 ps-8 pe-5 text-xs text-haku-secondary">{feedback}</div>
           <div className="empty:hidden grid max-w-3xl gap-2 ps-8 pe-5 pt-1.5">
@@ -324,12 +334,13 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
             onSelect={selectPage} actions={pageActions} pageMenu={pageMenu} widgetMenu={widgetMenu}
             onAddWidget={!readOnly && catalog.size && !full ? id => { selectPage(id); setPicker(true) } : undefined}
             selectedWidgets={widgetIds} onSelectWidgets={setWidgetIds} onMoveWidgets={move} parking={draft.parking} resources={resources} catalog={catalog} readOnly={readOnly}
+            onRenamePage={viewConfiguration ? undefined : renamePage} editName={editName}
             chrome={chrome} displayStyle={displayStyle} displayBackground={displaySettings?.background ?? null}
             toolbar={<Toolbar aria-label="Canvas tools" className="editor-canvas-tools absolute z-10 bottom-[22px] left-1/2 h-12 -translate-x-1/2 items-center gap-1.5 border-haku-divider bg-haku-raised px-1.5 shadow-md">
               {!readOnly && <ToolbarGroup>
                 {catalog.size > 0 && <ToolbarButton disabled={full || !pages.length} onClick={() => setPicker(true)}
                   render={<Button variant="jade" size="sm" />}><StudioIcon icon={Add01Icon} />Add widget</ToolbarButton>}
-                <ToolbarButton disabled={configuration.pages.length >= 32} onClick={() => setEditPage({ name: "" })}
+                <ToolbarButton disabled={configuration.pages.length >= 32} onClick={addPageNow}
                   render={<Button variant="outline" size="sm" />}><StudioIcon icon={Layers01Icon} />Add page</ToolbarButton>
               </ToolbarGroup>}
               {!readOnly && <ToolbarSeparator orientation="vertical" />}
@@ -349,6 +360,8 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
             widget={picked.widget} page={picked.page} pages={pages}
             placement={findPlacement(picked.page, orientation, picked.widget.id)} resources={resources} entry={catalog.get(picked.widget.definitionId)}
             parked={parkedFootprint(draft.parking, orientation, picked.widget.id, footprintsFor(catalog.get(picked.widget.definitionId)))}
+            parkedAt={findPlacement(picked.page, orientation, picked.widget.id) ? undefined
+              : unplacedSpots(configuration, draft.parking, picked.page, orientation, catalog).get(picked.widget.id)}
             onEdit={widget => change({ ...configuration, pages: configuration.pages.map(page => page.id === picked.page.id
               ? { ...page, widgets: page.widgets.map(item => item.id === widget.id ? widget : item) } : page) })}
             onMove={target => move([{ id: picked.widget.id, target }])}
@@ -358,7 +371,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
               const occupied = page?.layouts[orientation]?.placements.filter(item => item.instanceId !== picked.widget.id) ?? []
               const placement = firstFree(profile, occupied, picked.widget.id, size)
               if (placement) move([{ id: picked.widget.id, target: { pageId, placement } }])
-              else showPlacementIssue("No free space for that footprint.")
+              else showPlacementIssue("No free space for that size.")
             }} />
           : selected ? <PageInspector page={selected} index={pages.indexOf(selected)} profile={profile} orientation={orientation}
             readOnly={readOnly} catalog={catalog} preview={displayStyle}
@@ -392,23 +405,6 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
           </DialogHeader>
           <DialogFooter><DialogClose render={<Button variant="ghost" disabled={copying.busy} />}>Cancel</DialogClose>
             <Button type="submit" variant="jade" disabled={!copying.targetId} loading={copying.busy}>Copy page</Button>
-          </DialogFooter>
-        </form>
-      </DialogPopup>}
-    </Dialog>
-    <Dialog open={Boolean(editPage)} onOpenChange={open => { if (!open) setEditPage(null) }}>
-      {editPage && <DialogPopup showCloseButton={false}>
-        <form onSubmit={savePage}>
-          <DialogHeader>
-            <DialogTitle>{editPage.id ? "Rename page" : "Add page"}</DialogTitle>
-            <DialogDescription>{editPage.id ? "Change the name shown in Studio and on the display." : "Create a Grid page for this display."}</DialogDescription>
-            <Field>
-              <FieldLabel>Page name</FieldLabel>
-              <Input required maxLength={120} value={editPage.name} onChange={event => setEditPage({ ...editPage, name: event.target.value })} />
-            </Field>
-          </DialogHeader>
-          <DialogFooter><DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
-            <Button type="submit" variant="jade" disabled={!editPage.name.trim()}>{editPage.id ? "Save name" : "Add page"}</Button>
           </DialogFooter>
         </form>
       </DialogPopup>}

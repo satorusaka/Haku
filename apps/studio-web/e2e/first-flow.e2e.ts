@@ -1416,7 +1416,7 @@ test("Studio saves editor drafts and parking, rejects stale writes, and generate
   expect(initialPage.layouts.landscape?.placements).toEqual([])
   await page.reload()
   await expect(page.getByText("1 unplaced", { exact: true })).toBeVisible()
-  await expect(page.locator(".editor-parked-label")).toHaveText("Unplaced")
+  await expect(page.locator(".editor-parked-outline")).toHaveCount(1)
 
   // Copy the page to another display in the same Space; the copy lands in that display's saved draft.
   await page.locator(".react-flow__node-page").first().click({ button: "right", position: { x: 120, y: 140 } })
@@ -1434,10 +1434,12 @@ test("Studio saves editor drafts and parking, rejects stale writes, and generate
   const targetDraft = await (await page.request.get(`${origin}/api/v1/displays/${target.id}/draft`)).json()
   expect(targetDraft.configuration.pages.some((item: { name: string }) => item.name.endsWith(" (copy)"))).toBe(true)
 
+  // Add page adds the page at once and focuses its name on the canvas.
   await page.getByRole("button", { name: "Add page" }).click()
-  const add = page.getByRole("dialog", { name: "Add page" })
-  await add.getByLabel("Page name").fill("Discard this page")
-  await add.getByRole("button", { name: "Add page" }).click()
+  const newName = page.locator('input[aria-label="Page name"]:focus')
+  await expect(newName).toHaveCount(1)
+  await newName.fill("Discard this page")
+  await newName.press("Enter")
   await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Displays, back to Pages", exact: true }).click()
   await expect(page.getByRole("dialog", { name: "Leave the editor?" })).toBeVisible()
   await page.getByRole("button", { name: "Keep editing" }).click()
@@ -1519,9 +1521,10 @@ test("an assigned Editor publishes a Light to the paired reference display", asy
     await expect(studio.getByText("No unpublished changes", { exact: false })).toBeVisible()
     await expect(reviewToggle).toBeDisabled()
     await studio.getByRole("button", { name: "Add page" }).click()
-    const addPage = studio.getByRole("dialog", { name: "Add page" })
-    await addPage.getByLabel("Page name").fill("Lights")
-    await addPage.getByRole("button", { name: "Add page" }).click()
+    const newName = studio.locator('input[aria-label="Page name"]:focus')
+    await expect(newName).toHaveCount(1)
+    await newName.fill("Lights")
+    await newName.press("Enter")
     await studio.getByRole("button", { name: "Add widget to Lights" }).click()
     await studio.getByRole("dialog", { name: "Add widgets" }).getByRole("checkbox", { name: /^Light / }).first().click()
     await studio.getByRole("dialog", { name: "Add widgets" }).getByRole("button", { name: "Add widget", exact: true }).click()

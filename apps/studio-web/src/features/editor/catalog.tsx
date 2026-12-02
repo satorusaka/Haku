@@ -1,8 +1,10 @@
 import "@haku/renderer-react/style.css"
 import { v2GridFootprints, v2StandardCapabilities, type V1RuntimeWidgetState, type V2WidgetNode, type V2WidgetPackage } from "@haku/contracts"
 import { WidgetV2, type WidgetIntent } from "@haku/renderer-react"
-import type { DraftWidget } from "./model"
-import { lightFootprint, type Footprint } from "./placement"
+import type { Orientation } from "@haku/contracts"
+import type { V1Configuration } from "@haku/contracts"
+import type { DraftWidget, EditorPage, ParkedPosition, Point } from "./model"
+import { lightFootprint, parkedFootprint, parkingSpots, unplacedWidgets, type Footprint } from "./placement"
 import { widgetName, type BindableLight } from "./widget-inspector"
 
 /** An installed widget definition and the package of its active version, and the extension that supplies it, if any. */
@@ -32,6 +34,38 @@ export function footprintsFor(entry?: CatalogEntry): Footprint[] {
 export function defaultFootprint(footprints: Footprint[]): Footprint {
   return footprints.find(size => size.cols === 2 && size.rows === 2)
     ?? [...footprints].sort((a, b) => a.cols * a.rows - b.cols * b.rows)[0] ?? lightFootprint
+}
+
+/** The size an unplaced widget shows at: the size it was parked with, else its default. */
+export function unplacedSize(catalog: WidgetCatalog, parking: ParkedPosition[], orientation: Orientation, widget: DraftWidget) {
+  const footprints = footprintsFor(catalog.get(widget.definitionId))
+  return parkedFootprint(parking, orientation, widget.id, footprints) ?? defaultFootprint(footprints)
+}
+
+/**
+ * Where each of a page's unplaced widgets sits: where it was left, else packed in rows under the page in page order,
+ * so many added at once stay close to it.
+ */
+export function unplacedSpots(configuration: V1Configuration, parking: ParkedPosition[], page: EditorPage, orientation: Orientation, catalog: WidgetCatalog) {
+  const widgets = unplacedWidgets(page, orientation)
+  const spots = parkingSpots(configuration, page.id, orientation, widgets.map(widget => unplacedSize(catalog, parking, orientation, widget)))
+  return new Map<string, Point>(widgets.map((widget, index) => {
+    const parked = parking.find(item => item.orientation === orientation && item.instanceId === widget.id)
+    return [widget.id, parked ? { x: parked.x, y: parked.y } : spots[index]!]
+  }))
+}
+
+/**
+ * Whether a widget isn't ready to publish: an input has no resource, or its resource is retired or no longer offers the
+ * capability. Resources Studio doesn't know about are left to the publish review.
+ */
+export function needsSetup(widget: DraftWidget, entry: CatalogEntry | undefined, resources: readonly BindableLight[]) {
+  return Object.entries(entry?.manifest.inputs ?? {}).some(([key, { capability }]) => {
+    const bound = widget.bindings[key]
+    if (!bound) return true
+    const resource = resources.find(item => item.id === bound)
+    return !!resource && (resource.availability === "retired" || !resource.capabilities.includes(capability))
+  })
 }
 
 /** Sizes to try when placing, the default first. */

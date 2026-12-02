@@ -7,7 +7,7 @@ import { StatusBadge } from "@/shell/status-badge"
 import { StudioIcon } from "@/components/haku/icon"
 import type { IconSvgElement } from "@hugeicons/react"
 import { displayIcons } from "@haku/renderer-react"
-import type { DraftWidget, EditorPage, GridPlacement } from "./model"
+import type { DraftWidget, EditorPage, GridPlacement, Point } from "./model"
 import type { Footprint, Target } from "./placement"
 import { defaultFootprint, footprintsFor, nodesOf, type CatalogEntry } from "./catalog"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -51,7 +51,7 @@ const controllable = (capability: string) => capability === "light.power.v1" || 
 /** The Haku icon set, for settings that name an icon (ADR-033). */
 const iconNames = Object.keys(displayIcons).sort() as (keyof typeof displayIcons)[]
 
-export function WidgetInspector({ widget, page, pages, placement, parked, resources, entry, selectedCount, onEdit, onMove, onPlace }: {
+export function WidgetInspector({ widget, page, pages, placement, parked, parkedAt, resources, entry, selectedCount, onEdit, onMove, onPlace }: {
   widget: DraftWidget
   page: EditorPage
   pages: EditorPage[]
@@ -59,6 +59,8 @@ export function WidgetInspector({ widget, page, pages, placement, parked, resour
   resources: readonly BindableLight[]
   /** The size an unplaced widget remembers from the page. */
   parked?: Footprint
+  /** Where an unplaced widget sits, so a new size keeps it there. */
+  parkedAt?: Point
   /** The widget's catalog entry: its title, inputs, settings and footprints. */
   entry?: CatalogEntry
   selectedCount: number
@@ -161,14 +163,16 @@ export function WidgetInspector({ widget, page, pages, placement, parked, resour
         </Field>
       })}
     </section>}
-    {placement && <div className="grid gap-1">
-      <span id="editor-footprint-label" className={fieldLabel}>Footprint</span>
+    {(placement || parkedAt) && <div className="grid gap-1">
+      <span id="editor-footprint-label" className={fieldLabel}>Size</span>
       <SegmentedControl role="group" aria-labelledby="editor-footprint-label" className="w-full flex-wrap">
         {footprints.map(size => {
           const active = size.cols === width && size.rows === height
           return <SegmentedControlItem key={`${size.cols}x${size.rows}`} className="flex-1 font-normal" aria-pressed={active}
             data-pressed={active || undefined} disabled={footprints.length < 2} onClick={() => {
-              if (!active) onMove({ pageId: page.id, placement: { ...placement, ...size } })
+              if (active) return
+              if (placement) onMove({ pageId: page.id, placement: { ...placement, ...size } })
+              else if (parkedAt) onMove({ parking: parkedAt, size })
             }}>{size.cols}×{size.rows}</SegmentedControlItem>
         })}
       </SegmentedControl>

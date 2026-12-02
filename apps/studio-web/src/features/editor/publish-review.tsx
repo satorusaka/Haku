@@ -139,7 +139,7 @@ export function reviewIssues(config: V1Configuration, resources: readonly Bindab
         const footprints = footprintsFor(widget && catalog.get(widget.definitionId))
         if (!footprints.some(size => size.cols === placement.cols && size.rows === placement.rows)) {
           result.push({ code: "UNSUPPORTED_FOOTPRINT", path: `/configuration/pages/${pageIndex}/layouts/${orientation}`,
-            message: `Choose a supported footprint on ${page.name} in ${orientation}.`,
+            message: `Choose a supported size on ${page.name} in ${orientation}.`,
             target: { pageId: page.id, widgetId: placement.instanceId, orientation } })
         }
       }

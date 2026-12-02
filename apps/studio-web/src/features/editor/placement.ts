@@ -1,10 +1,11 @@
-import { gridFits, overlaps, type GridProfile, type Orientation, type V1Configuration } from "@haku/contracts"
+import { gridFits, gridRect, overlaps, type GridProfile, type Orientation, type V1Configuration } from "@haku/contracts"
 import { orderedPages } from "@/features/displays/page-order"
 import type { DraftWidget, EditorDraft, EditorPage, GridPlacement, Point } from "./model"
 import { pageOrigins } from "./model"
 
 export type Footprint = Pick<GridPlacement, "cols" | "rows">
-export type Target = { pageId: string; placement: GridPlacement } | { parking: Point }
+/** Where a widget goes: a page cell, or a point off the pages, optionally at a new size. */
+export type Target = { pageId: string; placement: GridPlacement } | { parking: Point; size?: Footprint }
 export type WidgetMove = { id: string; target: Target }
 export const lightFootprint = { cols: 2, rows: 2 }
 const directions = ["landscape", "portrait"] as const
@@ -62,10 +63,46 @@ export function placementIssue(configuration: V1Configuration, orientation: Orie
   }
 }
 
-export function defaultParking(configuration: V1Configuration, pageId: string, orientation: Orientation, index: number) {
+/** Space between unplaced widgets, and between a page and the first row of them. */
+const parkingGap = 32
+const parkingTop = 64
+
+/**
+ * Spots for a page's unplaced widgets: rows under the page, left to right, wrapping at the page's width, each spot as
+ * wide as its widget. `sizes` is the size of each unplaced widget in order.
+ */
+export function parkingSpots(configuration: V1Configuration, pageId: string, orientation: Orientation, sizes: Footprint[]): Point[] {
   const profile = configuration.profiles[orientation]
-  const home = profile && pageOrigins(configuration, profile).get(pageId)
-  return { x: (home?.x ?? 0) + 24 + (index % 4) * 155, y: (home?.y ?? 0) + (profile?.heightCssPx ?? 0) + 64 + Math.floor(index / 4) * 160 }
+  if (!profile) return sizes.map(() => ({ x: 0, y: 0 }))
+  const home = pageOrigins(configuration, profile).get(pageId) ?? { x: 0, y: 0 }
+  const left = home.x
+  let x = left
+  let y = home.y + profile.heightCssPx + parkingTop
+  let rowHeight = 0
+  return sizes.map(size => {
+    const { width, height } = gridRect(profile, { col: 0, row: 0, ...size })
+    if (x > left && x + width > left + profile.widthCssPx) {
+      x = left
+      y += rowHeight + parkingGap
+      rowHeight = 0
+    }
+    const spot = { x, y }
+    x += width + parkingGap
+    rowHeight = Math.max(rowHeight, height)
+    return spot
+  })
+}
+
+/** The widgets on a page with no placement in an orientation, in page order. */
+export function unplacedWidgets(page: EditorPage, orientation: Orientation) {
+  const placed = new Set(page.layouts[orientation]?.placements.map(item => item.instanceId))
+  return page.widgets.filter(widget => !placed.has(widget.id))
+}
+
+/** The spot after a page's unplaced widgets, for one more of `size`. `sizeOf` is each unplaced widget's size. */
+export function nextParkingSpot(draft: EditorDraft, page: EditorPage, orientation: Orientation, size: Footprint, sizeOf: (widget: DraftWidget) => Footprint) {
+  const sizes = unplacedWidgets(page, orientation).map(sizeOf)
+  return parkingSpots(draft.configuration, page.id, orientation, [...sizes, size]).at(-1)!
 }
 
 export function moveWidgets(draft: EditorDraft, orientation: Orientation, moves: WidgetMove[]) {
@@ -94,9 +131,9 @@ export function moveWidgets(draft: EditorDraft, orientation: Orientation, moves:
     next.parking = next.parking.filter(item => item !== parked)
     if ("parking" in target) {
       const { x, y } = target.parking
-      // An unplaced widget keeps the size it had on the page, or the size it was parked with.
+      // An unplaced widget keeps the size it had on the page, or the size it was parked with, unless resized.
       const placed = previous.get(id)?.[orientation]?.placements.find(item => item.instanceId === id)
-      const size = placed ?? (parked?.cols && parked.rows ? parked : undefined)
+      const size = target.size ?? placed ?? (parked?.cols && parked.rows ? parked : undefined)
       next.parking.push({ x: Math.round(Math.max(-100000, Math.min(100000, x))),
         y: Math.round(Math.max(-100000, Math.min(100000, y))), instanceId: id, orientation, ...(size ? { cols: size.cols, rows: size.rows } : {}) })
       continue
@@ -120,23 +157,32 @@ export function moveWidgets(draft: EditorDraft, orientation: Orientation, moves:
 }
 
 /**
- * Adds a widget to a page in the first free spot of each orientation. `preferred` puts a footprint first for an
- * orientation, so a duplicate keeps its original's size where it fits.
+ * Adds a widget to a page in the first free spot of each orientation, at its preferred size there (else its first
+ * size). A widget never shrinks to fit: where that size has no room it goes to Unplaced, under the page, at that size.
+ * `sizeOf` is the size of each widget already unplaced, so the new one lands after them.
  */
-export function insertWidget(draft: EditorDraft, pageId: string, widget: DraftWidget, sizes: Footprint[], preferred: Partial<Record<Orientation, Footprint>> = {}) {
+export function insertWidget(draft: EditorDraft, pageId: string, widget: DraftWidget, sizes: Footprint[], preferred: Partial<Record<Orientation, Footprint>> = {},
+  sizeOf: (widget: DraftWidget, orientation: Orientation) => Footprint = () => lightFootprint) {
   const next = structuredClone(draft)
   const page = next.configuration.pages.find(item => item.id === pageId) ?? orderedPages(next.configuration)[0]
   if (!page || !sizes.length || next.configuration.pages.reduce((sum, item) => sum + item.widgets.length, 0) >= 100) return draft
-  page.widgets.push(widget)
   for (const direction of directions) {
     const profile = next.configuration.profiles[direction]
     if (!profile) continue
-    const occupied = page.layouts[direction]?.placements ?? []
-    const first = preferred[direction]
-    const candidates = first ? [first, ...sizes.filter(size => size.cols !== first.cols || size.rows !== first.rows)] : sizes
-    const placement = candidates.map(size => firstFree(profile, occupied, widget.id, size)).find(Boolean)
-    replacePlacement(page, direction, widget.id, placement)
+    const size = preferred[direction] ?? sizes[0]!
+    const placement = firstFree(profile, page.layouts[direction]?.placements ?? [], widget.id, size)
+    if (placement) replacePlacement(page, direction, widget.id, placement)
+    else {
+      // Widgets parked earlier in this same add are in `next.parking`, at the size they were parked with.
+      const spot = nextParkingSpot(next, page, direction, size, other => {
+        const parked = next.parking.find(item => item.instanceId === other.id && item.orientation === direction)
+        return parked?.cols && parked.rows ? { cols: parked.cols, rows: parked.rows } : sizeOf(other, direction)
+      })
+      next.parking.push({ ...spot, instanceId: widget.id, orientation: direction, cols: size.cols, rows: size.rows })
+      replacePlacement(page, direction, widget.id)
+    }
   }
+  page.widgets.push(widget)
   return next
 }
 

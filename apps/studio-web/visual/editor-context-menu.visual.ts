@@ -20,7 +20,7 @@ test("right-click menus act on pages and widgets", async ({ page }, info) => {
 
   await lamp.click({ button: "right" })
   await page.getByRole("menuitem", { name: "Unplace" }).click()
-  await expect(lamp.getByText("Unplaced")).toBeVisible()
+  await expect(lamp.locator(".editor-parked-outline")).toHaveCount(1)
   await lamp.click({ button: "right" })
   await expect(page.getByRole("menu", { name: "Actions for Desk lamp" }).getByRole("menuitem")).toHaveText(["Duplicate", "Remove"])
   await page.getByRole("menuitem", { name: "Remove" }).click()
@@ -32,7 +32,7 @@ test("right-click menus act on pages and widgets", async ({ page }, info) => {
   if (!size) throw new Error("Expected the Lights page.")
   await lights.click({ button: "right", position: { x: 60, y: size.height - 60 } })
   const pageMenu = page.getByRole("menu", { name: "Actions for Lights" })
-  await expect(pageMenu.getByRole("menuitem")).toHaveText(["Rename…", "Set as Home", "Move earlier", "Move later", "Delete page"])
+  await expect(pageMenu.getByRole("menuitem")).toHaveText(["Rename", "Set as Home", "Move earlier", "Move later", "Delete page"])
   await page.screenshot({ path: info.outputPath("editor-page-context-menu.png"), scale: "css", animations: "disabled" })
   await pageMenu.getByRole("menuitem", { name: "Set as Home" }).click()
   await expect(page.locator('[data-id="page:lights"] .editor-page-label').getByText("Home", { exact: true })).toBeVisible()
