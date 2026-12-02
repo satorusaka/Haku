@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from "react"
 import type { GridProfile, Orientation, V1Background, V1Configuration } from "@haku/contracts"
-import { BulbIcon, DashboardSquare01Icon, GridViewIcon, Home01Icon, Image01Icon, Maximize01Icon, PaintBoardIcon, Rotate01Icon, Settings02Icon } from "@hugeicons/core-free-icons"
+import { BulbIcon, DashboardSquare01Icon, GridViewIcon, Image01Icon, Maximize01Icon, PaintBoardIcon, Rotate01Icon, Settings02Icon } from "@hugeicons/core-free-icons"
 import type { IconSvgElement } from "@hugeicons/react"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
@@ -14,6 +14,7 @@ import { findPlacement } from "./placement"
 import { widgetName } from "./widget-inspector"
 import { isLight, type WidgetCatalog } from "./catalog"
 import { ScreenControls } from "./screen-inspector"
+import { PageCards } from "./page-cards"
 import type { Screen } from "./screen"
 
 /**
@@ -126,11 +127,8 @@ export function DisplayInspector({ name, configuration, orientation, pages, onRe
       </div>
     </InspectorSection>}
     <InspectorSection title="Pages">
-      <div role="group" aria-label="Pages" className="grid gap-0.5">{pages.map((page, index) => {
-        const home = page.id === configuration.homePageId
-        return <ListRow key={page.id} icon={home ? Home01Icon : DashboardSquare01Icon}
-          label={`${String(index + 1).padStart(2, "0")}  ${page.name}`} note={home ? "Home" : undefined} onClick={() => onRevealPage(page.id)} />
-      })}</div>
+      <PageCards pages={pages} homePageId={configuration.homePageId} onReveal={onRevealPage}
+        onReorder={!readOnly && onChangeConfiguration ? order => onChangeConfiguration({ ...configuration, pageOrder: order }) : undefined} />
     </InspectorSection>
     <InspectorSection title="Appearance">
       <Property icon={PaintBoardIcon} label="Display theme" value={displaySettings?.summary ?? <span className="text-haku-tertiary">—</span>} />

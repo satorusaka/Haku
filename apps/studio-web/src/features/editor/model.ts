@@ -34,26 +34,43 @@ export function addPage(configuration: V1Configuration, id: string, name: string
   }
 }
 
+/** A page holds at most this many widgets (v1ConfigurationSchema). */
+const pageWidgetLimit = 100
+
 /**
- * Removes a page and its widgets from a draft. Home moves to the next page in order (or the one before it); the last
- * page can't be removed. Parked positions for the page's widgets go too. Undo restores it until the draft is published.
+ * Removes a page and its placed widgets from a draft. Home moves to the next page in order (or the one before it); the
+ * last page can't be removed. Unplaced widgets aren't tied to a page: a widget unplaced in any orientation the display
+ * uses moves to the page that takes its place in the order and keeps its spots on the canvas. `spots` gives the spots of those
+ * without a parked position yet, so they stay where they were drawn. Undo restores it until the draft is published.
  */
-export function removePage(draft: EditorDraft, id: string): EditorDraft {
+export function removePage(draft: EditorDraft, id: string, spots: ParkedPosition[] = []): EditorDraft {
   const { configuration } = draft
   const order = orderedPages(configuration).map(page => page.id)
   const page = configuration.pages.find(item => item.id === id)
   if (!page || order.length < 2) return draft
   const remaining = order.filter(item => item !== id)
   const index = order.indexOf(id)
-  const widgets = new Set(page.widgets.map(widget => widget.id))
+  const heir = remaining[Math.min(index, remaining.length - 1)]!
+  // A widget unplaced in any orientation the display uses is in Unplaced, so it stays. Its placements go with the page.
+  const used = (["landscape", "portrait"] as const).filter(direction => configuration.profiles[direction])
+  const unplaced = (widget: DraftWidget) => used.some(direction => !page.layouts[direction]?.placements.some(item => item.instanceId === widget.id))
+  const room = pageWidgetLimit - (configuration.pages.find(item => item.id === heir)?.widgets.length ?? 0)
+  const kept = page.widgets.filter(unplaced).slice(0, Math.max(0, room))
+  const keptIds = new Set(kept.map(widget => widget.id))
+  const removed = new Set(page.widgets.filter(widget => !keptIds.has(widget.id)).map(widget => widget.id))
+  const parked = new Set(draft.parking.map(item => item.orientation + ":" + item.instanceId))
   return {
     configuration: {
       ...configuration,
-      pages: configuration.pages.filter(item => item.id !== id),
+      pages: configuration.pages.filter(item => item.id !== id)
+        .map(item => item.id === heir && kept.length ? { ...item, widgets: [...item.widgets, ...kept] } : item),
       pageOrder: remaining,
       homePageId: configuration.homePageId === id ? remaining[Math.min(index, remaining.length - 1)]! : configuration.homePageId,
     },
-    parking: draft.parking.filter(item => !widgets.has(item.instanceId)),
+    parking: [
+      ...draft.parking.filter(item => !removed.has(item.instanceId)),
+      ...spots.filter(item => keptIds.has(item.instanceId) && !parked.has(item.orientation + ":" + item.instanceId)),
+    ],
   }
 }
 
