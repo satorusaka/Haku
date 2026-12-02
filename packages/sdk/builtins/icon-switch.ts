@@ -1,4 +1,4 @@
-import { bind, defineWidget, setting, templates } from '../src/index.ts'
+import { bind, defineWidget, icon, setting, templates, text } from '../src/index.ts'
 import { iconSetting } from './controls.ts'
 
 // Icon switch (ADR-033): a switch shown as an icon chip on the surface, for things that don't suit a lit tile, such as
@@ -6,9 +6,9 @@ import { iconSetting } from './controls.ts'
 const layouts = templates.IconSwitch({ input: 'control', value: bind('control.isOn'), name: setting('label'), icon: iconSetting })
 
 export default defineWidget({
-  key: 'haku.icon-switch', release: '1.0.0', title: 'Icon switch',
+  key: 'haku.icon-switch', release: '1.0.1', title: 'Icon switch',
   inputs: { control: 'control.power.v1' },
-  settings: { label: 'Switch', icon: 'plug' },
+  settings: { label: text('Name', 'Switch'), icon: icon('Icon', 'plug') },
   layouts,
   preview: { inputs: { control: { isOn: true } }, actions: { control: ['setPower'] } },
 })

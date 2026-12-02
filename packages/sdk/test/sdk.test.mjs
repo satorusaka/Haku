@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { v2ReportValidator, v2StandardCapabilities as standardCapabilities, v2WeatherConditions, v2WidgetPackageSchema, v2WidgetPackageSchemaFor as schemaFor } from '@haku/contracts'
-import { bind, templates, defineCapability, defineWidget, format, GridRepeat, HStack, Icon, Label, palette, ramp, scale, setting, Shape, Toggle, validate, Value, VStack } from '@haku/sdk'
+import { v2ReportValidator, v2SettingDefaults, v2StandardCapabilities as standardCapabilities, v2WeatherConditions, v2WidgetPackageSchema, v2WidgetPackageSchemaFor as schemaFor } from '@haku/contracts'
+import { bind, choice, templates, defineCapability, defineWidget, format, fromInput, GridRepeat, hourCycle, HStack, Icon, icon, Label, list, number, palette, ramp, scale, setting, Shape, text, Toggle, toggle, validate, Value, VStack } from '@haku/sdk'
 import builtins from '@haku/sdk/builtins'
 import { previewCapabilities, previewState } from '../src/preview-data.ts'
 
@@ -23,7 +23,7 @@ test('the built-in widgets are valid version 2 packages', () => {
 
 test('builders compile to the package format and keep preview data out of it', () => {
   const widget = defineWidget({
-    key: 'example.lamp', release: '1.0.0', title: 'Lamp', inputs: { light: 'light.power.v1' }, settings: { label: 'Lamp' },
+    key: 'example.lamp', release: '1.0.0', title: 'Lamp', inputs: { light: 'light.power.v1' }, settings: { label: text('Name', 'Lamp') },
     layouts: { '2x2': VStack([Label(setting('label')), Value(format.percent(bind('light.level')), { accent: true }), Toggle('light', 'setPower', bind('light.isOn'))]) },
     preview: { inputs: { light: { isOn: true, level: 40 } } },
   })
@@ -180,7 +180,7 @@ test('every template fills its footprints with layouts that validate (ADR-032)',
   ]
   for (const [capability, layouts, footprints] of cases) {
     assert.deepEqual(Object.keys(layouts), footprints)
-    const pkg = { formatVersion: 2, key: 'test.template', release: '1.0.0', title: 'Template', inputs: { x: { capability } }, settingDefaults: { label: 'Hall' },
+    const pkg = { formatVersion: 2, key: 'test.template', release: '1.0.0', title: 'Template', inputs: { x: { capability } }, settings: { label: { kind: 'text', label: 'Name', default: 'Hall' } },
       layouts: Object.entries(layouts).map(([footprint, root]) => ({ footprint, root })) }
     const result = v2WidgetPackageSchemaFor(registry).safeParse(pkg)
     assert.ok(result.success, `${capability} ${JSON.stringify(result.error?.issues)}`)
@@ -194,7 +194,7 @@ test('every template fills its footprints with layouts that validate (ADR-032)',
 })
 
 test('Weather and Media tiles are tinted by their data, with a fallback colour', () => {
-  const weather = { formatVersion: 2, key: 'test.weather', release: '1.0.0', title: 'Weather', inputs: { x: { capability: 'weather.forecast.v1' } }, settingDefaults: {},
+  const weather = { formatVersion: 2, key: 'test.weather', release: '1.0.0', title: 'Weather', inputs: { x: { capability: 'weather.forecast.v1' } }, settings: {},
     palette: templates.weatherPalette, container: templates.weatherContainer('x'),
     layouts: Object.entries(templates.Weather({ input: 'x', name: 'Home' })).map(([footprint, root]) => ({ footprint, root })) }
   const parsed = schemaFor(standardCapabilities).safeParse(weather)
@@ -202,4 +202,68 @@ test('Weather and Media tiles are tinted by their data, with a fallback colour',
   assert.deepEqual(Object.keys(templates.weatherColors).sort(), [...v2WeatherConditions].sort(), 'every condition has a colour')
   assert.deepEqual(Object.keys(templates.weatherWords).sort(), [...v2WeatherConditions].sort(), 'every condition has words')
   assert.equal(templates.mediaContainer('media').background.fallback.palette, 'media')
+})
+
+test('defineWidget turns setting helpers into declarations', () => {
+  const fixed = [{ value: 'a', label: 'A' }, { value: 'b', label: 'B', icon: 'bulb' }]
+  const widget = defineWidget({
+    key: 'example.settings', release: '1.0.0', title: 'Settings',
+    settings: {
+      name: text('Name', 'Lamp'),
+      note: text('Note', '', { multiline: true, maxLength: 512 }),
+      place: text('Place', null, { nullable: true }),
+      count: number('Count', 3, { min: 1, max: 9, step: 1 }),
+      limit: number('Limit', null, { nullable: true }),
+      on: toggle('Show meter', true),
+      mode: choice('Mode', fixed, 'a'),
+      maybe: choice('Maybe', fromInput('light', 'modes'), null, { nullable: true }),
+      symbol: icon('Icon', 'plug'),
+      cycle: hourCycle('Clock', 'h23'),
+      picks: list('Picks', fixed, { max: 2, min: 1, default: ['a'], offeredBy: { input: 'light', field: 'modes' } }),
+    },
+    layouts: { '2x2': VStack([Label(setting('name'))]) },
+  })
+  assert.deepEqual(widget.package.settings, {
+    name: { kind: 'text', label: 'Name', default: 'Lamp' },
+    note: { kind: 'text', label: 'Note', default: '', multiline: true, maxLength: 512 },
+    place: { kind: 'text', label: 'Place', default: null, nullable: true },
+    count: { kind: 'number', label: 'Count', default: 3, min: 1, max: 9, step: 1 },
+    limit: { kind: 'number', label: 'Limit', default: null, nullable: true },
+    on: { kind: 'toggle', label: 'Show meter', default: true },
+    mode: { kind: 'choice', label: 'Mode', choices: fixed, default: 'a' },
+    maybe: { kind: 'choice', label: 'Maybe', choices: { from: { input: 'light', field: 'modes' } }, default: null, nullable: true },
+    symbol: { kind: 'icon', label: 'Icon', default: 'plug' },
+    cycle: { kind: 'hourCycle', label: 'Clock', default: 'h23' },
+    picks: { kind: 'list', label: 'Picks', of: { choices: fixed }, max: 2, min: 1, default: ['a'], offeredBy: { input: 'light', field: 'modes' } },
+  })
+  assert.equal('settingDefaults' in widget.package, false)
+  assert.deepEqual(fromInput('light', 'modes'), { from: { input: 'light', field: 'modes' } })
+})
+
+// What each built-in's settings defaulted to before they were declared (captured from the built-ins as they were).
+const previousDefaults = {
+  'haku.light': { label: 'Light', showLevelMeter: true },
+  'haku.clock': { label: 'Clock', caption: '', hourCycle: 'h23' },
+  'haku.date': { label: 'Date' },
+  'haku.text': { label: 'Text', title: 'Note', body: 'A short message for everyone who uses this display.' },
+  'haku.media': { label: 'Now playing', powerButton: true },
+  'haku.calendar': { label: 'Calendar' },
+  'haku.climate': { label: 'Living Room' },
+  'haku.weather': { label: 'Weather' },
+  'haku.switch': { label: 'Switch', icon: 'power' },
+  'haku.icon-switch': { label: 'Switch', icon: 'plug' },
+  'haku.slider': { label: 'Slider', icon: 'bulb' },
+  'haku.stepper': { label: 'Stepper' },
+  'haku.button': { label: 'Button', icon: 'play' },
+  'haku.mode': { label: 'Mode' },
+  'haku.readout': { label: 'Readout' },
+}
+
+test('every built-in declares its settings', () => {
+  for (const { package: pkg } of Object.values(builtins)) {
+    const before = previousDefaults[pkg.key]
+    assert.deepEqual(Object.keys(pkg.settings).sort(), Object.keys(before).sort(), pkg.key)
+    assert.deepEqual(v2SettingDefaults(pkg.settings), before, pkg.key)
+    assert.deepEqual(validate(pkg), [], pkg.key)
+  }
 })

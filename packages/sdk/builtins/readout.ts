@@ -1,4 +1,4 @@
-import { bind, defineWidget, fallback, format, setting, templates } from '../src/index.ts'
+import { bind, defineWidget, fallback, format, setting, templates, text } from '../src/index.ts'
 
 // Readout (ADR-033): a sensor's number, as sensor.number.v1: a temperature, a humidity, a power draw. A large value
 // and a mono label on the surface, no well. The label defaults to the resource's name.
@@ -9,9 +9,9 @@ const layouts = templates.Readout({
 })
 
 export default defineWidget({
-  key: 'haku.readout', release: '1.0.0', title: 'Readout',
+  key: 'haku.readout', release: '1.0.1', title: 'Readout',
   inputs: { sensor: 'sensor.number.v1' },
-  settings: { label: 'Readout' },
+  settings: { label: text('Name', 'Readout') },
   layouts,
   preview: { inputs: { sensor: { value: 22.8, unit: '°C' } } },
 })

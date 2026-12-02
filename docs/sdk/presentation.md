@@ -44,7 +44,7 @@ A version 2 package has these parts:
 | Field | Holds |
 | --- | --- |
 | `inputs` | Each input names a capability, such as `{ "capability": "light.power.v1" }`. Standard capabilities come with Haku. An extension supplies its own to `v2WidgetPackageSchemaFor` |
-| `settingDefaults` | Settings and their defaults, read with `{ "bind": "setting.<name>" }` |
+| `settings` | Declared settings (kind, label, default), read with `{ "bind": "setting.<name>" }` |
 | `palette` | Author colours, each with a `light` and a `dark` hex value |
 | `container` | `shape` (`standard`, or `capsule` on one-row or one-column footprints) and `background` (system, palette colour, a colour from an expression over the inputs, gradient or image). An expression colour is #rrggbb, such as a weather condition passed through `match`, or an image URL whose average colour is taken (album artwork, darkened and quietened so the cover stays brightest); `fallback: { "palette": "<name>" }` paints the tile while there is no usable colour, so a widget that is always tinted never shows the system surface. A colour or gradient is clamped to mid brightness (OKLCH lightness 0.40 to 0.56, chroma up to 0.13, then darkened until white passes 4.5:1), keeps the same look in every appearance, Glass, Tinted and Low power, gets the satin finish on top and always takes white text (ADR-032). A colour or image background may take a `when` expression; while it is false the tile shows the system surface (Media with nothing playing) |
 | `assets` | Bundled monochrome SVG icons, plus image paths under `assets/` |

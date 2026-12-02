@@ -1,4 +1,4 @@
-import { bind, defineWidget, setting, templates } from '../src/index.ts'
+import { bind, defineWidget, setting, templates, text } from '../src/index.ts'
 
 // Stepper (ADR-033): a settable number, as control.number.v1: a target humidity, a timer, an input_number. Tap a half
 // to step, hold to repeat; the stepper keeps to the number's own range and step. The label defaults to the resource's
@@ -10,9 +10,9 @@ const layouts = templates.Stepper({
 })
 
 export default defineWidget({
-  key: 'haku.stepper', release: '1.0.0', title: 'Stepper',
+  key: 'haku.stepper', release: '1.0.1', title: 'Stepper',
   inputs: { control: 'control.number.v1' },
-  settings: { label: 'Stepper' },
+  settings: { label: text('Name', 'Stepper') },
   layouts,
   preview: { inputs: { control: { value: 45, min: 0, max: 100, step: 5, unit: '%' } }, actions: { control: ['setValue'] } },
 })

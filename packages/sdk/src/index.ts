@@ -1,10 +1,10 @@
 // @haku/sdk: TypeScript builders for Haku widget packages (format version 2, ADR-031).
 // Builders only produce data; validation is the same v2 validator the server runs at import.
 import { v2StandardCapabilities, v2WidgetPackageSchemaFor } from '@haku/contracts'
-import type { V2CapabilityDefinition, V2CapabilityRegistry, V2Color, V2Expression, V2IconName, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
+import type { V2CapabilityDefinition, V2CapabilityRegistry, V2Choices, V2Color, V2Expression, V2IconName, V2SettingDeclaration, V2SettingValue, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
 import type { DefinedCapability } from './capability.ts'
 
-export type { V2CapabilityDefinition, V2CapabilityRegistry, V2Color, V2Expression, V2IconName, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
+export type { V2CapabilityDefinition, V2CapabilityRegistry, V2Choices, V2Color, V2Expression, V2FixedChoice, V2IconName, V2SettingDeclaration, V2SettingValue, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
 export { defineCapability, isDefinedCapability } from './capability.ts'
 export type { ActionArgs, CapabilityInput, CapabilitySpec, DefinedCapability, ReportField } from './capability.ts'
 
@@ -12,6 +12,23 @@ type Expr = V2Expression
 type Common = Pick<V2WidgetNode, 'id' | 'when' | 'accent' | 'priority' | 'transition'>
 type Of<T extends V2WidgetNode['type']> = Extract<V2WidgetNode, { type: T }>
 type Options<T extends V2WidgetNode['type'], Omit_ extends string = never> = Omit<Of<T>, 'type' | Omit_>
+
+// Setting declarations (ADR-035): what an Owner may configure on a widget, and the values that fit.
+export const text = (label: string, fallback: string | null, options: { maxLength?: number; multiline?: boolean; nullable?: boolean } = {}): V2SettingDeclaration =>
+  ({ kind: 'text', label, default: fallback, ...options })
+export const number = (label: string, fallback: number | null, options: { min?: number; max?: number; step?: number; nullable?: boolean } = {}): V2SettingDeclaration =>
+  ({ kind: 'number', label, default: fallback, ...options })
+export const toggle = (label: string, fallback: boolean): V2SettingDeclaration => ({ kind: 'toggle', label, default: fallback })
+export const choice = (label: string, choices: V2Choices, fallback: string | null, options: { nullable?: boolean } = {}): V2SettingDeclaration =>
+  ({ kind: 'choice', label, choices, default: fallback, ...options })
+export const icon = (label: string, fallback: V2IconName): V2SettingDeclaration => ({ kind: 'icon', label, default: fallback })
+export const hourCycle = (label: string, fallback: 'h23' | 'h12'): V2SettingDeclaration => ({ kind: 'hourCycle', label, default: fallback })
+export const list = (label: string, of: V2Choices, options: { max: number; min?: number; default: string[] | null; offeredBy?: { input: string; field: string } }): V2SettingDeclaration => {
+  const { default: fallback, ...rest } = options
+  return { kind: 'list', label, of: { choices: of }, ...rest, default: fallback }
+}
+/** Choices taken from the strings an input's array field reports, such as a device's modes. */
+export const fromInput = (input: string, field: string): { from: { input: string; field: string } } => ({ from: { input, field } })
 
 // Expressions.
 export const bind = (path: string): { bind: string } => ({ bind: path })
@@ -131,7 +148,7 @@ export type WidgetSpec = {
   title: string
   /** Each input's capability: a name, or a capability from `defineCapability`. */
   inputs?: Record<string, string | Pick<DefinedCapability, 'name' | 'definition'>>
-  settings?: Record<string, string | number | boolean | null>
+  settings?: Record<string, V2SettingDeclaration>
   palette?: Record<string, { light: string; dark: string }>
   container?: V2WidgetPackage['container']
   assets?: V2WidgetPackage['assets']
@@ -141,7 +158,7 @@ export type WidgetSpec = {
 }
 export type WidgetPreview = {
   inputs?: Record<string, unknown>
-  settings?: Record<string, string | number | boolean | null>
+  settings?: Record<string, V2SettingValue>
   /** Actions the preview treats as available. Defaults to every action of each input's capability. */
   actions?: Record<string, string[]>
 }
@@ -162,7 +179,7 @@ export function defineWidget(spec: WidgetSpec): DefinedWidget {
     formatVersion: 2, key: spec.key, release: spec.release, title: spec.title,
     inputs: Object.fromEntries(Object.entries(spec.inputs ?? {}).map(([name, capability]) =>
       [name, { capability: typeof capability === 'string' ? capability : capability.name }])),
-    settingDefaults: spec.settings ?? {},
+    settings: spec.settings ?? {},
     ...(spec.palette ? { palette: spec.palette } : {}),
     ...(spec.container ? { container: spec.container } : {}),
     ...(spec.assets ? { assets: spec.assets } : {}),
