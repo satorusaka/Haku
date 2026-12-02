@@ -105,10 +105,13 @@ function SurfaceToggle({ node, context, path, article, note }: Props<'toggle'>) 
   const fallback = <Icon data={namedIcons.power} />
   return <article {...article} data-control="switch" data-lit={(!chip && isOn && !dim && !mixed) || undefined} data-chip-lit={(chip && isOn && !dim) || undefined}
     data-lit-outline={(isOn && dim) || undefined} data-mixed={(mixed && !chip && !dim) || undefined} data-interactive={interactive || undefined}>
-    <button type="button" role="switch" className="hd2-surface" aria-checked={mixed ? 'mixed' : isOn} aria-label={controlLabel(context)}
+    {/* Without the action (read-only, or offline with no actions) the tile is a readout, not a switch. */}
+    {interactive ? <button type="button" role="switch" className="hd2-surface" aria-checked={mixed ? 'mixed' : isOn} aria-label={controlLabel(context)}
       aria-disabled={!ready || undefined} data-path={path} {...tap}>
       <Content node={node} context={inner} path={path} fallback={fallback} />
-    </button>
+    </button> : <div className="hd2-surface" data-path={path}>
+      <Content node={node} context={inner} path={path} fallback={fallback} />
+    </div>}
     {note}
   </article>
 }
@@ -239,8 +242,8 @@ function SurfaceSlider({ node, context, path, article, note }: Props<'slider'>) 
   return <article {...article} data-control="slider" data-axis={node.axis ?? 'horizontal'} data-dragging={dragging !== null || undefined}
     data-interactive={interactive || undefined} data-level={fraction > 0 || undefined} style={{ ...article.style, '--hd2-level': String(fraction) } as CSSProperties}>
     <span className="hd2-level" aria-hidden><span className="hd2-level-fill" /><span className="hd2-level-edge" /><span className="hd2-level-edge" data-end /></span>
-    <div className="hd2-surface" role="slider" tabIndex={interactive ? 0 : -1} aria-label={label} aria-orientation={vertical ? 'vertical' : 'horizontal'}
-      aria-valuemin={node.min} aria-valuemax={node.max} aria-valuenow={shown} aria-disabled={!ready || undefined} data-path={path}
+    <div className="hd2-surface" role={interactive ? 'slider' : 'meter'} tabIndex={interactive ? 0 : undefined} aria-label={label} aria-orientation={vertical ? 'vertical' : 'horizontal'}
+      aria-valuemin={node.min} aria-valuemax={node.max} aria-valuenow={shown} aria-disabled={(interactive && !ready) || undefined} data-path={path}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => { gesture.current = null; setDragging(null) }}
       onKeyDown={onKeyDown}>
       <Content node={node} context={{ ...(dragging ?? settled.value) === null ? context : showing(context, shown, node.value), surface: { dragging: dragging === null ? undefined : shown } }} path={path}

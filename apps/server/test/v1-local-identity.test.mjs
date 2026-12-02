@@ -852,7 +852,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           const widget = served.json()
           assert.equal(widget.package.key, 'haku.light')
           assert.equal(widget.digest, widgetPackageDigest(v2WidgetPackageSchema.parse(widget.package)))
-          assert.deepEqual(widget.package.layouts.map(layout => layout.footprint), ['2x2', '4x2', '2x1', '1x1'])
+          assert.deepEqual(widget.package.layouts.map(layout => layout.footprint), ['1x1', '2x1', '1x2', '2x2', '4x1', '4x2'])
           assert.equal((await request('GET', '/widgets', { server, session: editorCookie })).json().items.find(widget => widget.key === 'haku.light').id,
             builtin.id)
           assert.equal((await owner('DELETE', '/widgets/' + builtin.id)).json().code, 'BUILTIN_WIDGET')
@@ -955,7 +955,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.equal((await policy(true)).statusCode, 200)
           const allowed = v1RuntimeSnapshotSchema.parse((await snapshot()).json())
           assert.ok(allowed.projectionVersion > projection.projectionVersion)
-          assert.deepEqual(allowed.widgets[0].availableActions, [{ inputKey: 'light', action: 'setPower' }])
+          assert.deepEqual(allowed.widgets[0].availableActions, [{ inputKey: 'light', action: 'setLevel' }, { inputKey: 'light', action: 'setPower' }])
           assert.equal((await live.wait(frame => frame.type === 'state' && frame.widgets[0].availableActions.length)).projectionVersion,
             allowed.projectionVersion)
           assert.equal((await policy(false)).statusCode, 200)
@@ -971,7 +971,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
             const rejected = await send(commandRequest(true, { args }))
             assert.deepEqual([rejected.statusCode, rejected.json().code], [422, 'INVALID_ARGUMENTS'], JSON.stringify(args))
           }
-          assert.equal((await send(commandRequest(true, { action: 'setLevel', args: { level: 40 } }))).json().code, 'CONTROL_NOT_ALLOWED')
+          assert.equal((await send(commandRequest(true, { action: 'toggle', args: {} }))).json().code, 'CONTROL_NOT_ALLOWED')
           const startCommand = commandRequest(true)
           const [accepted, retry] = await Promise.all([send(startCommand), send(startCommand)])
           assert.equal(accepted.statusCode, 202, accepted.body)
@@ -1066,7 +1066,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.equal((await result(startCommand.commandId)).statusCode, 410)
           assert.equal((await result(startCommand.commandId, renewed)).statusCode, 404)
           assert.equal((await owner('PUT', share, { enabled: true })).statusCode, 200)
-          assert.deepEqual((await snapshot(renewed)).json().widgets[0].availableActions, [{ inputKey: 'light', action: 'setPower' }])
+          assert.deepEqual((await snapshot(renewed)).json().widgets[0].availableActions, [{ inputKey: 'light', action: 'setLevel' }, { inputKey: 'light', action: 'setPower' }])
           const invalid = connect(renewed)
           assert.equal((await invalid.wait(frame => frame.type === 'sync')).revisionId, revisionId)
           const policyClose = once(invalid.socket, 'close')

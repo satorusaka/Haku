@@ -18,7 +18,7 @@ test("Clock and Text come from the picker, follow the display clock, and take th
 
   const clock = page.locator(".react-flow__node-widget").filter({ has: page.locator("time.hd2-value") }).first()
   await expect(clock.locator("time.hd2-value")).toHaveText("09:41")
-  await expect(clock).toContainText("Sat 21 November")
+  await expect(clock).toContainText("Saturday 21 Nov")
   await clock.click()
   const inspector = page.getByRole("complementary", { name: "Widget inspector" })
   await inspector.getByRole("button", { name: "12-hour" }).click()

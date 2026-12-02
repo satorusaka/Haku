@@ -1,14 +1,16 @@
-import { DateText, defineWidget, HStack, setting, Time, VStack } from '../src/index.ts'
+import { Caption, DateText, defineWidget, HStack, setting, Spacer, Time, VStack } from '../src/index.ts'
 
+// Clock (ADR-032, HAK-140): the time in Geist Light on the surface, no well, with the label as a mono caption.
 const time = Time({ hourCycle: setting('hourCycle') })
+const label = Caption(setting('label'))
 
 export default defineWidget({
-  key: 'haku.clock', release: '2.1.0', title: 'Clock',
+  key: 'haku.clock', release: '3.0.0', title: 'Clock',
   settings: { label: 'Clock', hourCycle: 'h23' },
   layouts: {
-    '2x2': VStack([time, DateText('long')]),
-    '4x2': HStack([time, DateText('long')], { gap: 3 }),
-    '2x1': time,
+    '2x2': VStack([label, Spacer(), VStack([time, DateText('long')], { gap: 1.5 })], { gap: 0 }),
+    '4x2': VStack([label, Spacer(), HStack([time, Spacer(), DateText('long')], { align: 'end' })], { gap: 0 }),
+    '2x1': VStack([label, HStack([time, Spacer(), DateText('short', { role: 'label' })], { align: 'end' })], { gap: 1, justify: 'center' }),
     // The screen saver's default (ADR-030): a large time and date, centred on the whole screen.
     full: VStack([time, DateText('long')], { align: 'center', justify: 'center', gap: 2 }),
   },

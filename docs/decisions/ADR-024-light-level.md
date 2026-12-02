@@ -8,7 +8,7 @@ Haku Flows (E2, N9 and the display runtime frames) show the Light with its brigh
 
 ## Decision
 
-- A `light.power.v1` report may carry `level`, an integer from 0 to 100, beside `isOn`. Providers include it only when they know the brightness of a light that is on. Commands are unchanged: `setPower { isOn }` only.
+- A `light.power.v1` report may carry `level`, an integer from 0 to 100, beside `isOn`. Providers include it only when they know the brightness of a light that is on. Commands are unchanged: `setPower { isOn }` only. (Amended by [ADR-032](ADR-032-surface-controls-and-widget-finish.md) and HAK-99: `setLevel { level }` sets the brightness, Home Assistant `light.turn_on` with `brightness_pct`, and level 0 turns the light off.)
 - Adapter observations and change events, runtime input states and the widget contract accept the field. A widget `value` node may read `level` from a `light.power.v1` input.
 - The Home Assistant adapter converts `brightness` (0–255) to a level, rounded to the nearest whole percent.
 - The built-in Light moves to release 1.1.0. It adds the `showLevelMeter` setting (default true). While the light is on with a known level, the reading shows the level, such as 64%, with a 12-step meter. When the light is off, the meter is dimmed. Compact 2 × 1 footprints hide the meter. Published revisions keep Light 1.0.0 until they are next published.

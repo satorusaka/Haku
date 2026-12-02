@@ -252,7 +252,11 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
     name: 'light.power.v1',
     // A light reports its power and, when the provider knows it, its brightness as a 0-100 level (ADR-024).
     report: { type: 'object', properties: { isOn: { type: 'boolean' }, level: { type: 'integer', minimum: 0, maximum: 100 } }, required: ['isOn'] },
-    actions: { setPower: { args: { type: 'object', properties: { isOn: { type: 'boolean' } }, required: ['isOn'] } } },
+    // setLevel sets the brightness; level 0 turns the light off (HAK-99, ADR-032).
+    actions: {
+      setPower: { args: { type: 'object', properties: { isOn: { type: 'boolean' } }, required: ['isOn'] } },
+      setLevel: { args: { type: 'object', properties: { level: { type: 'integer', minimum: 0, maximum: 100 } }, required: ['level'] } },
+    },
   },
   {
     name: 'sensor.number.v1',

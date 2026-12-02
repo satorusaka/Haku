@@ -101,3 +101,25 @@ test('Home Assistant only invokes typed power on the currently registered light'
   assert.equal(await second.session.closed, 'offline')
   assert.equal(second.session.invoke(invocation()), false)
 })
+
+test('Home Assistant sets light brightness as a percentage, and level 0 turns the light off (HAK-99)', { skip: !address, timeout: 12000 }, async t => {
+  const fixture = await fakeHomeAssistant(t, address)
+  const updates = []
+  const session = await connectHomeAssistant({ endpoint: fixture.origin, credential: fixture.credential, generation: randomUUID() }, async update => { updates.push(update) })
+  t.after(() => session.close())
+  await waitFor(() => updates.some(update => update.type === 'baseline.end'))
+  const invocation = args => ({
+    invocationId: randomUUID(), key: fixture.registryId, capability: 'light.power.v1', action: 'setLevel', args, expiresAt: new Date(Date.now() + 2000).toISOString(),
+  })
+  const send = async action => {
+    assert.equal(session.invoke(action), true)
+    return (await waitFor(() => updates.find(update => update.type === 'result' && update.invocationId === action.invocationId))).outcome
+  }
+  for (const args of [{ level: 101 }, { level: 12.5 }, { level: '40' }, { level: 40, isOn: true }, {}]) assert.equal(session.invoke(invocation(args)), false)
+  assert.equal(await send(invocation({ level: 40 })), 'accepted')
+  assert.equal(await send(invocation({ level: 0 })), 'accepted')
+  assert.deepEqual(fixture.serviceCalls, [
+    { type: 'call_service', domain: 'light', service: 'turn_on', service_data: { brightness_pct: 40 }, target: { entity_id: fixture.entityId } },
+    { type: 'call_service', domain: 'light', service: 'turn_off', target: { entity_id: fixture.entityId } },
+  ])
+})

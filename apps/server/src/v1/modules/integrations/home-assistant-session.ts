@@ -513,6 +513,12 @@ export async function connectHomeAssistant(
   function serviceFor(invocation: AdapterV1Invocation, resource: HomeAssistantResource) {
     const { action, args } = invocation
     if (resource.capability === light) {
+      if (action === 'setLevel') {
+        // Brightness as a percentage; level 0 turns the light off, as Home Assistant and Apple Home treat it (HAK-99).
+        const { level } = args
+        if (typeof level !== 'number' || !Number.isInteger(level) || level < 0 || level > 100 || Object.keys(args).length !== 1) return undefined
+        return level === 0 ? { domain: 'light', service: 'turn_off' } : { domain: 'light', service: 'turn_on', service_data: { brightness_pct: level } }
+      }
       return action === 'setPower' && typeof args.isOn === 'boolean' && Object.keys(args).length === 1
         ? { domain: 'light', service: args.isOn ? 'turn_on' : 'turn_off' } : undefined
     }
@@ -558,7 +564,7 @@ export async function connectHomeAssistant(
     if (invoking.has(invocation.key) || Date.parse(invocation.expiresAt) <= Date.now()) return false
     for (const [entity, resource] of known) {
       if (resource.descriptor.key !== invocation.key) continue
-      // Lights take setPower with a boolean isOn; media players the actions their features allow; calendars none.
+      // Lights take setPower with a boolean isOn or setLevel with a 0-100 level; media players the actions their features allow; calendars none.
       const call = invocation.capability === resource.capability ? serviceFor(invocation, resource) : undefined
       if (!call || !canInvoke(entity, resource)) return false
       invoking.add(invocation.key)

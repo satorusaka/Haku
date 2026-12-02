@@ -3,7 +3,7 @@
 // `only`. Authors supply data and names; the system owns the finish, type, spacing and shapes.
 import type { V2Expression, V2IconName, V2WidgetNode } from '@haku/contracts'
 import {
-  and, bind, Button as ButtonNode, eq, Caption, fallback, format, HStack, Icon, Image, Label, not, Slider as SliderNode, Spacer, Stepper as StepperNode,
+  and, bind, Button as ButtonNode, eq, Caption, fallback, format, HStack, Icon, Image, Label, not, Progress, Slider as SliderNode, Spacer, Stepper as StepperNode,
   Title, Toggle, Value, VStack,
 } from './index.ts'
 
@@ -189,8 +189,9 @@ export type MediaOptions = {
 }
 
 /**
- * Media 4×2: artwork on the left, the title and artist, three transport targets in 2u, and progress. The transport
- * targets are regions of the tile, each sized by the 1u guideline.
+ * Media 4×2: artwork on the left, the title and artist, three transport targets in 2u, and progress that counts
+ * forward. The transport targets are regions of the tile, each sized by the 1u guideline. To take the background from
+ * the artwork, give the package `container: { background: { kind: 'color', color: bind('<input>.artwork') } }`.
  */
 export function Media({ input, label = 'Now playing' }: MediaOptions): Layouts<'4x2'> {
   const field = (name: string) => bind(`${input}.${name}`)
@@ -206,11 +207,16 @@ export function Media({ input, label = 'Now playing' }: MediaOptions): Layouts<'
     '4x2': HStack([
       Image(field('artwork'), { fit: 'fill' }),
       VStack([
-        Caption(label),
-        Title(fallback(field('title'), 'Nothing playing'), { lines: 1 }),
-        Label(field('artist'), { lines: 1, when: not(idle) }),
+        VStack([
+          Caption(label),
+          VStack([Title(fallback(field('title'), 'Nothing playing'), { lines: 1 }), Label(field('artist'), { lines: 1, when: not(idle) })], { gap: 1 }),
+        ], { gap: 1.5 }),
         Spacer(),
-        transport,
+        VStack([
+          transport,
+          // The position counts forward from the last report while playing.
+          Progress(fallback(field('position'), 0), field('duration'), { at: field('positionAt'), running: playing, when: field('duration') }),
+        ], { gap: 2.5, align: 'stretch' }),
       ], { gap: 0, align: 'stretch' }),
     ], { gap: 3.5, align: 'stretch' }),
   }

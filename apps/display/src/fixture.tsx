@@ -3,6 +3,7 @@ import { BackgroundsFixture, LightFixture, PrimitivesFixture, StyleMatrixFixture
 import '@haku/renderer-react/style.css'
 import './react-runtime.css'
 import { CustomFixture, TemplatesFixture, type Theme } from './templates-fixture.tsx'
+import { HomeFixture } from './home-fixture.tsx'
 
 // /display/fixture?tags adds the status tag row (R20) beside the Kitchen light.
 // /display/fixture?styles shows version 2 widgets in every display style (HAK-112); ?key=%23e8a33d picks the key colour.
@@ -12,8 +13,10 @@ const keyColor = params.get('key') ?? undefined
 // /display/fixture?backgrounds shows every background kind (HAK-127); add &light, &glass or &lowPower.
 // /display/fixture?templates&theme=glass-light rebuilds the Haku DS template board (ADR-032); &lowPower drops the glows,
 // &night shows night dimming; the states row sits below the board. ?custom shows widget backgrounds (HAK-138).
+// /display/fixture?home&theme=solid-dark rebuilds the Home · Final v2 board from the built-ins (HAK-140).
 createRoot(document.getElementById('app')!).render(params.has('templates')
   ? <TemplatesFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} keyColor={keyColor} lowPower={params.has('lowPower')} night={params.has('night')} />
+  : params.has('home') ? <HomeFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} keyColor={keyColor} lowPower={params.has('lowPower')} />
   : params.has('custom') ? <CustomFixture lowPower={params.has('lowPower')} tinted={params.has('tinted')} />
   : params.has('backgrounds')
   ? <BackgroundsFixture appearance={params.has('light') ? 'light' : 'dark'} surface={params.has('glass') ? 'glass' : 'solid'} lowPower={params.has('lowPower')} />
