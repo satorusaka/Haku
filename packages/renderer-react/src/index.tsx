@@ -7,7 +7,14 @@ import type { GridProfile, V1Background, V1CommandRequest, V1Configuration } fro
 
 export type DisplayIntent = Pick<V1CommandRequest, 'instanceId' | 'inputKey' | 'action' | 'args'>
 /** A command's local state: the requested value, whether it's still sending, and an outcome tag with its tone (display-runtime.md). */
-export type LightFeedback = { requested?: boolean; pending?: boolean; message?: string; tone?: StatusTone }
+/**
+ * A widget's command state. `requested` is a switch's asked-for state; `intent` is the latest action asked for while a
+ * command for it is in flight or queued, so controls and lines show what was asked for until the device settles it.
+ */
+export type LightFeedback = {
+  requested?: boolean; pending?: boolean; message?: string; tone?: StatusTone
+  intent?: { inputKey: string; action: string; args: Record<string, unknown> }
+}
 export type StatusTone = 'neutral' | 'warning' | 'danger'
 
 /** The tone a status tag takes: stale and unconfirmed states warn, failures are dangers, the rest are neutral. */

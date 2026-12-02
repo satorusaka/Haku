@@ -7,6 +7,9 @@ import { and, bind, Button, defineWidget, eq, fallback, HStack, Icon, Image, Lab
 const playing = eq(bind('media.state'), 'playing')
 const idle = eq(bind('media.state'), 'idle')
 const title = fallback(bind('media.title'), 'Nothing playing')
+// The artist's line, which the widget's status (No reply, Stale) takes while there is one.
+const status = bind('status')
+const artistOrStatus = [Label(status, { lines: 1, when: status }), Label(bind('media.artist'), { lines: 1, when: and(not(status), not(idle)) })]
 const transport = HStack([
   Button('media', 'previous', { icon: { name: 'previous' }, when: and(bind('media.supports.previous'), not(idle)) }),
   Button('media', 'play', { icon: { name: 'play' }, when: and(bind('media.supports.play'), not(playing)) }),
@@ -25,7 +28,7 @@ const power = Button('media', 'setPower', {
 })
 
 export default defineWidget({
-  key: 'haku.media', release: '4.0.0', title: 'Media',
+  key: 'haku.media', release: '4.1.0', title: 'Media',
   inputs: { media: 'media.playback.v1' },
   settings: { label: 'Now playing', powerButton: true },
   palette: templates.mediaPalette,
@@ -35,7 +38,7 @@ export default defineWidget({
     '2x2': VStack([
       HStack([Image(bind('media.artwork'), { fit: 'fill' }), Spacer(), playPause], { gap: 2, align: 'start' }),
       Spacer(),
-      VStack([Title(title, { lines: 1 }), Label(bind('media.artist'), { lines: 1, when: not(idle) })], { gap: 0 }),
+      VStack([Title(title, { lines: 1 }), ...artistOrStatus], { gap: 0 }),
       progress,
     ], { gap: 2, align: 'stretch' }),
     '4x2': large,
@@ -45,13 +48,13 @@ export default defineWidget({
       root: VStack([
         HStack([Icon('speaker'), Label(setting('label'), { lines: 1, color: 'primary' })], { gap: 2 }),
         Spacer(),
-        VStack([Title(title, { lines: 2 }), Label(bind('media.artist'), { lines: 1, when: not(idle) })], { gap: 1 }),
+        VStack([Title(title, { lines: 2 }), ...artistOrStatus], { gap: 1 }),
         // Left-aligned like the player card it follows; the spacer keeps the targets at their 1u size.
         HStack([power, ...(transport.type === 'stack' ? transport.children : []), Spacer(), Spacer()], { gap: 1 }),
         progress,
       ], { gap: 3, align: 'stretch' }),
     },
-    '2x1': HStack([VStack([Title(title, { lines: 1 }), Label(bind('media.artist'), { lines: 1, when: not(idle) })], { gap: 0 }), Spacer(), playPause]),
+    '2x1': HStack([VStack([Title(title, { lines: 1 }), ...artistOrStatus], { gap: 0 }), Spacer(), playPause]),
   },
   preview: {
     inputs: {

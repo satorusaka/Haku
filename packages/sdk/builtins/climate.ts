@@ -6,7 +6,7 @@ import { defineWidget, setting, templates } from '../src/index.ts'
 const climate = templates.Climate({ input: 'climate', name: setting('label') })
 
 export default defineWidget({
-  key: 'haku.climate', release: '1.0.0', title: 'Climate',
+  key: 'haku.climate', release: '1.1.0', title: 'Climate',
   inputs: { climate: 'climate.control.v1' },
   settings: { label: 'Living Room' },
   layouts: { '4x2': climate['4x2'], '2x2': climate['2x2'], '2x1': climate['2x1'] },

@@ -159,8 +159,14 @@ describe('climate tile (HAK-144)', async () => {
     expect(spin).toHaveAttribute('aria-valuenow', '30')
     act(() => { vi.advanceTimersByTime(700) })
     expect(intents.at(-1)).toMatchObject({ action: 'setTarget', args: { target: 30 } })
-    expect(screen.getByText('Cooling')).toBeInTheDocument()
+    expect(screen.getByText('Cool')).toBeInTheDocument()
     expect(screen.getByText('33.5°')).toBeInTheDocument()
+  })
+
+  it('shows the HVAC mode, not hvac_action, while the unit is on', () => {
+    mountClimate({ ...report, mode: 'cool', action: 'idle' }, ['setPower', 'setTarget'])
+    expect(screen.getByText('Cool')).toBeInTheDocument()
+    expect(screen.queryByText('Idle')).toBeNull()
   })
 
   it('shows power as a readout without the action', () => {
