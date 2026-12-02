@@ -42,6 +42,8 @@ export const or = (...args: Expr[]): Expr => ({ op: 'or', args })
 export const not = (arg: Expr): Expr => ({ op: 'not', arg })
 /** The first value, or `fallback` when it is missing. */
 export const fallback = (value: Expr, otherwise: Expr): Expr => ({ op: 'default', args: [value, otherwise] })
+/** True when the list holds the value: `includes(bind('climate.modes'), 'dry')`. */
+export const includes = (list: Expr, value: Expr): Expr => ({ op: 'includes', list, value })
 export const clamp = (value: Expr, min: number, max: number): Expr => ({ op: 'clamp', value, min, max })
 /** Which of `steps` equal bands of `domain` a value falls in, from 0. For ramps and heatmaps. */
 /** The case whose key equals the value, else `otherwise`: `match(bind('weather.condition'), { sunny: '#3f78b0' }, '#59647a')`. */
@@ -59,6 +61,8 @@ export const format = {
   relative: (value: Expr): Expr => ({ op: 'format', value, style: 'relative' }),
   /** Whole minutes from now until a time. */
   minutes: (value: Expr): Expr => ({ op: 'format', value, style: 'minutes' }),
+  /** Upper-cases the first letter: quiet becomes Quiet. */
+  capitalize: (value: Expr): Expr => ({ op: 'format', value, style: 'capitalize' }),
 }
 
 // Colours.

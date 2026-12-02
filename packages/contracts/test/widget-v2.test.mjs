@@ -346,3 +346,26 @@ test('an icon reference to a setting needs a declared icon setting', () => {
   assert.equal(v2WidgetPackageSchema.safeParse(make({ glyph: { kind: 'text', label: 'Glyph', default: 'fire' } })).success, false)
   assert.ok(v2WidgetPackageSchema.safeParse(make({ glyph: { kind: 'icon', label: 'Glyph', default: 'fire' } })).success)
 })
+
+test('includes is a boolean over a list, and its list must be a list', () => {
+  const withIncluded = (list, settings = {}) => {
+    const pkg = structuredClone(withSettings(settings, { climate: { capability: 'climate.control.v1' } }))
+    pkg.layouts[0].root.children.push({ type: 'text', text: { op: 'includes', list, value: 'cool' }, role: 'body' })
+    return v2WidgetPackageSchema.safeParse(pkg)
+  }
+  const ok = withIncluded({ bind: 'climate.modes' })
+  assert.ok(ok.success, JSON.stringify(ok.error?.issues))
+  const fromSetting = withIncluded({ bind: 'setting.modes' }, { modes: fixedList })
+  assert.ok(fromSetting.success, JSON.stringify(fromSetting.error?.issues))
+  const target = withIncluded({ bind: 'climate.target' })
+  assert.equal(target.success, false)
+  assert.deepEqual(paths(target), ['layouts.0.root.children.3.text.list'])
+  assert.equal(withIncluded({ bind: 'setting.label' }).success, false)
+  assert.equal(withIncluded('cool').success, false)
+})
+
+test('capitalize is a format style', () => {
+  const pkg = structuredClone(light)
+  pkg.layouts[0].root.children[0].text = { op: 'format', value: { bind: 'setting.label' }, style: 'capitalize' }
+  assert.ok(v2WidgetPackageSchema.safeParse(pkg).success)
+})

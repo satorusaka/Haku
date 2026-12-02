@@ -267,3 +267,9 @@ test('every built-in declares its settings', () => {
     assert.deepEqual(validate(pkg), [], pkg.key)
   }
 })
+
+test('includes and format.capitalize build expressions', async () => {
+  const { includes } = await import('@haku/sdk')
+  assert.deepEqual(includes(bind('climate.modes'), 'cool'), { op: 'includes', list: { bind: 'climate.modes' }, value: 'cool' })
+  assert.deepEqual(format.capitalize(bind('climate.mode')), { op: 'format', value: { bind: 'climate.mode' }, style: 'capitalize' })
+})

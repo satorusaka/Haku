@@ -117,3 +117,27 @@ test('settings fall back to their declared defaults', () => {
   // An icon setting with no instance value resolves to the declared default, which iconFor draws (the fan).
   assert.equal(settingValues(manifest, {}).icon, 'fan')
 })
+
+test('includes is true when the list holds the value', () => {
+  const scope = {
+    inputs: { climate: { availability: 'ready', value: { modes: ['heat', 'cool'], target: 21 } }, gone: { availability: 'unavailable', value: null } },
+    settings: { modes: ['heat'] }, now: new Date('2026-11-29T12:00:00Z'),
+  }
+  const includes = (list, value) => evaluate({ op: 'includes', list, value }, scope)
+  assert.equal(includes({ bind: 'climate.modes' }, 'cool'), true)
+  assert.equal(includes({ bind: 'climate.modes' }, 'dry'), false)
+  assert.equal(includes({ bind: 'gone.modes' }, 'cool'), false)
+  assert.equal(includes({ bind: 'climate.target' }, 21), false)
+  assert.equal(includes({ bind: 'setting.modes' }, 'heat'), true)
+  assert.equal(includes({ bind: 'climate.modes' }, { bind: 'setting.modes' }), false)
+})
+
+test('capitalize upper-cases the first letter', () => {
+  const scope = { inputs: {}, settings: {}, now: new Date('2026-11-29T12:00:00Z') }
+  const capitalize = value => evaluate({ op: 'format', value, style: 'capitalize' }, scope)
+  assert.equal(capitalize('quiet'), 'Quiet')
+  assert.equal(capitalize('heat_cool'), 'Heat_cool')
+  assert.equal(capitalize(''), '')
+  assert.equal(capitalize(null), null)
+  assert.equal(capitalize(5), null)
+})

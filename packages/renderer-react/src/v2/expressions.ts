@@ -61,6 +61,10 @@ export function evaluate(expr: V2Expression | undefined, scope: Scope): Value {
       const value = evaluate(expr.args[0], scope)
       return value === null || value === '' ? evaluate(expr.args[1], scope) : value
     }
+    case 'includes': {
+      const list = evaluate(expr.list, scope)
+      return Array.isArray(list) && list.includes(evaluate(expr.value, scope))
+    }
     case 'match': {
       const value = evaluate(expr.value, scope)
       const key = value === null || typeof value === 'object' ? undefined : String(value)
@@ -97,6 +101,8 @@ function format(value: Value, expr: Extract<V2Expression, { op: 'format' }>, sco
     // Percent values are 0–100, as capabilities report them (for example a light's level).
     case 'percent':
       return isNumber(value) ? `${new Intl.NumberFormat(locale, { maximumFractionDigits: digits ?? 0 }).format(value)}%` : null
+    case 'capitalize':
+      return typeof value === 'string' ? value.charAt(0).toLocaleUpperCase(locale) + value.slice(1) : null
     case 'duration': {
       if (!isNumber(value)) return null
       const total = Math.max(0, Math.round(value))

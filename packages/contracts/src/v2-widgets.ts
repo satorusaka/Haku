@@ -52,8 +52,10 @@ export type V2Expression =
   | { op: 'and' | 'or'; args: V2Expression[] }
   | { op: 'not'; arg: V2Expression }
   | { op: 'default'; args: [V2Expression, V2Expression] }
+  /** True when the list holds the value; a missing or non-list `list` is false. */
+  | { op: 'includes'; list: V2Expression; value: V2Expression }
   /** `minutes` is whole minutes from now until a time, for countdowns such as "20 MIN TO GO"; `hour` is the hour alone, as an hourly forecast labels its columns (08, or 8 AM). */
-  | { op: 'format'; value: V2Expression; style: 'number' | 'percent' | 'date' | 'time' | 'hour' | 'duration' | 'relative' | 'minutes'; digits?: number; unit?: string }
+  | { op: 'format'; value: V2Expression; style: 'number' | 'percent' | 'date' | 'time' | 'hour' | 'duration' | 'relative' | 'minutes' | 'capitalize'; digits?: number; unit?: string }
   | { op: 'scale'; value: V2Expression; domain: [number, number]; steps: number }
   | { op: 'clamp'; value: V2Expression; min: number; max: number }
   /** The case whose key equals the value (as text), else `otherwise`: a weather condition to its colour or its words. */
@@ -67,8 +69,9 @@ const expression: z.ZodType<V2Expression> = z.lazy(() => z.union([
   z.strictObject({ op: z.enum(['and', 'or']), args: z.array(expression).min(2).max(8) }),
   z.strictObject({ op: z.literal('not'), arg: expression }),
   z.strictObject({ op: z.literal('default'), args: z.tuple([expression, expression]) }),
+  z.strictObject({ op: z.literal('includes'), list: expression, value: expression }),
   z.strictObject({
-    op: z.literal('format'), value: expression, style: z.enum(['number', 'percent', 'date', 'time', 'hour', 'duration', 'relative', 'minutes']),
+    op: z.literal('format'), value: expression, style: z.enum(['number', 'percent', 'date', 'time', 'hour', 'duration', 'relative', 'minutes', 'capitalize']),
     digits: z.int().min(0).max(3).optional(), unit: boundedText(16).optional(),
   }),
   z.strictObject({ op: z.literal('scale'), value: expression, domain: z.tuple([z.number(), z.number()]), steps: z.int().min(2).max(9) }),
@@ -416,11 +419,15 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
   type Ctx = { inRepeat: boolean; item?: V2ValueSchema; inContent?: boolean; region?: boolean }
   function checkExpression(value: V2Expression, path: (string | number)[], ctx: Ctx) {
     let operations = 0
-    function visit(expr: V2Expression, at: (string | number)[]) {
+    function visit(expr: V2Expression, at: (string | number)[]): V2ValueSchema | undefined {
       if (expr === null || typeof expr !== 'object') return
       operations += 1
-      if ('bind' in expr) {
-        checkBind(expr.bind, at, ctx)
+      if ('bind' in expr) return checkBind(expr.bind, at, ctx)
+      if (expr.op === 'includes') {
+        const list = expr.list
+        const schema = visit(list, [...at, 'list'])
+        visit(expr.value, [...at, 'value'])
+        if (list === null || typeof list !== 'object' ? true : (schema !== undefined && schema.type !== 'array')) invalid([...at, 'list'], 'includes needs a list.')
         return
       }
       if (expr.op === 'match') {
@@ -462,7 +469,11 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
     if (root === 'setting') {
       const [field] = fields
       if (!field || fields.length > 1 || !Object.hasOwn(manifest.settings, field)) invalid(path, `Declare setting ${field ?? ''} in settings.`)
-      return undefined
+      // A list setting reads as a list of the chosen values; the other kinds read as one scalar.
+      const kind = field ? manifest.settings[field]?.kind : undefined
+      if (kind === undefined) return undefined
+      if (kind === 'list') return { type: 'array', items: { type: 'string', maxLength: 64 }, maxItems: 16 }
+      return kind === 'toggle' ? { type: 'boolean' } : kind === 'number' ? { type: 'number' } : { type: 'string', maxLength: 64, nullable: true }
     }
     if (!Object.hasOwn(inputs, root)) {
       invalid(path, `Bind to a declared input, setting.<name>, or item inside a repeat; ${root} is not declared.`)
