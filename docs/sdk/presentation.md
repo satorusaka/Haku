@@ -44,7 +44,7 @@ A version 2 package has these parts:
 | Field | Holds |
 | --- | --- |
 | `inputs` | Each input names a capability, such as `{ "capability": "light.power.v1" }`. Standard capabilities come with Haku. An extension supplies its own to `v2WidgetPackageSchemaFor` |
-| `settings` | Declared settings (kind, label, default), read with `{ "bind": "setting.<name>" }` |
+| `settings` | Declared settings (kind, label, default), read with `{ "bind": "setting.<name>" }`. See [Declared settings](#declared-settings) |
 | `palette` | Author colours, each with a `light` and a `dark` hex value |
 | `container` | `shape` (`standard`, or `capsule` on one-row or one-column footprints) and `background` (system, palette colour, a colour from an expression over the inputs, gradient or image). An expression colour is #rrggbb, such as a weather condition passed through `match`, or an image URL whose average colour is taken (album artwork, darkened and quietened so the cover stays brightest); `fallback: { "palette": "<name>" }` paints the tile while there is no usable colour, so a widget that is always tinted never shows the system surface. A colour or gradient is clamped to mid brightness (OKLCH lightness 0.40 to 0.56, chroma up to 0.13, then darkened until white passes 4.5:1), keeps the same look in every appearance, Glass, Tinted and Low power, gets the satin finish on top and always takes white text (ADR-032). A colour or image background may take a `when` expression; while it is false the tile shows the system surface (Media with nothing playing) |
 | `assets` | Bundled monochrome SVG icons, plus image paths under `assets/` |
@@ -54,7 +54,7 @@ Nodes come from five families:
 - **Layout:** `stack`, `grid`, `overlay`, `well`, `spacer`
 - **Content:** `text`, `value`, `icon`, `image`, `time`, `date`
 
-An `icon` (on an icon node, a chip toggle or a button) is `{ "name": … }` from the Haku icon set, `{ "asset": … }`, or `{ "setting": … }`: the icon a string setting names, so the Owner can pick it in Studio. That setting's default must be a Haku icon name ([ADR-033](../decisions/ADR-033-generic-controls-and-basic-widgets.md)).
+An `icon` (on an icon node, a chip toggle or a button) is `{ "name": … }` from the Haku icon set, `{ "asset": … }`, or `{ "setting": … }`: the icon a string setting names, so the Owner can pick it in Studio. The setting must be declared with kind `icon` ([ADR-033](../decisions/ADR-033-generic-controls-and-basic-widgets.md), [ADR-035](../decisions/ADR-035-declared-settings.md)).
 
 The Haku icon set is [Phosphor](https://phosphoricons.com) (MIT), drawn in Regular with a Fill weight for state, plus Haku's own blinds, curtains and power-socket glyphs. Icons draw Regular by default. An icon node's optional `fill` expression draws the filled glyph when it is true, for a state the glyph alone shows, such as `{ "bind": "lock.isLocked" }`. The renderer fills a glyph on a lit switch or slider surface. A glyph in a chip (an icon switch, or a chip toggle such as Climate's power) stays Regular, because the lit chip already shows the state. Media transport glyphs (`play`, `pause`, `next`, `previous`) are always filled. Bundled icons draw as they are.
 - **Data:** `repeat`, `gridRepeat`
@@ -76,6 +76,26 @@ Any node can carry:
 Text takes a type role (`display`, `title`, `body`, `label` or `caption`) and never a pixel size or font. Colours are semantic tokens, `{ "palette": name }`, or a ramp step `{ "ramp": "accent", "step": <expression>, "steps": 5 }`.
 
 Expressions are a literal, `{ "bind": "<input>.<field>" }`, or an operation: `compare`, `and`, `or`, `not`, `default`, `format` (number, percent, date, time, `hour`, duration, relative, minutes), `scale`, `clamp` or `match` (the case whose key equals the value, else `otherwise`: a condition to its colour or its words). Inside a repeat, `item` and `index` refer to the current element. `{ "bind": "status" }` is the widget's status while it has one (Sending, Rejected, Stale, No data, Setup), else null: bind a state line to it, as the templates do, and the status shows there instead of as a tag over the tile. `status` is reserved and can't name an input.
+
+### Declared settings
+
+[ADR-035](../decisions/ADR-035-declared-settings.md) replaced `settingDefaults` with `settings`: up to 32 declarations, each with a `kind`, a `label` (up to 64 characters) and a `default`. Studio draws its control from the declaration, and the server rejects a saved value that does not fit it (`INVALID_WIDGET_SETTING`). In `defineWidget({ settings })` use the helpers from `@haku/sdk`:
+
+| Helper | Kind | Options | Value |
+| --- | --- | --- | --- |
+| `text(label, default, options)` | `text` | `maxLength` (up to 512), `multiline`, `nullable` | string |
+| `number(label, default, options)` | `number` | `min`, `max`, `step`, `nullable` | number |
+| `toggle(label, default)` | `toggle` | none | boolean |
+| `choice(label, choices, default, options)` | `choice` | `nullable` | one choice's value |
+| `icon(label, default)` | `icon` | none | a Haku icon name |
+| `hourCycle(label, default)` | `hourCycle` | none | `h23` or `h12` |
+| `list(label, choices, options)` | `list` | `max` (1 to 16), `min`, `default`, `offeredBy` | an ordered list of distinct strings |
+
+Choices are fixed, `[{ value, label, icon? }]` with 1 to 24 entries, or `fromInput(input, field)`, the strings a declared input's array-of-strings field reports. A choice from an input is its own label and has no icon. The server checks fixed values against the choices, and checks values from an input for shape only, because the device's list can change.
+
+A list holds distinct values in the Owner's order, up to `max`, and is saved in publications and display settings as an array of at most 16 strings. Its default is a list of values. A list from an input may default to `null`, which means follow the device: Studio shows the device's options ticked in their order, and the first edit saves an explicit list. `null` does not make a layout read the field. To follow the device in a layout, write `default(setting.x, input.field)`. A fixed list may set `offeredBy: { input, field }` so Studio marks choices the unit does not report as "Not offered by this unit".
+
+This release ships the declarations, their validation and the Studio controls. Lists are rendered by layouts from the display additions that follow, which include expression-driven repeat items.
 
 Validation reports each problem with the path of the node at fault and the limit it breaks. It rejects:
 - undeclared inputs, fields, settings, palette entries, icons, images and slots
