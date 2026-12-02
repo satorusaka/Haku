@@ -51,8 +51,8 @@ function categoryOf(entry: CatalogEntry) {
 export function WidgetThumbnail({ entry, scale = 0.75, footprint }: { entry: CatalogEntry; scale?: number; footprint?: Footprint }) {
   const size = footprint ?? defaultFootprint(footprintsFor(entry))
   const { width, height } = gridRect(referenceProfile, { col: 0, row: 0, ...size })
-  // Clipped with a margin so the widget's drop shadow keeps its rounded shape instead of ending in square corners.
-  return <div className="[overflow-clip-margin:16px] [overflow:clip]" style={{ width: width * scale, height: height * scale }}>
+  // Not clipped: the scaled widget overflows its layout box only by its drop shadow, which must keep its rounded shape.
+  return <div style={{ width: width * scale, height: height * scale }}>
     <div className="[&>[data-haku-display-theme]]:size-full" style={{ width, height, transform: `scale(${scale})`, transformOrigin: "top left" }}>
       <DisplaySurface><WidgetPreview widget={newWidget(entry, `preview-${entry.id}`)} entry={entry} rows={size.rows} cols={size.cols} /></DisplaySurface>
     </div>
@@ -135,21 +135,27 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
           <div className="min-h-0 overflow-y-auto px-7 py-4">
             {sections.length ? sections.map(section => <section key={section.id} aria-label={section.label} className="mb-6">
               <h3 className="mb-3 font-mono text-xs tracking-wider text-haku-secondary uppercase">{section.label}</h3>
-              <div className="flex flex-wrap items-start gap-4">
-                {section.entries.flatMap(choices).map(({ entry, size, id }) => {
-                  const picked = chosen.includes(id)
-                  return <div key={id} className="grid justify-items-start gap-2">
-                    <button type="button" tabIndex={-1} aria-hidden onClick={() => toggle(id)}
-                      className={cn("rounded-[18px] p-1 outline-2 outline-offset-0 transition-[outline-color]",
-                        picked ? "outline outline-[var(--editor-placement-accent,#4cd2ab)]" : "outline outline-transparent hover:outline-haku-divider")}>
-                      <WidgetThumbnail entry={entry} footprint={size} />
-                    </button>
-                    <label className="flex items-center gap-2 text-sm">
-                      <Checkbox checked={picked} onCheckedChange={() => toggle(id)} aria-label={`${entry.title} ${size.cols}×${size.rows}`} />
-                      {entry.title}<span className="font-mono text-xs text-haku-secondary">{size.cols}×{size.rows}</span>
-                    </label>
+              {/* One row per widget: its name, then every size it offers, default first (E1). */}
+              <div className="grid gap-5">
+                {section.entries.map(entry => <div key={entry.id} role="group" aria-label={entry.title} className="grid gap-2">
+                  <h4 className="text-sm">{entry.title}</h4>
+                  <div className="flex flex-wrap items-start gap-x-5 gap-y-3">
+                    {choices(entry).map(({ size, id }) => {
+                      const picked = chosen.includes(id)
+                      return <div key={id} className="grid justify-items-start gap-2">
+                        <button type="button" tabIndex={-1} aria-hidden onClick={() => toggle(id)}
+                          className={cn("rounded-[18px] p-1 outline-2 outline-offset-0 transition-[outline-color]",
+                            picked ? "outline outline-[var(--editor-placement-accent,#4cd2ab)]" : "outline outline-transparent hover:outline-haku-divider")}>
+                          <WidgetThumbnail entry={entry} footprint={size} />
+                        </button>
+                        <label className="flex items-center gap-2 font-mono text-xs text-haku-secondary">
+                          <Checkbox checked={picked} onCheckedChange={() => toggle(id)} aria-label={`${entry.title} ${size.cols}×${size.rows}`} />
+                          {size.cols}×{size.rows}
+                        </label>
+                      </div>
+                    })}
                   </div>
-                })}
+                </div>)}
               </div>
             </section>) : <p className="py-10 text-center text-haku-secondary">No widgets match “{query}”.</p>}
           </div>

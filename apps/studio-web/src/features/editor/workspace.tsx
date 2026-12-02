@@ -201,8 +201,26 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     ...(onCopyPage && copyTargets.length ? [{ label: "Copy to display…", icon: Copy01Icon, separatorBefore: true,
       onSelect: () => setCopying({ page, targetId: copyTargets.length === 1 ? copyTargets[0]!.id : null, busy: false }) }] : []),
     { label: "Delete page", icon: Delete02Icon, destructive: true, separatorBefore: true, disabled: total < 2,
-      onSelect: () => { commit(removePage(draft, page.id)); selectPage() } },
+      onSelect: () => deletePage(page) },
   ]
+  /** Deletes a page; its Unplaced widgets stay where they are drawn, on the page that takes its place. */
+  function deletePage(page: EditorPage) {
+    const spots = orientations.filter(direction => configuration.profiles[direction]).flatMap(direction => {
+      const size = (id: string) => draft.parking.find(item => item.orientation === direction && item.instanceId === id)
+      return [...unplacedSpots(configuration, draft.parking, page, direction, catalog)].map(([instanceId, point]) => {
+        const widget = page.widgets.find(item => item.id === instanceId)!
+        const { cols, rows } = size(instanceId) ?? sizeOf(widget, direction)
+        return { instanceId, orientation: direction, ...point, cols, rows }
+      })
+    })
+    const next = removePage(draft, page.id, spots)
+    const kept = next.configuration.pages.reduce((sum, item) => sum + item.widgets.length, 0)
+      - (configuration.pages.reduce((sum, item) => sum + item.widgets.length, 0) - page.widgets.length)
+    commit(next)
+    selectPage()
+    if (kept > 0) toastManager.add({ type: "info", title: `${page.name} deleted`,
+      description: `${kept} unplaced ${kept === 1 ? "widget stays" : "widgets stay"} in Unplaced. Undo brings the page back.` })
+  }
   const pageActions = (page: EditorPage, index: number, total: number) => readOnly ? null : <ActionMenu variant="ghost" label={`Actions for ${page.name}`}>
     {pageMenu(page, index, total).map(entry => <Fragment key={entry.label}>
       {entry.separatorBefore && <MenuSeparator />}

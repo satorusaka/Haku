@@ -54,4 +54,41 @@ describe("deleting a page", () => {
     for (const id of [...last.configuration.pageOrder]) last = removePage(last, id)
     expect(last.configuration.pages).toHaveLength(1)
   })
+
+  it("keeps a widget that is unplaced in one orientation and placed in the other", () => {
+    const draft = editorSample()
+    const [doomedId, heir] = draft.configuration.pageOrder
+    const doomed = draft.configuration.pages.find(page => page.id === doomedId)!
+    const widget = doomed.layouts.landscape!.placements[0]!.instanceId
+    expect(doomed.layouts.portrait?.placements.some(item => item.instanceId === widget)).toBe(true)
+    const halfPlaced = { ...draft, configuration: { ...draft.configuration, pages: draft.configuration.pages.map(page => page.id === doomedId
+      ? { ...page, layouts: { ...page.layouts, landscape: { ...page.layouts.landscape!, placements: page.layouts.landscape!.placements.slice(1) } } } : page) } }
+    const next = removePage(halfPlaced, doomedId!)
+    expect(next.configuration.pages.find(page => page.id === heir)!.widgets.map(item => item.id)).toContain(widget)
+  })
+
+  it("keeps the page's Unplaced widgets, where they were, on the page that takes its place", () => {
+    const draft = editorSample()
+    const order = draft.configuration.pageOrder
+    const doomed = draft.configuration.pages.find(page => page.id === order[0])!
+    const heir = order[1]!
+    const loose = { ...doomed.widgets[0]!, id: "00000000-0000-4000-8000-0000000000f1" }
+    const drawn = { ...doomed.widgets[0]!, id: "00000000-0000-4000-8000-0000000000f2" }
+    const withLoose = { ...draft, configuration: { ...draft.configuration,
+      pages: draft.configuration.pages.map(page => page.id === doomed.id ? { ...page, widgets: [...page.widgets, loose, drawn] } : page) },
+      parking: [{ instanceId: loose.id, orientation: "landscape" as const, x: 40, y: 900 }] }
+    expect(removePage(withLoose, doomed.id).configuration.pages.find(page => page.id === heir)!.widgets.map(widget => widget.id))
+      .toContain(loose.id)
+    const next = removePage(withLoose, doomed.id, [
+      { instanceId: loose.id, orientation: "landscape", x: 0, y: 0 },
+      { instanceId: drawn.id, orientation: "landscape", x: 300, y: 900, cols: 2, rows: 2 },
+    ])
+    const heirPage = next.configuration.pages.find(page => page.id === heir)!
+    expect(heirPage.widgets.map(widget => widget.id)).toEqual(expect.arrayContaining([loose.id, drawn.id]))
+    for (const widget of doomed.widgets) expect(heirPage.widgets.some(item => item.id === widget.id), "placed widgets go with the page").toBe(false)
+    expect(next.parking).toEqual([
+      { instanceId: loose.id, orientation: "landscape", x: 40, y: 900 },
+      { instanceId: drawn.id, orientation: "landscape", x: 300, y: 900, cols: 2, rows: 2 },
+    ])
+  })
 })
