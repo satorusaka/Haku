@@ -49,21 +49,26 @@ function keepPageLabelVisible(previous: Viewport, next: Viewport, chrome: number
   return { ...next, y: pageTopInset(chrome) - pageTop * next.zoom }
 }
 
-/** One action in a page, widget or canvas context menu. `shortcut` is the key it pairs with the platform modifier, as "C". */
+/**
+ * One action in a page, widget or canvas context menu. `shortcut` is the key it pairs with the platform modifier, as "C",
+ * or "Shift+Z" when Shift joins it.
+ */
 export type EditorMenuEntry = {
   label: string; icon?: IconSvgElement; onSelect: () => void; disabled?: boolean; destructive?: boolean; separatorBefore?: boolean; shortcut?: string
 }
 
 const apple = () => typeof navigator !== "undefined" && /Mac|iP(hone|ad)/.test(navigator.platform)
 
-/** A shortcut as the platform writes it: ⌘C on Apple devices, Ctrl+C elsewhere. */
-export function shortcutLabel(key: string) {
-  return apple() ? `⌘${key}` : `Ctrl+${key}`
+/** A shortcut as the platform writes it: ⌘C and ⇧⌘Z on Apple devices, Ctrl+C and Ctrl+Shift+Z elsewhere. */
+export function shortcutLabel(shortcut: string) {
+  const shift = shortcut.startsWith("Shift+")
+  const key = shift ? shortcut.slice("Shift+".length) : shortcut
+  return apple() ? `${shift ? "⇧" : ""}⌘${key}` : `Ctrl+${shift ? "Shift+" : ""}${key}`
 }
 
-/** A shortcut for `aria-keyshortcuts`, such as Meta+C. */
-export function shortcutKeys(key: string) {
-  return `${apple() ? "Meta" : "Control"}+${key}`
+/** A shortcut for `aria-keyshortcuts`, such as Meta+C or Meta+Shift+Z. */
+export function shortcutKeys(shortcut: string) {
+  return `${apple() ? "Meta" : "Control"}+${shortcut}`
 }
 
 /** Opens `entries` on right-click (or the context-menu key) anywhere on `children`, which render as the trigger element. */

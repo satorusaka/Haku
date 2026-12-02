@@ -232,6 +232,13 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   const change = (next: V1Configuration) => {
     if (next !== configuration) commit({ ...draft, configuration: next })
   }
+  /** Undo and Redo, first in every right-click menu; the next entry starts after a separator. */
+  const history: EditorMenuEntry[] = readOnly ? [] : [
+    { label: "Undo", icon: Undo02Icon, disabled: !before.length, shortcut: "Z", onSelect: undo },
+    { label: "Redo", icon: Redo02Icon, disabled: !after.length, shortcut: "Shift+Z", onSelect: redo },
+  ]
+  const withHistory = (entries: EditorMenuEntry[]): EditorMenuEntry[] => entries.length && history.length
+    ? [...history, { ...entries[0]!, separatorBefore: true }, ...entries.slice(1)] : entries
   const pasteLabel = copied.length > 1 ? `Paste ${copied.length} widgets` : "Paste"
   const pageMenu = (page: EditorPage, index: number, total: number): EditorMenuEntry[] => readOnly ? [] : [
     { label: "Rename", icon: PencilEdit02Icon, onSelect: () => setEditName({ id: page.id, token: Date.now() }) },
@@ -401,7 +408,8 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
         {screenNeeded ? <ScreenNeeded configuration={configuration} reportedScreen={reportedScreen} readOnly={readOnly || Boolean(viewConfiguration)}
           onChange={change} /> : chrome > 0 && <ReactFlowProvider>
           <EditorCanvas configuration={configuration} orientation={orientation} selected={selected?.id} focusPage={focusPage} focusWidget={focusWidget}
-            onSelect={selectPage} actions={pageActions} pageMenu={pageMenu} widgetMenu={widgetMenu} canvasMenu={canvasMenu}
+            onSelect={selectPage} actions={pageActions} pageMenu={(page, index, total) => withHistory(pageMenu(page, index, total))}
+            widgetMenu={id => withHistory(widgetMenu(id))} canvasMenu={withHistory(canvasMenu)}
             onAddWidget={!readOnly && catalog.size && !full ? id => { selectPage(id); setPicker(true) } : undefined}
             selectedWidgets={widgetIds} onSelectWidgets={setWidgetIds} onMoveWidgets={move} parking={draft.parking} resources={resources} catalog={catalog} readOnly={readOnly}
             onRenamePage={viewConfiguration ? undefined : renamePage} editName={editName}

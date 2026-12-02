@@ -15,7 +15,7 @@ import { findPlacement } from "./placement"
 import { widgetName } from "./widget-inspector"
 import { isLight, type WidgetCatalog } from "./catalog"
 import { PageZoomControl, ScreenControls } from "./screen-inspector"
-import { PageCards } from "./page-cards"
+import { InspectorCard, PageCards } from "./page-cards"
 import type { Screen } from "./screen"
 
 /**
@@ -82,16 +82,6 @@ function Property({ icon, label, value }: { icon: IconSvgElement; label: string;
     <span className="text-haku-secondary">{label}</span>
     <span className="ms-auto truncate text-end font-mono text-xs">{value}</span>
   </div>
-}
-
-/** A selectable row in an inspector list, with a leading icon and an optional trailing note. */
-function ListRow({ icon, label, note, current, onClick }: { icon: IconSvgElement; label: string; note?: ReactNode; current?: boolean; onClick: () => void }) {
-  return <Button variant={current ? "secondary" : "ghost"} className="w-full justify-start gap-2.5 overflow-hidden px-2 font-normal"
-    aria-current={current || undefined} onClick={onClick}>
-    <StudioIcon icon={icon} className="text-haku-secondary" />
-    <span className="truncate">{label}</span>
-    {note && <span className="ms-auto shrink-0 text-xs text-haku-secondary">{note}</span>}
-  </Button>
 }
 
 /** The inspector shown when nothing on the canvas is selected. */
@@ -185,10 +175,11 @@ export function PageInspector({ page, index, profile, orientation, readOnly, cat
       labelClassName={inspectorLabel} onChange={onChangeConfiguration} />}
     </div>
     {page.widgets.length > 0 && <InspectorSection title="Widgets">
-      <div role="group" aria-label="Widgets" className="grid gap-0.5">{page.widgets.map(widget =>
-        <ListRow key={widget.id} icon={isLight(catalog.get(widget.definitionId)) ? BulbIcon : DashboardSquare01Icon} label={widgetName(widget)}
-          note={findPlacement(page, orientation, widget.id) ? undefined : "Unplaced"} onClick={() => onSelectWidget(widget)} />)}
-      </div>
+      <ul aria-label="Widgets" className="grid gap-1.5">{page.widgets.map(widget => <li key={widget.id}>
+        <InspectorCard icon={isLight(catalog.get(widget.definitionId)) ? BulbIcon : DashboardSquare01Icon} label={widgetName(widget)}
+          trailing={findPlacement(page, orientation, widget.id) ? undefined : <span className="text-xs text-haku-secondary">Unplaced</span>}
+          onClick={() => onSelectWidget(widget)} />
+      </li>)}</ul>
     </InspectorSection>}
     <InspectorSection title="Appearance">
       <div className="grid gap-4">
