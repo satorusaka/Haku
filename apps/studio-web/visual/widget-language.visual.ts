@@ -1,0 +1,103 @@
+import { expect, test } from "@playwright/test"
+
+// Widget language v2 (ADR-032, HAK-141): the Display Runtime rebuilds the Haku DS boards with the real renderer. Each
+// screenshot here is compared by eye with the Sketch export of the same board (see the PR) and then held as a baseline.
+const display = "http://127.0.0.1:5177/display/fixture"
+const themes = ["solid-dark", "solid-light", "glass-dark", "glass-light"] as const
+
+test.describe("widget language v2", () => {
+  test.beforeEach(({}, info) => { test.skip(info.project.name !== "desktop-1440", "The boards are drawn at fixed sizes.") })
+
+  for (const theme of themes) {
+    test(`templates board in ${theme}`, async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 1100 })
+      await page.goto(`${display}?templates&theme=${theme}`)
+      await expect(page.locator(`[data-board="${theme}"] .hd2`).first()).toBeVisible()
+      await expect(page).toHaveScreenshot(`WL-templates-${theme}.png`, { scale: "css" })
+    })
+
+    test(`home board in ${theme}`, async ({ page }) => {
+      await page.setViewportSize({ width: 800, height: 480 })
+      await page.goto(`${display}?home&theme=${theme}`)
+      await expect(page.locator(".hd2-image img, .hd2-image").first()).toBeVisible()
+      await expect(page).toHaveScreenshot(`WL-home-${theme}.png`, { scale: "css" })
+    })
+  }
+
+  // Every key preset lights the same tiles with its own tint, text and edge.
+  for (const [name, hex] of [["signal", "#ff2019"], ["amber", "#ffb330"], ["phosphor", "#59de65"], ["violet", "#9874ff"]] as const) {
+    test(`templates lit with the ${name} key`, async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 640 })
+      await page.goto(`${display}?templates&theme=solid-dark&key=${encodeURIComponent(hex)}`)
+      await expect(page.locator(".hd2[data-lit]").first()).toBeVisible()
+      await expect(page).toHaveScreenshot(`WL-key-${name}.png`, { scale: "css" })
+    })
+  }
+
+  test("states, night tint and Low power", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 1100 })
+    await page.goto(`${display}?templates&theme=solid-dark&night`)
+    await expect(page.locator('.hd2[data-state="stale"]')).toHaveAttribute("data-lit-outline", "true")
+    await expect(page.getByRole("switch", { name: "Kitchen" }).first()).toHaveAttribute("aria-checked", "mixed")
+    await expect(page.locator('.hd2[data-state="readonly"] .hd-light-status')).toHaveCount(0)
+    await expect(page).toHaveScreenshot("WL-states-night.png", { scale: "css", clip: { x: 0, y: 860, width: 1440, height: 240 } })
+    await page.goto(`${display}?templates&theme=glass-dark&lowPower`)
+    await expect(page.locator(".hd2").first()).toHaveCSS("backdrop-filter", "none")
+    await expect(page).toHaveScreenshot("WL-glass-low-power.png", { scale: "css" })
+  })
+
+  test("custom backgrounds keep their colour in every theme", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 720 })
+    await page.goto(`${display}?custom`)
+    const homelab = page.locator('[data-board="solid-light"] [data-tile="Brand · homelab 2×2"] .hd2')
+    await expect(homelab).toHaveAttribute("data-on", "custom")
+    await expect(page).toHaveScreenshot("WL-custom-backgrounds.png", { scale: "css" })
+  })
+})
+
+// Studio's editor outlines follow the display shape (ADR-032): hover, selection, the resize arc and the drop target
+// are capsules around a one-row control and rounded rects around a 2×2 tile.
+test("editor outlines follow capsule and rounded-rect shapes", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop-1440", "This scenario exercises a desktop mouse.")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("__editor")
+  const tile = page.locator('[data-id="00000000-0000-4000-8000-000000000020"]')
+  const frame = tile.locator(".editor-widget")
+  const article = tile.locator("article.hd2")
+  const ring = () => frame.evaluate(el => parseFloat(getComputedStyle(el, "::after").borderTopLeftRadius))
+  const radius = () => frame.evaluate(el => parseFloat(getComputedStyle(el).getPropertyValue("--editor-widget-radius")))
+  await expect(article).toHaveAttribute("data-shape", "standard")
+  await tile.hover()
+  const rounded = await radius()
+  expect(rounded).toBeLessThan(40)
+  await tile.click()
+  await expect(frame).toHaveAttribute("data-selected", "true")
+
+  // Step the resize handle to the nearest one-row or one-column footprint: the Light becomes a capsule.
+  const resize = tile.getByRole("button", { name: "Resize widget" })
+  for (let step = 0; step < 6 && await article.getAttribute("data-shape") !== "capsule"; step++) {
+    await resize.focus()
+    await page.keyboard.press("ArrowLeft")
+  }
+  await expect(article).toHaveAttribute("data-shape", "capsule")
+  const box = (await frame.boundingBox())!
+  // Outline radii are in canvas units; the viewport scales them with the zoom.
+  const zoom = await page.locator(".react-flow__viewport").evaluate(el => new DOMMatrix(getComputedStyle(el).transform).a)
+  const [short, long] = [Math.min(box.width, box.height), Math.max(box.width, box.height)]
+  expect(long).toBeGreaterThan(short * 1.5)
+  expect(await radius() * zoom).toBeCloseTo(short / 2, 0)
+  expect(await ring()).toBeGreaterThan(await radius())
+  await tile.screenshot({ path: info.outputPath("editor-capsule-selected.png"), animations: "disabled" })
+
+  // While dragging, the drop target takes the same capsule corners.
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height * 1.5, { steps: 20 })
+  const drop = page.locator(".editor-drop")
+  await expect(drop).toBeVisible()
+  const dropBox = (await drop.boundingBox())!
+  const dropRadius = await drop.evaluate(el => parseFloat(getComputedStyle(el).borderTopLeftRadius))
+  expect(dropRadius * zoom).toBeCloseTo(Math.min(dropBox.width, dropBox.height) / 2, 0)
+  await page.screenshot({ path: info.outputPath("editor-capsule-drop.png"), animations: "disabled" })
+  await page.mouse.up()
+})

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
+import { PNG } from "pngjs"
 
 const appearance = (page: Page) => page.getByRole("button", { name: "Appearance" })
 const preview = (page: Page) => page.frameLocator('iframe[title="Kitchen light widget"]')
@@ -29,6 +30,14 @@ async function widgetPixels(page: Page, widget: Locator) {
     x: Math.round(box.x), y: Math.round(box.y),
     width: Math.round(box.width), height: Math.round(box.height),
   } })
+}
+
+// The ADR-032 satin finish is a gradient, and Chromium dithers gradients by up to one level
+// per channel depending on the page origin. Geometry and colour must still match exactly otherwise.
+function samePixels(a: Buffer, b: Buffer) {
+  const [x, y] = [PNG.sync.read(a), PNG.sync.read(b)]
+  if (x.width !== y.width || x.height !== y.height) return false
+  return x.data.every((value, index) => Math.abs(value - y.data[index]!) <= 1)
 }
 
 for (const theme of ["Dark", "Light"] as const) {
@@ -85,9 +94,9 @@ test("the calibrated widget matches Display Runtime through a Studio theme chang
   const reference = await widgetPixels(runtime, runtime.getByRole("article", { name: "Kitchen light" }))
   await page.goto("__kit")
   const widget = preview(page).getByRole("article", { name: "Kitchen light" })
-  expect((await widgetPixels(page, widget)).equals(reference)).toBe(true)
+  expect(samePixels(await widgetPixels(page, widget), reference)).toBe(true)
   await selectTheme(page, "Light")
-  expect((await widgetPixels(page, widget)).equals(reference)).toBe(true)
+  expect(samePixels(await widgetPixels(page, widget), reference)).toBe(true)
 
   // With the app entry blocked, the inline first-paint preference still applies.
   await page.route("**/assets/*.js", route => route.abort())
