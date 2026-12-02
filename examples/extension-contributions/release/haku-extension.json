@@ -10,7 +10,7 @@
   "widgets": [
     {
       "path": "example.contributions.calendar.widget.json",
-      "sha256": "43a26656258365af52d5cd9737a46750da087c21d59fb2675dcf8379a364a2d4"
+      "sha256": "2ad7dcb5ce828ba70051feec1bdf570f039c425c10bd5eae5548588176334823"
     }
   ],
   "capabilities": [

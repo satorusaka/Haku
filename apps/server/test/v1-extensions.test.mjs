@@ -403,3 +403,50 @@ test('extensions verify GitHub releases and retain published bindings through up
   await call('PUT', provider + '/enabled', { enabled: true })
   await expectBinding('1.0.0', 2)
 })
+
+test('migration 0056 refuses old-form extension packages and re-seeds the built-ins on a clean database', { skip: !database }, async t => {
+  const suffix = randomBytes(5).toString('hex')
+  const names = ['haku_declared_' + suffix, 'haku_declared_old_' + suffix]
+  const role = 'haku_declared_serve_' + suffix
+  const admin = new pg.Client({ connectionString: database })
+  await admin.connect()
+  t.after(async () => {
+    try {
+      for (const name of names) await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`)
+      await admin.query(`DROP ROLE IF EXISTS ${role}`)
+    } finally { await admin.end() }
+  })
+  await admin.query(`CREATE ROLE ${role} LOGIN`)
+  const migrations = await readV1Migrations()
+  const before = migrations.filter(migration => migration.name < '0056_')
+  assert.equal(migrations.length, before.length + 1)
+
+  async function open(name) {
+    await admin.query(`CREATE DATABASE ${name}`)
+    const target = new URL(database)
+    target.pathname = '/' + name
+    const { client, close } = await acquireV1Database(target.href, 'migrate', () => undefined)
+    t.after(close)
+    return client
+  }
+
+  const clean = await open(names[0])
+  await migrateV1Schema(clean, before, role)
+  await migrateV1Schema(clean, migrations, role)
+  const { rows: [{ count }] } = await clean.query("SELECT count(*)::int AS count FROM haku_v1.widget_versions WHERE artifact ? 'settingDefaults'")
+  assert.equal(count, 0)
+  const { rows: stale } = await clean.query(`SELECT d.key FROM haku_v1.widget_definitions d
+    JOIN haku_v1.widget_versions v ON v.definition_id = d.id AND v.id = d.active_version_id
+    WHERE d.key LIKE 'haku.%' AND NOT v.artifact ? 'settings'`)
+  assert.deepEqual(stale, [])
+
+  const old = await open(names[1])
+  await migrateV1Schema(old, before, role)
+  const definition = randomUUID()
+  await old.query("INSERT INTO haku_v1.widget_definitions (id, key) VALUES ($1, 'example.old.widget')", [definition])
+  await old.query(`INSERT INTO haku_v1.widget_versions (definition_id, id, release, digest, artifact)
+    VALUES ($1, $2, '1.0.0', $3, $4)`, [definition, randomUUID(), '0'.repeat(64),
+    JSON.stringify({ formatVersion: 2, key: 'example.old.widget', release: '1.0.0', settingDefaults: { label: 'Old' } })])
+  await assert.rejects(migrateV1Schema(old, migrations, role),
+    /This database holds imported or extension widgets with settingDefaults\. Reset it before upgrading to declared settings\./)
+})

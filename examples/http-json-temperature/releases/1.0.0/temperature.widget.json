@@ -8,8 +8,12 @@
       "capability": "sensor.number.v1"
     }
   },
-  "settingDefaults": {
-    "label": "Temperature"
+  "settings": {
+    "label": {
+      "kind": "text",
+      "label": "Name",
+      "default": "Temperature"
+    }
   },
   "layouts": [
     {

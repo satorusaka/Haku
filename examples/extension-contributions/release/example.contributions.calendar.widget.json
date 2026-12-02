@@ -8,7 +8,7 @@
       "capability": "example.contributions.calendar.v1"
     }
   },
-  "settingDefaults": {},
+  "settings": {},
   "palette": {
     "leaf": {
       "light": "#1a7f37",
