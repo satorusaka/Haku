@@ -20,7 +20,7 @@ const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')
 const widget: DisplayWidget = { id: id(1), definitionId: id(2), settings: {}, bindings: { x: id(3) } }
 
 function mount(capability: string, footprint: string, root: V2WidgetNode, value: unknown, actions: string[], availability: 'ready' | 'stale' | 'unavailable' = 'ready') {
-  const manifest: V2WidgetPackage = { formatVersion: 2, key: 'test.surface', release: '1.0.0', title: 'Test', inputs: { x: { capability } }, settingDefaults: {}, layouts: [{ footprint, root }] }
+  const manifest: V2WidgetPackage = { formatVersion: 2, key: 'test.surface', release: '1.0.0', title: 'Test', inputs: { x: { capability } }, settings: {}, layouts: [{ footprint, root }] }
   const intents: WidgetIntent[] = []
   const [cols = 0, rows = 0] = footprint.split('x').map(Number)
   render(<WidgetV2 widget={widget} manifest={manifest} cols={cols} rows={rows} capabilities={capabilities} onIntent={intent => intents.push(intent)}

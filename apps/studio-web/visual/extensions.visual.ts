@@ -8,7 +8,7 @@ const repository = "example-public/haku-sample-temperature"
 const pin = { githubId: "9000", commit: "a".repeat(40), manifestDigest: "9f2c" + "0".repeat(56) + "41ab" }
 const widget = {
   formatVersion: 2, key: "example.temperature.readout", release: "1.0.0", title: "Temperature",
-  inputs: { reading: { capability: "sensor.number.v1" } }, settingDefaults: { label: "Temperature" },
+  inputs: { reading: { capability: "sensor.number.v1" } }, settings: { label: { kind: "text", label: "Name", default: "Temperature" } },
   layouts: ["2x2", "2x1"].map(footprint => ({ footprint, root: { type: "stack", children: [
     { type: "text", text: { bind: "setting.label" }, role: "label" }, { type: "value", value: { bind: "reading.value" }, unit: { bind: "reading.unit" } },
   ] } })),

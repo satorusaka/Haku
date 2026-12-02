@@ -1,15 +1,14 @@
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
+import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { StatusBadge } from "@/shell/status-badge"
-import { displayIcons, HakuIcon } from "@haku/renderer-react"
+import { v2SettingDefaults } from "@haku/contracts"
+import { fieldLabel, isIconName, SettingField, type SettingContext } from "./settings/setting-field"
 import { InspectorSections } from "./inspector-sections"
 import type { DraftWidget, EditorPage, GridPlacement, Point } from "./model"
 import type { Footprint, Target } from "./placement"
-import { defaultFootprint, footprintsFor, nodesOf, type CatalogEntry } from "./catalog"
-import { Checkbox } from "@/components/ui/checkbox"
+import { defaultFootprint, footprintsFor, type CatalogEntry } from "./catalog"
 import {
   Combobox, ComboboxCollection, ComboboxEmpty, ComboboxGroup, ComboboxGroupLabel, ComboboxInput, ComboboxItem, ComboboxList, ComboboxPopup,
   ComboboxStatus,
@@ -28,31 +27,12 @@ export function widgetName(widget: DraftWidget) {
 }
 
 
-/** "temperatureUnit" → "Temperature unit". */
-function settingLabel(key: string) {
-  const words = key.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[._-]+/g, " ").toLowerCase()
-  return words.charAt(0).toUpperCase() + words.slice(1)
-}
-
-/** "volume-high" → "Volume high". */
-function iconLabel(name: string) {
-  const words = name.replace(/-/g, " ")
-  return words.charAt(0).toUpperCase() + words.slice(1)
-}
-
-const fieldLabel = "font-mono text-xs/4 font-normal tracking-wider text-haku-secondary uppercase sm:text-xs/4"
-
 const capabilityLabel: Record<string, string> = {
   "control.power.v1": "switch", "control.level.v1": "dimmer or level", "control.number.v1": "number", "control.press.v1": "button or scene",
   "control.mode.v1": "mode list", "light.power.v1": "light", "sensor.number.v1": "sensor", "media.playback.v1": "media player", "calendar.events.v1": "calendar", "climate.control.v1": "climate", "weather.forecast.v1": "weather",
 }
 /** Capabilities that take commands, for the Control status. */
 const controllable = (capability: string) => capability === "light.power.v1" || capability.startsWith("control.")
-
-/** The Haku icon set, for settings that name an icon (ADR-033). */
-type IconName = keyof typeof displayIcons
-const iconNames = Object.keys(displayIcons).sort() as IconName[]
-const isIconName = (name: string): name is IconName => Object.hasOwn(displayIcons, name)
 
 export function WidgetInspector({ widget, page, pages, placement, parked, parkedAt, resources, entry, selectedCount, onEdit, onMove, onPlace }: {
   widget: DraftWidget
@@ -74,15 +54,10 @@ export function WidgetInspector({ widget, page, pages, placement, parked, parked
   const footprints = footprintsFor(entry)
   const preferred = parked ?? defaultFootprint(footprints)
   const inputs = Object.entries(entry?.manifest.inputs ?? { light: { capability: "light.power.v1" } }).map(([key, input]) => [key, input.capability] as const)
-  const settings = Object.entries(entry?.manifest.settingDefaults ?? {}).filter(([key]) => key !== "label")
-  // Settings that a node gives meaning to get a fitting control: an hour cycle, or body text.
-  const nodes = entry ? nodesOf(entry.manifest) : []
-  const settingOf = (value: unknown) => value && typeof value === "object" && "bind" in value && typeof value.bind === "string"
-    && value.bind.startsWith("setting.") ? [value.bind.slice("setting.".length)] : []
-  const hourCycles = new Set(nodes.flatMap(node => node.type === "time" ? settingOf(node.hourCycle) : []))
-  const bodies = new Set(nodes.flatMap(node => node.type === "text" && node.role === "body" ? settingOf(node.text) : []))
-  const iconSettings = new Set(nodes.flatMap(node => (node.type === "icon" || node.type === "toggle" || node.type === "button")
-    && node.icon && "setting" in node.icon ? [node.icon.setting] : []))
+  const declared = entry?.manifest.settings ?? {}
+  const settings = Object.entries(declared).filter(([key]) => key !== "label")
+  const iconSettings = new Set(settings.flatMap(([key, declaration]) => declaration.kind === "icon" ? [key] : []))
+  const context: SettingContext = { boundValues: null }
   const controlled = inputs.filter(([, capability]) => controllable(capability))
     .map(([key]) => resources.find(item => item.id === widget.bindings[key])).filter(item => item !== undefined)
   const width = placement?.cols ?? preferred.cols
@@ -118,43 +93,9 @@ export function WidgetInspector({ widget, page, pages, placement, parked, parked
     </section>}
     {settings.length > 0 && <section aria-labelledby="editor-settings-label" className="grid gap-3">
       <h3 id="editor-settings-label" className={fieldLabel}>Settings</h3>
-      {settings.map(([key, fallback]) => {
-        const value = widget.settings[key] ?? fallback
-        if (typeof fallback === "boolean") return <label key={key} className="flex items-center gap-2">
-          <Checkbox checked={value === true} onCheckedChange={checked => onEdit({ ...widget, settings: { ...widget.settings, [key]: checked === true } })} />
-          {settingLabel(key)}
-        </label>
-        if (hourCycles.has(key)) return <div key={key} className="grid gap-1">
-          <span id={`editor-setting-${key}`} className={fieldLabel}>Clock</span>
-          <SegmentedControl role="group" aria-labelledby={`editor-setting-${key}`} className="w-full">
-            {([["h23", "24-hour"], ["h12", "12-hour"]] as const).map(([cycle, label]) => <SegmentedControlItem key={cycle} className="flex-1"
-              aria-pressed={value === cycle} data-pressed={value === cycle || undefined}
-              onClick={() => onEdit({ ...widget, settings: { ...widget.settings, [key]: cycle } })}>{label}</SegmentedControlItem>)}
-          </SegmentedControl>
-        </div>
-        if (iconSettings.has(key)) return <Field key={key} className="items-stretch gap-1">
-          <FieldLabel id={`editor-setting-${key}`} className={fieldLabel}>{settingLabel(key)}</FieldLabel>
-          <IconPicker labelId={`editor-setting-${key}`} value={typeof value === "string" ? value : null}
-            onChange={next => { if (next !== value) onEdit({ ...widget, settings: { ...widget.settings, [key]: next } }) }} />
-          <FieldDescription className="text-xs">
-            Icons are from <a className="text-haku-primary underline underline-offset-2" href="https://phosphoricons.com"
-              target="_blank" rel="noreferrer">Phosphor</a>. Type to search.
-          </FieldDescription>
-        </Field>
-        if (bodies.has(key)) return <Field key={key} className="items-stretch gap-1"><FieldLabel>{settingLabel(key)}</FieldLabel>
-          <Textarea key={`${widget.id}-${key}-${String(value)}`} maxLength={512} rows={4} defaultValue={value === null ? "" : String(value)}
-            onBlur={event => { if (event.target.value !== value) onEdit({ ...widget, settings: { ...widget.settings, [key]: event.target.value } }) }} />
-        </Field>
-        return <Field key={key} className="items-stretch gap-1"><FieldLabel>{settingLabel(key)}</FieldLabel>
-          <Input key={`${widget.id}-${key}-${String(value)}`} type={typeof fallback === "number" ? "number" : "text"} maxLength={512}
-            defaultValue={value === null ? "" : String(value)} onBlur={event => {
-              const raw = event.target.value
-              const next = typeof fallback === "number" ? (raw.trim() === "" ? fallback : Number(raw)) : raw
-              if (typeof next === "number" && !Number.isFinite(next)) return
-              if (next !== value) onEdit({ ...widget, settings: { ...widget.settings, [key]: next } })
-            }} />
-        </Field>
-      })}
+      {settings.map(([key, declaration]) => <SettingField key={key} name={key} declaration={declaration} context={context}
+        value={widget.settings[key] ?? declaration.default}
+        onChange={next => onEdit({ ...widget, settings: { ...widget.settings, [key]: next } })} />)}
     </section>}
     {(placement || parkedAt) && <div className="grid gap-1">
       <span id="editor-footprint-label" className={fieldLabel}>Size</span>
@@ -200,7 +141,7 @@ export function WidgetInspector({ widget, page, pages, placement, parked, parked
 export function bindResource(widget: DraftWidget, entry: CatalogEntry | undefined, resources: readonly BindableLight[], key: string,
   id: string | null, iconSettings: ReadonlySet<string>): DraftWidget {
   const single = Object.keys(entry?.manifest.inputs ?? { light: true }).length === 1
-  const defaults = entry?.manifest.settingDefaults ?? {}
+  const defaults = v2SettingDefaults(entry?.manifest.settings ?? {})
   const before = resources.find(item => item.id === widget.bindings[key])
   const after = resources.find(item => item.id === id)
   const label = widget.settings.label
@@ -253,24 +194,6 @@ function ResourcePicker({ labelId, items, bound, placeholder, onChange }: {
         </ComboboxGroup>}
       </ComboboxList>
       {items.length > pickerLimit && <ComboboxStatus>Showing up to {pickerLimit} of {items.length}. Type to narrow the list.</ComboboxStatus>}
-    </ComboboxPopup>
-  </Combobox>
-}
-
-/** The Haku icon set, searchable by name, each shown as it draws. */
-function IconPicker({ labelId, value, onChange }: { labelId: string; value: string | null; onChange: (name: string) => void }) {
-  const selected = value && isIconName(value) ? value : null
-  return <Combobox<IconName | null> items={iconNames} value={selected} itemToStringLabel={name => name ? iconLabel(name) : ""}
-    onValueChange={name => { if (name) onChange(name) }}>
-    <ComboboxInput aria-labelledby={labelId} placeholder="Search icons"
-      startAddon={selected ? <HakuIcon name={selected} className="size-4" /> : undefined} />
-    <ComboboxPopup>
-      <ComboboxEmpty>No icons match.</ComboboxEmpty>
-      <ComboboxList>
-        {(name: IconName) => <ComboboxItem key={name} value={name}>
-          <span className="flex items-center gap-2"><HakuIcon name={name} className="size-4" />{iconLabel(name)}</span>
-        </ComboboxItem>}
-      </ComboboxList>
     </ComboboxPopup>
   </Combobox>
 }

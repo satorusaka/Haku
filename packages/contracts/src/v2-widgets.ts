@@ -3,7 +3,7 @@
 import { z } from 'zod'
 import { v2CapabilityNameSchema, v2ResolveField, v2StandardCapabilities, type V2CapabilityRegistry, type V2ScalarSchema, type V2ValueSchema } from './v2-capabilities.ts'
 import { v2IconNames, type V2IconName } from './v2-icons.ts'
-import { v2SettingDeclaration, type V2SettingDeclaration } from './v2-settings.ts'
+import { v2SettingDeclaration } from './v2-settings.ts'
 
 export { v2StandardCapabilities, type V2CapabilityContract, type V2CapabilityRegistry } from './v2-capabilities.ts'
 
