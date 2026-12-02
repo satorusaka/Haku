@@ -120,7 +120,10 @@ export function ControlTile({ label, value, control }: { label: Expr; value: Exp
 }
 
 type Footprint = `${number}x${number}` | 'full'
-type LayoutSpec = V2WidgetNode | { root: V2WidgetNode; ambient?: V2WidgetNode; interactive?: V2WidgetNode; slots?: Record<string, { footprint: Footprint }> }
+type LayoutSpec = V2WidgetNode | {
+  root: V2WidgetNode; ambient?: V2WidgetNode; interactive?: V2WidgetNode; slots?: Record<string, { footprint: Footprint }>
+  shape?: V2WidgetPackage['layouts'][number]['shape']; background?: V2WidgetPackage['layouts'][number]['background']
+}
 
 export type WidgetSpec = {
   key: string

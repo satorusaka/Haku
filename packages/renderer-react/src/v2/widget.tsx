@@ -76,10 +76,11 @@ const hexColor = /^#[0-9a-f]{6}$/i
  * appearance, Glass (at about 85%, blurred), Tinted and Low power; the satin sheen, rim and shadow go on top and text on
  * it is white. An image keeps a dark scrim.
  */
-function background(context: Context, sampled?: string): { style: CSSProperties; on?: 'light' | 'dark' | 'custom' } {
-  const bg = context.manifest.container?.background
+function background(context: Context, bg: V2WidgetPackage['layouts'][number]['background'], sampled?: string): { style: CSSProperties; on?: 'light' | 'dark' | 'custom' } {
   const { surface, rendering, appearance } = context.style
   if (!bg || bg.kind === 'system') return { style: {} }
+  // A background that applies only sometimes (Media while something plays) leaves the system surface the rest of the time.
+  if ((bg.kind === 'color' || bg.kind === 'image') && bg.when !== undefined && !truthy(evaluate(bg.when, context.scope))) return { style: {} }
   if (bg.kind !== 'image') {
     const hex = (name: string) => context.manifest.palette?.[name]?.[appearance]
     const paint = (color: string | undefined) => {
@@ -314,13 +315,14 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
     now: clock, locale,
   }
   const context: Context = { widget, manifest, style, state, feedback, onIntent, assetUrl, scope, slots, capabilities }
+  // A layout may override the package's background for its footprint (full-bleed artwork on a large Media tile).
+  const backdrop = layout?.background ?? manifest.container?.background
   // A background bound to an image (album artwork) takes the image's average colour, clamped like any other (ADR-032).
-  const boundBackground = manifest.container?.background?.kind === 'color' && !isPaletteRef(manifest.container.background.color)
-    ? evaluate(manifest.container.background.color, scope) : null
+  const boundBackground = backdrop?.kind === 'color' && !isPaletteRef(backdrop.color) ? evaluate(backdrop.color, scope) : null
   const sampled = useImageColor(typeof boundBackground === 'string' && !hexColor.test(boundBackground) ? boundBackground : undefined)
   const label = display(scope.settings.label ?? manifest.title)
   const note = feedback?.message ?? status(context)
-  const bg = background(context, sampled)
+  const bg = background(context, backdrop, sampled)
   const root = layout ? (variant && layout[variant]) || layout.root : undefined
   // A layout with a state line shows the status there, in place of the state, instead of a tag over the tile.
   if (note && note !== 'Read-only') { scope.status = note; context.statusTone = statusTone(note, feedback) }

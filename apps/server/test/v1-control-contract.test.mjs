@@ -73,6 +73,8 @@ test('media play, pause and volume confirm against the report; skipping tracks s
   assert.equal(confirmationFor('media.playback.v1', 'pause')({}, { state: 'idle', supports }), false)
   assert.equal(confirmationFor('media.playback.v1', 'setVolume')({ volume: 40 }, { state: 'idle', volume: 40, supports }), true)
   assert.equal(confirmationFor('media.playback.v1', 'setVolume')({ volume: 40 }, { state: 'idle', supports }), false)
+  assert.equal(confirmationFor('media.playback.v1', 'setPower')({ isOn: false }, { state: 'idle', isOn: false, supports }), true)
+  assert.equal(confirmationFor('media.playback.v1', 'setPower')({ isOn: false }, { state: 'idle', isOn: true, supports }), false)
   assert.equal(confirmationFor('media.playback.v1', 'next'), undefined)
   assert.equal(confirmationFor('media.playback.v1', 'previous'), undefined)
   assert.ok(argumentsValidator('media.playback.v1', 'setVolume').safeParse({ volume: 100 }).success)

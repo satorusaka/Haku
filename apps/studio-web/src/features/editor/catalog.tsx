@@ -65,7 +65,7 @@ export function previewState(widget: DraftWidget, entry: CatalogEntry | undefine
         return [key, { availability: "unavailable" as const, value: null, receivedAt: null }]
       }
       const value = capability === "light.power.v1" ? { isOn }
-        : capability === "media.playback.v1" ? { state: "idle", supports: { play: false, pause: false, next: false, previous: false, setVolume: false } }
+        : capability === "media.playback.v1" ? { state: "idle", isOn: false, supports: { play: false, pause: false, next: false, previous: false, setVolume: false, setPower: false } }
         : capability === "calendar.events.v1" ? { events: [] }
         : capability === "weather.forecast.v1" ? { condition: null, temperature: null, unit: "°C", high: null, low: null, humidity: null, rainAt: null, hourly: [] }
         : capability === "climate.control.v1" ? { isOn: false, mode: "off", modes: [], action: "off", current: null, target: 24, unit: "°C", min: 16, max: 30, step: 0.5 }

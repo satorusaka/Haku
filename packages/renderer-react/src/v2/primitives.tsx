@@ -149,7 +149,7 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
         return [name, value === null || typeof value !== 'object' ? value : null]
       }))
       const name = label ?? `${display(context.scope.settings.label ?? context.manifest.title)} ${node.action}`
-      return <button key={path} {...common} type="button" className="hd2-button" data-presentation={node.presentation === 'pill' ? 'pill' : undefined} disabled={!ready} aria-label={label ? undefined : name}
+      return <button key={path} {...common} type="button" className="hd2-button" data-presentation={node.presentation === 'pill' ? (label ? 'pill' : 'round') : undefined} disabled={!ready} aria-label={label ? undefined : name}
         onClick={() => { if (ready) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args }) }}>
         {node.icon && <Icon data={iconData(node.icon, context)} />}{label && <span>{label}</span>}
       </button>
