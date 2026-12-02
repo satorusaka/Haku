@@ -139,3 +139,53 @@ export default { feed, widget: defineWidget({ key: 'example.feed', release: '1',
   assert.deepEqual(readdirSync(out).sort(), ['example.feed.items.v1.capability.json', 'example.feed.widget.json'])
   assert.deepEqual(JSON.parse(readFileSync(join(out, 'example.feed.items.v1.capability.json'), 'utf8')).name, 'example.feed.items.v1')
 })
+
+test('target-size warnings flag targets under the floor, outside the tile or packed past three per 2u (ADR-032)', async () => {
+  const { targetWarnings } = await import('../src/target-size.ts')
+  const tile = { left: 0, top: 0, width: 305.6, height: 146.67 }
+  const cell = 70.4
+  const row = (count, width) => Array.from({ length: count }, (_, i) => ({ left: 120 + i * width, top: 70, width, height: 70 }))
+  // Media: three targets in a little under 2u is fine.
+  assert.deepEqual(targetWarnings(tile, row(3, 47.6), cell), [])
+  assert.match(targetWarnings(tile, row(3, 30), cell).join(' '), /under the 44 px floor/)
+  assert.match(targetWarnings(tile, row(4, 44), cell).join(' '), /4 targets share 176 px/)
+  assert.match(targetWarnings(tile, [{ left: 290, top: 70, width: 44, height: 44 }], cell).join(' '), /outside the tile/)
+})
+
+test('every template fills its footprints with layouts that validate (ADR-032)', async () => {
+  const { templates, setting: name } = await import('@haku/sdk')
+  const { v2StandardCapabilities, v2WidgetPackageSchemaFor, v2LayoutShape } = await import('@haku/contracts')
+  const set = (arg, schema) => ({ args: { type: 'object', properties: { [arg]: schema }, required: [arg] } })
+  const level = { type: 'integer', minimum: 0, maximum: 100 }
+  const registry = {
+    ...v2StandardCapabilities,
+    'test.dimmer.v1': { report: { type: 'object', properties: { isOn: { type: 'boolean' }, level, mixed: { type: 'boolean' }, count: { type: 'string', maxLength: 12 } }, required: ['isOn'] },
+      actions: { setPower: set('isOn', { type: 'boolean' }), setLevel: set('level', level), activate: { args: { type: 'object', properties: {} } } } },
+    'test.setpoint.v1': { report: { type: 'object', properties: { target: { type: 'number' } }, required: ['target'] }, actions: { setTarget: set('target', { type: 'number', minimum: 5, maximum: 35 }) } },
+    'test.mode.v1': { report: { type: 'object', properties: { mode: { type: 'string', maxLength: 8 } }, required: ['mode'] }, actions: { setMode: set('mode', { type: 'string', maxLength: 8, enum: ['auto', 'cool'] }) } },
+  }
+  const label = name('label')
+  const cases = [
+    ['test.dimmer.v1', templates.Switch({ input: 'x', value: bind('x.isOn'), name: label, icon: 'bulb', group: { mixed: bind('x.mixed'), count: bind('x.count') } }), ['1x1', '2x1', '2x2']],
+    ['test.dimmer.v1', templates.IconSwitch({ input: 'x', value: bind('x.isOn'), name: label, icon: 'lock' }), ['1x1', '2x1', '2x2']],
+    ['test.dimmer.v1', templates.Button({ input: 'x', action: 'activate', name: label, icon: 'moon', detail: 'Scene' }), ['1x1', '2x1', '2x2']],
+    ['test.dimmer.v1', templates.Slider({ input: 'x', action: 'setLevel', value: bind('x.level'), range: { min: 0, max: 100 }, name: label, icon: 'bulb', tap: { action: 'setPower', value: bind('x.isOn') } }), ['1x2', '2x2', '2x1', '4x1']],
+    ['test.setpoint.v1', templates.Stepper({ input: 'x', action: 'setTarget', value: bind('x.target'), range: { min: 5, max: 35, step: 0.5 }, name: label, unit: '°' }), ['2x1', '2x2']],
+    ['test.mode.v1', templates.Mode({ input: 'x', action: 'setMode', arg: 'mode', value: bind('x.mode'), options: [{ value: 'auto', label: 'Auto' }, { value: 'cool', label: 'Cool' }] }), ['4x1']],
+    ['test.setpoint.v1', templates.Readout({ label, value: bind('x.target') }), ['2x1', '2x2']],
+    ['media.playback.v1', templates.Media({ input: 'x' }), ['4x2']],
+  ]
+  for (const [capability, layouts, footprints] of cases) {
+    assert.deepEqual(Object.keys(layouts), footprints)
+    const pkg = { formatVersion: 2, key: 'test.template', release: '1.0.0', title: 'Template', inputs: { x: { capability } }, settingDefaults: { label: 'Hall' },
+      layouts: Object.entries(layouts).map(([footprint, root]) => ({ footprint, root })) }
+    const result = v2WidgetPackageSchemaFor(registry).safeParse(pkg)
+    assert.ok(result.success, `${capability} ${JSON.stringify(result.error?.issues)}`)
+    // Controls one row or one column tall are capsules; everything else is a rounded rect.
+    for (const footprint of footprints) {
+      const thin = footprint.split('x').includes('1') && capability !== 'test.mode.v1' && !(capability === 'test.setpoint.v1' && layouts[footprint].type === 'stack')
+      assert.equal(v2LayoutShape(pkg, footprint), thin ? 'capsule' : 'standard', `${capability} ${footprint}`)
+    }
+  }
+  assert.deepEqual(Object.keys(templates.only(templates.Switch({ input: 'x', value: true, name: 'A', icon: 'bulb' }), '2x1')), ['2x1'])
+})

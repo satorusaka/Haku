@@ -153,6 +153,34 @@ export function Readout({ label, value, detail }: ReadoutOptions): Layouts<'2x1'
   }
 }
 
+export type ModeOptions = {
+  input: string
+  action: string
+  /** The argument the action takes the mode in, such as `mode`. */
+  arg: string
+  /** The current mode. */
+  value: Expr
+  /** Two to five fixed options, in order. */
+  options: { value: string; label: string }[]
+}
+
+/**
+ * A mode tile 4×1: fixed options side by side, the current one lit, each a target. A rounded rect (mode tiles are not
+ * capsules). Tile-local until the segmented control and the More drawer land.
+ */
+export function Mode({ input, action, arg, value, options }: ModeOptions): Layouts<'4x1'> {
+  return {
+    '4x1': HStack(options.flatMap(option => {
+      const args = { [arg]: option.value }
+      const current = eq(value, option.value)
+      return [
+        ButtonNode(input, action, { args, label: option.label, accent: true, when: current }),
+        ButtonNode(input, action, { args, label: option.label, when: not(current) }),
+      ]
+    }), { gap: 0, align: 'stretch' }),
+  }
+}
+
 export type MediaOptions = {
   /** An input bound to media.playback.v1. */
   input: string
@@ -183,7 +211,7 @@ export function Media({ input, label = 'Now playing' }: MediaOptions): Layouts<'
         Label(field('artist'), { lines: 1, when: not(idle) }),
         Spacer(),
         transport,
-      ], { gap: 0 }),
+      ], { gap: 0, align: 'stretch' }),
     ], { gap: 3.5, align: 'stretch' }),
   }
 }

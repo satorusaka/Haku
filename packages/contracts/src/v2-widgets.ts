@@ -82,7 +82,8 @@ const color: z.ZodType<V2Color> = z.union([
 
 const typeRole = z.enum(['display', 'title', 'body', 'label', 'caption'])
 const transition = z.enum(['crossfade', 'blurSwap', 'slide', 'numberRoll'])
-const gap = z.int().min(0).max(6)
+// Gaps count 4 px steps; half steps give the 6 and 14 px spacings of the ADR-032 boards.
+const gap = z.number().min(0).max(6).multipleOf(0.5)
 const items = z.strictObject({ bind: bindPath })
 const imageSource = z.union([z.strictObject({ asset: key }), z.strictObject({ bind: bindPath })])
 

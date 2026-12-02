@@ -7,7 +7,7 @@ import { v2StandardCapabilities } from '@haku/contracts'
 import { defaultDisplayStyle, StyledSurface, WidgetV2, type DisplayStyle, type DisplayWidget, type LightFeedback } from '@haku/renderer-react'
 import { bind, setting, templates } from '@haku/sdk'
 
-const { Button, IconSwitch, Media, only, Readout, Slider, Stepper, Switch } = templates
+const { Button, IconSwitch, Media, Mode, only, Readout, Slider, Stepper, Switch } = templates
 
 export type Theme = 'solid-dark' | 'solid-light' | 'glass-dark' | 'glass-light'
 export const themes: Theme[] = ['solid-dark', 'solid-light', 'glass-dark', 'glass-light']
@@ -28,6 +28,10 @@ export const fixtureCapabilities: V2CapabilityRegistry = {
   'fixture.level.v1': {
     report: { type: 'object', properties: { level: { type: 'integer', minimum: 0, maximum: 100 }, detail: { type: 'string', maxLength: 32 } }, required: ['level'] },
     actions: { setLevel: set('level', { type: 'integer', minimum: 0, maximum: 100 }) },
+  },
+  'fixture.mode.v1': {
+    report: { type: 'object', properties: { mode: { type: 'string', maxLength: 8, enum: ['auto', 'cool', 'dry', 'fan'] } }, required: ['mode'] },
+    actions: { setMode: set('mode', { type: 'string', maxLength: 8, enum: ['auto', 'cool', 'dry', 'fan'] }) },
   },
   'fixture.reading.v1': {
     report: { type: 'object', properties: { value: { type: 'string', maxLength: 16 }, detail: { type: 'string', maxLength: 32 }, color: { type: 'string', maxLength: 7 } }, required: ['value'] },
@@ -64,6 +68,9 @@ const heating = Stepper({ input: 'x', action: 'setTarget', value: bind('x.target
 const setpoint = Stepper({ input: 'x', action: 'setTarget', value: bind('x.target'), range: { min: 5, max: 35, step: 0.5 }, name })
 const indoor = Readout({ label: name, value: bind('x.value'), detail: bind('x.detail') })
 const media = Media({ input: 'x' })
+const mode = Mode({ input: 'x', action: 'setMode', arg: 'mode', value: bind('x.mode'), options: [
+  { value: 'auto', label: 'Auto' }, { value: 'cool', label: 'Cool' }, { value: 'dry', label: 'Dry' }, { value: 'fan', label: 'Fan' },
+] })
 const group = Switch({ input: 'x', value: bind('x.isOn'), name, icon: 'bulb', group: { mixed: true, count: '2 of 4' } })
 
 const u1 = 70.4, u2 = 148.8, u4 = 305.6, v1 = 69.33, v2 = 146.67
@@ -92,6 +99,7 @@ export const tiles: Tile[] = [
   { name: 'Slider 2×1 · 50%', x: 480, y: 472, ...size(u2, v1), pkg: pkg('volume', 'fixture.level.v1', only(volume, '2x1')), value: { level: 50 }, actions: ['setLevel'], label: 'Volume' },
   { name: 'Slider 4×1 · 30%', x: 652.8, y: 472, ...size(u4, v1), pkg: pkg('fan', 'fixture.level.v1', only(fan, '4x1')), value: { level: 30, detail: 'Medium' }, actions: ['setLevel'], label: 'Fan speed' },
   { name: 'Stepper 2×2', x: 1006.4, y: 472, ...size(u2, v2), pkg: pkg('heating', 'fixture.setpoint.v1', only(heating, '2x2')), value: { target: 22.5 }, actions: ['setTarget'], label: 'Heating' },
+  { name: 'Mode 4×1', x: 40, y: 672, ...size(u4, v1), pkg: pkg('mode', 'fixture.mode.v1', only(mode, '4x1')), value: { mode: 'cool' }, actions: ['setMode'], label: 'Mode' },
   { name: 'Readout 2×1', x: 369.6, y: 672, ...size(u2, v1), pkg: pkg('readout', 'fixture.reading.v1', only(indoor, '2x1')), value: { value: '22.8°', detail: '54% RH' }, label: 'Indoor' },
   { name: 'Readout 2×2 · Clock', x: 542.4, y: 672, ...size(u2, v2), pkg: pkg('readout', 'fixture.reading.v1', only(indoor, '2x2')), value: { value: '09:41', detail: 'Saturday 21 Nov' }, label: 'Singapore' },
   { name: 'Media 4×2', x: 715.2, y: 672, ...size(u4, v2), pkg: pkg('media', 'media.playback.v1', only(media, '4x2')),
@@ -117,7 +125,7 @@ const captions: { text: string; x: number; y: number }[] = [
   { text: 'SWITCH  ·  tap anywhere', x: 40, y: 32 }, { text: 'ICON SWITCH  ·  the chip is the state', x: 944, y: 32 },
   { text: 'BUTTON  ·  press darkens and sinks 1 px', x: 40, y: 232 }, { text: 'ICON SWITCH 2×2', x: 676.8, y: 232 }, { text: 'STEPPER 2×1', x: 1046.4, y: 232 },
   { text: 'SLIDER  ·  whole tile is the track, edge-lit level', x: 40, y: 452 }, { text: 'STEPPER 2×2  ·  tap a half', x: 1006.4, y: 452 },
-  { text: 'READOUT  ·  no well', x: 369.6, y: 652 }, { text: 'MEDIA 4×2', x: 715.2, y: 652 },
+  { text: 'MODE 4×1', x: 40, y: 652 }, { text: 'READOUT  ·  no well', x: 369.6, y: 652 }, { text: 'MEDIA 4×2', x: 715.2, y: 652 },
   { text: 'STATES  ·  stale, unavailable, sending, failed, read-only, mixed', x: 40, y: 880 },
 ]
 
@@ -155,6 +163,7 @@ function TileView({ tile, index, style }: { tile: Tile; index: number; style: Di
         if ('level' in args) { next.level = args.level; next.isOn = Number(args.level) > 0; if (!next.isOn) delete next.level }
         if ('locked' in args) next.locked = args.locked
         if ('target' in args) next.target = args.target
+        if ('mode' in args) next.mode = args.mode
         return next
       })
     }} />
