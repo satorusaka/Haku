@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input"
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
+import { ListSetting } from "./list-setting"
 
 /** What a setting may need beyond its own value: the bound resources' live reports per input key, null when unbound. */
 export type SettingContext = { boundValues: Record<string, unknown> | null }
@@ -94,8 +95,7 @@ export function SettingField({ name, declaration, value, onChange, context }: {
             onBlur={event => commit(event.target.value)} />}
       </Field>
     }
-    // Lists are drawn by ListSetting (Task 8).
-    case "list": return null
+    case "list": return <ListSetting name={name} declaration={declaration} value={value} onChange={onChange} context={context} />
   }
 }
 

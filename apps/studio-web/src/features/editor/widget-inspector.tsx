@@ -57,7 +57,12 @@ export function WidgetInspector({ widget, page, pages, placement, parked, parked
   const declared = entry?.manifest.settings ?? {}
   const settings = Object.entries(declared).filter(([key]) => key !== "label")
   const iconSettings = new Set(settings.flatMap(([key, declaration]) => declaration.kind === "icon" ? [key] : []))
-  const context: SettingContext = { boundValues: null }
+  // The bound resources' current reports, by input key: what list settings offer their choices from.
+  const reports = inputs.flatMap(([key, capability]) => {
+    const values = resources.find(item => item.id === widget.bindings[key])?.values
+    return values && Object.hasOwn(values, capability) ? [[key, values[capability]] as const] : []
+  })
+  const context: SettingContext = { boundValues: reports.length ? Object.fromEntries(reports) : null }
   const controlled = inputs.filter(([, capability]) => controllable(capability))
     .map(([key]) => resources.find(item => item.id === widget.bindings[key])).filter(item => item !== undefined)
   const width = placement?.cols ?? preferred.cols

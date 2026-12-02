@@ -1,0 +1,130 @@
+// An ordered checklist (ADR-035): tick the items to show and drag the ticked ones into order. A null value follows the
+// device, so the ticks mirror what it offers until the Owner changes something.
+import { useState } from "react"
+import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core"
+import { restrictToVerticalAxis } from "@dnd-kit/modifiers"
+import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
+import { CSS } from "@dnd-kit/utilities"
+import { DotsSixVerticalIcon } from "@phosphor-icons/react"
+import type { V2SettingDeclaration, V2SettingValue } from "@haku/contracts"
+import { HakuIcon } from "@haku/renderer-react"
+import { StudioIcon } from "@/components/haku/icon"
+import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu"
+import { cn } from "@/lib/utils"
+import { fieldLabel, isIconName, type SettingContext } from "./setting-field"
+
+type ListDeclaration = Extract<V2SettingDeclaration, { kind: "list" }>
+type Row = { value: string; label: string; icon?: string; ticked: boolean; offered: boolean; known: boolean }
+
+/** A dotted path into a report: "modes" or "capabilities.modes". */
+function reportedAt(report: unknown, path: string): unknown {
+  return path.split(".").reduce<unknown>((at, key) => at && typeof at === "object" ? (at as Record<string, unknown>)[key] : undefined, report)
+}
+const strings = (value: unknown) => Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []
+
+export function ListSetting({ name, declaration, value, onChange, context }: {
+  name?: string
+  declaration: ListDeclaration
+  value: V2SettingValue
+  onChange: (value: V2SettingValue) => void
+  context: SettingContext
+}) {
+  const labelId = `editor-setting-${name ?? declaration.label}`
+  const { choices } = declaration.of
+  const fromInput = !Array.isArray(choices)
+  const live = (input: string, field: string) => {
+    const report = context.boundValues?.[input]
+    return report === undefined ? null : strings(reportedAt(report, field))
+  }
+  const available = Array.isArray(choices)
+    ? choices.map(choice => ({ ...choice, icon: choice.icon as string | undefined }))
+    : (live(choices.from.input, choices.from.field) ?? []).map(item => ({ value: item, label: item, icon: undefined as string | undefined }))
+  // Fixed choices the unit doesn't report can't be ticked. Without a bound unit nothing is known, so nothing is held back.
+  const offeredList = declaration.offeredBy ? live(declaration.offeredBy.input, declaration.offeredBy.field) : null
+  const offered = (item: string) => offeredList === null || offeredList.includes(item)
+
+  const following = value === null
+  const explicit = Array.isArray(value) ? strings(value) : []
+  const ticked = following ? available.filter(choice => offered(choice.value)).slice(0, declaration.max).map(choice => choice.value) : explicit
+  const known = new Map(available.map(choice => [choice.value, choice]))
+  const rows: Row[] = [
+    ...ticked.map(item => ({ value: item, label: known.get(item)?.label ?? item, icon: known.get(item)?.icon, ticked: true,
+      offered: known.has(item) && offered(item), known: known.has(item) })),
+    ...available.filter(choice => !ticked.includes(choice.value)).map(choice => ({ ...choice, ticked: false, offered: offered(choice.value), known: true })),
+  ]
+  const atMax = ticked.length >= declaration.max
+  const atMin = ticked.length <= (declaration.min ?? 0)
+
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
+  const [announcement, setAnnouncement] = useState("")
+  const move = (from: number, to: number) => {
+    if (to < 0 || to >= ticked.length || from === to) return
+    onChange(arrayMove(ticked, from, to))
+    setAnnouncement(`${known.get(ticked[from]!)?.label ?? ticked[from]} moved to position ${to + 1} of ${ticked.length}.`)
+  }
+  const end = ({ active, over }: DragEndEvent) => { if (over) move(ticked.indexOf(String(active.id)), ticked.indexOf(String(over.id))) }
+  const toggle = (item: string, on: boolean) => onChange(on ? [...ticked, item] : ticked.filter(other => other !== item))
+
+  return <div role="group" aria-labelledby={labelId} className="grid gap-1.5">
+    <div className="flex items-baseline justify-between gap-2">
+      <span id={labelId} className={fieldLabel}>{declaration.label}</span>
+      <span className="font-mono text-xs text-haku-secondary">{ticked.length} of {declaration.max}</span>
+    </div>
+    {following && <p className="text-xs text-haku-secondary">Following the device</p>}
+    {fromInput && live(choices.from.input, choices.from.field) === null && <p className="text-xs text-haku-secondary">Choose a resource first</p>}
+    <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[restrictToVerticalAxis]} onDragEnd={end}
+      accessibility={{
+        screenReaderInstructions: { draggable: "Press space to pick up the item, the arrow keys to move it, and space again to drop it." },
+        announcements: { onDragStart: () => undefined, onDragOver: () => undefined, onDragEnd: () => undefined, onDragCancel: () => undefined },
+      }}>
+      <SortableContext items={ticked} strategy={verticalListSortingStrategy}>
+        <ul className="grid gap-1">
+          {rows.map(row => {
+            const index = ticked.indexOf(row.value)
+            return <ListRow key={row.value} row={row} sortable={row.ticked} first={index === 0} last={index === ticked.length - 1}
+              disabled={!row.ticked && (atMax || !row.offered)} lockedOn={row.ticked && row.known && atMin && (declaration.min ?? 0) > 0}
+              onToggle={on => toggle(row.value, on)} onMove={offset => move(index, index + offset)}
+              onRemove={() => onChange(ticked.filter(other => other !== row.value))} />
+          })}
+        </ul>
+      </SortableContext>
+    </DndContext>
+    <p role="status" className="sr-only">{announcement}</p>
+  </div>
+}
+
+function ListRow({ row, sortable, first, last, disabled, lockedOn, onToggle, onMove, onRemove }: {
+  row: Row; sortable: boolean; first: boolean; last: boolean; disabled: boolean; lockedOn: boolean
+  onToggle: (on: boolean) => void; onMove: (offset: number) => void; onRemove: () => void
+}) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: row.value, disabled: !sortable })
+  const note = !row.known ? "No longer offered" : !row.offered && !row.ticked ? "Not offered by this unit" : null
+  return <li ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }}
+    className={cn("relative flex items-center gap-1 rounded-md", isDragging && "z-10 bg-haku-surface shadow-md")}>
+    <span className="size-8 shrink-0">{sortable && <Menu>
+      <MenuTrigger render={<Button ref={setActivatorNodeRef} variant="ghost" size="icon-sm" aria-label={`Reorder ${row.label}`}
+        className="cursor-grab touch-none text-haku-secondary active:cursor-grabbing" {...attributes} {...listeners} />}>
+        <StudioIcon icon={DotsSixVerticalIcon} />
+      </MenuTrigger>
+      <MenuPopup align="start">
+        <MenuItem disabled={first} onClick={() => onMove(-1)}>Move up</MenuItem>
+        <MenuItem disabled={last} onClick={() => onMove(1)}>Move down</MenuItem>
+      </MenuPopup>
+    </Menu>}</span>
+    {row.known
+      ? <label className={cn("flex min-w-0 flex-1 items-center gap-2", disabled && "opacity-64")}>
+        <Checkbox checked={row.ticked} disabled={disabled || lockedOn} onCheckedChange={checked => onToggle(checked === true)} />
+        {row.icon && isIconName(row.icon) && <HakuIcon name={row.icon} className="size-4 shrink-0" />}
+        <span className="min-w-0 wrap-anywhere">{row.label}</span>
+        {note && <span className="ml-auto text-xs text-haku-secondary">{note}</span>}
+      </label>
+      : <div className="flex min-w-0 flex-1 items-center gap-2">
+        <span className="min-w-0 wrap-anywhere">{row.label}</span>
+        <span className="ml-auto text-xs text-haku-secondary">{note}</span>
+        <Button variant="ghost" size="sm" onClick={onRemove}>Remove</Button>
+      </div>}
+  </li>
+}
