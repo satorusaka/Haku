@@ -5,7 +5,7 @@ import { statusTone, type DisplayWidget, type LightFeedback, type StatusTone } f
 
 /** A control's request: an action its input's capability declares, with arguments the server checks against that action's schema. */
 export type WidgetIntent = Pick<V1CommandRequest, 'instanceId' | 'inputKey' | 'action' | 'args'>
-import { display, evaluate, truthy, type Scope } from './expressions.ts'
+import { display, evaluate, settingValues, truthy, type Scope } from './expressions.ts'
 import { renderPrimitive } from './primitives.tsx'
 import { SurfaceArticle } from './surface-control.tsx'
 import { Icon, iconFor } from './primitives.tsx'
@@ -332,7 +332,7 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
   const layout = manifest.layouts.find(item => item.footprint === footprint)
   const scope: Scope = {
     inputs: Object.fromEntries(Object.keys(manifest.inputs).map(key => [key, widget.bindings[key] ? asked(state?.inputs[key], key, feedback) : undefined])),
-    settings: { ...manifest.settingDefaults, ...widget.settings },
+    settings: settingValues(manifest, widget.settings),
     now: clock, locale,
   }
   const context: Context = { widget, manifest, style, state, feedback, onIntent, assetUrl, scope, slots, capabilities }

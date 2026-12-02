@@ -1,4 +1,5 @@
 import { useState, type CSSProperties } from 'react'
+import { v2SettingDefaults } from '@haku/contracts'
 import type { V1RuntimeWidgetState, V2WidgetPackage } from '@haku/contracts'
 import type { DisplayWidget } from '../index.tsx'
 import { StyledSurface } from './surface.tsx'
@@ -6,10 +7,10 @@ import { defaultDisplayStyle, referenceCellPitch, type DisplayStyle } from './st
 import { WidgetV2 } from './widget.tsx'
 
 /** The built-in Light as the SDK defines it (packages/sdk/builtins/light.ts), for fixtures without a server. */
-export const light: V2WidgetPackage = {"formatVersion": 2, "key": "haku.light", "release": "2.0.0", "title": "Light", "inputs": {"light": {"capability": "light.power.v1"}}, "settingDefaults": {"label": "Light", "showLevelMeter": true}, "layouts": [{"footprint": "2x2", "root": {"type": "stack", "axis": "vertical", "children": [{"type": "stack", "axis": "horizontal", "justify": "between", "children": [{"type": "text", "role": "label", "text": {"bind": "setting.label"}}, {"type": "shape", "when": {"bind": "light.isOn"}, "shape": "circle", "fill": "accent"}, {"type": "shape", "when": {"op": "not", "arg": {"bind": "light.isOn"}}, "shape": "circle", "fill": "fillStrong"}]}, {"type": "value", "transition": "numberRoll", "value": {"op": "default", "args": [{"op": "format", "value": {"bind": "light.level"}, "style": "percent"}, {"bind": "light.isOn"}]}}, {"type": "bar", "when": {"op": "and", "args": [{"bind": "setting.showLevelMeter"}, {"bind": "light.isOn"}, {"bind": "light.level"}]}, "value": {"bind": "light.level"}}, {"type": "toggle", "input": "light", "action": "setPower", "value": {"bind": "light.isOn"}}]}}, {"footprint": "4x2", "root": {"type": "stack", "axis": "horizontal", "gap": 3, "align": "stretch", "children": [{"type": "stack", "axis": "vertical", "children": [{"type": "stack", "axis": "horizontal", "justify": "between", "children": [{"type": "text", "role": "label", "text": {"bind": "setting.label"}}, {"type": "shape", "when": {"bind": "light.isOn"}, "shape": "circle", "fill": "accent"}, {"type": "shape", "when": {"op": "not", "arg": {"bind": "light.isOn"}}, "shape": "circle", "fill": "fillStrong"}]}, {"type": "value", "transition": "numberRoll", "value": {"op": "default", "args": [{"op": "format", "value": {"bind": "light.level"}, "style": "percent"}, {"bind": "light.isOn"}]}}]}, {"type": "stack", "axis": "vertical", "justify": "end", "children": [{"type": "bar", "when": {"op": "and", "args": [{"bind": "setting.showLevelMeter"}, {"bind": "light.isOn"}, {"bind": "light.level"}]}, "value": {"bind": "light.level"}}, {"type": "toggle", "input": "light", "action": "setPower", "value": {"bind": "light.isOn"}}]}]}}, {"footprint": "2x1", "root": {"type": "stack", "axis": "horizontal", "justify": "between", "children": [{"type": "text", "role": "label", "text": {"bind": "setting.label"}}, {"type": "value", "role": "title", "value": {"op": "default", "args": [{"op": "format", "value": {"bind": "light.level"}, "style": "percent"}, {"bind": "light.isOn"}]}}, {"type": "toggle", "input": "light", "action": "setPower", "value": {"bind": "light.isOn"}}]}}, {"footprint": "1x1", "root": {"type": "toggle", "input": "light", "action": "setPower", "value": {"bind": "light.isOn"}}}]}
+export const light: V2WidgetPackage = {"formatVersion": 2, "key": "haku.light", "release": "2.0.0", "title": "Light", "inputs": {"light": {"capability": "light.power.v1"}}, "settings": {"label": {"kind": "text", "label": "Name", "default": "Light"}, "showLevelMeter": {"kind": "toggle", "label": "Show level meter", "default": true}}, "layouts": [{"footprint": "2x2", "root": {"type": "stack", "axis": "vertical", "children": [{"type": "stack", "axis": "horizontal", "justify": "between", "children": [{"type": "text", "role": "label", "text": {"bind": "setting.label"}}, {"type": "shape", "when": {"bind": "light.isOn"}, "shape": "circle", "fill": "accent"}, {"type": "shape", "when": {"op": "not", "arg": {"bind": "light.isOn"}}, "shape": "circle", "fill": "fillStrong"}]}, {"type": "value", "transition": "numberRoll", "value": {"op": "default", "args": [{"op": "format", "value": {"bind": "light.level"}, "style": "percent"}, {"bind": "light.isOn"}]}}, {"type": "bar", "when": {"op": "and", "args": [{"bind": "setting.showLevelMeter"}, {"bind": "light.isOn"}, {"bind": "light.level"}]}, "value": {"bind": "light.level"}}, {"type": "toggle", "input": "light", "action": "setPower", "value": {"bind": "light.isOn"}}]}}, {"footprint": "4x2", "root": {"type": "stack", "axis": "horizontal", "gap": 3, "align": "stretch", "children": [{"type": "stack", "axis": "vertical", "children": [{"type": "stack", "axis": "horizontal", "justify": "between", "children": [{"type": "text", "role": "label", "text": {"bind": "setting.label"}}, {"type": "shape", "when": {"bind": "light.isOn"}, "shape": "circle", "fill": "accent"}, {"type": "shape", "when": {"op": "not", "arg": {"bind": "light.isOn"}}, "shape": "circle", "fill": "fillStrong"}]}, {"type": "value", "transition": "numberRoll", "value": {"op": "default", "args": [{"op": "format", "value": {"bind": "light.level"}, "style": "percent"}, {"bind": "light.isOn"}]}}]}, {"type": "stack", "axis": "vertical", "justify": "end", "children": [{"type": "bar", "when": {"op": "and", "args": [{"bind": "setting.showLevelMeter"}, {"bind": "light.isOn"}, {"bind": "light.level"}]}, "value": {"bind": "light.level"}}, {"type": "toggle", "input": "light", "action": "setPower", "value": {"bind": "light.isOn"}}]}]}}, {"footprint": "2x1", "root": {"type": "stack", "axis": "horizontal", "justify": "between", "children": [{"type": "text", "role": "label", "text": {"bind": "setting.label"}}, {"type": "value", "role": "title", "value": {"op": "default", "args": [{"op": "format", "value": {"bind": "light.level"}, "style": "percent"}, {"bind": "light.isOn"}]}}, {"type": "toggle", "input": "light", "action": "setPower", "value": {"bind": "light.isOn"}}]}}, {"footprint": "1x1", "root": {"type": "toggle", "input": "light", "action": "setPower", "value": {"bind": "light.isOn"}}}]}
 const pill: V2WidgetPackage = {
   formatVersion: 2, key: 'haku.light-pill', release: '2.0.0', title: 'Light pill', container: { shape: 'capsule' },
-  inputs: { light: { capability: 'light.power.v1' } }, settingDefaults: { label: 'Hall' },
+  inputs: { light: { capability: 'light.power.v1' } }, settings: { label: { kind: 'text', label: 'Name', default: 'Hall' } },
   layouts: [{ footprint: '2x1', root: { type: 'stack', axis: 'horizontal', justify: 'between', children: [
     { type: 'text', text: { bind: 'setting.label' }, role: 'label' },
     { type: 'value', role: 'title', accent: true,
@@ -18,7 +19,7 @@ const pill: V2WidgetPackage = {
 }
 const battery: V2WidgetPackage = {
   formatVersion: 2, key: 'example.battery', release: '1.0.0', title: 'Battery',
-  inputs: { battery: { capability: 'sensor.number.v1' } }, settingDefaults: { label: 'Car battery' },
+  inputs: { battery: { capability: 'sensor.number.v1' } }, settings: { label: { kind: 'text', label: 'Name', default: 'Car battery' } },
   palette: { brand: { light: '#ffd166', dark: '#7a3cff' }, ink: { light: '#3d2600', dark: '#efe6ff' } },
   container: { background: { kind: 'color', color: { palette: 'brand' } } },
   layouts: [{ footprint: '2x2', root: { type: 'stack', children: [
@@ -87,7 +88,7 @@ export function StyleMatrixFixture({ keyColor = defaultDisplayStyle.keyColor }: 
 // GitHub-style contribution graph: an extension capability with 53 weeks × 7 days (ADR-031's reference widget).
 const contributions: V2WidgetPackage = {
   formatVersion: 2, key: 'github.contributions', release: '1.0.0', title: 'Contributions',
-  inputs: { contrib: { capability: 'github.contributions.v1' } }, settingDefaults: { label: 'satorusaka' },
+  inputs: { contrib: { capability: 'github.contributions.v1' } }, settings: { label: { kind: 'text', label: 'Name', default: 'satorusaka' } },
   palette: { leaf: { light: '#1a7f37', dark: '#3fb950' } },
   layouts: [{ footprint: '4x2', root: { type: 'stack', gap: 1.5, children: [
     { type: 'stack', axis: 'horizontal', justify: 'between', children: [
@@ -100,7 +101,7 @@ const contributions: V2WidgetPackage = {
 }
 const thermostat: V2WidgetPackage = {
   formatVersion: 2, key: 'example.thermostat', release: '1.0.0', title: 'Thermostat',
-  inputs: { climate: { capability: 'example.climate.control.v1' } }, settingDefaults: { label: 'Living room' },
+  inputs: { climate: { capability: 'example.climate.control.v1' } }, settings: { label: { kind: 'text', label: 'Name', default: 'Living room' } },
   layouts: [{ footprint: '2x2', root: { type: 'stack', children: [
     { type: 'stack', axis: 'horizontal', gap: 1.5, children: [{ type: 'icon', icon: { name: 'thermometer-warm' }, accent: true }, { type: 'text', text: { bind: 'setting.label' }, role: 'label' }] },
     { type: 'value', value: { op: 'format', value: { bind: 'climate.current' }, style: 'number', digits: 1 }, unit: '°C' },
@@ -109,7 +110,7 @@ const thermostat: V2WidgetPackage = {
 }
 const dimmer: V2WidgetPackage = {
   formatVersion: 2, key: 'example.dimmer', release: '1.0.0', title: 'Dimmer',
-  inputs: { light: { capability: 'example.dimmer.v1' } }, settingDefaults: { label: 'Desk lamp' },
+  inputs: { light: { capability: 'example.dimmer.v1' } }, settings: { label: { kind: 'text', label: 'Name', default: 'Desk lamp' } },
   layouts: [{ footprint: '2x2', root: { type: 'stack', children: [
     { type: 'stack', axis: 'horizontal', justify: 'between', children: [{ type: 'text', text: { bind: 'setting.label' }, role: 'label' }, { type: 'icon', icon: { name: 'bulb' }, accent: true }] },
     { type: 'value', role: 'title', transition: 'numberRoll', value: { op: 'format', value: { bind: 'light.level' }, style: 'percent' } },
@@ -118,7 +119,7 @@ const dimmer: V2WidgetPackage = {
 }
 const energy: V2WidgetPackage = {
   formatVersion: 2, key: 'example.energy', release: '1.0.0', title: 'Energy',
-  inputs: { power: { capability: 'example.energy.v1' } }, settingDefaults: { label: 'House power' },
+  inputs: { power: { capability: 'example.energy.v1' } }, settings: { label: { kind: 'text', label: 'Name', default: 'House power' } },
   palette: { amber: { light: '#b35c00', dark: '#ffb340' } },
   layouts: [{ footprint: '4x2', root: { type: 'grid', columns: 2, gap: 2, children: [
     { type: 'stack', children: [
@@ -138,7 +139,7 @@ const energy: V2WidgetPackage = {
 }
 const scenes: V2WidgetPackage = {
   formatVersion: 2, key: 'example.scenes', release: '1.0.0', title: 'Scenes',
-  inputs: { home: { capability: 'example.scenes.v1' } }, settingDefaults: {},
+  inputs: { home: { capability: 'example.scenes.v1' } }, settings: {},
   layouts: [{ footprint: '4x1', root: { type: 'stack', axis: 'horizontal', gap: 2, children: [
     { type: 'button', input: 'home', action: 'activate', icon: { name: 'sun' }, label: 'Morning', args: { scene: 'morning' } },
     { type: 'button', input: 'home', action: 'activate', icon: { name: 'tv' }, label: 'Movie', args: { scene: 'movie' } },
@@ -177,7 +178,7 @@ export function PrimitivesFixture({ keyColor = defaultDisplayStyle.keyColor }: {
         <StyledSurface style={style}>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, padding: 12, width: size(10) + 24, background: style.appearance === 'light' ? '#f9fafb' : '#0b0c0e' }}>
             {widgets.map(({ pkg, cols, rows, input, value, actions }, index) => {
-              const widget = instance(index + 50, String(pkg.settingDefaults.label ?? pkg.title), input)
+              const widget = instance(index + 50, String(v2SettingDefaults(pkg.settings).label ?? pkg.title), input)
               const state: V1RuntimeWidgetState = { instanceId: widget.id, inputs: { [input]: ready(value) }, availableActions: actions.map(action => ({ inputKey: input, action: action as 'setPower' })) }
               return <div key={pkg.key} style={{ width: size(cols), height: size(rows) }}>
                 <WidgetV2 widget={widget} manifest={pkg} cols={cols} rows={rows} style={style} state={state} now={now}

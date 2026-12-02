@@ -1,6 +1,6 @@
 // Evaluates version 2 expressions (ADR-031) against live inputs, settings and repeat items.
 // The set is fixed and bounded by the validator; nothing here runs author code.
-import type { V2Expression } from '@haku/contracts'
+import { v2SettingDefaults, type V2Expression, type V2WidgetPackage } from '@haku/contracts'
 
 export type InputState = { availability: 'ready' | 'stale' | 'unavailable'; value: unknown }
 export type Scope = {
@@ -12,6 +12,11 @@ export type Scope = {
   locale?: string
   /** The widget's status while it has one, such as Sending or Rejected. */
   status?: string
+}
+
+/** A widget's setting values: the manifest's declared defaults, overridden by what the instance sets. */
+export function settingValues(manifest: Pick<V2WidgetPackage, 'settings'>, overrides: Record<string, unknown>): Record<string, unknown> {
+  return { ...v2SettingDefaults(manifest.settings), ...overrides }
 }
 
 export type Value = string | number | boolean | null | unknown[] | Record<string, unknown>

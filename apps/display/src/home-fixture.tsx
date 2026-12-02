@@ -14,7 +14,7 @@ const at = (col: number, row: number) => ({ x: 12 + col * pitch.x, y: 12 + row *
 const size = (cols: number, rows: number) => ({ width: cols * pitch.x - 8, height: rows * pitch.y - 8 })
 
 const pkg = (key: string, capability: string, layouts: Record<string, V2WidgetNode>): V2WidgetPackage => ({
-  formatVersion: 2, key: `fixture.${key}`, release: '1.0.0', title: key, inputs: { x: { capability } }, settingDefaults: { label: key },
+  formatVersion: 2, key: `fixture.${key}`, release: '1.0.0', title: key, inputs: { x: { capability } }, settings: { label: { kind: 'text', label: 'Name', default: key } },
   layouts: Object.entries(layouts).map(([footprint, root]) => ({ footprint, root })),
 })
 
