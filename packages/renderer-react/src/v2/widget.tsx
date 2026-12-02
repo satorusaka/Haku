@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
-import { v2ControlArgument, v2StandardCapabilities } from '@haku/contracts'
+import { v2ControlArgument, v2IsSurfaceControl, v2LayoutShape, v2StandardCapabilities } from '@haku/contracts'
 import type { V1CommandRequest, V1RuntimeWidgetState, V2CapabilityRegistry, V2Color, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
 import { statusTone, type DisplayWidget, type LightFeedback } from '../index.tsx'
 
@@ -7,6 +7,7 @@ import { statusTone, type DisplayWidget, type LightFeedback } from '../index.tsx
 export type WidgetIntent = Pick<V1CommandRequest, 'instanceId' | 'inputKey' | 'action' | 'args'>
 import { display, evaluate, truthy, type Scope } from './expressions.ts'
 import { renderPrimitive } from './primitives.tsx'
+import { SurfaceArticle } from './surface-control.tsx'
 import { useDisplayStyle } from './surface.tsx'
 import { isLight, rampColor, tintColor, typeRoles, type DisplayStyle } from './style.ts'
 
@@ -22,6 +23,8 @@ export type Context = {
   slots?: Record<string, ReactNode>
   /** Capability contracts, for the argument each control sends. */
   capabilities: V2CapabilityRegistry
+  /** Set inside a surface control's content: whether the surface is lit, draws icons in a chip, or is being dragged. */
+  surface?: { lit?: boolean; chip?: boolean; dragging?: number }
 }
 
 function useMinuteClock(fixed?: Date) {
@@ -179,7 +182,8 @@ function controlInputs(manifest: V2WidgetPackage) {
   const inputs = new Set<string>()
   const walk = (node: V2WidgetNode) => {
     if ('input' in node && 'action' in node) inputs.add(node.input)
-    const children = 'children' in node ? node.children : node.type === 'repeat' ? [node.template] : node.type === 'gridRepeat' ? [node.cell] : []
+    const children = 'children' in node ? node.children : 'content' in node && node.content ? node.content
+      : node.type === 'repeat' ? [node.template] : node.type === 'gridRepeat' ? [node.cell] : []
     children.forEach(walk)
   }
   for (const layout of manifest.layouts) [layout.root, layout.ambient, layout.interactive].forEach(root => { if (root) walk(root) })
@@ -225,9 +229,15 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
   const note = feedback?.message ?? status(context)
   const bg = background(context)
   const root = layout ? (variant && layout[variant]) || layout.root : undefined
-  return <article className="hd2" aria-label={label} data-shape={manifest.container?.shape ?? 'standard'} data-footprint={footprint} data-on={bg.on}
-    data-compact={cols === 1 || rows === 1} data-stale={note === 'Stale'} style={bg.style}>
+  const shape = v2LayoutShape(manifest, footprint)
+  const article = {
+    className: 'hd2', 'aria-label': label, 'data-shape': shape, 'data-footprint': footprint, 'data-on': bg.on, 'data-compact': cols === 1 || rows === 1,
+    'data-stale': note === 'Stale', 'data-thin': (cols === 1 || rows === 1) && footprint !== 'full' ? (rows === 1 ? 'row' : 'column') : undefined, style: bg.style,
+  }
+  const tag = note && <span className="hd-light-status" role="status" data-tone={statusTone(note, feedback)}>{note}</span>
+  if (v2IsSurfaceControl(root)) return <SurfaceArticle node={root} context={context} path="root" article={article} note={tag} />
+  return <article {...article}>
     {root ? renderNode(root, context, 'root') : <span className="hd2-text" data-role="caption">Unsupported size</span>}
-    {note && <span className="hd-light-status" role="status" data-tone={statusTone(note, feedback)}>{note}</span>}
+    {tag}
   </article>
 }

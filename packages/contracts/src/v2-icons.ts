@@ -63,6 +63,7 @@ export const v2IconNames = [
   'robot',
   'settings',
   'shield',
+  'sliders',
   'snow',
   'sofa',
   'speaker',

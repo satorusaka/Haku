@@ -80,17 +80,22 @@ export const Sparkline = (points: string, limit: number, options: Options<'spark
 export const Chart = (kind: Of<'chart'>['kind'], series: string, limit: number, options: Options<'chart', 'kind' | 'series' | 'limit'> = {}): V2WidgetNode =>
   ({ type: 'chart', ...options, kind, series: { bind: series }, limit })
 
-// Controls: each names the input and an action its capability declares.
-export const Toggle = (input: string, action: string, value: Expr, options: Common = {}): V2WidgetNode => ({ type: 'toggle', ...options, input, action, value })
+// Controls: each names the input and an action its capability declares. A control at a layout's root is a surface
+// control (ADR-032): the whole tile is the target and `content` draws on its surface.
+type ControlOptions<T extends 'toggle' | 'button' | 'slider' | 'stepper'> = Omit<Of<T>, 'type' | 'input' | 'action' | 'value' | 'min' | 'max' | 'step'>
+export const Toggle = (input: string, action: string, value: Expr, options: ControlOptions<'toggle'> = {}): V2WidgetNode => ({ type: 'toggle', ...options, input, action, value })
 export const Button = (input: string, action: string, options: Options<'button', 'input' | 'action'> = {}): V2WidgetNode =>
   ({ type: 'button', ...options, input, action })
-export const Slider = (input: string, action: string, value: Expr, range: { min: number; max: number; step?: number }, options: Common = {}): V2WidgetNode =>
+export const Slider = (input: string, action: string, value: Expr, range: { min: number; max: number; step?: number }, options: ControlOptions<'slider'> = {}): V2WidgetNode =>
   ({ type: 'slider', ...options, input, action, value, min: range.min, max: range.max, step: range.step ?? 1 })
-export const Stepper = (input: string, action: string, value: Expr, range: { min: number; max: number; step?: number }, options: Common = {}): V2WidgetNode =>
+export const Stepper = (input: string, action: string, value: Expr, range: { min: number; max: number; step?: number }, options: ControlOptions<'stepper'> = {}): V2WidgetNode =>
   ({ type: 'stepper', ...options, input, action, value, min: range.min, max: range.max, step: range.step ?? 1 })
 export const Slot = (name: string): V2WidgetNode => ({ type: 'slot', slot: name })
 
-// Templates: prebuilt compositions for authors who only supply data.
+/** Templates over the surface controls (ADR-032): templates.Switch, IconSwitch, Button, Slider, Stepper, Readout, Media. */
+export * as templates from './templates.ts'
+
+// Older compositions, kept for packages built on them.
 /** A label over one large reading, such as a temperature or a percentage. */
 export function ValueTile({ label, value, unit, accent = true }: { label: Expr; value: Expr; unit?: Expr; accent?: boolean }) {
   return VStack([Label(label), Value(value, { unit, accent, transition: 'numberRoll' })])

@@ -31,7 +31,7 @@ function within(context: Context, item: unknown, index: number): Context {
 /** Controls stop the page swipe while they're being used (ADR-029). */
 const holdGesture = { onPointerDown: (event: PointerEvent) => event.stopPropagation() }
 
-function Icon({ data, label, color }: { data: IconData | string | undefined; label?: string; color?: string }) {
+export function Icon({ data, label, color }: { data: IconData | string | undefined; label?: string; color?: string }) {
   if (!data) return null
   if (typeof data === 'string') {
     // Bundled icons were checked at import (no scripts, handlers or external links) and draw in currentColor.
@@ -82,8 +82,11 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
       return <div key={path} {...common} className="hd2-overlay">
         {node.children.map((child, index) => renderNode(child, context, `${path}.${index}`))}
       </div>
-    case 'icon':
-      return <Icon key={path} data={iconData(node.icon, context)} color={resolveColor(node.color, context, node.accent, 'fill')} />
+    case 'icon': {
+      const icon = <Icon key={path} data={iconData(node.icon, context)} color={resolveColor(node.color, context, node.accent, 'fill')} />
+      // On an icon switch the glyph sits in a 40 px chip, lit with the key when the switch is on (ADR-032).
+      return context.surface?.chip ? <span key={path} className="hd2-chip" data-lit={context.surface.lit || undefined}>{icon}</span> : icon
+    }
     case 'image': {
       const source = 'asset' in node.source
         ? context.manifest.assets?.images?.[node.source.asset]?.path

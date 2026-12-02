@@ -1,0 +1,186 @@
+// Templates (ADR-032, HAK-139): the Haku DS "Widget language v2" compositions over the surface-control primitives.
+// Each returns layouts by footprint, to spread into `defineWidget({ layouts })`; pick the footprints you want with
+// `only`. Authors supply data and names; the system owns the finish, type, spacing and shapes.
+import type { V2Expression, V2IconName, V2WidgetNode } from '@haku/contracts'
+import {
+  and, bind, Button as ButtonNode, eq, Caption, fallback, format, HStack, Icon, Image, Label, not, Slider as SliderNode, Spacer, Stepper as StepperNode,
+  Title, Toggle, Value, VStack,
+} from './index.ts'
+
+type Expr = V2Expression
+type Layouts<F extends string> = Record<F, V2WidgetNode>
+type IconRef = V2IconName | { asset: string }
+
+/** Keeps only the named footprints of a template, for example `only(Switch({...}), '1x1', '2x1')`. */
+export function only<F extends string, K extends F>(layouts: Layouts<F>, ...footprints: K[]): Layouts<K> {
+  return Object.fromEntries(footprints.map(footprint => [footprint, layouts[footprint]])) as Layouts<K>
+}
+
+/** The state line under a name: one text for on, one for off, so the words are the author's. */
+function stateLine(value: Expr, words: { on: string; off: string }) {
+  return [Label(words.on, { when: value }), Label(words.off, { when: not(value) })]
+}
+const nameBlock = (name: Expr, lines: V2WidgetNode[]) => VStack([Title(name, { lines: 1 }), ...lines], { gap: 0 })
+
+export type SwitchOptions = {
+  input: string
+  /** The boolean action, setPower by default. */
+  action?: string
+  value: Expr
+  name: Expr
+  icon: IconRef
+  /** The words under the name. */
+  state?: { on: string; off: string }
+}
+
+/** A switch: tap anywhere; off is the standard surface and on is lit (1×1 circle, 2×1 pill, 2×2 tile). */
+export function Switch({ input, action = 'setPower', value, name, icon, state = { on: 'On', off: 'Off' } }: SwitchOptions): Layouts<'1x1' | '2x1' | '2x2'> {
+  const toggle = (content: V2WidgetNode[]) => Toggle(input, action, value, { content })
+  return {
+    '1x1': toggle([Icon(icon)]),
+    '2x1': toggle([HStack([Icon(icon), nameBlock(name, stateLine(value, state))], { gap: 3 })]),
+    '2x2': toggle([Icon(icon), nameBlock(name, stateLine(value, state))]),
+  }
+}
+
+/** An icon switch: a neutral surface whose icon chip is lit when on. For locks and crowded switch rows. */
+export function IconSwitch({ input, action = 'setPower', value, name, icon, state = { on: 'On', off: 'Off' } }: SwitchOptions): Layouts<'1x1' | '2x1' | '2x2'> {
+  const toggle = (content: V2WidgetNode[]) => Toggle(input, action, value, { presentation: 'chip', content })
+  return {
+    '1x1': toggle([Icon(icon)]),
+    '2x1': toggle([HStack([Icon(icon), nameBlock(name, stateLine(value, state))], { gap: 3 })]),
+    '2x2': toggle([Icon(icon), nameBlock(name, stateLine(value, state))]),
+  }
+}
+
+export type ButtonOptions = {
+  input: string
+  action: string
+  args?: Record<string, Expr>
+  name: Expr
+  icon: IconRef
+  /** A second line on the 2×2 tile, such as "Scene". */
+  detail?: Expr
+}
+
+/** A button: tap anywhere; press darkens the surface and sinks it 1 px. */
+export function Button({ input, action, args, name, icon, detail }: ButtonOptions): Layouts<'1x1' | '2x1' | '2x2'> {
+  const button = (content: V2WidgetNode[]) => ButtonNode(input, action, { ...(args ? { args } : {}), label: name, content })
+  return {
+    '1x1': button([Icon(icon)]),
+    '2x1': button([HStack([Icon(icon), Title(name, { lines: 1 })], { gap: 3 })]),
+    '2x2': button([Icon(icon), nameBlock(name, detail === undefined ? [] : [Label(detail)])]),
+  }
+}
+
+export type SliderOptions = {
+  input: string
+  action: string
+  value: Expr
+  range: { min: number; max: number; step?: number }
+  name: Expr
+  icon: IconRef
+  /** How the level reads, such as format.percent(bind('light.level')). Defaults to a percentage; "Off" when missing. */
+  reading?: Expr
+  /** A line under the name on one-row sliders, such as "Medium". */
+  detail?: Expr
+  /** A boolean action and the value it toggles, for tap to toggle power. */
+  tap?: { action: string; value: Expr }
+}
+
+/**
+ * A slider: the whole tile is the track and the level is edge-lit. Relative drag anywhere; tap toggles when `tap` is
+ * set. 1×2 and 2×2 are vertical; 2×1 and 4×1 horizontal.
+ */
+export function Slider({ input, action, value, range, name, icon, reading, detail, tap }: SliderOptions): Layouts<'1x2' | '2x2' | '2x1' | '4x1'> {
+  const shown = reading ?? fallback(format.percent(value), 'Off')
+  const level = (size: 'large' | 'small') => [
+    Value(shown, { transition: 'numberRoll', when: value, ...(size === 'small' ? { role: 'title' as const } : {}) }),
+    Value('Off', { color: 'secondary', when: not(value) }),
+  ]
+  const slider = (axis: 'horizontal' | 'vertical', content: V2WidgetNode[]) => SliderNode(input, action, value, range, { axis, content, ...(tap ? { tap } : {}) })
+  return {
+    '1x2': slider('vertical', [Icon(icon), Value(reading ?? format.number(value), { role: 'title', transition: 'numberRoll', when: value }), Value('Off', { role: 'title', color: 'secondary', when: not(value) })]),
+    '2x2': slider('vertical', [Title(name, { lines: 1 }), ...level('large')]),
+    '2x1': slider('horizontal', [HStack([Icon(icon), nameBlock(name, [Label(shown)])], { gap: 3 })]),
+    '4x1': slider('horizontal', [HStack([
+      Icon(icon), nameBlock(name, detail === undefined ? [] : [Label(detail)]), Spacer(), ...level('small'),
+    ], { gap: 3 })]),
+  }
+}
+
+export type StepperOptions = {
+  input: string
+  action: string
+  value: Expr
+  range: { min: number; max: number; step?: number }
+  name: Expr
+  unit?: string
+}
+
+/** A stepper: tap a half, hold to repeat. 2×1 is − value +; 2×2 splits top (name, +) and bottom (value, −). */
+export function Stepper({ input, action, value, range, name, unit }: StepperOptions): Layouts<'2x1' | '2x2'> {
+  const options = unit ? { unit } : {}
+  return {
+    '2x1': StepperNode(input, action, value, range, { axis: 'horizontal', ...options }),
+    '2x2': StepperNode(input, action, value, range, { axis: 'vertical', content: [Title(name, { lines: 1 })], ...options }),
+  }
+}
+
+export type ReadoutOptions = {
+  /** The mono label, such as INDOOR. */
+  label: Expr
+  value: Expr
+  /** Supporting text: beside the value at 2×1, under it at 2×2. */
+  detail?: Expr
+}
+
+/** A readout: a large Geist Light value and a mono label on the surface, no well. */
+export function Readout({ label, value, detail }: ReadoutOptions): Layouts<'2x1' | '2x2'> {
+  return {
+    '2x1': VStack([
+      Caption(label),
+      HStack([Value(value, { transition: 'numberRoll' }), Spacer(), ...(detail === undefined ? [] : [Label(detail, { lines: 1 })])], { align: 'end' }),
+    ], { gap: 1, justify: 'center' }),
+    '2x2': VStack([
+      Caption(label),
+      Spacer(),
+      VStack([Value(value, { transition: 'numberRoll' }), ...(detail === undefined ? [] : [Label(detail, { lines: 1 })])], { gap: 1.5 }),
+    ], { gap: 0 }),
+  }
+}
+
+export type MediaOptions = {
+  /** An input bound to media.playback.v1. */
+  input: string
+  /** The mono label over the title. */
+  label?: Expr
+}
+
+/**
+ * Media 4×2: artwork on the left, the title and artist, three transport targets in 2u, and progress. The transport
+ * targets are regions of the tile, each sized by the 1u guideline.
+ */
+export function Media({ input, label = 'Now playing' }: MediaOptions): Layouts<'4x2'> {
+  const field = (name: string) => bind(`${input}.${name}`)
+  const playing = eq(field('state'), 'playing')
+  const idle = eq(field('state'), 'idle')
+  const transport = HStack([
+    ButtonNode(input, 'previous', { icon: { name: 'previous' }, when: and(field('supports.previous'), not(idle)) }),
+    ButtonNode(input, 'play', { icon: { name: 'play' }, when: and(field('supports.play'), not(playing)) }),
+    ButtonNode(input, 'pause', { icon: { name: 'pause' }, when: and(field('supports.pause'), playing) }),
+    ButtonNode(input, 'next', { icon: { name: 'next' }, when: and(field('supports.next'), not(idle)) }),
+  ], { justify: 'between', gap: 0 })
+  return {
+    '4x2': HStack([
+      Image(field('artwork'), { fit: 'fill' }),
+      VStack([
+        Caption(label),
+        Title(fallback(field('title'), 'Nothing playing'), { lines: 1 }),
+        Label(field('artist'), { lines: 1, when: not(idle) }),
+        Spacer(),
+        transport,
+      ], { gap: 0 }),
+    ], { gap: 3.5, align: 'stretch' }),
+  }
+}
