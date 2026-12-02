@@ -76,5 +76,7 @@ export { keyRamp, renditionWidth, shaderAnimates, shaderFallback, shaderFrame } 
 export { defaultDisplayStyle, referenceCellPitch, styleVariables, tintColor, typeRoles } from './v2/style.ts'
 export type { Appearance, DisplayStyle, RenderingMode, Surface, TypeRole } from './v2/style.ts'
 export { evaluate } from './v2/expressions.ts'
-/** The Haku icon set (v2IconNames) as Hugeicons data, for Studio's icon choices. */
+/** The Haku icon set (v2IconNames): Phosphor Regular and Fill paths, for Studio's icon choices. */
 export { namedIcons as displayIcons } from './v2/icons.ts'
+export type { ChromeIconName, IconWeight } from './v2/icons.ts'
+export { HakuIcon } from './v2/haku-icon.tsx'

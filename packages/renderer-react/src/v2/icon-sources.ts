@@ -1,0 +1,108 @@
+// Where each Haku icon's artwork comes from: a Phosphor icon (@phosphor-icons/core, MIT) by its file name, or a
+// Haku glyph in custom-icons/ drawn on Phosphor's 256 grid. `npm run icons --workspace @haku/renderer-react`
+// turns this into icons.generated.ts.
+import type { V2IconName } from '@haku/contracts'
+
+export type IconSource = { phosphor: string } | { custom: string }
+
+const phosphor = (name: string): IconSource => ({ phosphor: name })
+// Provisional: Phosphor has no blinds, curtains or wall socket, so these are drawn in its style, pending review.
+const custom = (name: string): IconSource => ({ custom: name })
+
+export const iconSources: Record<V2IconName, IconSource> = {
+  'activity': phosphor('pulse'),
+  'alert': phosphor('warning'),
+  'alert-circle': phosphor('warning-circle'),
+  'analytics': phosphor('chart-bar'),
+  'bath': phosphor('bathtub'),
+  'battery-charging': phosphor('battery-charging'),
+  'battery-full': phosphor('battery-full'),
+  'battery-low': phosphor('battery-low'),
+  'bed': phosphor('bed'),
+  'blinds': custom('blinds'),
+  'bluetooth': phosphor('bluetooth'),
+  'bulb': phosphor('lightbulb'),
+  'bulb-charging': phosphor('lightbulb-filament'),
+  'calendar': phosphor('calendar-blank'),
+  'camera': phosphor('camera'),
+  'cancel': phosphor('x'),
+  'car': phosphor('car'),
+  'chart': phosphor('chart-line'),
+  'check': phosphor('check-circle'),
+  'clock': phosphor('clock'),
+  'cloud': phosphor('cloud'),
+  'coffee': phosphor('coffee'),
+  'curtains': custom('curtains'),
+  'door': phosphor('door'),
+  'door-open': phosphor('door-open'),
+  'droplet': phosphor('drop'),
+  'fan': phosphor('fan'),
+  'fire': phosphor('flame'),
+  'flash': phosphor('lightning'),
+  'flower': phosphor('flower'),
+  'garage': phosphor('garage'),
+  'gauge': phosphor('gauge'),
+  'github': phosphor('github-logo'),
+  'home': phosphor('house'),
+  'humidity': phosphor('drop-half'),
+  'key': phosphor('key'),
+  'lamp': phosphor('lamp'),
+  'leaf': phosphor('leaf'),
+  'location': phosphor('map-pin'),
+  'lock': phosphor('lock'),
+  'mail': phosphor('envelope-simple'),
+  'message': phosphor('chat-circle'),
+  'minus': phosphor('minus'),
+  'moon': phosphor('moon'),
+  'motion': phosphor('person-simple-walk'),
+  'music': phosphor('music-note'),
+  'next': phosphor('skip-forward'),
+  'notification': phosphor('bell'),
+  'package': phosphor('package'),
+  'pause': phosphor('pause'),
+  'plant': phosphor('plant'),
+  'play': phosphor('play'),
+  'plug': phosphor('plug'),
+  'plus': phosphor('plus'),
+  'power': phosphor('power'),
+  'power-socket': custom('power-socket'),
+  'previous': phosphor('skip-back'),
+  'rain': phosphor('cloud-rain'),
+  'refresh': phosphor('arrows-clockwise'),
+  'restaurant': phosphor('fork-knife'),
+  'robot': phosphor('robot'),
+  'settings': phosphor('gear-six'),
+  'shield': phosphor('shield'),
+  'sliders': phosphor('sliders-horizontal'),
+  'snow': phosphor('snowflake'),
+  'sofa': phosphor('couch'),
+  'speaker': phosphor('speaker-hifi'),
+  'sun': phosphor('sun'),
+  'sun-cloud': phosphor('cloud-sun'),
+  'thermometer': phosphor('thermometer'),
+  'thermometer-cold': phosphor('thermometer-cold'),
+  'thermometer-warm': phosphor('thermometer-hot'),
+  'timer': phosphor('timer'),
+  'trash': phosphor('trash'),
+  'tv': phosphor('television-simple'),
+  'unlock': phosphor('lock-open'),
+  'user': phosphor('user'),
+  'users': phosphor('users'),
+  'video': phosphor('video-camera'),
+  'volume-high': phosphor('speaker-high'),
+  'volume-low': phosphor('speaker-low'),
+  'volume-mute': phosphor('speaker-slash'),
+  'walking': phosphor('footprints'),
+  'wifi': phosphor('wifi-high'),
+  'wifi-off': phosphor('wifi-slash'),
+  'wind': phosphor('wind'),
+}
+
+/** Media transport glyphs always draw filled (ADR-032), whatever the weight asked for. */
+export const alwaysFilled: readonly V2IconName[] = ['play', 'pause', 'next', 'previous']
+
+/** Display Runtime chrome that isn't in the widget icon set: the toolbar's page arrows. */
+export const chromeSources = {
+  'caret-left': phosphor('caret-left'),
+  'caret-right': phosphor('caret-right'),
+} as const satisfies Record<string, IconSource>

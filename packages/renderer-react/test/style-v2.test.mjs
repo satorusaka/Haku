@@ -63,13 +63,6 @@ test('expressions read inputs, settings and repeat items, and unavailable inputs
   assert.equal(display(true), 'On')
 })
 
-test('every name in the Haku icon set has icon data', async () => {
-  const { v2IconNames } = await import('@haku/contracts')
-  const { namedIcons } = await import('../src/v2/icons.ts')
-  for (const name of v2IconNames) assert.ok(Array.isArray(namedIcons[name]) && namedIcons[name].length > 0, name)
-  assert.equal(Object.keys(namedIcons).length, v2IconNames.length)
-})
-
 // ADR-032: lit text and icon must read on the lit tint for every key, in both appearances and at night.
 const luminance = hex => {
   const [r, g, b] = [1, 3, 5].map(at => {

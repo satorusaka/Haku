@@ -1,9 +1,9 @@
 // Version 2 primitives beyond the core text and value nodes (HAK-113): layout, icons, images,
 // repeats, drawing and controls. Each reads the display style variables, so Tinted and Low power apply.
-import { createElement, useEffect, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import type { V2IconRef, V2WidgetNode } from '@haku/contracts'
 import { display, evaluate, truthy, type Scope } from './expressions.ts'
-import { namedIcons, type IconData } from './icons.ts'
+import { namedIcons, type IconData, type IconWeight } from './icons.ts'
 import { available, controlArgument, renderNode, resolveColor, Transition, type Context } from './widget.tsx'
 
 type RangeNode = Extract<V2WidgetNode, { min: number }>
@@ -31,16 +31,20 @@ function within(context: Context, item: unknown, index: number): Context {
 /** Controls stop the page swipe while they're being used (ADR-029). */
 const holdGesture = { onPointerDown: (event: PointerEvent) => event.stopPropagation() }
 
-export function Icon({ data, label, color }: { data: IconData | string | undefined; label?: string; color?: string }) {
+/**
+ * A named icon in Regular or Fill (Phosphor's 256 grid), or a bundled SVG. Fill marks a state the glyph shows: a lit
+ * switch, an active chip, or an icon node whose `fill` is true. Media transport glyphs are always filled.
+ */
+export function Icon({ data, weight = 'regular', label, color }: { data: IconData | string | undefined; weight?: IconWeight; label?: string; color?: string }) {
   if (!data) return null
   if (typeof data === 'string') {
     // Bundled icons were checked at import (no scripts, handlers or external links) and draw in currentColor.
     return <span className="hd2-icon" role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}
       style={{ color }} dangerouslySetInnerHTML={{ __html: data }} />
   }
-  return <svg className="hd2-icon" viewBox="0 0 24 24" fill="none" role={label ? 'img' : undefined} aria-label={label}
+  return <svg className="hd2-icon" viewBox="0 0 256 256" fill="currentColor" data-weight={weight} role={label ? 'img' : undefined} aria-label={label}
     aria-hidden={label ? undefined : true} style={{ color }}>
-    {data.map(([tag, attrs], index) => createElement(tag, { ...attrs, key: index }))}
+    {data[weight].map((d, index) => <path key={index} d={d} />)}
   </svg>
 }
 
@@ -91,7 +95,10 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
         {node.children.map((child, index) => renderNode(child, context, `${path}.${index}`))}
       </div>
     case 'icon': {
-      const icon = <Icon key={path} data={iconData(node.icon, context)} color={resolveColor(node.color, context, node.accent, 'fill')} />
+      // A lit switch or slider surface fills its glyph, so state never rests on colour alone (ADR-032). An icon switch's
+      // chip is the exception: its lit chip shows the state and the glyph stays Regular.
+      const filled = node.fill === undefined ? !!context.surface?.lit && !context.surface.chip : truthy(evaluate(node.fill, context.scope))
+      const icon = <Icon key={path} data={iconData(node.icon, context)} weight={filled ? 'fill' : 'regular'} color={resolveColor(node.color, context, node.accent, 'fill')} />
       // On an icon switch the glyph sits in a 40 px chip, lit with the key when the switch is on (ADR-032).
       return context.surface?.chip ? <span key={path} className="hd2-chip" data-lit={context.surface.lit || undefined}>{icon}</span> : icon
     }

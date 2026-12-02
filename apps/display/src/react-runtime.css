@@ -91,7 +91,7 @@ body { margin: 0; background: #0b0c0e; }
 @media (prefers-reduced-motion: reduce) { .react-display-toolbar { transition: none; } }
 .react-display-toolbar button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 100px;
   background: transparent; color: var(--hd-text); cursor: pointer; transition: background-color 120ms; }
-.react-display-toolbar button svg { width: 20px; height: 20px; stroke-width: 1.75; }
+.react-display-toolbar button svg { width: 20px; height: 20px; }
 .react-display-toolbar button:hover:not(:disabled), .react-display-toolbar button:active:not(:disabled) { background: color-mix(in srgb, var(--hd-text) 10%, transparent); }
 .react-display-toolbar button[aria-pressed="true"] { background: color-mix(in srgb, var(--hd-led) 18%, transparent); color: var(--hd-led); }
 .react-display-toolbar button:disabled { color: var(--hd-label); opacity: 0.45; cursor: default; }
