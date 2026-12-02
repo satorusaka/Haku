@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { editorSample } from "./sample"
-import { findPlacement, findWidget, insertWidget, moveWidgets, placementIssue } from "./placement"
+import { findPlacement, findWidget, insertWidget, moveWidgets, parkedFootprint, placementIssue } from "./placement"
 
 describe("editor placement", () => {
   it("moves the same instance to the destination in both orientations", () => {
@@ -34,7 +34,19 @@ describe("editor placement", () => {
     const { page: updated } = findWidget(next.configuration, id)!
     expect(findPlacement(updated, "landscape", id)).toBeUndefined()
     expect(findPlacement(updated, "portrait", id)).toEqual(findPlacement(page, "portrait", id))
-    expect(next.parking).toEqual([{ instanceId: id, orientation: "landscape", x: 10, y: 600 }])
+    const { cols, rows } = findPlacement(page, "landscape", id)!
+    expect(next.parking).toEqual([{ instanceId: id, orientation: "landscape", x: 10, y: 600, cols, rows }])
+  })
+
+  it("an unplaced widget keeps its footprint while parked and when moved again", () => {
+    const draft = editorSample()
+    const { id } = draft.configuration.pages[0]!.widgets[0]!
+    const parked = moveWidgets(draft, "landscape", [{ id, target: { parking: { x: 10, y: 600 } } }])
+    const { cols, rows } = parked.parking[0]!
+    const moved = moveWidgets(parked, "landscape", [{ id, target: { parking: { x: 200, y: 700 } } }])
+    expect(moved.parking).toEqual([{ instanceId: id, orientation: "landscape", x: 200, y: 700, cols, rows }])
+    expect(parkedFootprint(moved.parking, "landscape", id, [{ cols: 1, rows: 1 }, { cols: cols!, rows: rows! }])).toEqual({ cols, rows })
+    expect(parkedFootprint(moved.parking, "landscape", id, [{ cols: 1, rows: 1 }]), "a size the widget no longer offers").toBeUndefined()
   })
 
   it("places a duplicate with its original's footprint in each orientation", () => {

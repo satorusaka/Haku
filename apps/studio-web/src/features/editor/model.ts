@@ -5,7 +5,7 @@ export type EditorPage = V1Configuration["pages"][number]
 export type DraftWidget = EditorPage["widgets"][number]
 export type GridPlacement = NonNullable<EditorPage["layouts"]["landscape"]>["placements"][number]
 export type Point = { x: number; y: number }
-export type ParkedPosition = Point & { instanceId: string; orientation: Orientation }
+export type ParkedPosition = Point & { instanceId: string; orientation: Orientation; cols?: number; rows?: number }
 export type EditorDraft = { configuration: V1Configuration; parking: ParkedPosition[] }
 export const PAGE_ORIGIN_Y = 36
 // The Sketch reference scale defines the existing canvas distances.
@@ -31,6 +31,29 @@ export function addPage(configuration: V1Configuration, id: string, name: string
     pages: [...configuration.pages, { id, name, background: null, widgets: [], layouts }],
     pageOrder: [...orderedPages(configuration).map(page => page.id), id],
     homePageId: configuration.homePageId ?? id,
+  }
+}
+
+/**
+ * Removes a page and its widgets from a draft. Home moves to the next page in order (or the one before it); the last
+ * page can't be removed. Parked positions for the page's widgets go too. Undo restores it until the draft is published.
+ */
+export function removePage(draft: EditorDraft, id: string): EditorDraft {
+  const { configuration } = draft
+  const order = orderedPages(configuration).map(page => page.id)
+  const page = configuration.pages.find(item => item.id === id)
+  if (!page || order.length < 2) return draft
+  const remaining = order.filter(item => item !== id)
+  const index = order.indexOf(id)
+  const widgets = new Set(page.widgets.map(widget => widget.id))
+  return {
+    configuration: {
+      ...configuration,
+      pages: configuration.pages.filter(item => item.id !== id),
+      pageOrder: remaining,
+      homePageId: configuration.homePageId === id ? remaining[Math.min(index, remaining.length - 1)]! : configuration.homePageId,
+    },
+    parking: draft.parking.filter(item => !widgets.has(item.instanceId)),
   }
 }
 

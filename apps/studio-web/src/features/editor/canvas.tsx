@@ -15,7 +15,7 @@ import { StatusBadge } from "@/shell/status-badge"
 import { orderedPages } from "@/features/displays/page-order"
 import { backgroundImageUrl } from "@/api/client"
 import { PAGE_BEZEL_SIZE, PAGE_ORIGIN_Y, pageOrigins, pageStyle, type DraftWidget, type EditorPage, type ParkedPosition, type Point } from "./model"
-import { defaultParking, findPlacement, findWidget, placementIssue, type Footprint, type WidgetMove } from "./placement"
+import { defaultParking, findPlacement, findWidget, parkedFootprint, placementIssue, type Footprint, type WidgetMove } from "./placement"
 import { widgetName, type BindableLight } from "./widget-inspector"
 import { defaultFootprint, footprintsFor, previewState, WidgetPreview, type CatalogEntry, type WidgetCatalog } from "./catalog"
 import "./editor.css"
@@ -377,7 +377,8 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
         const placement = findPlacement(page, orientation, widget.id)
         const entry = catalog.get(widget.definitionId)
         const footprints = footprintsFor(entry)
-        const local = gridRect(profile, placement ?? { col: 0, row: 0, ...defaultFootprint(footprints) })
+        const size = placement ?? parkedFootprint(parking, orientation, widget.id, footprints) ?? defaultFootprint(footprints)
+        const local = gridRect(profile, { col: 0, row: 0, ...size, ...placement })
         const parkingPoint = parking.find(item => item.orientation === orientation && item.instanceId === widget.id)
         const position = placement ? { x: point.x + local.x, y: point.y + local.y } :
           parkingPoint ?? defaultParking(configuration, page.id, orientation, widgetIndex)
@@ -385,7 +386,7 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
           id: widget.id, type: "widget", position: transient[widget.id] ?? position,
           width: local.width, height: local.height, measured: { width: local.width, height: local.height },
           zIndex: 2, selected: !readOnly && selectedWidgets.includes(widget.id), draggable: !readOnly, selectable: !readOnly,
-          data: { widget, rows: placement?.rows ?? defaultFootprint(footprints).rows, cols: placement?.cols ?? defaultFootprint(footprints).cols,
+          data: { widget, rows: size.rows, cols: size.cols,
             entry, resources, parked: !placement, dragging: Boolean(transient[widget.id]),
             menu: widgetMenu?.(widget.id), ringOffset: profile.gapCssPx / 2, style: styleFor(page),
             openMenu: () => { if (!selectedWidgets.includes(widget.id)) onSelectWidgets([widget.id]) } },
@@ -454,7 +455,8 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
       const [pageId, origin] = targetPage
       const col = Math.round((point.x - origin.x - profile.paddingCssPx) / stepX)
       const row = Math.round((point.y - origin.y - profile.paddingCssPx) / stepY)
-      const footprint = findPlacement(source.page, orientation, node.id) ?? defaultFootprint(footprintsFor(catalog.get(source.widget.definitionId)))
+      const footprints = footprintsFor(catalog.get(source.widget.definitionId))
+      const footprint = findPlacement(source.page, orientation, node.id) ?? parkedFootprint(parking, orientation, node.id, footprints) ?? defaultFootprint(footprints)
       return [{ id: node.id, target: { pageId, placement: { instanceId: node.id, col, row, cols: footprint.cols, rows: footprint.rows } } }]
     })
   }

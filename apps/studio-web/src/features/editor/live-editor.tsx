@@ -46,10 +46,12 @@ function EditorLoader({ displayId }: { displayId: string }) {
   })
   const { catalog, error: catalogError, retry: retryCatalog } = useWidgetCatalog(display.isSuccess)
   const spaceId = display.data?.spaceId
+  // The preview follows the devices' current state, so it refreshes while the editor is open.
   const resources = useQuery({
-    queryKey: ["spaces", spaceId, "resources"],
-    queryFn: ({ signal }) => studioApi.spaceResources(spaceId!, signal),
+    queryKey: ["spaces", spaceId, "resources", "values"],
+    queryFn: ({ signal }) => studioApi.spaceResourceValues(spaceId!, signal),
     enabled: Boolean(spaceId),
+    refetchInterval: 5000,
   })
   const siblings = useQuery({
     queryKey: ["spaces", spaceId, "displays"],
@@ -91,7 +93,7 @@ type SaveSnapshot = { document: EditorDraft; version: number; revision: string |
 type ReviewSnapshot = { document: EditorDraft; expectedRevision: string | null; published?: Draft["configuration"] }
 
 function LiveDraft({ name, displayId, initial, resources, catalog, published, ready, copyTargets }: {
-  name: string; displayId: string; initial: Draft; resources: Awaited<ReturnType<typeof studioApi.spaceResources>>
+  name: string; displayId: string; initial: Draft; resources: Awaited<ReturnType<typeof studioApi.spaceResourceValues>>
   catalog: WidgetCatalog
   published?: Pick<Revision, "id" | "configuration" | "publishedAt">; ready?: boolean
   copyTargets: { id: string; name: string }[]

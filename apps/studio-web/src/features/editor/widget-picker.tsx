@@ -9,7 +9,12 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogClose, DialogDescription, DialogPopup, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
-import { defaultFootprint, footprintsFor, newWidget, nodesOf, WidgetPreview, type CatalogEntry, type WidgetCatalog } from "./catalog"
+import { defaultFootprint, footprintsFor, newWidget, nodesOf, placementSizes, WidgetPreview, type CatalogEntry, type WidgetCatalog } from "./catalog"
+import type { Footprint } from "./placement"
+
+/** One widget at one size, as the picker offers it. */
+export type WidgetChoice = { entry: CatalogEntry; size: Footprint }
+const choiceId = (entry: CatalogEntry, size: Footprint) => `${entry.id}:${size.cols}x${size.rows}`
 
 type Category = { id: string; label: string; icon: IconSvgElement }
 const categories: Category[] = [
@@ -39,11 +44,12 @@ function categoryOf(entry: CatalogEntry) {
   return "other"
 }
 
-/** A live preview of a catalog widget at its default footprint, scaled into a card. */
-export function WidgetThumbnail({ entry, scale = 0.75 }: { entry: CatalogEntry; scale?: number }) {
-  const size = defaultFootprint(footprintsFor(entry))
+/** A live preview of a catalog widget at a footprint (its default unless given), scaled into a card. */
+export function WidgetThumbnail({ entry, scale = 0.75, footprint }: { entry: CatalogEntry; scale?: number; footprint?: Footprint }) {
+  const size = footprint ?? defaultFootprint(footprintsFor(entry))
   const { width, height } = gridRect(referenceProfile, { col: 0, row: 0, ...size })
-  return <div className="overflow-hidden" style={{ width: width * scale, height: height * scale }}>
+  // Clipped with a margin so the widget's drop shadow keeps its rounded shape instead of ending in square corners.
+  return <div className="[overflow-clip-margin:16px] [overflow:clip]" style={{ width: width * scale, height: height * scale }}>
     <div className="[&>[data-haku-display-theme]]:size-full" style={{ width, height, transform: `scale(${scale})`, transformOrigin: "top left" }}>
       <DisplaySurface><WidgetPreview widget={newWidget(entry, `preview-${entry.id}`)} entry={entry} rows={size.rows} cols={size.cols} /></DisplaySurface>
     </div>
@@ -52,14 +58,15 @@ export function WidgetThumbnail({ entry, scale = 0.75 }: { entry: CatalogEntry; 
 
 /**
  * Add widgets (Haku Flows E1): browse installed widgets by category, search them, pick several at once and add them
- * together. New widgets go on the target page where they fit; any that don't fit land in Unplaced.
+ * together. Each widget shows every size it offers, its default first; a widget is added at the size picked. New
+ * widgets go on the target page where they fit; any that don't fit land in Unplaced.
  */
 export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   catalog: WidgetCatalog
   pageName?: string
-  onAdd: (entries: CatalogEntry[]) => void
+  onAdd: (choices: WidgetChoice[]) => void
 }) {
   const [query, setQuery] = useState("")
   const [category, setCategory] = useState<string>("all")
@@ -79,7 +86,8 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
     ...extensionCategories.map(item => ({ id: item.id, label: item.section, entries: visible.filter(entry => categoryOf(entry) === item.id) })),
     ...categories.map(item => ({ ...item, entries: visible.filter(entry => categoryOf(entry) === item.id) })),
   ].filter(section => section.entries.length)
-  const selection = entries.filter(entry => chosen.includes(entry.id))
+  const choices = (entry: CatalogEntry) => placementSizes(entry).map(size => ({ entry, size, id: choiceId(entry, size) }))
+  const selection = entries.flatMap(choices).filter(choice => chosen.includes(choice.id))
 
   function close(next: boolean) {
     if (!next) { setChosen([]); setQuery(""); setCategory("all") }
@@ -120,17 +128,16 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
             {sections.length ? sections.map(section => <section key={section.id} aria-label={section.label} className="mb-6">
               <h3 className="mb-3 font-mono text-xs tracking-wider text-haku-secondary uppercase">{section.label}</h3>
               <div className="flex flex-wrap items-start gap-4">
-                {section.entries.map(entry => {
-                  const size = defaultFootprint(footprintsFor(entry))
-                  const picked = chosen.includes(entry.id)
-                  return <div key={entry.id} className="grid justify-items-start gap-2">
-                    <button type="button" tabIndex={-1} aria-hidden onClick={() => toggle(entry.id)}
+                {section.entries.flatMap(choices).map(({ entry, size, id }) => {
+                  const picked = chosen.includes(id)
+                  return <div key={id} className="grid justify-items-start gap-2">
+                    <button type="button" tabIndex={-1} aria-hidden onClick={() => toggle(id)}
                       className={cn("rounded-[18px] p-1 outline-2 outline-offset-0 transition-[outline-color]",
                         picked ? "outline outline-[var(--editor-placement-accent,#4cd2ab)]" : "outline outline-transparent hover:outline-haku-divider")}>
-                      <WidgetThumbnail entry={entry} />
+                      <WidgetThumbnail entry={entry} footprint={size} />
                     </button>
                     <label className="flex items-center gap-2 text-sm">
-                      <Checkbox checked={picked} onCheckedChange={() => toggle(entry.id)} aria-label={`${entry.title} ${size.cols}×${size.rows}`} />
+                      <Checkbox checked={picked} onCheckedChange={() => toggle(id)} aria-label={`${entry.title} ${size.cols}×${size.rows}`} />
                       {entry.title}<span className="font-mono text-xs text-haku-secondary">{size.cols}×{size.rows}</span>
                     </label>
                   </div>

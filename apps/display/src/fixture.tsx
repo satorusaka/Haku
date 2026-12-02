@@ -4,6 +4,7 @@ import '@haku/renderer-react/style.css'
 import './react-runtime.css'
 import { CustomFixture, TemplatesFixture, type Theme } from './templates-fixture.tsx'
 import { HomeFixture, mediaTiles } from './home-fixture.tsx'
+import { ShaderThumbs } from './shader-thumbs.tsx'
 
 // /display/fixture?tags adds the status tag row (R20) beside the Kitchen light.
 // /display/fixture?styles shows version 2 widgets in every display style (HAK-112); ?key=%23e8a33d picks the key colour.
@@ -19,6 +20,7 @@ createRoot(document.getElementById('app')!).render(params.has('templates')
   ? <TemplatesFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} keyColor={keyColor} lowPower={params.has('lowPower')} night={params.has('night')} />
   : params.has('home') ? <HomeFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} keyColor={keyColor} lowPower={params.has('lowPower')} />
   : params.has('media') ? <HomeFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} keyColor={keyColor} tiles={mediaTiles} />
+  : params.has('shaderThumbs') ? <ShaderThumbs appearance={params.has('light') ? 'light' : 'dark'} />
   : params.has('custom') ? <CustomFixture lowPower={params.has('lowPower')} tinted={params.has('tinted')} />
   : params.has('backgrounds')
   ? <BackgroundsFixture appearance={params.has('light') ? 'light' : 'dark'} surface={params.has('glass') ? 'glass' : 'solid'} lowPower={params.has('lowPower')} />

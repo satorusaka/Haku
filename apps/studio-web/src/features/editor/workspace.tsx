@@ -23,13 +23,13 @@ import { Brand, ShellBrand, ShellHeader, ShellHeaderActions } from "@/shell/app-
 import { useMediaQuery } from "@/shell/use-media-query"
 import { StatusBadge } from "@/shell/status-badge"
 import { EditorCanvas, EditorZoom, type EditorMenuEntry } from "./canvas"
-import { addPage, orientationLabel, reorderPage, type DraftWidget, type EditorDraft, type EditorPage } from "./model"
+import { addPage, orientationLabel, removePage, reorderPage, type DraftWidget, type EditorDraft, type EditorPage } from "./model"
 import type { ReviewTarget } from "./publish-review"
 import { createEditorStore } from "./store"
-import { defaultParking, findPlacement, findWidget, firstFree, generateMissingLayouts, insertWidget, lightFootprint, missingLayouts, moveWidgets, placementIssue, removeWidgets, type Footprint, type WidgetMove } from "./placement"
+import { defaultParking, findPlacement, findWidget, firstFree, generateMissingLayouts, insertWidget, lightFootprint, missingLayouts, moveWidgets, parkedFootprint, placementIssue, removeWidgets, type Footprint, type WidgetMove } from "./placement"
 import { WidgetInspector, type BindableLight } from "./widget-inspector"
-import { newWidget, placementSizes, type WidgetCatalog } from "./catalog"
-import { WidgetPicker } from "./widget-picker"
+import { footprintsFor, newWidget, placementSizes, type WidgetCatalog } from "./catalog"
+import { WidgetPicker, type WidgetChoice } from "./widget-picker"
 import { ScreenNeeded } from "./screen-inspector"
 import { needsScreen } from "./screen"
 import { DisplayInspector, PageInspector, type DisplaySettingsEntry } from "./inspectors"
@@ -116,6 +116,23 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     setPicker(false)
   }
 
+  /** Adds the picker's choices, each at the size picked in both orientations where it fits. */
+  function addChoices(choices: WidgetChoice[]) {
+    const pageId = selected?.id ?? pages[0]?.id
+    if (!pageId || !choices.length) return
+    let next = draft
+    const room = Math.max(0, 100 - configuration.pages.reduce((sum, page) => sum + page.widgets.length, 0))
+    const widgets = choices.slice(0, room).map(({ entry, size }) => {
+      const widget = newWidget(entry)
+      next = insertWidget(next, pageId, widget, placementSizes(entry), { landscape: size, portrait: size })
+      return widget
+    })
+    if (next === draft) return
+    commit(next)
+    setWidgetIds(widgets.map(widget => widget.id))
+    setPicker(false)
+  }
+
   /** Copies a widget onto its page with the same footprint in each orientation as the original. */
   function duplicate(copy: DraftWidget, pageId?: string) {
     const page = configuration.pages.find(item => item.widgets.some(widget => widget.id === copy.id))
@@ -181,11 +198,13 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     { label: "Move later", icon: ArrowRight02Icon, disabled: index >= total - 1, onSelect: () => change(reorderPage(configuration, page.id, 1)) },
     ...(onCopyPage && copyTargets.length ? [{ label: "Copy to display…", icon: Copy01Icon, separatorBefore: true,
       onSelect: () => setCopying({ page, targetId: copyTargets.length === 1 ? copyTargets[0]!.id : null, busy: false }) }] : []),
+    { label: "Delete page", icon: Delete02Icon, destructive: true, separatorBefore: true, disabled: total < 2,
+      onSelect: () => { commit(removePage(draft, page.id)); selectPage() } },
   ]
   const pageActions = (page: EditorPage, index: number, total: number) => readOnly ? null : <ActionMenu variant="ghost" label={`Actions for ${page.name}`}>
     {pageMenu(page, index, total).map(entry => <Fragment key={entry.label}>
       {entry.separatorBefore && <MenuSeparator />}
-      <MenuItem disabled={entry.disabled} onClick={entry.onSelect}>{entry.icon && <StudioIcon icon={entry.icon} />}{entry.label}</MenuItem>
+      <MenuItem disabled={entry.disabled} variant={entry.destructive ? "destructive" : "default"} onClick={entry.onSelect}>{entry.icon && <StudioIcon icon={entry.icon} />}{entry.label}</MenuItem>
     </Fragment>)}
   </ActionMenu>
 
@@ -329,6 +348,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
             selectedCount={widgetIds.length}
             widget={picked.widget} page={picked.page} pages={pages}
             placement={findPlacement(picked.page, orientation, picked.widget.id)} resources={resources} entry={catalog.get(picked.widget.definitionId)}
+            parked={parkedFootprint(draft.parking, orientation, picked.widget.id, footprintsFor(catalog.get(picked.widget.definitionId)))}
             onEdit={widget => change({ ...configuration, pages: configuration.pages.map(page => page.id === picked.page.id
               ? { ...page, widgets: page.widgets.map(item => item.id === widget.id ? widget : item) } : page) })}
             onMove={target => move([{ id: picked.widget.id, target }])}
@@ -353,7 +373,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
       </aside>
     </div> : narrowContent}
     <WidgetPicker open={picker} onOpenChange={setPicker} catalog={catalog} pageName={selected?.name ?? pages[0]?.name}
-      onAdd={entries => addWidgets(entries.map(entry => newWidget(entry)))} />
+      onAdd={choices => addChoices(choices)} />
     <Dialog open={Boolean(copying)} onOpenChange={open => { if (!open && !copying?.busy) setCopying(null) }}>
       {copying && <DialogPopup showCloseButton={false}>
         <form onSubmit={event => void copyPage(event)}>

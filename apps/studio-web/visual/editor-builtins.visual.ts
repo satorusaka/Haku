@@ -9,10 +9,11 @@ test("Clock and Text come from the picker, follow the display clock, and take th
   await page.getByRole("button", { name: "Add widget", exact: true }).click()
   const picker = page.getByRole("dialog", { name: "Add widgets" })
   await picker.getByRole("button", { name: /^Time & date/ }).click()
-  await expect(picker.getByRole("region", { name: "Time & date" }).locator("time.hd2-value")).toHaveText("09:41")
+  // Every size of Clock shows, each following the display clock.
+  await expect(picker.getByRole("region", { name: "Time & date" }).locator("time.hd2-value").first()).toHaveText("09:41")
   await picker.getByRole("button", { name: /^All widgets/ }).click()
-  await picker.getByRole("checkbox", { name: /^Clock / }).click()
-  await picker.getByRole("checkbox", { name: /^Text / }).click()
+  await picker.getByRole("checkbox", { name: /^Clock / }).first().click()
+  await picker.getByRole("checkbox", { name: /^Text / }).first().click()
   await expect(picker).toHaveScreenshot("E1-picker-builtins.png", { scale: "css" })
   await picker.getByRole("button", { name: "Add 2 widgets" }).click()
 
