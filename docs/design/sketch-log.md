@@ -91,7 +91,7 @@ Screen copy follows the current Studio and display apps and the ADRs (pairing li
   - Studio / Segmented item and Studio / Canvas selection (Zoom 100% / 55%).
   - Display / LED and Display / Dot meter.
   - Brand / Logo placeholder.
-- **Icons:** 66 Hugeicons Stroke Rounded components (`Icon / name`), recolored by tinting a 16/20 px icon slot.
+- **Icons:** 66 Hugeicons Stroke Rounded components (`Icon / name`), recolored by tinting a 16/20 px icon slot. Since 2026-12-03, Phosphor `Icon / name / Regular` and `Icon / name / Fill` Graphic symbols, swapped in place so instances kept their overrides ([ADR-034](../decisions/ADR-034-phosphor-icons.md)).
 - **Studio components:**
   - Button (Type × State × Size), Icon button, Input, Select, Checkbox, Switch, Nav item.
   - Segmented (2–4), Field (Input, Select, Segmented), Dialog, Key-value row.

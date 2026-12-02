@@ -22,7 +22,7 @@ Use the [design direction](../direction.md) with [Haku Flows](https://sketch.com
 
 - Display tokens preserve the Haku Theme and Haku Key values for the bespoke Display Runtime and shared renderer. Apply them at each Display theme boundary, including Studio preview. Display key names are Cyan (default), Signal, Amber, Phosphor and Violet. Display focus uses its key colour.
 - The stylesheet documents the separate boundaries using `data-haku-studio` and `data-haku-display-theme`. `data-theme="light"` selects the light values on the relevant boundary, and `data-key` selects the LED preset on the Display boundary. Keep the Display utilities in the Display styling path.
-- Display uses Geist, Geist Mono, Hugeicons Stroke Rounded, a 4 px spacing base and themed tile and well radii. The Display timing and Glass readability proposals still need validation on hardware.
+- Display uses Geist, Geist Mono, Phosphor icons ([ADR-034](../../decisions/ADR-034-phosphor-icons.md)), a 4 px spacing base and themed tile and well radii. The Display timing and Glass readability proposals still need validation on hardware.
 
 ## Breakpoints and first flow
 

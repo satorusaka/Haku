@@ -42,4 +42,4 @@ After reconciliation and foundation work, the owner approves these four screens 
 
 ## Choices for design review
 
-Review the Display palette (Cyan default key), type (Geist and Geist Mono) and icons (Hugeicons) against real states on real screens. Review the device settings entry, gesture rules, and surface treatments on the reference display. Full Page slots, template names, expansion of the widget catalog, and the wider public SDK can be refined after those core views.
+Review the Display palette (Cyan default key), type (Geist and Geist Mono) and icons (Phosphor Regular and Fill, and the provisional blinds, curtains and power-socket glyphs) against real states on real screens. Review the device settings entry, gesture rules, and surface treatments on the reference display. Full Page slots, template names, expansion of the widget catalog, and the wider public SDK can be refined after those core views.
