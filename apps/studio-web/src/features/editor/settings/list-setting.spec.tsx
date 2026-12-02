@@ -98,4 +98,21 @@ describe("ListSetting", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "e" }))
     expect(onChange).toHaveBeenCalledWith(["a", "b", "c", "d"])
   })
+
+  it("a ticked item the unit doesn't offer says so and can be unticked, even at min", () => {
+    const onChange = draw(list({ min: 1, offeredBy: { input: "climate", field: "modes" } }), ["dry"], { boundValues: { climate: { modes: ["cool"] } } })
+    const box = screen.getByRole("checkbox", { name: /Dry/ })
+    expect(within(box.closest("label")!).getByText("Not offered by this unit")).toBeVisible()
+    expect(box).not.toHaveAttribute("aria-disabled", "true")
+    fireEvent.click(box)
+    expect(onChange).toHaveBeenCalledWith([])
+  })
+
+  it("an unbound input list shows saved items neutrally", () => {
+    draw(list({ of: { choices: { from: { input: "climate", field: "modes" } } } }), ["eco", "away"])
+    expect(screen.getByText("Choose a resource first")).toBeVisible()
+    expect(screen.queryByText("No longer offered")).toBeNull()
+    expect(order().map(text => text.trim())).toEqual(["eco", "away"])
+    expect(screen.getByRole("checkbox", { name: "eco" })).toBeChecked()
+  })
 })

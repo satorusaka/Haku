@@ -45,13 +45,15 @@ export function ListSetting({ name, declaration, value, onChange, context }: {
   const offeredList = declaration.offeredBy ? live(declaration.offeredBy.input, declaration.offeredBy.field) : null
   const offered = (item: string) => offeredList === null || offeredList.includes(item)
 
+  // With no resource bound nothing is known, so saved items show neutrally instead of "No longer offered".
+  const unbound = fromInput && live(choices.from.input, choices.from.field) === null
   const following = value === null
   const explicit = Array.isArray(value) ? strings(value) : []
   const ticked = following ? available.filter(choice => offered(choice.value)).slice(0, declaration.max).map(choice => choice.value) : explicit
   const known = new Map(available.map(choice => [choice.value, choice]))
   const rows: Row[] = [
     ...ticked.map(item => ({ value: item, label: known.get(item)?.label ?? item, icon: known.get(item)?.icon, ticked: true,
-      offered: known.has(item) && offered(item), known: known.has(item) })),
+      offered: unbound || (known.has(item) && offered(item)), known: unbound || known.has(item) })),
     ...available.filter(choice => !ticked.includes(choice.value)).map(choice => ({ ...choice, ticked: false, offered: offered(choice.value), known: true })),
   ]
   const atMax = ticked.length >= declaration.max
@@ -74,7 +76,7 @@ export function ListSetting({ name, declaration, value, onChange, context }: {
       <span className="font-mono text-xs text-haku-secondary">{ticked.length} of {declaration.max}</span>
     </div>
     {following && <p className="text-xs text-haku-secondary">Following the device</p>}
-    {fromInput && live(choices.from.input, choices.from.field) === null && <p className="text-xs text-haku-secondary">Choose a resource first</p>}
+    {unbound && <p className="text-xs text-haku-secondary">Choose a resource first</p>}
     <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[restrictToVerticalAxis]} onDragEnd={end}
       accessibility={{
         screenReaderInstructions: { draggable: "Press space to pick up the item, the arrow keys to move it, and space again to drop it." },
@@ -85,7 +87,7 @@ export function ListSetting({ name, declaration, value, onChange, context }: {
           {rows.map(row => {
             const index = ticked.indexOf(row.value)
             return <ListRow key={row.value} row={row} sortable={row.ticked} first={index === 0} last={index === ticked.length - 1}
-              disabled={!row.ticked && (atMax || !row.offered)} lockedOn={row.ticked && row.known && atMin && (declaration.min ?? 0) > 0}
+              disabled={!row.ticked && (atMax || !row.offered)} lockedOn={row.ticked && row.known && row.offered && atMin && (declaration.min ?? 0) > 0}
               onToggle={on => toggle(row.value, on)} onMove={offset => move(index, index + offset)}
               onRemove={() => onChange(ticked.filter(other => other !== row.value))} />
           })}
@@ -101,7 +103,7 @@ function ListRow({ row, sortable, first, last, disabled, lockedOn, onToggle, onM
   onToggle: (on: boolean) => void; onMove: (offset: number) => void; onRemove: () => void
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: row.value, disabled: !sortable })
-  const note = !row.known ? "No longer offered" : !row.offered && !row.ticked ? "Not offered by this unit" : null
+  const note = !row.known ? "No longer offered" : !row.offered ? "Not offered by this unit" : null
   return <li ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }}
     className={cn("relative flex items-center gap-1 rounded-md", isDragging && "z-10 bg-haku-surface shadow-md")}>
     <span className="size-8 shrink-0">{sortable && <Menu>
