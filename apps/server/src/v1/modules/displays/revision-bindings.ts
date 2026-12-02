@@ -1,4 +1,4 @@
-import { v1SnapshotMaxBytes, v2StandardCapabilities, v2WorstCaseValue } from '@haku/contracts'
+import { v1SnapshotMaxBytes, v2SettingValueIssue, v2StandardCapabilities, v2WorstCaseValue } from '@haku/contracts'
 import type { FieldIssue, V1Configuration, V1RuntimeInputState, V1RuntimeWidgetState } from '@haku/contracts'
 import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
@@ -89,8 +89,8 @@ export async function prepareRevisionBindings(
         }
       }
       for (const [key, value] of Object.entries(widget.settings)) {
-        const defaultValue = manifest.settingDefaults[key]
-        if (!Object.hasOwn(manifest.settingDefaults, key) || (defaultValue !== null && typeof defaultValue !== typeof value)) {
+        const declaration = Object.hasOwn(manifest.settings, key) ? manifest.settings[key] : undefined
+        if (!declaration || v2SettingValueIssue(declaration, value) !== null) {
           issue(path + '/settings/' + key, 'INVALID_WIDGET_SETTING', 'Use a declared setting with a compatible value.')
         }
       }
