@@ -142,7 +142,9 @@ describe('split stepper', () => {
     expect(split).toHaveAttribute('data-controls', 'trailing')
     expect(split.querySelector('.hd2-split-caption')).toHaveTextContent('Target')
     expect(split.querySelector('.hd2-value')).toHaveTextContent('24.0°')
-    expect(split.querySelectorAll('.hd2-split-rule')).toHaveLength(2)
+    // One hairline, on the controls' side only: nothing behind or beside the value.
+    expect(split.querySelectorAll('.hd2-split-rule')).toHaveLength(1)
+    expect(split.lastElementChild).toHaveClass('hd2-split-rule')
     expect(document.querySelectorAll('.hd2-half')).toHaveLength(2)
     expect(document.querySelector('article')).toHaveAttribute('data-presentation', 'split')
     fireEvent.click(screen.getByRole('button', { name: 'Increase' }))

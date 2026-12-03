@@ -520,7 +520,7 @@
 [data-haku-display-theme] .hd2-region[data-axis="vertical"] .hd2-stepper-face > .hd2-surface-content { grid-row: 2; align-self: start; padding-block-start: calc(var(--hd2-space) * 2.25); }
 
 /* Split stepper (display additions): the caption sits over the value, which is centred on the horizontal divider; the divider
-   breaks around the value. The controls sit at one edge, + above − (or chevrons), each centred in its half, which is its touch
+   is drawn only under the controls. The controls sit at one edge, + above − (or chevrons), each centred in its half, which is its touch
    target. Pixel values are from the Haku DS board "Catalog · Climate" (a 305 px, 4 cell tile), scaled by the cell pitch. */
 [data-haku-display-theme] [data-presentation="split"] { --hd2-u: calc(var(--hd2-scale) * 1px); }
 [data-haku-display-theme] [data-presentation="split"] .hd2-half { padding-inline: var(--hd2-pad); }
@@ -531,14 +531,11 @@
 [data-haku-display-theme] .hd2-split-readout { position: relative; display: flex; flex: none; align-items: center; min-width: 0; }
 [data-haku-display-theme] .hd2-split-readout > .hd2-value { white-space: nowrap; line-height: calc(35 * var(--hd2-u)); }
 [data-haku-display-theme] .hd2-split-caption { position: absolute; bottom: 100%; inset-inline-start: var(--hd2-u); white-space: nowrap; color: var(--hd2-secondary); font: 400 var(--hd2-type-label)/calc(16 * var(--hd2-u)) "Geist Variable", ui-sans-serif, system-ui, sans-serif; }
-/* Controls at the trailing edge: 9 px of rule, the value, then rule out to the edge, under the controls. */
-[data-haku-display-theme] .hd2-split[data-controls="trailing"] > [data-side="before"] { width: calc(9 * var(--hd2-u)); }
-[data-haku-display-theme] .hd2-split[data-controls="trailing"] > .hd2-split-readout { margin-inline: calc(9 * var(--hd2-u)) var(--hd2-u); }
-[data-haku-display-theme] .hd2-split[data-controls="trailing"] > [data-side="after"] { flex: 1; }
-/* Controls at the leading edge: rule under the controls, the value, then 9 px of rule to the edge. */
-[data-haku-display-theme] .hd2-split[data-controls="leading"] > [data-side="before"] { width: calc(49 * var(--hd2-u)); }
+/* The hairline runs across the controls' column only (58 px trailing, 49 px leading on the board), nothing behind or beside the value. */
+[data-haku-display-theme] .hd2-split[data-controls="trailing"] > .hd2-split-readout { flex: 1; margin-inline-start: calc(18 * var(--hd2-u)); }
+[data-haku-display-theme] .hd2-split[data-controls="trailing"] > .hd2-split-rule { width: calc(58 * var(--hd2-u)); }
+[data-haku-display-theme] .hd2-split[data-controls="leading"] > .hd2-split-rule { width: calc(49 * var(--hd2-u)); }
 [data-haku-display-theme] .hd2-split[data-controls="leading"] > .hd2-split-readout { flex: 1; margin-inline-start: calc(10 * var(--hd2-u)); }
-[data-haku-display-theme] .hd2-split[data-controls="leading"] > [data-side="after"] { width: calc(9 * var(--hd2-u)); }
 
 /* A chip toggle inside a tile (ADR-032) is the icon switch's chip as a button: the chip is the state and the target. */
 [data-haku-display-theme] button.hd2-chip { all: unset; display: grid; flex: none; place-items: center; box-sizing: border-box; width: var(--hd2-chip); height: var(--hd2-chip); border-radius: 50%; background: var(--hd2-chip-off); cursor: pointer; -webkit-tap-highlight-color: transparent; }
