@@ -131,8 +131,8 @@ type Control = { input: string; action: string }
 /**
  * Surface controls (ADR-032): a control that is a layout's root owns the whole tile, and its optional `content`
  * draws on the surface. Content never takes touches of its own, so it may not hold controls. A control with content
- * may also be a region: a child of the root horizontal stack, which owns that part of the tile to its edges (the
- * target stepper of a climate tile, HAK-144).
+ * may also be a region: a child of the root horizontal stack, or of a horizontal stack directly inside a vertical
+ * root, which owns that part of the tile to its edges (the target stepper of a climate tile, HAK-144).
  */
 type SurfaceContent = { content?: V2WidgetNode[] }
 export type V2Axis = 'horizontal' | 'vertical'
@@ -451,7 +451,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
 
   // item is the element schema of the innermost repeat, when the repeat's items resolve to a typed list.
   // itemSource is the list setting the innermost repeat walks, which gives item.label and the item icon.
-  type Ctx = { inRepeat: boolean; item?: V2ValueSchema; itemSource?: { setting: string }; inContent?: boolean; region?: boolean }
+  type Ctx = { verticalRoot?: boolean; inRepeat: boolean; item?: V2ValueSchema; itemSource?: { setting: string }; inContent?: boolean; region?: boolean }
   function checkExpression(value: V2Expression, path: (string | number)[], ctx: Ctx) {
     let operations = 0
     function visit(expr: V2Expression, at: (string | number)[]): V2ValueSchema | undefined {
@@ -623,9 +623,12 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
       if (item.when !== undefined) checkExpression(item.when, [...at, 'when'], ctx)
       switch (item.type) {
         case 'stack': case 'grid': case 'overlay': case 'well': {
-          // Only the children of the root horizontal stack are regions that may be surface controls.
-          const region = depth === 1 && item.type === 'stack' && item.axis === 'horizontal'
-          item.children.forEach((child, i) => visit(child, [...at, 'children', i], depth + 1, { ...ctx, region }, multiplier))
+          // Regions that may be surface controls: the children of the root horizontal stack, or of a horizontal stack
+          // directly inside a vertical root (a climate tile's rows of regions).
+          const horizontal = item.type === 'stack' && item.axis === 'horizontal'
+          const region = horizontal && (depth === 1 || (depth === 2 && !!ctx.verticalRoot))
+          const verticalRoot = depth === 1 && item.type === 'stack' && item.axis !== 'horizontal'
+          item.children.forEach((child, i) => visit(child, [...at, 'children', i], depth + 1, { ...ctx, region, verticalRoot }, multiplier))
           return
         }
         case 'repeat': {
@@ -686,7 +689,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
           // Content on the surface never takes touches (ADR-032), and only the layout's root is a surface control.
           if (ctx.inContent) invalid(at, 'A surface control draws its content on the surface; content may not hold controls.')
           if (item.content && depth !== 1 && !ctx.region) {
-            invalid([...at, 'content'], 'Only the layout root, or a region of its horizontal stack, may be a surface control with content.')
+            invalid([...at, 'content'], 'Only children of the root horizontal stack, or of a horizontal stack directly inside a vertical root, can be regions.')
           }
           if (item.type === 'toggle' && item.icon) {
             if (item.presentation !== 'chip' || item.content || depth === 1) invalid([...at, 'icon'], 'Only a chip toggle inside a tile takes an icon; a surface toggle draws its content.')

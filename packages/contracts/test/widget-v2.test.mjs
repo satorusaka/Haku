@@ -215,6 +215,29 @@ test('a region of the root horizontal stack may be a surface control, and a chip
   assert.deepEqual(paths(root), ['layouts.0.root.icon'])
 })
 
+test('a region may also be a child of a horizontal stack directly inside a vertical root (ADR-032 amendment)', () => {
+  const message = 'Only children of the root horizontal stack, or of a horizontal stack directly inside a vertical root, can be regions.'
+  const messages = result => result.error.issues.map(issue => issue.message)
+  const nested = v2WidgetPackageSchema.safeParse(withLayouts([{ footprint: '4x2', root: { type: 'stack', axis: 'vertical', children: [
+    { type: 'stack', axis: 'horizontal', children: [surfaceSwitch(), surfaceSwitch()] },
+  ] } }]))
+  assert.ok(nested.success, JSON.stringify(nested.error?.issues))
+  const defaultAxis = v2WidgetPackageSchema.safeParse(withLayouts([{ footprint: '4x2', root: { type: 'stack', children: [
+    { type: 'stack', axis: 'horizontal', children: [surfaceSwitch()] },
+  ] } }]))
+  assert.ok(defaultAxis.success, JSON.stringify(defaultAxis.error?.issues))
+  const tooDeep = v2WidgetPackageSchema.safeParse(withLayouts([{ footprint: '4x2', root: { type: 'stack', axis: 'vertical', children: [
+    { type: 'stack', axis: 'horizontal', children: [{ type: 'stack', axis: 'vertical', children: [surfaceSwitch()] }] },
+  ] } }]))
+  assert.deepEqual(paths(tooDeep), ['layouts.0.root.children.0.children.0.children.0.content'])
+  assert.deepEqual(messages(tooDeep), [message])
+  const underHorizontalRoot = v2WidgetPackageSchema.safeParse(withLayouts([{ footprint: '4x2', root: { type: 'stack', axis: 'horizontal', children: [
+    { type: 'stack', axis: 'horizontal', children: [surfaceSwitch()] },
+  ] } }]))
+  assert.deepEqual(paths(underHorizontalRoot), ['layouts.0.root.children.0.children.0.content'])
+  assert.deepEqual(messages(underHorizontalRoot), [message])
+})
+
 test('a slider takes an axis and a tap that toggles power with a boolean action', () => {
   const dimmer = { 'test.dimmer.v1': {
     report: { type: 'object', properties: { isOn: { type: 'boolean' }, level: { type: 'integer', minimum: 0, maximum: 100 } }, required: ['isOn'] },

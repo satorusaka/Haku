@@ -363,3 +363,26 @@ describe('tinted weather (ADR-032)', async () => {
     expect(tint()).toMatch(/#[0-9a-f]{6}/)
   })
 })
+
+describe('nested regions', () => {
+  const stepper: V2WidgetNode = { type: 'stepper', axis: 'vertical', input: 'x', action: 'setTarget', value: { bind: 'x.target' }, min: 16, max: 30, step: 0.5, unit: '°',
+    content: [{ type: 'text', text: 'Target', role: 'label' }] }
+  const power: V2WidgetNode = { type: 'toggle', input: 'x', action: 'setPower', value: { bind: 'x.isOn' }, content: [{ type: 'text', text: 'Power', role: 'label' }] }
+  const root: V2WidgetNode = { type: 'stack', axis: 'vertical', children: [
+    { type: 'stack', axis: 'horizontal', children: [stepper, power] },
+  ] }
+  const report = { isOn: true, unit: '°C', min: 16, max: 30, step: 0.5, target: 21 }
+
+  it('steps up in the upper half and down in the lower half, and the sibling region keeps its own control', () => {
+    const intents = mount('climate.control.v1', '4x2', root, report, ['setTarget', 'setPower'])
+    fireEvent.click(screen.getByRole('button', { name: 'Increase' }))
+    act(() => { vi.advanceTimersByTime(700) })
+    fireEvent.click(screen.getByRole('button', { name: 'Decrease' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Decrease' }))
+    act(() => { vi.advanceTimersByTime(700) })
+    expect(intents.map(intent => [intent.action, intent.args])).toEqual([['setTarget', { target: 21.5 }], ['setTarget', { target: 20.5 }]])
+    intents.length = 0
+    fireEvent.click(screen.getByText('Power'))
+    expect(intents.map(intent => [intent.action, intent.args])).toEqual([['setPower', { isOn: false }]])
+  })
+})
