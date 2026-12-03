@@ -67,6 +67,14 @@ export const mediaTiles: Tile[] = [
   { name: 'Idle 4x2', col: 4, row: 4, cols: 4, rows: 2, pkg: builtin('media'), input: 'media', value: idle, actions: mediaActions, label: 'Living Room' },
 ]
 
+/** /display/fixture?climate: the Climate built-in at 4x4 (mode row, cool selected, fan mode quiet, target 24) beside the 4x2. */
+const cooling = { isOn: true, mode: 'cool', modes: ['off', 'auto', 'heat', 'cool', 'dry', 'fan_only'], action: 'cooling', current: 33.5, target: 24, unit: '°C', min: 16, max: 30, step: 0.5,
+  fanMode: 'quiet', fanModes: ['auto', 'quiet', 'low', 'high'], swing: 'off', swingModes: ['off', 'vertical'], swingHorizontal: null, swingHorizontalModes: [] }
+export const climateTiles: Tile[] = [
+  { name: 'Climate 4x4', col: 0, row: 0, cols: 4, rows: 4, pkg: builtin('climate'), input: 'climate', value: cooling, actions: ['setPower', 'setMode', 'setFanMode', 'setTarget'], label: 'Living Room' },
+  { name: 'Climate 4x2', col: 4, row: 0, cols: 4, rows: 2, pkg: builtin('climate'), input: 'climate', value: cooling, actions: ['setPower', 'setMode', 'setFanMode', 'setTarget'], label: 'Living Room' },
+]
+
 function artwork() {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3c4f8c"/><stop offset="1" stop-color="#c0603e"/></linearGradient></defs><rect width="256" height="256" fill="url(#g)"/></svg>`
   return `data:image/svg+xml,${encodeURIComponent(svg)}`
@@ -94,6 +102,8 @@ function HomeTile({ tile, index, style }: { tile: Tile; index: number; style: Di
         if ('level' in args) { next.level = args.level; next.isOn = Number(args.level) > 0 }
         if ('locked' in args) next.locked = args.locked
         if ('target' in args) next.target = args.target
+        if ('mode' in args) next.mode = args.mode
+        if ('fanMode' in args) next.fanMode = args.fanMode
         if (intent.action === 'pause') next.state = 'paused'
         if (intent.action === 'play') next.state = 'playing'
         return next

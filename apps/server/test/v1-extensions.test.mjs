@@ -417,8 +417,9 @@ test('migration 0056 refuses old-form extension packages and re-seeds the built-
     } finally { await admin.end() }
   })
   await admin.query(`CREATE ROLE ${role} LOGIN`)
-  const migrations = await readV1Migrations()
-  const before = migrations.filter(migration => migration.name < '0056_')
+  const all = await readV1Migrations()
+  const before = all.filter(migration => migration.name < '0056_')
+  const migrations = all.filter(migration => migration.name < '0057_')
   assert.equal(migrations.length, before.length + 1)
 
   async function open(name) {
