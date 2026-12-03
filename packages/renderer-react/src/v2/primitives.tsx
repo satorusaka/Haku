@@ -130,7 +130,7 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
       </div>
     }
     case 'shape':
-      return <span key={path} {...common} className="hd2-shape" data-shape={node.shape} style={{ background: resolveColor(node.fill, context, node.accent, 'fill') }} />
+      return <span key={path} {...common} className="hd2-shape" data-shape={node.shape} style={node.shape === 'rule' ? undefined : { background: resolveColor(node.fill, context, node.accent, 'fill') }} />
     case 'ring': {
       const value = percent(evaluate(node.value, context.scope))
       const color = resolveColor(node.color, context, node.accent ?? true, 'fill') ?? 'var(--hd2-accent)'
@@ -166,9 +166,12 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
         return [name, value === null || typeof value !== 'object' ? value : null]
       }))
       const name = label ?? `${display(context.scope.settings.label ?? context.manifest.title)} ${node.action}`
-      return <button key={path} {...common} type="button" className="hd2-button" data-presentation={node.presentation === 'pill' ? (label ? 'pill' : 'round') : undefined} disabled={!ready} aria-label={label ? undefined : name}
+      // A chip is a bare glyph: its label names it for screen readers, and `accent` marks the selected one.
+      const chip = node.presentation === 'chip'
+      return <button key={path} {...common} type="button" className="hd2-button" data-presentation={chip ? 'chip' : node.presentation === 'pill' ? (label ? 'pill' : 'round') : undefined}
+        disabled={!ready} aria-label={label && !chip ? undefined : name} aria-pressed={chip ? !!node.accent : undefined}
         onClick={() => { if (ready) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args }) }}>
-        {node.icon && <Icon data={iconData(node.icon, context)} />}{label && <span>{label}</span>}
+        {node.icon && <Icon data={iconData(node.icon, context)} />}{label && !chip && <span>{label}</span>}
       </button>
     }
     case 'slider':
@@ -187,7 +190,7 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
           const next = stepOption(options, reported, direction)
           if (ready && next !== undefined) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg]: next } })
         }
-        const text = typeof reported === 'string' ? optionLabel(reported) : '—'
+        const text = typeof reported === 'string' ? optionLabel(reported, node.labels) : '—'
         return <div key={path} {...common} className="hd2-stepper" role="group" aria-label={`${label} ${node.action}`} {...holdGesture}>
           <button type="button" disabled={!ready || stepOption(options, reported, -1) === undefined} aria-label="Previous option" onClick={() => go(-1)}>
             <Icon data={namedIcons['chevron-down']} /></button>

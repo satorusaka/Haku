@@ -125,7 +125,7 @@ export const Button = (input: string, action: string, options: Options<'button',
   ({ type: 'button', ...options, input, action })
 export const Slider = (input: string, action: string, value: Expr, range: { min: number; max: number; step?: number }, options: ControlOptions<'slider'> = {}): V2WidgetNode =>
   ({ type: 'slider', ...options, input, action, value, min: range.min, max: range.max, step: range.step ?? 1 })
-export const Stepper = (input: string, action: string, value: Expr, range: { min: number; max: number; step?: number }, options: ControlOptions<'stepper'> = {}): V2WidgetNode =>
+export const Stepper = (input: string, action: string, value: Expr, range: { min: number; max: number; step?: number }, options: Omit<ControlOptions<'stepper'>, 'labels'> = {}): V2WidgetNode =>
   ({ type: 'stepper', ...options, input, action, value, min: range.min, max: range.max, step: range.step ?? 1 })
 /** A stepper through a list of text options (a fan mode): up is the next option, down the previous; the action gets the option. */
 export const ListStepper = (input: string, action: string, value: Expr, items: string | { bind: string }, options: ControlOptions<'stepper'> = {}): V2WidgetNode =>

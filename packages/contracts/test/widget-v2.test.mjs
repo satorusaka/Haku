@@ -321,7 +321,8 @@ test('a widget declares typed settings', () => {
 test('settingDefaults is no longer accepted', () => {
   const result = v2WidgetPackageSchema.safeParse({ ...light, settingDefaults: { label: 'Lamp' } })
   assert.equal(result.success, false)
-  assert.ok(result.error.issues.some(issue => issue.code === 'unrecognized_keys'))
+  // The old form gets a targeted message, not a bare "unrecognized key".
+  assert.deepEqual(result.error.issues.map(issue => [issue.path.join('.'), issue.message]), [['settingDefaults', 'settingDefaults was replaced by settings (see ADR-035)']])
 })
 
 test('declarations are checked', () => {
@@ -448,7 +449,8 @@ test('v2RepeatItemSetting finds the list setting a repeat walks', () => {
 const withStepper = stepper => {
   const pkg = structuredClone(withSettings({}, { climate: { capability: 'climate.control.v1' } }))
   pkg.layouts[0].root.children = pkg.layouts[0].root.children.slice(0, 3) // earlier tests push onto the shared fixture
-  pkg.layouts[0].root.children.push({ type: 'stepper', input: 'climate', ...stepper })
+  // A split stepper is a region, so it sits in a row directly inside the vertical root.
+  pkg.layouts[0].root.children.push({ type: 'stack', axis: 'horizontal', children: [{ type: 'stepper', input: 'climate', ...stepper }] })
   return v2WidgetPackageSchema.safeParse(pkg)
 }
 const fan = { action: 'setFanMode', value: { bind: 'climate.fanMode' }, options: { bind: 'climate.fanModes' } }
@@ -466,11 +468,23 @@ test('a list stepper takes options in place of min, max and step', () => {
   assert.equal(withStepper({ ...fan, action: 'setTarget' }).success, false)
 })
 
+test('a list stepper may name options with labels, and only a list stepper', () => {
+  assert.ok(withStepper({ ...fan, labels: { medium: 'Mid' } }).success)
+  assert.equal(withStepper({ ...fan, labels: { medium: 'A name far too long' } }).success, false)
+  assert.equal(withStepper({ ...fan, labels: Object.fromEntries(Array.from({ length: 17 }, (_, i) => [`m${i}`, 'M'])) }).success, false)
+  assert.equal(withStepper({ action: 'setTarget', value: { bind: 'climate.target' }, min: 1, max: 5, step: 1, labels: { 1: 'One' } }).success, false)
+})
+
 test('split presentation, caption and controls belong to steppers only, and caption needs split', () => {
   const numeric = { action: 'setTarget', value: { bind: 'climate.target' }, min: 16, max: 30, step: 0.5 }
   assert.ok(withStepper({ ...numeric, presentation: 'split', caption: 'Target' }).success)
   assert.equal(withStepper({ ...numeric, caption: 'Target' }).success, false)
   assert.equal(withStepper({ ...numeric, controls: 'leading' }).success, false)
+  // Outside a row of regions a split stepper is rejected, as a control with content is.
+  const stray = structuredClone(withSettings({}, { climate: { capability: 'climate.control.v1' } }))
+  stray.layouts[0].root.children = stray.layouts[0].root.children.slice(0, 3)
+  stray.layouts[0].root.children.push({ type: 'stepper', input: 'climate', ...numeric, presentation: 'split' })
+  assert.equal(v2WidgetPackageSchema.safeParse(stray).success, false)
   const toggle = structuredClone(withSettings({}, { climate: { capability: 'climate.control.v1' } }))
   toggle.layouts[0].root.children = toggle.layouts[0].root.children.slice(0, 3)
   toggle.layouts[0].root.children.push({ type: 'toggle', input: 'climate', action: 'setPower', value: { bind: 'climate.isOn' }, presentation: 'split' })

@@ -33,6 +33,30 @@ const definitionIds: Record<string, string> = {
   'haku.readout': 'c1a2b3c4-d5e6-4f70-8a91-b2c3d4e5f661',
 }
 
+// With --seed haku.climate,haku.mode it prints the single-widget seeds (the 0055 form) for the named built-ins, under a header
+// comment you add by hand; the version ids are random, so print once:
+//   node packages/sdk/builtins/seed-sql.ts --seed haku.climate,haku.mode
+const seedFlag = process.argv.indexOf('--seed')
+if (seedFlag !== -1) {
+  const keys = (process.argv[seedFlag + 1] ?? '').split(',').filter(Boolean)
+  if (keys.length === 0) throw new Error('--seed takes a comma-separated list of widget keys.')
+  const parts: string[] = []
+  for (const key of keys) {
+    const pkg = Object.values(builtins).find((entry) => entry.package.key === key)?.package
+    const definition = definitionIds[key]
+    if (!pkg || !definition) throw new Error(`No built-in ${key}.`)
+    const version = randomUUID()
+    parts.push(`INSERT INTO haku_v1.widget_version_releases (definition_id, release) VALUES ('${definition}', '${pkg.release}');
+INSERT INTO haku_v1.widget_versions (definition_id, id, release, digest, artifact)
+VALUES ('${definition}', '${version}', '${pkg.release}', '${widgetPackageDigest(pkg)}', $widget$
+${JSON.stringify(pkg, null, 2)}
+$widget$::jsonb);
+UPDATE haku_v1.widget_definitions SET previous_version_id = active_version_id, active_version_id = '${version}' WHERE id = '${definition}';`)
+  }
+  console.log(parts.join('\n'))
+  process.exit(0)
+}
+
 if (process.argv.includes('--declared-settings')) {
   const parts = [`-- Widgets declare their settings (typed \`settings\`) instead of \`settingDefaults\`. Every built-in is re-seeded with a patch
 -- release in the new form and published displays follow it. Nothing is deployed, so imported and extension widgets in the old

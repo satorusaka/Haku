@@ -13,15 +13,11 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu"
 import { cn } from "@/lib/utils"
-import { fieldLabel, isIconName, type SettingContext } from "./setting-field"
+import { fieldLabel, isIconName, reportedAt, type SettingContext } from "./setting-field"
 
 type ListDeclaration = Extract<V2SettingDeclaration, { kind: "list" }>
 type Row = { value: string; label: string; icon?: string; ticked: boolean; offered: boolean; known: boolean }
 
-/** A dotted path into a report: "modes" or "capabilities.modes". */
-function reportedAt(report: unknown, path: string): unknown {
-  return path.split(".").reduce<unknown>((at, key) => at && typeof at === "object" ? (at as Record<string, unknown>)[key] : undefined, report)
-}
 const strings = (value: unknown) => Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []
 
 export function ListSetting({ name, declaration, value, onChange, context }: {
@@ -45,8 +41,10 @@ export function ListSetting({ name, declaration, value, onChange, context }: {
   const offeredList = declaration.offeredBy ? live(declaration.offeredBy.input, declaration.offeredBy.field) : null
   const offered = (item: string) => offeredList === null || offeredList.includes(item)
 
-  // With no resource bound nothing is known, so saved items show neutrally instead of "No longer offered".
+  // Until the resource reports its options nothing is known, so saved items show neutrally instead of "No longer offered".
+  // An unbound input needs a resource; a bound one is waiting for the device.
   const unbound = fromInput && live(choices.from.input, choices.from.field) === null
+  const bound = fromInput && (context.boundInputs ?? Object.keys(context.boundValues ?? {})).includes(choices.from.input)
   const following = value === null
   const explicit = Array.isArray(value) ? strings(value) : []
   const ticked = following ? available.filter(choice => offered(choice.value)).slice(0, declaration.max).map(choice => choice.value) : explicit
@@ -68,7 +66,10 @@ export function ListSetting({ name, declaration, value, onChange, context }: {
     setAnnouncement(`${known.get(ticked[from]!)?.label ?? ticked[from]} moved to position ${to + 1} of ${ticked.length}.`)
   }
   const end = ({ active, over }: DragEndEvent) => { if (over) move(ticked.indexOf(String(active.id)), ticked.indexOf(String(over.id))) }
-  const toggle = (item: string, on: boolean) => onChange(on ? [...ticked, item] : ticked.filter(other => other !== item))
+  // A list that follows the device by default goes back to following it when emptied, rather than saving a list of nothing.
+  const follows = declaration.default === null
+  const commit = (next: string[]) => onChange(next.length === 0 && follows ? null : next)
+  const toggle = (item: string, on: boolean) => commit(on ? [...ticked, item] : ticked.filter(other => other !== item))
 
   return <div role="group" aria-labelledby={labelId} className="grid gap-1.5">
     <div className="flex items-baseline justify-between gap-2">
@@ -76,7 +77,8 @@ export function ListSetting({ name, declaration, value, onChange, context }: {
       <span className="font-mono text-xs text-haku-secondary">{ticked.length} of {declaration.max}</span>
     </div>
     {following && <p className="text-xs text-haku-secondary">Following the device</p>}
-    {unbound && <p className="text-xs text-haku-secondary">Choose a resource first</p>}
+    {follows && !following && <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => onChange(null)}>Follow the device</Button>}
+    {unbound && <p className="text-xs text-haku-secondary">{bound ? "Waiting for the device's options" : "Choose a resource first"}</p>}
     <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[restrictToVerticalAxis]} onDragEnd={end}
       accessibility={{
         screenReaderInstructions: { draggable: "Press space to pick up the item, the arrow keys to move it, and space again to drop it." },
@@ -89,7 +91,7 @@ export function ListSetting({ name, declaration, value, onChange, context }: {
             return <ListRow key={row.value} row={row} sortable={row.ticked} first={index === 0} last={index === ticked.length - 1}
               disabled={!row.ticked && (atMax || !row.offered)} lockedOn={row.ticked && row.known && row.offered && atMin && (declaration.min ?? 0) > 0}
               onToggle={on => toggle(row.value, on)} onMove={offset => move(index, index + offset)}
-              onRemove={() => onChange(ticked.filter(other => other !== row.value))} />
+              onRemove={() => commit(ticked.filter(other => other !== row.value))} />
           })}
         </ul>
       </SortableContext>

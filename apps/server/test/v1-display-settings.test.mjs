@@ -274,6 +274,14 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   assert.equal(cleared.pinSet, false)
   assert.equal((await body('GET', '/runtime/settings', undefined, 200, pairing)).pin, null)
 
+  // The screen saver's widget settings must fit what the widget declares, as a published widget's do (ADR-035).
+  const withSaverSettings = settings => ({ ...glass, screenSaver: { enabled: true, idleMinutes: 5, widget: { definitionId: clock.definitionId ?? clock.id, settings } } })
+  const unknownKey = await body('PUT', path, { expectedVersion: (await body('GET', path)).version, settings: withSaverSettings({ nonsense: true }) }, 422, editor)
+  assert.equal(unknownKey.code, 'INVALID_SETTINGS')
+  assert.deepEqual(unknownKey.issues.map(issue => [issue.path, issue.code]), [['/settings/screenSaver/widget/settings/nonsense', 'INVALID_WIDGET_SETTING']])
+  const wrongType = await body('PUT', path, { expectedVersion: (await body('GET', path)).version, settings: withSaverSettings({ hourCycle: 'not-a-cycle' }) }, 422, editor)
+  assert.deepEqual(wrongType.issues.map(issue => issue.code), ['INVALID_WIDGET_SETTING'])
+
   // The display gets the screen saver widget's package with its settings, to show it offline.
   const current = await body('GET', path)
   await body('PUT', path, { expectedVersion: current.version, settings: { ...current.settings, screenSaver: saverWith(clock).screenSaver } }, 200, editor)

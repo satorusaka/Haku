@@ -176,7 +176,7 @@ export function renderNode(node: V2WidgetNode, context: Context, path: string): 
       const shown = display(evaluate(node.value, context.scope))
       const unit = node.unit === undefined || shown === '—' ? '' : display(evaluate(node.unit, context.scope)).replace('—', '')
       return <div key={path} {...common} className="hd2-value" role="status" data-role={node.role ?? 'display'} data-tabular={node.tabular !== false} data-chars={valueLength(shown + unit)}
-        style={{ color: resolveColor(node.color, context, node.accent) }}>
+        style={{ color: resolveColor(node.color, context, node.accent), fontWeight: node.weight === 'bold' ? 650 : node.weight === 'medium' ? 500 : node.weight === 'regular' ? 400 : undefined }}>
         <Transition kind={node.transition} value={shown}><span>{shown}</span></Transition>{unit && <small>{unit}</small>}
       </div>
     }
@@ -202,8 +202,11 @@ export function renderNode(node: V2WidgetNode, context: Context, path: string): 
         style={{ color: resolveColor(undefined, context, node.accent) }}>{node.transition ? <Transition kind={node.transition} value={text}>{text}</Transition> : text}</time>
     }
     case 'toggle': case 'button': case 'slider': case 'stepper':
-      // A region: a control with content that owns its part of the tile to the edges (HAK-144).
-      if (node.content) return <SurfaceArticle key={path} node={node} context={context} path={path} article={{ ...common }} region />
+      // A region: a control with content, or a split stepper (which draws its own caption), owns its part of the tile to the edges (HAK-144).
+      // Only a list stepper (the Climate fan mode) whose action the unit doesn't take is hidden, leaving its quadrant empty so the row keeps
+      // its shape; range steppers and other regions stay as read-only readouts.
+      if (node.type === 'stepper' && node.options && (node.content || node.presentation === 'split') && context.onIntent && !available(context, node.input, node.action)) return <div key={path} className="hd2-region" aria-hidden />
+      if (node.content || (node.type === 'stepper' && node.presentation === 'split')) return <SurfaceArticle key={path} node={node} context={context} path={path} article={{ ...common }} region />
       if (node.type === 'toggle' && node.icon) return <ChipToggle key={path} node={node} context={context} common={common} />
       if (node.type !== 'toggle') return renderPrimitive(node, context, path)
       return renderToggle(node, context, path, common)

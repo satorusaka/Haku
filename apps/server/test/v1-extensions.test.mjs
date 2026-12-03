@@ -406,7 +406,7 @@ test('extensions verify GitHub releases and retain published bindings through up
 
 test('migration 0056 refuses old-form extension packages and re-seeds the built-ins on a clean database', { skip: !database }, async t => {
   const suffix = randomBytes(5).toString('hex')
-  const names = ['haku_declared_' + suffix, 'haku_declared_old_' + suffix]
+  const names = ['haku_declared_' + suffix, 'haku_declared_old_' + suffix, 'haku_declared_rev_' + suffix]
   const role = 'haku_declared_serve_' + suffix
   const admin = new pg.Client({ connectionString: database })
   await admin.connect()
@@ -417,8 +417,9 @@ test('migration 0056 refuses old-form extension packages and re-seeds the built-
     } finally { await admin.end() }
   })
   await admin.query(`CREATE ROLE ${role} LOGIN`)
-  const migrations = await readV1Migrations()
-  const before = migrations.filter(migration => migration.name < '0056_')
+  const all = await readV1Migrations()
+  const before = all.filter(migration => migration.name < '0056_')
+  const migrations = all.filter(migration => migration.name < '0057_')
   assert.equal(migrations.length, before.length + 1)
 
   async function open(name) {
@@ -439,6 +440,27 @@ test('migration 0056 refuses old-form extension packages and re-seeds the built-
     JOIN haku_v1.widget_versions v ON v.definition_id = d.id AND v.id = d.active_version_id
     WHERE d.key LIKE 'haku.%' AND NOT v.artifact ? 'settings'`)
   assert.deepEqual(stale, [])
+
+  // A published revision that points at a built-in's old version follows the re-seed and still loads.
+  const published = await open(names[2])
+  await migrateV1Schema(published, before, role)
+  const lightId = '70279dd1-697d-4d90-a96c-ae7ed2921e64'
+  const { rows: [{ active_version_id: oldVersion }] } = await published.query('SELECT active_version_id FROM haku_v1.widget_definitions WHERE id = $1', [lightId])
+  const [space, display, revision, instance] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()]
+  await published.query("INSERT INTO haku_v1.spaces (id, name) VALUES ($1, 'Home')", [space])
+  await published.query("INSERT INTO haku_v1.displays (id, space_id, name) VALUES ($1, $2, 'Kitchen')", [display, space])
+  await published.query("INSERT INTO haku_v1.display_revisions (display_id, id, format_version, document) VALUES ($1, $2, 1, '{}')", [display, revision])
+  await published.query('INSERT INTO haku_v1.display_revision_widgets (display_id, revision_id, instance_id, definition_id, version_id) VALUES ($1, $2, $3, $4, $5)',
+    [display, revision, instance, lightId, oldVersion])
+  await migrateV1Schema(published, migrations, role)
+  const { rows: [repointed] } = await published.query(`SELECT w.version_id, d.active_version_id, v.artifact ? 'settings' AS declared
+    FROM haku_v1.display_revision_widgets w
+    JOIN haku_v1.widget_definitions d ON d.id = w.definition_id
+    JOIN haku_v1.widget_versions v ON v.definition_id = w.definition_id AND v.id = w.version_id
+    WHERE w.instance_id = $1`, [instance])
+  assert.notEqual(repointed.version_id, oldVersion)
+  assert.equal(repointed.version_id, repointed.active_version_id)
+  assert.equal(repointed.declared, true)
 
   const old = await open(names[1])
   await migrateV1Schema(old, before, role)

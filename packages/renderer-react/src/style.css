@@ -435,7 +435,39 @@
   background: linear-gradient(var(--hd2-lit-top), var(--hd2-lit-bottom)); color: var(--hd2-lit-text); font-weight: 500;
 }
 [data-haku-display-theme] .hd2 > .hd2-stack[data-axis="horizontal"]:not(:has(> :not(.hd2-button))) > .hd2-button[data-accent] + .hd2-button { box-shadow: none; }
+/* The same mode tile drawn from a repeat (Mode 1.1.0): each option is a wrapper holding its lit and unlit target, the
+   wrapper dissolves so the targets lay out exactly as they do in a plain row. These rules drop the plain row's "made only of
+   targets" guard (a nested :not(:has(...)) the test DOM cannot parse). They stay specific to Mode: only a tile whose root
+   child is a horizontal repeat of wrappers holding a button matches, which Calendar's repeats and Climate's chip row
+   (button pairs inside a stack that also holds other nodes) do not. style tests pin this. */
+[data-haku-display-theme] .hd2:has(> .hd2-stack[data-repeat][data-axis="horizontal"] > .hd2-stack > .hd2-button) { padding: 0; }
+[data-haku-display-theme] .hd2 > .hd2-stack[data-repeat][data-axis="horizontal"]:has(> .hd2-stack > .hd2-button) { align-items: stretch; }
+[data-haku-display-theme] .hd2 > .hd2-stack[data-repeat][data-axis="horizontal"] > .hd2-stack:has(> .hd2-button) { display: contents; }
+[data-haku-display-theme] .hd2 > .hd2-stack[data-repeat][data-axis="horizontal"] > .hd2-stack:has(> .hd2-button) > .hd2-button {
+  max-width: none; height: 100%; border-radius: 0; color: var(--hd2-secondary); font: 400 var(--hd2-type-name-small)/1 "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+}
+[data-haku-display-theme] .hd2 > .hd2-stack[data-repeat][data-axis="horizontal"] > .hd2-stack:has(> .hd2-button) > .hd2-button:disabled { opacity: 1; }
+[data-haku-display-theme] .hd2 > .hd2-stack[data-repeat][data-axis="horizontal"] > .hd2-stack:has(> .hd2-button) + .hd2-stack > .hd2-button:not([data-accent]) { box-shadow: inset 1px 0 var(--hd2-hairline); }
+[data-haku-display-theme] .hd2 > .hd2-stack[data-repeat][data-axis="horizontal"] > .hd2-stack:has(> .hd2-button) > .hd2-button[data-accent] {
+  background: linear-gradient(var(--hd2-lit-top), var(--hd2-lit-bottom)); color: var(--hd2-lit-text); font-weight: 500;
+}
+[data-haku-display-theme] .hd2 > .hd2-stack[data-repeat][data-axis="horizontal"] > .hd2-stack:has(> .hd2-button):has(> .hd2-button[data-accent]) + .hd2-stack > .hd2-button { box-shadow: none; }
 [data-haku-display-theme] .hd2-button .hd2-icon { color: currentColor; }
+/* A mode chip (Climate): a bare 24 px glyph in a 40 px round target; the selected one sits on its disc and keeps the glyph Regular.
+   The target reaches 2 px past the chip, to the 44 px floor. */
+[data-haku-display-theme] .hd2-button[data-presentation="chip"] {
+  position: relative; flex: none; width: var(--hd2-chip); min-width: 0; max-width: none; height: var(--hd2-chip); min-height: 0; border-radius: 50%;
+  color: var(--hd2-secondary);
+}
+[data-haku-display-theme] .hd2-button[data-presentation="chip"]::after { content: ""; position: absolute; inset: -2px; }
+[data-haku-display-theme] .hd2-button[data-presentation="chip"][data-accent] { background: var(--hd2-chip-selected); color: var(--hd2-primary); }
+[data-haku-display-theme] .hd2-button[data-presentation="chip"] .hd2-icon { width: var(--hd2-icon); height: var(--hd2-icon); }
+[data-haku-display-theme] .hd2[data-on="custom"] { --hd2-chip-selected: #00000040; }
+/* A rule shape: a hairline across its stack, in the hairline colour whatever its fill. In a row it is 1 px wide and as tall as a chip
+   (the Climate 4×4's divider); in a column it is 1 px tall. */
+[data-haku-display-theme] .hd2-shape[data-shape="rule"] { flex: none; min-width: 0; min-height: 0; background: var(--hd2-hairline); }
+[data-haku-display-theme] .hd2-stack[data-axis="horizontal"] > .hd2-shape[data-shape="rule"] { width: 1px; height: var(--hd2-chip); }
+[data-haku-display-theme] .hd2-stack:not([data-axis="horizontal"]) > .hd2-shape[data-shape="rule"] { height: 1px; align-self: stretch; }
 [data-haku-display-theme] .hd2-slider { display: flex; align-items: center; min-height: var(--hd2-touch); touch-action: none; }
 [data-haku-display-theme] .hd2-slider input {
   width: 100%; height: calc(var(--hd2-space) * 7); margin: 0; border-radius: var(--hd2-radius-inner); appearance: none; cursor: pointer;
@@ -475,6 +507,12 @@
 [data-haku-display-theme] .hd2 > .hd2-stack:not([data-axis="horizontal"]) > .hd2-stack[data-axis="horizontal"]:has(> .hd2-region):first-child { margin-block-start: calc(-1 * var(--hd2-pad)); }
 [data-haku-display-theme] .hd2 > .hd2-stack:not([data-axis="horizontal"]) > .hd2-stack[data-axis="horizontal"]:has(> .hd2-region):last-child { margin-block-end: calc(-1 * var(--hd2-pad)); }
 [data-haku-display-theme] .hd2 > .hd2-stack:not([data-axis="horizontal"]) > .hd2-stack[data-axis="horizontal"] > .hd2-region { margin-block: 0; }
+/* In a vertical root with a row of regions, the content above it shares the height equally with the row (the Climate 4×4's halves),
+   its last child keeping a 1 pad gap above the row's hairline. */
+[data-haku-display-theme] .hd2 > .hd2-stack:not([data-axis="horizontal"]):has(> .hd2-stack[data-axis="horizontal"] > .hd2-region) > .hd2-stack:not(:has(> .hd2-region)) { flex: 1 1 0; min-height: 0; }
+[data-haku-display-theme] .hd2 > .hd2-stack:not([data-axis="horizontal"]):has(> .hd2-stack[data-axis="horizontal"] > .hd2-region) > .hd2-stack:not(:has(> .hd2-region)) > :last-child { margin-block-end: var(--hd2-pad); }
+/* A row of regions below other rows is set off by a full-width hairline (the Climate 4×4's midline). */
+[data-haku-display-theme] .hd2 > .hd2-stack:not([data-axis="horizontal"]) > .hd2-stack[data-axis="horizontal"]:has(> .hd2-region):not(:first-child) { border-block-start: 1px solid var(--hd2-hairline); }
 [data-haku-display-theme] .hd2-region[data-interactive] .hd2-surface { cursor: pointer; }
 [data-haku-display-theme] .hd2-region .hd2-icon { width: var(--hd2-icon); height: var(--hd2-icon); }
 /* A vertical stepper region reads across its divider, as on the Climate board: the value sits just above the hairline
@@ -484,25 +522,29 @@
 [data-haku-display-theme] .hd2-region[data-axis="vertical"] .hd2-stepper-face > .hd2-surface-content { grid-row: 2; align-self: start; padding-block-start: calc(var(--hd2-space) * 2.25); }
 
 /* Split stepper (display additions): the caption sits over the value, which is centred on the horizontal divider; the divider
-   breaks around the value. The controls sit at one edge, + above − (or chevrons), each centred in its half, which is its touch
+   is drawn only under the controls. The controls sit at one edge, + above − (or chevrons), each centred in its half, which is its touch
    target. Pixel values are from the Haku DS board "Catalog · Climate" (a 305 px, 4 cell tile), scaled by the cell pitch. */
 [data-haku-display-theme] [data-presentation="split"] { --hd2-u: calc(var(--hd2-scale) * 1px); }
 [data-haku-display-theme] [data-presentation="split"] .hd2-half { padding-inline: var(--hd2-pad); }
-[data-haku-display-theme] [data-presentation="split"] .hd2-half[data-direction="increase"] { border-bottom: 0; }
+/* Doubled class: the plain stepper rule above (vertical .hd2-half increase, with a hairline) is 0,5,0 and would otherwise win. */
+[data-haku-display-theme] [data-presentation="split"] .hd2-half.hd2-half[data-direction="increase"] { border-bottom: 0; }
 [data-haku-display-theme] [data-presentation="split"] .hd2-surface:has(.hd2-split[data-controls="leading"]) .hd2-half { justify-content: flex-start; }
 [data-haku-display-theme] .hd2-split { position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; pointer-events: none; }
 [data-haku-display-theme] .hd2-split-rule { flex: none; height: 1px; background: var(--hd2-hairline); }
+/* A 9 px stub on the edge opposite the controls, at the same height as the rule, so it meets the vertical divider (a small cross). */
+[data-haku-display-theme] .hd2-split-stub { position: absolute; top: 50%; margin-top: -0.5px; width: calc(9 * var(--hd2-u)); height: 1px; background: var(--hd2-hairline); }
+[data-haku-display-theme] .hd2-split[data-controls="trailing"] > .hd2-split-stub { inset-inline-start: 0; }
+[data-haku-display-theme] .hd2-split[data-controls="leading"] > .hd2-split-stub { inset-inline-end: 0; }
 [data-haku-display-theme] .hd2-split-readout { position: relative; display: flex; flex: none; align-items: center; min-width: 0; }
 [data-haku-display-theme] .hd2-split-readout > .hd2-value { white-space: nowrap; line-height: calc(35 * var(--hd2-u)); }
 [data-haku-display-theme] .hd2-split-caption { position: absolute; bottom: 100%; inset-inline-start: var(--hd2-u); white-space: nowrap; color: var(--hd2-secondary); font: 400 var(--hd2-type-label)/calc(16 * var(--hd2-u)) "Geist Variable", ui-sans-serif, system-ui, sans-serif; }
-/* Controls at the trailing edge: 9 px of rule, the value, then rule out to the edge, under the controls. */
-[data-haku-display-theme] .hd2-split[data-controls="trailing"] > [data-side="before"] { width: calc(9 * var(--hd2-u)); }
-[data-haku-display-theme] .hd2-split[data-controls="trailing"] > .hd2-split-readout { margin-inline: calc(9 * var(--hd2-u)) var(--hd2-u); }
-[data-haku-display-theme] .hd2-split[data-controls="trailing"] > [data-side="after"] { flex: 1; }
-/* Controls at the leading edge: rule under the controls, the value, then 9 px of rule to the edge. */
-[data-haku-display-theme] .hd2-split[data-controls="leading"] > [data-side="before"] { width: calc(49 * var(--hd2-u)); }
-[data-haku-display-theme] .hd2-split[data-controls="leading"] > .hd2-split-readout { flex: 1; margin-inline-start: calc(10 * var(--hd2-u)); }
-[data-haku-display-theme] .hd2-split[data-controls="leading"] > [data-side="after"] { width: calc(9 * var(--hd2-u)); }
+/* The hairline runs across the controls' column only (58 px trailing, 49 px leading on the board), nothing behind or beside the value. */
+[data-haku-display-theme] .hd2-split[data-controls="trailing"] > .hd2-split-readout { flex: 1; margin-inline-start: calc(18 * var(--hd2-u)); }
+[data-haku-display-theme] .hd2-split[data-controls="trailing"] > .hd2-split-rule { width: calc(58 * var(--hd2-u)); }
+[data-haku-display-theme] .hd2-split[data-controls="leading"] > .hd2-split-rule { width: calc(49 * var(--hd2-u)); }
+/* With the controls leading, the caption and value sit against the far edge, clear of the stub. */
+[data-haku-display-theme] .hd2-split[data-controls="leading"] > .hd2-split-readout { flex: 1; justify-content: flex-end; margin-inline: calc(10 * var(--hd2-u)) calc(19 * var(--hd2-u)); }
+[data-haku-display-theme] .hd2-split[data-controls="leading"] .hd2-split-caption { inset-inline: auto var(--hd2-u); }
 
 /* A chip toggle inside a tile (ADR-032) is the icon switch's chip as a button: the chip is the state and the target. */
 [data-haku-display-theme] button.hd2-chip { all: unset; display: grid; flex: none; place-items: center; box-sizing: border-box; width: var(--hd2-chip); height: var(--hd2-chip); border-radius: 50%; background: var(--hd2-chip-off); cursor: pointer; -webkit-tap-highlight-color: transparent; }

@@ -1,9 +1,11 @@
 // Surface control gestures (ADR-032, HAK-136): stepper debounce and hold to repeat, slider throttling and release,
 // and drags on switches that page instead of firing.
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { v2StandardCapabilities, type V2CapabilityRegistry, type V2WidgetNode, type V2WidgetPackage } from '@haku/contracts'
-import { WidgetV2, type DisplayWidget, type WidgetIntent } from '@haku/renderer-react'
+import { displayIcons, WidgetV2, type DisplayWidget, type WidgetIntent } from '@haku/renderer-react'
 
 const integer = { type: 'integer', minimum: 0, maximum: 100 } as const
 const set = (name: string, schema: object) => ({ args: { type: 'object', properties: { [name]: schema }, required: [name] } })
@@ -59,6 +61,9 @@ describe('stepper', () => {
   })
 })
 
+// Climate's 4×2 as 1.1.1 drew it (the default look, a region target stepper with content), kept as a fixture: 1.2.0's own 4×2 uses the split look.
+const climate411x42 = {"type":"stack","axis":"horizontal","gap":0,"align":"stretch","children":[{"type":"stack","axis":"vertical","gap":0,"children":[{"type":"toggle","presentation":"chip","icon":{"name":"power"},"input":"climate","action":"setPower","value":{"bind":"climate.isOn"}},{"type":"spacer"},{"type":"stack","axis":"vertical","gap":0,"children":[{"type":"text","role":"title","lines":1,"text":{"bind":"setting.label"}},{"type":"stack","axis":"horizontal","gap":1,"children":[{"type":"text","role":"label","when":{"bind":"status"},"text":{"bind":"status"}},{"type":"text","role":"label","when":{"op":"and","args":[{"op":"not","arg":{"bind":"status"}},{"op":"not","arg":{"bind":"climate.isOn"}}]},"lines":1,"text":"Off"},{"type":"text","role":"label","when":{"op":"and","args":[{"op":"not","arg":{"bind":"status"}},{"op":"and","args":[{"bind":"climate.isOn"},{"op":"compare","cmp":"eq","args":[{"bind":"climate.mode"},"heat"]}]}]},"lines":1,"text":"Heat"},{"type":"text","role":"label","when":{"op":"and","args":[{"op":"not","arg":{"bind":"status"}},{"op":"and","args":[{"bind":"climate.isOn"},{"op":"compare","cmp":"eq","args":[{"bind":"climate.mode"},"cool"]}]}]},"lines":1,"text":"Cool"},{"type":"text","role":"label","when":{"op":"and","args":[{"op":"not","arg":{"bind":"status"}},{"op":"and","args":[{"bind":"climate.isOn"},{"op":"compare","cmp":"eq","args":[{"bind":"climate.mode"},"heat_cool"]}]}]},"lines":1,"text":"Heat/Cool"},{"type":"text","role":"label","when":{"op":"and","args":[{"op":"not","arg":{"bind":"status"}},{"op":"and","args":[{"bind":"climate.isOn"},{"op":"compare","cmp":"eq","args":[{"bind":"climate.mode"},"auto"]}]}]},"lines":1,"text":"Auto"},{"type":"text","role":"label","when":{"op":"and","args":[{"op":"not","arg":{"bind":"status"}},{"op":"and","args":[{"bind":"climate.isOn"},{"op":"compare","cmp":"eq","args":[{"bind":"climate.mode"},"dry"]}]}]},"lines":1,"text":"Dry"},{"type":"text","role":"label","when":{"op":"and","args":[{"op":"not","arg":{"bind":"status"}},{"op":"and","args":[{"bind":"climate.isOn"},{"op":"compare","cmp":"eq","args":[{"bind":"climate.mode"},"fan_only"]}]}]},"lines":1,"text":"Fan"},{"type":"text","role":"label","when":{"op":"and","args":[{"op":"not","arg":{"bind":"status"}},{"op":"and","args":[{"bind":"climate.isOn"},{"op":"or","args":[{"op":"not","arg":{"bind":"climate.mode"}},{"op":"compare","cmp":"eq","args":[{"bind":"climate.mode"},"off"]}]}]}]},"lines":1,"text":"On"},{"type":"text","role":"label","when":{"op":"and","args":[{"op":"not","arg":{"bind":"status"}},{"bind":"climate.current"}]},"lines":1,"text":"· now"},{"type":"text","role":"label","when":{"op":"and","args":[{"op":"not","arg":{"bind":"status"}},{"bind":"climate.current"}]},"lines":1,"text":{"op":"format","value":{"bind":"climate.current"},"style":"number","digits":1,"unit":"°"}}]}]}]},{"type":"stepper","axis":"vertical","unit":"°","limits":{"min":{"bind":"climate.min"},"max":{"bind":"climate.max"},"step":{"bind":"climate.step"}},"content":[{"type":"text","role":"caption","text":"Target"}],"input":"climate","action":"setTarget","value":{"bind":"climate.target"},"min":-100,"max":200,"step":0.5}]} as V2WidgetNode
+
 describe('the default stepper look is unchanged', async () => {
   const { default: builtins } = await import('@haku/sdk/builtins')
   const state = { target: 21 }
@@ -75,7 +80,7 @@ describe('the default stepper look is unchanged', async () => {
     const nested = document.body.innerHTML
     cleanup()
     const report = { isOn: true, mode: 'cool', modes: ['off', 'cool'], action: 'cooling', current: 33.5, target: 29.5, unit: '°C', min: 16, max: 30, step: 0.5 }
-    render(<WidgetV2 widget={{ ...widget, bindings: { climate: id(3) } }} manifest={builtins.climate.package} cols={4} rows={2} capabilities={capabilities}
+    render(<WidgetV2 widget={{ ...widget, bindings: { climate: id(3) } }} manifest={{ ...builtins.climate.package, layouts: [{ footprint: '4x2', root: climate411x42 }] }} cols={4} rows={2} capabilities={capabilities}
       onIntent={() => {}} state={{ instanceId: widget.id, availableActions: ['setPower', 'setTarget'].map(action => ({ inputKey: 'climate', action: action as 'setPower' })),
         inputs: { climate: { availability: 'ready', receivedAt: '2026-12-03T00:00:00.000Z', value: report as never } } }} />)
     const region = document.body.innerHTML
@@ -137,7 +142,10 @@ describe('split stepper', () => {
     expect(split).toHaveAttribute('data-controls', 'trailing')
     expect(split.querySelector('.hd2-split-caption')).toHaveTextContent('Target')
     expect(split.querySelector('.hd2-value')).toHaveTextContent('24.0°')
-    expect(split.querySelectorAll('.hd2-split-rule')).toHaveLength(2)
+    // One hairline on the controls' side (after the value when trailing) and a stub on the opposite edge: nothing behind or beside the value.
+    expect(split.querySelectorAll('.hd2-split-rule')).toHaveLength(1)
+    expect(split.querySelectorAll('.hd2-split-stub')).toHaveLength(1)
+    expect(split.querySelector('.hd2-split-readout')!.nextElementSibling).toHaveClass('hd2-split-rule')
     expect(document.querySelectorAll('.hd2-half')).toHaveLength(2)
     expect(document.querySelector('article')).toHaveAttribute('data-presentation', 'split')
     fireEvent.click(screen.getByRole('button', { name: 'Increase' }))
@@ -151,6 +159,9 @@ describe('split stepper', () => {
     mount('climate.control.v1', '2x2', fan, { isOn: true, unit: '°C', min: 16, max: 30, step: 0.5, fanMode: 'quiet', fanModes: ['quiet', 'auto'] }, ['setFanMode'])
     const split = document.querySelector('.hd2-split') as HTMLElement
     expect(split).toHaveAttribute('data-controls', 'leading')
+    // Leading controls: the rule comes first, the stub is the lone extra element, and neither sits inside the readout.
+    expect(split.firstElementChild).toHaveClass('hd2-split-rule')
+    expect(split.querySelectorAll('.hd2-split-readout .hd2-split-rule, .hd2-split-readout .hd2-split-stub')).toHaveLength(0)
     expect(split.querySelector('.hd2-split-caption')).toHaveTextContent('Fan mode')
     expect(split.querySelector('.hd2-value')).toHaveTextContent('Quiet')
     expect(document.querySelectorAll('.hd2-half')).toHaveLength(2)
@@ -394,7 +405,213 @@ describe('nested regions', () => {
     const row = column.querySelector(':scope > .hd2-stack') as HTMLElement
     expect(row).toHaveAttribute('data-axis', 'horizontal')
     expect(row.matches(':has(> .hd2-region)')).toBe(true)
-    expect(row.querySelectorAll(':scope > .hd2-region')).toHaveLength(2)
+    expect(row!.querySelectorAll(':scope > .hd2-region')).toHaveLength(2)
     expect(row.firstElementChild).toHaveAttribute('data-control', 'stepper')
+  })
+})
+
+describe('climate 1.2.0', async () => {
+  const { default: builtins } = await import('@haku/sdk/builtins')
+  const base = { isOn: true, mode: 'cool', modes: ['off', 'cool', 'heat', 'fan_only', 'auto'], current: 31.5, target: 24, unit: '°C', min: 16, max: 30, step: 0.5, fanMode: 'quiet', fanModes: ['quiet', 'auto'] }
+  const all = ['setPower', 'setTarget', 'setMode', 'setFanMode']
+  function climate(footprint: '4x4' | '4x2', report: Record<string, unknown>, actions = all, settings: Record<string, string[]> = {}) {
+    const intents: WidgetIntent[] = []
+    const [cols = 0, rows = 0] = footprint.split('x').map(Number)
+    render(<WidgetV2 widget={{ ...widget, bindings: { climate: id(3) }, settings }} manifest={builtins.climate.package} cols={cols} rows={rows} capabilities={capabilities}
+      onIntent={intent => intents.push(intent)} state={{ instanceId: widget.id, availableActions: actions.map(action => ({ inputKey: 'climate', action: action as 'setPower' })),
+        inputs: { climate: { availability: 'ready', receivedAt: '2026-12-03T00:00:00.000Z', value: report as never } } }} />)
+    return intents
+  }
+  const chips = () => [...document.querySelectorAll<HTMLElement>('.hd2-button[data-presentation="chip"]')]
+
+  it('draws the mode chips in the setting order, only the modes the unit offers', () => {
+    climate('4x4', base)
+    expect(chips().map(chip => chip.getAttribute('aria-label'))).toEqual(['Auto', 'Heat', 'Fan', 'Cool'])
+    cleanup()
+    climate('4x4', base, all, { modes: ['dry', 'cool'] })
+    expect(chips().map(chip => chip.getAttribute('aria-label'))).toEqual(['Cool'])
+  })
+
+  it('puts the current mode on the selected disc only while the unit is on', () => {
+    climate('4x4', base)
+    expect(chips().filter(chip => chip.hasAttribute('data-accent')).map(chip => chip.getAttribute('aria-label'))).toEqual(['Cool'])
+    expect(chips().find(chip => chip.hasAttribute('data-accent'))).toHaveAttribute('aria-pressed', 'true')
+    // The glyph stays Regular (outline).
+    expect(document.querySelectorAll('.hd2-button[data-presentation="chip"] svg').length).toBe(4)
+    cleanup()
+    climate('4x4', { ...base, isOn: false })
+    expect(chips()).toHaveLength(4)
+    expect(chips().some(chip => chip.hasAttribute('data-accent'))).toBe(false)
+  })
+
+  it('sends setMode with the chip mode and names the chip for screen readers', () => {
+    const intents = climate('4x4', base)
+    fireEvent.click(screen.getByRole('button', { name: 'Heat' }))
+    expect(intents.map(intent => [intent.action, intent.args])).toEqual([['setMode', { mode: 'heat' }]])
+  })
+
+  it('shows the fan stepper only with fanModes and setFanMode, and the target keeps stepping', () => {
+    climate('4x4', base)
+    expect(screen.getAllByRole('spinbutton')).toHaveLength(2)
+    cleanup()
+    climate('4x4', { ...base, fanModes: undefined, fanMode: null })
+    expect(screen.getAllByRole('spinbutton')).toHaveLength(1)
+    cleanup()
+    const intents = climate('4x4', base, ['setPower', 'setTarget', 'setMode'])
+    expect(screen.queryByRole('button', { name: 'Next option' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Increase' }))
+    act(() => { vi.advanceTimersByTime(700) })
+    expect(intents.map(intent => intent.args)).toEqual([{ target: 24.5 }])
+  })
+
+  it('captions the steppers and capitalises the fan mode', () => {
+    climate('4x4', base)
+    const captions = [...document.querySelectorAll('.hd2-split-caption')].map(node => node.textContent)
+    expect(captions).toEqual(['Fan mode', 'Target'])
+    expect(document.querySelector('.hd2-split[data-controls="leading"] .hd2-value')).toHaveTextContent('Quiet')
+  })
+
+  it('captions the current temperature in sentence case, like the stepper captions', () => {
+    climate('4x4', base)
+    const current = [...document.querySelectorAll('.hd2-text')].find(node => node.textContent === 'Current')
+    expect(current).toHaveAttribute('data-role', 'label')
+  })
+
+  it('gives the upper half and the row of regions equal shares of the 4×4', () => {
+    // The rule is read from style.css, minus the theme root the test DOM does not have.
+    const css = readFileSync(resolve(process.cwd(), '../../packages/renderer-react/src/style.css'), 'utf8')
+    const rule = css.match(/^\[data-haku-display-theme\] (\.hd2 > \.hd2-stack:not\(\[data-axis="horizontal"\]\):has\(> \.hd2-stack\[data-axis="horizontal"\] > \.hd2-region\) > \.hd2-stack:not\(:has\(> \.hd2-region\)\)) \{ flex: 1 1 0/m)
+    expect(rule).not.toBeNull()
+    climate('4x4', base)
+    const root = document.querySelector('.hd2 > .hd2-stack') as HTMLElement
+    const [top, row] = [...root.children] as HTMLElement[]
+    expect(root.children).toHaveLength(2)
+    expect([...document.querySelectorAll(rule![1]!)]).toEqual([top])
+    expect(row!.querySelectorAll(':scope > .hd2-region')).toHaveLength(2)
+    cleanup()
+    climate('4x2', base)
+    expect(document.querySelectorAll(rule![1]!)).toHaveLength(0)
+  })
+
+  it('draws the gear as a decorative icon on the 4×4 and the 4×2', () => {
+    const gearPath = displayIcons.settings.regular[0]
+    for (const footprint of ['4x4', '4x2'] as const) {
+      climate(footprint, base)
+      const gears = [...document.querySelectorAll('svg')].filter(svg => svg.querySelector('path')?.getAttribute('d') === gearPath)
+      expect(gears, footprint).toHaveLength(1)
+      expect(gears[0]).toHaveAttribute('aria-hidden', 'true')
+      expect(gears[0]!.closest('button, [tabindex], [role]')).toBeNull()
+      cleanup()
+    }
+  })
+})
+
+describe('mode 1.1.0', async () => {
+  const { default: builtins } = await import('@haku/sdk/builtins')
+  const seven = ['auto', 'cool', 'heat', 'dry', 'fan_only', 'low', 'high']
+  function mode(report: Record<string, unknown>, settings: Record<string, unknown> = {}) {
+    const intents: WidgetIntent[] = []
+    render(<WidgetV2 widget={{ ...widget, bindings: { control: id(3) }, settings: settings as never }} manifest={builtins.mode.package} cols={4} rows={1} capabilities={capabilities}
+      onIntent={intent => intents.push(intent)} state={{ instanceId: widget.id, availableActions: [{ inputKey: 'control', action: 'setMode' as 'setPower' }],
+        inputs: { control: { availability: 'ready', receivedAt: '2026-12-03T00:00:00.000Z', value: report as never } } }} />)
+    return intents
+  }
+  const labels = () => [...document.querySelectorAll<HTMLElement>('.hd2-button')].map(button => button.textContent)
+
+  it('follows the device when the options are left alone: its first five, in its order', () => {
+    mode({ mode: 'heat', modes: seven })
+    expect(labels()).toEqual(['auto', 'cool', 'heat', 'dry', 'fan_only'])
+  })
+
+  it('keeps a chosen order', () => {
+    mode({ mode: 'eco', modes: ['eco', 'away', 'auto'] }, { options: ['away', 'eco'] })
+    expect(labels()).toEqual(['away', 'eco'])
+  })
+
+  it('skips a mode the device dropped', () => {
+    mode({ mode: 'eco', modes: ['eco', 'auto'] }, { options: ['away', 'eco', 'auto'] })
+    expect(labels()).toEqual(['eco', 'auto'])
+  })
+
+  it('lights only the current option and keeps the device text as the label', () => {
+    mode({ mode: 'heat', modes: seven.slice(0, 5) })
+    const lit = [...document.querySelectorAll('.hd2-button[data-accent]')]
+    expect(lit.map(button => button.textContent)).toEqual(['heat'])
+    expect(document.querySelectorAll('.hd2-button')).toHaveLength(5)
+    expect(document.querySelectorAll('.hd2-button svg')).toHaveLength(0)
+  })
+
+  it('fills up to five from a long device list and keeps filling after the dropped modes are skipped', () => {
+    mode({ mode: 'auto', modes: seven })
+    expect(labels()).toHaveLength(5)
+    cleanup()
+    // The limit applies after the filter: two of the chosen seven are gone, the five still reported all show.
+    mode({ mode: 'auto', modes: ['a', 'b', 'c', 'd', 'e', 'f'] }, { options: ['gone', 'a', 'b', 'gone2', 'c', 'd', 'e', 'f'] })
+    expect(labels()).toEqual(['a', 'b', 'c', 'd', 'e'])
+  })
+
+  describe('the tile CSS for a repeat of options', () => {
+    // The rules are read from style.css, minus the theme root the test DOM does not have.
+    const css = readFileSync(resolve(process.cwd(), '../../packages/renderer-react/src/style.css'), 'utf8')
+    const block = css.slice(css.indexOf('The same mode tile drawn from a repeat'), css.indexOf('[data-haku-display-theme] .hd2-button .hd2-icon'))
+    const selectors = [...block.matchAll(/^\[data-haku-display-theme\] (.+?) \{/gm)].map(match => match[1]!)
+    const [tile, row, option] = selectors
+    const matching = (selector: string) => [...document.querySelectorAll(selector)]
+
+    function otherTiles() {
+      const calendar = { events: [{ title: 'Stand-up', start: '2026-12-03T09:00:00.000Z', end: '2026-12-03T09:30:00.000Z', allDay: false, calendar: 'Work' }] }
+      render(<WidgetV2 widget={{ ...widget, bindings: { calendar: id(3) } }} manifest={builtins.calendar.package} cols={4} rows={4} capabilities={capabilities}
+        onIntent={() => {}} state={{ instanceId: widget.id, availableActions: [], inputs: { calendar: { availability: 'ready', receivedAt: '2026-12-03T00:00:00.000Z', value: calendar as never } } }} />)
+      render(<WidgetV2 widget={{ ...widget, bindings: { climate: id(4) } }} manifest={builtins.climate.package} cols={4} rows={4} capabilities={capabilities}
+        onIntent={() => {}} state={{ instanceId: widget.id, availableActions: ['setMode'].map(action => ({ inputKey: 'climate', action: action as 'setPower' })),
+          inputs: { climate: { availability: 'ready', receivedAt: '2026-12-03T00:00:00.000Z',
+            value: { isOn: true, mode: 'cool', modes: ['cool', 'heat'], current: 30, target: 24, unit: '°C', min: 16, max: 30, step: 0.5 } as never } } }} />)
+    }
+
+    it('reads the three rules out of the stylesheet', () => { expect(tile && row && option).toBeTruthy() })
+
+    it('matches the Mode tile, its repeat and its option wrappers', () => {
+      mode({ mode: 'heat', modes: seven })
+      expect(matching(tile!)).toHaveLength(1)
+      expect(matching(row!)).toHaveLength(1)
+      expect(matching(option!)).toHaveLength(5)
+    })
+
+    it('does not match Calendar\'s repeat or Climate\'s mode chips', () => {
+      otherTiles()
+      expect(document.querySelectorAll('.hd2-stack[data-repeat]').length).toBeGreaterThan(1)
+      for (const selector of selectors) expect(matching(selector)).toEqual([])
+    })
+  })
+
+  it('dims a disabled mode chip like any other disabled button', () => {
+    const css = readFileSync(resolve(process.cwd(), '../../packages/renderer-react/src/style.css'), 'utf8')
+    const rules = [...css.matchAll(/^\[data-haku-display-theme\] ([^{]+?\[data-presentation="chip"\][^{]*:disabled[^{]*) \{([^}]*)\}/gm)]
+    // Either no chip-specific rule (the button's own dimming applies) or one that doesn't restore full opacity.
+    for (const [, selector, body] of rules) expect(body, selector).not.toMatch(/opacity:\s*1\b/)
+    expect(css).toMatch(/^\[data-haku-display-theme\] \.hd2-button:disabled \{[^}]*opacity: 0\.6/m)
+  })
+
+  it('a split stepper half draws no hairline: its override is at least as specific as the plain stepper rule', () => {
+    const css = readFileSync(resolve(process.cwd(), '../../packages/renderer-react/src/style.css'), 'utf8')
+    // [ids, classes and attributes] of a selector; :is(...) counts as one class, which holds for the selectors compared here.
+    const specificity = (selector: string) => {
+      const flat = selector.replace(/:is\([^)]*\)/g, '.x')
+      return (flat.match(/\[[^\]]*\]/g)?.length ?? 0) + (flat.match(/\.[\w-]+/g)?.length ?? 0)
+    }
+    const rules = [...css.matchAll(/^([^\n{]*\.hd2-half[^\n{]*\[data-direction="increase"\]) \{([^}]*)\}/gm)].map(match => ({ selector: match[1]!, body: match[2]! }))
+    const hairline = rules.filter(rule => /border-bottom:\s*1px/.test(rule.body))
+    const split = rules.filter(rule => rule.selector.includes('data-presentation="split"') && /border-bottom:\s*0/.test(rule.body))
+    expect(hairline.length).toBeGreaterThan(0)
+    expect(split).toHaveLength(1)
+    for (const rule of hairline) expect(specificity(split[0]!.selector), rule.selector).toBeGreaterThanOrEqual(specificity(rule.selector))
+    // On a tie the later rule wins, so the override must come after.
+    for (const rule of hairline) expect(css.indexOf(split[0]!.selector)).toBeGreaterThan(css.indexOf(rule.selector))
+  })
+
+  it('sends setMode with the chip mode', () => {
+    const intents = mode({ mode: 'heat', modes: seven })
+    fireEvent.click(screen.getByRole('button', { name: 'cool' }))
+    expect(intents.map(intent => [intent.action, intent.args])).toEqual([['setMode', { mode: 'cool' }]])
   })
 })

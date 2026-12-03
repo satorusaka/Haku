@@ -62,7 +62,8 @@ export function WidgetInspector({ widget, page, pages, placement, parked, parked
     const values = resources.find(item => item.id === widget.bindings[key])?.values
     return values && Object.hasOwn(values, capability) ? [[key, values[capability]] as const] : []
   })
-  const context: SettingContext = { boundValues: reports.length ? Object.fromEntries(reports) : null }
+  const boundInputs = inputs.map(([key]) => key).filter(key => widget.bindings[key] !== undefined && resources.some(item => item.id === widget.bindings[key]))
+  const context: SettingContext = { boundValues: reports.length ? Object.fromEntries(reports) : null, boundInputs }
   const controlled = inputs.filter(([, capability]) => controllable(capability))
     .map(([key]) => resources.find(item => item.id === widget.bindings[key])).filter(item => item !== undefined)
   const width = placement?.cols ?? preferred.cols

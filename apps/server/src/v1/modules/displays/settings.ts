@@ -1,5 +1,5 @@
 import {
-  defaultDisplaySettings, v1DisplaySettingsSchema, v2WidgetPackageSchema,
+  defaultDisplaySettings, v1DisplaySettingsSchema, v2SettingValueIssue, v2WidgetPackageSchema,
   type V1DisplaySettings, type V1DisplaySettingsDocument, type V1HouseholdLocation, type V1RuntimeSettings,
 } from '@haku/contracts'
 import { pbkdf2, randomBytes, timingSafeEqual } from 'node:crypto'
@@ -93,6 +93,14 @@ async function checkScreenSaver(db: PoolClient, settings: V1DisplaySettings) {
   const usable = manifest && manifest.success && manifest.data.layouts.some(layout => layout.footprint === 'full')
     && Object.keys(manifest.data.inputs ?? {}).length === 0
   if (!usable) throw invalid('/settings/screenSaver/widget/definitionId', 'SCREEN_SAVER_WIDGET', 'Choose an installed Full Page widget that needs no resources.')
+  // Saved settings fit what the widget declares, as a published widget's do (ADR-035).
+  const issues = Object.entries(widget.settings).flatMap(([key, value]) => {
+    const declaration = Object.hasOwn(manifest.data.settings, key) ? manifest.data.settings[key] : undefined
+    return !declaration || v2SettingValueIssue(declaration, value) !== null
+      ? [{ path: '/settings/screenSaver/widget/settings/' + key, code: 'INVALID_WIDGET_SETTING', message: 'Use a declared setting with a compatible value.' }]
+      : []
+  })
+  if (issues.length) throw new V1Problem(422, 'INVALID_SETTINGS', 'Unprocessable Content', undefined, { issues })
 }
 
 /** The screen saver widget's active package, or null when there's none or it's no longer usable. */

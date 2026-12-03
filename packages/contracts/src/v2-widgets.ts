@@ -146,7 +146,7 @@ export type V2WidgetNode = Common & (
   | { type: 'well'; axis?: 'vertical' | 'horizontal'; gap?: number; align?: 'start' | 'center' | 'end' | 'stretch'; justify?: 'start' | 'center' | 'end' | 'between'; children: V2WidgetNode[] }
   | { type: 'spacer' }
   | { type: 'text'; text: V2Expression; role: z.infer<typeof typeRole>; weight?: 'regular' | 'medium' | 'bold'; lines?: number; color?: V2Color }
-  | { type: 'value'; value: V2Expression; unit?: V2Expression; role?: z.infer<typeof typeRole>; tabular?: boolean; color?: V2Color }
+  | { type: 'value'; value: V2Expression; unit?: V2Expression; role?: z.infer<typeof typeRole>; weight?: 'regular' | 'medium' | 'bold'; tabular?: boolean; color?: V2Color }
   /** `fill`, when true, draws the filled glyph: for a state the glyph alone shows (locked, detected, active). */
   | { type: 'icon'; icon: V2IconRef; fill?: V2Expression; color?: V2Color }
   | { type: 'image'; source: { asset: string } | { bind: string }; fit?: 'fit' | 'fill' }
@@ -157,7 +157,7 @@ export type V2WidgetNode = Common & (
   | { type: 'progress'; position: V2Expression; duration: V2Expression; at?: V2Expression; running?: V2Expression; color?: V2Color }
   | { type: 'repeat'; items: V2Expression; where?: V2Expression; limit: number; axis?: 'vertical' | 'horizontal'; gap?: number; template: V2WidgetNode }
   | { type: 'gridRepeat'; items: V2Expression; where?: V2Expression; limit: number; flow: 'row' | 'column'; lines: number; gap?: number; cell: V2WidgetNode }
-  | { type: 'shape'; shape: 'rect' | 'roundedSquare' | 'circle' | 'capsule'; fill: V2Color }
+  | { type: 'shape'; shape: 'rect' | 'roundedSquare' | 'circle' | 'capsule' | 'rule'; fill: V2Color }
   | { type: 'ring'; value: V2Expression; color?: V2Color }
   | { type: 'bar'; value: V2Expression; axis?: 'horizontal' | 'vertical'; color?: V2Color }
   | { type: 'sparkline'; points: { bind: string }; limit: number; color?: V2Color }
@@ -165,14 +165,16 @@ export type V2WidgetNode = Common & (
   /** `mixed` is true when a group is partly on: the surface is half lit (ADR-032), with a count in the content. */
   /** Inside a tile, a `chip` toggle with an `icon` draws as a round chip that is lit when on (a climate power chip). */
   | ({ type: 'toggle'; value: V2Expression; presentation?: 'lit' | 'chip'; mixed?: V2Expression; icon?: V2IconRef } & Control & SurfaceContent)
-  | ({ type: 'button'; label?: V2Expression; icon?: V2IconRef; args?: Record<string, V2Expression>; presentation?: 'flat' | 'pill' } & Control & SurfaceContent)
+  | ({ type: 'button'; label?: V2Expression; icon?: V2IconRef; args?: Record<string, V2Expression>; presentation?: 'flat' | 'pill' | 'chip' } & Control & SurfaceContent)
   | ({ type: 'slider'; value: V2Expression; min: number; max: number; step: number; axis?: V2Axis; tap?: { action: string; value: V2Expression } } & Control & SurfaceContent)
   /** `limits` narrow min, max and step to the resource's own bounds (a thermostat's range) when they bind to numbers. */
   | ({ type: 'stepper'; value: V2Expression; axis?: V2Axis; unit?: string;
     limits?: { min?: V2Expression; max?: V2Expression; step?: V2Expression }
     /** `split` draws the caption over the value on a divider that breaks around it, with the controls at one edge (`trailing` by default). */
     presentation?: 'split'; caption?: V2Expression; controls?: 'leading' | 'trailing' }
-    & ({ min: number; max: number; step: number; options?: undefined } | { options: { bind: string }; min?: undefined; max?: undefined; step?: undefined })
+    & ({ min: number; max: number; step: number; options?: undefined; labels?: undefined }
+      /** `labels` shows an option by a name of its own ("medium" as "Mid"); others show with a capital first letter. */
+      | { options: { bind: string }; labels?: Record<string, string>; min?: undefined; max?: undefined; step?: undefined })
     & Control & SurfaceContent)
   | { type: 'slot'; slot: string }
 )
@@ -213,7 +215,7 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type',
     ...common, type: z.literal('text'), text: expression, role: typeRole, weight: z.enum(['regular', 'medium', 'bold']).optional(),
     lines: z.int().min(1).max(4).optional(), color: color.optional(),
   }),
-  z.strictObject({ ...common, type: z.literal('value'), value: expression, unit: expression.optional(), role: typeRole.optional(), tabular: z.boolean().optional(), color: color.optional() }),
+  z.strictObject({ ...common, type: z.literal('value'), value: expression, unit: expression.optional(), role: typeRole.optional(), weight: z.enum(['regular', 'medium', 'bold']).optional(), tabular: z.boolean().optional(), color: color.optional() }),
   z.strictObject({ ...common, type: z.literal('icon'), icon: iconRef, fill: expression.optional(), color: color.optional() }),
   z.strictObject({ ...common, type: z.literal('image'), source: imageSource, fit: z.enum(['fit', 'fill']).optional() }),
   z.strictObject({ ...common, type: z.literal('time'), hourCycle: expression.optional() }),
@@ -229,7 +231,7 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type',
     ...common, type: z.literal('gridRepeat'), items: expression, where: expression.optional(), limit: z.int().min(1).max(v2WidgetBudgets.maxRepeatItems),
     flow: z.enum(['row', 'column']), lines: z.int().min(1).max(64), gap: gap.optional(), cell: node,
   }),
-  z.strictObject({ ...common, type: z.literal('shape'), shape: z.enum(['rect', 'roundedSquare', 'circle', 'capsule']), fill: color }),
+  z.strictObject({ ...common, type: z.literal('shape'), shape: z.enum(['rect', 'roundedSquare', 'circle', 'capsule', 'rule']), fill: color }),
   z.strictObject({ ...common, type: z.literal('ring'), value: expression, color: color.optional() }),
   z.strictObject({ ...common, type: z.literal('bar'), value: expression, axis: z.enum(['horizontal', 'vertical']).optional(), color: color.optional() }),
   z.strictObject({ ...common, type: z.literal('sparkline'), points: items, limit: z.int().min(2).max(v2WidgetBudgets.maxRepeatItems), color: color.optional() }),
@@ -243,8 +245,11 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type',
   }),
   z.strictObject({
     ...common, ...control, ...content, type: z.literal('button'), label: expression.optional(), icon: iconRef.optional(),
-    /** Inside a tile: `flat` (default) is a glyph target region, as in Media transport; `pill` is a filled capsule with its label. */
-    presentation: z.enum(['flat', 'pill']).optional(),
+    /**
+     * Inside a tile: `flat` (default) is a glyph target region, as in Media transport; `pill` is a filled capsule with its
+     * label; `chip` is a round glyph target whose `label` only names it for screen readers, on the selected disc when `accent`.
+     */
+    presentation: z.enum(['flat', 'pill', 'chip']).optional(),
     args: z.record(key, expression).refine(args => Object.keys(args).length <= 8, 'A button passes at most 8 arguments.').optional(),
   }),
   z.strictObject({
@@ -255,6 +260,7 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type',
   z.strictObject({
     ...common, ...control, ...content, type: z.literal('stepper'), value: expression,
     min: z.number().optional(), max: z.number().optional(), step: z.number().positive().optional(), options: items.optional(),
+    labels: z.record(boundedText(64), boundedText(16)).refine(labels => Object.keys(labels).length <= 16, 'A list stepper names at most 16 options.').optional(),
     axis: axis.optional(), unit: boundedText(8).optional(),
     limits: z.strictObject({ min: expression.optional(), max: expression.optional(), step: expression.optional() }).optional(),
     presentation: z.literal('split').optional(), caption: expression.optional(), controls: z.enum(['leading', 'trailing']).optional(),
@@ -301,6 +307,7 @@ const structure = z.strictObject({
   inputs: z.record(key, z.strictObject({ capability: capabilityName })).refine(inputs => Object.keys(inputs).length <= 32, 'A widget declares at most 32 inputs.')
     .refine(inputs => !Object.hasOwn(inputs, 'status'), 'status is reserved for the widget\'s status; name the input something else.'),
   settings: z.record(key, v2SettingDeclaration).refine(settings => Object.keys(settings).length <= 32, 'A widget declares at most 32 settings.'),
+  settingDefaults: z.never({ error: 'settingDefaults was replaced by settings (see ADR-035)' }).optional(),
   palette: z.record(key, z.strictObject({ light: hex, dark: hex })).refine(palette => Object.keys(palette).length <= 16, 'A palette holds at most 16 colours.').optional(),
   container: z.strictObject({ shape: shape.optional(), background: background.optional() }).optional(),
   assets: z.strictObject({
@@ -688,7 +695,9 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
         case 'toggle': case 'button': case 'slider': case 'stepper':
           // Content on the surface never takes touches (ADR-032), and only the layout's root is a surface control.
           if (ctx.inContent) invalid(at, 'A surface control draws its content on the surface; content may not hold controls.')
-          if (item.content && depth !== 1 && !ctx.region) {
+          // A control with content is a region, and so is a split stepper, which draws its own caption and needs none.
+          const regional = item.content !== undefined || (item.type === 'stepper' && item.presentation === 'split')
+          if (regional && depth !== 1 && !ctx.region) {
             invalid([...at, 'content'], 'Only children of the root horizontal stack, or of a horizontal stack directly inside a vertical root, can be regions.')
           }
           if (item.type === 'toggle' && item.icon) {
@@ -704,6 +713,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
               if (given) invalid([...at, 'options'], 'A stepper steps through options or through a min, max and step, not both.')
               if (item.limits || item.unit !== undefined) invalid([...at, 'options'], 'A list stepper takes no limits or unit.')
             } else if (given !== 3) invalid([...at, 'min'], 'A stepper needs min, max and step, or options.')
+            if (item.labels !== undefined && item.options === undefined) invalid([...at, 'labels'], 'labels goes with options.')
             if (item.caption !== undefined) {
               if (item.presentation !== 'split') invalid([...at, 'caption'], 'A caption goes with presentation split.')
               else checkExpression(item.caption, [...at, 'caption'], ctx)
@@ -714,7 +724,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
             const element = checkList(item.options.bind, [...at, 'options'], ctx)
             if (element && element.type !== 'string') invalid([...at, 'options'], `${item.options.bind} is not a list of text.`)
           }
-          if (item.content && ctx.inRepeat) invalid([...at, 'content'], 'A surface control may not sit in a repeat.')
+          if (regional && ctx.inRepeat) invalid([...at, 'content'], 'A surface control may not sit in a repeat.')
           checkControl(item, at)
           if (item.type === 'button') {
             if (item.label !== undefined) checkExpression(item.label, [...at, 'label'], ctx)
