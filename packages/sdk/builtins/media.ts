@@ -39,7 +39,8 @@ export default defineWidget({
   container: templates.mediaContainer('media'),
   layouts: {
     '2x2': VStack([
-      HStack([artwork, Spacer(), playPause], { id: 'thumbnail-row', gap: 0, align: 'start' }),
+      // Play or pause sits in the middle of the room beside the artwork.
+      HStack([artwork, HStack([playPause], { gap: 0, grow: true, justify: 'center' })], { id: 'thumbnail-row', gap: 0, align: 'start' }),
       Spacer(), details(), progress(),
     ], { gap: 1.5, align: 'stretch' }),
     '4x1': {
@@ -50,9 +51,10 @@ export default defineWidget({
     '4x4': {
       background: { kind: 'image', source: { bind: 'media.artwork' }, scrim: 'edges', when: not(idle) },
       root: VStack([
-        HStack([Icon('speaker'), Label(player, { ...singleLine, color: 'primary', grow: true }), power], { id: 'player-header', gap: 1.5 }),
+        HStack([Icon('speaker'), Label(player, { ...singleLine, color: 'primary', grow: true }), power], { id: 'player-header', gap: 1.5, inset: 2.5 }),
         Spacer(),
-        HStack([details({ grow: true }), transport], { gap: 1 }),
+        // The header and this row sit in from the sides as far as the header sits from the top; the progress keeps the full width.
+        HStack([details({ grow: true }), transport], { gap: 1, inset: 2.5 }),
         progress(true),
       ], { gap: 2, align: 'stretch' }),
     },

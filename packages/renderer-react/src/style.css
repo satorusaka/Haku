@@ -430,11 +430,11 @@
   color: var(--hd2-primary); font: 500 var(--hd2-type-name-small)/1 "Geist Variable", ui-sans-serif, system-ui, sans-serif; cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
-/* A glyph-only target (no presentation) keeps the target floor rather than growing toward 1u, so a row of them reads as
-   one group. At either end of a horizontal stack it reaches into the inset, so its glyph, not its target, lines up with
+/* A glyph-only target (no presentation) is two thirds of a cell (ADR-032: three targets in 2u, as the Media board
+   spaces its transport), never under the 44 px floor, so a row of them reads as one group. At either end of a horizontal stack it reaches into the inset, so its glyph, not its target, lines up with
    the content edge: a power button with the progress bar, a trailing next with the tile's end. */
 [data-haku-display-theme] .hd2-stack[data-axis="horizontal"] > .hd2-button:not([data-presentation]):has(> .hd2-icon:only-child) {
-  --hd2-glyph-target: max(44px, calc(var(--hd2-icon) + var(--hd2-space) * 5));
+  --hd2-glyph-target: max(44px, calc(var(--hd2-cell) * 2 / 3));
   flex: none; width: var(--hd2-glyph-target);
 }
 [data-haku-display-theme] .hd2-stack[data-axis="horizontal"] > .hd2-button:not([data-presentation]):has(> .hd2-icon:only-child):first-child {
@@ -443,6 +443,10 @@
 [data-haku-display-theme] .hd2-stack[data-axis="horizontal"] > .hd2-button:not([data-presentation]):has(> .hd2-icon:only-child):last-child {
   margin-inline-end: calc((var(--hd2-icon) - var(--hd2-glyph-target)) / 2);
 }
+/* A target inside a nested row (play or pause in its own stack) reaches out only on the sides where that row meets
+   its parent's edge, so it never overlaps its neighbours in the middle of a transport. */
+[data-haku-display-theme] .hd2-stack[data-axis="horizontal"] > .hd2-stack[data-axis="horizontal"]:not(:first-child) > .hd2-button:not([data-presentation]):has(> .hd2-icon:only-child):first-child { margin-inline-start: 0; }
+[data-haku-display-theme] .hd2-stack[data-axis="horizontal"] > .hd2-stack[data-axis="horizontal"]:not(:last-child) > .hd2-button:not([data-presentation]):has(> .hd2-icon:only-child):last-child { margin-inline-end: 0; }
 /* A pill button (ADR-032): a filled capsule with its label. It draws 30 px tall on the 800×480 reference and
    keeps a 44 px target by reaching past its edges. */
 [data-haku-display-theme] .hd2-button[data-presentation="pill"] {

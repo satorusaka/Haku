@@ -143,7 +143,7 @@ export type V2Axis = 'horizontal' | 'vertical'
 /** A named Haku icon, a bundled asset, the icon a string setting names (ADR-033), or the icon of a repeated choice. */
 export type V2IconRef = { name: V2IconName } | { asset: string } | { setting: string } | { item: 'icon' }
 export type V2WidgetNode = Common & (
-  | { type: 'stack'; axis?: 'vertical' | 'horizontal'; gap?: number; align?: 'start' | 'center' | 'end' | 'stretch'; justify?: 'start' | 'center' | 'end' | 'between'; children: V2WidgetNode[] }
+  | { type: 'stack'; axis?: 'vertical' | 'horizontal'; gap?: number; align?: 'start' | 'center' | 'end' | 'stretch'; justify?: 'start' | 'center' | 'end' | 'between'; inset?: number; children: V2WidgetNode[] }
   | { type: 'grid'; columns: number; gap?: number; children: V2WidgetNode[] }
   | { type: 'overlay'; children: V2WidgetNode[] }
   /** An inset screen for dense data (charts, dot matrices, lists): the only place a widget draws a well (ADR-032). */
@@ -207,6 +207,8 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type',
   z.strictObject({
     ...common, type: z.literal('stack'), axis: z.enum(['vertical', 'horizontal']).optional(), gap: gap.optional(),
     align: z.enum(['start', 'center', 'end', 'stretch']).optional(), justify: z.enum(['start', 'center', 'end', 'between']).optional(),
+    // Side padding in spacing units, so a row can sit in from the tile's inset while its siblings keep the full width.
+    inset: z.number().min(0.5).max(8).multipleOf(0.5).optional(),
     children: z.array(node).min(1).max(32),
   }),
   z.strictObject({ ...common, type: z.literal('grid'), columns: z.int().min(1).max(12), gap: gap.optional(), children: z.array(node).min(1).max(48) }),
