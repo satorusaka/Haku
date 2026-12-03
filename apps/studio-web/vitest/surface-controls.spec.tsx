@@ -580,6 +580,14 @@ describe('mode 1.1.0', async () => {
     })
   })
 
+  it('dims a disabled mode chip like any other disabled button', () => {
+    const css = readFileSync(resolve(process.cwd(), '../../packages/renderer-react/src/style.css'), 'utf8')
+    const rules = [...css.matchAll(/^\[data-haku-display-theme\] ([^{]+?\[data-presentation="chip"\][^{]*:disabled[^{]*) \{([^}]*)\}/gm)]
+    // Either no chip-specific rule (the button's own dimming applies) or one that doesn't restore full opacity.
+    for (const [, selector, body] of rules) expect(body, selector).not.toMatch(/opacity:\s*1\b/)
+    expect(css).toMatch(/^\[data-haku-display-theme\] \.hd2-button:disabled \{[^}]*opacity: 0\.6/m)
+  })
+
   it('sends setMode with the chip mode', () => {
     const intents = mode({ mode: 'heat', modes: seven })
     fireEvent.click(screen.getByRole('button', { name: 'cool' }))
