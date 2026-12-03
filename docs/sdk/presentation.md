@@ -75,7 +75,7 @@ Any node can carry:
 
 Text takes a type role (`display`, `title`, `body`, `label` or `caption`) and never a pixel size or font. Colours are semantic tokens, `{ "palette": name }`, or a ramp step `{ "ramp": "accent", "step": <expression>, "steps": 5 }`.
 
-Set `overflow: "marquee"` on a text node to scroll a single line when it overflows. It comes to rest at the start of the line and uses static ellipsis in Low power and reduced motion. For a combined label, `join(" — ", title, artist)` in the SDK combines scalar values and skips missing or empty parts.
+Set `overflow: "marquee"` on a text node to scroll a single line when it overflows. The line pauses briefly at each end and repeats. Low power and reduced motion use static ellipsis. For a combined label, `join(" — ", title, artist)` in the SDK combines scalar values and skips missing or empty parts.
 
 A `progress` node can set `showTimes: true` to display elapsed and remaining time using the same clock as the bar. A nested `slider` with `presentation: "track"` draws a thin range track and thumb for controls like Media volume. It can appear disabled in a preview or on a read-only display.
 

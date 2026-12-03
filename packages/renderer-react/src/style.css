@@ -364,15 +364,18 @@
 }
 [data-haku-display-theme] .hd2-marquee > span { display: inline-block; max-width: none; }
 @media (prefers-reduced-motion: no-preference) {
-  [data-haku-display-theme]:not([data-low-power]) .hd2-marquee[data-overflow] { text-overflow: clip; }
+  [data-haku-display-theme]:not([data-low-power]) .hd2-marquee[data-overflow] { text-align: start; text-overflow: clip; }
   [data-haku-display-theme]:not([data-low-power]) .hd2-marquee[data-overflow] > span {
-    animation: hd2-marquee var(--hd2-marquee-time) 850ms linear;
+    animation: hd2-marquee var(--hd2-marquee-time) linear infinite;
+  }
+  [data-haku-display-theme] .hd2-marquee:is(:hover, :focus-visible) > span {
+    animation-play-state: paused;
   }
 }
 [data-haku-display-theme] .hd2-marquee:dir(rtl) { --hd2-marquee-direction: 1; }
 @keyframes hd2-marquee {
-  0% { transform: translateX(0); }
-  80%, 100% { transform: translateX(calc(var(--hd2-marquee-direction, -1) * var(--hd2-marquee-distance))); }
+  0%, 16%, 100% { transform: translateX(0); }
+  55%, 70% { transform: translateX(calc(var(--hd2-marquee-direction, -1) * var(--hd2-marquee-distance))); }
 }
 
 /* Version 2 primitives (HAK-113). */
@@ -557,11 +560,14 @@
 [data-haku-display-theme] .hd2[data-widget-key="haku.media"]:is([data-footprint="4x1"], [data-footprint="6x3"]) > .hd2-stack > :is(.hd2-image, .hd2-tr:has(> .hd2-image)):first-child {
   --hd2-art: min(100cqh, 45cqw); margin: 0;
 }
-[data-haku-display-theme] .hd2[data-widget-key="haku.media"][data-footprint="4x6"] > .hd2-stack > :is(.hd2-image, .hd2-tr:has(> .hd2-image)):first-child {
-  flex: 0 1 auto; width: 100%; height: auto; aspect-ratio: 1; overflow: hidden;
+[data-haku-display-theme] .hd2[data-widget-key="haku.media"] [data-node-id="cover"] {
+  container-type: size; flex: 1; align-items: center;
+}
+[data-haku-display-theme] .hd2[data-widget-key="haku.media"] [data-node-id="cover"] > :is(.hd2-image, .hd2-tr) {
+  flex: none; width: min(100cqw, 100cqh); height: min(100cqw, 100cqh);
 }
 [data-haku-display-theme] .hd2[data-widget-key="haku.media"][data-footprint="4x6"] [data-node-id="track-details"] { flex: none; text-align: center; }
-[data-haku-display-theme] .hd2[data-widget-key="haku.media"][data-footprint="4x6"] .hd2-progress-group { margin: 8px 9px 0; }
+[data-haku-display-theme] .hd2[data-widget-key="haku.media"][data-footprint="4x6"] :is(.hd2-progress-group, [data-node-id="volume"]) { margin-inline: 9px; }
 [data-haku-display-theme] .hd2[data-widget-key="haku.media"] [data-node-id="player-controls"] { display: grid; grid-template-columns: 44px 1fr 44px; }
 [data-haku-display-theme] .hd2[data-widget-key="haku.media"] [data-node-id="volume"] > .hd2-icon { width: 14px; height: 14px; }
 

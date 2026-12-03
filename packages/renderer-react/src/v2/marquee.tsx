@@ -18,9 +18,8 @@ export function Marquee({ text }: { text: string }) {
     return () => observer.disconnect()
   }, [text])
 
-  // A single pass keeps the tile quiet once the line has been read.
   return <span className="hd2-marquee" ref={viewport} data-overflow={overflow > 0 || undefined}
-    style={{ '--hd2-marquee-distance': `${overflow}px`, '--hd2-marquee-time': `${Math.max(2, overflow / 36)}s` } as CSSProperties}>
+    style={{ '--hd2-marquee-distance': `${overflow}px`, '--hd2-marquee-time': `${Math.max(5, overflow / 16)}s` } as CSSProperties}>
     <span ref={content}>{text}</span>
   </span>
 }

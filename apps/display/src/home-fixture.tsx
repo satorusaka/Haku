@@ -66,7 +66,6 @@ export function mediaTiles(state: 'playing' | 'idle' | 'long'): Tile[] {
     { col: 0, row: 0, cols: 2, rows: 2 },
     { col: 2.2, row: 0, cols: 4, rows: 2 },
     { col: 0, row: 2.2, cols: 4, rows: 1 },
-    { col: 4.2, row: 2.2, cols: 2, rows: 1 },
     { col: 0.1, row: 3.45, cols: 6, rows: 3 },
     { col: 7, row: 0, cols: 4, rows: 4 },
     { col: 11.7, row: 0, cols: 4, rows: 6 },

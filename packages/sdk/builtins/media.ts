@@ -40,7 +40,6 @@ export default defineWidget({
   palette: templates.mediaPalette,
   container: templates.mediaContainer('media'),
   layouts: {
-    '2x1': HStack([details, playPause], { gap: 0 }),
     '2x2': VStack([
       HStack([artwork, Spacer(), playPause], { id: 'thumbnail-row', gap: 0, align: 'start' }),
       Spacer(), details, progress(),
@@ -70,8 +69,12 @@ export default defineWidget({
       ], { gap: 0, align: 'stretch', justify: 'between' }),
     ], { gap: 4, align: 'stretch' }),
     '4x6': VStack([
-      artwork, details, progress(true),
-      HStack([HStack([power], { gap: 0 }), transport, Spacer()], { id: 'player-controls', gap: 0 }),
+      VStack([artwork], { id: 'cover', gap: 0 }),
+      VStack([
+        details, progress(true),
+        HStack([HStack([power], { gap: 0 }), transport, Spacer()], { id: 'player-controls', gap: 0 }),
+        volume,
+      ], { gap: 1.5, align: 'stretch' }),
     ], { gap: 2, align: 'stretch' }),
   },
   preview: {

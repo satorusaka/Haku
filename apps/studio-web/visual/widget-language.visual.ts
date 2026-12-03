@@ -28,12 +28,14 @@ test.describe("widget language v2", () => {
       await page.goto(`${display}?media&theme=${theme}`)
       const catalog = page.locator(`[data-board="home-${theme}"]`)
       const tiles = catalog.locator('[data-widget-key="haku.media"]')
-      await expect(tiles).toHaveCount(7)
+      await expect(tiles).toHaveCount(6)
       const footprints = await tiles.evaluateAll(items => items.map(item => item.getAttribute("data-footprint")).sort())
-      expect(footprints).toEqual(["2x1", "2x2", "4x1", "4x2", "4x4", "4x6", "6x3"])
-      await expect(tiles.and(catalog.locator('[data-on="custom"]'))).toHaveCount(6)
+      expect(footprints).toEqual(["2x2", "4x1", "4x2", "4x4", "4x6", "6x3"])
+      await expect(tiles.and(catalog.locator('[data-on="custom"]'))).toHaveCount(5)
       await expect(catalog.locator('[data-footprint="4x4"]')).toHaveAttribute("data-on", "dark")
-      await expect(catalog.getByRole("slider", { name: "HomePod Mini volume" })).toHaveValue("35")
+      for (const footprint of ["4x6", "6x3"]) {
+        await expect(catalog.locator(`[data-footprint="${footprint}"]`).getByRole("slider", { name: "HomePod Mini volume" })).toHaveValue("35")
+      }
       await expect(catalog).toHaveScreenshot(`WL-media-${theme}.png`, { scale: "css" })
     })
   }
@@ -41,14 +43,30 @@ test.describe("widget language v2", () => {
   test("Media scrolls overflowing metadata and commits volume from the keyboard", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" })
     await page.goto(`${display}?media&long`)
-    const compact = page.locator('[data-tile="Media 2x1"]')
+    const compact = page.locator('[data-tile="Media 2x2"]')
     const title = compact.locator('[data-role="title"] .hd2-marquee')
     await expect(title).toHaveAttribute("data-overflow", "true")
-    await expect(title.locator("span")).toHaveCSS("animation-name", "hd2-marquee")
+    const line = title.locator("span")
+    await expect(line).toHaveCSS("animation-name", "hd2-marquee")
+    const offsets = await line.evaluate(element => {
+      const animation = element.getAnimations()[0]!
+      const duration = Number(animation.effect!.getComputedTiming().duration)
+      animation.pause()
+      return [0.05, 0.55, 1.55].map(cycle => {
+        animation.currentTime = cycle * duration
+        return new DOMMatrix(getComputedStyle(element).transform).m41
+      })
+    })
+    expect(offsets[0]).toBe(0)
+    expect(offsets[1]).toBeLessThan(-20)
+    expect(offsets[2]).toBeCloseTo(offsets[1]!, 0)
     await page.emulateMedia({ reducedMotion: "reduce" })
     await expect(title.locator("span")).toHaveCSS("animation-name", "none")
 
-    const volume = page.getByRole("slider", { name: /volume$/ })
+    const tall = page.locator('[data-tile="Media 4x6"]')
+    const volume = tall.getByRole("slider", { name: /volume$/ })
+    const pause = tall.getByRole("button", { name: /pause$/ })
+    expect((await volume.boundingBox())!.y).toBeGreaterThan((await pause.boundingBox())!.y)
     await volume.press("End")
     await expect(volume).toHaveValue("100")
     await expect(volume.locator("..")).toHaveCSS("--hd2-fill-pct", "100%")
