@@ -1,0 +1,118 @@
+// An ordered checklist: ticked items lead in their order, the rest follow, and null follows the device.
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import type { V2SettingDeclaration, V2SettingValue } from "@haku/contracts"
+import { SettingField, type SettingContext } from "./setting-field"
+
+const modes = ["auto", "heat", "cool", "dry", "fan_only"]
+const fixed = modes.map(value => ({ value, label: { auto: "Auto", heat: "Heat", cool: "Cool", dry: "Dry", fan_only: "Fan" }[value]! }))
+const list = (extra: Partial<Extract<V2SettingDeclaration, { kind: "list" }>> = {}): V2SettingDeclaration =>
+  ({ kind: "list", label: "Modes", of: { choices: fixed }, max: 5, default: null, ...extra })
+
+function draw(declaration: V2SettingDeclaration, value: V2SettingValue, context: SettingContext = { boundValues: null }) {
+  const onChange = vi.fn<(value: V2SettingValue) => void>()
+  render(<SettingField name="modes" declaration={declaration} value={value} onChange={onChange} context={context} />)
+  return onChange
+}
+const order = () => screen.getAllByRole("checkbox").map(box => box.closest("label")?.textContent ?? "")
+
+describe("ListSetting", () => {
+  afterEach(cleanup)
+
+  it("ticked items come first in their order, then the rest", () => {
+    draw(list(), ["cool", "auto"])
+    expect(order().map(text => text.replace(/\s.*$/, ""))).toEqual(["Cool", "Auto", "Heat", "Dry", "Fan"])
+    expect(screen.getByRole("checkbox", { name: "Cool" })).toBeChecked()
+    expect(screen.getByRole("checkbox", { name: "Auto" })).toBeChecked()
+    expect(screen.getByRole("checkbox", { name: "Heat" })).not.toBeChecked()
+  })
+
+  it("unticked items are disabled at max", () => {
+    draw(list({ max: 2 }), ["cool", "auto"])
+    expect(screen.getByRole("checkbox", { name: "Heat" })).toHaveAttribute("aria-disabled", "true")
+    expect(screen.getByRole("checkbox", { name: "Cool" })).not.toHaveAttribute("aria-disabled", "true")
+    expect(screen.getByText("2 of 2")).toBeVisible()
+  })
+
+  it("ticking adds to the end", () => {
+    const onChange = draw(list(), ["cool"])
+    fireEvent.click(screen.getByRole("checkbox", { name: "Heat" }))
+    expect(onChange).toHaveBeenCalledWith(["cool", "heat"])
+  })
+
+  it("move up and down reorder ticked items", () => {
+    const onChange = draw(list(), ["cool", "auto"])
+    fireEvent.click(screen.getByRole("button", { name: "Reorder Cool" }))
+    expect(screen.getByRole("menuitem", { name: "Move up" })).toHaveAttribute("aria-disabled", "true")
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move down" }))
+    expect(onChange).toHaveBeenCalledWith(["auto", "cool"])
+  })
+
+  it("drag reorders", async () => {
+    const onChange = draw(list(), ["cool", "auto"])
+    // jsdom has no layout: give the ticked rows a height each so dnd-kit can tell which one the item is over.
+    screen.getAllByRole("listitem").forEach((row, index) => {
+      row.getBoundingClientRect = () => ({ x: 0, y: index * 32, top: index * 32, bottom: index * 32 + 32, left: 0, right: 200, width: 200, height: 32, toJSON() {} })
+    })
+    const handle = screen.getByRole("button", { name: "Reorder Cool" })
+    handle.focus()
+    fireEvent.keyDown(handle, { key: " ", code: "Space" })
+    // The sensor starts listening for the arrow keys a tick after it picks the item up.
+    await new Promise(resolve => setTimeout(resolve, 10))
+    fireEvent.keyDown(document, { key: "ArrowDown", code: "ArrowDown" })
+    fireEvent.keyDown(document, { key: " ", code: "Space" })
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(["auto", "cool"]))
+  })
+
+  it("fixed choices the unit doesn't offer can't be ticked", () => {
+    draw(list({ offeredBy: { input: "climate", field: "modes" } }), ["cool"], { boundValues: { climate: { modes: ["cool", "heat", "off"] } } })
+    expect(screen.getByRole("checkbox", { name: /Dry/ })).toHaveAttribute("aria-disabled", "true")
+    expect(within(screen.getByRole("checkbox", { name: /Dry/ }).closest("label")!).getByText("Not offered by this unit")).toBeVisible()
+    expect(screen.getByRole("checkbox", { name: "Heat" })).not.toHaveAttribute("aria-disabled", "true")
+  })
+
+  it("reads dotted paths into the report", () => {
+    draw(list({ offeredBy: { input: "climate", field: "capabilities.modes" } }), ["cool"], { boundValues: { climate: { capabilities: { modes: ["cool"] } } } })
+    expect(screen.getByRole("checkbox", { name: /Heat/ })).toHaveAttribute("aria-disabled", "true")
+  })
+
+  it("choices from an input", () => {
+    const declaration = list({ of: { choices: { from: { input: "climate", field: "modes" } } } })
+    draw(declaration, [])
+    expect(screen.getByText("Choose a resource first")).toBeVisible()
+    cleanup()
+    const onChange = draw(declaration, ["away", "sleep"], { boundValues: { climate: { modes: ["eco", "comfort", "away"] } } })
+    expect(screen.queryByText("Choose a resource first")).toBeNull()
+    expect(screen.getByText("No longer offered")).toBeVisible()
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }))
+    expect(onChange).toHaveBeenCalledWith(["away"])
+  })
+
+  it("null follows the device", () => {
+    const device = ["a", "b", "c", "d", "e", "f", "g"]
+    const onChange = draw(list({ of: { choices: { from: { input: "climate", field: "modes" } } } }), null, { boundValues: { climate: { modes: device } } })
+    expect(screen.getByText("Following the device")).toBeVisible()
+    expect(screen.getByText("5 of 5")).toBeVisible()
+    expect(screen.getAllByRole("checkbox").filter(box => box.getAttribute("aria-checked") === "true")).toHaveLength(5)
+    expect(screen.getByRole("checkbox", { name: "f" })).not.toBeChecked()
+    fireEvent.click(screen.getByRole("checkbox", { name: "e" }))
+    expect(onChange).toHaveBeenCalledWith(["a", "b", "c", "d"])
+  })
+
+  it("a ticked item the unit doesn't offer says so and can be unticked, even at min", () => {
+    const onChange = draw(list({ min: 1, offeredBy: { input: "climate", field: "modes" } }), ["dry"], { boundValues: { climate: { modes: ["cool"] } } })
+    const box = screen.getByRole("checkbox", { name: /Dry/ })
+    expect(within(box.closest("label")!).getByText("Not offered by this unit")).toBeVisible()
+    expect(box).not.toHaveAttribute("aria-disabled", "true")
+    fireEvent.click(box)
+    expect(onChange).toHaveBeenCalledWith([])
+  })
+
+  it("an unbound input list shows saved items neutrally", () => {
+    draw(list({ of: { choices: { from: { input: "climate", field: "modes" } } } }), ["eco", "away"])
+    expect(screen.getByText("Choose a resource first")).toBeVisible()
+    expect(screen.queryByText("No longer offered")).toBeNull()
+    expect(order().map(text => text.trim())).toEqual(["eco", "away"])
+    expect(screen.getByRole("checkbox", { name: "eco" })).toBeChecked()
+  })
+})

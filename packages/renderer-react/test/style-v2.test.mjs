@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { defaultDisplayStyle, hexToOklch, litColors, referenceCellPitch, rampColor, styleVariables, tintColor } from '../src/v2/style.ts'
-import { display, evaluate } from '../src/v2/expressions.ts'
+import { display, evaluate, settingValues } from '../src/v2/expressions.ts'
 
 test('sizes scale with the cell pitch, so a widget looks the same at every zoom (ADR-028)', () => {
   const base = styleVariables(defaultDisplayStyle)
@@ -105,4 +105,15 @@ test('author backgrounds clamp to mid brightness so white text passes 4.5:1 (ADR
   }
   // Colours already in range keep their value.
   for (const board of ['#3f4b58', '#4a493c', '#59647a', '#3f78b0', '#4b3f8c']) assert.equal(clampBackground(board), board)
+})
+
+test('settings fall back to their declared defaults', () => {
+  const settings = { label: { kind: 'text', label: 'Name', default: 'Desk' }, icon: { kind: 'icon', label: 'Icon', default: 'fan' } }
+  const manifest = { settings }
+  assert.deepEqual(settingValues(manifest, {}), { label: 'Desk', icon: 'fan' })
+  assert.deepEqual(settingValues(manifest, { label: 'Lamp' }), { label: 'Lamp', icon: 'fan' })
+  const scope = { inputs: {}, settings: settingValues(manifest, {}), now: new Date('2026-11-29T12:00:00Z') }
+  assert.equal(display(evaluate({ bind: 'setting.label' }, scope)), 'Desk')
+  // An icon setting with no instance value resolves to the declared default, which iconFor draws (the fan).
+  assert.equal(settingValues(manifest, {}).icon, 'fan')
 })

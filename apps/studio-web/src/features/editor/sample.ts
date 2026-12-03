@@ -14,7 +14,7 @@ const { light, clock, text } = builtins
 /** A read-only sensor widget, standing in for any non-Light package in the fixture and visual tests. */
 const temperaturePackage: V2WidgetPackage = {
   formatVersion: 2, key: "fixture.temperature", release: "1", title: "Temperature",
-  inputs: { reading: { capability: "sensor.number.v1" } }, settingDefaults: { label: "Temperature" },
+  inputs: { reading: { capability: "sensor.number.v1" } }, settings: { label: { kind: "text", label: "Name", default: "Temperature" } },
   layouts: (["2x2", "2x1"] as const).map(footprint => ({ footprint, root: { type: "stack", children: [
     { type: "text", text: { bind: "setting.label" }, role: "label" },
     { type: "value", value: { op: "format", value: { bind: "reading.value" }, style: "number" }, unit: { bind: "reading.unit" } },

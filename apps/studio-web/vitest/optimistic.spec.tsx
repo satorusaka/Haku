@@ -16,7 +16,7 @@ const widget: DisplayWidget = { id: id(1), definitionId: id(2), settings: {}, bi
 const stepper: V2WidgetNode = { type: 'stepper', input: 'x', action: 'setTarget', value: { bind: 'x.target' }, min: 5, max: 35, step: 0.5, unit: '°' }
 
 function harness(capability: string, footprint: string, root: V2WidgetNode, actions: string[]) {
-  const manifest: V2WidgetPackage = { formatVersion: 2, key: 'test.optimistic', release: '1.0.0', title: 'Test', inputs: { x: { capability } }, settingDefaults: {}, layouts: [{ footprint, root }] }
+  const manifest: V2WidgetPackage = { formatVersion: 2, key: 'test.optimistic', release: '1.0.0', title: 'Test', inputs: { x: { capability } }, settings: {}, layouts: [{ footprint, root }] }
   const intents: WidgetIntent[] = []
   const [cols = 0, rows = 0] = footprint.split('x').map(Number)
   const view = (value: unknown, feedback?: LightFeedback) => <WidgetV2 widget={widget} manifest={manifest} cols={cols} rows={rows} capabilities={capabilities}

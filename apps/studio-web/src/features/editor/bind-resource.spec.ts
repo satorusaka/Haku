@@ -1,6 +1,7 @@
 // Binding a resource: settings still at their defaults follow it, the label its name and icon settings its icon.
 import { describe, expect, it } from "vitest"
 import builtins from "@haku/sdk/builtins"
+import { v2SettingDefaults } from "@haku/contracts"
 import { newWidget, type CatalogEntry } from "./catalog"
 import { bindResource, type BindableLight } from "./widget-inspector"
 
@@ -11,6 +12,7 @@ const lamp = resource("00000000-0000-4000-8000-00000000000a", "Desk lamp", "bulb
 const fan = resource("00000000-0000-4000-8000-00000000000b", "Ceiling fan", "fan")
 const plain = resource("00000000-0000-4000-8000-00000000000c", "Kettle")
 const resources = [lamp, fan, plain]
+const switchDefaults = v2SettingDefaults(builtins.switch.package.settings)
 const icons = new Set(["icon"])
 
 describe("bindResource", () => {
@@ -24,7 +26,7 @@ describe("bindResource", () => {
     const first = bindResource(newWidget(entry), entry, resources, "control", lamp.id, icons)
     expect(bindResource(first, entry, resources, "control", fan.id, icons).settings).toMatchObject({ label: "Ceiling fan", icon: "fan" })
     expect(bindResource(first, entry, resources, "control", plain.id, icons).settings.icon, "back to the widget's default")
-      .toBe(builtins.switch.package.settingDefaults.icon)
+      .toBe(switchDefaults.icon)
   })
 
   it("keeps an icon the person chose", () => {
@@ -36,6 +38,6 @@ describe("bindResource", () => {
   it("ignores an icon this Studio doesn't have", () => {
     const odd = resource("00000000-0000-4000-8000-00000000000d", "Odd", "not-an-icon")
     const bound = bindResource(newWidget(entry), entry, [odd], "control", odd.id, icons)
-    expect(bound.settings.icon).toBe(builtins.switch.package.settingDefaults.icon)
+    expect(bound.settings.icon).toBe(switchDefaults.icon)
   })
 })

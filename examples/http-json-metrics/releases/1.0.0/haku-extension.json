@@ -10,7 +10,7 @@
   "widgets": [
     {
       "path": "storage.widget.json",
-      "sha256": "1de03dd4d370b4112e4f4e82eeaa9cb5316e3dd154859bcc55e09a1d9e19952a"
+      "sha256": "39e068cfd185f1711f120db73ad33ef129fcf43969296f065c1c814514b0b2a8"
     }
   ],
   "connector": {

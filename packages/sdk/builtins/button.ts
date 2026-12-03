@@ -1,4 +1,4 @@
-import { defineWidget, setting, templates } from '../src/index.ts'
+import { defineWidget, icon, setting, templates, text } from '../src/index.ts'
 import { iconSetting } from './controls.ts'
 
 // Button (ADR-033): something to press or run, as control.press.v1: a scene, a script, a doorbell chime. The label
@@ -6,9 +6,9 @@ import { iconSetting } from './controls.ts'
 const layouts = templates.Button({ input: 'control', action: 'press', name: setting('label'), icon: iconSetting })
 
 export default defineWidget({
-  key: 'haku.button', release: '1.0.0', title: 'Button',
+  key: 'haku.button', release: '1.0.1', title: 'Button',
   inputs: { control: 'control.press.v1' },
-  settings: { label: 'Button', icon: 'play' },
+  settings: { label: text('Name', 'Button'), icon: icon('Icon', 'play') },
   layouts,
   preview: { inputs: { control: {} }, actions: { control: ['press'] } },
 })

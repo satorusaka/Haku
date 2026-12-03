@@ -65,7 +65,7 @@ type Tile = {
 }
 
 const pkg = (key: string, capability: string, layouts: Record<string, V2WidgetNode>): V2WidgetPackage => ({
-  formatVersion: 2, key: `fixture.${key}`, release: '1.0.0', title: key, inputs: { x: { capability } }, settingDefaults: { label: key },
+  formatVersion: 2, key: `fixture.${key}`, release: '1.0.0', title: key, inputs: { x: { capability } }, settings: { label: { kind: 'text', label: 'Name', default: key } },
   layouts: Object.entries(layouts).map(([footprint, root]) => ({ footprint, root })),
 })
 const name = setting('label')

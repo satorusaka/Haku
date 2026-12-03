@@ -833,7 +833,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           const displayPath = '/displays/' + display.id
           const registration = {
             formatVersion: 2, key: 'fixture.snapshot-power', release: '1', title: 'Snapshot power',
-            inputs: { light: { capability: 'light.power.v1' } }, settingDefaults: {},
+            inputs: { light: { capability: 'light.power.v1' } }, settings: {},
             layouts: [{ footprint: '1x1', root: { type: 'toggle', input: 'light', action: 'setPower', value: { bind: 'light.isOn' } } }],
           }
           const stage = async packageData => {
@@ -1084,9 +1084,9 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           await waitFor(async () => (await diagnostics()).socketCount < socketCount)
 
           const manyInputs = Object.fromEntries(Array.from({ length: 10 }, (_, index) => ['sensor' + index, { capability: 'light.power.v1' }]))
-          const defaults = { label: '', detail: '', hint: '' }
+          const declared = { label: { kind: 'text', label: 'Label', default: '' }, detail: { kind: 'text', label: 'Detail', default: '' }, hint: { kind: 'text', label: 'Hint', default: '' } }
           const large = await stage({
-            ...registration, key: 'fixture.snapshot-budget', inputs: manyInputs, settingDefaults: defaults,
+            ...registration, key: 'fixture.snapshot-budget', inputs: manyInputs, settings: declared,
             layouts: [{ footprint: '1x1', root: { type: 'text', text: { bind: 'setting.label' }, role: 'label' } }],
           })
           const tooBig = structuredClone(draft)
@@ -1172,7 +1172,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
     await t.test('the Owner stages immutable widget packages and Editors can read only active versions', async () => {
       const manifest = {
         formatVersion: 2, key: 'fixture.sensor-panel', release: '1.0.0', title: 'Fixture sensor panel',
-        inputs: { sensor: { capability: 'sensor.number.v1' } }, settingDefaults: { label: 'Temperature' },
+        inputs: { sensor: { capability: 'sensor.number.v1' } }, settings: { label: { kind: 'text', label: 'Label', default: 'Temperature' } },
         layouts: [{ footprint: '2x2', root: { type: 'stack', children: [
           { type: 'text', text: { bind: 'setting.label' }, role: 'label' }, { type: 'value', value: { bind: 'sensor.value' } },
         ] } }],
@@ -1250,7 +1250,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       const owner = (method, path, payload) => request(method, path, { session: ownerSession, payload })
       const manifest = {
         formatVersion: 2, key: 'fixture.binding-panel', release: '1.0.0', title: 'Binding panel',
-        inputs: { power: { capability: 'light.power.v1' } }, settingDefaults: { label: 'Light' },
+        inputs: { power: { capability: 'light.power.v1' } }, settings: { label: { kind: 'text', label: 'Label', default: 'Light' } },
         layouts: [{ footprint: '2x2', root: { type: 'toggle', input: 'power', action: 'setPower', value: { bind: 'power.isOn' } } }],
       }
       const staged = await owner('POST', '/widgets/imports', manifest)
@@ -1455,7 +1455,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       const owner = (method, path, payload) => request(method, path, { session: ownerSession, payload })
       const manifest = {
         formatVersion: 2, key: 'fixture.shared-caption', release: '1', title: 'First presentation',
-        inputs: {}, settingDefaults: { caption: 'Default' },
+        inputs: {}, settings: { caption: { kind: 'text', label: 'Caption', default: 'Default' } },
         layouts: ['2x2', '3x2'].map(footprint => ({ footprint, root: { type: 'text', text: { bind: 'setting.caption' }, role: 'body' } })),
       }
       const stage = async payload => {

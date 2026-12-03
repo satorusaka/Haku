@@ -1,4 +1,4 @@
-import { defineWidget, setting, templates } from '../src/index.ts'
+import { defineWidget, setting, templates, text } from '../src/index.ts'
 
 // Climate (HAK-144, ADR-032) for climate.control.v1: at 4×2 the board tile, a power chip and the room on the left and the
 // target stepper on the right; at 2×2 the target stepper with the name; at 2×1 a target capsule. Mode, fan and swing
@@ -6,9 +6,9 @@ import { defineWidget, setting, templates } from '../src/index.ts'
 const climate = templates.Climate({ input: 'climate', name: setting('label') })
 
 export default defineWidget({
-  key: 'haku.climate', release: '1.1.0', title: 'Climate',
+  key: 'haku.climate', release: '1.1.1', title: 'Climate',
   inputs: { climate: 'climate.control.v1' },
-  settings: { label: 'Living Room' },
+  settings: { label: text('Name', 'Living Room') },
   layouts: { '4x2': climate['4x2'], '2x2': climate['2x2'], '2x1': climate['2x1'] },
   preview: {
     inputs: {

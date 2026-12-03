@@ -1,0 +1,63 @@
+# ADR-035 · Declared widget settings
+
+**Status** · Proposed, 3 December 2026 (declared settings and Climate design, approved by the project owner). Amends [ADR-031](ADR-031-widget-sdk-and-style-system.md) (the `settingDefaults` field) and [ADR-033](ADR-033-generic-controls-and-basic-widgets.md) (the rule for icon settings).
+
+## Context
+
+A version 2 widget package listed `settingDefaults`: a name and a default value. Nothing said what a setting was. Studio guessed the control from the default's type or from how a node used the setting (hard-coded `hourCycles`, `bodies` and `iconSettings` sets in the inspector), the server checked a saved value only by comparing its `typeof` with the default's, and a widget could not offer choices, a range or an ordered list. Climate needs a mode row that the Owner chooses and orders, and other widgets and extensions will want the same.
+
+## Decision
+
+A package declares `settings`, a record of up to 32 typed declarations keyed by setting name. It replaces `settingDefaults` outright; no reader keeps the old field. `formatVersion` stays `2`, because no installs are deployed. The schema is `v2SettingDeclaration` in `packages/contracts/src/v2-settings.ts`.
+
+Every declaration has a `kind`, a `label` of up to 64 characters and a `default`:
+
+| Kind | Other fields | Value |
+| --- | --- | --- |
+| `text` | `maxLength` (up to 512), `multiline`, `nullable` | string, or null when nullable |
+| `number` | `min`, `max`, `step`, `nullable` | finite number, or null when nullable |
+| `toggle` | none | boolean |
+| `choice` | `choices`, `nullable` | one choice's value |
+| `icon` | none | a Haku icon name |
+| `hourCycle` | none | `h23` or `h12` |
+| `list` | `of: { choices }`, `max` (1 to 16), `min`, `offeredBy` | ordered, distinct strings |
+
+**Choices** come from one of two places:
+
+- **Fixed:** `[{ value, label, icon? }]`, 1 to 24 entries with unique values of up to 64 characters. Icons are Haku icon names.
+- **From an input:** `{ from: { input, field } }`. The field must belong to a declared input and its capability must report it as an array of strings, such as Climate's `modes`. The value is one of the strings the device reports and the string is its own label. The set can change under a saved value, so the server checks only its shape.
+
+**Lists.** A fixed list defaults to a list of its values. A list from an input may default to `null`, meaning follow the device: the device's options in its own order, up to `max`. This is a statement about the setting's value, not an implicit read: a layout that wants that behaviour says so with `default(setting.x, input.field)`. A fixed list may carry `offeredBy: { input, field }`, naming an array-of-strings field of a declared input. Studio uses it to mark choices the unit does not report, such as a mode Climate's unit lacks. `offeredBy` is not allowed on a list whose choices already come from an input.
+
+**Validation.** `v2SettingValueIssue(declaration, value)` is the single check for a value, and the declaration check applies it to the default. The server's `revision-bindings.ts` applies it to every saved widget setting. A setting that is undeclared or does not fit is rejected as `INVALID_WIDGET_SETTING`. The package validator checks each `from` and `offeredBy` source against the declared input's capability, and requires an `{ setting }` icon reference to name a declared `icon` setting. That replaces ADR-033's rule that the setting be a string with an icon-name default.
+
+**Values in transit.** A publication's or display's setting value may be a list of up to 16 strings of up to 64 characters, alongside the scalars. The screen saver settings accept lists too.
+
+**Renderer.** Setting values are the declared defaults overridden by the instance's values (`v2SettingDefaults`). A rendered `{ bind: 'setting.x' }` can now be a list. Rendering a list is for layouts to do, which PR 2 adds.
+
+**SDK.** `defineWidget({ settings })` takes helpers: `text`, `number`, `toggle`, `choice`, `icon`, `hourCycle` and `list`, plus `fromInput(input, field)` for choices from an input. All 15 built-in widgets declare their settings with them, keep their defaults, and are re-seeded with a patch release each. The examples under `examples/` moved to the new JSON form.
+
+**Studio.** The inspector draws each setting from its declaration and no longer guesses:
+
+- `text` is an input, or a textarea when `multiline`. `number` is a number field with its range.
+- `toggle` is a checkbox. `choice` is a select, or a segmented control for two or three choices.
+- `icon` is the icon picker. `hourCycle` is the 24 or 12-hour segmented control.
+- `list` is an ordered checklist. Ticked items come first, each with a drag handle ordered with dnd-kit and keyboard move up and move down actions. Unticked items follow and are greyed out once `max` are ticked. A "n of max" count is shown.
+- Choices that `offeredBy` reports the unit lacks show "Not offered by this unit" and cannot be ticked. A saved item that a from-input list no longer offers shows "No longer offered" with a remove action. A `null` list shows the device's options ticked, with "Following the device", and the first edit saves an explicit list. With no resource bound, a from-input list asks to choose a resource first.
+
+**Migration 0056** follows migration 0035's precedent. It inserts each built-in's patch release in the new form, repoints published displays at it, and deletes the old built-in versions. A guard refuses to run, telling the operator to reset, when the database holds a non-built-in widget version whose artifact still has `settingDefaults`. Nothing is deployed and development databases may be reset (project owner, 29 November 2026). The rehearsal reinstalls its extensions from `examples/`. `node packages/sdk/builtins/seed-sql.ts --declared-settings` generates the seed, and `packages/sdk/test/builtins-migration.test.mjs` checks it.
+
+## Alternatives
+
+- **Keep `settingDefaults` and add `settings` beside it.** Two ways to declare a setting, and Studio would still guess for the old one. Rejected.
+- **A Climate-only mode picker.** It would be built again for Mode and for extensions. Rejected for the reason the work exists.
+- **Infer the control from the default's type.** This is what Studio did, and it cannot express choices, ranges or order.
+- **Convert stored old-form packages.** Nothing is deployed, so a reset guard is cheaper than a converter nobody would run.
+
+## Consequences
+
+- A widget's settings are data that Studio, the server and the renderer all read from one declaration.
+- Imported or extension widgets in the old form are rejected, and a database that holds them must be reset before migration 0056.
+- Built-in widgets move to a new patch release each. Climate's and Mode's next feature releases (1.2.0 and 1.1.0) come with later work.
+- A list setting is stored and edited now, but no layout draws one yet. Expression-driven repeats and the item label and icon arrive in the display additions that follow.
+- A fixed list's `offeredBy` is an addition to the design: without it the inspector could not know which fixed choices a unit supports.

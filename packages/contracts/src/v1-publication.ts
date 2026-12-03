@@ -9,7 +9,7 @@ const uuid = z.uuid()
 const id = uuid.toLowerCase()
 export const v1PageIdSchema = z.string().min(1).max(128).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value))
 const mapKey = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/)
-const setting = z.union([z.string().max(512).refine(value => !/[\p{Cs}\0]/u.test(value)), z.number(), z.boolean(), z.null()])
+const setting = z.union([z.string().max(512).refine(value => !/[\p{Cs}\0]/u.test(value)), z.number(), z.boolean(), z.null(), z.array(z.string().max(64)).max(16)])
 const profile = gridProfileSchema.strict().safeExtend({
   paddingCssPx: z.int().min(0).max(1024),
   gapCssPx: z.int().min(0).max(1024),

@@ -1,7 +1,7 @@
 // Version 2 primitives beyond the core text and value nodes (HAK-113): layout, icons, images,
 // repeats, drawing and controls. Each reads the display style variables, so Tinted and Low power apply.
 import { useEffect, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
-import type { V2IconRef, V2WidgetNode } from '@haku/contracts'
+import { v2SettingDefaults, type V2IconRef, type V2WidgetNode } from '@haku/contracts'
 import { display, evaluate, truthy, type Scope } from './expressions.ts'
 import { namedIcons, type IconData, type IconWeight } from './icons.ts'
 import { available, controlArgument, renderNode, resolveColor, Transition, type Context } from './widget.tsx'
@@ -53,7 +53,7 @@ export function iconFor(icon: V2IconRef, context: Context) {
   if ('name' in icon) return namedIcons[icon.name as keyof typeof namedIcons]
   if ('setting' in icon) {
     const named = (value: unknown) => typeof value === 'string' && Object.hasOwn(namedIcons, value) ? namedIcons[value as keyof typeof namedIcons] : undefined
-    return named(context.scope.settings[icon.setting]) ?? named(context.manifest.settingDefaults[icon.setting])
+    return named(context.scope.settings[icon.setting]) ?? named(v2SettingDefaults(context.manifest.settings)[icon.setting])
   }
   return context.manifest.assets?.icons?.[icon.asset]
 }

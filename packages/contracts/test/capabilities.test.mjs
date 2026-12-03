@@ -127,7 +127,7 @@ const schema = v2WidgetPackageSchemaFor(registry)
 const widget = root => ({
   formatVersion: 2, key: 'example.graph', release: '1.0.0', title: 'Graph',
   inputs: { contrib: { capability: 'github.contributions.v1' }, light: { capability: 'light.power.v1' } },
-  settingDefaults: {}, layouts: [{ footprint: '4x2', root }],
+  settings: {}, layouts: [{ footprint: '4x2', root }],
 })
 const stack = (...children) => ({ type: 'stack', children })
 

@@ -1,5 +1,5 @@
 import "@haku/renderer-react/style.css"
-import { v2GridFootprints, v2StandardCapabilities, type V1RuntimeWidgetState, type V2WidgetNode, type V2WidgetPackage } from "@haku/contracts"
+import { v2GridFootprints, v2SettingDefaults, v2StandardCapabilities, type V1RuntimeWidgetState, type V2SettingValue, type V2WidgetNode, type V2WidgetPackage } from "@haku/contracts"
 import { WidgetV2, type WidgetIntent } from "@haku/renderer-react"
 import type { Orientation } from "@haku/contracts"
 import type { V1Configuration } from "@haku/contracts"
@@ -77,7 +77,7 @@ export function placementSizes(entry?: CatalogEntry): Footprint[] {
 
 /** A fresh, unbound instance of a catalog widget with its declared setting defaults. */
 export function newWidget(entry: CatalogEntry, id: string = crypto.randomUUID()): DraftWidget {
-  const settings = { ...entry.manifest.settingDefaults }
+  const settings: Record<string, V2SettingValue> = v2SettingDefaults(entry.manifest.settings)
   if (isLight(entry) || "label" in settings) settings.label = typeof settings.label === "string" && settings.label ? settings.label : entry.title
   return {
     id, definitionId: entry.id, settings,

@@ -1,4 +1,4 @@
-import { and, bind, Caption, defineWidget, format, HStack, item, Label, ne, not, Repeat, setting, Shape, Spacer, Text, Title, Value, VStack } from '../src/index.ts'
+import { and, bind, Caption, defineWidget, format, HStack, item, Label, ne, not, Repeat, setting, Shape, Spacer, text, Text, Title, Value, VStack } from '../src/index.ts'
 
 // Calendar (ADR-032, HAK-140) for calendar.events.v1 (HAK-133): the next event on the surface with a countdown, no well.
 const next = (field: string) => bind('calendar.events.0.' + field)
@@ -19,9 +19,9 @@ const row = HStack([...when(item), Text(item('title'), { lines: 1 })], { gap: 2 
 const empty = Label('No upcoming events', { when: not(bind('calendar.events.0')) })
 
 export default defineWidget({
-  key: 'haku.calendar', release: '2.1.0', title: 'Calendar',
+  key: 'haku.calendar', release: '2.1.1', title: 'Calendar',
   inputs: { calendar: 'calendar.events.v1' },
-  settings: { label: 'Calendar' },
+  settings: { label: text('Name', 'Calendar') },
   layouts: {
     '2x2': VStack([caption('Next up'), Spacer(), details, empty], { gap: 0 }),
     '4x2': VStack([caption('Next up'), Spacer(), HStack([details, Spacer(), countdown], { align: 'end' }), empty], { gap: 0 }),

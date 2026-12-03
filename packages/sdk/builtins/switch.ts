@@ -1,4 +1,4 @@
-import { bind, defineWidget, setting, templates } from '../src/index.ts'
+import { bind, defineWidget, icon, setting, templates, text } from '../src/index.ts'
 import { iconSetting } from './controls.ts'
 
 // Switch (ADR-033): anything that switches on and off, as control.power.v1. A circle at 1×1, a lit pill at 2×1 and a
@@ -6,9 +6,9 @@ import { iconSetting } from './controls.ts'
 const layouts = templates.Switch({ input: 'control', value: bind('control.isOn'), name: setting('label'), icon: iconSetting })
 
 export default defineWidget({
-  key: 'haku.switch', release: '1.0.0', title: 'Switch',
+  key: 'haku.switch', release: '1.0.1', title: 'Switch',
   inputs: { control: 'control.power.v1' },
-  settings: { label: 'Switch', icon: 'power' },
+  settings: { label: text('Name', 'Switch'), icon: icon('Icon', 'power') },
   layouts,
   preview: { inputs: { control: { isOn: true } }, actions: { control: ['setPower'] } },
 })

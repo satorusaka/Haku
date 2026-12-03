@@ -39,7 +39,7 @@ const graph = {
 }
 const widget = {
   formatVersion: 2, key: 'example.contrib.graph', release: '1.0.0', title: 'Contributions',
-  inputs: { contrib: { capability: graph.name } }, settingDefaults: {},
+  inputs: { contrib: { capability: graph.name } }, settings: {},
   layouts: [{
     footprint: '4x2', root: { type: 'stack', children: [
       { type: 'text', role: 'title', text: { bind: 'contrib.login' } },

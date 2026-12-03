@@ -8,8 +8,12 @@
       "capability": "sensor.number.v1"
     }
   },
-  "settingDefaults": {
-    "label": "Free storage"
+  "settings": {
+    "label": {
+      "kind": "text",
+      "label": "Name",
+      "default": "Free storage"
+    }
   },
   "layouts": [
     {

@@ -282,6 +282,45 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   assert.ok(saver.package.layouts.some(layout => layout.footprint === 'full'))
   assert.equal(runtime.screenSaver, null)
 
+  // Saved widget settings must fit what the widget declares (ADR-035).
+  const modes = ['heat', 'cool', 'auto'].map(value => ({ value, label: value }))
+  const manifest = {
+    formatVersion: 2, key: 'fixture.declared-modes', release: '1', title: 'Declared modes', inputs: {},
+    settings: {
+      modes: { kind: 'list', label: 'Modes', of: { choices: modes }, max: 4, default: ['heat'] },
+      label: { kind: 'text', label: 'Label', default: 'Climate' },
+      pinned: { kind: 'toggle', label: 'Pinned', default: false },
+    },
+    layouts: [{ footprint: '2x2', root: { type: 'text', text: { bind: 'setting.label' }, role: 'body' } }],
+  }
+  const staged = await body('POST', '/widgets/imports', manifest, 201)
+  await call('PUT', '/widgets/' + staged.definitionId + '/active', { versionId: staged.id, expectedActiveVersionId: null }, 200)
+  const checked = await body('POST', '/spaces/' + spaceId + '/displays', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Declared' }, 201)
+  const checkedPath = '/displays/' + checked.id
+  const checkedDraft = await body('GET', checkedPath + '/draft')
+  const instanceId = '77777777-7777-4777-8777-777777777777'
+  let draftVersion = checkedDraft.version
+  const publishWith = async settings => {
+    const configuration = structuredClone(checkedDraft.configuration)
+    configuration.pages[0].widgets = [{ id: instanceId, definitionId: staged.definitionId, settings, bindings: {} }]
+    configuration.pages[0].layouts.landscape.placements = [{ instanceId, col: 0, row: 0, cols: 2, rows: 2 }]
+    draftVersion = (await body('PUT', checkedPath + '/draft', { expectedVersion: draftVersion, configuration }, 200, editor)).version
+    return app.inject({
+      method: 'POST', url: '/api/v1' + checkedPath + '/publications', headers: { origin, cookie: editor },
+      payload: { expectedVersion: draftVersion, expectedRevisionId: null },
+    })
+  }
+  const rejected = async (key, value) => {
+    const response = await publishWith({ [key]: value })
+    assert.equal(response.statusCode, 422, key + ' ' + JSON.stringify(value) + ' ' + response.body)
+    assert.deepEqual(response.json().issues.map(found => [found.path.split('/settings/')[1], found.code]), [[key, 'INVALID_WIDGET_SETTING']])
+  }
+  for (const value of [['heat', 'heat'], ['heat', 'cool', 'auto', 'heat', 'cool'], ['steam'], 'heat']) await rejected('modes', value)
+  await rejected('pinned', 'yes')
+  await rejected('undeclared', 'anything')
+  const accepted = await publishWith({ modes: ['heat', 'cool'], pinned: true })
+  assert.equal(accepted.statusCode, 201, accepted.body)
+
   // A display unpairs itself from its settings page (ADR-029); the pairing then reads as revoked.
   const unpaired = await call('DELETE', '/runtime/session', undefined, 204, pairing)
   assert.match(unpaired.headers['set-cookie'], /Max-Age=0|Expires=Thu, 01 Jan 1970/)
