@@ -89,11 +89,11 @@ Expressions are a literal, `{ "bind": "<input>.<field>" }`, or an operation: `co
 | `choice(label, choices, default, options)` | `choice` | `nullable` | one choice's value |
 | `icon(label, default)` | `icon` | none | a Haku icon name |
 | `hourCycle(label, default)` | `hourCycle` | none | `h23` or `h12` |
-| `list(label, choices, options)` | `list` | `max` (1 to 16), `min`, `default`, `offeredBy` | an ordered list of distinct strings |
+| `list(label, choices, options)` | `list` | `max` (1 to 16), `min`, `offeredBy`; `default` is required | an ordered list of distinct strings |
 
 Choices are fixed, `[{ value, label, icon? }]` with 1 to 24 entries, or `fromInput(input, field)`, the strings a declared input's array-of-strings field reports. A choice from an input is its own label and has no icon. The server checks fixed values against the choices, and checks values from an input for shape only, because the device's list can change.
 
-A list holds distinct values in the Owner's order, up to `max`, and is saved in publications and display settings as an array of at most 16 strings. Its default is a list of values. A list from an input may default to `null`, which means follow the device: Studio shows the device's options ticked in their order, and the first edit saves an explicit list. `null` does not make a layout read the field. To follow the device in a layout, write `default(setting.x, input.field)`. A fixed list may set `offeredBy: { input, field }` so Studio marks choices the unit does not report as "Not offered by this unit".
+A list holds distinct values in the Owner's order, up to `max`, and is saved in publications and display settings as an array of at most 16 strings. Its `default` is required: a list of values, or, for a list from an input, `null`. A list from an input may default to `null`, which means follow the device: Studio shows the device's options ticked in their order, and the first edit saves an explicit list. `null` does not make a layout read the field. To follow the device in a layout, write `default(setting.x, input.field)`. A fixed list may set `offeredBy: { input, field }` so Studio marks choices the unit does not report as "Not offered by this unit".
 
 Layouts render a list through the display additions below: a `repeat` over the list setting, with `item.label` and `{ "item": "icon" }` for a fixed choice, and `where` to filter.
 
