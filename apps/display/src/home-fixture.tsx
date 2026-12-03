@@ -52,20 +52,31 @@ export const homeTiles: Tile[] = [
   { name: 'Living room', col: 8, row: 4, cols: 2, rows: 2, pkg: builtin('light'), input: 'light', value: { isOn: true, level: 64 }, actions: ['setPower', 'setLevel'], label: 'Living room' },
 ]
 
-const playing = { state: 'playing', title: 'Night Drive', artist: 'Analog Coast', artwork: artwork(), duration: 248, position: 70, positionAt: '2026-11-21T09:41:00', volume: 40, isOn: true,
+const playing = { state: 'playing', title: 'Night Drive', artist: 'Analog Coast', artwork: artwork(), duration: 208, position: 79, positionAt: '2026-11-21T09:41:00', volume: 35, isOn: true,
   supports: { play: true, pause: true, next: true, previous: true, setVolume: true, setPower: true } }
 const idle = { state: 'idle', title: null, artist: null, artwork: null, duration: null, position: null, positionAt: null, volume: 40, isOn: true,
   supports: { play: true, pause: true, next: true, previous: true, setVolume: true, setPower: true } }
-const mediaActions = ['previous', 'play', 'pause', 'next', 'setPower']
-/** /display/fixture?media: the Media built-in at every footprint, playing and with nothing playing. */
-export const mediaTiles: Tile[] = [
-  { name: 'Playing 4x4', col: 0, row: 0, cols: 4, rows: 4, pkg: builtin('media'), input: 'media', value: playing, actions: mediaActions, label: 'Living Room' },
-  { name: 'Idle 4x4', col: 4, row: 0, cols: 4, rows: 4, pkg: builtin('media'), input: 'media', value: idle, actions: mediaActions, label: 'Living Room' },
-  { name: 'Playing 2x2', col: 8, row: 0, cols: 2, rows: 2, pkg: builtin('media'), input: 'media', value: playing, actions: mediaActions },
-  { name: 'Idle 2x2', col: 8, row: 2, cols: 2, rows: 2, pkg: builtin('media'), input: 'media', value: idle, actions: mediaActions },
-  { name: 'Playing 4x2', col: 0, row: 4, cols: 4, rows: 2, pkg: builtin('media'), input: 'media', value: playing, actions: mediaActions, label: 'Living Room' },
-  { name: 'Idle 4x2', col: 4, row: 4, cols: 4, rows: 2, pkg: builtin('media'), input: 'media', value: idle, actions: mediaActions, label: 'Living Room' },
-]
+const mediaActions = ['previous', 'play', 'pause', 'next', 'setPower', 'setVolume']
+/** The Sketch Media catalog, drawn on the reference display pitch. */
+export function mediaTiles(state: 'playing' | 'idle' | 'long'): Tile[] {
+  const value = state === 'idle' ? idle : state === 'long'
+    ? { ...playing, title: 'Night Drive through the city before the morning comes', artist: 'Analog Coast and the Midnight Orchestra' }
+    : playing
+  return [
+    { col: 0, row: 0, cols: 2, rows: 2 },
+    { col: 2.2, row: 0, cols: 4, rows: 2 },
+    { col: 0, row: 2.2, cols: 4, rows: 1 },
+    { col: 4.2, row: 2.2, cols: 2, rows: 1 },
+    { col: 0.1, row: 3.45, cols: 6, rows: 3 },
+    { col: 7, row: 0, cols: 4, rows: 4 },
+    { col: 11.7, row: 0, cols: 4, rows: 6 },
+  ].map(tile => ({
+    ...tile, name: `Media ${tile.cols}x${tile.rows}`, pkg: builtin('media'), input: 'media',
+    value: tile.rows === 1 || tile.cols === 2 ? { ...value, artwork: null } : value,
+    actions: mediaActions,
+    label: state === 'long' ? 'HomePod Mini in the upstairs living room and dining area' : 'HomePod Mini',
+  }))
+}
 
 /** /display/fixture?climate: the Climate built-in at 4x4 (mode row, cool selected, fan mode quiet, target 24) beside the 4x2. */
 const cooling = { isOn: true, mode: 'cool', modes: ['off', 'auto', 'heat', 'cool', 'dry', 'fan_only'], action: 'cooling', current: 33.5, target: 24, unit: '°C', min: 16, max: 30, step: 0.5,
@@ -102,6 +113,7 @@ function HomeTile({ tile, index, style }: { tile: Tile; index: number; style: Di
         if ('level' in args) { next.level = args.level; next.isOn = Number(args.level) > 0 }
         if ('locked' in args) next.locked = args.locked
         if ('target' in args) next.target = args.target
+        if ('volume' in args) next.volume = args.volume
         if ('mode' in args) next.mode = args.mode
         if ('fanMode' in args) next.fanMode = args.fanMode
         if (intent.action === 'pause') next.state = 'paused'
@@ -111,11 +123,13 @@ function HomeTile({ tile, index, style }: { tile: Tile; index: number; style: Di
   </div>
 }
 
-export function HomeFixture({ theme = 'solid-dark', keyColor = defaultDisplayStyle.keyColor, lowPower = false, tiles = homeTiles }: { theme?: Theme; keyColor?: string; lowPower?: boolean; tiles?: Tile[] }) {
+export function HomeFixture({ theme = 'solid-dark', keyColor = defaultDisplayStyle.keyColor, lowPower = false, tiles = homeTiles, width = 800, height = 480 }: {
+  theme?: Theme; keyColor?: string; lowPower?: boolean; tiles?: Tile[]; width?: number; height?: number
+}) {
   const { style: partial, page } = pages[theme]
   const style: DisplayStyle = { ...defaultDisplayStyle, keyColor, lowPower, ...partial }
   return <StyledSurface style={style}>
-    <div data-board={`home-${theme}`} style={{ position: 'relative', width: 800, height: 480, overflow: 'hidden', ...page }}>
+    <div data-board={`home-${theme}`} style={{ position: 'relative', width, height, overflow: 'hidden', ...page }}>
       {tiles.map((tile, index) => <HomeTile key={tile.name} tile={tile} index={index} style={style} />)}
     </div>
   </StyledSurface>

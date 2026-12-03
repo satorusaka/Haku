@@ -16,13 +16,14 @@ const keyColor = params.get('key') ?? undefined
 // /display/fixture?templates&theme=glass-light rebuilds the Haku DS template board (ADR-032); &lowPower drops the glows,
 // &night shows night dimming; the states row sits below the board. ?custom shows widget backgrounds (HAK-138).
 // /display/fixture?climate&theme=solid-dark shows Climate at 4×4 and 4×2.
-// /display/fixture?media&theme=solid-dark shows Media at 4×4, 2×2 and 4×2, playing and idle.
+// /display/fixture?media&theme=solid-dark shows the Media catalog. Add &idle or &long for alternate metadata.
 // /display/fixture?home&theme=solid-dark rebuilds the Home · Final v2 board from the built-ins (HAK-140).
 createRoot(document.getElementById('app')!).render(params.has('templates')
   ? <TemplatesFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} keyColor={keyColor} lowPower={params.has('lowPower')} night={params.has('night')} />
   : params.has('home') ? <HomeFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} keyColor={keyColor} lowPower={params.has('lowPower')} />
   : params.has('climate') ? <HomeFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} keyColor={keyColor} tiles={climateTiles} />
-  : params.has('media') ? <HomeFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} keyColor={keyColor} tiles={mediaTiles} />
+  : params.has('media') ? <HomeFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} keyColor={keyColor} lowPower={params.has('lowPower')}
+    tiles={mediaTiles(params.has('idle') ? 'idle' : params.has('long') ? 'long' : 'playing')} width={1280} height={520} />
   : params.has('builtins') ? <BuiltinsFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} />
   : params.has('shaderThumbs') ? <ShaderThumbs appearance={params.has('light') ? 'light' : 'dark'} />
   : params.has('custom') ? <CustomFixture lowPower={params.has('lowPower')} tinted={params.has('tinted')} />

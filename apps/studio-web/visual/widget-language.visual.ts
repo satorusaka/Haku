@@ -22,7 +22,42 @@ test.describe("widget language v2", () => {
       await expect(page.locator(".hd2-image img, .hd2-image").first()).toBeVisible()
       await expect(page).toHaveScreenshot(`WL-home-${theme}.png`, { scale: "css" })
     })
+
+    test(`Media catalog in ${theme}`, async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 520 })
+      await page.goto(`${display}?media&theme=${theme}`)
+      const catalog = page.locator(`[data-board="home-${theme}"]`)
+      const tiles = catalog.locator('[data-widget-key="haku.media"]')
+      await expect(tiles).toHaveCount(7)
+      const footprints = await tiles.evaluateAll(items => items.map(item => item.getAttribute("data-footprint")).sort())
+      expect(footprints).toEqual(["2x1", "2x2", "4x1", "4x2", "4x4", "4x6", "6x3"])
+      await expect(catalog.getByRole("slider", { name: "HomePod Mini volume" })).toHaveValue("35")
+      await expect(catalog).toHaveScreenshot(`WL-media-${theme}.png`, { scale: "css" })
+    })
   }
+
+  test("Media scrolls overflowing metadata and commits volume from the keyboard", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" })
+    await page.goto(`${display}?media&long`)
+    const compact = page.locator('[data-tile="Media 2x1"]')
+    const title = compact.locator('[data-role="title"] .hd2-marquee')
+    await expect(title).toHaveAttribute("data-overflow", "true")
+    await expect(title.locator("span")).toHaveCSS("animation-name", "hd2-marquee")
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await expect(title.locator("span")).toHaveCSS("animation-name", "none")
+
+    const volume = page.getByRole("slider", { name: /volume$/ })
+    await volume.press("End")
+    await expect(volume).toHaveValue("100")
+    await expect(volume.locator("..")).toHaveCSS("--hd2-fill-pct", "100%")
+    await volume.press("Home")
+    await expect(volume).toHaveValue("0")
+
+    await page.emulateMedia({ reducedMotion: "no-preference" })
+    await page.goto(`${display}?media&long&lowPower`)
+    await expect(title).toHaveAttribute("data-overflow", "true")
+    await expect(title.locator("span")).toHaveCSS("animation-name", "none")
+  })
 
   // Every key preset lights the same tiles with its own tint, text and edge.
   for (const [name, hex] of [["signal", "#ff2019"], ["amber", "#ffb330"], ["phosphor", "#59de65"], ["violet", "#9874ff"]] as const) {

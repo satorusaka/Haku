@@ -1,4 +1,5 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { Marquee } from './marquee.tsx'
 import { isPaletteRef, v2ControlArgument, v2IsSurfaceControl, v2LayoutShape, v2StandardCapabilities } from '@haku/contracts'
 import type { V1CommandRequest, V1RuntimeWidgetState, V2CapabilityRegistry, V2Color, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
 import { statusTone, type DisplayWidget, type LightFeedback, type StatusTone } from '../index.tsx'
@@ -104,7 +105,10 @@ function background(context: Context, bg: V2WidgetPackage['layouts'][number]['ba
   const url = 'asset' in bg.source ? context.manifest.assets?.images?.[bg.source.asset]?.path : evaluate(bg.source, context.scope)
   if (typeof url !== 'string' || !url) return { style: {} }
   const src = 'asset' in bg.source ? context.assetUrl(url) : url
-  return { on: 'dark', style: { backgroundImage: `linear-gradient(#0000 30%, #000a), url("${src.replace(/["\\]/g, '')}")`, backgroundSize: 'cover', backgroundPosition: 'center' } }
+  return { on: 'dark', style: {
+    backgroundImage: `linear-gradient(var(--hd2-artwork-scrim, #0000 30%, #000a)), url("${src.replace(/["\\]/g, '')}")`,
+    backgroundSize: 'cover', backgroundPosition: 'center',
+  } }
 }
 
 /** The average colour of an image as #rrggbb, or undefined until it loads (or when it can't be read). */
@@ -156,7 +160,8 @@ export function renderNode(node: V2WidgetNode, context: Context, path: string): 
   const common = { 'data-priority': node.priority, 'data-accent': node.accent || undefined }
   switch (node.type) {
     case 'stack': case 'well':
-      return <div key={path} {...common} className={node.type === 'well' ? 'hd2-stack hd2-well' : 'hd2-stack'} data-axis={node.axis ?? 'vertical'} data-align={node.align} data-justify={node.justify}
+      return <div key={path} {...common} className={node.type === 'well' ? 'hd2-stack hd2-well' : 'hd2-stack'} data-node-id={node.id}
+        data-axis={node.axis ?? 'vertical'} data-align={node.align} data-justify={node.justify}
         style={{ gap: `calc(var(--hd2-space) * ${node.gap ?? 1.5})` }}>
         {node.children.map((child, index) => renderNode(child, context, `${path}.${index}`))}
       </div>
@@ -167,10 +172,12 @@ export function renderNode(node: V2WidgetNode, context: Context, path: string): 
       const role = typeRoles[node.role]
       // A line showing the widget's status takes the status tone (a red dot for Rejected, amber for Stale).
       const tone = isStatusBind(node.text) && context.scope.status ? context.statusTone : undefined
-      return <span key={path} {...common} className="hd2-text" data-role={node.role} data-status-tone={tone} title={text} style={{
+      return <span key={path} {...common} className="hd2-text" data-role={node.role} data-status-tone={tone} data-overflow={node.overflow} title={text} style={{
         color: resolveColor(node.color, context, node.accent), fontWeight: node.weight === 'bold' ? 650 : node.weight === 'medium' ? 500 : role.weight,
         WebkitLineClamp: node.lines ?? (node.role === 'body' ? 6 : node.role === 'title' ? 2 : 1),
-      }}><Transition kind={node.transition} value={text}>{text}</Transition></span>
+      }}>{node.overflow === 'marquee'
+        ? <Marquee key={text} text={text} />
+        : <Transition kind={node.transition} value={text}>{text}</Transition>}</span>
     }
     case 'value': {
       const shown = display(evaluate(node.value, context.scope))
@@ -353,7 +360,7 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
   const inLine = !!root && !!scope.status && showsStatus(root)
   const shape = v2LayoutShape(manifest, footprint)
   const article = {
-    className: 'hd2', 'aria-label': label, 'data-shape': shape, 'data-footprint': footprint, 'data-on': bg.on, 'data-compact': cols === 1 || rows === 1,
+    className: 'hd2', 'aria-label': label, 'data-widget-key': manifest.key, 'data-shape': shape, 'data-footprint': footprint, 'data-on': bg.on, 'data-compact': cols === 1 || rows === 1,
     'data-stale': note === 'Stale',
     // ADR-032 states: stale and unavailable dim the tile and turn the lit tint into an outline; read-only drops pressed depth.
     'data-state': note === 'Stale' ? 'stale' : note === 'No data' ? 'unavailable' : note === 'Read-only' ? 'readonly' : undefined, 'data-thin': (cols === 1 || rows === 1) && footprint !== 'full' ? (rows === 1 ? 'row' : 'column') : undefined, style: bg.style,

@@ -75,6 +75,10 @@ Any node can carry:
 
 Text takes a type role (`display`, `title`, `body`, `label` or `caption`) and never a pixel size or font. Colours are semantic tokens, `{ "palette": name }`, or a ramp step `{ "ramp": "accent", "step": <expression>, "steps": 5 }`.
 
+Set `overflow: "marquee"` on a text node to scroll a single line when it overflows. It comes to rest at the start of the line and uses static ellipsis in Low power and reduced motion. For a combined label, `join(" — ", title, artist)` in the SDK combines scalar values and skips missing or empty parts.
+
+A `progress` node can set `showTimes: true` to display elapsed and remaining time using the same clock as the bar. A nested `slider` with `presentation: "track"` draws a thin range track and thumb for controls like Media volume. It can appear disabled in a preview or on a read-only display.
+
 Expressions are a literal, `{ "bind": "<input>.<field>" }`, or an operation: `compare`, `and`, `or`, `not`, `default`, `format` (number, percent, date, time, `hour`, duration, relative, minutes, `capitalize`, which upper-cases the first letter of a string), `includes` (`{ op: "includes", list, value }`: true when the list holds the value, false when `list` is missing or not a list; a list setting reads as a list), `scale`, `clamp` or `match` (the case whose key equals the value, else `otherwise`: a condition to its colour or its words). Inside a repeat, `item` and `index` refer to the current element. `{ "bind": "status" }` is the widget's status while it has one (Sending, Rejected, Stale, No data, Setup), else null: bind a state line to it, as the templates do, and the status shows there instead of as a tag over the tile. `status` is reserved and can't name an input.
 
 ### Declared settings

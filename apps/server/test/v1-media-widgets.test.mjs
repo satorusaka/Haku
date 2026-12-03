@@ -55,7 +55,7 @@ test('built-in Media and Calendar widgets show Home Assistant players and calend
   fixture.states = [...fixture.states, {
     entity_id: 'media_player.kitchen', state: 'playing', last_updated: new Date().toISOString(),
     attributes: {
-      friendly_name: 'Kitchen speaker', supported_features: 1 | 16 | 32 | 16384, media_title: 'Blue in Green', media_artist: 'Miles Davis',
+      friendly_name: 'Kitchen speaker', supported_features: 1 | 4 | 16 | 32 | 16384, volume_level: 0.35, media_title: 'Blue in Green', media_artist: 'Miles Davis',
       entity_picture: picture + '&token=secret-token',
     },
   }, { entity_id: 'calendar.family', state: 'off', last_updated: new Date().toISOString(), attributes: { friendly_name: 'Family' } }]
@@ -140,10 +140,12 @@ test('built-in Media and Calendar widgets show Home Assistant players and calend
   const byInstance = id => snapshot.widgets.find(widget => widget.instanceId === id)
   const playing = byInstance(mediaId).inputs.media.value
   assert.equal(playing.title, 'Blue in Green')
+  assert.equal(playing.volume, 35)
+  assert.equal(playing.supports.setVolume, true)
   assert.match(playing.artwork, new RegExp(`^/api/v1/runtime/media-artwork/${player.id}\\?v=[0-9a-f]{16}$`))
   assert.ok(!JSON.stringify(snapshot).includes('secret-token') && !JSON.stringify(snapshot).includes('media_player_proxy'),
     'the display never sees the provider reference')
-  assert.deepEqual(byInstance(mediaId).availableActions.map(item => item.action), ['next', 'pause', 'play', 'previous', 'setPower'])
+  assert.deepEqual(byInstance(mediaId).availableActions.map(item => item.action), ['next', 'pause', 'play', 'previous', 'setPower', 'setVolume'])
   assert.deepEqual(byInstance(calendarInstance).inputs.calendar.value.events.map(event => event.title), ['Dinner'])
 
   // The artwork route serves the display's own media resource at its current version, re-encoded as WebP.
@@ -176,12 +178,17 @@ test('built-in Media and Calendar widgets show Home Assistant players and calend
   const home = draft.pages[0]
   const musicInstance = randomUUID()
   const music = { ...structuredClone(home), id: randomUUID(), name: 'Music', widgets: [{ id: musicInstance, definitionId: media.id, bindings: { media: player.id }, settings: {} }] }
-  music.layouts = { landscape: { type: 'grid', placements: [{ instanceId: musicInstance, col: 0, row: 0, cols: 4, rows: 4 }] } }
+  music.layouts = { landscape: { type: 'grid', placements: [{ instanceId: musicInstance, col: 0, row: 0, cols: 6, rows: 3 }] } }
   const other = { ...structuredClone(home), id: randomUUID(), name: 'Other', widgets: [], layouts: { landscape: { type: 'grid', placements: [] } } }
   draft.pages.push(music, other)
   draft.pageOrder.push(music.id, other.id)
   const saved = await owner('PUT', displayPath + '/draft', { expectedVersion: 1, configuration: draft })
   const second = (await owner('POST', displayPath + '/publications', { expectedVersion: saved.version, expectedRevisionId: revisionId }, 201)).id
+  const volumeId = randomUUID()
+  const volume = await inject('POST', '/runtime/commands', { commandId: volumeId, revisionId: second, instanceId: musicInstance, inputKey: 'media', action: 'setVolume', args: { volume: 65 } }, device)
+  assert.equal(volume.statusCode, 202, volume.body)
+  const volumeCall = await waitFor(() => fixture.serviceCalls.find(call => call.domain === 'media_player' && call.service === 'volume_set'))
+  assert.equal(volumeCall.service_data.volume_level, 0.65)
   const navigation = async () => v1RuntimeSnapshotSchema.parse((await inject('GET', '/runtime/snapshot?revisionId=' + second, undefined, device)).json()).navigation
   await smartRotate.evaluate()
   assert.equal(await navigation(), null, 'a signal must hold for 3 seconds')

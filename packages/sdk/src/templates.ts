@@ -222,17 +222,20 @@ export function Media({ input, label = 'Now playing' }: MediaOptions): Layouts<'
       Image(field('artwork'), { fit: 'fill' }),
       VStack([
         VStack([
-          // The player's name, as the 4×4 heads it.
-          HStack([Icon('speaker'), Label(label, { lines: 1, color: 'primary' })], { gap: 2 }),
+          Caption(label, { lines: 1, overflow: 'marquee' }),
           // The widget's status (No reply, Stale) takes the artist's line while there is one.
-          VStack([Title(fallback(field('title'), 'Nothing playing'), { lines: 1 }), ...withStatus([Label(field('artist'), { lines: 1, when: not(idle) })])], { gap: 1 }),
-        ], { gap: 1.5 }),
+          VStack([
+            Title(fallback(field('title'), 'Nothing playing'), { lines: 1, overflow: 'marquee' }),
+            Label(status, { lines: 1, overflow: 'marquee', when: status }),
+            Label(field('artist'), { lines: 1, overflow: 'marquee', when: and(not(status), not(idle), field('artist')) }),
+          ], { gap: 0 }),
+        ], { gap: 1 }),
         Spacer(),
         VStack([
           transport,
           // The position counts forward from the last report while playing.
           Progress(fallback(field('position'), 0), field('duration'), { at: field('positionAt'), running: playing, when: field('duration') }),
-        ], { gap: 2.5, align: 'stretch' }),
+        ], { gap: 1.5, align: 'stretch' }),
       ], { gap: 0, align: 'stretch' }),
     ], { gap: 3.5, align: 'stretch' }),
   }

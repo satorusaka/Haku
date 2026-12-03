@@ -68,7 +68,9 @@ function Slider({ node, context, path }: { node: RangeNode; context: Context; pa
   const reported = evaluate(node.value, context.scope)
   const [dragging, setDragging] = useState<number | null>(null)
   const current = context.scope.inputs[node.input]
-  const ready = current?.availability === 'ready'
+  const track = node.type === 'slider' && node.presentation === 'track'
+  const ready = !!context.onIntent && current?.availability === 'ready' && available(context, node.input, node.action)
+    && (!track || isNumber(reported))
   const value = dragging ?? (isNumber(reported) ? reported : node.min)
   const label = display(context.scope.settings.label ?? context.manifest.title)
   const arg = controlArgument(context, node.input, node.action)
@@ -77,11 +79,16 @@ function Slider({ node, context, path }: { node: RangeNode; context: Context; pa
     if (ready && arg && next !== reported) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg]: next } })
   }
   const fill = ((value - node.min) / (node.max - node.min)) * 100
-  return <label key={path} className="hd2-slider" {...holdGesture} style={{ '--hd2-fill-pct': `${fill}%` } as CSSProperties}>
-    <input type="range" min={node.min} max={node.max} step={node.step} value={value} disabled={!ready} aria-label={`${label} ${node.action}`}
+  return <label key={path} className="hd2-slider" {...holdGesture} data-presentation={track ? 'track' : undefined}
+    data-unknown={track && !isNumber(reported) || undefined} style={{ '--hd2-fill-pct': `${fill}%` } as CSSProperties}>
+    <input type="range" min={node.min} max={node.max} step={node.step} value={value} disabled={!ready}
+      aria-label={`${label} ${node.action === 'setVolume' ? 'volume' : node.action}`}
+      aria-valuetext={track && !isNumber(reported) ? 'Unavailable' : undefined}
       onChange={event => setDragging(Number(event.target.value))}
       onPointerUp={event => commit(Number((event.target as HTMLInputElement).value))}
-      onKeyUp={event => commit(Number((event.target as HTMLInputElement).value))} />
+      onPointerCancel={() => setDragging(null)}
+      onKeyUp={event => commit(Number((event.target as HTMLInputElement).value))}
+      onBlur={() => setDragging(null)} />
   </label>
 }
 
@@ -175,7 +182,8 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
       </button>
     }
     case 'slider':
-      if (!context.onIntent || !controlArgument(context, node.input, node.action) || !available(context, node.input, node.action)) return null
+      if (!controlArgument(context, node.input, node.action)) return null
+      if (node.presentation !== 'track' && (!context.onIntent || !available(context, node.input, node.action))) return null
       return <Slider key={path} node={node} context={context} path={path} />
     case 'stepper': {
       const arg = controlArgument(context, node.input, node.action)
@@ -261,6 +269,13 @@ function Chart({ values, kind, color, area }: { values: (number | null)[]; kind:
  * A progress bar that counts forward between reports (a track's position): the reported position plus the time since
  * it was measured, while running. Ticks once a second; Low power ticks every five.
  */
+function trackTime(seconds: number) {
+  const whole = Math.floor(seconds)
+  const minutes = Math.floor(whole / 60)
+  const tail = String(whole % 60).padStart(2, '0')
+  return minutes < 60 ? `${minutes}:${tail}` : `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}:${tail}`
+}
+
 function Progress({ node, context, common }: { node: Extract<V2WidgetNode, { type: 'progress' }>; context: Context; common: Record<string, unknown> }) {
   const position = evaluate(node.position, context.scope)
   const duration = evaluate(node.duration, context.scope)
@@ -277,9 +292,18 @@ function Progress({ node, context, common }: { node: Extract<V2WidgetNode, { typ
   // A clock pinned far from real time (fixtures, previews) counts from the pinned time instead.
   const pinned = Math.abs(now - context.scope.now.getTime()) > 120_000
   const elapsed = running && Number.isFinite(measured) ? Math.max(0, ((pinned ? context.scope.now.getTime() : now) - measured) / 1000) : 0
-  const value = Math.min(100, Math.max(0, ((position + elapsed) / duration) * 100))
+  const current = Math.min(duration, Math.max(0, position + elapsed))
+  const value = current / duration * 100
   const color = resolveColor(node.color, context, node.accent, 'fill') ?? 'var(--hd2-primary)'
-  return <span {...common} className="hd2-bar hd2-progress" role="progressbar" aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100}>
+  const played = trackTime(current)
+  const remaining = trackTime(Math.max(0, Math.ceil(duration - current)))
+  const bar = <span {...common} className="hd2-bar hd2-progress" role="progressbar" aria-label={node.showTimes ? 'Playback position' : undefined}
+    aria-valuetext={node.showTimes ? `${played} elapsed, ${remaining} remaining` : undefined} aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100}>
     <span style={{ width: `${value}%`, background: color }} />
   </span>
+  if (!node.showTimes) return bar
+  return <div className="hd2-progress-group">
+    {bar}
+    <div className="hd2-progress-times" aria-hidden="true"><span>{played}</span><span>−{remaining}</span></div>
+  </div>
 }

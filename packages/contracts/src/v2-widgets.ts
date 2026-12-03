@@ -52,6 +52,7 @@ export type V2Expression =
   | { op: 'and' | 'or'; args: V2Expression[] }
   | { op: 'not'; arg: V2Expression }
   | { op: 'default'; args: [V2Expression, V2Expression] }
+  | { op: 'join'; args: V2Expression[]; separator: string }
   /** True when the list holds the value; a missing or non-list `list` is false. */
   | { op: 'includes'; list: V2Expression; value: V2Expression }
   /** `minutes` is whole minutes from now until a time, for countdowns such as "20 MIN TO GO"; `hour` is the hour alone, as an hourly forecast labels its columns (08, or 8 AM). */
@@ -90,6 +91,7 @@ const expression: z.ZodType<V2Expression> = z.lazy(() => z.union([
   z.strictObject({ op: z.enum(['and', 'or']), args: z.array(expression).min(2).max(8) }),
   z.strictObject({ op: z.literal('not'), arg: expression }),
   z.strictObject({ op: z.literal('default'), args: z.tuple([expression, expression]) }),
+  z.strictObject({ op: z.literal('join'), args: z.array(expression).min(2).max(8), separator: z.string().max(16) }),
   z.strictObject({ op: z.literal('includes'), list: expression, value: expression }),
   z.strictObject({
     op: z.literal('format'), value: expression, style: z.enum(['number', 'percent', 'date', 'time', 'hour', 'duration', 'relative', 'minutes', 'capitalize']),
@@ -145,7 +147,7 @@ export type V2WidgetNode = Common & (
   /** An inset screen for dense data (charts, dot matrices, lists): the only place a widget draws a well (ADR-032). */
   | { type: 'well'; axis?: 'vertical' | 'horizontal'; gap?: number; align?: 'start' | 'center' | 'end' | 'stretch'; justify?: 'start' | 'center' | 'end' | 'between'; children: V2WidgetNode[] }
   | { type: 'spacer' }
-  | { type: 'text'; text: V2Expression; role: z.infer<typeof typeRole>; weight?: 'regular' | 'medium' | 'bold'; lines?: number; color?: V2Color }
+  | { type: 'text'; text: V2Expression; role: z.infer<typeof typeRole>; weight?: 'regular' | 'medium' | 'bold'; lines?: number; overflow?: 'marquee'; color?: V2Color }
   | { type: 'value'; value: V2Expression; unit?: V2Expression; role?: z.infer<typeof typeRole>; weight?: 'regular' | 'medium' | 'bold'; tabular?: boolean; color?: V2Color }
   /** `fill`, when true, draws the filled glyph: for a state the glyph alone shows (locked, detected, active). */
   | { type: 'icon'; icon: V2IconRef; fill?: V2Expression; color?: V2Color }
@@ -154,7 +156,7 @@ export type V2WidgetNode = Common & (
   /** Today's date: `long` (Saturday 21 Nov), `short` (Sat 21), `weekday` (Saturday), `day` (21) or `monthYear` (November 2026). */
   | { type: 'date'; style: 'long' | 'short' | 'weekday' | 'day' | 'monthYear'; role?: z.infer<typeof typeRole> }
   /** Track progress that counts forward between reports: `position` seconds measured `at` a time, while `running`. */
-  | { type: 'progress'; position: V2Expression; duration: V2Expression; at?: V2Expression; running?: V2Expression; color?: V2Color }
+  | { type: 'progress'; position: V2Expression; duration: V2Expression; at?: V2Expression; running?: V2Expression; showTimes?: boolean; color?: V2Color }
   | { type: 'repeat'; items: V2Expression; where?: V2Expression; limit: number; axis?: 'vertical' | 'horizontal'; gap?: number; template: V2WidgetNode }
   | { type: 'gridRepeat'; items: V2Expression; where?: V2Expression; limit: number; flow: 'row' | 'column'; lines: number; gap?: number; cell: V2WidgetNode }
   | { type: 'shape'; shape: 'rect' | 'roundedSquare' | 'circle' | 'capsule' | 'rule'; fill: V2Color }
@@ -166,7 +168,7 @@ export type V2WidgetNode = Common & (
   /** Inside a tile, a `chip` toggle with an `icon` draws as a round chip that is lit when on (a climate power chip). */
   | ({ type: 'toggle'; value: V2Expression; presentation?: 'lit' | 'chip'; mixed?: V2Expression; icon?: V2IconRef } & Control & SurfaceContent)
   | ({ type: 'button'; label?: V2Expression; icon?: V2IconRef; args?: Record<string, V2Expression>; presentation?: 'flat' | 'pill' | 'chip' } & Control & SurfaceContent)
-  | ({ type: 'slider'; value: V2Expression; min: number; max: number; step: number; axis?: V2Axis; tap?: { action: string; value: V2Expression } } & Control & SurfaceContent)
+  | ({ type: 'slider'; value: V2Expression; min: number; max: number; step: number; axis?: V2Axis; presentation?: 'track'; tap?: { action: string; value: V2Expression } } & Control & SurfaceContent)
   /** `limits` narrow min, max and step to the resource's own bounds (a thermostat's range) when they bind to numbers. */
   | ({ type: 'stepper'; value: V2Expression; axis?: V2Axis; unit?: string;
     limits?: { min?: V2Expression; max?: V2Expression; step?: V2Expression }
@@ -213,7 +215,7 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type',
   z.strictObject({ ...common, type: z.literal('spacer') }),
   z.strictObject({
     ...common, type: z.literal('text'), text: expression, role: typeRole, weight: z.enum(['regular', 'medium', 'bold']).optional(),
-    lines: z.int().min(1).max(4).optional(), color: color.optional(),
+    lines: z.int().min(1).max(4).optional(), overflow: z.literal('marquee').optional(), color: color.optional(),
   }),
   z.strictObject({ ...common, type: z.literal('value'), value: expression, unit: expression.optional(), role: typeRole.optional(), weight: z.enum(['regular', 'medium', 'bold']).optional(), tabular: z.boolean().optional(), color: color.optional() }),
   z.strictObject({ ...common, type: z.literal('icon'), icon: iconRef, fill: expression.optional(), color: color.optional() }),
@@ -221,7 +223,8 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type',
   z.strictObject({ ...common, type: z.literal('time'), hourCycle: expression.optional() }),
   z.strictObject({ ...common, type: z.literal('date'), style: z.enum(['long', 'short', 'weekday', 'day', 'monthYear']), role: typeRole.optional() }),
   z.strictObject({
-    ...common, type: z.literal('progress'), position: expression, duration: expression, at: expression.optional(), running: expression.optional(), color: color.optional(),
+    ...common, type: z.literal('progress'), position: expression, duration: expression, at: expression.optional(), running: expression.optional(),
+    showTimes: z.boolean().optional(), color: color.optional(),
   }),
   z.strictObject({
     ...common, type: z.literal('repeat'), items: expression, where: expression.optional(), limit: z.int().min(1).max(v2WidgetBudgets.maxRepeatItems),
@@ -254,6 +257,7 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type',
   }),
   z.strictObject({
     ...common, ...control, ...content, type: z.literal('slider'), value: expression, min: z.number(), max: z.number(), step: z.number().positive(),
+    presentation: z.literal('track').optional(),
     axis: axis.optional(), tap: z.strictObject({ action: key, value: expression }).optional(),
   }),
   // A stepper steps through a range (min, max, step) or through a list of options; the two never mix.

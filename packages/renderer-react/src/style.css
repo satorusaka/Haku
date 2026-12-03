@@ -358,6 +358,23 @@
 @keyframes hd2-slide { from { opacity: 0; transform: translateX(12%); } }
 @keyframes hd2-roll { from { opacity: 0; transform: translateY(40%); } }
 
+[data-haku-display-theme] .hd2-text[data-overflow="marquee"] { display: flex; align-items: baseline; }
+[data-haku-display-theme] .hd2-marquee {
+  display: block; flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+[data-haku-display-theme] .hd2-marquee > span { display: inline-block; max-width: none; }
+@media (prefers-reduced-motion: no-preference) {
+  [data-haku-display-theme]:not([data-low-power]) .hd2-marquee[data-overflow] { text-overflow: clip; }
+  [data-haku-display-theme]:not([data-low-power]) .hd2-marquee[data-overflow] > span {
+    animation: hd2-marquee var(--hd2-marquee-time) 850ms linear;
+  }
+}
+[data-haku-display-theme] .hd2-marquee:dir(rtl) { --hd2-marquee-direction: 1; }
+@keyframes hd2-marquee {
+  0% { transform: translateX(0); }
+  80%, 100% { transform: translateX(calc(var(--hd2-marquee-direction, -1) * var(--hd2-marquee-distance))); }
+}
+
 /* Version 2 primitives (HAK-113). */
 [data-haku-display-theme] .hd2-grid { display: grid; flex: 1; min-height: 0; }
 [data-haku-display-theme] .hd2-overlay { display: grid; flex: 1; min-height: 0; }
@@ -393,6 +410,11 @@
 [data-haku-display-theme] .hd2-stack[data-axis="horizontal"] > .hd2-bar:not([data-axis="vertical"]) { flex: 1; min-width: calc(var(--hd2-space) * 6); }
 /* Track progress: a 3 px line in the primary colour over a faint track (Media 4×2). */
 [data-haku-display-theme] .hd2-progress { flex: none; align-self: stretch; height: 3px; background: var(--hd2-fill-strong); }
+[data-haku-display-theme] .hd2-progress-group { display: flex; flex-direction: column; gap: 4px; }
+[data-haku-display-theme] .hd2-progress-times {
+  display: flex; justify-content: space-between; color: var(--hd2-secondary);
+  font-size: var(--hd2-type-caption); line-height: 1.2; font-variant-numeric: tabular-nums;
+}
 [data-haku-display-theme] .hd2-bar[data-axis="vertical"] { width: calc(var(--hd2-space) * 1.5); height: auto; flex: 1; }
 [data-haku-display-theme] .hd2-bar[data-axis="vertical"] > span { inset: auto 0 0 0; }
 [data-haku-display-theme] .hd2-chart { display: block; flex: 1; width: 100%; min-height: calc(var(--hd2-space) * 4); }
@@ -476,6 +498,25 @@
 [data-haku-display-theme] .hd2-slider input::-webkit-slider-thumb { appearance: none; width: calc(var(--hd2-space) * 1.5); height: calc(var(--hd2-space) * 5); border-radius: 9999px; background: var(--hd2-primary); }
 [data-haku-display-theme] .hd2-slider input::-moz-range-thumb { width: calc(var(--hd2-space) * 1.5); height: calc(var(--hd2-space) * 5); border: 0; border-radius: 9999px; background: var(--hd2-primary); }
 [data-haku-display-theme] .hd2-slider input:disabled { cursor: default; opacity: 0.6; }
+[data-haku-display-theme] .hd2-slider[data-presentation="track"] { flex: 1; min-width: 0; min-height: 44px; }
+[data-haku-display-theme] .hd2-slider[data-presentation="track"] input {
+  height: 44px; background: none;
+}
+[data-haku-display-theme] .hd2-slider[data-presentation="track"] {
+  position: relative; --hd2-track-angle: to right;
+  --hd2-slider-thumb: color-mix(in srgb, var(--hd2-primary) 68%, var(--hd2-satin-bottom));
+}
+[data-haku-display-theme] .hd2-slider[data-presentation="track"]:dir(rtl) { --hd2-track-angle: to left; }
+[data-haku-display-theme] .hd2-slider[data-presentation="track"]::before {
+  content: ""; position: absolute; inset-inline: 0; height: 4px; border-radius: 999px; pointer-events: none;
+  background: linear-gradient(var(--hd2-track-angle), var(--hd2-primary) var(--hd2-fill-pct), var(--hd2-fill-strong) var(--hd2-fill-pct));
+}
+[data-haku-display-theme] .hd2-slider[data-presentation="track"] input::-webkit-slider-thumb {
+  position: relative; width: 14px; height: 28px; background: var(--hd2-slider-thumb);
+}
+[data-haku-display-theme] .hd2-slider[data-presentation="track"] input::-moz-range-thumb { width: 14px; height: 28px; background: var(--hd2-slider-thumb); }
+[data-haku-display-theme] .hd2-slider[data-unknown] input::-webkit-slider-thumb { opacity: 0; }
+[data-haku-display-theme] .hd2-slider[data-unknown] input::-moz-range-thumb { opacity: 0; }
 [data-haku-display-theme] .hd2-stepper { display: flex; align-items: center; justify-content: space-between; gap: var(--hd2-space); touch-action: manipulation; }
 [data-haku-display-theme] .hd2-stepper > button { display: grid; place-items: center; width: var(--hd2-touch); height: var(--hd2-touch); border: 0; border-radius: var(--hd2-radius-inner); background: var(--hd2-fill-strong); color: var(--hd2-primary); cursor: pointer; }
 [data-haku-display-theme] .hd2-stepper > button:disabled { opacity: 0.4; cursor: default; }
@@ -484,6 +525,45 @@
 [data-haku-display-theme] .hd2-slot { display: flex; min-width: 0; min-height: 0; }
 [data-haku-display-theme][data-low-power] .hd2-ring-value,
 [data-haku-display-theme][data-low-power] .hd2-bar > span { transition: none; }
+
+/* The Media catalog uses the same text, controls and artwork across its footprints. */
+[data-haku-display-theme] .hd2[data-widget-key="haku.media"] {
+  --hd2-media-inset: calc(var(--hd2-space) * 5);
+  --hd2-artwork-scrim: #0000 67%, #0007;
+}
+[data-haku-display-theme] .hd2[data-widget-key="haku.media"]:is([data-footprint="4x6"], [data-footprint="6x3"]) { padding: var(--hd2-media-inset); }
+[data-haku-display-theme] .hd2[data-widget-key="haku.media"] [data-node-id="track-details"] { flex: 1 1 auto; }
+[data-haku-display-theme] .hd2[data-widget-key="haku.media"] [data-node-id="track-details"] > *,
+[data-haku-display-theme] .hd2[data-widget-key="haku.media"] [data-node-id="player-header"] > .hd2-text { min-width: 0; }
+[data-haku-display-theme] .hd2[data-widget-key="haku.media"] .hd2-button { max-width: none; }
+[data-haku-display-theme] .hd2[data-widget-key="haku.media"] :is([data-node-id="player-header"], [data-node-id="thumbnail-row"]) > :last-child:is(.hd2-button, .hd2-stack) {
+  margin-inline-end: calc(var(--hd2-space) * -1.5);
+}
+[data-haku-display-theme] .hd2[data-widget-key="haku.media"] [data-node-id="player-header"] { margin-block-start: calc(var(--hd2-space) * -2); }
+[data-haku-display-theme] .hd2[data-widget-key="haku.media"] [data-node-id="player-header"] > .hd2-text { flex: 1; }
+[data-haku-display-theme] .hd2[data-widget-key="haku.media"] [data-node-id="player-header"] > .hd2-button { flex: 0 0 44px; }
+[data-haku-display-theme] .hd2[data-widget-key="haku.media"] [data-node-id="transport"] > .hd2-stack { flex: 1 1 0; }
+[data-haku-display-theme] .hd2[data-widget-key="haku.media"][data-footprint="4x4"] [data-node-id="transport"] { flex: 0 1 52%; }
+[data-haku-display-theme] .hd2[data-widget-key="haku.media"][data-footprint="4x4"] [data-node-id="track-details"] { flex: 1 1 0; }
+[data-haku-display-theme] .hd2[data-widget-key="haku.media"][data-footprint="6x3"] [data-node-id="transport"] {
+  width: 68%; min-width: min(132px, 100%); align-self: center;
+}
+[data-haku-display-theme] .hd2[data-widget-key="haku.media"][data-footprint="4x2"] .hd2-text[data-role="caption"] { text-transform: none; color: var(--hd2-secondary); }
+[data-haku-display-theme] .hd2[data-widget-key="haku.media"][data-footprint="4x1"] { padding: calc(var(--hd2-space) * 2.5); }
+[data-haku-display-theme] .hd2[data-widget-key="haku.media"][data-footprint="4x1"] > .hd2-stack[data-axis="horizontal"] > .hd2-stack[data-node-id="compact-transport"] {
+  flex: 0 0 auto;
+}
+[data-haku-display-theme] .hd2[data-widget-key="haku.media"] [data-node-id="compact-transport"] .hd2-button { flex: 0 0 44px; }
+[data-haku-display-theme] .hd2[data-widget-key="haku.media"]:is([data-footprint="4x1"], [data-footprint="6x3"]) > .hd2-stack > :is(.hd2-image, .hd2-tr:has(> .hd2-image)):first-child {
+  --hd2-art: min(100cqh, 45cqw); margin: 0;
+}
+[data-haku-display-theme] .hd2[data-widget-key="haku.media"][data-footprint="4x6"] > .hd2-stack > :is(.hd2-image, .hd2-tr:has(> .hd2-image)):first-child {
+  flex: 0 1 auto; width: 100%; height: auto; aspect-ratio: 1; overflow: hidden;
+}
+[data-haku-display-theme] .hd2[data-widget-key="haku.media"][data-footprint="4x6"] [data-node-id="track-details"] { flex: none; text-align: center; }
+[data-haku-display-theme] .hd2[data-widget-key="haku.media"][data-footprint="4x6"] .hd2-progress-group { margin: 8px 9px 0; }
+[data-haku-display-theme] .hd2[data-widget-key="haku.media"] [data-node-id="player-controls"] { display: grid; grid-template-columns: 44px 1fr 44px; }
+[data-haku-display-theme] .hd2[data-widget-key="haku.media"] [data-node-id="volume"] > .hd2-icon { width: 14px; height: 14px; }
 
 /* Regions (HAK-144): a control that owns part of a tile, to the tile's edges, behind a hairline: the target stepper of a
    climate tile. The tile splits in halves around it, as beside a well. */
