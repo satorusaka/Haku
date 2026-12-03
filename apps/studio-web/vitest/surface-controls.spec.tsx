@@ -1,6 +1,8 @@
 // Surface control gestures (ADR-032, HAK-136): stepper debounce and hold to repeat, slider throttling and release,
 // and drags on switches that page instead of firing.
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { v2StandardCapabilities, type V2CapabilityRegistry, type V2WidgetNode, type V2WidgetPackage } from '@haku/contracts'
 import { displayIcons, WidgetV2, type DisplayWidget, type WidgetIntent } from '@haku/renderer-react'
@@ -509,6 +511,49 @@ describe('mode 1.1.0', async () => {
     expect(lit.map(button => button.textContent)).toEqual(['heat'])
     expect(document.querySelectorAll('.hd2-button')).toHaveLength(5)
     expect(document.querySelectorAll('.hd2-button svg')).toHaveLength(0)
+  })
+
+  it('fills up to five from a long device list and keeps filling after the dropped modes are skipped', () => {
+    mode({ mode: 'auto', modes: seven })
+    expect(labels()).toHaveLength(5)
+    cleanup()
+    // The limit applies after the filter: two of the chosen seven are gone, the five still reported all show.
+    mode({ mode: 'auto', modes: ['a', 'b', 'c', 'd', 'e', 'f'] }, { options: ['gone', 'a', 'b', 'gone2', 'c', 'd', 'e', 'f'] })
+    expect(labels()).toEqual(['a', 'b', 'c', 'd', 'e'])
+  })
+
+  describe('the tile CSS for a repeat of options', () => {
+    // The rules are read from style.css, minus the theme root the test DOM does not have.
+    const css = readFileSync(resolve(process.cwd(), '../../packages/renderer-react/src/style.css'), 'utf8')
+    const block = css.slice(css.indexOf('The same mode tile drawn from a repeat'), css.indexOf('[data-haku-display-theme] .hd2-button .hd2-icon'))
+    const selectors = [...block.matchAll(/^\[data-haku-display-theme\] (.+?) \{/gm)].map(match => match[1]!)
+    const [tile, row, option] = selectors
+    const matching = (selector: string) => [...document.querySelectorAll(selector)]
+
+    function otherTiles() {
+      const calendar = { events: [{ title: 'Stand-up', start: '2026-12-03T09:00:00.000Z', end: '2026-12-03T09:30:00.000Z', allDay: false, calendar: 'Work' }] }
+      render(<WidgetV2 widget={{ ...widget, bindings: { calendar: id(3) } }} manifest={builtins.calendar.package} cols={4} rows={4} capabilities={capabilities}
+        onIntent={() => {}} state={{ instanceId: widget.id, availableActions: [], inputs: { calendar: { availability: 'ready', receivedAt: '2026-12-03T00:00:00.000Z', value: calendar as never } } }} />)
+      render(<WidgetV2 widget={{ ...widget, bindings: { climate: id(4) } }} manifest={builtins.climate.package} cols={4} rows={4} capabilities={capabilities}
+        onIntent={() => {}} state={{ instanceId: widget.id, availableActions: ['setMode'].map(action => ({ inputKey: 'climate', action: action as 'setPower' })),
+          inputs: { climate: { availability: 'ready', receivedAt: '2026-12-03T00:00:00.000Z',
+            value: { isOn: true, mode: 'cool', modes: ['cool', 'heat'], current: 30, target: 24, unit: '°C', min: 16, max: 30, step: 0.5 } as never } } }} />)
+    }
+
+    it('reads the three rules out of the stylesheet', () => { expect(tile && row && option).toBeTruthy() })
+
+    it('matches the Mode tile, its repeat and its option wrappers', () => {
+      mode({ mode: 'heat', modes: seven })
+      expect(matching(tile!)).toHaveLength(1)
+      expect(matching(row!)).toHaveLength(1)
+      expect(matching(option!)).toHaveLength(5)
+    })
+
+    it('does not match Calendar\'s repeat or Climate\'s mode chips', () => {
+      otherTiles()
+      expect(document.querySelectorAll('.hd2-stack[data-repeat]').length).toBeGreaterThan(1)
+      for (const selector of selectors) expect(matching(selector)).toEqual([])
+    })
   })
 
   it('sends setMode with the chip mode', () => {
