@@ -335,6 +335,7 @@ export function Climate({ input, name, modes: chosen }: ClimateOptions): Layouts
       HStack([
         VStack([Label('Current', { when: field('current'), lines: 1 }), Value(format.number(field('current'), { digits: 1, unit: '°' }), { role: 'title', weight: 'medium', when: field('current') })], { gap: 0 }),
         Spacer(),
+        Shape('rule', 'fill'),
         modeRow,
       ], { gap: 4 }),
       ], { gap: 0 }),

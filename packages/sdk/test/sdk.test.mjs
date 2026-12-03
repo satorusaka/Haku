@@ -340,11 +340,7 @@ test('a split stepper is a region without content, and a rule is a shape', () =>
   const { package: pkg } = builtins.climate
   const root = pkg.layouts.find(layout => layout.footprint === '4x4').root
   assert.ok(!findNodes(root, node => node.type === 'stepper' && node.content).length)
-  // No divider between the current temperature and the mode row.
-  assert.equal(findNodes(root, node => node.type === 'shape').length, 0)
-  // The rule shape stays in the format, for packages that want a hairline.
-  const rule = { ...pkg, layouts: [{ footprint: '2x2', root: VStack([Shape('rule', 'fill')]) }] }
-  assert.ok(v2WidgetPackageSchema.safeParse(rule).success)
+  assert.equal(findNodes(root, node => node.type === 'shape' && node.shape === 'rule').length, 1)
   assert.ok(v2WidgetPackageSchema.safeParse(pkg).success)
   // Outside a row of regions a split stepper is still rejected.
   const stray = { ...pkg, layouts: [{ footprint: '4x2', root: VStack([findNodes(root, node => node.type === 'stepper' && node.presentation === 'split')[0]]) }] }
