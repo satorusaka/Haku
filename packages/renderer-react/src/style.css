@@ -531,6 +531,10 @@
 [data-haku-display-theme] [data-presentation="split"] .hd2-surface:has(.hd2-split[data-controls="leading"]) .hd2-half { justify-content: flex-start; }
 [data-haku-display-theme] .hd2-split { position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; pointer-events: none; }
 [data-haku-display-theme] .hd2-split-rule { flex: none; height: 1px; background: var(--hd2-hairline); }
+/* A 9 px stub on the edge opposite the controls, at the same height as the rule, so it meets the vertical divider (a small cross). */
+[data-haku-display-theme] .hd2-split-stub { position: absolute; top: 50%; margin-top: -0.5px; width: calc(9 * var(--hd2-u)); height: 1px; background: var(--hd2-hairline); }
+[data-haku-display-theme] .hd2-split[data-controls="trailing"] > .hd2-split-stub { inset-inline-start: 0; }
+[data-haku-display-theme] .hd2-split[data-controls="leading"] > .hd2-split-stub { inset-inline-end: 0; }
 [data-haku-display-theme] .hd2-split-readout { position: relative; display: flex; flex: none; align-items: center; min-width: 0; }
 [data-haku-display-theme] .hd2-split-readout > .hd2-value { white-space: nowrap; line-height: calc(35 * var(--hd2-u)); }
 [data-haku-display-theme] .hd2-split-caption { position: absolute; bottom: 100%; inset-inline-start: var(--hd2-u); white-space: nowrap; color: var(--hd2-secondary); font: 400 var(--hd2-type-label)/calc(16 * var(--hd2-u)) "Geist Variable", ui-sans-serif, system-ui, sans-serif; }

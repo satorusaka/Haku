@@ -142,9 +142,10 @@ describe('split stepper', () => {
     expect(split).toHaveAttribute('data-controls', 'trailing')
     expect(split.querySelector('.hd2-split-caption')).toHaveTextContent('Target')
     expect(split.querySelector('.hd2-value')).toHaveTextContent('24.0°')
-    // One hairline, on the controls' side only: nothing behind or beside the value.
+    // One hairline on the controls' side (after the value when trailing) and a stub on the opposite edge: nothing behind or beside the value.
     expect(split.querySelectorAll('.hd2-split-rule')).toHaveLength(1)
-    expect(split.lastElementChild).toHaveClass('hd2-split-rule')
+    expect(split.querySelectorAll('.hd2-split-stub')).toHaveLength(1)
+    expect(split.querySelector('.hd2-split-readout')!.nextElementSibling).toHaveClass('hd2-split-rule')
     expect(document.querySelectorAll('.hd2-half')).toHaveLength(2)
     expect(document.querySelector('article')).toHaveAttribute('data-presentation', 'split')
     fireEvent.click(screen.getByRole('button', { name: 'Increase' }))
@@ -158,6 +159,9 @@ describe('split stepper', () => {
     mount('climate.control.v1', '2x2', fan, { isOn: true, unit: '°C', min: 16, max: 30, step: 0.5, fanMode: 'quiet', fanModes: ['quiet', 'auto'] }, ['setFanMode'])
     const split = document.querySelector('.hd2-split') as HTMLElement
     expect(split).toHaveAttribute('data-controls', 'leading')
+    // Leading controls: the rule comes first, the stub is the lone extra element, and neither sits inside the readout.
+    expect(split.firstElementChild).toHaveClass('hd2-split-rule')
+    expect(split.querySelectorAll('.hd2-split-readout .hd2-split-rule, .hd2-split-readout .hd2-split-stub')).toHaveLength(0)
     expect(split.querySelector('.hd2-split-caption')).toHaveTextContent('Fan mode')
     expect(split.querySelector('.hd2-value')).toHaveTextContent('Quiet')
     expect(document.querySelectorAll('.hd2-half')).toHaveLength(2)
