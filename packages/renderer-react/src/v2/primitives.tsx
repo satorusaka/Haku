@@ -36,14 +36,14 @@ const holdGesture = { onPointerDown: (event: PointerEvent) => event.stopPropagat
  * A named icon in Regular or Fill (Phosphor's 256 grid), or a bundled SVG. Fill marks a state the glyph shows: a lit
  * switch, an active chip, or an icon node whose `fill` is true. Media transport glyphs are always filled.
  */
-export function Icon({ data, weight = 'regular', label, color }: { data: IconData | string | undefined; weight?: IconWeight; label?: string; color?: string }) {
+export function Icon({ data, weight = 'regular', label, color, size }: { data: IconData | string | undefined; weight?: IconWeight; label?: string; color?: string; size?: 'small' }) {
   if (!data) return null
   if (typeof data === 'string') {
     // Bundled icons were checked at import (no scripts, handlers or external links) and draw in currentColor.
-    return <span className="hd2-icon" role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}
+    return <span className="hd2-icon" data-size={size} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}
       style={{ color }} dangerouslySetInnerHTML={{ __html: data }} />
   }
-  return <svg className="hd2-icon" viewBox="0 0 256 256" fill="currentColor" data-weight={weight} role={label ? 'img' : undefined} aria-label={label}
+  return <svg className="hd2-icon" viewBox="0 0 256 256" fill="currentColor" data-weight={weight} data-size={size} role={label ? 'img' : undefined} aria-label={label}
     aria-hidden={label ? undefined : true} style={{ color }}>
     {data[weight].map((d, index) => <path key={index} d={d} />)}
   </svg>
@@ -68,7 +68,9 @@ function Slider({ node, context, path }: { node: RangeNode; context: Context; pa
   const reported = evaluate(node.value, context.scope)
   const [dragging, setDragging] = useState<number | null>(null)
   const current = context.scope.inputs[node.input]
-  const ready = current?.availability === 'ready'
+  const track = node.type === 'slider' && node.presentation === 'track'
+  const ready = !!context.onIntent && current?.availability === 'ready' && available(context, node.input, node.action)
+    && (!track || isNumber(reported))
   const value = dragging ?? (isNumber(reported) ? reported : node.min)
   const label = display(context.scope.settings.label ?? context.manifest.title)
   const arg = controlArgument(context, node.input, node.action)
@@ -77,16 +79,21 @@ function Slider({ node, context, path }: { node: RangeNode; context: Context; pa
     if (ready && arg && next !== reported) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg]: next } })
   }
   const fill = ((value - node.min) / (node.max - node.min)) * 100
-  return <label key={path} className="hd2-slider" {...holdGesture} style={{ '--hd2-fill-pct': `${fill}%` } as CSSProperties}>
-    <input type="range" min={node.min} max={node.max} step={node.step} value={value} disabled={!ready} aria-label={`${label} ${node.action}`}
+  return <label key={path} className="hd2-slider" {...holdGesture} data-presentation={track ? 'track' : undefined}
+    data-unknown={track && !isNumber(reported) || undefined} style={{ '--hd2-fill-pct': `${fill}%` } as CSSProperties}>
+    <input type="range" min={node.min} max={node.max} step={node.step} value={value} disabled={!ready}
+      aria-label={`${label} ${node.action === 'setVolume' ? 'volume' : node.action}`}
+      aria-valuetext={track && !isNumber(reported) ? 'Unavailable' : undefined}
       onChange={event => setDragging(Number(event.target.value))}
       onPointerUp={event => commit(Number((event.target as HTMLInputElement).value))}
-      onKeyUp={event => commit(Number((event.target as HTMLInputElement).value))} />
+      onPointerCancel={() => setDragging(null)}
+      onKeyUp={event => commit(Number((event.target as HTMLInputElement).value))}
+      onBlur={() => setDragging(null)} />
   </label>
 }
 
 export function renderPrimitive(node: V2WidgetNode, context: Context, path: string): ReactNode {
-  const common = { 'data-priority': node.priority, 'data-accent': node.accent || undefined }
+  const common = { 'data-priority': node.priority, 'data-accent': node.accent || undefined, 'data-grow': node.grow || undefined }
   switch (node.type) {
     case 'grid':
       return <div key={path} {...common} className="hd2-grid" style={{ gridTemplateColumns: `repeat(${node.columns}, minmax(0, 1fr))`, ...gapStyle(node.gap) }}>
@@ -100,7 +107,7 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
       // A lit switch or slider surface fills its glyph, so state never rests on colour alone (ADR-032). An icon switch's
       // chip is the exception: its lit chip shows the state and the glyph stays Regular.
       const filled = node.fill === undefined ? !!context.surface?.lit && !context.surface.chip : truthy(evaluate(node.fill, context.scope))
-      const icon = <Icon key={path} data={iconData(node.icon, context)} weight={filled ? 'fill' : 'regular'} color={resolveColor(node.color, context, node.accent, 'fill')} />
+      const icon = <Icon key={path} data={iconData(node.icon, context)} weight={filled ? 'fill' : 'regular'} size={node.size} color={resolveColor(node.color, context, node.accent, 'fill')} />
       // On an icon switch the glyph sits in a 40 px chip, lit with the key when the switch is on (ADR-032).
       return context.surface?.chip ? <span key={path} className="hd2-chip" data-lit={context.surface.lit || undefined}>{icon}</span> : icon
     }
@@ -108,10 +115,10 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
       const source = 'asset' in node.source
         ? context.manifest.assets?.images?.[node.source.asset]?.path
         : evaluate(node.source, context.scope)
-      if (typeof source !== 'string' || !source) return <span key={path} className="hd2-image" data-empty aria-hidden />
+      if (typeof source !== 'string' || !source) return <span key={path} className="hd2-image" data-empty data-aspect={node.aspect} aria-hidden />
       const src = 'asset' in node.source ? context.assetUrl(source) : source
       return <Transition key={path} kind={node.transition ?? 'crossfade'} value={src}>
-        <img className="hd2-image" src={src} alt="" data-fit={node.fit ?? 'fill'} loading="lazy" decoding="async" />
+        <img className="hd2-image" src={src} alt="" data-fit={node.fit ?? 'fill'} data-aspect={node.aspect} loading="lazy" decoding="async" />
       </Transition>
     }
     case 'repeat': {
@@ -175,7 +182,8 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
       </button>
     }
     case 'slider':
-      if (!context.onIntent || !controlArgument(context, node.input, node.action) || !available(context, node.input, node.action)) return null
+      if (!controlArgument(context, node.input, node.action)) return null
+      if (node.presentation !== 'track' && (!context.onIntent || !available(context, node.input, node.action))) return null
       return <Slider key={path} node={node} context={context} path={path} />
     case 'stepper': {
       const arg = controlArgument(context, node.input, node.action)
@@ -261,25 +269,45 @@ function Chart({ values, kind, color, area }: { values: (number | null)[]; kind:
  * A progress bar that counts forward between reports (a track's position): the reported position plus the time since
  * it was measured, while running. Ticks once a second; Low power ticks every five.
  */
+function trackTime(seconds: number) {
+  const whole = Math.floor(seconds)
+  const minutes = Math.floor(whole / 60)
+  const tail = String(whole % 60).padStart(2, '0')
+  return minutes < 60 ? `${minutes}:${tail}` : `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}:${tail}`
+}
+
 function Progress({ node, context, common }: { node: Extract<V2WidgetNode, { type: 'progress' }>; context: Context; common: Record<string, unknown> }) {
   const position = evaluate(node.position, context.scope)
   const duration = evaluate(node.duration, context.scope)
   const at = node.at === undefined ? null : evaluate(node.at, context.scope)
-  const running = node.running === undefined ? false : truthy(evaluate(node.running, context.scope))
+  const placeholder = truthy(evaluate(node.placeholder, context.scope))
+  const timing = !placeholder && isNumber(position) && isNumber(duration) && duration > 0 ? { position, duration } : null
+  const running = !!timing && truthy(evaluate(node.running, context.scope))
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     if (!running) return
     const timer = setInterval(() => setNow(Date.now()), context.style.lowPower ? 5000 : 1000)
     return () => clearInterval(timer)
   }, [running, context.style.lowPower])
-  if (typeof position !== 'number' || typeof duration !== 'number' || duration <= 0) return null
+  if (!timing && !placeholder) return null
   const measured = typeof at === 'string' ? Date.parse(at) : NaN
   // A clock pinned far from real time (fixtures, previews) counts from the pinned time instead.
   const pinned = Math.abs(now - context.scope.now.getTime()) > 120_000
   const elapsed = running && Number.isFinite(measured) ? Math.max(0, ((pinned ? context.scope.now.getTime() : now) - measured) / 1000) : 0
-  const value = Math.min(100, Math.max(0, ((position + elapsed) / duration) * 100))
+  const current = timing && Math.min(timing.duration, Math.max(0, timing.position + elapsed))
+  const value = timing && current !== null ? current / timing.duration * 100 : null
   const color = resolveColor(node.color, context, node.accent, 'fill') ?? 'var(--hd2-primary)'
-  return <span {...common} className="hd2-bar hd2-progress" role="progressbar" aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100}>
-    <span style={{ width: `${value}%`, background: color }} />
-  </span>
+  const played = current === null ? '--:--' : trackTime(current)
+  const remaining = timing && current !== null ? trackTime(Math.ceil(timing.duration - current)) : '--:--'
+  const bar = value === null
+    ? <span {...common} className="hd2-bar hd2-progress" role="img" aria-label="Playback timing unavailable" />
+    : <span {...common} className="hd2-bar hd2-progress" role="progressbar" aria-label={node.showTimes ? 'Playback position' : undefined}
+      aria-valuetext={node.showTimes ? `${played} elapsed, ${remaining} remaining` : undefined} aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100}>
+      <span style={{ width: `${value}%`, background: color }} />
+    </span>
+  if (!node.showTimes) return bar
+  return <div className="hd2-progress-group">
+    {bar}
+    <div className="hd2-progress-times" aria-hidden="true"><span>{played}</span><span>{timing ? `−${remaining}` : remaining}</span></div>
+  </div>
 }

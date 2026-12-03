@@ -358,6 +358,26 @@
 @keyframes hd2-slide { from { opacity: 0; transform: translateX(12%); } }
 @keyframes hd2-roll { from { opacity: 0; transform: translateY(40%); } }
 
+[data-haku-display-theme] .hd2-text[data-overflow="marquee"] { display: flex; align-items: baseline; }
+[data-haku-display-theme] .hd2-marquee {
+  display: block; flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+[data-haku-display-theme] .hd2-marquee > span { display: inline-block; max-width: none; }
+@media (prefers-reduced-motion: no-preference) {
+  [data-haku-display-theme]:not([data-low-power]) .hd2-marquee[data-overflow] { text-align: start; text-overflow: clip; }
+  [data-haku-display-theme]:not([data-low-power]) .hd2-marquee[data-overflow] > span {
+    animation: hd2-marquee var(--hd2-marquee-time) linear infinite;
+  }
+  [data-haku-display-theme] .hd2-marquee:is(:hover, :focus-visible) > span {
+    animation-play-state: paused;
+  }
+}
+[data-haku-display-theme] .hd2-marquee:dir(rtl) { --hd2-marquee-direction: 1; }
+@keyframes hd2-marquee {
+  0%, 16%, 100% { transform: translateX(0); }
+  55%, 70% { transform: translateX(calc(var(--hd2-marquee-direction, -1) * var(--hd2-marquee-distance))); }
+}
+
 /* Version 2 primitives (HAK-113). */
 [data-haku-display-theme] .hd2-grid { display: grid; flex: 1; min-height: 0; }
 [data-haku-display-theme] .hd2-overlay { display: grid; flex: 1; min-height: 0; }
@@ -393,6 +413,11 @@
 [data-haku-display-theme] .hd2-stack[data-axis="horizontal"] > .hd2-bar:not([data-axis="vertical"]) { flex: 1; min-width: calc(var(--hd2-space) * 6); }
 /* Track progress: a 3 px line in the primary colour over a faint track (Media 4×2). */
 [data-haku-display-theme] .hd2-progress { flex: none; align-self: stretch; height: 3px; background: var(--hd2-fill-strong); }
+[data-haku-display-theme] .hd2-progress-group { display: flex; flex-direction: column; gap: var(--hd2-space); }
+[data-haku-display-theme] .hd2-progress-times {
+  display: flex; justify-content: space-between; color: var(--hd2-secondary);
+  font-size: var(--hd2-type-caption); line-height: 1.2; font-variant-numeric: tabular-nums;
+}
 [data-haku-display-theme] .hd2-bar[data-axis="vertical"] { width: calc(var(--hd2-space) * 1.5); height: auto; flex: 1; }
 [data-haku-display-theme] .hd2-bar[data-axis="vertical"] > span { inset: auto 0 0 0; }
 [data-haku-display-theme] .hd2-chart { display: block; flex: 1; width: 100%; min-height: calc(var(--hd2-space) * 4); }
@@ -476,6 +501,25 @@
 [data-haku-display-theme] .hd2-slider input::-webkit-slider-thumb { appearance: none; width: calc(var(--hd2-space) * 1.5); height: calc(var(--hd2-space) * 5); border-radius: 9999px; background: var(--hd2-primary); }
 [data-haku-display-theme] .hd2-slider input::-moz-range-thumb { width: calc(var(--hd2-space) * 1.5); height: calc(var(--hd2-space) * 5); border: 0; border-radius: 9999px; background: var(--hd2-primary); }
 [data-haku-display-theme] .hd2-slider input:disabled { cursor: default; opacity: 0.6; }
+[data-haku-display-theme] .hd2-slider[data-presentation="track"] { flex: 1; min-width: 0; min-height: 44px; }
+[data-haku-display-theme] .hd2-slider[data-presentation="track"] input {
+  height: 44px; background: none;
+}
+[data-haku-display-theme] .hd2-slider[data-presentation="track"] {
+  position: relative; --hd2-track-angle: to right;
+  --hd2-slider-thumb: color-mix(in srgb, var(--hd2-primary) 68%, var(--hd2-satin-bottom));
+}
+[data-haku-display-theme] .hd2-slider[data-presentation="track"]:dir(rtl) { --hd2-track-angle: to left; }
+[data-haku-display-theme] .hd2-slider[data-presentation="track"]::before {
+  content: ""; position: absolute; inset-inline: 0; height: var(--hd2-space); border-radius: 999px; pointer-events: none;
+  background: linear-gradient(var(--hd2-track-angle), var(--hd2-primary) var(--hd2-fill-pct), var(--hd2-fill-strong) var(--hd2-fill-pct));
+}
+[data-haku-display-theme] .hd2-slider[data-presentation="track"] input::-webkit-slider-thumb {
+  position: relative; width: calc(var(--hd2-space) * 3.5); height: calc(var(--hd2-space) * 7); background: var(--hd2-slider-thumb);
+}
+[data-haku-display-theme] .hd2-slider[data-presentation="track"] input::-moz-range-thumb { width: calc(var(--hd2-space) * 3.5); height: calc(var(--hd2-space) * 7); background: var(--hd2-slider-thumb); }
+[data-haku-display-theme] .hd2-slider[data-unknown] input::-webkit-slider-thumb { opacity: 0; }
+[data-haku-display-theme] .hd2-slider[data-unknown] input::-moz-range-thumb { opacity: 0; }
 [data-haku-display-theme] .hd2-stepper { display: flex; align-items: center; justify-content: space-between; gap: var(--hd2-space); touch-action: manipulation; }
 [data-haku-display-theme] .hd2-stepper > button { display: grid; place-items: center; width: var(--hd2-touch); height: var(--hd2-touch); border: 0; border-radius: var(--hd2-radius-inner); background: var(--hd2-fill-strong); color: var(--hd2-primary); cursor: pointer; }
 [data-haku-display-theme] .hd2-stepper > button:disabled { opacity: 0.4; cursor: default; }
@@ -484,6 +528,18 @@
 [data-haku-display-theme] .hd2-slot { display: flex; min-width: 0; min-height: 0; }
 [data-haku-display-theme][data-low-power] .hd2-ring-value,
 [data-haku-display-theme][data-low-power] .hd2-bar > span { transition: none; }
+
+/* Layout options any widget can use (the Media catalog does). `grow` takes an equal share of what the stack leaves and
+   may shrink below its content, so long text clips or scrolls rather than pushing its neighbours out. */
+[data-haku-display-theme] .hd2-stack > [data-grow] { flex: 1 1 0; min-width: 0; }
+[data-haku-display-theme] .hd2-stack[data-align="center"] > .hd2-text { max-width: 100%; }
+[data-haku-display-theme] .hd2-text[data-case="original"] { text-transform: none; }
+[data-haku-display-theme] .hd2-icon[data-size="small"] { width: calc(var(--hd2-space) * 3.5); height: calc(var(--hd2-space) * 3.5); }
+/* A square image is the largest square its stack has room for, centred (a cover). */
+[data-haku-display-theme] .hd2-stack:has(> :is(.hd2-image[data-aspect="square"], .hd2-tr > .hd2-image[data-aspect="square"])) { container-type: size; align-items: center; justify-content: center; }
+[data-haku-display-theme] .hd2-stack > :is(.hd2-image[data-aspect="square"], .hd2-tr:has(> .hd2-image[data-aspect="square"])) {
+  flex: none; width: min(100cqw, 100cqh); height: min(100cqw, 100cqh);
+}
 
 /* Regions (HAK-144): a control that owns part of a tile, to the tile's edges, behind a hairline: the target stepper of a
    climate tile. The tile splits in halves around it, as beside a well. */

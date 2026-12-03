@@ -29,6 +29,7 @@ import { EditorWorkspace } from "./workspace"
 import type { WidgetCatalog } from "./catalog"
 import { useWidgetCatalog } from "./use-widget-catalog"
 import { migrateLights } from "./light-migration"
+import { parkRetiredMediaSize } from "./media-migration"
 import { appearanceSummary, editorStyle } from "@/features/displays/display-settings"
 import { needsScreen, recalibration } from "./screen"
 import { DisplaySettingsSheet, useSettingsSaver } from "@/features/displays/display-settings-sheet"
@@ -109,7 +110,8 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, re
   // Placed Light widgets become Sliders and Switches (ADR-033); the change shows as unsaved until the Editor saves it.
   const [loaded] = useState(() => {
     const base = fromServer(initial)
-    return { base, ...migrateLights(base, catalog, resources) }
+    const media = parkRetiredMediaSize(base, catalog)
+    return { base, ...migrateLights(media.draft, catalog, resources), parkedMedia: media.count }
   })
   const [store] = useState(() => createEditorStore(loaded.draft))
   const draft = useStore(store, state => state.draft)
@@ -117,8 +119,10 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, re
   const [view, setView] = useState<"draft" | "published">("draft")
   const [status, setStatus] = useState("")
   // Shown beside Unsaved changes until the migrated draft is saved.
-  const migrated = loaded.count > 0 && saved.document === loaded.base
-    ? ` · ${loaded.count === 1 ? "A Light is" : `${loaded.count} Lights are`} now ${loaded.count === 1 ? "a Slider or Switch" : "Sliders and Switches"}` : ""
+  const migrated = saved.document === loaded.base ? [
+    loaded.count > 0 ? ` · ${loaded.count === 1 ? "A Light is now a Slider or Switch" : `${loaded.count} Lights are now Sliders and Switches`}` : "",
+    loaded.parkedMedia > 0 ? " · 2×1 Media moved to Unplaced" : "",
+  ].join("") : ""
   const [error, setError] = useState<unknown>(null)
   const [conflict, setConflict] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -217,7 +221,8 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, re
     try {
       const next = await studioApi.draft(displayId)
       const document = fromServer(next)
-      store.getState().reset(document)
+      const media = parkRetiredMediaSize(document, catalog)
+      store.getState().reset(media.draft)
       setSaved({ document, version: next.version, revision: next.activeRevisionId })
       queryClient.setQueryData(keys.draft(displayId), next)
       void queryClient.invalidateQueries({ queryKey: keys.display(displayId), exact: true })

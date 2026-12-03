@@ -86,6 +86,8 @@ export function evaluate(expr: V2Expression | undefined, scope: Scope): Value {
       const value = evaluate(expr.args[0], scope)
       return value === null || value === '' ? evaluate(expr.args[1], scope) : value
     }
+    case 'join': return expr.args.map(arg => evaluate(arg, scope))
+      .filter(value => value !== null && value !== '' && typeof value !== 'object').join(expr.separator)
     case 'includes': {
       const list = evaluate(expr.list, scope)
       return Array.isArray(list) && list.includes(evaluate(expr.value, scope))
