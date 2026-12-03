@@ -44,7 +44,7 @@ export function PageCards({ pages, homePageId, onReveal, onReorder }: {
       announcements: { onDragStart: () => undefined, onDragOver: () => undefined, onDragEnd: () => undefined, onDragCancel: () => undefined },
     }}>
     <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-      <ol aria-label="Pages" className="grid gap-1.5">
+      <ol aria-label="Pages" className="grid grid-cols-1 gap-1.5">
         {pages.map((page, index) => <PageCard key={page.id} page={page} index={index} home={page.id === homePageId}
           sortable={Boolean(onReorder)} onReveal={() => onReveal(page.id)}
           onMoveKey={event => {
@@ -88,7 +88,7 @@ export function InspectorCard({ icon, label, trailing, leading, lifted, accessib
     {leading}
     <Button variant="ghost" size="sm" className="min-w-0 flex-1 justify-start gap-2.5 px-2 font-normal" aria-label={accessibleName} onClick={onClick}>
       <StudioIcon icon={icon} className="text-haku-secondary" />
-      <span className="truncate">{label}</span>
+      <span className="truncate" title={label}>{label}</span>
       {trailing && <span className="ms-auto shrink-0">{trailing}</span>}
     </Button>
   </Card>

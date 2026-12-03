@@ -71,10 +71,10 @@ export function ListSetting({ name, declaration, value, onChange, context }: {
   const commit = (next: string[]) => onChange(next.length === 0 && follows ? null : next)
   const toggle = (item: string, on: boolean) => commit(on ? [...ticked, item] : ticked.filter(other => other !== item))
 
-  return <div role="group" aria-labelledby={labelId} className="grid gap-1.5">
+  return <div role="group" aria-labelledby={labelId} className="grid grid-cols-1 gap-1.5">
     <div className="flex items-baseline justify-between gap-2">
-      <span id={labelId} className={fieldLabel}>{declaration.label}</span>
-      <span className="font-mono text-xs text-haku-secondary">{ticked.length} of {declaration.max}</span>
+      <span id={labelId} className={cn(fieldLabel, "wrap-anywhere")}>{declaration.label}</span>
+      <span className="shrink-0 font-mono text-xs text-haku-secondary">{ticked.length} of {declaration.max}</span>
     </div>
     {following && <p className="text-xs text-haku-secondary">Following the device</p>}
     {follows && !following && <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => onChange(null)}>Follow the device</Button>}
@@ -85,7 +85,7 @@ export function ListSetting({ name, declaration, value, onChange, context }: {
         announcements: { onDragStart: () => undefined, onDragOver: () => undefined, onDragEnd: () => undefined, onDragCancel: () => undefined },
       }}>
       <SortableContext items={ticked} strategy={verticalListSortingStrategy}>
-        <ul className="grid gap-1">
+        <ul className="grid grid-cols-1 gap-1">
           {rows.map(row => {
             const index = ticked.indexOf(row.value)
             return <ListRow key={row.value} row={row} sortable={row.ticked} first={index === 0} last={index === ticked.length - 1}
@@ -122,12 +122,12 @@ function ListRow({ row, sortable, first, last, disabled, lockedOn, onToggle, onM
       ? <label className={cn("flex min-w-0 flex-1 items-center gap-2", disabled && "opacity-64")}>
         <Checkbox checked={row.ticked} disabled={disabled || lockedOn} onCheckedChange={checked => onToggle(checked === true)} />
         {row.icon && isIconName(row.icon) && <HakuIcon name={row.icon} className="size-4 shrink-0" />}
-        <span className="min-w-0 wrap-anywhere">{row.label}</span>
-        {note && <span className="ml-auto text-xs text-haku-secondary">{note}</span>}
+        <span className="truncate" title={row.label}>{row.label}</span>
+        {note && <span className="ms-auto shrink-0 text-xs text-haku-secondary">{note}</span>}
       </label>
       : <div className="flex min-w-0 flex-1 items-center gap-2">
-        <span className="min-w-0 wrap-anywhere">{row.label}</span>
-        <span className="ml-auto text-xs text-haku-secondary">{note}</span>
+        <span className="truncate" title={row.label}>{row.label}</span>
+        <span className="ms-auto shrink-0 text-xs text-haku-secondary">{note}</span>
         <Button variant="ghost" size="sm" onClick={onRemove}>Remove</Button>
       </div>}
   </li>
