@@ -498,7 +498,7 @@ test('general layout options: grow, original case, a small icon, a square image,
       footprint: '4x4', padding: 5,
       background: { kind: 'image', source: { bind: 'light.level' }, scrim: 'low' },
       root: {
-        type: 'stack', children: [
+        type: 'stack', inset: 2.5, children: [
           { type: 'text', text: 'Now playing', role: 'caption', case: 'original', grow: true },
           { type: 'icon', icon: { name: 'power' }, size: 'small' },
           { type: 'image', source: { bind: 'light.level' }, aspect: 'square' },
@@ -507,13 +507,15 @@ test('general layout options: grow, original case, a small icon, a square image,
     }],
   }
   assert.deepEqual(messages(v2WidgetPackageSchema.safeParse(media)), undefined)
+  assert.deepEqual(messages(v2WidgetPackageSchema.safeParse({ ...media, layouts: [{ ...media.layouts[0], background: { ...media.layouts[0].background, scrim: 'edges' } }] })), undefined)
   const bad = structuredClone(media)
   bad.layouts[0].padding = 9
+  bad.layouts[0].root.inset = 9
   bad.layouts[0].background.scrim = 'high'
   bad.layouts[0].root.children[0].case = 'upper'
   bad.layouts[0].root.children[1].size = 'large'
   bad.layouts[0].root.children[2].aspect = 'wide'
   assert.deepEqual(paths(v2WidgetPackageSchema.safeParse(bad)).sort(), [
-    'layouts.0.background.scrim', 'layouts.0.padding', 'layouts.0.root.children.0.case', 'layouts.0.root.children.1.size', 'layouts.0.root.children.2.aspect',
+    'layouts.0.background.scrim', 'layouts.0.padding', 'layouts.0.root.children.0.case', 'layouts.0.root.children.1.size', 'layouts.0.root.children.2.aspect', 'layouts.0.root.inset',
   ])
 })

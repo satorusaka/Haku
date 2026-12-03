@@ -106,7 +106,7 @@ function background(context: Context, bg: V2WidgetPackage['layouts'][number]['ba
   if (typeof url !== 'string' || !url) return { style: {} }
   const src = 'asset' in bg.source ? context.assetUrl(url) : url
   return { on: 'dark', style: {
-    backgroundImage: `linear-gradient(${bg.scrim === 'low' ? '#0000 67%, #0007' : '#0000 30%, #000a'}), url("${src.replace(/["\\]/g, '')}")`,
+    backgroundImage: `linear-gradient(${bg.scrim === 'low' ? '#0000 67%, #0007' : bg.scrim === 'edges' ? '#0008, #0000 30%, #0000 62%, #0008' : '#0000 30%, #000a'}), url("${src.replace(/["\\]/g, '')}")`,
     backgroundSize: 'cover', backgroundPosition: 'center',
   } }
 }
@@ -162,7 +162,7 @@ export function renderNode(node: V2WidgetNode, context: Context, path: string): 
     case 'stack': case 'well':
       return <div key={path} {...common} className={node.type === 'well' ? 'hd2-stack hd2-well' : 'hd2-stack'}
         data-axis={node.axis ?? 'vertical'} data-align={node.align} data-justify={node.justify}
-        style={{ gap: `calc(var(--hd2-space) * ${node.gap ?? 1.5})` }}>
+        style={{ gap: `calc(var(--hd2-space) * ${node.gap ?? 1.5})`, ...(node.type === 'stack' && node.inset !== undefined ? { paddingInline: `calc(var(--hd2-space) * ${node.inset})` } : {}) }}>
         {node.children.map((child, index) => renderNode(child, context, `${path}.${index}`))}
       </div>
     case 'spacer':
