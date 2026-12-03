@@ -39,13 +39,14 @@ export default defineWidget({
   container: templates.mediaContainer('media'),
   layouts: {
     '2x2': VStack([
-      // Play or pause sits in the middle of the room beside the artwork.
-      HStack([artwork, HStack([playPause], { gap: 0, grow: true, justify: 'center' })], { id: 'thumbnail-row', gap: 0, align: 'start' }),
+      // Play or pause sits in the middle of the room between the artwork and the tile's edge: the row's gap matches the
+      // tile's inset, so the centred target lands halfway to the edge rather than halfway to the inset.
+      HStack([artwork, HStack([playPause], { gap: 0, grow: true, justify: 'center' })], { id: 'thumbnail-row', gap: 3.5, align: 'start' }),
       Spacer(), details(), progress(),
     ], { gap: 1.5, align: 'stretch' }),
     '4x1': {
       padding: 2.5,
-      root: HStack([artwork, details({ grow: true }), HStack([playPause, next], { id: 'compact-transport', gap: 0, justify: 'end' })], { gap: 1.5 }),
+      root: HStack([artwork, details({ grow: true }), HStack([playPause, next], { id: 'compact-transport', gap: 0, justify: 'end', inset: 1.5 })], { gap: 3 }),
     },
     '4x2': templates.Media({ input: 'media', label: player })['4x2'],
     '4x4': {
