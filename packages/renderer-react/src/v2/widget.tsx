@@ -106,7 +106,7 @@ function background(context: Context, bg: V2WidgetPackage['layouts'][number]['ba
   if (typeof url !== 'string' || !url) return { style: {} }
   const src = 'asset' in bg.source ? context.assetUrl(url) : url
   return { on: 'dark', style: {
-    backgroundImage: `linear-gradient(${bg.scrim === 'low' ? '#0000 67%, #0007' : '#0000 30%, #000a'}), url("${src.replace(/["\\]/g, '')}")`,
+    backgroundImage: `linear-gradient(${bg.scrim === 'low' ? '#0000 67%, #0007' : bg.scrim === 'edges' ? '#0008, #0000 30%, #0000 62%, #0008' : '#0000 30%, #000a'}), url("${src.replace(/["\\]/g, '')}")`,
     backgroundSize: 'cover', backgroundPosition: 'center',
   } }
 }

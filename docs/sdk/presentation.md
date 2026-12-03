@@ -83,7 +83,9 @@ Layout options, all in grid units so they scale with the display (no pixel sizes
 - `size: "small"` on an icon draws it at 3.5 units instead of the standard size, for icons beside a control such as volume.
 - `aspect: "square"` on an image draws the largest square its stack has room for, centred, as a cover.
 - A layout may set `padding` (1 to 8 units in half steps; 3.5 by default) for its tile inset.
-- An image background may set `scrim: "low"` to darken only the foot of the artwork, under the text.
+- An image background may set `scrim: "low"` to darken only the foot of the artwork, under the text, or `scrim: "edges"` to darken the head as well, for a header over the artwork.
+
+A glyph-only button inside a tile (no `presentation`) is a target at the 44 px floor. At either end of a horizontal stack it reaches into the inset, so its glyph lines up with the content edge, the same edge as a progress bar or title.
 
 A `progress` node can set `showTimes: true` to display elapsed and remaining time using the same clock as the bar. When its `placeholder` expression is true, it displays an empty track and `--:--` for any time labels. A nested `slider` with `presentation: "track"` draws a thin range track and thumb for controls like Media volume. It can appear disabled in a preview or on a read-only display.
 

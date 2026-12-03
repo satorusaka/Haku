@@ -293,8 +293,9 @@ const background = z.discriminatedUnion('kind', [
     when: expression.optional(),
   }),
   z.strictObject({ kind: z.literal('gradient'), from: z.strictObject({ palette: key }), to: z.strictObject({ palette: key }), angle: z.int().min(0).max(359).optional() }),
-  // `scrim: low` darkens only the foot of the image, under the text, rather than the lower two thirds.
-  z.strictObject({ kind: z.literal('image'), source: imageSource, scrim: z.literal('low').optional(), when: expression.optional() }),
+  // `scrim: low` darkens only the foot of the image, under the text, rather than the lower two thirds; `edges` darkens
+  // the head as well, for a header over the artwork.
+  z.strictObject({ kind: z.literal('image'), source: imageSource, scrim: z.enum(['low', 'edges']).optional(), when: expression.optional() }),
 ])
 
 const shape = z.enum(['standard', 'capsule'])

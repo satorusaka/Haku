@@ -10,7 +10,7 @@ const artistOrStatus = [
   Label(status, { ...singleLine, when: status }),
   Label(artist, { ...singleLine, when: and(not(status), not(idle), artist) }),
 ]
-const details = (options: { grow?: boolean, align?: 'center' } = {}) =>
+const details = (options: { grow?: boolean, align?: 'center', gap?: number } = {}) =>
   VStack([Title(title, singleLine), ...artistOrStatus], { id: 'track-details', gap: 0, ...options })
 const artwork = Image(bind('media.artwork'), { fit: 'fill' })
 const next = Button('media', 'next', { icon: { name: 'next' }, when: and(bind('media.supports.next'), not(idle)) })
@@ -32,7 +32,7 @@ const volume = HStack([
 ], { id: 'volume', gap: 2.5, when: bind('media.supports.setVolume') })
 
 export default defineWidget({
-  key: 'haku.media', release: '4.2.0', title: 'Media',
+  key: 'haku.media', release: '4.2.1', title: 'Media',
   inputs: { media: 'media.playback.v1' },
   settings: { label: text('Name', 'Now playing'), powerButton: toggle('Power button', true) },
   palette: templates.mediaPalette,
@@ -44,11 +44,11 @@ export default defineWidget({
     ], { gap: 1.5, align: 'stretch' }),
     '4x1': {
       padding: 2.5,
-      root: HStack([artwork, details({ grow: true }), HStack([playPause, next], { id: 'compact-transport', gap: 0 })], { gap: 1.5 }),
+      root: HStack([artwork, details({ grow: true }), HStack([playPause, next], { id: 'compact-transport', gap: 0, justify: 'end' })], { gap: 1.5 }),
     },
     '4x2': templates.Media({ input: 'media', label: player })['4x2'],
     '4x4': {
-      background: { kind: 'image', source: { bind: 'media.artwork' }, scrim: 'low', when: not(idle) },
+      background: { kind: 'image', source: { bind: 'media.artwork' }, scrim: 'edges', when: not(idle) },
       root: VStack([
         HStack([Icon('speaker'), Label(player, { ...singleLine, color: 'primary', grow: true }), power], { id: 'player-header', gap: 1.5 }),
         Spacer(),
@@ -78,13 +78,13 @@ export default defineWidget({
       root: VStack([
         VStack([Image(bind('media.artwork'), { fit: 'fill', aspect: 'square' })], { id: 'cover', gap: 0, grow: true }),
         VStack([
-          details({ align: 'center' }),
+          details({ align: 'center', gap: 0.5 }),
           progress(true),
           // Power and an empty slot of the same width either side, so the transport sits in the middle.
           HStack([HStack([power], { gap: 0, grow: true }), transport, HStack([Spacer()], { gap: 0, grow: true })], { id: 'player-controls', gap: 0 }),
           volume,
-        ], { gap: 1.5, align: 'stretch' }),
-      ], { gap: 2, align: 'stretch' }),
+        ], { gap: 2, align: 'stretch' }),
+      ], { gap: 3, align: 'stretch' }),
     },
   },
   preview: {

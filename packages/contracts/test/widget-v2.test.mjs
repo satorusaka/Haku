@@ -507,6 +507,7 @@ test('general layout options: grow, original case, a small icon, a square image,
     }],
   }
   assert.deepEqual(messages(v2WidgetPackageSchema.safeParse(media)), undefined)
+  assert.deepEqual(messages(v2WidgetPackageSchema.safeParse({ ...media, layouts: [{ ...media.layouts[0], background: { ...media.layouts[0].background, scrim: 'edges' } }] })), undefined)
   const bad = structuredClone(media)
   bad.layouts[0].padding = 9
   bad.layouts[0].background.scrim = 'high'
