@@ -234,11 +234,22 @@ export function Media({ input, label = 'Now playing' }: MediaOptions): Layouts<'
         VStack([
           transport,
           // The position counts forward from the last report while playing.
-          Progress(fallback(field('position'), 0), field('duration'), { at: field('positionAt'), running: playing, when: field('duration') }),
+          mediaProgress(input),
         ], { gap: 1.5, align: 'stretch' }),
       ], { gap: 0, align: 'stretch' }),
     ], { gap: 3.5, align: 'stretch' }),
   }
+}
+
+/** Track progress, or an empty track when the player has no timing. */
+export function mediaProgress(input: string, showTimes = false): V2WidgetNode {
+  const state = bind(`${input}.state`)
+  const position = bind(`${input}.position`)
+  const duration = bind(`${input}.duration`)
+  return Progress(position, duration, {
+    at: bind(`${input}.positionAt`), running: eq(state, 'playing'), showTimes,
+    placeholder: or(eq(state, 'idle'), eq(position, null), not(duration)),
+  })
 }
 
 /** Play or pause for a media input: a bare glyph target, or a labelled pill (`pill`) inside a tinted tile. */

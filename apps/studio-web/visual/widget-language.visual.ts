@@ -40,6 +40,22 @@ test.describe("widget language v2", () => {
     })
   }
 
+  test("Media keeps playback timing in place while idle or paused", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 520 })
+    await page.goto(`${display}?media`)
+    const tall = page.locator('[data-tile="Media 4x6"]')
+    await tall.getByRole("button", { name: /pause$/ }).click()
+    await expect(tall.getByRole("button", { name: /play$/ })).toBeVisible()
+    await expect(tall.getByRole("progressbar")).toHaveAttribute("aria-valuetext", "1:19 elapsed, 2:09 remaining")
+
+    await page.goto(`${display}?media&idle`)
+    const catalog = page.locator('[data-board="home-solid-dark"]')
+    await expect(catalog.getByRole("img", { name: "Playback timing unavailable" })).toHaveCount(5)
+    await expect(catalog.getByRole("progressbar")).toHaveCount(0)
+    await expect(catalog.getByText("--:--", { exact: true })).toHaveCount(6)
+    await expect(catalog).toHaveScreenshot("WL-media-idle-solid-dark.png", { scale: "css" })
+  })
+
   test("Media scrolls overflowing metadata and commits volume from the keyboard", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" })
     await page.goto(`${display}?media&long`)

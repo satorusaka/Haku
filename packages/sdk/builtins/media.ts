@@ -1,6 +1,5 @@
-import { and, bind, Button, defineWidget, eq, fallback, HStack, Icon, Image, join, Label, not, Progress, setting, Slider, Spacer, templates, text, Title, toggle, VStack } from '../src/index.ts'
+import { and, bind, Button, defineWidget, eq, fallback, HStack, Icon, Image, join, Label, not, setting, Slider, Spacer, templates, text, Title, toggle, VStack } from '../src/index.ts'
 
-const playing = eq(bind('media.state'), 'playing')
 const idle = eq(bind('media.state'), 'idle')
 const title = fallback(bind('media.title'), 'Nothing playing')
 const artist = bind('media.artist')
@@ -21,9 +20,7 @@ const transport = HStack([
   next,
 ], { id: 'transport', gap: 0, justify: 'between' })
 
-const progress = (showTimes = false) => Progress(fallback(bind('media.position'), 0), bind('media.duration'), {
-  at: bind('media.positionAt'), running: playing, when: bind('media.duration'), showTimes,
-})
+const progress = (showTimes = false) => templates.mediaProgress('media', showTimes)
 const power = Button('media', 'setPower', {
   icon: { name: 'power' }, args: { isOn: not(bind('media.isOn')) }, when: and(setting('powerButton'), bind('media.supports.setPower')),
 })

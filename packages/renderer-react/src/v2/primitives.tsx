@@ -280,30 +280,34 @@ function Progress({ node, context, common }: { node: Extract<V2WidgetNode, { typ
   const position = evaluate(node.position, context.scope)
   const duration = evaluate(node.duration, context.scope)
   const at = node.at === undefined ? null : evaluate(node.at, context.scope)
-  const running = node.running === undefined ? false : truthy(evaluate(node.running, context.scope))
+  const placeholder = truthy(evaluate(node.placeholder, context.scope))
+  const timing = !placeholder && isNumber(position) && isNumber(duration) && duration > 0 ? { position, duration } : null
+  const running = !!timing && truthy(evaluate(node.running, context.scope))
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     if (!running) return
     const timer = setInterval(() => setNow(Date.now()), context.style.lowPower ? 5000 : 1000)
     return () => clearInterval(timer)
   }, [running, context.style.lowPower])
-  if (typeof position !== 'number' || typeof duration !== 'number' || duration <= 0) return null
+  if (!timing && !placeholder) return null
   const measured = typeof at === 'string' ? Date.parse(at) : NaN
   // A clock pinned far from real time (fixtures, previews) counts from the pinned time instead.
   const pinned = Math.abs(now - context.scope.now.getTime()) > 120_000
   const elapsed = running && Number.isFinite(measured) ? Math.max(0, ((pinned ? context.scope.now.getTime() : now) - measured) / 1000) : 0
-  const current = Math.min(duration, Math.max(0, position + elapsed))
-  const value = current / duration * 100
+  const current = timing && Math.min(timing.duration, Math.max(0, timing.position + elapsed))
+  const value = timing && current !== null ? current / timing.duration * 100 : null
   const color = resolveColor(node.color, context, node.accent, 'fill') ?? 'var(--hd2-primary)'
-  const played = trackTime(current)
-  const remaining = trackTime(Math.max(0, Math.ceil(duration - current)))
-  const bar = <span {...common} className="hd2-bar hd2-progress" role="progressbar" aria-label={node.showTimes ? 'Playback position' : undefined}
-    aria-valuetext={node.showTimes ? `${played} elapsed, ${remaining} remaining` : undefined} aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100}>
-    <span style={{ width: `${value}%`, background: color }} />
-  </span>
+  const played = current === null ? '--:--' : trackTime(current)
+  const remaining = timing && current !== null ? trackTime(Math.ceil(timing.duration - current)) : '--:--'
+  const bar = value === null
+    ? <span {...common} className="hd2-bar hd2-progress" role="img" aria-label="Playback timing unavailable" />
+    : <span {...common} className="hd2-bar hd2-progress" role="progressbar" aria-label={node.showTimes ? 'Playback position' : undefined}
+      aria-valuetext={node.showTimes ? `${played} elapsed, ${remaining} remaining` : undefined} aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100}>
+      <span style={{ width: `${value}%`, background: color }} />
+    </span>
   if (!node.showTimes) return bar
   return <div className="hd2-progress-group">
     {bar}
-    <div className="hd2-progress-times" aria-hidden="true"><span>{played}</span><span>−{remaining}</span></div>
+    <div className="hd2-progress-times" aria-hidden="true"><span>{played}</span><span>{timing ? `−${remaining}` : remaining}</span></div>
   </div>
 }
