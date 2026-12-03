@@ -321,7 +321,8 @@ test('a widget declares typed settings', () => {
 test('settingDefaults is no longer accepted', () => {
   const result = v2WidgetPackageSchema.safeParse({ ...light, settingDefaults: { label: 'Lamp' } })
   assert.equal(result.success, false)
-  assert.ok(result.error.issues.some(issue => issue.code === 'unrecognized_keys'))
+  // The old form gets a targeted message, not a bare "unrecognized key".
+  assert.deepEqual(result.error.issues.map(issue => [issue.path.join('.'), issue.message]), [['settingDefaults', 'settingDefaults was replaced by settings (see ADR-035)']])
 })
 
 test('declarations are checked', () => {
