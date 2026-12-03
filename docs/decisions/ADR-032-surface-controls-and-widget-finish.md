@@ -118,3 +118,10 @@ ADR-031 lets the system replace an author background in Glass, Tinted or Low pow
 - The design direction changes: the tile anatomy loses the default readout well, and "the accent is an LED, not a fill" becomes "the key colour marks what is lit".
 - Haku Theme and Haku Key libraries gain matching swatches. They are added in the library source files; publishing them to Haku DS and relinking the Widget language v2 boards is pending.
 - Gesture handling grows: relative drag, sliders taking horizontal drags ahead of page swipes, and (next slice) long-press for the drawer. Needs testing on the reference display.
+
+## Amendment, 3 December 2026
+
+Nested regions. A region was a child of the root horizontal stack, so a tile could hold regions in one row only. A node may now also be a region when it is a child of a horizontal stack that is a direct child of a vertical root. A region still owns its whole box to the edges. A vertical stepper region steps up in its upper half and down in its lower half, so a tile can lay out rows of regions, each with its own touch target.
+
+The rule stays shallow on purpose. A region deeper than that, or under a horizontal stack inside a horizontal root, is rejected with "Only children of the root horizontal stack, or of a horizontal stack directly inside a vertical root, can be regions." The renderer already treats any control with `content` as a region, so only the validator changed. The Haku icon set gains `chevron-up`, `chevron-down`, `climate-auto` and `heat-cool` for the climate controls.
+
