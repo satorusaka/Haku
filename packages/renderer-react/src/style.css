@@ -435,6 +435,20 @@
   background: linear-gradient(var(--hd2-lit-top), var(--hd2-lit-bottom)); color: var(--hd2-lit-text); font-weight: 500;
 }
 [data-haku-display-theme] .hd2 > .hd2-stack[data-axis="horizontal"]:not(:has(> :not(.hd2-button))) > .hd2-button[data-accent] + .hd2-button { box-shadow: none; }
+/* The same mode tile drawn from a repeat (Mode 1.1.0): each option is a wrapper holding its lit and unlit target, the
+   wrapper dissolves so the targets lay out exactly as they do in a plain row. */
+[data-haku-display-theme] .hd2:has(> .hd2-stack[data-repeat][data-axis="horizontal"] > .hd2-stack > .hd2-button):not(:has(> .hd2-stack[data-repeat] > :not(.hd2-stack:has(> .hd2-button)))) { padding: 0; }
+[data-haku-display-theme] .hd2 > .hd2-stack[data-repeat][data-axis="horizontal"]:not(:has(> :not(.hd2-stack:has(> .hd2-button)))) { align-items: stretch; }
+[data-haku-display-theme] .hd2 > .hd2-stack[data-repeat][data-axis="horizontal"] > .hd2-stack:has(> .hd2-button) { display: contents; }
+[data-haku-display-theme] .hd2 > .hd2-stack[data-repeat][data-axis="horizontal"] > .hd2-stack:has(> .hd2-button) > .hd2-button {
+  max-width: none; height: 100%; border-radius: 0; color: var(--hd2-secondary); font: 400 var(--hd2-type-name-small)/1 "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+}
+[data-haku-display-theme] .hd2 > .hd2-stack[data-repeat][data-axis="horizontal"] > .hd2-stack:has(> .hd2-button) > .hd2-button:disabled { opacity: 1; }
+[data-haku-display-theme] .hd2 > .hd2-stack[data-repeat][data-axis="horizontal"] > .hd2-stack:has(> .hd2-button) + .hd2-stack > .hd2-button:not([data-accent]) { box-shadow: inset 1px 0 var(--hd2-hairline); }
+[data-haku-display-theme] .hd2 > .hd2-stack[data-repeat][data-axis="horizontal"] > .hd2-stack:has(> .hd2-button) > .hd2-button[data-accent] {
+  background: linear-gradient(var(--hd2-lit-top), var(--hd2-lit-bottom)); color: var(--hd2-lit-text); font-weight: 500;
+}
+[data-haku-display-theme] .hd2 > .hd2-stack[data-repeat][data-axis="horizontal"] > .hd2-stack:has(> .hd2-button):has(> .hd2-button[data-accent]) + .hd2-stack > .hd2-button { box-shadow: none; }
 [data-haku-display-theme] .hd2-button .hd2-icon { color: currentColor; }
 /* A mode chip (Climate): a bare 24 px glyph in a 40 px round target; the selected one sits on its disc and keeps the glyph Regular.
    The target reaches 2 px past the chip, to the 44 px floor. */

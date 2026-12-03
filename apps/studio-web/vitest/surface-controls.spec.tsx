@@ -475,3 +475,45 @@ describe('climate 1.2.0', async () => {
     }
   })
 })
+
+describe('mode 1.1.0', async () => {
+  const { default: builtins } = await import('@haku/sdk/builtins')
+  const seven = ['auto', 'cool', 'heat', 'dry', 'fan_only', 'low', 'high']
+  function mode(report: Record<string, unknown>, settings: Record<string, unknown> = {}) {
+    const intents: WidgetIntent[] = []
+    render(<WidgetV2 widget={{ ...widget, bindings: { control: id(3) }, settings: settings as never }} manifest={builtins.mode.package} cols={4} rows={1} capabilities={capabilities}
+      onIntent={intent => intents.push(intent)} state={{ instanceId: widget.id, availableActions: [{ inputKey: 'control', action: 'setMode' as 'setPower' }],
+        inputs: { control: { availability: 'ready', receivedAt: '2026-12-03T00:00:00.000Z', value: report as never } } }} />)
+    return intents
+  }
+  const labels = () => [...document.querySelectorAll<HTMLElement>('.hd2-button')].map(button => button.textContent)
+
+  it('follows the device when the options are left alone: its first five, in its order', () => {
+    mode({ mode: 'heat', modes: seven })
+    expect(labels()).toEqual(['auto', 'cool', 'heat', 'dry', 'fan_only'])
+  })
+
+  it('keeps a chosen order', () => {
+    mode({ mode: 'eco', modes: ['eco', 'away', 'auto'] }, { options: ['away', 'eco'] })
+    expect(labels()).toEqual(['away', 'eco'])
+  })
+
+  it('skips a mode the device dropped', () => {
+    mode({ mode: 'eco', modes: ['eco', 'auto'] }, { options: ['away', 'eco', 'auto'] })
+    expect(labels()).toEqual(['eco', 'auto'])
+  })
+
+  it('lights only the current option and keeps the device text as the label', () => {
+    mode({ mode: 'heat', modes: seven.slice(0, 5) })
+    const lit = [...document.querySelectorAll('.hd2-button[data-accent]')]
+    expect(lit.map(button => button.textContent)).toEqual(['heat'])
+    expect(document.querySelectorAll('.hd2-button')).toHaveLength(5)
+    expect(document.querySelectorAll('.hd2-button svg')).toHaveLength(0)
+  })
+
+  it('sends setMode with the chip mode', () => {
+    const intents = mode({ mode: 'heat', modes: seven })
+    fireEvent.click(screen.getByRole('button', { name: 'cool' }))
+    expect(intents.map(intent => [intent.action, intent.args])).toEqual([['setMode', { mode: 'cool' }]])
+  })
+})

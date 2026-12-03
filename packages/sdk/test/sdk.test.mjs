@@ -255,7 +255,7 @@ const previousDefaults = {
   'haku.slider': { label: 'Slider', icon: 'bulb' },
   'haku.stepper': { label: 'Stepper' },
   'haku.button': { label: 'Button', icon: 'play' },
-  'haku.mode': { label: 'Mode' },
+  'haku.mode': { label: 'Mode', options: null },
   'haku.readout': { label: 'Readout' },
 }
 
@@ -345,4 +345,16 @@ test('a split stepper is a region without content, and a rule is a shape', () =>
   // Outside a row of regions a split stepper is still rejected.
   const stray = { ...pkg, layouts: [{ footprint: '4x2', root: VStack([findNodes(root, node => node.type === 'stepper' && node.presentation === 'split')[0]]) }] }
   assert.ok(validate(stray).length > 0)
+})
+
+// Mode 1.1.0: an orderable options list that follows the device until the Owner chooses.
+test('mode declares an options list that follows the device', () => {
+  const { package: pkg } = builtins.mode
+  assert.equal(pkg.release, '1.1.0')
+  assert.deepEqual(pkg.settings.options, { kind: 'list', label: 'Options', of: { choices: { from: { input: 'control', field: 'modes' } } }, max: 5, default: null })
+  assert.deepEqual(pkg.layouts.map(layout => layout.footprint), ['4x1'])
+  const [repeat] = findNodes(pkg.layouts[0].root, node => node.type === 'repeat')
+  assert.equal(repeat.limit, 5)
+  assert.deepEqual(repeat.items, { op: 'default', args: [{ bind: 'setting.options' }, { bind: 'control.modes' }] })
+  assert.deepEqual(repeat.where, { op: 'includes', list: { bind: 'control.modes' }, value: { bind: 'item' } })
 })
