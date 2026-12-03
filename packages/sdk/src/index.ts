@@ -42,6 +42,8 @@ export const or = (...args: Expr[]): Expr => ({ op: 'or', args })
 export const not = (arg: Expr): Expr => ({ op: 'not', arg })
 /** The first value, or `fallback` when it is missing. */
 export const fallback = (value: Expr, otherwise: Expr): Expr => ({ op: 'default', args: [value, otherwise] })
+/** True when the list holds the value: `includes(bind('climate.modes'), 'dry')`. */
+export const includes = (list: Expr, value: Expr): Expr => ({ op: 'includes', list, value })
 export const clamp = (value: Expr, min: number, max: number): Expr => ({ op: 'clamp', value, min, max })
 /** Which of `steps` equal bands of `domain` a value falls in, from 0. For ramps and heatmaps. */
 /** The case whose key equals the value, else `otherwise`: `match(bind('weather.condition'), { sunny: '#3f78b0' }, '#59647a')`. */
@@ -59,6 +61,8 @@ export const format = {
   relative: (value: Expr): Expr => ({ op: 'format', value, style: 'relative' }),
   /** Whole minutes from now until a time. */
   minutes: (value: Expr): Expr => ({ op: 'format', value, style: 'minutes' }),
+  /** Upper-cases the first letter: quiet becomes Quiet. */
+  capitalize: (value: Expr): Expr => ({ op: 'format', value, style: 'capitalize' }),
 }
 
 // Colours.
@@ -85,7 +89,7 @@ export const Label = (text: Expr, options: Partial<Options<'text', 'text' | 'rol
 export const Title = (text: Expr, options: Partial<Options<'text', 'text' | 'role'>> = {}) => Text(text, { ...options, role: 'title' })
 export const Caption = (text: Expr, options: Partial<Options<'text', 'text' | 'role'>> = {}) => Text(text, { ...options, role: 'caption' })
 export const Value = (value: Expr, options: Options<'value', 'value'> = {}): V2WidgetNode => ({ type: 'value', ...options, value })
-export const Icon = (icon: V2IconName | { asset: string } | { setting: string }, options: Options<'icon', 'icon'> = {}): V2WidgetNode =>
+export const Icon = (icon: V2IconName | { asset: string } | { setting: string } | { item: 'icon' }, options: Options<'icon', 'icon'> = {}): V2WidgetNode =>
   ({ type: 'icon', ...options, icon: typeof icon === 'string' ? { name: icon } : icon })
 export const Image = (source: { asset: string } | Expr, options: Options<'image', 'source'> = {}): V2WidgetNode =>
   ({ type: 'image', ...options, source: source !== null && typeof source === 'object' && ('asset' in source || 'bind' in source) ? source as { asset: string } | { bind: string } : { bind: String(source) } })
@@ -96,10 +100,13 @@ export const Progress = (position: Expr, duration: Expr, options: Options<'progr
   ({ type: 'progress', ...options, position, duration })
 
 // Data.
-export const Repeat = (items: string, limit: number, template: V2WidgetNode, options: Options<'repeat', 'items' | 'limit' | 'template'> = {}): V2WidgetNode =>
-  ({ type: 'repeat', ...options, items: { bind: items }, limit, template })
-export const GridRepeat = (items: string, options: Omit<Options<'gridRepeat', 'items'>, never>): V2WidgetNode =>
-  ({ type: 'gridRepeat', ...options, items: { bind: items } })
+// A repeat's items are a bind path, or an expression that yields a list (a default of lists); `where` keeps the items
+// it holds for, with the item in scope, before the limit applies.
+const itemsOf = (items: string | Expr): Expr => typeof items === 'string' ? { bind: items } : items
+export const Repeat = (items: string | Expr, limit: number, template: V2WidgetNode, options: Options<'repeat', 'items' | 'limit' | 'template'> = {}): V2WidgetNode =>
+  ({ type: 'repeat', ...options, items: itemsOf(items), limit, template })
+export const GridRepeat = (items: string | Expr, options: Omit<Options<'gridRepeat', 'items'>, never>): V2WidgetNode =>
+  ({ type: 'gridRepeat', ...options, items: itemsOf(items) })
 
 // Drawing.
 export const Shape = (shape: Of<'shape'>['shape'], fill: V2Color, options: Common = {}): V2WidgetNode => ({ type: 'shape', ...options, shape, fill })
@@ -112,7 +119,7 @@ export const Chart = (kind: Of<'chart'>['kind'], series: string, limit: number, 
 
 // Controls: each names the input and an action its capability declares. A control at a layout's root is a surface
 // control (ADR-032): the whole tile is the target and `content` draws on its surface.
-type ControlOptions<T extends 'toggle' | 'button' | 'slider' | 'stepper'> = Omit<Of<T>, 'type' | 'input' | 'action' | 'value' | 'min' | 'max' | 'step'>
+type ControlOptions<T extends 'toggle' | 'button' | 'slider' | 'stepper'> = Omit<Of<T>, 'type' | 'input' | 'action' | 'value' | 'min' | 'max' | 'step' | 'options'>
 export const Toggle = (input: string, action: string, value: Expr, options: ControlOptions<'toggle'> = {}): V2WidgetNode => ({ type: 'toggle', ...options, input, action, value })
 export const Button = (input: string, action: string, options: Options<'button', 'input' | 'action'> = {}): V2WidgetNode =>
   ({ type: 'button', ...options, input, action })
@@ -120,6 +127,9 @@ export const Slider = (input: string, action: string, value: Expr, range: { min:
   ({ type: 'slider', ...options, input, action, value, min: range.min, max: range.max, step: range.step ?? 1 })
 export const Stepper = (input: string, action: string, value: Expr, range: { min: number; max: number; step?: number }, options: ControlOptions<'stepper'> = {}): V2WidgetNode =>
   ({ type: 'stepper', ...options, input, action, value, min: range.min, max: range.max, step: range.step ?? 1 })
+/** A stepper through a list of text options (a fan mode): up is the next option, down the previous; the action gets the option. */
+export const ListStepper = (input: string, action: string, value: Expr, items: string | { bind: string }, options: ControlOptions<'stepper'> = {}): V2WidgetNode =>
+  ({ type: 'stepper', ...options, input, action, value, options: typeof items === 'string' ? { bind: items } : items })
 export const Slot = (name: string): V2WidgetNode => ({ type: 'slot', slot: name })
 
 /** Templates over the surface controls (ADR-032): templates.Switch, IconSwitch, Button, Slider, Stepper, Readout, Media. */

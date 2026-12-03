@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { contrastRatio, v2LayoutShape, v2NodeBudget, v2SettingDefaults, v2SettingValueIssue, v2WidgetPackageSchema, v2WidgetPackageSchemaFor } from '@haku/contracts'
+import { contrastRatio, v2LayoutShape, v2ListItemChoice, v2NodeBudget, v2RepeatItemSetting, v2SettingDefaults, v2SettingValueIssue, v2WidgetPackageSchema, v2WidgetPackageSchemaFor } from '@haku/contracts'
 
 const light = {
   formatVersion: 2, key: 'example.light', release: '2.0.0', title: 'Light',
@@ -215,6 +215,29 @@ test('a region of the root horizontal stack may be a surface control, and a chip
   assert.deepEqual(paths(root), ['layouts.0.root.icon'])
 })
 
+test('a region may also be a child of a horizontal stack directly inside a vertical root (ADR-032 amendment)', () => {
+  const message = 'Only children of the root horizontal stack, or of a horizontal stack directly inside a vertical root, can be regions.'
+  const messages = result => result.error.issues.map(issue => issue.message)
+  const nested = v2WidgetPackageSchema.safeParse(withLayouts([{ footprint: '4x2', root: { type: 'stack', axis: 'vertical', children: [
+    { type: 'stack', axis: 'horizontal', children: [surfaceSwitch(), surfaceSwitch()] },
+  ] } }]))
+  assert.ok(nested.success, JSON.stringify(nested.error?.issues))
+  const defaultAxis = v2WidgetPackageSchema.safeParse(withLayouts([{ footprint: '4x2', root: { type: 'stack', children: [
+    { type: 'stack', axis: 'horizontal', children: [surfaceSwitch()] },
+  ] } }]))
+  assert.ok(defaultAxis.success, JSON.stringify(defaultAxis.error?.issues))
+  const tooDeep = v2WidgetPackageSchema.safeParse(withLayouts([{ footprint: '4x2', root: { type: 'stack', axis: 'vertical', children: [
+    { type: 'stack', axis: 'horizontal', children: [{ type: 'stack', axis: 'vertical', children: [surfaceSwitch()] }] },
+  ] } }]))
+  assert.deepEqual(paths(tooDeep), ['layouts.0.root.children.0.children.0.children.0.content'])
+  assert.deepEqual(messages(tooDeep), [message])
+  const underHorizontalRoot = v2WidgetPackageSchema.safeParse(withLayouts([{ footprint: '4x2', root: { type: 'stack', axis: 'horizontal', children: [
+    { type: 'stack', axis: 'horizontal', children: [surfaceSwitch()] },
+  ] } }]))
+  assert.deepEqual(paths(underHorizontalRoot), ['layouts.0.root.children.0.children.0.content'])
+  assert.deepEqual(messages(underHorizontalRoot), [message])
+})
+
 test('a slider takes an axis and a tap that toggles power with a boolean action', () => {
   const dimmer = { 'test.dimmer.v1': {
     report: { type: 'object', properties: { isOn: { type: 'boolean' }, level: { type: 'integer', minimum: 0, maximum: 100 } }, required: ['isOn'] },
@@ -345,4 +368,111 @@ test('an icon reference to a setting needs a declared icon setting', () => {
   const make = settings => ({ ...widget(settings), layouts: [{ footprint: '1x1', root }] })
   assert.equal(v2WidgetPackageSchema.safeParse(make({ glyph: { kind: 'text', label: 'Glyph', default: 'fire' } })).success, false)
   assert.ok(v2WidgetPackageSchema.safeParse(make({ glyph: { kind: 'icon', label: 'Glyph', default: 'fire' } })).success)
+})
+
+test('includes is a boolean over a list, and its list must be a list', () => {
+  const withIncluded = (list, settings = {}) => {
+    const pkg = structuredClone(withSettings(settings, { climate: { capability: 'climate.control.v1' } }))
+    pkg.layouts[0].root.children.push({ type: 'text', text: { op: 'includes', list, value: 'cool' }, role: 'body' })
+    return v2WidgetPackageSchema.safeParse(pkg)
+  }
+  const ok = withIncluded({ bind: 'climate.modes' })
+  assert.ok(ok.success, JSON.stringify(ok.error?.issues))
+  const fromSetting = withIncluded({ bind: 'setting.modes' }, { modes: fixedList })
+  assert.ok(fromSetting.success, JSON.stringify(fromSetting.error?.issues))
+  const target = withIncluded({ bind: 'climate.target' })
+  assert.equal(target.success, false)
+  assert.deepEqual(paths(target), ['layouts.0.root.children.3.text.list'])
+  assert.equal(withIncluded({ bind: 'setting.label' }).success, false)
+  assert.equal(withIncluded('cool').success, false)
+})
+
+test('capitalize is a format style', () => {
+  const pkg = structuredClone(light)
+  pkg.layouts[0].root.children[0].text = { op: 'format', value: { bind: 'setting.label' }, style: 'capitalize' }
+  assert.ok(v2WidgetPackageSchema.safeParse(pkg).success)
+})
+
+const repeatPackage = (items, settings, template = { type: 'text', text: { bind: 'item' }, role: 'body' }, extra = {}) => {
+  const pkg = structuredClone(withSettings(settings, { control: { capability: 'climate.control.v1' } }))
+  pkg.layouts[0].root.children.push({ type: 'repeat', items, limit: 4, template, ...extra })
+  return v2WidgetPackageSchema.safeParse(pkg)
+}
+const optionsList = { ...fixedList, of: { choices: { from: { input: 'control', field: 'modes' } } }, default: null }
+const defaultOf = (...args) => ({ op: 'default', args })
+
+test('a repeat takes a default of lists as its items, and a where over the item', () => {
+  const ok = repeatPackage(defaultOf({ bind: 'setting.options' }, { bind: 'control.modes' }), { options: optionsList },
+    { type: 'text', text: { bind: 'item' }, role: 'body' }, { where: { op: 'compare', cmp: 'ne', args: [{ bind: 'item' }, 'off'] } })
+  assert.ok(ok.success, JSON.stringify(ok.error?.issues))
+  assert.ok(repeatPackage({ bind: 'control.modes' }, {}).success)
+  const mismatched = repeatPackage(defaultOf({ bind: 'setting.options' }, { bind: 'control.target' }), { options: optionsList })
+  assert.equal(mismatched.success, false)
+  assert.equal(repeatPackage({ op: 'not', arg: true }, {}).success, false)
+  assert.equal(repeatPackage(defaultOf({ bind: 'control.modes' }, 'x'), {}).success, false)
+  const badWhere = repeatPackage({ bind: 'control.modes' }, {}, undefined, { where: { bind: 'item.nothing' } })
+  assert.equal(badWhere.success, false)
+})
+
+test('item.label and the item icon need a repeat over a list setting', () => {
+  const label = { type: 'text', text: { bind: 'item.label' }, role: 'body' }
+  const icon = { type: 'icon', icon: { item: 'icon' } }
+  for (const template of [label, icon, { type: 'button', input: 'control', action: 'setMode', args: { mode: { bind: 'item' } }, label: { bind: 'item.label' }, icon: { item: 'icon' } }]) {
+    const fixedOk = repeatPackage({ bind: 'setting.modes' }, { modes: fixedList }, template)
+    assert.ok(fixedOk.success, JSON.stringify(fixedOk.error?.issues))
+    const viaDefault = repeatPackage(defaultOf({ bind: 'setting.modes' }, { bind: 'control.modes' }), { modes: fixedList }, template)
+    assert.ok(viaDefault.success, JSON.stringify(viaDefault.error?.issues))
+    // Outside a list-setting repeat there is no label or icon of the item.
+    assert.equal(repeatPackage({ bind: 'control.modes' }, {}, template).success, false)
+    assert.equal(repeatPackage(defaultOf({ bind: 'control.modes' }, { bind: 'setting.modes' }), { modes: fixedList }, template).success, false)
+  }
+  // A list from an input has a label (the item itself) but no icon.
+  assert.ok(repeatPackage({ bind: 'setting.options' }, { options: optionsList }, label).success)
+  assert.equal(repeatPackage({ bind: 'setting.options' }, { options: optionsList }, icon).success, false)
+  const outside = withSettings({ modes: fixedList })
+  outside.layouts[0].root.children.push(label)
+  assert.equal(v2WidgetPackageSchema.safeParse(outside).success, false)
+})
+
+test('v2RepeatItemSetting finds the list setting a repeat walks', () => {
+  assert.equal(v2RepeatItemSetting({ bind: 'setting.modes' }), 'modes')
+  assert.equal(v2RepeatItemSetting(defaultOf({ bind: 'setting.modes' }, { bind: 'control.modes' })), 'modes')
+  assert.equal(v2RepeatItemSetting(defaultOf({ bind: 'control.modes' }, { bind: 'setting.modes' })), null)
+  assert.equal(v2RepeatItemSetting({ bind: 'control.modes' }), null)
+  assert.deepEqual(v2ListItemChoice(fixedList, 'heat'), { label: 'Heat', icon: 'fire' })
+  assert.deepEqual(v2ListItemChoice(fixedList, 'cool'), { label: 'Cool' })
+  assert.deepEqual(v2ListItemChoice(optionsList, 'auto'), { label: 'auto' })
+  assert.equal(v2ListItemChoice({ kind: 'text', label: 'T', default: 'a' }, 'a'), null)
+})
+
+const withStepper = stepper => {
+  const pkg = structuredClone(withSettings({}, { climate: { capability: 'climate.control.v1' } }))
+  pkg.layouts[0].root.children = pkg.layouts[0].root.children.slice(0, 3) // earlier tests push onto the shared fixture
+  pkg.layouts[0].root.children.push({ type: 'stepper', input: 'climate', ...stepper })
+  return v2WidgetPackageSchema.safeParse(pkg)
+}
+const fan = { action: 'setFanMode', value: { bind: 'climate.fanMode' }, options: { bind: 'climate.fanModes' } }
+
+test('a list stepper takes options in place of min, max and step', () => {
+  const ok = withStepper({ ...fan, presentation: 'split', caption: 'Fan mode', controls: 'leading' })
+  assert.ok(ok.success, JSON.stringify(ok.error?.issues))
+  assert.ok(withStepper(fan).success)
+  assert.equal(withStepper({ ...fan, min: 0 }).success, false)
+  assert.equal(withStepper({ ...fan, step: 1 }).success, false)
+  assert.equal(withStepper({ action: 'setFanMode', value: { bind: 'climate.fanMode' } }).success, false)
+  assert.equal(withStepper({ action: 'setTarget', value: { bind: 'climate.target' }, min: 1, max: 5, step: 1, options: { bind: 'climate.fanModes' } }).success, false)
+  // The options must be a list of strings, and the action must take a string.
+  assert.equal(withStepper({ ...fan, options: { bind: 'climate.target' } }).success, false)
+  assert.equal(withStepper({ ...fan, action: 'setTarget' }).success, false)
+})
+
+test('split presentation, caption and controls belong to steppers only, and caption needs split', () => {
+  const numeric = { action: 'setTarget', value: { bind: 'climate.target' }, min: 16, max: 30, step: 0.5 }
+  assert.ok(withStepper({ ...numeric, presentation: 'split', caption: 'Target' }).success)
+  assert.equal(withStepper({ ...numeric, caption: 'Target' }).success, false)
+  assert.equal(withStepper({ ...numeric, controls: 'leading' }).success, false)
+  const toggle = structuredClone(withSettings({}, { climate: { capability: 'climate.control.v1' } }))
+  toggle.layouts[0].root.children = toggle.layouts[0].root.children.slice(0, 3)
+  toggle.layouts[0].root.children.push({ type: 'toggle', input: 'climate', action: 'setPower', value: { bind: 'climate.isOn' }, presentation: 'split' })
+  assert.equal(v2WidgetPackageSchema.safeParse(toggle).success, false)
 })

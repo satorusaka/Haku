@@ -3,7 +3,7 @@
 import { z } from 'zod'
 import { v2CapabilityNameSchema, v2ResolveField, v2StandardCapabilities, type V2CapabilityRegistry, type V2ScalarSchema, type V2ValueSchema } from './v2-capabilities.ts'
 import { v2IconNames, type V2IconName } from './v2-icons.ts'
-import { v2SettingDeclaration } from './v2-settings.ts'
+import { v2SettingDeclaration, type V2SettingDeclaration } from './v2-settings.ts'
 
 export { v2StandardCapabilities, type V2CapabilityContract, type V2CapabilityRegistry } from './v2-capabilities.ts'
 
@@ -52,12 +52,35 @@ export type V2Expression =
   | { op: 'and' | 'or'; args: V2Expression[] }
   | { op: 'not'; arg: V2Expression }
   | { op: 'default'; args: [V2Expression, V2Expression] }
+  /** True when the list holds the value; a missing or non-list `list` is false. */
+  | { op: 'includes'; list: V2Expression; value: V2Expression }
   /** `minutes` is whole minutes from now until a time, for countdowns such as "20 MIN TO GO"; `hour` is the hour alone, as an hourly forecast labels its columns (08, or 8 AM). */
-  | { op: 'format'; value: V2Expression; style: 'number' | 'percent' | 'date' | 'time' | 'hour' | 'duration' | 'relative' | 'minutes'; digits?: number; unit?: string }
+  | { op: 'format'; value: V2Expression; style: 'number' | 'percent' | 'date' | 'time' | 'hour' | 'duration' | 'relative' | 'minutes' | 'capitalize'; digits?: number; unit?: string }
   | { op: 'scale'; value: V2Expression; domain: [number, number]; steps: number }
   | { op: 'clamp'; value: V2Expression; min: number; max: number }
   /** The case whose key equals the value (as text), else `otherwise`: a weather condition to its colour or its words. */
   | { op: 'match'; value: V2Expression; cases: Record<string, string | number | boolean | null>; otherwise?: string | number | boolean | null }
+
+/**
+ * The list setting a repeat walks, when its items are `{ bind: 'setting.X' }` or a default whose first branch is that
+ * bind; null otherwise. The setting's kind and choices are the caller's to check.
+ */
+export function v2RepeatItemSetting(items: V2Expression): string | null {
+  if (items === null || typeof items !== 'object') return null
+  if ('bind' in items) {
+    const [root, name, ...rest] = items.bind.split('.')
+    return root === 'setting' && name !== undefined && rest.length === 0 ? name : null
+  }
+  return items.op === 'default' ? v2RepeatItemSetting(items.args[0]) : null
+}
+
+/** The label and icon of a repeated value of a list setting: a fixed choice's own, else the value itself. */
+export function v2ListItemChoice(declaration: V2SettingDeclaration | undefined, value: unknown): { label: string; icon?: V2IconName } | null {
+  if (declaration?.kind !== 'list' || typeof value !== 'string') return null
+  if (!Array.isArray(declaration.of.choices)) return { label: value }
+  const choice = declaration.of.choices.find(item => item.value === value)
+  return choice ? { label: choice.label, ...(choice.icon ? { icon: choice.icon } : {}) } : { label: value }
+}
 
 const bindPath = z.string().max(128).regex(/^[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+){0,4}$/)
 const expression: z.ZodType<V2Expression> = z.lazy(() => z.union([
@@ -67,8 +90,9 @@ const expression: z.ZodType<V2Expression> = z.lazy(() => z.union([
   z.strictObject({ op: z.enum(['and', 'or']), args: z.array(expression).min(2).max(8) }),
   z.strictObject({ op: z.literal('not'), arg: expression }),
   z.strictObject({ op: z.literal('default'), args: z.tuple([expression, expression]) }),
+  z.strictObject({ op: z.literal('includes'), list: expression, value: expression }),
   z.strictObject({
-    op: z.literal('format'), value: expression, style: z.enum(['number', 'percent', 'date', 'time', 'hour', 'duration', 'relative', 'minutes']),
+    op: z.literal('format'), value: expression, style: z.enum(['number', 'percent', 'date', 'time', 'hour', 'duration', 'relative', 'minutes', 'capitalize']),
     digits: z.int().min(0).max(3).optional(), unit: boundedText(16).optional(),
   }),
   z.strictObject({ op: z.literal('scale'), value: expression, domain: z.tuple([z.number(), z.number()]), steps: z.int().min(2).max(9) }),
@@ -107,13 +131,13 @@ type Control = { input: string; action: string }
 /**
  * Surface controls (ADR-032): a control that is a layout's root owns the whole tile, and its optional `content`
  * draws on the surface. Content never takes touches of its own, so it may not hold controls. A control with content
- * may also be a region: a child of the root horizontal stack, which owns that part of the tile to its edges (the
- * target stepper of a climate tile, HAK-144).
+ * may also be a region: a child of the root horizontal stack, or of a horizontal stack directly inside a vertical
+ * root, which owns that part of the tile to its edges (the target stepper of a climate tile, HAK-144).
  */
 type SurfaceContent = { content?: V2WidgetNode[] }
 export type V2Axis = 'horizontal' | 'vertical'
-/** A named Haku icon, a bundled asset, or the icon a string setting names (ADR-033). */
-export type V2IconRef = { name: V2IconName } | { asset: string } | { setting: string }
+/** A named Haku icon, a bundled asset, the icon a string setting names (ADR-033), or the icon of a repeated choice. */
+export type V2IconRef = { name: V2IconName } | { asset: string } | { setting: string } | { item: 'icon' }
 export type V2WidgetNode = Common & (
   | { type: 'stack'; axis?: 'vertical' | 'horizontal'; gap?: number; align?: 'start' | 'center' | 'end' | 'stretch'; justify?: 'start' | 'center' | 'end' | 'between'; children: V2WidgetNode[] }
   | { type: 'grid'; columns: number; gap?: number; children: V2WidgetNode[] }
@@ -131,8 +155,8 @@ export type V2WidgetNode = Common & (
   | { type: 'date'; style: 'long' | 'short' | 'weekday' | 'day' | 'monthYear'; role?: z.infer<typeof typeRole> }
   /** Track progress that counts forward between reports: `position` seconds measured `at` a time, while `running`. */
   | { type: 'progress'; position: V2Expression; duration: V2Expression; at?: V2Expression; running?: V2Expression; color?: V2Color }
-  | { type: 'repeat'; items: { bind: string }; limit: number; axis?: 'vertical' | 'horizontal'; gap?: number; template: V2WidgetNode }
-  | { type: 'gridRepeat'; items: { bind: string }; limit: number; flow: 'row' | 'column'; lines: number; gap?: number; cell: V2WidgetNode }
+  | { type: 'repeat'; items: V2Expression; where?: V2Expression; limit: number; axis?: 'vertical' | 'horizontal'; gap?: number; template: V2WidgetNode }
+  | { type: 'gridRepeat'; items: V2Expression; where?: V2Expression; limit: number; flow: 'row' | 'column'; lines: number; gap?: number; cell: V2WidgetNode }
   | { type: 'shape'; shape: 'rect' | 'roundedSquare' | 'circle' | 'capsule'; fill: V2Color }
   | { type: 'ring'; value: V2Expression; color?: V2Color }
   | { type: 'bar'; value: V2Expression; axis?: 'horizontal' | 'vertical'; color?: V2Color }
@@ -144,8 +168,12 @@ export type V2WidgetNode = Common & (
   | ({ type: 'button'; label?: V2Expression; icon?: V2IconRef; args?: Record<string, V2Expression>; presentation?: 'flat' | 'pill' } & Control & SurfaceContent)
   | ({ type: 'slider'; value: V2Expression; min: number; max: number; step: number; axis?: V2Axis; tap?: { action: string; value: V2Expression } } & Control & SurfaceContent)
   /** `limits` narrow min, max and step to the resource's own bounds (a thermostat's range) when they bind to numbers. */
-  | ({ type: 'stepper'; value: V2Expression; min: number; max: number; step: number; axis?: V2Axis; unit?: string;
-    limits?: { min?: V2Expression; max?: V2Expression; step?: V2Expression } } & Control & SurfaceContent)
+  | ({ type: 'stepper'; value: V2Expression; axis?: V2Axis; unit?: string;
+    limits?: { min?: V2Expression; max?: V2Expression; step?: V2Expression }
+    /** `split` draws the caption over the value on a divider that breaks around it, with the controls at one edge (`trailing` by default). */
+    presentation?: 'split'; caption?: V2Expression; controls?: 'leading' | 'trailing' }
+    & ({ min: number; max: number; step: number; options?: undefined } | { options: { bind: string }; min?: undefined; max?: undefined; step?: undefined })
+    & Control & SurfaceContent)
   | { type: 'slot'; slot: string }
 )
 
@@ -154,6 +182,8 @@ const iconRef = z.union([
   z.strictObject({ asset: key }),
   // The icon named by a string setting, so the Owner can pick it (ADR-033). Its default must name a Haku icon.
   z.strictObject({ setting: key }),
+  // The icon of the fixed choice a repeat over a list setting is drawing.
+  z.strictObject({ item: z.literal('icon') }),
 ])
 const common = {
   id: key.optional(),
@@ -165,7 +195,7 @@ const common = {
 const control = { input: key, action: key }
 const axis = z.enum(['horizontal', 'vertical'])
 const content = { content: z.array(z.lazy(() => node)).min(1).max(8).optional() }
-const node: z.ZodType<V2WidgetNode> = z.lazy(() => z.discriminatedUnion('type', [
+const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type', [
   z.strictObject({
     ...common, type: z.literal('stack'), axis: z.enum(['vertical', 'horizontal']).optional(), gap: gap.optional(),
     align: z.enum(['start', 'center', 'end', 'stretch']).optional(), justify: z.enum(['start', 'center', 'end', 'between']).optional(),
@@ -192,11 +222,11 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => z.discriminatedUnion('type', 
     ...common, type: z.literal('progress'), position: expression, duration: expression, at: expression.optional(), running: expression.optional(), color: color.optional(),
   }),
   z.strictObject({
-    ...common, type: z.literal('repeat'), items, limit: z.int().min(1).max(v2WidgetBudgets.maxRepeatItems),
+    ...common, type: z.literal('repeat'), items: expression, where: expression.optional(), limit: z.int().min(1).max(v2WidgetBudgets.maxRepeatItems),
     axis: z.enum(['vertical', 'horizontal']).optional(), gap: gap.optional(), template: node,
   }),
   z.strictObject({
-    ...common, type: z.literal('gridRepeat'), items, limit: z.int().min(1).max(v2WidgetBudgets.maxRepeatItems),
+    ...common, type: z.literal('gridRepeat'), items: expression, where: expression.optional(), limit: z.int().min(1).max(v2WidgetBudgets.maxRepeatItems),
     flow: z.enum(['row', 'column']), lines: z.int().min(1).max(64), gap: gap.optional(), cell: node,
   }),
   z.strictObject({ ...common, type: z.literal('shape'), shape: z.enum(['rect', 'roundedSquare', 'circle', 'capsule']), fill: color }),
@@ -221,13 +251,16 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => z.discriminatedUnion('type', 
     ...common, ...control, ...content, type: z.literal('slider'), value: expression, min: z.number(), max: z.number(), step: z.number().positive(),
     axis: axis.optional(), tap: z.strictObject({ action: key, value: expression }).optional(),
   }),
+  // A stepper steps through a range (min, max, step) or through a list of options; the two never mix.
   z.strictObject({
-    ...common, ...control, ...content, type: z.literal('stepper'), value: expression, min: z.number(), max: z.number(), step: z.number().positive(),
+    ...common, ...control, ...content, type: z.literal('stepper'), value: expression,
+    min: z.number().optional(), max: z.number().optional(), step: z.number().positive().optional(), options: items.optional(),
     axis: axis.optional(), unit: boundedText(8).optional(),
     limits: z.strictObject({ min: expression.optional(), max: expression.optional(), step: expression.optional() }).optional(),
+    presentation: z.literal('split').optional(), caption: expression.optional(), controls: z.enum(['leading', 'trailing']).optional(),
   }),
   z.strictObject({ ...common, type: z.literal('slot'), slot: key }),
-]))
+]) as unknown as z.ZodType<V2WidgetNode>))
 
 /** A background colour that names a palette entry, not an expression over the data. */
 export const isPaletteRef = (value: unknown): value is { palette: string } =>
@@ -341,7 +374,11 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
   for (const [name, svg] of Object.entries(icons)) {
     if (!iconIsSafe(svg)) invalid(['assets', 'icons', name], 'Icons must be plain SVG without scripts, event handlers or external links.')
   }
-  const checkIcon = (icon: V2IconRef, at: (string | number)[]) => {
+  const checkIcon = (icon: V2IconRef, at: (string | number)[], ctx: Ctx) => {
+    if ('item' in icon) {
+      const declared = ctx.itemSource && Object.hasOwn(manifest.settings, ctx.itemSource.setting) ? manifest.settings[ctx.itemSource.setting] : undefined
+      if (declared?.kind !== 'list' || !Array.isArray(declared.of.choices)) invalid([...at, 'item'], 'The item icon is the icon of a fixed choice: repeat over a list setting of fixed choices.')
+    }
     if ('asset' in icon && !Object.hasOwn(icons, icon.asset)) invalid([...at, 'asset'], `Declare icon ${icon.asset} in assets.`)
     if ('setting' in icon) {
       const declared = Object.hasOwn(manifest.settings, icon.setting) ? manifest.settings[icon.setting] : undefined
@@ -413,14 +450,19 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
   }
 
   // item is the element schema of the innermost repeat, when the repeat's items resolve to a typed list.
-  type Ctx = { inRepeat: boolean; item?: V2ValueSchema; inContent?: boolean; region?: boolean }
+  // itemSource is the list setting the innermost repeat walks, which gives item.label and the item icon.
+  type Ctx = { verticalRoot?: boolean; inRepeat: boolean; item?: V2ValueSchema; itemSource?: { setting: string }; inContent?: boolean; region?: boolean }
   function checkExpression(value: V2Expression, path: (string | number)[], ctx: Ctx) {
     let operations = 0
-    function visit(expr: V2Expression, at: (string | number)[]) {
+    function visit(expr: V2Expression, at: (string | number)[]): V2ValueSchema | undefined {
       if (expr === null || typeof expr !== 'object') return
       operations += 1
-      if ('bind' in expr) {
-        checkBind(expr.bind, at, ctx)
+      if ('bind' in expr) return checkBind(expr.bind, at, ctx)
+      if (expr.op === 'includes') {
+        const list = expr.list
+        const schema = visit(list, [...at, 'list'])
+        visit(expr.value, [...at, 'value'])
+        if (list === null || typeof list !== 'object' ? true : (schema !== undefined && schema.type !== 'array')) invalid([...at, 'list'], 'includes needs a list.')
         return
       }
       if (expr.op === 'match') {
@@ -448,6 +490,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
         if (fields.length) invalid(path, 'index has no fields.')
         return { type: 'integer', minimum: 0 }
       }
+      if (fields.length === 1 && fields[0] === 'label' && ctx.itemSource) return { type: 'string', maxLength: 64 }
       if (!ctx.item) return undefined
       const field = v2ResolveField(ctx.item, fields)
       if (!field) invalid(path, `The repeated item has no field ${fields.join('.')}.`)
@@ -462,7 +505,11 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
     if (root === 'setting') {
       const [field] = fields
       if (!field || fields.length > 1 || !Object.hasOwn(manifest.settings, field)) invalid(path, `Declare setting ${field ?? ''} in settings.`)
-      return undefined
+      // A list setting reads as a list of the chosen values; the other kinds read as one scalar.
+      const kind = field ? manifest.settings[field]?.kind : undefined
+      if (kind === undefined) return undefined
+      if (kind === 'list') return { type: 'array', items: { type: 'string', maxLength: 64 }, maxItems: 16 }
+      return kind === 'toggle' ? { type: 'boolean' } : kind === 'number' ? { type: 'number' } : { type: 'string', maxLength: 64, nullable: true }
     }
     if (!Object.hasOwn(inputs, root)) {
       invalid(path, `Bind to a declared input, setting.<name>, or item inside a repeat; ${root} is not declared.`)
@@ -481,6 +528,32 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
     const field = checkBind(bind, path, ctx)
     if (field && field.type !== 'array') invalid(path, `${bind} is not a list.`)
     return field?.type === 'array' ? field.items : undefined
+  }
+
+  /**
+   * Checks what a repeat walks: a list bind, or a default whose branches are all lists of the same element type.
+   * Returns the element schema, and the list setting that supplies item.label and the item icon.
+   */
+  function checkItems(expr: V2Expression, path: (string | number)[], ctx: Ctx): V2ValueSchema | undefined {
+    if (expr !== null && typeof expr === 'object' && 'bind' in expr) return checkList(expr.bind, path, ctx)
+    if (expr === null || typeof expr !== 'object' || expr.op !== 'default') {
+      invalid(path, 'Repeat over a list: a bind, or a default of lists.')
+      return undefined
+    }
+    const elements = expr.args.map((arg, i) => checkItems(arg, [...path, 'args', i], ctx))
+    const [first, ...rest] = elements
+    if (first === undefined || rest.some(other => other === undefined)) return undefined
+    const same = (a: V2ValueSchema, b: V2ValueSchema) => a.type === b.type && (a.type !== 'object' || JSON.stringify(a) === JSON.stringify(b))
+    if (!rest.every(other => same(first, other!))) {
+      invalid(path, 'Every branch of a default list must hold the same kind of item.')
+      return undefined
+    }
+    return first
+  }
+
+  function itemSource(expr: V2Expression): { setting: string } | undefined {
+    const setting = v2RepeatItemSetting(expr)
+    return setting !== null && Object.hasOwn(manifest.settings, setting) && manifest.settings[setting]?.kind === 'list' ? { setting } : undefined
   }
 
   type ControlNode = Extract<V2WidgetNode, { type: 'toggle' | 'button' | 'slider' | 'stepper' }>
@@ -518,14 +591,15 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
     // must take that type. Other arguments must be optional.
     const sent = required.size ? args.filter(([name]) => required.has(name)) : args
     const [only] = sent
-    const wanted = item.type === 'toggle' ? 'a true or false' : 'a number'
-    const fits = only && (item.type === 'toggle' ? only[1].type === 'boolean' : only[1].type === 'number' || only[1].type === 'integer')
+    const listed = item.type === 'stepper' && item.options !== undefined
+    const wanted = item.type === 'toggle' ? 'a true or false' : listed ? 'a text' : 'a number'
+    const fits = only && (item.type === 'toggle' ? only[1].type === 'boolean' : listed ? only[1].type === 'string' : only[1].type === 'number' || only[1].type === 'integer')
     if (sent.length !== 1 || !fits) {
       invalid([...path, 'action'], `A ${item.type} sends ${wanted} value, so ${action} must take one required argument of that type.`)
       return
     }
     const schema = only[1]
-    if (item.type !== 'toggle' && (schema.type === 'number' || schema.type === 'integer')) {
+    if (item.type !== 'toggle' && item.min !== undefined && (schema.type === 'number' || schema.type === 'integer')) {
       if (schema.minimum !== undefined && item.min < schema.minimum) invalid([...path, 'min'], `${action} takes ${only[0]} from ${schema.minimum}.`)
       if (schema.maximum !== undefined && item.max > schema.maximum) invalid([...path, 'max'], `${action} takes ${only[0]} up to ${schema.maximum}.`)
       if (schema.type === 'integer' && (!Number.isInteger(item.min) || !Number.isInteger(item.step))) {
@@ -549,19 +623,26 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
       if (item.when !== undefined) checkExpression(item.when, [...at, 'when'], ctx)
       switch (item.type) {
         case 'stack': case 'grid': case 'overlay': case 'well': {
-          // Only the children of the root horizontal stack are regions that may be surface controls.
-          const region = depth === 1 && item.type === 'stack' && item.axis === 'horizontal'
-          item.children.forEach((child, i) => visit(child, [...at, 'children', i], depth + 1, { ...ctx, region }, multiplier))
+          // Regions that may be surface controls: the children of the root horizontal stack, or of a horizontal stack
+          // directly inside a vertical root (a climate tile's rows of regions).
+          const horizontal = item.type === 'stack' && item.axis === 'horizontal'
+          const region = horizontal && (depth === 1 || (depth === 2 && !!ctx.verticalRoot))
+          const verticalRoot = depth === 1 && item.type === 'stack' && item.axis !== 'horizontal'
+          item.children.forEach((child, i) => visit(child, [...at, 'children', i], depth + 1, { ...ctx, region, verticalRoot }, multiplier))
           return
         }
         case 'repeat': {
-          const element = checkList(item.items.bind, [...at, 'items'], ctx)
-          visit(item.template, [...at, 'template'], depth + 1, { ...ctx, inRepeat: true, region: false, item: element }, multiplier * item.limit)
+          const element = checkItems(item.items, [...at, 'items'], ctx)
+          const inner: Ctx = { ...ctx, inRepeat: true, region: false, item: element, itemSource: itemSource(item.items) }
+          if (item.where !== undefined) checkExpression(item.where, [...at, 'where'], inner)
+          visit(item.template, [...at, 'template'], depth + 1, inner, multiplier * item.limit)
           return
         }
         case 'gridRepeat': {
-          const element = checkList(item.items.bind, [...at, 'items'], ctx)
-          visit(item.cell, [...at, 'cell'], depth + 1, { ...ctx, inRepeat: true, region: false, item: element }, multiplier * item.limit)
+          const element = checkItems(item.items, [...at, 'items'], ctx)
+          const inner: Ctx = { ...ctx, inRepeat: true, region: false, item: element, itemSource: itemSource(item.items) }
+          if (item.where !== undefined) checkExpression(item.where, [...at, 'where'], inner)
+          visit(item.cell, [...at, 'cell'], depth + 1, inner, multiplier * item.limit)
           return
         }
         case 'text':
@@ -574,7 +655,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
           checkColor(item.color, [...at, 'color'], ctx, 3)
           return
         case 'icon':
-          checkIcon(item.icon, [...at, 'icon'])
+          checkIcon(item.icon, [...at, 'icon'], ctx)
           if (item.fill !== undefined) checkExpression(item.fill, [...at, 'fill'], ctx)
           checkColor(item.color, [...at, 'color'], ctx, 3)
           return
@@ -608,25 +689,41 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
           // Content on the surface never takes touches (ADR-032), and only the layout's root is a surface control.
           if (ctx.inContent) invalid(at, 'A surface control draws its content on the surface; content may not hold controls.')
           if (item.content && depth !== 1 && !ctx.region) {
-            invalid([...at, 'content'], 'Only the layout root, or a region of its horizontal stack, may be a surface control with content.')
+            invalid([...at, 'content'], 'Only children of the root horizontal stack, or of a horizontal stack directly inside a vertical root, can be regions.')
           }
           if (item.type === 'toggle' && item.icon) {
             if (item.presentation !== 'chip' || item.content || depth === 1) invalid([...at, 'icon'], 'Only a chip toggle inside a tile takes an icon; a surface toggle draws its content.')
-            checkIcon(item.icon, [...at, 'icon'])
+            checkIcon(item.icon, [...at, 'icon'], ctx)
           }
           if (item.type === 'stepper') for (const field of ['min', 'max', 'step'] as const) {
             if (item.limits?.[field] !== undefined) checkExpression(item.limits[field], [...at, 'limits', field], ctx)
+          }
+          if (item.type === 'stepper') {
+            const given = [item.min, item.max, item.step].filter(field => field !== undefined).length
+            if (item.options !== undefined) {
+              if (given) invalid([...at, 'options'], 'A stepper steps through options or through a min, max and step, not both.')
+              if (item.limits || item.unit !== undefined) invalid([...at, 'options'], 'A list stepper takes no limits or unit.')
+            } else if (given !== 3) invalid([...at, 'min'], 'A stepper needs min, max and step, or options.')
+            if (item.caption !== undefined) {
+              if (item.presentation !== 'split') invalid([...at, 'caption'], 'A caption goes with presentation split.')
+              else checkExpression(item.caption, [...at, 'caption'], ctx)
+            }
+            if (item.controls !== undefined && item.presentation !== 'split') invalid([...at, 'controls'], 'controls goes with presentation split.')
+          }
+          if (item.type === 'stepper' && item.options) {
+            const element = checkList(item.options.bind, [...at, 'options'], ctx)
+            if (element && element.type !== 'string') invalid([...at, 'options'], `${item.options.bind} is not a list of text.`)
           }
           if (item.content && ctx.inRepeat) invalid([...at, 'content'], 'A surface control may not sit in a repeat.')
           checkControl(item, at)
           if (item.type === 'button') {
             if (item.label !== undefined) checkExpression(item.label, [...at, 'label'], ctx)
-            if (item.icon) checkIcon(item.icon, [...at, 'icon'])
+            if (item.icon) checkIcon(item.icon, [...at, 'icon'], ctx)
             for (const [name, arg] of Object.entries(item.args ?? {})) checkExpression(arg, [...at, 'args', name], ctx)
           } else {
             checkExpression(item.value, [...at, 'value'], ctx)
             if (item.type === 'toggle' && item.mixed !== undefined) checkExpression(item.mixed, [...at, 'mixed'], ctx)
-            if (item.type !== 'toggle' && item.min >= item.max) invalid([...at, 'min'], `A ${item.type} runs from a lower min to a higher max.`)
+            if (item.type !== 'toggle' && item.min !== undefined && item.max !== undefined && item.min >= item.max) invalid([...at, 'min'], `A ${item.type} runs from a lower min to a higher max.`)
           }
           if (item.type === 'slider' && item.tap) {
             // A tap on a slider toggles power: the tap action sends the opposite of its value, as a toggle does.

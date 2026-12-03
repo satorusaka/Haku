@@ -23,3 +23,9 @@ test('state glyphs change on Fill, and media transport is always filled (ADR-032
   }
   for (const name of alwaysFilled) assert.deepEqual(namedIcons[name].regular, namedIcons[name].fill)
 })
+
+test('the climate mode icons draw in both weights', () => {
+  for (const name of ['climate-auto', 'heat-cool']) {
+    assert.ok(namedIcons[name].regular.length && namedIcons[name].fill.length, `${name} is missing a weight`)
+  }
+})

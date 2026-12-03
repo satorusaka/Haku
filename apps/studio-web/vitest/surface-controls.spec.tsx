@@ -1,6 +1,6 @@
 // Surface control gestures (ADR-032, HAK-136): stepper debounce and hold to repeat, slider throttling and release,
 // and drags on switches that page instead of firing.
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { v2StandardCapabilities, type V2CapabilityRegistry, type V2WidgetNode, type V2WidgetPackage } from '@haku/contracts'
 import { WidgetV2, type DisplayWidget, type WidgetIntent } from '@haku/renderer-react'
@@ -25,7 +25,7 @@ function mount(capability: string, footprint: string, root: V2WidgetNode, value:
   const [cols = 0, rows = 0] = footprint.split('x').map(Number)
   render(<WidgetV2 widget={widget} manifest={manifest} cols={cols} rows={rows} capabilities={capabilities} onIntent={intent => intents.push(intent)}
     state={{ instanceId: widget.id, availableActions: actions.map(action => ({ inputKey: 'x', action: action as 'setPower' })),
-      inputs: { x: { availability, receivedAt: new Date().toISOString(), value: value as never } } }} />)
+      inputs: { x: { availability, receivedAt: '2026-12-03T00:00:00.000Z', value: value as never } } }} />)
   return intents
 }
 
@@ -56,6 +56,104 @@ describe('stepper', () => {
     expect(screen.getByRole('spinbutton')).toHaveAttribute('aria-valuenow', '19.5')
     act(() => { vi.advanceTimersByTime(700) })
     expect(intents.map(intent => intent.args)).toEqual([{ target: 19.5 }])
+  })
+})
+
+describe('the default stepper look is unchanged', async () => {
+  const { default: builtins } = await import('@haku/sdk/builtins')
+  const state = { target: 21 }
+
+  it('keeps the markup of a surface stepper, a vertical region stepper and an inline stepper', () => {
+    const inline: V2WidgetNode = { type: 'stack', axis: 'vertical', children: [
+      { type: 'text', text: 'Target', role: 'label' },
+      { type: 'stepper', input: 'x', action: 'setTarget', value: { bind: 'x.target' }, min: 5, max: 35, step: 0.5 },
+    ] }
+    mount('test.setpoint.v1', '2x1', { type: 'stepper', input: 'x', action: 'setTarget', value: { bind: 'x.target' }, min: 5, max: 35, step: 0.5, unit: '°' }, state, ['setTarget'])
+    const surface = document.body.innerHTML
+    cleanup()
+    mount('test.setpoint.v1', '2x2', inline, state, ['setTarget'])
+    const nested = document.body.innerHTML
+    cleanup()
+    const report = { isOn: true, mode: 'cool', modes: ['off', 'cool'], action: 'cooling', current: 33.5, target: 29.5, unit: '°C', min: 16, max: 30, step: 0.5 }
+    render(<WidgetV2 widget={{ ...widget, bindings: { climate: id(3) } }} manifest={builtins.climate.package} cols={4} rows={2} capabilities={capabilities}
+      onIntent={() => {}} state={{ instanceId: widget.id, availableActions: ['setPower', 'setTarget'].map(action => ({ inputKey: 'climate', action: action as 'setPower' })),
+        inputs: { climate: { availability: 'ready', receivedAt: '2026-12-03T00:00:00.000Z', value: report as never } } }} />)
+    const region = document.body.innerHTML
+    expect({ surface, nested, region }).toMatchSnapshot()
+  })
+})
+
+describe('list stepper', () => {
+  const fan: V2WidgetNode = { type: 'stepper', input: 'x', action: 'setFanMode', value: { bind: 'x.fanMode' }, options: { bind: 'x.fanModes' } }
+  const report = (fanMode: string | null) => ({ isOn: true, unit: '°C', min: 16, max: 30, step: 0.5, fanMode, fanModes: ['auto', 'low', 'high'] })
+  const up = () => screen.getByRole('button', { name: 'Next option' })
+  const down = () => screen.getByRole('button', { name: 'Previous option' })
+
+  it('moves through its options and sends the option as the argument', () => {
+    const intents = mount('climate.control.v1', '2x2', fan, report('low'), ['setFanMode'])
+    expect(screen.getByText('Low')).toBeInTheDocument()
+    fireEvent.click(up())
+    expect(screen.getByText('High')).toBeInTheDocument()
+    act(() => { vi.advanceTimersByTime(700) })
+    expect(intents.map(intent => [intent.action, intent.args])).toEqual([['setFanMode', { fanMode: 'high' }]])
+  })
+
+  it('does not wrap: the end controls are disabled', () => {
+    mount('climate.control.v1', '2x2', fan, report('high'), ['setFanMode'])
+    expect(up()).toHaveAttribute('aria-disabled', 'true')
+    expect(down()).not.toHaveAttribute('aria-disabled')
+    cleanup()
+    const intents = mount('climate.control.v1', '2x2', fan, report('auto'), ['setFanMode'])
+    expect(down()).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(down())
+    act(() => { vi.advanceTimersByTime(700) })
+    expect(intents).toHaveLength(0)
+  })
+
+  it('steps up to the first option from a value outside the options, and cannot step down', () => {
+    const intents = mount('climate.control.v1', '2x2', fan, report('turbo'), ['setFanMode'])
+    expect(screen.getByText('Turbo')).toBeInTheDocument()
+    expect(down()).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(up())
+    act(() => { vi.advanceTimersByTime(700) })
+    expect(intents.map(intent => intent.args)).toEqual([{ fanMode: 'auto' }])
+  })
+
+  it('steps an inline list stepper the same way, at once', () => {
+    const inline: V2WidgetNode = { type: 'stack', axis: 'vertical', children: [fan] }
+    const intents = mount('climate.control.v1', '2x2', inline, report('low'), ['setFanMode'])
+    fireEvent.click(screen.getByRole('button', { name: 'Previous option' }))
+    expect(intents.map(intent => intent.args)).toEqual([{ fanMode: 'auto' }])
+  })
+})
+
+describe('split stepper', () => {
+  const target: V2WidgetNode = { type: 'stepper', input: 'x', action: 'setTarget', value: { bind: 'x.target' }, min: 5, max: 35, step: 0.5, unit: '°',
+    presentation: 'split', caption: 'Target' }
+
+  it('draws the caption, the value, the divider on both sides and two controls', () => {
+    const intents = mount('test.setpoint.v1', '2x2', target, { target: 24 }, ['setTarget'])
+    const split = document.querySelector('.hd2-split') as HTMLElement
+    expect(split).toHaveAttribute('data-controls', 'trailing')
+    expect(split.querySelector('.hd2-split-caption')).toHaveTextContent('Target')
+    expect(split.querySelector('.hd2-value')).toHaveTextContent('24.0°')
+    expect(split.querySelectorAll('.hd2-split-rule')).toHaveLength(2)
+    expect(document.querySelectorAll('.hd2-half')).toHaveLength(2)
+    expect(document.querySelector('article')).toHaveAttribute('data-presentation', 'split')
+    fireEvent.click(screen.getByRole('button', { name: 'Increase' }))
+    act(() => { vi.advanceTimersByTime(700) })
+    expect(intents.map(intent => intent.args)).toEqual([{ target: 24.5 }])
+  })
+
+  it('puts the controls of a list stepper on the leading edge when asked', () => {
+    const fan: V2WidgetNode = { type: 'stepper', input: 'x', action: 'setFanMode', value: { bind: 'x.fanMode' }, options: { bind: 'x.fanModes' },
+      presentation: 'split', caption: 'Fan mode', controls: 'leading' }
+    mount('climate.control.v1', '2x2', fan, { isOn: true, unit: '°C', min: 16, max: 30, step: 0.5, fanMode: 'quiet', fanModes: ['quiet', 'auto'] }, ['setFanMode'])
+    const split = document.querySelector('.hd2-split') as HTMLElement
+    expect(split).toHaveAttribute('data-controls', 'leading')
+    expect(split.querySelector('.hd2-split-caption')).toHaveTextContent('Fan mode')
+    expect(split.querySelector('.hd2-value')).toHaveTextContent('Quiet')
+    expect(document.querySelectorAll('.hd2-half')).toHaveLength(2)
   })
 })
 
@@ -263,5 +361,40 @@ describe('tinted weather (ADR-032)', async () => {
     mountWeather(report(null), 2)
     expect(document.querySelector('article.hd2')).toHaveAttribute('data-on', 'custom')
     expect(tint()).toMatch(/#[0-9a-f]{6}/)
+  })
+})
+
+describe('nested regions', () => {
+  const stepper: V2WidgetNode = { type: 'stepper', axis: 'vertical', input: 'x', action: 'setTarget', value: { bind: 'x.target' }, min: 16, max: 30, step: 0.5, unit: '°',
+    content: [{ type: 'text', text: 'Target', role: 'label' }] }
+  const power: V2WidgetNode = { type: 'toggle', input: 'x', action: 'setPower', value: { bind: 'x.isOn' }, content: [{ type: 'text', text: 'Power', role: 'label' }] }
+  const root: V2WidgetNode = { type: 'stack', axis: 'vertical', children: [
+    { type: 'stack', axis: 'horizontal', children: [stepper, power] },
+  ] }
+  const report = { isOn: true, unit: '°C', min: 16, max: 30, step: 0.5, target: 21 }
+
+  it('steps up in the upper half and down in the lower half, and the sibling region keeps its own control', () => {
+    const intents = mount('climate.control.v1', '4x2', root, report, ['setTarget', 'setPower'])
+    fireEvent.click(screen.getByRole('button', { name: 'Increase' }))
+    act(() => { vi.advanceTimersByTime(700) })
+    fireEvent.click(screen.getByRole('button', { name: 'Decrease' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Decrease' }))
+    act(() => { vi.advanceTimersByTime(700) })
+    expect(intents.map(intent => [intent.action, intent.args])).toEqual([['setTarget', { target: 21.5 }], ['setTarget', { target: 20.5 }]])
+    intents.length = 0
+    fireEvent.click(screen.getByText('Power'))
+    expect(intents.map(intent => [intent.action, intent.args])).toEqual([['setPower', { isOn: false }]])
+  })
+
+  it('renders the markup the region geometry selectors in style.css key on', () => {
+    mount('climate.control.v1', '4x2', root, report, ['setTarget', 'setPower'])
+    const tile = document.querySelector('.hd2') as HTMLElement
+    const column = tile.querySelector(':scope > .hd2-stack') as HTMLElement
+    expect(column.getAttribute('data-axis')).not.toBe('horizontal')
+    const row = column.querySelector(':scope > .hd2-stack') as HTMLElement
+    expect(row).toHaveAttribute('data-axis', 'horizontal')
+    expect(row.matches(':has(> .hd2-region)')).toBe(true)
+    expect(row.querySelectorAll(':scope > .hd2-region')).toHaveLength(2)
+    expect(row.firstElementChild).toHaveAttribute('data-control', 'stepper')
   })
 })

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { defaultDisplayStyle, hexToOklch, litColors, referenceCellPitch, rampColor, styleVariables, tintColor } from '../src/v2/style.ts'
-import { display, evaluate, settingValues } from '../src/v2/expressions.ts'
+import { display, evaluate, repeatEntries, settingValues } from '../src/v2/expressions.ts'
 
 test('sizes scale with the cell pitch, so a widget looks the same at every zoom (ADR-028)', () => {
   const base = styleVariables(defaultDisplayStyle)
@@ -116,4 +116,82 @@ test('settings fall back to their declared defaults', () => {
   assert.equal(display(evaluate({ bind: 'setting.label' }, scope)), 'Desk')
   // An icon setting with no instance value resolves to the declared default, which iconFor draws (the fan).
   assert.equal(settingValues(manifest, {}).icon, 'fan')
+})
+
+test('includes is true when the list holds the value', () => {
+  const scope = {
+    inputs: { climate: { availability: 'ready', value: { modes: ['heat', 'cool'], target: 21 } }, gone: { availability: 'unavailable', value: null } },
+    settings: { modes: ['heat'] }, now: new Date('2026-11-29T12:00:00Z'),
+  }
+  const includes = (list, value) => evaluate({ op: 'includes', list, value }, scope)
+  assert.equal(includes({ bind: 'climate.modes' }, 'cool'), true)
+  assert.equal(includes({ bind: 'climate.modes' }, 'dry'), false)
+  assert.equal(includes({ bind: 'gone.modes' }, 'cool'), false)
+  assert.equal(includes({ bind: 'climate.target' }, 21), false)
+  assert.equal(includes({ bind: 'setting.modes' }, 'heat'), true)
+  assert.equal(includes({ bind: 'climate.modes' }, { bind: 'setting.modes' }), false)
+})
+
+test('capitalize upper-cases the first letter', () => {
+  const scope = { inputs: {}, settings: {}, now: new Date('2026-11-29T12:00:00Z') }
+  const capitalize = value => evaluate({ op: 'format', value, style: 'capitalize' }, scope)
+  assert.equal(capitalize('quiet'), 'Quiet')
+  assert.equal(capitalize('heat_cool'), 'Heat_cool')
+  assert.equal(capitalize(''), '')
+  assert.equal(capitalize(null), null)
+  assert.equal(capitalize(5), null)
+})
+
+const repeatScope = (settings, inputs = {}) => ({ inputs, settings, now: new Date('2026-11-29T12:00:00Z') })
+
+test('where filters before limit', () => {
+  const scope = repeatScope({}, { list: { availability: 'ready', value: ['a', 'b', 'c', 'd'] } })
+  const node = { items: { bind: 'list' }, where: { op: 'compare', cmp: 'ne', args: [{ bind: 'item' }, 'b'] }, limit: 2 }
+  const entries = repeatEntries(node, { settings: {} }, scope)
+  assert.deepEqual(entries.map(entry => entry.item), ['a', 'c'])
+  assert.deepEqual(entries.map(entry => entry.index), [0, 1])
+})
+
+test('repeat items from default(...) read the setting, else the device', () => {
+  const manifest = { settings: { options: { kind: 'list', label: 'Modes', of: { choices: { from: { input: 'control', field: 'modes' } } }, max: 4, default: null } } }
+  const inputs = { control: { availability: 'ready', value: { modes: ['auto', 'dry'] } } }
+  const node = { items: { op: 'default', args: [{ bind: 'setting.options' }, { bind: 'control.modes' }] }, limit: 8 }
+  assert.deepEqual(repeatEntries(node, manifest, repeatScope({ options: null }, inputs)).map(entry => entry.item), ['auto', 'dry'])
+  const chosen = repeatEntries(node, manifest, repeatScope({ options: ['x'] }, inputs))
+  assert.deepEqual(chosen.map(entry => entry.item), ['x'])
+  // A list from an input labels each item with itself and has no icon.
+  assert.deepEqual(chosen.map(entry => [entry.itemLabel, entry.itemIcon]), [['x', undefined]])
+})
+
+test('a repeat over fixed choices gives each item its label and icon', () => {
+  const manifest = { settings: { modes: { kind: 'list', label: 'Modes', of: { choices: [{ value: 'cool', label: 'Cool', icon: 'snowflake' }, { value: 'heat', label: 'Heat', icon: 'fire' }] }, max: 4, default: ['heat'] } } }
+  const scope = repeatScope({ modes: ['cool', 'heat'] })
+  const entries = repeatEntries({ items: { bind: 'setting.modes' }, limit: 8 }, manifest, scope)
+  assert.deepEqual(entries.map(entry => [entry.itemLabel, entry.itemIcon]), [['Cool', 'snowflake'], ['Heat', 'fire']])
+  const inside = entry => ({ ...scope, item: entry.item, index: entry.index, itemLabel: entry.itemLabel, itemIcon: entry.itemIcon })
+  assert.equal(evaluate({ bind: 'item.label' }, inside(entries[0])), 'Cool')
+  // A button in the repeat sends the item as its argument.
+  const args = { mode: { bind: 'item' } }
+  assert.deepEqual(entries.map(entry => evaluate(args.mode, inside(entry))), ['cool', 'heat'])
+})
+
+test('a list stepper moves through its options without wrapping', async () => {
+  const { listOptions, stepOption, optionLabel } = await import('../src/v2/list-stepper.ts')
+  const options = ['auto', 'low', 'high']
+  assert.equal(stepOption(options, 'low', 1), 'high')
+  assert.equal(stepOption(options, 'low', -1), 'auto')
+  assert.equal(stepOption(options, 'high', 1), undefined)
+  assert.equal(stepOption(options, 'auto', -1), undefined)
+  assert.deepEqual(listOptions(['a', 3, null, 'b']), ['a', 'b'])
+  assert.deepEqual(listOptions(undefined), [])
+  assert.equal(stepOption([], 'low', 1), undefined)
+  assert.equal(optionLabel('quiet'), 'Quiet')
+})
+
+test('a value outside the options steps up to the first option and cannot step down', async () => {
+  const { stepOption } = await import('../src/v2/list-stepper.ts')
+  const options = ['auto', 'low', 'high']
+  assert.equal(stepOption(options, 'turbo', 1), 'auto')
+  assert.equal(stepOption(options, 'turbo', -1), undefined)
+  assert.equal(stepOption(options, null, 1), 'auto')
 })
