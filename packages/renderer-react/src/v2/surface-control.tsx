@@ -5,6 +5,8 @@ import type { V2WidgetNode } from '@haku/contracts'
 import { display, evaluate, truthy } from './expressions.ts'
 import { Icon, iconFor } from './primitives.tsx'
 import { namedIcons } from './icons.ts'
+import { SplitFace } from './split-stepper.tsx'
+import { listOptions, optionLabel, stepOption } from './list-stepper.ts'
 import { available, controlArgument, renderNode, Transition, valueLength, type Context } from './widget.tsx'
 
 export type SurfaceNode = Extract<V2WidgetNode, { type: 'toggle' | 'button' | 'slider' | 'stepper' }>
@@ -52,7 +54,8 @@ export function SurfaceArticle({ node, context, path, article, note, region }: {
     case 'toggle': return <SurfaceToggle node={node} context={context} path={path} article={article} note={note} region={region} />
     case 'button': return <SurfaceButton node={node} context={context} path={path} article={article} note={note} region={region} />
     case 'slider': return <SurfaceSlider node={node} context={context} path={path} article={article} note={note} region={region} />
-    case 'stepper': return <SurfaceStepper node={node} context={context} path={path} article={article} note={note} region={region} />
+    case 'stepper': return node.options ? <SurfaceListStepper node={node} context={context} path={path} article={article} note={note} region={region} />
+      : <SurfaceStepper node={node} context={context} path={path} article={article} note={note} region={region} />
   }
 }
 
@@ -155,10 +158,10 @@ const holdMs = 10000
  * an earlier value, from commands still catching up with a run of taps, never shows: the control goes straight from
  * the value asked for to the one confirmed.
  */
-function useHeld(reported: unknown, feedback: Context['feedback']) {
-  const [value, setValue] = useState<number | null>(null)
+function useHeld<T extends number | string = number>(reported: unknown, feedback: Context['feedback']) {
+  const [value, setValue] = useState<T | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const sent = useRef<number | null>(null)
+  const sent = useRef<T | null>(null)
   const busy = !!feedback?.intent
   const failed = !!feedback?.message
   const release = () => { clearTimeout(timer.current); sent.current = null; setValue(null) }
@@ -172,13 +175,13 @@ function useHeld(reported: unknown, feedback: Context['feedback']) {
   useEffect(() => () => clearTimeout(timer.current), [])
   return {
     value,
-    hold: (next: number) => {
+    hold: (next: T) => {
       setValue(next)
       clearTimeout(timer.current)
       timer.current = setTimeout(release, holdMs)
     },
     /** Marks the held value as sent, so the end of its command settles it. */
-    sent: (next: number) => { sent.current = next },
+    sent: (next: T) => { sent.current = next },
   }
 }
 
@@ -287,14 +290,15 @@ const repeatIntervalMs = 120
 /** A stepper's bounds: its own, narrowed by `limits` that bind to numbers (a thermostat's range and step). */
 export function stepperBounds(node: Extract<SurfaceNode, { type: 'stepper' }>, context: Context) {
   const bound = (expr: unknown) => { const value = expr === undefined ? undefined : evaluate(expr as never, context.scope); return isNumber(value) ? value : undefined }
-  const min = Math.max(node.min, bound(node.limits?.min) ?? node.min)
-  const max = Math.min(node.max, bound(node.limits?.max) ?? node.max)
-  const step = bound(node.limits?.step) ?? node.step
-  return min < max && step > 0 ? { min, max, step } : { min: node.min, max: node.max, step: node.step }
+  const [lowest, highest, size] = [node.min ?? 0, node.max ?? 0, node.step ?? 1]
+  const min = Math.max(lowest, bound(node.limits?.min) ?? lowest)
+  const max = Math.min(highest, bound(node.limits?.max) ?? highest)
+  const step = bound(node.limits?.step) ?? size
+  return min < max && step > 0 ? { min, max, step } : { min: lowest, max: highest, step: size }
 }
 
 function SurfaceStepper({ node: declared, context, path, article, note, region }: Props<'stepper'>) {
-  const node = { ...declared, ...stepperBounds(declared, context) }
+  const node = { ...declared, ...stepperBounds(declared, context) } as Props<'stepper'>['node'] & { min: number; max: number; step: number }
   const reported = evaluate(node.value, context.scope)
   // With no reported value (no data yet, or a unit that doesn't report one) the face shows a dash and the halves wait,
   // rather than showing the range's minimum as if it were the value.
@@ -307,7 +311,9 @@ function SurfaceStepper({ node: declared, context, path, article, note, region }
   latest.current = value
   const arg = controlArgument(context, node.input, node.action)
   const { interactive, ready } = control(context, node.input, node.action)
-  const vertical = node.axis === 'vertical'
+  const split = node.presentation === 'split'
+  // A split stepper is always vertical: + above −.
+  const vertical = split || node.axis === 'vertical'
   const debounce = useRef<ReturnType<typeof setTimeout>>(undefined)
   const repeat = useRef<{ timer: ReturnType<typeof setTimeout>; fired: boolean } | null>(null)
   useEffect(() => () => { clearTimeout(debounce.current); if (repeat.current) clearTimeout(repeat.current.timer) }, [])
@@ -363,7 +369,7 @@ function SurfaceStepper({ node: declared, context, path, article, note, region }
     }}>
     <Icon data={direction > 0 ? namedIcons.plus : namedIcons.minus} />
   </button>
-  return <Shell region={region} {...article} data-control="stepper" data-axis={node.axis ?? 'horizontal'} data-interactive={interactive || undefined}>
+  return <Shell region={region} {...article} data-control="stepper" data-axis={vertical ? 'vertical' : node.axis ?? 'horizontal'} data-presentation={split ? 'split' : undefined} data-interactive={interactive || undefined}>
     <div className="hd2-surface" role="spinbutton" tabIndex={interactive ? 0 : -1} aria-label={label} aria-valuemin={node.min} aria-valuemax={node.max}
       aria-valuenow={known || settled.value !== null ? value : undefined} aria-disabled={!ready || undefined} data-path={path}
       onKeyDown={event => {
@@ -373,10 +379,73 @@ function SurfaceStepper({ node: declared, context, path, article, note, region }
         step(direction)
       }}>
       {vertical ? <>{half(1)}{half(-1)}</> : <>{half(-1)}{half(1)}</>}
-      <div className="hd2-stepper-face" aria-hidden>
-        {vertical && <Content node={node} context={{ ...(settled.value === null ? context : showing(context, value, node.value)), surface: {} }} path={path} />}
-        {shown}
-      </div>
+      {split ? <SplitFace caption={node.caption === undefined ? undefined : display(evaluate(node.caption, context.scope))} controls={node.controls}>{shown}</SplitFace>
+        : <div className="hd2-stepper-face" aria-hidden>
+          {vertical && <Content node={node} context={{ ...(settled.value === null ? context : showing(context, value, node.value)), surface: {} }} path={path} />}
+          {shown}
+        </div>}
+    </div>
+    {note}
+  </Shell>
+}
+
+/**
+ * A list stepper (`options`): up moves to the next option and down to the previous, with no wrap. The option shows at
+ * once and the action goes out, with the option as its argument, once the taps stop. A value outside the options sits
+ * before the first: up goes to the first option and down is disabled. Taps only (no hold to repeat).
+ */
+function SurfaceListStepper({ node, context, path, article, note, region }: Props<'stepper'>) {
+  const options = listOptions(node.options ? evaluate(node.options as never, context.scope) : undefined)
+  const reported = evaluate(node.value, context.scope)
+  const settled = useHeld<string>(reported, context.feedback)
+  const value = settled.value ?? reported
+  const latest = useRef<unknown>(value)
+  latest.current = value
+  const arg = controlArgument(context, node.input, node.action)
+  const { interactive, ready } = control(context, node.input, node.action)
+  const debounce = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(debounce.current), [])
+  const commit = useRef(() => {})
+  commit.current = () => {
+    const next = latest.current
+    if (!ready || !arg || typeof next !== 'string' || next === reported) return
+    settled.sent(next)
+    context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg]: next } })
+  }
+  const step = (direction: 1 | -1) => {
+    const next = ready ? stepOption(options, latest.current, direction) : undefined
+    if (next === undefined) return
+    latest.current = next
+    settled.hold(next)
+    clearTimeout(debounce.current)
+    debounce.current = setTimeout(() => commit.current(), stepperDebounceMs)
+  }
+  const up = useTap(() => step(1))
+  const down = useTap(() => step(-1))
+  const split = node.presentation === 'split'
+  const text = typeof value === 'string' ? optionLabel(value) : '—'
+  const shown = <span className="hd2-value" data-size="medium" data-chars={valueLength(text)}>
+    <Transition kind={node.transition ?? 'numberRoll'} value={text}>{text}</Transition>
+  </span>
+  const half = (direction: 1 | -1, tap: ReturnType<typeof useTap>) => <button type="button" className="hd2-half" data-direction={direction > 0 ? 'increase' : 'decrease'}
+    aria-label={direction > 0 ? 'Next option' : 'Previous option'} aria-disabled={!ready || stepOption(options, value, direction) === undefined || undefined} {...tap}>
+    <Icon data={direction > 0 ? namedIcons['chevron-up'] : namedIcons['chevron-down']} />
+  </button>
+  return <Shell region={region} {...article} data-control="stepper" data-axis="vertical" data-presentation={split ? 'split' : undefined} data-interactive={interactive || undefined}>
+    <div className="hd2-surface" role="spinbutton" tabIndex={interactive ? 0 : -1} aria-label={controlLabel(context)} aria-valuetext={typeof value === 'string' ? text : undefined}
+      aria-disabled={!ready || undefined} data-path={path}
+      onKeyDown={event => {
+        const direction = ({ ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 } as const)[event.key as 'ArrowUp']
+        if (direction === undefined) return
+        event.preventDefault()
+        step(direction)
+      }}>
+      {half(1, up)}{half(-1, down)}
+      {split ? <SplitFace caption={node.caption === undefined ? undefined : display(evaluate(node.caption, context.scope))} controls={node.controls}>{shown}</SplitFace>
+        : <div className="hd2-stepper-face" aria-hidden>
+          <Content node={node} context={{ ...(settled.value === null ? context : showing(context, value, node.value)), surface: {} }} path={path} />
+          {shown}
+        </div>}
     </div>
     {note}
   </Shell>

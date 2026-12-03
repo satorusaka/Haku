@@ -4,6 +4,7 @@ import { useEffect, useState, type CSSProperties, type PointerEvent, type ReactN
 import { v2SettingDefaults, type V2IconRef, type V2WidgetNode } from '@haku/contracts'
 import { display, evaluate, repeatEntries, truthy, type RepeatEntry, type Scope } from './expressions.ts'
 import { namedIcons, type IconData, type IconWeight } from './icons.ts'
+import { listOptions, optionLabel, stepOption } from './list-stepper.ts'
 import { available, controlArgument, renderNode, resolveColor, Transition, type Context } from './widget.tsx'
 
 type RangeNode = Extract<V2WidgetNode, { min: number }>
@@ -177,18 +178,35 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
       const arg = controlArgument(context, node.input, node.action)
       if (!context.onIntent || !arg || !available(context, node.input, node.action)) return null
       const reported = evaluate(node.value, context.scope)
-      const value = isNumber(reported) ? reported : node.min
       const ready = context.scope.inputs[node.input]?.availability === 'ready'
       const label = display(context.scope.settings.label ?? context.manifest.title)
+      if (node.options) {
+        // A list stepper: up is the next option, down the previous, no wrap; the option is the action's argument.
+        const options = listOptions(evaluate(node.options, context.scope))
+        const go = (direction: 1 | -1) => {
+          const next = stepOption(options, reported, direction)
+          if (ready && next !== undefined) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg]: next } })
+        }
+        const text = typeof reported === 'string' ? optionLabel(reported) : '—'
+        return <div key={path} {...common} className="hd2-stepper" role="group" aria-label={`${label} ${node.action}`} {...holdGesture}>
+          <button type="button" disabled={!ready || stepOption(options, reported, -1) === undefined} aria-label="Previous option" onClick={() => go(-1)}>
+            <Icon data={namedIcons['chevron-down']} /></button>
+          <span className="hd2-stepper-value"><Transition kind={node.transition ?? 'numberRoll'} value={text}>{text}</Transition></span>
+          <button type="button" disabled={!ready || stepOption(options, reported, 1) === undefined} aria-label="Next option" onClick={() => go(1)}>
+            <Icon data={namedIcons['chevron-up']} /></button>
+        </div>
+      }
+      const [min, max, stepSize] = [node.min, node.max, node.step]
+      const value = isNumber(reported) ? reported : min
       const send = (next: number) => {
-        const clamped = Math.min(node.max, Math.max(node.min, next))
+        const clamped = Math.min(max, Math.max(min, next))
         if (ready && clamped !== value) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg]: clamped } })
       }
       return <div key={path} {...common} className="hd2-stepper" role="group" aria-label={`${label} ${node.action}`} {...holdGesture}>
-        <button type="button" disabled={!ready || value <= node.min} aria-label="Decrease" onClick={() => send(value - node.step)}>
+        <button type="button" disabled={!ready || value <= min} aria-label="Decrease" onClick={() => send(value - stepSize)}>
           <Icon data={namedIcons.minus} /></button>
         <span className="hd2-stepper-value"><Transition kind={node.transition ?? 'numberRoll'} value={String(value)}>{display(value)}</Transition></span>
-        <button type="button" disabled={!ready || value >= node.max} aria-label="Increase" onClick={() => send(value + node.step)}>
+        <button type="button" disabled={!ready || value >= max} aria-label="Increase" onClick={() => send(value + stepSize)}>
           <Icon data={namedIcons.plus} /></button>
       </div>
     }

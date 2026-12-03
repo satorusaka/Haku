@@ -174,3 +174,24 @@ test('a repeat over fixed choices gives each item its label and icon', () => {
   const args = { mode: { bind: 'item' } }
   assert.deepEqual(entries.map(entry => evaluate(args.mode, inside(entry))), ['cool', 'heat'])
 })
+
+test('a list stepper moves through its options without wrapping', async () => {
+  const { listOptions, stepOption, optionLabel } = await import('../src/v2/list-stepper.ts')
+  const options = ['auto', 'low', 'high']
+  assert.equal(stepOption(options, 'low', 1), 'high')
+  assert.equal(stepOption(options, 'low', -1), 'auto')
+  assert.equal(stepOption(options, 'high', 1), undefined)
+  assert.equal(stepOption(options, 'auto', -1), undefined)
+  assert.deepEqual(listOptions(['a', 3, null, 'b']), ['a', 'b'])
+  assert.deepEqual(listOptions(undefined), [])
+  assert.equal(stepOption([], 'low', 1), undefined)
+  assert.equal(optionLabel('quiet'), 'Quiet')
+})
+
+test('a value outside the options steps up to the first option and cannot step down', async () => {
+  const { stepOption } = await import('../src/v2/list-stepper.ts')
+  const options = ['auto', 'low', 'high']
+  assert.equal(stepOption(options, 'turbo', 1), 'auto')
+  assert.equal(stepOption(options, 'turbo', -1), undefined)
+  assert.equal(stepOption(options, null, 1), 'auto')
+})

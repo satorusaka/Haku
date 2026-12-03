@@ -168,8 +168,12 @@ export type V2WidgetNode = Common & (
   | ({ type: 'button'; label?: V2Expression; icon?: V2IconRef; args?: Record<string, V2Expression>; presentation?: 'flat' | 'pill' } & Control & SurfaceContent)
   | ({ type: 'slider'; value: V2Expression; min: number; max: number; step: number; axis?: V2Axis; tap?: { action: string; value: V2Expression } } & Control & SurfaceContent)
   /** `limits` narrow min, max and step to the resource's own bounds (a thermostat's range) when they bind to numbers. */
-  | ({ type: 'stepper'; value: V2Expression; min: number; max: number; step: number; axis?: V2Axis; unit?: string;
-    limits?: { min?: V2Expression; max?: V2Expression; step?: V2Expression } } & Control & SurfaceContent)
+  | ({ type: 'stepper'; value: V2Expression; axis?: V2Axis; unit?: string;
+    limits?: { min?: V2Expression; max?: V2Expression; step?: V2Expression }
+    /** `split` draws the caption over the value on a divider that breaks around it, with the controls at one edge (`trailing` by default). */
+    presentation?: 'split'; caption?: V2Expression; controls?: 'leading' | 'trailing' }
+    & ({ min: number; max: number; step: number; options?: undefined } | { options: { bind: string }; min?: undefined; max?: undefined; step?: undefined })
+    & Control & SurfaceContent)
   | { type: 'slot'; slot: string }
 )
 
@@ -191,7 +195,7 @@ const common = {
 const control = { input: key, action: key }
 const axis = z.enum(['horizontal', 'vertical'])
 const content = { content: z.array(z.lazy(() => node)).min(1).max(8).optional() }
-const node: z.ZodType<V2WidgetNode> = z.lazy(() => z.discriminatedUnion('type', [
+const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type', [
   z.strictObject({
     ...common, type: z.literal('stack'), axis: z.enum(['vertical', 'horizontal']).optional(), gap: gap.optional(),
     align: z.enum(['start', 'center', 'end', 'stretch']).optional(), justify: z.enum(['start', 'center', 'end', 'between']).optional(),
@@ -247,13 +251,16 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => z.discriminatedUnion('type', 
     ...common, ...control, ...content, type: z.literal('slider'), value: expression, min: z.number(), max: z.number(), step: z.number().positive(),
     axis: axis.optional(), tap: z.strictObject({ action: key, value: expression }).optional(),
   }),
+  // A stepper steps through a range (min, max, step) or through a list of options; the two never mix.
   z.strictObject({
-    ...common, ...control, ...content, type: z.literal('stepper'), value: expression, min: z.number(), max: z.number(), step: z.number().positive(),
+    ...common, ...control, ...content, type: z.literal('stepper'), value: expression,
+    min: z.number().optional(), max: z.number().optional(), step: z.number().positive().optional(), options: items.optional(),
     axis: axis.optional(), unit: boundedText(8).optional(),
     limits: z.strictObject({ min: expression.optional(), max: expression.optional(), step: expression.optional() }).optional(),
+    presentation: z.literal('split').optional(), caption: expression.optional(), controls: z.enum(['leading', 'trailing']).optional(),
   }),
   z.strictObject({ ...common, type: z.literal('slot'), slot: key }),
-]))
+]) as unknown as z.ZodType<V2WidgetNode>))
 
 /** A background colour that names a palette entry, not an expression over the data. */
 export const isPaletteRef = (value: unknown): value is { palette: string } =>
@@ -584,14 +591,15 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
     // must take that type. Other arguments must be optional.
     const sent = required.size ? args.filter(([name]) => required.has(name)) : args
     const [only] = sent
-    const wanted = item.type === 'toggle' ? 'a true or false' : 'a number'
-    const fits = only && (item.type === 'toggle' ? only[1].type === 'boolean' : only[1].type === 'number' || only[1].type === 'integer')
+    const listed = item.type === 'stepper' && item.options !== undefined
+    const wanted = item.type === 'toggle' ? 'a true or false' : listed ? 'a text' : 'a number'
+    const fits = only && (item.type === 'toggle' ? only[1].type === 'boolean' : listed ? only[1].type === 'string' : only[1].type === 'number' || only[1].type === 'integer')
     if (sent.length !== 1 || !fits) {
       invalid([...path, 'action'], `A ${item.type} sends ${wanted} value, so ${action} must take one required argument of that type.`)
       return
     }
     const schema = only[1]
-    if (item.type !== 'toggle' && (schema.type === 'number' || schema.type === 'integer')) {
+    if (item.type !== 'toggle' && item.min !== undefined && (schema.type === 'number' || schema.type === 'integer')) {
       if (schema.minimum !== undefined && item.min < schema.minimum) invalid([...path, 'min'], `${action} takes ${only[0]} from ${schema.minimum}.`)
       if (schema.maximum !== undefined && item.max > schema.maximum) invalid([...path, 'max'], `${action} takes ${only[0]} up to ${schema.maximum}.`)
       if (schema.type === 'integer' && (!Number.isInteger(item.min) || !Number.isInteger(item.step))) {
@@ -687,6 +695,22 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
           if (item.type === 'stepper') for (const field of ['min', 'max', 'step'] as const) {
             if (item.limits?.[field] !== undefined) checkExpression(item.limits[field], [...at, 'limits', field], ctx)
           }
+          if (item.type === 'stepper') {
+            const given = [item.min, item.max, item.step].filter(field => field !== undefined).length
+            if (item.options !== undefined) {
+              if (given) invalid([...at, 'options'], 'A stepper steps through options or through a min, max and step, not both.')
+              if (item.limits || item.unit !== undefined) invalid([...at, 'options'], 'A list stepper takes no limits or unit.')
+            } else if (given !== 3) invalid([...at, 'min'], 'A stepper needs min, max and step, or options.')
+            if (item.caption !== undefined) {
+              if (item.presentation !== 'split') invalid([...at, 'caption'], 'A caption goes with presentation split.')
+              else checkExpression(item.caption, [...at, 'caption'], ctx)
+            }
+            if (item.controls !== undefined && item.presentation !== 'split') invalid([...at, 'controls'], 'controls goes with presentation split.')
+          }
+          if (item.type === 'stepper' && item.options) {
+            const element = checkList(item.options.bind, [...at, 'options'], ctx)
+            if (element && element.type !== 'string') invalid([...at, 'options'], `${item.options.bind} is not a list of text.`)
+          }
           if (item.content && ctx.inRepeat) invalid([...at, 'content'], 'A surface control may not sit in a repeat.')
           checkControl(item, at)
           if (item.type === 'button') {
@@ -696,7 +720,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
           } else {
             checkExpression(item.value, [...at, 'value'], ctx)
             if (item.type === 'toggle' && item.mixed !== undefined) checkExpression(item.mixed, [...at, 'mixed'], ctx)
-            if (item.type !== 'toggle' && item.min >= item.max) invalid([...at, 'min'], `A ${item.type} runs from a lower min to a higher max.`)
+            if (item.type !== 'toggle' && item.min !== undefined && item.max !== undefined && item.min >= item.max) invalid([...at, 'min'], `A ${item.type} runs from a lower min to a higher max.`)
           }
           if (item.type === 'slider' && item.tap) {
             // A tap on a slider toggles power: the tap action sends the opposite of its value, as a toggle does.

@@ -29,6 +29,8 @@ export const iconSources: Record<V2IconName, IconSource> = {
   'car': phosphor('car'),
   'chart': phosphor('chart-line'),
   'check': phosphor('check-circle'),
+  'chevron-down': phosphor('caret-down'),
+  'chevron-up': phosphor('caret-up'),
   'clock': phosphor('clock'),
   'cloud': phosphor('cloud'),
   'coffee': phosphor('coffee'),

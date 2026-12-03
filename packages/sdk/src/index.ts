@@ -119,7 +119,7 @@ export const Chart = (kind: Of<'chart'>['kind'], series: string, limit: number, 
 
 // Controls: each names the input and an action its capability declares. A control at a layout's root is a surface
 // control (ADR-032): the whole tile is the target and `content` draws on its surface.
-type ControlOptions<T extends 'toggle' | 'button' | 'slider' | 'stepper'> = Omit<Of<T>, 'type' | 'input' | 'action' | 'value' | 'min' | 'max' | 'step'>
+type ControlOptions<T extends 'toggle' | 'button' | 'slider' | 'stepper'> = Omit<Of<T>, 'type' | 'input' | 'action' | 'value' | 'min' | 'max' | 'step' | 'options'>
 export const Toggle = (input: string, action: string, value: Expr, options: ControlOptions<'toggle'> = {}): V2WidgetNode => ({ type: 'toggle', ...options, input, action, value })
 export const Button = (input: string, action: string, options: Options<'button', 'input' | 'action'> = {}): V2WidgetNode =>
   ({ type: 'button', ...options, input, action })
@@ -127,6 +127,9 @@ export const Slider = (input: string, action: string, value: Expr, range: { min:
   ({ type: 'slider', ...options, input, action, value, min: range.min, max: range.max, step: range.step ?? 1 })
 export const Stepper = (input: string, action: string, value: Expr, range: { min: number; max: number; step?: number }, options: ControlOptions<'stepper'> = {}): V2WidgetNode =>
   ({ type: 'stepper', ...options, input, action, value, min: range.min, max: range.max, step: range.step ?? 1 })
+/** A stepper through a list of text options (a fan mode): up is the next option, down the previous; the action gets the option. */
+export const ListStepper = (input: string, action: string, value: Expr, items: string | { bind: string }, options: ControlOptions<'stepper'> = {}): V2WidgetNode =>
+  ({ type: 'stepper', ...options, input, action, value, options: typeof items === 'string' ? { bind: items } : items })
 export const Slot = (name: string): V2WidgetNode => ({ type: 'slot', slot: name })
 
 /** Templates over the surface controls (ADR-032): templates.Switch, IconSwitch, Button, Slider, Stepper, Readout, Media. */

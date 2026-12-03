@@ -281,3 +281,11 @@ test('Repeat takes a bind or an expression for its items, and a where', () => {
   const node = Repeat(items, 4, Icon({ item: 'icon' }), { where })
   assert.deepEqual([node.items, node.where, node.template.icon], [items, where, { item: 'icon' }])
 })
+
+test('ListStepper builds a stepper over options, and Stepper keeps its range', async () => {
+  const { ListStepper, Stepper } = await import('@haku/sdk')
+  const fan = ListStepper('climate', 'setFanMode', { bind: 'climate.fanMode' }, 'climate.fanModes', { presentation: 'split', caption: 'Fan mode', controls: 'leading' })
+  assert.deepEqual(fan, { type: 'stepper', presentation: 'split', caption: 'Fan mode', controls: 'leading', input: 'climate', action: 'setFanMode',
+    value: { bind: 'climate.fanMode' }, options: { bind: 'climate.fanModes' } })
+  assert.equal(Stepper('x', 'setTarget', { bind: 'x.target' }, { min: 1, max: 5 }).step, 1)
+})

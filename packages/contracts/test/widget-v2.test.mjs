@@ -421,3 +421,35 @@ test('v2RepeatItemSetting finds the list setting a repeat walks', () => {
   assert.deepEqual(v2ListItemChoice(optionsList, 'auto'), { label: 'auto' })
   assert.equal(v2ListItemChoice({ kind: 'text', label: 'T', default: 'a' }, 'a'), null)
 })
+
+const withStepper = stepper => {
+  const pkg = structuredClone(withSettings({}, { climate: { capability: 'climate.control.v1' } }))
+  pkg.layouts[0].root.children = pkg.layouts[0].root.children.slice(0, 3) // earlier tests push onto the shared fixture
+  pkg.layouts[0].root.children.push({ type: 'stepper', input: 'climate', ...stepper })
+  return v2WidgetPackageSchema.safeParse(pkg)
+}
+const fan = { action: 'setFanMode', value: { bind: 'climate.fanMode' }, options: { bind: 'climate.fanModes' } }
+
+test('a list stepper takes options in place of min, max and step', () => {
+  const ok = withStepper({ ...fan, presentation: 'split', caption: 'Fan mode', controls: 'leading' })
+  assert.ok(ok.success, JSON.stringify(ok.error?.issues))
+  assert.ok(withStepper(fan).success)
+  assert.equal(withStepper({ ...fan, min: 0 }).success, false)
+  assert.equal(withStepper({ ...fan, step: 1 }).success, false)
+  assert.equal(withStepper({ action: 'setFanMode', value: { bind: 'climate.fanMode' } }).success, false)
+  assert.equal(withStepper({ action: 'setTarget', value: { bind: 'climate.target' }, min: 1, max: 5, step: 1, options: { bind: 'climate.fanModes' } }).success, false)
+  // The options must be a list of strings, and the action must take a string.
+  assert.equal(withStepper({ ...fan, options: { bind: 'climate.target' } }).success, false)
+  assert.equal(withStepper({ ...fan, action: 'setTarget' }).success, false)
+})
+
+test('split presentation, caption and controls belong to steppers only, and caption needs split', () => {
+  const numeric = { action: 'setTarget', value: { bind: 'climate.target' }, min: 16, max: 30, step: 0.5 }
+  assert.ok(withStepper({ ...numeric, presentation: 'split', caption: 'Target' }).success)
+  assert.equal(withStepper({ ...numeric, caption: 'Target' }).success, false)
+  assert.equal(withStepper({ ...numeric, controls: 'leading' }).success, false)
+  const toggle = structuredClone(withSettings({}, { climate: { capability: 'climate.control.v1' } }))
+  toggle.layouts[0].root.children = toggle.layouts[0].root.children.slice(0, 3)
+  toggle.layouts[0].root.children.push({ type: 'toggle', input: 'climate', action: 'setPower', value: { bind: 'climate.isOn' }, presentation: 'split' })
+  assert.equal(v2WidgetPackageSchema.safeParse(toggle).success, false)
+})

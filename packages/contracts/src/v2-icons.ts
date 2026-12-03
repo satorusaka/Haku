@@ -20,6 +20,8 @@ export const v2IconNames = [
   'car',
   'chart',
   'check',
+  'chevron-down',
+  'chevron-up',
   'clock',
   'cloud',
   'coffee',
