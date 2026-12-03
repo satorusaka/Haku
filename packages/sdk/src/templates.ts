@@ -222,7 +222,7 @@ export function Media({ input, label = 'Now playing' }: MediaOptions): Layouts<'
       Image(field('artwork'), { fit: 'fill' }),
       VStack([
         VStack([
-          Caption(label, { lines: 1, overflow: 'marquee' }),
+          Caption(label, { lines: 1, overflow: 'marquee', case: 'original', color: 'secondary' }),
           // The widget's status (No reply, Stale) takes the artist's line while there is one.
           VStack([
             Title(fallback(field('title'), 'Nothing playing'), { lines: 1, overflow: 'marquee' }),

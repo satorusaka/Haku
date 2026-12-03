@@ -490,3 +490,30 @@ test('split presentation, caption and controls belong to steppers only, and capt
   toggle.layouts[0].root.children.push({ type: 'toggle', input: 'climate', action: 'setPower', value: { bind: 'climate.isOn' }, presentation: 'split' })
   assert.equal(v2WidgetPackageSchema.safeParse(toggle).success, false)
 })
+
+test('general layout options: grow, original case, a small icon, a square image, a low scrim and a layout padding (HAK-145)', () => {
+  const media = {
+    ...light,
+    layouts: [{
+      footprint: '4x4', padding: 5,
+      background: { kind: 'image', source: { bind: 'light.level' }, scrim: 'low' },
+      root: {
+        type: 'stack', children: [
+          { type: 'text', text: 'Now playing', role: 'caption', case: 'original', grow: true },
+          { type: 'icon', icon: { name: 'power' }, size: 'small' },
+          { type: 'image', source: { bind: 'light.level' }, aspect: 'square' },
+        ],
+      },
+    }],
+  }
+  assert.deepEqual(messages(v2WidgetPackageSchema.safeParse(media)), undefined)
+  const bad = structuredClone(media)
+  bad.layouts[0].padding = 9
+  bad.layouts[0].background.scrim = 'high'
+  bad.layouts[0].root.children[0].case = 'upper'
+  bad.layouts[0].root.children[1].size = 'large'
+  bad.layouts[0].root.children[2].aspect = 'wide'
+  assert.deepEqual(paths(v2WidgetPackageSchema.safeParse(bad)).sort(), [
+    'layouts.0.background.scrim', 'layouts.0.padding', 'layouts.0.root.children.0.case', 'layouts.0.root.children.1.size', 'layouts.0.root.children.2.aspect',
+  ])
+})

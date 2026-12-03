@@ -125,6 +125,8 @@ const imageSource = z.union([z.strictObject({ asset: key }), z.strictObject({ bi
 type Common = {
   id?: string
   when?: V2Expression
+  /** Takes an equal share of the space its stack leaves, and may shrink below its content (which then clips or scrolls). */
+  grow?: boolean
   accent?: boolean
   priority?: 'required' | 'preferred' | 'optional'
   transition?: z.infer<typeof transition>
@@ -147,11 +149,12 @@ export type V2WidgetNode = Common & (
   /** An inset screen for dense data (charts, dot matrices, lists): the only place a widget draws a well (ADR-032). */
   | { type: 'well'; axis?: 'vertical' | 'horizontal'; gap?: number; align?: 'start' | 'center' | 'end' | 'stretch'; justify?: 'start' | 'center' | 'end' | 'between'; children: V2WidgetNode[] }
   | { type: 'spacer' }
-  | { type: 'text'; text: V2Expression; role: z.infer<typeof typeRole>; weight?: 'regular' | 'medium' | 'bold'; lines?: number; overflow?: 'marquee'; color?: V2Color }
+  | { type: 'text'; text: V2Expression; role: z.infer<typeof typeRole>; weight?: 'regular' | 'medium' | 'bold'; lines?: number; overflow?: 'marquee'; case?: 'original'; color?: V2Color }
   | { type: 'value'; value: V2Expression; unit?: V2Expression; role?: z.infer<typeof typeRole>; weight?: 'regular' | 'medium' | 'bold'; tabular?: boolean; color?: V2Color }
   /** `fill`, when true, draws the filled glyph: for a state the glyph alone shows (locked, detected, active). */
-  | { type: 'icon'; icon: V2IconRef; fill?: V2Expression; color?: V2Color }
-  | { type: 'image'; source: { asset: string } | { bind: string }; fit?: 'fit' | 'fill' }
+  | { type: 'icon'; icon: V2IconRef; fill?: V2Expression; size?: 'small'; color?: V2Color }
+  /** `aspect: square` draws the largest square its stack has room for (a cover). */
+  | { type: 'image'; source: { asset: string } | { bind: string }; fit?: 'fit' | 'fill'; aspect?: 'square' }
   | { type: 'time'; hourCycle?: V2Expression }
   /** Today's date: `long` (Saturday 21 Nov), `short` (Sat 21), `weekday` (Saturday), `day` (21) or `monthYear` (November 2026). */
   | { type: 'date'; style: 'long' | 'short' | 'weekday' | 'day' | 'monthYear'; role?: z.infer<typeof typeRole> }
@@ -192,6 +195,7 @@ const iconRef = z.union([
 const common = {
   id: key.optional(),
   when: expression.optional(),
+  grow: z.boolean().optional(),
   accent: z.boolean().optional(),
   priority: z.enum(['required', 'preferred', 'optional']).optional(),
   transition: transition.optional(),
@@ -215,11 +219,13 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type',
   z.strictObject({ ...common, type: z.literal('spacer') }),
   z.strictObject({
     ...common, type: z.literal('text'), text: expression, role: typeRole, weight: z.enum(['regular', 'medium', 'bold']).optional(),
-    lines: z.int().min(1).max(4).optional(), overflow: z.literal('marquee').optional(), color: color.optional(),
+    lines: z.int().min(1).max(4).optional(), overflow: z.literal('marquee').optional(),
+    /** `original` keeps the text's own case where its role would change it (a caption is upper case). */
+    case: z.literal('original').optional(), color: color.optional(),
   }),
   z.strictObject({ ...common, type: z.literal('value'), value: expression, unit: expression.optional(), role: typeRole.optional(), weight: z.enum(['regular', 'medium', 'bold']).optional(), tabular: z.boolean().optional(), color: color.optional() }),
-  z.strictObject({ ...common, type: z.literal('icon'), icon: iconRef, fill: expression.optional(), color: color.optional() }),
-  z.strictObject({ ...common, type: z.literal('image'), source: imageSource, fit: z.enum(['fit', 'fill']).optional() }),
+  z.strictObject({ ...common, type: z.literal('icon'), icon: iconRef, fill: expression.optional(), size: z.literal('small').optional(), color: color.optional() }),
+  z.strictObject({ ...common, type: z.literal('image'), source: imageSource, fit: z.enum(['fit', 'fill']).optional(), aspect: z.literal('square').optional() }),
   z.strictObject({ ...common, type: z.literal('time'), hourCycle: expression.optional() }),
   z.strictObject({ ...common, type: z.literal('date'), style: z.enum(['long', 'short', 'weekday', 'day', 'monthYear']), role: typeRole.optional() }),
   z.strictObject({
@@ -287,7 +293,8 @@ const background = z.discriminatedUnion('kind', [
     when: expression.optional(),
   }),
   z.strictObject({ kind: z.literal('gradient'), from: z.strictObject({ palette: key }), to: z.strictObject({ palette: key }), angle: z.int().min(0).max(359).optional() }),
-  z.strictObject({ kind: z.literal('image'), source: imageSource, when: expression.optional() }),
+  // `scrim: low` darkens only the foot of the image, under the text, rather than the lower two thirds.
+  z.strictObject({ kind: z.literal('image'), source: imageSource, scrim: z.literal('low').optional(), when: expression.optional() }),
 ])
 
 const shape = z.enum(['standard', 'capsule'])
@@ -297,6 +304,8 @@ const layout = z.strictObject({
   shape: shape.optional(),
   /** Overrides the package's background for this footprint, such as full-bleed artwork on a large Media tile. */
   background: background.optional(),
+  /** The tile's inset for this footprint, in spacing units (4 px on the reference display); 3.5 by default. */
+  padding: z.number().min(1).max(8).multipleOf(0.5).optional(),
   root: node,
   ambient: node.optional(),
   interactive: node.optional(),

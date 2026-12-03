@@ -36,14 +36,14 @@ const holdGesture = { onPointerDown: (event: PointerEvent) => event.stopPropagat
  * A named icon in Regular or Fill (Phosphor's 256 grid), or a bundled SVG. Fill marks a state the glyph shows: a lit
  * switch, an active chip, or an icon node whose `fill` is true. Media transport glyphs are always filled.
  */
-export function Icon({ data, weight = 'regular', label, color }: { data: IconData | string | undefined; weight?: IconWeight; label?: string; color?: string }) {
+export function Icon({ data, weight = 'regular', label, color, size }: { data: IconData | string | undefined; weight?: IconWeight; label?: string; color?: string; size?: 'small' }) {
   if (!data) return null
   if (typeof data === 'string') {
     // Bundled icons were checked at import (no scripts, handlers or external links) and draw in currentColor.
-    return <span className="hd2-icon" role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}
+    return <span className="hd2-icon" data-size={size} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}
       style={{ color }} dangerouslySetInnerHTML={{ __html: data }} />
   }
-  return <svg className="hd2-icon" viewBox="0 0 256 256" fill="currentColor" data-weight={weight} role={label ? 'img' : undefined} aria-label={label}
+  return <svg className="hd2-icon" viewBox="0 0 256 256" fill="currentColor" data-weight={weight} data-size={size} role={label ? 'img' : undefined} aria-label={label}
     aria-hidden={label ? undefined : true} style={{ color }}>
     {data[weight].map((d, index) => <path key={index} d={d} />)}
   </svg>
@@ -93,7 +93,7 @@ function Slider({ node, context, path }: { node: RangeNode; context: Context; pa
 }
 
 export function renderPrimitive(node: V2WidgetNode, context: Context, path: string): ReactNode {
-  const common = { 'data-priority': node.priority, 'data-accent': node.accent || undefined }
+  const common = { 'data-priority': node.priority, 'data-accent': node.accent || undefined, 'data-grow': node.grow || undefined }
   switch (node.type) {
     case 'grid':
       return <div key={path} {...common} className="hd2-grid" style={{ gridTemplateColumns: `repeat(${node.columns}, minmax(0, 1fr))`, ...gapStyle(node.gap) }}>
@@ -107,7 +107,7 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
       // A lit switch or slider surface fills its glyph, so state never rests on colour alone (ADR-032). An icon switch's
       // chip is the exception: its lit chip shows the state and the glyph stays Regular.
       const filled = node.fill === undefined ? !!context.surface?.lit && !context.surface.chip : truthy(evaluate(node.fill, context.scope))
-      const icon = <Icon key={path} data={iconData(node.icon, context)} weight={filled ? 'fill' : 'regular'} color={resolveColor(node.color, context, node.accent, 'fill')} />
+      const icon = <Icon key={path} data={iconData(node.icon, context)} weight={filled ? 'fill' : 'regular'} size={node.size} color={resolveColor(node.color, context, node.accent, 'fill')} />
       // On an icon switch the glyph sits in a 40 px chip, lit with the key when the switch is on (ADR-032).
       return context.surface?.chip ? <span key={path} className="hd2-chip" data-lit={context.surface.lit || undefined}>{icon}</span> : icon
     }
@@ -115,10 +115,10 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
       const source = 'asset' in node.source
         ? context.manifest.assets?.images?.[node.source.asset]?.path
         : evaluate(node.source, context.scope)
-      if (typeof source !== 'string' || !source) return <span key={path} className="hd2-image" data-empty aria-hidden />
+      if (typeof source !== 'string' || !source) return <span key={path} className="hd2-image" data-empty data-aspect={node.aspect} aria-hidden />
       const src = 'asset' in node.source ? context.assetUrl(source) : source
       return <Transition key={path} kind={node.transition ?? 'crossfade'} value={src}>
-        <img className="hd2-image" src={src} alt="" data-fit={node.fit ?? 'fill'} loading="lazy" decoding="async" />
+        <img className="hd2-image" src={src} alt="" data-fit={node.fit ?? 'fill'} data-aspect={node.aspect} loading="lazy" decoding="async" />
       </Transition>
     }
     case 'repeat': {

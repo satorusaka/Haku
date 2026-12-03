@@ -152,6 +152,7 @@ type Footprint = `${number}x${number}` | 'full'
 type LayoutSpec = V2WidgetNode | {
   root: V2WidgetNode; ambient?: V2WidgetNode; interactive?: V2WidgetNode; slots?: Record<string, { footprint: Footprint }>
   shape?: V2WidgetPackage['layouts'][number]['shape']; background?: V2WidgetPackage['layouts'][number]['background']
+  padding?: V2WidgetPackage['layouts'][number]['padding']
 }
 
 export type WidgetSpec = {

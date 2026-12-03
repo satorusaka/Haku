@@ -106,7 +106,7 @@ function background(context: Context, bg: V2WidgetPackage['layouts'][number]['ba
   if (typeof url !== 'string' || !url) return { style: {} }
   const src = 'asset' in bg.source ? context.assetUrl(url) : url
   return { on: 'dark', style: {
-    backgroundImage: `linear-gradient(var(--hd2-artwork-scrim, #0000 30%, #000a)), url("${src.replace(/["\\]/g, '')}")`,
+    backgroundImage: `linear-gradient(${bg.scrim === 'low' ? '#0000 67%, #0007' : '#0000 30%, #000a'}), url("${src.replace(/["\\]/g, '')}")`,
     backgroundSize: 'cover', backgroundPosition: 'center',
   } }
 }
@@ -157,10 +157,10 @@ export function controlArgument(context: Context, input: string, action: string)
 
 export function renderNode(node: V2WidgetNode, context: Context, path: string): ReactNode {
   if (node.when !== undefined && !truthy(evaluate(node.when, context.scope))) return null
-  const common = { 'data-priority': node.priority, 'data-accent': node.accent || undefined }
+  const common = { 'data-priority': node.priority, 'data-accent': node.accent || undefined, 'data-grow': node.grow || undefined }
   switch (node.type) {
     case 'stack': case 'well':
-      return <div key={path} {...common} className={node.type === 'well' ? 'hd2-stack hd2-well' : 'hd2-stack'} data-node-id={node.id}
+      return <div key={path} {...common} className={node.type === 'well' ? 'hd2-stack hd2-well' : 'hd2-stack'}
         data-axis={node.axis ?? 'vertical'} data-align={node.align} data-justify={node.justify}
         style={{ gap: `calc(var(--hd2-space) * ${node.gap ?? 1.5})` }}>
         {node.children.map((child, index) => renderNode(child, context, `${path}.${index}`))}
@@ -172,7 +172,7 @@ export function renderNode(node: V2WidgetNode, context: Context, path: string): 
       const role = typeRoles[node.role]
       // A line showing the widget's status takes the status tone (a red dot for Rejected, amber for Stale).
       const tone = isStatusBind(node.text) && context.scope.status ? context.statusTone : undefined
-      return <span key={path} {...common} className="hd2-text" data-role={node.role} data-status-tone={tone} data-overflow={node.overflow} title={text} style={{
+      return <span key={path} {...common} className="hd2-text" data-role={node.role} data-status-tone={tone} data-overflow={node.overflow} data-case={node.case} title={text} style={{
         color: resolveColor(node.color, context, node.accent), fontWeight: node.weight === 'bold' ? 650 : node.weight === 'medium' ? 500 : role.weight,
         WebkitLineClamp: node.lines ?? (node.role === 'body' ? 6 : node.role === 'title' ? 2 : 1),
       }}>{node.overflow === 'marquee'
@@ -360,10 +360,11 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
   const inLine = !!root && !!scope.status && showsStatus(root)
   const shape = v2LayoutShape(manifest, footprint)
   const article = {
-    className: 'hd2', 'aria-label': label, 'data-widget-key': manifest.key, 'data-shape': shape, 'data-footprint': footprint, 'data-on': bg.on, 'data-compact': cols === 1 || rows === 1,
+    className: 'hd2', 'aria-label': label, 'data-shape': shape, 'data-footprint': footprint, 'data-on': bg.on, 'data-compact': cols === 1 || rows === 1,
     'data-stale': note === 'Stale',
     // ADR-032 states: stale and unavailable dim the tile and turn the lit tint into an outline; read-only drops pressed depth.
-    'data-state': note === 'Stale' ? 'stale' : note === 'No data' ? 'unavailable' : note === 'Read-only' ? 'readonly' : undefined, 'data-thin': (cols === 1 || rows === 1) && footprint !== 'full' ? (rows === 1 ? 'row' : 'column') : undefined, style: bg.style,
+    'data-state': note === 'Stale' ? 'stale' : note === 'No data' ? 'unavailable' : note === 'Read-only' ? 'readonly' : undefined, 'data-thin': (cols === 1 || rows === 1) && footprint !== 'full' ? (rows === 1 ? 'row' : 'column') : undefined,
+    style: layout?.padding === undefined ? bg.style : { ...bg.style, padding: `calc(var(--hd2-space) * ${layout.padding})` },
   }
   // Without a status line the status is a small mark in the corner, never over the content: a triangle for a warning, a
   // crossed circle for a failure, a dot for the rest, so it never rests on colour alone. The words stay in its name.

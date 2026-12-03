@@ -413,7 +413,7 @@
 [data-haku-display-theme] .hd2-stack[data-axis="horizontal"] > .hd2-bar:not([data-axis="vertical"]) { flex: 1; min-width: calc(var(--hd2-space) * 6); }
 /* Track progress: a 3 px line in the primary colour over a faint track (Media 4×2). */
 [data-haku-display-theme] .hd2-progress { flex: none; align-self: stretch; height: 3px; background: var(--hd2-fill-strong); }
-[data-haku-display-theme] .hd2-progress-group { display: flex; flex-direction: column; gap: 4px; }
+[data-haku-display-theme] .hd2-progress-group { display: flex; flex-direction: column; gap: var(--hd2-space); }
 [data-haku-display-theme] .hd2-progress-times {
   display: flex; justify-content: space-between; color: var(--hd2-secondary);
   font-size: var(--hd2-type-caption); line-height: 1.2; font-variant-numeric: tabular-nums;
@@ -511,13 +511,13 @@
 }
 [data-haku-display-theme] .hd2-slider[data-presentation="track"]:dir(rtl) { --hd2-track-angle: to left; }
 [data-haku-display-theme] .hd2-slider[data-presentation="track"]::before {
-  content: ""; position: absolute; inset-inline: 0; height: 4px; border-radius: 999px; pointer-events: none;
+  content: ""; position: absolute; inset-inline: 0; height: var(--hd2-space); border-radius: 999px; pointer-events: none;
   background: linear-gradient(var(--hd2-track-angle), var(--hd2-primary) var(--hd2-fill-pct), var(--hd2-fill-strong) var(--hd2-fill-pct));
 }
 [data-haku-display-theme] .hd2-slider[data-presentation="track"] input::-webkit-slider-thumb {
-  position: relative; width: 14px; height: 28px; background: var(--hd2-slider-thumb);
+  position: relative; width: calc(var(--hd2-space) * 3.5); height: calc(var(--hd2-space) * 7); background: var(--hd2-slider-thumb);
 }
-[data-haku-display-theme] .hd2-slider[data-presentation="track"] input::-moz-range-thumb { width: 14px; height: 28px; background: var(--hd2-slider-thumb); }
+[data-haku-display-theme] .hd2-slider[data-presentation="track"] input::-moz-range-thumb { width: calc(var(--hd2-space) * 3.5); height: calc(var(--hd2-space) * 7); background: var(--hd2-slider-thumb); }
 [data-haku-display-theme] .hd2-slider[data-unknown] input::-webkit-slider-thumb { opacity: 0; }
 [data-haku-display-theme] .hd2-slider[data-unknown] input::-moz-range-thumb { opacity: 0; }
 [data-haku-display-theme] .hd2-stepper { display: flex; align-items: center; justify-content: space-between; gap: var(--hd2-space); touch-action: manipulation; }
@@ -529,47 +529,17 @@
 [data-haku-display-theme][data-low-power] .hd2-ring-value,
 [data-haku-display-theme][data-low-power] .hd2-bar > span { transition: none; }
 
-/* The Media catalog uses the same text, controls and artwork across its footprints. */
-[data-haku-display-theme] .hd2[data-widget-key="haku.media"] {
-  --hd2-media-inset: calc(var(--hd2-space) * 5);
-  --hd2-artwork-scrim: #0000 67%, #0007;
-}
-[data-haku-display-theme] .hd2[data-widget-key="haku.media"]:is([data-footprint="4x6"], [data-footprint="6x3"]) { padding: var(--hd2-media-inset); }
-[data-haku-display-theme] .hd2[data-widget-key="haku.media"] [data-node-id="track-details"] { flex: 1 1 auto; }
-[data-haku-display-theme] .hd2[data-widget-key="haku.media"] [data-node-id="track-details"] > *,
-[data-haku-display-theme] .hd2[data-widget-key="haku.media"] [data-node-id="player-header"] > .hd2-text { min-width: 0; }
-[data-haku-display-theme] .hd2[data-widget-key="haku.media"] .hd2-button { max-width: none; }
-[data-haku-display-theme] .hd2[data-widget-key="haku.media"] :is([data-node-id="player-header"], [data-node-id="thumbnail-row"]) > :last-child:is(.hd2-button, .hd2-stack) {
-  margin-inline-end: calc(var(--hd2-space) * -1.5);
-}
-[data-haku-display-theme] .hd2[data-widget-key="haku.media"] [data-node-id="player-header"] { margin-block-start: calc(var(--hd2-space) * -2); }
-[data-haku-display-theme] .hd2[data-widget-key="haku.media"] [data-node-id="player-header"] > .hd2-text { flex: 1; }
-[data-haku-display-theme] .hd2[data-widget-key="haku.media"] [data-node-id="player-header"] > .hd2-button { flex: 0 0 44px; }
-[data-haku-display-theme] .hd2[data-widget-key="haku.media"] [data-node-id="transport"] > .hd2-stack { flex: 1 1 0; }
-[data-haku-display-theme] .hd2[data-widget-key="haku.media"][data-footprint="4x4"] [data-node-id="transport"] { flex: 0 1 52%; }
-[data-haku-display-theme] .hd2[data-widget-key="haku.media"][data-footprint="4x4"] [data-node-id="track-details"] { flex: 1 1 0; }
-[data-haku-display-theme] .hd2[data-widget-key="haku.media"][data-footprint="6x3"] [data-node-id="transport"] {
-  width: 68%; min-width: min(132px, 100%); align-self: center;
-}
-[data-haku-display-theme] .hd2[data-widget-key="haku.media"][data-footprint="4x2"] .hd2-text[data-role="caption"] { text-transform: none; color: var(--hd2-secondary); }
-[data-haku-display-theme] .hd2[data-widget-key="haku.media"][data-footprint="4x1"] { padding: calc(var(--hd2-space) * 2.5); }
-[data-haku-display-theme] .hd2[data-widget-key="haku.media"][data-footprint="4x1"] > .hd2-stack[data-axis="horizontal"] > .hd2-stack[data-node-id="compact-transport"] {
-  flex: 0 0 auto;
-}
-[data-haku-display-theme] .hd2[data-widget-key="haku.media"] [data-node-id="compact-transport"] .hd2-button { flex: 0 0 44px; }
-[data-haku-display-theme] .hd2[data-widget-key="haku.media"]:is([data-footprint="4x1"], [data-footprint="6x3"]) > .hd2-stack > :is(.hd2-image, .hd2-tr:has(> .hd2-image)):first-child {
-  --hd2-art: min(100cqh, 45cqw); margin: 0;
-}
-[data-haku-display-theme] .hd2[data-widget-key="haku.media"] [data-node-id="cover"] {
-  container-type: size; flex: 1; align-items: center;
-}
-[data-haku-display-theme] .hd2[data-widget-key="haku.media"] [data-node-id="cover"] > :is(.hd2-image, .hd2-tr) {
+/* Layout options any widget can use (the Media catalog does). `grow` takes an equal share of what the stack leaves and
+   may shrink below its content, so long text clips or scrolls rather than pushing its neighbours out. */
+[data-haku-display-theme] .hd2-stack > [data-grow] { flex: 1 1 0; min-width: 0; }
+[data-haku-display-theme] .hd2-stack[data-align="center"] > .hd2-text { max-width: 100%; }
+[data-haku-display-theme] .hd2-text[data-case="original"] { text-transform: none; }
+[data-haku-display-theme] .hd2-icon[data-size="small"] { width: calc(var(--hd2-space) * 3.5); height: calc(var(--hd2-space) * 3.5); }
+/* A square image is the largest square its stack has room for, centred (a cover). */
+[data-haku-display-theme] .hd2-stack:has(> :is(.hd2-image[data-aspect="square"], .hd2-tr > .hd2-image[data-aspect="square"])) { container-type: size; align-items: center; justify-content: center; }
+[data-haku-display-theme] .hd2-stack > :is(.hd2-image[data-aspect="square"], .hd2-tr:has(> .hd2-image[data-aspect="square"])) {
   flex: none; width: min(100cqw, 100cqh); height: min(100cqw, 100cqh);
 }
-[data-haku-display-theme] .hd2[data-widget-key="haku.media"][data-footprint="4x6"] [data-node-id="track-details"] { flex: none; text-align: center; }
-[data-haku-display-theme] .hd2[data-widget-key="haku.media"][data-footprint="4x6"] :is(.hd2-progress-group, [data-node-id="volume"]) { margin-inline: 9px; }
-[data-haku-display-theme] .hd2[data-widget-key="haku.media"] [data-node-id="player-controls"] { display: grid; grid-template-columns: 44px 1fr 44px; }
-[data-haku-display-theme] .hd2[data-widget-key="haku.media"] [data-node-id="volume"] > .hd2-icon { width: 14px; height: 14px; }
 
 /* Regions (HAK-144): a control that owns part of a tile, to the tile's edges, behind a hairline: the target stepper of a
    climate tile. The tile splits in halves around it, as beside a well. */
