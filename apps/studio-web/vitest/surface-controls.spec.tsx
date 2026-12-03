@@ -385,4 +385,16 @@ describe('nested regions', () => {
     fireEvent.click(screen.getByText('Power'))
     expect(intents.map(intent => [intent.action, intent.args])).toEqual([['setPower', { isOn: false }]])
   })
+
+  it('renders the markup the region geometry selectors in style.css key on', () => {
+    mount('climate.control.v1', '4x2', root, report, ['setTarget', 'setPower'])
+    const tile = document.querySelector('.hd2') as HTMLElement
+    const column = tile.querySelector(':scope > .hd2-stack') as HTMLElement
+    expect(column.getAttribute('data-axis')).not.toBe('horizontal')
+    const row = column.querySelector(':scope > .hd2-stack') as HTMLElement
+    expect(row).toHaveAttribute('data-axis', 'horizontal')
+    expect(row.matches(':has(> .hd2-region)')).toBe(true)
+    expect(row.querySelectorAll(':scope > .hd2-region')).toHaveLength(2)
+    expect(row.firstElementChild).toHaveAttribute('data-control', 'stepper')
+  })
 })

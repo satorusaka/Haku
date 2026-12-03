@@ -456,13 +456,25 @@
 /* Regions (HAK-144): a control that owns part of a tile, to the tile's edges, behind a hairline: the target stepper of a
    climate tile. The tile splits in halves around it, as beside a well. */
 [data-haku-display-theme] .hd2-region { position: relative; display: flex; flex: 1 1 0; min-width: 0; align-self: stretch; margin-block: calc(-1 * var(--hd2-pad)); color: inherit; }
-[data-haku-display-theme] .hd2 > .hd2-stack[data-axis="horizontal"]:has(> .hd2-region) { gap: 0; }
+[data-haku-display-theme] .hd2 > .hd2-stack[data-axis="horizontal"]:has(> .hd2-region),
+[data-haku-display-theme] .hd2 > .hd2-stack:not([data-axis="horizontal"]) > .hd2-stack[data-axis="horizontal"]:has(> .hd2-region) { gap: 0; }
 /* The region's hairline sits on the tile's centre line: the other half is half the stack, the region the rest. */
-[data-haku-display-theme] .hd2 > .hd2-stack[data-axis="horizontal"]:has(> .hd2-region) { align-self: stretch; align-items: stretch; }
-[data-haku-display-theme] .hd2 > .hd2-stack[data-axis="horizontal"]:has(> .hd2-region) > :not(.hd2-region) { flex: 0 0 50%; box-sizing: border-box; min-width: 0; padding-inline-end: var(--hd2-pad); }
-[data-haku-display-theme] .hd2 > .hd2-stack[data-axis="horizontal"] > .hd2-region:not(:first-child) { border-inline-start: 1px solid var(--hd2-hairline); }
+[data-haku-display-theme] .hd2 > .hd2-stack[data-axis="horizontal"]:has(> .hd2-region),
+[data-haku-display-theme] .hd2 > .hd2-stack:not([data-axis="horizontal"]) > .hd2-stack[data-axis="horizontal"]:has(> .hd2-region) { align-self: stretch; align-items: stretch; }
+[data-haku-display-theme] .hd2 > .hd2-stack[data-axis="horizontal"]:has(> .hd2-region) > :not(.hd2-region),
+[data-haku-display-theme] .hd2 > .hd2-stack:not([data-axis="horizontal"]) > .hd2-stack[data-axis="horizontal"]:has(> .hd2-region) > :not(.hd2-region) { flex: 0 0 50%; box-sizing: border-box; min-width: 0; padding-inline-end: var(--hd2-pad); }
+[data-haku-display-theme] .hd2 > .hd2-stack[data-axis="horizontal"] > .hd2-region:not(:first-child),
+[data-haku-display-theme] .hd2 > .hd2-stack:not([data-axis="horizontal"]) > .hd2-stack[data-axis="horizontal"] > .hd2-region:not(:first-child) { border-inline-start: 1px solid var(--hd2-hairline); }
 [data-haku-display-theme] .hd2 > .hd2-stack[data-axis="horizontal"] > .hd2-region:last-child { margin-inline-end: calc(-1 * var(--hd2-pad)); }
 [data-haku-display-theme] .hd2 > .hd2-stack[data-axis="horizontal"] > .hd2-region:first-child { margin-inline-start: calc(-1 * var(--hd2-pad)); }
+/* A row of regions inside a vertical root (nested regions, ADR-032 amendment): the row takes an equal share of the tile's
+   height and bleeds to the tile's left and right edges, and to the top edge if it is the first row or the bottom edge if it
+   is the last, never into a sibling above or below. Its regions fill the row, so a tap anywhere in a quadrant lands on its
+   control. The region's own block bleed is off: the row carries it. */
+[data-haku-display-theme] .hd2 > .hd2-stack:not([data-axis="horizontal"]) > .hd2-stack[data-axis="horizontal"]:has(> .hd2-region) { flex: 1 1 0; min-height: 0; margin-inline: calc(-1 * var(--hd2-pad)); }
+[data-haku-display-theme] .hd2 > .hd2-stack:not([data-axis="horizontal"]) > .hd2-stack[data-axis="horizontal"]:has(> .hd2-region):first-child { margin-block-start: calc(-1 * var(--hd2-pad)); }
+[data-haku-display-theme] .hd2 > .hd2-stack:not([data-axis="horizontal"]) > .hd2-stack[data-axis="horizontal"]:has(> .hd2-region):last-child { margin-block-end: calc(-1 * var(--hd2-pad)); }
+[data-haku-display-theme] .hd2 > .hd2-stack:not([data-axis="horizontal"]) > .hd2-stack[data-axis="horizontal"] > .hd2-region { margin-block: 0; }
 [data-haku-display-theme] .hd2-region[data-interactive] .hd2-surface { cursor: pointer; }
 [data-haku-display-theme] .hd2-region .hd2-icon { width: var(--hd2-icon); height: var(--hd2-icon); }
 /* A vertical stepper region reads across its divider, as on the Climate board: the value sits just above the hairline
