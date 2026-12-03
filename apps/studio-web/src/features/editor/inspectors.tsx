@@ -78,7 +78,7 @@ export function InspectorRow({ label, id, children }: { label: string; id: strin
 export const inspectorLabel = "font-mono text-xs/4 font-normal tracking-wider text-haku-secondary uppercase sm:text-xs/4"
 
 function InspectorSection({ title, children }: { title: string; children: ReactNode }) {
-  return <section aria-label={title} className="grid gap-1.5">
+  return <section aria-label={title} className="grid grid-cols-1 gap-1.5">
     <h3 className={inspectorLabel}>{title}</h3>
     {children}
   </section>
@@ -184,7 +184,7 @@ export function PageInspector({ page, index, profile, orientation, readOnly, cat
       labelClassName={inspectorLabel} onChange={onChangeConfiguration} />}
     </div>
     {page.widgets.length > 0 && <InspectorSection title="Widgets">
-      <ul aria-label="Widgets" className="grid gap-1.5">{page.widgets.map(widget => <li key={widget.id}>
+      <ul aria-label="Widgets" className="grid grid-cols-1 gap-1.5">{page.widgets.map(widget => <li key={widget.id}>
         <InspectorCard icon={isLight(catalog.get(widget.definitionId)) ? LightbulbIcon : SquaresFourIcon} label={widgetName(widget)}
           trailing={findPlacement(page, orientation, widget.id) ? undefined : <span className="text-xs text-haku-secondary">Unplaced</span>}
           onClick={() => onSelectWidget(widget)} />

@@ -45,7 +45,7 @@ export function SettingField({ name, declaration, value, onChange, context }: {
 }) {
   const labelId = `editor-setting-${name}`
   switch (declaration.kind) {
-    case "toggle": return <label className="flex items-center gap-2">
+    case "toggle": return <label className="flex items-center gap-2 wrap-anywhere">
       <Checkbox checked={value === true} onCheckedChange={checked => onChange(checked === true)} />
       {declaration.label}
     </label>
@@ -67,18 +67,24 @@ export function SettingField({ name, declaration, value, onChange, context }: {
     case "choice": {
       const options = choicesOf(declaration.choices, context)
       const current = typeof value === "string" ? value : null
-      if (Array.isArray(declaration.choices) && options.length <= 3) return <div className="grid gap-1">
-        <span id={labelId} className={fieldLabel}>{declaration.label}</span>
+      if (Array.isArray(declaration.choices) && options.length <= 3) return <div className="grid grid-cols-1 gap-1">
+        <span id={labelId} className={`${fieldLabel} wrap-anywhere`}>{declaration.label}</span>
         <SegmentedControl role="group" aria-labelledby={labelId} className="w-full">
-          {options.map(option => <SegmentedControlItem key={option.value} className="flex-1" aria-pressed={current === option.value}
-            data-pressed={current === option.value || undefined} onClick={() => onChange(option.value)}>{option.label}</SegmentedControlItem>)}
+          {options.map(option => <SegmentedControlItem key={option.value} className="min-w-0 flex-1" aria-pressed={current === option.value}
+            data-pressed={current === option.value || undefined} onClick={() => onChange(option.value)}>
+            <span className="truncate" title={option.label}>{option.label}</span>
+          </SegmentedControlItem>)}
         </SegmentedControl>
       </div>
       return <Field className="items-stretch gap-1">
         <FieldLabel id={labelId} className={fieldLabel}>{declaration.label}</FieldLabel>
         <Select value={current} items={options} onValueChange={next => { if (next !== null && next !== current) onChange(next) }}>
           <SelectTrigger aria-labelledby={labelId}><SelectValue placeholder="Choose one" /></SelectTrigger>
-          <SelectPopup alignItemWithTrigger={false}>{options.map(option => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectPopup>
+          <SelectPopup alignItemWithTrigger={false} className="max-w-[calc(var(--anchor-width)-2px)]">
+            {options.map(option => <SelectItem key={option.value} value={option.value}>
+              <span className="block truncate" title={option.label}>{option.label}</span>
+            </SelectItem>)}
+          </SelectPopup>
         </Select>
       </Field>
     }

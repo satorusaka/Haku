@@ -75,10 +75,10 @@ export function WidgetInspector({ widget, page, pages, placement, parked, parked
       <p className="mt-1 wrap-anywhere font-mono text-xs text-haku-secondary">{page.name} · {placement ? `${kind} ${width}×${height} · col ${placement.col + 1}, row ${placement.row + 1}` : "Unplaced"}</p>
       {selectedCount > 1 && <p className="mt-1 text-xs text-haku-secondary">{selectedCount} widgets selected</p>}
     </div>
-    {inputs.length > 0 && <div className="grid gap-5">{inputs.map(([key, capability]) => {
+    {inputs.length > 0 && <div className="grid grid-cols-1 gap-5">{inputs.map(([key, capability]) => {
       const items = resources.filter(item => item.capabilities.includes(capability) && item.availability !== "retired")
       const labelId = `editor-resource-${key}`
-      return <Field key={key} className="items-stretch gap-1">
+      return <Field key={key} className="items-stretch gap-1 wrap-anywhere">
         <FieldLabel id={labelId} className={fieldLabel}>{inputs.length > 1 ? `Resource · ${key}` : "Resource"}</FieldLabel>
         <ResourcePicker labelId={labelId} items={items} bound={widget.bindings[key] ?? null}
           placeholder={`Choose a ${capabilityLabel[capability] ?? "resource"}`}
@@ -97,7 +97,7 @@ export function WidgetInspector({ widget, page, pages, placement, parked, parked
         ? "Works on this display. The integration allows device control."
         : "Shows state only. The integration doesn’t allow device control."}</p>
     </section>}
-    {settings.length > 0 && <section aria-labelledby="editor-settings-label" className="grid gap-3">
+    {settings.length > 0 && <section aria-labelledby="editor-settings-label" className="grid grid-cols-1 gap-3 wrap-anywhere">
       <h3 id="editor-settings-label" className={fieldLabel}>Settings</h3>
       {settings.map(([key, declaration]) => <SettingField key={key} name={key} declaration={declaration} context={context}
         value={widget.settings[key] ?? declaration.default}
@@ -132,7 +132,11 @@ export function WidgetInspector({ widget, page, pages, placement, parked, parked
           if (id) onPlace(id, { cols: width, rows: height })
         }}>
           <SelectTrigger aria-labelledby="editor-placement-label"><SelectValue placeholder="Choose a page" /></SelectTrigger>
-          <SelectPopup alignItemWithTrigger={false}>{pages.map(item => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}</SelectPopup>
+          <SelectPopup alignItemWithTrigger={false} className="max-w-[calc(var(--anchor-width)-2px)]">
+            {pages.map(item => <SelectItem key={item.id} value={item.id}>
+              <span className="block truncate" title={item.name}>{item.name}</span>
+            </SelectItem>)}
+          </SelectPopup>
         </Select>
       </Field>
     </div>
@@ -189,13 +193,15 @@ function ResourcePicker({ labelId, items, bound, placeholder, onChange }: {
     onValueChange={item => onChange(item?.id ?? null)}>
     <ComboboxInput aria-labelledby={labelId} placeholder={placeholder} showClear={Boolean(selected)}
       clearProps={{ "aria-label": "Unbind resource" }} />
-    <ComboboxPopup>
+    <ComboboxPopup className="w-(--anchor-width)">
       <ComboboxEmpty>No resources match.</ComboboxEmpty>
       <ComboboxList>
         {(group: ResourceGroup) => <ComboboxGroup key={group.value} items={group.items}>
-          <ComboboxGroupLabel>{group.value}</ComboboxGroupLabel>
+          <ComboboxGroupLabel className="truncate" title={group.value}>{group.value}</ComboboxGroupLabel>
           <ComboboxCollection>
-            {(item: BindableLight) => <ComboboxItem key={item.id} value={item}>{item.label}</ComboboxItem>}
+            {(item: BindableLight) => <ComboboxItem key={item.id} value={item}>
+              <span className="block truncate" title={item.label}>{item.label}</span>
+            </ComboboxItem>}
           </ComboboxCollection>
         </ComboboxGroup>}
       </ComboboxList>
