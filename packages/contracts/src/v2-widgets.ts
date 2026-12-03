@@ -146,7 +146,7 @@ export type V2WidgetNode = Common & (
   | { type: 'well'; axis?: 'vertical' | 'horizontal'; gap?: number; align?: 'start' | 'center' | 'end' | 'stretch'; justify?: 'start' | 'center' | 'end' | 'between'; children: V2WidgetNode[] }
   | { type: 'spacer' }
   | { type: 'text'; text: V2Expression; role: z.infer<typeof typeRole>; weight?: 'regular' | 'medium' | 'bold'; lines?: number; color?: V2Color }
-  | { type: 'value'; value: V2Expression; unit?: V2Expression; role?: z.infer<typeof typeRole>; tabular?: boolean; color?: V2Color }
+  | { type: 'value'; value: V2Expression; unit?: V2Expression; role?: z.infer<typeof typeRole>; weight?: 'regular' | 'medium' | 'bold'; tabular?: boolean; color?: V2Color }
   /** `fill`, when true, draws the filled glyph: for a state the glyph alone shows (locked, detected, active). */
   | { type: 'icon'; icon: V2IconRef; fill?: V2Expression; color?: V2Color }
   | { type: 'image'; source: { asset: string } | { bind: string }; fit?: 'fit' | 'fill' }
@@ -165,7 +165,7 @@ export type V2WidgetNode = Common & (
   /** `mixed` is true when a group is partly on: the surface is half lit (ADR-032), with a count in the content. */
   /** Inside a tile, a `chip` toggle with an `icon` draws as a round chip that is lit when on (a climate power chip). */
   | ({ type: 'toggle'; value: V2Expression; presentation?: 'lit' | 'chip'; mixed?: V2Expression; icon?: V2IconRef } & Control & SurfaceContent)
-  | ({ type: 'button'; label?: V2Expression; icon?: V2IconRef; args?: Record<string, V2Expression>; presentation?: 'flat' | 'pill' } & Control & SurfaceContent)
+  | ({ type: 'button'; label?: V2Expression; icon?: V2IconRef; args?: Record<string, V2Expression>; presentation?: 'flat' | 'pill' | 'chip' } & Control & SurfaceContent)
   | ({ type: 'slider'; value: V2Expression; min: number; max: number; step: number; axis?: V2Axis; tap?: { action: string; value: V2Expression } } & Control & SurfaceContent)
   /** `limits` narrow min, max and step to the resource's own bounds (a thermostat's range) when they bind to numbers. */
   | ({ type: 'stepper'; value: V2Expression; axis?: V2Axis; unit?: string;
@@ -213,7 +213,7 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type',
     ...common, type: z.literal('text'), text: expression, role: typeRole, weight: z.enum(['regular', 'medium', 'bold']).optional(),
     lines: z.int().min(1).max(4).optional(), color: color.optional(),
   }),
-  z.strictObject({ ...common, type: z.literal('value'), value: expression, unit: expression.optional(), role: typeRole.optional(), tabular: z.boolean().optional(), color: color.optional() }),
+  z.strictObject({ ...common, type: z.literal('value'), value: expression, unit: expression.optional(), role: typeRole.optional(), weight: z.enum(['regular', 'medium', 'bold']).optional(), tabular: z.boolean().optional(), color: color.optional() }),
   z.strictObject({ ...common, type: z.literal('icon'), icon: iconRef, fill: expression.optional(), color: color.optional() }),
   z.strictObject({ ...common, type: z.literal('image'), source: imageSource, fit: z.enum(['fit', 'fill']).optional() }),
   z.strictObject({ ...common, type: z.literal('time'), hourCycle: expression.optional() }),
@@ -243,8 +243,11 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type',
   }),
   z.strictObject({
     ...common, ...control, ...content, type: z.literal('button'), label: expression.optional(), icon: iconRef.optional(),
-    /** Inside a tile: `flat` (default) is a glyph target region, as in Media transport; `pill` is a filled capsule with its label. */
-    presentation: z.enum(['flat', 'pill']).optional(),
+    /**
+     * Inside a tile: `flat` (default) is a glyph target region, as in Media transport; `pill` is a filled capsule with its
+     * label; `chip` is a round glyph target whose `label` only names it for screen readers, on the selected disc when `accent`.
+     */
+    presentation: z.enum(['flat', 'pill', 'chip']).optional(),
     args: z.record(key, expression).refine(args => Object.keys(args).length <= 8, 'A button passes at most 8 arguments.').optional(),
   }),
   z.strictObject({

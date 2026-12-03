@@ -166,9 +166,12 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
         return [name, value === null || typeof value !== 'object' ? value : null]
       }))
       const name = label ?? `${display(context.scope.settings.label ?? context.manifest.title)} ${node.action}`
-      return <button key={path} {...common} type="button" className="hd2-button" data-presentation={node.presentation === 'pill' ? (label ? 'pill' : 'round') : undefined} disabled={!ready} aria-label={label ? undefined : name}
+      // A chip is a bare glyph: its label names it for screen readers, and `accent` marks the selected one.
+      const chip = node.presentation === 'chip'
+      return <button key={path} {...common} type="button" className="hd2-button" data-presentation={chip ? 'chip' : node.presentation === 'pill' ? (label ? 'pill' : 'round') : undefined}
+        disabled={!ready} aria-label={label && !chip ? undefined : name} aria-pressed={chip ? !!node.accent : undefined}
         onClick={() => { if (ready) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args }) }}>
-        {node.icon && <Icon data={iconData(node.icon, context)} />}{label && <span>{label}</span>}
+        {node.icon && <Icon data={iconData(node.icon, context)} />}{label && !chip && <span>{label}</span>}
       </button>
     }
     case 'slider':

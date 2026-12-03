@@ -120,6 +120,8 @@ These nodes and options come with [ADR-035](../decisions/ADR-035-declared-settin
 
 **Split look.** A stepper takes `presentation: "split"`, an optional `caption` expression and `controls: "leading" | "trailing"` (default `trailing`). The caption sits over the value, the value is centred on the tile's divider, which breaks around it, and the two controls (+ above −, or the chevrons for a list stepper) sit at one edge. A split stepper is always vertical. `caption` and `controls` are rejected without `presentation: "split"`.
 
+**Mode chips and value weight.** A `button` takes `presentation: "chip"`: a bare glyph in a 40 px round target whose `label` only names it for screen readers (it is not drawn) and which sits on the selected disc when `accent` is true, with `aria-pressed` set to match. Climate draws one of two buttons per mode, picked by `when`. A `value` takes an optional `weight` (`regular`, `medium`, `bold`), as `text` does. A rect shape directly in a horizontal stack is a 1 px rule. A list stepper region whose action the unit does not take is not drawn and leaves its quadrant empty.
+
 **Nested regions.** See Surface controls above and the amendment to [ADR-032](../decisions/ADR-032-surface-controls-and-widget-finish.md).
 
 **Icons.** The Haku icon set gains `chevron-up` and `chevron-down` (Phosphor `caret-up` and `caret-down`), `climate-auto` (`thermometer-simple`) and `heat-cool` (`arrows-down-up`), each in Regular and Fill.

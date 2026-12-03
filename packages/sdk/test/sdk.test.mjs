@@ -175,12 +175,12 @@ test('every template fills its footprints with layouts that validate (ADR-032)',
     ['test.mode.v1', templates.Mode({ input: 'x', action: 'setMode', arg: 'mode', value: bind('x.mode'), options: [{ value: 'auto', label: 'Auto' }, { value: 'cool', label: 'Cool' }] }), ['4x1']],
     ['test.setpoint.v1', templates.Readout({ label, value: bind('x.target') }), ['2x1', '2x2']],
     ['media.playback.v1', templates.Media({ input: 'x' }), ['4x2']],
-    ['climate.control.v1', templates.Climate({ input: 'x', name: label }), ['2x1', '2x2', '4x2']],
+    ['climate.control.v1', templates.Climate({ input: 'x', name: label, modes: name('modes') }), ['2x1', '2x2', '4x2', '4x4']],
     ['weather.forecast.v1', templates.Weather({ input: 'x', name: label }), ['2x2', '4x2']],
   ]
   for (const [capability, layouts, footprints] of cases) {
     assert.deepEqual(Object.keys(layouts), footprints)
-    const pkg = { formatVersion: 2, key: 'test.template', release: '1.0.0', title: 'Template', inputs: { x: { capability } }, settings: { label: { kind: 'text', label: 'Name', default: 'Hall' } },
+    const pkg = { formatVersion: 2, key: 'test.template', release: '1.0.0', title: 'Template', inputs: { x: { capability } }, settings: { label: { kind: 'text', label: 'Name', default: 'Hall' }, modes: { kind: 'list', label: 'Modes', of: { choices: [{ value: 'cool', label: 'Cool', icon: 'snow' }] }, max: 4, default: ['cool'] } },
       layouts: Object.entries(layouts).map(([footprint, root]) => ({ footprint, root })) }
     const result = v2WidgetPackageSchemaFor(registry).safeParse(pkg)
     assert.ok(result.success, `${capability} ${JSON.stringify(result.error?.issues)}`)
@@ -248,7 +248,7 @@ const previousDefaults = {
   'haku.text': { label: 'Text', title: 'Note', body: 'A short message for everyone who uses this display.' },
   'haku.media': { label: 'Now playing', powerButton: true },
   'haku.calendar': { label: 'Calendar' },
-  'haku.climate': { label: 'Living Room' },
+  'haku.climate': { label: 'Living Room', modes: ['auto', 'heat', 'fan_only', 'cool'] },
   'haku.weather': { label: 'Weather' },
   'haku.switch': { label: 'Switch', icon: 'power' },
   'haku.icon-switch': { label: 'Switch', icon: 'plug' },
@@ -288,4 +288,50 @@ test('ListStepper builds a stepper over options, and Stepper keeps its range', a
   assert.deepEqual(fan, { type: 'stepper', presentation: 'split', caption: 'Fan mode', controls: 'leading', input: 'climate', action: 'setFanMode',
     value: { bind: 'climate.fanMode' }, options: { bind: 'climate.fanModes' } })
   assert.equal(Stepper('x', 'setTarget', { bind: 'x.target' }, { min: 1, max: 5 }).step, 1)
+})
+
+// Climate 1.2.0 (ADR-035): the Owner's mode chips and the 4×4.
+const findNodes = (node, test, found = []) => {
+  if (node === null || typeof node !== 'object') return found
+  if (Array.isArray(node)) { node.forEach(child => findNodes(child, test, found)); return found }
+  if (node.type !== undefined && test(node)) found.push(node)
+  Object.values(node).forEach(child => findNodes(child, test, found))
+  return found
+}
+
+test('climate declares modes without off', () => {
+  const { package: pkg } = builtins.climate
+  assert.equal(pkg.release, '1.2.0')
+  assert.deepEqual(pkg.settings.modes, {
+    kind: 'list', label: 'Modes', max: 4, default: ['auto', 'heat', 'fan_only', 'cool'], offeredBy: { input: 'climate', field: 'modes' },
+    of: { choices: [
+      { value: 'auto', label: 'Auto', icon: 'climate-auto' }, { value: 'heat', label: 'Heat', icon: 'fire' }, { value: 'cool', label: 'Cool', icon: 'snow' },
+      { value: 'heat_cool', label: 'Heat/Cool', icon: 'heat-cool' }, { value: 'dry', label: 'Dry', icon: 'droplet' }, { value: 'fan_only', label: 'Fan', icon: 'fan' },
+    ] },
+  })
+  assert.ok(!pkg.settings.modes.of.choices.some(choice => choice.value === 'off'))
+  assert.deepEqual(pkg.layouts.map(layout => layout.footprint), ['4x4', '4x2', '2x2', '2x1'])
+  assert.deepEqual(builtins.climate.preview.actions.climate, ['setPower', 'setTarget', 'setMode', 'setFanMode'])
+  const { modes, fanModes } = builtins.climate.preview.inputs.climate
+  for (const mode of ['auto', 'heat', 'fan_only', 'cool']) assert.ok(modes.includes(mode))
+  assert.ok(fanModes.length > 0)
+})
+
+test('climate 2×2 and 2×1 are unchanged from 1.1.1', () => {
+  const before = {
+    '2x1': { type: 'stepper', axis: 'horizontal', unit: '°', limits: { min: { bind: 'climate.min' }, max: { bind: 'climate.max' }, step: { bind: 'climate.step' } },
+      input: 'climate', action: 'setTarget', value: { bind: 'climate.target' }, min: -100, max: 200, step: 0.5 },
+    '2x2': { type: 'stepper', axis: 'vertical', unit: '°', limits: { min: { bind: 'climate.min' }, max: { bind: 'climate.max' }, step: { bind: 'climate.step' } },
+      content: [{ type: 'text', role: 'title', lines: 1, text: { bind: 'setting.label' } }], input: 'climate', action: 'setTarget', value: { bind: 'climate.target' }, min: -100, max: 200, step: 0.5 },
+  }
+  for (const footprint of ['2x1', '2x2']) assert.deepEqual(builtins.climate.package.layouts.find(layout => layout.footprint === footprint).root, before[footprint], footprint)
+})
+
+test('the gear is an icon node, not a control, on the 4×4 and the 4×2', () => {
+  for (const footprint of ['4x4', '4x2']) {
+    const root = builtins.climate.package.layouts.find(layout => layout.footprint === footprint).root
+    assert.equal(findNodes(root, node => node.type === 'icon' && node.icon.name === 'settings').length, 1, footprint)
+    assert.ok(!findNodes(root, node => 'action' in node && node.input === undefined).length)
+    assert.ok(!findNodes(root, node => node.type === 'button' && node.icon?.name === 'settings').length, footprint)
+  }
 })

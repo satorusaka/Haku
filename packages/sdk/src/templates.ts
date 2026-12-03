@@ -3,7 +3,7 @@
 // `only`. Authors supply data and names; the system owns the finish, type, spacing and shapes.
 import type { V2Expression, V2IconName, V2WidgetNode } from '@haku/contracts'
 import {
-  and, bind, Button as ButtonNode, eq, Caption, fallback, format, gt, HStack, Icon, Image, Label, match, not, or, item, Progress, Repeat, Shape, Slider as SliderNode, Spacer, Stepper as StepperNode, Text,
+  and, bind, Button as ButtonNode, eq, Caption, fallback, format, gt, HStack, Icon, Image, includes, Label, ListStepper, match, not, or, item, Progress, Repeat, Shape, Slider as SliderNode, Spacer, Stepper as StepperNode, Text,
   Title, Toggle, Value, VStack, Well,
 } from './index.ts'
 
@@ -265,19 +265,28 @@ export type ClimateOptions = {
   input: string
   /** Shown when the forecast doesn't name its location. */
   name: Expr
+  /** The Owner's chosen modes, in order: a list setting whose fixed choices carry the label and icon of each mode. */
+  modes: Expr
 }
 
 /**
- * A climate tile (HAK-144, ADR-032). At 4×2 a power chip, the name, and the unit's mode with the room
- * temperature sit on the left; the right half is the target stepper, the target just above the divider and TARGET just below.
- * At 2×2 the tile is the target stepper with the name, and at 2×1 a target capsule. The stepper keeps to the unit's
- * own range and step. Mode, fan and swing go in the More drawer (HAK-143).
+ * A climate tile (HAK-144, ADR-032). At 4×2 a power chip, the gear and the name with the unit's mode and room
+ * temperature sit on the left; the right half is the target stepper in the split look. At 4×4 the top half has the
+ * power chip, name, state and gear; the middle the room temperature beside a row of up to four mode chips; the
+ * bottom half is two regions split by a hairline, the fan-mode list stepper on the left (only when the unit reports
+ * fan modes and takes setFanMode) and the target stepper on the right. At 2×2 the tile is the target stepper with the
+ * name, and at 2×1 a target capsule. The stepper keeps to the unit's own range and step.
  */
-export function Climate({ input, name }: ClimateOptions): Layouts<'2x1' | '2x2' | '4x2'> {
+export function Climate({ input, name, modes: chosen }: ClimateOptions): Layouts<'2x1' | '2x2' | '4x2' | '4x4'> {
   const field = (name: string) => bind(`${input}.${name}`)
   const isOn = field('isOn')
   const target = (axis: 'horizontal' | 'vertical', content?: V2WidgetNode[]) => StepperNode(input, 'setTarget', field('target'), { min: -100, max: 200, step: 0.5 }, {
     axis, unit: '°', limits: { min: field('min'), max: field('max'), step: field('step') }, ...(content ? { content } : {}),
+  })
+  // The target in the split look, as a region of the tile: the caption over the value on the divider, + above −.
+  // A region needs content; the split face draws the caption itself.
+  const splitTarget = () => StepperNode(input, 'setTarget', field('target'), { min: -100, max: 200, step: 0.5 }, {
+    unit: '°', limits: { min: field('min'), max: field('max'), step: field('step') }, presentation: 'split', caption: 'Target', content: [Caption('Target')],
   })
   // The unit's HVAC mode, which is its state, rather than hvac_action: many units report idle while they run.
   const modes = [
@@ -293,17 +302,51 @@ export function Climate({ input, name }: ClimateOptions): Layouts<'2x1' | '2x2' 
     Label('· now', { when: field('current'), lines: 1 }),
     Label(format.number(field('current'), { digits: 1, unit: '°' }), { when: field('current'), lines: 1 }),
   ]), { gap: 1 })
+  // The 4×4's state line is the mode alone ("Cooling"): the room temperature has its own place in the middle.
+  const doing = { heat: 'Heating', cool: 'Cooling', heat_cool: 'Heat/Cool', auto: 'Auto', dry: 'Drying', fan_only: 'Fan' }
+  const stateWord = HStack(withStatus([
+    Label('Off', { when: not(isOn), lines: 1 }),
+    Label(fallback(match(field('mode'), doing), 'On'), { when: isOn, lines: 1 }),
+  ]), { gap: 1 })
+  // The gear is a placeholder for the detail pane: an icon, never a control (hidden from screen readers, not focusable).
+  const gear = Icon('settings')
+  const power = () => Toggle(input, 'setPower', isOn, { presentation: 'chip', icon: { name: 'power' } })
+  // A mode chip sends setMode with its mode. The current mode, while the unit is on, sits on the selected disc.
+  const modeChip = (selected: boolean) => ButtonNode(input, 'setMode', {
+    presentation: 'chip', icon: { item: 'icon' }, label: item('label'), args: { mode: item() },
+    when: selected ? and(isOn, eq(field('mode'), item())) : not(and(isOn, eq(field('mode'), item()))), ...(selected ? { accent: true } : {}),
+  })
+  const modeRow = Repeat(chosen, 4, HStack([modeChip(true), modeChip(false)], { gap: 0 }), { axis: 'horizontal', gap: 0, where: includes(field('modes'), item()) })
   return {
     '2x1': target('horizontal'),
     '2x2': target('vertical', [Title(name, { lines: 1 })]),
     '4x2': HStack([
       VStack([
-        Toggle(input, 'setPower', isOn, { presentation: 'chip', icon: { name: 'power' } }),
+        HStack([power(), Spacer(), gear], { gap: 0 }),
         Spacer(),
         VStack([Title(name, { lines: 1 }), state], { gap: 0 }),
       ], { gap: 0 }),
-      target('vertical', [Caption('Target')]),
+      splitTarget(),
     ], { gap: 0, align: 'stretch' }),
+    '4x4': VStack([
+      HStack([power(), VStack([Title(name, { lines: 1 }), stateWord], { gap: 0 }), Spacer(), gear], { gap: 3.5 }),
+      Spacer(),
+      HStack([
+        VStack([Caption('Current', { when: field('current'), lines: 1 }), Value(format.number(field('current'), { digits: 1, unit: '°' }), { role: 'title', weight: 'medium', when: field('current') })], { gap: 0 }),
+        Spacer(),
+        Shape('rect', 'fill'),
+        modeRow,
+      ], { gap: 4 }),
+      Spacer(),
+      HStack([
+        ListStepper(input, 'setFanMode', field('fanMode'), `${input}.fanModes`, {
+          presentation: 'split', caption: 'Fan mode', controls: 'leading', content: [Caption('Fan mode')], when: field('fanModes.0'),
+        }),
+        // The left quadrant stays empty, so the target keeps the right, while the unit reports no fan modes.
+        { ...Spacer(), when: not(field('fanModes.0')) },
+        splitTarget(),
+      ], { gap: 0, align: 'stretch' }),
+    ], { gap: 0 }),
   }
 }
 

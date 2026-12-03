@@ -59,6 +59,9 @@ describe('stepper', () => {
   })
 })
 
+// Climate's 4×2 as 1.1.1 drew it (the default look, a region target stepper with content), kept as a fixture: 1.2.0's own 4×2 uses the split look.
+const climate411x42 = {"type":"stack","axis":"horizontal","gap":0,"align":"stretch","children":[{"type":"stack","axis":"vertical","gap":0,"children":[{"type":"toggle","presentation":"chip","icon":{"name":"power"},"input":"climate","action":"setPower","value":{"bind":"climate.isOn"}},{"type":"spacer"},{"type":"stack","axis":"vertical","gap":0,"children":[{"type":"text","role":"title","lines":1,"text":{"bind":"setting.label"}},{"type":"stack","axis":"horizontal","gap":1,"children":[{"type":"text","role":"label","when":{"bind":"status"},"text":{"bind":"status"}},{"type":"text","role":"label","when":{"op":"and","args":[{"op":"not","arg":{"bind":"status"}},{"op":"not","arg":{"bind":"climate.isOn"}}]},"lines":1,"text":"Off"},{"type":"text","role":"label","when":{"op":"and","args":[{"op":"not","arg":{"bind":"status"}},{"op":"and","args":[{"bind":"climate.isOn"},{"op":"compare","cmp":"eq","args":[{"bind":"climate.mode"},"heat"]}]}]},"lines":1,"text":"Heat"},{"type":"text","role":"label","when":{"op":"and","args":[{"op":"not","arg":{"bind":"status"}},{"op":"and","args":[{"bind":"climate.isOn"},{"op":"compare","cmp":"eq","args":[{"bind":"climate.mode"},"cool"]}]}]},"lines":1,"text":"Cool"},{"type":"text","role":"label","when":{"op":"and","args":[{"op":"not","arg":{"bind":"status"}},{"op":"and","args":[{"bind":"climate.isOn"},{"op":"compare","cmp":"eq","args":[{"bind":"climate.mode"},"heat_cool"]}]}]},"lines":1,"text":"Heat/Cool"},{"type":"text","role":"label","when":{"op":"and","args":[{"op":"not","arg":{"bind":"status"}},{"op":"and","args":[{"bind":"climate.isOn"},{"op":"compare","cmp":"eq","args":[{"bind":"climate.mode"},"auto"]}]}]},"lines":1,"text":"Auto"},{"type":"text","role":"label","when":{"op":"and","args":[{"op":"not","arg":{"bind":"status"}},{"op":"and","args":[{"bind":"climate.isOn"},{"op":"compare","cmp":"eq","args":[{"bind":"climate.mode"},"dry"]}]}]},"lines":1,"text":"Dry"},{"type":"text","role":"label","when":{"op":"and","args":[{"op":"not","arg":{"bind":"status"}},{"op":"and","args":[{"bind":"climate.isOn"},{"op":"compare","cmp":"eq","args":[{"bind":"climate.mode"},"fan_only"]}]}]},"lines":1,"text":"Fan"},{"type":"text","role":"label","when":{"op":"and","args":[{"op":"not","arg":{"bind":"status"}},{"op":"and","args":[{"bind":"climate.isOn"},{"op":"or","args":[{"op":"not","arg":{"bind":"climate.mode"}},{"op":"compare","cmp":"eq","args":[{"bind":"climate.mode"},"off"]}]}]}]},"lines":1,"text":"On"},{"type":"text","role":"label","when":{"op":"and","args":[{"op":"not","arg":{"bind":"status"}},{"bind":"climate.current"}]},"lines":1,"text":"· now"},{"type":"text","role":"label","when":{"op":"and","args":[{"op":"not","arg":{"bind":"status"}},{"bind":"climate.current"}]},"lines":1,"text":{"op":"format","value":{"bind":"climate.current"},"style":"number","digits":1,"unit":"°"}}]}]}]},{"type":"stepper","axis":"vertical","unit":"°","limits":{"min":{"bind":"climate.min"},"max":{"bind":"climate.max"},"step":{"bind":"climate.step"}},"content":[{"type":"text","role":"caption","text":"Target"}],"input":"climate","action":"setTarget","value":{"bind":"climate.target"},"min":-100,"max":200,"step":0.5}]} as V2WidgetNode
+
 describe('the default stepper look is unchanged', async () => {
   const { default: builtins } = await import('@haku/sdk/builtins')
   const state = { target: 21 }
@@ -75,7 +78,7 @@ describe('the default stepper look is unchanged', async () => {
     const nested = document.body.innerHTML
     cleanup()
     const report = { isOn: true, mode: 'cool', modes: ['off', 'cool'], action: 'cooling', current: 33.5, target: 29.5, unit: '°C', min: 16, max: 30, step: 0.5 }
-    render(<WidgetV2 widget={{ ...widget, bindings: { climate: id(3) } }} manifest={builtins.climate.package} cols={4} rows={2} capabilities={capabilities}
+    render(<WidgetV2 widget={{ ...widget, bindings: { climate: id(3) } }} manifest={{ ...builtins.climate.package, layouts: [{ footprint: '4x2', root: climate411x42 }] }} cols={4} rows={2} capabilities={capabilities}
       onIntent={() => {}} state={{ instanceId: widget.id, availableActions: ['setPower', 'setTarget'].map(action => ({ inputKey: 'climate', action: action as 'setPower' })),
         inputs: { climate: { availability: 'ready', receivedAt: '2026-12-03T00:00:00.000Z', value: report as never } } }} />)
     const region = document.body.innerHTML
@@ -396,5 +399,77 @@ describe('nested regions', () => {
     expect(row.matches(':has(> .hd2-region)')).toBe(true)
     expect(row.querySelectorAll(':scope > .hd2-region')).toHaveLength(2)
     expect(row.firstElementChild).toHaveAttribute('data-control', 'stepper')
+  })
+})
+
+describe('climate 1.2.0', async () => {
+  const { default: builtins } = await import('@haku/sdk/builtins')
+  const base = { isOn: true, mode: 'cool', modes: ['off', 'cool', 'heat', 'fan_only', 'auto'], current: 31.5, target: 24, unit: '°C', min: 16, max: 30, step: 0.5, fanMode: 'quiet', fanModes: ['quiet', 'auto'] }
+  const all = ['setPower', 'setTarget', 'setMode', 'setFanMode']
+  function climate(footprint: '4x4' | '4x2', report: Record<string, unknown>, actions = all, settings: Record<string, string[]> = {}) {
+    const intents: WidgetIntent[] = []
+    const [cols = 0, rows = 0] = footprint.split('x').map(Number)
+    render(<WidgetV2 widget={{ ...widget, bindings: { climate: id(3) }, settings }} manifest={builtins.climate.package} cols={cols} rows={rows} capabilities={capabilities}
+      onIntent={intent => intents.push(intent)} state={{ instanceId: widget.id, availableActions: actions.map(action => ({ inputKey: 'climate', action: action as 'setPower' })),
+        inputs: { climate: { availability: 'ready', receivedAt: '2026-12-03T00:00:00.000Z', value: report as never } } }} />)
+    return intents
+  }
+  const chips = () => [...document.querySelectorAll<HTMLElement>('.hd2-button[data-presentation="chip"]')]
+
+  it('draws the mode chips in the setting order, only the modes the unit offers', () => {
+    climate('4x4', base)
+    expect(chips().map(chip => chip.getAttribute('aria-label'))).toEqual(['Auto', 'Heat', 'Fan', 'Cool'])
+    cleanup()
+    climate('4x4', base, all, { modes: ['dry', 'cool'] })
+    expect(chips().map(chip => chip.getAttribute('aria-label'))).toEqual(['Cool'])
+  })
+
+  it('puts the current mode on the selected disc only while the unit is on', () => {
+    climate('4x4', base)
+    expect(chips().filter(chip => chip.hasAttribute('data-accent')).map(chip => chip.getAttribute('aria-label'))).toEqual(['Cool'])
+    expect(chips().find(chip => chip.hasAttribute('data-accent'))).toHaveAttribute('aria-pressed', 'true')
+    // The glyph stays Regular (outline).
+    expect(document.querySelectorAll('.hd2-button[data-presentation="chip"] svg').length).toBe(4)
+    cleanup()
+    climate('4x4', { ...base, isOn: false })
+    expect(chips()).toHaveLength(4)
+    expect(chips().some(chip => chip.hasAttribute('data-accent'))).toBe(false)
+  })
+
+  it('sends setMode with the chip mode and names the chip for screen readers', () => {
+    const intents = climate('4x4', base)
+    fireEvent.click(screen.getByRole('button', { name: 'Heat' }))
+    expect(intents.map(intent => [intent.action, intent.args])).toEqual([['setMode', { mode: 'heat' }]])
+  })
+
+  it('shows the fan stepper only with fanModes and setFanMode, and the target keeps stepping', () => {
+    climate('4x4', base)
+    expect(screen.getAllByRole('spinbutton')).toHaveLength(2)
+    cleanup()
+    climate('4x4', { ...base, fanModes: undefined, fanMode: null })
+    expect(screen.getAllByRole('spinbutton')).toHaveLength(1)
+    cleanup()
+    const intents = climate('4x4', base, ['setPower', 'setTarget', 'setMode'])
+    expect(screen.queryByRole('button', { name: 'Next option' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Increase' }))
+    act(() => { vi.advanceTimersByTime(700) })
+    expect(intents.map(intent => intent.args)).toEqual([{ target: 24.5 }])
+  })
+
+  it('captions the steppers and capitalises the fan mode', () => {
+    climate('4x4', base)
+    const captions = [...document.querySelectorAll('.hd2-split-caption')].map(node => node.textContent)
+    expect(captions).toEqual(['Fan mode', 'Target'])
+    expect(document.querySelector('.hd2-split[data-controls="leading"] .hd2-value')).toHaveTextContent('Quiet')
+  })
+
+  it('draws the gear as a decorative icon on the 4×4 and the 4×2', () => {
+    for (const footprint of ['4x4', '4x2'] as const) {
+      climate(footprint, base)
+      const gear = [...document.querySelectorAll('svg[aria-hidden="true"]')].filter(svg => svg.closest('button, [tabindex]') === null)
+      expect(gear.length, footprint).toBeGreaterThan(0)
+      expect(document.querySelectorAll('[data-haku-gear], button[aria-label*="ettings"]')).toHaveLength(0)
+      cleanup()
+    }
   })
 })

@@ -85,6 +85,16 @@ const finishes: Record<Surface, Record<Appearance, Finish>> = {
     },
   },
 }
+/**
+ * The disc behind the selected mode chip. chipOff lightens (dark) or darkens (light) the surface by a few percent; the selected
+ * disc goes the other way so it reads as pressed in: Solid Dark is the board's #18191c (the satin's foot), Glass Dark the same black
+ * over the smoked glass, and light themes the chip-off ink (#101214) at a stronger alpha.
+ */
+const selectedChip: Record<Surface, Record<Appearance, string>> = {
+  solid: { dark: '#18191c', light: '#10121426' },
+  glass: { dark: '#0b0c0e99', light: '#10121426' },
+}
+
 /** Glass without blur (Low power) needs a denser fill so text stays readable over the wallpaper. */
 const glassScrim: Record<Appearance, string> = { dark: '#141518e0', light: '#f4f4f2eb' }
 
@@ -144,6 +154,8 @@ export function styleVariables(style: DisplayStyle): Record<string, string> {
         ? `0 0 22px ${withAlpha(lit.glow, glass ? 0.35 : 0.4)}${glass ? '' : ', 0 2px 4px #00000080'}`
         : `0 4px 18px ${withAlpha(lit.glow, 0.35)}${glass ? '' : ', 0 1px 2px #0000001f'}`,
     '--hd2-chip-on': lit.chip,
+    // The selected mode's disc (Climate): the chip-off family run the other way, a darker well in the surface. Solid Dark is the board's #18191c.
+    '--hd2-chip-selected': selectedChip[style.surface][style.appearance],
     // Levels are edge-lit: a glowing key line over a faint key tint.
     '--hd2-level-edge': lit.edge,
     '--hd2-level-glow': !glows ? 'none' : `0 0 8px ${withAlpha(lit.edge, 0.7)}`,

@@ -195,3 +195,35 @@ test('a value outside the options steps up to the first option and cannot step d
   assert.equal(stepOption(options, 'turbo', -1), undefined)
   assert.equal(stepOption(options, null, 1), 'auto')
 })
+
+test('climate 4×4 mode row follows the setting, filtered to what the unit offers, at most four', async () => {
+  const { default: builtins } = await import('@haku/sdk/builtins')
+  const manifest = builtins.climate.package
+  const row = manifest.layouts.find(layout => layout.footprint === '4x4').root.children.flatMap(function find(node) { return node.type === 'repeat' ? [node] : (node.children ?? []).flatMap(find) })[0]
+  assert.equal(row.limit, 4)
+  const device = { modes: ['off', 'cool', 'heat', 'fan_only', 'auto'] }
+  const entries = (settings, modes = device) => repeatEntries(row, manifest, { inputs: { climate: { availability: 'ready', value: modes } }, settings: settingValues(manifest, settings), now: new Date() })
+  // The default, in the setting's order, without Off.
+  assert.deepEqual(entries({}).map(entry => entry.item), ['auto', 'heat', 'fan_only', 'cool'])
+  assert.deepEqual(entries({}).map(entry => [entry.itemLabel, entry.itemIcon]), [['Auto', 'climate-auto'], ['Heat', 'fire'], ['Fan', 'fan'], ['Cool', 'snow']])
+  // A chosen mode the unit doesn't list is skipped.
+  assert.deepEqual(entries({ modes: ['dry', 'cool'] }).map(entry => entry.item), ['cool'])
+  assert.deepEqual(entries({ modes: ['cool', 'auto'] }).map(entry => entry.item), ['cool', 'auto'])
+  // The chip for a mode sends it, and is the selected one only while the unit is on.
+  const chips = [true, false].map(selected => row.template.children[selected ? 0 : 1])
+  const scope = (isOn, mode) => ({ inputs: { climate: { availability: 'ready', value: { isOn, mode, modes: device.modes } } }, settings: {}, item: 'cool', now: new Date() })
+  assert.deepEqual(chips.map(chip => evaluate(chip.when, scope(true, 'cool'))), [true, false])
+  assert.deepEqual(chips.map(chip => evaluate(chip.when, scope(true, 'heat'))), [false, true])
+  assert.deepEqual(chips.map(chip => evaluate(chip.when, scope(false, 'cool'))), [false, true])
+  assert.deepEqual(chips[0].args, { mode: { bind: 'item' } })
+  assert.equal(chips[0].action, 'setMode')
+})
+
+test('the selected mode disc is #18191c on Solid Dark and follows the chip-off family elsewhere', () => {
+  const disc = (appearance, surface) => styleVariables({ ...defaultDisplayStyle, appearance, surface })['--hd2-chip-selected']
+  assert.equal(disc('dark', 'solid'), '#18191c')
+  // Light themes use the chip-off ink (#101214) at a stronger alpha than chipOff's 6%.
+  assert.match(disc('light', 'solid'), /^#101214[0-9a-f]{2}$/)
+  assert.ok(parseInt(disc('light', 'solid').slice(7), 16) > parseInt(styleVariables({ ...defaultDisplayStyle, appearance: 'light' })['--hd2-chip-off'].slice(7), 16))
+  assert.ok(disc('dark', 'glass') && disc('light', 'glass'))
+})

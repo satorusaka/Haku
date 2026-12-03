@@ -436,6 +436,19 @@
 }
 [data-haku-display-theme] .hd2 > .hd2-stack[data-axis="horizontal"]:not(:has(> :not(.hd2-button))) > .hd2-button[data-accent] + .hd2-button { box-shadow: none; }
 [data-haku-display-theme] .hd2-button .hd2-icon { color: currentColor; }
+/* A mode chip (Climate): a bare 24 px glyph in a 40 px round target; the selected one sits on its disc and keeps the glyph Regular.
+   The target reaches 2 px past the chip, to the 44 px floor. */
+[data-haku-display-theme] .hd2-button[data-presentation="chip"] {
+  position: relative; flex: none; width: var(--hd2-chip); min-width: 0; max-width: none; height: var(--hd2-chip); min-height: 0; border-radius: 50%;
+  color: var(--hd2-secondary);
+}
+[data-haku-display-theme] .hd2-button[data-presentation="chip"]::after { content: ""; position: absolute; inset: -2px; }
+[data-haku-display-theme] .hd2-button[data-presentation="chip"][data-accent] { background: var(--hd2-chip-selected); color: var(--hd2-primary); }
+[data-haku-display-theme] .hd2-button[data-presentation="chip"] .hd2-icon { width: var(--hd2-icon); height: var(--hd2-icon); }
+[data-haku-display-theme] .hd2-button[data-presentation="chip"]:disabled { opacity: 1; }
+[data-haku-display-theme] .hd2[data-on="custom"] { --hd2-chip-selected: #00000040; }
+/* A rect in a row is a 1 px rule, 40 px tall like the chips beside it (the Climate 4×4's divider). */
+[data-haku-display-theme] .hd2-stack[data-axis="horizontal"] > .hd2-shape[data-shape="rect"] { flex: none; width: 1px; height: var(--hd2-chip); min-width: 0; background: var(--hd2-hairline); }
 [data-haku-display-theme] .hd2-slider { display: flex; align-items: center; min-height: var(--hd2-touch); touch-action: none; }
 [data-haku-display-theme] .hd2-slider input {
   width: 100%; height: calc(var(--hd2-space) * 7); margin: 0; border-radius: var(--hd2-radius-inner); appearance: none; cursor: pointer;
@@ -475,6 +488,8 @@
 [data-haku-display-theme] .hd2 > .hd2-stack:not([data-axis="horizontal"]) > .hd2-stack[data-axis="horizontal"]:has(> .hd2-region):first-child { margin-block-start: calc(-1 * var(--hd2-pad)); }
 [data-haku-display-theme] .hd2 > .hd2-stack:not([data-axis="horizontal"]) > .hd2-stack[data-axis="horizontal"]:has(> .hd2-region):last-child { margin-block-end: calc(-1 * var(--hd2-pad)); }
 [data-haku-display-theme] .hd2 > .hd2-stack:not([data-axis="horizontal"]) > .hd2-stack[data-axis="horizontal"] > .hd2-region { margin-block: 0; }
+/* A row of regions below other rows is set off by a full-width hairline (the Climate 4×4's midline). */
+[data-haku-display-theme] .hd2 > .hd2-stack:not([data-axis="horizontal"]) > .hd2-stack[data-axis="horizontal"]:has(> .hd2-region):not(:first-child) { border-block-start: 1px solid var(--hd2-hairline); }
 [data-haku-display-theme] .hd2-region[data-interactive] .hd2-surface { cursor: pointer; }
 [data-haku-display-theme] .hd2-region .hd2-icon { width: var(--hd2-icon); height: var(--hd2-icon); }
 /* A vertical stepper region reads across its divider, as on the Climate board: the value sits just above the hairline
