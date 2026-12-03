@@ -190,7 +190,7 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
           const next = stepOption(options, reported, direction)
           if (ready && next !== undefined) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg]: next } })
         }
-        const text = typeof reported === 'string' ? optionLabel(reported) : '—'
+        const text = typeof reported === 'string' ? optionLabel(reported, node.labels) : '—'
         return <div key={path} {...common} className="hd2-stepper" role="group" aria-label={`${label} ${node.action}`} {...holdGesture}>
           <button type="button" disabled={!ready || stepOption(options, reported, -1) === undefined} aria-label="Previous option" onClick={() => go(-1)}>
             <Icon data={namedIcons['chevron-down']} /></button>

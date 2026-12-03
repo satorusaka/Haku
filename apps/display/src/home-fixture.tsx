@@ -69,7 +69,7 @@ export const mediaTiles: Tile[] = [
 
 /** /display/fixture?climate: the Climate built-in at 4x4 (mode row, cool selected, fan mode quiet, target 24) beside the 4x2. */
 const cooling = { isOn: true, mode: 'cool', modes: ['off', 'auto', 'heat', 'cool', 'dry', 'fan_only'], action: 'cooling', current: 33.5, target: 24, unit: '°C', min: 16, max: 30, step: 0.5,
-  fanMode: 'quiet', fanModes: ['auto', 'quiet', 'low', 'high'], swing: 'off', swingModes: ['off', 'vertical'], swingHorizontal: null, swingHorizontalModes: [] }
+  fanMode: 'quiet', fanModes: ['auto', 'quiet', 'low', 'medium', 'high'], swing: 'off', swingModes: ['off', 'vertical'], swingHorizontal: null, swingHorizontalModes: [] }
 export const climateTiles: Tile[] = [
   { name: 'Climate 4x4', col: 0, row: 0, cols: 4, rows: 4, pkg: builtin('climate'), input: 'climate', value: cooling, actions: ['setPower', 'setMode', 'setFanMode', 'setTarget'], label: 'Living Room' },
   { name: 'Climate 4x2', col: 4, row: 0, cols: 4, rows: 2, pkg: builtin('climate'), input: 'climate', value: cooling, actions: ['setPower', 'setMode', 'setFanMode', 'setTarget'], label: 'Living Room' },

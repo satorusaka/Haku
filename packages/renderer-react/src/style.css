@@ -542,7 +542,9 @@
 [data-haku-display-theme] .hd2-split[data-controls="trailing"] > .hd2-split-readout { flex: 1; margin-inline-start: calc(18 * var(--hd2-u)); }
 [data-haku-display-theme] .hd2-split[data-controls="trailing"] > .hd2-split-rule { width: calc(58 * var(--hd2-u)); }
 [data-haku-display-theme] .hd2-split[data-controls="leading"] > .hd2-split-rule { width: calc(49 * var(--hd2-u)); }
-[data-haku-display-theme] .hd2-split[data-controls="leading"] > .hd2-split-readout { flex: 1; margin-inline-start: calc(10 * var(--hd2-u)); }
+/* With the controls leading, the caption and value sit against the far edge, clear of the stub. */
+[data-haku-display-theme] .hd2-split[data-controls="leading"] > .hd2-split-readout { flex: 1; justify-content: flex-end; margin-inline: calc(10 * var(--hd2-u)) calc(19 * var(--hd2-u)); }
+[data-haku-display-theme] .hd2-split[data-controls="leading"] .hd2-split-caption { inset-inline: auto var(--hd2-u); }
 
 /* A chip toggle inside a tile (ADR-032) is the icon switch's chip as a button: the chip is the state and the target. */
 [data-haku-display-theme] button.hd2-chip { all: unset; display: grid; flex: none; place-items: center; box-sizing: border-box; width: var(--hd2-chip); height: var(--hd2-chip); border-radius: 50%; background: var(--hd2-chip-off); cursor: pointer; -webkit-tap-highlight-color: transparent; }

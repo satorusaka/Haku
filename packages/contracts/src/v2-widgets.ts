@@ -172,7 +172,9 @@ export type V2WidgetNode = Common & (
     limits?: { min?: V2Expression; max?: V2Expression; step?: V2Expression }
     /** `split` draws the caption over the value on a divider that breaks around it, with the controls at one edge (`trailing` by default). */
     presentation?: 'split'; caption?: V2Expression; controls?: 'leading' | 'trailing' }
-    & ({ min: number; max: number; step: number; options?: undefined } | { options: { bind: string }; min?: undefined; max?: undefined; step?: undefined })
+    & ({ min: number; max: number; step: number; options?: undefined; labels?: undefined }
+      /** `labels` shows an option by a name of its own ("medium" as "Mid"); others show with a capital first letter. */
+      | { options: { bind: string }; labels?: Record<string, string>; min?: undefined; max?: undefined; step?: undefined })
     & Control & SurfaceContent)
   | { type: 'slot'; slot: string }
 )
@@ -258,6 +260,7 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type',
   z.strictObject({
     ...common, ...control, ...content, type: z.literal('stepper'), value: expression,
     min: z.number().optional(), max: z.number().optional(), step: z.number().positive().optional(), options: items.optional(),
+    labels: z.record(boundedText(64), boundedText(16)).refine(labels => Object.keys(labels).length <= 16, 'A list stepper names at most 16 options.').optional(),
     axis: axis.optional(), unit: boundedText(8).optional(),
     limits: z.strictObject({ min: expression.optional(), max: expression.optional(), step: expression.optional() }).optional(),
     presentation: z.literal('split').optional(), caption: expression.optional(), controls: z.enum(['leading', 'trailing']).optional(),
@@ -710,6 +713,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
               if (given) invalid([...at, 'options'], 'A stepper steps through options or through a min, max and step, not both.')
               if (item.limits || item.unit !== undefined) invalid([...at, 'options'], 'A list stepper takes no limits or unit.')
             } else if (given !== 3) invalid([...at, 'min'], 'A stepper needs min, max and step, or options.')
+            if (item.labels !== undefined && item.options === undefined) invalid([...at, 'labels'], 'labels goes with options.')
             if (item.caption !== undefined) {
               if (item.presentation !== 'split') invalid([...at, 'caption'], 'A caption goes with presentation split.')
               else checkExpression(item.caption, [...at, 'caption'], ctx)

@@ -468,6 +468,13 @@ test('a list stepper takes options in place of min, max and step', () => {
   assert.equal(withStepper({ ...fan, action: 'setTarget' }).success, false)
 })
 
+test('a list stepper may name options with labels, and only a list stepper', () => {
+  assert.ok(withStepper({ ...fan, labels: { medium: 'Mid' } }).success)
+  assert.equal(withStepper({ ...fan, labels: { medium: 'A name far too long' } }).success, false)
+  assert.equal(withStepper({ ...fan, labels: Object.fromEntries(Array.from({ length: 17 }, (_, i) => [`m${i}`, 'M'])) }).success, false)
+  assert.equal(withStepper({ action: 'setTarget', value: { bind: 'climate.target' }, min: 1, max: 5, step: 1, labels: { 1: 'One' } }).success, false)
+})
+
 test('split presentation, caption and controls belong to steppers only, and caption needs split', () => {
   const numeric = { action: 'setTarget', value: { bind: 'climate.target' }, min: 16, max: 30, step: 0.5 }
   assert.ok(withStepper({ ...numeric, presentation: 'split', caption: 'Target' }).success)

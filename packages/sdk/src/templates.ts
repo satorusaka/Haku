@@ -343,7 +343,7 @@ export function Climate({ input, name, modes: chosen }: ClimateOptions): Layouts
       ], { gap: 0 }),
       HStack([
         ListStepper(input, 'setFanMode', field('fanMode'), `${input}.fanModes`, {
-          presentation: 'split', caption: 'Fan mode', controls: 'leading', when: field('fanModes.0'),
+          presentation: 'split', caption: 'Fan mode', controls: 'leading', when: field('fanModes.0'), labels: { medium: 'Mid' },
         }),
         // The left quadrant stays empty, so the target keeps the right, while the unit reports no fan modes.
         { ...Spacer(), when: not(field('fanModes.0')) },

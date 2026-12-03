@@ -315,6 +315,8 @@ test('climate declares modes without off', () => {
   const { modes, fanModes } = builtins.climate.preview.inputs.climate
   for (const mode of ['auto', 'heat', 'fan_only', 'cool']) assert.ok(modes.includes(mode))
   assert.ok(fanModes.length > 0)
+  const fanStepper = JSON.stringify(pkg.layouts.find(layout => layout.footprint === '4x4'))
+  assert.ok(fanStepper.includes('"labels":{"medium":"Mid"}'), 'the fan stepper shows medium as Mid')
 })
 
 test('climate 2×2 and 2×1 are unchanged from 1.1.1', () => {

@@ -186,6 +186,9 @@ test('a list stepper moves through its options without wrapping', async () => {
   assert.deepEqual(listOptions(undefined), [])
   assert.equal(stepOption([], 'low', 1), undefined)
   assert.equal(optionLabel('quiet'), 'Quiet')
+  assert.equal(optionLabel('medium', { medium: 'Mid' }), 'Mid')
+  assert.equal(optionLabel('high', { medium: 'Mid' }), 'High')
+  assert.equal(optionLabel('toString', {}), 'ToString')
 })
 
 test('a value outside the options steps up to the first option and cannot step down', async () => {

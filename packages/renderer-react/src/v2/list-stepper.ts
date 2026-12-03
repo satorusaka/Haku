@@ -17,5 +17,6 @@ export function stepOption(options: readonly string[], current: unknown, directi
   return next >= 0 && next < options.length ? options[next] : undefined
 }
 
-/** An option as shown: the first letter capitalised, as the capitalize format style does. */
-export const optionLabel = (option: string) => option.charAt(0).toLocaleUpperCase() + option.slice(1)
+/** An option as shown: its own name from `labels` when it has one, else the first letter capitalised, as the capitalize format style does. */
+export const optionLabel = (option: string, labels?: Readonly<Record<string, string>>) =>
+  labels && Object.hasOwn(labels, option) ? labels[option]! : option.charAt(0).toLocaleUpperCase() + option.slice(1)

@@ -423,7 +423,7 @@ function SurfaceListStepper({ node, context, path, article, note, region }: Prop
   const up = useTap(() => step(1))
   const down = useTap(() => step(-1))
   const split = node.presentation === 'split'
-  const text = typeof value === 'string' ? optionLabel(value) : '—'
+  const text = typeof value === 'string' ? optionLabel(value, node.labels) : '—'
   const shown = <span className="hd2-value" data-size="medium" data-chars={valueLength(text)}>
     <Transition kind={node.transition ?? 'numberRoll'} value={text}>{text}</Transition>
   </span>
