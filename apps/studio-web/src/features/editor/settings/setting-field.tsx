@@ -11,8 +11,17 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/c
 import { Textarea } from "@/components/ui/textarea"
 import { ListSetting } from "./list-setting"
 
-/** What a setting may need beyond its own value: the bound resources' live reports per input key, null when unbound. */
-export type SettingContext = { boundValues: Record<string, unknown> | null }
+/**
+ * What a setting may need beyond its own value: the bound resources' live reports per input key (null when none has
+ * reported), and which inputs are bound at all. A bound input with no report yet is waiting; an unbound one needs a resource.
+ * `boundInputs` defaults to the inputs that have a report.
+ */
+export type SettingContext = { boundValues: Record<string, unknown> | null; boundInputs?: readonly string[] }
+
+/** A dotted path into a report: "modes" or "capabilities.modes". */
+export function reportedAt(report: unknown, path: string): unknown {
+  return path.split(".").reduce<unknown>((at, key) => at && typeof at === "object" ? (at as Record<string, unknown>)[key] : undefined, report)
+}
 
 export const fieldLabel = "font-mono text-xs/4 font-normal tracking-wider text-haku-secondary uppercase sm:text-xs/4"
 
@@ -102,8 +111,7 @@ export function SettingField({ name, declaration, value, onChange, context }: {
 /** Fixed choices as declared; choices from an input are the strings that input's bound resource reports. */
 function choicesOf(choices: V2Choices, context: SettingContext): V2FixedChoice[] {
   if (Array.isArray(choices)) return choices
-  const reported = context.boundValues?.[choices.from.input]
-  const field = reported && typeof reported === "object" ? (reported as Record<string, unknown>)[choices.from.field] : undefined
+  const field = reportedAt(context.boundValues?.[choices.from.input], choices.from.field)
   return Array.isArray(field) ? field.filter((item): item is string => typeof item === "string").map(item => ({ value: item, label: item })) : []
 }
 

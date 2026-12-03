@@ -100,7 +100,7 @@ describe("ListSetting", () => {
   })
 
   it("a ticked item the unit doesn't offer says so and can be unticked, even at min", () => {
-    const onChange = draw(list({ min: 1, offeredBy: { input: "climate", field: "modes" } }), ["dry"], { boundValues: { climate: { modes: ["cool"] } } })
+    const onChange = draw(list({ min: 1, default: ["cool"], offeredBy: { input: "climate", field: "modes" } }), ["dry"], { boundValues: { climate: { modes: ["cool"] } } })
     const box = screen.getByRole("checkbox", { name: /Dry/ })
     expect(within(box.closest("label")!).getByText("Not offered by this unit")).toBeVisible()
     expect(box).not.toHaveAttribute("aria-disabled", "true")
@@ -114,5 +114,45 @@ describe("ListSetting", () => {
     expect(screen.queryByText("No longer offered")).toBeNull()
     expect(order().map(text => text.trim())).toEqual(["eco", "away"])
     expect(screen.getByRole("checkbox", { name: "eco" })).toBeChecked()
+  })
+
+  const fromDevice = () => list({ of: { choices: { from: { input: "climate", field: "modes" } } } })
+
+  it("unticking the last item of a list that follows the device goes back to following it", () => {
+    const onChange = draw(fromDevice(), ["a"], { boundValues: { climate: { modes: ["a", "b"] } } })
+    fireEvent.click(screen.getByRole("checkbox", { name: "a" }))
+    expect(onChange).toHaveBeenCalledWith(null)
+  })
+
+  it("removing the last unknown item of a list that follows the device goes back to following it", () => {
+    const onChange = draw(fromDevice(), ["gone"], { boundValues: { climate: { modes: ["a", "b"] } } })
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }))
+    expect(onChange).toHaveBeenCalledWith(null)
+  })
+
+  it("a list with a default of its own may be emptied", () => {
+    const onChange = draw(list({ default: ["cool"] }), ["cool"])
+    fireEvent.click(screen.getByRole("checkbox", { name: "Cool" }))
+    expect(onChange).toHaveBeenCalledWith([])
+    expect(screen.queryByRole("button", { name: "Follow the device" })).toBeNull()
+  })
+
+  it("offers Follow the device while the list holds its own choice, and not while it follows", () => {
+    const onChange = draw(fromDevice(), ["a"], { boundValues: { climate: { modes: ["a", "b"] } } })
+    fireEvent.click(screen.getByRole("button", { name: "Follow the device" }))
+    expect(onChange).toHaveBeenCalledWith(null)
+    cleanup()
+    draw(fromDevice(), null, { boundValues: { climate: { modes: ["a", "b"] } } })
+    expect(screen.queryByRole("button", { name: "Follow the device" })).toBeNull()
+  })
+
+  it("a bound resource with no report yet says it is waiting, and keeps the saved items editable", () => {
+    const onChange = draw(fromDevice(), ["eco", "away"], { boundValues: null, boundInputs: ["climate"] })
+    expect(screen.getByText("Waiting for the device's options")).toBeVisible()
+    expect(screen.queryByText("Choose a resource first")).toBeNull()
+    expect(screen.queryByText("No longer offered")).toBeNull()
+    expect(order().map(text => text.trim())).toEqual(["eco", "away"])
+    fireEvent.click(screen.getByRole("checkbox", { name: "eco" }))
+    expect(onChange).toHaveBeenCalledWith(["away"])
   })
 })

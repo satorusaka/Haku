@@ -15,6 +15,15 @@ describe("SettingField", () => {
   // The segmented control measures itself; jsdom has no ResizeObserver.
   beforeAll(() => { vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} }) })
 
+  it("choices from an input read a dotted path into the report", () => {
+    const declaration: V2SettingDeclaration = { kind: "choice", label: "Preset", choices: { from: { input: "climate", field: "capabilities.presets" } }, default: null, nullable: true } as never
+    render(<SettingField name="setting" declaration={declaration} value="eco" onChange={() => {}}
+      context={{ boundValues: { climate: { capabilities: { presets: ["eco", "away"] } } } }} />)
+    fireEvent.click(screen.getByRole("combobox", { name: "Preset" }))
+    expect(screen.getByRole("option", { name: "away" })).toBeInTheDocument()
+    cleanup()
+  })
+
   it("text renders an input, multiline a textarea", () => {
     const onChange = draw({ kind: "text", label: "Name", default: "a" }, "a")
     const input = screen.getByRole("textbox", { name: "Name" })
