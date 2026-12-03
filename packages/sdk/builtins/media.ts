@@ -56,29 +56,23 @@ export default defineWidget({
         progress(true),
       ], { gap: 2, align: 'stretch' }),
     },
-    '6x3': {
-      background: { kind: 'system' },
-      root: HStack([
-        artwork,
+    '6x3': HStack([
+      artwork,
+      VStack([
         VStack([
-          VStack([
-            Title(join(' — ', title, artist), singleLine),
-            Label(status, { ...singleLine, when: status }),
-            Label(player, { ...singleLine, when: not(status) }),
-          ], { gap: 0.5 }),
-          progress(true),
-          transport,
-          volume,
-        ], { gap: 0, align: 'stretch', justify: 'between' }),
-      ], { gap: 4, align: 'stretch' }),
-    },
-    '4x6': {
-      background: { kind: 'system' },
-      root: VStack([
-        artwork, details, progress(true),
-        HStack([HStack([power], { gap: 0 }), transport, Spacer()], { id: 'player-controls', gap: 0 }),
-      ], { gap: 2, align: 'stretch' }),
-    },
+          Title(join(' — ', title, artist), singleLine),
+          Label(status, { ...singleLine, when: status }),
+          Label(player, { ...singleLine, when: not(status) }),
+        ], { gap: 0.5 }),
+        progress(true),
+        transport,
+        volume,
+      ], { gap: 0, align: 'stretch', justify: 'between' }),
+    ], { gap: 4, align: 'stretch' }),
+    '4x6': VStack([
+      artwork, details, progress(true),
+      HStack([HStack([power], { gap: 0 }), transport, Spacer()], { id: 'player-controls', gap: 0 }),
+    ], { gap: 2, align: 'stretch' }),
   },
   preview: {
     inputs: {

@@ -31,6 +31,8 @@ test.describe("widget language v2", () => {
       await expect(tiles).toHaveCount(7)
       const footprints = await tiles.evaluateAll(items => items.map(item => item.getAttribute("data-footprint")).sort())
       expect(footprints).toEqual(["2x1", "2x2", "4x1", "4x2", "4x4", "4x6", "6x3"])
+      await expect(tiles.and(catalog.locator('[data-on="custom"]'))).toHaveCount(6)
+      await expect(catalog.locator('[data-footprint="4x4"]')).toHaveAttribute("data-on", "dark")
       await expect(catalog.getByRole("slider", { name: "HomePod Mini volume" })).toHaveValue("35")
       await expect(catalog).toHaveScreenshot(`WL-media-${theme}.png`, { scale: "css" })
     })
