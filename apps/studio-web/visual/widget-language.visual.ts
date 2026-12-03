@@ -27,7 +27,7 @@ test.describe("widget language v2", () => {
       await page.setViewportSize({ width: 1280, height: 520 })
       await page.goto(`${display}?media&theme=${theme}`)
       const catalog = page.locator(`[data-board="home-${theme}"]`)
-      const tiles = catalog.locator('[data-widget-key="haku.media"]')
+      const tiles = catalog.locator('[data-tile^="Media "] > .hd2')
       await expect(tiles).toHaveCount(6)
       const footprints = await tiles.evaluateAll(items => items.map(item => item.getAttribute("data-footprint")).sort())
       expect(footprints).toEqual(["2x2", "4x1", "4x2", "4x4", "4x6", "6x3"])
