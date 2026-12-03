@@ -157,7 +157,7 @@ export type V2WidgetNode = Common & (
   | { type: 'progress'; position: V2Expression; duration: V2Expression; at?: V2Expression; running?: V2Expression; color?: V2Color }
   | { type: 'repeat'; items: V2Expression; where?: V2Expression; limit: number; axis?: 'vertical' | 'horizontal'; gap?: number; template: V2WidgetNode }
   | { type: 'gridRepeat'; items: V2Expression; where?: V2Expression; limit: number; flow: 'row' | 'column'; lines: number; gap?: number; cell: V2WidgetNode }
-  | { type: 'shape'; shape: 'rect' | 'roundedSquare' | 'circle' | 'capsule'; fill: V2Color }
+  | { type: 'shape'; shape: 'rect' | 'roundedSquare' | 'circle' | 'capsule' | 'rule'; fill: V2Color }
   | { type: 'ring'; value: V2Expression; color?: V2Color }
   | { type: 'bar'; value: V2Expression; axis?: 'horizontal' | 'vertical'; color?: V2Color }
   | { type: 'sparkline'; points: { bind: string }; limit: number; color?: V2Color }
@@ -229,7 +229,7 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type',
     ...common, type: z.literal('gridRepeat'), items: expression, where: expression.optional(), limit: z.int().min(1).max(v2WidgetBudgets.maxRepeatItems),
     flow: z.enum(['row', 'column']), lines: z.int().min(1).max(64), gap: gap.optional(), cell: node,
   }),
-  z.strictObject({ ...common, type: z.literal('shape'), shape: z.enum(['rect', 'roundedSquare', 'circle', 'capsule']), fill: color }),
+  z.strictObject({ ...common, type: z.literal('shape'), shape: z.enum(['rect', 'roundedSquare', 'circle', 'capsule', 'rule']), fill: color }),
   z.strictObject({ ...common, type: z.literal('ring'), value: expression, color: color.optional() }),
   z.strictObject({ ...common, type: z.literal('bar'), value: expression, axis: z.enum(['horizontal', 'vertical']).optional(), color: color.optional() }),
   z.strictObject({ ...common, type: z.literal('sparkline'), points: items, limit: z.int().min(2).max(v2WidgetBudgets.maxRepeatItems), color: color.optional() }),
@@ -691,7 +691,9 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
         case 'toggle': case 'button': case 'slider': case 'stepper':
           // Content on the surface never takes touches (ADR-032), and only the layout's root is a surface control.
           if (ctx.inContent) invalid(at, 'A surface control draws its content on the surface; content may not hold controls.')
-          if (item.content && depth !== 1 && !ctx.region) {
+          // A control with content is a region, and so is a split stepper, which draws its own caption and needs none.
+          const regional = item.content !== undefined || (item.type === 'stepper' && item.presentation === 'split')
+          if (regional && depth !== 1 && !ctx.region) {
             invalid([...at, 'content'], 'Only children of the root horizontal stack, or of a horizontal stack directly inside a vertical root, can be regions.')
           }
           if (item.type === 'toggle' && item.icon) {
@@ -717,7 +719,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
             const element = checkList(item.options.bind, [...at, 'options'], ctx)
             if (element && element.type !== 'string') invalid([...at, 'options'], `${item.options.bind} is not a list of text.`)
           }
-          if (item.content && ctx.inRepeat) invalid([...at, 'content'], 'A surface control may not sit in a repeat.')
+          if (regional && ctx.inRepeat) invalid([...at, 'content'], 'A surface control may not sit in a repeat.')
           checkControl(item, at)
           if (item.type === 'button') {
             if (item.label !== undefined) checkExpression(item.label, [...at, 'label'], ctx)

@@ -3,7 +3,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { v2StandardCapabilities, type V2CapabilityRegistry, type V2WidgetNode, type V2WidgetPackage } from '@haku/contracts'
-import { WidgetV2, type DisplayWidget, type WidgetIntent } from '@haku/renderer-react'
+import { displayIcons, WidgetV2, type DisplayWidget, type WidgetIntent } from '@haku/renderer-react'
 
 const integer = { type: 'integer', minimum: 0, maximum: 100 } as const
 const set = (name: string, schema: object) => ({ args: { type: 'object', properties: { [name]: schema }, required: [name] } })
@@ -464,11 +464,13 @@ describe('climate 1.2.0', async () => {
   })
 
   it('draws the gear as a decorative icon on the 4×4 and the 4×2', () => {
+    const gearPath = displayIcons.settings.regular[0]
     for (const footprint of ['4x4', '4x2'] as const) {
       climate(footprint, base)
-      const gear = [...document.querySelectorAll('svg[aria-hidden="true"]')].filter(svg => svg.closest('button, [tabindex]') === null)
-      expect(gear.length, footprint).toBeGreaterThan(0)
-      expect(document.querySelectorAll('[data-haku-gear], button[aria-label*="ettings"]')).toHaveLength(0)
+      const gears = [...document.querySelectorAll('svg')].filter(svg => svg.querySelector('path')?.getAttribute('d') === gearPath)
+      expect(gears, footprint).toHaveLength(1)
+      expect(gears[0]).toHaveAttribute('aria-hidden', 'true')
+      expect(gears[0]!.closest('button, [tabindex], [role]')).toBeNull()
       cleanup()
     }
   })

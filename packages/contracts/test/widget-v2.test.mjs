@@ -448,7 +448,8 @@ test('v2RepeatItemSetting finds the list setting a repeat walks', () => {
 const withStepper = stepper => {
   const pkg = structuredClone(withSettings({}, { climate: { capability: 'climate.control.v1' } }))
   pkg.layouts[0].root.children = pkg.layouts[0].root.children.slice(0, 3) // earlier tests push onto the shared fixture
-  pkg.layouts[0].root.children.push({ type: 'stepper', input: 'climate', ...stepper })
+  // A split stepper is a region, so it sits in a row directly inside the vertical root.
+  pkg.layouts[0].root.children.push({ type: 'stack', axis: 'horizontal', children: [{ type: 'stepper', input: 'climate', ...stepper }] })
   return v2WidgetPackageSchema.safeParse(pkg)
 }
 const fan = { action: 'setFanMode', value: { bind: 'climate.fanMode' }, options: { bind: 'climate.fanModes' } }
@@ -471,6 +472,11 @@ test('split presentation, caption and controls belong to steppers only, and capt
   assert.ok(withStepper({ ...numeric, presentation: 'split', caption: 'Target' }).success)
   assert.equal(withStepper({ ...numeric, caption: 'Target' }).success, false)
   assert.equal(withStepper({ ...numeric, controls: 'leading' }).success, false)
+  // Outside a row of regions a split stepper is rejected, as a control with content is.
+  const stray = structuredClone(withSettings({}, { climate: { capability: 'climate.control.v1' } }))
+  stray.layouts[0].root.children = stray.layouts[0].root.children.slice(0, 3)
+  stray.layouts[0].root.children.push({ type: 'stepper', input: 'climate', ...numeric, presentation: 'split' })
+  assert.equal(v2WidgetPackageSchema.safeParse(stray).success, false)
   const toggle = structuredClone(withSettings({}, { climate: { capability: 'climate.control.v1' } }))
   toggle.layouts[0].root.children = toggle.layouts[0].root.children.slice(0, 3)
   toggle.layouts[0].root.children.push({ type: 'toggle', input: 'climate', action: 'setPower', value: { bind: 'climate.isOn' }, presentation: 'split' })

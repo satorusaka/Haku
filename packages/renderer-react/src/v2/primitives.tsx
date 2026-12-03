@@ -130,7 +130,7 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
       </div>
     }
     case 'shape':
-      return <span key={path} {...common} className="hd2-shape" data-shape={node.shape} style={{ background: resolveColor(node.fill, context, node.accent, 'fill') }} />
+      return <span key={path} {...common} className="hd2-shape" data-shape={node.shape} style={node.shape === 'rule' ? undefined : { background: resolveColor(node.fill, context, node.accent, 'fill') }} />
     case 'ring': {
       const value = percent(evaluate(node.value, context.scope))
       const color = resolveColor(node.color, context, node.accent ?? true, 'fill') ?? 'var(--hd2-accent)'

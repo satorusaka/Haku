@@ -335,3 +335,14 @@ test('the gear is an icon node, not a control, on the 4×4 and the 4×2', () => 
     assert.ok(!findNodes(root, node => node.type === 'button' && node.icon?.name === 'settings').length, footprint)
   }
 })
+
+test('a split stepper is a region without content, and a rule is a shape', () => {
+  const { package: pkg } = builtins.climate
+  const root = pkg.layouts.find(layout => layout.footprint === '4x4').root
+  assert.ok(!findNodes(root, node => node.type === 'stepper' && node.content).length)
+  assert.equal(findNodes(root, node => node.type === 'shape' && node.shape === 'rule').length, 1)
+  assert.ok(v2WidgetPackageSchema.safeParse(pkg).success)
+  // Outside a row of regions a split stepper is still rejected.
+  const stray = { ...pkg, layouts: [{ footprint: '4x2', root: VStack([findNodes(root, node => node.type === 'stepper' && node.presentation === 'split')[0]]) }] }
+  assert.ok(validate(stray).length > 0)
+})

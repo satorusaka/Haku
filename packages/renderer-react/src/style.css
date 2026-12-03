@@ -447,8 +447,11 @@
 [data-haku-display-theme] .hd2-button[data-presentation="chip"] .hd2-icon { width: var(--hd2-icon); height: var(--hd2-icon); }
 [data-haku-display-theme] .hd2-button[data-presentation="chip"]:disabled { opacity: 1; }
 [data-haku-display-theme] .hd2[data-on="custom"] { --hd2-chip-selected: #00000040; }
-/* A rect in a row is a 1 px rule, 40 px tall like the chips beside it (the Climate 4×4's divider). */
-[data-haku-display-theme] .hd2-stack[data-axis="horizontal"] > .hd2-shape[data-shape="rect"] { flex: none; width: 1px; height: var(--hd2-chip); min-width: 0; background: var(--hd2-hairline); }
+/* A rule shape: a hairline across its stack, in the hairline colour whatever its fill. In a row it is 1 px wide and as tall as a chip
+   (the Climate 4×4's divider); in a column it is 1 px tall. */
+[data-haku-display-theme] .hd2-shape[data-shape="rule"] { flex: none; min-width: 0; min-height: 0; background: var(--hd2-hairline); }
+[data-haku-display-theme] .hd2-stack[data-axis="horizontal"] > .hd2-shape[data-shape="rule"] { width: 1px; height: var(--hd2-chip); }
+[data-haku-display-theme] .hd2-stack:not([data-axis="horizontal"]) > .hd2-shape[data-shape="rule"] { height: 1px; align-self: stretch; }
 [data-haku-display-theme] .hd2-slider { display: flex; align-items: center; min-height: var(--hd2-touch); touch-action: none; }
 [data-haku-display-theme] .hd2-slider input {
   width: 100%; height: calc(var(--hd2-space) * 7); margin: 0; border-radius: var(--hd2-radius-inner); appearance: none; cursor: pointer;

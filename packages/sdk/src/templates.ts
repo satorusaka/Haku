@@ -284,9 +284,8 @@ export function Climate({ input, name, modes: chosen }: ClimateOptions): Layouts
     axis, unit: '°', limits: { min: field('min'), max: field('max'), step: field('step') }, ...(content ? { content } : {}),
   })
   // The target in the split look, as a region of the tile: the caption over the value on the divider, + above −.
-  // A region needs content; the split face draws the caption itself.
   const splitTarget = () => StepperNode(input, 'setTarget', field('target'), { min: -100, max: 200, step: 0.5 }, {
-    unit: '°', limits: { min: field('min'), max: field('max'), step: field('step') }, presentation: 'split', caption: 'Target', content: [Caption('Target')],
+    unit: '°', limits: { min: field('min'), max: field('max'), step: field('step') }, presentation: 'split', caption: 'Target',
   })
   // The unit's HVAC mode, which is its state, rather than hvac_action: many units report idle while they run.
   const modes = [
@@ -316,7 +315,7 @@ export function Climate({ input, name, modes: chosen }: ClimateOptions): Layouts
     presentation: 'chip', icon: { item: 'icon' }, label: item('label'), args: { mode: item() },
     when: selected ? and(isOn, eq(field('mode'), item())) : not(and(isOn, eq(field('mode'), item()))), ...(selected ? { accent: true } : {}),
   })
-  const modeRow = Repeat(chosen, 4, HStack([modeChip(true), modeChip(false)], { gap: 0 }), { axis: 'horizontal', gap: 0, where: includes(field('modes'), item()) })
+  const modeRow = Repeat(chosen, 4, HStack([modeChip(true), modeChip(false)], { gap: 0 }), { axis: 'horizontal', gap: 1, where: includes(field('modes'), item()) })
   return {
     '2x1': target('horizontal'),
     '2x2': target('vertical', [Title(name, { lines: 1 })]),
@@ -334,13 +333,13 @@ export function Climate({ input, name, modes: chosen }: ClimateOptions): Layouts
       HStack([
         VStack([Caption('Current', { when: field('current'), lines: 1 }), Value(format.number(field('current'), { digits: 1, unit: '°' }), { role: 'title', weight: 'medium', when: field('current') })], { gap: 0 }),
         Spacer(),
-        Shape('rect', 'fill'),
+        Shape('rule', 'fill'),
         modeRow,
       ], { gap: 4 }),
       Spacer(),
       HStack([
         ListStepper(input, 'setFanMode', field('fanMode'), `${input}.fanModes`, {
-          presentation: 'split', caption: 'Fan mode', controls: 'leading', content: [Caption('Fan mode')], when: field('fanModes.0'),
+          presentation: 'split', caption: 'Fan mode', controls: 'leading', when: field('fanModes.0'),
         }),
         // The left quadrant stays empty, so the target keeps the right, while the unit reports no fan modes.
         { ...Spacer(), when: not(field('fanModes.0')) },
