@@ -3,7 +3,7 @@
 // `only`. Authors supply data and names; the system owns the finish, type, spacing and shapes.
 import type { V2Expression, V2IconName, V2WidgetNode } from '@haku/contracts'
 import {
-  and, bind, Button as ButtonNode, eq, Caption, fallback, format, gt, HStack, Icon, Image, includes, Label, ListStepper, match, not, or, item, Progress, Repeat, Shape, Slider as SliderNode, Spacer, Stepper as StepperNode, Text,
+  and, bind, Button as ButtonNode, eq, Caption, fallback, format, gt, HStack, Icon, Image, includes, Label, ListStepper, match, ne, not, or, item, Progress, Repeat, Shape, Slider as SliderNode, Spacer, Stepper as StepperNode, Text,
   Title, Toggle, Value, VStack, Well,
 } from './index.ts'
 
@@ -291,6 +291,8 @@ export function Climate({ input, name, modes: chosen }: ClimateOptions): Layouts
   const modes = [
     ['heat', 'Heat'], ['cool', 'Cool'], ['heat_cool', 'Heat/Cool'], ['auto', 'Auto'], ['dry', 'Dry'], ['fan_only', 'Fan'],
   ] as const
+  // A reading of 0° is still a reading, so "reported" is a null check, not a truthiness one.
+  const reported = ne(field('current'), null)
   // "Cool · now 33.5°": the mode, then the room temperature when the unit reports one. The widget's status (No reply,
   // Stale) takes the line's place while there is one.
   const state = HStack(withStatus([
@@ -298,8 +300,8 @@ export function Climate({ input, name, modes: chosen }: ClimateOptions): Layouts
     ...modes.map(([mode, word]) => Label(word, { when: and(isOn, eq(field('mode'), mode)), lines: 1 })),
     // On with no mode yet: just powered on, before the unit reports the mode it came back in.
     Label('On', { when: and(isOn, or(not(field('mode')), eq(field('mode'), 'off'))), lines: 1 }),
-    Label('· now', { when: field('current'), lines: 1 }),
-    Label(format.number(field('current'), { digits: 1, unit: '°' }), { when: field('current'), lines: 1 }),
+    Label('· now', { when: reported, lines: 1 }),
+    Label(format.number(field('current'), { digits: 1, unit: '°' }), { when: reported, lines: 1 }),
   ]), { gap: 1 })
   // The 4×4's state line is the mode alone ("Cooling"): the room temperature has its own place in the middle.
   const doing = { heat: 'Heating', cool: 'Cooling', heat_cool: 'Heat/Cool', auto: 'Auto', dry: 'Drying', fan_only: 'Fan' }
@@ -333,7 +335,7 @@ export function Climate({ input, name, modes: chosen }: ClimateOptions): Layouts
       HStack([power(), VStack([Title(name, { lines: 1 }), stateWord], { gap: 0 }), Spacer(), gear], { gap: 3.5 }),
       Spacer(),
       HStack([
-        VStack([Label('Current', { when: field('current'), lines: 1 }), Value(format.number(field('current'), { digits: 1, unit: '°' }), { role: 'title', weight: 'medium', when: field('current') })], { gap: 0 }),
+        VStack([Label('Current', { when: reported, lines: 1 }), Value(format.number(field('current'), { digits: 1, unit: '°' }), { role: 'title', weight: 'medium', when: reported })], { gap: 0 }),
         Spacer(),
         Shape('rule', 'fill'),
         modeRow,

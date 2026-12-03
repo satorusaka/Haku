@@ -370,3 +370,17 @@ test('the climate 4×4 is two halves: the upper content, then the row of regions
   // "Current" is a sentence-case label, the same style as the stepper captions.
   assert.equal(findNodes(top, node => node.type === 'text' && node.text === 'Current')[0].role, 'label')
 })
+
+// A reading of 0° is still a reading: "Current" is shown whenever the unit reports one, not only when it is truthy.
+test('the climate current temperature shows for a reading of zero', () => {
+  const reported = { op: 'compare', cmp: 'ne', args: [{ bind: 'climate.current' }, null] }
+  for (const footprint of ['4x4', '4x2']) {
+    const root = builtins.climate.package.layouts.find(layout => layout.footprint === footprint).root
+    const readings = findNodes(root, node => (node.type === 'text' || node.type === 'value') && JSON.stringify(node).includes('climate.current'))
+    assert.ok(readings.length > 0, footprint)
+    // The 4×2 line also yields to the widget's status, so the check may sit inside an `and`.
+    for (const node of readings) assert.ok(JSON.stringify(node.when).includes(JSON.stringify(reported)), footprint)
+  }
+  const root = builtins.climate.package.layouts.find(layout => layout.footprint === '4x4').root
+  assert.deepEqual(findNodes(root, node => node.type === 'text' && node.text === 'Current')[0].when, reported)
+})
