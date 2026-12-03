@@ -526,7 +526,8 @@
    target. Pixel values are from the Haku DS board "Catalog · Climate" (a 305 px, 4 cell tile), scaled by the cell pitch. */
 [data-haku-display-theme] [data-presentation="split"] { --hd2-u: calc(var(--hd2-scale) * 1px); }
 [data-haku-display-theme] [data-presentation="split"] .hd2-half { padding-inline: var(--hd2-pad); }
-[data-haku-display-theme] [data-presentation="split"] .hd2-half[data-direction="increase"] { border-bottom: 0; }
+/* Doubled class: the plain stepper rule above (vertical .hd2-half increase, with a hairline) is 0,5,0 and would otherwise win. */
+[data-haku-display-theme] [data-presentation="split"] .hd2-half.hd2-half[data-direction="increase"] { border-bottom: 0; }
 [data-haku-display-theme] [data-presentation="split"] .hd2-surface:has(.hd2-split[data-controls="leading"]) .hd2-half { justify-content: flex-start; }
 [data-haku-display-theme] .hd2-split { position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; pointer-events: none; }
 [data-haku-display-theme] .hd2-split-rule { flex: none; height: 1px; background: var(--hd2-hairline); }

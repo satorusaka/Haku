@@ -588,6 +588,23 @@ describe('mode 1.1.0', async () => {
     expect(css).toMatch(/^\[data-haku-display-theme\] \.hd2-button:disabled \{[^}]*opacity: 0\.6/m)
   })
 
+  it('a split stepper half draws no hairline: its override is at least as specific as the plain stepper rule', () => {
+    const css = readFileSync(resolve(process.cwd(), '../../packages/renderer-react/src/style.css'), 'utf8')
+    // [ids, classes and attributes] of a selector; :is(...) counts as one class, which holds for the selectors compared here.
+    const specificity = (selector: string) => {
+      const flat = selector.replace(/:is\([^)]*\)/g, '.x')
+      return (flat.match(/\[[^\]]*\]/g)?.length ?? 0) + (flat.match(/\.[\w-]+/g)?.length ?? 0)
+    }
+    const rules = [...css.matchAll(/^([^\n{]*\.hd2-half[^\n{]*\[data-direction="increase"\]) \{([^}]*)\}/gm)].map(match => ({ selector: match[1]!, body: match[2]! }))
+    const hairline = rules.filter(rule => /border-bottom:\s*1px/.test(rule.body))
+    const split = rules.filter(rule => rule.selector.includes('data-presentation="split"') && /border-bottom:\s*0/.test(rule.body))
+    expect(hairline.length).toBeGreaterThan(0)
+    expect(split).toHaveLength(1)
+    for (const rule of hairline) expect(specificity(split[0]!.selector), rule.selector).toBeGreaterThanOrEqual(specificity(rule.selector))
+    // On a tie the later rule wins, so the override must come after.
+    for (const rule of hairline) expect(css.indexOf(split[0]!.selector)).toBeGreaterThan(css.indexOf(rule.selector))
+  })
+
   it('sends setMode with the chip mode', () => {
     const intents = mode({ mode: 'heat', modes: seven })
     fireEvent.click(screen.getByRole('button', { name: 'cool' }))
