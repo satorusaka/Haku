@@ -327,16 +327,18 @@ export function Climate({ input, name, modes: chosen }: ClimateOptions): Layouts
       ], { gap: 0 }),
       splitTarget(),
     ], { gap: 0, align: 'stretch' }),
+    // The upper half (header, then the room temperature beside the mode row) and the row of regions each take half the tile.
     '4x4': VStack([
+      VStack([
       HStack([power(), VStack([Title(name, { lines: 1 }), stateWord], { gap: 0 }), Spacer(), gear], { gap: 3.5 }),
       Spacer(),
       HStack([
-        VStack([Caption('Current', { when: field('current'), lines: 1 }), Value(format.number(field('current'), { digits: 1, unit: '°' }), { role: 'title', weight: 'medium', when: field('current') })], { gap: 0 }),
+        VStack([Label('Current', { when: field('current'), lines: 1 }), Value(format.number(field('current'), { digits: 1, unit: '°' }), { role: 'title', weight: 'medium', when: field('current') })], { gap: 0 }),
         Spacer(),
         Shape('rule', 'fill'),
         modeRow,
       ], { gap: 4 }),
-      Spacer(),
+      ], { gap: 0 }),
       HStack([
         ListStepper(input, 'setFanMode', field('fanMode'), `${input}.fanModes`, {
           presentation: 'split', caption: 'Fan mode', controls: 'leading', when: field('fanModes.0'),

@@ -399,7 +399,7 @@ describe('nested regions', () => {
     const row = column.querySelector(':scope > .hd2-stack') as HTMLElement
     expect(row).toHaveAttribute('data-axis', 'horizontal')
     expect(row.matches(':has(> .hd2-region)')).toBe(true)
-    expect(row.querySelectorAll(':scope > .hd2-region')).toHaveLength(2)
+    expect(row!.querySelectorAll(':scope > .hd2-region')).toHaveLength(2)
     expect(row.firstElementChild).toHaveAttribute('data-control', 'stepper')
   })
 })
@@ -463,6 +463,28 @@ describe('climate 1.2.0', async () => {
     const captions = [...document.querySelectorAll('.hd2-split-caption')].map(node => node.textContent)
     expect(captions).toEqual(['Fan mode', 'Target'])
     expect(document.querySelector('.hd2-split[data-controls="leading"] .hd2-value')).toHaveTextContent('Quiet')
+  })
+
+  it('captions the current temperature in sentence case, like the stepper captions', () => {
+    climate('4x4', base)
+    const current = [...document.querySelectorAll('.hd2-text')].find(node => node.textContent === 'Current')
+    expect(current).toHaveAttribute('data-role', 'label')
+  })
+
+  it('gives the upper half and the row of regions equal shares of the 4×4', () => {
+    // The rule is read from style.css, minus the theme root the test DOM does not have.
+    const css = readFileSync(resolve(process.cwd(), '../../packages/renderer-react/src/style.css'), 'utf8')
+    const rule = css.match(/^\[data-haku-display-theme\] (\.hd2 > \.hd2-stack:not\(\[data-axis="horizontal"\]\):has\(> \.hd2-stack\[data-axis="horizontal"\] > \.hd2-region\) > \.hd2-stack:not\(:has\(> \.hd2-region\)\)) \{ flex: 1 1 0/m)
+    expect(rule).not.toBeNull()
+    climate('4x4', base)
+    const root = document.querySelector('.hd2 > .hd2-stack') as HTMLElement
+    const [top, row] = [...root.children] as HTMLElement[]
+    expect(root.children).toHaveLength(2)
+    expect([...document.querySelectorAll(rule![1]!)]).toEqual([top])
+    expect(row!.querySelectorAll(':scope > .hd2-region')).toHaveLength(2)
+    cleanup()
+    climate('4x2', base)
+    expect(document.querySelectorAll(rule![1]!)).toHaveLength(0)
   })
 
   it('draws the gear as a decorative icon on the 4×4 and the 4×2', () => {

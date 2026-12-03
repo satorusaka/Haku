@@ -358,3 +358,15 @@ test('mode declares an options list that follows the device', () => {
   assert.deepEqual(repeat.items, { op: 'default', args: [{ bind: 'setting.options' }, { bind: 'control.modes' }] })
   assert.deepEqual(repeat.where, { op: 'includes', list: { bind: 'control.modes' }, value: { bind: 'item' } })
 })
+
+test('the climate 4×4 is two halves: the upper content, then the row of regions', () => {
+  const root = builtins.climate.package.layouts.find(layout => layout.footprint === '4x4').root
+  assert.equal(root.children.length, 2)
+  const [top, row] = root.children
+  assert.equal(top.axis ?? 'vertical', 'vertical')
+  assert.ok(!findNodes(top, node => 'action' in node).filter(node => node.type === 'stepper').length)
+  assert.equal(row.axis, 'horizontal')
+  assert.equal(findNodes(row, node => node.type === 'stepper').length, 2)
+  // "Current" is a sentence-case label, the same style as the stepper captions.
+  assert.equal(findNodes(top, node => node.type === 'text' && node.text === 'Current')[0].role, 'label')
+})
