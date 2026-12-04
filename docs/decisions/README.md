@@ -36,6 +36,7 @@
 | [ADR-033 · Generic controls and basic widgets](ADR-033-generic-controls-and-basic-widgets.md) | Accepted on 1 December 2026. Retires the Light widget. |
 | [ADR-034 · Phosphor icons for Studio and the display](ADR-034-phosphor-icons.md) | Accepted on 3 December 2026. Amends the icon set (ADR-031) and filled glyphs (ADR-032). |
 | [ADR-035 · Declared widget settings](ADR-035-declared-settings.md) | Proposed on 3 December 2026. Replaces `settingDefaults` (ADR-031) and amends icon settings (ADR-033). |
+| [ADR-036 · Device parts and option icons from the integration](ADR-036-device-parts-and-option-icons.md) | Proposed on 4 December 2026. Amends the generic controls (ADR-033) and the adapter resource description (ADR-016). |
 
 **Proposed** awaits a decision. **Accepted** records a decision approved by the project owner. **Superseded** remains as history and links to its replacement. **Rejected** records a considered decision that was declined.
 
