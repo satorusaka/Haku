@@ -40,6 +40,30 @@ test.describe("widget language v2", () => {
     })
   }
 
+  test("Media fills more of the same transport icon box and tap target", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 520 })
+    for (const state of ["playing", "idle"]) {
+      await page.goto(`${display}?media${state === "idle" ? "&idle" : ""}`)
+      const tile = page.locator('[data-tile="Media 4x2"]')
+      const controls = state === "playing" ? ["previous", "pause", "next"] : ["play"]
+      for (const action of controls) {
+        const button = tile.getByRole("button", { name: `HomePod Mini ${action}` })
+        await expect(button).toBeVisible()
+        const target = (await button.boundingBox())!
+        expect(target.width).toBeCloseTo(46.56, 2)
+        expect(target.height).toBe(44)
+        const svg = button.locator("svg")
+        const box = (await svg.boundingBox())!
+        expect([box.width, box.height]).toEqual([24, 24])
+        const visibleHeight = await svg.evaluate(element => {
+          const svg = element as unknown as SVGSVGElement
+          return svg.getBBox().height * svg.getBoundingClientRect().height / svg.viewBox.baseVal.height
+        })
+        expect(visibleHeight).toBeCloseTo(action === "play" ? 19.5 : 18, 1)
+      }
+    }
+  })
+
   test("Media keeps playback timing in place while idle or paused", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 520 })
     await page.goto(`${display}?media`)

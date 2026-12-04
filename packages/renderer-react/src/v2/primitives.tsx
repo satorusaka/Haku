@@ -4,7 +4,7 @@ import { useEffect, useState, type CSSProperties, type PointerEvent, type ReactN
 import { v2SettingDefaults, type V2IconRef, type V2WidgetNode } from '@haku/contracts'
 import { display, evaluate, repeatEntries, truthy, type RepeatEntry, type Scope } from './expressions.ts'
 import { HakuIcon, NamedIconSvg } from './haku-icon.tsx'
-import { chromeIcons, namedIcons, transportIcons, type IconData, type IconWeight } from './icons.ts'
+import { chromeIcons, namedIcons, transportIconViewBoxes, type IconData, type IconWeight } from './icons.ts'
 import { listOptions, optionLabel, stepOption } from './list-stepper.ts'
 import { available, controlArgument, renderNode, resolveColor, Transition, type Context } from './widget.tsx'
 
@@ -36,11 +36,11 @@ const holdGesture = { onPointerDown: (event: PointerEvent) => event.stopPropagat
 /**
  * A named 24-unit Material icon or a bundled SVG with its own viewBox.
  */
-export function Icon({ data, weight = 'regular', label, color, size, switchCue }: { data: IconData | string | undefined; weight?: IconWeight; label?: string; color?: string; size?: 'small'; switchCue?: boolean }) {
+export function Icon({ data, weight = 'regular', label, color, size, switchCue, viewBox }: { data: IconData | string | undefined; weight?: IconWeight; label?: string; color?: string; size?: 'small'; switchCue?: boolean; viewBox?: string }) {
   if (!data) return null
   // Named Material glyphs leave a 1×1 switch's state to its surface or chip (ADR-037). Bundled assets
   // and the always-filled transport glyphs cannot change, so they keep the small on-state check.
-  const needsMark = switchCue && (typeof data === 'string' || transportIcons.has(data))
+  const needsMark = switchCue && (typeof data === 'string' || transportIconViewBoxes.has(data))
   if (needsMark) return <span className="hd2-icon hd2-switch-glyph" data-size={size}>
     <Icon data={data} weight={weight} label={label} color={color} size={size} />
     <HakuIcon name="check-small" className="hd2-switch-mark" />
@@ -50,7 +50,7 @@ export function Icon({ data, weight = 'regular', label, color, size, switchCue }
     return <span className="hd2-icon" data-size={size} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}
       style={{ color }} dangerouslySetInnerHTML={{ __html: data }} />
   }
-  return <NamedIconSvg className="hd2-icon" paths={data[weight]} data-weight={weight} data-size={size} label={label} style={{ color }} />
+  return <NamedIconSvg className="hd2-icon" paths={data[weight]} viewBox={viewBox} data-weight={weight} data-size={size} label={label} style={{ color }} />
 }
 
 /** An icon's drawing: a named Haku icon, a bundled asset, or the Haku icon a setting names (its default when unknown). */
@@ -183,10 +183,13 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
       const name = label ?? `${display(context.scope.settings.label ?? context.manifest.title)} ${node.action}`
       // A chip is a bare glyph: its label names it for screen readers, and `accent` marks the selected one.
       const chip = node.presentation === 'chip'
+      const icon = iconData(node.icon, context)
+      const transport = !node.presentation && label === undefined && context.manifest.inputs[node.input]?.capability === 'media.playback.v1'
+      const viewBox = transport && icon && typeof icon !== 'string' ? transportIconViewBoxes.get(icon) : undefined
       return <button key={path} {...common} type="button" className="hd2-button" data-presentation={chip ? 'chip' : node.presentation === 'pill' ? (label ? 'pill' : 'round') : undefined}
         disabled={!ready} aria-label={label && !chip ? undefined : name} aria-pressed={chip ? !!node.accent : undefined}
         onClick={() => { if (ready) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args }) }}>
-        {node.icon && <Icon data={iconData(node.icon, context)} />}{label && !chip && <span>{label}</span>}
+        {icon && <Icon data={icon} viewBox={viewBox} />}{label && !chip && <span>{label}</span>}
       </button>
     }
     case 'slider':
