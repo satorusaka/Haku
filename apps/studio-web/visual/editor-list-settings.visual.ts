@@ -63,10 +63,16 @@ test("pointer drag", async ({ page }) => {
   const to = (await handle(list, "Cool").boundingBox())!
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
   await page.mouse.down()
+  // Pressing and holding the handle starts a drag, not the Move menu.
+  await page.waitForTimeout(300)
+  await expect(page.getByRole("menu")).toHaveCount(0)
   for (let y = from.y + from.height / 2; y >= to.y + 2; y -= 4) await page.mouse.move(from.x + from.width / 2, y)
   await page.mouse.up()
   expect((await order(list)).slice(0, 2)).toEqual(["Auto", "Cool"])
   await expect(page.getByRole("menu")).toHaveCount(0)
+  // A click without a drag still opens the Move menu.
+  await handle(list, "Cool").click()
+  await expect(page.getByRole("menu")).toBeVisible()
 })
 
 test("arrow keys move", async ({ page }) => {
@@ -151,6 +157,12 @@ test("long rows fit", async ({ page }) => {
   const label = list.locator("span.truncate", { hasText: /^(Heat){30}$/ })
   await expect(label).toHaveCSS("text-overflow", "ellipsis")
   expect(await label.evaluate(el => el.scrollWidth > el.clientWidth && el.clientWidth > 0)).toBe(true)
-  await expect(list.locator("li", { hasText: "Dry" }).getByText("Not offered by this unit")).toBeInViewport()
+  // A long label beside a note: the label gives way, the note stays whole and on screen.
+  const heatCool = list.locator("li", { has: page.locator("span.truncate", { hasText: /^(HeatCool){20}$/ }) })
+  const crowded = heatCool.locator("span.truncate")
+  expect(await crowded.evaluate(el => el.scrollWidth > el.clientWidth && el.clientWidth > 0)).toBe(true)
+  const note = heatCool.getByText("Not offered by this unit")
+  await expect(note).toBeInViewport({ ratio: 1 })
+  expect(await note.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
   expect(await inspector.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
 })

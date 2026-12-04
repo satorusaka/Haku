@@ -37,7 +37,7 @@ export default function EditorFixture() {
 
 // List settings (ADR-035, HAK-149): a Climate tile whose fixed mode list is checked against the unit (it lacks dry), and a
 // Mode tile whose options come from the device ("Boost" was saved but is no longer offered). Flags: `unbound` leaves Mode
-// without a resource, `following` saves Mode's options as null, `long` gives a Climate choice a very long label.
+// without a resource, `following` saves Mode's options as null, `long` gives Heat (offered) and Heat/Cool (not offered, so it carries a note) very long labels.
 const climateId = "00000000-0000-4000-8000-000000000301"
 const modeId = "00000000-0000-4000-8000-000000000302"
 const listResources = [
@@ -70,7 +70,7 @@ function ListsFixture({ params }: { params: URLSearchParams }) {
   const long = params.has("long")
   const modes = climatePackage.settings?.modes
   const settings = long && modes?.kind === "list" && Array.isArray(modes.of.choices)
-    ? { ...climatePackage.settings, modes: { ...modes, of: { choices: modes.of.choices.map(choice => choice.value === "heat" ? { ...choice, label: "Heat".repeat(30) } : choice) } } }
+    ? { ...climatePackage.settings, modes: { ...modes, of: { choices: modes.of.choices.map(choice => choice.value === "heat" ? { ...choice, label: "Heat".repeat(30) } : choice.value === "heat_cool" ? { ...choice, label: "HeatCool".repeat(20) } : choice) } } }
     : climatePackage.settings
   const entries: CatalogEntry[] = [
     { id: climateId, key: climatePackage.key, title: climatePackage.title, manifest: { ...climatePackage, settings } },

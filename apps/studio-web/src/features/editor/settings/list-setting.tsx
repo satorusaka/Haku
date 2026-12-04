@@ -106,9 +106,18 @@ function ListRow({ row, sortable, first, last, disabled, lockedOn, onToggle, onM
   onToggle: (on: boolean) => void; onMove: (offset: number) => void; onRemove: () => void
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: row.value, disabled: !sortable })
-  // The handle is also the Move menu's trigger: a pointer drag closes the menu and the press that ends it doesn't reopen it.
+  // The handle is also the Move menu's trigger. A pointer press starts a drag, so the menu opens when a press ends without a
+  // drag (on pointerup: dnd-kit swallows the first click after a drag), not on the press itself (Base UI opens a menu on mousedown); keys open it as usual.
   const [open, setOpen] = useState(false)
   const dragged = useRef(false)
+  const openAtPress = useRef(false)
+  const press = (event: React.PointerEvent<HTMLButtonElement>) => { openAtPress.current = open; listeners?.onPointerDown?.(event) }
+  const release = (event: React.PointerEvent) => { if (event.button === 0 && !dragged.current && !openAtPress.current) setOpen(true) }
+  const change = (next: boolean, details: { event?: Event }) => {
+    const pointer = details.event?.type === "mousedown" || details.event?.type === "pointerdown"
+    if (next && (pointer || dragged.current)) return
+    setOpen(next)
+  }
   const settle = () => { setTimeout(() => { dragged.current = false }) }
   useDndMonitor({ onDragStart: () => { dragged.current = true; setOpen(false) }, onDragEnd: settle, onDragCancel: settle })
   // Up and down move the item. The menu button would open on them too, so its own handling is skipped for these keys.
@@ -122,9 +131,9 @@ function ListRow({ row, sortable, first, last, disabled, lockedOn, onToggle, onM
   const note = !row.known ? "No longer offered" : !row.offered ? "Not offered by this unit" : null
   return <li ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }}
     className={cn("relative flex items-center gap-1 rounded-md", isDragging && "z-10 bg-haku-surface shadow-md")}>
-    <span className="size-8 shrink-0">{sortable && <Menu open={open} onOpenChange={next => { if (!next || !dragged.current) setOpen(next) }}>
+    <span className="size-8 shrink-0">{sortable && <Menu open={open} onOpenChange={change}>
       <MenuTrigger render={<Button ref={setActivatorNodeRef} variant="ghost" size="icon-sm" aria-label={`Reorder ${row.label}`}
-        className="cursor-grab touch-none text-haku-secondary active:cursor-grabbing" {...attributes} {...listeners} />} onKeyDown={arrow}>
+        className="cursor-grab touch-none text-haku-secondary active:cursor-grabbing" {...attributes} {...listeners} />} onPointerDown={press} onPointerUp={release} onKeyDown={arrow}>
         <StudioIcon icon={DotsSixVerticalIcon} />
       </MenuTrigger>
       <MenuPopup align="start">
