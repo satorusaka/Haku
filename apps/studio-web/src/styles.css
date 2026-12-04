@@ -66,6 +66,7 @@
   --color-haku-divider-subtle: var(--haku-studio-divider-subtle);
   --color-haku-positive: var(--haku-studio-positive);
   --color-cta: var(--haku-studio-primary-cta);
+  --color-active-tool: var(--haku-studio-active-tool);
   --color-cta-hover: var(--haku-studio-primary-cta-hover);
   --color-cta-pressed: var(--haku-studio-primary-cta-pressed);
   --color-cta-foreground: var(--haku-studio-primary-cta-foreground);
@@ -178,6 +179,7 @@
   --haku-studio-divider-subtle: #ffffff12;
   --haku-studio-positive: #79d157;
   --haku-studio-primary-cta: #4cd2ab;
+  --haku-studio-active-tool: #4cd2ab;
   --haku-studio-primary-cta-hover: #6fe4bf;
   --haku-studio-primary-cta-pressed: #31be98;
   --haku-studio-primary-cta-foreground: #0b0c0e;
@@ -196,6 +198,7 @@
   --haku-studio-divider-subtle: #10121414;
   --haku-studio-positive: #397f19;
   --haku-studio-primary-cta: #008668;
+  --haku-studio-active-tool: #00755a;
   --haku-studio-primary-cta-hover: #00755a;
   --haku-studio-primary-cta-pressed: #046850;
   --haku-studio-primary-cta-foreground: #ffffff;

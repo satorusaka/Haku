@@ -49,6 +49,15 @@ const contributions = {
   }],
 }
 
+test('button disabled expressions are validated against the input', () => {
+  const button = { type: 'button', input: 'light', action: 'setPower', args: { isOn: true }, disabled: { bind: 'light.isOn' } }
+  const pkg = { ...light, layouts: [{ footprint: '1x1', root: button }] }
+  assert.equal(v2WidgetPackageSchema.safeParse(pkg).success, true)
+  button.disabled.bind = 'light.unknown'
+  const result = v2WidgetPackageSchema.safeParse(pkg)
+  assert.ok(paths(result)?.includes('layouts.0.root.disabled'))
+})
+
 test('a version 2 package with one layout per footprint validates', () => {
   assert.ok(v2WidgetPackageSchema.safeParse(light).success, JSON.stringify(v2WidgetPackageSchema.safeParse(light).error?.issues))
 })

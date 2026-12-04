@@ -1,9 +1,9 @@
 import {
-  FunnelSimpleIcon,
-  PlusIcon,
-  ArrowsClockwiseIcon as RefreshIcon,
-  MagnifyingGlassIcon as SearchIcon,
-} from "@phosphor-icons/react"
+  FilterIcon,
+  Add01Icon as PlusIcon,
+  ReloadIcon as RefreshIcon,
+  Search01Icon as SearchIcon,
+} from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { useEffect, useId, useRef, useState, type RefObject } from "react"
 import { Button } from "@/components/ui/button"
@@ -81,7 +81,7 @@ export function DisplaysToolbar({ space, setSpace, search, setSearch, isOwner, c
       <div className="lg:hidden">
         <Menu>
           <MenuTrigger render={<Button variant="outline" size="icon" aria-label="Filter by Space" />}>
-            <StudioIcon icon={FunnelSimpleIcon} aria-hidden />
+            <StudioIcon icon={FilterIcon} aria-hidden />
           </MenuTrigger>
           <MenuPopup align="start">
             <MenuRadioGroup value={space} onValueChange={setSpace}>

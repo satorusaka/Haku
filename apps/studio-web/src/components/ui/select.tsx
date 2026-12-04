@@ -3,11 +3,11 @@
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { cva, type VariantProps } from "class-variance-authority";
 import {
-  CheckIcon,
-  CaretDownIcon as ChevronDownIcon,
-  CaretUpDownIcon as ChevronsUpDownIcon,
-  CaretUpIcon as ChevronUpIcon,
-} from "@phosphor-icons/react";
+  Tick02Icon as CheckIcon,
+  ArrowDown01Icon as ChevronDownIcon,
+  UnfoldMoreIcon as ChevronsUpDownIcon,
+  ArrowUp01Icon as ChevronUpIcon,
+} from "@hugeicons/core-free-icons";
 import { StudioIcon } from "@/components/haku/icon";
 import type * as React from "react";
 import { cn } from "@/lib/utils";

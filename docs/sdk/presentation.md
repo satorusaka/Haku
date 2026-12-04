@@ -56,7 +56,7 @@ Nodes come from five families:
 
 An `icon` (on an icon node, a chip toggle or a button) is `{ "name": … }` from the Haku icon set, `{ "asset": … }`, or `{ "setting": … }`: the icon a string setting names, so the Owner can pick it in Studio. The setting must be declared with kind `icon` ([ADR-033](../decisions/ADR-033-generic-controls-and-basic-widgets.md), [ADR-035](../decisions/ADR-035-declared-settings.md)).
 
-The Haku icon set is [Phosphor](https://phosphoricons.com) (MIT), drawn in Regular with a Fill weight for state, plus Haku's own blinds, curtains and power-socket glyphs. Icons draw Regular by default. An icon node's optional `fill` expression draws the filled glyph when it is true, for a state the glyph alone shows, such as `{ "bind": "lock.isLocked" }`. The renderer fills a glyph on a lit switch or slider surface. A glyph in a chip (an icon switch, or a chip toggle such as Climate's power) stays Regular, because the lit chip already shows the state. Media transport glyphs (`play`, `pause`, `next`, `previous`) are always filled. Bundled icons draw as they are.
+The renderer draws Haku names as Material Symbols Rounded ([ADR-037](../decisions/ADR-037-split-icon-system.md)). Outline is the default. An icon node can set `fill` for a state the glyph shows, such as `{ "bind": "lock.isLocked" }`. Lit switch, slider and chip icons use Fill. A line-only Material glyph keeps its outline in both switch states. Media transport is always filled. Bundled icons draw as supplied.
 - **Data:** `repeat`, `gridRepeat`
 - **Drawing:** `shape`, `ring`, `bar`, `sparkline`, `chart`
 - **Controls:** `toggle`, `button`, `slider`, `stepper`
@@ -64,6 +64,10 @@ The Haku icon set is [Phosphor](https://phosphoricons.com) (MIT), drawn in Regul
 Surface controls ([ADR-032](../decisions/ADR-032-surface-controls-and-widget-finish.md)): a control at a layout root owns the whole tile. It takes `content` (up to 8 nodes, no controls inside) drawn on the surface. A toggle lights the surface, or with `presentation: "chip"` only its icon chip. A slider takes an `axis` and an optional `tap` that toggles power, and a stepper takes an `axis` and a `unit`. A control layout on one row or one column is a capsule; every other layout is a rounded rectangle. `v2LayoutShape(manifest, footprint)` decides, and a layout may set `shape` to override it where the footprint allows. Controls inside a larger tile, such as Media transport, are flat target regions sized by the 1u guideline; a button with `presentation: "pill"` is instead a filled capsule with its label, or a round filled button when it has no label. A control with `content` may also be a region of the tile: a child of the root horizontal stack, or of a horizontal stack that is a direct child of a vertical root (rows of regions). It owns its part of the tile to the edges and is split from its sibling by a centred hairline (the Climate target); a vertical stepper region steps up in its upper half and down in its lower half. Any other depth is rejected with "Only children of the root horizontal stack, or of a horizontal stack directly inside a vertical root, can be regions." A toggle nested in a tile with `presentation: "chip"` and an `icon` draws as a round power chip. A stepper's `limits` (`min`, `max`, `step` expressions) narrow its bounds at runtime to what the device reports.
 
 `@haku/sdk` ships templates over these primitives as `templates.Switch`, `IconSwitch`, `Button`, `Slider`, `Stepper`, `Mode`, `Readout`, `Media` (with `mediaContainer`, `mediaPalette` and `mediaPlayPause`, for the always-tinted Media), `Climate` and `Weather` (with `weatherContainer`, `weatherPalette`, `weatherColors`, `weatherWords` and `weatherIcon`: laid out as the Home board, tinted by the condition, and captioned with the forecast's `location`, or `name` when the forecast doesn't give one). Each returns layouts by footprint, matching the Haku DS "Widget language v2" boards, to spread into `defineWidget({ layouts })`; `templates.only(layouts, '2x1')` keeps the footprints you want. `haku-widget preview` measures every target and warns, without rejecting, when one falls under the 44 px floor, runs outside its tile or packs more than about three into 2u. Stack gaps take half steps of 4 px.
+
+At 4×2, Media centers the transport below the track details, at the same target spacing as 4×6 and 6×3. Play/Pause is centered over the progress bar. Supported Previous and Next buttons stay visible and disabled while the player is idle.
+
+Images bound to a `media.playback.v1` input's `artwork` retain their space and show a music note while missing, loading, or failed. A full-bleed Media background uses the system surface until artwork loads.
 
 Values, names and supporting text sit directly on the surface. A `well` is the only inset screen: use it for dense data such as an hourly forecast, a dot matrix or a list. Its children count toward the render budget like a stack's. A horizontal `repeat` as a well's child runs edge to edge in equal columns with captions at Geist Mono 10, as the Home board's hourly forecast does.
 
@@ -85,6 +89,8 @@ Layout options, all in grid units so they scale with the display (no pixel sizes
 - A stack may set `inset` (0.5 to 8 units) to sit in from the sides while its siblings keep the full width.
 - A layout may set `padding` (1 to 8 units in half steps; 3.5 by default) for its tile inset.
 - An image background may set `scrim: "low"` to darken only the foot of the artwork, under the text, or `scrim: "edges"` to darken the head as well, for a header over the artwork.
+
+A button may use a `disabled` expression to stay visible and prevent activation while the expression is true. Use `when` to control whether the button is drawn.
 
 A glyph-only button inside a tile (no `presentation`) is a target two thirds of a cell wide (three in 2u), never under 44 px. At either end of a horizontal stack it reaches into the inset, so its glyph lines up with the content edge, the same edge as a progress bar or title.
 
@@ -152,7 +158,7 @@ These nodes and options come with [ADR-035](../decisions/ADR-035-declared-settin
 
 **Nested regions.** See Surface controls above and the amendment to [ADR-032](../decisions/ADR-032-surface-controls-and-widget-finish.md).
 
-**Icons.** The Haku icon set gains `chevron-up` and `chevron-down` (Phosphor `caret-up` and `caret-down`), `climate-auto` (`thermometer-simple`) and `heat-cool` (`arrows-down-up`), each in Regular and Fill.
+**Icons.** The climate controls use the Haku names `chevron-up`, `chevron-down`, `climate-auto` and `heat-cool`. The shared renderer supplies their artwork.
 
 ### Visual change for packages published before ADR-032
 

@@ -1,4 +1,4 @@
-import { ArrowsClockwiseIcon as RefreshIcon, MagnifyingGlassIcon as SearchIcon } from "@phosphor-icons/react"
+import { ReloadIcon as RefreshIcon, Search01Icon as SearchIcon } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import type { Integration, IntegrationResource } from "@/api/client"

@@ -1,4 +1,4 @@
-// The named icon set version 2 widgets can use (ADR-031): Phosphor (MIT) in Regular and Fill, plus Haku's own glyphs.
+// The named icon set version 2 widgets can use (ADR-031): Haku names independent of the renderer’s icon artwork.
 // Bundled icons cover anything else. The renderer maps each name to its icon.
 export const v2IconNames = [
   'activity',

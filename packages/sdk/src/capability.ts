@@ -46,7 +46,7 @@ type ActionsSending<C extends CapabilitySpec, T extends Scalar['type']> = {
   [A in ActionName<C>]: [Sent<C, A>] extends [never] ? never : Props<C, A>[Sent<C, A>]['type'] extends T ? A : never
 }[ActionName<C>]
 
-type ButtonOptions = Common & { label?: Expr; icon?: V2IconName | { asset: string } }
+type ButtonOptions = Common & { label?: Expr; disabled?: Expr; icon?: V2IconName | { asset: string } }
 type ButtonArgs<C extends CapabilitySpec, A extends ActionName<C>> = [RequiredOf<C, A>] extends [never]
   ? [options?: ButtonOptions & { args?: ActionArgs<C, A> }]
   : [options: ButtonOptions & { args: ActionArgs<C, A> }]
