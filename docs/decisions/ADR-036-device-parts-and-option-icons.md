@@ -26,10 +26,12 @@ We considered letting a resource report the same capability more than once, each
 
 ### Option icons and labels come with the report
 
-The `control.mode.v1` report gains two optional maps, each keyed by option and at most 16 entries:
+The `control.mode.v1` report gains two optional maps, each keyed by option and at most 16 entries. An option the integration has nothing for is left out:
 
 - `icons`: the Haku icon the integration suggests for an option.
 - `labels`: the name the integration gives an option, up to 64 characters.
+
+They are maps keyed by option rather than lists in the order of `modes`, so a reader looks an option up instead of lining up positions, and an adapter that reorders or trims `modes` can't shift an icon onto the wrong option. The capability schema language (ADR-031) gains a `map` type for this: values of one schema under text keys of 1 to 64 characters, with a required `maxEntries` (at most 400) so the largest report stays bounded. Extension capabilities can use it too. An adapter sends a map only when it has something for at least one option.
 
 A segmented control picks an option's icon in this order: the Owner's pick (the `iconSetting`, HAK-151), the report's `icons`, the node's `icons`, the fixed choice's icon. Labels go the same way: the report's `labels`, then the node's `labels`, then the option itself with the node's `case`. The node's maps stay for sources that send none, such as an extension adapter that leaves them out, but a built-in package doesn't guess them from names. Mode drops its built-in icon and label maps.
 

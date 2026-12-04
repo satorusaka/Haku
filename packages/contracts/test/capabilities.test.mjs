@@ -41,7 +41,7 @@ test('schemas must declare bounds and stay within the limits', () => {
   let deep = { type: 'boolean' }
   for (let i = 0; i < 6; i += 1) deep = { type: 'object', properties: { next: deep } }
   const tooDeep = { ...contributions, report: { type: 'object', properties: { deep } } }
-  assert.match(messages(v2CapabilityDefinitionSchema.safeParse(tooDeep))[0], /nests at most 6 objects or arrays/)
+  assert.match(messages(v2CapabilityDefinitionSchema.safeParse(tooDeep))[0], /nests at most 6 objects, arrays or maps/)
 
   const extras = structuredClone(contributions)
   extras.report.properties.total.pattern = '^[0-9]+$'
@@ -206,4 +206,46 @@ test('stored widget versions may use capabilities the client does not know', asy
   assert.ok(v1ExtensionManifestSchema.safeParse(manifest).success)
   const many = { ...manifest, capabilities: Array.from({ length: 9 }, (_, index) => ({ path: `c${index}.json`, sha256: 'a'.repeat(64) })) }
   assert.equal(v1ExtensionManifestSchema.safeParse(many).success, false)
+})
+
+test('a map holds values under text keys, bounded in number and key length', () => {
+  const tags = { name: 'example.tags.v1', actions: {}, report: { type: 'object', properties: {
+    tags: { type: 'map', maxEntries: 4, values: { type: 'string', maxLength: 8, nullable: true } },
+  } } }
+  assert.ok(v2CapabilityDefinitionSchema.safeParse(tags).success, JSON.stringify(v2CapabilityDefinitionSchema.safeParse(tags).error?.issues))
+  const valid = v2ReportValidator(tags)
+  assert.ok(valid.safeParse({ tags: { eco: 'leaf', 'Night mode': null } }).success, 'keys are any text, not field names')
+  assert.ok(valid.safeParse({ tags: {} }).success)
+  assert.equal(valid.safeParse({ tags: { a: 'x', b: 'x', c: 'x', d: 'x', e: 'x' } }).success, false, 'at most maxEntries')
+  assert.equal(valid.safeParse({ tags: { ['k'.repeat(65)]: 'x' } }).success, false, 'keys are at most 64 characters')
+  assert.equal(valid.safeParse({ tags: { '': 'x' } }).success, false, 'keys are not empty')
+  assert.equal(valid.safeParse({ tags: { 'a\u0000': 'x' } }).success, false, 'keys have no control characters')
+  assert.equal(valid.safeParse({ tags: { a: 'too long text' } }).success, false, 'values follow their schema')
+
+  const worst = v2WorstCaseValue(tags.report)
+  assert.equal(Object.keys(worst.tags).length, 4, 'the worst case fills every entry')
+  assert.ok(Object.keys(worst.tags).every(key => key.length === 64))
+  assert.ok(valid.safeParse(worst).success, 'the worst case is itself a valid report')
+
+  const unbounded = structuredClone(tags)
+  delete unbounded.report.properties.tags.maxEntries
+  assert.deepEqual(paths(v2CapabilityDefinitionSchema.safeParse(unbounded)), ['report.properties.tags.maxEntries'])
+  const huge = structuredClone(tags)
+  huge.report.properties.tags = { type: 'map', maxEntries: 400, values: { type: 'string', maxLength: 200 } }
+  assert.match(messages(v2CapabilityDefinitionSchema.safeParse(huge))[0], /The largest report this schema allows/)
+  let deep = { type: 'boolean' }
+  for (let i = 0; i < 6; i += 1) deep = { type: 'map', maxEntries: 1, values: deep }
+  assert.match(messages(v2CapabilityDefinitionSchema.safeParse({ ...tags, report: { type: 'object', properties: { deep } } }))[0], /nests at most 6/)
+})
+
+test('a mode report may carry an icon and a name for an option, keyed by the option (ADR-036)', () => {
+  const valid = v2ReportValidator(v2StandardCapabilities['control.mode.v1'])
+  const report = { mode: 'eco', modes: ['none', 'eco', 'Night mode'], icons: { eco: 'leaf', 'Night mode': 'moon' }, labels: { none: 'None' } }
+  assert.equal(valid.safeParse(report).success, true)
+  assert.equal(valid.safeParse({ mode: 'eco', modes: ['eco'] }).success, true, 'both are optional')
+  const many = Object.fromEntries(Array.from({ length: 17 }, (_, index) => [`m${index}`, 'leaf']))
+  assert.equal(valid.safeParse({ ...report, icons: many }).success, false, 'at most 16, like modes')
+  assert.equal(valid.safeParse({ ...report, labels: { eco: 'x'.repeat(65) } }).success, false)
+  assert.equal(valid.safeParse({ ...report, icons: { eco: 7 } }).success, false)
+  assert.equal(valid.safeParse({ ...report, icons: [null, 'leaf', null] }).success, false, 'not a list in the order of modes')
 })

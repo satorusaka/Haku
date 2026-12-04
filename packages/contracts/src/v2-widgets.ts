@@ -589,7 +589,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
     const elements = expr.args.map((arg, i) => checkItems(arg, [...path, 'args', i], ctx))
     const [first, ...rest] = elements
     if (first === undefined || rest.some(other => other === undefined)) return undefined
-    const same = (a: V2ValueSchema, b: V2ValueSchema) => a.type === b.type && (a.type !== 'object' || JSON.stringify(a) === JSON.stringify(b))
+    const same = (a: V2ValueSchema, b: V2ValueSchema) => a.type === b.type && ((a.type !== 'object' && a.type !== 'map') || JSON.stringify(a) === JSON.stringify(b))
     if (!rest.every(other => same(first, other!))) {
       invalid(path, 'Every branch of a default list must hold the same kind of item.')
       return undefined

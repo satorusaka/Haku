@@ -506,7 +506,7 @@ describe('climate 1.2.0', async () => {
   })
 })
 
-describe('mode 1.2.0', async () => {
+describe('mode 1.4.0', async () => {
   const { default: builtins } = await import('@haku/sdk/builtins')
   const seven = ['auto', 'cool', 'heat', 'dry', 'fan_only', 'low', 'high']
   function mode(report: Record<string, unknown>, settings: Record<string, unknown> = {}) {
@@ -520,7 +520,8 @@ describe('mode 1.2.0', async () => {
 
   it('follows the device when the options are left alone: its first five, in its order', () => {
     mode({ mode: 'heat', modes: seven })
-    expect(labels()).toEqual(['auto', 'cool', 'heat', 'dry', 'Fan'])
+    // No names of its own: the device's text, unless its report names an option (ADR-036).
+    expect(labels()).toEqual(['auto', 'cool', 'heat', 'dry', 'fan_only'])
   })
 
   it('keeps a chosen order', () => {
@@ -540,8 +541,8 @@ describe('mode 1.2.0', async () => {
     expect(screen.queryAllByRole('radio')).toHaveLength(5)
   })
 
-  it('draws an icon over the label for a common climate mode, and the label alone for any other option', () => {
-    mode({ mode: 'low', modes: ['cool', 'heat_cool', 'low', 'Turbo'] })
+  it('draws the icon and name the device reports over the label, and the label alone where it reports none (HAK-153)', () => {
+    mode({ mode: 'low', modes: ['cool', 'heat_cool', 'low', 'Turbo'], icons: { cool: 'snow', heat_cool: 'heat-cool' }, labels: { cool: 'cool', heat_cool: 'Heat/Cool' } })
     const segment = (name: string) => screen.getByRole('radio', { name })
     for (const name of ['cool', 'Heat/Cool']) {
       expect(segment(name).querySelector('svg')).not.toBeNull()
@@ -551,6 +552,11 @@ describe('mode 1.2.0', async () => {
       expect(segment(name).querySelector('svg')).toBeNull()
       expect(segment(name)).toHaveAttribute('data-show', 'label')
     }
+  })
+
+  it('guesses no icon from an option name: a fan preset called auto draws none', () => {
+    mode({ mode: 'auto', modes: ['auto', 'sleep'] })
+    expect(screen.getByRole('radio', { name: 'auto' }).querySelector('svg')).toBeNull()
   })
 
   it('fills up to five from a long device list and keeps filling after the dropped modes are skipped', () => {

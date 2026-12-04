@@ -171,5 +171,38 @@ describe('segmented', () => {
       expect(screen.getByRole('radio', { name: 'Quiet' }).querySelector('.hd2-icon')).toBeNull()
     })
   })
+
+  describe('icons and names the device reports (HAK-153)', () => {
+    const glyph = (name: string) => screen.getByRole('radio', { name }).querySelector('.hd2-icon')?.innerHTML
+    const reported = { mode: 'auto', modes: ['auto', 'eco', 'Quiet'], icons: { auto: 'fan', eco: 'leaf' }, labels: { auto: 'Auto', eco: 'Eco mode' } }
+
+    it('draws the icon and name the report gives an option, keyed by the option', () => {
+      mount({ show: 'both', case: 'original' }, reported)
+      expect(radios().map(radio => radio.textContent)).toEqual(['Auto', 'Eco mode', 'Quiet'])
+      expect(glyph('Eco mode')).toBeTruthy()
+      expect(screen.getByRole('radio', { name: 'Quiet' }).querySelector('.hd2-icon')).toBeNull()
+    })
+
+    it('ranks the report after the Owner and ahead of the node', () => {
+      const icons: V2SettingDeclaration = { kind: 'optionIcons', label: 'Icons', of: { choices: { from: { input: 'x', field: 'modes' } } }, default: {} }
+      mount({ show: 'both', icons: { auto: 'snow', Quiet: 'moon' }, labels: { auto: 'Node auto', Quiet: 'Hush' }, iconSetting: 'icons' }, reported, { settings: { icons } })
+      const fromReport = glyph('Auto')
+      expect(radios().map(radio => radio.textContent)).toEqual(['Auto', 'Eco mode', 'Hush'])
+      expect(glyph('Hush')).toBeTruthy()
+      cleanup()
+      mount({ show: 'both', icons: { auto: 'snow' } }, { mode: 'auto', modes: ['auto'] })
+      const fromNode = glyph('Auto')
+      expect(fromReport).not.toEqual(fromNode)
+      cleanup()
+      mount({ show: 'both', iconSetting: 'icons' }, reported, { settings: { icons }, saved: { icons: { auto: 'moon' } } as never })
+      expect(glyph('Auto')).not.toEqual(fromReport)
+    })
+
+    it('ignores report icons outside the Haku icon set and names of the wrong shape', () => {
+      mount({ show: 'both' }, { mode: 'auto', modes: ['auto', 'eco'], icons: { auto: 'mdi:fan-auto' }, labels: ['Auto'] })
+      expect(screen.getByRole('radio', { name: 'Auto' }).querySelector('.hd2-icon')).toBeNull()
+      expect(radios().map(radio => radio.textContent)).toEqual(['Auto', 'Eco'])
+    })
+  })
 })
 
