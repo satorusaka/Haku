@@ -12,9 +12,9 @@ Studio is a precise, dense administration tool. Display Runtime is a tactile, gl
 
 [Coss UI](https://coss.com/ui) is the default for Studio components, including typography, spacing within controls, neutral colours, surfaces, borders, radii, shadows, focus, selection and semantic feedback. Use Haku DS for the retained patterns below and Haku Flows for page composition, hierarchy, interactions and states.
 
-- **Shell and canvas.** Keep the Haku top bar and grouped, collapsible sidebar (Workspace, Connect, Administration). Align the flush, square main canvas to the sidebar and header as in Haku Flows. Use Haku Shell for the chrome (dark `#0b0c0e`, light `#f6f7f8`) and Haku Surface/Canvas for the content (dark `#0b0c0e`, light `#f9fafb`). Keep Geist typography and Haku separators in the shell and Displays layout. Use Coss neutrals for generic cards, dialogs and menus. Keep selection in the shell neutral. The editor swaps the sidebar for the full canvas and places the title beside the logo.
+- **Shell and canvas.** Keep the Haku top bar and grouped, collapsible sidebar (Workspace, Connect, Administration). Align the flush, square main canvas to the sidebar and header as in Haku Flows. Use Haku Shell for the chrome (dark `#0b0c0e`, light `#f6f7f8`) and Haku Surface/Canvas for the content (dark `#0b0c0e`, light `#f9fafb`). Keep Geist typography and Haku separators in the shell and Displays layout. Use Coss neutrals for generic cards, dialogs and menus. Use a neutral selection background and Jade foreground for the current navigation item. The editor swaps the sidebar for the full canvas and places the title beside the logo.
 - **Primary CTA.** Use a dedicated Jade variant, dark `#4cd2ab` and light `#008668`. Secondary actions and generic controls use Coss. Keep Jade out of the global primary token, tab selection, checkboxes, radio buttons, switches, focus rings, links, semantic success and chart palettes.
-- **Icons.** Use Phosphor Regular for Studio ([ADR-034](../decisions/ADR-034-phosphor-icons.md)), and Fill for what is selected, such as the current sidebar item. Avoid Bold. Follow the surrounding Coss component’s icon sizing and give icon-only controls accessible names.
+- **Icons.** Use Hugeicons Free Stroke Rounded for Studio ([ADR-037](../decisions/ADR-037-split-icon-system.md)). Use background, Jade foreground and a label for the current navigation item and active tools. Follow the surrounding Coss component’s icon sizing and give icon-only controls accessible names.
 - **Action menus.** Use the outline icon button with horizontal dots for overflow actions in headers, table rows, and phone lists.
 - **Button and menu labels.** Stop at the first matching rule. Use a trailing chevron for options or disclosure and a trailing arrow for navigation. Use a leading icon for familiar actions and for distinct actions in a group when the symbols help people scan. Add an ellipsis (…) to a label when the action needs a separate form or selection and no icon applies. Use text alone for the remaining labels, including neutral dialog actions. Keep labels for simple confirmations and final submissions free of ellipses.
 - **Badges.** Keep Haku’s compact status badge anatomy, with a thin colour bar and readable text. Use status meaning and a non-colour cue. The Display status tag is separately implemented.
@@ -46,7 +46,7 @@ Studio is a precise, dense administration tool. Display Runtime is a tactile, gl
 
 ## Display runtime
 
-The Display design uses Geist and Geist Mono, Phosphor icons (Regular at rest, Fill for state the glyph shows; [ADR-034](../decisions/ADR-034-phosphor-icons.md)), and a 4 px spacing base. Use SPEC-01/HARDWARE as inspiration for original Haku components.
+The Display design uses Geist and Geist Mono, Material Symbols Rounded (outline at rest and Fill for state, with a steady outline for line-only glyphs; [ADR-037](../decisions/ADR-037-split-icon-system.md)), and a 4 px spacing base. Use SPEC-01/HARDWARE as inspiration for original Haku components.
 
 - **Widget anatomy** ([ADR-032](../decisions/ADR-032-surface-controls-and-widget-finish.md)): a satin surface with a glass rim. A control tile is the control from edge to edge, and its surface shows the state. Values sit on the surface in Geist Light; a recessed **well** holds dense data only (charts, dot matrices, lists).
 - **The key colour marks what is lit.** On control tiles the whole surface takes a soft key tint; levels are a glowing key-colour edge; LEDs and icon chips light in the key colour. Information tiles keep the neutral surface.
@@ -128,7 +128,7 @@ Earlier entries record the decisions in effect at the time. The current Studio r
 - **2026-11-21 · Studio accent:** Jade. Dark `#4cd2ab`, light `#008668`. Success was shifted toward a yellower green (`#79d157` / `#397f19`) so it stays distinct from the accent.
 - **2026-11-21 · Default display key:** Cyan (`#54d8f4`). Presets are Signal, Amber, Phosphor, Cyan and Violet. Cyan is close to Info, so info states also need an icon or label.
 - **2026-11-21 · Theme mechanism:** colour variables live in the `Haku Theme · Dark` / `Light` and `Haku Key · *` libraries, and Edit → Replace Library swaps them.
-- **2026-11-21 · Icons:** Hugeicons free set (MIT, Stroke Rounded). Replaced by Phosphor on 2026-12-03 (ADR-034).
+- **2026-11-21 · Icons:** Hugeicons free set (MIT, Stroke Rounded). Replaced by Phosphor on 2026-12-03 (ADR-034). On 2026-12-04, ADR-037 restores Hugeicons Free in Studio and adopts Material Symbols Rounded on Display.
 - **2026-11-21 · Page indicator:** hidden at rest; shown only while changing pages, as a glass pill over the widgets.
 - **2026-11-22 · Spaces and roles:** no global Space switcher; Editors don't see Owner-only areas.
 - **2026-11-23 · Device control:** per-control approvals are replaced by the Owner's per-integration "Allow device control" setting ([ADR-018](../decisions/ADR-018-integration-write-policy.md)).

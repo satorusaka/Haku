@@ -15,14 +15,14 @@ Use the [design direction](../direction.md) with [Haku Flows](https://sketch.com
 
 - Use the [official Coss UI registry](https://coss.com/ui) on demand. Keep a single collection of adopted Studio components and preserve Coss styling, accessibility and interaction defaults. Compose Haku patterns from these components. Use a small development gallery to verify variants and interaction states.
 - Use Haku DS for the brand, shell typography and separators, Shell and Surface/Canvas colours, compact status badges, and Jade primary CTA colour. Follow Haku Flows for the square canvas, navigation, page hierarchy, edge-to-edge tables, toolbar placement, and responsive workflow and state changes.
-- Use Coss’s light and dark themes and registry styling for generic components. On Displays, use the Coss Button, Input, Select and Menu with their built-in sizing, radius, borders, shadows and states. Apply Jade through the dedicated primary CTA variant. Keep Coss focus and selection neutral, including shell navigation. Keep success and data visualisation palettes independent of Jade.
+- Use Coss’s light and dark themes and registry styling for generic components. On Displays, use the Coss Button, Input, Select and Menu with their built-in sizing, radius, borders, shadows and states. Apply Jade through the dedicated primary CTA variant. Keep Coss focus and generic selection neutral. The current navigation item and active tools use a selected background and Jade foreground with a label. Keep success and data visualisation palettes independent of Jade.
 - The Studio override declarations in the token references are scoped to the Studio application root. Use a separate Display theme boundary for rendered widgets inside the preview, palette and canvas. The renderer owns the widget’s theme and typography. Check that changing Studio’s theme or styling leaves the widget appearance governed by its selected Display theme.
 
 ## Display tokens and references
 
 - Display tokens preserve the Haku Theme and Haku Key values for the bespoke Display Runtime and shared renderer. Apply them at each Display theme boundary, including Studio preview. Display key names are Cyan (default), Signal, Amber, Phosphor and Violet. Display focus uses its key colour.
 - The stylesheet documents the separate boundaries using `data-haku-studio` and `data-haku-display-theme`. `data-theme="light"` selects the light values on the relevant boundary, and `data-key` selects the LED preset on the Display boundary. Keep the Display utilities in the Display styling path.
-- Display uses Geist, Geist Mono, Phosphor icons ([ADR-034](../../decisions/ADR-034-phosphor-icons.md)), a 4 px spacing base and themed tile and well radii. The Display timing and Glass readability proposals still need validation on hardware.
+- Display uses Geist, Geist Mono, Material Symbols Rounded icons ([ADR-037](../../decisions/ADR-037-split-icon-system.md)). Studio chrome uses Hugeicons Free and its widget previews and icon picker use renderer artwork. Display uses a 4 px spacing base and themed tile and well radii. The Display timing and Glass readability proposals still need validation on hardware.
 
 ## Breakpoints and first flow
 

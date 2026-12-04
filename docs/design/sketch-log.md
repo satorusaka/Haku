@@ -91,7 +91,7 @@ Screen copy follows the current Studio and display apps and the ADRs (pairing li
   - Studio / Segmented item and Studio / Canvas selection (Zoom 100% / 55%).
   - Display / LED and Display / Dot meter.
   - Brand / Logo placeholder.
-- **Icons:** 66 Hugeicons Stroke Rounded components (`Icon / name`), recolored by tinting a 16/20 px icon slot. Since 2026-12-03, Phosphor `Icon / name / Regular` and `Icon / name / Fill` Graphic symbols, swapped in place so instances kept their overrides ([ADR-034](../decisions/ADR-034-phosphor-icons.md)).
+- **Icons:** 66 Hugeicons Stroke Rounded components (`Icon / name`), recolored by tinting a 16/20 px icon slot. On 2026-12-03, Phosphor `Icon / name / Regular` and `Icon / name / Fill` Graphic symbols, swapped in place so instances kept their overrides ([ADR-034](../decisions/ADR-034-phosphor-icons.md)).
 - **Studio components:**
   - Button (Type × State × Size), Icon button, Input, Select, Checkbox, Switch, Nav item.
   - Segmented (2–4), Field (Input, Select, Segmented), Dialog, Key-value row.
@@ -412,3 +412,5 @@ Designed in Sketch (`Template · Display editor · v2`). It needs an ADR before 
   - whether unplaced widgets are scoped to one display or shared across displays.
 - Answered by ADR-019: portrait layouts aren't shown next to landscape pages. The orientation toggle switches the whole canvas.
 - The canvas library is decided by a throwaway spike (React Flow 13 as the shell, with dnd-kit as the fallback), per [ADR-017](../decisions/ADR-017-production-frontend.md).
+
+**2026-12-04 · Icon split.** [ADR-037](../decisions/ADR-037-split-icon-system.md) adopts Hugeicons Free for Studio and Material Symbols Rounded for Display. Sync the libraries after the reference panel and Studio review. Relink shared Display instances before replacing their former Studio symbols.

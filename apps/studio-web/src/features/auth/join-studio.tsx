@@ -1,4 +1,4 @@
-import { ArrowsClockwiseIcon, ArrowLeftIcon } from "@phosphor-icons/react"
+import { ReloadIcon, ArrowLeft02Icon } from "@hugeicons/core-free-icons"
 import { RequestError } from "@haku/browser"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useRef, useState, type FormEvent } from "react"
@@ -21,13 +21,13 @@ export default function JoinStudio() {
   const invitationCode = new URLSearchParams(hash.slice(1)).get("invite")
   if (auth.isPending) return <AuthMessage title="Loading Studio" />
   if (auth.isError) return <AuthMessage title="Couldn’t reach Haku">
-    <p>{problemMessage(auth.error)}</p><Button variant="outline" onClick={() => void auth.refetch()}><StudioIcon icon={ArrowsClockwiseIcon} />Try again</Button>
+    <p>{problemMessage(auth.error)}</p><Button variant="outline" onClick={() => void auth.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>
   </AuthMessage>
   if (auth.data.account) {
     if (invitationCode === null) return <Navigate to="/spaces" replace />
     return <AuthMessage title="You’re already signed in">
       <p>Open the invitation link in a browser where you’re signed out of Studio to create an Editor account.</p>
-      <Button variant="outline" render={<Link to="/spaces" replace />}>Back to Spaces<StudioIcon icon={ArrowLeftIcon} /></Button>
+      <Button variant="outline" render={<Link to="/spaces" replace />}>Back to Spaces<StudioIcon icon={ArrowLeft02Icon} /></Button>
     </AuthMessage>
   }
   if (auth.data.bootstrapRequired) return <Navigate to="/sign-in" replace />

@@ -1,5 +1,9 @@
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query"
-import { PulseIcon as ActivityIcon, CaretRightIcon as ChevronRightIcon, ArrowsClockwiseIcon as RefreshIcon } from "@phosphor-icons/react"
+import {
+  Activity01Icon as ActivityIcon,
+  ArrowRight01Icon as ChevronRightIcon,
+  ReloadIcon as RefreshIcon,
+} from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { studioApi } from "@/api/client"
 import { problemMessage } from "@/api/errors"

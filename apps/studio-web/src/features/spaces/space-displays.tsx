@@ -1,4 +1,4 @@
-import { TelevisionSimpleIcon as DisplayIcon, ArrowsClockwiseIcon, ArrowRightIcon } from "@phosphor-icons/react"
+import { Tv02Icon as DisplayIcon, ReloadIcon, ArrowRight02Icon } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { useRef, useState } from "react"
 import { Link, useNavigate } from "react-router"
@@ -48,10 +48,10 @@ export function SpaceDisplays({ space, owner, displays }: {
         onPair={(item, trigger) => { returnFocus.current = trigger; setOverlay(item); setOpen(true) }} />}>
       {displays.isPending ? <p role="status" className="px-4 py-6 sm:px-6 lg:px-10">Loading displays…</p> :
         displays.isError ? <EmptyState icon={<StudioIcon icon={DisplayIcon} />} title="Couldn’t load displays" description={problemMessage(displays.error)}
-          action={<Button variant="outline" onClick={() => void displays.refetch()}><StudioIcon icon={ArrowsClockwiseIcon} />Try again</Button>} /> :
+          action={<Button variant="outline" onClick={() => void displays.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>} /> :
         !active.length && <EmptyState icon={<StudioIcon icon={DisplayIcon} />} title="No displays in this Space"
           description="Displays in this Space will appear here."
-          action={<Button variant="outline" render={<Link to={`/displays?space=${space.id}`} />}>Go to Displays<StudioIcon icon={ArrowRightIcon} /></Button>} />}
+          action={<Button variant="outline" render={<Link to={`/displays?space=${space.id}`} />}>Go to Displays<StudioIcon icon={ArrowRight02Icon} /></Button>} />}
     </SpaceRoster>
     {overlay === "new" && <NewDisplayDialog spaces={[space]} defaultSpace={space.id} open={open} onOpenChange={setOpen}
       finalFocus={focusTrigger} onCreated={display => { created.current = display; setOpen(false) }}

@@ -5,10 +5,10 @@ import { closestCenter, DndContext, PointerSensor, useSensor, useSensors, type D
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers"
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { CaretDownIcon, CaretUpIcon, DotsSixVerticalIcon, ProhibitIcon, WarningCircleIcon } from "@phosphor-icons/react"
+import { AlertCircleIcon, ArrowDown01Icon, ArrowUp01Icon, DragDropVerticalIcon, UnavailableIcon } from "@hugeicons/core-free-icons"
 import type { V2SettingDeclaration, V2SettingValue } from "@haku/contracts"
 import { HakuIcon } from "@haku/renderer-react"
-import { StudioIcon } from "@/components/haku/icon"
+import { StudioIcon, type StudioGlyph } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -121,7 +121,7 @@ function ListRow({ row, sortable, first, last, disabled, lockedOn, onToggle, onM
     className={cn("relative flex items-center gap-1 rounded-md", isDragging && "z-10 bg-haku-surface shadow-md")}>
     <span className="flex size-8 shrink-0 items-center justify-center">{sortable && <span ref={setActivatorNodeRef} data-drag-handle aria-hidden
       className="flex size-8 cursor-grab touch-none items-center justify-center rounded-md text-haku-secondary active:cursor-grabbing" {...listeners}>
-      <StudioIcon icon={DotsSixVerticalIcon} />
+      <StudioIcon icon={DragDropVerticalIcon} className="size-4" />
     </span>}</span>
     {row.known
       ? <><label className={cn("flex min-w-0 flex-1 items-center gap-2", disabled && "opacity-64")}>
@@ -129,25 +129,25 @@ function ListRow({ row, sortable, first, last, disabled, lockedOn, onToggle, onM
         {row.icon && isIconName(row.icon) && <HakuIcon name={row.icon} className="size-4 shrink-0" />}
         <span className="truncate" title={row.label}>{row.label}</span>
       </label>
-        {note && <NoteIcon note={note} icon={ProhibitIcon} />}</>
+        {note && <NoteIcon note={note} icon={UnavailableIcon} />}</>
       : <div className="flex min-w-0 flex-1 items-center gap-2">
         <span className="min-w-0 flex-1 truncate" title={row.label}>{row.label}</span>
-        <NoteIcon note={note!} icon={WarningCircleIcon} />
+        <NoteIcon note={note!} icon={AlertCircleIcon} />
         <Button variant="ghost" size="sm" onClick={onRemove}>Remove</Button>
       </div>}
     {sortable && <span className="flex shrink-0 items-center">
       <Button ref={up} variant="ghost" size="icon-sm" className="text-haku-secondary" aria-label={`Move ${row.label} up`} disabled={first} onClick={() => step("up")}>
-        <StudioIcon icon={CaretUpIcon} />
+        <StudioIcon icon={ArrowUp01Icon} />
       </Button>
       <Button ref={down} variant="ghost" size="icon-sm" className="text-haku-secondary" aria-label={`Move ${row.label} down`} disabled={last} onClick={() => step("down")}>
-        <StudioIcon icon={CaretDownIcon} />
+        <StudioIcon icon={ArrowDown01Icon} />
       </Button>
     </span>}
   </li>
 }
 
 /** Why a row can't be used, as an icon so a long label keeps its room; hover or focus shows the words, which are also its name. */
-function NoteIcon({ note, icon }: { note: string; icon: typeof ProhibitIcon }) {
+function NoteIcon({ note, icon }: { note: string; icon: StudioGlyph }) {
   return <Tooltip>
     <TooltipTrigger render={<span role="img" aria-label={note} tabIndex={0}
       className="inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-haku-secondary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none" />}>

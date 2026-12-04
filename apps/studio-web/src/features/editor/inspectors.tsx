@@ -2,15 +2,15 @@ import { useId, type ReactNode } from "react"
 import { InspectorSections } from "./inspector-sections"
 import type { GridProfile, Orientation, V1Background, V1Configuration } from "@haku/contracts"
 import {
-  LightbulbIcon,
-  SquaresFourIcon,
-  GridFourIcon,
-  ImageIcon,
-  CornersOutIcon,
-  PaletteIcon,
-  DeviceRotateIcon,
-  GearSixIcon,
-} from "@phosphor-icons/react"
+  BulbIcon as LightbulbIcon,
+  DashboardSquare01Icon as SquaresFourIcon,
+  GridViewIcon as GridFourIcon,
+  Image01Icon as ImageIcon,
+  Maximize01Icon as CornersOutIcon,
+  PaintBoardIcon as PaletteIcon,
+  Rotate01Icon as DeviceRotateIcon,
+  Settings02Icon as GearSixIcon,
+} from "@hugeicons/core-free-icons"
 import type { StudioGlyph } from "@/components/haku/icon"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
