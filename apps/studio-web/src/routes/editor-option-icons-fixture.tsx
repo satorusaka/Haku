@@ -10,7 +10,7 @@ import { editorSample, sampleCatalog, sampleResources } from "@/features/editor/
 const modeId = "00000000-0000-4000-8000-000000000402"
 const unit = { id: "00000000-0000-4000-8000-000000000412", label: "Bedroom fan", availability: "ready", allowDeviceControl: true,
   capabilities: ["control.mode.v1"], values: { "control.mode.v1": {
-    mode: "Quiet", modes: ["auto", "cool", "Quiet", "Boost"], icons: ["climate-auto", "snow", null, null], labels: ["Auto", "Cool", null, null],
+    mode: "Quiet", modes: ["auto", "cool", "Quiet", "Boost"], icons: { auto: "climate-auto", cool: "snow" }, labels: { auto: "Auto", cool: "Cool" },
   } } }
 
 export default function EditorOptionIconsFixture() {

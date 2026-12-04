@@ -174,9 +174,9 @@ describe('segmented', () => {
 
   describe('icons and names the device reports (HAK-153)', () => {
     const glyph = (name: string) => screen.getByRole('radio', { name }).querySelector('.hd2-icon')?.innerHTML
-    const reported = { mode: 'auto', modes: ['auto', 'eco', 'Quiet'], icons: ['fan', 'leaf', null], labels: ['Auto', 'Eco mode', null] }
+    const reported = { mode: 'auto', modes: ['auto', 'eco', 'Quiet'], icons: { auto: 'fan', eco: 'leaf' }, labels: { auto: 'Auto', eco: 'Eco mode' } }
 
-    it('draws the icon and name the report gives each option, by position', () => {
+    it('draws the icon and name the report gives an option, keyed by the option', () => {
       mount({ show: 'both', case: 'original' }, reported)
       expect(radios().map(radio => radio.textContent)).toEqual(['Auto', 'Eco mode', 'Quiet'])
       expect(glyph('Eco mode')).toBeTruthy()
@@ -198,8 +198,8 @@ describe('segmented', () => {
       expect(glyph('Auto')).not.toEqual(fromReport)
     })
 
-    it('ignores report icons outside the Haku icon set and lists of the wrong shape', () => {
-      mount({ show: 'both' }, { mode: 'auto', modes: ['auto', 'eco'], icons: ['mdi:fan-auto'], labels: 'Auto' })
+    it('ignores report icons outside the Haku icon set and names of the wrong shape', () => {
+      mount({ show: 'both' }, { mode: 'auto', modes: ['auto', 'eco'], icons: { auto: 'mdi:fan-auto' }, labels: ['Auto'] })
       expect(screen.getByRole('radio', { name: 'Auto' }).querySelector('.hd2-icon')).toBeNull()
       expect(radios().map(radio => radio.textContent)).toEqual(['Auto', 'Eco'])
     })

@@ -36,7 +36,7 @@ describe("optionIcons setting", () => {
   })
 
   it("shows the icon the device reports as the default (HAK-153)", () => {
-    draw({}, { boundValues: { control: { mode: "auto", modes: ["auto", "Quiet"], icons: ["fan", null] } }, boundInputs: ["control"] }, {})
+    draw({}, { boundValues: { control: { mode: "auto", modes: ["auto", "Quiet"], icons: { auto: "fan" } } }, boundInputs: ["control"] }, {})
     const auto = screen.getByRole("combobox", { name: "Icons auto" })
     expect(auto).toHaveAttribute("placeholder", "Default")
     expect(auto).toHaveAttribute("aria-description", "Default icon: Fan")

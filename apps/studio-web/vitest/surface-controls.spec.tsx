@@ -542,7 +542,7 @@ describe('mode 1.4.0', async () => {
   })
 
   it('draws the icon and name the device reports over the label, and the label alone where it reports none (HAK-153)', () => {
-    mode({ mode: 'low', modes: ['cool', 'heat_cool', 'low', 'Turbo'], icons: ['snow', 'heat-cool', null, null], labels: ['cool', 'Heat/Cool', null, null] })
+    mode({ mode: 'low', modes: ['cool', 'heat_cool', 'low', 'Turbo'], icons: { cool: 'snow', heat_cool: 'heat-cool' }, labels: { cool: 'cool', heat_cool: 'Heat/Cool' } })
     const segment = (name: string) => screen.getByRole('radio', { name })
     for (const name of ['cool', 'Heat/Cool']) {
       expect(segment(name).querySelector('svg')).not.toBeNull()

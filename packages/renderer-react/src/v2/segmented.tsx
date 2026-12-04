@@ -32,22 +32,14 @@ function segments(node: Node, context: Context): Segment[] {
 }
 
 /**
- * The icons and names the bound input reports for its options (control.mode.v1's icons and labels, each in the order
- * of modes). Haku icon names only; anything of another shape is ignored.
+ * The icons and names the bound input reports for its options (control.mode.v1's icons and labels, keyed by the option).
+ * Haku icon names only; anything of another shape is ignored.
  */
 function reportedNames(node: Node, context: Context) {
   const report = context.scope.inputs[node.input]?.value as Record<string, unknown> | null | undefined
-  const icons = new Map<string, string>()
-  const labels = new Map<string, string>()
-  const modes = report && Array.isArray(report.modes) ? report.modes : []
-  const listed = (field: unknown) => Array.isArray(field) ? field : []
-  modes.forEach((mode, index) => {
-    if (typeof mode !== 'string') return
-    const icon = listed(report?.icons)[index]
-    const label = listed(report?.labels)[index]
-    if (typeof icon === 'string' && Object.hasOwn(namedIcons, icon)) icons.set(mode, icon)
-    if (typeof label === 'string' && label.trim()) labels.set(mode, label)
-  })
+  const entries = (field: unknown) => field && typeof field === 'object' && !Array.isArray(field) ? Object.entries(field) : []
+  const icons = new Map(entries(report?.icons).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && Object.hasOwn(namedIcons, entry[1])))
+  const labels = new Map(entries(report?.labels).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].trim() !== ''))
   return { icons, labels }
 }
 

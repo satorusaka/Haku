@@ -105,10 +105,10 @@ export function partReport(name: string, value: PartState, target?: ClimateTarge
   if (mode) {
     const modes = options(attributes[mode.list], mode.allowed)
     const current = mode.current ? attributes[mode.current] : value.state
-    // Each in the order of modes, sent only when the table knows at least one option.
+    // Keyed by option, for the options the table knows; sent only when it knows at least one.
     const named = (table?: Readonly<Record<string, string>>) => {
-      const list = modes.map(option => table && Object.hasOwn(table, option) ? table[option]! : null)
-      return list.some(item => item !== null) ? list : undefined
+      const known = modes.filter(option => table && Object.hasOwn(table, option)).map(option => [option, table![option]!] as const)
+      return known.length ? Object.fromEntries(known) : undefined
     }
     const icons = named(mode.icons)
     const labels = named(mode.labels)

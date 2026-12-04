@@ -11,6 +11,7 @@ export const v2CapabilityLimits = {
   maxSchemaNodes: 256,
   maxStringLength: 4096,
   maxItems: 400,
+  maxKeyLength: 64,
   maxEnumValues: 32,
   maxActions: 16,
   maxArguments: 8,
@@ -22,7 +23,9 @@ export type V2ScalarSchema =
   | { type: 'string'; maxLength: number; enum?: string[]; nullable?: boolean }
 export type V2ObjectSchema = { type: 'object'; properties: Record<string, V2ValueSchema>; required?: string[]; nullable?: boolean }
 export type V2ArraySchema = { type: 'array'; items: V2ValueSchema; maxItems: number; nullable?: boolean }
-export type V2ValueSchema = V2ScalarSchema | V2ObjectSchema | V2ArraySchema
+/** Values under text keys, such as an icon per option: keys are 1 to 64 characters without control characters. */
+export type V2MapSchema = { type: 'map'; values: V2ValueSchema; maxEntries: number; nullable?: boolean }
+export type V2ValueSchema = V2ScalarSchema | V2ObjectSchema | V2ArraySchema | V2MapSchema
 export type V2ArgumentsSchema = { type: 'object'; properties: Record<string, V2ScalarSchema>; required?: string[] }
 
 /** What a bound resource reports and which typed actions it accepts. */
@@ -53,6 +56,7 @@ const valueSchema: z.ZodType<V2ValueSchema> = z.lazy(() => z.discriminatedUnion(
   ...scalarShapes,
   z.strictObject({ type: z.literal('object'), properties: properties(valueSchema), required: z.array(propertyName).optional(), nullable: z.boolean().optional() }),
   z.strictObject({ type: z.literal('array'), items: valueSchema, maxItems: z.int().min(1).max(v2CapabilityLimits.maxItems), nullable: z.boolean().optional() }),
+  z.strictObject({ type: z.literal('map'), values: valueSchema, maxEntries: z.int().min(1).max(v2CapabilityLimits.maxItems), nullable: z.boolean().optional() }),
 ]))
 const reportSchema = z.strictObject({ type: z.literal('object'), properties: properties(valueSchema), required: z.array(propertyName).optional() })
 const argumentsSchema = z.strictObject({
@@ -78,13 +82,17 @@ function checkSchema(schema: V2ValueSchema, path: (string | number)[], invalid: 
       if (new Set(item.enum).size !== item.enum.length) invalid([...at, 'enum'], 'List each enum value once.')
       if (item.enum.some(value => value.length > item.maxLength)) invalid([...at, 'enum'], 'Enum values must fit maxLength.')
     }
-    if (item.type !== 'object' && item.type !== 'array') return
+    if (item.type !== 'object' && item.type !== 'array' && item.type !== 'map') return
     if (depth >= v2CapabilityLimits.maxDepth) {
-      invalid(at, `A capability schema nests at most ${v2CapabilityLimits.maxDepth} objects or arrays.`)
+      invalid(at, `A capability schema nests at most ${v2CapabilityLimits.maxDepth} objects, arrays or maps.`)
       return
     }
     if (item.type === 'array') {
       visit(item.items, [...at, 'items'], depth + 1)
+      return
+    }
+    if (item.type === 'map') {
+      visit(item.values, [...at, 'values'], depth + 1)
       return
     }
     for (const [index, name] of (item.required ?? []).entries()) {
@@ -139,6 +147,12 @@ export function v2WorstCaseValue(schema: V2ValueSchema): unknown {
       const item = v2WorstCaseValue(schema.items)
       return Array.from({ length: schema.maxItems }, () => item)
     }
+    case 'map': {
+      // Distinct keys of the longest length, each character three UTF-8 bytes.
+      const value = v2WorstCaseValue(schema.values)
+      const key = (index: number) => '€'.repeat(v2CapabilityLimits.maxKeyLength - 1) + String.fromCharCode(0x4e00 + index)
+      return Object.fromEntries(Array.from({ length: schema.maxEntries }, (_, index) => [key(index), value]))
+    }
     case 'object':
       return Object.fromEntries(Object.entries(schema.properties).map(([name, child]) => [name, v2WorstCaseValue(child)]))
   }
@@ -171,6 +185,8 @@ export function v2SampleValue(schema: V2ValueSchema, path = 'value'): unknown {
       return (text.charAt(0).toUpperCase() + text.slice(1)).slice(0, schema.maxLength)
     }
     case 'array': return Array.from({ length: schema.maxItems }, (_, index) => v2SampleValue(schema.items, `${path}.${index}`))
+    case 'map': return Object.fromEntries(Array.from({ length: Math.min(schema.maxEntries, 3) },
+      (_, index) => [`${name.replace(/_/g, ' ')} ${index + 1}`.slice(-v2CapabilityLimits.maxKeyLength), v2SampleValue(schema.values, `${path}.${index}`)]))
     case 'object':
       return Object.fromEntries(Object.entries(schema.properties).map(([field, child]) => [field, v2SampleValue(child, `${path}.${field}`)]))
   }
@@ -194,6 +210,12 @@ export function v2ValueValidator(schema: V2ValueSchema): z.ZodType<unknown> {
       base = schema.enum ? z.enum(schema.enum as [string, ...string[]]) : z.string().max(schema.maxLength).refine(safeText, 'Text may not contain control characters.')
       break
     case 'array': base = z.array(v2ValueValidator(schema.items)).max(schema.maxItems); break
+    case 'map': {
+      const key = z.string().min(1).max(v2CapabilityLimits.maxKeyLength).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value), 'Keys may not contain control characters.')
+      base = z.record(key, v2ValueValidator(schema.values))
+        .refine(entries => Object.keys(entries).length <= schema.maxEntries, `Use at most ${schema.maxEntries} entries.`)
+      break
+    }
     case 'object': {
       const required = new Set(schema.required ?? [])
       base = z.strictObject(Object.fromEntries(Object.entries(schema.properties).map(([name, child]) => {
@@ -305,14 +327,14 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
   {
     name: 'control.mode.v1',
     // One option from a list: a select, an input_select, a fan preset. icons and labels, when sent, give the icon (a Haku
-    // icon name) and name the integration suggests for each option, in the order of modes; null where it has none (ADR-036).
+    // icon name) and name the integration suggests for an option, keyed by the option; options it has nothing for are left out (ADR-036).
     report: {
       type: 'object',
       properties: {
         mode: { type: 'string', maxLength: 64, nullable: true },
         modes: { type: 'array', items: { type: 'string', maxLength: 64 }, maxItems: 16 },
-        icons: { type: 'array', items: { type: 'string', maxLength: 64, nullable: true }, maxItems: 16 },
-        labels: { type: 'array', items: { type: 'string', maxLength: 64, nullable: true }, maxItems: 16 },
+        icons: { type: 'map', values: { type: 'string', maxLength: 64 }, maxEntries: 16 },
+        labels: { type: 'map', values: { type: 'string', maxLength: 64 }, maxEntries: 16 },
       },
       required: ['mode', 'modes'],
     },

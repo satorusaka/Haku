@@ -46,20 +46,13 @@ export function OptionIconsSetting({ name, declaration, value, onChange, context
   </div>
 }
 
-/**
- * The icons a report gives the options in a list, from the icons list beside it in the same order: control.mode.v1's
- * icons beside modes (ADR-036).
- */
+/** The icons a report gives its options, from the icons map beside the list, keyed by option: control.mode.v1's (ADR-036). */
 function deviceIcons(report: unknown, field: string) {
   const path = field.split(".")
   const icons = reportedAt(report, [...path.slice(0, -1), "icons"].join("."))
-  const options = reportedAt(report, field)
   const found = new Map<string, string>()
-  if (Array.isArray(options) && Array.isArray(icons)) {
-    options.forEach((option, index) => {
-      const icon = icons[index]
-      if (typeof option === "string" && typeof icon === "string") found.set(option, icon)
-    })
+  if (icons && typeof icons === "object" && !Array.isArray(icons)) {
+    for (const [option, icon] of Object.entries(icons)) if (typeof icon === "string") found.set(option, icon)
   }
   return found
 }

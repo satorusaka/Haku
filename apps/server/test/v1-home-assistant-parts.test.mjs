@@ -20,10 +20,11 @@ test('every mode part report fits control.mode.v1 with its icons and names (HAK-
   for (const part of deviceParts(unit).filter(item => item.capability === 'control.mode.v1')) {
     const report = partReport(part.name, unit)
     assert.ok(valid('control.mode.v1').safeParse(report).success, part.name)
-    for (const list of [report.icons, report.labels]) if (list) assert.equal(list.length, report.modes.length, part.name)
-    for (const icon of report.icons ?? []) if (icon !== null) assert.ok(v2IconNames.includes(icon), `${part.name}: ${icon} is a Haku icon`)
+    for (const named of [report.icons, report.labels]) for (const option of Object.keys(named ?? {})) assert.ok(report.modes.includes(option), `${part.name}: ${option} is offered`)
+    for (const icon of Object.values(report.icons ?? {})) assert.ok(v2IconNames.includes(icon), `${part.name}: ${icon} is a Haku icon`)
   }
-  assert.deepEqual(partReport('hvac_mode', unit).labels, ['Off', 'Heat', 'Cool', 'Heat/Cool', 'Auto', 'Dry', 'Fan'], 'as the Climate widget names them')
+  assert.deepEqual(partReport('hvac_mode', unit).labels,
+    { off: 'Off', heat: 'Heat', cool: 'Cool', heat_cool: 'Heat/Cool', auto: 'Auto', dry: 'Dry', fan_only: 'Fan' }, 'as the Climate widget names them')
 })
 
 async function waitFor(predicate) {
@@ -64,7 +65,7 @@ test('a climate unit offers its presets as a part (HAK-155)', () => {
   const unit = aircon('cool', { preset_mode: 'eco', preset_modes: ['none', 'eco', 'sleep', 'Quiet night'] })
   assert.deepEqual(deviceParts(unit).map(part => [part.name, part.label]).slice(0, 2), [['hvac_mode', 'Mode'], ['preset_mode', 'Preset']])
   assert.deepEqual(partReport('preset_mode', unit), {
-    mode: 'eco', modes: ['none', 'eco', 'sleep', 'Quiet night'], icons: [null, 'leaf', 'bed', null], labels: ['None', 'Eco', 'Sleep', null],
+    mode: 'eco', modes: ['none', 'eco', 'sleep', 'Quiet night'], icons: { eco: 'leaf', sleep: 'bed' }, labels: { none: 'None', eco: 'Eco', sleep: 'Sleep' },
   }, 'presets the integration names too, with no icon or name of ours')
   assert.deepEqual(partService('preset_mode', 'setMode', { mode: 'sleep' }, unit),
     { domain: 'climate', service: 'set_preset_mode', service_data: { preset_mode: 'sleep' } })
@@ -74,12 +75,12 @@ test('a climate unit offers its presets as a part (HAK-155)', () => {
 
 test('climate parts report as generic controls', () => {
   const mode = partReport('hvac_mode', aircon('cool'))
-  assert.deepEqual(mode, { mode: 'cool', modes: ['off', 'cool', 'dry'], icons: ['power', 'snow', 'droplet'], labels: ['Off', 'Cool', 'Dry'] },
+  assert.deepEqual(mode, { mode: 'cool', modes: ['off', 'cool', 'dry'], icons: { off: 'power', cool: 'snow', dry: 'droplet' }, labels: { off: 'Off', cool: 'Cool', dry: 'Dry' } },
     'only the modes Home Assistant defines, with their icons and names')
   assert.ok(valid('control.mode.v1').safeParse(mode).success)
   assert.deepEqual(partReport('fan_mode', aircon('cool', { fan_mode: 'turbo' })),
-    { mode: null, modes: ['auto', 'low', 'high'], icons: ['fan', null, null], labels: ['Auto', 'Low', 'High'] }, 'a mode it doesn’t list')
-  assert.deepEqual(partReport('swing_mode', aircon('cool')), { mode: 'off', modes: ['off', 'vertical'], labels: ['Off', 'Vertical'] }, 'no icons at all: none sent')
+    { mode: null, modes: ['auto', 'low', 'high'], icons: { auto: 'fan' }, labels: { auto: 'Auto', low: 'Low', high: 'High' } }, 'a mode it doesn’t list')
+  assert.deepEqual(partReport('swing_mode', aircon('cool')), { mode: 'off', modes: ['off', 'vertical'], labels: { off: 'Off', vertical: 'Vertical' } }, 'no icons at all: none sent')
   const number = partReport('temperature', aircon('cool'), target)
   assert.deepEqual(number, { value: 24, min: 16, max: 30, step: 0.5, unit: '°C' })
   assert.ok(valid('control.number.v1').safeParse(number).success)
@@ -110,7 +111,7 @@ const fan = (state, attributes = {}, last_updated = '2026-12-04T09:00:00.000000+
 test('a fan offers its presets as a part (HAK-156)', () => {
   assert.deepEqual(deviceParts(fan('on')).map(part => [part.name, part.label, part.capability]), [['preset_mode', 'Preset', 'control.mode.v1']])
   // A fan's auto is its own: no thermometer, and no name in place of the integration's.
-  assert.deepEqual(partReport('preset_mode', fan('on')), { mode: 'auto', modes: ['auto', 'sleep', 'nature'], icons: [null, 'moon', 'leaf'] })
+  assert.deepEqual(partReport('preset_mode', fan('on')), { mode: 'auto', modes: ['auto', 'sleep', 'nature'], icons: { sleep: 'moon', nature: 'leaf' } })
   assert.equal(partReport('preset_mode', fan('off', { preset_mode: null })).mode, null, 'off: no preset')
   assert.deepEqual(partService('preset_mode', 'setMode', { mode: 'sleep' }, fan('on')),
     { domain: 'fan', service: 'set_preset_mode', service_data: { preset_mode: 'sleep' } })
@@ -162,7 +163,7 @@ test('Home Assistant lists device parts, reports them, calls their services and 
   assert.deepEqual(catalog.find(resource => resource.key === fanId).capabilities, ['control.power.v1', 'control.level.v1'], 'the fan keeps its controls')
   const baseline = updates.filter(update => update.type === 'observations' && update.baseline).flatMap(update => update.observations)
   assert.deepEqual(baseline.find(item => item.key === climateId + '#fan_mode').value,
-    { mode: 'auto', modes: ['auto', 'low', 'high'], icons: ['fan', null, null], labels: ['Auto', 'Low', 'High'] })
+    { mode: 'auto', modes: ['auto', 'low', 'high'], icons: { auto: 'fan' }, labels: { auto: 'Auto', low: 'Low', high: 'High' } })
   assert.deepEqual(baseline.find(item => item.key === climateId + '#temperature').value, { value: 24, min: 16, max: 30, step: 0.5, unit: '°C' })
   assert.deepEqual(baseline.find(item => item.key === playerId + '#volume').value, { level: 42, isOn: true })
 
