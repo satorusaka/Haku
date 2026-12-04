@@ -49,7 +49,7 @@ test("long names fit the Display, Page and Widget inspectors", async ({ page }, 
   const list = settings.getByRole("group", { name: "Checklist" })
   await expectEllipsis(list.getByText(longOption, { exact: true }))
   await expectEllipsis(list.getByText("RemovedOption".repeat(6), { exact: true }))
-  await expect(list.getByText("No longer offered", { exact: true })).toHaveCSS("flex-shrink", "0")
+  await expect(list.getByRole("img", { name: "No longer offered" })).toBeInViewport({ ratio: 1 })
   await expect(list.getByRole("button", { name: "Remove", exact: true })).toBeInViewport()
   await expect(list.getByRole("checkbox", { name: longOption })).toBeChecked()
   await list.getByRole("checkbox", { name: "Short option" }).click()

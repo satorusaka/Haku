@@ -143,7 +143,11 @@ test("focus is visible", async ({ page }) => {
 test("no longer offered", async ({ page }) => {
   const { list } = await open(page, "Fan speed")
   const boost = list.locator("li", { hasText: "Boost" })
-  await expect(boost.getByText("No longer offered")).toBeVisible()
+  const gone = boost.getByRole("img", { name: "No longer offered" })
+  await expect(gone).toBeVisible()
+  await expect(boost.getByText("No longer offered")).toHaveCount(0)
+  await gone.hover()
+  await expect(page.getByRole("tooltip")).toHaveText("No longer offered")
   await boost.getByRole("button", { name: "Remove" }).click()
   await expect(list.getByText("1 of 5", { exact: true })).toBeVisible()
   expect((await order(list))[0]).toBe("Low")
