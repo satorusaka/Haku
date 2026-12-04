@@ -1,17 +1,17 @@
 // An ordered checklist (ADR-035): tick the items to show and drag the ticked ones into order. A null value follows the
 // device, so the ticks mirror what it offers until the Owner changes something.
-import { useState } from "react"
-import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core"
+import { useEffect, useRef, useState } from "react"
+import { closestCenter, DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core"
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers"
-import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
+import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { DotsSixVerticalIcon } from "@phosphor-icons/react"
+import { CaretDownIcon, CaretUpIcon, DotsSixVerticalIcon, ProhibitIcon, WarningCircleIcon } from "@phosphor-icons/react"
 import type { V2SettingDeclaration, V2SettingValue } from "@haku/contracts"
 import { HakuIcon } from "@haku/renderer-react"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
+import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu"
 import { cn } from "@/lib/utils"
 import { fieldLabel, isIconName, reportedAt, type SettingContext } from "./setting-field"
 
@@ -57,8 +57,9 @@ export function ListSetting({ name, declaration, value, onChange, context }: {
   const atMax = ticked.length >= declaration.max
   const atMin = ticked.length <= (declaration.min ?? 0)
 
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
+  // The pointer drags by the handle; the up and down chevrons at a ticked row's end move it one place, for the keyboard
+  // and for anyone who'd rather not drag (HAK-149).
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
   const [announcement, setAnnouncement] = useState("")
   const move = (from: number, to: number) => {
     if (to < 0 || to >= ticked.length || from === to) return
@@ -81,7 +82,7 @@ export function ListSetting({ name, declaration, value, onChange, context }: {
     {unbound && <p className="text-xs text-haku-secondary">{bound ? "Waiting for the device's options" : "Choose a resource first"}</p>}
     <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[restrictToVerticalAxis]} onDragEnd={end}
       accessibility={{
-        screenReaderInstructions: { draggable: "Press space to pick up the item, the arrow keys to move it, and space again to drop it." },
+        screenReaderInstructions: { draggable: "Use the Move up and Move down buttons at the end of the row." },
         announcements: { onDragStart: () => undefined, onDragOver: () => undefined, onDragEnd: () => undefined, onDragCancel: () => undefined },
       }}>
       <SortableContext items={ticked} strategy={verticalListSortingStrategy}>
@@ -104,31 +105,54 @@ function ListRow({ row, sortable, first, last, disabled, lockedOn, onToggle, onM
   row: Row; sortable: boolean; first: boolean; last: boolean; disabled: boolean; lockedOn: boolean
   onToggle: (on: boolean) => void; onMove: (offset: number) => void; onRemove: () => void
 }) {
-  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: row.value, disabled: !sortable })
+  const { listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: row.value, disabled: !sortable })
+  // A chevron that reaches the end of the list disables itself, so focus goes to the other one rather than being lost.
+  const up = useRef<HTMLButtonElement>(null)
+  const down = useRef<HTMLButtonElement>(null)
+  const pressed = useRef<"up" | "down" | null>(null)
+  useEffect(() => {
+    if (pressed.current === "up" && first) down.current?.focus()
+    if (pressed.current === "down" && last) up.current?.focus()
+    pressed.current = null
+  })
+  const step = (way: "up" | "down") => { pressed.current = way; onMove(way === "up" ? -1 : 1) }
   const note = !row.known ? "No longer offered" : !row.offered ? "Not offered by this unit" : null
   return <li ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }}
     className={cn("relative flex items-center gap-1 rounded-md", isDragging && "z-10 bg-haku-surface shadow-md")}>
-    <span className="size-8 shrink-0">{sortable && <Menu>
-      <MenuTrigger render={<Button ref={setActivatorNodeRef} variant="ghost" size="icon-sm" aria-label={`Reorder ${row.label}`}
-        className="cursor-grab touch-none text-haku-secondary active:cursor-grabbing" {...attributes} {...listeners} />}>
-        <StudioIcon icon={DotsSixVerticalIcon} />
-      </MenuTrigger>
-      <MenuPopup align="start">
-        <MenuItem disabled={first} onClick={() => onMove(-1)}>Move up</MenuItem>
-        <MenuItem disabled={last} onClick={() => onMove(1)}>Move down</MenuItem>
-      </MenuPopup>
-    </Menu>}</span>
+    <span className="flex size-8 shrink-0 items-center justify-center">{sortable && <span ref={setActivatorNodeRef} data-drag-handle aria-hidden
+      className="flex size-8 cursor-grab touch-none items-center justify-center rounded-md text-haku-secondary active:cursor-grabbing" {...listeners}>
+      <StudioIcon icon={DotsSixVerticalIcon} />
+    </span>}</span>
     {row.known
-      ? <label className={cn("flex min-w-0 flex-1 items-center gap-2", disabled && "opacity-64")}>
+      ? <><label className={cn("flex min-w-0 flex-1 items-center gap-2", disabled && "opacity-64")}>
         <Checkbox checked={row.ticked} disabled={disabled || lockedOn} onCheckedChange={checked => onToggle(checked === true)} />
         {row.icon && isIconName(row.icon) && <HakuIcon name={row.icon} className="size-4 shrink-0" />}
         <span className="truncate" title={row.label}>{row.label}</span>
-        {note && <span className="ms-auto shrink-0 text-xs text-haku-secondary">{note}</span>}
       </label>
+        {note && <NoteIcon note={note} icon={ProhibitIcon} />}</>
       : <div className="flex min-w-0 flex-1 items-center gap-2">
-        <span className="truncate" title={row.label}>{row.label}</span>
-        <span className="ms-auto shrink-0 text-xs text-haku-secondary">{note}</span>
+        <span className="min-w-0 flex-1 truncate" title={row.label}>{row.label}</span>
+        <NoteIcon note={note!} icon={WarningCircleIcon} />
         <Button variant="ghost" size="sm" onClick={onRemove}>Remove</Button>
       </div>}
+    {sortable && <span className="flex shrink-0 items-center">
+      <Button ref={up} variant="ghost" size="icon-sm" className="text-haku-secondary" aria-label={`Move ${row.label} up`} disabled={first} onClick={() => step("up")}>
+        <StudioIcon icon={CaretUpIcon} />
+      </Button>
+      <Button ref={down} variant="ghost" size="icon-sm" className="text-haku-secondary" aria-label={`Move ${row.label} down`} disabled={last} onClick={() => step("down")}>
+        <StudioIcon icon={CaretDownIcon} />
+      </Button>
+    </span>}
   </li>
+}
+
+/** Why a row can't be used, as an icon so a long label keeps its room; hover or focus shows the words, which are also its name. */
+function NoteIcon({ note, icon }: { note: string; icon: typeof ProhibitIcon }) {
+  return <Tooltip>
+    <TooltipTrigger render={<span role="img" aria-label={note} tabIndex={0}
+      className="inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-haku-secondary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none" />}>
+      <StudioIcon icon={icon} size={16} aria-hidden />
+    </TooltipTrigger>
+    <TooltipPopup role="tooltip" side="top">{note}</TooltipPopup>
+  </Tooltip>
 }
