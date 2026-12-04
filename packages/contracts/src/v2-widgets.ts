@@ -118,7 +118,7 @@ const color: z.ZodType<V2Color> = z.union([
 const typeRole = z.enum(['display', 'title', 'body', 'label', 'caption'])
 const transition = z.enum(['crossfade', 'blurSwap', 'slide', 'numberRoll'])
 // Gaps count 4 px steps; half steps give the 6 and 14 px spacings of the ADR-032 boards.
-const gap = z.number().min(0).max(6).multipleOf(0.5)
+const gap = z.number().min(0).max(8).multipleOf(0.5)
 const items = z.strictObject({ bind: bindPath })
 const imageSource = z.union([z.strictObject({ asset: key }), z.strictObject({ bind: bindPath })])
 
@@ -170,7 +170,7 @@ export type V2WidgetNode = Common & (
   /** `mixed` is true when a group is partly on: the surface is half lit (ADR-032), with a count in the content. */
   /** Inside a tile, a `chip` toggle with an `icon` draws as a round chip that is lit when on (a climate power chip). */
   | ({ type: 'toggle'; value: V2Expression; presentation?: 'lit' | 'chip'; mixed?: V2Expression; icon?: V2IconRef } & Control & SurfaceContent)
-  | ({ type: 'button'; label?: V2Expression; icon?: V2IconRef; disabled?: V2Expression; args?: Record<string, V2Expression>; presentation?: 'flat' | 'pill' | 'chip' } & Control & SurfaceContent)
+  | ({ type: 'button'; label?: V2Expression; icon?: V2IconRef; color?: V2Color; disabled?: V2Expression; args?: Record<string, V2Expression>; presentation?: 'flat' | 'pill' | 'chip' } & Control & SurfaceContent)
   | ({ type: 'slider'; value: V2Expression; min: number; max: number; step: number; axis?: V2Axis; presentation?: 'groove' | 'bar' | 'track'; icons?: { low: V2IconRef; high: V2IconRef }; tap?: { action: string; value: V2Expression } } & Control & SurfaceContent)
   /** `limits` narrow min, max and step to the resource's own bounds (a thermostat's range) when they bind to numbers. */
   | ({ type: 'stepper'; value: V2Expression; axis?: V2Axis; unit?: string;
@@ -273,6 +273,8 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type',
   }),
   z.strictObject({
     ...common, ...control, ...content, type: z.literal('button'), label: expression.optional(), icon: iconRef.optional(),
+    /** The glyph's colour; a secondary glyph marks a lesser control beside the main ones, as Media's power. */
+    color: color.optional(),
     disabled: expression.optional(),
     /**
      * Inside a tile: `flat` (default) is a glyph target region, as in Media transport; `pill` is a filled capsule with its

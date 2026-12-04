@@ -50,6 +50,7 @@ export const iconSources = {
   'message': 'chat-bubble',
   'minus': 'remove',
   'moon': 'bedtime',
+  'more-horizontal': 'more-horiz',
   'motion': 'sensor-occupied',
   'music': 'music-note',
   'next': 'skip-next',

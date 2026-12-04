@@ -49,6 +49,7 @@ export const v2IconNames = [
   'message',
   'minus',
   'moon',
+  'more-horizontal',
   'motion',
   'music',
   'next',
