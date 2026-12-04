@@ -73,7 +73,7 @@ const climateModes: Record<string, ModePart> = {
     label: 'Horizontal swing', list: 'swing_horizontal_modes', current: 'swing_horizontal_mode', service: 'set_swing_horizontal_mode', field: 'swing_horizontal_mode',
     icons: { off: 'power', on: 'swing-horizontal', left_right_auto: 'swing-horizontal', left_left: 'arrow-left',
       left_center: 'arrow-down-left', center_center: 'arrow-down', center_right: 'arrow-down-right', right_right: 'arrow-right',
-      left_right: 'arrow-outward', right_left: 'horizontal-center', '3d_auto': 'swing-3d' },
+      left_right: 'arrows-outward', right_left: 'horizontal-center', '3d_auto': 'swing-3d' },
     labels: { ...onOff, left_right_auto: 'Auto swing', left_left: 'Left–Left', left_center: 'Left–Center',
       center_center: 'Center–Center', center_right: 'Center–Right', right_right: 'Right–Right', left_right: 'Wide',
       right_left: 'Spot', '3d_auto': '3D Auto' },

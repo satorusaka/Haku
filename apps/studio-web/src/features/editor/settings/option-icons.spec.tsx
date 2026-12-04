@@ -45,13 +45,13 @@ describe("optionIcons setting", () => {
 
   it("uses reported names for icon pickers and keeps saved icons keyed by the original values", () => {
     const onChange = draw({ right_left: "snow", left_right: "moon" }, { boundValues: { control: {
-      modes: ["left_right", "right_left"], icons: { left_right: "arrow-outward", right_left: "horizontal-center" },
+      modes: ["left_right", "right_left"], icons: { left_right: "arrows-outward", right_left: "horizontal-center" },
       labels: { left_right: "Wide", right_left: "Spot" },
     } } })
     const spot = screen.getByRole("combobox", { name: "Icons Spot" })
     expect(spot).toHaveValue("Snow")
     expect(spot).toHaveAttribute("aria-description", "Default icon: Horizontal center")
-    expect(screen.getByRole("combobox", { name: "Icons Wide" })).toHaveAttribute("aria-description", "Default icon: Arrow outward")
+    expect(screen.getByRole("combobox", { name: "Icons Wide" })).toHaveAttribute("aria-description", "Default icon: Arrows outward")
     fireEvent.click(screen.getByRole("button", { name: "Use the default icon for Spot" }))
     expect(onChange).toHaveBeenCalledWith({ left_right: "moon" })
   })
