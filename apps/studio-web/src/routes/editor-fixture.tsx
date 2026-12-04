@@ -1,9 +1,12 @@
 import { useSearchParams } from "react-router"
+import builtins from "@haku/sdk/builtins"
 import { EditorWorkspace } from "@/features/editor/workspace"
+import { catalogOf, type CatalogEntry } from "@/features/editor/catalog"
 import { editorSample, sampleCatalog, sampleLightId, sampleResources } from "@/features/editor/sample"
 
 export default function EditorFixture() {
   const [params] = useSearchParams()
+  if (params.has("lists")) return <ListsFixture params={params} />
   const initial = editorSample()
   if (!params.has("long-labels")) {
     return <EditorWorkspace name="Kitchen panel" initial={initial} catalog={sampleCatalog} resources={sampleResources} />
@@ -30,4 +33,49 @@ export default function EditorFixture() {
   } })
   const resources = [...sampleResources, { ...sampleResources[0], id: "long-resource", label: "LongResourceName".repeat(6) }]
   return <EditorWorkspace name="Kitchen panel" initial={initial} catalog={catalog} resources={resources} />
+}
+
+// List settings (ADR-035, HAK-149): a Climate tile whose fixed mode list is checked against the unit (it lacks dry), and a
+// Mode tile whose options come from the device ("Boost" was saved but is no longer offered). Flags: `unbound` leaves Mode
+// without a resource, `following` saves Mode's options as null, `long` gives a Climate choice a very long label.
+const climateId = "00000000-0000-4000-8000-000000000301"
+const modeId = "00000000-0000-4000-8000-000000000302"
+const listResources = [
+  { id: "00000000-0000-4000-8000-000000000311", label: "Living room aircon", availability: "ready", allowDeviceControl: true, capabilities: ["climate.control.v1"],
+    values: { "climate.control.v1": {
+      isOn: true, mode: "cool", modes: ["off", "auto", "heat", "cool", "fan_only"], action: "cooling", current: 24.5, target: 23, unit: "°C",
+      min: 16, max: 30, step: 0.5, fanMode: "auto", fanModes: ["auto", "low", "high"], swing: "off", swingModes: ["off", "vertical"],
+      swingHorizontal: null, swingHorizontalModes: [],
+    } } },
+  { id: "00000000-0000-4000-8000-000000000312", label: "Fan speed", availability: "ready", allowDeviceControl: true, capabilities: ["control.mode.v1"],
+    values: { "control.mode.v1": { mode: "Low", modes: ["Auto", "Low", "Medium", "High", "Turbo", "Silent"] } } },
+]
+
+function ListsFixture({ params }: { params: URLSearchParams }) {
+  const initial = editorSample()
+  const home = initial.configuration.pages[0]!
+  const climate = { id: "00000000-0000-4000-8000-000000000321", definitionId: climateId, settings: { label: "Living room aircon", modes: ["cool", "auto"] },
+    bindings: { climate: listResources[0]!.id } }
+  const mode = { id: "00000000-0000-4000-8000-000000000322", definitionId: modeId,
+    settings: { label: "Fan speed", options: params.has("following") ? null : ["Low", "Boost"] },
+    bindings: params.has("unbound") ? {} as Record<string, string> : { control: listResources[1]!.id } }
+  home.widgets.push(climate, mode)
+  for (const orientation of ["landscape", "portrait"] as const) {
+    home.layouts[orientation]?.placements.push(
+      { instanceId: climate.id, col: 0, row: 2, cols: 4, rows: 2 },
+      { instanceId: mode.id, col: 4, row: 2, cols: 4, rows: 1 })
+  }
+
+  const climatePackage = builtins.climate.package
+  const long = params.has("long")
+  const modes = climatePackage.settings?.modes
+  const settings = long && modes?.kind === "list" && Array.isArray(modes.of.choices)
+    ? { ...climatePackage.settings, modes: { ...modes, of: { choices: modes.of.choices.map(choice => choice.value === "heat" ? { ...choice, label: "Heat".repeat(30) } : choice) } } }
+    : climatePackage.settings
+  const entries: CatalogEntry[] = [
+    { id: climateId, key: climatePackage.key, title: climatePackage.title, manifest: { ...climatePackage, settings } },
+    { id: modeId, key: builtins.mode.package.key, title: builtins.mode.package.title, manifest: builtins.mode.package },
+  ]
+  const catalog = new Map([...sampleCatalog, ...catalogOf(entries)])
+  return <EditorWorkspace name="Kitchen panel" initial={initial} catalog={catalog} resources={[...sampleResources, ...listResources]} />
 }
