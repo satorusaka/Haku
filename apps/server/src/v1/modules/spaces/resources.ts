@@ -13,7 +13,7 @@ type ResourceSummary = {
 }
 
 type ResourceRow = Omit<ResourceSummary, 'availability'> & {
-  retired: boolean; enabled: boolean; resourceEnabled: boolean; connected: boolean; generation: string | null
+  partOf: string | null; retired: boolean; enabled: boolean; resourceEnabled: boolean; connected: boolean; generation: string | null
 }
 type CatalogRow = ResourceRow & { disabledAt: Date | null; publishedWidgetCount: number }
 type AvailableRow = ResourceRow & { integrationName: string; icon: string | null }
@@ -22,7 +22,9 @@ export type ResourceFilter = { q?: string; capability?: string; values?: boolean
 const resourceSummary = `resource.id, resource.integration_id AS "integrationId", resource.label, resource.capabilities,
   integration.write_policy_id IS NOT NULL AS "allowDeviceControl",
   resource.retired_at IS NOT NULL AS retired, integration.enabled, resource.enablement_id IS NOT NULL AS "resourceEnabled",
-  integration.status = 'ready' AS connected, integration.connection_generation AS generation`
+  integration.status = 'ready' AS connected, integration.connection_generation AS generation,
+  (SELECT device.id FROM haku_v1.resources AS device WHERE device.integration_id = resource.integration_id
+    AND device.external_key = resource.part_of AND device.retired_at IS NULL) AS "partOf"`
 
 /** Widgets on active, published revisions that bind the resource. */
 const publishedWidgetCount = `(
@@ -32,7 +34,7 @@ const publishedWidgetCount = `(
   WHERE binding.resource_id = resource.id AND NOT display.archived
 ) AS "publishedWidgetCount"`
 
-function presentResource<Row extends ResourceRow>({ retired, enabled, resourceEnabled, connected, generation, ...resource }: Row, observations?: ObservationCache, withValues = false) {
+function presentResource<Row extends ResourceRow>({ retired, enabled, resourceEnabled, connected, generation, partOf, ...resource }: Row, observations?: ObservationCache, withValues = false) {
   let availability: ResourceSummary['availability'] = retired ? 'retired' : 'unavailable'
   const values: Record<string, unknown> = {}
   if (observations && enabled && resourceEnabled && !retired) {
@@ -43,7 +45,8 @@ function presentResource<Row extends ResourceRow>({ retired, enabled, resourceEn
       if (withValues && value.availability !== 'unavailable') values[capability] = studioValue(capability, value.value)
     }
   }
-  return { ...resource, availability, ...(withValues ? { values } : {}) }
+  // A part names its device's resource while the catalog lists the device (ADR-036).
+  return { ...resource, availability, ...(partOf ? { partOf } : {}), ...(withValues ? { values } : {}) }
 }
 
 /**
