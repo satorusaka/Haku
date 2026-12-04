@@ -14,6 +14,7 @@ const Kit = kitEnabled ? lazy(() => import("@/routes/kit")) : null
 const LiveEditor = lazy(() => import("@/features/editor/live-editor"))
 const EditorFixture = kitEnabled ? lazy(() => import("@/routes/editor-fixture")) : null
 const EditorLightFixture = kitEnabled ? lazy(() => import("@/routes/editor-light-fixture")) : null
+const EditorOptionIconsFixture = kitEnabled ? lazy(() => import("@/routes/editor-option-icons-fixture")) : null
 const ShellFixture = kitEnabled ? lazy(() => import("@/routes/shell-fixture")) : null
 const DisplayFleet = lazy(() => import("@/features/displays/display-fleet").then(module => ({ default: module.DisplayFleet })))
 const LiveDisplayOverview = lazy(() => import("@/features/displays/live-overview").then(module => ({ default: module.LiveDisplayOverview })))
@@ -65,6 +66,7 @@ export function App() {
       ) : null}
       {EditorFixture && <Route path="/__editor" element={<Suspense fallback={null}><EditorFixture /></Suspense>} />}
       {EditorLightFixture && <Route path="/__editor/light" element={<Suspense fallback={null}><EditorLightFixture /></Suspense>} />}
+      {EditorOptionIconsFixture && <Route path="/__editor/icons" element={<Suspense fallback={null}><EditorOptionIconsFixture /></Suspense>} />}
       {ShellFixture && <Route path="/__shell/:destination?/:displayId?" element={<Suspense fallback={null}><ShellFixture /></Suspense>} />}
       <Route path="/" element={<StudioIndex />} />
       <Route path="/sign-in" element={<SignInPage />} />

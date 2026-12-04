@@ -27,8 +27,12 @@ describe("optionIcons setting", () => {
 
   it("shows the built-in icon as the default, and no icon where there is none", () => {
     draw({})
-    expect(screen.getByRole("combobox", { name: "Icons auto" })).toHaveAttribute("placeholder", "Default: Climate auto")
+    // The dimmed icon shows which; the word fits the narrowest inspector, and a screen reader hears the icon's name.
+    const auto = screen.getByRole("combobox", { name: "Icons auto" })
+    expect(auto).toHaveAttribute("placeholder", "Default")
+    expect(auto).toHaveAttribute("aria-description", "Default icon: Climate auto")
     expect(screen.getByRole("combobox", { name: "Icons Quiet" })).toHaveAttribute("placeholder", "No icon")
+    expect(screen.getByRole("combobox", { name: "Icons Quiet" })).not.toHaveAttribute("aria-description")
   })
 
   it("shows a picked icon by its name", () => {
@@ -53,7 +57,7 @@ describe("optionIcons setting", () => {
   })
 
   it("drops picks for options the device no longer reports when it saves", () => {
-    const onChange = draw({ Boost: "rocket" })
+    const onChange = draw({ Boost: "flash" })
     const quiet = screen.getByRole("combobox", { name: "Icons Quiet" })
     // Base UI opens the list from the keyboard in jsdom; typing to search is covered in the browser.
     quiet.focus()

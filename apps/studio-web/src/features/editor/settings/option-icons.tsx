@@ -33,7 +33,7 @@ export function OptionIconsSetting({ name, declaration, value, onChange, context
       {reported.map((option, index) => {
         const optionId = `${labelId}-option-${index}`
         const current = Object.hasOwn(picked, option) ? picked[option]! : null
-        return <li key={option} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-center gap-2">
+        return <li key={option} className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] items-center gap-2">
           <span id={optionId} className="truncate" title={option}>{option}</span>
           <IconPicker labelId={`${labelId} ${optionId}`} value={current} fallback={builtIn[option]}
             onChange={icon => { if (icon !== current) save(option, icon) }}

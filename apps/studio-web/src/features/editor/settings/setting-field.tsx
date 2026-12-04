@@ -137,10 +137,12 @@ export function IconPicker({ labelId, value, onChange, fallback, onClear, clearL
 }) {
   const selected = value && isIconName(value) ? value : null
   const shown = fallback && isIconName(fallback) ? fallback : null
-  const placeholder = onClear ? shown ? `Default: ${iconLabel(shown)}` : "No icon" : "Search icons"
+  // The dimmed icon shows which default; the word alone fits the narrowest inspector, and the description names it.
+  const placeholder = onClear ? shown ? "Default" : "No icon" : "Search icons"
   return <Combobox<IconName | null> items={iconNames} value={selected} itemToStringLabel={name => name ? iconLabel(name) : ""}
     onValueChange={name => { if (name) onChange(name); else if (onClear && selected) onClear() }}>
     <ComboboxInput aria-labelledby={labelId} placeholder={placeholder} showClear={Boolean(onClear && selected)}
+      aria-description={onClear && shown ? `Default icon: ${iconLabel(shown)}` : undefined}
       clearProps={clearLabel ? { "aria-label": clearLabel } : undefined}
       startAddon={selected ? <HakuIcon name={selected} className="size-4" />
         : onClear && shown ? <HakuIcon name={shown} className="size-4 text-haku-secondary" /> : undefined} />
