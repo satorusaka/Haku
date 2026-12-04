@@ -1,9 +1,9 @@
 // An ordered checklist (ADR-035): tick the items to show and drag the ticked ones into order. A null value follows the
 // device, so the ticks mirror what it offers until the Owner changes something.
-import { useState } from "react"
-import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core"
+import { useRef, useState, type KeyboardEvent } from "react"
+import { closestCenter, DndContext, PointerSensor, useDndMonitor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core"
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers"
-import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
+import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
 import { DotsSixVerticalIcon } from "@phosphor-icons/react"
 import type { V2SettingDeclaration, V2SettingValue } from "@haku/contracts"
@@ -57,8 +57,9 @@ export function ListSetting({ name, declaration, value, onChange, context }: {
   const atMax = ticked.length >= declaration.max
   const atMin = ticked.length <= (declaration.min ?? 0)
 
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
+  // The pointer drags. The keyboard moves with the arrow keys on the handle, as the page cards do, and Enter or Space
+  // opens the Move menu: a keyboard drag sensor would claim the same keys as the menu (HAK-149).
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
   const [announcement, setAnnouncement] = useState("")
   const move = (from: number, to: number) => {
     if (to < 0 || to >= ticked.length || from === to) return
@@ -81,7 +82,7 @@ export function ListSetting({ name, declaration, value, onChange, context }: {
     {unbound && <p className="text-xs text-haku-secondary">{bound ? "Waiting for the device's options" : "Choose a resource first"}</p>}
     <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[restrictToVerticalAxis]} onDragEnd={end}
       accessibility={{
-        screenReaderInstructions: { draggable: "Press space to pick up the item, the arrow keys to move it, and space again to drop it." },
+        screenReaderInstructions: { draggable: "Press the up or down arrow key to move the item, or Enter for the Move menu." },
         announcements: { onDragStart: () => undefined, onDragOver: () => undefined, onDragEnd: () => undefined, onDragCancel: () => undefined },
       }}>
       <SortableContext items={ticked} strategy={verticalListSortingStrategy}>
@@ -105,12 +106,25 @@ function ListRow({ row, sortable, first, last, disabled, lockedOn, onToggle, onM
   onToggle: (on: boolean) => void; onMove: (offset: number) => void; onRemove: () => void
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: row.value, disabled: !sortable })
+  // The handle is also the Move menu's trigger: a pointer drag closes the menu and the press that ends it doesn't reopen it.
+  const [open, setOpen] = useState(false)
+  const dragged = useRef(false)
+  const settle = () => { setTimeout(() => { dragged.current = false }) }
+  useDndMonitor({ onDragStart: () => { dragged.current = true; setOpen(false) }, onDragEnd: settle, onDragCancel: settle })
+  // Up and down move the item. The menu button would open on them too, so its own handling is skipped for these keys.
+  const arrow = (event: KeyboardEvent & { preventBaseUIHandler?: () => void }) => {
+    const offset = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0
+    if (!offset) return
+    event.preventDefault()
+    event.preventBaseUIHandler?.()
+    onMove(offset)
+  }
   const note = !row.known ? "No longer offered" : !row.offered ? "Not offered by this unit" : null
   return <li ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }}
     className={cn("relative flex items-center gap-1 rounded-md", isDragging && "z-10 bg-haku-surface shadow-md")}>
-    <span className="size-8 shrink-0">{sortable && <Menu>
+    <span className="size-8 shrink-0">{sortable && <Menu open={open} onOpenChange={next => { if (!next || !dragged.current) setOpen(next) }}>
       <MenuTrigger render={<Button ref={setActivatorNodeRef} variant="ghost" size="icon-sm" aria-label={`Reorder ${row.label}`}
-        className="cursor-grab touch-none text-haku-secondary active:cursor-grabbing" {...attributes} {...listeners} />}>
+        className="cursor-grab touch-none text-haku-secondary active:cursor-grabbing" {...attributes} {...listeners} />} onKeyDown={arrow}>
         <StudioIcon icon={DotsSixVerticalIcon} />
       </MenuTrigger>
       <MenuPopup align="start">

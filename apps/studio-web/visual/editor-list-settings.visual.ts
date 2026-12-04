@@ -57,8 +57,7 @@ test("max holds with keyboard", async ({ page }) => {
   await expect(heatCool).not.toBeChecked()
 })
 
-// Fixme (HAK-149): the handle is also the menu trigger, so the click that ends a drag opens the Move menu.
-test.fixme("pointer drag", async ({ page }) => {
+test("pointer drag", async ({ page }) => {
   const { list } = await open(page, "Living room aircon")
   const from = (await handle(list, "Auto").boundingBox())!
   const to = (await handle(list, "Cool").boundingBox())!
@@ -70,30 +69,31 @@ test.fixme("pointer drag", async ({ page }) => {
   await expect(page.getByRole("menu")).toHaveCount(0)
 })
 
-// Fixme (HAK-149): Space on the handle doesn't pick the item up for the arrow keys.
-test.fixme("keyboard drag", async ({ page }) => {
+test("arrow keys move", async ({ page }) => {
   const { list } = await open(page, "Living room aircon")
   await handle(list, "Cool").focus()
-  await page.keyboard.press("Space")
-  await expect(page.getByRole("menu")).toHaveCount(0)
   await page.keyboard.press("ArrowDown")
-  await page.keyboard.press("Space")
   expect((await order(list)).slice(0, 2)).toEqual(["Auto", "Cool"])
   await expect(page.getByRole("menu")).toHaveCount(0)
+  await expect(list.locator("p[role=status]")).toHaveText("Cool moved to position 2 of 2.")
   expect(await focusedName(page)).toBe("Reorder Cool")
+  // The editor keeps the widget selected: the arrow moved the item, not the tile.
+  await expect(page.getByRole("complementary", { name: "Widget inspector" })).toBeVisible()
+  await page.keyboard.press("ArrowDown")
+  expect((await order(list)).slice(0, 2)).toEqual(["Auto", "Cool"])
 })
 
-test("keyboard drag cancels", async ({ page }) => {
+test("Space opens the Move menu", async ({ page }) => {
   const { list } = await open(page, "Living room aircon")
   await handle(list, "Cool").focus()
   await page.keyboard.press("Space")
-  await page.keyboard.press("ArrowDown")
+  await expect(page.getByRole("menu")).toBeVisible()
   await page.keyboard.press("Escape")
-  expect((await order(list)).slice(0, 2)).toEqual(["Cool", "Auto"])
+  await expect(page.getByRole("menu")).toHaveCount(0)
+  await expect(list).toBeVisible()
 })
 
-// Fixme (HAK-149): Enter starts a dnd-kit keyboard drag instead of opening the Move menu.
-test.fixme("menu moves, announces and keeps focus", async ({ page }) => {
+test("menu moves, announces and keeps focus", async ({ page }) => {
   const { list } = await open(page, "Living room aircon")
   await handle(list, "Cool").focus()
   await page.keyboard.press("Enter")
@@ -103,7 +103,7 @@ test.fixme("menu moves, announces and keeps focus", async ({ page }) => {
   await menu.getByRole("menuitem", { name: "Move down" }).focus()
   await page.keyboard.press("Enter")
   expect((await order(list)).slice(0, 2)).toEqual(["Auto", "Cool"])
-  await expect(list.getByRole("status")).toHaveText("Cool moved to position 2 of 2.")
+  await expect(list.locator("p[role=status]")).toHaveText("Cool moved to position 2 of 2.")
   await expect.poll(() => focusedName(page)).toBe("Reorder Cool")
 })
 

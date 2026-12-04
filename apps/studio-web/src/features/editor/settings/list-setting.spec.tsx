@@ -1,5 +1,5 @@
 // An ordered checklist: ticked items lead in their order, the rest follow, and null follows the device.
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { V2SettingDeclaration, V2SettingValue } from "@haku/contracts"
 import { SettingField, type SettingContext } from "./setting-field"
@@ -48,20 +48,21 @@ describe("ListSetting", () => {
     expect(onChange).toHaveBeenCalledWith(["auto", "cool"])
   })
 
-  it("drag reorders", async () => {
+  it("arrow keys on the handle move the item one place", () => {
+    const onChange = draw(list(), ["cool", "auto", "heat"])
+    fireEvent.keyDown(screen.getByRole("button", { name: "Reorder Cool" }), { key: "ArrowDown" })
+    expect(onChange).toHaveBeenLastCalledWith(["auto", "cool", "heat"])
+    fireEvent.keyDown(screen.getByRole("button", { name: "Reorder Heat" }), { key: "ArrowUp" })
+    expect(onChange).toHaveBeenLastCalledWith(["cool", "heat", "auto"])
+  })
+
+  it("arrow keys stop at the ends and say where the item went", () => {
     const onChange = draw(list(), ["cool", "auto"])
-    // jsdom has no layout: give the ticked rows a height each so dnd-kit can tell which one the item is over.
-    screen.getAllByRole("listitem").forEach((row, index) => {
-      row.getBoundingClientRect = () => ({ x: 0, y: index * 32, top: index * 32, bottom: index * 32 + 32, left: 0, right: 200, width: 200, height: 32, toJSON() {} })
-    })
-    const handle = screen.getByRole("button", { name: "Reorder Cool" })
-    handle.focus()
-    fireEvent.keyDown(handle, { key: " ", code: "Space" })
-    // The sensor starts listening for the arrow keys a tick after it picks the item up.
-    await new Promise(resolve => setTimeout(resolve, 10))
-    fireEvent.keyDown(document, { key: "ArrowDown", code: "ArrowDown" })
-    fireEvent.keyDown(document, { key: " ", code: "Space" })
-    await waitFor(() => expect(onChange).toHaveBeenCalledWith(["auto", "cool"]))
+    fireEvent.keyDown(screen.getByRole("button", { name: "Reorder Cool" }), { key: "ArrowUp" })
+    fireEvent.keyDown(screen.getByRole("button", { name: "Reorder Auto" }), { key: "ArrowDown" })
+    expect(onChange).not.toHaveBeenCalled()
+    fireEvent.keyDown(screen.getByRole("button", { name: "Reorder Cool" }), { key: "ArrowDown" })
+    expect(screen.getByText("Cool moved to position 2 of 2.")).toHaveAttribute("role", "status")
   })
 
   it("fixed choices the unit doesn't offer can't be ticked", () => {
