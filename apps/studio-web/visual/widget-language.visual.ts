@@ -34,7 +34,7 @@ test.describe("widget language v2", () => {
       await expect(tiles.and(catalog.locator('[data-on="custom"]'))).toHaveCount(5)
       await expect(catalog.locator('[data-footprint="4x4"] .hd2-artwork-backdrop img[data-loaded]')).toBeVisible()
       for (const footprint of ["4x6", "6x3"]) {
-        await expect(catalog.locator(`[data-footprint="${footprint}"]`).getByRole("slider", { name: "HomePod Mini volume" })).toHaveValue("35")
+        await expect(catalog.locator(`[data-footprint="${footprint}"]`).getByRole("slider", { name: "HomePod Mini volume" })).toHaveAttribute("aria-valuenow", "35")
       }
       await expect(catalog).toHaveScreenshot(`WL-media-${theme}.png`, { scale: "css" })
     })
@@ -219,10 +219,10 @@ test.describe("widget language v2", () => {
     const pause = tall.getByRole("button", { name: /pause$/ })
     expect((await volume.boundingBox())!.y).toBeGreaterThan((await pause.boundingBox())!.y)
     await volume.press("End")
-    await expect(volume).toHaveValue("100")
-    await expect(volume.locator("..")).toHaveCSS("--hd2-fill-pct", "100%")
+    await expect(volume).toHaveAttribute("aria-valuenow", "100")
+    await expect(volume.locator(".hd2-range-track")).toHaveAttribute("style", /--hd2-range-level: 100%/)
     await volume.press("Home")
-    await expect(volume).toHaveValue("0")
+    await expect(volume).toHaveAttribute("aria-valuenow", "0")
 
     await page.emulateMedia({ reducedMotion: "no-preference" })
     await page.goto(`${display}?media&long&lowPower`)

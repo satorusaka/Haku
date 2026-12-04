@@ -1,15 +1,15 @@
 // Version 2 primitives beyond the core text and value nodes (HAK-113): layout, icons, images,
 // repeats, drawing and controls. Each reads the display style variables, so Tinted and Low power apply.
-import { useEffect, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { v2SettingDefaults, type V2IconRef, type V2WidgetNode } from '@haku/contracts'
 import { ArtworkImage, isMediaArtwork } from './artwork.tsx'
 import { display, evaluate, repeatEntries, truthy, type RepeatEntry, type Scope } from './expressions.ts'
 import { HakuIcon, NamedIconSvg } from './haku-icon.tsx'
 import { chromeIcons, namedIcons, transportIconViewBoxes, type IconData, type IconWeight } from './icons.ts'
 import { listOptions, optionLabel, stepOption } from './list-stepper.ts'
+import { fixed, useRangeGesture } from './range-gesture.ts'
+import { RangeTrack, type RangeState, type RangeStyle } from './range-track.tsx'
 import { available, controlArgument, renderNode, resolveColor, Transition, type Context } from './widget.tsx'
-
-type RangeNode = Extract<V2WidgetNode, { min: number }>
 
 const gapStyle = (gap: number | undefined, fallback = 1.5): CSSProperties => ({ gap: `calc(var(--hd2-space) * ${gap ?? fallback})` })
 const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
@@ -69,32 +69,44 @@ function iconData(icon: V2IconRef | undefined, context: Context) {
   return icon ? iconFor(icon, context) : undefined
 }
 
-function Slider({ node, context, path }: { node: RangeNode; context: Context; path: string }) {
+/** Keys an inline slider answers: arrows step, Page Up and Page Down step by ten. */
+const sliderSteps: Record<string, number> = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }
+
+/**
+ * An inline slider (HAK-159): a range on a track inside a larger tile, such as Media's volume. A tap sets the value at
+ * that point and a drag follows the finger (absolute mode); the hit box is 1u across whatever the drawn thickness.
+ */
+function Slider({ node, context, path }: { node: Extract<V2WidgetNode, { type: 'slider' }>; context: Context; path: string }) {
   const reported = evaluate(node.value, context.scope)
-  const [dragging, setDragging] = useState<number | null>(null)
-  const current = context.scope.inputs[node.input]
-  const track = node.type === 'slider' && node.presentation === 'track'
-  const ready = !!context.onIntent && current?.availability === 'ready' && available(context, node.input, node.action)
-    && (!track || isNumber(reported))
-  const value = dragging ?? (isNumber(reported) ? reported : node.min)
-  const label = display(context.scope.settings.label ?? context.manifest.title)
+  const known = isNumber(reported)
   const arg = controlArgument(context, node.input, node.action)
-  const commit = (next: number) => {
-    setDragging(null)
-    if (ready && arg && next !== reported) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg]: next } })
+  const interactive = !!context.onIntent && available(context, node.input, node.action) && known
+  const ready = interactive && context.scope.inputs[node.input]?.availability === 'ready'
+  const live = context.manifest.inputs[node.input]?.capability.startsWith('light.') ?? false
+  const style: RangeStyle = node.presentation === 'bar' ? 'bar' : 'groove'
+  const range = useRangeGesture({
+    reported, min: node.min, max: node.max, step: node.step, axis: node.axis, mode: 'absolute',
+    interactive, ready, canSend: !!arg, live, feedback: context.feedback,
+    onSend: next => context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg!]: next } }),
+  })
+  const shown = fixed(range.value, node.step)
+  const label = `${display(context.scope.settings.label ?? context.manifest.title)} ${node.action === 'setVolume' ? 'volume' : node.action}`
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const steps = sliderSteps[event.key]
+    const to = event.key === 'Home' ? node.min : event.key === 'End' ? node.max : undefined
+    if (steps === undefined && to === undefined) return
+    event.preventDefault()
+    if (to !== undefined) range.setTo(to)
+    else range.stepBy(steps!)
   }
-  const fill = ((value - node.min) / (node.max - node.min)) * 100
-  return <label key={path} className="hd2-slider" {...holdGesture} data-presentation={track ? 'track' : undefined}
-    data-unknown={track && !isNumber(reported) || undefined} style={{ '--hd2-fill-pct': `${fill}%` } as CSSProperties}>
-    <input type="range" min={node.min} max={node.max} step={node.step} value={value} disabled={!ready}
-      aria-label={`${label} ${node.action === 'setVolume' ? 'volume' : node.action}`}
-      aria-valuetext={track && !isNumber(reported) ? 'Unavailable' : undefined}
-      onChange={event => setDragging(Number(event.target.value))}
-      onPointerUp={event => commit(Number((event.target as HTMLInputElement).value))}
-      onPointerCancel={() => setDragging(null)}
-      onKeyUp={event => commit(Number((event.target as HTMLInputElement).value))}
-      onBlur={() => setDragging(null)} />
-  </label>
+  const state: RangeState = !known ? 'unknown' : range.dragging !== null ? 'active' : interactive ? 'rest' : 'disabled'
+  const vertical = node.axis === 'vertical'
+  return <div key={path} className="hd2-slider hd2-range" data-style={style} data-axis={vertical ? 'vertical' : 'horizontal'} data-path={path}
+    role="slider" tabIndex={interactive ? 0 : undefined} aria-label={label} aria-orientation={vertical ? 'vertical' : 'horizontal'}
+    aria-valuemin={node.min} aria-valuemax={node.max} aria-valuenow={known ? shown : undefined} aria-valuetext={known ? undefined : 'Unavailable'}
+    aria-disabled={!interactive || !ready || undefined} {...range.handlers} onKeyDown={onKeyDown}>
+    <RangeTrack fraction={range.fraction} style={style} axis={vertical ? 'vertical' : 'horizontal'} state={state} label={display(shown)} />
+  </div>
 }
 
 export function renderPrimitive(node: V2WidgetNode, context: Context, path: string): ReactNode {
@@ -205,7 +217,8 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
     }
     case 'slider':
       if (!controlArgument(context, node.input, node.action)) return null
-      if (node.presentation !== 'track' && (!context.onIntent || !available(context, node.input, node.action))) return null
+      // A slider with a presentation keeps its place while unavailable, drawn disabled; one without hides.
+      if (node.presentation === undefined && (!context.onIntent || !available(context, node.input, node.action))) return null
       return <Slider key={path} node={node} context={context} path={path} />
     case 'stepper': {
       const arg = controlArgument(context, node.input, node.action)
@@ -318,14 +331,18 @@ function Progress({ node, context, common }: { node: Extract<V2WidgetNode, { typ
   const elapsed = running && Number.isFinite(measured) ? Math.max(0, ((pinned ? context.scope.now.getTime() : now) - measured) / 1000) : 0
   const current = timing && Math.min(timing.duration, Math.max(0, timing.position + elapsed))
   const value = timing && current !== null ? current / timing.duration * 100 : null
-  const color = resolveColor(node.color, context, node.accent, 'fill') ?? 'var(--hd2-primary)'
+  // Progress draws the bar style (HAK-159): the content colour unless the author names one.
+  const color = resolveColor(node.color, context, node.accent, 'fill')
   const played = current === null ? '--:--' : trackTime(current)
   const remaining = timing && current !== null ? trackTime(Math.ceil(timing.duration - current)) : '--:--'
+  const tint = color ? { '--hd2-range-level-color': color } as CSSProperties : undefined
   const bar = value === null
-    ? <span {...common} className="hd2-bar hd2-progress" role="img" aria-label="Playback timing unavailable" />
-    : <span {...common} className="hd2-bar hd2-progress" role="progressbar" aria-label={node.showTimes ? 'Playback position' : undefined}
+    ? <span {...common} className="hd2-progress hd2-range" data-style="bar" role="img" aria-label="Playback timing unavailable" style={tint}>
+      <RangeTrack fraction={0} style="bar" state="unknown" />
+    </span>
+    : <span {...common} className="hd2-progress hd2-range" data-style="bar" role="progressbar" aria-label={node.showTimes ? 'Playback position' : undefined} style={tint}
       aria-valuetext={node.showTimes ? `${played} elapsed, ${remaining} remaining` : undefined} aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100}>
-      <span style={{ width: `${value}%`, background: color }} />
+      <RangeTrack fraction={value / 100} style="bar" />
     </span>
   if (!node.showTimes) return bar
   return <div className="hd2-progress-group">

@@ -265,6 +265,20 @@ test('a slider takes an axis and a tap that toggles power with a boolean action'
   assert.deepEqual(paths(wrong), ['layouts.0.root.tap.action'])
 })
 
+test('an inline slider is a groove or a bar, and track still validates as the older name for groove (HAK-159)', () => {
+  const volume = presentation => ({ ...light, inputs: { media: { capability: 'media.playback.v1' } }, layouts: [{ footprint: '4x2', root: {
+    type: 'stack', children: [
+      { type: 'text', text: 'Kitchen', role: 'title' },
+      { type: 'slider', input: 'media', action: 'setVolume', value: { bind: 'media.volume' }, min: 0, max: 100, step: 1, presentation },
+    ],
+  } }] })
+  for (const presentation of ['groove', 'bar', 'track']) {
+    const result = v2WidgetPackageSchema.safeParse(volume(presentation))
+    assert.ok(result.success, `${presentation}: ${JSON.stringify(result.error?.issues)}`)
+  }
+  assert.deepEqual(paths(v2WidgetPackageSchema.safeParse(volume('knob'))), ['layouts.0.root.children.1.presentation'])
+})
+
 test('one-row and one-column control layouts are capsules; information layouts stay standard', () => {
   const pkg = withLayouts([
     { footprint: '1x1', root: surfaceSwitch() },

@@ -94,7 +94,15 @@ A button may use a `disabled` expression to stay visible and prevent activation 
 
 A glyph-only button inside a tile (no `presentation`) is a target two thirds of a cell wide (three in 2u), never under 44 px. At either end of a horizontal stack it reaches into the inset, so its glyph lines up with the content edge, the same edge as a progress bar or title.
 
-A `progress` node can set `showTimes: true` to display elapsed and remaining time using the same clock as the bar. When its `placeholder` expression is true, it displays an empty track and `--:--` for any time labels. A nested `slider` with `presentation: "track"` draws a thin range track and thumb for controls like Media volume. It can appear disabled in a preview or on a read-only display.
+A `progress` node can set `showTimes: true` to display elapsed and remaining time using the same clock as the bar. When its `placeholder` expression is true, it displays an empty track and `--:--` for any time labels. A `progress` bar draws in the `bar` style described below.
+
+A nested `slider` (one inside a tile, not at the layout root) is an inline range. Its `presentation` picks the look:
+
+- `groove`: for values you set, such as Media volume. A 14 px recessed groove with a secondary fill up to the level and a 2 px edge line. While dragging, it grows by 4 px and shows the value beside the edge.
+- `bar`: for values you mostly read. A 4 px bar with no knob that grows to 10 px while dragging.
+- `track`: the older name for `groove`. It still validates, but new packages should use `groove`.
+
+Both draw in the content colour, never the key colour, and keep a 44 px hit area across the track. A tap sets the value at that point and a drag follows the finger; the value is sent on release, or every half second while dragging a light. Arrow keys step, Page Up and Page Down step by ten, and Home and End go to the ends. An inline slider with a `presentation` stays in place, disabled, in a preview, on a read-only display, or while its value is unknown. One without a `presentation` is hidden when its action isn't available.
 
 Expressions are a literal, `{ "bind": "<input>.<field>" }`, or an operation: `compare`, `and`, `or`, `not`, `default`, `format` (number, percent, date, time, `hour`, duration, relative, minutes, `capitalize`, which upper-cases the first letter of a string), `includes` (`{ op: "includes", list, value }`: true when the list holds the value, false when `list` is missing or not a list; a list setting reads as a list), `scale`, `clamp` or `match` (the case whose key equals the value, else `otherwise`: a condition to its colour or its words). Inside a repeat, `item` and `index` refer to the current element. `{ "bind": "status" }` is the widget's status while it has one (Sending, Rejected, Stale, No data, Setup), else null: bind a state line to it, as the templates do, and the status shows there instead of as a tag over the tile. `status` is reserved and can't name an input.
 

@@ -101,4 +101,4 @@ export function BackgroundsFixture({ appearance = 'dark', surface = 'solid', low
   </div>
 }
 
-export { PrimitivesFixture, StyleMatrixFixture } from './v2/fixture.tsx'
+export { PrimitivesFixture, RangeFixture, StyleMatrixFixture } from './v2/fixture.tsx'

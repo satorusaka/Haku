@@ -171,7 +171,7 @@ export type V2WidgetNode = Common & (
   /** Inside a tile, a `chip` toggle with an `icon` draws as a round chip that is lit when on (a climate power chip). */
   | ({ type: 'toggle'; value: V2Expression; presentation?: 'lit' | 'chip'; mixed?: V2Expression; icon?: V2IconRef } & Control & SurfaceContent)
   | ({ type: 'button'; label?: V2Expression; icon?: V2IconRef; disabled?: V2Expression; args?: Record<string, V2Expression>; presentation?: 'flat' | 'pill' | 'chip' } & Control & SurfaceContent)
-  | ({ type: 'slider'; value: V2Expression; min: number; max: number; step: number; axis?: V2Axis; presentation?: 'track'; tap?: { action: string; value: V2Expression } } & Control & SurfaceContent)
+  | ({ type: 'slider'; value: V2Expression; min: number; max: number; step: number; axis?: V2Axis; presentation?: 'groove' | 'bar' | 'track'; tap?: { action: string; value: V2Expression } } & Control & SurfaceContent)
   /** `limits` narrow min, max and step to the resource's own bounds (a thermostat's range) when they bind to numbers. */
   | ({ type: 'stepper'; value: V2Expression; axis?: V2Axis; unit?: string;
     limits?: { min?: V2Expression; max?: V2Expression; step?: V2Expression }
@@ -276,7 +276,11 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type',
   }),
   z.strictObject({
     ...common, ...control, ...content, type: z.literal('slider'), value: expression, min: z.number(), max: z.number(), step: z.number().positive(),
-    presentation: z.literal('track').optional(),
+    /**
+     * An inline slider's look (HAK-159): `groove` for values you set (volume), `bar` for values you mostly read. `track`
+     * is the older name for `groove` and still validates, so saved packages keep working.
+     */
+    presentation: z.enum(['groove', 'bar', 'track']).optional(),
     axis: axis.optional(), tap: z.strictObject({ action: key, value: expression }).optional(),
   }),
   // A stepper steps through a range (min, max, step) or through a list of options; the two never mix.
