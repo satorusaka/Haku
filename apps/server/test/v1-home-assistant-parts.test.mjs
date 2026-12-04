@@ -98,8 +98,9 @@ test('WF-RAC fan and swing modes have friendly labels and keep their original co
       { up_down_auto: 'swing-vertical', highest: 'vertical-top', middle: 'vertical-middle', lowest: 'vertical-bottom', '3d_auto': 'swing-3d' }],
     ['swing_horizontal_mode', { left_right_auto: 'Auto swing', left_left: 'Left–Left', left_center: 'Left–Center',
       center_center: 'Center–Center', center_right: 'Center–Right', right_right: 'Right–Right', left_right: 'Left–Right',
-      right_left: 'Right–Left', '3d_auto': '3D Auto' }, { left_right_auto: 'swing-horizontal', left_left: 'arrow-left',
-      center_center: 'horizontal-center', right_right: 'arrow-right', '3d_auto': 'swing-3d' }],
+      right_left: 'Right–Left', '3d_auto': '3D Auto' }, { left_right_auto: 'swing-horizontal', left_left: 'first-page',
+      left_center: 'chevron-left', center_center: 'horizontal-center', center_right: 'chevron-right', right_right: 'last-page',
+      '3d_auto': 'swing-3d' }],
   ]
   for (const [part, labels, icons] of parts) {
     const modes = [...Object.keys(labels), 'custom_value']
