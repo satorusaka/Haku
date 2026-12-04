@@ -187,39 +187,38 @@ export function Mode({ input, action, value, options, ...rest }: ModeOptions): L
 export type MediaOptions = {
   /** An input bound to media.playback.v1. */
   input: string
-  /** The mono label over the title. */
+  /** An optional mono label over the title; the catalog draws none. */
   label?: Expr
 }
 
 /**
- * Media 4×2, as the Home board draws it: artwork on the left, the title and artist, three transport targets in 2u, and
- * progress that counts forward. The transport targets are regions of the tile, each sized by the 1u guideline. Always
- * tinted (ADR-032): spread `mediaContainer(input)` and `mediaPalette` into the package so the tile takes its colour from
- * the artwork, and a slate while there is none.
+ * Media 4×2, as the Media catalog draws it: artwork on the left, the title and artist, three transport targets midway
+ * between the text and the bar, and progress that counts forward. The transport targets are regions of the tile, each
+ * sized by the 1u guideline. Always tinted (ADR-032): spread `mediaContainer(input)` and `mediaPalette` into the package
+ * so the tile takes its colour from the artwork, and a slate while there is none.
  */
-export function Media({ input, label = 'Now playing' }: MediaOptions): Layouts<'4x2'> {
+export function Media({ input, label }: MediaOptions): Layouts<'4x2'> {
   const field = (name: string) => bind(`${input}.${name}`)
   const idle = eq(field('state'), 'idle')
+  // The widget's status (No reply, Stale) takes the artist's line while there is one.
+  const details = VStack([
+    Title(fallback(field('title'), 'Nothing playing'), { lines: 1, overflow: 'marquee' }),
+    Label(status, { lines: 1, overflow: 'marquee', when: status }),
+    Label(field('artist'), { lines: 1, overflow: 'marquee', when: and(not(status), not(idle), field('artist')) }),
+  ], { gap: 0 })
   return {
     '4x2': HStack([
       Image(field('artwork'), { fit: 'fill' }),
       VStack([
-        VStack([
-          Caption(label, { lines: 1, overflow: 'marquee', case: 'original', color: 'secondary' }),
-          // The widget's status (No reply, Stale) takes the artist's line while there is one.
-          VStack([
-            Title(fallback(field('title'), 'Nothing playing'), { lines: 1, overflow: 'marquee' }),
-            Label(status, { lines: 1, overflow: 'marquee', when: status }),
-            Label(field('artist'), { lines: 1, overflow: 'marquee', when: and(not(status), not(idle), field('artist')) }),
-          ], { gap: 0 }),
-        ], { gap: 1 }),
+        label === undefined ? details
+          : VStack([Caption(label, { lines: 1, overflow: 'marquee', case: 'original', color: 'secondary' }), details], { gap: 1 }),
+        // The glyphs take only their own height (their targets reach past the row), so equal spacers centre them
+        // between the text and the bar.
         Spacer(),
-        VStack([
-          HStack([mediaTransport(input)], { gap: 0, justify: 'center' }),
-          // The position counts forward from the last report while playing.
-          mediaProgress(input),
-        // The glyphs take only their own height (their targets reach past the row), so this gap keeps them 16 px off the bar.
-        ], { gap: 4, align: 'stretch' }),
+        HStack([mediaTransport(input)], { gap: 0, justify: 'center' }),
+        Spacer(),
+        // The position counts forward from the last report while playing.
+        mediaProgress(input),
       ], { gap: 0, align: 'stretch' }),
     ], { gap: 3.5, align: 'stretch' }),
   }

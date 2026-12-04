@@ -23,7 +23,7 @@ test('every Haku icon has a Regular and a Fill drawing', () => {
 test('identifies every static Fill pair and keeps media transport always filled', () => {
   const identical = [
     'activity', 'battery-full', 'battery-low', 'blinds', 'bluetooth', 'chart',
-    'chevron-down', 'chevron-up', 'climate-auto', 'heat-cool', 'minus', 'music',
+    'chevron-down', 'chevron-up', 'climate-auto', 'heat-cool', 'minus', 'more-horizontal', 'music',
     'plus', 'power', 'refresh', 'restaurant', 'sliders', 'snow', 'thermometer',
     'thermometer-cold', 'thermometer-warm', 'walking', 'wifi', 'wifi-off', 'wind',
     ...alwaysFilled,

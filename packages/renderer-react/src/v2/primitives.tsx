@@ -222,7 +222,7 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
       return <button key={path} {...common} type="button" className="hd2-button" data-presentation={chip ? 'chip' : node.presentation === 'pill' ? (label ? 'pill' : 'round') : undefined}
         disabled={!ready} aria-label={label && !chip ? undefined : name} aria-pressed={chip ? !!node.accent : undefined}
         onClick={() => { if (ready) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args }) }}>
-        {icon && <Icon data={icon} viewBox={viewBox} />}{label && !chip && <span>{label}</span>}
+        {icon && <Icon data={icon} viewBox={viewBox} color={resolveColor(node.color, context)} />}{label && !chip && <span>{label}</span>}
       </button>
     }
     case 'slider':
