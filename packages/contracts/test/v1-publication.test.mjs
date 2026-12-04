@@ -50,3 +50,17 @@ test('a publication carries a list setting', () => {
   assert.equal(parse(Array.from({ length: 17 }, (_, index) => `mode${index}`)).success, false)
   assert.equal(parse(['x'.repeat(65)]).success, false)
 })
+
+test('a publication carries icons picked per option (HAK-151)', () => {
+  const parse = value => v1ConfigurationSchema.safeParse({
+    formatVersion: 1, defaultOrientation: 'landscape', profiles: { landscape: referenceProfile }, homePageId: 'home', pageOrder: ['home'],
+    pages: [{ id: 'home', name: 'Home', background: null, widgets: [{ ...widgets[0], settings: { icons: value } }], layouts: {
+      landscape: { type: 'grid', placements: [{ instanceId: widgets[0].id, col: 0, row: 0, cols: 2, rows: 2 }] },
+    } }],
+  })
+  assert.equal(parse({ Quiet: 'moon', 'Level 2': 'fan' }).success, true)
+  assert.equal(parse(Object.fromEntries(Array.from({ length: 17 }, (_, i) => [`m${i}`, 'fan']))).success, false)
+  assert.equal(parse({ ['x'.repeat(65)]: 'fan' }).success, false)
+  assert.equal(parse({ Quiet: 'x'.repeat(65) }).success, false)
+  assert.equal(parse({ Quiet: 3 }).success, false)
+})

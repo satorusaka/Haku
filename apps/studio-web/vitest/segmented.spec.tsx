@@ -1,6 +1,6 @@
 // The segmented control (HAK-142): one option from a list, the current one lit, a tap sends it. Labels and icons come
 // from the node or from the list setting's fixed choices.
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { V2SettingDeclaration, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
 import { WidgetV2, type DisplayWidget, type WidgetIntent } from '@haku/renderer-react'
@@ -136,4 +136,40 @@ describe('segmented', () => {
     expect(cool).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByRole('radio', { name: 'Warm' })).toBeInTheDocument()
   })
+
+  describe('icons the Owner picks (HAK-151)', () => {
+    const icons: V2SettingDeclaration = { kind: 'optionIcons', label: 'Icons', of: { choices: { from: { input: 'x', field: 'modes' } } }, default: {} }
+    const picked = (saved: Record<string, string>, root: Partial<Extract<V2WidgetNode, { type: 'segmented' }>> = {}) =>
+      mount({ iconSetting: 'icons', icons: { auto: 'fan' }, show: 'both', ...root }, { mode: 'auto', modes: ['auto', 'Quiet'] },
+        { settings: { icons }, saved: { icons: saved } as never })
+    const glyph = (name: string) => screen.getByRole('radio', { name }).querySelector('.hd2-icon')?.innerHTML
+
+    it('draws the icon the Owner picked for an option with no built-in icon', () => {
+      picked({ Quiet: 'moon' })
+      expect(glyph('Quiet')).toBeTruthy()
+      expect(screen.getByRole('radio', { name: 'Quiet' })).toHaveAttribute('data-show', 'both')
+    })
+
+    it('puts a picked icon ahead of the built-in one', () => {
+      picked({})
+      const builtIn = glyph('Auto')
+      cleanup()
+      picked({ auto: 'moon' })
+      expect(glyph('Auto')).toBeTruthy()
+      expect(glyph('Auto')).not.toEqual(builtIn)
+    })
+
+    it('falls back to the built-in icon, then the label, with nothing picked', () => {
+      picked({})
+      expect(glyph('Auto')).toBeTruthy()
+      expect(screen.getByRole('radio', { name: 'Quiet' }).querySelector('.hd2-icon')).toBeNull()
+      expect(screen.getByRole('radio', { name: 'Quiet' })).toHaveTextContent('Quiet')
+    })
+
+    it('ignores a saved name outside the Haku icon set', () => {
+      picked({ Quiet: 'not-an-icon' })
+      expect(screen.getByRole('radio', { name: 'Quiet' }).querySelector('.hd2-icon')).toBeNull()
+    })
+  })
 })
+

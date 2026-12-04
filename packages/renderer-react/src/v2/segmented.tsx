@@ -14,13 +14,21 @@ type Segment = { value: string; label: string; icon?: string }
 
 /** The segments: the options that `where` keeps, up to `limit`, each with its label and icon. */
 function segments(node: Node, context: Context): Segment[] {
+  const picked = pickedIcons(node, context)
   return repeatEntries({ items: node.options, where: node.where, limit: node.limit }, context.manifest, context.scope).flatMap(entry => {
     if (typeof entry.item !== 'string') return []
     const value = entry.item
     const label = node.labels && Object.hasOwn(node.labels, value) ? node.labels[value]! : entry.itemLabel ?? (node.case === 'original' ? value : optionLabel(value))
-    const icon = node.icons && Object.hasOwn(node.icons, value) ? node.icons[value] : entry.itemIcon
+    const icon = Object.hasOwn(picked, value) ? picked[value] : node.icons && Object.hasOwn(node.icons, value) ? node.icons[value] : entry.itemIcon
     return [{ value, label, icon }]
   })
+}
+
+/** The icons the Owner picked per option in the node's optionIcons setting (HAK-151): Haku icon names only. */
+function pickedIcons(node: Node, context: Context): Record<string, string> {
+  const saved = node.iconSetting === undefined ? undefined : context.scope.settings[node.iconSetting]
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return {}
+  return Object.fromEntries(Object.entries(saved).filter(([, name]) => typeof name === 'string' && Object.hasOwn(namedIcons, name)))
 }
 
 export function Segmented({ node, context, path, common }: { node: Node; context: Context; path: string; common: Record<string, unknown> }) {

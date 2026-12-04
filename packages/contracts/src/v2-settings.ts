@@ -10,7 +10,8 @@ const inputField = z.strictObject({ input: z.string().regex(/^[A-Za-z0-9][A-Za-z
 export type V2FixedChoice = { value: string; label: string; icon?: V2IconName }
 /** Fixed choices, or the strings a declared input's array-of-strings field reports. */
 export type V2Choices = V2FixedChoice[] | { from: { input: string; field: string } }
-export type V2SettingValue = string | number | boolean | null | string[]
+/** A map from option to Haku icon name is the value of an optionIcons setting (HAK-151). */
+export type V2SettingValue = string | number | boolean | null | string[] | Record<string, string>
 
 const fixedChoices = z.array(z.strictObject({ value: choiceValue, label, icon: iconName.optional() })).min(1).max(24)
   .refine(choices => new Set(choices.map(choice => choice.value)).size === choices.length, 'Choice values must be unique.')
@@ -32,8 +33,12 @@ const list = z.strictObject({
   kind: z.literal('list'), label, of: z.strictObject({ choices }), max: z.int().min(1).max(16), min: z.int().min(0).optional(),
   default: z.array(z.string()).nullable(), offeredBy: inputField.optional(),
 })
+// The icon the Owner picks for each option an input reports (HAK-151), read by a segmented control's iconSetting.
+const optionIcons = z.strictObject({
+  kind: z.literal('optionIcons'), label, of: z.strictObject({ choices: z.strictObject({ from: inputField }) }), default: z.record(z.string(), z.string()),
+})
 
-export const v2SettingDeclaration = z.discriminatedUnion('kind', [text, number, toggle, choice, icon, hourCycle, list]).superRefine((declaration, ctx) => {
+export const v2SettingDeclaration = z.discriminatedUnion('kind', [text, number, toggle, choice, icon, hourCycle, list, optionIcons]).superRefine((declaration, ctx) => {
   const invalid = (path: string[], message: string) => ctx.addIssue({ code: 'custom', path, message })
   if (declaration.kind === 'number' && declaration.min !== undefined && declaration.max !== undefined && declaration.min > declaration.max) invalid(['min'], 'min must not exceed max.')
   if (declaration.kind === 'list') {
@@ -87,6 +92,14 @@ export function v2SettingValueIssue(declaration: V2SettingDeclaration, value: un
       if (value.length > declaration.max) return `Pick at most ${declaration.max}.`
       if (value.length < (declaration.min ?? 0)) return `Pick at least ${declaration.min}.`
       if (fixedList && value.some(item => !fixedList.includes(item))) return 'Pick only from the choices.'
+      return null
+    }
+    case 'optionIcons': {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return 'Pick an icon for each option.'
+      const entries = Object.entries(value)
+      if (entries.length > 16) return 'Pick icons for at most 16 options.'
+      if (entries.some(([option]) => !choiceValue.safeParse(option).success)) return 'Options must be 1 to 64 characters.'
+      if (entries.some(([, name]) => typeof name !== 'string' || !(v2IconNames as readonly string[]).includes(name))) return 'Use a Haku icon name.'
       return null
     }
   }

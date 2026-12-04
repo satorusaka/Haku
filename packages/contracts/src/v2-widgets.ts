@@ -184,10 +184,11 @@ export type V2WidgetNode = Common & (
   /**
    * One option from a list, sent as the action's one text argument (HAK-142); the option equal to `value` is lit.
    * `options` are items, as a repeat's are. A segment shows its label, its icon, or both (`show`); a label comes from
-   * `labels`, else the fixed choice's, else the option capitalised, and an icon from `icons`, else the fixed choice's.
+   * `labels`, else the fixed choice's, else the option capitalised, and an icon from the `iconSetting` the Owner picks
+   * (HAK-151), else `icons`, else the fixed choice's.
    */
   | ({ type: 'segmented'; value: V2Expression; options: V2Expression; where?: V2Expression; limit: number
-    labels?: Record<string, string>; icons?: Record<string, V2IconName>; show?: 'label' | 'icon' | 'both'
+    labels?: Record<string, string>; icons?: Record<string, V2IconName>; iconSetting?: string; show?: 'label' | 'icon' | 'both'
     /** `original` shows an option without a label of its own as the device gives it, rather than capitalised. */
     case?: 'original' } & Control)
   | { type: 'slot'; slot: string }
@@ -292,6 +293,7 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type',
     labels: z.record(boundedText(64), boundedText(16)).refine(labels => Object.keys(labels).length <= 16, 'A segmented control names at most 16 options.').optional(),
     icons: z.record(boundedText(64), z.enum(v2IconNames, { error: 'Use a name from the Haku icon set (v2IconNames).' }))
       .refine(icons => Object.keys(icons).length <= 16, 'A segmented control gives at most 16 options an icon.').optional(),
+    iconSetting: key.optional(),
     show: z.enum(['label', 'icon', 'both']).optional(), case: z.literal('original').optional(),
   }),
   z.strictObject({ ...common, type: z.literal('slot'), slot: key }),
@@ -403,8 +405,8 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
     if (field?.type !== 'array' || field.items.type !== 'string') invalid([...at, 'field'], `${capability} field ${source.field} must be an array of strings.`)
   }
   for (const [name, setting] of Object.entries(manifest.settings)) {
-    const sourced = setting.kind === 'list' ? setting.of.choices : 'choices' in setting ? setting.choices : undefined
-    const at = setting.kind === 'list' ? ['settings', name, 'of', 'choices', 'from'] : ['settings', name, 'choices', 'from']
+    const sourced = setting.kind === 'list' || setting.kind === 'optionIcons' ? setting.of.choices : 'choices' in setting ? setting.choices : undefined
+    const at = setting.kind === 'list' || setting.kind === 'optionIcons' ? ['settings', name, 'of', 'choices', 'from'] : ['settings', name, 'choices', 'from']
     if (sourced && !Array.isArray(sourced)) checkSource(sourced.from, at)
     if (setting.kind === 'list' && setting.offeredBy) checkSource(setting.offeredBy, ['settings', name, 'offeredBy'])
   }
@@ -548,6 +550,10 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
       // A list setting reads as a list of the chosen values; the other kinds read as one scalar.
       const kind = field ? manifest.settings[field]?.kind : undefined
       if (kind === undefined) return undefined
+      if (kind === 'optionIcons') {
+        invalid(path, `Setting ${field} holds icons per option; read it with a segmented control's iconSetting.`)
+        return undefined
+      }
       if (kind === 'list') return { type: 'array', items: { type: 'string', maxLength: 64 }, maxItems: 16 }
       return kind === 'toggle' ? { type: 'boolean' } : kind === 'number' ? { type: 'number' } : { type: 'string', maxLength: 64, nullable: true }
     }
@@ -774,10 +780,14 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
           const inner: Ctx = { ...ctx, inRepeat: true, region: false, item: element, itemSource: source }
           if (item.where !== undefined) checkExpression(item.where, [...at, 'where'], inner)
           checkExpression(item.value, [...at, 'value'], ctx)
-          if ((item.show ?? 'label') !== 'label' && item.icons === undefined) {
+          if (item.iconSetting !== undefined) {
+            const declared = Object.hasOwn(manifest.settings, item.iconSetting) ? manifest.settings[item.iconSetting] : undefined
+            if (declared?.kind !== 'optionIcons') invalid([...at, 'iconSetting'], `Declare setting ${item.iconSetting} in settings with kind optionIcons.`)
+          }
+          if ((item.show ?? 'label') !== 'label' && item.icons === undefined && item.iconSetting === undefined) {
             const declared = source ? manifest.settings[source.setting] : undefined
             const withIcons = declared?.kind === 'list' && Array.isArray(declared.of.choices) && declared.of.choices.some(choice => choice.icon !== undefined)
-            if (!withIcons) invalid([...at, 'show'], 'show icon needs icons, or options from a list setting whose choices have icons.')
+            if (!withIcons) invalid([...at, 'show'], 'show icon needs icons, an iconSetting, or options from a list setting whose choices have icons.')
           }
           checkControl(item, at, offerings(item.options))
           return
