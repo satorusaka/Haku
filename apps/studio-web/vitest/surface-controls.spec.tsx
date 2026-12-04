@@ -520,7 +520,7 @@ describe('mode 1.2.0', async () => {
 
   it('follows the device when the options are left alone: its first five, in its order', () => {
     mode({ mode: 'heat', modes: seven })
-    expect(labels()).toEqual(['auto', 'cool', 'heat', 'dry', 'fan_only'])
+    expect(labels()).toEqual(['auto', 'cool', 'heat', 'dry', 'Fan'])
   })
 
   it('keeps a chosen order', () => {
@@ -538,7 +538,19 @@ describe('mode 1.2.0', async () => {
     const lit = screen.queryAllByRole('radio').filter(radio => radio.getAttribute('aria-checked') === 'true')
     expect(lit.map(radio => radio.textContent)).toEqual(['heat'])
     expect(screen.queryAllByRole('radio')).toHaveLength(5)
-    expect(document.querySelectorAll('.hd2-segment svg')).toHaveLength(0)
+  })
+
+  it('draws an icon over the label for a common climate mode, and the label alone for any other option', () => {
+    mode({ mode: 'low', modes: ['cool', 'heat_cool', 'low', 'Turbo'] })
+    const segment = (name: string) => screen.getByRole('radio', { name })
+    for (const name of ['cool', 'Heat/Cool']) {
+      expect(segment(name).querySelector('svg')).not.toBeNull()
+      expect(segment(name)).toHaveAttribute('data-show', 'both')
+    }
+    for (const name of ['low', 'Turbo']) {
+      expect(segment(name).querySelector('svg')).toBeNull()
+      expect(segment(name)).toHaveAttribute('data-show', 'label')
+    }
   })
 
   it('fills up to five from a long device list and keeps filling after the dropped modes are skipped', () => {

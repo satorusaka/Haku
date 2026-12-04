@@ -3,7 +3,7 @@
 -- matches packages/sdk/builtins.
 INSERT INTO haku_v1.widget_version_releases (definition_id, release) VALUES ('c1a2b3c4-d5e6-4f70-8a91-b2c3d4e5f651', '1.2.0');
 INSERT INTO haku_v1.widget_versions (definition_id, id, release, digest, artifact)
-VALUES ('c1a2b3c4-d5e6-4f70-8a91-b2c3d4e5f651', 'd72a06d5-73df-44a2-b273-99eceb57aa91', '1.2.0', '1f2d78325843140c7faf967c516ece2024839e383583a1000c269b857f2c6035', $widget$
+VALUES ('c1a2b3c4-d5e6-4f70-8a91-b2c3d4e5f651', 'b4479d9a-8888-4e99-8720-7fde69d9b613', '1.2.0', '2454e9dc2b907c0d3f2c0f7437e4e868954ba1c5f99723f9341a86d9b74c5c14', $widget$
 {
   "formatVersion": 2,
   "key": "haku.mode",
@@ -66,10 +66,27 @@ VALUES ('c1a2b3c4-d5e6-4f70-8a91-b2c3d4e5f651', 'd72a06d5-73df-44a2-b273-99eceb5
             "bind": "item"
           }
         },
-        "case": "original"
+        "case": "original",
+        "icons": {
+          "auto": "climate-auto",
+          "cool": "snow",
+          "heat": "fire",
+          "heat_cool": "heat-cool",
+          "dry": "droplet",
+          "fan": "fan",
+          "fan_only": "fan",
+          "off": "power",
+          "eco": "leaf",
+          "sleep": "moon"
+        },
+        "labels": {
+          "fan_only": "Fan",
+          "heat_cool": "Heat/Cool"
+        },
+        "show": "both"
       }
     }
   ]
 }
 $widget$::jsonb);
-UPDATE haku_v1.widget_definitions SET previous_version_id = active_version_id, active_version_id = 'd72a06d5-73df-44a2-b273-99eceb57aa91' WHERE id = 'c1a2b3c4-d5e6-4f70-8a91-b2c3d4e5f651';
+UPDATE haku_v1.widget_definitions SET previous_version_id = active_version_id, active_version_id = 'b4479d9a-8888-4e99-8720-7fde69d9b613' WHERE id = 'c1a2b3c4-d5e6-4f70-8a91-b2c3d4e5f651';

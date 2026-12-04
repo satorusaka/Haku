@@ -362,6 +362,10 @@ test('mode declares an options list that follows the device', () => {
   assert.equal(root.case, 'original')
   assert.deepEqual(root.options, { op: 'default', args: [{ bind: 'setting.options' }, { bind: 'control.modes' }] })
   assert.deepEqual(root.where, { op: 'includes', list: { bind: 'control.modes' }, value: { bind: 'item' } })
+  // Common climate modes get an icon over their label; any other option shows its label alone.
+  assert.equal(root.show, 'both')
+  assert.deepEqual(root.icons, { auto: 'climate-auto', cool: 'snow', heat: 'fire', heat_cool: 'heat-cool', dry: 'droplet', fan: 'fan', fan_only: 'fan', off: 'power', eco: 'leaf', sleep: 'moon' })
+  assert.deepEqual(root.labels, { fan_only: 'Fan', heat_cool: 'Heat/Cool' })
 })
 
 test('the climate 4×4 is two halves: the upper content, then the row of regions', () => {
