@@ -38,10 +38,9 @@ const holdGesture = { onPointerDown: (event: PointerEvent) => event.stopPropagat
  */
 export function Icon({ data, weight = 'regular', label, color, size, switchCue }: { data: IconData | string | undefined; weight?: IconWeight; label?: string; color?: string; size?: 'small'; switchCue?: boolean }) {
   if (!data) return null
-  // Line-only Material glyphs communicate state through the switch surface or chip.
-  const needsMark = switchCue && (typeof data === 'string' || transportIcons.has(data)
-    || weight === 'regular' && (data.fill.length !== data.regular.length
-      || data.fill.some((path, index) => path !== data.regular[index])))
+  // Named Material glyphs leave a 1×1 switch's state to its surface or chip (ADR-037). Bundled assets
+  // and the always-filled transport glyphs cannot change, so they keep the small on-state check.
+  const needsMark = switchCue && (typeof data === 'string' || transportIcons.has(data))
   if (needsMark) return <span className="hd2-icon hd2-switch-glyph" data-size={size}>
     <Icon data={data} weight={weight} label={label} color={color} size={size} />
     <HakuIcon name="check-small" className="hd2-switch-mark" />

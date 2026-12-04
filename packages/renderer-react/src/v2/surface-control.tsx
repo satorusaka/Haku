@@ -112,7 +112,7 @@ function SurfaceToggle({ node, context, path, article, note, region }: Props<'to
   const inner: Context = { ...(context.feedback?.requested === undefined ? context : showing(context, isOn, node.value)), surface: { lit, chip, switchCue } }
   const send = () => { if (ready && arg) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg]: !isOn } }) }
   const tap = useTap(send)
-  // A 1×1 switch changes its glyph as well as its fill, so state never rests on colour alone.
+  // A 1×1 switch shows its state with its lit surface; a Material glyph also fills where it has a Fill drawing (ADR-037).
   const fallback = <Icon data={(node.icon && iconFor(node.icon, context)) ?? namedIcons.power} weight={lit ? 'fill' : 'regular'} switchCue={switchCue} />
   return <Shell region={region} {...article} data-control="switch" data-lit={(!chip && isOn && !dim && !mixed) || undefined} data-chip-lit={(chip && isOn && !dim) || undefined}
     data-lit-outline={(isOn && dim) || undefined} data-mixed={(mixed && !chip && !dim) || undefined} data-interactive={interactive || undefined}>

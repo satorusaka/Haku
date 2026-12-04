@@ -213,6 +213,13 @@ describe('switch', () => {
     }
   })
 
+  it.each([true, false])('leaves a named glyph held to fill: %s without a check when the switch is on', fill => {
+    mount('light.test-dimmer.v1', '1x1', { ...toggle, content: [{ type: 'icon', icon: { name: 'lock' }, fill }] }, { isOn: true }, ['setPower'])
+    const control = screen.getByRole('switch')
+    expect(control.querySelector('.hd2-switch-mark')).toBeNull()
+    expect(control.querySelector('.hd2-icon')).toHaveAttribute('data-weight', fill ? 'fill' : 'regular')
+  })
+
   it('keeps the separate cue when a switch uses an always-filled transport glyph', () => {
     mount('light.test-dimmer.v1', '1x1', { ...toggle, content: [{ type: 'icon', icon: { name: 'play' } }] }, { isOn: true }, ['setPower'])
     expect(screen.getByRole('switch').querySelector('.hd2-switch-mark')).toHaveAttribute('aria-hidden', 'true')
