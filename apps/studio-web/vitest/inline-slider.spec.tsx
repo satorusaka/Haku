@@ -31,6 +31,8 @@ function mount(node: V2WidgetNode, value: unknown, actions: string[] = ['setVolu
 
 const rect = { x: 10, y: 0, left: 10, top: 0, width: 200, height: 44, right: 210, bottom: 44, toJSON: () => ({}) } as DOMRect
 const track = () => document.querySelector('.hd2-range-track')!
+/** Pointer input goes to the track's hit box; keys and ARIA stay on the slider. */
+const hit = () => document.querySelector<HTMLElement>('.hd2-range-hit')!
 
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
@@ -85,13 +87,13 @@ describe('inline slider', () => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(rect)
     const intents = mount(slider(), { volume: 35 })
     const control = screen.getByRole('slider')
-    fireEvent.pointerDown(control, { clientX: 110, clientY: 22, pointerId: 1 })
+    fireEvent.pointerDown(hit(), { clientX: 110, clientY: 22, pointerId: 1 })
     expect(control).toHaveAttribute('aria-valuenow', '50')
     expect(track()).toHaveAttribute('data-state', 'active')
-    fireEvent.pointerMove(control, { clientX: 150, clientY: 22, pointerId: 1 })
+    fireEvent.pointerMove(hit(), { clientX: 150, clientY: 22, pointerId: 1 })
     expect(track().querySelector('.hd2-range-value')).toHaveTextContent('70')
     expect(intents).toHaveLength(0)
-    fireEvent.pointerUp(control, { clientX: 150, clientY: 22, pointerId: 1 })
+    fireEvent.pointerUp(hit(), { clientX: 150, clientY: 22, pointerId: 1 })
     expect(intents.map(intent => [intent.action, intent.args])).toEqual([['setVolume', { volume: 70 }]])
     // The released value holds until the device reports it.
     expect(control).toHaveAttribute('aria-valuenow', '70')
@@ -119,8 +121,8 @@ describe('inline slider', () => {
     expect(control).not.toHaveAttribute('aria-valuenow')
     expect(control).not.toHaveAttribute('tabindex')
     expect(track()).toHaveAttribute('data-state', 'unknown')
-    fireEvent.pointerDown(control, { clientX: 110, clientY: 22, pointerId: 1 })
-    fireEvent.pointerUp(control, { clientX: 110, clientY: 22, pointerId: 1 })
+    fireEvent.pointerDown(hit(), { clientX: 110, clientY: 22, pointerId: 1 })
+    fireEvent.pointerUp(hit(), { clientX: 110, clientY: 22, pointerId: 1 })
     fireEvent.keyDown(control, { key: 'End' })
     expect(intents).toHaveLength(0)
   })
@@ -143,5 +145,55 @@ describe('progress', () => {
     expect(bar).toHaveAttribute('aria-valuenow', '25')
     expect(bar.querySelector('.hd2-range-track')).toHaveAttribute('data-style', 'bar')
     expect(bar.querySelector('.hd2-range-track')).toHaveAttribute('style', expect.stringContaining('--hd2-range-level: 25%'))
+  })
+})
+
+// Vertical ranges (HAK-160): a slider that rises from the bottom, its value in place of the high glyph while dragging,
+// and a progress with the remaining time above the bar and the elapsed time below it.
+describe('vertical', () => {
+  const tall = { x: 0, y: 20, left: 0, top: 20, width: 44, height: 200, right: 44, bottom: 220, toJSON: () => ({}) } as DOMRect
+  const icons = { low: { name: 'volume-low' }, high: { name: 'volume-high' } } as const
+
+  it('rises from the bottom when dragged up and steps with the keys', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(tall)
+    const intents = mount(slider({ axis: 'vertical' }), { volume: 35 })
+    const control = screen.getByRole('slider')
+    expect(control).toHaveAttribute('aria-orientation', 'vertical')
+    expect(track()).toHaveAttribute('data-axis', 'vertical')
+    fireEvent.pointerDown(hit(), { clientX: 22, clientY: 170, pointerId: 1 }) // (220 - 170) / 200 = 25 %
+    fireEvent.pointerMove(hit(), { clientX: 22, clientY: 70, pointerId: 1 }) // 75 %
+    expect(control).toHaveAttribute('aria-valuenow', '75')
+    fireEvent.pointerUp(hit(), { clientX: 22, clientY: 70, pointerId: 1 })
+    fireEvent.keyDown(control, { key: 'ArrowUp' })
+    expect(intents.map(intent => intent.args)).toEqual([{ volume: 75 }, { volume: 76 }])
+  })
+
+  it('shows the value in place of the high glyph only while a vertical groove is dragged', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(tall)
+    mount(slider({ axis: 'vertical', icons }), { volume: 35 })
+    const high = () => document.querySelector('[data-end="high"]')!
+    expect(document.querySelector('[data-end="low"] svg')).not.toBeNull()
+    expect(high().querySelector('svg')).not.toBeNull()
+    fireEvent.pointerDown(hit(), { clientX: 22, clientY: 120, pointerId: 1 })
+    expect(high()).toHaveTextContent('50')
+    expect(high().querySelector('svg')).toBeNull()
+    fireEvent.pointerUp(hit(), { clientX: 22, clientY: 120, pointerId: 1 })
+    expect(high().querySelector('svg')).not.toBeNull()
+  })
+
+  it('keeps both glyphs on a horizontal slider, whose value shows beside the edge', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(rect)
+    mount(slider({ icons }), { volume: 35 })
+    fireEvent.pointerDown(hit(), { clientX: 110, clientY: 22, pointerId: 1 })
+    expect(document.querySelectorAll('.hd2-range-end svg')).toHaveLength(2)
+    expect(track().querySelector('.hd2-range-value')).toHaveTextContent('50')
+  })
+
+  it('draws a vertical progress with the remaining time above and the elapsed time below', () => {
+    mount({ type: 'progress', position: 30, duration: 120, showTimes: true, axis: 'vertical' } as V2WidgetNode, { volume: 35 })
+    const group = document.querySelector('.hd2-progress-group')!
+    expect(group).toHaveAttribute('data-axis', 'vertical')
+    expect([...group.children].map(child => child.textContent)).toEqual(['−1:30', '', '0:30'])
+    expect(screen.getByRole('progressbar').querySelector('.hd2-range-track')).toHaveAttribute('data-axis', 'vertical')
   })
 })

@@ -159,7 +159,7 @@ export type V2WidgetNode = Common & (
   /** Today's date: `long` (Saturday 21 Nov), `short` (Sat 21), `weekday` (Saturday), `day` (21) or `monthYear` (November 2026). */
   | { type: 'date'; style: 'long' | 'short' | 'weekday' | 'day' | 'monthYear'; role?: z.infer<typeof typeRole> }
   /** Track progress that counts forward between reports: `position` seconds measured `at` a time, while `running`. */
-  | { type: 'progress'; position: V2Expression; duration: V2Expression; at?: V2Expression; running?: V2Expression; placeholder?: V2Expression; showTimes?: boolean; color?: V2Color }
+  | { type: 'progress'; position: V2Expression; duration: V2Expression; at?: V2Expression; running?: V2Expression; placeholder?: V2Expression; showTimes?: boolean; color?: V2Color; axis?: V2Axis }
   | { type: 'repeat'; items: V2Expression; where?: V2Expression; limit: number; axis?: 'vertical' | 'horizontal'; gap?: number; template: V2WidgetNode }
   | { type: 'gridRepeat'; items: V2Expression; where?: V2Expression; limit: number; flow: 'row' | 'column'; lines: number; gap?: number; cell: V2WidgetNode }
   | { type: 'shape'; shape: 'rect' | 'roundedSquare' | 'circle' | 'capsule' | 'rule'; fill: V2Color }
@@ -171,7 +171,7 @@ export type V2WidgetNode = Common & (
   /** Inside a tile, a `chip` toggle with an `icon` draws as a round chip that is lit when on (a climate power chip). */
   | ({ type: 'toggle'; value: V2Expression; presentation?: 'lit' | 'chip'; mixed?: V2Expression; icon?: V2IconRef } & Control & SurfaceContent)
   | ({ type: 'button'; label?: V2Expression; icon?: V2IconRef; args?: Record<string, V2Expression>; presentation?: 'flat' | 'pill' | 'chip' } & Control & SurfaceContent)
-  | ({ type: 'slider'; value: V2Expression; min: number; max: number; step: number; axis?: V2Axis; presentation?: 'groove' | 'bar' | 'track'; tap?: { action: string; value: V2Expression } } & Control & SurfaceContent)
+  | ({ type: 'slider'; value: V2Expression; min: number; max: number; step: number; axis?: V2Axis; presentation?: 'groove' | 'bar' | 'track'; icons?: { low: V2IconRef; high: V2IconRef }; tap?: { action: string; value: V2Expression } } & Control & SurfaceContent)
   /** `limits` narrow min, max and step to the resource's own bounds (a thermostat's range) when they bind to numbers. */
   | ({ type: 'stepper'; value: V2Expression; axis?: V2Axis; unit?: string;
     limits?: { min?: V2Expression; max?: V2Expression; step?: V2Expression }
@@ -243,6 +243,8 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type',
   z.strictObject({
     ...common, type: z.literal('progress'), position: expression, duration: expression, at: expression.optional(), running: expression.optional(),
     placeholder: expression.optional(), showTimes: z.boolean().optional(), color: color.optional(),
+    /** A vertical progress fills from the bottom, with the remaining time above it and the elapsed time below (HAK-160). */
+    axis: axis.optional(),
   }),
   z.strictObject({
     ...common, type: z.literal('repeat'), items: expression, where: expression.optional(), limit: z.int().min(1).max(v2WidgetBudgets.maxRepeatItems),
@@ -280,6 +282,11 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type',
      * is the older name for `groove` and still validates, so saved packages keep working.
      */
     presentation: z.enum(['groove', 'bar', 'track']).optional(),
+    /**
+     * Glyphs at the two ends of an inline slider's track (HAK-160): `low` at the start (left, or the bottom when vertical)
+     * and `high` at the end. While a vertical slider is dragged, its value shows in place of the high glyph.
+     */
+    icons: z.strictObject({ low: iconRef, high: iconRef }).optional(),
     axis: axis.optional(), tap: z.strictObject({ action: key, value: expression }).optional(),
   }),
   // A stepper steps through a range (min, max, step) or through a list of options; the two never mix.
@@ -838,6 +845,12 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
             checkExpression(item.value, [...at, 'value'], ctx)
             if (item.type === 'toggle' && item.mixed !== undefined) checkExpression(item.mixed, [...at, 'mixed'], ctx)
             if (item.type !== 'toggle' && item.min !== undefined && item.max !== undefined && item.min >= item.max) invalid([...at, 'min'], `A ${item.type} runs from a lower min to a higher max.`)
+          }
+          if (item.type === 'slider' && item.icons) {
+            // A surface slider draws its content instead; only an inline slider has ends to mark.
+            if (item.content || depth === 1) invalid([...at, 'icons'], 'Only an inline slider inside a tile takes icons; a surface slider draws its content.')
+            checkIcon(item.icons.low, [...at, 'icons', 'low'], ctx)
+            checkIcon(item.icons.high, [...at, 'icons', 'high'], ctx)
           }
           if (item.type === 'slider' && item.tap) {
             // A tap on a slider toggles power: the tap action sends the opposite of its value, as a toggle does.

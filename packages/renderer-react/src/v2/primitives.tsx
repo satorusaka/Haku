@@ -96,11 +96,21 @@ function Slider({ node, context, path }: { node: Extract<V2WidgetNode, { type: '
   }
   const state: RangeState = !known ? 'unknown' : range.dragging !== null ? 'active' : interactive ? 'rest' : 'disabled'
   const vertical = node.axis === 'vertical'
-  return <div key={path} className="hd2-slider hd2-range" data-style={style} data-axis={vertical ? 'vertical' : 'horizontal'} data-path={path}
-    role="slider" tabIndex={interactive ? 0 : undefined} aria-label={label} aria-orientation={vertical ? 'vertical' : 'horizontal'}
+  const axis = vertical ? 'vertical' : 'horizontal'
+  // A vertical groove is too narrow for the value beside its edge, so while dragging it shows in place of the high glyph.
+  const swapHigh = vertical && style === 'groove' && state === 'active'
+  return <div key={path} className="hd2-slider hd2-range" data-style={style} data-axis={axis} data-path={path}
+    role="slider" tabIndex={interactive ? 0 : undefined} aria-label={label} aria-orientation={axis}
     aria-valuemin={node.min} aria-valuemax={node.max} aria-valuenow={known ? shown : undefined} aria-valuetext={known ? undefined : 'Unavailable'}
-    aria-disabled={!interactive || !ready || undefined} {...range.handlers} onKeyDown={onKeyDown}>
-    <RangeTrack fraction={range.fraction} style={style} axis={vertical ? 'vertical' : 'horizontal'} state={state} label={display(shown)} />
+    aria-disabled={!interactive || !ready || undefined} onKeyDown={onKeyDown}>
+    {node.icons && <span className="hd2-range-end" data-end="low" aria-hidden="true"><Icon data={iconData(node.icons.low, context)} size="small" /></span>}
+    {/* Only the track takes the gesture, so a drag maps over the track's length and not the glyphs beside it. */}
+    <span className="hd2-range-hit" {...range.handlers}>
+      <RangeTrack fraction={range.fraction} style={style} axis={axis} state={state} label={display(shown)} />
+    </span>
+    {node.icons && <span className="hd2-range-end" data-end="high" aria-hidden="true">
+      {swapHigh ? <span className="hd2-range-end-value">{display(shown)}</span> : <Icon data={iconData(node.icons.high, context)} size="small" />}
+    </span>}
   </div>
 }
 
@@ -314,17 +324,23 @@ function Progress({ node, context, common }: { node: Extract<V2WidgetNode, { typ
   const played = current === null ? '--:--' : trackTime(current)
   const remaining = timing && current !== null ? trackTime(Math.ceil(timing.duration - current)) : '--:--'
   const tint = color ? { '--hd2-range-level-color': color } as CSSProperties : undefined
+  const axis = node.axis === 'vertical' ? 'vertical' : 'horizontal' 
   const bar = value === null
-    ? <span {...common} className="hd2-progress hd2-range" data-style="bar" role="img" aria-label="Playback timing unavailable" style={tint}>
-      <RangeTrack fraction={0} style="bar" state="unknown" />
+    ? <span {...common} className="hd2-progress hd2-range" data-style="bar" data-axis={axis} role="img" aria-label="Playback timing unavailable" style={tint}>
+      <RangeTrack fraction={0} style="bar" axis={axis} state="unknown" />
     </span>
-    : <span {...common} className="hd2-progress hd2-range" data-style="bar" role="progressbar" aria-label={node.showTimes ? 'Playback position' : undefined} style={tint}
+    : <span {...common} className="hd2-progress hd2-range" data-style="bar" data-axis={axis} role="progressbar" aria-label={node.showTimes ? 'Playback position' : undefined} style={tint}
       aria-valuetext={node.showTimes ? `${played} elapsed, ${remaining} remaining` : undefined} aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100}>
-      <RangeTrack fraction={value / 100} style="bar" />
+      <RangeTrack fraction={value / 100} style="bar" axis={axis} />
     </span>
   if (!node.showTimes) return bar
+  const left = <span>{timing ? `−${remaining}` : remaining}</span>
+  // Vertical: what's left above the bar, what's played below it, so each label sits at the end it describes.
+  if (axis === 'vertical') return <div className="hd2-progress-group" data-axis="vertical">
+    <span className="hd2-progress-time" aria-hidden="true">{left}</span>{bar}<span className="hd2-progress-time" aria-hidden="true"><span>{played}</span></span>
+  </div>
   return <div className="hd2-progress-group">
     {bar}
-    <div className="hd2-progress-times" aria-hidden="true"><span>{played}</span><span>{timing ? `−${remaining}` : remaining}</span></div>
+    <div className="hd2-progress-times" aria-hidden="true"><span>{played}</span>{left}</div>
   </div>
 }
