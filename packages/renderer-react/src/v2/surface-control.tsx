@@ -108,7 +108,8 @@ function SurfaceToggle({ node, context, path, article, note, region }: Props<'to
   // Stale or unavailable: the state shows as an outline in the key, not a lit surface, so it doesn't read as current.
   const dim = article['data-state'] === 'stale' || article['data-state'] === 'unavailable'
   const lit = isOn && !dim && !mixed
-  const switchCue = lit && article['data-footprint'] === '1x1'
+  // A lit chip already carries the state, and the check would sit outside its 40 px circle.
+  const switchCue = lit && !chip && article['data-footprint'] === '1x1'
   const inner: Context = { ...(context.feedback?.requested === undefined ? context : showing(context, isOn, node.value)), surface: { lit, chip, switchCue } }
   const send = () => { if (ready && arg) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg]: !isOn } }) }
   const tap = useTap(send)

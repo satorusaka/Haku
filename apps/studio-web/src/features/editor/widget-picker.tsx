@@ -119,8 +119,8 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
             const count = item.id === "all" ? entries.length : counts.get(item.id) ?? 0
             if (item.id !== "all" && !count) return null
             return <Button key={item.id} variant={category === item.id ? "secondary" : "ghost"} aria-pressed={category === item.id}
-              className="w-full min-w-0 justify-start gap-2.5 px-2 font-normal" onClick={() => setCategory(item.id)}>
-              <StudioIcon icon={item.icon} className="text-haku-secondary" /><span className="min-w-0 truncate" title={item.label}>{item.label}</span>
+              className="w-full min-w-0 justify-start gap-2.5 px-2 font-normal aria-pressed:text-active-tool" onClick={() => setCategory(item.id)}>
+              <StudioIcon icon={item.icon} className={category === item.id ? "text-active-tool" : "text-haku-secondary"} /><span className="min-w-0 truncate" title={item.label}>{item.label}</span>
               <span className="ms-auto font-mono text-xs text-haku-secondary">{count}</span>
             </Button>
           })}

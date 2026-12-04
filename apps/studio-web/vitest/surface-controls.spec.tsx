@@ -240,6 +240,13 @@ describe('switch', () => {
     expect(document.querySelector('.hd2-switch-mark')).toHaveAttribute('viewBox', '0 0 24 24')
   })
 
+  it('leaves a lit 1×1 chip to its chip fill instead of adding a check', () => {
+    mount('light.test-dimmer.v1', '1x1', { ...toggle, presentation: 'chip', content: [{ type: 'icon', icon: { name: 'play' } }] }, { isOn: true }, ['setPower'])
+    const control = screen.getByRole('switch')
+    expect(control.querySelector('.hd2-chip[data-lit]')).toBeInTheDocument()
+    expect(control.querySelector('.hd2-switch-mark')).toBeNull()
+  })
+
   it('fires on a tap but not when a drag starts on it', () => {
     const intents = mount('light.test-dimmer.v1', '2x1', toggle, { isOn: false }, ['setPower'])
     const surface = screen.getByRole('switch')
