@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test"
+import { expect, test, type Locator } from "@playwright/test"
 
 // Widget language v2 (ADR-032, HAK-141): the Display Runtime rebuilds the Haku DS boards with the real renderer. Each
 // screenshot here is compared by eye with the Sketch export of the same board (see the PR) and then held as a baseline.
@@ -32,13 +32,148 @@ test.describe("widget language v2", () => {
       const footprints = await tiles.evaluateAll(items => items.map(item => item.getAttribute("data-footprint")).sort())
       expect(footprints).toEqual(["2x2", "4x1", "4x2", "4x4", "4x6", "6x3"])
       await expect(tiles.and(catalog.locator('[data-on="custom"]'))).toHaveCount(5)
-      await expect(catalog.locator('[data-footprint="4x4"]')).toHaveAttribute("data-on", "dark")
+      await expect(catalog.locator('[data-footprint="4x4"] .hd2-artwork-backdrop img[data-loaded]')).toBeVisible()
       for (const footprint of ["4x6", "6x3"]) {
         await expect(catalog.locator(`[data-footprint="${footprint}"]`).getByRole("slider", { name: "HomePod Mini volume" })).toHaveAttribute("aria-valuenow", "35")
       }
       await expect(catalog).toHaveScreenshot(`WL-media-${theme}.png`, { scale: "css" })
     })
   }
+
+  test("Media falls back for missing or failed artwork and loads the next cover", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 520 })
+    const catalog = page.locator('[data-board="home-solid-light"]')
+    const tiles = catalog.locator('[data-tile^="Media "] > .hd2')
+    const artwork = catalog.locator(".hd2-image[data-artwork] > svg")
+    const photos = catalog.locator(".hd2-image[data-artwork] img, .hd2-artwork-backdrop img")
+    const fullBleed = catalog.locator('[data-footprint="4x4"]')
+    const pauseButtons = catalog.getByRole("button", { name: /pause$/ })
+    const positions = async () => Promise.all((await pauseButtons.all()).map(button => button.boundingBox()))
+    const expectFallback = async () => {
+      await expect(tiles.getByText("Night Drive", { exact: false })).toHaveCount(6)
+      await expect(pauseButtons).toHaveCount(6)
+      await expect(artwork).toHaveCount(5)
+      for (const placeholder of await artwork.all()) await expect(placeholder).toBeVisible()
+    }
+
+    await page.goto(`${display}?media&theme=solid-light&artwork=available`)
+    await expect(catalog.locator("img[data-loaded]")).toHaveCount(6)
+    const withArtwork = await positions()
+    const coverTextColor = await fullBleed.evaluate(tile => getComputedStyle(tile).color)
+
+    await page.goto(`${display}?media&theme=solid-light&artwork=missing`)
+    await expectFallback()
+    await expect(photos).toHaveCount(0)
+    expect(await positions()).toEqual(withArtwork)
+    const fallbackTextColor = await fullBleed.evaluate(tile => getComputedStyle(tile).color)
+    expect(fallbackTextColor).not.toEqual(coverTextColor)
+
+    let failArtwork!: () => void
+    const pending = new Promise<void>(resolve => { failArtwork = resolve })
+    await page.route("**/fixture-media-artwork.svg", async route => {
+      await pending
+      await route.fulfill({ status: 404 })
+    })
+    try {
+      await page.goto(`${display}?media&theme=solid-light&artwork=failed`, { waitUntil: "domcontentloaded" })
+      await expect(photos).toHaveCount(6)
+      for (const photo of await photos.all()) await expect(photo).toBeHidden()
+      await expectFallback()
+    } finally {
+      failArtwork()
+    }
+    await expect(photos).toHaveCount(0)
+    await expectFallback()
+    await expect(fullBleed).toHaveCSS("color", fallbackTextColor)
+    expect(await positions()).toEqual(withArtwork)
+
+    // The 2×2 only has play/pause. In this fixture, resuming it sends the next artwork URL.
+    const compact = catalog.locator('[data-footprint="2x2"]')
+    await compact.getByRole("button", { name: /pause$/ }).click()
+    await compact.getByRole("button", { name: /play$/ }).click()
+    for (const next of await catalog.getByRole("button", { name: /next$/ }).all()) await next.click()
+    await expect(catalog.locator("img[data-loaded]")).toHaveCount(6)
+    await expect(fullBleed).toHaveCSS("color", coverTextColor)
+    expect(await positions()).toEqual(withArtwork)
+  })
+
+  test("Media fills more of the same transport icon box and tap target", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 520 })
+    for (const state of ["playing", "idle"]) {
+      await page.goto(`${display}?media${state === "idle" ? "&idle" : ""}`)
+      const tile = page.locator('[data-tile="Media 4x2"]')
+      const controls = state === "playing" ? ["previous", "pause", "next"] : ["play"]
+      for (const action of controls) {
+        const button = tile.getByRole("button", { name: `HomePod Mini ${action}` })
+        await expect(button).toBeVisible()
+        const target = (await button.boundingBox())!
+        expect(target.width).toBeCloseTo(46.56, 2)
+        expect(target.height).toBe(44)
+        const svg = button.locator("svg")
+        const box = (await svg.boundingBox())!
+        expect([box.width, box.height]).toEqual([24, 24])
+        const visibleHeight = await svg.evaluate(element => {
+          const svg = element as unknown as SVGSVGElement
+          return svg.getBBox().height * svg.getBoundingClientRect().height / svg.viewBox.baseVal.height
+        })
+        expect(visibleHeight).toBeCloseTo(action === "play" ? 19.5 : 18, 1)
+      }
+    }
+  })
+
+  test("Media 4×2 uses the same centered transport spacing as the larger tiles", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 520 })
+    await page.goto(`${display}?media`)
+    const footprints = ["4x2", "4x6", "6x3"]
+    const tile = (footprint: string) => page.locator(`[data-tile="Media ${footprint}"]`)
+    const center = async (locator: Locator) => {
+      await expect(locator).toBeVisible()
+      const { x, width } = (await locator.boundingBox())!
+      return x + width / 2
+    }
+    const spacing: [number, number][] = []
+    for (const footprint of footprints) {
+      const media = tile(footprint)
+      const pause = await center(media.getByRole("button", { name: /pause$/ }))
+      const previous = await center(media.getByRole("button", { name: /previous$/ }))
+      const next = await center(media.getByRole("button", { name: /next$/ }))
+      expect(pause).toBeCloseTo(await center(media.locator(".hd2-progress")), 1)
+      spacing.push([pause - previous, next - pause])
+    }
+    for (const [before, after] of spacing.slice(1)) {
+      expect(spacing[0]![0]).toBeCloseTo(before, 1)
+      expect(spacing[0]![1]).toBeCloseTo(after, 1)
+    }
+
+    const compact = tile("4x2")
+    await compact.getByRole("button", { name: /pause$/ }).click()
+    expect(await center(compact.getByRole("button", { name: /play$/ }))).toBeCloseTo(await center(compact.locator(".hd2-progress")), 1)
+    await page.goto(`${display}?media&idle`)
+    expect(await center(compact.getByRole("button", { name: /play$/ }))).toBeCloseTo(await center(compact.locator(".hd2-progress")), 1)
+  })
+
+  test("Media keeps supported skip controls visible and disabled while idle", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 520 })
+    await page.goto(`${display}?media&idle`)
+    for (const footprint of ["4x1", "4x2", "4x4", "4x6", "6x3"]) {
+      const tile = page.locator(`[data-tile="Media ${footprint}"]`)
+      const actions = footprint === "4x1" ? ["next"] : ["previous", "next"]
+      const skip = actions.map(action => tile.getByRole("button", { name: `HomePod Mini ${action}` }))
+      const boxes = []
+      for (const button of skip) {
+        await expect(button).toBeVisible()
+        await expect(button).toBeDisabled()
+        boxes.push(await button.boundingBox())
+      }
+      await tile.getByRole("button", { name: /play$/ }).click()
+      for (const [index, button] of skip.entries()) {
+        await expect(button).toBeEnabled()
+        expect(await button.boundingBox()).toEqual(boxes[index])
+      }
+      await tile.getByRole("button", { name: /pause$/ }).click()
+      for (const button of skip) await expect(button).toBeEnabled()
+    }
+  })
 
   test("Media keeps playback timing in place while idle or paused", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 520 })

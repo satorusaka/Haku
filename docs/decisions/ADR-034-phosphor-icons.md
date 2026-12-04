@@ -1,6 +1,6 @@
 # ADR-034 · Phosphor icons for Studio and the display
 
-**Status** · Accepted by the project owner on 3 December 2026 (icon-system review, then the Haku DS swap in Sketch). Amends [ADR-031](ADR-031-widget-sdk-and-style-system.md) (the named icon set) and [ADR-032](ADR-032-surface-controls-and-widget-finish.md) (filled glyphs for state).
+**Status** · Superseded by [ADR-037](ADR-037-split-icon-system.md). Originally accepted by the project owner on 3 December 2026 (icon-system review, then the Haku DS swap in Sketch). Amends [ADR-031](ADR-031-widget-sdk-and-style-system.md) (the named icon set) and [ADR-032](ADR-032-surface-controls-and-widget-finish.md) (filled glyphs for state).
 
 ## Context
 

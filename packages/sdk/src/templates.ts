@@ -199,14 +199,7 @@ export type MediaOptions = {
  */
 export function Media({ input, label = 'Now playing' }: MediaOptions): Layouts<'4x2'> {
   const field = (name: string) => bind(`${input}.${name}`)
-  const playing = eq(field('state'), 'playing')
   const idle = eq(field('state'), 'idle')
-  const transport = HStack([
-    ButtonNode(input, 'previous', { icon: { name: 'previous' }, when: and(field('supports.previous'), not(idle)) }),
-    ButtonNode(input, 'play', { icon: { name: 'play' }, when: and(field('supports.play'), not(playing)) }),
-    ButtonNode(input, 'pause', { icon: { name: 'pause' }, when: and(field('supports.pause'), playing) }),
-    ButtonNode(input, 'next', { icon: { name: 'next' }, when: and(field('supports.next'), not(idle)) }),
-  ], { justify: 'between', gap: 0 })
   return {
     '4x2': HStack([
       Image(field('artwork'), { fit: 'fill' }),
@@ -222,13 +215,26 @@ export function Media({ input, label = 'Now playing' }: MediaOptions): Layouts<'
         ], { gap: 1 }),
         Spacer(),
         VStack([
-          transport,
+          HStack([mediaTransport(input)], { gap: 0, justify: 'center' }),
           // The position counts forward from the last report while playing.
           mediaProgress(input),
         ], { gap: 1.5, align: 'stretch' }),
       ], { gap: 0, align: 'stretch' }),
     ], { gap: 3.5, align: 'stretch' }),
   }
+}
+
+/** A supported skip button keeps its place while the player is idle. */
+export function mediaSkip(input: string, action: 'previous' | 'next'): V2WidgetNode {
+  return ButtonNode(input, action, {
+    icon: { name: action }, when: bind(`${input}.supports.${action}`), disabled: eq(bind(`${input}.state`), 'idle'),
+  })
+}
+
+/** Previous, play/pause and next use the same natural spacing at every Media footprint. */
+export function mediaTransport(input: string): V2WidgetNode {
+  return HStack([mediaSkip(input, 'previous'), mediaPlayPause(input), mediaSkip(input, 'next')],
+    { id: 'transport', gap: 0, justify: 'between' })
 }
 
 /**
@@ -397,13 +403,14 @@ export const weatherContainer = (input: string) => ({
   background: { kind: 'color' as const, color: match(bind(`${input}.condition`), weatherColors), fallback: { palette: 'weather' } },
 })
 
-/** The condition's glyph, one icon drawn by condition. */
-export function weatherIcon(condition: Expr): V2WidgetNode[] {
+/** The condition glyph. Pass the rendered slot size for a large weather presentation. */
+export function weatherIcon(condition: Expr, slotSizePx = 24): V2WidgetNode[] {
   const glyphs: [V2IconName, string[]][] = [
     ['sun', ['sunny']], ['moon', ['clear-night']], ['sun-cloud', ['partly-cloudy']], ['cloud', ['cloudy', 'fog']], ['alert', ['exceptional']],
     ['rain', ['rainy', 'pouring', 'lightning-rainy']], ['flash', ['lightning']], ['snow', ['snowy', 'snowy-rainy', 'hail']], ['wind', ['windy']],
   ]
-  return glyphs.map(([icon, conditions]) => Icon(icon, { when: conditions.length === 1 ? eq(condition, conditions[0]!) : or(...conditions.map(item => eq(condition, item))) }))
+  const weight = slotSizePx >= 48 ? { fill: true } as const : {}
+  return glyphs.map(([icon, conditions]) => Icon(icon, { ...weight, when: conditions.length === 1 ? eq(condition, conditions[0]!) : or(...conditions.map(item => eq(condition, item))) }))
 }
 
 /** How many of a column's eight dots light for a chance of rain: one per eighth, the bottom one for any chance at all (listed top first). */

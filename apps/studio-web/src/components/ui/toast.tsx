@@ -2,12 +2,12 @@
 
 import { Toast } from "@base-ui/react/toast";
 import {
-  WarningCircleIcon as CircleAlertIcon,
-  CheckCircleIcon as CircleCheckIcon,
-  InfoIcon,
-  CircleNotchIcon as LoadingIcon,
-  WarningIcon as TriangleAlertIcon,
-} from "@phosphor-icons/react";
+  AlertCircleIcon as CircleAlertIcon,
+  CheckmarkCircle02Icon as CircleCheckIcon,
+  InformationCircleIcon as InfoIcon,
+  Loading02Icon as LoadingIcon,
+  Alert02Icon as TriangleAlertIcon,
+} from "@hugeicons/core-free-icons";
 import { StudioIcon } from "@/components/haku/icon";
 import type React from "react";
 import { cn } from "@/lib/utils";

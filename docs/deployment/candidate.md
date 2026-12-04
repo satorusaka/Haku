@@ -14,7 +14,7 @@ docker image inspect --format '{{.Id}}' haku-postgres:v1.0.0-rc.1
 
 Compare each reported ID with its build metadata. Docker image stores can report either the config digest in `containerimage.config.digest` or the manifest digest in `containerimage.digest`. The `.image-id` files record the ID reported on the build runner. Configure `HAKU_IMAGE` and `HAKU_POSTGRES_IMAGE` with the loaded tags to use the Compose reference with the candidate. Keep the candidate's exact Git checkout, configuration, and image evidence together.
 
-To reproduce a candidate build on a native Linux runner, check out the recorded source revision and use the pinned BuildKit image specified in the workflow. The build script archives the Git source and uses the commit timestamp for the image timestamps. It sets the version and revision labels and records the resulting image and archive digests. The PostgreSQL build uses exact Alpine package versions from the signed package repository.
+To reproduce a candidate build on a native Linux runner, check out the recorded source revision and use the pinned BuildKit image specified in the workflow. The build script archives the Git source and uses the commit timestamp for the image timestamps. It sets the version and revision labels and records the resulting image and archive digests. Both builds pin their extra Alpine packages to exact versions from the signed package repository.
 
 ```sh
 bash deploy/build-v1-candidate.sh v1.0.0-rc.1 /path/to/new-candidate-directory

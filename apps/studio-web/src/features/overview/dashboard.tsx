@@ -2,13 +2,13 @@ import { pageProfile, type V1OwnerOverview, type V1RuntimeSnapshot } from "@haku
 import { DisplayGrid, DisplaySurface, WidgetV2 } from "@haku/renderer-react"
 import "@haku/renderer-react/style.css"
 import {
-  PlusIcon,
-  WarningIcon,
-  CaretRightIcon,
+  Add01Icon,
+  Alert02Icon,
+  ArrowRight01Icon,
   LockIcon,
-  PlugIcon,
-  TelevisionSimpleIcon as DisplayIcon,
-} from "@phosphor-icons/react"
+  Plug01Icon as PlugIcon,
+  Tv02Icon as DisplayIcon,
+} from "@hugeicons/core-free-icons"
 import { useQueries, useQuery } from "@tanstack/react-query"
 import { useState } from "react"
 import { Link } from "react-router"
@@ -100,7 +100,7 @@ function Tile({ label, value, detail, trend, color, tone }: {
           <defs><linearGradient id={gradient} x1="0" x2="0" y1="0" y2="1">
             <stop offset="0%" stopColor={color} stopOpacity={0.35} /><stop offset="100%" stopColor={color} stopOpacity={0} />
           </linearGradient></defs>
-          <Area dataKey="value" type="monotone" stroke={color} fill={`url(#${gradient})`} isAnimationActive={false} />
+          <Area dataKey="value" type="monotone" stroke={color} strokeWidth={1.5} fill={`url(#${gradient})`} isAnimationActive={false} />
         </AreaChart>
       </ResponsiveContainer>}
     </div>
@@ -277,11 +277,11 @@ function NeedsAttention({ displays, integrations }: { displays: Display[]; integ
       {items.slice(0, 6).map(item => <li key={item.key}>
         <Link to={item.to} className="flex items-center gap-3 px-4 py-2.5 hover:bg-haku-raised">
           <span aria-hidden className={item.tone === "danger" ? "text-destructive-foreground" : item.tone === "warning" ? "text-warning-foreground" : "text-haku-secondary"}>
-            <StudioIcon icon={item.tone === "neutral" ? item.icon : WarningIcon} className="size-4" />
+            <StudioIcon icon={item.tone === "neutral" ? item.icon : Alert02Icon} className="size-4" />
           </span>
           <span className="min-w-0 flex-1"><span className="block text-sm">{item.title}</span>
             <span className="block text-xs text-haku-secondary">{item.detail}</span></span>
-          <StudioIcon icon={CaretRightIcon} className="size-4 text-haku-tertiary" />
+          <StudioIcon icon={ArrowRight01Icon} className="size-4 text-haku-tertiary" />
         </Link>
       </li>)}
     </ul> : <div className="grid h-full min-h-40 place-content-center gap-2 text-center">
@@ -314,7 +314,7 @@ function DisplayWall({ displays, spaceNames }: { displays: Display[]; spaceNames
       {displays.map(display => <li key={display.id}><WallTile display={display} space={spaceNames.get(display.spaceId)} /></li>)}
     </ul> : <div className="grid place-items-center gap-3 py-8 text-center">
       <p className="text-sm text-haku-secondary">No displays yet.</p>
-      <Button variant="jade" render={<Link to="/displays" />}><StudioIcon icon={PlusIcon} />New display</Button>
+      <Button variant="jade" render={<Link to="/displays" />}><StudioIcon icon={Add01Icon} />New display</Button>
     </div>}
   </Panel>
 }

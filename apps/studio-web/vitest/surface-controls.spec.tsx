@@ -34,6 +34,25 @@ function mount(capability: string, footprint: string, root: V2WidgetNode, value:
 beforeEach(() => { vi.useFakeTimers() })
 afterEach(() => { vi.useRealTimers() })
 
+describe('disabled button expressions', () => {
+  const button: V2WidgetNode = { type: 'button', input: 'x', action: 'next', label: 'Next',
+    disabled: { op: 'compare', cmp: 'eq', args: [{ bind: 'x.state' }, 'idle'] } }
+  const layouts: V2WidgetNode[] = [button, { type: 'stack', children: [button] }]
+
+  it.each(layouts)('keeps a $type button available to read without sending an idle command', root => {
+    const idle = mount('media.playback.v1', '2x1', root, { state: 'idle' }, ['next'])
+    const next = screen.getByRole('button', { name: 'Next' })
+    expect(next).toBeVisible()
+    fireEvent.click(next)
+    expect(idle).toHaveLength(0)
+
+    cleanup()
+    const paused = mount('media.playback.v1', '2x1', root, { state: 'paused' }, ['next'])
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(paused.map(intent => intent.action)).toEqual(['next'])
+  })
+})
+
 describe('stepper', () => {
   const stepper: V2WidgetNode = { type: 'stepper', input: 'x', action: 'setTarget', value: { bind: 'x.target' }, min: 5, max: 35, step: 0.5, unit: '°' }
 
@@ -200,6 +219,52 @@ describe('slider', () => {
 
 describe('switch', () => {
   const toggle: V2WidgetNode = { type: 'toggle', input: 'x', action: 'setPower', value: { bind: 'x.isOn' } }
+
+  it.each(['wifi', 'power'] as const)('keeps the outline-only %s glyph in both 1×1 switch states', name => {
+    for (const isOn of [false, true]) {
+      const withIcon: V2WidgetNode = { ...toggle, content: [{ type: 'icon', icon: { name } }] }
+      mount('light.test-dimmer.v1', '1x1', withIcon, { isOn }, ['setPower'])
+      const control = screen.getByRole('switch')
+      expect(control).toHaveAttribute('aria-checked', String(isOn))
+      expect(control.querySelector('.hd2-switch-mark')).toBeNull()
+      expect(control.querySelector('.hd2-icon path')).toHaveAttribute('d', displayIcons[name].regular[0])
+      cleanup()
+    }
+  })
+
+  it.each([true, false])('leaves a named glyph held to fill: %s without a check when the switch is on', fill => {
+    mount('light.test-dimmer.v1', '1x1', { ...toggle, content: [{ type: 'icon', icon: { name: 'lock' }, fill }] }, { isOn: true }, ['setPower'])
+    const control = screen.getByRole('switch')
+    expect(control.querySelector('.hd2-switch-mark')).toBeNull()
+    expect(control.querySelector('.hd2-icon')).toHaveAttribute('data-weight', fill ? 'fill' : 'regular')
+  })
+
+  it('keeps the separate cue when a switch uses an always-filled transport glyph', () => {
+    mount('light.test-dimmer.v1', '1x1', { ...toggle, content: [{ type: 'icon', icon: { name: 'play' } }] }, { isOn: true }, ['setPower'])
+    expect(screen.getByRole('switch').querySelector('.hd2-switch-mark')).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('keeps a bundled SVG viewBox while adding a check when it is on', () => {
+    const manifest: V2WidgetPackage = {
+      formatVersion: 2, key: 'test.asset-switch', release: '1.0.0', title: 'Asset switch',
+      inputs: { x: { capability: 'light.test-dimmer.v1' } }, settings: {},
+      assets: { icons: { custom: '<svg viewBox="0 0 32 32"><path d="M0 0h32v32H0z"/></svg>' } },
+      layouts: [{ footprint: '1x1', root: { ...toggle, content: [{ type: 'icon', icon: { asset: 'custom' } }] } }],
+    }
+    render(<WidgetV2 widget={widget} manifest={manifest} cols={1} rows={1} capabilities={capabilities}
+      state={{ instanceId: widget.id, availableActions: [], inputs: { x: {
+        availability: 'ready', receivedAt: '2026-12-03T00:00:00.000Z', value: { isOn: true },
+      } } }} />)
+    expect(document.querySelector('.hd2-switch-glyph svg[viewBox="0 0 32 32"]')).toBeInTheDocument()
+    expect(document.querySelector('.hd2-switch-mark')).toHaveAttribute('viewBox', '0 0 24 24')
+  })
+
+  it('leaves a lit 1×1 chip to its chip fill instead of adding a check', () => {
+    mount('light.test-dimmer.v1', '1x1', { ...toggle, presentation: 'chip', content: [{ type: 'icon', icon: { name: 'play' } }] }, { isOn: true }, ['setPower'])
+    const control = screen.getByRole('switch')
+    expect(control.querySelector('.hd2-chip[data-lit]')).toBeInTheDocument()
+    expect(control.querySelector('.hd2-switch-mark')).toBeNull()
+  })
 
   it('fires on a tap but not when a drag starts on it', () => {
     const intents = mount('light.test-dimmer.v1', '2x1', toggle, { isOn: false }, ['setPower'])

@@ -1,6 +1,12 @@
-FROM node:24-alpine3.24@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS build
+FROM node:24-alpine3.24@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS node-base
+# Pin the Alpine fixes for BusyBox and OpenSSL until the upstream image includes them.
+RUN apk add --no-cache busybox=1.37.0-r32 busybox-binsh=1.37.0-r32 ssl_client=1.37.0-r32 \
+      libcrypto3=3.5.10-r0 libssl3=3.5.10-r0 \
+    && rm -f /var/log/apk.log
+
+FROM node-base AS build
 WORKDIR /app
-COPY package.json package-lock.json tsconfig.json ./
+COPY package.json package-lock.json tsconfig.json THIRD_PARTY_NOTICES.md ./
 COPY apps ./apps
 COPY packages ./packages
 RUN npm ci && npm run build
@@ -8,7 +14,7 @@ RUN npm ci && npm run build
 FROM build AS dependencies
 RUN npm ci --omit=dev --workspace=@haku/server --workspace=@haku/contracts
 
-FROM node:24-alpine3.24@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS runtime
+FROM node-base AS runtime
 ARG HAKU_BUILD_VERSION=dev
 ARG HAKU_REFERENCE_V1=1
 ENV NODE_ENV=production HAKU_BUILD_VERSION=${HAKU_BUILD_VERSION} HAKU_REFERENCE_V1=${HAKU_REFERENCE_V1}
@@ -16,7 +22,7 @@ ENV NODE_ENV=production HAKU_BUILD_VERSION=${HAKU_BUILD_VERSION} HAKU_REFERENCE_
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx \
     /opt/yarn-* /usr/local/bin/yarn /usr/local/bin/yarnpkg
 WORKDIR /app
-COPY LICENSE ./LICENSE
+COPY LICENSE THIRD_PARTY_NOTICES.md ./
 COPY --from=dependencies /app/node_modules ./node_modules
 COPY --from=dependencies /app/apps/server/package.json ./apps/server/package.json
 COPY --from=dependencies /app/apps/server/src ./apps/server/src
