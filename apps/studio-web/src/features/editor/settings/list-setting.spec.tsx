@@ -1,5 +1,5 @@
 // An ordered checklist: ticked items lead in their order, the rest follow, and null follows the device.
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { V2SettingDeclaration, V2SettingValue } from "@haku/contracts"
 import { SettingField, type SettingContext } from "./setting-field"
@@ -40,34 +40,37 @@ describe("ListSetting", () => {
     expect(onChange).toHaveBeenCalledWith(["cool", "heat"])
   })
 
-  it("move up and down reorder ticked items", () => {
-    const onChange = draw(list(), ["cool", "auto"])
-    fireEvent.click(screen.getByRole("button", { name: "Reorder Cool" }))
-    expect(screen.getByRole("menuitem", { name: "Move up" })).toHaveAttribute("aria-disabled", "true")
-    fireEvent.click(screen.getByRole("menuitem", { name: "Move down" }))
-    expect(onChange).toHaveBeenCalledWith(["auto", "cool"])
+  it("the chevrons at a ticked row's end move it one place", () => {
+    const onChange = draw(list(), ["cool", "auto", "heat"])
+    fireEvent.click(screen.getByRole("button", { name: "Move Cool down" }))
+    expect(onChange).toHaveBeenLastCalledWith(["auto", "cool", "heat"])
+    fireEvent.click(screen.getByRole("button", { name: "Move Heat up" }))
+    expect(onChange).toHaveBeenLastCalledWith(["cool", "heat", "auto"])
+    expect(screen.queryByRole("menu")).toBeNull()
   })
 
-  it("drag reorders", async () => {
+  it("the chevrons stop at the ends and say where the item went", () => {
     const onChange = draw(list(), ["cool", "auto"])
-    // jsdom has no layout: give the ticked rows a height each so dnd-kit can tell which one the item is over.
-    screen.getAllByRole("listitem").forEach((row, index) => {
-      row.getBoundingClientRect = () => ({ x: 0, y: index * 32, top: index * 32, bottom: index * 32 + 32, left: 0, right: 200, width: 200, height: 32, toJSON() {} })
-    })
-    const handle = screen.getByRole("button", { name: "Reorder Cool" })
-    handle.focus()
-    fireEvent.keyDown(handle, { key: " ", code: "Space" })
-    // The sensor starts listening for the arrow keys a tick after it picks the item up.
-    await new Promise(resolve => setTimeout(resolve, 10))
-    fireEvent.keyDown(document, { key: "ArrowDown", code: "ArrowDown" })
-    fireEvent.keyDown(document, { key: " ", code: "Space" })
-    await waitFor(() => expect(onChange).toHaveBeenCalledWith(["auto", "cool"]))
+    expect(screen.getByRole("button", { name: "Move Cool up" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Move Auto down" })).toBeDisabled()
+    fireEvent.click(screen.getByRole("button", { name: "Move Cool down" }))
+    expect(onChange).toHaveBeenCalledWith(["auto", "cool"])
+    expect(screen.getByText("Cool moved to position 2 of 2.")).toHaveAttribute("role", "status")
+  })
+
+  it("unticked rows have no chevrons and the drag handle is not a tab stop", () => {
+    draw(list(), ["cool"])
+    expect(screen.queryByRole("button", { name: /Move Heat/ })).toBeNull()
+    expect(screen.queryByRole("button", { name: /Reorder/ })).toBeNull()
   })
 
   it("fixed choices the unit doesn't offer can't be ticked", () => {
     draw(list({ offeredBy: { input: "climate", field: "modes" } }), ["cool"], { boundValues: { climate: { modes: ["cool", "heat", "off"] } } })
     expect(screen.getByRole("checkbox", { name: /Dry/ })).toHaveAttribute("aria-disabled", "true")
-    expect(within(screen.getByRole("checkbox", { name: /Dry/ }).closest("label")!).getByText("Not offered by this unit")).toBeVisible()
+    // An icon at the row's end says so; its tooltip and its accessible name carry the words.
+    const dry = screen.getByRole("checkbox", { name: /Dry/ }).closest("li")!
+    expect(within(dry).getByRole("img", { name: "Not offered by this unit" })).toBeVisible()
+    expect(within(dry).queryByText("Not offered by this unit")).toBeNull()
     expect(screen.getByRole("checkbox", { name: "Heat" })).not.toHaveAttribute("aria-disabled", "true")
   })
 
@@ -83,7 +86,8 @@ describe("ListSetting", () => {
     cleanup()
     const onChange = draw(declaration, ["away", "sleep"], { boundValues: { climate: { modes: ["eco", "comfort", "away"] } } })
     expect(screen.queryByText("Choose a resource first")).toBeNull()
-    expect(screen.getByText("No longer offered")).toBeVisible()
+    expect(screen.getByRole("img", { name: "No longer offered" })).toBeVisible()
+    expect(screen.queryByText("No longer offered")).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Remove" }))
     expect(onChange).toHaveBeenCalledWith(["away"])
   })
@@ -102,7 +106,7 @@ describe("ListSetting", () => {
   it("a ticked item the unit doesn't offer says so and can be unticked, even at min", () => {
     const onChange = draw(list({ min: 1, default: ["cool"], offeredBy: { input: "climate", field: "modes" } }), ["dry"], { boundValues: { climate: { modes: ["cool"] } } })
     const box = screen.getByRole("checkbox", { name: /Dry/ })
-    expect(within(box.closest("label")!).getByText("Not offered by this unit")).toBeVisible()
+    expect(within(box.closest("li")!).getByRole("img", { name: "Not offered by this unit" })).toBeVisible()
     expect(box).not.toHaveAttribute("aria-disabled", "true")
     fireEvent.click(box)
     expect(onChange).toHaveBeenCalledWith([])
@@ -111,7 +115,7 @@ describe("ListSetting", () => {
   it("an unbound input list shows saved items neutrally", () => {
     draw(list({ of: { choices: { from: { input: "climate", field: "modes" } } } }), ["eco", "away"])
     expect(screen.getByText("Choose a resource first")).toBeVisible()
-    expect(screen.queryByText("No longer offered")).toBeNull()
+    expect(screen.queryByRole("img", { name: "No longer offered" })).toBeNull()
     expect(order().map(text => text.trim())).toEqual(["eco", "away"])
     expect(screen.getByRole("checkbox", { name: "eco" })).toBeChecked()
   })
@@ -150,7 +154,7 @@ describe("ListSetting", () => {
     const onChange = draw(fromDevice(), ["eco", "away"], { boundValues: null, boundInputs: ["climate"] })
     expect(screen.getByText("Waiting for the device's options")).toBeVisible()
     expect(screen.queryByText("Choose a resource first")).toBeNull()
-    expect(screen.queryByText("No longer offered")).toBeNull()
+    expect(screen.queryByRole("img", { name: "No longer offered" })).toBeNull()
     expect(order().map(text => text.trim())).toEqual(["eco", "away"])
     fireEvent.click(screen.getByRole("checkbox", { name: "eco" }))
     expect(onChange).toHaveBeenCalledWith(["away"])
