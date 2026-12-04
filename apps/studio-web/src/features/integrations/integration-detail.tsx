@@ -30,7 +30,7 @@ import { StatusBadge } from "@/shell/status-badge"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { integrationKeys, refreshIntegrations, supportsControl, useIntegration, useIntegrationResources, useReconnectIntegration, useSetResourceEnabled } from "./data"
 import {
-  columnLabel, ConnectionStatus, IntegrationToolbar, kindLabel, lastContact, resourceCount, ResourceStatus,
+  columnLabel, ConnectionStatus, withParts, IntegrationToolbar, kindLabel, lastContact, resourceCount, ResourceStatus,
   tableBodyClasses, tableClasses, tableHeadClasses,
 } from "./integration-state"
 import { IntegrationLifecycle } from "./integration-lifecycle"
@@ -184,6 +184,13 @@ function ResourceList({ integration, resources, search, clearSearch, phone }: {
   const switches = useRef(new Map<string, Set<HTMLElement>>())
   const visible = resources.filter(resource => `${resource.label} ${resource.capabilities.join(" ")}`.toLowerCase().includes(search.trim().toLowerCase()))
     .sort((first, second) => first.label.localeCompare(second.label))
+  const rows = withParts(visible)
+  // Under its device, a part reads by its own name: "Fan mode" rather than "Bedroom AC · Fan mode".
+  const byId = new Map(resources.map(resource => [resource.id, resource]))
+  const shown = ({ resource, part }: { resource: IntegrationResource; part: boolean }) => {
+    const prefix = part && resource.partOf ? `${byId.get(resource.partOf)?.label} · ` : ""
+    return prefix && resource.label.startsWith(prefix) ? resource.label.slice(prefix.length) : resource.label
+  }
   if (!resources.length) return <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="No resources yet"
     description="Resources will appear when the connection reports its catalog." />
   if (!visible.length) return <EmptyState icon={<StudioIcon icon={SearchIcon} />} title="No resources match your search"
@@ -220,24 +227,25 @@ function ResourceList({ integration, resources, search, clearSearch, phone }: {
         </TableRow>
       </TableHeader>
       <TableBody className={tableBodyClasses}>
-        {visible.map(resource => <TableRow key={resource.id} data-disabled={!resource.enabled || undefined}>
-          <TableCell className={`wrap-anywhere ps-6 whitespace-normal lg:ps-10 ${resource.enabled ? "" : "text-haku-secondary"}`}>{resource.label}</TableCell>
+        {rows.map(row => { const { resource, part } = row; return <TableRow key={resource.id} data-disabled={!resource.enabled || undefined} data-part={part || undefined}>
+          <TableCell className={`wrap-anywhere whitespace-normal ${part ? "ps-10 lg:ps-14" : "ps-6 lg:ps-10"} ${resource.enabled ? "" : "text-haku-secondary"}`}>{shown(row)}</TableCell>
           <TableCell className="wrap-anywhere font-mono text-xs whitespace-normal text-haku-secondary">{resource.capabilities.join(", ")}</TableCell>
           <TableCell className="text-haku-secondary">{widgetCount(resource.publishedWidgetCount)}</TableCell>
           <TableCell>{status(resource)}</TableCell>
           <TableCell className="pe-6 text-end lg:pe-10">{control(resource)}</TableCell>
-        </TableRow>)}
+        </TableRow> })}
       </TableBody>
     </Table>
     <ul aria-label="Resources" className="px-4 md:hidden">
-      {visible.map(resource => <li key={resource.id} className="flex min-h-16 items-center justify-between gap-3 border-b border-haku-divider-subtle py-2">
+      {rows.map(row => { const { resource, part } = row; return <li key={resource.id} data-part={part || undefined}
+        className={`flex min-h-16 items-center justify-between gap-3 border-b border-haku-divider-subtle py-2 ${part ? "ps-4" : ""}`}>
         <div className="min-w-0 wrap-anywhere">
-          <p className={resource.enabled ? undefined : "text-haku-secondary"}>{resource.label}</p>
+          <p className={resource.enabled ? undefined : "text-haku-secondary"}>{shown(row)}</p>
           <p className="text-xs text-haku-secondary">{resource.capabilities.join(", ")} · {widgetCount(resource.publishedWidgetCount)}</p>
           <div className="mt-1">{status(resource)}</div>
         </div>
         {control(resource)}
-      </li>)}
+      </li> })}
     </ul>
     {confirming && <DisableResourceDialog resource={confirming} phone={phone} open={confirmOpen} onOpenChange={setConfirmOpen}
       pending={toggle.isPending} error={toggle.error}

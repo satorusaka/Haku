@@ -25,7 +25,14 @@ async function mockIntegrations(page: Page) {
     disabledAt: lastGoodAt, publishedWidgetCount: 0 }
   const weatherResources = [{ ...power, id: "b4ffb968-75ff-40f1-ad0f-621984ef9002", integrationId: weather,
     label: "Outdoor temperature", capabilities: ["sensor.number.v1"], availability: "stale", publishedWidgetCount: 0 }]
-  const state = { unavailable: false, testRequests: 0, addRequests: 0 }
+  // A climate unit and two of its parts (ADR-036), listed out of order as the server pages them.
+  const aircon = { ...power, id: "b4ffb968-75ff-40f1-ad0f-621984ef9010", label: "Bedroom AC", capabilities: ["climate.control.v1"], publishedWidgetCount: 0 }
+  const parts = [
+    { ...aircon, id: "b4ffb968-75ff-40f1-ad0f-621984ef9011", label: "Bedroom AC · Fan mode", capabilities: ["control.mode.v1"], partOf: aircon.id },
+    aircon,
+    { ...aircon, id: "b4ffb968-75ff-40f1-ad0f-621984ef9012", label: "Bedroom AC · Target temperature", capabilities: ["control.number.v1"], partOf: aircon.id },
+  ]
+  const state = { unavailable: false, testRequests: 0, addRequests: 0, parts: false }
   const paged = (items: unknown[]) => ({ items, nextCursor: null })
   await page.route("**/health/ready", route => route.fulfill({ status: 200 }))
   await page.route("**/api/v1/**", async route => {
@@ -51,7 +58,7 @@ async function mockIntegrations(page: Page) {
     if (path === "/integrations") return state.unavailable ? failure(500, "INTERNAL") : ok(paged(list))
     const item = list.find(row => path.startsWith(`/integrations/${row.id}`))
     if (!item) return failure(404, "NOT_FOUND")
-    if (path.endsWith("/resources")) return ok(paged(item.id === incumbent ? [power, porch] : item.id === weather ? weatherResources : []))
+    if (path.endsWith("/resources")) return ok(paged(item.id === incumbent ? [power, porch, ...state.parts ? parts : []] : item.id === weather ? weatherResources : []))
     if (path.endsWith("/write-impact")) return ok(paged([{
       id: "67cadc45-e21b-4288-bec2-5b00b3a32d21", displayName: "Hallway clock", spaceName: "Home",
       controls: [{ instanceId: "0ebdd035-68ca-4d3b-b5b0-9395aabc0134", inputKey: "light", resourceId,
@@ -100,6 +107,19 @@ for (const theme of ["dark", "light"] as const) {
     await expect(page).toHaveScreenshot(`I7-${theme}.png`, { scale: "css" })
   })
 }
+
+test("device parts sit under their device by their own name (ADR-036)", async ({ page }, info) => {
+  const state = await mockIntegrations(page)
+  state.parts = true
+  await page.goto(`integrations/${incumbent}?tab=resources`)
+  const catalog = page.getByRole(info.project.name === "phone-390" ? "list" : "table", { name: "Resources", exact: true })
+  const rows = catalog.getByRole(info.project.name === "phone-390" ? "listitem" : "row")
+  await expect(rows.filter({ hasText: "Fan mode" })).toHaveAttribute("data-part", "true")
+  const names = await rows.evaluateAll(items => items.map(item => item.querySelector("td, p")?.textContent ?? ""))
+  expect(names.filter(Boolean)).toEqual(["Bedroom AC", "Fan mode", "Target temperature", "Front light", "Porch light"])
+  await expect(catalog.getByRole("switch", { name: "Enable Bedroom AC · Fan mode" })).toBeChecked()
+  await expect(page).toHaveScreenshot("I7-parts.png", { scale: "css" })
+})
 
 test("integration filters use the URL and list errors can retry", async ({ page }, info) => {
   const state = await mockIntegrations(page)

@@ -123,7 +123,7 @@ test('Home Assistant serves media players and calendars, reports playback change
   const catalog = updates.find(update => update.type === 'catalog.complete').resources
   assert.deepEqual(catalog.map(resource => [resource.label, resource.capabilities]), [
     ['Fixture front light', ['light.power.v1', 'control.power.v1']], ['Kitchen speaker', ['media.playback.v1']],
-    ['Family', ['calendar.events.v1']], ['Broken', ['calendar.events.v1']],
+    ['Kitchen speaker · Volume', ['control.level.v1']], ['Family', ['calendar.events.v1']], ['Broken', ['calendar.events.v1']],
   ])
   const baseline = updates.filter(update => update.type === 'observations' && update.baseline).flatMap(update => update.observations)
   const byKey = key => baseline.find(item => item.key === key)

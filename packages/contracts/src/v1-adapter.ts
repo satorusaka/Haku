@@ -25,7 +25,9 @@ export const adapterV1ResourceSchema = z.strictObject({
   capabilities: z.array(adapterV1CapabilityNameSchema).min(1).max(16).refine(distinct),
   /** The icon the integration suggests for the resource, from the Haku icon set. Widgets with an icon setting start with it. */
   icon: z.enum(v2IconNames).optional(),
-})
+  /** The device this resource is a part of, by the device's key: a climate unit's fan mode, a player's volume (ADR-036). */
+  partOf: adapterV1ResourceKeySchema.optional(),
+}).refine(resource => resource.partOf !== resource.key, { path: ['partOf'], message: 'A resource is not a part of itself.' })
 const resourceBatch = z.array(adapterV1ResourceSchema).max(adapterV1BatchSize)
 
 const frame = z.strictObject({ v: z.literal(1), generation: z.uuid().toLowerCase(), seq: z.int().positive() })

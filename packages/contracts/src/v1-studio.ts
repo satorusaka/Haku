@@ -34,6 +34,8 @@ export const v1PairLinkSchema = z.object({
 const resourceSummary = z.object({
   id, integrationId: id, label: name, allowDeviceControl: z.boolean(), capabilities: z.array(adapterV1CapabilityNameSchema).min(1).max(16),
   availability: z.enum(['ready', 'stale', 'unavailable', 'retired']),
+  /** The device's resource when this one is a part of it (ADR-036). */
+  partOf: id.optional(),
 })
 // The Owner catalog reports enablement and usage. Older servers omit them; Studio treats a missing value as enabled.
 export const v1ResourcePageSchema = page(resourceSummary.extend({

@@ -33,6 +33,19 @@ export function ResourceStatus({ availability }: { availability: IntegrationReso
   return <StatusBadge tone={tone}>{label}</StatusBadge>
 }
 
+/**
+ * The integration's resources with each device part right after its device (ADR-036). A part whose device isn't listed
+ * stays where it is, as a resource of its own.
+ */
+export function withParts(resources: IntegrationResource[]): { resource: IntegrationResource; part: boolean }[] {
+  const ids = new Set(resources.map(resource => resource.id))
+  const isPart = (resource: IntegrationResource) => resource.partOf !== undefined && ids.has(resource.partOf)
+  return resources.filter(resource => !isPart(resource)).flatMap(device => [
+    { resource: device, part: false },
+    ...resources.filter(resource => isPart(resource) && resource.partOf === device.id).map(resource => ({ resource, part: true })),
+  ])
+}
+
 export function resourceCount(resources: IntegrationResource[] | undefined) {
   if (!resources) return "—"
   const active = resources.filter(resource => resource.availability !== "retired")

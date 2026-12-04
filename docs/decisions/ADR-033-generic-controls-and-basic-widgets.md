@@ -15,10 +15,10 @@ Five standard capabilities describe what a device can do, whatever it is:
 | Capability | Report | Action | Home Assistant |
 | --- | --- | --- | --- |
 | `control.power.v1` | `isOn` | `setPower` | light, switch, input_boolean, fan; a cover that only opens and closes (open is on) |
-| `control.level.v1` | `level` 0 to 100, `isOn` | `setLevel`, `setPower` | a dimmable light (brightness), a fan with speeds (percentage), a cover with a position |
-| `control.number.v1` | `value`, `min`, `max`, `step`, `unit` | `setValue` | number, input_number |
+| `control.level.v1` | `level` 0 to 100, `isOn` | `setLevel`, `setPower` | a dimmable light (brightness), a fan with speeds (percentage), a cover with a position; a media player's volume, with mute as power (ADR-036) |
+| `control.number.v1` | `value`, `min`, `max`, `step`, `unit` | `setValue` | number, input_number; a climate unit's target temperature (ADR-036) |
 | `control.press.v1` | nothing | `press` | button, input_button, scene, script |
-| `control.mode.v1` | `mode`, `modes` (up to 16) | `setMode` | select, input_select |
+| `control.mode.v1` | `mode`, `modes` (up to 16) | `setMode` | select, input_select; a climate unit's mode, fan mode and swings ([ADR-036](ADR-036-device-parts-and-option-icons.md)) |
 
 A resource reports every capability it supports, its primary one first. A light reports `light.power.v1`, `control.power.v1` and, when it dims, `control.level.v1`. Whether a light dims comes from Home Assistant's colour modes: a light whose only mode is `onoff` switches but doesn't dim. Integrations without colour modes dim when they report a brightness.
 

@@ -7,6 +7,7 @@ import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { initializeHousehold } from '../src/v1/modules/identity/bootstrap.ts'
 import { applyResourceChanges, beginCatalogConnection, registerIntegration, replaceResourceCatalog } from '../src/v1/modules/integrations/catalog.ts'
 import { integrationCredentialCipher } from '../src/v1/modules/integrations/credentials.ts'
+import { listIntegrationResources, listSpaceResources } from '../src/v1/modules/spaces/resources.ts'
 import { listAccessibleSpaces } from '../src/v1/modules/spaces/store.ts'
 import { dropTestDatabase } from '../test-support/database.mjs'
 
@@ -110,6 +111,28 @@ test('v1 creates one household atomically and scopes Spaces to active accounts',
     await assert.rejects(app.query("UPDATE haku_v1.accounts SET username_key = 'arbitrary'"), { code: '42501' })
     await assert.rejects(app.query('DELETE FROM haku_v1.accounts WHERE id = $1', [editorId]), { code: '42501' })
     await assert.rejects(app.query('UPDATE haku_v1.schema_identity SET serving_role = current_user'), { code: '42501' })
+
+    await t.test('a device part names the device it belongs to (ADR-036)', async () => {
+      const cipher = integrationCredentialCipher(randomBytes(32))
+      const integration = await inV1Transaction(app, db => registerIntegration(db, cipher,
+        { name: 'Parts', kind: 'home-assistant', endpoint: 'http://parts.test:8123', credential: 'disposable integration credential' }))
+      const { generation } = await inV1Transaction(app, db => beginCatalogConnection(db, cipher, integration.id))
+      const device = { key: 'aircon', label: 'Bedroom AC', capabilities: ['climate.control.v1'] }
+      const part = { key: 'aircon#fan_mode', label: 'Bedroom AC · Fan mode', capabilities: ['control.mode.v1'], partOf: 'aircon' }
+      const orphan = { key: 'gone#fan_mode', label: 'Gone · Fan mode', capabilities: ['control.mode.v1'], partOf: 'gone' }
+      assert.equal(await inV1Transaction(app, db => replaceResourceCatalog(db, integration.id, generation, 1, [device, part, orphan])), true)
+      const owned = await inV1Transaction(app, db => listIntegrationResources(db, integration.id, null, 50))
+      const byLabel = label => owned.find(item => item.label === label)
+      assert.equal(byLabel('Bedroom AC · Fan mode').partOf, byLabel('Bedroom AC').id, 'the device, by its resource ID')
+      assert.equal(Object.hasOwn(byLabel('Bedroom AC'), 'partOf'), false, 'a device is part of nothing')
+      assert.equal(Object.hasOwn(byLabel('Gone · Fan mode'), 'partOf'), false, 'a device the catalog no longer lists')
+      const spaced = await inV1Transaction(app, db => listSpaceResources(db, ownerId, defaultSpaceId, null, 50, { capability: 'control.mode.v1' }))
+      assert.equal(spaced.find(item => item.label === part.label)?.partOf, byLabel('Bedroom AC').id)
+      // A part may name its device before the catalog lists it, and stops naming it once the device is retired.
+      assert.equal(await inV1Transaction(app, db => applyResourceChanges(db, integration.id, generation, 2, { upserts: [], retiredKeys: ['aircon'] })), true)
+      const after = await inV1Transaction(app, db => listIntegrationResources(db, integration.id, null, 50))
+      assert.equal(Object.hasOwn(after.find(item => item.label === part.label), 'partOf'), false)
+    })
 
     await t.test('integration catalog fences generations and preserves identity only for live resources', async () => {
       const cipher = integrationCredentialCipher(randomBytes(32))

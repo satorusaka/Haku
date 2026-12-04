@@ -93,11 +93,11 @@ function verifyDistinctKeys(keys: string[]) {
 
 async function upsertResources(db: PoolClient, integrationId: string, resources: AdapterV1Resource[]) {
   await db.query(`
-    INSERT INTO haku_v1.resources (integration_id, external_key, label, capabilities, icon)
-    SELECT $1, item.key, item.label, item.capabilities, item.icon
-    FROM jsonb_to_recordset($2::jsonb) AS item(key text, label text, capabilities text[], icon text)
+    INSERT INTO haku_v1.resources (integration_id, external_key, label, capabilities, icon, part_of)
+    SELECT $1, item.key, item.label, item.capabilities, item.icon, item."partOf"
+    FROM jsonb_to_recordset($2::jsonb) AS item(key text, label text, capabilities text[], icon text, "partOf" text)
     ON CONFLICT (integration_id, external_key) WHERE retired_at IS NULL
-    DO UPDATE SET label = EXCLUDED.label, capabilities = EXCLUDED.capabilities, icon = EXCLUDED.icon
+    DO UPDATE SET label = EXCLUDED.label, capabilities = EXCLUDED.capabilities, icon = EXCLUDED.icon, part_of = EXCLUDED.part_of
   `, [integrationId, JSON.stringify(resources)])
 }
 

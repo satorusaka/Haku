@@ -27,6 +27,11 @@ test('v1 adapter schemas validate directions, capability names and bounded value
   assert.equal(adapterV1FromAdapterSchema.safeParse(envelope(1, { ...ready, capabilities: ['sensor.number.v2'] })).success, true)
   assert.equal(adapterV1ResourceSchema.safeParse({ ...light, icon: 'bulb' }).success, true, 'an icon from the Haku set')
   assert.equal(adapterV1ResourceSchema.safeParse({ ...light, icon: 'mdi:lightbulb' }).success, false)
+  // A part of a device names the device's key (ADR-036), never its own.
+  const part = { key: 'climate.bedroom#fan_mode', label: 'Bedroom AC · Fan mode', capabilities: ['control.mode.v1'], partOf: 'climate.bedroom' }
+  assert.equal(adapterV1ResourceSchema.safeParse(part).success, true, 'a device part')
+  assert.equal(adapterV1ResourceSchema.safeParse({ ...part, partOf: part.key }).success, false, 'not a part of itself')
+  assert.equal(adapterV1ResourceSchema.safeParse({ ...part, partOf: '' }).success, false)
   const invoke = envelope(2, { type: 'invoke', invocationId: randomUUID(), key: light.key, capability: 'light.power.v1',
     action: 'setPower', args: { isOn: false }, expiresAt: reportedAt })
   assert.equal(adapterV1FromHakuSchema.safeParse(invoke).success, true)

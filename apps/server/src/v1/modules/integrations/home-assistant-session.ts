@@ -8,6 +8,7 @@ import { dialAdapterSocket, resolveHomeAssistantHttp } from './adapter-socket.ts
 import { readHttpImage } from './bounded-http.ts'
 import { controlAvailable, controlCapabilities, controlDomains, controlIcon, controlLevel, controlMode, controlNumber, controlPower, controlPress, controlReport, controlService } from './home-assistant-controls.ts'
 import type { AdapterSessionOutcome, AdapterSessionUpdate } from './external-session.ts'
+import { deviceParts, partReport, partService, type ClimateTarget, type DevicePart } from './home-assistant-parts.ts'
 
 const light = 'light.power.v1'
 const media = 'media.playback.v1'
@@ -42,7 +43,7 @@ const state = z.object({
     media_title: z.unknown().optional(), media_artist: z.unknown().optional(), media_album_name: z.unknown().optional(),
     source: z.unknown().optional(), app_name: z.unknown().optional(), entity_picture: z.unknown().optional(),
     media_duration: z.unknown().optional(), media_position: z.unknown().optional(), media_position_updated_at: z.unknown().optional(),
-    volume_level: z.unknown().optional(),
+    volume_level: z.unknown().optional(), is_volume_muted: z.unknown().optional(),
     hvac_modes: z.unknown().optional(), hvac_action: z.unknown().optional(), current_temperature: z.unknown().optional(),
     temperature: z.unknown().optional(), min_temp: z.unknown().optional(), max_temp: z.unknown().optional(),
     target_temp_step: z.unknown().optional(), fan_mode: z.unknown().optional(), fan_modes: z.unknown().optional(),
@@ -64,6 +65,8 @@ type HomeAssistantState = z.infer<typeof state>
 type Observation = Extract<AdapterV1FromAdapter, { type: 'observations' }>['observations'][number]
 type HomeAssistantResource = {
   descriptor: AdapterV1Resource; capability: string; observedAt: string; eventAt: string; available: boolean
+  /** The parts the entity offers, each a resource of its own (ADR-036). Kept while the entity is unavailable. */
+  parts: DevicePart[]
   state: HomeAssistantState; events?: { value: ReturnType<typeof calendarReport> | ReturnType<typeof weatherReport>; json: string }
 }
 type ChangeEvent = Omit<Extract<AdapterV1FromAdapter, { type: 'event' }>, 'v' | 'generation' | 'seq'>
@@ -364,6 +367,35 @@ function describe(key: string, item: HomeAssistantState, capabilities: string[])
   return { key, label: entityLabel(item), capabilities, ...(icon.success && icon.data ? { icon: icon.data } : {}) }
 }
 
+/** A part's resource: the device's name and the part's, cut so the whole fits a label. */
+function describePart(device: AdapterV1Resource, part: DevicePart): AdapterV1Resource {
+  const suffix = ' · ' + part.label
+  const name = [...device.label].slice(0, 120 - suffix.length).join('').trimEnd()
+  return {
+    key: device.key + '#' + part.name, label: name + suffix, capabilities: [part.capability], partOf: device.key,
+    ...(device.icon ? { icon: device.icon } : {}),
+  }
+}
+
+/** The climate unit's target as a part reports it. */
+function climateTarget(value: HomeAssistantState, unit?: string): ClimateTarget | undefined {
+  if (!value.entity_id.startsWith('climate.')) return undefined
+  const report = climateReport(value, unit)
+  return { value: report.target, min: report.min, max: report.max, step: report.step, unit: report.unit }
+}
+
+/** Each part's observation. A part is unavailable with its device, or when the device's state doesn't give its report. */
+function partObservations(device: AdapterV1Resource, parts: readonly DevicePart[], value: HomeAssistantState, unit?: string): Observation[] {
+  const reportedAt = reportedTime(value.last_updated)
+  const target = climateTarget(value, unit)
+  return parts.map(part => {
+    const key = device.key + '#' + part.name
+    const report = available(value) ? partReport(part.name, value, target) : null
+    return report ? { key, capability: part.capability, reportedAt, availability: 'ready', value: report as Observation['value'] & object }
+      : { key, capability: part.capability, reportedAt, availability: 'unavailable', value: null }
+  })
+}
+
 export async function connectHomeAssistant(
   connection: { generation: string; endpoint: string; credential: string },
   onUpdate: (update: AdapterSessionUpdate, signal: AbortSignal) => Promise<void>,
@@ -440,6 +472,7 @@ export async function connectHomeAssistant(
         pending.clear()
         const reports: Observation[] = []
         const updates: AdapterV1Resource[] = []
+        const retiredKeys: string[] = []
         const events = pendingEvents.splice(0)
         for (const [entity, { state: next, refreshed }] of batch) {
           if ((!readable.has(entity) && next) || (known.has(entity) && !next)) {
@@ -451,10 +484,19 @@ export async function connectHomeAssistant(
           if (!resource || !next) continue
           const capabilities = capabilitiesOf(next)
           const described = describe(resource.descriptor.key, next, capabilities.length ? capabilities : resource.descriptor.capabilities)
-          if (described.label !== resource.descriptor.label || described.icon !== resource.descriptor.icon
-            || described.capabilities.join() !== resource.descriptor.capabilities.join()) {
+          const renamed = described.label !== resource.descriptor.label || described.icon !== resource.descriptor.icon
+          if (renamed || described.capabilities.join() !== resource.descriptor.capabilities.join()) {
             resource.descriptor = described
             updates.push(resource.descriptor)
+          }
+          // An unavailable entity's state may leave out what it lists, so its parts stay until it's back (ADR-036).
+          if (available(next)) {
+            const parts = deviceParts(next)
+            const now = new Set(parts.map(part => part.name))
+            const before = new Set(resource.parts.map(part => part.name))
+            for (const part of resource.parts) if (!now.has(part.name)) retiredKeys.push(resource.descriptor.key + '#' + part.name)
+            for (const part of parts) if (renamed || !before.has(part.name)) updates.push(describePart(resource.descriptor, part))
+            resource.parts = parts
           }
           if (fetched.has(resource.capability)) {
             // A calendar's state only says whether an event is on now, and a weather entity's has no forecast. Their
@@ -481,10 +523,14 @@ export async function connectHomeAssistant(
           resource.state = next
           resource.available = available(next)
           rememberMode(entity, next)
-          reports.push(...observations(resource.descriptor.key, next, resource.descriptor.capabilities, temperatureUnit))
+          reports.push(...observations(resource.descriptor.key, next, resource.descriptor.capabilities, temperatureUnit),
+            ...partObservations(resource.descriptor, resource.parts, next, temperatureUnit))
         }
         for (let start = 0; start < updates.length && !status; start += adapterV1BatchSize) {
           await emit({ ...envelope(), type: 'resources.changed', upserts: updates.slice(start, start + adapterV1BatchSize), retiredKeys: [] })
+        }
+        for (let start = 0; start < retiredKeys.length && !status; start += adapterV1BatchSize) {
+          await emit({ ...envelope(), type: 'resources.changed', upserts: [], retiredKeys: retiredKeys.slice(start, start + adapterV1BatchSize) })
         }
         await emitObservations(reports, false)
         for (const event of events) await emit({ ...event, ...envelope() })
@@ -661,11 +707,16 @@ export async function connectHomeAssistant(
         }
         resourceKeys.add(key)
         const descriptor = describe(key, item, capabilities)
+        const parts = deviceParts(item)
+        for (const part of parts) {
+          if (resourceKeys.size >= adapterV1MaxResources) throw new AdapterProtocolError('Home Assistant entity catalog is invalid.')
+          resourceKeys.add(key + '#' + part.name)
+        }
         const at = reportedTime(item.last_updated)
-        const resource = { descriptor, capability, observedAt: at, eventAt: at, available: available(item), state: item }
+        const resource = { descriptor, capability, observedAt: at, eventAt: at, available: available(item), parts, state: item }
         known.set(item.entity_id, resource)
         rememberMode(item.entity_id, item)
-        if (!fetched.has(capability)) reports.push(...observations(key, item, capabilities, temperatureUnit))
+        if (!fetched.has(capability)) reports.push(...observations(key, item, capabilities, temperatureUnit), ...partObservations(descriptor, parts, item, temperatureUnit))
         else if (resource.available) calendars.push(item.entity_id)
         else reports.push(unavailableFetched(resource))
       }
@@ -674,7 +725,7 @@ export async function connectHomeAssistant(
         reports.push(report)
       }
       const snapshotId = randomUUID()
-      await emit({ type: 'catalog.complete', snapshotId, seq: ++seq, resources: [...known.values()].map(resource => resource.descriptor) })
+      await emit({ type: 'catalog.complete', snapshotId, seq: ++seq, resources: [...known.values()].flatMap(resource => [resource.descriptor, ...resource.parts.map(part => describePart(resource.descriptor, part))]) })
       await emitObservations(reports, true)
       await emit({ ...envelope(), type: 'baseline.end', snapshotId })
       clearTimeout(startupTimer)
@@ -750,11 +801,12 @@ export async function connectHomeAssistant(
   async function callService(
     invocation: AdapterV1Invocation, entity: string, resource: HomeAssistantResource, call: NonNullable<ReturnType<typeof serviceFor>>,
   ): Promise<InvocationOutcome> {
+    const deviceKey = resource.descriptor.key
     const remaining = () => Math.min(requestDeadlineMs, Date.parse(invocation.expiresAt) - Date.now())
     try {
       const entry = registryEntry.parse(await channel.request({ type: 'config/entity_registry/get', entity_id: entity }, remaining()))
       // This API can only act on an entity name. Refuse a removed, disabled or reassigned name.
-      if (entry.id !== invocation.key || entry.entity_id !== entity || entry.disabled_by !== null) return 'declined'
+      if (entry.id !== deviceKey || entry.entity_id !== entity || entry.disabled_by !== null) return 'declined'
     } catch {
       return 'declined'
     }
@@ -775,10 +827,17 @@ export async function connectHomeAssistant(
     if (!parsed.success) return false
     const invocation = parsed.data
     if (invoking.has(invocation.key) || Date.parse(invocation.expiresAt) <= Date.now()) return false
+    // A part's key is its device's key, #, and the part's name (ADR-036).
+    const mark = invocation.key.lastIndexOf('#')
+    const deviceKey = mark < 0 ? invocation.key : invocation.key.slice(0, mark)
+    const partName = mark < 0 ? undefined : invocation.key.slice(mark + 1)
     for (const [entity, resource] of known) {
-      if (resource.descriptor.key !== invocation.key) continue
+      if (resource.descriptor.key !== deviceKey) continue
       // Lights take setPower with a boolean isOn or setLevel with a 0-100 level; media players the actions their features allow; calendars none.
-      const call = resource.descriptor.capabilities.includes(invocation.capability) ? serviceFor(invocation, resource) : undefined
+      const part = partName === undefined ? undefined : resource.parts.find(item => item.name === partName && item.capability === invocation.capability)
+      const call = partName !== undefined
+        ? part && partService(part.name, invocation.action, invocation.args, resource.state, climateTarget(resource.state, temperatureUnit))
+        : resource.descriptor.capabilities.includes(invocation.capability) ? serviceFor(invocation, resource) : undefined
       if (!call || !canInvoke(entity, resource)) return false
       invoking.add(invocation.key)
       void callService(invocation, entity, resource, call)
