@@ -583,7 +583,8 @@
 /* A narrow vertical groove has no room beside the edge; the widget shows the value in place of its top icon (HAK-160). */
 [data-haku-display-theme] .hd2-range-track[data-axis="vertical"] > .hd2-range-value { display: none; }
 [data-haku-display-theme] .hd2-range-track[data-style="bar"] {
-  --hd2-range-size: var(--hd2-range-bar-size); --hd2-range-radius: 2px;
+  /* A capsule at every thickness, so it stays fully rounded while it grows for scrubbing. */
+  --hd2-range-size: var(--hd2-range-bar-size); --hd2-range-radius: 9999px;
   background: color-mix(in srgb, var(--hd2-range-level-color) 16%, transparent);
 }
 [data-haku-display-theme] .hd2-range-track[data-style="bar"][data-state="active"] { --hd2-range-size: var(--hd2-range-bar-size-active); }
