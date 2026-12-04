@@ -27,7 +27,9 @@ Recalibrating (or changing the size or zoom in Studio) moves the layout onto the
 
 ## Tile anatomy and surfaces
 
-A tile is a satin surface with content; a control tile is the control from edge to edge and shows its state on the surface ([ADR-032](../decisions/ADR-032-surface-controls-and-widget-finish.md)). A recessed well holds dense data only. Targets aim for about one grid cell, never below 44 × 44 CSS px; keep digits aligned as they change, and give labels explicit line limits. A widget declares the footprints it supports.
+A tile is a satin surface with content; a control tile is the control from edge to edge and shows its state on the surface ([ADR-032](../decisions/ADR-032-surface-controls-and-widget-finish.md)). A recessed well holds dense data only. Targets aim for about one grid cell, never below 44 × 44 CSS px. A glyph button or inline slider takes only its visible height and its target reaches past the row; rows that hold targets sit at least 44 px apart, centre to centre ([ADR-038](../decisions/ADR-038-inline-sliders-groove-and-bar.md)). Keep digits aligned as they change, and give labels explicit line limits.
+
+Inline ranges draw from the `--hd2-range-*` tokens: the groove's fill and inner shadow (the Glass well on dark Glass), its 14 px resting and 18 px held sizes, the bar's 4 px and 10 px, and `--hd2-range-level-color`, the content colour, for the level. A widget declares the footprints it supports.
 
 | Surface | Use |
 | --- | --- |
