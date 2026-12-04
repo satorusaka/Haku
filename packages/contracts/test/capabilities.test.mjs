@@ -207,3 +207,13 @@ test('stored widget versions may use capabilities the client does not know', asy
   const many = { ...manifest, capabilities: Array.from({ length: 9 }, (_, index) => ({ path: `c${index}.json`, sha256: 'a'.repeat(64) })) }
   assert.equal(v1ExtensionManifestSchema.safeParse(many).success, false)
 })
+
+test('a mode report may carry an icon and a name for each option, in the order of modes (ADR-036)', () => {
+  const valid = v2ReportValidator(v2StandardCapabilities['control.mode.v1'])
+  const report = { mode: 'eco', modes: ['none', 'eco'], icons: [null, 'leaf'], labels: ['None', 'Eco'] }
+  assert.equal(valid.safeParse(report).success, true)
+  assert.equal(valid.safeParse({ mode: 'eco', modes: ['eco'] }).success, true, 'both are optional')
+  assert.equal(valid.safeParse({ ...report, icons: Array(17).fill('leaf') }).success, false, 'at most 16, like modes')
+  assert.equal(valid.safeParse({ ...report, labels: ['x'.repeat(65)] }).success, false)
+  assert.equal(valid.safeParse({ ...report, icons: [7] }).success, false)
+})

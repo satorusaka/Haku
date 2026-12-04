@@ -12,16 +12,43 @@ import { available, controlArgument, type Context } from './widget.tsx'
 type Node = Extract<V2WidgetNode, { type: 'segmented' }>
 type Segment = { value: string; label: string; icon?: string }
 
-/** The segments: the options that `where` keeps, up to `limit`, each with its label and icon. */
+/**
+ * The segments: the options that `where` keeps, up to `limit`, each with its label and icon. An icon is the Owner's
+ * pick, then the device's (ADR-036), then the node's, then the fixed choice's; a label the device's, then the node's,
+ * then the fixed choice's, then the option itself.
+ */
 function segments(node: Node, context: Context): Segment[] {
   const picked = pickedIcons(node, context)
+  const reported = reportedNames(node, context)
   return repeatEntries({ items: node.options, where: node.where, limit: node.limit }, context.manifest, context.scope).flatMap(entry => {
     if (typeof entry.item !== 'string') return []
     const value = entry.item
-    const label = node.labels && Object.hasOwn(node.labels, value) ? node.labels[value]! : entry.itemLabel ?? (node.case === 'original' ? value : optionLabel(value))
-    const icon = Object.hasOwn(picked, value) ? picked[value] : node.icons && Object.hasOwn(node.icons, value) ? node.icons[value] : entry.itemIcon
+    const label = reported.labels.get(value) ?? (node.labels && Object.hasOwn(node.labels, value) ? node.labels[value]!
+      : entry.itemLabel ?? (node.case === 'original' ? value : optionLabel(value)))
+    const icon = Object.hasOwn(picked, value) ? picked[value] : reported.icons.get(value)
+      ?? (node.icons && Object.hasOwn(node.icons, value) ? node.icons[value] : entry.itemIcon)
     return [{ value, label, icon }]
   })
+}
+
+/**
+ * The icons and names the bound input reports for its options (control.mode.v1's icons and labels, each in the order
+ * of modes). Haku icon names only; anything of another shape is ignored.
+ */
+function reportedNames(node: Node, context: Context) {
+  const report = context.scope.inputs[node.input]?.value as Record<string, unknown> | null | undefined
+  const icons = new Map<string, string>()
+  const labels = new Map<string, string>()
+  const modes = report && Array.isArray(report.modes) ? report.modes : []
+  const listed = (field: unknown) => Array.isArray(field) ? field : []
+  modes.forEach((mode, index) => {
+    if (typeof mode !== 'string') return
+    const icon = listed(report?.icons)[index]
+    const label = listed(report?.labels)[index]
+    if (typeof icon === 'string' && Object.hasOwn(namedIcons, icon)) icons.set(mode, icon)
+    if (typeof label === 'string' && label.trim()) labels.set(mode, label)
+  })
+  return { icons, labels }
 }
 
 /** The icons the Owner picked per option in the node's optionIcons setting (HAK-151): Haku icon names only. */

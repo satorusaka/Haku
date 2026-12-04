@@ -304,12 +304,15 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
   },
   {
     name: 'control.mode.v1',
-    // One option from a list: a select, an input_select, a fan preset.
+    // One option from a list: a select, an input_select, a fan preset. icons and labels, when sent, give the icon (a Haku
+    // icon name) and name the integration suggests for each option, in the order of modes; null where it has none (ADR-036).
     report: {
       type: 'object',
       properties: {
         mode: { type: 'string', maxLength: 64, nullable: true },
         modes: { type: 'array', items: { type: 'string', maxLength: 64 }, maxItems: 16 },
+        icons: { type: 'array', items: { type: 'string', maxLength: 64, nullable: true }, maxItems: 16 },
+        labels: { type: 'array', items: { type: 'string', maxLength: 64, nullable: true }, maxItems: 16 },
       },
       required: ['mode', 'modes'],
     },

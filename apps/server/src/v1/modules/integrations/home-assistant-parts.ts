@@ -30,23 +30,54 @@ function options(value: unknown, allowed?: readonly string[]) {
   return [...new Set(kept)].slice(0, 16)
 }
 
-type ModePart = { label: string; list: string; current?: string; service: string; field: string; allowed?: readonly string[] }
+/**
+ * A mode row: the attribute that lists the options, the one that holds the current one, the service, and the icon and
+ * name Haku suggests for each option Home Assistant itself defines for that attribute (ADR-036). Icons are from the
+ * Haku icon set, chosen to match Home Assistant's own where the set has a fair match (HAK-154); an option the tables
+ * don't know keeps its own text and no icon.
+ */
+type ModePart = {
+  label: string; list: string; current?: string; service: string; field: string; allowed?: readonly string[]
+  icons?: Readonly<Record<string, string>>; labels?: Readonly<Record<string, string>>
+}
+const onOff = { off: 'Off', on: 'On' }
 /** A climate unit's mode rows: the attribute that lists the options, the one that holds the current one, and the service. */
 const climateModes: Record<string, ModePart> = {
-  hvac_mode: { label: 'Mode', list: 'hvac_modes', service: 'set_hvac_mode', field: 'hvac_mode', allowed: hvacModes },
+  hvac_mode: {
+    label: 'Mode', list: 'hvac_modes', service: 'set_hvac_mode', field: 'hvac_mode', allowed: hvacModes,
+    icons: { off: 'power', heat: 'fire', cool: 'snow', heat_cool: 'heat-cool', auto: 'climate-auto', dry: 'droplet', fan_only: 'fan' },
+    // Fan and Heat/Cool as the Climate widget names them.
+    labels: { off: 'Off', heat: 'Heat', cool: 'Cool', heat_cool: 'Heat/Cool', auto: 'Auto', dry: 'Dry', fan_only: 'Fan' },
+  },
   // Presets: Home Assistant's own (eco, away, boost, comfort, home, sleep, activity, none) and any the integration adds (HAK-155).
-  preset_mode: { label: 'Preset', list: 'preset_modes', current: 'preset_mode', service: 'set_preset_mode', field: 'preset_mode' },
-  fan_mode: { label: 'Fan mode', list: 'fan_modes', current: 'fan_mode', service: 'set_fan_mode', field: 'fan_mode' },
-  swing_mode: { label: 'Swing', list: 'swing_modes', current: 'swing_mode', service: 'set_swing_mode', field: 'swing_mode' },
+  preset_mode: {
+    label: 'Preset', list: 'preset_modes', current: 'preset_mode', service: 'set_preset_mode', field: 'preset_mode',
+    icons: { eco: 'leaf', away: 'walking', boost: 'flash', comfort: 'sofa', home: 'home', sleep: 'bed', activity: 'motion' },
+    labels: { none: 'None', eco: 'Eco', away: 'Away', boost: 'Boost', comfort: 'Comfort', home: 'Home', sleep: 'Sleep', activity: 'Activity' },
+  },
+  fan_mode: {
+    label: 'Fan mode', list: 'fan_modes', current: 'fan_mode', service: 'set_fan_mode', field: 'fan_mode',
+    icons: { auto: 'fan', on: 'fan', off: 'power', diffuse: 'wind' },
+    labels: { ...onOff, auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High', middle: 'Middle', top: 'Top', focus: 'Focus', diffuse: 'Diffuse' },
+  },
+  swing_mode: {
+    label: 'Swing', list: 'swing_modes', current: 'swing_mode', service: 'set_swing_mode', field: 'swing_mode',
+    labels: { ...onOff, both: 'Both', vertical: 'Vertical', horizontal: 'Horizontal' },
+  },
   swing_horizontal_mode: {
     label: 'Horizontal swing', list: 'swing_horizontal_modes', current: 'swing_horizontal_mode', service: 'set_swing_horizontal_mode', field: 'swing_horizontal_mode',
+    labels: onOff,
   },
 }
 
 /** The parts an entity offers now, in the order Studio lists them. */
 /** A fan's presets (HAK-156): its integration names them (auto, sleep, nature, breeze…), so there is no fixed list. */
+// Home Assistant names no fan presets, so only common ones get an icon, and every name stays the integration's.
 const fanModes: Record<string, ModePart> = {
-  preset_mode: { label: 'Preset', list: 'preset_modes', current: 'preset_mode', service: 'set_preset_mode', field: 'preset_mode' },
+  preset_mode: {
+    label: 'Preset', list: 'preset_modes', current: 'preset_mode', service: 'set_preset_mode', field: 'preset_mode',
+    icons: { sleep: 'moon', nature: 'leaf', breeze: 'wind' },
+  },
 }
 const modesByDomain: Record<string, Record<string, ModePart>> = { climate: climateModes, fan: fanModes }
 
@@ -74,7 +105,14 @@ export function partReport(name: string, value: PartState, target?: ClimateTarge
   if (mode) {
     const modes = options(attributes[mode.list], mode.allowed)
     const current = mode.current ? attributes[mode.current] : value.state
-    return { mode: typeof current === 'string' && modes.includes(current) ? current : null, modes }
+    // Each in the order of modes, sent only when the table knows at least one option.
+    const named = (table?: Readonly<Record<string, string>>) => {
+      const list = modes.map(option => table && Object.hasOwn(table, option) ? table[option]! : null)
+      return list.some(item => item !== null) ? list : undefined
+    }
+    const icons = named(mode.icons)
+    const labels = named(mode.labels)
+    return { mode: typeof current === 'string' && modes.includes(current) ? current : null, modes, ...(icons ? { icons } : {}), ...(labels ? { labels } : {}) }
   }
   if (name === 'temperature' && target) {
     return target.value === null ? null : { value: target.value, min: target.min, max: target.max, step: target.step, unit: target.unit }
