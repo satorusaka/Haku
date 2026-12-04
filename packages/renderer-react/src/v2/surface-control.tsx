@@ -1,22 +1,18 @@
 // Surface controls (ADR-032): when a toggle, button, slider or stepper is a layout's root, the whole tile is the
 // control and its surface shows the state. Content draws on the surface and never takes touches of its own.
-import { useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useRef, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import type { V2WidgetNode } from '@haku/contracts'
 import { display, evaluate, truthy } from './expressions.ts'
 import { Icon, iconFor } from './primitives.tsx'
 import { namedIcons } from './icons.ts'
 import { SplitFace } from './split-stepper.tsx'
 import { listOptions, optionLabel, stepOption } from './list-stepper.ts'
+import { clamp, decimals, dragSlop, fixed, isNumber, useHeld, useRangeGesture } from './range-gesture.ts'
 import { available, controlArgument, renderNode, Transition, valueLength, type Context } from './widget.tsx'
 
 export type SurfaceNode = Extract<V2WidgetNode, { type: 'toggle' | 'button' | 'slider' | 'stepper' }>
 type ArticleProps = HTMLAttributes<HTMLElement> & Record<`data-${string}`, unknown>
 
-const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
-const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
-const snap = (value: number, min: number, step: number) => min + Math.round((value - min) / step) * step
-const decimals = (step: number) => (String(step).split('.')[1] ?? '').length
-const fixed = (value: number, step: number) => Number(value.toFixed(decimals(step)))
 
 /**
  * The scope with the control's bound field set to the value it shows now (a requested switch state, a dragged or
@@ -65,9 +61,6 @@ function Shell({ region, children, ...props }: ArticleProps & { region?: boolean
 }
 
 type Props<T extends SurfaceNode['type']> = { node: Extract<SurfaceNode, { type: T }>; context: Context; path: string; article: ArticleProps; note?: ReactNode; region?: boolean }
-
-/** A drag must travel this far (CSS px) before it counts as a drag rather than a tap. */
-const dragSlop = 6
 
 /**
  * Taps only: a drag that starts on a switch or button pages the display instead and never fires the control
@@ -149,124 +142,33 @@ function SurfaceButton({ node, context, path, article, note, region }: Props<'bu
 }
 
 
-/** How often a slider sends while dragging a light, so the room follows the finger without flooding the hub. */
-const sliderThrottleMs = 500
-
-/** The longest a control shows its own value with nothing settling it: past the display's 8 s command deadline. */
-const holdMs = 10000
-
-/**
- * The value a control shows after a change until the device settles it (optimistic rendering). It lets go when a report
- * matches it, when the command for it finishes (the report then stands, even if the device rounded it), or when a
- * command fails, gets no reply or reports something else, so the device's value shows again with its tag. A report for
- * an earlier value, from commands still catching up with a run of taps, never shows: the control goes straight from
- * the value asked for to the one confirmed.
- */
-export function useHeld<T extends number | string = number>(reported: unknown, feedback: Context['feedback']) {
-  const [value, setValue] = useState<T | null>(null)
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const sent = useRef<T | null>(null)
-  const busy = !!feedback?.intent
-  const failed = !!feedback?.message
-  const release = () => { clearTimeout(timer.current); sent.current = null; setValue(null) }
-  useEffect(() => { if (value !== null && reported === value) release() }, [reported, value])
-  useEffect(() => { if (failed) release() }, [failed])
-  const wasBusy = useRef(busy)
-  useEffect(() => {
-    if (wasBusy.current && !busy && value !== null && sent.current === value) release()
-    wasBusy.current = busy
-  }, [busy, value])
-  useEffect(() => () => clearTimeout(timer.current), [])
-  return {
-    value,
-    hold: (next: T) => {
-      setValue(next)
-      clearTimeout(timer.current)
-      timer.current = setTimeout(release, holdMs)
-    },
-    /** Marks the held value as sent, so the end of its command settles it. */
-    sent: (next: T) => { sent.current = next },
-  }
-}
-
 function SurfaceSlider({ node, context, path, article, note, region }: Props<'slider'>) {
   const reported = evaluate(node.value, context.scope)
-  const [dragging, setDragging] = useState<number | null>(null)
-  const gesture = useRef<{ x: number; y: number; start: number; size: number; moved: boolean; id: number } | null>(null)
   const arg = controlArgument(context, node.input, node.action)
   const { interactive, ready } = control(context, node.input, node.action)
-  // The last value sent and when; a value waiting for the previous command to finish, sent when it does.
-  const sent = useRef<{ value: unknown; at: number }>({ value: undefined, at: 0 })
-  const queued = useRef<number | null>(null)
   const live = context.manifest.inputs[node.input]?.capability.startsWith('light.') ?? false
   const tap = node.tap
   const tapArg = tap ? controlArgument(context, node.input, tap.action) : undefined
   const tapReady = !!tap && !!tapArg && control(context, node.input, tap.action).ready
   const vertical = node.axis === 'vertical'
-  const current = isNumber(reported) ? reported : node.min
-  // After release the tile holds the released value until the device settles it, so the level never jumps back.
-  const settled = useHeld(reported, context.feedback)
-  const value = dragging ?? settled.value ?? current
-  const fraction = (clamp(value, node.min, node.max) - node.min) / (node.max - node.min)
-  const label = controlLabel(context)
-  const send = (next: number) => {
-    if (!arg || next === reported) return
-    // Sent already while dragging: the release only marks it, so the end of that command settles the tile.
-    if (next === sent.current.value) { if (gesture.current === null) settled.sent(next); return }
-    if (!ready) { queued.current = next; return }
-    queued.current = null
-    sent.current = { value: next, at: Date.now() }
-    if (gesture.current === null) settled.sent(next)
-    context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg]: next } })
-  }
-  // A release while the previous command is still pending goes out once it finishes, so the last value always lands.
-  useEffect(() => {
-    if (ready && queued.current !== null && gesture.current === null) send(queued.current)
-  })
-  useEffect(() => { sent.current = { value: undefined, at: 0 } }, [reported])
   const toggle = () => {
     if (!tap || !tapReady || !tapArg) return
     context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: tap.action, args: { [tapArg]: !truthy(evaluate(tap.value, context.scope)) } })
   }
-  const valueAt = (g: NonNullable<typeof gesture.current>, event: PointerEvent) => {
-    const rtl = getComputedStyle(event.currentTarget).direction === 'rtl'
-    // Relative drag: the full tile length covers the full range, from wherever the finger starts.
-    const delta = vertical ? (g.y - event.clientY) / g.size : ((event.clientX - g.x) / g.size) * (rtl ? -1 : 1)
-    return fixed(clamp(snap(g.start + delta * (node.max - node.min), node.min, node.step), node.min, node.max), node.step)
-  }
-  const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (!interactive) return
-    // A slider keeps any drag that starts on it, horizontal ones included, ahead of the page swipe (ADR-029, ADR-032).
-    event.stopPropagation()
-    const rect = event.currentTarget.getBoundingClientRect()
-    gesture.current = { x: event.clientX, y: event.clientY, start: current, size: vertical ? rect.height : rect.width, moved: false, id: event.pointerId }
-    event.currentTarget.setPointerCapture?.(event.pointerId)
-  }
-  const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    const g = gesture.current
-    if (!g || g.id !== event.pointerId) return
-    if (!g.moved && Math.hypot(event.clientX - g.x, event.clientY - g.y) < dragSlop) return
-    g.moved = true
-    const next = valueAt(g, event)
-    setDragging(next)
-    // Lights follow the finger: throttled updates while dragging, then one command on release.
-    if (live && ready && Date.now() - sent.current.at >= sliderThrottleMs) send(next)
-  }
-  const onPointerUp = (event: PointerEvent<HTMLDivElement>) => {
-    const g = gesture.current
-    gesture.current = null
-    if (!g || g.id !== event.pointerId) return
-    if (!g.moved) { toggle(); return }
-    const next = valueAt(g, event)
-    setDragging(null)
-    if (interactive) { settled.hold(next); send(next) }
-  }
+  // Relative drag: the full tile length covers the full range, from wherever the finger starts.
+  const range = useRangeGesture({
+    reported, min: node.min, max: node.max, step: node.step, axis: node.axis, mode: 'relative',
+    interactive, ready, canSend: !!arg, live, feedback: context.feedback, onTap: toggle,
+    onSend: next => context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg!]: next } }),
+  })
+  const { value, fraction, dragging } = range
+  const label = controlLabel(context)
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const step = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[event.key]
     if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggle(); return }
     if (step === undefined || !ready) return
     event.preventDefault()
-    send(fixed(clamp(current + step * node.step, node.min, node.max), node.step))
+    range.stepBy(step)
   }
   const shown = fixed(value, node.step)
   // On (its power, or any level without one) fills the glyph, like a lit switch.
@@ -276,9 +178,8 @@ function SurfaceSlider({ node, context, path, article, note, region }: Props<'sl
     <span className="hd2-level" aria-hidden><span className="hd2-level-fill" /><span className="hd2-level-edge" /><span className="hd2-level-edge" data-end /></span>
     <div className="hd2-surface" role={interactive ? 'slider' : 'meter'} tabIndex={interactive ? 0 : undefined} aria-label={label} aria-orientation={vertical ? 'vertical' : 'horizontal'}
       aria-valuemin={node.min} aria-valuemax={node.max} aria-valuenow={shown} aria-disabled={(interactive && !ready) || undefined} data-path={path}
-      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => { gesture.current = null; setDragging(null) }}
-      onKeyDown={onKeyDown}>
-      <Content node={node} context={{ ...(dragging ?? settled.value) === null ? context : showing(context, shown, node.value), surface: { dragging: dragging === null ? undefined : shown, lit: on, closedCover: isNumber(reported) && shown === 0 } }} path={path}
+      {...range.handlers} onKeyDown={onKeyDown}>
+      <Content node={node} context={{ ...(dragging ?? range.held) === null ? context : showing(context, shown, node.value), surface: { dragging: dragging === null ? undefined : shown, lit: on, closedCover: isNumber(reported) && shown === 0 } }} path={path}
         fallback={<div className="hd2-surface-content" data-fallback><span className="hd2-value" data-size="small">{display(shown)}</span></div>} />
     </div>
     {note}
