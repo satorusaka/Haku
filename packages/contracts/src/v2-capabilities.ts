@@ -370,6 +370,8 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
           properties: {
             play: { type: 'boolean' }, pause: { type: 'boolean' }, next: { type: 'boolean' },
             previous: { type: 'boolean' }, setVolume: { type: 'boolean' }, setPower: { type: 'boolean' },
+            // The player can jump to a position (HAK-161). Optional, so reports from before seek stay valid.
+            seek: { type: 'boolean' },
           },
           required: ['play', 'pause', 'next', 'previous', 'setVolume'],
         },
@@ -383,6 +385,8 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
       previous: { args: { type: 'object', properties: {} } },
       setVolume: { args: { type: 'object', properties: { volume: { type: 'integer', minimum: 0, maximum: 100 } }, required: ['volume'] } },
       setPower: { args: { type: 'object', properties: { isOn: { type: 'boolean' } }, required: ['isOn'] } },
+      // Jumps to a position in the current item, in seconds (HAK-161).
+      seek: { args: { type: 'object', properties: { position: { type: 'number', minimum: 0, maximum: 604800 } }, required: ['position'] } },
     },
   },
   {

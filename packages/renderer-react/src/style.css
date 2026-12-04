@@ -564,6 +564,11 @@
 [data-haku-display-theme] .hd2-progress-group[data-axis="vertical"] { flex-direction: column; align-items: center; gap: calc(var(--hd2-space) * 2); }
 [data-haku-display-theme] .hd2-stack[data-axis="horizontal"] > .hd2-progress-group[data-axis="vertical"] { align-self: stretch; }
 [data-haku-display-theme] .hd2-stack:not([data-axis="horizontal"]) > .hd2-progress-group[data-axis="vertical"] { flex: 1; }
+/* A seekable progress (HAK-161): a 44 px target centred on the thin bar, over the times beside it, which never take touches. */
+[data-haku-display-theme] .hd2-progress[data-seekable] { touch-action: none; }
+[data-haku-display-theme] .hd2-range-hit[data-overlay] { position: absolute; inset-block: calc(50% - 22px); inset-inline: 0; min-height: 0; cursor: pointer; }
+[data-haku-display-theme] .hd2-progress[data-axis="vertical"] > .hd2-range-hit[data-overlay] { inset-block: 0; inset-inline: calc(50% - 22px); }
+[data-haku-display-theme] .hd2-progress-group [data-scrubbing] { color: var(--hd2-primary); }
 [data-haku-display-theme] .hd2-progress-time { color: var(--hd2-secondary); font-size: var(--hd2-type-caption); line-height: 1.2; font-variant-numeric: tabular-nums; }
 [data-haku-display-theme] .hd2-range-track {
   position: relative; display: block; flex: 1; height: var(--hd2-range-size); border-radius: var(--hd2-range-radius);

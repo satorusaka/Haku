@@ -65,6 +65,23 @@ test('a light level confirms within a percent, and level 0 confirms as off (HAK-
   assert.equal(setLevel.safeParse({ level: 12.5 }).success, false)
 })
 
+test('a seek confirms when the position, counted on from when it was measured while playing, is within 2 s (HAK-161)', () => {
+  const supports = { play: true, pause: true, next: true, previous: true, setVolume: true, seek: true }
+  const confirm = confirmationFor('media.playback.v1', 'seek')
+  const now = Date.now()
+  const measured = new Date(now - 10_000).toISOString()
+  // Paused: the position as reported.
+  assert.equal(confirm({ position: 90 }, { state: 'paused', position: 89, positionAt: measured, supports }), true)
+  assert.equal(confirm({ position: 90 }, { state: 'paused', position: 80, positionAt: measured, supports }), false)
+  // Playing: 81 s measured 10 s ago is about 91 s now.
+  assert.equal(confirm({ position: 90 }, { state: 'playing', position: 81, positionAt: measured, supports }), true)
+  assert.equal(confirm({ position: 90 }, { state: 'playing', position: 60, positionAt: measured, supports }), false)
+  assert.equal(confirm({ position: 90 }, { state: 'playing', position: 90, supports }), false, 'a playing position needs the time it was measured')
+  assert.equal(confirm({ position: 90 }, { state: 'idle', supports }), false)
+  assert.ok(argumentsValidator('media.playback.v1', 'seek').safeParse({ position: 12.5 }).success)
+  assert.equal(argumentsValidator('media.playback.v1', 'seek').safeParse({ position: -1 }).success, false)
+})
+
 test('media play, pause and volume confirm against the report; skipping tracks settles on the provider answer', () => {
   const supports = { play: true, pause: true, next: true, previous: true, setVolume: true }
   assert.equal(confirmationFor('media.playback.v1', 'play')({}, { state: 'playing', supports }), true)

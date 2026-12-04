@@ -24,7 +24,7 @@ async function waitFor(predicate) {
 const speaker = (state, attributes = {}, last_updated = '2026-11-30T09:00:00.000000+00:00') => ({
   entity_id: 'media_player.kitchen', state, last_updated,
   attributes: {
-    friendly_name: 'Kitchen speaker', supported_features: 1 | 4 | 16 | 32 | 16384, volume_level: 0.35,
+    friendly_name: 'Kitchen speaker', supported_features: 1 | 2 | 4 | 16 | 32 | 16384, volume_level: 0.35,
     media_title: 'Blue in Green', media_artist: 'Miles Davis', media_album_name: 'Kind of Blue', source: 'Spotify',
     entity_picture: '/api/media_player_proxy/media_player.kitchen?token=secret-token&cache=4f2a', media_duration: 337,
     media_position: 12.5, media_position_updated_at: '2026-11-30T09:00:00+00:00', ...attributes,
@@ -36,7 +36,7 @@ test('a Home Assistant media player maps to media.playback.v1 without its access
   assert.deepEqual(playing, {
     state: 'playing', isOn: true, title: 'Blue in Green', artist: 'Miles Davis', album: 'Kind of Blue', source: 'Spotify',
     artwork: '/api/media_player_proxy/media_player.kitchen?cache=4f2a', duration: 337, position: 12.5,
-    positionAt: '2026-11-30T09:00:00.000Z', volume: 35, supports: { pause: true, setVolume: true, previous: true, next: true, play: true, setPower: false },
+    positionAt: '2026-11-30T09:00:00.000Z', volume: 35, supports: { pause: true, seek: true, setVolume: true, previous: true, next: true, play: true, setPower: false },
   })
   assert.ok(validMedia.safeParse(playing).success)
   assert.equal(mediaReport(speaker('buffering')).state, 'playing')
@@ -56,7 +56,7 @@ test('a Home Assistant media player maps to media.playback.v1 without its access
   }))
   assert.equal(odd.title.length, 256)
   assert.deepEqual([odd.volume, odd.duration, odd.position, odd.positionAt], [null, null, null, null])
-  assert.deepEqual(odd.supports, { pause: false, setVolume: false, previous: false, next: false, play: false, setPower: false })
+  assert.deepEqual(odd.supports, { pause: false, seek: false, setVolume: false, previous: false, next: false, play: false, setPower: false })
   assert.match(odd.artwork, /^\/api\/media_player_proxy\/media_player\.kitchen\?cache=[0-9a-f]{32}$/, 'remote pictures go through the proxy too')
   assert.ok(!odd.artwork.includes('abc'))
   assert.ok(validMedia.safeParse(odd).success)
@@ -161,10 +161,14 @@ test('Home Assistant serves media players and calendars, reports playback change
   assert.equal(await send(invocation('pause')), 'accepted')
   assert.equal(await send(invocation('next')), 'accepted')
   assert.equal(await send(invocation('setVolume', { volume: 60 })), 'accepted')
+  assert.equal(await send(invocation('seek', { position: 92.5 })), 'accepted')
   const calls = fixture.serviceCalls.filter(call => call.domain === 'media_player')
   assert.deepEqual(calls.map(call => [call.service, call.service_data]), [
-    ['media_pause', undefined], ['media_next_track', undefined], ['volume_set', { volume_level: 0.6 }],
+    ['media_pause', undefined], ['media_next_track', undefined], ['volume_set', { volume_level: 0.6 }], ['media_seek', { seek_position: 92.5 }],
   ])
+  // A seek needs one position within the capability's range (HAK-161).
+  assert.equal(session.invoke(invocation('seek', { position: -1 })), false)
+  assert.equal(session.invoke(invocation('seek', { position: 30, relative: true })), false)
   assert.deepEqual(calls[0].target, { entity_id: 'media_player.kitchen' })
   assert.equal(session.invoke(invocation('setVolume', { volume: 160 })), false)
   assert.equal(session.invoke(invocation('play', { now: true })), false)
