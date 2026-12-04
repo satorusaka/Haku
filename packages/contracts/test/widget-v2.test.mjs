@@ -658,10 +658,12 @@ test('segmented allows free-text options against an enum argument', () => {
   assert.ok(result.success, JSON.stringify(result.error?.issues))
 })
 
-test('segmented limit runs from 2 to 8', () => {
-  assert.equal(parse(modeWidget(segmented({ limit: 1 }))).success, false)
-  assert.equal(parse(modeWidget(segmented({ limit: 9 }))).success, false)
-  assert.ok(parse(modeWidget(segmented({ limit: 8 }))).success)
+test('segmented supports one to ten options and validates the row arrangement', () => {
+  for (const limit of [0, 11]) assert.equal(parse(modeWidget(segmented({ limit }))).success, false)
+  for (const arrangement of [undefined, 'row', 'stack', 'balanced']) {
+    for (const limit of [1, 10]) assert.ok(parse(modeWidget(segmented({ limit, arrangement }))).success)
+  }
+  assert.equal(parse(modeWidget(segmented({ arrangement: 'other' }))).success, false)
 })
 
 test('segmented may not sit in a repeat or in surface content', () => {

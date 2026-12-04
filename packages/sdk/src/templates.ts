@@ -184,6 +184,20 @@ export function Mode({ input, action, value, options, ...rest }: ModeOptions): L
   return { '4x1': Segmented(input, action, value, options, rest) }
 }
 
+export type SegmentedControlOptions = Omit<ModeOptions, 'limit' | 'arrangement'>
+
+/** Flush segments sized for each footprint. Each takes the first eligible options in source order. */
+export function SegmentedControl(config: SegmentedControlOptions): Layouts<'4x1' | '4x2' | '2x2' | '2x1' | '1x1'> {
+  const { input, action, value, options, ...rest } = config
+  return {
+    ...Mode(config),
+    '4x2': Segmented(input, action, value, options, { ...rest, limit: 10, arrangement: 'balanced' }),
+    '2x2': Segmented(input, action, value, options, { ...rest, limit: 2, arrangement: 'stack' }),
+    '2x1': Segmented(input, action, value, options, { ...rest, limit: 2 }),
+    '1x1': Segmented(input, action, value, options, { ...rest, limit: 1 }),
+  }
+}
+
 export type MediaOptions = {
   /** An input bound to media.playback.v1. */
   input: string

@@ -1,8 +1,8 @@
 // The segmented control (HAK-142): one option from a list, each a flush segment with the current one lit. A tap sends
 // the option as the action's text argument; the tapped segment lights at once and stays lit until the device settles it.
 import { useRef, useState, type KeyboardEvent } from 'react'
-import type { V2WidgetNode } from '@haku/contracts'
-import { evaluate, repeatEntries } from './expressions.ts'
+import { segmentedRows, v2WidgetBudgets, type V2WidgetNode, type V2WidgetPackage } from '@haku/contracts'
+import { evaluate, repeatEntries, type Scope } from './expressions.ts'
 import { namedIcons } from './icons.ts'
 import { optionLabel } from './list-stepper.ts'
 import { Icon } from './primitives.tsx'
@@ -13,6 +13,17 @@ import { available, controlArgument, type Context } from './widget.tsx'
 type Node = Extract<V2WidgetNode, { type: 'segmented' }>
 type Segment = { value: string; label: string; icon?: string }
 
+function segmentedEntries(node: Node, manifest: Pick<V2WidgetPackage, 'settings'>, scope: Scope, limit: number) {
+  return repeatEntries({ items: node.options, where: node.where, limit }, manifest, scope)
+    .filter((entry): entry is typeof entry & { item: string } => typeof entry.item === 'string')
+}
+
+/** Eligible and visible choices use the same list, filter, and order as the display. */
+export function segmentedOptionCounts(node: Node, manifest: Pick<V2WidgetPackage, 'settings'>, scope: Scope) {
+  const eligible = segmentedEntries(node, manifest, scope, v2WidgetBudgets.maxRepeatItems).length
+  return { eligible, visible: Math.min(eligible, node.limit) }
+}
+
 /**
  * The segments: the options that `where` keeps, up to `limit`, each with its label and icon. An icon is the Owner's
  * pick, then the device's (ADR-036), then the node's, then the fixed choice's; a label the device's, then the node's,
@@ -21,14 +32,13 @@ type Segment = { value: string; label: string; icon?: string }
 function segments(node: Node, context: Context): Segment[] {
   const picked = pickedIcons(node, context)
   const reported = reportedNames(node, context)
-  return repeatEntries({ items: node.options, where: node.where, limit: node.limit }, context.manifest, context.scope).flatMap(entry => {
-    if (typeof entry.item !== 'string') return []
+  return segmentedEntries(node, context.manifest, context.scope, node.limit).map(entry => {
     const value = entry.item
     const label = reported.labels.get(value) ?? (node.labels && Object.hasOwn(node.labels, value) ? node.labels[value]!
       : entry.itemLabel ?? (node.case === 'original' ? value : optionLabel(value)))
     const icon = Object.hasOwn(picked, value) ? picked[value] : reported.icons.get(value)
       ?? (node.icons && Object.hasOwn(node.icons, value) ? node.icons[value] : entry.itemIcon)
-    return [{ value, label, icon }]
+    return { value, label, icon }
   })
 }
 
@@ -57,15 +67,17 @@ export function Segmented({ node, context, path, common }: { node: Node; context
   const current = held.value ?? reported
   const arg = controlArgument(context, node.input, node.action)
   const options = segments(node, context)
+  const rows = segmentedRows(options.length, node.arrangement)
   const selected = options.findIndex(option => option.value === current)
-  const [focused, setFocused] = useState<number | null>(null)
+  const [focused, setFocused] = useState<string | null>(null)
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
   // Like a button: without a display to send to (a Studio preview, a display still connecting) the segments still draw,
   // lit and inert, so the layout matches the device. Only a unit that doesn't take the action hides them.
   if (context.onIntent && (!arg || !available(context, node.input, node.action))) return null
   const ready = !!context.onIntent && !!arg && context.scope.inputs[node.input]?.availability === 'ready'
   const show = node.show ?? 'label'
-  const tabStop = focused ?? (selected >= 0 ? selected : 0)
+  const focusedIndex = options.findIndex(option => option.value === focused)
+  const tabStop = focusedIndex >= 0 ? focusedIndex : Math.max(0, selected)
 
   const choose = (option: Segment) => {
     if (!ready || option.value === current) return
@@ -73,25 +85,50 @@ export function Segmented({ node, context, path, common }: { node: Node; context
     held.sent(option.value)
     context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg!]: option.value } })
   }
-  const keyDown = (event: KeyboardEvent, index: number) => {
-    const last = options.length - 1
-    const next = ({ ArrowRight: index + 1, ArrowDown: index + 1, ArrowLeft: index - 1, ArrowUp: index - 1, Home: 0, End: last } as Record<string, number>)[event.key]
+  const keyDown = (event: KeyboardEvent, index: number, row: number, start: number) => {
+    const next = focusIndex(event.key, index, row, start, rows, options.length)
     if (next !== undefined) {
       event.preventDefault()
-      const to = Math.min(last, Math.max(0, next))
-      setFocused(to)
-      buttons.current[to]?.focus()
+      buttons.current[next]?.focus()
     } else if (event.key === ' ' || event.key === 'Enter') {
       event.preventDefault()
       choose(options[index]!)
     }
   }
 
-  return <div key={path} {...common} className="hd2-segmented" role="radiogroup" aria-label={controlLabel(context)} data-path={path}>
-    {options.map((option, index) => <SegmentButton key={option.value} option={option} show={show} lit={index === selected} ready={ready}
+  const drawRow = (row: number, start: number, count: number) => options.slice(start, start + count).map((option, col) => {
+    const index = start + col
+    return <SegmentButton key={option.value} option={option} show={show} lit={index === selected} ready={ready}
       tabIndex={index === tabStop ? 0 : -1} buttonRef={element => { buttons.current[index] = element }}
-      onChoose={() => choose(option)} onKeyDown={event => keyDown(event, index)} onFocus={() => setFocused(index)} />)}
+      onChoose={() => choose(option)} onKeyDown={event => keyDown(event, index, row, start)} onFocus={() => setFocused(option.value)} />
+  })
+  let start = 0
+  return <div key={path} {...common} className="hd2-segmented" role="radiogroup" aria-label={controlLabel(context)} data-path={path}>
+    {rows.length <= 1 ? drawRow(0, 0, options.length) : rows.map((count, row) => {
+      const segments = drawRow(row, start, count)
+      start += count
+      return <div className="hd2-segment-row" key={row}>{segments}</div>
+    })}
   </div>
+}
+
+function focusIndex(key: string, index: number, row: number, start: number, rows: readonly number[], total: number) {
+  const count = rows[row]!
+  switch (key) {
+    case 'Home': return 0
+    case 'End': return total - 1
+    case 'ArrowLeft': return Math.max(start, index - 1)
+    case 'ArrowRight': return Math.min(start + count - 1, index + 1)
+    case 'ArrowUp':
+    case 'ArrowDown': {
+      const direction = key === 'ArrowUp' ? -1 : 1
+      if (rows.length === 1) return Math.min(total - 1, Math.max(0, index + direction))
+      const nextCount = rows[row + direction]
+      if (nextCount === undefined) return index
+      const nextStart = direction < 0 ? start - nextCount : start + count
+      return nextStart + Math.floor((index - start + 0.5) * nextCount / count)
+    }
+  }
 }
 
 function SegmentButton({ option, show, lit, ready, tabIndex, buttonRef, onChoose, onKeyDown, onFocus }: {

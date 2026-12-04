@@ -1,10 +1,10 @@
 // Target-size guidance (ADR-032, HAK-139): a target aims for one grid cell (1u) and never drops below 44 CSS px; three
 // targets in 2u are fine. The SDK preview measures each layout and warns; validation never rejects on size.
+import { targetFits, targetFloor } from '@haku/contracts'
+
+export { targetFloor, targetRowsFit } from '@haku/contracts'
 
 export type TargetRect = { left: number; top: number; width: number; height: number }
-
-/** The hard floor for any target, in CSS px at 100% zoom. */
-export const targetFloor = 44
 
 /**
  * Warnings for a layout's targets, measured in CSS px. `cell` is the 1u cell size and `scale` the zoom (1 at 100%).
@@ -13,12 +13,12 @@ export const targetFloor = 44
  */
 export function targetWarnings(tile: TargetRect, targets: TargetRect[], cell: number, scale = 1): string[] {
   const warnings: string[] = []
-  const floor = targetFloor * scale - 0.5
   const px = (value: number) => Math.round(value / scale)
   targets.forEach((target, index) => {
     const name = `Target ${index + 1}`
-    if (target.width < floor || target.height < floor) {
-      warnings.push(`${name} is ${px(target.width)} × ${px(target.height)} px, under the ${targetFloor} px floor.`)
+    if (!targetFits(target.width, target.height)) {
+      const cssPx = (value: number) => Number(value.toFixed(2))
+      warnings.push(`${name} is ${cssPx(target.width)} × ${cssPx(target.height)} px, under the ${targetFloor} px floor.`)
     }
     const outside = target.left < tile.left - 0.5 || target.top < tile.top - 0.5
       || target.left + target.width > tile.left + tile.width + 0.5 || target.top + target.height > tile.top + tile.height + 0.5
@@ -47,6 +47,6 @@ export function measureTargets(article: Element, cell: number, scale = 1): strin
     const r = element.getBoundingClientRect()
     return { left: r.left, top: r.top, width: r.width, height: r.height }
   }
-  const targets = Array.from(article.querySelectorAll('.hd2-button, .hd2-half, .hd2-toggle, .hd2-slider, .hd2-stepper button'))
+  const targets = Array.from(article.querySelectorAll('.hd2-button, .hd2-half, .hd2-toggle, .hd2-slider, .hd2-stepper button, .hd2-segment'))
   return targetWarnings(rect(article), targets.map(rect), cell, scale)
 }

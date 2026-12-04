@@ -517,6 +517,11 @@
    or both, the label then set as a caption under the icon. The focused segment rings itself, inside its edges. */
 [data-haku-display-theme] .hd2:has(> .hd2-segmented) { padding: 0; }
 [data-haku-display-theme] .hd2-segmented { display: flex; align-self: stretch; flex: 1 1 auto; width: 100%; min-height: 0; }
+[data-haku-display-theme] .hd2-segmented:has(> .hd2-segment-row) { flex-direction: column; }
+[data-haku-display-theme] .hd2-segment-row { position: relative; display: flex; flex: 1 1 0; min-height: 44px; }
+[data-haku-display-theme] .hd2-segment-row + .hd2-segment-row::before {
+  content: ""; position: absolute; inset: 0 0 auto; height: 1px; background: var(--hd2-hairline); pointer-events: none;
+}
 [data-haku-display-theme] .hd2-segment {
   display: flex; flex: 1 1 0; flex-direction: column; align-items: center; justify-content: center; gap: var(--hd2-space);
   min-width: 44px; min-height: 44px; padding: 0 var(--hd2-space); border: 0; border-radius: 0; background: none;
