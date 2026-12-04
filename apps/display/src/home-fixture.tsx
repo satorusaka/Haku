@@ -18,7 +18,7 @@ const pkg = (key: string, capability: string, layouts: Record<string, V2WidgetNo
   layouts: Object.entries(layouts).map(([footprint, root]) => ({ footprint, root })),
 })
 
-type Tile = { name: string; col: number; row: number; cols: number; rows: number; pkg: V2WidgetPackage; value?: unknown; actions?: string[]; label?: string; input?: string; settings?: Record<string, unknown>; iconSize?: number }
+type Tile = { name: string; col: number; row: number; cols: number; rows: number; pkg: V2WidgetPackage; value?: unknown; actions?: string[]; label?: string; input?: string; settings?: Record<string, unknown>; iconSize?: number; nextArtwork?: string }
 const builtin = (key: keyof typeof builtins) => builtins[key].package
 const hourAt = (hour: number) => `2026-11-21T${String(hour).padStart(2, '0')}:00:00`
 /** A weather.forecast.v1 report with hours given as [hour, temperature, chance of rain], in the display's local time. */
@@ -87,7 +87,7 @@ const idle = { state: 'idle', title: null, artist: null, artwork: null, duration
   supports: { play: true, pause: true, next: true, previous: true, setVolume: true, setPower: true } }
 const mediaActions = ['previous', 'play', 'pause', 'next', 'setPower', 'setVolume']
 /** The Sketch Media catalog, drawn on the reference display pitch. */
-export function mediaTiles(state: 'playing' | 'idle' | 'long'): Tile[] {
+export function mediaTiles(state: 'playing' | 'idle' | 'long', cover: string | null = null): Tile[] {
   const value = state === 'idle' ? idle : state === 'long'
     ? { ...playing, title: 'Night Drive through the city before the morning comes', artist: 'Analog Coast and the Midnight Orchestra' }
     : playing
@@ -100,7 +100,10 @@ export function mediaTiles(state: 'playing' | 'idle' | 'long'): Tile[] {
     { col: 11.7, row: 0, cols: 4, rows: 6 },
   ].map(tile => ({
     ...tile, name: `Media ${tile.cols}x${tile.rows}`, pkg: builtin('media'), input: 'media',
-    value: tile.rows === 1 || tile.cols === 2 ? { ...value, artwork: null } : value,
+    value: cover === 'missing' ? { ...value, artwork: null }
+      : cover === 'failed' ? { ...value, artwork: '/display/fixture-media-artwork.svg' }
+      : cover === 'available' || (tile.rows !== 1 && tile.cols !== 2) ? value : { ...value, artwork: null },
+    nextArtwork: cover === 'failed' ? playing.artwork : undefined,
     actions: mediaActions,
     label: state === 'long' ? 'HomePod Mini in the upstairs living room and dining area' : 'HomePod Mini',
   }))
@@ -146,6 +149,7 @@ function HomeTile({ tile, index, style }: { tile: Tile; index: number; style: Di
         if ('fanMode' in args) next.fanMode = args.fanMode
         if (intent.action === 'pause') next.state = 'paused'
         if (intent.action === 'play') next.state = 'playing'
+        if (tile.nextArtwork && (intent.action === 'next' || (tile.cols === 2 && intent.action === 'play'))) next.artwork = tile.nextArtwork
         return next
       })} />
   </div>

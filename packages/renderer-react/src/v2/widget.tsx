@@ -7,6 +7,7 @@ import { statusTone, type DisplayWidget, type LightFeedback, type StatusTone } f
 /** A control's request: an action its input's capability declares, with arguments the server checks against that action's schema. */
 export type WidgetIntent = Pick<V1CommandRequest, 'instanceId' | 'inputKey' | 'action' | 'args'>
 import { display, evaluate, settingValues, truthy, type Scope } from './expressions.ts'
+import { ArtworkImage, isMediaArtwork } from './artwork.tsx'
 import { renderPrimitive } from './primitives.tsx'
 import { SurfaceArticle } from './surface-control.tsx'
 import { Segmented } from './segmented.tsx'
@@ -73,13 +74,20 @@ export function resolveColor(color: V2Color | undefined, context: Context, accen
 
 /** The container background after the replacement rules: Glass and Tinted keep the system surface. */
 const hexColor = /^#[0-9a-f]{6}$/i
+const imageScrims = { low: '#0000 67%, #0007', edges: '#0008, #0000 30%, #0000 62%, #0008', default: '#0000 30%, #000a' }
+
+type WidgetBackground = {
+  style: CSSProperties
+  on?: 'light' | 'dark' | 'custom'
+  artwork?: { src: string; scrim: string }
+}
 
 /**
  * The widget's own background. A colour or gradient (ADR-032) is clamped to mid brightness and kept in every
  * appearance, Glass (at about 85%, blurred), Tinted and Low power; the satin sheen, rim and shadow go on top and text on
  * it is white. An image keeps a dark scrim.
  */
-function background(context: Context, bg: V2WidgetPackage['layouts'][number]['background'], sampled?: string): { style: CSSProperties; on?: 'light' | 'dark' | 'custom' } {
+function background(context: Context, bg: V2WidgetPackage['layouts'][number]['background'], sampled?: string): WidgetBackground {
   const { surface, rendering, appearance } = context.style
   if (!bg || bg.kind === 'system') return { style: {} }
   // A background that applies only sometimes (Media while something plays) leaves the system surface the rest of the time.
@@ -106,8 +114,10 @@ function background(context: Context, bg: V2WidgetPackage['layouts'][number]['ba
   const url = 'asset' in bg.source ? context.manifest.assets?.images?.[bg.source.asset]?.path : evaluate(bg.source, context.scope)
   if (typeof url !== 'string' || !url) return { style: {} }
   const src = 'asset' in bg.source ? context.assetUrl(url) : url
+  const scrim = `linear-gradient(${imageScrims[bg.scrim === 'low' || bg.scrim === 'edges' ? bg.scrim : 'default']})`
+  if (isMediaArtwork(bg.source, context.manifest.inputs)) return { style: {}, artwork: { src: src.trim(), scrim } }
   return { on: 'dark', style: {
-    backgroundImage: `linear-gradient(${bg.scrim === 'low' ? '#0000 67%, #0007' : bg.scrim === 'edges' ? '#0008, #0000 30%, #0000 62%, #0008' : '#0000 30%, #000a'}), url("${src.replace(/["\\]/g, '')}")`,
+    backgroundImage: `${scrim}, url("${src.replace(/["\\]/g, '')}")`,
     backgroundSize: 'cover', backgroundPosition: 'center',
   } }
 }
@@ -376,8 +386,14 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
   </span>
   // A read-only surface control keeps its state and drops the pressed depth instead of carrying a tag (ADR-032); the
   // switch still announces itself as unavailable.
-  if (v2IsSurfaceControl(root)) return <SurfaceArticle node={root} context={context} path="root" article={article} note={note === 'Read-only' ? undefined : tag} />
+  const artworkLayer = bg.artwork?.src && <span className="hd2-artwork-backdrop" aria-hidden
+    style={{ '--hd2-artwork-scrim': bg.artwork.scrim } as CSSProperties}>
+    <ArtworkImage key={bg.artwork.src} src={bg.artwork.src} />
+  </span>
+  if (v2IsSurfaceControl(root)) return <SurfaceArticle node={root} context={context} path="root" article={article}
+    note={<>{artworkLayer}{note === 'Read-only' ? undefined : tag}</>} />
   return <article {...article}>
+    {artworkLayer}
     {root ? renderNode(root, context, 'root') : <span className="hd2-text" data-role="caption">Unsupported size</span>}
     {tag}
   </article>
