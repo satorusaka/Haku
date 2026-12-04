@@ -17,18 +17,20 @@ const next = templates.mediaSkip('media', 'next')
 const playPause = templates.mediaPlayPause('media')
 const transport = templates.mediaTransport('media')
 
-const progress = (showTimes = false) => templates.mediaProgress('media', showTimes)
+// Where it shows the times, the bar scrubs to a position if the player reports supports.seek; the elapsed time shows
+// where a drag lands. The compact layouts keep a read-only bar: they have no times to show, and no room for a 44 px
+// scrub band beside their transport.
+const progress = (showTimes = false) => templates.mediaProgress('media', showTimes, { seek: showTimes })
 const power = Button('media', 'setPower', {
   icon: { name: 'power' }, args: { isOn: not(bind('media.isOn')) }, when: and(setting('powerButton'), bind('media.supports.setPower')),
 })
-const volume = HStack([
-  Icon('volume-low', { color: 'secondary', size: 'small' }),
-  Slider('media', 'setVolume', bind('media.volume'), { min: 0, max: 100 }, { presentation: 'track' }),
-  Icon('volume-high', { color: 'secondary', size: 'small' }),
-], { id: 'volume', gap: 2.5, when: bind('media.supports.setVolume') })
+// A groove with its glyphs at the ends: 16 px, 10 px from the groove, outside the drag area.
+const volume = Slider('media', 'setVolume', bind('media.volume'), { min: 0, max: 100 }, {
+  id: 'volume', presentation: 'groove', icons: { low: { name: 'volume-low' }, high: { name: 'volume-high' } }, when: bind('media.supports.setVolume'),
+})
 
 export default defineWidget({
-  key: 'haku.media', release: '4.2.3', title: 'Media',
+  key: 'haku.media', release: '4.3.0', title: 'Media',
   inputs: { media: 'media.playback.v1' },
   settings: { label: text('Name', 'Now playing'), powerButton: toggle('Power button', true) },
   palette: templates.mediaPalette,
@@ -46,14 +48,16 @@ export default defineWidget({
     },
     '4x2': templates.Media({ input: 'media', label: player })['4x2'],
     '4x4': {
+      // 16 px on every side: the end glyphs, the text and the progress all line up 16 px in, and the times sit 16 px up.
+      padding: 4,
       background: { kind: 'image', source: { bind: 'media.artwork' }, scrim: 'edges', when: not(idle) },
       root: VStack([
-        HStack([Icon('speaker'), Label(player, { ...singleLine, color: 'primary', grow: true }), power], { id: 'player-header', gap: 1.5, inset: 2.5 }),
+        HStack([Icon('speaker'), Label(player, { ...singleLine, color: 'primary', grow: true }), power], { id: 'player-header', gap: 1.5 }),
         Spacer(),
-        // The header and this row sit in from the sides as far as the header sits from the top; the progress keeps the full width.
-        HStack([details({ grow: true }), transport], { gap: 1, inset: 2.5 }),
+        HStack([details({ grow: true }), transport], { gap: 1 }),
+        // The bar's scrub band and the transport targets sit 44 px apart, centre to centre; the spacer above takes up the slack.
         progress(true),
-      ], { gap: 2, align: 'stretch' }),
+      ], { gap: 6, align: 'stretch' }),
     },
     '6x3': {
       padding: 5,
@@ -61,15 +65,21 @@ export default defineWidget({
         artwork,
         VStack([
           VStack([
-            Title(join(' — ', title, artist), singleLine),
-            Label(status, { ...singleLine, when: status }),
-            Label(player, { ...singleLine, when: not(status) }),
-          ], { gap: 0.5 }),
-          progress(true),
+            VStack([
+              Title(join(' — ', title, artist), singleLine),
+              Label(status, { ...singleLine, when: status }),
+              Label(player, { ...singleLine, when: not(status) }),
+            ], { gap: 0.5 }),
+            progress(true),
+          ], { gap: 6, align: 'stretch' }),
+          // The free height splits 2 : 3 around the transport, so its glyphs sit midway between the progress bar and the
+          // volume groove, with the times hanging under the bar. The volume ends at the artwork's bottom edge.
+          Spacer(), Spacer(),
           // The transport keeps its natural width, centred under the progress.
           HStack([transport], { gap: 0, justify: 'center' }),
+          Spacer(), Spacer(), Spacer(),
           volume,
-        ], { gap: 0, align: 'stretch', justify: 'between', grow: true }),
+        ], { gap: 0, align: 'stretch', grow: true }),
       ], { gap: 4, align: 'stretch' }),
     },
     '4x6': {
@@ -77,13 +87,16 @@ export default defineWidget({
       root: VStack([
         VStack([Image(bind('media.artwork'), { fit: 'fill', aspect: 'square' })], { id: 'cover', gap: 0, grow: true }),
         VStack([
-          details({ align: 'center', gap: 0.5 }),
-          progress(true),
-          // Power and an empty slot of the same width either side, so the transport sits in the middle.
-          HStack([HStack([power], { gap: 0, grow: true }), transport, HStack([Spacer()], { gap: 0, grow: true })], { id: 'player-controls', gap: 0 }),
-          volume,
-        ], { gap: 2, align: 'stretch' }),
-      ], { gap: 3, align: 'stretch' }),
+          // 14 px between the text and the bar and between the times and the glyphs. The glyphs and the groove sit
+          // 44 px apart, centre to centre, so their targets meet without overlapping.
+          VStack([details({ align: 'center', gap: 0.5 }), progress(true)], { gap: 3.5, align: 'stretch' }),
+          VStack([
+            // Power and an empty slot of the same width either side, so the transport sits in the middle.
+            HStack([HStack([power], { gap: 0, grow: true }), transport, HStack([Spacer()], { gap: 0, grow: true })], { id: 'player-controls', gap: 0 }),
+            volume,
+          ], { gap: 6, align: 'stretch' }),
+        ], { gap: 3.5, align: 'stretch', inset: 1 }),
+      ], { gap: 3.5, align: 'stretch' }),
     },
   },
   preview: {
@@ -91,7 +104,7 @@ export default defineWidget({
       media: {
         state: 'playing', title: 'Night Drive', artist: 'Analog Coast', album: 'Coastlines', source: 'Kitchen speaker',
         artwork: null, duration: 248, position: 100, positionAt: '2026-11-30T09:00:00.000Z', volume: 35,
-        isOn: true, supports: { play: true, pause: true, next: true, previous: true, setVolume: true, setPower: true },
+        isOn: true, supports: { play: true, pause: true, next: true, previous: true, setVolume: true, setPower: true, seek: true },
       },
     },
   },

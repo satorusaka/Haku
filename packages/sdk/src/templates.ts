@@ -218,7 +218,8 @@ export function Media({ input, label = 'Now playing' }: MediaOptions): Layouts<'
           HStack([mediaTransport(input)], { gap: 0, justify: 'center' }),
           // The position counts forward from the last report while playing.
           mediaProgress(input),
-        ], { gap: 1.5, align: 'stretch' }),
+        // The glyphs take only their own height (their targets reach past the row), so this gap keeps them 16 px off the bar.
+        ], { gap: 4, align: 'stretch' }),
       ], { gap: 0, align: 'stretch' }),
     ], { gap: 3.5, align: 'stretch' }),
   }

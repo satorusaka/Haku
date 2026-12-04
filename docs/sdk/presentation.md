@@ -92,7 +92,7 @@ Layout options, all in grid units so they scale with the display (no pixel sizes
 
 A button may use a `disabled` expression to stay visible and prevent activation while the expression is true. Use `when` to control whether the button is drawn.
 
-A glyph-only button inside a tile (no `presentation`) is a target two thirds of a cell wide (three in 2u), never under 44 px. At either end of a horizontal stack it reaches into the inset, so its glyph lines up with the content edge, the same edge as a progress bar or title.
+A glyph-only button inside a tile (no `presentation`) is a target two thirds of a cell wide (three in 2u), never under 44 px. At either end of a horizontal stack it reaches into the inset, so its glyph lines up with the content edge, the same edge as a progress bar or title. In height it takes only its glyph's room: the 44 px target reaches past its row, so rows sit as close as their glyphs and a top row's glyph lines up with the tile's inset. Space rows that hold targets at least 44 px apart, centre to centre, so their targets don't overlap.
 
 A `progress` node can set `showTimes: true` to display elapsed and remaining time using the same clock as the bar. When its `placeholder` expression is true, it displays an empty track and `--:--` for any time labels. A `progress` bar draws in the `bar` style described below.
 
@@ -104,7 +104,7 @@ A nested `slider` (one inside a tile, not at the layout root) is an inline range
 - `bar`: for values you mostly read. A 4 px bar with no knob that grows to 10 px while dragging.
 - `track`: the older name for `groove`. It still validates, but new packages should use `groove`.
 
-Both draw in the content colour, never the key colour, and keep a 44 px hit area across the track. A tap sets the value at that point and a drag follows the finger; the value is sent on release, or every half second while dragging a light. Arrow keys step, Page Up and Page Down step by ten, and Home and End go to the ends. An inline slider can take `icons: { low, high }`, glyphs drawn at the start and end of its track. They sit outside its hit area, so a drag maps over the track alone. Surface sliders draw their content instead and take no icons.
+Both draw in the content colour, never the key colour, and keep a 44 px hit area across the track. A horizontal slider takes 16 px of height, the size of its glyphs, and its hit area reaches past the row like a glyph button's target. A tap sets the value at that point and a drag follows the finger; the value is sent on release, or every half second while dragging a light. Arrow keys step, Page Up and Page Down step by ten, and Home and End go to the ends. An inline slider can take `icons: { low, high }`, glyphs drawn at the start and end of its track. They sit outside its hit area, so a drag maps over the track alone. Surface sliders draw their content instead and take no icons.
 
 An inline slider or a `progress` can set `axis: "vertical"`. It then fills from the bottom, takes the height its column gives it (never less than two cells), and its 44 px hit area extends into the tile's padding so the lane sits 20 px from the tile edge. While a vertical groove is dragged, its value shows in place of the `high` glyph. A vertical `progress` with `showTimes` puts the remaining time above the bar and the elapsed time below it.
 
