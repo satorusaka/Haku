@@ -69,17 +69,21 @@ export default defineWidget({
         artwork,
         VStack([
           VStack([
-            Title(join(' — ', title, artist), singleLine),
-            Label(status, { ...singleLine, when: status }),
-            Label(player, { ...singleLine, when: not(status) }),
-          ], { gap: 0.5 }),
-          progress(true),
+            VStack([
+              Title(join(' — ', title, artist), singleLine),
+              Label(status, { ...singleLine, when: status }),
+              Label(player, { ...singleLine, when: not(status) }),
+            ], { gap: 0.5 }),
+            progress(true),
+          ], { gap: 6, align: 'stretch' }),
+          // The free height splits 2 : 3 around the transport, so its glyphs sit midway between the progress bar and the
+          // volume groove, with the times hanging under the bar. The volume ends at the artwork's bottom edge.
+          Spacer(), Spacer(),
           // The transport keeps its natural width, centred under the progress.
           HStack([transport], { gap: 0, justify: 'center' }),
+          Spacer(), Spacer(), Spacer(),
           volume,
-        // Evenly spaced rows over the artwork's height; the glyphs and the groove take only their own height, so the
-        // volume sits at the artwork's bottom edge with its target reaching into the inset.
-        ], { gap: 0, align: 'stretch', justify: 'between', grow: true }),
+        ], { gap: 0, align: 'stretch', grow: true }),
       ], { gap: 4, align: 'stretch' }),
     },
     '4x6': {
