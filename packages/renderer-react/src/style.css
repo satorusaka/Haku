@@ -514,7 +514,9 @@
 [data-haku-display-theme] .hd2-segment:active:not([data-lit]):not([aria-disabled]) { background: color-mix(in oklch, var(--hd2-pressed-bottom) 70%, transparent); }
 [data-haku-display-theme] .hd2-segment:active:not([aria-disabled]) > * { transform: translateY(1px); }
 [data-haku-display-theme] .hd2-segment[aria-disabled] { cursor: default; }
-[data-haku-display-theme] .hd2-segment .hd2-icon { width: calc(var(--hd2-space) * 3.25); height: calc(var(--hd2-space) * 3.25); color: currentColor; }
+/* Icons at the system glyph size, as Climate's mode chips draw them; over a caption they step down to 20 px. */
+[data-haku-display-theme] .hd2-segment .hd2-icon { width: var(--hd2-icon); height: var(--hd2-icon); color: currentColor; }
+[data-haku-display-theme] .hd2-segment[data-show="both"] .hd2-icon { width: calc(var(--hd2-space) * 5); height: calc(var(--hd2-space) * 5); }
 [data-haku-display-theme] .hd2-segment-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-haku-display-theme] .hd2-segment[data-show="both"] .hd2-segment-label { font: 400 var(--hd2-type-caption)/calc(14 / 11) "Geist Mono Variable", ui-monospace, monospace; text-transform: uppercase; }
 [data-haku-display-theme] .hd2 .hd2-segment:focus-visible { outline: 2px solid var(--hd2-accent); outline-offset: -4px; }

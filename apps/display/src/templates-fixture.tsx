@@ -83,6 +83,10 @@ const setpoint = Stepper({ input: 'x', action: 'setTarget', value: bind('x.targe
 const indoor = Readout({ label: name, value: bind('x.value'), detail: bind('x.detail') })
 const media = Media({ input: 'x' })
 const mode = Mode({ input: 'x', action: 'setMode', value: bind('x.mode'), options: 'x.modes' })
+// The segmented control's icon looks (HAK-142): icons alone, named by their labels, and icons over their labels.
+const modeIcons = { auto: 'climate-auto', cool: 'snow', dry: 'droplet', fan: 'wind' } as const
+const modeIconOnly = Mode({ input: 'x', action: 'setMode', value: bind('x.mode'), options: 'x.modes', icons: modeIcons, show: 'icon' })
+const modeIconLabel = Mode({ input: 'x', action: 'setMode', value: bind('x.mode'), options: 'x.modes', icons: modeIcons, show: 'both' })
 const group = Switch({ input: 'x', value: bind('x.isOn'), name, icon: 'bulb', group: { mixed: true, count: '2 of 4' } })
 
 const u1 = 70.4, u2 = 148.8, u4 = 305.6, v1 = 69.33, v2 = 146.67
@@ -125,6 +129,9 @@ export const tiles: Tile[] = [
   { name: 'State · Read-only', x: 731.2, y: 900, ...size(u2, v1), pkg: pkg('switch', 'fixture.dimmer.v1', only(light, '2x1')), value: { isOn: true }, actions: [], label: 'Hall' },
   { name: 'State · Mixed', x: 904, y: 900, ...size(u2, v1), pkg: pkg('switch', 'fixture.dimmer.v1', only(group, '2x1')), value: { isOn: true }, actions: ['setPower'], label: 'Kitchen' },
   { name: 'State · Mixed 2×2', x: 1076.8, y: 900, ...size(u2, v2), pkg: pkg('switch', 'fixture.dimmer.v1', only(group, '2x2')), value: { isOn: true }, actions: ['setPower'], label: 'Kitchen' },
+  // Segmented icon looks, below the states.
+  { name: 'Segmented 4×1 · Icons', x: 40, y: 1012, ...size(u4, v1), pkg: pkg('mode', 'fixture.mode.v1', only(modeIconOnly, '4x1')), value: { mode: 'cool', modes: ['auto', 'cool', 'dry', 'fan'] }, actions: ['setMode'], label: 'Mode' },
+  { name: 'Segmented 4×1 · Icon and label', x: 369.6, y: 1012, ...size(u4, v1), pkg: pkg('mode', 'fixture.mode.v1', only(modeIconLabel, '4x1')), value: { mode: 'dry', modes: ['auto', 'cool', 'dry', 'fan'] }, actions: ['setMode'], label: 'Mode' },
 ]
 
 /** The board's placeholder artwork: a blue to rust gradient. */
@@ -140,6 +147,7 @@ const captions: { text: string; x: number; y: number }[] = [
   { text: 'SLIDER  ·  whole tile is the track, edge-lit level', x: 40, y: 452 }, { text: 'STEPPER 2×2  ·  tap a half', x: 1006.4, y: 452 },
   { text: 'MODE 4×1', x: 40, y: 652 }, { text: 'READOUT  ·  no well', x: 369.6, y: 652 }, { text: 'MEDIA 4×2', x: 715.2, y: 652 },
   { text: 'STATES  ·  stale, unavailable, sending, failed, read-only, mixed', x: 40, y: 880 },
+  { text: 'SEGMENTED 4×1  ·  show icon, show both', x: 40, y: 992 },
 ]
 
 export const pages: Record<Theme, { style: Partial<DisplayStyle>; page: CSSProperties }> = {
