@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip"
 import { Checkbox } from "@/components/ui/checkbox"
 import { cn } from "@/lib/utils"
-import { fieldLabel, isIconName, reportedAt, type SettingContext } from "./setting-field"
+import { fieldLabel, isIconName, reportedAt, reportedOptionNames, type SettingContext } from "./setting-field"
 
 type ListDeclaration = Extract<V2SettingDeclaration, { kind: "list" }>
 type Row = { value: string; label: string; icon?: string; ticked: boolean; offered: boolean; known: boolean }
@@ -34,16 +34,18 @@ export function ListSetting({ name, declaration, value, onChange, context }: {
     const report = context.boundValues?.[input]
     return report === undefined ? null : strings(reportedAt(report, field))
   }
-  const available = Array.isArray(choices)
-    ? choices.map(choice => ({ ...choice, icon: choice.icon as string | undefined }))
-    : (live(choices.from.input, choices.from.field) ?? []).map(item => ({ value: item, label: item, icon: undefined as string | undefined }))
+  const reported = fromInput ? live(choices.from.input, choices.from.field) : null
+  const labels = fromInput ? reportedOptionNames(context.boundValues?.[choices.from.input], choices.from.field, "labels") : null
+  const available: { value: string; label: string; icon?: string }[] = fromInput
+    ? (reported ?? []).map(item => ({ value: item, label: labels?.get(item) ?? item }))
+    : choices
   // Fixed choices the unit doesn't report can't be ticked. Without a bound unit nothing is known, so nothing is held back.
   const offeredList = declaration.offeredBy ? live(declaration.offeredBy.input, declaration.offeredBy.field) : null
   const offered = (item: string) => offeredList === null || offeredList.includes(item)
 
   // Until the resource reports its options nothing is known, so saved items show neutrally instead of "No longer offered".
   // An unbound input needs a resource; a bound one is waiting for the device.
-  const unbound = fromInput && live(choices.from.input, choices.from.field) === null
+  const unbound = fromInput && reported === null
   const bound = fromInput && (context.boundInputs ?? Object.keys(context.boundValues ?? {})).includes(choices.from.input)
   const following = value === null
   const explicit = Array.isArray(value) ? strings(value) : []

@@ -532,8 +532,13 @@
 /* Icons at the system glyph size, as Climate's mode chips draw them; over a caption they step down to 20 px. */
 [data-haku-display-theme] .hd2-segment .hd2-icon { width: var(--hd2-icon); height: var(--hd2-icon); color: currentColor; }
 [data-haku-display-theme] .hd2-segment[data-show="both"] .hd2-icon { width: calc(var(--hd2-space) * 5); height: calc(var(--hd2-space) * 5); }
-[data-haku-display-theme] .hd2-segment-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-[data-haku-display-theme] .hd2-segment[data-show="both"] .hd2-segment-label { font: 400 var(--hd2-type-caption)/calc(14 / 11) "Geist Mono Variable", ui-monospace, monospace; text-transform: uppercase; }
+[data-haku-display-theme] .hd2-segment-label {
+  display: -webkit-box; max-width: 100%; overflow: hidden; overflow-wrap: anywhere; line-height: 1.15; text-align: center; text-wrap: balance;
+  -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+}
+[data-haku-display-theme] .hd2-segment[data-show="both"] .hd2-segment-label {
+  font: 400 var(--hd2-type-caption)/calc(14 / 11) "Geist Mono Variable", ui-monospace, monospace; text-transform: uppercase;
+}
 [data-haku-display-theme] .hd2 .hd2-segment:focus-visible { outline: 2px solid var(--hd2-accent); outline-offset: -4px; }
 /* A mode chip (Climate): a bare 24 px glyph in a 40 px round target; the selected one sits on its disc and keeps the glyph Regular.
    The target reaches 2 px past the chip, to the 44 px floor. */

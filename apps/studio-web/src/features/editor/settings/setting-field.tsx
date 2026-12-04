@@ -28,6 +28,18 @@ export function reportedAt(report: unknown, path: string): unknown {
   return path.split(".").reduce<unknown>((at, key) => at && typeof at === "object" ? (at as Record<string, unknown>)[key] : undefined, report)
 }
 
+/** Optional display metadata beside a reported option list, keyed by its original values (ADR-036). */
+export function reportedOptionNames(report: unknown, field: string, kind: "labels" | "icons") {
+  const metadata = reportedAt(report, [...field.split(".").slice(0, -1), kind].join("."))
+  const names = new Map<string, string>()
+  if (metadata && typeof metadata === "object" && !Array.isArray(metadata)) {
+    for (const [option, name] of Object.entries(metadata)) {
+      if (typeof name === "string" && name.trim()) names.set(option, name)
+    }
+  }
+  return names
+}
+
 export const fieldLabel = "font-mono text-xs/4 font-normal tracking-wider text-haku-secondary uppercase sm:text-xs/4"
 
 /** The Haku icon set, for settings that name an icon (ADR-033). */

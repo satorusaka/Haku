@@ -43,6 +43,18 @@ describe("optionIcons setting", () => {
     expect(screen.getByRole("combobox", { name: "Icons Quiet" })).toHaveAttribute("placeholder", "No icon")
   })
 
+  it("uses reported names for icon pickers and keeps saved icons keyed by the original values", () => {
+    const onChange = draw({ center_center: "snow", "3d_auto": "moon" }, { boundValues: { control: {
+      modes: ["center_center", "3d_auto"], icons: { center_center: "horizontal-center" },
+      labels: { center_center: "Center–Center", "3d_auto": "3D Auto" },
+    } } })
+    const center = screen.getByRole("combobox", { name: "Icons Center–Center" })
+    expect(center).toHaveValue("Snow")
+    expect(center).toHaveAttribute("aria-description", "Default icon: Horizontal center")
+    fireEvent.click(screen.getByRole("button", { name: "Use the default icon for Center–Center" }))
+    expect(onChange).toHaveBeenCalledWith({ "3d_auto": "moon" })
+  })
+
   it("shows a picked icon by its name", () => {
     draw({ Quiet: "moon" })
     expect(screen.getByRole("combobox", { name: "Icons Quiet" })).toHaveValue("Moon")

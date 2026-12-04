@@ -3,7 +3,7 @@
 // to that default.
 import type { V2SettingDeclaration, V2SettingValue, V2WidgetPackage } from "@haku/contracts"
 import { cn } from "@/lib/utils"
-import { fieldLabel, IconPicker, reportedAt, type SettingContext } from "./setting-field"
+import { fieldLabel, IconPicker, reportedAt, reportedOptionNames, type SettingContext } from "./setting-field"
 
 type Declaration = Extract<V2SettingDeclaration, { kind: "optionIcons" }>
 
@@ -21,7 +21,8 @@ export function OptionIconsSetting({ name, declaration, value, onChange, context
   const bound = (context.boundInputs ?? Object.keys(context.boundValues ?? {})).includes(input)
   const picked = value && typeof value === "object" && !Array.isArray(value) ? value : {}
   const builtIn = context.builtInIcons?.[name] ?? {}
-  const fromDevice = deviceIcons(report, field)
+  const icons = reportedOptionNames(report, field, "icons")
+  const labels = reportedOptionNames(report, field, "labels")
   // Saving keeps only the options the device reports now, so picks for options it dropped don't pile up.
   const save = (option: string, icon: string | null) => {
     const kept = Object.entries(picked).filter(([key]) => key !== option && reported?.includes(key))
@@ -35,26 +36,16 @@ export function OptionIconsSetting({ name, declaration, value, onChange, context
       {reported.map((option, index) => {
         const optionId = `${labelId}-option-${index}`
         const current = Object.hasOwn(picked, option) ? picked[option]! : null
-        return <li key={option} className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] items-center gap-2">
-          <span id={optionId} className="truncate" title={option}>{option}</span>
-          <IconPicker labelId={`${labelId} ${optionId}`} value={current} fallback={fromDevice.get(option) ?? builtIn[option]}
+        const label = labels.get(option) ?? option
+        return <li key={option} className="grid grid-cols-2 items-center gap-2">
+          <span id={optionId} className="truncate" title={label}>{label}</span>
+          <IconPicker labelId={`${labelId} ${optionId}`} value={current} fallback={icons.get(option) ?? builtIn[option]}
             onChange={icon => { if (icon !== current) save(option, icon) }}
-            onClear={() => save(option, null)} clearLabel={`Use the default icon for ${option}`} />
+            onClear={() => save(option, null)} clearLabel={`Use the default icon for ${label}`} />
         </li>
       })}
     </ul>}
   </div>
-}
-
-/** The icons a report gives its options, from the icons map beside the list, keyed by option: control.mode.v1's (ADR-036). */
-function deviceIcons(report: unknown, field: string) {
-  const path = field.split(".")
-  const icons = reportedAt(report, [...path.slice(0, -1), "icons"].join("."))
-  const found = new Map<string, string>()
-  if (icons && typeof icons === "object" && !Array.isArray(icons)) {
-    for (const [option, icon] of Object.entries(icons)) if (typeof icon === "string") found.set(option, icon)
-  }
-  return found
 }
 
 const strings = (value: unknown) => Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []
