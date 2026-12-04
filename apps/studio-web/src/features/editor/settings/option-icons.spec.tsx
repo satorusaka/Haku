@@ -44,15 +44,16 @@ describe("optionIcons setting", () => {
   })
 
   it("uses reported names for icon pickers and keeps saved icons keyed by the original values", () => {
-    const onChange = draw({ center_center: "snow", "3d_auto": "moon" }, { boundValues: { control: {
-      modes: ["center_center", "3d_auto"], icons: { center_center: "horizontal-center" },
-      labels: { center_center: "Center–Center", "3d_auto": "3D Auto" },
+    const onChange = draw({ right_left: "snow", left_right: "moon" }, { boundValues: { control: {
+      modes: ["left_right", "right_left"], icons: { left_right: "arrow-outward", right_left: "horizontal-center" },
+      labels: { left_right: "Wide", right_left: "Spot" },
     } } })
-    const center = screen.getByRole("combobox", { name: "Icons Center–Center" })
-    expect(center).toHaveValue("Snow")
-    expect(center).toHaveAttribute("aria-description", "Default icon: Horizontal center")
-    fireEvent.click(screen.getByRole("button", { name: "Use the default icon for Center–Center" }))
-    expect(onChange).toHaveBeenCalledWith({ "3d_auto": "moon" })
+    const spot = screen.getByRole("combobox", { name: "Icons Spot" })
+    expect(spot).toHaveValue("Snow")
+    expect(spot).toHaveAttribute("aria-description", "Default icon: Horizontal center")
+    expect(screen.getByRole("combobox", { name: "Icons Wide" })).toHaveAttribute("aria-description", "Default icon: Arrow outward")
+    fireEvent.click(screen.getByRole("button", { name: "Use the default icon for Spot" }))
+    expect(onChange).toHaveBeenCalledWith({ left_right: "moon" })
   })
 
   it("shows a picked icon by its name", () => {

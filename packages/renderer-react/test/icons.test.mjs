@@ -22,6 +22,7 @@ test('every Haku icon has a Regular and a Fill drawing', () => {
 
 test('identifies every static Fill pair and keeps media transport always filled', () => {
   const identical = [
+    'arrow-down', 'arrow-down-left', 'arrow-down-right', 'arrow-left', 'arrow-outward', 'arrow-right',
     'activity', 'battery-full', 'battery-low', 'blinds', 'bluetooth', 'chart', 'chevron-down', 'chevron-left', 'chevron-right',
     'chevron-up', 'climate-auto', 'fan-diffuse', 'fan-focus', 'first-page', 'heat-cool', 'horizontal-center', 'last-page',
     'minus', 'more-horizontal', 'music',

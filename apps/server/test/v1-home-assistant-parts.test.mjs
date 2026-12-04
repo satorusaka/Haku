@@ -97,10 +97,10 @@ test('WF-RAC fan and swing modes have friendly labels and keep their original co
     ['swing_mode', { up_down_auto: 'Up/down auto', highest: 'Highest', middle: 'Middle', normal: 'Normal', lowest: 'Lowest', '3d_auto': '3D Auto' },
       { up_down_auto: 'swing-vertical', highest: 'vertical-top', middle: 'vertical-middle', lowest: 'vertical-bottom', '3d_auto': 'swing-3d' }],
     ['swing_horizontal_mode', { left_right_auto: 'Auto swing', left_left: 'Left–Left', left_center: 'Left–Center',
-      center_center: 'Center–Center', center_right: 'Center–Right', right_right: 'Right–Right', left_right: 'Left–Right',
-      right_left: 'Right–Left', '3d_auto': '3D Auto' }, { left_right_auto: 'swing-horizontal', left_left: 'first-page',
-      left_center: 'chevron-left', center_center: 'horizontal-center', center_right: 'chevron-right', right_right: 'last-page',
-      '3d_auto': 'swing-3d' }],
+      center_center: 'Center–Center', center_right: 'Center–Right', right_right: 'Right–Right', left_right: 'Wide',
+      right_left: 'Spot', '3d_auto': '3D Auto' }, { left_right_auto: 'swing-horizontal', left_left: 'arrow-left',
+      left_center: 'arrow-down-left', center_center: 'arrow-down', center_right: 'arrow-down-right', right_right: 'arrow-right',
+      left_right: 'arrow-outward', right_left: 'horizontal-center', '3d_auto': 'swing-3d' }],
   ]
   for (const [part, labels, icons] of parts) {
     const modes = [...Object.keys(labels), 'custom_value']
