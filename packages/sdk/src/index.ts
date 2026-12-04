@@ -27,6 +27,9 @@ export const list = (label: string, of: V2Choices, options: { max: number; min?:
   const { default: fallback, ...rest } = options
   return { kind: 'list', label, of: { choices: of }, ...rest, default: fallback }
 }
+/** The icon the Owner picks for each option an input reports (HAK-151), read by `Segmented`'s `iconSetting`. */
+export const optionIcons = (label: string, of: { from: { input: string; field: string } }): V2SettingDeclaration =>
+  ({ kind: 'optionIcons', label, of: { choices: of }, default: {} })
 /** Choices taken from the strings an input's array field reports, such as a device's modes. */
 export const fromInput = (input: string, field: string): { from: { input: string; field: string } } => ({ from: { input, field } })
 
