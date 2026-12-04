@@ -7357,6 +7357,11 @@
             ],
             "description": "The icon the integration suggests for the resource, a name from the Haku icon set (v2IconNames, drawn with Phosphor). Included in available resource lists; Studio starts a bound widget's icon setting with it."
           },
+          "partOf": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The device's resource when this resource is a part of it, such as a climate unit's fan mode or a media player's volume (ADR-036). Omitted for a device of its own, and while the catalog doesn't list the device."
+          },
           "publishedWidgetCount": {
             "type": "integer",
             "minimum": 0,
