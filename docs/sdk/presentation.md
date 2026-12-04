@@ -67,6 +67,8 @@ Surface controls ([ADR-032](../decisions/ADR-032-surface-controls-and-widget-fin
 
 At 4×2, Media centers the transport below the track details, at the same target spacing as 4×6 and 6×3. Play/Pause is centered over the progress bar. Supported Previous and Next buttons stay visible and disabled while the player is idle.
 
+Images bound to a `media.playback.v1` input's `artwork` retain their space and show a music note while missing, loading, or failed. A full-bleed Media background uses the system surface until artwork loads.
+
 Values, names and supporting text sit directly on the surface. A `well` is the only inset screen: use it for dense data such as an hourly forecast, a dot matrix or a list. Its children count toward the render budget like a stack's. A horizontal `repeat` as a well's child runs edge to edge in equal columns with captions at Geist Mono 10, as the Home board's hourly forecast does.
 
 Any node can carry:

@@ -32,13 +32,70 @@ test.describe("widget language v2", () => {
       const footprints = await tiles.evaluateAll(items => items.map(item => item.getAttribute("data-footprint")).sort())
       expect(footprints).toEqual(["2x2", "4x1", "4x2", "4x4", "4x6", "6x3"])
       await expect(tiles.and(catalog.locator('[data-on="custom"]'))).toHaveCount(5)
-      await expect(catalog.locator('[data-footprint="4x4"]')).toHaveAttribute("data-on", "dark")
+      await expect(catalog.locator('[data-footprint="4x4"] .hd2-artwork-backdrop img[data-loaded]')).toBeVisible()
       for (const footprint of ["4x6", "6x3"]) {
         await expect(catalog.locator(`[data-footprint="${footprint}"]`).getByRole("slider", { name: "HomePod Mini volume" })).toHaveValue("35")
       }
       await expect(catalog).toHaveScreenshot(`WL-media-${theme}.png`, { scale: "css" })
     })
   }
+
+  test("Media falls back for missing or failed artwork and loads the next cover", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 520 })
+    const catalog = page.locator('[data-board="home-solid-light"]')
+    const tiles = catalog.locator('[data-tile^="Media "] > .hd2')
+    const artwork = catalog.locator(".hd2-image[data-artwork] > svg")
+    const photos = catalog.locator(".hd2-image[data-artwork] img, .hd2-artwork-backdrop img")
+    const fullBleed = catalog.locator('[data-footprint="4x4"]')
+    const pauseButtons = catalog.getByRole("button", { name: /pause$/ })
+    const positions = async () => Promise.all((await pauseButtons.all()).map(button => button.boundingBox()))
+    const expectFallback = async () => {
+      await expect(tiles.getByText("Night Drive", { exact: false })).toHaveCount(6)
+      await expect(pauseButtons).toHaveCount(6)
+      await expect(artwork).toHaveCount(5)
+      for (const placeholder of await artwork.all()) await expect(placeholder).toBeVisible()
+    }
+
+    await page.goto(`${display}?media&theme=solid-light&artwork=available`)
+    await expect(catalog.locator("img[data-loaded]")).toHaveCount(6)
+    const withArtwork = await positions()
+    const coverTextColor = await fullBleed.evaluate(tile => getComputedStyle(tile).color)
+
+    await page.goto(`${display}?media&theme=solid-light&artwork=missing`)
+    await expectFallback()
+    await expect(photos).toHaveCount(0)
+    expect(await positions()).toEqual(withArtwork)
+    const fallbackTextColor = await fullBleed.evaluate(tile => getComputedStyle(tile).color)
+    expect(fallbackTextColor).not.toEqual(coverTextColor)
+
+    let failArtwork!: () => void
+    const pending = new Promise<void>(resolve => { failArtwork = resolve })
+    await page.route("**/fixture-media-artwork.svg", async route => {
+      await pending
+      await route.fulfill({ status: 404 })
+    })
+    try {
+      await page.goto(`${display}?media&theme=solid-light&artwork=failed`, { waitUntil: "domcontentloaded" })
+      await expect(photos).toHaveCount(6)
+      for (const photo of await photos.all()) await expect(photo).toBeHidden()
+      await expectFallback()
+    } finally {
+      failArtwork()
+    }
+    await expect(photos).toHaveCount(0)
+    await expectFallback()
+    await expect(fullBleed).toHaveCSS("color", fallbackTextColor)
+    expect(await positions()).toEqual(withArtwork)
+
+    // The 2×2 only has play/pause. In this fixture, resuming it sends the next artwork URL.
+    const compact = catalog.locator('[data-footprint="2x2"]')
+    await compact.getByRole("button", { name: /pause$/ }).click()
+    await compact.getByRole("button", { name: /play$/ }).click()
+    for (const next of await catalog.getByRole("button", { name: /next$/ }).all()) await next.click()
+    await expect(catalog.locator("img[data-loaded]")).toHaveCount(6)
+    await expect(fullBleed).toHaveCSS("color", coverTextColor)
+    expect(await positions()).toEqual(withArtwork)
+  })
 
   test("Media fills more of the same transport icon box and tap target", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 520 })

@@ -2,6 +2,7 @@
 // repeats, drawing and controls. Each reads the display style variables, so Tinted and Low power apply.
 import { useEffect, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { v2SettingDefaults, type V2IconRef, type V2WidgetNode } from '@haku/contracts'
+import { ArtworkImage, isMediaArtwork } from './artwork.tsx'
 import { display, evaluate, repeatEntries, truthy, type RepeatEntry, type Scope } from './expressions.ts'
 import { HakuIcon, NamedIconSvg } from './haku-icon.tsx'
 import { chromeIcons, namedIcons, transportIconViewBoxes, type IconData, type IconWeight } from './icons.ts'
@@ -123,6 +124,15 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
       const source = 'asset' in node.source
         ? context.manifest.assets?.images?.[node.source.asset]?.path
         : evaluate(node.source, context.scope)
+      if (isMediaArtwork(node.source, context.manifest.inputs)) {
+        const src = typeof source === 'string' ? source.trim() : ''
+        return <span key={path} className="hd2-image" data-artwork="" data-fit={node.fit ?? 'fill'} data-aspect={node.aspect} aria-hidden>
+          <Icon data={namedIcons.music} />
+          {src && <Transition kind={node.transition ?? 'crossfade'} value={src}>
+            <ArtworkImage key={src} src={src} lazy />
+          </Transition>}
+        </span>
+      }
       if (typeof source !== 'string' || !source) return <span key={path} className="hd2-image" data-empty data-aspect={node.aspect} aria-hidden />
       const src = 'asset' in node.source ? context.assetUrl(source) : source
       return <Transition key={path} kind={node.transition ?? 'crossfade'} value={src}>
