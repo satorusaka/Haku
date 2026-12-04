@@ -125,7 +125,9 @@
 [data-haku-display-theme] .hd2[data-on="custom"][data-lit] { background: linear-gradient(#ffffff40, #ffffff1f), var(--hd2-custom-sheen), var(--hd2-custom); box-shadow: var(--hd2-custom-shadow), inset 0 1px 0 #ffffff73; }
 [data-haku-display-theme] .hd2[data-on="custom"][data-interactive]:has(> .hd2-surface:active:not([aria-disabled])) { background: linear-gradient(#0000002e, #0000002e), var(--hd2-custom); }
 [data-haku-display-theme] .hd2[data-on="light"] { --hd2-primary: #101214; --hd2-secondary: #101214a3; --hd2-tertiary: #10121466; --hd2-fill: #1012140f; --hd2-fill-strong: #10121421; --hd2-edge: #10121426; }
-[data-haku-display-theme] .hd2[data-on="dark"] { --hd2-primary: #fffffff5; --hd2-secondary: #ffffffb3; --hd2-tertiary: #ffffff7a; --hd2-fill: #ffffff14; --hd2-fill-strong: #ffffff29; --hd2-edge: #ffffff29; }
+[data-haku-display-theme] .hd2:is([data-on="dark"], :has(> :where(.hd2-artwork-backdrop) > [data-loaded])) { --hd2-primary: #fffffff5; --hd2-secondary: #ffffffb3; --hd2-tertiary: #ffffff7a; --hd2-fill: #ffffff14; --hd2-fill-strong: #ffffff29; --hd2-edge: #ffffff29; }
+[data-haku-display-theme] .hd2-artwork-backdrop { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+[data-haku-display-theme] .hd2-artwork-backdrop:has(> img[data-loaded])::after { content: ""; position: absolute; inset: 0; background: var(--hd2-artwork-scrim); }
 [data-haku-display-theme] .hd2 > .hd2-stack { flex: 1; }
 [data-haku-display-theme] .hd2-stack { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 [data-haku-display-theme] .hd2-stack[data-axis="horizontal"] { flex-direction: row; align-items: center; }
@@ -395,6 +397,15 @@
   flex: none; width: 56%; height: auto; aspect-ratio: 1;
 }
 [data-haku-display-theme] .hd2-image[data-fit="fit"] { object-fit: contain; background: none; }
+[data-haku-display-theme] .hd2-image[data-artwork] { position: relative; display: grid; place-items: center; overflow: hidden; }
+[data-haku-display-theme] .hd2-image[data-artwork] > .hd2-icon { width: clamp(var(--hd2-icon), 34%, calc(var(--hd2-icon) * 1.75)); height: auto; color: var(--hd2-secondary); }
+[data-haku-display-theme] .hd2-image[data-artwork]:has(img[data-loaded]) > .hd2-icon { visibility: hidden; }
+[data-haku-display-theme] .hd2-image[data-artwork] > .hd2-tr,
+[data-haku-display-theme] :is(.hd2-image[data-artwork], .hd2-artwork-backdrop) img {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+}
+[data-haku-display-theme] .hd2-image[data-artwork][data-fit="fit"] img { object-fit: contain; }
+[data-haku-display-theme] :is(.hd2-image[data-artwork], .hd2-artwork-backdrop) img:not([data-loaded]) { visibility: hidden; }
 [data-haku-display-theme] .hd2-grid-repeat { display: grid; flex: 1; min-height: 0; align-content: center; }
 [data-haku-display-theme] .hd2-cell { display: flex; aspect-ratio: 1; min-width: 0; min-height: 0; }
 [data-haku-display-theme] .hd2-cell > * { flex: 1; }
@@ -649,3 +660,8 @@
 [data-haku-display-theme] button.hd2-chip[data-lit] { background: var(--hd2-chip-on); }
 [data-haku-display-theme] button.hd2-chip:active:not([aria-disabled]) { transform: translateY(1px); filter: brightness(0.92); }
 [data-haku-display-theme] button.hd2-chip:focus-visible { outline: 2px solid var(--hd2-accent); outline-offset: 2px; }
+
+/* A 1×1 switch can mark bundled or deliberately fixed artwork (ADR-037). */
+[data-haku-display-theme] .hd2-icon.hd2-switch-glyph { position: relative; }
+[data-haku-display-theme] .hd2-icon.hd2-switch-glyph > .hd2-icon { width: 75%; height: 75%; align-self: end; justify-self: start; }
+[data-haku-display-theme] .hd2-switch-glyph > .hd2-switch-mark { position: absolute; inset-block-start: -12%; inset-inline-end: -18%; width: 78%; height: 78%; }

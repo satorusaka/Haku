@@ -1,10 +1,12 @@
-import { CaretDownIcon as ChevronDownIcon } from "@phosphor-icons/react"
+import { ArrowDown01Icon as ChevronDownIcon, Cursor01Icon, Move01Icon } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { useState } from "react"
+import { useSearchParams } from "react-router"
 
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu"
+import { Toolbar, ToolbarButton } from "@/components/ui/toolbar"
 import { ToastProvider, toastManager } from "@/components/ui/toast"
 import { useTheme } from "@/theme/theme"
 
@@ -26,6 +28,8 @@ function ThemeMenu() {
 }
 
 export default function Kit() {
+  const [params] = useSearchParams()
+  const [tool, setTool] = useState("Select")
   const [revision, setRevision] = useState(0)
   function resetPreview() {
     setRevision(value => value + 1)
@@ -46,6 +50,13 @@ export default function Kit() {
           <div className="mx-auto max-w-4xl">
             <h1 className="text-2xl font-semibold tracking-tight">Foundation gallery</h1>
             <p className="mt-2 text-sm text-muted-foreground">Studio controls and a live widget from the Display fixture.</p>
+            {params.has("iconReview") && <Toolbar aria-label="Canvas tool examples" className="mt-4 flex gap-1">
+              {([{ label: "Select", icon: Cursor01Icon }, { label: "Pan", icon: Move01Icon }]).map(({ label, icon }) =>
+                <ToolbarButton key={label} aria-pressed={tool === label} onClick={() => setTool(label)}
+                  render={<Button variant={tool === label ? "secondary" : "ghost"} size="sm" className="aria-pressed:text-active-tool" />}>
+                  <StudioIcon icon={icon} />{label}
+                </ToolbarButton>)}
+            </Toolbar>}
             <div className="mt-8 grid gap-5 md:grid-cols-[3fr_2fr]">
               <section className="rounded-xl border bg-card text-card-foreground">
                 <h2 className="border-b px-5 py-4 font-semibold">Actions and feedback</h2>

@@ -105,7 +105,7 @@ function SegmentButton({ option, show, lit, ready, tabIndex, buttonRef, onChoose
   return <button ref={buttonRef} type="button" role="radio" className="hd2-segment" aria-checked={lit} data-lit={lit || undefined}
     data-show={icon ? show : 'label'} aria-label={label ? undefined : option.label} aria-disabled={!ready || undefined} tabIndex={tabIndex}
     onKeyDown={onKeyDown} onFocus={onFocus} {...tap}>
-    {icon && <Icon data={icon} />}
+    {icon && <Icon data={icon} weight={lit ? "fill" : "regular"} />}
     {label && <span className="hd2-segment-label">{option.label}</span>}
   </button>
 }

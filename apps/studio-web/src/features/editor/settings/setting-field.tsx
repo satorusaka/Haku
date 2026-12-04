@@ -65,8 +65,8 @@ export function SettingField({ name, declaration, value, onChange, context }: {
       <FieldLabel id={labelId} className={fieldLabel}>{declaration.label}</FieldLabel>
       <IconPicker labelId={labelId} value={typeof value === "string" ? value : null} onChange={next => { if (next !== value) onChange(next) }} />
       <FieldDescription className="text-xs">
-        Icons are from <a className="text-haku-primary underline underline-offset-2" href="https://phosphoricons.com"
-          target="_blank" rel="noreferrer">Phosphor</a>. Type to search.
+        Icons are from <a className="text-haku-primary underline underline-offset-2" href="https://github.com/google/material-design-icons"
+          target="_blank" rel="noreferrer">Material Symbols Rounded</a>. Type to search.
       </FieldDescription>
     </Field>
     case "choice": {

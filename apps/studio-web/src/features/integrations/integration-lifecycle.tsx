@@ -1,10 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import {
-  TrashIcon,
-  KeyIcon,
-  PowerIcon,
-  ArrowsClockwiseIcon,
-} from "@phosphor-icons/react"
+import { Delete02Icon, Key01Icon, PowerIcon, ReloadIcon } from "@hugeicons/core-free-icons"
 import { useId, useRef, useState, type FormEvent, type RefObject } from "react"
 import { Link, useNavigate } from "react-router"
 import { studioApi, type Integration } from "@/api/client"
@@ -53,10 +48,10 @@ export function IntegrationLifecycle({ integration, phone, fallbackFocus }: {
       <StudioIcon icon={PowerIcon} />{actions[toggle].label}
     </Button>
     {integration.kind !== "http-json" && <Button variant="outline" onClick={event => show("rotate", event.currentTarget)}>
-      <StudioIcon icon={KeyIcon} />Rotate token
+      <StudioIcon icon={Key01Icon} />Rotate token
     </Button>}
     <Button variant="destructive-outline" onClick={event => show("retire", event.currentTarget)}>
-      <StudioIcon icon={TrashIcon} />Retire connection
+      <StudioIcon icon={Delete02Icon} />Retire connection
     </Button>
     <p role="status" className={notice ? "w-full text-sm text-haku-secondary" : "sr-only"}>{notice}</p>
     {action && <ActionDialog key={action} action={action} integration={integration} phone={phone} open={open}
@@ -154,7 +149,7 @@ function ActionDialog({ action, integration, phone, open, onOpenChange, onDone, 
       {isRetire && (impact.isPending ? <p role="status">Checking retirement impact…</p> :
         impact.isError ? <Alert variant="error">
           <p>{problemMessage(impact.error)}</p>
-          <Button variant="outline" onClick={() => void impact.refetch()}><StudioIcon icon={ArrowsClockwiseIcon} />Retry impact check</Button>
+          <Button variant="outline" onClick={() => void impact.refetch()}><StudioIcon icon={ReloadIcon} />Retry impact check</Button>
         </Alert> : <RetirementImpact impact={impact.data} />)}
       {(isRotate || (isRetire && !blocked)) && <Field invalid={submitted && !valid}>
         <FieldLabel>{isRotate ? "New token" : "Connection name"}</FieldLabel>

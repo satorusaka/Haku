@@ -1,11 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import {
-  CaretDownIcon,
-  CaretUpIcon,
-  ClockCounterClockwiseIcon,
-  StackIcon as PagesIcon,
-  ArrowsClockwiseIcon,
-} from "@phosphor-icons/react"
+import { ArrowDown01Icon, ArrowUp01Icon, HistoryIcon, LayoutPanelTopIcon as PagesIcon, ReloadIcon } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { useState } from "react"
 import { studioApi, type Configuration, type Display } from "@/api/client"
@@ -25,9 +19,9 @@ export function PublicationHistory({ display }: { display: Display }) {
     queryFn: ({ signal }) => studioApi.revision(display.id, selected!, signal), enabled: selected !== null })
   const entries = [...(history.data ?? [])].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt) || a.id.localeCompare(b.id))
   if (history.isPending) return <p role="status" className="py-3 text-sm text-haku-secondary">Loading publication history…</p>
-  if (history.isError) return <EmptyState icon={<StudioIcon icon={ClockCounterClockwiseIcon} />} title="Couldn’t load publication history"
-    description={problemMessage(history.error)} action={<Button variant="outline" onClick={() => void history.refetch()}><StudioIcon icon={ArrowsClockwiseIcon} />Try again</Button>} />
-  if (!entries.length) return <EmptyState icon={<StudioIcon icon={ClockCounterClockwiseIcon} />} title="No publications yet"
+  if (history.isError) return <EmptyState icon={<StudioIcon icon={HistoryIcon} />} title="Couldn’t load publication history"
+    description={problemMessage(history.error)} action={<Button variant="outline" onClick={() => void history.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>} />
+  if (!entries.length) return <EmptyState icon={<StudioIcon icon={HistoryIcon} />} title="No publications yet"
     description="Revisions appear here when this display is published." />
 
   return <section aria-label="Publication history" className="grid gap-4 py-3">
@@ -38,13 +32,13 @@ export function PublicationHistory({ display }: { display: Display }) {
           {item.id === display.activeRevisionId && <StatusBadge tone="positive">Active</StatusBadge>}
           <Button variant="outline" size="sm" aria-label={`${selected === item.id ? "Hide" : "View"} pages from revision ${item.id.slice(0, 8)}`}
             aria-expanded={selected === item.id} onClick={() => setSelected(selected === item.id ? null : item.id)}>
-            {selected === item.id ? "Hide pages" : "View pages"}<StudioIcon icon={selected === item.id ? CaretUpIcon : CaretDownIcon} />
+            {selected === item.id ? "Hide pages" : "View pages"}<StudioIcon icon={selected === item.id ? ArrowUp01Icon : ArrowDown01Icon} />
           </Button>
         </div>
         {selected === item.id && <div className="py-2">
           {revision.isPending ? <p role="status" className="text-sm text-haku-secondary">Loading revision pages…</p> :
             revision.isError ? <Alert variant="error"><p>{problemMessage(revision.error)}</p>
-              <Button variant="outline" onClick={() => void revision.refetch()}><StudioIcon icon={ArrowsClockwiseIcon} />Retry revision</Button></Alert> :
+              <Button variant="outline" onClick={() => void revision.refetch()}><StudioIcon icon={ReloadIcon} />Retry revision</Button></Alert> :
             <PageList configuration={revision.data.configuration} />}
         </div>}
       </li>)}

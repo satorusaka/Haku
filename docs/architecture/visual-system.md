@@ -24,6 +24,6 @@ The preferred theme system owns typography, color, spacing, radius, elevation, s
 
 The design direction uses two surface modes, Hardware and Glass, chosen per page; LCD is deferred. Glass readability over images uses a per-tile adaptive scrim with an opaque fallback (proposed). Display Runtime and the shared widget renderer use the Haku Display values in the [token handoff](../design/handoff/tokens.json). Studio's Coss theme is scoped to its application UI. Light and dark appearance and the readability thresholds need validation on real screens.
 
-The design direction uses Phosphor (MIT) in Regular and Fill, behind Haku's own icon names ([ADR-034](../decisions/ADR-034-phosphor-icons.md)). Check small-size legibility on the reference display as icons are added, and draw any missing smart-home glyph in Phosphor's style rather than mixing sets. Scoped custom CSS is a future proposal with isolation, reset, and compatibility questions.
+Display Runtime and shared widget previews use Material Symbols Rounded (Apache 2.0) behind Haku's own names. Studio chrome uses Hugeicons Free Stroke Rounded (MIT). Check small-size legibility on the reference display ([ADR-037](../decisions/ADR-037-split-icon-system.md)). Scoped custom CSS is a future proposal with isolation, reset, and compatibility questions.
 
 See the [design direction](../design/direction.md) for theme roles and display surfaces, the [Glass scrim rules](../design/handoff/glass-scrim.md) for readability over images, and [visual validation](../design/validation.md).

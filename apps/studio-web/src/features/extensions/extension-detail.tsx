@@ -1,12 +1,12 @@
 import { RequestError } from "@haku/browser"
 import type { V1JsonConnector, V2WidgetPackage } from "@haku/contracts"
 import {
-  PlusIcon,
-  WarningCircleIcon,
-  ArrowUpRightIcon,
-  CheckCircleIcon as CircleCheckIcon,
-  InfoIcon,
-} from "@phosphor-icons/react"
+  Add01Icon,
+  AlertCircleIcon,
+  ArrowUpRight01Icon as ArrowUpRightIcon,
+  CheckmarkCircle02Icon as CircleCheckIcon,
+  InformationCircleIcon,
+} from "@hugeicons/core-free-icons"
 import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import { Link, useParams, useSearchParams } from "react-router"
 import { problemMessage } from "@/api/errors"
@@ -157,7 +157,7 @@ export default function ExtensionDetail() {
           </Button>
           {installed ? <>
             {installed.manifest.connector && <Button variant="jade" render={<Link to={`/integrations/new?extension=${installed.id}`} />}>
-              <StudioIcon icon={PlusIcon} />Set up connection
+              <StudioIcon icon={Add01Icon} />Set up connection
             </Button>}
             <ExtensionActions extension={installed} onDone={message => {
               setNotice(message)
@@ -170,14 +170,14 @@ export default function ExtensionDetail() {
                 Install {fallback} instead
               </Button>}
               <Button ref={installTrigger} variant="jade" disabled={!preview.data} onClick={() => setInstalling(true)}>
-                <StudioIcon icon={PlusIcon} />{preview.data ? `Install ${preview.data.version}` : version ? `Install ${version}` : "Install"}
+                <StudioIcon icon={Add01Icon} />{preview.data ? `Install ${preview.data.version}` : version ? `Install ${version}` : "Install"}
               </Button>
             </>}
         </div>
       </header>
       {notice && <p role="status" className="mb-4 text-sm text-haku-secondary">{notice}</p>}
       {problem && <Alert variant={problem.tone} role="alert" className="mb-6">
-        <StudioIcon icon={WarningCircleIcon} aria-hidden />
+        <StudioIcon icon={AlertCircleIcon} aria-hidden />
         <AlertTitle>{problem.title}</AlertTitle>
         <AlertDescription className="wrap-anywhere">
           <p>
@@ -393,12 +393,12 @@ function InstallDialog({ preview, open, onOpenChange, onInstalled, finalFocus }:
       <DetailRow label="Access" meta="No code runs on the server">Read-only</DetailRow>
     </dl>
     {preview.hasConnector && <Alert variant="info" className="mt-4">
-      <StudioIcon icon={InfoIcon} aria-hidden />
+      <StudioIcon icon={InformationCircleIcon} aria-hidden />
       <AlertTitle>Next, set up a connection.</AlertTitle>
       <AlertDescription>The widgets show data once a connection is added and its resources report.</AlertDescription>
     </Alert>}
     {install.isError && <Alert variant="error" role="alert" className="mt-4">
-      <StudioIcon icon={WarningCircleIcon} aria-hidden /><AlertTitle>{problemMessage(install.error)}</AlertTitle>
+      <StudioIcon icon={AlertCircleIcon} aria-hidden /><AlertTitle>{problemMessage(install.error)}</AlertTitle>
     </Alert>}
   </ResponsiveOverlay>
 }

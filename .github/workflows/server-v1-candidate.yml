@@ -61,10 +61,19 @@ jobs:
             "https://github.com/aquasecurity/trivy/releases/download/v0.76.2/$tarball" --output "$scanner_dir/$tarball"
           printf '%s  %s\n' "$SCANNER_SHA256" "$scanner_dir/$tarball" | sha256sum -c -
           tar -xzf "$scanner_dir/$tarball" -C "$scanner_dir" trivy
+          scan_failed=0
           for image in haku haku-postgres; do
-            "$scanner_dir/trivy" image --cache-dir "$scanner_dir/cache" --scanners vuln --image-src docker \
-              --severity HIGH,CRITICAL --format json --output "$RUNNER_TEMP/haku-candidate/$image.scan.json" --exit-code 1 "$image:$CANDIDATE_VERSION"
+            report="$RUNNER_TEMP/haku-candidate/$image.scan.json"
+            if ! "$scanner_dir/trivy" image --cache-dir "$scanner_dir/cache" --scanners vuln --image-src docker \
+              --severity HIGH,CRITICAL --format json --output "$report" --exit-code 1 "$image:$CANDIDATE_VERSION"; then
+              scan_failed=1
+              if [[ -s "$report" ]]; then
+                printf 'Trivy findings for %s (advisory, severity, package, installed, fixed):\n' "$image"
+                jq -r '.Results[]?.Vulnerabilities[]? | [.VulnerabilityID, .Severity, .PkgName, .InstalledVersion, .FixedVersion] | @tsv' "$report"
+              fi
+            fi
           done
+          if (( scan_failed != 0 )); then exit "$scan_failed"; fi
           cp "$scanner_dir/cache/db/metadata.json" "$RUNNER_TEMP/haku-candidate/vulnerability-db.json"
       - name: Exercise the scanned images through Compose
         run: |

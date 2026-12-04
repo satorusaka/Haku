@@ -1,20 +1,8 @@
 import { useMemo, useState } from "react"
 import { gridRect, referenceProfile } from "@haku/contracts"
 import { DisplaySurface } from "@haku/renderer-react"
-import {
-  LightbulbIcon,
-  ClockIcon,
-  SlidersHorizontalIcon,
-  SquaresFourIcon,
-  GridFourIcon,
-  MusicNoteIcon,
-  PuzzlePieceIcon,
-  MagnifyingGlassIcon,
-  SnowflakeIcon,
-  CloudSunIcon,
-  ThermometerIcon,
-} from "@phosphor-icons/react"
-import type { StudioGlyph } from "@/components/haku/icon"
+import { BulbIcon, Clock01Icon, SlidersHorizontalIcon, DashboardSquare01Icon, GridViewIcon, MusicNote01Icon, PuzzleIcon, Search01Icon, SnowflakeIcon, SunCloud01Icon, ThermometerIcon } from "@hugeicons/core-free-icons"
+import type { IconSvgElement } from "@hugeicons/react"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -29,16 +17,16 @@ import type { Footprint } from "./placement"
 export type WidgetChoice = { entry: CatalogEntry; size: Footprint }
 const choiceId = (entry: CatalogEntry, size: Footprint) => `${entry.id}:${size.cols}x${size.rows}`
 
-type Category = { id: string; label: string; icon: StudioGlyph }
+type Category = { id: string; label: string; icon: IconSvgElement }
 const categories: Category[] = [
   { id: "controls", label: "Controls", icon: SlidersHorizontalIcon },
-  { id: "lights", label: "Lights", icon: LightbulbIcon },
-  { id: "time", label: "Time & date", icon: ClockIcon },
-  { id: "media", label: "Media", icon: MusicNoteIcon },
+  { id: "lights", label: "Lights", icon: BulbIcon },
+  { id: "time", label: "Time & date", icon: Clock01Icon },
+  { id: "media", label: "Media", icon: MusicNote01Icon },
   { id: "climate", label: "Climate", icon: SnowflakeIcon },
-  { id: "weather", label: "Weather", icon: CloudSunIcon },
+  { id: "weather", label: "Weather", icon: SunCloud01Icon },
   { id: "sensors", label: "Sensors", icon: ThermometerIcon },
-  { id: "other", label: "Other", icon: SquaresFourIcon },
+  { id: "other", label: "Other", icon: DashboardSquare01Icon },
 ]
 
 /** Each installed extension gets its own nav entry and section (K20). */
@@ -93,7 +81,7 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
     return all.filter(entry => !retired.has(entry.key)).sort((a, b) => a.title.localeCompare(b.title))
   }, [catalog])
   const extensionCategories: (Category & { section: string })[] = [...new Map(entries.flatMap(entry => entry.extension ? [[extensionCategory(entry)!, {
-    id: extensionCategory(entry)!, label: entry.extension.title, icon: PuzzlePieceIcon,
+    id: extensionCategory(entry)!, label: entry.extension.title, icon: PuzzleIcon,
     section: `${entry.extension.title} · Extension ${entry.extension.version}`,
   }] as const] : [])).values()].sort((a, b) => a.label.localeCompare(b.label))
   const allCategories = [...categories, ...extensionCategories]
@@ -124,15 +112,15 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
         <nav aria-label="Widget categories" className="grid min-h-0 content-start gap-1 overflow-x-hidden overflow-y-auto border-e border-haku-divider-subtle bg-shell p-3">
           <label className="relative mb-2 block">
             <span className="sr-only">Search widgets</span>
-            <StudioIcon icon={MagnifyingGlassIcon} className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-haku-secondary" />
+            <StudioIcon icon={Search01Icon} className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-haku-secondary" />
             <Input type="search" placeholder="Search widgets" className="ps-8" value={query} onChange={event => setQuery(event.target.value)} />
           </label>
-          {[{ id: "all", label: "All widgets", icon: GridFourIcon }, ...allCategories].map(item => {
+          {[{ id: "all", label: "All widgets", icon: GridViewIcon }, ...allCategories].map(item => {
             const count = item.id === "all" ? entries.length : counts.get(item.id) ?? 0
             if (item.id !== "all" && !count) return null
             return <Button key={item.id} variant={category === item.id ? "secondary" : "ghost"} aria-pressed={category === item.id}
-              className="w-full min-w-0 justify-start gap-2.5 px-2 font-normal" onClick={() => setCategory(item.id)}>
-              <StudioIcon icon={item.icon} weight={category === item.id ? "fill" : "regular"} className="text-haku-secondary" /><span className="min-w-0 truncate" title={item.label}>{item.label}</span>
+              className="w-full min-w-0 justify-start gap-2.5 px-2 font-normal aria-pressed:text-active-tool" onClick={() => setCategory(item.id)}>
+              <StudioIcon icon={item.icon} className={category === item.id ? "text-active-tool" : "text-haku-secondary"} /><span className="min-w-0 truncate" title={item.label}>{item.label}</span>
               <span className="ms-auto font-mono text-xs text-haku-secondary">{count}</span>
             </Button>
           })}

@@ -2,8 +2,10 @@
 // repeats, drawing and controls. Each reads the display style variables, so Tinted and Low power apply.
 import { useEffect, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { v2SettingDefaults, type V2IconRef, type V2WidgetNode } from '@haku/contracts'
+import { ArtworkImage, isMediaArtwork } from './artwork.tsx'
 import { display, evaluate, repeatEntries, truthy, type RepeatEntry, type Scope } from './expressions.ts'
-import { namedIcons, type IconData, type IconWeight } from './icons.ts'
+import { HakuIcon, NamedIconSvg } from './haku-icon.tsx'
+import { chromeIcons, namedIcons, transportIconViewBoxes, type IconData, type IconWeight } from './icons.ts'
 import { listOptions, optionLabel, stepOption } from './list-stepper.ts'
 import { available, controlArgument, renderNode, resolveColor, Transition, type Context } from './widget.tsx'
 
@@ -33,20 +35,23 @@ function within(context: Context, item: unknown, index: number, entry?: RepeatEn
 const holdGesture = { onPointerDown: (event: PointerEvent) => event.stopPropagation() }
 
 /**
- * A named icon in Regular or Fill (Phosphor's 256 grid), or a bundled SVG. Fill marks a state the glyph shows: a lit
- * switch, an active chip, or an icon node whose `fill` is true. Media transport glyphs are always filled.
+ * A named 24-unit Material icon or a bundled SVG with its own viewBox.
  */
-export function Icon({ data, weight = 'regular', label, color, size }: { data: IconData | string | undefined; weight?: IconWeight; label?: string; color?: string; size?: 'small' }) {
+export function Icon({ data, weight = 'regular', label, color, size, switchCue, viewBox }: { data: IconData | string | undefined; weight?: IconWeight; label?: string; color?: string; size?: 'small'; switchCue?: boolean; viewBox?: string }) {
   if (!data) return null
+  // Named Material glyphs leave a 1×1 switch's state to its surface or chip (ADR-037). Bundled assets
+  // and the always-filled transport glyphs cannot change, so they keep the small on-state check.
+  const needsMark = switchCue && (typeof data === 'string' || transportIconViewBoxes.has(data))
+  if (needsMark) return <span className="hd2-icon hd2-switch-glyph" data-size={size}>
+    <Icon data={data} weight={weight} label={label} color={color} size={size} />
+    <HakuIcon name="check-small" className="hd2-switch-mark" />
+  </span>
   if (typeof data === 'string') {
     // Bundled icons were checked at import (no scripts, handlers or external links) and draw in currentColor.
     return <span className="hd2-icon" data-size={size} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}
       style={{ color }} dangerouslySetInnerHTML={{ __html: data }} />
   }
-  return <svg className="hd2-icon" viewBox="0 0 256 256" fill="currentColor" data-weight={weight} data-size={size} role={label ? 'img' : undefined} aria-label={label}
-    aria-hidden={label ? undefined : true} style={{ color }}>
-    {data[weight].map((d, index) => <path key={index} d={d} />)}
-  </svg>
+  return <NamedIconSvg className="hd2-icon" paths={data[weight]} viewBox={viewBox} data-weight={weight} data-size={size} label={label} style={{ color }} />
 }
 
 /** An icon's drawing: a named Haku icon, a bundled asset, or the Haku icon a setting names (its default when unknown). */
@@ -104,10 +109,14 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
         {node.children.map((child, index) => renderNode(child, context, `${path}.${index}`))}
       </div>
     case 'icon': {
-      // A lit switch or slider surface fills its glyph, so state never rests on colour alone (ADR-032). An icon switch's
-      // chip is the exception: its lit chip shows the state and the glyph stays Regular.
-      const filled = node.fill === undefined ? !!context.surface?.lit && !context.surface.chip : truthy(evaluate(node.fill, context.scope))
-      const icon = <Icon key={path} data={iconData(node.icon, context)} weight={filled ? 'fill' : 'regular'} size={node.size} color={resolveColor(node.color, context, node.accent, 'fill')} />
+      const filled = node.fill === undefined ? context.surface?.lit : truthy(evaluate(node.fill, context.scope))
+      let data = iconData(node.icon, context)
+      if (context.surface?.closedCover) {
+        if (data === namedIcons.blinds) data = chromeIcons['blinds-closed']
+        if (data === namedIcons.curtains) data = chromeIcons['curtains-closed']
+      }
+      const icon = <Icon key={path} data={data} weight={filled ? 'fill' : 'regular'} size={node.size}
+        color={resolveColor(node.color, context, node.accent, 'fill')} switchCue={context.surface?.switchCue} />
       // On an icon switch the glyph sits in a 40 px chip, lit with the key when the switch is on (ADR-032).
       return context.surface?.chip ? <span key={path} className="hd2-chip" data-lit={context.surface.lit || undefined}>{icon}</span> : icon
     }
@@ -115,6 +124,15 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
       const source = 'asset' in node.source
         ? context.manifest.assets?.images?.[node.source.asset]?.path
         : evaluate(node.source, context.scope)
+      if (isMediaArtwork(node.source, context.manifest.inputs)) {
+        const src = typeof source === 'string' ? source.trim() : ''
+        return <span key={path} className="hd2-image" data-artwork="" data-fit={node.fit ?? 'fill'} data-aspect={node.aspect} aria-hidden>
+          <Icon data={namedIcons.music} />
+          {src && <Transition kind={node.transition ?? 'crossfade'} value={src}>
+            <ArtworkImage key={src} src={src} lazy />
+          </Transition>}
+        </span>
+      }
       if (typeof source !== 'string' || !source) return <span key={path} className="hd2-image" data-empty data-aspect={node.aspect} aria-hidden />
       const src = 'asset' in node.source ? context.assetUrl(source) : source
       return <Transition key={path} kind={node.transition ?? 'crossfade'} value={src}>
@@ -167,6 +185,7 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
       if (context.onIntent && !available(context, node.input, node.action)) return null
       const label = node.label === undefined ? undefined : display(evaluate(node.label, context.scope))
       const ready = !!context.onIntent && context.scope.inputs[node.input]?.availability === 'ready'
+        && (node.disabled === undefined || !truthy(evaluate(node.disabled, context.scope)))
       // Arguments are scalars; anything else is sent as null and the server rejects it if the action needs a value.
       const args = Object.fromEntries(Object.entries(node.args ?? {}).map(([name, arg]) => {
         const value = evaluate(arg, context.scope)
@@ -175,10 +194,13 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
       const name = label ?? `${display(context.scope.settings.label ?? context.manifest.title)} ${node.action}`
       // A chip is a bare glyph: its label names it for screen readers, and `accent` marks the selected one.
       const chip = node.presentation === 'chip'
+      const icon = iconData(node.icon, context)
+      const transport = !node.presentation && label === undefined && context.manifest.inputs[node.input]?.capability === 'media.playback.v1'
+      const viewBox = transport && icon && typeof icon !== 'string' ? transportIconViewBoxes.get(icon) : undefined
       return <button key={path} {...common} type="button" className="hd2-button" data-presentation={chip ? 'chip' : node.presentation === 'pill' ? (label ? 'pill' : 'round') : undefined}
         disabled={!ready} aria-label={label && !chip ? undefined : name} aria-pressed={chip ? !!node.accent : undefined}
         onClick={() => { if (ready) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args }) }}>
-        {node.icon && <Icon data={iconData(node.icon, context)} />}{label && !chip && <span>{label}</span>}
+        {icon && <Icon data={icon} viewBox={viewBox} />}{label && !chip && <span>{label}</span>}
       </button>
     }
     case 'slider':
