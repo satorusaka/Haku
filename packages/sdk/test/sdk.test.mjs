@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { v2ReportValidator, v2SettingDefaults, v2StandardCapabilities as standardCapabilities, v2WeatherConditions, v2WidgetPackageSchema, v2WidgetPackageSchemaFor as schemaFor } from '@haku/contracts'
-import { bind, choice, Segmented, templates, defineCapability, defineWidget, format, fromInput, GridRepeat, Repeat, Text, hourCycle, HStack, Icon, icon, Label, list, number, palette, ramp, scale, setting, Shape, text, Toggle, toggle, validate, Value, VStack } from '@haku/sdk'
+import { bind, choice, Segmented, templates, defineCapability, defineWidget, format, fromInput, GridRepeat, Repeat, Text, hourCycle, HStack, Icon, icon, Label, list, number, optionIcons, palette, ramp, scale, setting, Shape, text, Toggle, toggle, validate, Value, VStack } from '@haku/sdk'
 import builtins from '@haku/sdk/builtins'
 import { previewCapabilities, previewState } from '../src/preview-data.ts'
 
@@ -255,7 +255,7 @@ const previousDefaults = {
   'haku.slider': { label: 'Slider', icon: 'bulb' },
   'haku.stepper': { label: 'Stepper' },
   'haku.button': { label: 'Button', icon: 'play' },
-  'haku.mode': { label: 'Mode', options: null },
+  'haku.mode': { label: 'Mode', options: null, icons: {} },
   'haku.readout': { label: 'Readout' },
 }
 
@@ -352,7 +352,9 @@ test('a split stepper is a region without content, and a rule is a shape', () =>
 // Mode 1.1.0: an orderable options list that follows the device until the Owner chooses.
 test('mode declares an options list that follows the device', () => {
   const { package: pkg } = builtins.mode
-  assert.equal(pkg.release, '1.2.0')
+  assert.equal(pkg.release, '1.3.0')
+  // The Owner may pick an icon for any option the device reports (HAK-151); a pick wins over the built-in map.
+  assert.deepEqual(pkg.settings.icons, { kind: 'optionIcons', label: 'Icons', of: { choices: { from: { input: 'control', field: 'modes' } } }, default: {} })
   assert.deepEqual(pkg.settings.options, { kind: 'list', label: 'Options', of: { choices: { from: { input: 'control', field: 'modes' } } }, max: 5, default: null })
   assert.deepEqual(pkg.layouts.map(layout => layout.footprint), ['4x1'])
   // A segmented control at the root (HAK-142), keeping the device's text.
@@ -366,6 +368,12 @@ test('mode declares an options list that follows the device', () => {
   assert.equal(root.show, 'both')
   assert.deepEqual(root.icons, { auto: 'climate-auto', cool: 'snow', heat: 'fire', heat_cool: 'heat-cool', dry: 'droplet', fan: 'fan', fan_only: 'fan', off: 'power', eco: 'leaf', sleep: 'moon' })
   assert.deepEqual(root.labels, { fan_only: 'Fan', heat_cool: 'Heat/Cool' })
+  assert.equal(root.iconSetting, 'icons')
+})
+
+test('optionIcons declares icons picked per option of an input', () => {
+  assert.deepEqual(optionIcons('Icons', fromInput('control', 'modes')),
+    { kind: 'optionIcons', label: 'Icons', of: { choices: { from: { input: 'control', field: 'modes' } } }, default: {} })
 })
 
 test('the climate 4×4 is two halves: the upper content, then the row of regions', () => {

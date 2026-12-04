@@ -630,7 +630,7 @@ test('segmented caps labels and icons at 16, and icons must be Haku icons', () =
 test('segmented show icon needs a source of icons', () => {
   const bare = parse(modeWidget(segmented({ show: 'icon' })))
   assert.equal(bare.success, false)
-  assert.ok(messages(bare).includes('show icon needs icons, or options from a list setting whose choices have icons.'), JSON.stringify(messages(bare)))
+  assert.ok(messages(bare).includes('show icon needs icons, an iconSetting, or options from a list setting whose choices have icons.'), JSON.stringify(messages(bare)))
   assert.ok(parse(modeWidget(segmented({ show: 'icon', icons: { Auto: 'fan' } }))).success)
   const climate = modeWidget(segmented({ input: 'climate', value: { bind: 'climate.mode' }, options: { bind: 'setting.modes' }, show: 'icon' }), {
     inputs: { climate: { capability: 'climate.control.v1' } },
@@ -643,4 +643,46 @@ test('segmented show icon needs a source of icons', () => {
 test('segmented may keep option text as given with case original', () => {
   assert.ok(parse(modeWidget(segmented({ case: 'original' }))).success)
   assert.equal(parse(modeWidget(segmented({ case: 'upper' }))).success, false)
+})
+
+// Icons the Owner picks per option (HAK-151): an optionIcons setting, read by a segmented control's iconSetting.
+const optionIcons = { kind: 'optionIcons', label: 'Icons', of: { choices: { from: { input: 'control', field: 'modes' } } }, default: {} }
+const withOptionIcons = (node, declaration = optionIcons) => modeWidget(node, { settings: { label: { kind: 'text', label: 'Name', default: 'Mode' }, icons: declaration } })
+
+test('an optionIcons setting maps options from an input to Haku icons', () => {
+  const result = parse(withOptionIcons(segmented({ iconSetting: 'icons', show: 'both' })))
+  assert.ok(result.success, JSON.stringify(result.error?.issues))
+  assert.ok(parse(withOptionIcons(segmented(), { ...optionIcons, default: { Quiet: 'moon' } })).success)
+  assert.equal(parse(withOptionIcons(segmented(), { ...optionIcons, default: { Quiet: 'not-an-icon' } })).success, false)
+  assert.equal(parse(withOptionIcons(segmented(), { ...optionIcons, of: { choices: { from: { input: 'control', field: 'mode' } } } })).success, false)
+  assert.equal(parse(withOptionIcons(segmented(), { ...optionIcons, of: { choices: [{ value: 'a', label: 'A' }] } })).success, false)
+})
+
+test('optionIcons values are up to 16 options, each a Haku icon', () => {
+  assert.equal(v2SettingValueIssue(optionIcons, {}), null)
+  assert.equal(v2SettingValueIssue(optionIcons, { Quiet: 'moon', 'Level 2': 'fan' }), null)
+  assert.equal(typeof v2SettingValueIssue(optionIcons, { Quiet: 'not-an-icon' }), 'string')
+  assert.equal(typeof v2SettingValueIssue(optionIcons, ['moon']), 'string')
+  assert.equal(typeof v2SettingValueIssue(optionIcons, null), 'string')
+  assert.equal(typeof v2SettingValueIssue(optionIcons, { ['x'.repeat(65)]: 'moon' }), 'string')
+  assert.equal(typeof v2SettingValueIssue(optionIcons, Object.fromEntries(Array.from({ length: 17 }, (_, i) => [`m${i}`, 'fan']))), 'string')
+  assert.deepEqual(v2SettingDefaults({ icons: optionIcons }), { icons: {} })
+})
+
+test('a segmented iconSetting names a declared optionIcons setting', () => {
+  const missing = parse(modeWidget(segmented({ iconSetting: 'icons' })))
+  assert.equal(missing.success, false)
+  assert.ok(messages(missing).includes('Declare setting icons in settings with kind optionIcons.'), JSON.stringify(messages(missing)))
+  assert.equal(parse(withOptionIcons(segmented({ iconSetting: 'icons' }), { kind: 'icon', label: 'Icon', default: 'fan' })).success, false)
+})
+
+test('show icon is satisfied by an iconSetting', () => {
+  const result = parse(withOptionIcons(segmented({ iconSetting: 'icons', show: 'icon' })))
+  assert.ok(result.success, JSON.stringify(result.error?.issues))
+})
+
+test('an optionIcons setting is read through iconSetting, not bound', () => {
+  const result = parse(withOptionIcons({ type: 'text', text: { bind: 'setting.icons' }, role: 'label' }))
+  assert.equal(result.success, false)
+  assert.ok(messages(result).includes("Setting icons holds icons per option; read it with a segmented control's iconSetting."), JSON.stringify(messages(result)))
 })

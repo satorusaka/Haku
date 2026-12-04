@@ -61,3 +61,13 @@ Every declaration has a `kind`, a `label` of up to 64 characters and a `default`
 - Built-in widgets move to a new patch release each. Climate's and Mode's next feature releases (1.2.0 and 1.1.0) come with later work.
 - A list setting is stored and edited now, but no layout draws one yet. Expression-driven repeats and the item label and icon arrive in the display additions that follow.
 - A fixed list's `offeredBy` is an addition to the design: without it the inspector could not know which fixed choices a unit supports.
+
+## Amendment, 4 December 2026: icons picked per option
+
+[HAK-151](https://linear.app/haku-displays/issue/HAK-151) adds an eighth kind, `optionIcons`: `{ kind: "optionIcons", label, of: { choices: { from: { input, field } } }, default }`. Its value maps an option the input reports to a Haku icon name: up to 16 options, each 1 to 64 characters. It exists because Mode's options come from a Home Assistant `select` or `input_select`, whose options are free text, so no icon map in a package can match them; Climate's `hvac_modes` are a closed set and need no setting. Only choices from an input are allowed: fixed choices already carry icons.
+
+- **Values in transit.** A publication's or display's setting value may now also be a map of up to 16 keys (1 to 64 characters) to strings of up to 64 characters. `v2SettingValueIssue` checks that each value is a Haku icon name, as for the `icon` kind.
+- **Layouts** read it only through a segmented control's `iconSetting` (ADR-032, 4 December amendment); `{ bind: "setting.x" }` to it is rejected, so no expression has to handle a map.
+- **Studio** draws one icon picker per option the bound device reports, labelled by the option. An option with no pick shows the layout's own icon for it, dimmed, as the default ("Default", with the icon's name as the field's description), or "No icon". Clearing a pick returns to the default. A save keeps only picks for options the device reports now, so picks for options it dropped do not pile up toward the limit. Unbound, it asks for a resource first.
+- **SDK.** `optionIcons(label, fromInput(input, field))`. Mode 1.3.0 declares `icons: optionIcons("Icons", fromInput("control", "modes"))`, seeded by migration 0061.
+
