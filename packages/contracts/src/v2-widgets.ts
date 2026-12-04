@@ -598,8 +598,32 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
 
   type ControlNode = Extract<V2WidgetNode, { type: 'toggle' | 'button' | 'slider' | 'stepper' | 'segmented' }>
 
-  /** `offered` is what a segmented control's options are: where they come from, and their element schema. */
-  function checkControl(item: ControlNode, path: (string | number)[], offered?: { source: string; element?: V2ValueSchema }) {
+  /** A bind's string elements, when the package pins them: a report field's enum, or a list setting's fixed choices. */
+  function enumOf(source: { input: string; field: string }): string[] | undefined {
+    const capability = inputs[source.input]?.capability ?? ''
+    const contract = Object.hasOwn(capabilities, capability) ? capabilities[capability] : undefined
+    const field = contract ? v2ResolveField(contract.report, source.field.split('.')) : undefined
+    return field?.type === 'array' && field.items.type === 'string' ? field.items.enum : undefined
+  }
+
+  /** Where a segmented control's options can come from: each bind in the options, with the values it can offer if known. */
+  function offerings(expr: V2Expression): { source: string; values?: string[] }[] {
+    if (expr === null || typeof expr !== 'object') return []
+    if ('bind' in expr) {
+      const [root, field, ...rest] = expr.bind.split('.')
+      if (root === 'setting' && field && rest.length === 0 && Object.hasOwn(manifest.settings, field)) {
+        const setting = manifest.settings[field]
+        if (setting?.kind !== 'list') return []
+        const choices = setting.of.choices
+        return [{ source: expr.bind, values: Array.isArray(choices) ? choices.map(choice => choice.value) : choices && enumOf(choices.from) }]
+      }
+      return root && field && Object.hasOwn(inputs, root) ? [{ source: expr.bind, values: enumOf({ input: root, field: [field, ...rest].join('.') }) }] : []
+    }
+    return 'op' in expr && expr.op === 'default' ? expr.args.flatMap(offerings) : []
+  }
+
+  /** `offered` is where a segmented control's options come from, each with the values it can offer when known. */
+  function checkControl(item: ControlNode, path: (string | number)[], offered: { source: string; values?: string[] }[] = []) {
     const { input, action } = item
     if (!Object.hasOwn(inputs, input)) {
       invalid([...path, 'input'], 'Declare the resource input in inputs.')
@@ -642,12 +666,14 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
     }
     const schema = only[1]
     if (item.type === 'segmented') {
-      // Enum arguments: options that are themselves an enum must all be values the action takes. Free-text options
-      // against an enum are left to the device and the server, which rejects a value the action doesn't take.
-      const options = offered?.element
-      if (schema.type === 'string' && schema.enum && options?.type === 'string' && options.enum) {
-        const missing = options.enum.find(value => !schema.enum!.includes(value))
-        if (missing !== undefined) invalid([...path, 'options'], `${offered!.source} offers ${missing}, which ${action} doesn't take.`)
+      // Enum arguments: every source whose values are known (a report enum, a list setting's fixed choices, or choices
+      // taken from a report enum) must offer only values the action takes; each branch of a default is checked alone.
+      // Free-text sources against an enum are left to the device and the server, which rejects a value the action doesn't take.
+      if (schema.type === 'string' && schema.enum) {
+        for (const { source, values } of offered) {
+          const missing = values?.find(value => !schema.enum!.includes(value))
+          if (missing !== undefined) invalid([...path, 'options'], `${source} offers ${missing}, which ${action} doesn't take.`)
+        }
       }
       return
     }
@@ -753,8 +779,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
             const withIcons = declared?.kind === 'list' && Array.isArray(declared.of.choices) && declared.of.choices.some(choice => choice.icon !== undefined)
             if (!withIcons) invalid([...at, 'show'], 'show icon needs icons, or options from a list setting whose choices have icons.')
           }
-          const options = item.options
-          checkControl(item, at, { source: options !== null && typeof options === 'object' && 'bind' in options ? options.bind : 'The options', element })
+          checkControl(item, at, offerings(item.options))
           return
         }
         case 'toggle': case 'button': case 'slider': case 'stepper':

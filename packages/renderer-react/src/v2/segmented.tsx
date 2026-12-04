@@ -32,8 +32,10 @@ export function Segmented({ node, context, path, common }: { node: Node; context
   const selected = options.findIndex(option => option.value === current)
   const [focused, setFocused] = useState<number | null>(null)
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
-  if (!context.onIntent || !arg || !available(context, node.input, node.action)) return null
-  const ready = context.scope.inputs[node.input]?.availability === 'ready'
+  // Like a button: without a display to send to (a Studio preview, a display still connecting) the segments still draw,
+  // lit and inert, so the layout matches the device. Only a unit that doesn't take the action hides them.
+  if (context.onIntent && (!arg || !available(context, node.input, node.action))) return null
+  const ready = !!context.onIntent && !!arg && context.scope.inputs[node.input]?.availability === 'ready'
   const show = node.show ?? 'label'
   const tabStop = focused ?? (selected >= 0 ? selected : 0)
 
@@ -41,7 +43,7 @@ export function Segmented({ node, context, path, common }: { node: Node; context
     if (!ready || option.value === current) return
     held.hold(option.value)
     held.sent(option.value)
-    context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg]: option.value } })
+    context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg!]: option.value } })
   }
   const keyDown = (event: KeyboardEvent, index: number) => {
     const last = options.length - 1

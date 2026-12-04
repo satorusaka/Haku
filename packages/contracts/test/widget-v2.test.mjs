@@ -573,6 +573,34 @@ test('segmented rejects enum options outside the argument enum', () => {
   assert.ok(messages(result).includes("pick.modes offers c, which set doesn't take."), JSON.stringify(messages(result)))
 })
 
+const argAB = { type: 'string', maxLength: 8, enum: ['a', 'b'] }
+const pickWith = (options, settings) => {
+  const pkg = modeWidget(segmented({ input: 'pick', action: 'set', value: { bind: 'pick.value' }, options }), { inputs: { pick: { capability: 'test.pick.v1' } } })
+  return { ...pkg, settings: { ...pkg.settings, ...settings } }
+}
+
+test('segmented rejects fixed list-setting choices the argument enum lacks', () => {
+  const m = { kind: 'list', label: 'Modes', max: 2, default: ['a'], of: { choices: [{ value: 'a', label: 'A' }, { value: 'zzz', label: 'Z' }] } }
+  const result = parse(pickWith({ bind: 'setting.m' }, { m }), enumRegistry({ type: 'string', maxLength: 8 }, argAB))
+  assert.equal(result.success, false)
+  assert.ok(messages(result).includes("setting.m offers zzz, which set doesn't take."), JSON.stringify(messages(result)))
+})
+
+test('segmented checks every branch of a default, naming the branch', () => {
+  const m = { kind: 'list', label: 'Modes', max: 2, default: null, of: { choices: { from: { input: 'pick', field: 'modes' } } } }
+  const result = parse(pickWith({ op: 'default', args: [{ bind: 'setting.m' }, { bind: 'pick.modes' }] }, { m }),
+    enumRegistry({ type: 'string', maxLength: 8, enum: ['a', 'b', 'c'] }, argAB))
+  assert.equal(result.success, false)
+  assert.ok(messages(result).includes("pick.modes offers c, which set doesn't take."), JSON.stringify(messages(result)))
+})
+
+test('segmented accepts a default whose branches all fit the argument enum', () => {
+  const m = { kind: 'list', label: 'Modes', max: 2, default: null, of: { choices: { from: { input: 'pick', field: 'modes' } } } }
+  const result = parse(pickWith({ op: 'default', args: [{ bind: 'setting.m' }, { bind: 'pick.modes' }] }, { m }),
+    enumRegistry({ type: 'string', maxLength: 8, enum: ['a', 'b'] }, argAB))
+  assert.ok(result.success, JSON.stringify(result.error?.issues))
+})
+
 test('segmented allows free-text options against an enum argument', () => {
   const result = parse(pickWidget(), enumRegistry({ type: 'string', maxLength: 8 }, { type: 'string', maxLength: 8, enum: ['a', 'b'] }))
   assert.ok(result.success, JSON.stringify(result.error?.issues))

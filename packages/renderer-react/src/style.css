@@ -478,6 +478,24 @@
   background: linear-gradient(var(--hd2-lit-top), var(--hd2-lit-bottom)); color: var(--hd2-lit-text); font-weight: 500;
 }
 [data-haku-display-theme] .hd2 > .hd2-stack[data-axis="horizontal"]:not(:has(> :not(.hd2-button))) > .hd2-button[data-accent] + .hd2-button { box-shadow: none; }
+/* Mode 1.1.0, kept for published revisions (displays draw the version a revision was published with; new ones get
+   1.2.0, a segmented control). The same mode tile drawn from a repeat: each option is a wrapper holding its lit and unlit target, the
+   wrapper dissolves so the targets lay out exactly as they do in a plain row. These rules drop the plain row's "made only of
+   targets" guard (a nested :not(:has(...)) the test DOM cannot parse). They stay specific to Mode: only a tile whose root
+   child is a horizontal repeat of wrappers holding a button matches, which Calendar's repeats and Climate's chip row
+   (button pairs inside a stack that also holds other nodes) do not. style tests pin this. */
+[data-haku-display-theme] .hd2:has(> .hd2-stack[data-repeat][data-axis="horizontal"] > .hd2-stack > .hd2-button) { padding: 0; }
+[data-haku-display-theme] .hd2 > .hd2-stack[data-repeat][data-axis="horizontal"]:has(> .hd2-stack > .hd2-button) { align-items: stretch; }
+[data-haku-display-theme] .hd2 > .hd2-stack[data-repeat][data-axis="horizontal"] > .hd2-stack:has(> .hd2-button) { display: contents; }
+[data-haku-display-theme] .hd2 > .hd2-stack[data-repeat][data-axis="horizontal"] > .hd2-stack:has(> .hd2-button) > .hd2-button {
+  max-width: none; height: 100%; border-radius: 0; color: var(--hd2-secondary); font: 400 var(--hd2-type-name-small)/1 "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+}
+[data-haku-display-theme] .hd2 > .hd2-stack[data-repeat][data-axis="horizontal"] > .hd2-stack:has(> .hd2-button) > .hd2-button:disabled { opacity: 1; }
+[data-haku-display-theme] .hd2 > .hd2-stack[data-repeat][data-axis="horizontal"] > .hd2-stack:has(> .hd2-button) + .hd2-stack > .hd2-button:not([data-accent]) { box-shadow: inset 1px 0 var(--hd2-hairline); }
+[data-haku-display-theme] .hd2 > .hd2-stack[data-repeat][data-axis="horizontal"] > .hd2-stack:has(> .hd2-button) > .hd2-button[data-accent] {
+  background: linear-gradient(var(--hd2-lit-top), var(--hd2-lit-bottom)); color: var(--hd2-lit-text); font-weight: 500;
+}
+[data-haku-display-theme] .hd2 > .hd2-stack[data-repeat][data-axis="horizontal"] > .hd2-stack:has(> .hd2-button):has(> .hd2-button[data-accent]) + .hd2-stack > .hd2-button { box-shadow: none; }
 [data-haku-display-theme] .hd2-button .hd2-icon { color: currentColor; }
 /* A segmented control (HAK-142, ADR-032's Mode): flush, full-height segments split by hairlines, the current one lit.
    As a layout's root it fills the tile edge to edge. A segment shows its label, its icon (Regular when lit, ADR-034),

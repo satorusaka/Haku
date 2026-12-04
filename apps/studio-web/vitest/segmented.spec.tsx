@@ -8,14 +8,14 @@ import { WidgetV2, type DisplayWidget, type WidgetIntent } from '@haku/renderer-
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 
 function mount(root: Partial<Extract<V2WidgetNode, { type: 'segmented' }>>, value: Record<string, unknown>, options: {
-  actions?: string[]; availability?: 'ready' | 'stale'; capability?: string; settings?: Record<string, V2SettingDeclaration>; saved?: Record<string, string[]>
+  actions?: string[]; availability?: 'ready' | 'stale'; inert?: boolean; capability?: string; settings?: Record<string, V2SettingDeclaration>; saved?: Record<string, string[]>
 } = {}) {
   const node = { type: 'segmented', input: 'x', action: 'setMode', value: { bind: 'x.mode' }, options: { bind: 'x.modes' }, limit: 5, ...root } as V2WidgetNode
   const manifest: V2WidgetPackage = { formatVersion: 2, key: 'test.segmented', release: '1.0.0', title: 'Fan', inputs: { x: { capability: options.capability ?? 'control.mode.v1' } },
     settings: options.settings ?? {}, layouts: [{ footprint: '4x1', root: node }] }
   const widget: DisplayWidget = { id: id(1), definitionId: id(2), settings: options.saved ?? {}, bindings: { x: id(3) } }
   const intents: WidgetIntent[] = []
-  const draw = (report: Record<string, unknown>) => <WidgetV2 widget={widget} manifest={manifest} cols={4} rows={1} onIntent={intent => intents.push(intent)}
+  const draw = (report: Record<string, unknown>) => <WidgetV2 widget={widget} manifest={manifest} cols={4} rows={1} onIntent={options.inert ? undefined : intent => intents.push(intent)}
     state={{ instanceId: widget.id, availableActions: (options.actions ?? ['setMode']).map(action => ({ inputKey: 'x', action: action as 'setMode' })),
       inputs: { x: { availability: options.availability ?? 'ready', receivedAt: '2026-12-04T00:00:00.000Z', value: report as never } } }} />
   const view = render(draw(value))
@@ -75,6 +75,12 @@ describe('segmented', () => {
   it('is hidden when the unit does not take the action', () => {
     mount({}, { mode: 'auto', modes: ['auto', 'low'] }, { actions: [] })
     expect(screen.queryByRole('radiogroup')).toBeNull()
+  })
+
+  it('draws inert, lit and disabled, without a display to send to (a Studio preview)', () => {
+    mount({}, { mode: 'low', modes: ['auto', 'low'] }, { inert: true })
+    expect(checked()).toEqual(['Low'])
+    radios().forEach(radio => expect(radio).toHaveAttribute('aria-disabled', 'true'))
   })
 
   it('applies where before the limit', () => {
