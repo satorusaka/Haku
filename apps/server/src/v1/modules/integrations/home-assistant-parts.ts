@@ -1,4 +1,4 @@
-// Device parts for Home Assistant entities (ADR-036): a climate unit's mode, fan, swing and target, a media player's
+// Device parts for Home Assistant entities (ADR-036): a climate unit's mode, preset, fan, swing and target, a media player's
 // volume, each a resource of its own with one generic capability. Pure functions over an entity's state, so the session
 // and its tests share them.
 
@@ -33,6 +33,8 @@ function options(value: unknown, allowed?: readonly string[]) {
 /** A climate unit's mode rows: the attribute that lists the options, the one that holds the current one, and the service. */
 const climateModes: Record<string, { label: string; list: string; current?: string; service: string; field: string; allowed?: readonly string[] }> = {
   hvac_mode: { label: 'Mode', list: 'hvac_modes', service: 'set_hvac_mode', field: 'hvac_mode', allowed: hvacModes },
+  // Presets: Home Assistant's own (eco, away, boost, comfort, home, sleep, activity, none) and any the integration adds (HAK-155).
+  preset_mode: { label: 'Preset', list: 'preset_modes', current: 'preset_mode', service: 'set_preset_mode', field: 'preset_mode' },
   fan_mode: { label: 'Fan mode', list: 'fan_modes', current: 'fan_mode', service: 'set_fan_mode', field: 'fan_mode' },
   swing_mode: { label: 'Swing', list: 'swing_modes', current: 'swing_mode', service: 'set_swing_mode', field: 'swing_mode' },
   swing_horizontal_mode: {

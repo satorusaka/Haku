@@ -48,6 +48,7 @@ const state = z.object({
     temperature: z.unknown().optional(), min_temp: z.unknown().optional(), max_temp: z.unknown().optional(),
     target_temp_step: z.unknown().optional(), fan_mode: z.unknown().optional(), fan_modes: z.unknown().optional(),
     swing_mode: z.unknown().optional(), swing_modes: z.unknown().optional(),
+    preset_mode: z.unknown().optional(), preset_modes: z.unknown().optional(),
     swing_horizontal_mode: z.unknown().optional(), swing_horizontal_modes: z.unknown().optional(),
     temperature_unit: z.unknown().optional(), humidity: z.unknown().optional(),
     // Generic controls (ADR-033).
