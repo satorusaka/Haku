@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { v2ReportValidator, v2SettingDefaults, v2StandardCapabilities as standardCapabilities, v2WeatherConditions, v2WidgetPackageSchema, v2WidgetPackageSchemaFor as schemaFor } from '@haku/contracts'
-import { bind, choice, templates, defineCapability, defineWidget, format, fromInput, GridRepeat, Repeat, Text, hourCycle, HStack, Icon, icon, Label, list, number, palette, ramp, scale, setting, Shape, text, Toggle, toggle, validate, Value, VStack } from '@haku/sdk'
+import { bind, choice, Segmented, templates, defineCapability, defineWidget, format, fromInput, GridRepeat, Repeat, Text, hourCycle, HStack, Icon, icon, Label, list, number, palette, ramp, scale, setting, Shape, text, Toggle, toggle, validate, Value, VStack } from '@haku/sdk'
 import builtins from '@haku/sdk/builtins'
 import { previewCapabilities, previewState } from '../src/preview-data.ts'
 
@@ -385,4 +385,11 @@ test('the climate current temperature shows for a reading of zero', () => {
   }
   const root = builtins.climate.package.layouts.find(layout => layout.footprint === '4x4').root
   assert.deepEqual(findNodes(root, node => node.type === 'text' && node.text === 'Current')[0].when, reported)
+})
+
+test('Segmented builds a segmented node (HAK-142)', () => {
+  assert.deepEqual(Segmented('control', 'setMode', bind('control.mode'), 'control.modes'),
+    { type: 'segmented', input: 'control', action: 'setMode', value: { bind: 'control.mode' }, options: { bind: 'control.modes' }, limit: 5 })
+  assert.deepEqual(Segmented('control', 'setMode', bind('control.mode'), bind('control.modes'), { limit: 3, icons: { Auto: 'fan' }, show: 'both' }),
+    { type: 'segmented', input: 'control', action: 'setMode', value: { bind: 'control.mode' }, options: { bind: 'control.modes' }, limit: 3, icons: { Auto: 'fan' }, show: 'both' })
 })
