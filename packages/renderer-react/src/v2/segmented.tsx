@@ -6,7 +6,8 @@ import { evaluate, repeatEntries } from './expressions.ts'
 import { namedIcons } from './icons.ts'
 import { optionLabel } from './list-stepper.ts'
 import { Icon } from './primitives.tsx'
-import { controlLabel, useHeld, useTap } from './surface-control.tsx'
+import { controlLabel, useTap } from './surface-control.tsx'
+import { useHeld } from './range-gesture.ts'
 import { available, controlArgument, type Context } from './widget.tsx'
 
 type Node = Extract<V2WidgetNode, { type: 'segmented' }>
