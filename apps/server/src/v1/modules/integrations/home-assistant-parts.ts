@@ -1,0 +1,103 @@
+// Device parts for Home Assistant entities (ADR-036): a climate unit's mode, fan, swing and target, a media player's
+// volume, each a resource of its own with one generic capability. Pure functions over an entity's state, so the session
+// and its tests share them.
+
+type Attributes = Record<string, unknown>
+export type PartState = { entity_id: string; state: string; attributes: Attributes }
+type Service = { domain: string; service: string; service_data: Record<string, unknown> }
+/** The climate unit's target as the session reads it, in the household's unit. */
+export type ClimateTarget = { value: number | null; min: number; max: number; step: number; unit: string }
+export type DevicePart = { name: string; label: string; capability: string }
+
+const hvacModes = ['off', 'heat', 'cool', 'heat_cool', 'auto', 'dry', 'fan_only']
+// Home Assistant feature bits: climate TARGET_TEMPERATURE; media player VOLUME_SET and VOLUME_MUTE.
+const climateTarget = 1
+const volumeSet = 4
+const volumeMute = 8
+
+const domainOf = (value: PartState) => value.entity_id.slice(0, value.entity_id.indexOf('.'))
+const features = (value: PartState) => {
+  const bits = value.attributes.supported_features
+  return typeof bits === 'number' && Number.isSafeInteger(bits) && bits >= 0 ? bits : 0
+}
+const only = (args: Record<string, unknown>, key: string) => Object.keys(args).length === 1 && Object.hasOwn(args, key) ? args[key] : undefined
+
+/** The options a list attribute offers, as control.mode.v1 allows them: distinct strings up to 64 characters, at most 16. */
+function options(value: unknown, allowed?: readonly string[]) {
+  if (!Array.isArray(value)) return []
+  const kept = value.filter((item): item is string => typeof item === 'string' && item.length >= 1 && item.length <= 64
+    && !/[\p{Cc}\p{Cs}]/u.test(item) && (!allowed || allowed.includes(item)))
+  return [...new Set(kept)].slice(0, 16)
+}
+
+/** A climate unit's mode rows: the attribute that lists the options, the one that holds the current one, and the service. */
+const climateModes: Record<string, { label: string; list: string; current?: string; service: string; field: string; allowed?: readonly string[] }> = {
+  hvac_mode: { label: 'Mode', list: 'hvac_modes', service: 'set_hvac_mode', field: 'hvac_mode', allowed: hvacModes },
+  fan_mode: { label: 'Fan mode', list: 'fan_modes', current: 'fan_mode', service: 'set_fan_mode', field: 'fan_mode' },
+  swing_mode: { label: 'Swing', list: 'swing_modes', current: 'swing_mode', service: 'set_swing_mode', field: 'swing_mode' },
+  swing_horizontal_mode: {
+    label: 'Horizontal swing', list: 'swing_horizontal_modes', current: 'swing_horizontal_mode', service: 'set_swing_horizontal_mode', field: 'swing_horizontal_mode',
+  },
+}
+
+/** The parts an entity offers now, in the order Studio lists them. */
+export function deviceParts(value: PartState): DevicePart[] {
+  const domain = domainOf(value)
+  const parts: DevicePart[] = []
+  if (domain === 'climate') {
+    for (const [name, mode] of Object.entries(climateModes)) {
+      if (options(value.attributes[mode.list], mode.allowed).length) parts.push({ name, label: mode.label, capability: 'control.mode.v1' })
+    }
+    if (features(value) & climateTarget) parts.push({ name: 'temperature', label: 'Target temperature', capability: 'control.number.v1' })
+  }
+  if (domain === 'media_player' && features(value) & volumeSet) parts.push({ name: 'volume', label: 'Volume', capability: 'control.level.v1' })
+  return parts
+}
+
+/** A part's report, or null when the entity's state doesn't give one (no target while off, no volume while off). */
+export function partReport(name: string, value: PartState, target?: ClimateTarget): Record<string, unknown> | null {
+  const { attributes } = value
+  if (domainOf(value) === 'climate' && Object.hasOwn(climateModes, name)) {
+    const mode = climateModes[name]!
+    const modes = options(attributes[mode.list], mode.allowed)
+    const current = mode.current ? attributes[mode.current] : value.state
+    return { mode: typeof current === 'string' && modes.includes(current) ? current : null, modes }
+  }
+  if (name === 'temperature' && target) {
+    return target.value === null ? null : { value: target.value, min: target.min, max: target.max, step: target.step, unit: target.unit }
+  }
+  if (name === 'volume') {
+    const volume = attributes.volume_level
+    if (typeof volume !== 'number' || !Number.isFinite(volume) || volume < 0 || volume > 1) return null
+    return { level: Math.round(volume * 100), isOn: attributes.is_volume_muted !== true }
+  }
+  return null
+}
+
+/** The Home Assistant service for a part's action, or undefined when the entity doesn't offer it. */
+export function partService(name: string, action: string, args: Record<string, unknown>, value: PartState, target?: ClimateTarget): Service | undefined {
+  if (!deviceParts(value).some(part => part.name === name)) return undefined
+  if (Object.hasOwn(climateModes, name)) {
+    const mode = climateModes[name]!
+    const chosen = action === 'setMode' ? only(args, 'mode') : undefined
+    return typeof chosen === 'string' && options(value.attributes[mode.list], mode.allowed).includes(chosen)
+      ? { domain: 'climate', service: mode.service, service_data: { [mode.field]: chosen } } : undefined
+  }
+  if (name === 'temperature') {
+    const chosen = action === 'setValue' ? only(args, 'value') : undefined
+    return typeof chosen === 'number' && Number.isFinite(chosen) && target && chosen >= target.min && chosen <= target.max
+      ? { domain: 'climate', service: 'set_temperature', service_data: { temperature: chosen } } : undefined
+  }
+  if (name === 'volume') {
+    if (action === 'setLevel') {
+      const level = only(args, 'level')
+      return typeof level === 'number' && Number.isInteger(level) && level >= 0 && level <= 100
+        ? { domain: 'media_player', service: 'volume_set', service_data: { volume_level: level / 100 } } : undefined
+    }
+    // A Slider's tap switches it on and off: for a volume, that's mute.
+    const isOn = action === 'setPower' ? only(args, 'isOn') : undefined
+    return typeof isOn === 'boolean' && features(value) & volumeMute
+      ? { domain: 'media_player', service: 'volume_mute', service_data: { is_volume_muted: !isOn } } : undefined
+  }
+  return undefined
+}
