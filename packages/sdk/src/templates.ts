@@ -199,14 +199,7 @@ export type MediaOptions = {
  */
 export function Media({ input, label = 'Now playing' }: MediaOptions): Layouts<'4x2'> {
   const field = (name: string) => bind(`${input}.${name}`)
-  const playing = eq(field('state'), 'playing')
   const idle = eq(field('state'), 'idle')
-  const transport = HStack([
-    ButtonNode(input, 'previous', { icon: { name: 'previous' }, when: and(field('supports.previous'), not(idle)) }),
-    ButtonNode(input, 'play', { icon: { name: 'play' }, when: and(field('supports.play'), not(playing)) }),
-    ButtonNode(input, 'pause', { icon: { name: 'pause' }, when: and(field('supports.pause'), playing) }),
-    ButtonNode(input, 'next', { icon: { name: 'next' }, when: and(field('supports.next'), not(idle)) }),
-  ], { justify: 'between', gap: 0 })
   return {
     '4x2': HStack([
       Image(field('artwork'), { fit: 'fill' }),
@@ -222,13 +215,22 @@ export function Media({ input, label = 'Now playing' }: MediaOptions): Layouts<'
         ], { gap: 1 }),
         Spacer(),
         VStack([
-          transport,
+          HStack([mediaTransport(input)], { gap: 0, justify: 'center' }),
           // The position counts forward from the last report while playing.
           mediaProgress(input),
         ], { gap: 1.5, align: 'stretch' }),
       ], { gap: 0, align: 'stretch' }),
     ], { gap: 3.5, align: 'stretch' }),
   }
+}
+
+/** Previous, play/pause and next use the same natural spacing at every Media footprint. */
+export function mediaTransport(input: string): V2WidgetNode {
+  const idle = eq(bind(`${input}.state`), 'idle')
+  const skip = (action: 'previous' | 'next') => ButtonNode(input, action, {
+    icon: { name: action }, when: and(bind(`${input}.supports.${action}`), not(idle)),
+  })
+  return HStack([skip('previous'), mediaPlayPause(input), skip('next')], { id: 'transport', gap: 0, justify: 'between' })
 }
 
 /** Track progress, or an empty track when the player has no timing. */

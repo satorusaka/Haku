@@ -65,6 +65,8 @@ Surface controls ([ADR-032](../decisions/ADR-032-surface-controls-and-widget-fin
 
 `@haku/sdk` ships templates over these primitives as `templates.Switch`, `IconSwitch`, `Button`, `Slider`, `Stepper`, `Mode`, `Readout`, `Media` (with `mediaContainer`, `mediaPalette` and `mediaPlayPause`, for the always-tinted Media), `Climate` and `Weather` (with `weatherContainer`, `weatherPalette`, `weatherColors`, `weatherWords` and `weatherIcon`: laid out as the Home board, tinted by the condition, and captioned with the forecast's `location`, or `name` when the forecast doesn't give one). Each returns layouts by footprint, matching the Haku DS "Widget language v2" boards, to spread into `defineWidget({ layouts })`; `templates.only(layouts, '2x1')` keeps the footprints you want. `haku-widget preview` measures every target and warns, without rejecting, when one falls under the 44 px floor, runs outside its tile or packs more than about three into 2u. Stack gaps take half steps of 4 px.
 
+At 4×2, Media centers the transport below the track details, at the same target spacing as 4×6 and 6×3. Play/Pause is centered over the progress bar when the full transport is shown and when the player is idle.
+
 Values, names and supporting text sit directly on the surface. A `well` is the only inset screen: use it for dense data such as an hourly forecast, a dot matrix or a list. Its children count toward the render budget like a stack's. A horizontal `repeat` as a well's child runs edge to edge in equal columns with captions at Geist Mono 10, as the Home board's hourly forecast does.
 
 Any node can carry:

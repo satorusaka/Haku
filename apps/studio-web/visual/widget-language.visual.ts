@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test"
+import { expect, test, type Locator } from "@playwright/test"
 
 // Widget language v2 (ADR-032, HAK-141): the Display Runtime rebuilds the Haku DS boards with the real renderer. Each
 // screenshot here is compared by eye with the Sketch export of the same board (see the PR) and then held as a baseline.
@@ -62,6 +62,37 @@ test.describe("widget language v2", () => {
         expect(visibleHeight).toBeCloseTo(action === "play" ? 19.5 : 18, 1)
       }
     }
+  })
+
+  test("Media 4×2 uses the same centered transport spacing as the larger tiles", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 520 })
+    await page.goto(`${display}?media`)
+    const footprints = ["4x2", "4x6", "6x3"]
+    const tile = (footprint: string) => page.locator(`[data-tile="Media ${footprint}"]`)
+    const center = async (locator: Locator) => {
+      await expect(locator).toBeVisible()
+      const { x, width } = (await locator.boundingBox())!
+      return x + width / 2
+    }
+    const spacing: [number, number][] = []
+    for (const footprint of footprints) {
+      const media = tile(footprint)
+      const pause = await center(media.getByRole("button", { name: /pause$/ }))
+      const previous = await center(media.getByRole("button", { name: /previous$/ }))
+      const next = await center(media.getByRole("button", { name: /next$/ }))
+      expect(pause).toBeCloseTo(await center(media.locator(".hd2-progress")), 1)
+      spacing.push([pause - previous, next - pause])
+    }
+    for (const [before, after] of spacing.slice(1)) {
+      expect(spacing[0]![0]).toBeCloseTo(before, 1)
+      expect(spacing[0]![1]).toBeCloseTo(after, 1)
+    }
+
+    const compact = tile("4x2")
+    await compact.getByRole("button", { name: /pause$/ }).click()
+    expect(await center(compact.getByRole("button", { name: /play$/ }))).toBeCloseTo(await center(compact.locator(".hd2-progress")), 1)
+    await page.goto(`${display}?media&idle`)
+    expect(await center(compact.getByRole("button", { name: /play$/ }))).toBeCloseTo(await center(compact.locator(".hd2-progress")), 1)
   })
 
   test("Media keeps playback timing in place while idle or paused", async ({ page }) => {

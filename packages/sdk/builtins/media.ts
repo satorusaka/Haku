@@ -15,11 +15,7 @@ const details = (options: { grow?: boolean, align?: 'center', gap?: number } = {
 const artwork = Image(bind('media.artwork'), { fit: 'fill' })
 const next = Button('media', 'next', { icon: { name: 'next' }, when: and(bind('media.supports.next'), not(idle)) })
 const playPause = templates.mediaPlayPause('media')
-const transport = HStack([
-  Button('media', 'previous', { icon: { name: 'previous' }, when: and(bind('media.supports.previous'), not(idle)) }),
-  playPause,
-  next,
-], { id: 'transport', gap: 0, justify: 'between' })
+const transport = templates.mediaTransport('media')
 
 const progress = (showTimes = false) => templates.mediaProgress('media', showTimes)
 const power = Button('media', 'setPower', {
@@ -32,7 +28,7 @@ const volume = HStack([
 ], { id: 'volume', gap: 2.5, when: bind('media.supports.setVolume') })
 
 export default defineWidget({
-  key: 'haku.media', release: '4.2.1', title: 'Media',
+  key: 'haku.media', release: '4.2.2', title: 'Media',
   inputs: { media: 'media.playback.v1' },
   settings: { label: text('Name', 'Now playing'), powerButton: toggle('Power button', true) },
   palette: templates.mediaPalette,
