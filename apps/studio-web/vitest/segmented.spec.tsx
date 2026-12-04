@@ -1,0 +1,128 @@
+// The segmented control (HAK-142): one option from a list, the current one lit, a tap sends it. Labels and icons come
+// from the node or from the list setting's fixed choices.
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { V2SettingDeclaration, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
+import { WidgetV2, type DisplayWidget, type WidgetIntent } from '@haku/renderer-react'
+
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+
+function mount(root: Partial<Extract<V2WidgetNode, { type: 'segmented' }>>, value: Record<string, unknown>, options: {
+  actions?: string[]; availability?: 'ready' | 'stale'; capability?: string; settings?: Record<string, V2SettingDeclaration>; saved?: Record<string, string[]>
+} = {}) {
+  const node = { type: 'segmented', input: 'x', action: 'setMode', value: { bind: 'x.mode' }, options: { bind: 'x.modes' }, limit: 5, ...root } as V2WidgetNode
+  const manifest: V2WidgetPackage = { formatVersion: 2, key: 'test.segmented', release: '1.0.0', title: 'Fan', inputs: { x: { capability: options.capability ?? 'control.mode.v1' } },
+    settings: options.settings ?? {}, layouts: [{ footprint: '4x1', root: node }] }
+  const widget: DisplayWidget = { id: id(1), definitionId: id(2), settings: options.saved ?? {}, bindings: { x: id(3) } }
+  const intents: WidgetIntent[] = []
+  const draw = (report: Record<string, unknown>) => <WidgetV2 widget={widget} manifest={manifest} cols={4} rows={1} onIntent={intent => intents.push(intent)}
+    state={{ instanceId: widget.id, availableActions: (options.actions ?? ['setMode']).map(action => ({ inputKey: 'x', action: action as 'setMode' })),
+      inputs: { x: { availability: options.availability ?? 'ready', receivedAt: '2026-12-04T00:00:00.000Z', value: report as never } } }} />
+  const view = render(draw(value))
+  return { intents, report: (next: Record<string, unknown>) => view.rerender(draw(next)) }
+}
+const radios = () => screen.queryAllByRole('radio')
+const checked = () => radios().filter(radio => radio.getAttribute('aria-checked') === 'true').map(radio => radio.getAttribute('aria-label') ?? radio.textContent)
+
+beforeEach(() => { vi.useFakeTimers() })
+afterEach(() => { vi.useRealTimers() })
+
+describe('segmented', () => {
+  it('draws the options in a radio group with their labels', () => {
+    mount({ labels: { low: 'Quiet' } }, { mode: 'auto', modes: ['auto', 'low'] })
+    expect(screen.getByRole('radiogroup')).toBeInTheDocument()
+    expect(radios().map(radio => radio.textContent)).toEqual(['Auto', 'Quiet'])
+  })
+
+  it('lights the current value', () => {
+    mount({ labels: { low: 'Quiet' } }, { mode: 'low', modes: ['auto', 'low'] })
+    expect(checked()).toEqual(['Quiet'])
+  })
+
+  it('sends one intent with the option as the argument', () => {
+    const { intents } = mount({}, { mode: 'low', modes: ['auto', 'low'] })
+    fireEvent.click(screen.getByRole('radio', { name: 'Auto' }))
+    expect(intents).toEqual([{ instanceId: id(1), inputKey: 'x', action: 'setMode', args: { mode: 'auto' } }])
+  })
+
+  it('holds the latest tap until the device reports it', () => {
+    const { report } = mount({}, { mode: 'low', modes: ['auto', 'low', 'high'] })
+    fireEvent.click(screen.getByRole('radio', { name: 'Auto' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'High' }))
+    expect(checked()).toEqual(['High'])
+    // The first tap's report arrives late: the second tap stays lit.
+    report({ mode: 'auto', modes: ['auto', 'low', 'high'] })
+    expect(checked()).toEqual(['High'])
+    report({ mode: 'high', modes: ['auto', 'low', 'high'] })
+    expect(checked()).toEqual(['High'])
+    act(() => { vi.advanceTimersByTime(11000) })
+    expect(checked()).toEqual(['High'])
+  })
+
+  it('lights no segment for a value outside the options, and every segment can be pressed', () => {
+    const { intents } = mount({}, { mode: 'turbo', modes: ['auto', 'low'] })
+    expect(checked()).toEqual([])
+    radios().forEach(radio => expect(radio).not.toHaveAttribute('aria-disabled'))
+    fireEvent.click(screen.getByRole('radio', { name: 'Low' }))
+    expect(intents).toHaveLength(1)
+  })
+
+  it('is hidden when the unit does not take the action', () => {
+    mount({}, { mode: 'auto', modes: ['auto', 'low'] }, { actions: [] })
+    expect(screen.queryByRole('radiogroup')).toBeNull()
+  })
+
+  it('applies where before the limit', () => {
+    mount({ limit: 4, where: { op: 'compare', cmp: 'ne', args: [{ bind: 'item' }, 'b'] } }, { mode: 'a', modes: ['a', 'b', 'c', 'd', 'e', 'f'] })
+    expect(radios().map(radio => radio.textContent)).toEqual(['A', 'C', 'D', 'E'])
+  })
+
+  it('selects with the keyboard: arrows move focus, Space sends', () => {
+    const { intents } = mount({}, { mode: 'auto', modes: ['auto', 'low', 'high'] })
+    const [auto, low] = radios()
+    expect(auto).toHaveAttribute('tabindex', '0')
+    expect(low).toHaveAttribute('tabindex', '-1')
+    auto!.focus()
+    fireEvent.keyDown(auto!, { key: 'ArrowRight' })
+    expect(document.activeElement).toBe(low)
+    expect(intents).toHaveLength(0)
+    fireEvent.keyDown(low!, { key: ' ' })
+    expect(intents.map(intent => intent.args)).toEqual([{ mode: 'low' }])
+  })
+
+  it('is disabled until the input is ready', () => {
+    const { intents } = mount({}, { mode: 'auto', modes: ['auto', 'low'] }, { availability: 'stale' })
+    radios().forEach(radio => expect(radio).toHaveAttribute('aria-disabled', 'true'))
+    fireEvent.click(screen.getByRole('radio', { name: 'Low' }))
+    expect(intents).toHaveLength(0)
+  })
+
+  it('draws icons with labels, or icons alone named by their label', () => {
+    mount({ icons: { auto: 'fan' }, show: 'both' }, { mode: 'auto', modes: ['auto', 'low'] })
+    const auto = screen.getByRole('radio', { name: 'Auto' })
+    expect(auto.querySelector('.hd2-icon')).not.toBeNull()
+    expect(auto).toHaveTextContent('Auto')
+  })
+
+  it('icon-only segments name themselves by label and fall back to the label without an icon', () => {
+    mount({ icons: { auto: 'fan' }, show: 'icon' }, { mode: 'auto', modes: ['auto', 'low'] })
+    const auto = screen.getByRole('radio', { name: 'Auto' })
+    expect(auto.querySelector('.hd2-icon')).not.toBeNull()
+    expect(auto).not.toHaveTextContent('Auto')
+    expect(auto).toHaveAttribute('aria-checked', 'true')
+    const low = screen.getByRole('radio', { name: 'Low' })
+    expect(low.querySelector('.hd2-icon')).toBeNull()
+    expect(low).toHaveTextContent('Low')
+  })
+
+  it('takes labels and icons from the fixed choices of a list setting', () => {
+    const modes: V2SettingDeclaration = { kind: 'list', label: 'Modes', max: 3, default: ['cool', 'heat'],
+      of: { choices: [{ value: 'cool', label: 'Chill', icon: 'snow' }, { value: 'heat', label: 'Warm', icon: 'fire' }] } }
+    mount({ input: 'x', value: { bind: 'x.mode' }, options: { bind: 'setting.modes' }, show: 'icon' },
+      { isOn: true, mode: 'cool', modes: ['cool', 'heat'] }, { capability: 'climate.control.v1', settings: { modes } })
+    const cool = screen.getByRole('radio', { name: 'Chill' })
+    expect(cool.querySelector('.hd2-icon')).not.toBeNull()
+    expect(cool).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('radio', { name: 'Warm' })).toBeInTheDocument()
+  })
+})
