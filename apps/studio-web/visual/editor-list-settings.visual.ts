@@ -29,8 +29,24 @@ test("order and count", async ({ page }) => {
   expect(await order(list)).toEqual(["Cool", "Auto", "Heat", "Heat/Cool", "Dry", "Fan"])
   await expect(list.getByText("2 of 4", { exact: true })).toBeVisible()
   const dry = list.locator("li", { hasText: "Dry" })
-  await expect(dry.getByText("Not offered by this unit")).toBeVisible()
   await expect(dry.getByRole("checkbox")).toHaveAttribute("aria-disabled", "true")
+})
+
+test("not offered is an icon with a tooltip", async ({ page }) => {
+  const { list } = await open(page, "Living room aircon")
+  const dry = list.locator("li", { hasText: "Dry" })
+  const icon = dry.getByRole("img", { name: "Not offered by this unit" })
+  await expect(icon).toBeVisible()
+  await expect(dry.getByText("Not offered by this unit")).toHaveCount(0)
+  await icon.hover()
+  await expect(page.getByRole("tooltip")).toHaveText("Not offered by this unit")
+  await page.mouse.move(0, 0)
+  await expect(page.getByRole("tooltip")).toHaveCount(0)
+  // Keyboard users reach it too: Shift+Tab back from Fan's checkbox lands on Dry's icon and the tooltip shows.
+  await checkbox(list, "Fan").focus()
+  await page.keyboard.press("Shift+Tab")
+  await expect(icon).toBeFocused()
+  await expect(page.getByRole("tooltip")).toHaveText("Not offered by this unit")
 })
 
 test("tick and untick", async ({ page }) => {
@@ -157,12 +173,10 @@ test("long rows fit", async ({ page }) => {
   const label = list.locator("span.truncate", { hasText: /^(Heat){30}$/ })
   await expect(label).toHaveCSS("text-overflow", "ellipsis")
   expect(await label.evaluate(el => el.scrollWidth > el.clientWidth && el.clientWidth > 0)).toBe(true)
-  // A long label beside a note: the label gives way, the note stays whole and on screen.
+  // A long label beside the not-offered icon: the label gives way, the icon stays whole and on screen.
   const heatCool = list.locator("li", { has: page.locator("span.truncate", { hasText: /^(HeatCool){20}$/ }) })
   const crowded = heatCool.locator("span.truncate")
   expect(await crowded.evaluate(el => el.scrollWidth > el.clientWidth && el.clientWidth > 0)).toBe(true)
-  const note = heatCool.getByText("Not offered by this unit")
-  await expect(note).toBeInViewport({ ratio: 1 })
-  expect(await note.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await expect(heatCool.getByRole("img", { name: "Not offered by this unit" })).toBeInViewport({ ratio: 1 })
   expect(await inspector.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
 })

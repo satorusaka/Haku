@@ -5,11 +5,12 @@ import { closestCenter, DndContext, PointerSensor, useDndMonitor, useSensor, use
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers"
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { DotsSixVerticalIcon } from "@phosphor-icons/react"
+import { DotsSixVerticalIcon, ProhibitIcon } from "@phosphor-icons/react"
 import type { V2SettingDeclaration, V2SettingValue } from "@haku/contracts"
 import { HakuIcon } from "@haku/renderer-react"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
+import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu"
 import { cn } from "@/lib/utils"
@@ -142,12 +143,19 @@ function ListRow({ row, sortable, first, last, disabled, lockedOn, onToggle, onM
       </MenuPopup>
     </Menu>}</span>
     {row.known
-      ? <label className={cn("flex min-w-0 flex-1 items-center gap-2", disabled && "opacity-64")}>
+      ? <><label className={cn("flex min-w-0 flex-1 items-center gap-2", disabled && "opacity-64")}>
         <Checkbox checked={row.ticked} disabled={disabled || lockedOn} onCheckedChange={checked => onToggle(checked === true)} />
         {row.icon && isIconName(row.icon) && <HakuIcon name={row.icon} className="size-4 shrink-0" />}
         <span className="truncate" title={row.label}>{row.label}</span>
-        {note && <span className="ms-auto shrink-0 text-xs text-haku-secondary">{note}</span>}
       </label>
+        {note && <Tooltip>
+          {/* An icon, not words, so a long label keeps its room; hover or focus shows the words, which are also its name. */}
+          <TooltipTrigger render={<span role="img" aria-label={note} tabIndex={0}
+            className="inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-haku-secondary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none" />}>
+            <StudioIcon icon={ProhibitIcon} size={16} aria-hidden />
+          </TooltipTrigger>
+          <TooltipPopup role="tooltip" side="top">{note}</TooltipPopup>
+        </Tooltip>}</>
       : <div className="flex min-w-0 flex-1 items-center gap-2">
         <span className="truncate" title={row.label}>{row.label}</span>
         <span className="ms-auto shrink-0 text-xs text-haku-secondary">{note}</span>

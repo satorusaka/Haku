@@ -68,7 +68,10 @@ describe("ListSetting", () => {
   it("fixed choices the unit doesn't offer can't be ticked", () => {
     draw(list({ offeredBy: { input: "climate", field: "modes" } }), ["cool"], { boundValues: { climate: { modes: ["cool", "heat", "off"] } } })
     expect(screen.getByRole("checkbox", { name: /Dry/ })).toHaveAttribute("aria-disabled", "true")
-    expect(within(screen.getByRole("checkbox", { name: /Dry/ }).closest("label")!).getByText("Not offered by this unit")).toBeVisible()
+    // An icon at the row's end says so; its tooltip and its accessible name carry the words.
+    const dry = screen.getByRole("checkbox", { name: /Dry/ }).closest("li")!
+    expect(within(dry).getByRole("img", { name: "Not offered by this unit" })).toBeVisible()
+    expect(within(dry).queryByText("Not offered by this unit")).toBeNull()
     expect(screen.getByRole("checkbox", { name: "Heat" })).not.toHaveAttribute("aria-disabled", "true")
   })
 
@@ -103,7 +106,7 @@ describe("ListSetting", () => {
   it("a ticked item the unit doesn't offer says so and can be unticked, even at min", () => {
     const onChange = draw(list({ min: 1, default: ["cool"], offeredBy: { input: "climate", field: "modes" } }), ["dry"], { boundValues: { climate: { modes: ["cool"] } } })
     const box = screen.getByRole("checkbox", { name: /Dry/ })
-    expect(within(box.closest("label")!).getByText("Not offered by this unit")).toBeVisible()
+    expect(within(box.closest("li")!).getByRole("img", { name: "Not offered by this unit" })).toBeVisible()
     expect(box).not.toHaveAttribute("aria-disabled", "true")
     fireEvent.click(box)
     expect(onChange).toHaveBeenCalledWith([])
