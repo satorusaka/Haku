@@ -43,7 +43,8 @@ export const fixtureCapabilities: V2CapabilityRegistry = {
     actions: { setLevel: set('level', { type: 'integer', minimum: 0, maximum: 100 }) },
   },
   'fixture.mode.v1': {
-    report: { type: 'object', properties: { mode: { type: 'string', maxLength: 8, enum: ['auto', 'cool', 'dry', 'fan'] } }, required: ['mode'] },
+    report: { type: 'object', properties: { mode: { type: 'string', maxLength: 8, enum: ['auto', 'cool', 'dry', 'fan'] },
+      modes: { type: 'array', maxItems: 4, items: { type: 'string', maxLength: 8, enum: ['auto', 'cool', 'dry', 'fan'] } } }, required: ['mode'] },
     actions: { setMode: set('mode', { type: 'string', maxLength: 8, enum: ['auto', 'cool', 'dry', 'fan'] }) },
   },
   'fixture.reading.v1': {
@@ -81,9 +82,7 @@ const heating = Stepper({ input: 'x', action: 'setTarget', value: bind('x.target
 const setpoint = Stepper({ input: 'x', action: 'setTarget', value: bind('x.target'), range: { min: 5, max: 35, step: 0.5 }, name })
 const indoor = Readout({ label: name, value: bind('x.value'), detail: bind('x.detail') })
 const media = Media({ input: 'x' })
-const mode = Mode({ input: 'x', action: 'setMode', arg: 'mode', value: bind('x.mode'), options: [
-  { value: 'auto', label: 'Auto' }, { value: 'cool', label: 'Cool' }, { value: 'dry', label: 'Dry' }, { value: 'fan', label: 'Fan' },
-] })
+const mode = Mode({ input: 'x', action: 'setMode', value: bind('x.mode'), options: 'x.modes' })
 const group = Switch({ input: 'x', value: bind('x.isOn'), name, icon: 'bulb', group: { mixed: true, count: '2 of 4' } })
 
 const u1 = 70.4, u2 = 148.8, u4 = 305.6, v1 = 69.33, v2 = 146.67
@@ -112,7 +111,7 @@ export const tiles: Tile[] = [
   { name: 'Slider 2×1 · 50%', x: 480, y: 472, ...size(u2, v1), pkg: pkg('volume', 'fixture.level.v1', only(volume, '2x1')), value: { level: 50 }, actions: ['setLevel'], label: 'Volume' },
   { name: 'Slider 4×1 · 30%', x: 652.8, y: 472, ...size(u4, v1), pkg: pkg('fan', 'fixture.level.v1', only(fan, '4x1')), value: { level: 30, detail: 'Medium' }, actions: ['setLevel'], label: 'Fan speed' },
   { name: 'Stepper 2×2', x: 1006.4, y: 472, ...size(u2, v2), pkg: pkg('heating', 'fixture.setpoint.v1', only(heating, '2x2')), value: { target: 22.5 }, actions: ['setTarget'], label: 'Heating' },
-  { name: 'Mode 4×1', x: 40, y: 672, ...size(u4, v1), pkg: pkg('mode', 'fixture.mode.v1', only(mode, '4x1')), value: { mode: 'cool' }, actions: ['setMode'], label: 'Mode' },
+  { name: 'Mode 4×1', x: 40, y: 672, ...size(u4, v1), pkg: pkg('mode', 'fixture.mode.v1', only(mode, '4x1')), value: { mode: 'cool', modes: ['auto', 'cool', 'dry', 'fan'] }, actions: ['setMode'], label: 'Mode' },
   { name: 'Readout 2×1', x: 369.6, y: 672, ...size(u2, v1), pkg: pkg('readout', 'fixture.reading.v1', only(indoor, '2x1')), value: { value: '22.8°', detail: '54% RH' }, label: 'Indoor' },
   { name: 'Readout 2×2 · Clock', x: 542.4, y: 672, ...size(u2, v2), pkg: pkg('readout', 'fixture.reading.v1', only(indoor, '2x2')), value: { value: '09:41', detail: 'Saturday 21 Nov' }, label: 'Singapore' },
   { name: 'Media 4×2', x: 715.2, y: 672, ...size(u4, v2), pkg: tinted(pkg('media', 'media.playback.v1', only(media, '4x2'))),

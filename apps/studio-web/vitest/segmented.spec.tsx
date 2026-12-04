@@ -34,6 +34,11 @@ describe('segmented', () => {
     expect(radios().map(radio => radio.textContent)).toEqual(['Auto', 'Quiet'])
   })
 
+  it('keeps option text as given with case original', () => {
+    mount({ case: 'original' }, { mode: 'fan_only', modes: ['auto', 'fan_only'] })
+    expect(radios().map(radio => radio.textContent)).toEqual(['auto', 'fan_only'])
+  })
+
   it('lights the current value', () => {
     mount({ labels: { low: 'Quiet' } }, { mode: 'low', modes: ['auto', 'low'] })
     expect(checked()).toEqual(['Quiet'])

@@ -17,7 +17,7 @@ function segments(node: Node, context: Context): Segment[] {
   return repeatEntries({ items: node.options, where: node.where, limit: node.limit }, context.manifest, context.scope).flatMap(entry => {
     if (typeof entry.item !== 'string') return []
     const value = entry.item
-    const label = node.labels && Object.hasOwn(node.labels, value) ? node.labels[value]! : entry.itemLabel ?? optionLabel(value)
+    const label = node.labels && Object.hasOwn(node.labels, value) ? node.labels[value]! : entry.itemLabel ?? (node.case === 'original' ? value : optionLabel(value))
     const icon = node.icons && Object.hasOwn(node.icons, value) ? node.icons[value] : entry.itemIcon
     return [{ value, label, icon }]
   })

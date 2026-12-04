@@ -187,7 +187,9 @@ export type V2WidgetNode = Common & (
    * `labels`, else the fixed choice's, else the option capitalised, and an icon from `icons`, else the fixed choice's.
    */
   | ({ type: 'segmented'; value: V2Expression; options: V2Expression; where?: V2Expression; limit: number
-    labels?: Record<string, string>; icons?: Record<string, V2IconName>; show?: 'label' | 'icon' | 'both' } & Control)
+    labels?: Record<string, string>; icons?: Record<string, V2IconName>; show?: 'label' | 'icon' | 'both'
+    /** `original` shows an option without a label of its own as the device gives it, rather than capitalised. */
+    case?: 'original' } & Control)
   | { type: 'slot'; slot: string }
 )
 
@@ -290,7 +292,7 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type',
     labels: z.record(boundedText(64), boundedText(16)).refine(labels => Object.keys(labels).length <= 16, 'A segmented control names at most 16 options.').optional(),
     icons: z.record(boundedText(64), z.enum(v2IconNames, { error: 'Use a name from the Haku icon set (v2IconNames).' }))
       .refine(icons => Object.keys(icons).length <= 16, 'A segmented control gives at most 16 options an icon.').optional(),
-    show: z.enum(['label', 'icon', 'both']).optional(),
+    show: z.enum(['label', 'icon', 'both']).optional(), case: z.literal('original').optional(),
   }),
   z.strictObject({ ...common, type: z.literal('slot'), slot: key }),
 ]) as unknown as z.ZodType<V2WidgetNode>))

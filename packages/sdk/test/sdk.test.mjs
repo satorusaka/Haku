@@ -163,7 +163,7 @@ test('every template fills its footprints with layouts that validate (ADR-032)',
     'test.dimmer.v1': { report: { type: 'object', properties: { isOn: { type: 'boolean' }, level, mixed: { type: 'boolean' }, count: { type: 'string', maxLength: 12 } }, required: ['isOn'] },
       actions: { setPower: set('isOn', { type: 'boolean' }), setLevel: set('level', level), activate: { args: { type: 'object', properties: {} } } } },
     'test.setpoint.v1': { report: { type: 'object', properties: { target: { type: 'number' } }, required: ['target'] }, actions: { setTarget: set('target', { type: 'number', minimum: 5, maximum: 35 }) } },
-    'test.mode.v1': { report: { type: 'object', properties: { mode: { type: 'string', maxLength: 8 } }, required: ['mode'] }, actions: { setMode: set('mode', { type: 'string', maxLength: 8, enum: ['auto', 'cool'] }) } },
+    'test.mode.v1': { report: { type: 'object', properties: { mode: { type: 'string', maxLength: 8 }, modes: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 8 } } }, required: ['mode'] }, actions: { setMode: set('mode', { type: 'string', maxLength: 8, enum: ['auto', 'cool'] }) } },
   }
   const label = name('label')
   const cases = [
@@ -172,7 +172,7 @@ test('every template fills its footprints with layouts that validate (ADR-032)',
     ['test.dimmer.v1', templates.Button({ input: 'x', action: 'activate', name: label, icon: 'moon', detail: 'Scene' }), ['1x1', '2x1', '2x2']],
     ['test.dimmer.v1', templates.Slider({ input: 'x', action: 'setLevel', value: bind('x.level'), range: { min: 0, max: 100 }, name: label, icon: 'bulb', tap: { action: 'setPower', value: bind('x.isOn') } }), ['1x2', '2x2', '2x1', '4x1']],
     ['test.setpoint.v1', templates.Stepper({ input: 'x', action: 'setTarget', value: bind('x.target'), range: { min: 5, max: 35, step: 0.5 }, name: label, unit: '°' }), ['2x1', '2x2']],
-    ['test.mode.v1', templates.Mode({ input: 'x', action: 'setMode', arg: 'mode', value: bind('x.mode'), options: [{ value: 'auto', label: 'Auto' }, { value: 'cool', label: 'Cool' }] }), ['4x1']],
+    ['test.mode.v1', templates.Mode({ input: 'x', action: 'setMode', value: bind('x.mode'), options: 'x.modes', labels: { auto: 'Auto', cool: 'Cool' } }), ['4x1']],
     ['test.setpoint.v1', templates.Readout({ label, value: bind('x.target') }), ['2x1', '2x2']],
     ['media.playback.v1', templates.Media({ input: 'x' }), ['4x2']],
     ['climate.control.v1', templates.Climate({ input: 'x', name: label, modes: name('modes') }), ['2x1', '2x2', '4x2', '4x4']],
@@ -352,13 +352,16 @@ test('a split stepper is a region without content, and a rule is a shape', () =>
 // Mode 1.1.0: an orderable options list that follows the device until the Owner chooses.
 test('mode declares an options list that follows the device', () => {
   const { package: pkg } = builtins.mode
-  assert.equal(pkg.release, '1.1.0')
+  assert.equal(pkg.release, '1.2.0')
   assert.deepEqual(pkg.settings.options, { kind: 'list', label: 'Options', of: { choices: { from: { input: 'control', field: 'modes' } } }, max: 5, default: null })
   assert.deepEqual(pkg.layouts.map(layout => layout.footprint), ['4x1'])
-  const [repeat] = findNodes(pkg.layouts[0].root, node => node.type === 'repeat')
-  assert.equal(repeat.limit, 5)
-  assert.deepEqual(repeat.items, { op: 'default', args: [{ bind: 'setting.options' }, { bind: 'control.modes' }] })
-  assert.deepEqual(repeat.where, { op: 'includes', list: { bind: 'control.modes' }, value: { bind: 'item' } })
+  // A segmented control at the root (HAK-142), keeping the device's text.
+  const root = pkg.layouts[0].root
+  assert.equal(root.type, 'segmented')
+  assert.equal(root.limit, 5)
+  assert.equal(root.case, 'original')
+  assert.deepEqual(root.options, { op: 'default', args: [{ bind: 'setting.options' }, { bind: 'control.modes' }] })
+  assert.deepEqual(root.where, { op: 'includes', list: { bind: 'control.modes' }, value: { bind: 'item' } })
 })
 
 test('the climate 4×4 is two halves: the upper content, then the row of regions', () => {

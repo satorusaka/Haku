@@ -611,3 +611,8 @@ test('segmented show icon needs a source of icons', () => {
   const result = parse(climate)
   assert.ok(result.success, JSON.stringify(result.error?.issues))
 })
+
+test('segmented may keep option text as given with case original', () => {
+  assert.ok(parse(modeWidget(segmented({ case: 'original' }))).success)
+  assert.equal(parse(modeWidget(segmented({ case: 'upper' }))).success, false)
+})

@@ -82,7 +82,7 @@ describe('optimistic rendering', () => {
     const view = (report: unknown, feedback?: LightFeedback) => <WidgetV2 widget={{ ...widget, bindings: { control: id(3) } }} manifest={mode} cols={4} rows={1}
       feedback={feedback} onIntent={() => {}} state={{ instanceId: widget.id, availableActions: [{ inputKey: 'control', action: 'setMode' as 'setPower' }],
         inputs: { control: { availability: 'ready', receivedAt: new Date().toISOString(), value: report as never } } }} />
-    const lit = () => [...document.querySelectorAll('button[data-accent="true"]')].map(button => button.textContent)
+    const lit = () => [...document.querySelectorAll('[role=radio][aria-checked="true"]')].map(radio => radio.textContent)
     const { rerender } = render(view(value))
     expect(lit()).toEqual(['auto'])
     rerender(view(value, { intent: { inputKey: 'control', action: 'setMode', args: { mode: 'low' } } }))
