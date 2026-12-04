@@ -43,7 +43,8 @@ export const fixtureCapabilities: V2CapabilityRegistry = {
     actions: { setLevel: set('level', { type: 'integer', minimum: 0, maximum: 100 }) },
   },
   'fixture.mode.v1': {
-    report: { type: 'object', properties: { mode: { type: 'string', maxLength: 8, enum: ['auto', 'cool', 'dry', 'fan'] } }, required: ['mode'] },
+    report: { type: 'object', properties: { mode: { type: 'string', maxLength: 8, enum: ['auto', 'cool', 'dry', 'fan'] },
+      modes: { type: 'array', maxItems: 4, items: { type: 'string', maxLength: 8, enum: ['auto', 'cool', 'dry', 'fan'] } } }, required: ['mode'] },
     actions: { setMode: set('mode', { type: 'string', maxLength: 8, enum: ['auto', 'cool', 'dry', 'fan'] }) },
   },
   'fixture.reading.v1': {
@@ -81,9 +82,11 @@ const heating = Stepper({ input: 'x', action: 'setTarget', value: bind('x.target
 const setpoint = Stepper({ input: 'x', action: 'setTarget', value: bind('x.target'), range: { min: 5, max: 35, step: 0.5 }, name })
 const indoor = Readout({ label: name, value: bind('x.value'), detail: bind('x.detail') })
 const media = Media({ input: 'x' })
-const mode = Mode({ input: 'x', action: 'setMode', arg: 'mode', value: bind('x.mode'), options: [
-  { value: 'auto', label: 'Auto' }, { value: 'cool', label: 'Cool' }, { value: 'dry', label: 'Dry' }, { value: 'fan', label: 'Fan' },
-] })
+const mode = Mode({ input: 'x', action: 'setMode', value: bind('x.mode'), options: 'x.modes' })
+// The segmented control's icon looks (HAK-142): icons alone, named by their labels, and icons over their labels.
+const modeIcons = { auto: 'climate-auto', cool: 'snow', dry: 'droplet', fan: 'wind' } as const
+const modeIconOnly = Mode({ input: 'x', action: 'setMode', value: bind('x.mode'), options: 'x.modes', icons: modeIcons, show: 'icon' })
+const modeIconLabel = Mode({ input: 'x', action: 'setMode', value: bind('x.mode'), options: 'x.modes', icons: modeIcons, show: 'both' })
 const group = Switch({ input: 'x', value: bind('x.isOn'), name, icon: 'bulb', group: { mixed: true, count: '2 of 4' } })
 
 const u1 = 70.4, u2 = 148.8, u4 = 305.6, v1 = 69.33, v2 = 146.67
@@ -112,7 +115,7 @@ export const tiles: Tile[] = [
   { name: 'Slider 2×1 · 50%', x: 480, y: 472, ...size(u2, v1), pkg: pkg('volume', 'fixture.level.v1', only(volume, '2x1')), value: { level: 50 }, actions: ['setLevel'], label: 'Volume' },
   { name: 'Slider 4×1 · 30%', x: 652.8, y: 472, ...size(u4, v1), pkg: pkg('fan', 'fixture.level.v1', only(fan, '4x1')), value: { level: 30, detail: 'Medium' }, actions: ['setLevel'], label: 'Fan speed' },
   { name: 'Stepper 2×2', x: 1006.4, y: 472, ...size(u2, v2), pkg: pkg('heating', 'fixture.setpoint.v1', only(heating, '2x2')), value: { target: 22.5 }, actions: ['setTarget'], label: 'Heating' },
-  { name: 'Mode 4×1', x: 40, y: 672, ...size(u4, v1), pkg: pkg('mode', 'fixture.mode.v1', only(mode, '4x1')), value: { mode: 'cool' }, actions: ['setMode'], label: 'Mode' },
+  { name: 'Mode 4×1', x: 40, y: 672, ...size(u4, v1), pkg: pkg('mode', 'fixture.mode.v1', only(mode, '4x1')), value: { mode: 'cool', modes: ['auto', 'cool', 'dry', 'fan'] }, actions: ['setMode'], label: 'Mode' },
   { name: 'Readout 2×1', x: 369.6, y: 672, ...size(u2, v1), pkg: pkg('readout', 'fixture.reading.v1', only(indoor, '2x1')), value: { value: '22.8°', detail: '54% RH' }, label: 'Indoor' },
   { name: 'Readout 2×2 · Clock', x: 542.4, y: 672, ...size(u2, v2), pkg: pkg('readout', 'fixture.reading.v1', only(indoor, '2x2')), value: { value: '09:41', detail: 'Saturday 21 Nov' }, label: 'Singapore' },
   { name: 'Media 4×2', x: 715.2, y: 672, ...size(u4, v2), pkg: tinted(pkg('media', 'media.playback.v1', only(media, '4x2'))),
@@ -126,6 +129,9 @@ export const tiles: Tile[] = [
   { name: 'State · Read-only', x: 731.2, y: 900, ...size(u2, v1), pkg: pkg('switch', 'fixture.dimmer.v1', only(light, '2x1')), value: { isOn: true }, actions: [], label: 'Hall' },
   { name: 'State · Mixed', x: 904, y: 900, ...size(u2, v1), pkg: pkg('switch', 'fixture.dimmer.v1', only(group, '2x1')), value: { isOn: true }, actions: ['setPower'], label: 'Kitchen' },
   { name: 'State · Mixed 2×2', x: 1076.8, y: 900, ...size(u2, v2), pkg: pkg('switch', 'fixture.dimmer.v1', only(group, '2x2')), value: { isOn: true }, actions: ['setPower'], label: 'Kitchen' },
+  // Segmented icon looks, below the states.
+  { name: 'Segmented 4×1 · Icons', x: 40, y: 1012, ...size(u4, v1), pkg: pkg('mode', 'fixture.mode.v1', only(modeIconOnly, '4x1')), value: { mode: 'cool', modes: ['auto', 'cool', 'dry', 'fan'] }, actions: ['setMode'], label: 'Mode' },
+  { name: 'Segmented 4×1 · Icon and label', x: 369.6, y: 1012, ...size(u4, v1), pkg: pkg('mode', 'fixture.mode.v1', only(modeIconLabel, '4x1')), value: { mode: 'dry', modes: ['auto', 'cool', 'dry', 'fan'] }, actions: ['setMode'], label: 'Mode' },
 ]
 
 /** The board's placeholder artwork: a blue to rust gradient. */
@@ -141,6 +147,7 @@ const captions: { text: string; x: number; y: number }[] = [
   { text: 'SLIDER  ·  whole tile is the track, edge-lit level', x: 40, y: 452 }, { text: 'STEPPER 2×2  ·  tap a half', x: 1006.4, y: 452 },
   { text: 'MODE 4×1', x: 40, y: 652 }, { text: 'READOUT  ·  no well', x: 369.6, y: 652 }, { text: 'MEDIA 4×2', x: 715.2, y: 652 },
   { text: 'STATES  ·  stale, unavailable, sending, failed, read-only, mixed', x: 40, y: 880 },
+  { text: 'SEGMENTED 4×1  ·  show icon, show both', x: 40, y: 992 },
 ]
 
 export const pages: Record<Theme, { style: Partial<DisplayStyle>; page: CSSProperties }> = {

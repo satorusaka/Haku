@@ -27,6 +27,9 @@ export const list = (label: string, of: V2Choices, options: { max: number; min?:
   const { default: fallback, ...rest } = options
   return { kind: 'list', label, of: { choices: of }, ...rest, default: fallback }
 }
+/** The icon the Owner picks for each option an input reports (HAK-151), read by `Segmented`'s `iconSetting`. */
+export const optionIcons = (label: string, of: { from: { input: string; field: string } }): V2SettingDeclaration =>
+  ({ kind: 'optionIcons', label, of: { choices: of }, default: {} })
 /** Choices taken from the strings an input's array field reports, such as a device's modes. */
 export const fromInput = (input: string, field: string): { from: { input: string; field: string } } => ({ from: { input, field } })
 
@@ -132,6 +135,12 @@ export const Stepper = (input: string, action: string, value: Expr, range: { min
 /** A stepper through a list of text options (a fan mode): up is the next option, down the previous; the action gets the option. */
 export const ListStepper = (input: string, action: string, value: Expr, items: string | { bind: string }, options: ControlOptions<'stepper'> = {}): V2WidgetNode =>
   ({ type: 'stepper', ...options, input, action, value, options: typeof items === 'string' ? { bind: items } : items })
+/**
+ * One option from a list (a mode), each a segment; the current one is lit and a tap sends the option as the action's
+ * text argument (HAK-142). `items` is a bind path or an expression, as a Repeat's are; `limit` defaults to 5.
+ */
+export const Segmented = (input: string, action: string, value: Expr, items: string | Expr, options: Omit<Options<'segmented', 'input' | 'action' | 'value' | 'options' | 'limit'>, never> & { limit?: number } = {}): V2WidgetNode =>
+  ({ type: 'segmented', input, action, value, options: typeof items === 'string' ? { bind: items } : items, limit: 5, ...options })
 export const Slot = (name: string): V2WidgetNode => ({ type: 'slot', slot: name })
 
 /** Templates over the surface controls (ADR-032): templates.Switch, IconSwitch, Button, Slider, Stepper, Readout, Media. */

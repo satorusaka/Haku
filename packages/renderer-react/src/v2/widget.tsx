@@ -9,6 +9,7 @@ export type WidgetIntent = Pick<V1CommandRequest, 'instanceId' | 'inputKey' | 'a
 import { display, evaluate, settingValues, truthy, type Scope } from './expressions.ts'
 import { renderPrimitive } from './primitives.tsx'
 import { SurfaceArticle } from './surface-control.tsx'
+import { Segmented } from './segmented.tsx'
 import { Icon, iconFor } from './primitives.tsx'
 import { namedIcons } from './icons.ts'
 import { useDisplayStyle } from './surface.tsx'
@@ -208,6 +209,8 @@ export function renderNode(node: V2WidgetNode, context: Context, path: string): 
       return <time key={path} {...common} className="hd2-text" data-role={node.role ?? roles[node.style]} dateTime={context.scope.now.toISOString().slice(0, 10)}
         style={{ color: resolveColor(undefined, context, node.accent) }}>{node.transition ? <Transition kind={node.transition} value={text}>{text}</Transition> : text}</time>
     }
+    case 'segmented':
+      return <Segmented key={path} node={node} context={context} path={path} common={common} />
     case 'toggle': case 'button': case 'slider': case 'stepper':
       // A region: a control with content, or a split stepper (which draws its own caption), owns its part of the tile to the edges (HAK-144).
       // Only a list stepper (the Climate fan mode) whose action the unit doesn't take is hidden, leaving its quadrant empty so the row keeps

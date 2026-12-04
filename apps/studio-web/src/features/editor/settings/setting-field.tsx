@@ -10,13 +10,18 @@ import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmente
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { ListSetting } from "./list-setting"
+import { OptionIconsSetting } from "./option-icons"
 
 /**
  * What a setting may need beyond its own value: the bound resources' live reports per input key (null when none has
  * reported), and which inputs are bound at all. A bound input with no report yet is waiting; an unbound one needs a resource.
  * `boundInputs` defaults to the inputs that have a report.
  */
-export type SettingContext = { boundValues: Record<string, unknown> | null; boundInputs?: readonly string[] }
+export type SettingContext = {
+  boundValues: Record<string, unknown> | null; boundInputs?: readonly string[]
+  /** Per optionIcons setting, the icons the layout draws when the Owner picks none (HAK-151). */
+  builtInIcons?: Record<string, Record<string, string>>
+}
 
 /** A dotted path into a report: "modes" or "capabilities.modes". */
 export function reportedAt(report: unknown, path: string): unknown {
@@ -111,6 +116,7 @@ export function SettingField({ name, declaration, value, onChange, context }: {
       </Field>
     }
     case "list": return <ListSetting name={name} declaration={declaration} value={value} onChange={onChange} context={context} />
+    case "optionIcons": return <OptionIconsSetting name={name} declaration={declaration} value={value} onChange={onChange} context={context} />
   }
 }
 
@@ -121,13 +127,25 @@ function choicesOf(choices: V2Choices, context: SettingContext): V2FixedChoice[]
   return Array.isArray(field) ? field.filter((item): item is string => typeof item === "string").map(item => ({ value: item, label: item })) : []
 }
 
-/** The Haku icon set, searchable by name, each shown as it draws. */
-export function IconPicker({ labelId, value, onChange }: { labelId: string; value: string | null; onChange: (name: string) => void }) {
+/**
+ * The Haku icon set, searchable by name, each shown as it draws. With `onClear`, a picked icon can be cleared back to
+ * `fallback`, which the empty picker shows dimmed.
+ */
+export function IconPicker({ labelId, value, onChange, fallback, onClear, clearLabel }: {
+  labelId: string; value: string | null; onChange: (name: string) => void
+  fallback?: string; onClear?: () => void; clearLabel?: string
+}) {
   const selected = value && isIconName(value) ? value : null
+  const shown = fallback && isIconName(fallback) ? fallback : null
+  // The dimmed icon shows which default; the word alone fits the narrowest inspector, and the description names it.
+  const placeholder = onClear ? shown ? "Default" : "No icon" : "Search icons"
   return <Combobox<IconName | null> items={iconNames} value={selected} itemToStringLabel={name => name ? iconLabel(name) : ""}
-    onValueChange={name => { if (name) onChange(name) }}>
-    <ComboboxInput aria-labelledby={labelId} placeholder="Search icons"
-      startAddon={selected ? <HakuIcon name={selected} className="size-4" /> : undefined} />
+    onValueChange={name => { if (name) onChange(name); else if (onClear && selected) onClear() }}>
+    <ComboboxInput aria-labelledby={labelId} placeholder={placeholder} showClear={Boolean(onClear && selected)}
+      aria-description={onClear && shown ? `Default icon: ${iconLabel(shown)}` : undefined}
+      clearProps={clearLabel ? { "aria-label": clearLabel } : undefined}
+      startAddon={selected ? <HakuIcon name={selected} className="size-4" />
+        : onClear && shown ? <HakuIcon name={shown} className="size-4 text-haku-secondary" /> : undefined} />
     <ComboboxPopup>
       <ComboboxEmpty>No icons match.</ComboboxEmpty>
       <ComboboxList>

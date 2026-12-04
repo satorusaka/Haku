@@ -519,3 +519,170 @@ test('general layout options: grow, original case, a small icon, a square image,
     'layouts.0.background.scrim', 'layouts.0.padding', 'layouts.0.root.children.0.case', 'layouts.0.root.children.1.size', 'layouts.0.root.children.2.aspect', 'layouts.0.root.inset',
   ])
 })
+
+// Segmented control (HAK-142): one option from a list, sent as the action's one text argument.
+const modeWidget = (root, extra = {}) => ({
+  formatVersion: 2, key: 'example.mode', release: '1.0.0', title: 'Mode',
+  inputs: { control: { capability: 'control.mode.v1' } },
+  settings: { label: { kind: 'text', label: 'Name', default: 'Mode' } },
+  layouts: [{ footprint: '4x1', root }],
+  ...extra,
+})
+const segmented = (extra = {}) => ({ type: 'segmented', input: 'control', action: 'setMode', value: { bind: 'control.mode' }, options: { bind: 'control.modes' }, limit: 5, ...extra })
+const parse = (pkg, registry) => (registry ? v2WidgetPackageSchemaFor(registry) : v2WidgetPackageSchema).safeParse(pkg)
+
+test('segmented accepts a string action', () => {
+  const result = parse(modeWidget(segmented()))
+  assert.ok(result.success, JSON.stringify(result.error?.issues))
+})
+
+test('segmented accepts a default of a list setting and a list, with where', () => {
+  const result = parse(modeWidget(segmented({
+    options: { op: 'default', args: [{ bind: 'setting.options' }, { bind: 'control.modes' }] },
+    where: { op: 'includes', list: { bind: 'control.modes' }, value: { bind: 'item' } },
+  }), { settings: {
+    label: { kind: 'text', label: 'Name', default: 'Mode' },
+    options: { kind: 'list', label: 'Options', of: { choices: { from: { input: 'control', field: 'modes' } } }, max: 5, default: null },
+  } }))
+  assert.ok(result.success, JSON.stringify(result.error?.issues))
+})
+
+test('segmented rejects an action that takes a number', () => {
+  const pkg = modeWidget(segmented({ input: 'level', action: 'setLevel', value: { bind: 'level.level' }, options: { bind: 'control.modes' } }),
+    { inputs: { control: { capability: 'control.mode.v1' }, level: { capability: 'control.level.v1' } } })
+  const result = parse(pkg)
+  assert.equal(result.success, false)
+  assert.ok(messages(result).includes('A segmented control sends a text value, so setLevel must take one required argument of that type.'), JSON.stringify(messages(result)))
+})
+
+test('segmented accepts enum options inside the argument enum', () => {
+  const pkg = modeWidget(segmented({ input: 'climate', value: { bind: 'climate.mode' }, options: { bind: 'climate.modes' } }), { inputs: { climate: { capability: 'climate.control.v1' } } })
+  const result = parse(pkg)
+  assert.ok(result.success, JSON.stringify(result.error?.issues))
+})
+
+const enumRegistry = (items, arg) => ({ 'test.pick.v1': {
+  report: { type: 'object', properties: { value: { type: 'string', maxLength: 8, nullable: true }, modes: { type: 'array', maxItems: 8, items } } },
+  actions: { set: { args: { type: 'object', properties: { value: arg }, required: ['value'] } } },
+} })
+const pickWidget = () => modeWidget(segmented({ input: 'pick', action: 'set', value: { bind: 'pick.value' }, options: { bind: 'pick.modes' } }), { inputs: { pick: { capability: 'test.pick.v1' } } })
+
+test('segmented rejects enum options outside the argument enum', () => {
+  const result = parse(pickWidget(), enumRegistry({ type: 'string', maxLength: 8, enum: ['a', 'b', 'c'] }, { type: 'string', maxLength: 8, enum: ['a', 'b'] }))
+  assert.equal(result.success, false)
+  assert.ok(messages(result).includes("pick.modes offers c, which set doesn't take."), JSON.stringify(messages(result)))
+})
+
+const argAB = { type: 'string', maxLength: 8, enum: ['a', 'b'] }
+const pickWith = (options, settings) => {
+  const pkg = modeWidget(segmented({ input: 'pick', action: 'set', value: { bind: 'pick.value' }, options }), { inputs: { pick: { capability: 'test.pick.v1' } } })
+  return { ...pkg, settings: { ...pkg.settings, ...settings } }
+}
+
+test('segmented rejects fixed list-setting choices the argument enum lacks', () => {
+  const m = { kind: 'list', label: 'Modes', max: 2, default: ['a'], of: { choices: [{ value: 'a', label: 'A' }, { value: 'zzz', label: 'Z' }] } }
+  const result = parse(pickWith({ bind: 'setting.m' }, { m }), enumRegistry({ type: 'string', maxLength: 8 }, argAB))
+  assert.equal(result.success, false)
+  assert.ok(messages(result).includes("setting.m offers zzz, which set doesn't take."), JSON.stringify(messages(result)))
+})
+
+test('segmented checks every branch of a default, naming the branch', () => {
+  const m = { kind: 'list', label: 'Modes', max: 2, default: null, of: { choices: { from: { input: 'pick', field: 'modes' } } } }
+  const result = parse(pickWith({ op: 'default', args: [{ bind: 'setting.m' }, { bind: 'pick.modes' }] }, { m }),
+    enumRegistry({ type: 'string', maxLength: 8, enum: ['a', 'b', 'c'] }, argAB))
+  assert.equal(result.success, false)
+  assert.ok(messages(result).includes("pick.modes offers c, which set doesn't take."), JSON.stringify(messages(result)))
+})
+
+test('segmented accepts a default whose branches all fit the argument enum', () => {
+  const m = { kind: 'list', label: 'Modes', max: 2, default: null, of: { choices: { from: { input: 'pick', field: 'modes' } } } }
+  const result = parse(pickWith({ op: 'default', args: [{ bind: 'setting.m' }, { bind: 'pick.modes' }] }, { m }),
+    enumRegistry({ type: 'string', maxLength: 8, enum: ['a', 'b'] }, argAB))
+  assert.ok(result.success, JSON.stringify(result.error?.issues))
+})
+
+test('segmented allows free-text options against an enum argument', () => {
+  const result = parse(pickWidget(), enumRegistry({ type: 'string', maxLength: 8 }, { type: 'string', maxLength: 8, enum: ['a', 'b'] }))
+  assert.ok(result.success, JSON.stringify(result.error?.issues))
+})
+
+test('segmented limit runs from 2 to 8', () => {
+  assert.equal(parse(modeWidget(segmented({ limit: 1 }))).success, false)
+  assert.equal(parse(modeWidget(segmented({ limit: 9 }))).success, false)
+  assert.ok(parse(modeWidget(segmented({ limit: 8 }))).success)
+})
+
+test('segmented may not sit in a repeat or in surface content', () => {
+  const inRepeat = modeWidget({ type: 'repeat', items: { bind: 'control.modes' }, limit: 2, template: segmented() })
+  assert.equal(parse(inRepeat).success, false)
+  const inContent = modeWidget({ type: 'button', input: 'control', action: 'setMode', args: { mode: 'auto' }, content: [segmented()] })
+  assert.equal(parse(inContent).success, false)
+})
+
+test('segmented caps labels and icons at 16, and icons must be Haku icons', () => {
+  const many = value => Object.fromEntries(Array.from({ length: 17 }, (_, i) => [`m${i}`, value]))
+  assert.equal(parse(modeWidget(segmented({ labels: many('M') }))).success, false)
+  assert.equal(parse(modeWidget(segmented({ icons: many('fan'), show: 'icon' }))).success, false)
+  assert.equal(parse(modeWidget(segmented({ icons: { Auto: 'not-an-icon' }, show: 'icon' }))).success, false)
+  assert.ok(parse(modeWidget(segmented({ labels: { Auto: 'Smart' }, icons: { Auto: 'fan' }, show: 'both' }))).success)
+})
+
+test('segmented show icon needs a source of icons', () => {
+  const bare = parse(modeWidget(segmented({ show: 'icon' })))
+  assert.equal(bare.success, false)
+  assert.ok(messages(bare).includes('show icon needs icons, an iconSetting, or options from a list setting whose choices have icons.'), JSON.stringify(messages(bare)))
+  assert.ok(parse(modeWidget(segmented({ show: 'icon', icons: { Auto: 'fan' } }))).success)
+  const climate = modeWidget(segmented({ input: 'climate', value: { bind: 'climate.mode' }, options: { bind: 'setting.modes' }, show: 'icon' }), {
+    inputs: { climate: { capability: 'climate.control.v1' } },
+    settings: { modes: { kind: 'list', label: 'Modes', of: { choices: [{ value: 'cool', label: 'Cool', icon: 'snow' }, { value: 'heat', label: 'Heat', icon: 'fire' }] }, max: 2, default: ['cool', 'heat'] } },
+  })
+  const result = parse(climate)
+  assert.ok(result.success, JSON.stringify(result.error?.issues))
+})
+
+test('segmented may keep option text as given with case original', () => {
+  assert.ok(parse(modeWidget(segmented({ case: 'original' }))).success)
+  assert.equal(parse(modeWidget(segmented({ case: 'upper' }))).success, false)
+})
+
+// Icons the Owner picks per option (HAK-151): an optionIcons setting, read by a segmented control's iconSetting.
+const optionIcons = { kind: 'optionIcons', label: 'Icons', of: { choices: { from: { input: 'control', field: 'modes' } } }, default: {} }
+const withOptionIcons = (node, declaration = optionIcons) => modeWidget(node, { settings: { label: { kind: 'text', label: 'Name', default: 'Mode' }, icons: declaration } })
+
+test('an optionIcons setting maps options from an input to Haku icons', () => {
+  const result = parse(withOptionIcons(segmented({ iconSetting: 'icons', show: 'both' })))
+  assert.ok(result.success, JSON.stringify(result.error?.issues))
+  assert.ok(parse(withOptionIcons(segmented(), { ...optionIcons, default: { Quiet: 'moon' } })).success)
+  assert.equal(parse(withOptionIcons(segmented(), { ...optionIcons, default: { Quiet: 'not-an-icon' } })).success, false)
+  assert.equal(parse(withOptionIcons(segmented(), { ...optionIcons, of: { choices: { from: { input: 'control', field: 'mode' } } } })).success, false)
+  assert.equal(parse(withOptionIcons(segmented(), { ...optionIcons, of: { choices: [{ value: 'a', label: 'A' }] } })).success, false)
+})
+
+test('optionIcons values are up to 16 options, each a Haku icon', () => {
+  assert.equal(v2SettingValueIssue(optionIcons, {}), null)
+  assert.equal(v2SettingValueIssue(optionIcons, { Quiet: 'moon', 'Level 2': 'fan' }), null)
+  assert.equal(typeof v2SettingValueIssue(optionIcons, { Quiet: 'not-an-icon' }), 'string')
+  assert.equal(typeof v2SettingValueIssue(optionIcons, ['moon']), 'string')
+  assert.equal(typeof v2SettingValueIssue(optionIcons, null), 'string')
+  assert.equal(typeof v2SettingValueIssue(optionIcons, { ['x'.repeat(65)]: 'moon' }), 'string')
+  assert.equal(typeof v2SettingValueIssue(optionIcons, Object.fromEntries(Array.from({ length: 17 }, (_, i) => [`m${i}`, 'fan']))), 'string')
+  assert.deepEqual(v2SettingDefaults({ icons: optionIcons }), { icons: {} })
+})
+
+test('a segmented iconSetting names a declared optionIcons setting', () => {
+  const missing = parse(modeWidget(segmented({ iconSetting: 'icons' })))
+  assert.equal(missing.success, false)
+  assert.ok(messages(missing).includes('Declare setting icons in settings with kind optionIcons.'), JSON.stringify(messages(missing)))
+  assert.equal(parse(withOptionIcons(segmented({ iconSetting: 'icons' }), { kind: 'icon', label: 'Icon', default: 'fan' })).success, false)
+})
+
+test('show icon is satisfied by an iconSetting', () => {
+  const result = parse(withOptionIcons(segmented({ iconSetting: 'icons', show: 'icon' })))
+  assert.ok(result.success, JSON.stringify(result.error?.issues))
+})
+
+test('an optionIcons setting is read through iconSetting, not bound', () => {
+  const result = parse(withOptionIcons({ type: 'text', text: { bind: 'setting.icons' }, role: 'label' }))
+  assert.equal(result.success, false)
+  assert.ok(messages(result).includes("Setting icons holds icons per option; read it with a segmented control's iconSetting."), JSON.stringify(messages(result)))
+})

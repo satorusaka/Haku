@@ -35,7 +35,7 @@ function showing(context: Context, value: unknown, expr: unknown): Context {
 }
 
 /** The label a surface control reads out: the widget's label setting, or its title. */
-function controlLabel(context: Context) {
+export function controlLabel(context: Context) {
   return display(context.scope.settings.label ?? context.manifest.title)
 }
 
@@ -73,7 +73,7 @@ const dragSlop = 6
  * Taps only: a drag that starts on a switch or button pages the display instead and never fires the control
  * (ADR-032). Returns pointer handlers and a guard for the click.
  */
-function useTap(onTap: () => void) {
+export function useTap(onTap: () => void) {
   const start = useRef<{ x: number; y: number; moved: boolean } | null>(null)
   return {
     onPointerDown: (event: PointerEvent) => { start.current = { x: event.clientX, y: event.clientY, moved: false } },
@@ -158,7 +158,7 @@ const holdMs = 10000
  * an earlier value, from commands still catching up with a run of taps, never shows: the control goes straight from
  * the value asked for to the one confirmed.
  */
-function useHeld<T extends number | string = number>(reported: unknown, feedback: Context['feedback']) {
+export function useHeld<T extends number | string = number>(reported: unknown, feedback: Context['feedback']) {
   const [value, setValue] = useState<T | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const sent = useRef<T | null>(null)

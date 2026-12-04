@@ -506,7 +506,7 @@ describe('climate 1.2.0', async () => {
   })
 })
 
-describe('mode 1.1.0', async () => {
+describe('mode 1.2.0', async () => {
   const { default: builtins } = await import('@haku/sdk/builtins')
   const seven = ['auto', 'cool', 'heat', 'dry', 'fan_only', 'low', 'high']
   function mode(report: Record<string, unknown>, settings: Record<string, unknown> = {}) {
@@ -516,11 +516,11 @@ describe('mode 1.1.0', async () => {
         inputs: { control: { availability: 'ready', receivedAt: '2026-12-03T00:00:00.000Z', value: report as never } } }} />)
     return intents
   }
-  const labels = () => [...document.querySelectorAll<HTMLElement>('.hd2-button')].map(button => button.textContent)
+  const labels = () => screen.queryAllByRole('radio').map(radio => radio.textContent)
 
   it('follows the device when the options are left alone: its first five, in its order', () => {
     mode({ mode: 'heat', modes: seven })
-    expect(labels()).toEqual(['auto', 'cool', 'heat', 'dry', 'fan_only'])
+    expect(labels()).toEqual(['auto', 'cool', 'heat', 'dry', 'Fan'])
   })
 
   it('keeps a chosen order', () => {
@@ -535,10 +535,22 @@ describe('mode 1.1.0', async () => {
 
   it('lights only the current option and keeps the device text as the label', () => {
     mode({ mode: 'heat', modes: seven.slice(0, 5) })
-    const lit = [...document.querySelectorAll('.hd2-button[data-accent]')]
-    expect(lit.map(button => button.textContent)).toEqual(['heat'])
-    expect(document.querySelectorAll('.hd2-button')).toHaveLength(5)
-    expect(document.querySelectorAll('.hd2-button svg')).toHaveLength(0)
+    const lit = screen.queryAllByRole('radio').filter(radio => radio.getAttribute('aria-checked') === 'true')
+    expect(lit.map(radio => radio.textContent)).toEqual(['heat'])
+    expect(screen.queryAllByRole('radio')).toHaveLength(5)
+  })
+
+  it('draws an icon over the label for a common climate mode, and the label alone for any other option', () => {
+    mode({ mode: 'low', modes: ['cool', 'heat_cool', 'low', 'Turbo'] })
+    const segment = (name: string) => screen.getByRole('radio', { name })
+    for (const name of ['cool', 'Heat/Cool']) {
+      expect(segment(name).querySelector('svg')).not.toBeNull()
+      expect(segment(name)).toHaveAttribute('data-show', 'both')
+    }
+    for (const name of ['low', 'Turbo']) {
+      expect(segment(name).querySelector('svg')).toBeNull()
+      expect(segment(name)).toHaveAttribute('data-show', 'label')
+    }
   })
 
   it('fills up to five from a long device list and keeps filling after the dropped modes are skipped', () => {
@@ -550,13 +562,23 @@ describe('mode 1.1.0', async () => {
     expect(labels()).toEqual(['a', 'b', 'c', 'd', 'e'])
   })
 
-  describe('the tile CSS for a repeat of options', () => {
+  describe('the tile CSS for a repeat of options (Mode 1.1.0, still drawn for revisions published with it)', () => {
     // The rules are read from style.css, minus the theme root the test DOM does not have.
     const css = readFileSync(resolve(process.cwd(), '../../packages/renderer-react/src/style.css'), 'utf8')
-    const block = css.slice(css.indexOf('The same mode tile drawn from a repeat'), css.indexOf('[data-haku-display-theme] .hd2-button .hd2-icon'))
+    const block = css.slice(css.indexOf('Mode 1.1.0, kept for published revisions'), css.indexOf('[data-haku-display-theme] .hd2-button .hd2-icon'))
     const selectors = [...block.matchAll(/^\[data-haku-display-theme\] (.+?) \{/gm)].map(match => match[1]!)
     const [tile, row, option] = selectors
     const matching = (selector: string) => [...document.querySelectorAll(selector)]
+
+    // The Mode 1.1.0 package as migration 0057 published it: a repeat of option wrappers, each a lit and an unlit button.
+    const sql = readFileSync(resolve(process.cwd(), '../../apps/server/migrations/v1/0057_climate_mode_lists.sql'), 'utf8')
+    const at = sql.indexOf('"key": "haku.mode"')
+    const published = JSON.parse(sql.slice(sql.lastIndexOf('$widget$', at) + 8, sql.indexOf('$widget$', at))) as V2WidgetPackage
+    function mode110(report: Record<string, unknown>) {
+      render(<WidgetV2 widget={{ ...widget, bindings: { control: id(3) } }} manifest={published} cols={4} rows={1} capabilities={capabilities}
+        onIntent={() => {}} state={{ instanceId: widget.id, availableActions: [{ inputKey: 'control', action: 'setMode' as 'setPower' }],
+          inputs: { control: { availability: 'ready', receivedAt: '2026-12-03T00:00:00.000Z', value: report as never } } }} />)
+    }
 
     function otherTiles() {
       const calendar = { events: [{ title: 'Stand-up', start: '2026-12-03T09:00:00.000Z', end: '2026-12-03T09:30:00.000Z', allDay: false, calendar: 'Work' }] }
@@ -571,14 +593,16 @@ describe('mode 1.1.0', async () => {
     it('reads the three rules out of the stylesheet', () => { expect(tile && row && option).toBeTruthy() })
 
     it('matches the Mode tile, its repeat and its option wrappers', () => {
-      mode({ mode: 'heat', modes: seven })
+      expect(published.release).toBe('1.1.0')
+      mode110({ mode: 'heat', modes: seven })
       expect(matching(tile!)).toHaveLength(1)
       expect(matching(row!)).toHaveLength(1)
       expect(matching(option!)).toHaveLength(5)
     })
 
-    it('does not match Calendar\'s repeat or Climate\'s mode chips', () => {
+    it('does not match Calendar\'s repeat, Climate\'s mode chips or Mode 1.2.0', () => {
       otherTiles()
+      mode({ mode: 'heat', modes: seven })
       expect(document.querySelectorAll('.hd2-stack[data-repeat]').length).toBeGreaterThan(1)
       for (const selector of selectors) expect(matching(selector)).toEqual([])
     })
@@ -611,7 +635,7 @@ describe('mode 1.1.0', async () => {
 
   it('sends setMode with the chip mode', () => {
     const intents = mode({ mode: 'heat', modes: seven })
-    fireEvent.click(screen.getByRole('button', { name: 'cool' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'cool' }))
     expect(intents.map(intent => [intent.action, intent.args])).toEqual([['setMode', { mode: 'cool' }]])
   })
 })

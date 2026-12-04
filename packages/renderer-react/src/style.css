@@ -478,7 +478,8 @@
   background: linear-gradient(var(--hd2-lit-top), var(--hd2-lit-bottom)); color: var(--hd2-lit-text); font-weight: 500;
 }
 [data-haku-display-theme] .hd2 > .hd2-stack[data-axis="horizontal"]:not(:has(> :not(.hd2-button))) > .hd2-button[data-accent] + .hd2-button { box-shadow: none; }
-/* The same mode tile drawn from a repeat (Mode 1.1.0): each option is a wrapper holding its lit and unlit target, the
+/* Mode 1.1.0, kept for published revisions (displays draw the version a revision was published with; new ones get
+   1.2.0, a segmented control). The same mode tile drawn from a repeat: each option is a wrapper holding its lit and unlit target, the
    wrapper dissolves so the targets lay out exactly as they do in a plain row. These rules drop the plain row's "made only of
    targets" guard (a nested :not(:has(...)) the test DOM cannot parse). They stay specific to Mode: only a tile whose root
    child is a horizontal repeat of wrappers holding a button matches, which Calendar's repeats and Climate's chip row
@@ -496,6 +497,29 @@
 }
 [data-haku-display-theme] .hd2 > .hd2-stack[data-repeat][data-axis="horizontal"] > .hd2-stack:has(> .hd2-button):has(> .hd2-button[data-accent]) + .hd2-stack > .hd2-button { box-shadow: none; }
 [data-haku-display-theme] .hd2-button .hd2-icon { color: currentColor; }
+/* A segmented control (HAK-142, ADR-032's Mode): flush, full-height segments split by hairlines, the current one lit.
+   As a layout's root it fills the tile edge to edge. A segment shows its label, its icon (Regular when lit, ADR-034),
+   or both, the label then set as a caption under the icon. The focused segment rings itself, inside its edges. */
+[data-haku-display-theme] .hd2:has(> .hd2-segmented) { padding: 0; }
+[data-haku-display-theme] .hd2-segmented { display: flex; align-self: stretch; flex: 1 1 auto; width: 100%; min-height: 0; }
+[data-haku-display-theme] .hd2-segment {
+  display: flex; flex: 1 1 0; flex-direction: column; align-items: center; justify-content: center; gap: var(--hd2-space);
+  min-width: 44px; min-height: 44px; padding: 0 var(--hd2-space); border: 0; border-radius: 0; background: none;
+  color: var(--hd2-secondary); font: 400 var(--hd2-type-name-small)/1 "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+[data-haku-display-theme] .hd2-segment + .hd2-segment:not([data-lit]) { box-shadow: inset 1px 0 var(--hd2-hairline); }
+[data-haku-display-theme] .hd2-segment[data-lit] { background: linear-gradient(var(--hd2-lit-top), var(--hd2-lit-bottom)); color: var(--hd2-lit-text); font-weight: 500; }
+[data-haku-display-theme] .hd2-segment[data-lit] + .hd2-segment { box-shadow: none; }
+[data-haku-display-theme] .hd2-segment:active:not([data-lit]):not([aria-disabled]) { background: color-mix(in oklch, var(--hd2-pressed-bottom) 70%, transparent); }
+[data-haku-display-theme] .hd2-segment:active:not([aria-disabled]) > * { transform: translateY(1px); }
+[data-haku-display-theme] .hd2-segment[aria-disabled] { cursor: default; }
+/* Icons at the system glyph size, as Climate's mode chips draw them; over a caption they step down to 20 px. */
+[data-haku-display-theme] .hd2-segment .hd2-icon { width: var(--hd2-icon); height: var(--hd2-icon); color: currentColor; }
+[data-haku-display-theme] .hd2-segment[data-show="both"] .hd2-icon { width: calc(var(--hd2-space) * 5); height: calc(var(--hd2-space) * 5); }
+[data-haku-display-theme] .hd2-segment-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-haku-display-theme] .hd2-segment[data-show="both"] .hd2-segment-label { font: 400 var(--hd2-type-caption)/calc(14 / 11) "Geist Mono Variable", ui-monospace, monospace; text-transform: uppercase; }
+[data-haku-display-theme] .hd2 .hd2-segment:focus-visible { outline: 2px solid var(--hd2-accent); outline-offset: -4px; }
 /* A mode chip (Climate): a bare 24 px glyph in a 40 px round target; the selected one sits on its disc and keeps the glyph Regular.
    The target reaches 2 px past the chip, to the 44 px floor. */
 [data-haku-display-theme] .hd2-button[data-presentation="chip"] {
