@@ -7811,6 +7811,19 @@
                           "type": "string",
                           "maxLength": 64
                         }
+                      },
+                      {
+                        "type": "object",
+                        "maxProperties": 16,
+                        "propertyNames": {
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "additionalProperties": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "description": "Icons picked per option (optionIcons, HAK-151): option to Haku icon name."
                       }
                     ]
                   }
@@ -8957,6 +8970,71 @@
                     "max",
                     "default"
                   ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "optionIcons"
+                    },
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "of": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "choices": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "from": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "properties": {
+                                "input": {
+                                  "type": "string",
+                                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                                },
+                                "field": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 128
+                                }
+                              },
+                              "required": [
+                                "input",
+                                "field"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "from"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "choices"
+                      ]
+                    },
+                    "default": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "description": "Option to Haku icon name; built-ins use {}."
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "label",
+                    "of",
+                    "default"
+                  ]
                 }
               ]
             }
@@ -9594,6 +9672,19 @@
                         "type": "string",
                         "maxLength": 64
                       }
+                    },
+                    {
+                      "type": "object",
+                      "maxProperties": 16,
+                      "propertyNames": {
+                        "minLength": 1,
+                        "maxLength": 64
+                      },
+                      "additionalProperties": {
+                        "type": "string",
+                        "maxLength": 64
+                      },
+                      "description": "Icons picked per option (optionIcons, HAK-151): option to Haku icon name."
                     }
                   ]
                 }
@@ -11584,6 +11675,19 @@
                                 "type": "string",
                                 "maxLength": 64
                               }
+                            },
+                            {
+                              "type": "object",
+                              "maxProperties": 16,
+                              "propertyNames": {
+                                "minLength": 1,
+                                "maxLength": 64
+                              },
+                              "additionalProperties": {
+                                "type": "string",
+                                "maxLength": 64
+                              },
+                              "description": "Icons picked per option (optionIcons, HAK-151): option to Haku icon name."
                             }
                           ]
                         }
@@ -11824,6 +11928,19 @@
                                     "type": "string",
                                     "maxLength": 64
                                   }
+                                },
+                                {
+                                  "type": "object",
+                                  "maxProperties": 16,
+                                  "propertyNames": {
+                                    "minLength": 1,
+                                    "maxLength": 64
+                                  },
+                                  "additionalProperties": {
+                                    "type": "string",
+                                    "maxLength": 64
+                                  },
+                                  "description": "Icons picked per option (optionIcons, HAK-151): option to Haku icon name."
                                 }
                               ]
                             }
@@ -12053,6 +12170,19 @@
                                     "type": "string",
                                     "maxLength": 64
                                   }
+                                },
+                                {
+                                  "type": "object",
+                                  "maxProperties": 16,
+                                  "propertyNames": {
+                                    "minLength": 1,
+                                    "maxLength": 64
+                                  },
+                                  "additionalProperties": {
+                                    "type": "string",
+                                    "maxLength": 64
+                                  },
+                                  "description": "Icons picked per option (optionIcons, HAK-151): option to Haku icon name."
                                 }
                               ]
                             }
@@ -12441,6 +12571,19 @@
                                     "type": "string",
                                     "maxLength": 64
                                   }
+                                },
+                                {
+                                  "type": "object",
+                                  "maxProperties": 16,
+                                  "propertyNames": {
+                                    "minLength": 1,
+                                    "maxLength": 64
+                                  },
+                                  "additionalProperties": {
+                                    "type": "string",
+                                    "maxLength": 64
+                                  },
+                                  "description": "Icons picked per option (optionIcons, HAK-151): option to Haku icon name."
                                 }
                               ]
                             }
