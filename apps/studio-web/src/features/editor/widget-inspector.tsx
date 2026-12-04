@@ -6,6 +6,7 @@ import { StatusBadge } from "@/shell/status-badge"
 import { v2SettingDefaults } from "@haku/contracts"
 import { fieldLabel, isIconName, SettingField, type SettingContext } from "./settings/setting-field"
 import { InspectorSections } from "./inspector-sections"
+import { builtInIcons } from "./settings/option-icons"
 import type { DraftWidget, EditorPage, GridPlacement, Point } from "./model"
 import type { Footprint, Target } from "./placement"
 import { defaultFootprint, footprintsFor, type CatalogEntry } from "./catalog"
@@ -63,7 +64,8 @@ export function WidgetInspector({ widget, page, pages, placement, parked, parked
     return values && Object.hasOwn(values, capability) ? [[key, values[capability]] as const] : []
   })
   const boundInputs = inputs.map(([key]) => key).filter(key => widget.bindings[key] !== undefined && resources.some(item => item.id === widget.bindings[key]))
-  const context: SettingContext = { boundValues: reports.length ? Object.fromEntries(reports) : null, boundInputs }
+  const context: SettingContext = { boundValues: reports.length ? Object.fromEntries(reports) : null, boundInputs,
+    builtInIcons: entry ? builtInIcons(entry.manifest) : undefined }
   const controlled = inputs.filter(([, capability]) => controllable(capability))
     .map(([key]) => resources.find(item => item.id === widget.bindings[key])).filter(item => item !== undefined)
   const width = placement?.cols ?? preferred.cols
