@@ -3,7 +3,7 @@
 // `only`. Authors supply data and names; the system owns the finish, type, spacing and shapes.
 import type { V2Expression, V2IconName, V2WidgetNode } from '@haku/contracts'
 import {
-  and, bind, Button as ButtonNode, eq, Caption, fallback, format, gt, HStack, Icon, Image, includes, Label, ListStepper, match, ne, not, or, item, Progress, Repeat, Shape, Slider as SliderNode, Spacer, Stepper as StepperNode, Text,
+  and, bind, Button as ButtonNode, eq, Caption, fallback, format, gt, HStack, Icon, Image, includes, Label, ListStepper, match, ne, not, or, item, Progress, Repeat, Segmented, Shape, Slider as SliderNode, Spacer, Stepper as StepperNode, Text,
   Title, Toggle, Value, VStack, Well,
 } from './index.ts'
 
@@ -168,30 +168,20 @@ export function Readout({ label, value, unit, detail }: ReadoutOptions): Layouts
 
 export type ModeOptions = {
   input: string
+  /** The action that takes the mode, in its one text argument. */
   action: string
-  /** The argument the action takes the mode in, such as `mode`. */
-  arg: string
   /** The current mode. */
   value: Expr
-  /** Two to five fixed options, in order. */
-  options: { value: string; label: string }[]
-}
+  /** The options: a bind path to a list of text, or an expression such as `default(setting.options, control.modes)`. */
+  options: string | Expr
+} & Parameters<typeof Segmented>[4]
 
 /**
- * A mode tile 4×1: fixed options side by side, the current one lit, each a target. A rounded rect (mode tiles are not
- * capsules). Tile-local until the segmented control and the More drawer land.
+ * A mode tile 4×1 (HAK-142): a segmented control of up to `limit` options (5 unless given), the current one lit, each a
+ * target. A rounded rect (mode tiles are not capsules). Options past the limit wait for the More drawer (HAK-143).
  */
-export function Mode({ input, action, arg, value, options }: ModeOptions): Layouts<'4x1'> {
-  return {
-    '4x1': HStack(options.flatMap(option => {
-      const args = { [arg]: option.value }
-      const current = eq(value, option.value)
-      return [
-        ButtonNode(input, action, { args, label: option.label, accent: true, when: current }),
-        ButtonNode(input, action, { args, label: option.label, when: not(current) }),
-      ]
-    }), { gap: 0, align: 'stretch' }),
-  }
+export function Mode({ input, action, value, options, ...rest }: ModeOptions): Layouts<'4x1'> {
+  return { '4x1': Segmented(input, action, value, options, rest) }
 }
 
 export type MediaOptions = {

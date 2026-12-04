@@ -181,6 +181,15 @@ export type V2WidgetNode = Common & (
       /** `labels` shows an option by a name of its own ("medium" as "Mid"); others show with a capital first letter. */
       | { options: { bind: string }; labels?: Record<string, string>; min?: undefined; max?: undefined; step?: undefined })
     & Control & SurfaceContent)
+  /**
+   * One option from a list, sent as the action's one text argument (HAK-142); the option equal to `value` is lit.
+   * `options` are items, as a repeat's are. A segment shows its label, its icon, or both (`show`); a label comes from
+   * `labels`, else the fixed choice's, else the option capitalised, and an icon from `icons`, else the fixed choice's.
+   */
+  | ({ type: 'segmented'; value: V2Expression; options: V2Expression; where?: V2Expression; limit: number
+    labels?: Record<string, string>; icons?: Record<string, V2IconName>; show?: 'label' | 'icon' | 'both'
+    /** `original` shows an option without a label of its own as the device gives it, rather than capitalised. */
+    case?: 'original' } & Control)
   | { type: 'slot'; slot: string }
 )
 
@@ -276,6 +285,14 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type',
     axis: axis.optional(), unit: boundedText(8).optional(),
     limits: z.strictObject({ min: expression.optional(), max: expression.optional(), step: expression.optional() }).optional(),
     presentation: z.literal('split').optional(), caption: expression.optional(), controls: z.enum(['leading', 'trailing']).optional(),
+  }),
+  z.strictObject({
+    ...common, ...control, type: z.literal('segmented'), value: expression, options: expression, where: expression.optional(),
+    limit: z.int().min(2).max(8),
+    labels: z.record(boundedText(64), boundedText(16)).refine(labels => Object.keys(labels).length <= 16, 'A segmented control names at most 16 options.').optional(),
+    icons: z.record(boundedText(64), z.enum(v2IconNames, { error: 'Use a name from the Haku icon set (v2IconNames).' }))
+      .refine(icons => Object.keys(icons).length <= 16, 'A segmented control gives at most 16 options an icon.').optional(),
+    show: z.enum(['label', 'icon', 'both']).optional(), case: z.literal('original').optional(),
   }),
   z.strictObject({ ...common, type: z.literal('slot'), slot: key }),
 ]) as unknown as z.ZodType<V2WidgetNode>))
@@ -579,9 +596,34 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
     return setting !== null && Object.hasOwn(manifest.settings, setting) && manifest.settings[setting]?.kind === 'list' ? { setting } : undefined
   }
 
-  type ControlNode = Extract<V2WidgetNode, { type: 'toggle' | 'button' | 'slider' | 'stepper' }>
+  type ControlNode = Extract<V2WidgetNode, { type: 'toggle' | 'button' | 'slider' | 'stepper' | 'segmented' }>
 
-  function checkControl(item: ControlNode, path: (string | number)[]) {
+  /** A bind's string elements, when the package pins them: a report field's enum, or a list setting's fixed choices. */
+  function enumOf(source: { input: string; field: string }): string[] | undefined {
+    const capability = inputs[source.input]?.capability ?? ''
+    const contract = Object.hasOwn(capabilities, capability) ? capabilities[capability] : undefined
+    const field = contract ? v2ResolveField(contract.report, source.field.split('.')) : undefined
+    return field?.type === 'array' && field.items.type === 'string' ? field.items.enum : undefined
+  }
+
+  /** Where a segmented control's options can come from: each bind in the options, with the values it can offer if known. */
+  function offerings(expr: V2Expression): { source: string; values?: string[] }[] {
+    if (expr === null || typeof expr !== 'object') return []
+    if ('bind' in expr) {
+      const [root, field, ...rest] = expr.bind.split('.')
+      if (root === 'setting' && field && rest.length === 0 && Object.hasOwn(manifest.settings, field)) {
+        const setting = manifest.settings[field]
+        if (setting?.kind !== 'list') return []
+        const choices = setting.of.choices
+        return [{ source: expr.bind, values: Array.isArray(choices) ? choices.map(choice => choice.value) : choices && enumOf(choices.from) }]
+      }
+      return root && field && Object.hasOwn(inputs, root) ? [{ source: expr.bind, values: enumOf({ input: root, field: [field, ...rest].join('.') }) }] : []
+    }
+    return 'op' in expr && expr.op === 'default' ? expr.args.flatMap(offerings) : []
+  }
+
+  /** `offered` is where a segmented control's options come from, each with the values it can offer when known. */
+  function checkControl(item: ControlNode, path: (string | number)[], offered: { source: string; values?: string[] }[] = []) {
     const { input, action } = item
     if (!Object.hasOwn(inputs, input)) {
       invalid([...path, 'input'], 'Declare the resource input in inputs.')
@@ -614,14 +656,27 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
     // must take that type. Other arguments must be optional.
     const sent = required.size ? args.filter(([name]) => required.has(name)) : args
     const [only] = sent
-    const listed = item.type === 'stepper' && item.options !== undefined
+    const listed = item.type === 'segmented' || (item.type === 'stepper' && item.options !== undefined)
     const wanted = item.type === 'toggle' ? 'a true or false' : listed ? 'a text' : 'a number'
     const fits = only && (item.type === 'toggle' ? only[1].type === 'boolean' : listed ? only[1].type === 'string' : only[1].type === 'number' || only[1].type === 'integer')
     if (sent.length !== 1 || !fits) {
-      invalid([...path, 'action'], `A ${item.type} sends ${wanted} value, so ${action} must take one required argument of that type.`)
+      const name = item.type === 'segmented' ? 'segmented control' : item.type
+      invalid([...path, 'action'], `A ${name} sends ${wanted} value, so ${action} must take one required argument of that type.`)
       return
     }
     const schema = only[1]
+    if (item.type === 'segmented') {
+      // Enum arguments: every source whose values are known (a report enum, a list setting's fixed choices, or choices
+      // taken from a report enum) must offer only values the action takes; each branch of a default is checked alone.
+      // Free-text sources against an enum are left to the device and the server, which rejects a value the action doesn't take.
+      if (schema.type === 'string' && schema.enum) {
+        for (const { source, values } of offered) {
+          const missing = values?.find(value => !schema.enum!.includes(value))
+          if (missing !== undefined) invalid([...path, 'options'], `${source} offers ${missing}, which ${action} doesn't take.`)
+        }
+      }
+      return
+    }
     if (item.type !== 'toggle' && item.min !== undefined && (schema.type === 'number' || schema.type === 'integer')) {
       if (schema.minimum !== undefined && item.min < schema.minimum) invalid([...path, 'min'], `${action} takes ${only[0]} from ${schema.minimum}.`)
       if (schema.maximum !== undefined && item.max > schema.maximum) invalid([...path, 'max'], `${action} takes ${only[0]} up to ${schema.maximum}.`)
@@ -708,6 +763,25 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
           checkList(item.series.bind, [...at, 'series'], ctx)
           checkColor(item.color, [...at, 'color'], ctx, null)
           return
+        case 'segmented': {
+          // A segmented control repeats its own segments, so it sits neither in a repeat nor in surface content.
+          if (ctx.inContent) invalid(at, 'A surface control draws its content on the surface; content may not hold controls.')
+          if (ctx.inRepeat) invalid(at, 'A segmented control repeats its own options; it may not sit in a repeat.')
+          rendered += multiplier * (item.limit - 1)
+          const element = checkItems(item.options, [...at, 'options'], ctx)
+          if (element && element.type !== 'string') invalid([...at, 'options'], 'A segmented control offers a list of text.')
+          const source = itemSource(item.options)
+          const inner: Ctx = { ...ctx, inRepeat: true, region: false, item: element, itemSource: source }
+          if (item.where !== undefined) checkExpression(item.where, [...at, 'where'], inner)
+          checkExpression(item.value, [...at, 'value'], ctx)
+          if ((item.show ?? 'label') !== 'label' && item.icons === undefined) {
+            const declared = source ? manifest.settings[source.setting] : undefined
+            const withIcons = declared?.kind === 'list' && Array.isArray(declared.of.choices) && declared.of.choices.some(choice => choice.icon !== undefined)
+            if (!withIcons) invalid([...at, 'show'], 'show icon needs icons, or options from a list setting whose choices have icons.')
+          }
+          checkControl(item, at, offerings(item.options))
+          return
+        }
         case 'toggle': case 'button': case 'slider': case 'stepper':
           // Content on the surface never takes touches (ADR-032), and only the layout's root is a surface control.
           if (ctx.inContent) invalid(at, 'A surface control draws its content on the surface; content may not hold controls.')
