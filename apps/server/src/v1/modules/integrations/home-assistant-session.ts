@@ -135,7 +135,7 @@ const isoTime = (value: unknown) => typeof value === 'string' && value.length <=
   ? new Date(value).toISOString() : null
 
 // Home Assistant media_player supported_features bits.
-const mediaFeatures = { pause: 1, setVolume: 4, previous: 16, next: 32, play: 16384 } as const
+const mediaFeatures = { pause: 1, seek: 2, setVolume: 4, previous: 16, next: 32, play: 16384 } as const
 // Home Assistant's TURN_ON (128) and TURN_OFF (256): Haku offers power only when the player has both.
 const mediaPowerBits = 128 | 256
 
@@ -773,6 +773,11 @@ export async function connectHomeAssistant(
       const { volume } = args
       return typeof volume === 'number' && Number.isInteger(volume) && volume >= 0 && volume <= 100 && Object.keys(args).length === 1
         ? { domain: 'media_player', service: 'volume_set', service_data: { volume_level: volume / 100 } } : undefined
+    }
+    if (action === 'seek') {
+      const { position } = args
+      return typeof position === 'number' && Number.isFinite(position) && position >= 0 && position <= 604800 && Object.keys(args).length === 1
+        ? { domain: 'media_player', service: 'media_seek', service_data: { seek_position: position } } : undefined
     }
     const services: Record<string, string> = { play: 'media_play', pause: 'media_pause', next: 'media_next_track', previous: 'media_previous_track' }
     return Object.keys(args).length === 0 ? { domain: 'media_player', service: services[action] } : undefined

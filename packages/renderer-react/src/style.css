@@ -575,16 +575,26 @@
 [data-haku-display-theme] .hd2-progress-group[data-axis="vertical"] { flex-direction: column; align-items: center; gap: calc(var(--hd2-space) * 2); }
 [data-haku-display-theme] .hd2-stack[data-axis="horizontal"] > .hd2-progress-group[data-axis="vertical"] { align-self: stretch; }
 [data-haku-display-theme] .hd2-stack:not([data-axis="horizontal"]) > .hd2-progress-group[data-axis="vertical"] { flex: 1; }
+/* A seekable progress (HAK-161): a 44 px target centred on the thin bar, over the times beside it, which never take touches. */
+[data-haku-display-theme] .hd2-progress[data-seekable] { touch-action: none; }
+[data-haku-display-theme] .hd2-range-hit[data-overlay] { position: absolute; inset-block: calc(50% - 22px); inset-inline: 0; min-height: 0; cursor: pointer; }
+[data-haku-display-theme] .hd2-progress[data-axis="vertical"] > .hd2-range-hit[data-overlay] { inset-block: 0; inset-inline: calc(50% - 22px); }
+[data-haku-display-theme] .hd2-progress-group [data-scrubbing] { color: var(--hd2-primary); }
 [data-haku-display-theme] .hd2-progress-time { color: var(--hd2-secondary); font-size: var(--hd2-type-caption); line-height: 1.2; font-variant-numeric: tabular-nums; }
 [data-haku-display-theme] .hd2-range-track {
   position: relative; display: block; flex: 1; height: var(--hd2-range-size); border-radius: var(--hd2-range-radius);
-  transition: height var(--hd2-motion) ease-out, width var(--hd2-motion) ease-out;
+  /* It keeps its resting footprint: while it grows for dragging, a negative margin takes the extra size back, so it
+     swells evenly about its centre line and nothing around it moves. */
+  margin-block: calc((var(--hd2-range-rest) - var(--hd2-range-size)) / 2);
+  transition: height var(--hd2-motion) ease-out, width var(--hd2-motion) ease-out, margin var(--hd2-motion) ease-out;
 }
-[data-haku-display-theme] .hd2-range-track[data-axis="vertical"] { height: auto; width: var(--hd2-range-size); }
+[data-haku-display-theme] .hd2-range-track[data-axis="vertical"] {
+  height: auto; width: var(--hd2-range-size); margin-block: 0; margin-inline: calc((var(--hd2-range-rest) - var(--hd2-range-size)) / 2);
+}
 [data-haku-display-theme] .hd2-range-fill { position: absolute; inset-block: 0; inset-inline-start: 0; width: var(--hd2-range-level); border-radius: inherit; }
 [data-haku-display-theme] .hd2-range-track[data-axis="vertical"] > .hd2-range-fill { inset: auto 0 0 0; width: auto; height: var(--hd2-range-level); }
 [data-haku-display-theme] .hd2-range-track[data-style="groove"] {
-  --hd2-range-size: var(--hd2-range-groove-size); --hd2-range-radius: calc(var(--hd2-space) * 1.5);
+  --hd2-range-size: var(--hd2-range-groove-size); --hd2-range-rest: var(--hd2-range-groove-size); --hd2-range-radius: calc(var(--hd2-space) * 1.5);
   background: var(--hd2-range-groove); box-shadow: var(--hd2-range-groove-shadow);
 }
 [data-haku-display-theme] .hd2-range-track[data-style="groove"][data-state="active"] { --hd2-range-size: var(--hd2-range-groove-size-active); }
@@ -615,7 +625,7 @@
 [data-haku-display-theme] .hd2-range-track[data-axis="vertical"] > .hd2-range-value { display: none; }
 [data-haku-display-theme] .hd2-range-track[data-style="bar"] {
   /* A capsule at every thickness, so it stays fully rounded while it grows for scrubbing. */
-  --hd2-range-size: var(--hd2-range-bar-size); --hd2-range-radius: 9999px;
+  --hd2-range-size: var(--hd2-range-bar-size); --hd2-range-rest: var(--hd2-range-bar-size); --hd2-range-radius: 9999px;
   background: color-mix(in srgb, var(--hd2-range-level-color) 16%, transparent);
 }
 [data-haku-display-theme] .hd2-range-track[data-style="bar"][data-state="active"] { --hd2-range-size: var(--hd2-range-bar-size-active); }

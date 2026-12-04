@@ -296,6 +296,18 @@ test('an inline slider takes end glyphs and a vertical axis; a surface slider ta
   assert.deepEqual(paths(unknown), ['layouts.0.root.children.0.icons.high'])
 })
 
+test('a progress seeks through an action that takes one number, named with its input (HAK-161)', () => {
+  const media = progress => ({ ...light, inputs: { media: { capability: 'media.playback.v1' } }, layouts: [{ footprint: '4x2', root: {
+    type: 'stack', children: [{ type: 'text', text: 'Kitchen', role: 'title' }, { type: 'progress', position: { bind: 'media.position' }, duration: { bind: 'media.duration' }, ...progress }],
+  } }] })
+  const ok = v2WidgetPackageSchema.safeParse(media({ input: 'media', seek: 'seek', seekable: { bind: 'media.supports.seek' } }))
+  assert.ok(ok.success, JSON.stringify(ok.error?.issues))
+  assert.deepEqual(paths(v2WidgetPackageSchema.safeParse(media({ seek: 'seek' }))), ['layouts.0.root.children.1.input'])
+  assert.deepEqual(paths(v2WidgetPackageSchema.safeParse(media({ input: 'media', seek: 'pause' }))), ['layouts.0.root.children.1.seek'])
+  assert.deepEqual(paths(v2WidgetPackageSchema.safeParse(media({ input: 'media', seek: 'rewind' }))), ['layouts.0.root.children.1.seek'])
+  assert.deepEqual(paths(v2WidgetPackageSchema.safeParse(media({ input: 'media', seek: 'seek', seekable: { bind: 'media.nothing' } }))), ['layouts.0.root.children.1.seekable'])
+})
+
 test('one-row and one-column control layouts are capsules; information layouts stay standard', () => {
   const pkg = withLayouts([
     { footprint: '1x1', root: surfaceSwitch() },

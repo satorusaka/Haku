@@ -159,7 +159,7 @@ export type V2WidgetNode = Common & (
   /** Today's date: `long` (Saturday 21 Nov), `short` (Sat 21), `weekday` (Saturday), `day` (21) or `monthYear` (November 2026). */
   | { type: 'date'; style: 'long' | 'short' | 'weekday' | 'day' | 'monthYear'; role?: z.infer<typeof typeRole> }
   /** Track progress that counts forward between reports: `position` seconds measured `at` a time, while `running`. */
-  | { type: 'progress'; position: V2Expression; duration: V2Expression; at?: V2Expression; running?: V2Expression; placeholder?: V2Expression; showTimes?: boolean; color?: V2Color; axis?: V2Axis }
+  | { type: 'progress'; position: V2Expression; duration: V2Expression; at?: V2Expression; running?: V2Expression; placeholder?: V2Expression; showTimes?: boolean; color?: V2Color; axis?: V2Axis; input?: string; seek?: string; seekable?: V2Expression }
   | { type: 'repeat'; items: V2Expression; where?: V2Expression; limit: number; axis?: 'vertical' | 'horizontal'; gap?: number; template: V2WidgetNode }
   | { type: 'gridRepeat'; items: V2Expression; where?: V2Expression; limit: number; flow: 'row' | 'column'; lines: number; gap?: number; cell: V2WidgetNode }
   | { type: 'shape'; shape: 'rect' | 'roundedSquare' | 'circle' | 'capsule' | 'rule'; fill: V2Color }
@@ -245,6 +245,11 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type',
     placeholder: expression.optional(), showTimes: z.boolean().optional(), color: color.optional(),
     /** A vertical progress fills from the bottom, with the remaining time above it and the elapsed time below (HAK-160). */
     axis: axis.optional(),
+    /**
+     * A seekable progress (HAK-161): `seek` names an action of `input` that takes one number, the position in seconds.
+     * The bar then scrubs while `seekable` is true (default true) and timing is known; otherwise it stays read-only.
+     */
+    input: key.optional(), seek: key.optional(), seekable: expression.optional(),
   }),
   z.strictObject({
     ...common, type: z.literal('repeat'), items: expression, where: expression.optional(), limit: z.int().min(1).max(v2WidgetBudgets.maxRepeatItems),
@@ -641,7 +646,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
   }
 
   /** `offered` is where a segmented control's options come from, each with the values it can offer when known. */
-  function checkControl(item: ControlNode, path: (string | number)[], offered: { source: string; values?: string[] }[] = []) {
+  function checkControl(item: ControlNode, path: (string | number)[], offered: { source: string; values?: string[] }[] = [], actionField = 'action') {
     const { input, action } = item
     if (!Object.hasOwn(inputs, input)) {
       invalid([...path, 'input'], 'Declare the resource input in inputs.')
@@ -652,7 +657,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
     if (!contract) return
     const declared = Object.hasOwn(contract.actions, action) ? contract.actions[action] : undefined
     if (!declared) {
-      invalid([...path, 'action'], `${capability} has no action ${action}.`)
+      invalid([...path, actionField], `${capability} has no action ${action}.`)
       return
     }
     const args = Object.entries(declared.args.properties)
@@ -679,7 +684,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
     const fits = only && (item.type === 'toggle' ? only[1].type === 'boolean' : listed ? only[1].type === 'string' : only[1].type === 'number' || only[1].type === 'integer')
     if (sent.length !== 1 || !fits) {
       const name = item.type === 'segmented' ? 'segmented control' : item.type
-      invalid([...path, 'action'], `A ${name} sends ${wanted} value, so ${action} must take one required argument of that type.`)
+      invalid([...path, actionField], `A ${name} sends ${wanted} value, so ${action} must take one required argument of that type.`)
       return
     }
     const schema = only[1]
@@ -770,7 +775,13 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
           checkColor(item.color, [...at, 'color'], ctx, null)
           return
         case 'progress':
-          for (const field of ['position', 'duration', 'at', 'running', 'placeholder'] as const) if (item[field] !== undefined) checkExpression(item[field], [...at, field], ctx)
+          for (const field of ['position', 'duration', 'at', 'running', 'placeholder', 'seekable'] as const) if (item[field] !== undefined) checkExpression(item[field], [...at, field], ctx)
+          if ((item.input === undefined) !== (item.seek === undefined)) invalid([...at, item.input === undefined ? 'input' : 'seek'], 'A seekable progress names both its input and its seek action.')
+          else if (item.input !== undefined && item.seek !== undefined) {
+            if (ctx.inContent) invalid([...at, 'seek'], 'Content on a surface never takes touches, so a progress there cannot seek.')
+            // The seek action sends the position as one number, as a slider sends its value.
+            checkControl({ type: 'slider', input: item.input, action: item.seek, value: item.position, min: 0, max: 0, step: 1 } as ControlNode, at, [], 'seek')
+          }
           checkColor(item.color, [...at, 'color'], ctx, null)
           return
         case 'sparkline':

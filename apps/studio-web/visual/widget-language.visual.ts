@@ -259,6 +259,37 @@ test.describe("widget language v2", () => {
     await expect(homelab).toHaveAttribute("data-on", "custom")
     await expect(page).toHaveScreenshot("WL-custom-backgrounds.png", { scale: "css" })
   })
+
+  // A range swells while it's held, but keeps its resting footprint: nothing else in its tile moves (HAK-161).
+  test("held ranges swell without moving their tile", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 1100 })
+    await page.goto(`${display}?ranges`)
+    const ranges = page.locator('[data-board="range-0"] .hd2 [role="slider"]')
+    await expect(ranges).not.toHaveCount(0)
+    const count = await ranges.count()
+    for (let index = 0; index < count; index++) {
+      const range = ranges.nth(index)
+      const track = range.locator(".hd2-range-track")
+      const vertical = await track.getAttribute("data-axis") === "vertical"
+      // Where everything else in the tile sits across the track: top edges for a horizontal one, left for a vertical.
+      // A vertical groove shows its value in place of its high glyph while held, so the end slots count, not their contents.
+      const layout = () => range.evaluate((element, vertical) => {
+        const tile = element.closest(".hd2")!
+        return [...tile.querySelectorAll("*")].filter(item => !item.closest(".hd2-range-track") && !item.parentElement?.closest(".hd2-range-end"))
+          .map(item => { const box = item.getBoundingClientRect(); return Math.round((vertical ? box.left : box.top) * 10) / 10 })
+      }, vertical)
+      const thickness = async () => { const box = (await track.boundingBox())!; return vertical ? box.width : box.height }
+      const before = await layout()
+      const rest = await thickness()
+      const hit = (await range.locator(".hd2-range-hit").first().boundingBox())!
+      await page.mouse.move(hit.x + hit.width / 2, hit.y + hit.height / 2)
+      await page.mouse.down()
+      await expect(track).toHaveAttribute("data-state", "active")
+      expect(await thickness(), `range ${index} swells`).toBeGreaterThan(rest)
+      expect(await layout(), `range ${index} moves nothing`).toEqual(before)
+      await page.mouse.up()
+    }
+  })
 })
 
 // Studio's editor outlines follow the display shape (ADR-032): hover, selection, the resize arc and the drop target

@@ -237,14 +237,18 @@ export function mediaTransport(input: string): V2WidgetNode {
     { id: 'transport', gap: 0, justify: 'between' })
 }
 
-/** Track progress, or an empty track when the player has no timing. */
-export function mediaProgress(input: string, showTimes = false): V2WidgetNode {
+/**
+ * Track progress, or an empty track when the player has no timing. With `seek`, the bar scrubs to a position while the
+ * player reports `supports.seek` (HAK-161); otherwise it stays read-only.
+ */
+export function mediaProgress(input: string, showTimes = false, { seek = false } = {}): V2WidgetNode {
   const state = bind(`${input}.state`)
   const position = bind(`${input}.position`)
   const duration = bind(`${input}.duration`)
   return Progress(position, duration, {
     at: bind(`${input}.positionAt`), running: eq(state, 'playing'), showTimes,
     placeholder: or(eq(state, 'idle'), eq(position, null), not(duration)),
+    ...(seek ? { input, seek: 'seek', seekable: bind(`${input}.supports.seek`) } : {}),
   })
 }
 

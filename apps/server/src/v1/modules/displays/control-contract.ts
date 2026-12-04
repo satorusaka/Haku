@@ -18,6 +18,8 @@ export function declaredActions(manifest: V2WidgetPackage, inputKey: string, cap
       if (!root) continue
       for (const node of nodes(root)) {
         if ('input' in node && 'action' in node && node.input === inputKey && Object.hasOwn(contract.actions, node.action)) actions.add(node.action)
+        // A seekable progress declares its seek action too (HAK-161).
+        if (node.type === 'progress' && node.input === inputKey && node.seek && Object.hasOwn(contract.actions, node.seek)) actions.add(node.seek)
       }
     }
   }
@@ -38,6 +40,22 @@ export function argumentsValidator(capability: string, action: string, capabilit
  */
 const field = (report: unknown, name: string) =>
   typeof report === 'object' && report !== null && Object.hasOwn(report, name) ? (report as Record<string, unknown>)[name] : undefined
+
+/** How close a reported position must come to a seek for it to confirm: players report position coarsely. */
+const seekToleranceSeconds = 2
+
+/**
+ * A player's position now, in seconds: the reported position, counted forward from when it was measured while playing
+ * (HAK-161). Null without a position, or with a playing position and no time it was measured.
+ */
+export function projectedPosition(report: unknown, now = Date.now()) {
+  const position = field(report, 'position')
+  if (typeof position !== 'number') return null
+  if (field(report, 'state') !== 'playing') return position
+  const measured = field(report, 'positionAt')
+  const at = typeof measured === 'string' ? Date.parse(measured) : NaN
+  return Number.isFinite(at) ? position + Math.max(0, now - at) / 1000 : null
+}
 
 const confirmations: Readonly<Record<string, (args: Record<string, unknown>, report: unknown) => boolean>> = {
   'light.power.v1/setPower': (args, report) => field(report, 'isOn') === args.isOn,
@@ -60,6 +78,10 @@ const confirmations: Readonly<Record<string, (args: Record<string, unknown>, rep
   'media.playback.v1/pause': (_args, report) => field(report, 'state') === 'paused',
   'media.playback.v1/setVolume': (args, report) => field(report, 'volume') === args.volume,
   'media.playback.v1/setPower': (args, report) => field(report, 'isOn') === args.isOn,
+  'media.playback.v1/seek': (args, report) => {
+    const position = projectedPosition(report)
+    return position !== null && Math.abs(position - (args.position as number)) <= seekToleranceSeconds
+  },
   'climate.control.v1/setPower': (args, report) => field(report, 'isOn') === args.isOn,
   // A target confirms within a hundredth, since providers round to their own step.
   'climate.control.v1/setTarget': (args, report) => typeof field(report, 'target') === 'number'

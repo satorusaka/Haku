@@ -105,8 +105,9 @@ test('media playback reports a track, a measured position and what the player su
   assert.equal(media.safeParse({ state: 'idle' }).success, false, 'supports is required')
   assert.equal(media.safeParse({ state: 'idle', volume: 101, supports }).success, false)
   assert.equal(media.safeParse({ state: 'idle', position: -1, supports }).success, false)
-  assert.deepEqual(Object.keys(v2StandardCapabilities['media.playback.v1'].actions), ['play', 'pause', 'next', 'previous', 'setVolume', 'setPower'])
+  assert.deepEqual(Object.keys(v2StandardCapabilities['media.playback.v1'].actions), ['play', 'pause', 'next', 'previous', 'setVolume', 'setPower', 'seek'])
   assert.ok(media.safeParse({ state: 'idle', isOn: false, supports: { ...supports, setPower: true } }).success, 'power is optional')
+  assert.ok(media.safeParse({ state: 'paused', supports: { ...supports, seek: true } }).success, 'seek is optional (HAK-161)')
 })
 
 test('calendar events are a bounded, read-only list', () => {

@@ -321,6 +321,9 @@ function trackTime(seconds: number) {
   return minutes < 60 ? `${minutes}:${tail}` : `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}:${tail}`
 }
 
+/** Keys a seekable progress answers, in seconds: arrows skip 5, Page Up and Page Down skip 30. */
+const seekSteps: Record<string, number> = { ArrowUp: 5, ArrowRight: 5, ArrowDown: -5, ArrowLeft: -5, PageUp: 30, PageDown: -30 }
+
 function Progress({ node, context, common }: { node: Extract<V2WidgetNode, { type: 'progress' }>; context: Context; common: Record<string, unknown> }) {
   const position = evaluate(node.position, context.scope)
   const duration = evaluate(node.duration, context.scope)
@@ -334,35 +337,73 @@ function Progress({ node, context, common }: { node: Extract<V2WidgetNode, { typ
     const timer = setInterval(() => setNow(Date.now()), context.style.lowPower ? 5000 : 1000)
     return () => clearInterval(timer)
   }, [running, context.style.lowPower])
-  if (!timing && !placeholder) return null
   const measured = typeof at === 'string' ? Date.parse(at) : NaN
   // A clock pinned far from real time (fixtures, previews) counts from the pinned time instead.
   const pinned = Math.abs(now - context.scope.now.getTime()) > 120_000
   const elapsed = running && Number.isFinite(measured) ? Math.max(0, ((pinned ? context.scope.now.getTime() : now) - measured) / 1000) : 0
-  const current = timing && Math.min(timing.duration, Math.max(0, timing.position + elapsed))
+  const reported = timing && Math.min(timing.duration, Math.max(0, timing.position + elapsed))
+
+  // Seeking (HAK-161): with a seek action the player offers, the bar scrubs on the shared gesture in absolute mode and
+  // sends one seek on release. Nothing loaded, no seek, or `seekable` false leaves it read-only.
+  const seek = node.input !== undefined && node.seek !== undefined ? { input: node.input, action: node.seek } : null
+  const arg = seek ? controlArgument(context, seek.input, seek.action) : undefined
+  const seekable = !!timing && !!seek && !!arg && !!context.onIntent && available(context, seek.input, seek.action)
+    && (node.seekable === undefined || truthy(evaluate(node.seekable, context.scope)))
+  const range = useRangeGesture({
+    reported, min: 0, max: timing?.duration ?? 1, step: 1, axis: node.axis, mode: 'absolute',
+    interactive: seekable, ready: seekable && context.scope.inputs[seek!.input]?.availability === 'ready', canSend: !!arg, feedback: context.feedback,
+    onSend: next => context.onIntent?.({ instanceId: context.widget.id, inputKey: seek!.input, action: seek!.action, args: { [arg!]: next } }),
+  })
+  // A released position holds until the player confirms it, and the clock counts on from it while playing.
+  const [heldSince, setHeldSince] = useState<number | null>(null)
+  useEffect(() => { setHeldSince(range.held === null ? null : Date.now()) }, [range.held])
+  if (!timing && !placeholder) return null
+  const current = !timing ? null : range.dragging !== null ? range.dragging
+    : range.held !== null ? Math.min(timing.duration, range.held + (running && heldSince !== null ? Math.max(0, now - heldSince) / 1000 : 0))
+    : reported
   const value = timing && current !== null ? current / timing.duration * 100 : null
+  const scrubbing = range.dragging !== null
   // Progress draws the bar style (HAK-159): the content colour unless the author names one.
   const color = resolveColor(node.color, context, node.accent, 'fill')
   const played = current === null ? '--:--' : trackTime(current)
   const remaining = timing && current !== null ? trackTime(Math.ceil(timing.duration - current)) : '--:--'
   const tint = color ? { '--hd2-range-level-color': color } as CSSProperties : undefined
-  const axis = node.axis === 'vertical' ? 'vertical' : 'horizontal' 
+  const axis = node.axis === 'vertical' ? 'vertical' : 'horizontal'
+  const onKeyDown = (event: KeyboardEvent<HTMLSpanElement>) => {
+    const steps = seekSteps[event.key]
+    const to = event.key === 'Home' ? 0 : event.key === 'End' ? timing?.duration : undefined
+    if (steps === undefined && to === undefined) return
+    event.preventDefault()
+    if (to !== undefined) range.setTo(to)
+    else range.stepBy(steps!)
+  }
+  const label = node.showTimes || seekable ? 'Playback position' : undefined
   const bar = value === null
     ? <span {...common} className="hd2-progress hd2-range" data-style="bar" data-axis={axis} role="img" aria-label="Playback timing unavailable" style={tint}>
       <RangeTrack fraction={0} style="bar" axis={axis} state="unknown" />
     </span>
-    : <span {...common} className="hd2-progress hd2-range" data-style="bar" data-axis={axis} role="progressbar" aria-label={node.showTimes ? 'Playback position' : undefined} style={tint}
-      aria-valuetext={node.showTimes ? `${played} elapsed, ${remaining} remaining` : undefined} aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100}>
-      <RangeTrack fraction={value / 100} style="bar" axis={axis} />
-    </span>
+    : seekable
+      ? <span {...common} className="hd2-progress hd2-range" data-style="bar" data-axis={axis} data-seekable role="slider" tabIndex={0} aria-label={label}
+        aria-orientation={axis} aria-valuemin={0} aria-valuemax={Math.round(timing!.duration)} aria-valuenow={Math.round(current!)}
+        aria-valuetext={`${played} elapsed, ${remaining} remaining`} style={tint} onKeyDown={onKeyDown}>
+        <RangeTrack fraction={value / 100} style="bar" axis={axis} state={scrubbing ? 'active' : 'rest'} />
+        {/* A 1u target over the thin bar; the times beside it never take touches. */}
+        <span className="hd2-range-hit" data-overlay {...range.handlers} />
+      </span>
+      : <span {...common} className="hd2-progress hd2-range" data-style="bar" data-axis={axis} role="progressbar" aria-label={label} style={tint}
+        aria-valuetext={node.showTimes ? `${played} elapsed, ${remaining} remaining` : undefined} aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100}>
+        <RangeTrack fraction={value / 100} style="bar" axis={axis} />
+      </span>
   if (!node.showTimes) return bar
   const left = <span>{timing ? `−${remaining}` : remaining}</span>
+  // While scrubbing, the elapsed label is the time under the finger, at full strength.
+  const elapsedLabel = <span data-scrubbing={scrubbing || undefined}>{played}</span>
   // Vertical: what's left above the bar, what's played below it, so each label sits at the end it describes.
   if (axis === 'vertical') return <div className="hd2-progress-group" data-axis="vertical">
-    <span className="hd2-progress-time" aria-hidden="true">{left}</span>{bar}<span className="hd2-progress-time" aria-hidden="true"><span>{played}</span></span>
+    <span className="hd2-progress-time" aria-hidden="true">{left}</span>{bar}<span className="hd2-progress-time" aria-hidden="true">{elapsedLabel}</span>
   </div>
   return <div className="hd2-progress-group">
     {bar}
-    <div className="hd2-progress-times" aria-hidden="true"><span>{played}</span>{left}</div>
+    <div className="hd2-progress-times" aria-hidden="true">{elapsedLabel}{left}</div>
   </div>
 }

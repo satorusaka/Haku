@@ -204,7 +204,8 @@ const speaker = (tinted: boolean): V2WidgetPackage => ({
   ...(tinted ? { palette: { tone: { light: '#3c4f8c', dark: '#3c4f8c' } }, container: { background: { kind: 'color', color: { palette: 'tone' } } } } : {}),
   layouts: [{ footprint: '4x2', root: { type: 'stack', axis: 'vertical', gap: 2, children: [
     { type: 'text', role: 'title', text: { bind: 'media.title' } },
-    { type: 'progress', position: { bind: 'media.position' }, duration: { bind: 'media.duration' }, showTimes: true },
+    // Seekable (HAK-161): the player in this fixture reports supports.seek.
+    { type: 'progress', position: { bind: 'media.position' }, duration: { bind: 'media.duration' }, showTimes: true, input: 'media', seek: 'seek', seekable: { bind: 'media.supports.seek' } },
     { type: 'slider', input: 'media', action: 'setVolume', value: { bind: 'media.volume' }, min: 0, max: 100, step: 1, presentation: 'groove' },
   ] } }],
 })
@@ -266,8 +267,12 @@ const specimens: { label: string; props: RangeTrackProps }[] = [
 export function RangeFixture({ keyColor = defaultDisplayStyle.keyColor }: { keyColor?: string }) {
   const [volume, setVolume] = useState(35)
   const [speed, setSpeed] = useState(60)
-  const value = { state: 'playing', title: 'Night Drive', position: 79, duration: 208, positionAt: null, volume,
-    supports: { play: true, pause: true, next: true, previous: true, setVolume: true } }
+  const [position, setPosition] = useState(79)
+  const value = { state: 'playing', title: 'Night Drive', position, duration: 208, positionAt: null, volume,
+    supports: { play: true, pause: true, next: true, previous: true, setVolume: true, seek: true } }
+  // The fixture's player answers a command at once, as a confirming report would.
+  const answer = (intent: { action: string; args: Record<string, unknown> }) => intent.action === 'seek' ? setPosition(Number(intent.args.position))
+    : intent.action === 'setLevel' ? setSpeed(Number(intent.args.level)) : setVolume(Number(intent.args.volume))
   return <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, max-content)', gap: 16, padding: 16, background: '#000', fontFamily: 'system-ui' }}>
     {rangeThemes.map(({ name, style: partial, tinted = false }, index) => {
       const style = { ...defaultDisplayStyle, keyColor, ...partial }
@@ -293,8 +298,8 @@ export function RangeFixture({ keyColor = defaultDisplayStyle.keyColor }: { keyC
             </div>
             <div style={{ width: cell(4), height: cell(2) }}>
               <WidgetV2 widget={tile} manifest={speaker(tinted)} cols={4} rows={2} style={style} now={now}
-                state={{ instanceId: tile.id, availableActions: [{ inputKey: 'media', action: 'setVolume' }], inputs: { media: ready(value) } }}
-                onIntent={intent => setVolume(Number(intent.args.volume))} />
+                state={{ instanceId: tile.id, availableActions: [{ inputKey: 'media', action: 'setVolume' }, { inputKey: 'media', action: 'seek' }], inputs: { media: ready(value) } }}
+                onIntent={answer} />
             </div>
             {[
               { pkg: volumeColumn, input: 'media', value, actions: ['setVolume'] },
@@ -305,7 +310,7 @@ export function RangeFixture({ keyColor = defaultDisplayStyle.keyColor }: { keyC
               return <div key={pkg.key} style={{ width: cell(2), height: cell(3), flex: 'none' }}>
                 <WidgetV2 widget={w} manifest={pkg} cols={2} rows={3} style={style} now={now}
                   state={{ instanceId: w.id, availableActions: actions.map(action => ({ inputKey: input, action: action as 'setLevel' })), inputs: { [input]: ready(reported) } }}
-                  onIntent={intent => intent.action === 'setLevel' ? setSpeed(Number(intent.args.level)) : setVolume(Number(intent.args.volume))} />
+                  onIntent={answer} />
               </div>
             })}
           </div>
