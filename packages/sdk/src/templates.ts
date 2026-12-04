@@ -189,6 +189,8 @@ export type MediaOptions = {
   input: string
   /** The mono label over the title. */
   label?: Expr
+  /** Lets the progress bar seek where the player supports it (HAK-161). */
+  seek?: boolean
 }
 
 /**
@@ -197,7 +199,7 @@ export type MediaOptions = {
  * tinted (ADR-032): spread `mediaContainer(input)` and `mediaPalette` into the package so the tile takes its colour from
  * the artwork, and a slate while there is none.
  */
-export function Media({ input, label = 'Now playing' }: MediaOptions): Layouts<'4x2'> {
+export function Media({ input, label = 'Now playing', seek = false }: MediaOptions): Layouts<'4x2'> {
   const field = (name: string) => bind(`${input}.${name}`)
   const playing = eq(field('state'), 'playing')
   const idle = eq(field('state'), 'idle')
@@ -224,7 +226,7 @@ export function Media({ input, label = 'Now playing' }: MediaOptions): Layouts<'
         VStack([
           transport,
           // The position counts forward from the last report while playing.
-          mediaProgress(input),
+          mediaProgress(input, false, { seek }),
         ], { gap: 1.5, align: 'stretch' }),
       ], { gap: 0, align: 'stretch' }),
     ], { gap: 3.5, align: 'stretch' }),

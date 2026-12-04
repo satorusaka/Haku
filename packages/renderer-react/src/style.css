@@ -551,7 +551,7 @@
 [data-haku-display-theme] .hd2-slider[data-axis="vertical"] .hd2-range-hit { flex-direction: column; min-height: 0; min-width: 44px; margin-inline: -9px; }
 [data-haku-display-theme] .hd2-slider[aria-disabled] .hd2-range-hit { cursor: default; }
 [data-haku-display-theme] .hd2-range-end { flex: none; display: grid; place-items: center; min-width: 16px; min-height: 16px; color: var(--hd2-secondary); }
-[data-haku-display-theme] .hd2-range-end .hd2-icon { width: calc(var(--hd2-space) * 4); height: calc(var(--hd2-space) * 4); }
+[data-haku-display-theme] .hd2-range-end .hd2-icon[data-size] { width: calc(var(--hd2-space) * 4); height: calc(var(--hd2-space) * 4); }
 [data-haku-display-theme] .hd2-range-end-value { color: var(--hd2-primary); font-size: var(--hd2-type-caption); line-height: 1; font-variant-numeric: tabular-nums; }
 [data-haku-display-theme] .hd2-progress { flex: none; align-self: stretch; }
 [data-haku-display-theme] .hd2-stack[data-axis="horizontal"] > .hd2-progress:not([data-axis="vertical"]) { flex: 1; min-width: calc(var(--hd2-space) * 6); }

@@ -46,7 +46,8 @@ test.describe("widget language v2", () => {
     const tall = page.locator('[data-tile="Media 4x6"]')
     await tall.getByRole("button", { name: /pause$/ }).click()
     await expect(tall.getByRole("button", { name: /play$/ })).toBeVisible()
-    await expect(tall.getByRole("progressbar")).toHaveAttribute("aria-valuetext", "1:19 elapsed, 2:09 remaining")
+    // Media 4.3.0 seeks, so the bar is a slider; paused, its times hold still.
+    await expect(tall.getByRole("slider", { name: "Playback position" })).toHaveAttribute("aria-valuetext", "1:19 elapsed, 2:09 remaining")
 
     await page.goto(`${display}?media&idle`)
     const catalog = page.locator('[data-board="home-solid-dark"]')

@@ -53,10 +53,10 @@ export const homeTiles: Tile[] = [
 ]
 
 const playing = { state: 'playing', title: 'Night Drive', artist: 'Analog Coast', artwork: artwork(), duration: 208, position: 79, positionAt: '2026-11-21T09:41:00', volume: 35, isOn: true,
-  supports: { play: true, pause: true, next: true, previous: true, setVolume: true, setPower: true } }
+  supports: { play: true, pause: true, next: true, previous: true, setVolume: true, setPower: true, seek: true } }
 const idle = { state: 'idle', title: null, artist: null, artwork: null, duration: null, position: null, positionAt: null, volume: 40, isOn: true,
   supports: { play: true, pause: true, next: true, previous: true, setVolume: true, setPower: true } }
-const mediaActions = ['previous', 'play', 'pause', 'next', 'setPower', 'setVolume']
+const mediaActions = ['previous', 'play', 'pause', 'next', 'setPower', 'setVolume', 'seek']
 /** The Sketch Media catalog, drawn on the reference display pitch. */
 export function mediaTiles(state: 'playing' | 'idle' | 'long'): Tile[] {
   const value = state === 'idle' ? idle : state === 'long'
