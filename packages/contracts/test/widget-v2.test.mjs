@@ -279,6 +279,23 @@ test('an inline slider is a groove or a bar, and track still validates as the ol
   assert.deepEqual(paths(v2WidgetPackageSchema.safeParse(volume('knob'))), ['layouts.0.root.children.1.presentation'])
 })
 
+test('an inline slider takes end glyphs and a vertical axis; a surface slider takes no glyphs (HAK-160)', () => {
+  const icons = { low: { name: 'volume-low' }, high: { name: 'volume-high' } }
+  const media = root => ({ ...light, inputs: { media: { capability: 'media.playback.v1' } }, layouts: [{ footprint: '2x3', root }] })
+  const volume = { type: 'slider', input: 'media', action: 'setVolume', value: { bind: 'media.volume' }, min: 0, max: 100, step: 1, presentation: 'groove' }
+  const column = media({ type: 'stack', axis: 'horizontal', children: [
+    { type: 'text', text: 'Kitchen', role: 'title' },
+    { ...volume, axis: 'vertical', icons },
+    { type: 'progress', position: 30, duration: 120, showTimes: true, axis: 'vertical' },
+  ] })
+  const ok = v2WidgetPackageSchema.safeParse(column)
+  assert.ok(ok.success, JSON.stringify(ok.error?.issues))
+  const surface = v2WidgetPackageSchema.safeParse(media({ ...volume, icons }))
+  assert.deepEqual(paths(surface), ['layouts.0.root.icons'])
+  const unknown = v2WidgetPackageSchema.safeParse(media({ type: 'stack', children: [{ ...volume, icons: { ...icons, high: { name: 'no-such-glyph' } } }] }))
+  assert.deepEqual(paths(unknown), ['layouts.0.root.children.0.icons.high'])
+})
+
 test('one-row and one-column control layouts are capsules; information layouts stay standard', () => {
   const pkg = withLayouts([
     { footprint: '1x1', root: surfaceSwitch() },

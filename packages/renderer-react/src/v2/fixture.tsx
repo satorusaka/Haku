@@ -208,6 +208,44 @@ const speaker = (tinted: boolean): V2WidgetPackage => ({
     { type: 'slider', input: 'media', action: 'setVolume', value: { bind: 'media.volume' }, min: 0, max: 100, step: 1, presentation: 'groove' },
   ] } }],
 })
+// The vertical cases from Haku DS "Slider study · vertical" (HAK-160): a fan's speed as a full-height groove, a washer's
+// cycle as a read-only bar, and a speaker's volume as a column with its glyphs at the ends.
+const fan: V2WidgetPackage = {
+  formatVersion: 2, key: 'example.fan', release: '1.0.0', title: 'Fan',
+  inputs: { fan: { capability: 'control.level.v1' } }, settings: { label: { kind: 'text', label: 'Name', default: 'Bedroom fan' } },
+  layouts: [{ footprint: '2x3', root: { type: 'stack', axis: 'horizontal', gap: 3, align: 'stretch', children: [
+    { type: 'stack', axis: 'vertical', grow: true, children: [
+      { type: 'text', role: 'title', text: { bind: 'setting.label' } },
+      { type: 'text', role: 'label', text: 'Speed' },
+      { type: 'spacer' },
+      { type: 'value', value: { op: 'format', value: { bind: 'fan.level' }, style: 'percent' } },
+    ] },
+    { type: 'slider', input: 'fan', action: 'setLevel', value: { bind: 'fan.level' }, min: 0, max: 100, step: 1, presentation: 'groove', axis: 'vertical' },
+  ] } }],
+}
+const washer: V2WidgetPackage = {
+  formatVersion: 2, key: 'example.washer', release: '1.0.0', title: 'Washer',
+  inputs: { washer: { capability: 'sensor.number.v1' } }, settings: { label: { kind: 'text', label: 'Name', default: 'Washer' } },
+  layouts: [{ footprint: '2x3', root: { type: 'stack', axis: 'horizontal', gap: 3, align: 'stretch', children: [
+    { type: 'stack', axis: 'vertical', grow: true, children: [
+      { type: 'text', role: 'title', text: { bind: 'setting.label' } },
+      { type: 'text', role: 'label', text: 'Rinse' },
+      { type: 'spacer' },
+      { type: 'value', value: { op: 'format', value: { bind: 'washer.value' }, style: 'number' } },
+      { type: 'text', role: 'caption', text: 'min left' },
+    ] },
+    { type: 'progress', position: 52, duration: 90, axis: 'vertical' },
+  ] } }],
+}
+const volumeColumn: V2WidgetPackage = {
+  formatVersion: 2, key: 'example.volume-column', release: '1.0.0', title: 'Speaker',
+  inputs: { media: { capability: 'media.playback.v1' } }, settings: { label: { kind: 'text', label: 'Name', default: 'Kitchen' } },
+  layouts: [{ footprint: '2x3', root: { type: 'stack', axis: 'horizontal', gap: 2, align: 'stretch', justify: 'between', children: [
+    { type: 'progress', position: { bind: 'media.position' }, duration: { bind: 'media.duration' }, showTimes: true, axis: 'vertical' },
+    { type: 'slider', input: 'media', action: 'setVolume', value: { bind: 'media.volume' }, min: 0, max: 100, step: 1, presentation: 'groove', axis: 'vertical',
+      icons: { low: { name: 'volume-low' }, high: { name: 'volume-high' } } },
+  ] } }],
+}
 const rangeThemes: { name: string; style: Partial<DisplayStyle>; tinted?: boolean }[] = [
   { name: 'Solid · Dark', style: {} },
   { name: 'Solid · Light', style: { appearance: 'light' } },
@@ -227,6 +265,7 @@ const specimens: { label: string; props: RangeTrackProps }[] = [
 
 export function RangeFixture({ keyColor = defaultDisplayStyle.keyColor }: { keyColor?: string }) {
   const [volume, setVolume] = useState(35)
+  const [speed, setSpeed] = useState(60)
   const value = { state: 'playing', title: 'Night Drive', position: 79, duration: 208, positionAt: null, volume,
     supports: { play: true, pause: true, next: true, previous: true, setVolume: true } }
   return <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, max-content)', gap: 16, padding: 16, background: '#000', fontFamily: 'system-ui' }}>
@@ -257,6 +296,18 @@ export function RangeFixture({ keyColor = defaultDisplayStyle.keyColor }: { keyC
                 state={{ instanceId: tile.id, availableActions: [{ inputKey: 'media', action: 'setVolume' }], inputs: { media: ready(value) } }}
                 onIntent={intent => setVolume(Number(intent.args.volume))} />
             </div>
+            {[
+              { pkg: volumeColumn, input: 'media', value, actions: ['setVolume'] },
+              { pkg: fan, input: 'fan', value: { level: speed }, actions: ['setLevel'] },
+              { pkg: washer, input: 'washer', value: { value: 38 }, actions: [] },
+            ].map(({ pkg, input, value: reported, actions }, n) => {
+              const w = { ...instance(index * 10 + n + 70, pkg.title, input), settings: {} }
+              return <div key={pkg.key} style={{ width: cell(2), height: cell(3), flex: 'none' }}>
+                <WidgetV2 widget={w} manifest={pkg} cols={2} rows={3} style={style} now={now}
+                  state={{ instanceId: w.id, availableActions: actions.map(action => ({ inputKey: input, action: action as 'setLevel' })), inputs: { [input]: ready(reported) } }}
+                  onIntent={intent => intent.action === 'setLevel' ? setSpeed(Number(intent.args.level)) : setVolume(Number(intent.args.volume))} />
+              </div>
+            })}
           </div>
         </StyledSurface>
       </figure>
