@@ -164,6 +164,13 @@ export function styleVariables(style: DisplayStyle): Record<string, string> {
     // A widget's own background (ADR-032): the satin sheen and a glass rim over the author colour; Low power drops the sheen.
     '--hd2-custom-sheen': style.lowPower ? 'linear-gradient(#0000, #0000)' : 'linear-gradient(#ffffff1f, #ffffff00 50%, #0000001f)',
     '--hd2-custom-shadow': style.lowPower ? finish.shadowLow : style.appearance === 'dark' ? '0 4px 12px #00000066' : '0 6px 14px -2px #00000029',
+    // Inline ranges (HAK-159): a recess under the groove; the fill, edge and bar come from the content colour in CSS.
+    '--hd2-range-groove': style.appearance === 'dark' ? (glass ? finish.well : '#0000003d') : '#10121414',
+    '--hd2-range-groove-shadow': style.appearance === 'dark' ? 'inset 0 1px 2px #00000059' : 'inset 0 1px 2px #1012141f',
+    '--hd2-range-groove-size': px(14),
+    '--hd2-range-groove-size-active': px(18),
+    '--hd2-range-bar-size': px(4),
+    '--hd2-range-bar-size-active': px(10),
     '--hd2-led-glow': !glows ? 'none' : `0 0 6px ${withAlpha(style.keyColor, 0.8)}`,
   }
   for (const [name, value] of Object.entries(tokens)) if (name !== 'chassis' && name !== 'well') vars[`--hd2-${kebab(name)}`] = value

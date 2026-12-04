@@ -1,8 +1,9 @@
-import { useState, type CSSProperties } from 'react'
+import { Fragment, useState, type CSSProperties } from 'react'
 import { v2SettingDefaults, type V1RuntimeWidgetState, type V2WidgetPackage } from '@haku/contracts'
 import type { DisplayWidget } from '../index.tsx'
 import { StyledSurface } from './surface.tsx'
 import { defaultDisplayStyle, referenceCellPitch, type DisplayStyle } from './style.ts'
+import { RangeTrack, type RangeTrackProps } from './range-track.tsx'
 import { WidgetV2 } from './widget.tsx'
 
 /** The built-in Light as the SDK defines it (packages/sdk/builtins/light.ts), for fixtures without a server. */
@@ -188,6 +189,74 @@ export function PrimitivesFixture({ keyColor = defaultDisplayStyle.keyColor }: {
                   }} />
               </div>
             })}
+          </div>
+        </StyledSurface>
+      </figure>
+    })}
+  </div>
+}
+
+// The inline range primitive (HAK-159): the groove and bar in each state, then a speaker tile that uses both, on the
+// themes the Haku DS "Slider study" boards draw. /display/fixture?ranges
+const speaker = (tinted: boolean): V2WidgetPackage => ({
+  formatVersion: 2, key: 'example.speaker', release: '1.0.0', title: 'Speaker',
+  inputs: { media: { capability: 'media.playback.v1' } }, settings: { label: { kind: 'text', label: 'Name', default: 'Kitchen' } },
+  ...(tinted ? { palette: { tone: { light: '#3c4f8c', dark: '#3c4f8c' } }, container: { background: { kind: 'color', color: { palette: 'tone' } } } } : {}),
+  layouts: [{ footprint: '4x2', root: { type: 'stack', axis: 'vertical', gap: 2, children: [
+    { type: 'text', role: 'title', text: { bind: 'media.title' } },
+    { type: 'progress', position: { bind: 'media.position' }, duration: { bind: 'media.duration' }, showTimes: true },
+    { type: 'slider', input: 'media', action: 'setVolume', value: { bind: 'media.volume' }, min: 0, max: 100, step: 1, presentation: 'groove' },
+  ] } }],
+})
+const rangeThemes: { name: string; style: Partial<DisplayStyle>; tinted?: boolean }[] = [
+  { name: 'Solid · Dark', style: {} },
+  { name: 'Solid · Light', style: { appearance: 'light' } },
+  { name: 'Glass · Dark', style: { surface: 'glass' } },
+  { name: 'Tinted background · Dark', style: {}, tinted: true },
+]
+const specimens: { label: string; props: RangeTrackProps }[] = [
+  { label: 'Groove · rest', props: { fraction: 0.42, style: 'groove' } },
+  { label: 'Groove · dragging', props: { fraction: 0.42, style: 'groove', state: 'active', label: '42' } },
+  { label: 'Groove · dragging near the end', props: { fraction: 0.9, style: 'groove', state: 'active', label: '90' } },
+  { label: 'Groove · unknown', props: { fraction: 0, style: 'groove', state: 'unknown' } },
+  { label: 'Groove · disabled', props: { fraction: 0.42, style: 'groove', state: 'disabled' } },
+  { label: 'Bar · rest', props: { fraction: 0.4, style: 'bar' } },
+  { label: 'Bar · scrubbing', props: { fraction: 0.4, style: 'bar', state: 'active' } },
+  { label: 'Bar · unknown', props: { fraction: 0, style: 'bar', state: 'unknown' } },
+]
+
+export function RangeFixture({ keyColor = defaultDisplayStyle.keyColor }: { keyColor?: string }) {
+  const [volume, setVolume] = useState(35)
+  const value = { state: 'playing', title: 'Night Drive', position: 79, duration: 208, positionAt: null, volume,
+    supports: { play: true, pause: true, next: true, previous: true, setVolume: true } }
+  return <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, max-content)', gap: 16, padding: 16, background: '#000', fontFamily: 'system-ui' }}>
+    {rangeThemes.map(({ name, style: partial, tinted = false }, index) => {
+      const style = { ...defaultDisplayStyle, keyColor, ...partial }
+      const cell = (n: number) => style.cellPitch * n - 10
+      const tile = instance(index + 60, 'Kitchen', 'media')
+      return <figure key={name} data-board={`range-${index}`} style={{ margin: 0 }}>
+        <figcaption style={{ color: '#aaa', font: '12px system-ui', marginBottom: 6 }}>{name}</figcaption>
+        <StyledSurface style={style}>
+          <div style={{ display: 'flex', gap: 24, padding: 16, alignItems: 'flex-start',
+            ...(style.surface === 'glass' ? wallpaper : { background: tinted ? '#2a3766' : style.appearance === 'light' ? '#f9fafb' : '#0b0c0e' }) }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'max-content 200px', gap: '10px 16px', alignItems: 'center', color: 'var(--hd2-secondary)', font: '11px system-ui' }}>
+              {specimens.map(({ label, props }) => <Fragment key={label}>
+                <span>{label}</span>
+                <span className="hd2-range" style={{ minHeight: 26 }}><RangeTrack {...props} /></span>
+              </Fragment>)}
+              <span>Vertical · groove and bar</span>
+              <span style={{ display: 'flex', gap: 24, height: 96 }}>
+                <span className="hd2-range" data-axis="vertical"><RangeTrack fraction={0.6} style="groove" axis="vertical" /></span>
+                <span className="hd2-range" data-axis="vertical"><RangeTrack fraction={0.6} style="groove" axis="vertical" state="active" /></span>
+                <span className="hd2-range" data-axis="vertical"><RangeTrack fraction={0.35} style="bar" axis="vertical" /></span>
+                <span className="hd2-range" data-axis="vertical"><RangeTrack fraction={0.35} style="bar" axis="vertical" state="active" /></span>
+              </span>
+            </div>
+            <div style={{ width: cell(4), height: cell(2) }}>
+              <WidgetV2 widget={tile} manifest={speaker(tinted)} cols={4} rows={2} style={style} now={now}
+                state={{ instanceId: tile.id, availableActions: [{ inputKey: 'media', action: 'setVolume' }], inputs: { media: ready(value) } }}
+                onIntent={intent => setVolume(Number(intent.args.volume))} />
+            </div>
           </div>
         </StyledSurface>
       </figure>

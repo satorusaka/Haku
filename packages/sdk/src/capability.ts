@@ -66,7 +66,7 @@ export type CapabilityInput<C extends CapabilitySpec> = {
   /** A switch for an action that takes one true or false value. */
   Toggle(action: ActionsSending<C, 'boolean'>, value: Expr, options?: Common): V2WidgetNode
   /** A slider for an action that takes one number. */
-  Slider(action: ActionsSending<C, 'number' | 'integer'>, value: Expr, range: Range, options?: Common): V2WidgetNode
+  Slider(action: ActionsSending<C, 'number' | 'integer'>, value: Expr, range: Range, options?: Common & { presentation?: 'groove' | 'bar' }): V2WidgetNode
   /** Minus and plus buttons for an action that takes one number. */
   Stepper(action: ActionsSending<C, 'number' | 'integer'>, value: Expr, range: Range, options?: Common): V2WidgetNode
 }

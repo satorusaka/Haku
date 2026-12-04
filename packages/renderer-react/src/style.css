@@ -412,8 +412,6 @@
 [data-haku-display-theme] .hd2-bar { position: relative; display: block; overflow: hidden; height: calc(var(--hd2-space) * 1.5); border-radius: 9999px; background: var(--hd2-fill-strong); }
 [data-haku-display-theme] .hd2-bar > span { position: absolute; inset: 0 auto 0 0; border-radius: inherit; transition: width var(--hd2-motion) ease-out, height var(--hd2-motion) ease-out; }
 [data-haku-display-theme] .hd2-stack[data-axis="horizontal"] > .hd2-bar:not([data-axis="vertical"]) { flex: 1; min-width: calc(var(--hd2-space) * 6); }
-/* Track progress: a 3 px line in the primary colour over a faint track (Media 4×2). */
-[data-haku-display-theme] .hd2-progress { flex: none; align-self: stretch; height: 3px; background: var(--hd2-fill-strong); }
 [data-haku-display-theme] .hd2-progress-group { display: flex; flex-direction: column; gap: var(--hd2-space); }
 [data-haku-display-theme] .hd2-progress-times {
   display: flex; justify-content: space-between; color: var(--hd2-secondary);
@@ -535,33 +533,63 @@
 [data-haku-display-theme] .hd2-shape[data-shape="rule"] { flex: none; min-width: 0; min-height: 0; background: var(--hd2-hairline); }
 [data-haku-display-theme] .hd2-stack[data-axis="horizontal"] > .hd2-shape[data-shape="rule"] { width: 1px; height: var(--hd2-chip); }
 [data-haku-display-theme] .hd2-stack:not([data-axis="horizontal"]) > .hd2-shape[data-shape="rule"] { height: 1px; align-self: stretch; }
-[data-haku-display-theme] .hd2-slider { display: flex; align-items: center; min-height: var(--hd2-touch); touch-action: none; }
-[data-haku-display-theme] .hd2-slider input {
-  width: 100%; height: calc(var(--hd2-space) * 7); margin: 0; border-radius: var(--hd2-radius-inner); appearance: none; cursor: pointer;
-  background: linear-gradient(to right, var(--hd2-accent) var(--hd2-fill-pct), var(--hd2-fill-strong) var(--hd2-fill-pct));
+/* Inline ranges (HAK-159, Haku DS "Slider study"). The groove (E3) is for values you set: a recess with a secondary fill
+   and a 2 px edge line. The bar (B) is for values you mostly read: a thin level with no knob. Both use the content colour,
+   never the key, and grow while a finger is on them. A slider's hit box is 1u across whatever the drawn thickness. */
+[data-haku-display-theme] .hd2-range { --hd2-range-level-color: var(--hd2-primary); position: relative; display: flex; align-items: center; min-width: 0; }
+[data-haku-display-theme] .hd2-range[data-axis="vertical"] { flex-direction: column; align-self: stretch; }
+/* The hit box is 44 px across the track; along it, the slider spans its row, or takes the width a horizontal stack leaves. */
+[data-haku-display-theme] .hd2-slider { flex: none; align-self: stretch; min-height: 44px; touch-action: none; cursor: pointer; }
+[data-haku-display-theme] .hd2-stack[data-axis="horizontal"] > .hd2-slider { flex: 1; align-self: center; }
+[data-haku-display-theme] .hd2-slider[data-axis="vertical"] { flex: 1; min-height: 0; min-width: 44px; }
+[data-haku-display-theme] .hd2-slider[aria-disabled] { cursor: default; }
+[data-haku-display-theme] .hd2-progress { flex: none; align-self: stretch; }
+[data-haku-display-theme] .hd2-stack[data-axis="horizontal"] > .hd2-progress { flex: 1; min-width: calc(var(--hd2-space) * 6); }
+[data-haku-display-theme] .hd2-range-track {
+  position: relative; display: block; flex: 1; height: var(--hd2-range-size); border-radius: var(--hd2-range-radius);
+  transition: height var(--hd2-motion) ease-out, width var(--hd2-motion) ease-out;
 }
-[data-haku-display-theme] .hd2-slider input::-webkit-slider-thumb { appearance: none; width: calc(var(--hd2-space) * 1.5); height: calc(var(--hd2-space) * 5); border-radius: 9999px; background: var(--hd2-primary); }
-[data-haku-display-theme] .hd2-slider input::-moz-range-thumb { width: calc(var(--hd2-space) * 1.5); height: calc(var(--hd2-space) * 5); border: 0; border-radius: 9999px; background: var(--hd2-primary); }
-[data-haku-display-theme] .hd2-slider input:disabled { cursor: default; opacity: 0.6; }
-[data-haku-display-theme] .hd2-slider[data-presentation="track"] { flex: 1; min-width: 0; min-height: 44px; }
-[data-haku-display-theme] .hd2-slider[data-presentation="track"] input {
-  height: 44px; background: none;
+[data-haku-display-theme] .hd2-range-track[data-axis="vertical"] { height: auto; width: var(--hd2-range-size); }
+[data-haku-display-theme] .hd2-range-fill { position: absolute; inset-block: 0; inset-inline-start: 0; width: var(--hd2-range-level); border-radius: inherit; }
+[data-haku-display-theme] .hd2-range-track[data-axis="vertical"] > .hd2-range-fill { inset: auto 0 0 0; width: auto; height: var(--hd2-range-level); }
+[data-haku-display-theme] .hd2-range-track[data-style="groove"] {
+  --hd2-range-size: var(--hd2-range-groove-size); --hd2-range-radius: calc(var(--hd2-space) * 1.5);
+  background: var(--hd2-range-groove); box-shadow: var(--hd2-range-groove-shadow);
 }
-[data-haku-display-theme] .hd2-slider[data-presentation="track"] {
-  position: relative; --hd2-track-angle: to right;
-  --hd2-slider-thumb: color-mix(in srgb, var(--hd2-primary) 68%, var(--hd2-satin-bottom));
+[data-haku-display-theme] .hd2-range-track[data-style="groove"][data-state="active"] { --hd2-range-size: var(--hd2-range-groove-size-active); }
+[data-haku-display-theme] .hd2-range-track[data-style="groove"] > .hd2-range-fill {
+  background: linear-gradient(color-mix(in srgb, var(--hd2-range-level-color) 8%, transparent), transparent), color-mix(in srgb, var(--hd2-range-level-color) 24%, transparent);
 }
-[data-haku-display-theme] .hd2-slider[data-presentation="track"]:dir(rtl) { --hd2-track-angle: to left; }
-[data-haku-display-theme] .hd2-slider[data-presentation="track"]::before {
-  content: ""; position: absolute; inset-inline: 0; height: var(--hd2-space); border-radius: 999px; pointer-events: none;
-  background: linear-gradient(var(--hd2-track-angle), var(--hd2-primary) var(--hd2-fill-pct), var(--hd2-fill-strong) var(--hd2-fill-pct));
+[data-haku-display-theme] .hd2-range-track[data-style="groove"][data-state="active"] > .hd2-range-fill {
+  background: linear-gradient(color-mix(in srgb, var(--hd2-range-level-color) 8%, transparent), transparent), color-mix(in srgb, var(--hd2-range-level-color) 30%, transparent);
 }
-[data-haku-display-theme] .hd2-slider[data-presentation="track"] input::-webkit-slider-thumb {
-  position: relative; width: calc(var(--hd2-space) * 3.5); height: calc(var(--hd2-space) * 7); background: var(--hd2-slider-thumb);
+[data-haku-display-theme] .hd2-range-edge {
+  position: absolute; inset-block: -2px; inset-inline-start: calc(var(--hd2-range-level) - 1px); width: 2px; border-radius: 1px;
+  background: color-mix(in srgb, var(--hd2-range-level-color) 92%, transparent);
 }
-[data-haku-display-theme] .hd2-slider[data-presentation="track"] input::-moz-range-thumb { width: calc(var(--hd2-space) * 3.5); height: calc(var(--hd2-space) * 7); background: var(--hd2-slider-thumb); }
-[data-haku-display-theme] .hd2-slider[data-unknown] input::-webkit-slider-thumb { opacity: 0; }
-[data-haku-display-theme] .hd2-slider[data-unknown] input::-moz-range-thumb { opacity: 0; }
+[data-haku-display-theme] .hd2-range-track[data-state="active"] > .hd2-range-edge { background: var(--hd2-range-level-color); }
+[data-haku-display-theme] .hd2-range-track[data-axis="vertical"] > .hd2-range-edge { inset: auto -2px calc(var(--hd2-range-level) - 1px) -2px; width: auto; height: 2px; }
+[data-haku-display-theme] .hd2-range-value {
+  position: absolute; inset-block: 0; display: flex; align-items: center; color: var(--hd2-range-level-color);
+  font-size: var(--hd2-type-caption); line-height: 1; font-variant-numeric: tabular-nums; pointer-events: none;
+}
+[data-haku-display-theme] .hd2-range-value[data-side="after"] { inset-inline-start: calc(var(--hd2-range-level) + var(--hd2-space) * 2); }
+[data-haku-display-theme] .hd2-range-value[data-side="before"] { inset-inline-end: calc(100% - var(--hd2-range-level) + var(--hd2-space) * 2); }
+/* A narrow vertical groove has no room beside the edge; the widget shows the value in place of its top icon (HAK-160). */
+[data-haku-display-theme] .hd2-range-track[data-axis="vertical"] > .hd2-range-value { display: none; }
+[data-haku-display-theme] .hd2-range-track[data-style="bar"] {
+  --hd2-range-size: var(--hd2-range-bar-size); --hd2-range-radius: 2px;
+  background: color-mix(in srgb, var(--hd2-range-level-color) 16%, transparent);
+}
+[data-haku-display-theme] .hd2-range-track[data-style="bar"][data-state="active"] { --hd2-range-size: var(--hd2-range-bar-size-active); }
+[data-haku-display-theme] .hd2-range-track[data-style="bar"] > .hd2-range-fill { background: color-mix(in srgb, var(--hd2-range-level-color) 86%, transparent); }
+[data-haku-display-theme] .hd2-range-track[data-style="bar"][data-state="active"] > .hd2-range-fill { background: var(--hd2-range-level-color); }
+[data-haku-display-theme] .hd2-range-track[data-state="disabled"] > :is(.hd2-range-fill, .hd2-range-edge) { opacity: 0.5; }
+[data-haku-display-theme][data-low-power] .hd2-range-track { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  /* No swelling: the state changes at once. */
+  [data-haku-display-theme] .hd2-range-track { transition: none; }
+}
 [data-haku-display-theme] .hd2-stepper { display: flex; align-items: center; justify-content: space-between; gap: var(--hd2-space); touch-action: manipulation; }
 [data-haku-display-theme] .hd2-stepper > button { display: grid; place-items: center; width: var(--hd2-touch); height: var(--hd2-touch); border: 0; border-radius: var(--hd2-radius-inner); background: var(--hd2-fill-strong); color: var(--hd2-primary); cursor: pointer; }
 [data-haku-display-theme] .hd2-stepper > button:disabled { opacity: 0.4; cursor: default; }

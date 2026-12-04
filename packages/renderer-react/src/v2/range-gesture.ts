@@ -160,7 +160,16 @@ export function useRangeGesture(options: RangeGestureOptions) {
   }
   const onPointerCancel = () => { gesture.current = null; setDragging(null) }
   /** Moves by whole steps from the reported value (keyboard). */
-  const stepBy = (steps: number) => { if (ready) send(quantize(current + steps * step)) }
+  // A key press shows its value at once and holds it until the device settles it, as a released drag does.
+  const commit = (next: number) => {
+    if (!ready) return
+    if (canSend && next !== reported) settled.hold(next)
+    send(next)
+  }
+  /** Moves by whole steps from the value shown (keyboard). */
+  const stepBy = (steps: number) => commit(quantize((settled.value ?? current) + steps * step))
+  /** Goes straight to a value, snapped and clamped (keyboard Home and End). */
+  const setTo = (next: number) => commit(quantize(next))
 
   return {
     /** What to draw: the finger's value, then the held value, then the reported one. */
@@ -171,6 +180,7 @@ export function useRangeGesture(options: RangeGestureOptions) {
     /** The value held after release until the device settles it, or null. */
     held: settled.value,
     stepBy,
+    setTo,
     handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel },
   }
 }
