@@ -1,6 +1,6 @@
-// Device parts for Home Assistant entities (ADR-036): a climate unit's mode, preset, fan, swing and target, a media player's
-// volume, each a resource of its own with one generic capability. Pure functions over an entity's state, so the session
-// and its tests share them.
+// Device parts for Home Assistant entities (ADR-036): a climate unit's mode, preset, fan, swing and target, a fan's
+// preset, a media player's volume, each a resource of its own with one generic capability. Pure functions over an
+// entity's state, so the session and its tests share them.
 
 type Attributes = Record<string, unknown>
 export type PartState = { entity_id: string; state: string; attributes: Attributes }
@@ -30,8 +30,9 @@ function options(value: unknown, allowed?: readonly string[]) {
   return [...new Set(kept)].slice(0, 16)
 }
 
+type ModePart = { label: string; list: string; current?: string; service: string; field: string; allowed?: readonly string[] }
 /** A climate unit's mode rows: the attribute that lists the options, the one that holds the current one, and the service. */
-const climateModes: Record<string, { label: string; list: string; current?: string; service: string; field: string; allowed?: readonly string[] }> = {
+const climateModes: Record<string, ModePart> = {
   hvac_mode: { label: 'Mode', list: 'hvac_modes', service: 'set_hvac_mode', field: 'hvac_mode', allowed: hvacModes },
   // Presets: Home Assistant's own (eco, away, boost, comfort, home, sleep, activity, none) and any the integration adds (HAK-155).
   preset_mode: { label: 'Preset', list: 'preset_modes', current: 'preset_mode', service: 'set_preset_mode', field: 'preset_mode' },
@@ -43,15 +44,25 @@ const climateModes: Record<string, { label: string; list: string; current?: stri
 }
 
 /** The parts an entity offers now, in the order Studio lists them. */
+/** A fan's presets (HAK-156): its integration names them (auto, sleep, nature, breeze…), so there is no fixed list. */
+const fanModes: Record<string, ModePart> = {
+  preset_mode: { label: 'Preset', list: 'preset_modes', current: 'preset_mode', service: 'set_preset_mode', field: 'preset_mode' },
+}
+const modesByDomain: Record<string, Record<string, ModePart>> = { climate: climateModes, fan: fanModes }
+
+/** The entity's mode row of that name, when its domain has one. */
+function modePart(value: PartState, name: string) {
+  const modes = modesByDomain[domainOf(value)]
+  return modes && Object.hasOwn(modes, name) ? modes[name] : undefined
+}
+
 export function deviceParts(value: PartState): DevicePart[] {
   const domain = domainOf(value)
   const parts: DevicePart[] = []
-  if (domain === 'climate') {
-    for (const [name, mode] of Object.entries(climateModes)) {
-      if (options(value.attributes[mode.list], mode.allowed).length) parts.push({ name, label: mode.label, capability: 'control.mode.v1' })
-    }
-    if (features(value) & climateTarget) parts.push({ name: 'temperature', label: 'Target temperature', capability: 'control.number.v1' })
+  for (const [name, mode] of Object.entries(modesByDomain[domain] ?? {})) {
+    if (options(value.attributes[mode.list], mode.allowed).length) parts.push({ name, label: mode.label, capability: 'control.mode.v1' })
   }
+  if (domain === 'climate' && features(value) & climateTarget) parts.push({ name: 'temperature', label: 'Target temperature', capability: 'control.number.v1' })
   if (domain === 'media_player' && features(value) & volumeSet) parts.push({ name: 'volume', label: 'Volume', capability: 'control.level.v1' })
   return parts
 }
@@ -59,8 +70,8 @@ export function deviceParts(value: PartState): DevicePart[] {
 /** A part's report, or null when the entity's state doesn't give one (no target while off, no volume while off). */
 export function partReport(name: string, value: PartState, target?: ClimateTarget): Record<string, unknown> | null {
   const { attributes } = value
-  if (domainOf(value) === 'climate' && Object.hasOwn(climateModes, name)) {
-    const mode = climateModes[name]!
+  const mode = modePart(value, name)
+  if (mode) {
     const modes = options(attributes[mode.list], mode.allowed)
     const current = mode.current ? attributes[mode.current] : value.state
     return { mode: typeof current === 'string' && modes.includes(current) ? current : null, modes }
@@ -79,11 +90,11 @@ export function partReport(name: string, value: PartState, target?: ClimateTarge
 /** The Home Assistant service for a part's action, or undefined when the entity doesn't offer it. */
 export function partService(name: string, action: string, args: Record<string, unknown>, value: PartState, target?: ClimateTarget): Service | undefined {
   if (!deviceParts(value).some(part => part.name === name)) return undefined
-  if (Object.hasOwn(climateModes, name)) {
-    const mode = climateModes[name]!
+  const mode = modePart(value, name)
+  if (mode) {
     const chosen = action === 'setMode' ? only(args, 'mode') : undefined
     return typeof chosen === 'string' && options(value.attributes[mode.list], mode.allowed).includes(chosen)
-      ? { domain: 'climate', service: mode.service, service_data: { [mode.field]: chosen } } : undefined
+      ? { domain: domainOf(value), service: mode.service, service_data: { [mode.field]: chosen } } : undefined
   }
   if (name === 'temperature') {
     const chosen = action === 'setValue' ? only(args, 'value') : undefined

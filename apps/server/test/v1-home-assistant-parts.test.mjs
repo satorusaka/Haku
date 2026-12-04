@@ -86,6 +86,22 @@ test('climate part actions call the matching climate service, only for offered v
   assert.equal(partService('fan_mode', 'setValue', { value: 1 }, aircon('cool')), undefined, 'another capability’s action')
 })
 
+const fan = (state, attributes = {}, last_updated = '2026-12-04T09:00:00.000000+00:00') => ({
+  entity_id: 'fan.study', state, last_updated,
+  attributes: { friendly_name: 'Study fan', supported_features: 1 | 8, percentage: 50, preset_mode: 'auto', preset_modes: ['auto', 'sleep', 'nature'], ...attributes },
+})
+
+test('a fan offers its presets as a part (HAK-156)', () => {
+  assert.deepEqual(deviceParts(fan('on')).map(part => [part.name, part.label, part.capability]), [['preset_mode', 'Preset', 'control.mode.v1']])
+  assert.deepEqual(partReport('preset_mode', fan('on')), { mode: 'auto', modes: ['auto', 'sleep', 'nature'] })
+  assert.deepEqual(partReport('preset_mode', fan('off', { preset_mode: null })), { mode: null, modes: ['auto', 'sleep', 'nature'] }, 'off: no preset')
+  assert.deepEqual(partService('preset_mode', 'setMode', { mode: 'sleep' }, fan('on')),
+    { domain: 'fan', service: 'set_preset_mode', service_data: { preset_mode: 'sleep' } })
+  assert.equal(partService('preset_mode', 'setMode', { mode: 'turbo' }, fan('on')), undefined, 'not offered')
+  assert.deepEqual(deviceParts(fan('on', { preset_modes: undefined })), [], 'no presets, no part')
+  assert.deepEqual(deviceParts({ ...fan('on'), entity_id: 'switch.study' }), [], 'only fans')
+})
+
 test('a media player offers its volume as a level, and mute as power', () => {
   assert.deepEqual(deviceParts(player('playing')).map(part => [part.name, part.label, part.capability]), [['volume', 'Volume', 'control.level.v1']])
   assert.deepEqual(deviceParts(player('playing', { supported_features: 1 })), [], 'no volume control')
@@ -107,21 +123,26 @@ test('Home Assistant lists device parts, reports them, calls their services and 
   const climateId = randomUUID().replaceAll('-', '')
   const playerId = randomUUID().replaceAll('-', '')
   const presets = { preset_mode: 'none', preset_modes: ['none', 'eco', 'boost'] }
-  fixture.states = [...fixture.states, aircon('cool', presets), player('playing')]
+  const fanId = randomUUID().replaceAll('-', '')
+  fixture.states = [...fixture.states, aircon('cool', presets), player('playing'), fan('on')]
   fixture.registry = [...fixture.registry,
-    { id: climateId, entity_id: 'climate.bedroom', disabled_by: null }, { id: playerId, entity_id: 'media_player.kitchen', disabled_by: null }]
+    { id: climateId, entity_id: 'climate.bedroom', disabled_by: null }, { id: playerId, entity_id: 'media_player.kitchen', disabled_by: null },
+    { id: fanId, entity_id: 'fan.study', disabled_by: null }]
   const updates = []
   const session = await connectHomeAssistant({ endpoint: fixture.origin, credential: fixture.credential, generation: randomUUID() },
     async update => { updates.push(update) })
   t.after(() => session.close())
   await waitFor(() => updates.some(update => update.type === 'baseline.end'))
   const catalog = updates.find(update => update.type === 'catalog.complete').resources
-  const fan = catalog.find(resource => resource.key === climateId + '#fan_mode')
-  assert.deepEqual(fan, { key: climateId + '#fan_mode', label: 'Bedroom AC · Fan mode', capabilities: ['control.mode.v1'], partOf: climateId, icon: 'thermometer' })
+  const fanMode = catalog.find(resource => resource.key === climateId + '#fan_mode')
+  assert.deepEqual(fanMode, { key: climateId + '#fan_mode', label: 'Bedroom AC · Fan mode', capabilities: ['control.mode.v1'], partOf: climateId, icon: 'thermometer' })
   assert.deepEqual(catalog.find(resource => resource.key === climateId).capabilities, ['climate.control.v1'], 'the unit keeps its own capability')
   assert.deepEqual(catalog.filter(resource => resource.partOf === climateId).map(resource => resource.key.split('#')[1]),
     ['hvac_mode', 'preset_mode', 'fan_mode', 'swing_mode', 'temperature'])
   assert.equal(catalog.find(resource => resource.key === playerId + '#volume').label, 'Kitchen speaker · Volume')
+  assert.deepEqual(catalog.find(resource => resource.key === fanId + '#preset_mode'),
+    { key: fanId + '#preset_mode', label: 'Study fan · Preset', capabilities: ['control.mode.v1'], partOf: fanId, icon: 'fan' })
+  assert.deepEqual(catalog.find(resource => resource.key === fanId).capabilities, ['control.power.v1', 'control.level.v1'], 'the fan keeps its controls')
   const baseline = updates.filter(update => update.type === 'observations' && update.baseline).flatMap(update => update.observations)
   assert.deepEqual(baseline.find(item => item.key === climateId + '#fan_mode').value, { mode: 'auto', modes: ['auto', 'low', 'high'] })
   assert.deepEqual(baseline.find(item => item.key === climateId + '#temperature').value, { value: 24, min: 16, max: 30, step: 0.5, unit: '°C' })
@@ -138,11 +159,13 @@ test('Home Assistant lists device parts, reports them, calls their services and 
   assert.equal(await send(invocation(climateId + '#temperature', 'control.number.v1', 'setValue', { value: 22 })), 'accepted')
   assert.equal(await send(invocation(climateId + '#preset_mode', 'control.mode.v1', 'setMode', { mode: 'eco' })), 'accepted')
   assert.equal(await send(invocation(playerId + '#volume', 'control.level.v1', 'setLevel', { level: 30 })), 'accepted')
+  assert.equal(await send(invocation(fanId + '#preset_mode', 'control.mode.v1', 'setMode', { mode: 'nature' })), 'accepted')
   assert.deepEqual(fixture.serviceCalls.map(call => [call.domain, call.service, call.service_data, call.target]), [
     ['climate', 'set_fan_mode', { fan_mode: 'low' }, { entity_id: 'climate.bedroom' }],
     ['climate', 'set_temperature', { temperature: 22 }, { entity_id: 'climate.bedroom' }],
     ['climate', 'set_preset_mode', { preset_mode: 'eco' }, { entity_id: 'climate.bedroom' }],
     ['media_player', 'volume_set', { volume_level: 0.3 }, { entity_id: 'media_player.kitchen' }],
+    ['fan', 'set_preset_mode', { preset_mode: 'nature' }, { entity_id: 'fan.study' }],
   ])
   // The wrong capability for the part, a value it doesn't offer, or a part it doesn't have: refused before Home Assistant.
   assert.equal(session.invoke(invocation(climateId + '#fan_mode', 'control.level.v1', 'setLevel', { level: 3 })), false)
