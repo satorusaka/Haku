@@ -1,5 +1,9 @@
-import { ArrowDownIcon, ArrowUpIcon, MagnifyingGlassIcon as SearchIcon } from "@phosphor-icons/react"
-import type { StudioGlyph } from "@/components/haku/icon"
+import {
+  ArrowDown02Icon as ArrowDownIcon,
+  ArrowUp02Icon as ArrowUpIcon,
+  Search01Icon as SearchIcon,
+} from "@hugeicons/core-free-icons"
+import type { IconSvgElement } from "@hugeicons/react"
 import { StudioIcon } from "@/components/haku/icon"
 import { useRef, useState, type ReactNode } from "react"
 import { ActionMenu } from "@/components/haku/action-menu"
@@ -92,7 +96,7 @@ export function SpaceRoster<Item extends Row>({ label, primaryLabel, items, colu
 export function SpaceRowAction({ name, label, icon, onSelect }: {
   name: string
   label: string
-  icon: StudioGlyph
+  icon: IconSvgElement
   onSelect: (trigger: HTMLButtonElement | null) => void
 }) {
   const trigger = useRef<HTMLButtonElement>(null)

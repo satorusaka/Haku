@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
-  InfoIcon,
-  PlugIcon,
-  ArrowsClockwiseIcon as RefreshIcon,
-  MagnifyingGlassIcon as SearchIcon,
-  WarningIcon as TriangleAlertIcon,
-  ArrowLeftIcon,
-} from "@phosphor-icons/react"
+  InformationCircleIcon as InfoIcon,
+  Plug01Icon as PlugIcon,
+  ReloadIcon as RefreshIcon,
+  Search01Icon as SearchIcon,
+  Alert02Icon as TriangleAlertIcon,
+  ArrowLeft02Icon as ArrowLeftIcon,
+} from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { useEffect, useRef, useState } from "react"
 import { Link, useParams, useSearchParams } from "react-router"

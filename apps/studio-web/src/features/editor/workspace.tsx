@@ -4,21 +4,7 @@ import { ReactFlowProvider } from "@xyflow/react"
 import { pageProfile, type Orientation, type V1Configuration } from "@haku/contracts"
 import { useStore } from "zustand"
 import { Link } from "react-router"
-import {
-  PlusIcon,
-  ArrowLeftIcon,
-  ArrowRightIcon,
-  ClipboardIcon,
-  CopyIcon,
-  CopySimpleIcon,
-  SelectionSlashIcon,
-  TrashIcon,
-  HouseIcon,
-  StackIcon,
-  PencilSimpleIcon,
-  ArrowClockwiseIcon,
-  ArrowCounterClockwiseIcon,
-} from "@phosphor-icons/react"
+import { Add01Icon, ArrowLeft02Icon, ArrowRight02Icon, ClipboardPasteIcon, Copy01Icon, Copy02Icon, DashboardSquareRemoveIcon, Delete02Icon, Home01Icon, Layers01Icon, PencilEdit02Icon, Redo02Icon, Undo02Icon } from "@hugeicons/core-free-icons"
 import { Alert } from "@/components/ui/alert"
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb"
 import { ActionMenu } from "@/components/haku/action-menu"
@@ -248,21 +234,21 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   }
   /** Undo and Redo, first in every right-click menu; the next entry starts after a separator. */
   const history: EditorMenuEntry[] = readOnly ? [] : [
-    { label: "Undo", icon: ArrowCounterClockwiseIcon, disabled: !before.length, shortcut: "Z", onSelect: undo },
-    { label: "Redo", icon: ArrowClockwiseIcon, disabled: !after.length, shortcut: "Shift+Z", onSelect: redo },
+    { label: "Undo", icon: Undo02Icon, disabled: !before.length, shortcut: "Z", onSelect: undo },
+    { label: "Redo", icon: Redo02Icon, disabled: !after.length, shortcut: "Shift+Z", onSelect: redo },
   ]
   const withHistory = (entries: EditorMenuEntry[]): EditorMenuEntry[] => entries.length && history.length
     ? [...history, { ...entries[0]!, separatorBefore: true }, ...entries.slice(1)] : entries
   const pasteLabel = copied.length > 1 ? `Paste ${copied.length} widgets` : "Paste"
   const pageMenu = (page: EditorPage, index: number, total: number): EditorMenuEntry[] => readOnly ? [] : [
-    { label: "Rename", icon: PencilSimpleIcon, onSelect: () => setEditName({ id: page.id, token: Date.now() }) },
-    { label: "Set as Home", icon: HouseIcon, disabled: configuration.homePageId === page.id, onSelect: () => change({ ...configuration, homePageId: page.id }) },
-    { label: pasteLabel, icon: ClipboardIcon, separatorBefore: true, disabled: !copied.length || full, shortcut: "V", onSelect: () => paste(page.id) },
-    { label: "Move earlier", icon: ArrowLeftIcon, separatorBefore: true, disabled: index === 0, onSelect: () => change(reorderPage(configuration, page.id, -1)) },
-    { label: "Move later", icon: ArrowRightIcon, disabled: index >= total - 1, onSelect: () => change(reorderPage(configuration, page.id, 1)) },
-    ...(onCopyPage && copyTargets.length ? [{ label: "Copy to display…", icon: CopyIcon, separatorBefore: true,
+    { label: "Rename", icon: PencilEdit02Icon, onSelect: () => setEditName({ id: page.id, token: Date.now() }) },
+    { label: "Set as Home", icon: Home01Icon, disabled: configuration.homePageId === page.id, onSelect: () => change({ ...configuration, homePageId: page.id }) },
+    { label: pasteLabel, icon: ClipboardPasteIcon, separatorBefore: true, disabled: !copied.length || full, shortcut: "V", onSelect: () => paste(page.id) },
+    { label: "Move earlier", icon: ArrowLeft02Icon, separatorBefore: true, disabled: index === 0, onSelect: () => change(reorderPage(configuration, page.id, -1)) },
+    { label: "Move later", icon: ArrowRight02Icon, disabled: index >= total - 1, onSelect: () => change(reorderPage(configuration, page.id, 1)) },
+    ...(onCopyPage && copyTargets.length ? [{ label: "Copy to display…", icon: Copy01Icon, separatorBefore: true,
       onSelect: () => setCopying({ page, targetId: copyTargets.length === 1 ? copyTargets[0]!.id : null, busy: false }) }] : []),
-    { label: "Delete page", icon: TrashIcon, destructive: true, separatorBefore: true, disabled: total < 2,
+    { label: "Delete page", icon: Delete02Icon, destructive: true, separatorBefore: true, disabled: total < 2,
       onSelect: () => deletePage(page) },
   ]
   /** Deletes a page; its Unplaced widgets stay where they are drawn, on the page that takes its place. */
@@ -306,19 +292,19 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     if (!found) return []
     const targets = widgetIds.includes(id) ? widgetIds : [id]
     return [
-      ...(findPlacement(found.page, orientation, id) ? [{ label: "Unplace", icon: SelectionSlashIcon, onSelect: () => unplace(id) }] : []),
-      { label: targets.length > 1 ? `Copy ${targets.length} widgets` : "Copy", icon: CopyIcon, shortcut: "C", onSelect: () => copy(targets) },
-      { label: "Duplicate", icon: CopySimpleIcon, disabled: full, shortcut: "D", onSelect: () => duplicate(found.widget, found.page.id) },
-      { label: targets.length > 1 ? `Remove ${targets.length} widgets` : "Remove", icon: TrashIcon, destructive: true, separatorBefore: true,
+      ...(findPlacement(found.page, orientation, id) ? [{ label: "Unplace", icon: DashboardSquareRemoveIcon, onSelect: () => unplace(id) }] : []),
+      { label: targets.length > 1 ? `Copy ${targets.length} widgets` : "Copy", icon: Copy01Icon, shortcut: "C", onSelect: () => copy(targets) },
+      { label: "Duplicate", icon: Copy02Icon, disabled: full, shortcut: "D", onSelect: () => duplicate(found.widget, found.page.id) },
+      { label: targets.length > 1 ? `Remove ${targets.length} widgets` : "Remove", icon: Delete02Icon, destructive: true, separatorBefore: true,
         onSelect: () => { commit(removeWidgets(draft, targets)); selectPage(found.page.id) } },
     ]
   }
 
   /** Right-click actions for empty canvas; the canvas adds its zoom actions after these. */
   const canvasMenu: EditorMenuEntry[] = readOnly ? [] : [
-    ...(catalog.size > 0 ? [{ label: "Add widget", icon: PlusIcon, disabled: full || !pages.length, onSelect: () => setPicker(true) }] : []),
-    { label: "Add page", icon: StackIcon, disabled: configuration.pages.length >= 32, onSelect: addPageNow },
-    { label: pasteLabel, icon: ClipboardIcon, disabled: !copied.length || full || !pages.length, shortcut: "V", onSelect: () => paste() },
+    ...(catalog.size > 0 ? [{ label: "Add widget", icon: Add01Icon, disabled: full || !pages.length, onSelect: () => setPicker(true) }] : []),
+    { label: "Add page", icon: Layers01Icon, disabled: configuration.pages.length >= 32, onSelect: addPageNow },
+    { label: pasteLabel, icon: ClipboardPasteIcon, disabled: !copied.length || full || !pages.length, shortcut: "V", onSelect: () => paste() },
   ]
 
   async function copyPage(event: FormEvent) {
@@ -392,7 +378,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
           <BreadcrumbItem>
             <BreadcrumbLink render={<Link to={pagesLink} />} className="inline-flex items-center gap-1.5 text-haku-secondary"
               aria-label="Displays, back to Pages" title="Back to Pages">
-              <StudioIcon icon={ArrowLeftIcon} className="size-4" aria-hidden />Displays
+              <StudioIcon icon={ArrowLeft02Icon} className="size-4" aria-hidden />Displays
             </BreadcrumbLink>
           </BreadcrumbItem>
           <BreadcrumbSeparator className="text-haku-tertiary">/</BreadcrumbSeparator>
@@ -431,16 +417,16 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
             toolbar={<Toolbar aria-label="Canvas tools" className="editor-canvas-tools absolute z-10 bottom-[22px] left-1/2 h-12 -translate-x-1/2 items-center gap-1.5 border-haku-divider bg-haku-raised px-1.5 shadow-md">
               {!readOnly && <ToolbarGroup>
                 {catalog.size > 0 && <ToolbarButton disabled={full || !pages.length} onClick={() => setPicker(true)}
-                  render={<Button variant="jade" size="sm" />}><StudioIcon icon={PlusIcon} />Add widget</ToolbarButton>}
+                  render={<Button variant="jade" size="sm" />}><StudioIcon icon={Add01Icon} />Add widget</ToolbarButton>}
                 <ToolbarButton disabled={configuration.pages.length >= 32} onClick={addPageNow}
-                  render={<Button variant="outline" size="sm" />}><StudioIcon icon={StackIcon} />Add page</ToolbarButton>
+                  render={<Button variant="outline" size="sm" />}><StudioIcon icon={Layers01Icon} />Add page</ToolbarButton>
               </ToolbarGroup>}
               {!readOnly && <ToolbarSeparator orientation="vertical" />}
               <ToolbarGroup aria-label="History" className="gap-0 rounded-md bg-shell p-0.5">
                 <ToolbarButton disabled={readOnly || !before.length} onClick={undo} aria-label="Undo"
-                  render={<Button variant="ghost" size="icon-sm" />}><StudioIcon icon={ArrowCounterClockwiseIcon} /></ToolbarButton>
+                  render={<Button variant="ghost" size="icon-sm" />}><StudioIcon icon={Undo02Icon} /></ToolbarButton>
                 <ToolbarButton disabled={readOnly || !after.length} onClick={redo} aria-label="Redo"
-                  render={<Button variant="ghost" size="icon-sm" />}><StudioIcon icon={ArrowClockwiseIcon} /></ToolbarButton>
+                  render={<Button variant="ghost" size="icon-sm" />}><StudioIcon icon={Redo02Icon} /></ToolbarButton>
               </ToolbarGroup>
               <EditorZoom chrome={chrome} />
             </Toolbar>} />

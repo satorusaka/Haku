@@ -1,5 +1,5 @@
 import { pageProfile } from "@haku/contracts"
-import { StackIcon as PagesIcon, ArrowsClockwiseIcon } from "@phosphor-icons/react"
+import { LayoutPanelTopIcon as PagesIcon, ReloadIcon } from "@hugeicons/core-free-icons"
 import { useQuery } from "@tanstack/react-query"
 import { useState } from "react"
 import { studioApi, type Configuration, type Display } from "@/api/client"
@@ -48,7 +48,7 @@ export function DisplayPages({ pages }: { pages: ReturnType<typeof useDisplayPag
         selected.isError ? <div className="grid gap-3 p-4">
           <Alert variant="error">{problemMessage(selected.error)}</Alert>
           <Button variant="outline" className="justify-self-start" onClick={() => void selected.refetch()}>
-            <StudioIcon icon={ArrowsClockwiseIcon} />Retry pages
+            <StudioIcon icon={ReloadIcon} />Retry pages
           </Button>
         </div> :
         <PagesOverview configuration={selected.data.configuration} published={published} isDraft={showDraft || !hasPublication} />}

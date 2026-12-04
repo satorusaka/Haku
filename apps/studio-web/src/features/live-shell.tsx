@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { StethoscopeIcon as DiagnosticsIcon } from "@phosphor-icons/react"
+import { StethoscopeIcon as DiagnosticsIcon } from "@hugeicons/core-free-icons"
 import { useFleet, useServerReady } from "@/api/queries"
 import { Alert } from "@/components/ui/alert"
 import { useSession, initials } from "@/session/session"

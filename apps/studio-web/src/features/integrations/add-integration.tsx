@@ -1,13 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import {
-  PlusIcon,
-  WarningCircleIcon as CircleAlertIcon,
-  CheckCircleIcon as CircleCheckIcon,
-  HouseIcon as HomeIcon,
-  InfoIcon,
-  PuzzlePieceIcon as PackageIcon,
-  PlugIcon,
-} from "@phosphor-icons/react"
+  Add01Icon,
+  AlertCircleIcon as CircleAlertIcon,
+  CheckmarkCircle02Icon as CircleCheckIcon,
+  Home01Icon as HomeIcon,
+  InformationCircleIcon,
+  PuzzleIcon as PackageIcon,
+  Plug01Icon as PlugIcon,
+} from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import { Link, useSearchParams } from "react-router"
@@ -68,7 +68,7 @@ export default function AddIntegration() {
         <CardFooter className="mt-auto justify-end">
           <Button variant="outline" aria-label={`Add ${provider.title}`}
             onClick={event => { trigger.current = event.currentTarget; setKind(provider.kind); setOpen(true) }}>
-            <StudioIcon icon={PlusIcon} />Add
+            <StudioIcon icon={Add01Icon} />Add
           </Button>
         </CardFooter>
       </Card></li>)}
@@ -84,14 +84,14 @@ export default function AddIntegration() {
         <CardFooter className="mt-auto justify-end">
           <Button variant="outline" aria-label={`Add ${item.manifest.title}`}
             onClick={event => { trigger.current = event.currentTarget; setExtension(item); setExtensionOpen(true) }}>
-            <StudioIcon icon={PlusIcon} />Add
+            <StudioIcon icon={Add01Icon} />Add
           </Button>
         </CardFooter>
       </Card></li>)}
     </ul>
     <div className="max-w-[1080px] px-4 pb-8 sm:px-6 lg:px-10">
       <Alert variant="info">
-        <StudioIcon icon={InfoIcon} aria-hidden />
+        <StudioIcon icon={InformationCircleIcon} aria-hidden />
         <AlertTitle>Looking for another service?</AlertTitle>
         <AlertDescription>Find more integrations and widgets in Extensions. Install one once, then add a connection here.</AlertDescription>
         <AlertAction><Button variant="outline" size="sm" render={<Link to="/extensions" />}>Browse extensions</Button></AlertAction>

@@ -1,13 +1,13 @@
 import {
-  CaretDownIcon,
-  ArrowRightIcon,
-  ArrowUpRightIcon,
-  WarningCircleIcon as CircleAlertIcon,
-  CheckCircleIcon as CircleCheckIcon,
-  CopyIcon,
-  InfoIcon,
-  ArrowsClockwiseIcon,
-} from "@phosphor-icons/react"
+  ArrowDown01Icon,
+  ArrowRight02Icon,
+  ArrowUpRight01Icon,
+  AlertCircleIcon as CircleAlertIcon,
+  CheckmarkCircle02Icon as CircleCheckIcon,
+  Copy01Icon,
+  InformationCircleIcon as InfoIcon,
+  ReloadIcon,
+} from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
@@ -124,19 +124,19 @@ export function PairDialog({ display, replacement, open, onOpenChange, onDismiss
 
   if (paired && onViewDetails) {
     footer = <>{!phone && done}<Button variant="jade" onClick={() => { viewAfterDismissal.current = true; onOpenChange(false) }}>
-      View display details<StudioIcon icon={ArrowRightIcon} />
+      View display details<StudioIcon icon={ArrowRight02Icon} />
     </Button>{phone && done}</>
   } else if (attempt.kind === "error" || expired && !paired) {
     footer = <><Button variant="jade" onClick={() => void start()}>
-      <StudioIcon icon={ArrowsClockwiseIcon} />{expired ? "Create a new link" : "Try again"}
+      <StudioIcon icon={ReloadIcon} />{expired ? "Create a new link" : "Try again"}
     </Button>{done}</>
   } else if (activeLink) {
     footer = <>{phone
       ? <Button variant="jade" onClick={() => void shareLink(activeLink.pairingUrl)}>
-        {!nativeShare && <StudioIcon icon={CopyIcon} />}Share link{nativeShare && <StudioIcon icon={CaretDownIcon} />}
+        {!nativeShare && <StudioIcon icon={Copy01Icon} />}Share link{nativeShare && <StudioIcon icon={ArrowDown01Icon} />}
       </Button>
       : <Button variant="outline" render={<a href={activeLink.pairingUrl} target="_blank" rel="noreferrer" />}>
-        Open pairing link<StudioIcon icon={ArrowUpRightIcon} />
+        Open pairing link<StudioIcon icon={ArrowUpRight01Icon} />
       </Button>}{done}</>
   }
 

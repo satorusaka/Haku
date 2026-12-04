@@ -100,11 +100,14 @@ function SurfaceToggle({ node, context, path, article, note, region }: Props<'to
   const mixed = isOn && node.mixed !== undefined && truthy(evaluate(node.mixed, context.scope))
   // Stale or unavailable: the state shows as an outline in the key, not a lit surface, so it doesn't read as current.
   const dim = article['data-state'] === 'stale' || article['data-state'] === 'unavailable'
-  const inner: Context = { ...(context.feedback?.requested === undefined ? context : showing(context, isOn, node.value)), surface: { lit: isOn && !dim && !mixed, chip } }
+  const lit = isOn && !dim && !mixed
+  // A lit chip already carries the state, and the check would sit outside its 40 px circle.
+  const switchCue = lit && !chip && article['data-footprint'] === '1x1'
+  const inner: Context = { ...(context.feedback?.requested === undefined ? context : showing(context, isOn, node.value)), surface: { lit, chip, switchCue } }
   const send = () => { if (ready && arg) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg]: !isOn } }) }
   const tap = useTap(send)
-  // A 1×1 switch changes its glyph as well as its fill, so state never rests on colour alone.
-  const fallback = <Icon data={namedIcons.power} weight={!chip && isOn && !dim && !mixed ? 'fill' : 'regular'} />
+  // A 1×1 switch shows its state with its lit surface; a Material glyph also fills where it has a Fill drawing (ADR-037).
+  const fallback = <Icon data={(node.icon && iconFor(node.icon, context)) ?? namedIcons.power} weight={lit ? 'fill' : 'regular'} switchCue={switchCue} />
   return <Shell region={region} {...article} data-control="switch" data-lit={(!chip && isOn && !dim && !mixed) || undefined} data-chip-lit={(chip && isOn && !dim) || undefined}
     data-lit-outline={(isOn && dim) || undefined} data-mixed={(mixed && !chip && !dim) || undefined} data-interactive={interactive || undefined}>
     {/* Without the action (read-only, or offline with no actions) the tile is a readout, not a switch. */}
@@ -119,7 +122,8 @@ function SurfaceToggle({ node, context, path, article, note, region }: Props<'to
 }
 
 function SurfaceButton({ node, context, path, article, note, region }: Props<'button'>) {
-  const { interactive, ready } = control(context, node.input, node.action)
+  const { interactive, ready: canSend } = control(context, node.input, node.action)
+  const ready = canSend && (node.disabled === undefined || !truthy(evaluate(node.disabled, context.scope)))
   const label = node.label === undefined ? undefined : display(evaluate(node.label, context.scope))
   const args = Object.fromEntries(Object.entries(node.args ?? {}).map(([name, arg]) => {
     const value = evaluate(arg, context.scope)
@@ -175,7 +179,7 @@ function SurfaceSlider({ node, context, path, article, note, region }: Props<'sl
     <div className="hd2-surface" role={interactive ? 'slider' : 'meter'} tabIndex={interactive ? 0 : undefined} aria-label={label} aria-orientation={vertical ? 'vertical' : 'horizontal'}
       aria-valuemin={node.min} aria-valuemax={node.max} aria-valuenow={shown} aria-disabled={(interactive && !ready) || undefined} data-path={path}
       {...range.handlers} onKeyDown={onKeyDown}>
-      <Content node={node} context={{ ...(dragging ?? range.held) === null ? context : showing(context, shown, node.value), surface: { dragging: dragging === null ? undefined : shown, lit: on } }} path={path}
+      <Content node={node} context={{ ...(dragging ?? range.held) === null ? context : showing(context, shown, node.value), surface: { dragging: dragging === null ? undefined : shown, lit: on, closedCover: isNumber(reported) && shown === 0 } }} path={path}
         fallback={<div className="hd2-surface-content" data-fallback><span className="hd2-value" data-size="small">{display(shown)}</span></div>} />
     </div>
     {note}

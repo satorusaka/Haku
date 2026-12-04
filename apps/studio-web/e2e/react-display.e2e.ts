@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test"
-import type { V1Configuration } from "@haku/contracts"
+import { referenceProfile, type V1Configuration } from "@haku/contracts"
 
 const origin = process.env.HAKU_E2E_ORIGIN ?? ""
 const session = process.env.HAKU_E2E_OWNER_SESSION
@@ -48,13 +48,22 @@ test("React display switches revisions, restores an offline page and clears it a
     const display = await kiosk.newPage()
     await confirmPairing(display, pairingUrl)
     await expect(display.getByRole("heading", { name: "Waiting for a publication" })).toBeVisible()
-    const initial = await page.request.post(api + "/publications", { headers, data: { expectedVersion: 0, expectedRevisionId: null } })
-    expect(initial.status()).toBe(201)
+    // A newly registered display has no calibrated draft profile yet.
+    const unconfigured = (await (await page.request.get(api + "/draft")).json()) as { version: number; configuration: V1Configuration }
+    unconfigured.configuration.profiles.landscape = referenceProfile
+    unconfigured.configuration.pages[0]!.layouts.landscape = { type: "grid", placements: [] }
+    const calibrated = await page.request.put(api + "/draft", { headers, data: { expectedVersion: unconfigured.version, configuration: unconfigured.configuration } })
+    expect(calibrated.status(), await calibrated.text()).toBe(200)
+    const initial = await page.request.post(api + "/publications", {
+      headers, data: { expectedVersion: (await calibrated.json()).version, expectedRevisionId: null },
+    })
+    expect(initial.status(), await initial.text()).toBe(201)
     const { id: previous } = await initial.json()
     await expect(display.getByRole("region", { name: "Home", exact: true })).toBeVisible()
+    await display.getByRole("button", { name: "Keep current size" }).click()
     const draft = (await (await page.request.get(api + "/draft")).json()) as { version: number; configuration: V1Configuration }
     const home = draft.configuration.pages[0]!
-    const nextPage = { ...structuredClone(home), id: "status-page", name: "Status" }
+    const nextPage = { ...structuredClone(home), id: crypto.randomUUID(), name: "Status" }
     draft.configuration.pages.push(nextPage)
     draft.configuration.pageOrder.push(nextPage.id)
     const saved = await page.request.put(api + "/draft", { headers, data: { expectedVersion: draft.version, configuration: draft.configuration } })
@@ -73,7 +82,14 @@ test("React display switches revisions, restores an offline page and clears it a
     await display.reload()
     await expect(display.getByRole("region", { name: "Home", exact: true })).toBeVisible()
     await expect(display.getByRole("status")).toHaveText("Offline")
+    await expect(display.getByRole("button", { name: "Home" }).locator("svg")).toHaveAttribute("viewBox", "0 0 24 24")
     await capture(display, info, "react-display-offline")
+    await display.keyboard.press("ArrowRight")
+    await expect(display.getByRole("region", { name: "Status", exact: true })).toBeVisible()
+    await display.keyboard.press("s")
+    await expect(display.getByRole("region", { name: "Display settings" })).toBeVisible()
+    await expect(display.getByRole("button", { name: "Settings" }).locator("svg")).toHaveAttribute("viewBox", "0 0 24 24")
+    await capture(display, info, "display-material-settings-offline")
     await kiosk.setOffline(false)
     await expect(display.getByRole("status").filter({ hasText: "Offline" })).toHaveCount(0)
     const [pairingId] = await activePairings(page, id)
