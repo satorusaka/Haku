@@ -1,18 +1,17 @@
 // An ordered checklist (ADR-035): tick the items to show and drag the ticked ones into order. A null value follows the
 // device, so the ticks mirror what it offers until the Owner changes something.
-import { useRef, useState, type KeyboardEvent } from "react"
-import { closestCenter, DndContext, PointerSensor, useDndMonitor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core"
+import { useEffect, useRef, useState } from "react"
+import { closestCenter, DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core"
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers"
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { DotsSixVerticalIcon, ProhibitIcon, WarningCircleIcon } from "@phosphor-icons/react"
+import { CaretDownIcon, CaretUpIcon, DotsSixVerticalIcon, ProhibitIcon, WarningCircleIcon } from "@phosphor-icons/react"
 import type { V2SettingDeclaration, V2SettingValue } from "@haku/contracts"
 import { HakuIcon } from "@haku/renderer-react"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu"
 import { cn } from "@/lib/utils"
 import { fieldLabel, isIconName, reportedAt, type SettingContext } from "./setting-field"
 
@@ -58,8 +57,8 @@ export function ListSetting({ name, declaration, value, onChange, context }: {
   const atMax = ticked.length >= declaration.max
   const atMin = ticked.length <= (declaration.min ?? 0)
 
-  // The pointer drags. The keyboard moves with the arrow keys on the handle, as the page cards do, and Enter or Space
-  // opens the Move menu: a keyboard drag sensor would claim the same keys as the menu (HAK-149).
+  // The pointer drags by the handle; the up and down chevrons at a ticked row's end move it one place, for the keyboard
+  // and for anyone who'd rather not drag (HAK-149).
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
   const [announcement, setAnnouncement] = useState("")
   const move = (from: number, to: number) => {
@@ -83,7 +82,7 @@ export function ListSetting({ name, declaration, value, onChange, context }: {
     {unbound && <p className="text-xs text-haku-secondary">{bound ? "Waiting for the device's options" : "Choose a resource first"}</p>}
     <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[restrictToVerticalAxis]} onDragEnd={end}
       accessibility={{
-        screenReaderInstructions: { draggable: "Press the up or down arrow key to move the item, or Enter for the Move menu." },
+        screenReaderInstructions: { draggable: "Use the Move up and Move down buttons at the end of the row." },
         announcements: { onDragStart: () => undefined, onDragOver: () => undefined, onDragEnd: () => undefined, onDragCancel: () => undefined },
       }}>
       <SortableContext items={ticked} strategy={verticalListSortingStrategy}>
@@ -106,42 +105,24 @@ function ListRow({ row, sortable, first, last, disabled, lockedOn, onToggle, onM
   row: Row; sortable: boolean; first: boolean; last: boolean; disabled: boolean; lockedOn: boolean
   onToggle: (on: boolean) => void; onMove: (offset: number) => void; onRemove: () => void
 }) {
-  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: row.value, disabled: !sortable })
-  // The handle is also the Move menu's trigger. A pointer press starts a drag, so the menu opens when a press ends without a
-  // drag (on pointerup: dnd-kit swallows the first click after a drag), not on the press itself (Base UI opens a menu on mousedown); keys open it as usual.
-  const [open, setOpen] = useState(false)
-  const dragged = useRef(false)
-  const openAtPress = useRef(false)
-  const press = (event: React.PointerEvent<HTMLButtonElement>) => { openAtPress.current = open; listeners?.onPointerDown?.(event) }
-  const release = (event: React.PointerEvent) => { if (event.button === 0 && !dragged.current && !openAtPress.current) setOpen(true) }
-  const change = (next: boolean, details: { event?: Event }) => {
-    const pointer = details.event?.type === "mousedown" || details.event?.type === "pointerdown"
-    if (next && (pointer || dragged.current)) return
-    setOpen(next)
-  }
-  const settle = () => { setTimeout(() => { dragged.current = false }) }
-  useDndMonitor({ onDragStart: () => { dragged.current = true; setOpen(false) }, onDragEnd: settle, onDragCancel: settle })
-  // Up and down move the item. The menu button would open on them too, so its own handling is skipped for these keys.
-  const arrow = (event: KeyboardEvent & { preventBaseUIHandler?: () => void }) => {
-    const offset = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0
-    if (!offset) return
-    event.preventDefault()
-    event.preventBaseUIHandler?.()
-    onMove(offset)
-  }
+  const { listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: row.value, disabled: !sortable })
+  // A chevron that reaches the end of the list disables itself, so focus goes to the other one rather than being lost.
+  const up = useRef<HTMLButtonElement>(null)
+  const down = useRef<HTMLButtonElement>(null)
+  const pressed = useRef<"up" | "down" | null>(null)
+  useEffect(() => {
+    if (pressed.current === "up" && first) down.current?.focus()
+    if (pressed.current === "down" && last) up.current?.focus()
+    pressed.current = null
+  })
+  const step = (way: "up" | "down") => { pressed.current = way; onMove(way === "up" ? -1 : 1) }
   const note = !row.known ? "No longer offered" : !row.offered ? "Not offered by this unit" : null
   return <li ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }}
     className={cn("relative flex items-center gap-1 rounded-md", isDragging && "z-10 bg-haku-surface shadow-md")}>
-    <span className="size-8 shrink-0">{sortable && <Menu open={open} onOpenChange={change}>
-      <MenuTrigger render={<Button ref={setActivatorNodeRef} variant="ghost" size="icon-sm" aria-label={`Reorder ${row.label}`}
-        className="cursor-grab touch-none text-haku-secondary active:cursor-grabbing" {...attributes} {...listeners} />} onPointerDown={press} onPointerUp={release} onKeyDown={arrow}>
-        <StudioIcon icon={DotsSixVerticalIcon} />
-      </MenuTrigger>
-      <MenuPopup align="start">
-        <MenuItem disabled={first} onClick={() => onMove(-1)}>Move up</MenuItem>
-        <MenuItem disabled={last} onClick={() => onMove(1)}>Move down</MenuItem>
-      </MenuPopup>
-    </Menu>}</span>
+    <span className="flex size-8 shrink-0 items-center justify-center">{sortable && <span ref={setActivatorNodeRef} data-drag-handle aria-hidden
+      className="flex size-8 cursor-grab touch-none items-center justify-center rounded-md text-haku-secondary active:cursor-grabbing" {...listeners}>
+      <StudioIcon icon={DotsSixVerticalIcon} />
+    </span>}</span>
     {row.known
       ? <><label className={cn("flex min-w-0 flex-1 items-center gap-2", disabled && "opacity-64")}>
         <Checkbox checked={row.ticked} disabled={disabled || lockedOn} onCheckedChange={checked => onToggle(checked === true)} />
@@ -154,6 +135,14 @@ function ListRow({ row, sortable, first, last, disabled, lockedOn, onToggle, onM
         <NoteIcon note={note!} icon={WarningCircleIcon} />
         <Button variant="ghost" size="sm" onClick={onRemove}>Remove</Button>
       </div>}
+    {sortable && <span className="flex shrink-0 items-center">
+      <Button ref={up} variant="ghost" size="icon-sm" className="text-haku-secondary" aria-label={`Move ${row.label} up`} disabled={first} onClick={() => step("up")}>
+        <StudioIcon icon={CaretUpIcon} />
+      </Button>
+      <Button ref={down} variant="ghost" size="icon-sm" className="text-haku-secondary" aria-label={`Move ${row.label} down`} disabled={last} onClick={() => step("down")}>
+        <StudioIcon icon={CaretDownIcon} />
+      </Button>
+    </span>}
   </li>
 }
 

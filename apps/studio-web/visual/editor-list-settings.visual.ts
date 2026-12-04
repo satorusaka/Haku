@@ -1,6 +1,6 @@
-// List settings in a real browser (ADR-035, HAK-149): order, max, pointer and keyboard reordering, the Move menu, what a
-// screen reader hears, focus, and the offered / no longer offered / following states. jsdom can't show layout, focus
-// rings or the keys dnd-kit and the menu both listen for, so these run here.
+// List settings in a real browser (ADR-035, HAK-149): order, max, pointer drag and the move chevrons, what a screen
+// reader hears, focus, and the offered / no longer offered / following states. jsdom can't show layout, focus rings or
+// dnd-kit's pointer handling, so these run here.
 import { expect, test, type Locator, type Page } from "@playwright/test"
 
 test.beforeEach(async ({ page }, info) => {
@@ -21,8 +21,8 @@ async function open(page: Page, widget: "Living room aircon" | "Fan speed", flag
 /** The row labels, top to bottom. */
 const order = (list: Locator) => list.locator("li span.truncate").allTextContents()
 const checkbox = (list: Locator, label: string) => list.locator("li", { has: list.page().locator("span.truncate", { hasText: new RegExp(`^${label}$`) }) }).getByRole("checkbox")
-const handle = (list: Locator, label: string) => list.getByRole("button", { name: `Reorder ${label}`, exact: true })
-const focusedName = (page: Page) => page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent ?? "")
+const handle = (list: Locator, label: string) => list.locator("li", { has: list.page().locator("span.truncate", { hasText: new RegExp(`^${label}$`) }) }).locator("[data-drag-handle]")
+const chevron = (list: Locator, label: string, way: "up" | "down") => list.getByRole("button", { name: `Move ${label} ${way}`, exact: true })
 
 test("order and count", async ({ page }) => {
   const { list } = await open(page, "Living room aircon")
@@ -79,59 +79,34 @@ test("pointer drag", async ({ page }) => {
   const to = (await handle(list, "Cool").boundingBox())!
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
   await page.mouse.down()
-  // Pressing and holding the handle starts a drag, not the Move menu.
-  await page.waitForTimeout(300)
-  await expect(page.getByRole("menu")).toHaveCount(0)
   for (let y = from.y + from.height / 2; y >= to.y + 2; y -= 4) await page.mouse.move(from.x + from.width / 2, y)
   await page.mouse.up()
   expect((await order(list)).slice(0, 2)).toEqual(["Auto", "Cool"])
+  // No menu opens after a drag, or on a click.
   await expect(page.getByRole("menu")).toHaveCount(0)
-  // A click without a drag still opens the Move menu.
   await handle(list, "Cool").click()
-  await expect(page.getByRole("menu")).toBeVisible()
+  await expect(page.getByRole("menu")).toHaveCount(0)
 })
 
-test("arrow keys move", async ({ page }) => {
+test("chevrons move, announce and keep focus", async ({ page }) => {
   const { list } = await open(page, "Living room aircon")
-  await handle(list, "Cool").focus()
-  await page.keyboard.press("ArrowDown")
+  await expect(chevron(list, "Cool", "up")).toBeDisabled()
+  await chevron(list, "Cool", "down").focus()
+  await page.keyboard.press("Enter")
   expect((await order(list)).slice(0, 2)).toEqual(["Auto", "Cool"])
-  await expect(page.getByRole("menu")).toHaveCount(0)
   await expect(list.locator("p[role=status]")).toHaveText("Cool moved to position 2 of 2.")
-  expect(await focusedName(page)).toBe("Reorder Cool")
-  // The editor keeps the widget selected: the arrow moved the item, not the tile.
+  // Cool is now last, so its down chevron is disabled and focus moves to its up chevron rather than being lost.
+  await expect(chevron(list, "Cool", "down")).toBeDisabled()
+  await expect(chevron(list, "Cool", "up")).toBeFocused()
+  // The editor keeps the widget selected.
   await expect(page.getByRole("complementary", { name: "Widget inspector" })).toBeVisible()
-  await page.keyboard.press("ArrowDown")
-  expect((await order(list)).slice(0, 2)).toEqual(["Auto", "Cool"])
-})
-
-test("Space opens the Move menu", async ({ page }) => {
-  const { list } = await open(page, "Living room aircon")
-  await handle(list, "Cool").focus()
-  await page.keyboard.press("Space")
-  await expect(page.getByRole("menu")).toBeVisible()
-  await page.keyboard.press("Escape")
-  await expect(page.getByRole("menu")).toHaveCount(0)
-  await expect(list).toBeVisible()
-})
-
-test("menu moves, announces and keeps focus", async ({ page }) => {
-  const { list } = await open(page, "Living room aircon")
-  await handle(list, "Cool").focus()
-  await page.keyboard.press("Enter")
-  const menu = page.getByRole("menu")
-  await expect(menu).toBeVisible()
-  await expect(menu.getByRole("menuitem", { name: "Move up" })).toHaveAttribute("aria-disabled", "true")
-  await menu.getByRole("menuitem", { name: "Move down" }).focus()
-  await page.keyboard.press("Enter")
-  expect((await order(list)).slice(0, 2)).toEqual(["Auto", "Cool"])
-  await expect(list.locator("p[role=status]")).toHaveText("Cool moved to position 2 of 2.")
-  await expect.poll(() => focusedName(page)).toBe("Reorder Cool")
+  await chevron(list, "Auto", "down").click()
+  expect((await order(list)).slice(0, 2)).toEqual(["Cool", "Auto"])
 })
 
 test("focus is visible", async ({ page }) => {
   const { list } = await open(page, "Living room aircon")
-  for (const target of [handle(list, "Cool"), checkbox(list, "Heat")]) {
+  for (const target of [chevron(list, "Cool", "down"), checkbox(list, "Heat")]) {
     await target.focus()
     // Keyboard focus, so :focus-visible applies.
     await page.keyboard.press("Shift")

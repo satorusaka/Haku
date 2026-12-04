@@ -40,29 +40,28 @@ describe("ListSetting", () => {
     expect(onChange).toHaveBeenCalledWith(["cool", "heat"])
   })
 
-  it("move up and down reorder ticked items", () => {
-    const onChange = draw(list(), ["cool", "auto"])
-    fireEvent.click(screen.getByRole("button", { name: "Reorder Cool" }))
-    expect(screen.getByRole("menuitem", { name: "Move up" })).toHaveAttribute("aria-disabled", "true")
-    fireEvent.click(screen.getByRole("menuitem", { name: "Move down" }))
-    expect(onChange).toHaveBeenCalledWith(["auto", "cool"])
-  })
-
-  it("arrow keys on the handle move the item one place", () => {
+  it("the chevrons at a ticked row's end move it one place", () => {
     const onChange = draw(list(), ["cool", "auto", "heat"])
-    fireEvent.keyDown(screen.getByRole("button", { name: "Reorder Cool" }), { key: "ArrowDown" })
+    fireEvent.click(screen.getByRole("button", { name: "Move Cool down" }))
     expect(onChange).toHaveBeenLastCalledWith(["auto", "cool", "heat"])
-    fireEvent.keyDown(screen.getByRole("button", { name: "Reorder Heat" }), { key: "ArrowUp" })
+    fireEvent.click(screen.getByRole("button", { name: "Move Heat up" }))
     expect(onChange).toHaveBeenLastCalledWith(["cool", "heat", "auto"])
+    expect(screen.queryByRole("menu")).toBeNull()
   })
 
-  it("arrow keys stop at the ends and say where the item went", () => {
+  it("the chevrons stop at the ends and say where the item went", () => {
     const onChange = draw(list(), ["cool", "auto"])
-    fireEvent.keyDown(screen.getByRole("button", { name: "Reorder Cool" }), { key: "ArrowUp" })
-    fireEvent.keyDown(screen.getByRole("button", { name: "Reorder Auto" }), { key: "ArrowDown" })
-    expect(onChange).not.toHaveBeenCalled()
-    fireEvent.keyDown(screen.getByRole("button", { name: "Reorder Cool" }), { key: "ArrowDown" })
+    expect(screen.getByRole("button", { name: "Move Cool up" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Move Auto down" })).toBeDisabled()
+    fireEvent.click(screen.getByRole("button", { name: "Move Cool down" }))
+    expect(onChange).toHaveBeenCalledWith(["auto", "cool"])
     expect(screen.getByText("Cool moved to position 2 of 2.")).toHaveAttribute("role", "status")
+  })
+
+  it("unticked rows have no chevrons and the drag handle is not a tab stop", () => {
+    draw(list(), ["cool"])
+    expect(screen.queryByRole("button", { name: /Move Heat/ })).toBeNull()
+    expect(screen.queryByRole("button", { name: /Reorder/ })).toBeNull()
   })
 
   it("fixed choices the unit doesn't offer can't be ticked", () => {
