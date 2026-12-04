@@ -436,6 +436,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
         {picked ? <WidgetInspector key={picked.widget.id}
             selectedCount={widgetIds.length}
             widget={picked.widget} page={picked.page} pages={pages}
+            profile={pageProfile(configuration, picked.page, orientation)}
             placement={findPlacement(picked.page, orientation, picked.widget.id)} resources={resources} entry={catalog.get(picked.widget.definitionId)}
             parked={parkedFootprint(draft.parking, orientation, picked.widget.id, footprintsFor(catalog.get(picked.widget.definitionId)))}
             parkedAt={findPlacement(picked.page, orientation, picked.widget.id) ? undefined
