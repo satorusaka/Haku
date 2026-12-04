@@ -1,6 +1,6 @@
 # ADR-036 · Device parts and option icons from the integration
 
-**Status** · Proposed, 4 December 2026. Amends [ADR-033](ADR-033-generic-controls-and-basic-widgets.md) (what reports the generic controls) and [ADR-016](ADR-016-v1-extensions.md) (the adapter's resource description).
+**Status** · Accepted by the project owner on 4 December 2026. Amends [ADR-033](ADR-033-generic-controls-and-basic-widgets.md) (what reports the generic controls), [ADR-016](ADR-016-v1-extensions.md) (the adapter's resource description) and [ADR-031](ADR-031-widget-sdk-and-style-system.md) (the capability schema language gains maps).
 
 ## Context
 
