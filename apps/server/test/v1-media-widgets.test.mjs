@@ -104,7 +104,8 @@ test('built-in Media and Calendar widgets show Home Assistant players and calend
   const integration = await owner('POST', '/integrations', { name: 'Home', kind: 'home-assistant', endpoint: fixture.origin, credential: fixture.credential }, 201)
   const resources = await waitFor(async () => {
     const { items } = await owner('GET', `/integrations/${integration.id}/resources`)
-    return items.length === 3 && items.every(item => item.availability === 'ready') && items
+    // The speaker's volume is a part of its own (ADR-036).
+    return items.length === 4 && items.every(item => item.availability === 'ready') && items
   })
   const player = resources.find(item => item.label === 'Kitchen speaker')
   const family = resources.find(item => item.label === 'Family')
