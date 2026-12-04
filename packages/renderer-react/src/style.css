@@ -435,7 +435,12 @@
 [data-haku-display-theme] .hd2-stack[data-axis="horizontal"] > .hd2-button:not([data-presentation]):has(> .hd2-icon:only-child) {
   --hd2-glyph-target: max(44px, calc(var(--hd2-cell) * 2 / 3));
   flex: none; width: var(--hd2-glyph-target);
+  /* In height it takes only its glyph's room: the 44 px target reaches past the row, so rows sit as close as their
+     glyphs and a top row's glyph lines up with the tile's inset (HAK-162). */
+  margin-block: calc((var(--hd2-icon) - 44px) / 2);
 }
+/* A row made only of targets that fills the tile keeps its full height. */
+[data-haku-display-theme] .hd2 > .hd2-stack[data-axis="horizontal"]:not(:has(> :not(.hd2-button))) > .hd2-button { margin-block: 0; }
 [data-haku-display-theme] .hd2-stack[data-axis="horizontal"] > .hd2-button:not([data-presentation]):has(> .hd2-icon:only-child):first-child {
   margin-inline-start: calc((var(--hd2-icon) - var(--hd2-glyph-target)) / 2);
 }
@@ -548,6 +553,10 @@
 [data-haku-display-theme] .hd2-range-hit { display: flex; flex: 1; align-items: center; align-self: stretch; min-width: 0; min-height: 44px; cursor: pointer; }
 /* A vertical hit box keeps its 44 px but lends 9 px a side to its neighbours and the tile's padding, so the groove's
    lane sits 20 px from the tile edge (Haku DS "Slider study · vertical") and the text beside it keeps its width. */
+/* A horizontal inline slider takes 16 px of height, its glyphs' size; its 44 px hit area reaches past the row (HAK-162). */
+[data-haku-display-theme] .hd2-slider:not([data-axis="vertical"]) .hd2-range-hit {
+  height: 44px; min-height: 0; margin-block: calc((var(--hd2-space) * 4 - 44px) / 2);
+}
 [data-haku-display-theme] .hd2-slider[data-axis="vertical"] .hd2-range-hit { flex-direction: column; min-height: 0; min-width: 44px; margin-inline: -9px; }
 [data-haku-display-theme] .hd2-slider[aria-disabled] .hd2-range-hit { cursor: default; }
 [data-haku-display-theme] .hd2-range-end { flex: none; display: grid; place-items: center; min-width: 16px; min-height: 16px; color: var(--hd2-secondary); }

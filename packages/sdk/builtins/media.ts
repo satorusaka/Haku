@@ -21,8 +21,10 @@ const transport = HStack([
   next,
 ], { id: 'transport', gap: 0, justify: 'between' })
 
-// The bar scrubs to a position where the player reports supports.seek, and stays read-only elsewhere.
-const progress = (showTimes = false) => templates.mediaProgress('media', showTimes, { seek: true })
+// Where it shows the times, the bar scrubs to a position if the player reports supports.seek; the elapsed time shows
+// where a drag lands. The compact layouts keep a read-only bar: they have no times to show, and no room for a 44 px
+// scrub band beside their transport.
+const progress = (showTimes = false) => templates.mediaProgress('media', showTimes, { seek: showTimes })
 const power = Button('media', 'setPower', {
   icon: { name: 'power' }, args: { isOn: not(bind('media.isOn')) }, when: and(setting('powerButton'), bind('media.supports.setPower')),
 })
@@ -48,7 +50,7 @@ export default defineWidget({
       padding: 2.5,
       root: HStack([artwork, details({ grow: true }), HStack([playPause, next], { id: 'compact-transport', gap: 0, justify: 'end', inset: 1.5 })], { gap: 3 }),
     },
-    '4x2': templates.Media({ input: 'media', label: player, seek: true })['4x2'],
+    '4x2': templates.Media({ input: 'media', label: player })['4x2'],
     '4x4': {
       // 16 px on every side: the end glyphs, the text and the progress all line up 16 px in, and the times sit 16 px up.
       padding: 4,
@@ -57,29 +59,26 @@ export default defineWidget({
         HStack([Icon('speaker'), Label(player, { ...singleLine, color: 'primary', grow: true }), power], { id: 'player-header', gap: 1.5 }),
         Spacer(),
         HStack([details({ grow: true }), transport], { gap: 1 }),
+        // The bar's scrub band and the transport targets sit 44 px apart, centre to centre; the spacer above takes up the slack.
         progress(true),
-      ], { gap: 3, align: 'stretch' }),
+      ], { gap: 6, align: 'stretch' }),
     },
     '6x3': {
       padding: 5,
       root: HStack([
         artwork,
         VStack([
-          // Two groups pushed apart, so the visible rows (text, bar, glyphs, groove) sit about 24 px apart: the glyph and
-          // the groove each sit inside a 44 px target, so those rows touch while the text and the bar keep a gap.
           VStack([
-            VStack([
-              Title(join(' — ', title, artist), singleLine),
-              Label(status, { ...singleLine, when: status }),
-              Label(player, { ...singleLine, when: not(status) }),
-            ], { gap: 0.5 }),
-            progress(true),
-          ], { gap: 6, align: 'stretch' }),
-          VStack([
-            // The transport keeps its natural width, centred under the progress.
-            HStack([transport], { gap: 0, justify: 'center' }),
-            volume,
-          ], { gap: 0, align: 'stretch' }),
+            Title(join(' — ', title, artist), singleLine),
+            Label(status, { ...singleLine, when: status }),
+            Label(player, { ...singleLine, when: not(status) }),
+          ], { gap: 0.5 }),
+          progress(true),
+          // The transport keeps its natural width, centred under the progress.
+          HStack([transport], { gap: 0, justify: 'center' }),
+          volume,
+        // Evenly spaced rows over the artwork's height; the glyphs and the groove take only their own height, so the
+        // volume sits at the artwork's bottom edge with its target reaching into the inset.
         ], { gap: 0, align: 'stretch', justify: 'between', grow: true }),
       ], { gap: 4, align: 'stretch' }),
     },
@@ -88,15 +87,15 @@ export default defineWidget({
       root: VStack([
         VStack([Image(bind('media.artwork'), { fit: 'fill', aspect: 'square' })], { id: 'cover', gap: 0, grow: true }),
         VStack([
-          // About 14 px between the visible blocks: the text and the bar, the times and the glyphs. The glyph row and the
-          // volume touch, as each sits inside a 44 px target.
+          // 14 px between the text and the bar and between the times and the glyphs. The glyphs and the groove sit
+          // 44 px apart, centre to centre, so their targets meet without overlapping.
           VStack([details({ align: 'center', gap: 0.5 }), progress(true)], { gap: 3.5, align: 'stretch' }),
           VStack([
             // Power and an empty slot of the same width either side, so the transport sits in the middle.
             HStack([HStack([power], { gap: 0, grow: true }), transport, HStack([Spacer()], { gap: 0, grow: true })], { id: 'player-controls', gap: 0 }),
             volume,
-          ], { gap: 0, align: 'stretch' }),
-        ], { gap: 1, align: 'stretch', inset: 1 }),
+          ], { gap: 6, align: 'stretch' }),
+        ], { gap: 3.5, align: 'stretch', inset: 1 }),
       ], { gap: 3.5, align: 'stretch' }),
     },
   },

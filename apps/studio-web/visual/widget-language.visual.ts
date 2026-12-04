@@ -40,6 +40,32 @@ test.describe("widget language v2", () => {
     })
   }
 
+  // Glyph rows take only their glyphs' height (HAK-162), but every target keeps 44 px, stays in its tile and never
+  // overlaps another.
+  test("Media targets keep 44 px without overlapping", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 520 })
+    await page.goto(`${display}?media`)
+    const tiles = page.locator('[data-board="home-solid-dark"] [data-tile^="Media "] > .hd2')
+    await expect(tiles).toHaveCount(6)
+    const problems = await tiles.evaluateAll(items => items.flatMap(tile => {
+      const name = tile.getAttribute("data-footprint")
+      const box = tile.getBoundingClientRect()
+      const targets = [...tile.querySelectorAll(".hd2-button, .hd2-range-hit")].map(item => item.getBoundingClientRect())
+      const found: string[] = []
+      targets.forEach((a, i) => {
+        if (a.width < 43.5 || a.height < 43.5) found.push(`${name} target ${i} is ${a.width} × ${a.height}`)
+        if (a.top < box.top - 0.5 || a.bottom > box.bottom + 0.5 || a.left < box.left - 0.5 || a.right > box.right + 0.5) found.push(`${name} target ${i} leaves the tile`)
+        targets.slice(i + 1).forEach((b, j) => {
+          const x = Math.min(a.right, b.right) - Math.max(a.left, b.left)
+          const y = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
+          if (x > 0.5 && y > 0.5) found.push(`${name} targets ${i} and ${i + j + 1} overlap by ${x} × ${y}`)
+        })
+      })
+      return found
+    }))
+    expect(problems).toEqual([])
+  })
+
   test("Media keeps playback timing in place while idle or paused", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 520 })
     await page.goto(`${display}?media`)
