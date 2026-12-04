@@ -7355,7 +7355,7 @@
                 "type": "null"
               }
             ],
-            "description": "The icon the integration suggests for the resource, a name from the Haku icon set (v2IconNames, drawn with Phosphor). Included in available resource lists; Studio starts a bound widget's icon setting with it."
+            "description": "The icon the integration suggests for the resource, a name from the Haku icon set (v2IconNames, drawn on the Display with Material Symbols Rounded). Included in available resource lists; Studio starts a bound widget's icon setting with it."
           },
           "partOf": {
             "type": "string",

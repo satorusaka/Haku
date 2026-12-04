@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
@@ -8,7 +9,12 @@ const devServer = process.env.HAKU_DEV_SERVER ?? 'https://127.0.0.1:8443'
 
 export default defineConfig(({ mode }) => ({
   base: '/studio/',
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), {
+    name: 'haku-third-party-notices', apply: 'build',
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'THIRD_PARTY_NOTICES.md', source: readFileSync(new URL('../../THIRD_PARTY_NOTICES.md', import.meta.url)) })
+    },
+  }],
   build: mode === 'visual' ? {
     outDir: 'dist-visual',
     rolldownOptions: { input: ['index.html', '__kit/preview.html'] },

@@ -54,7 +54,7 @@ The surface is chosen per page. Themes, page backgrounds and widget content stay
 
 A layout with a state line binds it to `status`: while the widget has a status (Sending, Rejected, Stale, No data and the rest) the line shows it, led by a tone dot, in place of the state, and the tile carries no tag. A layout without one shows a small mark in the top end corner, inside the corner's curve and outside the content, so it never covers a name, value or control: a triangle for a warning, a crossed circle for a failure, a dot for the rest. Its words stay in the accessible name and tooltip. A stepper with no reported value shows a dash, not the range's minimum, and waits for a value before stepping.
 
-The [display contract](../decisions/ADR-012-mvp-display-contract.md) governs cache, readiness and commands. Don't re-enable a control until the display has fresh state and the server allows the action. Status always carries a word or icon, never colour alone. A lit switch or slider fills its glyph; a glyph in a lit chip stays Regular ([ADR-034](../decisions/ADR-034-phosphor-icons.md)).
+The [display contract](../decisions/ADR-012-mvp-display-contract.md) governs cache, readiness and commands. Don't re-enable a control until the display has fresh state and the server allows the action. Status always carries a word or icon, never colour alone. The renderer uses Material Symbols Rounded. Lit switches, sliders and chips use Fill. Line-only Material glyphs keep their shape in both switch states ([ADR-037](../decisions/ADR-037-split-icon-system.md)).
 
 ## Chrome
 

@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { TrashIcon, PencilSimpleIcon } from "@phosphor-icons/react"
+import { Delete02Icon, Edit02Icon } from "@hugeicons/core-free-icons"
 import { useId, useRef, useState, type FormEvent } from "react"
 import { useNavigate } from "react-router"
 import { studioApi, type Display } from "@/api/client"
@@ -25,9 +25,9 @@ export function DisplayActions({ display }: { display: Display }) {
   }
   return <>
     <ActionMenu label="Display actions" triggerRef={trigger}>
-      <MenuItem closeOnClick onClick={() => show("rename")}><StudioIcon icon={PencilSimpleIcon} />Rename display</MenuItem>
+      <MenuItem closeOnClick onClick={() => show("rename")}><StudioIcon icon={Edit02Icon} />Rename display</MenuItem>
       <MenuSeparator />
-      <MenuItem closeOnClick variant="destructive" onClick={() => show("retire")}><StudioIcon icon={TrashIcon} />Retire display</MenuItem>
+      <MenuItem closeOnClick variant="destructive" onClick={() => show("retire")}><StudioIcon icon={Delete02Icon} />Retire display</MenuItem>
     </ActionMenu>
     {action && <DisplayActionDialog display={display} retire={action === "retire"} open={open}
       setOpen={setOpen} onDismissed={() => setAction(null)} finalFocus={() => trigger.current} />}

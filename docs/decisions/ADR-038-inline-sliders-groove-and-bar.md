@@ -50,7 +50,7 @@ Media seeks only where it shows the times (4×4, 6×3, 4×6). The 2×2 and 4×2 
 
 ## Consequences
 
-- The built-in Media widget moves to 4.3.0 (migration 0064): groove volume with its glyphs, seekable progress where it shows times, and catalog spacing.
+- The built-in Media widget moves to 4.3.0 (migration 0066): groove volume with its glyphs, seekable progress where it shows times, and catalog spacing.
 - The target rule changes the layout of every published package with glyph-only buttons or inline sliders on its next render. Measured on the templates, home and custom boards, only Media tiles moved.
 - `presentation: "track"` keeps validating; new packages use `groove`.
 - `progress` gains `input`, `seek`, `seekable` and `axis`; `slider` gains `icons`. The validator checks seek like a slider's action, and rejects icons on a surface slider and seek on a progress inside a surface's content.

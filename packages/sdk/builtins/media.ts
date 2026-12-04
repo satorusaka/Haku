@@ -13,13 +13,9 @@ const artistOrStatus = [
 const details = (options: { grow?: boolean, align?: 'center', gap?: number } = {}) =>
   VStack([Title(title, singleLine), ...artistOrStatus], { id: 'track-details', gap: 0, ...options })
 const artwork = Image(bind('media.artwork'), { fit: 'fill' })
-const next = Button('media', 'next', { icon: { name: 'next' }, when: and(bind('media.supports.next'), not(idle)) })
+const next = templates.mediaSkip('media', 'next')
 const playPause = templates.mediaPlayPause('media')
-const transport = HStack([
-  Button('media', 'previous', { icon: { name: 'previous' }, when: and(bind('media.supports.previous'), not(idle)) }),
-  playPause,
-  next,
-], { id: 'transport', gap: 0, justify: 'between' })
+const transport = templates.mediaTransport('media')
 
 // Where it shows the times, the bar scrubs to a position if the player reports supports.seek; the elapsed time shows
 // where a drag lands. The compact layouts keep a read-only bar: they have no times to show, and no room for a 44 px

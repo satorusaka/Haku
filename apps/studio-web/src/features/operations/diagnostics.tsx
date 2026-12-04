@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { ArrowsClockwiseIcon as RefreshIcon, StethoscopeIcon as DiagnosticsIcon } from "@phosphor-icons/react"
+import { ReloadIcon as RefreshIcon, StethoscopeIcon as DiagnosticsIcon } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { Link } from "react-router"
 import { studioApi } from "@/api/client"

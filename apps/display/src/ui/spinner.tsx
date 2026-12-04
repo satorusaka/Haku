@@ -1,14 +1,15 @@
-import { Loader2Icon } from "./icons";
+import { SpinnerIcon } from "./icons";
 import type React from "react";
 import { cn } from "./utils";
 
 export function Spinner({
   className,
   ...props
-}: React.ComponentProps<typeof Loader2Icon>): React.ReactElement {
+}: React.ComponentProps<typeof SpinnerIcon>): React.ReactElement {
   return (
-    <Loader2Icon
+    <SpinnerIcon
       aria-label="Loading"
+      aria-hidden={false}
       className={cn("animate-spin", className)}
       role="status"
       {...props}

@@ -1,9 +1,9 @@
 import {
-  ArrowDownIcon,
-  ArrowUpIcon,
-  ArrowsClockwiseIcon as RefreshIcon,
-  MagnifyingGlassIcon as SearchIcon,
-} from "@phosphor-icons/react"
+  ArrowDown02Icon as ArrowDownIcon,
+  ArrowUp02Icon as ArrowUpIcon,
+  ReloadIcon as RefreshIcon,
+  Search01Icon as SearchIcon,
+} from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import type { ReactNode, Ref } from "react"
 import { Button } from "@/components/ui/button"

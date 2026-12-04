@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { withProfile, type FieldIssue } from "@haku/contracts"
 import { Link, useBeforeUnload, useBlocker, useHref, useParams } from "react-router"
-import { ArrowLeftIcon, ArrowsClockwiseIcon, UploadSimpleIcon } from "@phosphor-icons/react"
+import { ArrowLeft02Icon as ArrowLeftIcon, ReloadIcon as ArrowsClockwiseIcon, Upload04Icon as UploadSimpleIcon } from "@hugeicons/core-free-icons"
 import { RequestError } from "@haku/browser"
 import { studioApi, type Draft, type Revision } from "@/api/client"
 import { problemMessage } from "@/api/errors"
@@ -344,9 +344,9 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, re
     }
   }
   const versionSwitch = <SegmentedControl role="group" aria-label="Editor version" className="editor-versions">
-    <SegmentedControlItem aria-pressed={view === "published"} data-pressed={view === "published" || undefined}
+    <SegmentedControlItem aria-pressed={view === "published"} data-pressed={view === "published" || undefined} className="aria-pressed:text-active-tool"
       onClick={() => setView("published")}><span aria-hidden className="size-1.5 rounded-full bg-haku-positive" />Live</SegmentedControlItem>
-    <SegmentedControlItem aria-pressed={view === "draft"} data-pressed={view === "draft" || undefined}
+    <SegmentedControlItem aria-pressed={view === "draft"} data-pressed={view === "draft" || undefined} className="aria-pressed:text-active-tool"
       onClick={() => setView("draft")}>Draft</SegmentedControlItem>
   </SegmentedControl>
   return <>
