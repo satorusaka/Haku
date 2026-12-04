@@ -3,7 +3,7 @@ import { BackgroundsFixture, LightFixture, PrimitivesFixture, StyleMatrixFixture
 import '@haku/renderer-react/style.css'
 import './react-runtime.css'
 import { CustomFixture, TemplatesFixture, type Theme } from './templates-fixture.tsx'
-import { climateTiles, HomeFixture, mediaTiles } from './home-fixture.tsx'
+import { climateTiles, HomeFixture, iconReviewTiles, mediaTiles } from './home-fixture.tsx'
 import { ShaderThumbs } from './shader-thumbs.tsx'
 import { BuiltinsFixture } from './builtins-fixture.tsx'
 
@@ -20,6 +20,7 @@ const keyColor = params.get('key') ?? undefined
 // /display/fixture?home&theme=solid-dark rebuilds the Home · Final v2 board from the built-ins (HAK-140).
 createRoot(document.getElementById('app')!).render(params.has('templates')
   ? <TemplatesFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} keyColor={keyColor} lowPower={params.has('lowPower')} night={params.has('night')} />
+  : params.has('iconReview') ? <HomeFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} tiles={iconReviewTiles(!params.has('off'))} />
   : params.has('home') ? <HomeFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} keyColor={keyColor} lowPower={params.has('lowPower')} />
   : params.has('climate') ? <HomeFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} keyColor={keyColor} tiles={climateTiles} />
   : params.has('media') ? <HomeFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} keyColor={keyColor} lowPower={params.has('lowPower')}

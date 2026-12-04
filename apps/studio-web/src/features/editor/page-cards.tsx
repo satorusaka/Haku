@@ -3,7 +3,7 @@ import { closestCenter, DndContext, PointerSensor, useSensor, useSensors, type D
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers"
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { SquaresFourIcon, DotsSixVerticalIcon, HouseIcon } from "@phosphor-icons/react"
+import { DashboardSquare01Icon as SquaresFourIcon, DragDropVerticalIcon as DotsSixVerticalIcon, Home01Icon as HouseIcon } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"

@@ -56,7 +56,7 @@ Nodes come from five families:
 
 An `icon` (on an icon node, a chip toggle or a button) is `{ "name": … }` from the Haku icon set, `{ "asset": … }`, or `{ "setting": … }`: the icon a string setting names, so the Owner can pick it in Studio. The setting must be declared with kind `icon` ([ADR-033](../decisions/ADR-033-generic-controls-and-basic-widgets.md), [ADR-035](../decisions/ADR-035-declared-settings.md)).
 
-The Haku icon set is [Phosphor](https://phosphoricons.com) (MIT), drawn in Regular with a Fill weight for state, plus Haku's own blinds, curtains and power-socket glyphs. Icons draw Regular by default. An icon node's optional `fill` expression draws the filled glyph when it is true, for a state the glyph alone shows, such as `{ "bind": "lock.isLocked" }`. The renderer fills a glyph on a lit switch or slider surface. A glyph in a chip (an icon switch, or a chip toggle such as Climate's power) stays Regular, because the lit chip already shows the state. Media transport glyphs (`play`, `pause`, `next`, `previous`) are always filled. Bundled icons draw as they are.
+The renderer draws Haku names as Material Symbols Rounded ([ADR-037](../decisions/ADR-037-split-icon-system.md)). Outline is the default. An icon node can set `fill` for a state the glyph shows, such as `{ "bind": "lock.isLocked" }`. Lit switch, slider and chip icons use Fill. A line-only Material glyph keeps its outline in both switch states. Media transport is always filled. Bundled icons draw as supplied.
 - **Data:** `repeat`, `gridRepeat`
 - **Drawing:** `shape`, `ring`, `bar`, `sparkline`, `chart`
 - **Controls:** `toggle`, `button`, `slider`, `stepper`
@@ -144,7 +144,7 @@ These nodes and options come with [ADR-035](../decisions/ADR-035-declared-settin
 
 **Nested regions.** See Surface controls above and the amendment to [ADR-032](../decisions/ADR-032-surface-controls-and-widget-finish.md).
 
-**Icons.** The Haku icon set gains `chevron-up` and `chevron-down` (Phosphor `caret-up` and `caret-down`), `climate-auto` (`thermometer-simple`) and `heat-cool` (`arrows-down-up`), each in Regular and Fill.
+**Icons.** The climate controls use the Haku names `chevron-up`, `chevron-down`, `climate-auto` and `heat-cool`. The shared renderer supplies their artwork.
 
 ### Visual change for packages published before ADR-032
 

@@ -1,4 +1,4 @@
-import { ArrowRightIcon, QrCodeIcon, GearSixIcon } from "@phosphor-icons/react"
+import { ArrowRight02Icon, QrCode01Icon, Settings02Icon } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { useRef, useState } from "react"
 import { Link } from "react-router"
@@ -16,11 +16,11 @@ export function DisplayRowActions({ display, isOwner, onPair }: {
   const [settings, setSettings] = useState(false)
   return <><ActionMenu label={`Actions for ${display.name}`} triggerRef={trigger}>
     <MenuLinkItem render={<Link to={`/displays/${display.id}`} />}>
-      <span className="flex-1">View display details</span><StudioIcon icon={ArrowRightIcon} />
+      <span className="flex-1">View display details</span><StudioIcon icon={ArrowRight02Icon} />
     </MenuLinkItem>
-    <MenuItem closeOnClick onClick={() => setSettings(true)}><StudioIcon icon={GearSixIcon} />Display settings</MenuItem>
+    <MenuItem closeOnClick onClick={() => setSettings(true)}><StudioIcon icon={Settings02Icon} />Display settings</MenuItem>
     <MenuItem disabled={!isOwner} onClick={() => onPair(display, trigger.current)}>
-      <StudioIcon icon={QrCodeIcon} />Pair display
+      <StudioIcon icon={QrCode01Icon} />Pair display
       {!isOwner && <span className="ms-auto text-xs">Owner only</span>}
     </MenuItem>
   </ActionMenu>

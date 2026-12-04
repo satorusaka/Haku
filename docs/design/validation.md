@@ -40,6 +40,8 @@ After reconciliation and foundation work, the owner approves these four screens 
 - Verify with a keyboard or screen reader where applicable. Check both visible state labels and actionable focus.
 - Check actual fixture and resource support before adding controls or presenting a recipe as shipped.
 
+For the icon split, capture 800×480 dark, light and greyscale state pairs for lights, switches, a lock, climate, media and blinds. Review Studio’s Displays list, editor in a selected state, and pair dialog. Compare the picker and canvas against the same calibrated Display rendering. Update reviewed screenshot baselines after the owner approves the reference views (ADR-037).
+
 ## Choices for design review
 
-Review the Display palette (Cyan default key), type (Geist and Geist Mono) and icons (Phosphor Regular and Fill, and the provisional blinds, curtains and power-socket glyphs) against real states on real screens. Review the device settings entry, gesture rules, and surface treatments on the reference display. Full Page slots, template names, expansion of the widget catalog, and the wider public SDK can be refined after those core views.
+Review the Display palette (Cyan default key), type (Geist and Geist Mono) and Material Symbols Rounded (including native blinds, curtains and outlet) against real states on real screens. Review the device settings entry, gesture rules, and surface treatments on the reference display. Full Page slots, template names, expansion of the widget catalog, and the wider public SDK can be refined after those core views.

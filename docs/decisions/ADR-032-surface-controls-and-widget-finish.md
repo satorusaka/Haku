@@ -65,7 +65,7 @@ A widget may set its own background: an album colour for Media, a condition colo
 | Case | How comparable systems handle it | Rule |
 | --- | --- | --- |
 | Stale, unavailable, pending, failed and read-only | Apple Home greys the tile and shows "No Response"; Home Assistant shows "Unavailable" and disables the tile | Stale and unavailable dim the whole tile to 45% and drop the lit tint to an outline; pending flips at once and shows SENDING after the delay; failed returns to the reported state with its tag; read-only keeps the state and drops pressed depth |
-| 1×1 switch state | Control Center changes the glyph as well as the fill | The icon changes too (filled glyph when on), so state never rests on colour alone. A glyph in a lit chip stays Regular ([ADR-034](ADR-034-phosphor-icons.md)) |
+| 1×1 switch state | Control Center changes the glyph as well as the fill | Use Fill where it changes shape. Line-only Material glyphs keep their outline and use the surface or chip to show state ([ADR-037](ADR-037-split-icon-system.md)) |
 | Swipe starting on a switch or button | Control Center pages over buttons; sliders keep the drag | Only sliders capture drags. A drag starting on any other control pages and doesn't fire it |
 | Slider maths | Control Center: the full tile length covers the full range, relative to where the finger starts | Full tile length equals the full range; values snap to the capability's step; the value shows large while dragging; one command on release, plus throttled updates while dragging for lights |
 | Slider at zero | Apple Home and Home Assistant treat brightness 0 as off | Dragging to 0 turns the light off; tapping restores the last level |

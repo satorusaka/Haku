@@ -3,7 +3,8 @@
 import { useEffect, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { v2SettingDefaults, type V2IconRef, type V2WidgetNode } from '@haku/contracts'
 import { display, evaluate, repeatEntries, truthy, type RepeatEntry, type Scope } from './expressions.ts'
-import { namedIcons, type IconData, type IconWeight } from './icons.ts'
+import { HakuIcon, NamedIconSvg } from './haku-icon.tsx'
+import { chromeIcons, namedIcons, transportIcons, type IconData, type IconWeight } from './icons.ts'
 import { listOptions, optionLabel, stepOption } from './list-stepper.ts'
 import { available, controlArgument, renderNode, resolveColor, Transition, type Context } from './widget.tsx'
 
@@ -33,20 +34,24 @@ function within(context: Context, item: unknown, index: number, entry?: RepeatEn
 const holdGesture = { onPointerDown: (event: PointerEvent) => event.stopPropagation() }
 
 /**
- * A named icon in Regular or Fill (Phosphor's 256 grid), or a bundled SVG. Fill marks a state the glyph shows: a lit
- * switch, an active chip, or an icon node whose `fill` is true. Media transport glyphs are always filled.
+ * A named 24-unit Material icon or a bundled SVG with its own viewBox.
  */
-export function Icon({ data, weight = 'regular', label, color, size }: { data: IconData | string | undefined; weight?: IconWeight; label?: string; color?: string; size?: 'small' }) {
+export function Icon({ data, weight = 'regular', label, color, size, switchCue }: { data: IconData | string | undefined; weight?: IconWeight; label?: string; color?: string; size?: 'small'; switchCue?: boolean }) {
   if (!data) return null
+  // Line-only Material glyphs communicate state through the switch surface or chip.
+  const needsMark = switchCue && (typeof data === 'string' || transportIcons.has(data)
+    || weight === 'regular' && (data.fill.length !== data.regular.length
+      || data.fill.some((path, index) => path !== data.regular[index])))
+  if (needsMark) return <span className="hd2-icon hd2-switch-glyph" data-size={size}>
+    <Icon data={data} weight={weight} label={label} color={color} size={size} />
+    <HakuIcon name="check-small" className="hd2-switch-mark" />
+  </span>
   if (typeof data === 'string') {
     // Bundled icons were checked at import (no scripts, handlers or external links) and draw in currentColor.
     return <span className="hd2-icon" data-size={size} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}
       style={{ color }} dangerouslySetInnerHTML={{ __html: data }} />
   }
-  return <svg className="hd2-icon" viewBox="0 0 256 256" fill="currentColor" data-weight={weight} data-size={size} role={label ? 'img' : undefined} aria-label={label}
-    aria-hidden={label ? undefined : true} style={{ color }}>
-    {data[weight].map((d, index) => <path key={index} d={d} />)}
-  </svg>
+  return <NamedIconSvg className="hd2-icon" paths={data[weight]} data-weight={weight} data-size={size} label={label} style={{ color }} />
 }
 
 /** An icon's drawing: a named Haku icon, a bundled asset, or the Haku icon a setting names (its default when unknown). */
@@ -104,10 +109,14 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
         {node.children.map((child, index) => renderNode(child, context, `${path}.${index}`))}
       </div>
     case 'icon': {
-      // A lit switch or slider surface fills its glyph, so state never rests on colour alone (ADR-032). An icon switch's
-      // chip is the exception: its lit chip shows the state and the glyph stays Regular.
-      const filled = node.fill === undefined ? !!context.surface?.lit && !context.surface.chip : truthy(evaluate(node.fill, context.scope))
-      const icon = <Icon key={path} data={iconData(node.icon, context)} weight={filled ? 'fill' : 'regular'} size={node.size} color={resolveColor(node.color, context, node.accent, 'fill')} />
+      const filled = node.fill === undefined ? context.surface?.lit : truthy(evaluate(node.fill, context.scope))
+      let data = iconData(node.icon, context)
+      if (context.surface?.closedCover) {
+        if (data === namedIcons.blinds) data = chromeIcons['blinds-closed']
+        if (data === namedIcons.curtains) data = chromeIcons['curtains-closed']
+      }
+      const icon = <Icon key={path} data={data} weight={filled ? 'fill' : 'regular'} size={node.size}
+        color={resolveColor(node.color, context, node.accent, 'fill')} switchCue={context.surface?.switchCue} />
       // On an icon switch the glyph sits in a 40 px chip, lit with the key when the switch is on (ADR-032).
       return context.surface?.chip ? <span key={path} className="hd2-chip" data-lit={context.surface.lit || undefined}>{icon}</span> : icon
     }

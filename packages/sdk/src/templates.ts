@@ -393,13 +393,14 @@ export const weatherContainer = (input: string) => ({
   background: { kind: 'color' as const, color: match(bind(`${input}.condition`), weatherColors), fallback: { palette: 'weather' } },
 })
 
-/** The condition's glyph, one icon drawn by condition. */
-export function weatherIcon(condition: Expr): V2WidgetNode[] {
+/** The condition glyph. Pass the rendered slot size for a large weather presentation. */
+export function weatherIcon(condition: Expr, slotSizePx = 24): V2WidgetNode[] {
   const glyphs: [V2IconName, string[]][] = [
     ['sun', ['sunny']], ['moon', ['clear-night']], ['sun-cloud', ['partly-cloudy']], ['cloud', ['cloudy', 'fog']], ['alert', ['exceptional']],
     ['rain', ['rainy', 'pouring', 'lightning-rainy']], ['flash', ['lightning']], ['snow', ['snowy', 'snowy-rainy', 'hail']], ['wind', ['windy']],
   ]
-  return glyphs.map(([icon, conditions]) => Icon(icon, { when: conditions.length === 1 ? eq(condition, conditions[0]!) : or(...conditions.map(item => eq(condition, item))) }))
+  const weight = slotSizePx >= 48 ? { fill: true } as const : {}
+  return glyphs.map(([icon, conditions]) => Icon(icon, { ...weight, when: conditions.length === 1 ? eq(condition, conditions[0]!) : or(...conditions.map(item => eq(condition, item))) }))
 }
 
 /** How many of a column's eight dots light for a chance of rain: one per eighth, the bottom one for any chance at all (listed top first). */

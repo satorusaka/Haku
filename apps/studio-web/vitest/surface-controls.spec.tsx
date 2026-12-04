@@ -201,6 +201,38 @@ describe('slider', () => {
 describe('switch', () => {
   const toggle: V2WidgetNode = { type: 'toggle', input: 'x', action: 'setPower', value: { bind: 'x.isOn' } }
 
+  it.each(['wifi', 'power'] as const)('keeps the outline-only %s glyph in both 1×1 switch states', name => {
+    for (const isOn of [false, true]) {
+      const withIcon: V2WidgetNode = { ...toggle, content: [{ type: 'icon', icon: { name } }] }
+      mount('light.test-dimmer.v1', '1x1', withIcon, { isOn }, ['setPower'])
+      const control = screen.getByRole('switch')
+      expect(control).toHaveAttribute('aria-checked', String(isOn))
+      expect(control.querySelector('.hd2-switch-mark')).toBeNull()
+      expect(control.querySelector('.hd2-icon path')).toHaveAttribute('d', displayIcons[name].regular[0])
+      cleanup()
+    }
+  })
+
+  it('keeps the separate cue when a switch uses an always-filled transport glyph', () => {
+    mount('light.test-dimmer.v1', '1x1', { ...toggle, content: [{ type: 'icon', icon: { name: 'play' } }] }, { isOn: true }, ['setPower'])
+    expect(screen.getByRole('switch').querySelector('.hd2-switch-mark')).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('keeps a bundled SVG viewBox while adding a check when it is on', () => {
+    const manifest: V2WidgetPackage = {
+      formatVersion: 2, key: 'test.asset-switch', release: '1.0.0', title: 'Asset switch',
+      inputs: { x: { capability: 'light.test-dimmer.v1' } }, settings: {},
+      assets: { icons: { custom: '<svg viewBox="0 0 32 32"><path d="M0 0h32v32H0z"/></svg>' } },
+      layouts: [{ footprint: '1x1', root: { ...toggle, content: [{ type: 'icon', icon: { asset: 'custom' } }] } }],
+    }
+    render(<WidgetV2 widget={widget} manifest={manifest} cols={1} rows={1} capabilities={capabilities}
+      state={{ instanceId: widget.id, availableActions: [], inputs: { x: {
+        availability: 'ready', receivedAt: '2026-12-03T00:00:00.000Z', value: { isOn: true },
+      } } }} />)
+    expect(document.querySelector('.hd2-switch-glyph svg[viewBox="0 0 32 32"]')).toBeInTheDocument()
+    expect(document.querySelector('.hd2-switch-mark')).toHaveAttribute('viewBox', '0 0 24 24')
+  })
+
   it('fires on a tap but not when a drag starts on it', () => {
     const intents = mount('light.test-dimmer.v1', '2x1', toggle, { isOn: false }, ['setPower'])
     const surface = screen.getByRole('switch')

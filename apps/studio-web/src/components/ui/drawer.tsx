@@ -6,7 +6,11 @@ import { mergeProps } from "@base-ui/react/merge-props";
 import { Radio as RadioPrimitive } from "@base-ui/react/radio";
 import { RadioGroup as RadioGroupPrimitive } from "@base-ui/react/radio-group";
 import { useRender } from "@base-ui/react/use-render";
-import { CheckIcon, CaretRightIcon as ChevronRightIcon, XIcon as CloseIcon } from "@phosphor-icons/react";
+import {
+  Tick02Icon as CheckIcon,
+  ArrowRight01Icon as ChevronRightIcon,
+  Cancel01Icon as CloseIcon,
+} from "@hugeicons/core-free-icons";
 import { StudioIcon } from "@/components/haku/icon";
 import type React from "react";
 import { createContext, useContext } from "react";

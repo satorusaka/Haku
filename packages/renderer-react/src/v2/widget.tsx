@@ -28,7 +28,7 @@ export type Context = {
   /** Capability contracts, for the argument each control sends. */
   capabilities: V2CapabilityRegistry
   /** Set inside a surface control's content: whether the surface is lit, draws icons in a chip, or is being dragged. */
-  surface?: { lit?: boolean; chip?: boolean; dragging?: number }
+  surface?: { lit?: boolean; chip?: boolean; dragging?: number; switchCue?: boolean; closedCover?: boolean }
   /** The tone of the widget's status, for a line that shows it. */
   statusTone?: StatusTone
 }
@@ -235,8 +235,7 @@ function ChipToggle({ node, context, common }: { node: Extract<V2WidgetNode, { t
   const arg = controlArgument(context, node.input, node.action)
   const interactive = !!context.onIntent && !!arg && available(context, node.input, node.action)
   const ready = interactive && context.scope.inputs[node.input]?.availability === 'ready'
-  // The glyph stays Regular: the lit chip shows the state, as on an icon switch.
-  const glyph = <Icon data={iconFor(node.icon!, context)} />
+  const glyph = <Icon data={iconFor(node.icon!, context)} weight={isOn ? 'fill' : 'regular'} />
   if (!interactive) return <span {...common} className="hd2-chip" data-lit={isOn || undefined} aria-hidden>{glyph}</span>
   return <button {...common} type="button" role="switch" className="hd2-chip" data-lit={isOn || undefined} aria-checked={isOn} aria-disabled={!ready || undefined}
     aria-label={`${display(context.scope.settings.label ?? context.manifest.title)} ${node.action === 'setPower' ? 'power' : node.action}`}

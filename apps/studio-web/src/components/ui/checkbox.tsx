@@ -2,7 +2,7 @@
 
 import { Checkbox as CheckboxPrimitive } from "@base-ui/react/checkbox";
 import type React from "react";
-import { CheckIcon, MinusIcon } from "@phosphor-icons/react";
+import { Tick02Icon as CheckIcon, MinusSignIcon as MinusIcon } from "@hugeicons/core-free-icons";
 import { StudioIcon } from "@/components/haku/icon";
 import { cn } from "@/lib/utils";
 

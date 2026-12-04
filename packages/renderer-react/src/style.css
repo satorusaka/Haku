@@ -649,3 +649,8 @@
 [data-haku-display-theme] button.hd2-chip[data-lit] { background: var(--hd2-chip-on); }
 [data-haku-display-theme] button.hd2-chip:active:not([aria-disabled]) { transform: translateY(1px); filter: brightness(0.92); }
 [data-haku-display-theme] button.hd2-chip:focus-visible { outline: 2px solid var(--hd2-accent); outline-offset: 2px; }
+
+/* A 1×1 switch can mark bundled or deliberately fixed artwork (ADR-037). */
+[data-haku-display-theme] .hd2-icon.hd2-switch-glyph { position: relative; }
+[data-haku-display-theme] .hd2-icon.hd2-switch-glyph > .hd2-icon { width: 75%; height: 75%; align-self: end; justify-self: start; }
+[data-haku-display-theme] .hd2-switch-glyph > .hd2-switch-mark { position: absolute; inset-block-start: -12%; inset-inline-end: -18%; width: 78%; height: 78%; }
