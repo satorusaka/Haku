@@ -1,5 +1,5 @@
 import { v1PublicationIssues, type FieldIssue, type Orientation, type V1Configuration } from "@haku/contracts"
-import { UploadSimpleIcon } from "@phosphor-icons/react"
+import { Upload04Icon } from "@hugeicons/core-free-icons"
 import { orderedPages } from "@/features/displays/page-order"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
@@ -213,7 +213,7 @@ export function PublishReview({ name, configuration, live, resources, catalog, i
       <DialogFooter>
         <DialogClose render={<Button variant="ghost" disabled={busy} />}>Cancel</DialogClose>
         <Button variant="jade" disabled={busy || blocked || allIssues.length > 0 || changed.length === 0} onClick={onPublish}>
-          <StudioIcon icon={UploadSimpleIcon} />{busy ? "Publishing…" : "Publish"}
+          <StudioIcon icon={Upload04Icon} />{busy ? "Publishing…" : "Publish"}
         </Button>
       </DialogFooter>
     </DialogPopup>

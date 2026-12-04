@@ -1,11 +1,11 @@
 import { RequestError } from "@haku/browser"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import {
-  MagnifyingGlassIcon as SearchIcon,
-  UserPlusIcon,
-  UsersIcon,
-  ArrowsClockwiseIcon,
-} from "@phosphor-icons/react"
+  Search01Icon as SearchIcon,
+  UserAdd02Icon as UserPlusIcon,
+  UserMultiple02Icon as UsersIcon,
+  ReloadIcon,
+} from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { useId, useRef, useState, type FormEvent } from "react"
 import { useHref, useSearchParams } from "react-router"
@@ -118,7 +118,7 @@ export default function People() {
     </PageHeader>
     {loading ? <p role="status" className="px-4 py-4 sm:px-6 lg:px-10">Loading people…</p> :
       accounts.isError ? <EmptyState icon={<StudioIcon icon={UsersIcon} />} title="Couldn’t load people" description={problemMessage(accounts.error)}
-        action={<Button variant="outline" onClick={refresh}><StudioIcon icon={ArrowsClockwiseIcon} />Try again</Button>} /> :
+        action={<Button variant="outline" onClick={refresh}><StudioIcon icon={ReloadIcon} />Try again</Button>} /> :
       ownerOnly ? <EmptyState icon={<StudioIcon icon={UsersIcon} />} title="Just you so far"
         description="Invite Editors to arrange displays in the Spaces you choose." action={inviteButton()} /> : <>
         {invitations.isError && <Alert variant="error" className="mx-4 mb-4 sm:mx-6 lg:mx-10">
@@ -223,7 +223,7 @@ function InviteEditor({ open, setOpen, onDismissed, finalFocus }: OverlayState) 
     </div> : <form id={formId} className="grid gap-3" onSubmit={submit}>
       {spaces.isPending && <p role="status">Loading Spaces…</p>}
       {spaces.isError && <Alert variant="error"><p>{problemMessage(spaces.error)}</p>
-        <Button variant="outline" onClick={() => void spaces.refetch()}><StudioIcon icon={ArrowsClockwiseIcon} />Retry Spaces</Button></Alert>}
+        <Button variant="outline" onClick={() => void spaces.refetch()}><StudioIcon icon={ReloadIcon} />Retry Spaces</Button></Alert>}
       {spaces.isSuccess && active.length > 0 && <Field invalid={invalid && !picked.length}>
         <FieldLabel>Spaces</FieldLabel>
         <Select multiple items={items} value={picked.map(space => space.id)} onValueChange={setSelected} disabled={busy}>

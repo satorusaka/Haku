@@ -1,7 +1,7 @@
 "use client";
 
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
-import { CaretUpDownIcon as ChevronsUpDownIcon, XIcon } from "@phosphor-icons/react";
+import { UnfoldMoreIcon as ChevronsUpDownIcon, Cancel01Icon as XIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { StudioIcon } from "@/components/haku/icon";
 import * as React from "react";
 import { cn } from "@/lib/utils";
@@ -222,20 +222,7 @@ export function ComboboxItem({
       {...props}
     >
       <ComboboxPrimitive.ItemIndicator className="col-start-1">
-        <svg
-          aria-hidden="true"
-          fill="none"
-          height="24"
-          stroke="currentColor"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth="2"
-          viewBox="0 0 24 24"
-          width="24"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <path d="M5.252 12.7 10.2 18.63 18.748 5.37" />
-        </svg>
+        <StudioIcon icon={Tick02Icon} />
       </ComboboxPrimitive.ItemIndicator>
       <div className="wrap-anywhere col-start-2 min-w-0">{children}</div>
     </ComboboxPrimitive.Item>

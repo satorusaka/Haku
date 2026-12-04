@@ -28,7 +28,7 @@ A widget declares typed inputs. Each input names a capability, and any resource 
 | Colour | Semantic tokens and the key colour | A palette with light and dark values for each colour, contrast-checked at validation; which nodes are accents |
 | Type | Font families, and sizes derived from the cell pitch | Role, weight within the role, tabular digits, line limit |
 | Layout | Spacing scale and safe area | Stack, grid, overlay, alignment, content priority |
-| Icons | Haku icons by name: Hugeicons at first, Phosphor since [ADR-034](ADR-034-phosphor-icons.md) | Bundled monochrome SVG icons, sanitised and tintable |
+| Icons | Haku names rendered in Material Symbols Rounded ([ADR-037](ADR-037-split-icon-system.md)) | Bundled monochrome SVG icons, sanitised and tintable |
 | Motion | Page transitions, timing, and the Low power and reduced motion behaviour | A content transition for each node (crossfade, blur swap, slide or number roll). Images crossfade |
 
 Authors never set pixel sizes, font families or CSS. The first release uses Geist and Geist Mono only. A later release may let authors or displays choose from more fonts that Haku packages, never fonts bundled by a widget.

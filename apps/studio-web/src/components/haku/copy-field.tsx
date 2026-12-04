@@ -1,4 +1,4 @@
-import { CopyIcon } from "@phosphor-icons/react"
+import { Copy01Icon as CopyIcon } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import type { RefObject } from "react"
 import { Button } from "@/components/ui/button"
