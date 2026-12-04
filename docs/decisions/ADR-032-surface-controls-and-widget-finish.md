@@ -1,6 +1,6 @@
 # ADR-032 · Surface controls and widget finish
 
-**Status** · Accepted by the project owner on 1 December 2026. Amends [ADR-031](ADR-031-widget-sdk-and-style-system.md) (style system and primitives) and the Display runtime section of the [design direction](../design/direction.md). Design reference: Haku DS, page "Widget language v2".
+**Status** · Accepted by the project owner on 1 December 2026. Amends [ADR-031](ADR-031-widget-sdk-and-style-system.md) (style system and primitives) and the Display runtime section of the [design direction](../design/direction.md). Design reference: Haku DS, page "Widget language v2". Sliders and progress inside a tile, and the height glyph buttons take, are amended by [ADR-038](ADR-038-inline-sliders-groove-and-bar.md).
 
 ## Context
 

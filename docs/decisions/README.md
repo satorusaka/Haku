@@ -37,6 +37,7 @@
 | [ADR-034 · Phosphor icons for Studio and the display](ADR-034-phosphor-icons.md) | Accepted on 3 December 2026. Amends the icon set (ADR-031) and filled glyphs (ADR-032). |
 | [ADR-035 · Declared widget settings](ADR-035-declared-settings.md) | Proposed on 3 December 2026. Replaces `settingDefaults` (ADR-031) and amends icon settings (ADR-033). |
 | [ADR-036 · Device parts and option icons from the integration](ADR-036-device-parts-and-option-icons.md) | Accepted on 4 December 2026. Amends the generic controls (ADR-033), the adapter resource description (ADR-016) and the capability schema language (ADR-031). |
+| [ADR-038 · Inline sliders: groove and bar](ADR-038-inline-sliders-groove-and-bar.md) | Proposed on 5 December 2026. Amends sliders inside tiles and the touch-target rule (ADR-032); adds seek to `media.playback.v1`. |
 
 **Proposed** awaits a decision. **Accepted** records a decision approved by the project owner. **Superseded** remains as history and links to its replacement. **Rejected** records a considered decision that was declined.
 

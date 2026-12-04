@@ -92,7 +92,7 @@ A `progress` node can set `showTimes: true` to display elapsed and remaining tim
 
 A `progress` can also seek. Give it `input` (the media input), `seek` (the action, normally `seek`) and `seekable` (an expression, normally `{ "bind": "<input>.supports.seek" }`; true by default). When the player supports seeking and the action is available, the bar becomes a slider: a drag shows the time under the finger in the elapsed label and sends one `seek` with `{ position }` in seconds on release, and the bar holds that position until the player reports it. Arrow keys skip 5 s, Page Up and Page Down 30 s, Home and End go to the ends. Without seek support, an available action or a loaded track, it stays a read-only progress bar. `mediaProgress(input, showTimes, { seek: true })` in the SDK fills these in. Surface progress can't seek.
 
-A nested `slider` (one inside a tile, not at the layout root) is an inline range. Its `presentation` picks the look:
+A nested `slider` (one inside a tile, not at the layout root) is an inline range ([ADR-038](../decisions/ADR-038-inline-sliders-groove-and-bar.md)). Its `presentation` picks the look:
 
 - `groove`: for values you set, such as Media volume. A 14 px recessed groove with a secondary fill up to the level and a 2 px edge line. While dragging, it grows by 4 px and shows the value beside the edge.
 - `bar`: for values you mostly read. A 4 px bar with no knob that grows to 10 px while dragging.
