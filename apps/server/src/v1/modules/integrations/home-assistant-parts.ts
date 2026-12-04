@@ -2,6 +2,8 @@
 // preset, a media player's volume, each a resource of its own with one generic capability. Pure functions over an
 // entity's state, so the session and its tests share them.
 
+import type { V2IconName } from '@haku/contracts'
+
 type Attributes = Record<string, unknown>
 export type PartState = { entity_id: string; state: string; attributes: Attributes }
 type Service = { domain: string; service: string; service_data: Record<string, unknown> }
@@ -32,13 +34,12 @@ function options(value: unknown, allowed?: readonly string[]) {
 
 /**
  * A mode row: the attribute that lists the options, the one that holds the current one, the service, and the icon and
- * name Haku suggests for each option Home Assistant itself defines for that attribute (ADR-036). Icons are from the
- * Haku icon set, chosen to match Home Assistant's own where the set has a fair match (HAK-154); an option the tables
- * don't know keeps its own text and no icon.
+ * name Haku suggests for known options of that attribute (ADR-036). An option the tables don't know keeps its own
+ * text and no icon.
  */
 type ModePart = {
   label: string; list: string; current?: string; service: string; field: string; allowed?: readonly string[]
-  icons?: Readonly<Record<string, string>>; labels?: Readonly<Record<string, string>>
+  icons?: Readonly<Record<string, V2IconName>>; labels?: Readonly<Record<string, string>>
 }
 const onOff = { off: 'Off', on: 'On' }
 /** A climate unit's mode rows: the attribute that lists the options, the one that holds the current one, and the service. */
@@ -46,37 +47,45 @@ const climateModes: Record<string, ModePart> = {
   hvac_mode: {
     label: 'Mode', list: 'hvac_modes', service: 'set_hvac_mode', field: 'hvac_mode', allowed: hvacModes,
     icons: { off: 'power', heat: 'fire', cool: 'snow', heat_cool: 'heat-cool', auto: 'climate-auto', dry: 'droplet', fan_only: 'fan' },
-    // Fan and Heat/Cool as the Climate widget names them.
-    labels: { off: 'Off', heat: 'Heat', cool: 'Cool', heat_cool: 'Heat/Cool', auto: 'Auto', dry: 'Dry', fan_only: 'Fan' },
+    labels: { off: 'Off', heat: 'Heat', cool: 'Cool', heat_cool: 'Heat/Cool', auto: 'Auto', dry: 'Dry', fan_only: 'Fan only' },
   },
   // Presets: Home Assistant's own (eco, away, boost, comfort, home, sleep, activity, none) and any the integration adds (HAK-155).
   preset_mode: {
     label: 'Preset', list: 'preset_modes', current: 'preset_mode', service: 'set_preset_mode', field: 'preset_mode',
-    icons: { eco: 'leaf', away: 'walking', boost: 'flash', comfort: 'sofa', home: 'home', sleep: 'bed', activity: 'motion' },
+    icons: { none: 'minus', eco: 'leaf', away: 'walking', boost: 'flash', comfort: 'sofa', home: 'home', sleep: 'bed', activity: 'motion' },
     labels: { none: 'None', eco: 'Eco', away: 'Away', boost: 'Boost', comfort: 'Comfort', home: 'Home', sleep: 'Sleep', activity: 'Activity' },
   },
   fan_mode: {
     label: 'Fan mode', list: 'fan_modes', current: 'fan_mode', service: 'set_fan_mode', field: 'fan_mode',
-    icons: { auto: 'fan', on: 'fan', off: 'power', diffuse: 'wind' },
-    labels: { ...onOff, auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High', middle: 'Middle', top: 'Top', focus: 'Focus', diffuse: 'Diffuse' },
+    icons: { auto: 'fan', on: 'fan', off: 'power', quiet: 'volume-low', low: 'speed-low', medium: 'speed-medium', high: 'speed-high',
+      middle: 'speed-medium', top: 'speed-high', focus: 'fan-focus', diffuse: 'fan-diffuse' },
+    labels: { ...onOff, auto: 'Auto', quiet: 'Quiet', low: 'Low', medium: 'Medium', high: 'High', middle: 'Middle', top: 'Top',
+      focus: 'Focus', diffuse: 'Diffuse' },
   },
   swing_mode: {
     label: 'Swing', list: 'swing_modes', current: 'swing_mode', service: 'set_swing_mode', field: 'swing_mode',
-    labels: { ...onOff, both: 'Both', vertical: 'Vertical', horizontal: 'Horizontal' },
+    icons: { off: 'power', on: 'swing-vertical', both: 'swing-3d', vertical: 'swing-vertical', horizontal: 'swing-horizontal',
+      up_down_auto: 'swing-vertical', highest: 'vertical-top', middle: 'vertical-middle', lowest: 'vertical-bottom', '3d_auto': 'swing-3d' },
+    labels: { ...onOff, both: 'Both', vertical: 'Vertical', horizontal: 'Horizontal', up_down_auto: 'Up/down auto',
+      highest: 'Highest', middle: 'Middle', normal: 'Normal', lowest: 'Lowest', '3d_auto': '3D Auto' },
   },
   swing_horizontal_mode: {
     label: 'Horizontal swing', list: 'swing_horizontal_modes', current: 'swing_horizontal_mode', service: 'set_swing_horizontal_mode', field: 'swing_horizontal_mode',
-    labels: onOff,
+    icons: { off: 'power', on: 'swing-horizontal', left_right_auto: 'swing-horizontal', left_left: 'arrow-left',
+      left_center: 'arrow-down-left', center_center: 'arrow-down', center_right: 'arrow-down-right', right_right: 'arrow-right',
+      left_right: 'arrows-outward', right_left: 'horizontal-center', '3d_auto': 'swing-3d' },
+    labels: { ...onOff, left_right_auto: 'Auto swing', left_left: 'Left–Left', left_center: 'Left–Center',
+      center_center: 'Center–Center', center_right: 'Center–Right', right_right: 'Right–Right', left_right: 'Wide',
+      right_left: 'Spot', '3d_auto': '3D Auto' },
   },
 }
 
-/** The parts an entity offers now, in the order Studio lists them. */
-/** A fan's presets (HAK-156): its integration names them (auto, sleep, nature, breeze…), so there is no fixed list. */
-// Home Assistant names no fan presets, so only common ones get an icon, and every name stays the integration's.
+/** Standalone fans can offer any preset; supply labels and icons for the common ones. */
 const fanModes: Record<string, ModePart> = {
   preset_mode: {
     label: 'Preset', list: 'preset_modes', current: 'preset_mode', service: 'set_preset_mode', field: 'preset_mode',
-    icons: { sleep: 'moon', nature: 'leaf', breeze: 'wind' },
+    icons: { auto: 'fan', sleep: 'moon', nature: 'leaf', breeze: 'wind', eco: 'leaf', boost: 'flash', quiet: 'volume-low' },
+    labels: { auto: 'Auto', sleep: 'Sleep', nature: 'Nature', breeze: 'Breeze', eco: 'Eco', boost: 'Boost', quiet: 'Quiet' },
   },
 }
 const modesByDomain: Record<string, Record<string, ModePart>> = { climate: climateModes, fan: fanModes }
@@ -87,6 +96,7 @@ function modePart(value: PartState, name: string) {
   return modes && Object.hasOwn(modes, name) ? modes[name] : undefined
 }
 
+/** The parts an entity offers now, in the order Studio lists them. */
 export function deviceParts(value: PartState): DevicePart[] {
   const domain = domainOf(value)
   const parts: DevicePart[] = []

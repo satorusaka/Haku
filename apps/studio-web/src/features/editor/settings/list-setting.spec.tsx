@@ -92,6 +92,17 @@ describe("ListSetting", () => {
     expect(onChange).toHaveBeenCalledWith(["away"])
   })
 
+  it("uses reported names for input choices while saving the original values", () => {
+    const declaration = list({ of: { choices: { from: { input: "climate", field: "swing.modes" } } } })
+    const onChange = draw(declaration, ["quiet_night"], { boundValues: { climate: { swing: {
+      modes: ["quiet_night", "3d_auto", "custom_value"], labels: { quiet_night: "Quiet night", "3d_auto": "3D Auto", custom_value: " " },
+    } } } })
+    expect(screen.getByRole("checkbox", { name: "Quiet night" })).toBeChecked()
+    expect(screen.getByRole("checkbox", { name: "custom_value" })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("checkbox", { name: "3D Auto" }))
+    expect(onChange).toHaveBeenCalledWith(["quiet_night", "3d_auto"])
+  })
+
   it("null follows the device", () => {
     const device = ["a", "b", "c", "d", "e", "f", "g"]
     const onChange = draw(list({ of: { choices: { from: { input: "climate", field: "modes" } } } }), null, { boundValues: { climate: { modes: device } } })
