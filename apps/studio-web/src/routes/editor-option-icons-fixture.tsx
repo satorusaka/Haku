@@ -1,5 +1,6 @@
 // Icons picked per option (HAK-151): a Mode tile on a unit that reports climate modes and free-text presets. "Quiet" has
-// a picked icon, "auto" and "cool" draw the built-in ones, and "Boost" has none. `unbound` leaves the tile without a resource.
+// a picked icon, "auto" and "cool" draw the ones the device reports (ADR-036), and "Boost" has none. `unbound` leaves the
+// tile without a resource.
 import { useSearchParams } from "react-router"
 import builtins from "@haku/sdk/builtins"
 import { EditorWorkspace } from "@/features/editor/workspace"
@@ -8,7 +9,9 @@ import { editorSample, sampleCatalog, sampleResources } from "@/features/editor/
 
 const modeId = "00000000-0000-4000-8000-000000000402"
 const unit = { id: "00000000-0000-4000-8000-000000000412", label: "Bedroom fan", availability: "ready", allowDeviceControl: true,
-  capabilities: ["control.mode.v1"], values: { "control.mode.v1": { mode: "Quiet", modes: ["auto", "cool", "Quiet", "Boost"] } } }
+  capabilities: ["control.mode.v1"], values: { "control.mode.v1": {
+    mode: "Quiet", modes: ["auto", "cool", "Quiet", "Boost"], icons: ["climate-auto", "snow", null, null], labels: ["Auto", "Cool", null, null],
+  } } }
 
 export default function EditorOptionIconsFixture() {
   const [params] = useSearchParams()

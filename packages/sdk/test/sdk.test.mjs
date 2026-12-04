@@ -352,8 +352,8 @@ test('a split stepper is a region without content, and a rule is a shape', () =>
 // Mode 1.1.0: an orderable options list that follows the device until the Owner chooses.
 test('mode declares an options list that follows the device', () => {
   const { package: pkg } = builtins.mode
-  assert.equal(pkg.release, '1.3.0')
-  // The Owner may pick an icon for any option the device reports (HAK-151); a pick wins over the built-in map.
+  assert.equal(pkg.release, '1.4.0')
+  // The Owner may pick an icon for any option the device reports (HAK-151); a pick wins over the device's own.
   assert.deepEqual(pkg.settings.icons, { kind: 'optionIcons', label: 'Icons', of: { choices: { from: { input: 'control', field: 'modes' } } }, default: {} })
   assert.deepEqual(pkg.settings.options, { kind: 'list', label: 'Options', of: { choices: { from: { input: 'control', field: 'modes' } } }, max: 5, default: null })
   assert.deepEqual(pkg.layouts.map(layout => layout.footprint), ['4x1'])
@@ -364,10 +364,11 @@ test('mode declares an options list that follows the device', () => {
   assert.equal(root.case, 'original')
   assert.deepEqual(root.options, { op: 'default', args: [{ bind: 'setting.options' }, { bind: 'control.modes' }] })
   assert.deepEqual(root.where, { op: 'includes', list: { bind: 'control.modes' }, value: { bind: 'item' } })
-  // Common climate modes get an icon over their label; any other option shows its label alone.
+  // Icons and names come from the device's report (ADR-036, HAK-153): Mode guesses none from option names, so a fan's
+  // auto doesn't draw a thermometer. An option with no icon shows its label alone.
   assert.equal(root.show, 'both')
-  assert.deepEqual(root.icons, { auto: 'climate-auto', cool: 'snow', heat: 'fire', heat_cool: 'heat-cool', dry: 'droplet', fan: 'fan', fan_only: 'fan', off: 'power', eco: 'leaf', sleep: 'moon' })
-  assert.deepEqual(root.labels, { fan_only: 'Fan', heat_cool: 'Heat/Cool' })
+  assert.equal(root.icons, undefined)
+  assert.equal(root.labels, undefined)
   assert.equal(root.iconSetting, 'icons')
 })
 
