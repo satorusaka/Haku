@@ -95,6 +95,29 @@ test.describe("widget language v2", () => {
     expect(await center(compact.getByRole("button", { name: /play$/ }))).toBeCloseTo(await center(compact.locator(".hd2-progress")), 1)
   })
 
+  test("Media keeps supported skip controls visible and disabled while idle", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 520 })
+    await page.goto(`${display}?media&idle`)
+    for (const footprint of ["4x1", "4x2", "4x4", "4x6", "6x3"]) {
+      const tile = page.locator(`[data-tile="Media ${footprint}"]`)
+      const actions = footprint === "4x1" ? ["next"] : ["previous", "next"]
+      const skip = actions.map(action => tile.getByRole("button", { name: `HomePod Mini ${action}` }))
+      const boxes = []
+      for (const button of skip) {
+        await expect(button).toBeVisible()
+        await expect(button).toBeDisabled()
+        boxes.push(await button.boundingBox())
+      }
+      await tile.getByRole("button", { name: /play$/ }).click()
+      for (const [index, button] of skip.entries()) {
+        await expect(button).toBeEnabled()
+        expect(await button.boundingBox()).toEqual(boxes[index])
+      }
+      await tile.getByRole("button", { name: /pause$/ }).click()
+      for (const button of skip) await expect(button).toBeEnabled()
+    }
+  })
+
   test("Media keeps playback timing in place while idle or paused", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 520 })
     await page.goto(`${display}?media`)

@@ -34,6 +34,25 @@ function mount(capability: string, footprint: string, root: V2WidgetNode, value:
 beforeEach(() => { vi.useFakeTimers() })
 afterEach(() => { vi.useRealTimers() })
 
+describe('disabled button expressions', () => {
+  const button: V2WidgetNode = { type: 'button', input: 'x', action: 'next', label: 'Next',
+    disabled: { op: 'compare', cmp: 'eq', args: [{ bind: 'x.state' }, 'idle'] } }
+  const layouts: V2WidgetNode[] = [button, { type: 'stack', children: [button] }]
+
+  it.each(layouts)('keeps a $type button available to read without sending an idle command', root => {
+    const idle = mount('media.playback.v1', '2x1', root, { state: 'idle' }, ['next'])
+    const next = screen.getByRole('button', { name: 'Next' })
+    expect(next).toBeVisible()
+    fireEvent.click(next)
+    expect(idle).toHaveLength(0)
+
+    cleanup()
+    const paused = mount('media.playback.v1', '2x1', root, { state: 'paused' }, ['next'])
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(paused.map(intent => intent.action)).toEqual(['next'])
+  })
+})
+
 describe('stepper', () => {
   const stepper: V2WidgetNode = { type: 'stepper', input: 'x', action: 'setTarget', value: { bind: 'x.target' }, min: 5, max: 35, step: 0.5, unit: '°' }
 

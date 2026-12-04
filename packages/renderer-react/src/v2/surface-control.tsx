@@ -129,7 +129,8 @@ function SurfaceToggle({ node, context, path, article, note, region }: Props<'to
 }
 
 function SurfaceButton({ node, context, path, article, note, region }: Props<'button'>) {
-  const { interactive, ready } = control(context, node.input, node.action)
+  const { interactive, ready: canSend } = control(context, node.input, node.action)
+  const ready = canSend && (node.disabled === undefined || !truthy(evaluate(node.disabled, context.scope)))
   const label = node.label === undefined ? undefined : display(evaluate(node.label, context.scope))
   const args = Object.fromEntries(Object.entries(node.args ?? {}).map(([name, arg]) => {
     const value = evaluate(arg, context.scope)

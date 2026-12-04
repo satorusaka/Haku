@@ -13,7 +13,7 @@ const artistOrStatus = [
 const details = (options: { grow?: boolean, align?: 'center', gap?: number } = {}) =>
   VStack([Title(title, singleLine), ...artistOrStatus], { id: 'track-details', gap: 0, ...options })
 const artwork = Image(bind('media.artwork'), { fit: 'fill' })
-const next = Button('media', 'next', { icon: { name: 'next' }, when: and(bind('media.supports.next'), not(idle)) })
+const next = templates.mediaSkip('media', 'next')
 const playPause = templates.mediaPlayPause('media')
 const transport = templates.mediaTransport('media')
 
@@ -28,7 +28,7 @@ const volume = HStack([
 ], { id: 'volume', gap: 2.5, when: bind('media.supports.setVolume') })
 
 export default defineWidget({
-  key: 'haku.media', release: '4.2.2', title: 'Media',
+  key: 'haku.media', release: '4.2.3', title: 'Media',
   inputs: { media: 'media.playback.v1' },
   settings: { label: text('Name', 'Now playing'), powerButton: toggle('Power button', true) },
   palette: templates.mediaPalette,

@@ -224,13 +224,17 @@ export function Media({ input, label = 'Now playing' }: MediaOptions): Layouts<'
   }
 }
 
+/** A supported skip button keeps its place while the player is idle. */
+export function mediaSkip(input: string, action: 'previous' | 'next'): V2WidgetNode {
+  return ButtonNode(input, action, {
+    icon: { name: action }, when: bind(`${input}.supports.${action}`), disabled: eq(bind(`${input}.state`), 'idle'),
+  })
+}
+
 /** Previous, play/pause and next use the same natural spacing at every Media footprint. */
 export function mediaTransport(input: string): V2WidgetNode {
-  const idle = eq(bind(`${input}.state`), 'idle')
-  const skip = (action: 'previous' | 'next') => ButtonNode(input, action, {
-    icon: { name: action }, when: and(bind(`${input}.supports.${action}`), not(idle)),
-  })
-  return HStack([skip('previous'), mediaPlayPause(input), skip('next')], { id: 'transport', gap: 0, justify: 'between' })
+  return HStack([mediaSkip(input, 'previous'), mediaPlayPause(input), mediaSkip(input, 'next')],
+    { id: 'transport', gap: 0, justify: 'between' })
 }
 
 /** Track progress, or an empty track when the player has no timing. */

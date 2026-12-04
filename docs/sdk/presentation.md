@@ -65,7 +65,7 @@ Surface controls ([ADR-032](../decisions/ADR-032-surface-controls-and-widget-fin
 
 `@haku/sdk` ships templates over these primitives as `templates.Switch`, `IconSwitch`, `Button`, `Slider`, `Stepper`, `Mode`, `Readout`, `Media` (with `mediaContainer`, `mediaPalette` and `mediaPlayPause`, for the always-tinted Media), `Climate` and `Weather` (with `weatherContainer`, `weatherPalette`, `weatherColors`, `weatherWords` and `weatherIcon`: laid out as the Home board, tinted by the condition, and captioned with the forecast's `location`, or `name` when the forecast doesn't give one). Each returns layouts by footprint, matching the Haku DS "Widget language v2" boards, to spread into `defineWidget({ layouts })`; `templates.only(layouts, '2x1')` keeps the footprints you want. `haku-widget preview` measures every target and warns, without rejecting, when one falls under the 44 px floor, runs outside its tile or packs more than about three into 2u. Stack gaps take half steps of 4 px.
 
-At 4×2, Media centers the transport below the track details, at the same target spacing as 4×6 and 6×3. Play/Pause is centered over the progress bar when the full transport is shown and when the player is idle.
+At 4×2, Media centers the transport below the track details, at the same target spacing as 4×6 and 6×3. Play/Pause is centered over the progress bar. Supported Previous and Next buttons stay visible and disabled while the player is idle.
 
 Values, names and supporting text sit directly on the surface. A `well` is the only inset screen: use it for dense data such as an hourly forecast, a dot matrix or a list. Its children count toward the render budget like a stack's. A horizontal `repeat` as a well's child runs edge to edge in equal columns with captions at Geist Mono 10, as the Home board's hourly forecast does.
 
@@ -87,6 +87,8 @@ Layout options, all in grid units so they scale with the display (no pixel sizes
 - A stack may set `inset` (0.5 to 8 units) to sit in from the sides while its siblings keep the full width.
 - A layout may set `padding` (1 to 8 units in half steps; 3.5 by default) for its tile inset.
 - An image background may set `scrim: "low"` to darken only the foot of the artwork, under the text, or `scrim: "edges"` to darken the head as well, for a header over the artwork.
+
+A button may use a `disabled` expression to stay visible and prevent activation while the expression is true. Use `when` to control whether the button is drawn.
 
 A glyph-only button inside a tile (no `presentation`) is a target two thirds of a cell wide (three in 2u), never under 44 px. At either end of a horizontal stack it reaches into the inset, so its glyph lines up with the content edge, the same edge as a progress bar or title.
 
