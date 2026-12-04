@@ -36,7 +36,7 @@ const iconNames = Object.keys(displayIcons).sort() as IconName[]
 export const isIconName = (name: string): name is IconName => Object.hasOwn(displayIcons, name)
 
 /** "volume-high" → "Volume high". */
-export function iconLabel(name: string) {
+function iconLabel(name: string) {
   const words = name.replace(/-/g, " ")
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
