@@ -26,14 +26,16 @@ We considered letting a resource report the same capability more than once, each
 
 ### Option icons and labels come with the report
 
-The `control.mode.v1` report gains two optional maps, each keyed by option and at most 16 entries:
+The `control.mode.v1` report gains two optional lists, each in the order of `modes` and at most 16 entries, `null` where the integration has nothing for an option:
 
 - `icons`: the Haku icon the integration suggests for an option.
 - `labels`: the name the integration gives an option, up to 64 characters.
 
+They are lists rather than maps keyed by option because the capability schema language (ADR-031) has no maps; a list beside `modes` fits it as it is. An adapter sends a list only when it has something for at least one option.
+
 A segmented control picks an option's icon in this order: the Owner's pick (the `iconSetting`, HAK-151), the report's `icons`, the node's `icons`, the fixed choice's icon. Labels go the same way: the report's `labels`, then the node's `labels`, then the option itself with the node's `case`. The node's maps stay for sources that send none, such as an extension adapter that leaves them out, but a built-in package doesn't guess them from names. Mode drops its built-in icon and label maps.
 
-The Home Assistant adapter fills both maps per attribute, not per option name: climate hvac modes, fan modes, swing modes and presets, and fan presets each have their own table. An option it has no entry for gets no icon and keeps its own name. Home Assistant's icons and translations (each integration's `icons.json` and translation strings, served to its frontend over the websocket API) may later fill these maps for options our tables don't know, including integration-specific `select` options. A spike checks the websocket commands and how Home Assistant's icon names map to the Haku icon set before we depend on them.
+The Home Assistant adapter fills both lists per attribute, not per option name: climate hvac modes, fan modes, swing modes and presets, and fan presets each have their own table. An option it has no entry for gets no icon and keeps its own name. Home Assistant's icons and translations (each integration's `icons.json` and translation strings, served to its frontend over the websocket API) may later fill these lists for options our tables don't know, including integration-specific `select` options. A spike checks the websocket commands and how Home Assistant's icon names map to the Haku icon set before we depend on them.
 
 ### First parts
 
