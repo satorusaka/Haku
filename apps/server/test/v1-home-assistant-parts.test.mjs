@@ -48,6 +48,16 @@ test('a climate unit offers its mode, fan, swing and target as parts', () => {
     ['hvac_mode', 'fan_mode', 'swing_mode', 'swing_horizontal_mode', 'temperature'])
 })
 
+test('a climate unit offers its presets as a part (HAK-155)', () => {
+  const unit = aircon('cool', { preset_mode: 'eco', preset_modes: ['none', 'eco', 'sleep', 'Quiet night'] })
+  assert.deepEqual(deviceParts(unit).map(part => [part.name, part.label]).slice(0, 2), [['hvac_mode', 'Mode'], ['preset_mode', 'Preset']])
+  assert.deepEqual(partReport('preset_mode', unit), { mode: 'eco', modes: ['none', 'eco', 'sleep', 'Quiet night'] }, 'presets the integration names too')
+  assert.deepEqual(partService('preset_mode', 'setMode', { mode: 'sleep' }, unit),
+    { domain: 'climate', service: 'set_preset_mode', service_data: { preset_mode: 'sleep' } })
+  assert.equal(partService('preset_mode', 'setMode', { mode: 'away' }, unit), undefined, 'not offered')
+  assert.equal(deviceParts(aircon('cool', { preset_modes: [] })).some(part => part.name === 'preset_mode'), false)
+})
+
 test('climate parts report as generic controls', () => {
   const mode = partReport('hvac_mode', aircon('cool'))
   assert.deepEqual(mode, { mode: 'cool', modes: ['off', 'cool', 'dry'] }, 'only the modes Home Assistant defines')
@@ -96,7 +106,8 @@ test('Home Assistant lists device parts, reports them, calls their services and 
   const fixture = await fakeHomeAssistant(t, address)
   const climateId = randomUUID().replaceAll('-', '')
   const playerId = randomUUID().replaceAll('-', '')
-  fixture.states = [...fixture.states, aircon('cool'), player('playing')]
+  const presets = { preset_mode: 'none', preset_modes: ['none', 'eco', 'boost'] }
+  fixture.states = [...fixture.states, aircon('cool', presets), player('playing')]
   fixture.registry = [...fixture.registry,
     { id: climateId, entity_id: 'climate.bedroom', disabled_by: null }, { id: playerId, entity_id: 'media_player.kitchen', disabled_by: null }]
   const updates = []
@@ -109,7 +120,7 @@ test('Home Assistant lists device parts, reports them, calls their services and 
   assert.deepEqual(fan, { key: climateId + '#fan_mode', label: 'Bedroom AC · Fan mode', capabilities: ['control.mode.v1'], partOf: climateId, icon: 'thermometer' })
   assert.deepEqual(catalog.find(resource => resource.key === climateId).capabilities, ['climate.control.v1'], 'the unit keeps its own capability')
   assert.deepEqual(catalog.filter(resource => resource.partOf === climateId).map(resource => resource.key.split('#')[1]),
-    ['hvac_mode', 'fan_mode', 'swing_mode', 'temperature'])
+    ['hvac_mode', 'preset_mode', 'fan_mode', 'swing_mode', 'temperature'])
   assert.equal(catalog.find(resource => resource.key === playerId + '#volume').label, 'Kitchen speaker · Volume')
   const baseline = updates.filter(update => update.type === 'observations' && update.baseline).flatMap(update => update.observations)
   assert.deepEqual(baseline.find(item => item.key === climateId + '#fan_mode').value, { mode: 'auto', modes: ['auto', 'low', 'high'] })
@@ -125,32 +136,34 @@ test('Home Assistant lists device parts, reports them, calls their services and 
   }
   assert.equal(await send(invocation(climateId + '#fan_mode', 'control.mode.v1', 'setMode', { mode: 'low' })), 'accepted')
   assert.equal(await send(invocation(climateId + '#temperature', 'control.number.v1', 'setValue', { value: 22 })), 'accepted')
+  assert.equal(await send(invocation(climateId + '#preset_mode', 'control.mode.v1', 'setMode', { mode: 'eco' })), 'accepted')
   assert.equal(await send(invocation(playerId + '#volume', 'control.level.v1', 'setLevel', { level: 30 })), 'accepted')
   assert.deepEqual(fixture.serviceCalls.map(call => [call.domain, call.service, call.service_data, call.target]), [
     ['climate', 'set_fan_mode', { fan_mode: 'low' }, { entity_id: 'climate.bedroom' }],
     ['climate', 'set_temperature', { temperature: 22 }, { entity_id: 'climate.bedroom' }],
+    ['climate', 'set_preset_mode', { preset_mode: 'eco' }, { entity_id: 'climate.bedroom' }],
     ['media_player', 'volume_set', { volume_level: 0.3 }, { entity_id: 'media_player.kitchen' }],
   ])
   // The wrong capability for the part, a value it doesn't offer, or a part it doesn't have: refused before Home Assistant.
   assert.equal(session.invoke(invocation(climateId + '#fan_mode', 'control.level.v1', 'setLevel', { level: 3 })), false)
   assert.equal(session.invoke(invocation(climateId + '#fan_mode', 'control.mode.v1', 'setMode', { mode: 'medium' })), false)
-  assert.equal(session.invoke(invocation(climateId + '#preset_mode', 'control.mode.v1', 'setMode', { mode: 'eco' })), false)
+  assert.equal(session.invoke(invocation(playerId + '#preset_mode', 'control.mode.v1', 'setMode', { mode: 'eco' })), false)
 
   // The unit stops listing fan modes: its fan part is retired, and its other parts report the change.
-  fixture.stateChange('climate.bedroom', aircon('dry', { fan_modes: [] }, '2026-12-04T09:00:05.000000+00:00'), aircon('cool'))
+  fixture.stateChange('climate.bedroom', aircon('dry', { ...presets, fan_modes: [] }, '2026-12-04T09:00:05.000000+00:00'), aircon('cool', presets))
   const retired = await waitFor(() => updates.find(update => update.type === 'resources.changed' && update.retiredKeys.length))
   assert.deepEqual(retired.retiredKeys, [climateId + '#fan_mode'])
   const mode = await waitFor(() => updates.filter(update => update.type === 'observations' && !update.baseline)
     .flatMap(update => update.observations).find(item => item.key === climateId + '#hvac_mode'))
   assert.equal(mode.value.mode, 'dry')
   // It lists them again: the part comes back.
-  fixture.stateChange('climate.bedroom', aircon('dry', {}, '2026-12-04T09:00:06.000000+00:00'), aircon('dry', { fan_modes: [] }))
+  fixture.stateChange('climate.bedroom', aircon('dry', presets, '2026-12-04T09:00:06.000000+00:00'), aircon('dry', { ...presets, fan_modes: [] }))
   const restored = await waitFor(() => updates.find(update => update.type === 'resources.changed' && update.upserts.some(item => item.key === climateId + '#fan_mode')))
   assert.equal(restored.upserts.find(item => item.key === climateId + '#fan_mode').partOf, climateId)
   // Unavailable: every part reports unavailable with the unit, and keeps its resource even when the state leaves out the
   // lists, so widgets stay bound until it's back.
   const changes = updates.filter(update => update.type === 'resources.changed').length
-  fixture.stateChange('climate.bedroom', aircon('unavailable', { swing_modes: undefined }, '2026-12-04T09:00:07.000000+00:00'), aircon('dry'))
+  fixture.stateChange('climate.bedroom', aircon('unavailable', { swing_modes: undefined }, '2026-12-04T09:00:07.000000+00:00'), aircon('dry', presets))
   const gone = await waitFor(() => updates.filter(update => update.type === 'observations' && !update.baseline)
     .flatMap(update => update.observations).find(item => item.key === climateId + '#swing_mode' && item.availability === 'unavailable'))
   assert.equal(gone.value, null)
