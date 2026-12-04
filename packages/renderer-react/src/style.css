@@ -557,6 +557,11 @@
   background: var(--hd2-range-groove); box-shadow: var(--hd2-range-groove-shadow);
 }
 [data-haku-display-theme] .hd2-range-track[data-style="groove"][data-state="active"] { --hd2-range-size: var(--hd2-range-groove-size-active); }
+/* The groove's fill ends square under the edge line: only its start follows the groove's rounding. */
+[data-haku-display-theme] .hd2-range-track[data-style="groove"] > .hd2-range-fill { border-start-end-radius: 0; border-end-end-radius: 0; }
+[data-haku-display-theme] .hd2-range-track[data-style="groove"][data-axis="vertical"] > .hd2-range-fill {
+  border-radius: 0 0 var(--hd2-range-radius) var(--hd2-range-radius);
+}
 [data-haku-display-theme] .hd2-range-track[data-style="groove"] > .hd2-range-fill {
   background: linear-gradient(color-mix(in srgb, var(--hd2-range-level-color) 8%, transparent), transparent), color-mix(in srgb, var(--hd2-range-level-color) 24%, transparent);
 }
