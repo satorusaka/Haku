@@ -135,10 +135,12 @@ const sampledColors = new Map<string, string>()
 
 /**
  * The average colour of an image as #rrggbb, or undefined until one loads (or when it can't be read). A new url keeps
- * the colour of the last one until its own is sampled, so a track change doesn't flash the untinted surface.
+ * the colour of the last one until its own is sampled, so a track change doesn't flash the untinted surface; a url
+ * that can't be loaded or read has no colour.
  */
 export function useImageColor(url: string | undefined) {
   const [color, setColor] = useState<string>()
+  const [unreadable, setUnreadable] = useState<string>()
   const known = url ? sampledColors.get(url) : undefined
   useEffect(() => {
     if (!url || known || typeof Image === 'undefined') return
@@ -159,12 +161,16 @@ export function useImageColor(url: string | undefined) {
         const hex = '#' + [r, g, b].map(v => Math.round(v / n).toString(16).padStart(2, '0')).join('')
         sampledColors.set(url, hex)
         if (live) setColor(hex)
-      } catch { /* A cross-origin image without CORS can't be read: keep the system surface. */ }
+      } catch {
+        // A cross-origin image without CORS can't be read: the system surface.
+        if (live) setUnreadable(url)
+      }
     }
+    image.onerror = () => { if (live) setUnreadable(url) }
     image.src = url
     return () => { live = false }
   }, [url, known])
-  return url ? known ?? color : undefined
+  return url && unreadable !== url ? known ?? color : undefined
 }
 
 export function Transition({ kind, value, children }: { kind?: V2WidgetNode['transition']; value: string; children: ReactNode }) {

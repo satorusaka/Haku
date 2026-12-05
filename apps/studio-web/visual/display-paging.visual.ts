@@ -189,6 +189,35 @@ test.describe("display paging", () => {
     expect(await probe(page)).toBe(1)
   })
 
+  test("two quick flicks in a row never uncover the screen", async ({ page }) => { // final review: Important 1
+    await open(page, { width: 1440, height: 900 })
+    // Every frame, how much of the screen's width no mounted page covers.
+    await page.evaluate(() => {
+      const w = window as unknown as { __gap: number; __watch: boolean }
+      w.__gap = 0
+      w.__watch = true
+      const frame = () => {
+        const spans = [...document.querySelectorAll(".react-display-pane:not([data-slot=parked])")]
+          .map(pane => pane.getBoundingClientRect()).map(rect => [Math.max(0, rect.left), Math.min(innerWidth, rect.right)] as [number, number])
+          .filter(([left, right]) => right > left).sort((a, b) => a[0] - b[0])
+        let reached = 0
+        let gap = 0
+        for (const [left, right] of spans) { if (left > reached) gap += left - reached; reached = Math.max(reached, right) }
+        gap += Math.max(0, innerWidth - reached)
+        w.__gap = Math.max(w.__gap, gap)
+        if (w.__watch) requestAnimationFrame(frame)
+      }
+      requestAnimationFrame(frame)
+    })
+    await drag(page, -260, 48, 3)
+    await page.waitForTimeout(60)
+    await drag(page, -260, 48, 3)
+    await settle(page)
+    expect(await shownPage(page)).toBe(2)
+    const gap = await page.evaluate(() => { const w = window as unknown as { __gap: number; __watch: boolean }; w.__watch = false; return w.__gap })
+    expect(gap).toBeLessThan(1)
+  })
+
   test("dragging a slider changes it and never pages; a tap toggles a switch; a drag from the switch pages instead", async ({ page }) => {
     await open(page)
     await page.keyboard.press("ArrowRight")

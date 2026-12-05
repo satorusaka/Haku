@@ -29,7 +29,10 @@ export function ArtworkImage({ src, lazy, transition }: { src: string; lazy?: bo
     image.src = src
     const ready = typeof image.decode === 'function' ? image.decode()
       : new Promise<void>((resolve, reject) => { image.onload = () => resolve(); image.onerror = reject })
-    ready.then(() => { decoded.add(src); if (live) setShown(src) }, () => { if (live) setFailed(src) })
+    ready.then(() => { decoded.add(src); if (live) setShown(src) }, () => {
+      // The fallback shows, and the next cover loads in its place rather than bringing this one's predecessor back.
+      if (live) { setFailed(src); setShown(undefined) }
+    })
     return () => { live = false }
   // `shown` only says whether there is a cover to hold; the effect runs again for a new src.
   }, [src, shown === undefined])

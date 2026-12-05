@@ -61,6 +61,17 @@ describe('ArtworkImage', () => {
     expect(view.getByTestId('music')).toBeInTheDocument()
   })
 
+  it('after a cover fails, the next one loads in place of the fallback, never the cover before it', async () => {
+    const view = render(<Cover src={url('a.jpg')} />)
+    fireEvent.load(view.container.querySelector('img')!)
+    view.rerender(<Cover src={url('b.jpg')} />)
+    await act(async () => { pending('b.jpg').decode.reject() })
+    view.rerender(<Cover src={url('c.jpg')} />)
+    const img = view.container.querySelector('img')!
+    expect(img.getAttribute('src')).toBe(url('c.jpg'))
+    expect(img).not.toHaveAttribute('data-loaded')
+  })
+
   it('a remount of a decoded cover is loaded on its first render', () => {
     const first = render(<Cover src={url('a.jpg')} />)
     fireEvent.load(first.container.querySelector('img')!)
@@ -85,6 +96,14 @@ describe('useImageColor', () => {
     expect(hook.result.current).toBe('#112233')
     hook.rerender({ src: url('b.jpg') })
     expect(hook.result.current).toBe('#112233')
+  })
+
+  it('a new cover that fails drops the old tint', () => { // review: Important 3
+    const hook = renderHook(({ src }) => useImageColor(src), { initialProps: { src: url('a.jpg') } })
+    act(() => { pending('a.jpg').image.onload?.() })
+    hook.rerender({ src: url('b.jpg') })
+    act(() => { pending('b.jpg').image.onerror?.() })
+    expect(hook.result.current).toBeUndefined()
   })
 
   it('a remount answers with the colour it sampled before', () => {

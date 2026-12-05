@@ -4,7 +4,7 @@
 // imperatively, so a drag never re-renders the pages.
 import { forwardRef, useCallback, useImperativeHandle, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { releaseTarget, releaseVelocity } from './pager-gesture.ts'
-import { paneWindow, type PaneSlot } from './pager-layout.ts'
+import { paneWindow, type Outgoing, type PaneSlot } from './pager-layout.ts'
 import { createWheelPaging } from './wheel-paging.ts'
 
 export type PagerHandle = {
@@ -113,7 +113,9 @@ export function usePaging({ order, position, home, live, reducedMotion, navigate
   const swipe = useRef<Swipe | null>(null)
   // Set when a pointer moved far enough to be a drag, so the click that ends it doesn't press what it ends on.
   const dragged = useRef(false)
-  const [outgoing, setOutgoing] = useState<{ view: string; step: 1 | -1 } | undefined>(undefined)
+  // Pages still sliding out. A second page change before the first settles moves the track one more page, so the
+  // pages already leaving move one slot further along and stay on screen until they have gone.
+  const [outgoing, setOutgoing] = useState<Outgoing[]>([])
   // True from the start of a drag or slide until the track rests: shaders hold their frame meanwhile.
   const [moving, setMoving] = useState(false)
   const [dragging, setDragging] = useState(false)
@@ -143,7 +145,8 @@ export function usePaging({ order, position, home, live, reducedMotion, navigate
     const from = order[position]
     const step = target > position ? 1 : -1
     if (from !== undefined && !reducedMotion) {
-      setOutgoing({ view: from, step })
+      setOutgoing(leaving => [...leaving.map(page => ({ ...page, slot: page.slot - step })), { view: from, slot: -step }]
+        .filter(page => page.view !== order[target] && Math.abs(page.slot) <= 2))
       setMoving(true)
       // The new page starts where the outgoing one leaves it: one page over, plus where the finger let go.
       arrival.current = { target, fromPx: step * (pager.current?.width() ?? window.innerWidth) + offsetPx }
@@ -153,7 +156,7 @@ export function usePaging({ order, position, home, live, reducedMotion, navigate
   }
 
   function settled() {
-    setOutgoing(undefined)
+    setOutgoing([])
     setMoving(false)
   }
 
@@ -187,9 +190,11 @@ export function usePaging({ order, position, home, live, reducedMotion, navigate
     if (!first.horizontal) return
     pager.current?.drag(resist(first.base + x))
   }
-  /** Past the first page or Settings the page resists. */
+  /** Past the first page or Settings the page resists, and it never goes more than a page, past what is mounted. */
   function resist(px: number) {
-    return (px > 0 && position === 0) || (px < 0 && position === order.length - 1) ? px * 0.25 : px
+    const width = pager.current?.width() ?? window.innerWidth
+    const resisted = (px > 0 && position === 0) || (px < 0 && position === order.length - 1) ? px * 0.25 : px
+    return Math.max(-width, Math.min(width, resisted))
   }
   function finish(event: PointerEvent<HTMLElement>) {
     const first = swipe.current
@@ -216,9 +221,10 @@ export function usePaging({ order, position, home, live, reducedMotion, navigate
   }
   /** Where the track lets go: the page the release rule picks, or back to rest. */
   function release(base: number, fingerDx: number, velocity: number) {
-    const total = base + fingerDx
-    const target = releaseTarget({ position, total, fingerDx, velocity, width: pager.current?.width() ?? window.innerWidth })
-    if (target !== position && goTo(target, resist(total))) return
+    const total = resist(base + fingerDx)
+    // From rest the release rule judges the finger's own distance; mid-slide, where the track is (never past a page).
+    const target = releaseTarget({ position, total: base === 0 ? fingerDx : total, fingerDx, velocity, width: pager.current?.width() ?? window.innerWidth })
+    if (target !== position && goTo(target, total)) return
     if (reducedMotion) pager.current?.jump()
     else pager.current?.snap()
   }
