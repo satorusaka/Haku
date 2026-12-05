@@ -231,7 +231,7 @@ export function usePaging({ order, position, home, live, reducedMotion, navigate
 
   function start(event: PointerEvent<HTMLElement>) {
     if (event.pointerType === 'mouse' && event.button !== 0) return
-    if ((event.target as HTMLElement).closest('select, input, textarea, dialog, .react-display-toolbar')) return
+    if ((event.target as HTMLElement).closest('select, input, textarea, dialog, .react-display-toolbar, [data-slot="slider-control"], [role="slider"]')) return
     dragged.current = false
     // A swipe that starts while a page still slides carries on from where the page is.
     const base = moving && pager.current ? pager.current.grab() : 0

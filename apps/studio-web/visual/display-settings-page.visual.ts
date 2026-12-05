@@ -67,3 +67,19 @@ test("choosing Image on the display points to Studio", async ({ page }, info) =>
   await expect(background.getByRole("radiogroup", { name: "Shader" })).toHaveCount(0)
   await expect(background).toHaveScreenshot("display-settings-page-image.png", { scale: "css" })
 })
+
+test("a slider drags its thumb instead of turning the page", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop-1440", "The display fixture sets its own sizes.")
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto("http://127.0.0.1:5177/display/fixture?settings&paged")
+  const speed = page.getByRole("region", { name: "Background", exact: true }).getByRole("slider")
+  await speed.scrollIntoViewIfNeeded()
+  const before = await speed.getAttribute("aria-valuenow")
+  const box = (await page.getByRole("region", { name: "Background", exact: true }).locator('[data-slot="slider-thumb"]').boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  for (let step = 1; step <= 10; step++) await page.mouse.move(box.x + box.width / 2 + step * 15, box.y + box.height / 2)
+  await page.mouse.up()
+  await expect(speed).not.toHaveAttribute("aria-valuenow", before ?? "")
+  await expect(page.locator("body")).not.toHaveAttribute("data-paged", /.*/)
+})

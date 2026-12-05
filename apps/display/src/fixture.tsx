@@ -25,7 +25,7 @@ const keyColor = params.get('key') ?? undefined
 // /display/fixture?paging swipes three pages through the real pager (display paging plan); &lowPower turns Low power on, &inPane draws page backgrounds in their panes.
 // /display/fixture?settings draws the Settings page at the window's size; add &light, or &dialog for Unpair.
 // /display/fixture?drawer&theme=solid-dark&page=root opens the More drawer (HAK-143); page is root, list, long, one or track.
-createRoot(document.getElementById('app')!).render(params.has('settings') ? <SettingsFixture light={params.has('light')} dialog={params.has('dialog')} />
+createRoot(document.getElementById('app')!).render(params.has('settings') ? <SettingsFixture light={params.has('light')} dialog={params.has('dialog')} paged={params.has('paged')} />
   : params.has('paging') ? <PagingFixture lowPower={params.has('lowPower')} fades={!params.has('inPane')} />
   : params.has('templates')
   ? <TemplatesFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} keyColor={keyColor} lowPower={params.has('lowPower')} night={params.has('night')} />
