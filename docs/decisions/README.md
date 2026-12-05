@@ -35,8 +35,8 @@
 | [ADR-032 · Surface controls and widget finish](ADR-032-surface-controls-and-widget-finish.md) | Accepted on 1 December 2026. Implementation pending. |
 | [ADR-033 · Generic controls and basic widgets](ADR-033-generic-controls-and-basic-widgets.md) | Accepted on 1 December 2026. Retires the Light widget. |
 | [ADR-034 · Phosphor icons for Studio and the display](ADR-034-phosphor-icons.md) | Superseded by ADR-037. Accepted on 3 December 2026. |
-| [ADR-035 · Declared widget settings](ADR-035-declared-settings.md) | Accepted on 5 December 2026. Replaces `settingDefaults` (ADR-031) and amends icon settings (ADR-033). |
-| [ADR-036 · Device parts and option icons from the integration](ADR-036-device-parts-and-option-icons.md) | Accepted on 4 December 2026. Amends the generic controls (ADR-033), the adapter resource description (ADR-016) and the capability schema language (ADR-031). |
+| [ADR-035 · Declared widget settings](ADR-035-declared-settings.md) | Accepted on 5 December 2026. Replaces `settingDefaults` (ADR-031) and amends icon settings (ADR-033). Amended on 6 December 2026 (list cards, collapsible sections). |
+| [ADR-036 · Device parts and option icons from the integration](ADR-036-device-parts-and-option-icons.md) | Accepted on 4 December 2026. Amends the generic controls (ADR-033), the adapter resource description (ADR-016) and the capability schema language (ADR-031). Amended on 6 December 2026 (readable option names). |
 | [ADR-037 · Split the Studio and Display icon system](ADR-037-split-icon-system.md) | Accepted on 4 December 2026. Supersedes ADR-034 and amends ADR-031 and ADR-032. |
 | [ADR-038 · Inline sliders: groove and bar](ADR-038-inline-sliders-groove-and-bar.md) | Accepted on 5 December 2026. Amends sliders inside tiles and the touch-target rule (ADR-032); adds seek to `media.playback.v1`. |
 | [ADR-039 · More drawer: system-drawn rows](ADR-039-more-drawer-system-drawn-rows.md) | Accepted on 5 December 2026. Supersedes ADR-032's More drawer plan and its `detail` layout. |

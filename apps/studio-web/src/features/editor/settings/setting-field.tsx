@@ -3,7 +3,11 @@
 import type { V2Choices, V2FixedChoice, V2SettingDeclaration, V2SettingValue } from "@haku/contracts"
 import { displayIcons, HakuIcon } from "@haku/renderer-react"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Combobox, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList, ComboboxPopup } from "@/components/ui/combobox"
+import { useRef, useState } from "react"
+import { UnfoldMoreIcon } from "@hugeicons/core-free-icons"
+import { StudioIcon } from "@/components/haku/icon"
+import { Button } from "@/components/ui/button"
+import { Combobox, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList, ComboboxPopup, ComboboxTrigger } from "@/components/ui/combobox"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
@@ -38,6 +42,19 @@ export function reportedOptionNames(report: unknown, field: string, kind: "label
     }
   }
   return names
+}
+
+/**
+ * How an option reads in Studio (ADR-036): the device's label when it reports one, otherwise its own name made readable,
+ * so "fan_only" reads "Fan only" and "3d_auto" "3D auto". Saved settings still key by the original name.
+ */
+export function optionLabel(labels: ReadonlyMap<string, string> | null | undefined, option: string) {
+  const reported = labels?.get(option)
+  if (reported) return reported
+  const words = option.replace(/[_-]+/g, " ").trim().replace(/\s+/g, " ")
+  if (!words) return option
+  const spaced = words.replace(/\b(\d+)d\b/gi, (_, digits: string) => `${digits}D`)
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1)
 }
 
 export const fieldLabel = "font-mono text-xs/4 font-normal tracking-wider text-haku-secondary uppercase sm:text-xs/4"
@@ -143,10 +160,13 @@ function choicesOf(choices: V2Choices, context: SettingContext): V2FixedChoice[]
  * The Haku icon set, searchable by name, each shown as it draws. With `onClear`, a picked icon can be cleared back to
  * `fallback`, which the empty picker shows dimmed.
  */
-export function IconPicker({ labelId, value, onChange, fallback, onClear, clearLabel }: {
+export function IconPicker({ labelId, value, onChange, fallback, onClear, clearLabel, variant = "field" }: {
   labelId: string; value: string | null; onChange: (name: string) => void
   fallback?: string; onClear?: () => void; clearLabel?: string
+  /** `compact` is a borderless button that shows only the icon, for rows in a card; the search moves into the popup. */
+  variant?: "field" | "compact"
 }) {
+  if (variant === "compact") return <CompactIconPicker labelId={labelId} value={value} onChange={onChange} fallback={fallback} onClear={onClear} clearLabel={clearLabel} />
   const selected = value && isIconName(value) ? value : null
   const shown = fallback && isIconName(fallback) ? fallback : null
   // The dimmed icon shows which default; the word alone fits the narrowest inspector, and the description names it.
@@ -165,6 +185,51 @@ export function IconPicker({ labelId, value, onChange, fallback, onClear, clearL
           <span className="flex items-center gap-2"><HakuIcon name={name} className="size-4" />{iconLabel(name)}</span>
         </ComboboxItem>}
       </ComboboxList>
+    </ComboboxPopup>
+  </Combobox>
+}
+
+/**
+ * The icon picker as a row's trailing control (H, 6 December 2026): the picked icon, the default dimmed with "Default",
+ * or an empty slot. Searching and going back to the default happen in the popup.
+ */
+function CompactIconPicker({ labelId, value, onChange, fallback, onClear, clearLabel }: {
+  labelId: string; value: string | null; onChange: (name: string) => void
+  fallback?: string; onClear?: () => void; clearLabel?: string
+}) {
+  const [open, setOpen] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const selected = value && isIconName(value) ? value : null
+  const shown = fallback && isIconName(fallback) ? fallback : null
+  const description = selected ? `Icon: ${iconLabel(selected)}` : shown ? `Default icon: ${iconLabel(shown)}` : "No icon"
+  return <Combobox<IconName | null> items={iconNames} value={selected} open={open} onOpenChange={setOpen}
+    itemToStringLabel={name => name ? iconLabel(name) : ""}
+    onValueChange={name => { if (name) onChange(name) }}>
+    <ComboboxTrigger ref={trigger} aria-labelledby={labelId} aria-description={description}
+      render={<Button variant="ghost" size="sm" className="shrink-0 gap-1.5 px-1.5 text-haku-secondary" />}>
+      {selected ? <HakuIcon name={selected} className="size-4 text-foreground" />
+        : shown ? <><HakuIcon name={shown} className="size-4 opacity-64" /><span className="font-mono text-xs">Default</span></>
+        : <span aria-hidden className="size-4 rounded-sm border border-dashed border-haku-tertiary" />}
+      <StudioIcon icon={UnfoldMoreIcon} className="size-4 opacity-80" aria-hidden />
+    </ComboboxTrigger>
+    <ComboboxPopup anchor={trigger} align="end" className="w-60">
+      <div className="border-b p-1.5">
+        <ComboboxInput showTrigger={false} size="sm" placeholder="Search icons" aria-label="Search icons" />
+      </div>
+      <ComboboxEmpty>No icons match.</ComboboxEmpty>
+      <ComboboxList>
+        {(name: IconName) => <ComboboxItem key={name} value={name}>
+          <span className="flex items-center gap-2"><HakuIcon name={name} className="size-4" />{iconLabel(name)}</span>
+        </ComboboxItem>}
+      </ComboboxList>
+      {/* Going back to the default sits apart from the list it would otherwise be mistaken for, and names what it restores. */}
+      {onClear && selected && <div className="border-t p-1">
+        <Button variant="ghost" size="sm" className="w-full justify-start gap-2 text-haku-secondary" aria-label={clearLabel}
+          onClick={() => { onClear(); setOpen(false) }}>
+          {shown ? <HakuIcon name={shown} className="size-4 opacity-64" /> : <span aria-hidden className="size-4 rounded-sm border border-dashed border-haku-tertiary" />}
+          {shown ? `Use default (${iconLabel(shown)})` : "Use no icon"}
+        </Button>
+      </div>}
     </ComboboxPopup>
   </Combobox>
 }

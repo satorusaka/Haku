@@ -2,8 +2,8 @@
 // shows the icon drawn for it by default: the device's (ADR-036), then the layout's, or none. Clearing a pick goes back
 // to that default.
 import type { V2SettingDeclaration, V2SettingValue, V2WidgetPackage } from "@haku/contracts"
-import { cn } from "@/lib/utils"
-import { fieldLabel, IconPicker, reportedAt, reportedOptionNames, type SettingContext } from "./setting-field"
+import { IconPicker, optionLabel, reportedAt, reportedOptionNames, type SettingContext } from "./setting-field"
+import { SettingSection } from "./setting-section"
 
 type Declaration = Extract<V2SettingDeclaration, { kind: "optionIcons" }>
 
@@ -29,23 +29,25 @@ export function OptionIconsSetting({ name, declaration, value, onChange, context
     onChange(Object.fromEntries(icon ? [...kept, [option, icon]] : kept))
   }
 
-  return <div role="group" aria-labelledby={labelId} className="grid grid-cols-1 gap-1.5">
-    <span id={labelId} className={cn(fieldLabel, "wrap-anywhere")}>{declaration.label}</span>
+  const set = reported ? reported.filter(option => Object.hasOwn(picked, option)).length : 0
+  const summary = reported === null ? null : set > 0 ? `${set} of ${reported.length} set` : "Defaults"
+
+  return <SettingSection id={`icons:${name}`} labelId={labelId} label={declaration.label} summary={summary} defaultOpen={false}>
     {reported === null && <p className="text-xs text-haku-secondary">{bound ? "Waiting for the device's options" : "Choose a resource first"}</p>}
-    {reported && <ul className="grid grid-cols-1 gap-1">
+    {reported && reported.length > 0 && <ul className="grid grid-cols-1 rounded-lg border border-haku-divider bg-haku-raised [&>li+li]:border-t [&>li+li]:border-haku-divider-subtle">
       {reported.map((option, index) => {
         const optionId = `${labelId}-option-${index}`
         const current = Object.hasOwn(picked, option) ? picked[option]! : null
-        const label = labels.get(option) ?? option
-        return <li key={option} className="grid grid-cols-2 items-center gap-2">
-          <span id={optionId} className="truncate" title={label}>{label}</span>
-          <IconPicker labelId={`${labelId} ${optionId}`} value={current} fallback={icons.get(option) ?? builtIn[option]}
+        const label = optionLabel(labels, option)
+        return <li key={option} className="flex min-h-10 items-center gap-2 ps-3 pe-1">
+          <span id={optionId} className="min-w-0 flex-1 truncate" title={label}>{label}</span>
+          <IconPicker variant="compact" labelId={`${labelId} ${optionId}`} value={current} fallback={icons.get(option) ?? builtIn[option]}
             onChange={icon => { if (icon !== current) save(option, icon) }}
             onClear={() => save(option, null)} clearLabel={`Use the default icon for ${label}`} />
         </li>
       })}
     </ul>}
-  </div>
+  </SettingSection>
 }
 
 const strings = (value: unknown) => Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []
