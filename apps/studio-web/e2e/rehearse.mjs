@@ -36,7 +36,7 @@ const accounts = {
 const database = new URL(process.env.HAKU_REHEARSAL_DATABASE)
 const admin = new pg.Client({ connectionString: database.href })
 const rolePassword = randomBytes(18).toString('hex')
-let pool, app, front, issuerServer, commands, integrations, smartRotate, mediaFixture, closeHomeAssistant, thermometer, github
+let pool, app, front, issuerServer, commands, integrations, smartRotate, mediaFixture, closeHomeAssistant, closeMediaHomeAssistant, thermometer, github
 try {
   await admin.connect()
   await admin.query("CREATE ROLE v1_rehearsal_serve LOGIN PASSWORD '" + rolePassword + "'")
@@ -238,6 +238,28 @@ try {
       return { success: true, result: {} }
     }
   }
+  // A second provider with one playing speaker and its cover, for the paging scenario (display-paging.e2e.ts). It is kept
+  // apart from the first so the other scenarios' resource counts don't change.
+  const mediaHomeAssistant = fixtureAddress
+    ? await fakeHomeAssistant({ after: cleanup => { closeMediaHomeAssistant = cleanup } }, fixtureAddress)
+    : null
+  if (mediaHomeAssistant) {
+    const { default: sharp } = await import('sharp')
+    mediaHomeAssistant.credential = randomBytes(24).toString('hex')
+    const picture = '/api/media_player_proxy/media_player.paging_speaker?cache=1'
+    mediaHomeAssistant.states = [{
+      entity_id: 'media_player.paging_speaker', state: 'playing', last_updated: new Date().toISOString(),
+      attributes: { friendly_name: 'Paging speaker', supported_features: 1 | 4 | 16 | 32 | 16384, volume_level: 0.35,
+        media_title: 'Blue in Green', media_artist: 'Miles Davis', entity_picture: picture + '&token=rehearsal' },
+    }]
+    mediaHomeAssistant.registry = [{ id: randomUUID().replaceAll('-', ''), entity_id: 'media_player.paging_speaker', disabled_by: null }]
+    mediaHomeAssistant.serviceReply = () => ({ success: true, result: {} })
+    // A cover with structure, so a reload or a lost tint is visible in a recording.
+    const cover = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="900" height="900"><defs><linearGradient id="g" x2="1" y2="1">
+      <stop offset="0" stop-color="#1d3fae"/><stop offset="1" stop-color="#c2410c"/></linearGradient></defs>
+      <rect width="900" height="900" fill="url(#g)"/><circle cx="450" cy="450" r="260" fill="#fde68a"/></svg>`)
+    mediaHomeAssistant.images.set(picture, { type: 'image/png', body: await sharp(cover).png().toBuffer() })
+  }
   if (fixtureAddress) {
     thermometer = createTemperatureFixture()
     thermometer.server.listen(0, fixtureAddress)
@@ -256,6 +278,7 @@ Disposable Haku is running. Everything is deleted when you press Ctrl+C.
   Extensions        Sample temperature readout in the curated catalog (1.0.1 fails its checks, 2.0.0 is incompatible)
   Media fixture     ${mediaFixture ? `ws://${mediaHost}:${mediaFixture.port}/adapter, token ${mediaToken}
                     Play: curl -X PUT -H 'authorization: Bearer ${mediaToken}' http://${fixtureAddress}:${mediaFixture.port}/fixture/media/play` : 'needs a private IPv4 interface'}
+  Paging speaker    ${mediaHomeAssistant ? `Home Assistant at ${mediaHomeAssistant.origin}, token ${mediaHomeAssistant.credential} (a playing speaker with a cover)` : 'needs a private IPv4 interface'}
   Thermometer       ${thermometer ? `http://${fixtureAddress}:${thermometer.server.address().port}/temperature (allow private network addresses)` : 'needs a private IPv4 interface'}
 
 To pair a display, open a pairing link from Studio in a separate browser window
@@ -284,6 +307,8 @@ To pair a display, open a pairing link from Studio in a separate browser window
           HAKU_E2E_EDITOR_PASSWORD: accounts.editor.password,
           HAKU_E2E_HOME_ASSISTANT_ORIGIN: homeAssistant?.origin ?? '',
           HAKU_E2E_HOME_ASSISTANT_TOKEN: homeAssistant?.credential ?? '',
+          HAKU_E2E_MEDIA_HOME_ASSISTANT_ORIGIN: mediaHomeAssistant?.origin ?? '',
+          HAKU_E2E_MEDIA_HOME_ASSISTANT_TOKEN: mediaHomeAssistant?.credential ?? '',
           HAKU_E2E_MEDIA_FIXTURE_ENDPOINT: mediaFixture ? `ws://${mediaHost}:${mediaFixture.port}/adapter` : '',
           HAKU_E2E_MEDIA_FIXTURE_CONTROLS: mediaFixture ? `http://${fixtureAddress}:${mediaFixture.port}/fixture` : '',
           HAKU_E2E_MEDIA_FIXTURE_TOKEN: mediaFixture ? mediaToken : '',
@@ -300,6 +325,7 @@ To pair a display, open a pairing link from Studio in a separate browser window
   await integrations?.close()
   await mediaFixture?.close()
   await closeHomeAssistant?.()
+  await closeMediaHomeAssistant?.()
   thermometer?.server.closeAllConnections()
   thermometer?.server.close()
   await app?.close()
