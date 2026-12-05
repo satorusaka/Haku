@@ -49,12 +49,17 @@ export const Pager = forwardRef<PagerHandle, {
     const layers = stack.current?.children
     if (!layers) return
     const page = width()
-    for (const layer of Array.from(layers) as HTMLElement[]) {
+    const placed = (Array.from(layers) as HTMLElement[]).map(layer => {
       const slot = slots.current.get(layer.dataset.view!)
-      const place = slot === null || slot === undefined ? null : parallax({ offsetPx: slot * page + px, width: page, lowPower: false })
+      return { layer, place: slot === null || slot === undefined ? null : parallax({ offsetPx: slot * page + px, width: page, lowPower: false }) }
+    })
+    placed.forEach(({ layer, place }, index) => {
+      // Two pages' own backgrounds crossfade: the lower stays opaque while the upper fades over it, so what is beneath
+      // never shows through between them. A background beside a page without one fades over what is beneath.
+      const covered = placed.slice(index + 1).some(above => (above.place?.opacity ?? 0) > 0)
       layer.style.transform = place ? `translateX(${place.x}px)` : ''
-      layer.style.opacity = String(place?.opacity ?? 0)
-    }
+      layer.style.opacity = String(place && place.opacity > 0 && covered ? 1 : place?.opacity ?? 0)
+    })
   })
   // While the track eases (a snap or a slide) the backgrounds follow it frame by frame.
   const frame = useRef(0)
@@ -101,6 +106,29 @@ export const Pager = forwardRef<PagerHandle, {
   // The window moved (a new current page, a page arriving or leaving): place the backgrounds for it.
   useLayoutEffect(() => { follow.current(offset()) })
   useLayoutEffect(() => () => cancelAnimationFrame(frame.current), [])
+  // A slide that ends, or whose transition is cancelled (reduced motion turned on mid-slide), leaves the track at rest.
+  const rest = useRef((event: globalThis.TransitionEvent) => {
+    const node = track.current
+    // A track a swipe has caught (or that has started a new slide) isn't at rest: its motion was already changed.
+    if (!node || event.target !== node || event.propertyName !== 'transform' || !node.dataset.motion) return
+    // A cancel means rest only if transitions are now off (reduced motion turned on): a new slide replacing a running
+    // one cancels the old one too, and that one will end on its own.
+    if (event.type === 'transitioncancel' && getComputedStyle(node).transitionDuration.split(',').some(duration => parseFloat(duration) > 0)) return
+    delete node.dataset.motion
+    follow.current(offset())
+    settled.current()
+  })
+  // React doesn't deliver transitioncancel, so the track listens for both itself.
+  useLayoutEffect(() => {
+    const node = track.current!
+    const listener = (event: globalThis.TransitionEvent) => rest.current(event)
+    node.addEventListener('transitionend', listener)
+    node.addEventListener('transitioncancel', listener)
+    return () => {
+      node.removeEventListener('transitionend', listener)
+      node.removeEventListener('transitioncancel', listener)
+    }
+  }, [])
   const rank = (view: string) => order.indexOf(view)
   const sorted = [...panes].sort((a, b) => rank(a.view) - rank(b.view))
   return <div className="react-display-pager">
@@ -110,12 +138,7 @@ export const Pager = forwardRef<PagerHandle, {
         return drawn ? <div key={view} className="react-display-page-background" data-view={view}>{drawn}</div> : null
       })}
     </div>}
-    <div ref={track} className="react-display-track" onTransitionEnd={event => {
-      if (event.target !== event.currentTarget || event.propertyName !== 'transform') return
-      delete event.currentTarget.dataset.motion
-      follow.current(offset())
-      settled.current()
-    }}>
+    <div ref={track} className="react-display-track">
       {sorted.map(({ view, slot }) =>
         <div key={view} className="react-display-pane" data-slot={slot ?? 'parked'} aria-hidden={slot !== 0 || undefined} inert={slot !== 0}
           style={slot === null ? undefined : { transform: `translateX(${slot * 100}%)` }}>

@@ -334,9 +334,12 @@ test.describe("display paging parallax", () => {
     await page.mouse.down()
     await page.mouse.move(width / 2 - 20, height / 2)
     await page.mouse.move(width / 2 - 40, height / 2)
-    expect(await place(page, "photo")).toEqual({ x: -10, opacity: 0.95 })
+    // Glow's own background fades in over Photo's, which stays opaque beneath it, so the two crossfade without the
+    // canvas showing through (final review: Important 1).
+    expect(await place(page, "photo")).toEqual({ x: -10, opacity: 1 })
+    expect(await place(page, "glow")).toMatchObject({ opacity: 0.05 })
     for (let step = 1; step <= 8; step++) await page.mouse.move(width / 2 - 40 - step * 20, height / 2)
-    expect(await place(page, "photo")).toEqual({ x: -24, opacity: 0.75 })
+    expect(await place(page, "photo")).toEqual({ x: -24, opacity: 1 })
     expect(await place(page, "glow")).toEqual({ x: 24, opacity: 0.25 })
     // Home has no background of its own: nothing of it in the stack.
     await expect(layer(page, "home")).toHaveCount(0)
@@ -344,6 +347,24 @@ test.describe("display paging parallax", () => {
     await settle(page)
     expect(await place(page, "glow")).toEqual({ x: 0, opacity: 1 })
     expect(await place(page, "photo")).toMatchObject({ opacity: 0 })
+  })
+
+  test("a page background beside a page without one fades over what is beneath", async ({ page }) => {
+    await open(page)
+    const { width, height } = page.viewportSize()!
+    await page.mouse.move(width / 2, height / 2)
+    await page.mouse.down()
+    for (let step = 1; step <= 10; step++) await page.mouse.move(width / 2 - step * 20, height / 2)
+    expect(await place(page, "photo")).toEqual({ x: 24, opacity: 0.25 })
+    await page.mouse.up()
+  })
+
+  test("a slide whose transition is cancelled still settles", async ({ page }) => { // final review: Minor 3
+    await open(page)
+    await page.keyboard.press("ArrowRight")
+    await page.locator(".react-display-track").evaluate(track => { (track as HTMLElement).style.transition = "none" })
+    await expect.poll(() => page.locator(".react-display-track").evaluate(track => track.hasAttribute("data-motion")), { timeout: 1000 }).toBe(false)
+    expect(await place(page, "photo")).toEqual({ x: 0, opacity: 1 })
   })
 
   test("at rest a page background keeps its crop, focus and dim, and looks as it did in its pane", async ({ page }) => {

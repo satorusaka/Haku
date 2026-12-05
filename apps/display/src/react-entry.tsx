@@ -11,6 +11,7 @@ import { clearV1Display } from './v1Cache.ts'
 import { snapshotCapabilities } from './v1View.ts'
 import { ScreenSaver, useScreenSaver } from './screen-saver.tsx'
 import { Pager, usePaging } from './pager.tsx'
+import { blends } from './parallax.ts'
 // The settings page and its coss controls load when first opened; the service worker keeps the chunk for offline use.
 const SettingsPage = lazy(() => import('./settings-page.tsx').then(module => ({ default: module.SettingsPage })))
 import './react-runtime.css'
@@ -198,14 +199,14 @@ function ReactDisplay() {
   // Pages on the display default background share one layer behind the pager, so it stays put while their content
   // slides; a page with its own background carries it along.
   const fixedBackground = Boolean(settings.background && profile)
-  // A page's own image or shader background is drawn behind the pager instead, so it blends with a swipe (parallax);
+  // A page's own image or shader background (not a solid colour) is drawn behind the pager instead, so it blends with a swipe (parallax);
   // not in Low power, nor with reduced motion, where it travels with its page as before.
   const parallaxOn = !settings.lowPower && !reducedMotion
   const paneStyle = (shown: typeof page) => ({ ...displayStyle(settings, night, shown, reducedMotion || saverOn), cellPitch: referenceCellPitch, night: dimmed })
   /** A page's own background for the parallax stack, the size, crop, focus and dim its grid would draw it at. */
   function viewBackground(view: string, current: boolean) {
     const shown = config?.pages.find(item => item.id === view)
-    if (!shown?.background || !shown.layouts[orientation]) return null
+    if (!shown || !blends(shown.background) || !shown.layouts[orientation]) return null
     const shownProfile = pageProfile(config!, shown, orientation) ?? profile!
     return <DisplaySurface style={paneStyle(shown)}>
       <Viewport profile={shownProfile} bounds={bounds} mismatch={false}>
@@ -234,7 +235,7 @@ function ReactDisplay() {
     const shownLayout = shown?.layouts[orientation]
     if (!shown || !shownLayout) return null
     // Drawn behind: the display default in the fixed layer, or the page's own in the parallax stack.
-    const behind = (fixedBackground && !shown.background) || (parallaxOn && Boolean(shown.background))
+    const behind = (fixedBackground && !shown.background) || (parallaxOn && blends(shown.background))
     return <Viewport profile={profile!} bounds={bounds} mismatch={mismatch}>
           <DisplayGrid page={shown} layout={shownLayout} profile={pageProfile(config!, shown, orientation) ?? profile!} background={behind ? null : pageBackground(settings, shown)}
             transparent={behind} imageUrl={displayV1.imageUrl} backgroundPaused={!animated} renderWidget={(widget, rows, cols) => {

@@ -19,3 +19,12 @@ test('at rest it sits where it always did', () => {
 test('no parallax in Low power', () => {
   assert.equal(parallax({ offsetPx: -400, width: 800, lowPower: true }), null)
 })
+
+test('only image and shader backgrounds blend; a solid colour slides with its page', async () => {
+  const { blends } = await import('../src/parallax.ts')
+  assert.equal(blends({ type: 'image', imageId: 'x', fit: 'fill', focus: { x: 0.5, y: 0.5 }, dim: 0 }), true)
+  assert.equal(blends({ type: 'shader', preset: 'meshGradient', colors: null, speed: 1 }), true)
+  assert.equal(blends({ type: 'solid', color: '#123456' }), false)
+  assert.equal(blends(null), false)
+  assert.equal(blends(undefined), false)
+})
