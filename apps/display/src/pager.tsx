@@ -1,0 +1,207 @@
+// Paging (ADR-029): the page follows the finger and snaps, and a page change slides the outgoing page off as the next
+// one comes in. Every page the pager keeps (current, neighbours, the one sliding out, Home) is a pane keyed by its view
+// on one track that never changes shape, so widgets, loaded covers and their state survive a swipe. The track moves
+// imperatively, so a drag never re-renders the pages.
+import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { paneWindow, type PaneSlot } from './pager-layout.ts'
+
+export type PagerHandle = {
+  /** Holds the track `px` from rest, following a finger. */
+  drag(px: number): void
+  /** Eases back to rest. */
+  snap(): void
+  /** Starts `fromPx` from rest (where the outgoing page left the new one) and slides to rest. */
+  arrive(fromPx: number): void
+  /** Rests at once. */
+  jump(): void
+  /** Stops a slide or snap where it is and returns how far from rest that is. */
+  grab(): number
+  /** The width of one page. */
+  width(): number
+}
+
+export const Pager = forwardRef<PagerHandle, {
+  panes: PaneSlot[]
+  /** Page order, so panes keep a stable DOM order as the window moves. */
+  order: string[]
+  render: (view: string, current: boolean) => ReactNode
+  onSettled: () => void
+}>(function Pager({ panes, order, render, onSettled }, ref) {
+  const track = useRef<HTMLDivElement>(null)
+  const settled = useRef(onSettled)
+  settled.current = onSettled
+  useImperativeHandle(ref, () => {
+    const element = () => track.current!
+    const place = (px: number, motion?: 'slide' | 'snap') => {
+      const node = element()
+      if (motion) node.dataset.motion = motion
+      else delete node.dataset.motion
+      node.style.transform = `translateX(${px}px)`
+    }
+    const offset = () => new DOMMatrixReadOnly(getComputedStyle(element()).transform).m41
+    return {
+      drag: px => place(px),
+      snap() {
+        if (Math.abs(offset()) < 0.5) { place(0); settled.current(); return }
+        place(0, 'snap')
+      },
+      arrive(fromPx) {
+        place(fromPx)
+        if (Math.abs(fromPx) < 0.5) { settled.current(); return }
+        void element().offsetWidth
+        place(0, 'slide')
+      },
+      jump() { place(0); settled.current() },
+      grab() {
+        const px = offset()
+        place(px)
+        return px
+      },
+      width: () => element().getBoundingClientRect().width || window.innerWidth,
+    }
+  }, [])
+  const rank = (view: string) => order.indexOf(view)
+  return <div className="react-display-pager">
+    <div ref={track} className="react-display-track" onTransitionEnd={event => {
+      if (event.target !== event.currentTarget || event.propertyName !== 'transform') return
+      delete event.currentTarget.dataset.motion
+      settled.current()
+    }}>
+      {[...panes].sort((a, b) => rank(a.view) - rank(b.view)).map(({ view, slot }) =>
+        <div key={view} className="react-display-pane" data-slot={slot ?? 'parked'} aria-hidden={slot !== 0 || undefined} inert={slot !== 0}
+          style={slot === null ? undefined : { transform: `translateX(${slot * 100}%)` }}>
+          {render(view, slot === 0)}
+        </div>)}
+    </div>
+  </div>
+})
+
+type Swipe = { x: number; y: number; id: number; base: number; horizontal?: boolean }
+
+/**
+ * Swipes, mouse drags and page changes for a pager over `order` (published pages, then Settings). `navigate` makes
+ * `order[target]` current; a change of position that didn't come from here (Smart rotate, idle return, a republish)
+ * shows at once and ends any drag in progress.
+ */
+export function usePaging({ order, position, home, live, reducedMotion, navigate, onTap, onIdleMove }: {
+  order: string[]
+  position: number
+  home?: string
+  live: boolean
+  reducedMotion: boolean
+  navigate: (target: number) => void
+  /** A press and release that didn't move. */
+  onTap?: (event: PointerEvent<HTMLElement>) => void
+  /** Pointer movement with no swipe under way, such as a mouse near the bottom edge. */
+  onIdleMove?: (event: PointerEvent<HTMLElement>) => void
+}) {
+  const pager = useRef<PagerHandle>(null)
+  const swipe = useRef<Swipe | null>(null)
+  // Set when a pointer moved far enough to be a drag, so the click that ends it doesn't press what it ends on.
+  const dragged = useRef(false)
+  const [outgoing, setOutgoing] = useState<{ view: string; step: 1 | -1 } | undefined>(undefined)
+  // True from the start of a drag or slide until the track rests: shaders hold their frame meanwhile.
+  const [moving, setMoving] = useState(false)
+  const [dragging, setDragging] = useState(false)
+  // The slide a page change from here asked for, started once the new page is in place.
+  const arrival = useRef<{ target: number; fromPx: number } | null>(null)
+  const shown = useRef(position)
+
+  useLayoutEffect(() => {
+    if (shown.current === position) return
+    shown.current = position
+    const wanted = arrival.current
+    arrival.current = null
+    if (wanted && wanted.target === position && !reducedMotion) { pager.current?.arrive(wanted.fromPx); return }
+    // Moved from elsewhere: no slide, and a finger still down no longer drags.
+    swipe.current = null
+    setDragging(false)
+    pager.current?.jump()
+  }, [position, reducedMotion])
+
+  function goTo(target: number, offsetPx = 0) {
+    if (target < 0 || target >= order.length || target === position) return false
+    const from = order[position]
+    const step = target > position ? 1 : -1
+    if (from !== undefined && !reducedMotion) {
+      setOutgoing({ view: from, step })
+      setMoving(true)
+      // The new page starts where the outgoing one leaves it: one page over, plus where the finger let go.
+      arrival.current = { target, fromPx: step * (pager.current?.width() ?? window.innerWidth) + offsetPx }
+    }
+    navigate(target)
+    return true
+  }
+
+  function settled() {
+    setOutgoing(undefined)
+    setMoving(false)
+  }
+
+  function start(event: PointerEvent<HTMLElement>) {
+    if (event.pointerType === 'mouse' && event.button !== 0) return
+    if ((event.target as HTMLElement).closest('select, input, textarea, dialog, .react-display-toolbar')) return
+    dragged.current = false
+    // A swipe that starts while a page still slides carries on from where the page is.
+    const base = moving && pager.current ? pager.current.grab() : 0
+    swipe.current = { x: event.clientX, y: event.clientY, id: event.pointerId, base }
+    if (base !== 0) { setMoving(true); setDragging(true) }
+  }
+  function move(event: PointerEvent<HTMLElement>) {
+    const first = swipe.current
+    if (!first) { onIdleMove?.(event); return }
+    if (first.id !== event.pointerId || !live) return
+    const x = event.clientX - first.x
+    const y = event.clientY - first.y
+    if (first.horizontal === undefined && Math.hypot(x, y) > 10) {
+      first.horizontal = Math.abs(x) > Math.abs(y) * 1.2
+      dragged.current = true
+      // Keep following a mouse that leaves the window mid-drag.
+      if (first.horizontal) {
+        event.currentTarget.setPointerCapture?.(event.pointerId)
+        setMoving(true)
+        setDragging(true)
+      }
+    }
+    if (!first.horizontal) return
+    pager.current?.drag(resist(first.base + x))
+  }
+  /** Past the first page or Settings the page resists. */
+  function resist(px: number) {
+    return (px > 0 && position === 0) || (px < 0 && position === order.length - 1) ? px * 0.25 : px
+  }
+  function finish(event: PointerEvent<HTMLElement>) {
+    const first = swipe.current
+    swipe.current = null
+    if (!first || first.id !== event.pointerId) return
+    setDragging(false)
+    // The click that follows this release is swallowed below; later clicks, such as from a key, are not.
+    window.setTimeout(() => { dragged.current = false })
+    const x = event.clientX - first.x
+    const y = event.clientY - first.y
+    const total = first.base + x
+    const width = pager.current?.width() ?? window.innerWidth
+    if ((first.horizontal || first.base !== 0) && Math.abs(total) >= Math.min(120, width * 0.18)) {
+      if (goTo(position + (total < 0 ? 1 : -1), resist(total))) return
+    }
+    if (first.horizontal || first.base !== 0) { if (reducedMotion) pager.current?.jump(); else pager.current?.snap() }
+    else if (Math.hypot(x, y) < 10) onTap?.(event)
+  }
+  function cancel() {
+    swipe.current = null
+    dragged.current = false
+    setDragging(false)
+    pager.current?.snap()
+  }
+
+  return {
+    pager, dragging, moving,
+    panes: paneWindow({ order, position, outgoing, home }),
+    goTo, settled,
+    handlers: {
+      onPointerDown: start, onPointerMove: move, onPointerUp: finish, onPointerCancel: cancel,
+      onClickCapture: (event: { stopPropagation(): void; preventDefault(): void }) => { if (dragged.current) { event.stopPropagation(); event.preventDefault() } },
+      onDragStart: (event: { preventDefault(): void }) => event.preventDefault(),
+    },
+  }
+}
