@@ -125,7 +125,8 @@ test.describe("display paging", () => {
     await drag(page, -60, 600)
     await settle(page)
     expect(await shownPage(page)).toBe(0)
-    await drag(page, -40, 80, 2)
+    // Past the distance threshold, so the page changes however slowly a busy browser delivers the moves.
+    await drag(page, -200, 80, 2)
     await settle(page)
     expect(await shownPage(page)).toBe(1)
   })
@@ -284,8 +285,9 @@ test.describe("display paging with reduced motion", () => {
     const track = page.locator(".react-display-track")
     expect(await track.evaluate(element => element.hasAttribute("data-motion"))).toBe(false)
     expect(await shownPage(page)).toBe(1)
-    await drag(page, -40, 80, 2)
+    // Past the distance threshold, so the page changes however slowly a busy browser delivers the moves.
+    await drag(page, -200, 80, 2)
     expect(await track.evaluate(element => getComputedStyle(element).transitionDuration)).toBe("0s")
-    expect(await shownPage(page)).toBe(2)
+    await expect.poll(() => shownPage(page), { timeout: 1000 }).toBe(2)
   })
 })

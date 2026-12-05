@@ -130,11 +130,18 @@ function background(context: Context, bg: V2WidgetPackage['layouts'][number]['ba
   } }
 }
 
-/** The average colour of an image as #rrggbb, or undefined until it loads (or when it can't be read). */
-function useImageColor(url: string | undefined) {
-  const [color, setColor] = useState<{ url: string; hex: string }>()
+/** Colours sampled on this page, so a remount (a page swiped back into view) is tinted from its first render. */
+const sampledColors = new Map<string, string>()
+
+/**
+ * The average colour of an image as #rrggbb, or undefined until one loads (or when it can't be read). A new url keeps
+ * the colour of the last one until its own is sampled, so a track change doesn't flash the untinted surface.
+ */
+export function useImageColor(url: string | undefined) {
+  const [color, setColor] = useState<string>()
+  const known = url ? sampledColors.get(url) : undefined
   useEffect(() => {
-    if (!url || typeof Image === 'undefined') return
+    if (!url || known || typeof Image === 'undefined') return
     let live = true
     const image = new Image()
     image.crossOrigin = 'anonymous'
@@ -150,13 +157,14 @@ function useImageColor(url: string | undefined) {
         for (let i = 0; i < data.length; i += 4) { r += data[i]!; g += data[i + 1]!; b += data[i + 2]! }
         const n = data.length / 4
         const hex = '#' + [r, g, b].map(v => Math.round(v / n).toString(16).padStart(2, '0')).join('')
-        if (live) setColor({ url, hex })
+        sampledColors.set(url, hex)
+        if (live) setColor(hex)
       } catch { /* A cross-origin image without CORS can't be read: keep the system surface. */ }
     }
     image.src = url
     return () => { live = false }
-  }, [url])
-  return color && color.url === url ? color.hex : undefined
+  }, [url, known])
+  return url ? known ?? color : undefined
 }
 
 export function Transition({ kind, value, children }: { kind?: V2WidgetNode['transition']; value: string; children: ReactNode }) {
@@ -419,7 +427,7 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
   // switch still announces itself as unavailable.
   const artworkLayer = bg.artwork?.src && <span className="hd2-artwork-backdrop" aria-hidden
     style={{ '--hd2-artwork-scrim': bg.artwork.scrim } as CSSProperties}>
-    <ArtworkImage key={bg.artwork.src} src={bg.artwork.src} />
+    <ArtworkImage src={bg.artwork.src} />
   </span>
   if (v2IsSurfaceControl(root)) return <SurfaceArticle node={root} context={context} path="root" article={article}
     note={<>{artworkLayer}{note === 'Read-only' ? undefined : tag}{drawer}</>} />
