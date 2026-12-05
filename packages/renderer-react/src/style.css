@@ -749,3 +749,84 @@
 [data-haku-display-theme] .hd2-icon.hd2-switch-glyph { position: relative; }
 [data-haku-display-theme] .hd2-icon.hd2-switch-glyph > .hd2-icon { width: 75%; height: 75%; align-self: end; justify-self: start; }
 [data-haku-display-theme] .hd2-switch-glyph > .hd2-switch-mark { position: absolute; inset-block-start: -12%; inset-inline-end: -18%; width: 78%; height: 78%; }
+
+/* The More drawer (HAK-143, ADR-039): centred over the dimmed page, the tile's satin finish, rows in the SPEC-01
+   treatment. Rows are at least 44 px; the page swaps by sliding (see the list page below). */
+[data-haku-display-theme].hd2-drawer-layer { position: fixed; inset: 0; z-index: 50; pointer-events: none; }
+[data-haku-display-theme] .hd2-drawer-dim { position: fixed; inset: 0; background: #000000a6; pointer-events: auto; }
+[data-haku-display-theme] .hd2-drawer {
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: auto;
+  box-sizing: border-box; display: flex; flex-direction: column; width: var(--hd2-drawer-width, 462px); max-height: calc(100vh - 80px);
+  overflow: hidden; isolation: isolate; border-radius: var(--hd2-radius); color: var(--hd2-primary);
+  background: linear-gradient(var(--hd2-satin-top), var(--hd2-satin-bottom)); backdrop-filter: var(--hd2-blur);
+  box-shadow: var(--hd2-shadow), inset 0 1px var(--hd2-highlight);
+  font-family: "Geist Variable", ui-sans-serif, system-ui, sans-serif; outline: none;
+}
+[data-haku-display-theme] .hd2-drawer::before {
+  content: ""; position: absolute; inset: 0; z-index: 2; box-sizing: border-box; border: var(--hd2-rim-width) solid transparent;
+  border-radius: inherit; background: var(--hd2-rim) border-box; pointer-events: none;
+  mask: linear-gradient(#000 0 0) padding-box exclude, linear-gradient(#000 0 0);
+}
+[data-haku-display-theme] .hd2-drawer-header {
+  display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 12px 6px 18px; border-bottom: 1px solid var(--hd2-hairline);
+}
+[data-haku-display-theme] .hd2-drawer-title { flex: 1; margin: 0; font-size: 17px; font-weight: 500; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-haku-display-theme] .hd2-drawer-body { display: flex; flex-direction: column; gap: 14px; min-height: 0; overflow: hidden; padding: 12px 18px 18px; }
+[data-haku-display-theme] .hd2-drawer-section { display: flex; flex-direction: column; gap: 8px; }
+[data-haku-display-theme] .hd2-drawer-section-label,
+[data-haku-display-theme] .hd2-drawer-caption {
+  margin: 0; color: var(--hd2-tertiary); font: 500 10px/1.2 "Geist Mono Variable", ui-monospace, monospace; letter-spacing: 0.06em; text-transform: uppercase;
+}
+/* Keycaps: ✕, back, −, + and the next-page arrow. Raised with a lip; 44 px targets. */
+[data-haku-display-theme] .hd2-drawer-key {
+  flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px;
+  background: linear-gradient(var(--hd2-lit-top), var(--hd2-lit-bottom)); color: var(--hd2-primary);
+  box-shadow: inset 0 1px var(--hd2-highlight), 0 2px 0 var(--hd2-pressed-bottom); cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+[data-haku-display-theme] .hd2-drawer-key .hd2-icon { width: 20px; height: 20px; }
+[data-haku-display-theme] .hd2-drawer-key:active:not(:disabled) { transform: translateY(1px); box-shadow: inset 0 1px var(--hd2-highlight), 0 1px 0 var(--hd2-pressed-bottom); }
+[data-haku-display-theme] .hd2-drawer-key:disabled { opacity: 0.4; cursor: default; }
+[data-haku-display-theme] .hd2-drawer-row { position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+[data-haku-display-theme] .hd2-drawer-row:is([data-row="stepper"], [data-row="toggle"]) { flex-direction: row; align-items: center; justify-content: space-between; min-height: 44px; }
+[data-haku-display-theme] .hd2-drawer-label { font-size: 15px; }
+/* A short choice: the recessed track, a raised thumb on the lit option, its LED under the label. */
+[data-haku-display-theme] .hd2-drawer .hd2-segmented {
+  flex: none; min-height: 44px; padding: 3px; border-radius: 12px; background: var(--hd2-well); box-shadow: inset 0 1px 3px #0006;
+}
+[data-haku-display-theme] .hd2-drawer .hd2-segment { min-height: 38px; border-radius: 9px; box-shadow: none !important; color: var(--hd2-secondary); }
+[data-haku-display-theme] .hd2-drawer .hd2-segment[data-lit] {
+  background: linear-gradient(var(--hd2-lit-top), var(--hd2-lit-bottom)); box-shadow: inset 0 1px var(--hd2-highlight), 0 1px 2px #0006 !important; color: var(--hd2-primary);
+}
+[data-haku-display-theme] .hd2-drawer .hd2-segment-label { text-transform: uppercase; font: 500 10px/1 "Geist Mono Variable", ui-monospace, monospace; letter-spacing: 0.06em; }
+[data-haku-display-theme] .hd2-drawer .hd2-segment-label::before {
+  content: ""; display: block; width: 5px; height: 5px; margin: 0 auto 5px; border-radius: 50%; background: var(--hd2-fill-strong);
+}
+[data-haku-display-theme] .hd2-drawer .hd2-segment[data-lit] .hd2-segment-label::before { background: var(--hd2-accent); box-shadow: 0 0 6px var(--hd2-led-glow, var(--hd2-accent)); }
+[data-haku-display-theme] .hd2-drawer .hd2-segment[aria-disabled] { opacity: 0.5; cursor: default; }
+/* A long choice: a raised select row, its caption over the value, and the next-page keycap recessed at its end. */
+[data-haku-display-theme] .hd2-drawer-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+[data-haku-display-theme] .hd2-drawer-select {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 4px 4px 4px 12px; border: 0; border-radius: 12px; text-align: start;
+  background: linear-gradient(var(--hd2-satin-top), var(--hd2-satin-bottom)); color: var(--hd2-primary);
+  box-shadow: inset 0 1px var(--hd2-highlight), inset 0 0 0 1px var(--hd2-hairline), 0 2px 4px #0004; font: inherit; cursor: pointer;
+}
+[data-haku-display-theme] .hd2-drawer-select-text { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0; }
+[data-haku-display-theme] .hd2-drawer-select-value { overflow: hidden; font-size: 15px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+[data-haku-display-theme] .hd2-drawer-select .hd2-drawer-key { width: 36px; height: 36px; background: var(--hd2-well); box-shadow: inset 0 1px 3px #0006; }
+[data-haku-display-theme] .hd2-drawer-select:disabled { opacity: 0.5; cursor: default; }
+[data-haku-display-theme] .hd2-drawer-stepper { display: flex; align-items: center; gap: 8px; }
+[data-haku-display-theme] .hd2-drawer-stepper-value { min-width: 64px; font-size: 17px; font-variant-numeric: tabular-nums; text-align: center; }
+[data-haku-display-theme] .hd2-drawer-switch {
+  display: grid; place-items: center; width: 64px; height: 44px; padding: 0; border: 0; border-radius: 12px; cursor: pointer;
+  background: var(--hd2-well); box-shadow: inset 0 1px 3px #0006;
+}
+[data-haku-display-theme] .hd2-drawer-switch:disabled { opacity: 0.5; cursor: default; }
+[data-haku-display-theme] .hd2-drawer-led { width: 8px; height: 8px; border-radius: 50%; background: var(--hd2-fill-strong); }
+[data-haku-display-theme] .hd2-drawer-led[data-lit] { background: var(--hd2-accent); box-shadow: 0 0 6px var(--hd2-led-glow, var(--hd2-accent)); }
+/* A row's own failure: the tile's mark, at the row's top-right corner. */
+[data-haku-display-theme] .hd2-drawer .hd2-drawer-status {
+  inset: 0 0 auto auto; display: grid; place-items: center; width: 12px; height: 12px; padding: 0; background: none; font-size: 0;
+}
+[data-haku-display-theme] .hd2-drawer .hd2-drawer-status .hd2-icon { width: 100%; height: 100%; }
+[data-haku-display-theme] .hd2-drawer .hd2-drawer-status[data-tone="warning"] { color: var(--hd2-warning); }
+[data-haku-display-theme] .hd2-drawer .hd2-drawer-status[data-tone="danger"] { color: var(--hd2-danger); }

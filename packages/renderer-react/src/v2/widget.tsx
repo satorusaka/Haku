@@ -1,4 +1,6 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { MoreDrawer } from './drawer.tsx'
+import { visibleDrawer } from './drawer-rows.tsx'
 import { Marquee } from './marquee.tsx'
 import { isPaletteRef, v2ControlArgument, v2IsSurfaceControl, v2LayoutShape, v2StandardCapabilities } from '@haku/contracts'
 import type { V1CommandRequest, V1RuntimeWidgetState, V2CapabilityRegistry, V2Color, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
@@ -32,6 +34,11 @@ export type Context = {
   surface?: { lit?: boolean; chip?: boolean; dragging?: number; switchCue?: boolean; closedCover?: boolean }
   /** The tone of the widget's status, for a line that shows it. */
   statusTone?: StatusTone
+  /**
+   * The More drawer (HAK-143), when it has rows to show: its title, and `open` when a person can open it (not in an
+   * inert Studio preview, where the More button still draws so the layout matches the device).
+   */
+  drawer?: { title: string; open?: () => void }
 }
 
 function useMinuteClock(fixed?: Date) {
@@ -221,6 +228,15 @@ export function renderNode(node: V2WidgetNode, context: Context, path: string): 
     }
     case 'segmented':
       return <Segmented key={path} node={node} context={context} path={path} common={common} />
+    case 'more': {
+      // The More button (HAK-143): a glyph button that opens the drawer. With no rows to show it takes no space.
+      const drawer = context.drawer
+      if (!drawer) return null
+      const glyph = <Icon data={namedIcons['more-horizontal']} />
+      if (!drawer.open) return <span key={path} {...common} className="hd2-button" data-more aria-hidden>{glyph}</span>
+      return <button key={path} {...common} type="button" className="hd2-button" data-more aria-label={`More settings for ${drawer.title}`}
+        onClick={drawer.open}>{glyph}</button>
+    }
     case 'toggle': case 'button': case 'slider': case 'stepper':
       // A region: a control with content, or a split stepper (which draws its own caption), owns its part of the tile to the edges (HAK-144).
       // Only a list stepper (the Climate fan mode) whose action the unit doesn't take is hidden, leaving its quadrant empty so the row keeps
@@ -349,6 +365,7 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
   capabilities?: V2CapabilityRegistry
 }) {
   const clock = useMinuteClock(now)
+  const [drawerOpen, setDrawerOpen] = useState(false)
   const contextStyle = useDisplayStyle()
   const style = styleOverride ?? contextStyle
   const footprint = rows === 0 || cols === 0 ? 'full' : `${cols}x${rows}`
@@ -365,6 +382,12 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
   const boundBackground = backdrop?.kind === 'color' && !isPaletteRef(backdrop.color) ? evaluate(backdrop.color, scope) : null
   const sampled = useImageColor(typeof boundBackground === 'string' && !hexColor.test(boundBackground) ? boundBackground : undefined)
   const label = display(scope.settings.label ?? manifest.title)
+  // The More drawer: titled by the tile's label unless the widget names it; offered only while it has rows to show.
+  const drawerTitle = manifest.drawer?.title === undefined ? label : display(evaluate(manifest.drawer.title, scope))
+  const drawerSections = manifest.drawer ? visibleDrawer(manifest.drawer, context) : []
+  if (drawerSections.length) context.drawer = { title: drawerTitle, ...(onIntent ? { open: () => setDrawerOpen(true) } : {}) }
+  const drawer = manifest.drawer && onIntent && (drawerOpen && drawerSections.length > 0) &&
+    <MoreDrawer title={drawerTitle} sections={drawerSections} context={context} open onOpenChange={setDrawerOpen} />
   const note = feedback?.message ?? status(context)
   const bg = background(context, backdrop, sampled)
   const root = layout ? (variant && layout[variant]) || layout.root : undefined
@@ -382,9 +405,7 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
   // Without a status line the status is a small mark in the corner, never over the content: a triangle for a warning, a
   // crossed circle for a failure, a dot for the rest, so it never rests on colour alone. The words stay in its name.
   const tone = note ? statusTone(note, feedback) : undefined
-  const tag = note && !inLine && <span className="hd-light-status" role="status" title={note} data-tone={tone}>
-    {tone === 'warning' || tone === 'danger' ? <Icon data={namedIcons[tone === 'warning' ? 'alert' : 'alert-circle']} /> : null}<span className="hd2-sr">{note}</span>
-  </span>
+  const tag = note && !inLine && <StatusMark note={note} tone={tone} />
   // A read-only surface control keeps its state and drops the pressed depth instead of carrying a tag (ADR-032); the
   // switch still announces itself as unavailable.
   const artworkLayer = bg.artwork?.src && <span className="hd2-artwork-backdrop" aria-hidden
@@ -392,10 +413,21 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
     <ArtworkImage key={bg.artwork.src} src={bg.artwork.src} />
   </span>
   if (v2IsSurfaceControl(root)) return <SurfaceArticle node={root} context={context} path="root" article={article}
-    note={<>{artworkLayer}{note === 'Read-only' ? undefined : tag}</>} />
+    note={<>{artworkLayer}{note === 'Read-only' ? undefined : tag}{drawer}</>} />
   return <article {...article}>
     {artworkLayer}
     {root ? renderNode(root, context, 'root') : <span className="hd2-text" data-role="caption">Unsupported size</span>}
     {tag}
+    {drawer}
   </article>
+}
+
+/**
+ * A status mark: a triangle for a warning, a crossed circle for a failure, a dot for the rest, so it never rests on
+ * colour alone. The words stay in its name.
+ */
+export function StatusMark({ note, tone, className = 'hd-light-status' }: { note: string; tone?: StatusTone; className?: string }) {
+  return <span className={className} role="status" title={note} data-tone={tone}>
+    {tone === 'warning' || tone === 'danger' ? <Icon data={namedIcons[tone === 'warning' ? 'alert' : 'alert-circle']} /> : null}<span className="hd2-sr">{note}</span>
+  </span>
 }

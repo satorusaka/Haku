@@ -1,7 +1,7 @@
 // The segmented control (HAK-142): one option from a list, each a flush segment with the current one lit. A tap sends
 // the option as the action's text argument; the tapped segment lights at once and stays lit until the device settles it.
 import { useRef, useState, type KeyboardEvent } from 'react'
-import { isSegmentedShowMode, segmentedRows, v2WidgetBudgets, type SegmentedShowMode, type V2WidgetNode, type V2WidgetPackage } from '@haku/contracts'
+import { isSegmentedShowMode, segmentedRows, v2WidgetBudgets, type SegmentedShowMode, type V2DrawerChoice, type V2WidgetNode, type V2WidgetPackage } from '@haku/contracts'
 import { evaluate, repeatEntries, type Scope } from './expressions.ts'
 import { namedIcons } from './icons.ts'
 import { optionLabel } from './list-stepper.ts'
@@ -12,7 +12,7 @@ import { available, controlArgument, type Context } from './widget.tsx'
 import { feedbackFor } from '../index.tsx'
 
 type Node = Extract<V2WidgetNode, { type: 'segmented' }>
-type Segment = { value: string; label: string; icon?: string }
+export type Segment = { value: string; label: string; icon?: string }
 
 function segmentedEntries(node: Node, manifest: Pick<V2WidgetPackage, 'settings'>, scope: Scope, limit: number) {
   return repeatEntries({ items: node.options, where: node.where, limit }, manifest, scope)
@@ -43,6 +43,18 @@ function segments(node: Node, context: Context): Segment[] {
   })
 }
 
+/** A drawer choice (HAK-143) as a segmented control: the same options, labels and icons, `limit` of them. */
+export function choiceNode(row: V2DrawerChoice, limit: number): Node {
+  const { input, action, value, options, where, labels, icons, iconSetting } = row
+  return { type: 'segmented', input, action, value, options, limit,
+    ...(where === undefined ? {} : { where }), ...(labels ? { labels } : {}), ...(icons ? { icons } : {}), ...(iconSetting === undefined ? {} : { iconSetting }) }
+}
+
+/** Every option a drawer choice offers, each with its label and icon, as its segmented control would draw them. */
+export function choiceSegments(row: V2DrawerChoice, context: Context): Segment[] {
+  return segments(choiceNode(row, v2WidgetBudgets.maxRepeatItems), context)
+}
+
 /**
  * The icons and names the bound input reports for its options (control.mode.v1's icons and labels, keyed by the option).
  * Haku icon names only; anything of another shape is ignored.
@@ -62,7 +74,7 @@ function pickedIcons(node: Node, context: Context): Record<string, string> {
   return Object.fromEntries(Object.entries(saved).filter(([, name]) => typeof name === 'string' && Object.hasOwn(namedIcons, name)))
 }
 
-export function Segmented({ node, context, path, common }: { node: Node; context: Context; path: string; common: Record<string, unknown> }) {
+export function Segmented({ node, context, path, common, label }: { node: Node; context: Context; path: string; common: Record<string, unknown>; label?: string }) {
   const reported = evaluate(node.value, context.scope)
   const held = useHeld<string>(reported, feedbackFor(context.feedback, node.input, node.action))
   const current = held.value ?? reported
@@ -105,7 +117,7 @@ export function Segmented({ node, context, path, common }: { node: Node; context
       onChoose={() => choose(option)} onKeyDown={event => keyDown(event, index, row, start)} onFocus={() => setFocused(option.value)} />
   })
   let start = 0
-  return <div key={path} {...common} className="hd2-segmented" role="radiogroup" aria-label={controlLabel(context)} data-path={path}>
+  return <div key={path} {...common} className="hd2-segmented" role="radiogroup" aria-label={label ?? controlLabel(context)} data-path={path}>
     {rows.length <= 1 ? drawRow(0, 0, options.length) : rows.map((count, row) => {
       const segments = drawRow(row, start, count)
       start += count
