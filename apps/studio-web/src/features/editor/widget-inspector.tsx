@@ -79,17 +79,26 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
       <p className="mt-1 wrap-anywhere font-mono text-xs text-haku-secondary">{page.name} · {placement ? `${kind} ${width}×${height} · col ${placement.col + 1}, row ${placement.row + 1}` : "Unplaced"}</p>
       {selectedCount > 1 && <p className="mt-1 text-xs text-haku-secondary">{selectedCount} widgets selected. Edits here apply to this one.</p>}
     </div>
-    {(placement || parkedAt) && <div className="grid gap-1">
-      <span id="editor-footprint-label" className={fieldLabel}>Size</span>
-      <SegmentedControl role="group" aria-labelledby="editor-footprint-label" className="w-full flex-wrap">
+    {(placement || parkedAt) && <div className="grid gap-1.5">
+      <div className="flex items-baseline justify-between">
+        <span id="editor-footprint-label" className={fieldLabel}>Size</span>
+        <span aria-hidden className="font-mono text-xs text-haku-secondary">{width}×{height}</span>
+      </div>
+      {/* Each size drawn to scale in cells, so wide and tall read at a glance; six fit on one row. */}
+      <SegmentedControl role="group" aria-labelledby="editor-footprint-label" className="grid w-full"
+        style={{ gridTemplateColumns: `repeat(${Math.min(footprints.length, 6)}, minmax(0, 1fr))` }}>
         {footprints.map(size => {
           const active = size.cols === width && size.rows === height
-          return <SegmentedControlItem key={`${size.cols}x${size.rows}`} className="flex-1 font-normal" aria-pressed={active}
+          return <SegmentedControlItem key={`${size.cols}x${size.rows}`} aria-pressed={active}
+            className="h-auto flex-col justify-end gap-1.5 px-0 pt-2 pb-1.5 font-mono text-xs font-normal sm:h-auto"
             data-pressed={active || undefined} disabled={footprints.length < 2} onClick={() => {
               if (active) return
               if (placement) onMove({ pageId: page.id, placement: { ...placement, ...size } })
               else if (parkedAt) onMove({ parking: parkedAt, size })
-            }}>{size.cols}×{size.rows}</SegmentedControlItem>
+            }}>
+            <FootprintShape cols={size.cols} rows={size.rows} active={active} />
+            {size.cols}×{size.rows}
+          </SegmentedControlItem>
         })}
       </SegmentedControl>
       {entry && root?.type === "segmented" && <SegmentedSizeNote node={root} manifest={entry.manifest} profile={profile}
@@ -127,6 +136,14 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
         onChange={next => onEdit({ ...widget, settings: { ...widget.settings, [key]: next } })} />)}
     </section>}
   </InspectorSections>
+}
+
+/** A footprint drawn as its cells, up to 4 × 4. */
+function FootprintShape({ cols, rows, active }: { cols: number; rows: number; active: boolean }) {
+  return <span aria-hidden className="grid gap-[1.5px]" style={{ gridTemplateColumns: `repeat(${cols}, 6px)` }}>
+    {Array.from({ length: cols * rows }, (_, index) => <span key={index}
+      className={active ? "size-1.5 rounded-[1.5px] bg-haku-primary" : "size-1.5 rounded-[1.5px] bg-haku-secondary/50"} />)}
+  </span>
 }
 
 function SegmentedSizeNote({ node, manifest, profile, cols, rows, widget, reports }: {
