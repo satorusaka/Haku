@@ -128,7 +128,7 @@ function artwork() {
 const ids = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const now = new Date('2026-11-21T09:41:00')
 
-function HomeTile({ tile, index, style }: { tile: Tile; index: number; style: DisplayStyle }) {
+export function HomeTile({ tile, index, style }: { tile: Tile; index: number; style: DisplayStyle }) {
   const [value, setValue] = useState(tile.value)
   const input = tile.input ?? 'x'
   const inputs = Object.keys(tile.pkg.inputs)

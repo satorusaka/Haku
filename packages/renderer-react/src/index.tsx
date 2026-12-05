@@ -67,7 +67,7 @@ export function DisplaySurface({ theme, style, children }: { theme?: 'dark' | 'l
   return <StyledSurface style={resolved}>{children}</StyledSurface>
 }
 
-export function DisplayGrid({ page, layout, profile, renderWidget, background = page.background, imageUrl, transparent }: {
+export function DisplayGrid({ page, layout, profile, renderWidget, background = page.background, imageUrl, transparent, backgroundPaused }: {
   page: Page
   layout: Layout | undefined
   profile: GridProfile
@@ -78,6 +78,8 @@ export function DisplayGrid({ page, layout, profile, renderWidget, background = 
   imageUrl?: BackgroundImageUrl
   /** Leaves the canvas unpainted, for a background drawn behind the grid instead. */
   transparent?: boolean
+  /** Holds a shader background on its frame while the page moves or is off screen. */
+  backgroundPaused?: boolean
 }) {
   const widgets = new Map(page.widgets.map(widget => [widget.id, widget]))
   const placements = [...(layout?.placements ?? [])].sort((a, b) => a.row - b.row || a.col - b.col)
@@ -88,7 +90,7 @@ export function DisplayGrid({ page, layout, profile, renderWidget, background = 
     ...styleVariables(style) as CSSProperties,
     width: profile.widthCssPx, height: profile.heightCssPx,
   }}>
-    <DisplayBackground background={background} sizeCssPx={Math.max(profile.widthCssPx, profile.heightCssPx)} imageUrl={imageUrl} />
+    <DisplayBackground background={background} sizeCssPx={Math.max(profile.widthCssPx, profile.heightCssPx)} imageUrl={imageUrl} paused={backgroundPaused} />
     {placements.map(placement => {
       const widget = widgets.get(placement.instanceId)
       if (!widget) return null

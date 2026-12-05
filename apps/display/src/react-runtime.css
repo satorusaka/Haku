@@ -65,20 +65,22 @@ body { margin: 0; background: #0b0c0e; }
 /* Paging (ADR-029): the page follows the finger and snaps. */
 /* The display default background stays behind the pager while pages slide over it. */
 .react-display-fixed-background { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
-.react-display-pager { position: relative; display: grid; place-items: center; width: 100%; height: 100%; will-change: transform; }
-.react-display-pager[data-settling] { transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
-@media (prefers-reduced-motion: reduce) { .react-display-pager[data-settling] { transition: none; } }
+.react-display-pager { position: relative; width: 100%; height: 100%; overflow: hidden; }
+/* One track holds every kept page side by side; it follows the finger, eases back (snap) or slides a page over. */
+.react-display-track { position: absolute; inset: 0; will-change: transform; }
+.react-display-track[data-motion="snap"] { transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.react-display-track[data-motion="slide"] { transition: transform 280ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+@media (prefers-reduced-motion: reduce) { .react-display-track[data-motion] { transition: none; } }
+.react-display-pane { position: absolute; inset: 0; display: grid; place-items: center; }
+.react-display-pane > [data-haku-display-theme] { display: grid; place-items: center; width: 100%; height: 100%; }
+/* Home, kept drawn off the window so a jump Home finds it ready. */
+.react-display-pane[data-slot="parked"] { visibility: hidden; transform: translateX(-300%); }
 
 /* Settings page (ADR-029): coss UI controls (src/ui) in grouped rows, then actions. */
 .react-display-settings-page { touch-action: pan-y; box-sizing: border-box; background: var(--hd-canvas); width: 100vw; height: 100dvh; overflow: auto; padding: 28px 32px 88px; color: var(--hd-text); }
 /* Screen saver (ADR-030): a Full Page widget over everything; the first touch only wakes the display. */
 .react-display-saver { position: fixed; inset: 0; z-index: 10; display: grid; background: var(--hd-canvas); outline: none; }
 .react-display-saver > .hd2 { border-radius: 0; border: 0; }
-/* Page changes (ADR-029): the outgoing page and the next one sit side by side on a track that moves one screen. */
-.react-display-slide { position: relative; width: 100%; height: 100%; }
-.react-display-slide[data-moving] { transition: transform 280ms cubic-bezier(0.2, 0.8, 0.2, 1); }
-.react-display-slide-pane { position: absolute; top: 0; left: 0; display: grid; place-items: center; width: 100%; height: 100%; }
-.react-display-slide-pane > [data-haku-display-theme] { display: grid; place-items: center; width: 100%; height: 100%; }
 /* The toolbar (ADR-029) floats at the bottom for 3 seconds after a tap at an edge, while the mouse is near the bottom,
    during a drag, or while it has focus: previous, Home, page dots, Settings, next. */
 .react-display-toolbar { position: fixed; left: 50%; bottom: 12px; z-index: 2; display: flex; align-items: center; gap: 2px; padding: 4px;

@@ -184,7 +184,8 @@ try {
       return true
     })()
   `))
-  const pageTitle = () => evaluate('document.querySelector("section.hd-grid")?.ariaLabel')
+  // The pager keeps neighbouring pages mounted (ADR-029): the title is the one on screen.
+  const pageTitle = () => evaluate('document.querySelector(".react-display-pane[data-slot=\\"0\\"] section.hd-grid")?.ariaLabel')
   const bodyContains = text => evaluate('document.body?.innerText.includes(' + JSON.stringify(text) + ')')
   // React keeps its own copy of an input's value, so set it through the native setter before the input event.
   const setField = (selector, value) => evaluate(`

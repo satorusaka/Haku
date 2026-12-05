@@ -151,9 +151,7 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
         const src = typeof source === 'string' ? source.trim() : ''
         return <span key={path} className="hd2-image" data-artwork="" data-fit={node.fit ?? 'fill'} data-aspect={node.aspect} aria-hidden>
           <Icon data={namedIcons.music} />
-          {src && <Transition kind={node.transition ?? 'crossfade'} value={src}>
-            <ArtworkImage key={src} src={src} lazy />
-          </Transition>}
+          {src && <ArtworkImage src={src} lazy transition={node.transition ?? 'crossfade'} />}
         </span>
       }
       if (typeof source !== 'string' || !source) return <span key={path} className="hd2-image" data-empty data-aspect={node.aspect} aria-hidden />

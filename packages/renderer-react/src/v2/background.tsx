@@ -10,16 +10,18 @@ export type BackgroundImageUrl = (imageId: string, width: number) => string
  * A page background behind the widgets (ADR-005, HAK-127): a colour, an uploaded image or a Paper shader. Without a
  * way to load images, or without WebGL 2, it falls back to the canvas colour or a gradient of the shader's colours.
  */
-export function DisplayBackground({ background, sizeCssPx, imageUrl }: {
+export function DisplayBackground({ background, sizeCssPx, imageUrl, paused }: {
   background: V1Background | null | undefined
   /** The longer side of the screen, to choose an image rendition. */
   sizeCssPx: number
   imageUrl?: BackgroundImageUrl
+  /** Holds a shader on the frame it shows, for a page that is moving or off screen; it resumes from there. */
+  paused?: boolean
 }) {
   if (!background) return null
   if (background.type === 'solid') return <div className="hd-background" style={{ backgroundColor: background.color }} />
   if (background.type === 'image') return <ImageBackground background={background} sizeCssPx={sizeCssPx} imageUrl={imageUrl} />
-  return <ShaderLayer background={background} />
+  return <ShaderLayer background={background} paused={paused} />
 }
 
 function ImageBackground({ background, sizeCssPx, imageUrl }: {
@@ -65,14 +67,14 @@ function useReducedMotion() {
 // Paper Shaders load only on a display that shows one.
 const ShaderCanvas = lazy(() => import('./shader-canvas.tsx'))
 
-function ShaderLayer({ background }: { background: ShaderBackground }) {
+function ShaderLayer({ background, paused }: { background: ShaderBackground; paused?: boolean }) {
   const style = useDisplayStyle()
   const reducedMotion = useReducedMotion()
   const colors = shaderColors(background, style.keyColor, style.appearance)
   const fallback = <div className="hd-background" data-background="shader-fallback" style={{ backgroundImage: shaderFallback(colors) }} />
   if (!supportsWebGl2()) return fallback
   return <ShaderBoundary fallback={fallback}><Suspense fallback={fallback}>
-    <ShaderCanvas background={background} colors={colors} animates={shaderAnimates(background, style.lowPower, reducedMotion)}
+    <ShaderCanvas background={background} colors={colors} animates={shaderAnimates(background, style.lowPower, reducedMotion)} paused={paused}
       back={style.appearance === 'dark' ? '#050506' : '#f4f4f2'} lowPower={style.lowPower} />
   </Suspense></ShaderBoundary>
 }

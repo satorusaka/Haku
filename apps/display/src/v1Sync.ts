@@ -52,7 +52,9 @@ export function v1Sync(options: {
         : frame.projectionVersion
       const loading: Pending = { revisionId: frame.revisionId, version, abort: new AbortController() }
       pending = loading
-      options.loading()
+      // A sync for the revision on screen (leaving a Smart rotate page ends the rotation) reloads quietly: the widgets
+      // keep their state and nothing is marked loading until the snapshot arrives.
+      if (current?.revisionId !== frame.revisionId) options.loading()
       void options.load(loading.revisionId, loading.abort.signal).then(snapshot => {
         if (pending !== loading) return
         pending = undefined
