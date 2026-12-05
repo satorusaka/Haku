@@ -3,6 +3,7 @@
 // on one track that never changes shape, so widgets, loaded covers and their state survive a swipe. The track moves
 // imperatively, so a drag never re-renders the pages.
 import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { releaseTarget, releaseVelocity } from './pager-gesture.ts'
 import { paneWindow, type PaneSlot } from './pager-layout.ts'
 
 export type PagerHandle = {
@@ -76,7 +77,19 @@ export const Pager = forwardRef<PagerHandle, {
   </div>
 })
 
-type Swipe = { x: number; y: number; id: number; base: number; horizontal?: boolean }
+type Swipe = { x: number; y: number; id: number; base: number; horizontal?: boolean; samples: { x: number; t: number }[] }
+
+/** A drag is horizontal once it has moved 10 px, mostly sideways. */
+function direction(x: number, y: number) {
+  return Math.hypot(x, y) > 10 ? Math.abs(x) > Math.abs(y) * 1.2 : undefined
+}
+
+/** Every position the browser saw for this event, including the ones it coalesced between frames. */
+function positions(event: PointerEvent<HTMLElement>) {
+  const native = event.nativeEvent
+  const coalesced = typeof native.getCoalescedEvents === 'function' ? native.getCoalescedEvents() : []
+  return (coalesced.length ? coalesced : [native]).map(item => ({ x: item.clientX, t: item.timeStamp }))
+}
 
 /**
  * Swipes, mouse drags and page changes for a pager over `order` (published pages, then Settings). `navigate` makes
@@ -144,7 +157,7 @@ export function usePaging({ order, position, home, live, reducedMotion, navigate
     dragged.current = false
     // A swipe that starts while a page still slides carries on from where the page is.
     const base = moving && pager.current ? pager.current.grab() : 0
-    swipe.current = { x: event.clientX, y: event.clientY, id: event.pointerId, base }
+    swipe.current = { x: event.clientX, y: event.clientY, id: event.pointerId, base, samples: [{ x: event.clientX, t: event.timeStamp }] }
     if (base !== 0) { setMoving(true); setDragging(true) }
   }
   function move(event: PointerEvent<HTMLElement>) {
@@ -153,8 +166,10 @@ export function usePaging({ order, position, home, live, reducedMotion, navigate
     if (first.id !== event.pointerId || !live) return
     const x = event.clientX - first.x
     const y = event.clientY - first.y
-    if (first.horizontal === undefined && Math.hypot(x, y) > 10) {
-      first.horizontal = Math.abs(x) > Math.abs(y) * 1.2
+    first.samples.push(...positions(event))
+    if (first.samples.length > 32) first.samples.splice(0, first.samples.length - 32)
+    if (first.horizontal === undefined && direction(x, y) !== undefined) {
+      first.horizontal = direction(x, y)
       dragged.current = true
       // Keep following a mouse that leaves the window mid-drag.
       if (first.horizontal) {
@@ -179,13 +194,28 @@ export function usePaging({ order, position, home, live, reducedMotion, navigate
     window.setTimeout(() => { dragged.current = false })
     const x = event.clientX - first.x
     const y = event.clientY - first.y
-    const total = first.base + x
-    const width = pager.current?.width() ?? window.innerWidth
-    if ((first.horizontal || first.base !== 0) && Math.abs(total) >= Math.min(120, width * 0.18)) {
-      if (goTo(position + (total < 0 ? 1 : -1), resist(total))) return
+    // A flick can be over before any move arrives: a release somewhere new is a sample, and decides the direction if
+    // nothing did. A release where the last move was adds nothing, so a moment's hold doesn't erase the flick.
+    if (first.samples.at(-1)!.x !== event.clientX) first.samples.push({ x: event.clientX, t: event.timeStamp })
+    if (first.horizontal === undefined) {
+      first.horizontal = direction(x, y)
+      if (first.horizontal !== undefined) dragged.current = true
     }
-    if (first.horizontal || first.base !== 0) { if (reducedMotion) pager.current?.jump(); else pager.current?.snap() }
-    else if (Math.hypot(x, y) < 10) onTap?.(event)
+    const paging = first.horizontal || first.base !== 0
+    if (!paging) {
+      if (Math.hypot(x, y) < 10) onTap?.(event)
+      return
+    }
+    const fingerDx = first.horizontal ? x : 0
+    const total = first.base + fingerDx
+    const target = releaseTarget({
+      position, total, fingerDx,
+      velocity: first.horizontal ? releaseVelocity(first.samples, event.timeStamp) : 0,
+      width: pager.current?.width() ?? window.innerWidth,
+    })
+    if (target !== position && goTo(target, resist(total))) return
+    if (reducedMotion) pager.current?.jump()
+    else pager.current?.snap()
   }
   function cancel() {
     swipe.current = null

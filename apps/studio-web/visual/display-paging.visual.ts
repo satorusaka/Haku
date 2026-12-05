@@ -119,4 +119,150 @@ test.describe("display paging", () => {
     await expect(page.locator('[data-page="glow"]')).toBeInViewport({ ratio: 0.9 })
     expect(await page.locator(".react-display-track").evaluate(track => track.hasAttribute("data-motion"))).toBe(false)
   })
+
+  test("a quick flick advances a page; a slow, short drag snaps back", async ({ page }) => {
+    await open(page)
+    await drag(page, -60, 600)
+    await settle(page)
+    expect(await shownPage(page)).toBe(0)
+    await drag(page, -40, 80, 2)
+    await settle(page)
+    expect(await shownPage(page)).toBe(1)
+  })
+
+  test("fast flicks page however few pointer events arrive", async ({ page }) => {
+    await open(page)
+    const { width, height } = page.viewportSize()!
+    // One move between press and release, no waits.
+    await page.mouse.move(width / 2, height / 2)
+    await page.mouse.down()
+    await page.mouse.move(width / 2 - 80, height / 2)
+    await page.mouse.up()
+    await settle(page)
+    expect(await shownPage(page)).toBe(1)
+    // A press and a release 60 px away, with no move between.
+    await page.locator("main.react-display").evaluate((main, at) => {
+      const init = { bubbles: true, pointerId: 7, pointerType: "touch", isPrimary: true, clientY: at.y }
+      main.dispatchEvent(new PointerEvent("pointerdown", { ...init, clientX: at.x }))
+      main.dispatchEvent(new PointerEvent("pointerup", { ...init, clientX: at.x - 60 }))
+    }, { x: width / 2, y: height / 2 })
+    await settle(page)
+    expect(await shownPage(page)).toBe(2)
+  })
+
+  test("five fast flicks in a row page five times, as far as the last page", async ({ page }) => {
+    await open(page)
+    for (let flick = 0; flick < 2; flick++) await drag(page, -70, 30, 2)
+    await settle(page)
+    expect(await shownPage(page)).toBe(2)
+    for (let flick = 0; flick < 3; flick++) await drag(page, 70, 30, 2)
+    await settle(page)
+    expect(await shownPage(page)).toBe(0)
+  })
+
+  test("a flick back after a long drag snaps back", async ({ page }) => {
+    await open(page)
+    const { width, height } = page.viewportSize()!
+    await page.mouse.move(width / 2, height / 2)
+    await page.mouse.down()
+    for (let step = 1; step <= 12; step++) { await page.mouse.move(width / 2 - step * 16, height / 2); await page.waitForTimeout(16) }
+    for (let step = 1; step <= 3; step++) { await page.mouse.move(width / 2 - 192 + step * 30, height / 2); await page.waitForTimeout(16) }
+    await page.mouse.up()
+    await settle(page)
+    expect(await shownPage(page)).toBe(0)
+  })
+
+  test("a second swipe while the first still settles lands two pages over, covers intact", async ({ page }) => {
+    await open(page)
+    await tag(page)
+    await drag(page, -260, 160)
+    await page.waitForTimeout(60)
+    await drag(page, -260, 160)
+    await settle(page)
+    expect(await shownPage(page)).toBe(2)
+    await drag(page, 300, 160)
+    await page.waitForTimeout(60)
+    await drag(page, 300, 160)
+    await settle(page)
+    expect(await shownPage(page)).toBe(0)
+    expect(await probe(page)).toBe(1)
+  })
+
+  test("dragging a slider changes it and never pages; a tap toggles a switch; a drag from the switch pages instead", async ({ page }) => {
+    await open(page)
+    await page.keyboard.press("ArrowRight")
+    await settle(page)
+    const light = page.locator('[data-page="photo"]').getByRole("switch", { name: "Kitchen" })
+    await light.click()
+    await expect(light).toBeChecked()
+    const box = (await light.boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.down()
+    for (let step = 1; step <= 8; step++) { await page.mouse.move(box.x + box.width / 2 - step * 30, box.y + box.height / 2); await page.waitForTimeout(16) }
+    await page.mouse.up()
+    await settle(page)
+    expect(await shownPage(page)).toBe(2)
+    // Off-screen now, so out of the accessibility tree: the switch itself still says it is on.
+    await expect(page.locator('[data-page="photo"] [role="switch"]')).toHaveAttribute("aria-checked", "true")
+    const slider = page.locator('[data-page="glow"]').getByRole("slider").first()
+    const before = await slider.getAttribute("aria-valuenow")
+    const track = (await slider.boundingBox())!
+    await page.mouse.move(track.x + track.width * 0.3, track.y + track.height / 2)
+    await page.mouse.down()
+    for (let step = 1; step <= 10; step++) { await page.mouse.move(track.x + track.width * 0.3 + step * 20, track.y + track.height / 2); await page.waitForTimeout(16) }
+    await page.mouse.up()
+    await settle(page)
+    expect(await shownPage(page)).toBe(2)
+    expect(await slider.getAttribute("aria-valuenow")).not.toBe(before)
+  })
+
+  test("arrow keys page and Home returns", async ({ page }) => {
+    await open(page)
+    await page.keyboard.press("ArrowRight")
+    await settle(page)
+    expect(await shownPage(page)).toBe(1)
+    await page.keyboard.press("ArrowLeft")
+    await settle(page)
+    expect(await shownPage(page)).toBe(0)
+  })
+
+  test("a Smart rotate page change mid-drag ends the drag and shows the page at rest", async ({ page }) => { // Review Focus 1
+    await open(page)
+    const { width, height } = page.viewportSize()!
+    await page.mouse.move(width / 2, height / 2)
+    await page.mouse.down()
+    for (let step = 1; step <= 6; step++) { await page.mouse.move(width / 2 - step * 20, height / 2); await page.waitForTimeout(16) }
+    await page.evaluate(() => (window as unknown as { __rotate: (index: number) => void }).__rotate(2))
+    await page.mouse.move(width / 2 - 200, height / 2)
+    const offset = await page.locator(".react-display-track").evaluate(track => new DOMMatrixReadOnly(getComputedStyle(track).transform).m41)
+    await page.mouse.up()
+    expect(offset).toBe(0)
+    await settle(page)
+    expect(await shownPage(page)).toBe(2)
+  })
+
+  test("a resize mid-slide settles on the target page at the new size", async ({ page }) => { // Review Focus 3
+    await open(page)
+    await page.keyboard.press("ArrowRight")
+    await page.setViewportSize({ width: 480, height: 800 })
+    await settle(page)
+    expect(await shownPage(page)).toBe(1)
+    await expect(page.locator('[data-page="photo"]')).toBeInViewport({ ratio: 0.5 })
+  })
+})
+
+test.describe("display paging with reduced motion", () => {
+  test.beforeEach(({}, info) => { test.skip(info.project.name !== "desktop-1440", "One viewport project drives its own sizes.") })
+  test.use({ reducedMotion: "reduce" })
+
+  test("pages change at once, with no transition", async ({ page }) => {
+    await open(page)
+    await page.keyboard.press("ArrowRight")
+    const track = page.locator(".react-display-track")
+    expect(await track.evaluate(element => element.hasAttribute("data-motion"))).toBe(false)
+    expect(await shownPage(page)).toBe(1)
+    await drag(page, -40, 80, 2)
+    expect(await track.evaluate(element => getComputedStyle(element).transitionDuration)).toBe("0s")
+    expect(await shownPage(page)).toBe(2)
+  })
 })

@@ -21,6 +21,12 @@ const blinds = {
     .map(([footprint, root]) => ({ footprint, root })),
 }
 
+const lamp = {
+  formatVersion: 2 as const, key: 'fixture.lamp', release: '1.0.0', title: 'Lamp', inputs: { x: { capability: 'control.power.v1' } },
+  settings: { label: { kind: 'text' as const, label: 'Name', default: 'Lamp' } },
+  layouts: Object.entries(templates.only(templates.IconSwitch({ input: 'x', action: 'setPower', value: bind('x.isOn'), name: setting('label'), icon: 'bulb', state: { on: 'On', off: 'Off' } }), '2x2'))
+    .map(([footprint, root]) => ({ footprint, root })),
+}
 const pages: { id: string; name: string; background?: V1Background; tiles: Tile[] }[] = [
   { id: 'home', name: 'Home', tiles: [
     { name: 'Media', col: 0, row: 0, cols: 4, rows: 4, pkg: builtins.media.package, input: 'media', value: media('/display/__paging/cover-a.png'),
@@ -30,7 +36,7 @@ const pages: { id: string; name: string; background?: V1Background; tiles: Tile[
       actions: ['previous', 'play', 'pause', 'next', 'setPower'], nextArtwork: '/display/__paging/cover-b.png', label: 'Kitchen speaker' },
   ] },
   { id: 'photo', name: 'Photo', background: { type: 'image', imageId: '00000000-0000-4000-8000-000000000001', fit: 'fill', focus: { x: 0.3, y: 0.4 }, dim: 30 }, tiles: [
-    { name: 'Kitchen', col: 0, row: 0, cols: 2, rows: 2, pkg: builtins.light.package, input: 'light', value: { isOn: false, level: 0 }, actions: ['setPower', 'setLevel'], label: 'Kitchen' },
+    { name: 'Kitchen', col: 0, row: 0, cols: 2, rows: 2, pkg: lamp, value: { isOn: false }, actions: ['setPower'], label: 'Kitchen' },
   ] },
   { id: 'glow', name: 'Glow', background: { type: 'shader', preset: 'meshGradient', colors: null, speed: 1 }, tiles: [
     { name: 'Blinds', col: 0, row: 0, cols: 4, rows: 1, pkg: blinds, value: { level: 40 }, actions: ['setLevel'], label: 'Blinds' },
