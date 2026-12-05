@@ -2,7 +2,7 @@
 // preset, a media player's volume, each a resource of its own with one generic capability. Pure functions over an
 // entity's state, so the session and its tests share them.
 
-import type { V2IconName } from '@haku/contracts'
+import { climateOptionIcons, type V2IconName } from '@haku/contracts'
 
 type Attributes = Record<string, unknown>
 export type PartState = { entity_id: string; state: string; attributes: Attributes }
@@ -46,7 +46,7 @@ const onOff = { off: 'Off', on: 'On' }
 const climateModes: Record<string, ModePart> = {
   hvac_mode: {
     label: 'Mode', list: 'hvac_modes', service: 'set_hvac_mode', field: 'hvac_mode', allowed: hvacModes,
-    icons: { off: 'power', heat: 'fire', cool: 'snow', heat_cool: 'heat-cool', auto: 'climate-auto', dry: 'droplet', fan_only: 'fan' },
+    icons: climateOptionIcons.hvacMode,
     labels: { off: 'Off', heat: 'Heat', cool: 'Cool', heat_cool: 'Heat/Cool', auto: 'Auto', dry: 'Dry', fan_only: 'Fan only' },
   },
   // Presets: Home Assistant's own (eco, away, boost, comfort, home, sleep, activity, none) and any the integration adds (HAK-155).
@@ -57,23 +57,19 @@ const climateModes: Record<string, ModePart> = {
   },
   fan_mode: {
     label: 'Fan mode', list: 'fan_modes', current: 'fan_mode', service: 'set_fan_mode', field: 'fan_mode',
-    icons: { auto: 'fan', on: 'fan', off: 'power', quiet: 'volume-low', low: 'speed-low', medium: 'speed-medium', high: 'speed-high',
-      middle: 'speed-medium', top: 'speed-high', focus: 'fan-focus', diffuse: 'fan-diffuse' },
+    icons: climateOptionIcons.fanMode,
     labels: { ...onOff, auto: 'Auto', quiet: 'Quiet', low: 'Low', medium: 'Medium', high: 'High', middle: 'Middle', top: 'Top',
       focus: 'Focus', diffuse: 'Diffuse' },
   },
   swing_mode: {
     label: 'Swing', list: 'swing_modes', current: 'swing_mode', service: 'set_swing_mode', field: 'swing_mode',
-    icons: { off: 'power', on: 'swing-vertical', both: 'swing-3d', vertical: 'swing-vertical', horizontal: 'swing-horizontal',
-      up_down_auto: 'swing-vertical', highest: 'vertical-top', middle: 'vertical-middle', lowest: 'vertical-bottom', '3d_auto': 'swing-3d' },
+    icons: climateOptionIcons.swingMode,
     labels: { ...onOff, both: 'Both', vertical: 'Vertical', horizontal: 'Horizontal', up_down_auto: 'Up/down auto',
       highest: 'Highest', middle: 'Middle', normal: 'Normal', lowest: 'Lowest', '3d_auto': '3D Auto' },
   },
   swing_horizontal_mode: {
     label: 'Horizontal swing', list: 'swing_horizontal_modes', current: 'swing_horizontal_mode', service: 'set_swing_horizontal_mode', field: 'swing_horizontal_mode',
-    icons: { off: 'power', on: 'swing-horizontal', left_right_auto: 'swing-horizontal', left_left: 'arrow-left',
-      left_center: 'arrow-down-left', center_center: 'arrow-down', center_right: 'arrow-down-right', right_right: 'arrow-right',
-      left_right: 'arrows-outward', right_left: 'horizontal-center', '3d_auto': 'swing-3d' },
+    icons: climateOptionIcons.swingHorizontalMode,
     labels: { ...onOff, left_right_auto: 'Auto swing', left_left: 'Left–Left', left_center: 'Left–Center',
       center_center: 'Center–Center', center_right: 'Center–Right', right_right: 'Right–Right', left_right: 'Wide',
       right_left: 'Spot', '3d_auto': '3D Auto' },

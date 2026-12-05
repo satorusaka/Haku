@@ -275,7 +275,7 @@ const previousDefaults = {
   'haku.text': { label: 'Text', title: 'Note', body: 'A short message for everyone who uses this display.' },
   'haku.media': { label: 'Now playing', powerButton: true },
   'haku.calendar': { label: 'Calendar' },
-  'haku.climate': { label: 'Living Room', modes: ['auto', 'heat', 'fan_only', 'cool'] },
+  'haku.climate': { label: 'Living Room', modes: ['auto', 'heat', 'fan_only', 'cool'], modeIcons: {}, fanIcons: {}, swingIcons: {}, swingHorizontalIcons: {} },
   'haku.weather': { label: 'Weather' },
   'haku.switch': { label: 'Switch', icon: 'power' },
   'haku.icon-switch': { label: 'Switch', icon: 'plug' },
@@ -346,7 +346,7 @@ test('the compact built-ins opt into two name lines on the audited footprints', 
 
 test('climate declares modes without off', () => {
   const { package: pkg } = builtins.climate
-  assert.equal(pkg.release, '1.3.0')
+  assert.equal(pkg.release, '1.4.0')
   assert.deepEqual(pkg.settings.modes, {
     kind: 'list', label: 'Modes', max: 4, default: ['auto', 'heat', 'fan_only', 'cool'], offeredBy: { input: 'climate', field: 'modes' },
     of: { choices: [
@@ -364,16 +364,25 @@ test('climate declares modes without off', () => {
   assert.ok(fanStepper.includes('"labels":{"medium":"Mid"}'), 'the fan stepper shows medium as Mid')
 })
 
-test('Climate 1.3.0 opens mode, fan and swing in its drawer', () => {
+test('Climate 1.4.0 opens power, target, mode, fan and swing in its drawer', () => {
   const { package: pkg } = builtins.climate
-  assert.deepEqual(pkg.drawer.sections.map(section => section.label), ['Mode', 'Fan', 'Swing'])
+  assert.deepEqual(pkg.drawer.sections.map(section => section.label), [undefined, 'Mode', 'Fan', 'Swing'])
   const layout = footprint => pkg.layouts.find(each => each.footprint === footprint)
   for (const footprint of ['4x2', '4x4', '2x2']) {
     assert.equal(findNodes(layout(footprint), node => node.type === 'more').length, 1, `${footprint} has one More button`)
     assert.equal(findNodes(layout(footprint), node => node.type === 'icon' && JSON.stringify(node).includes('settings')).length, 0, `${footprint} has no gear`)
   }
   for (const footprint of ['2x1']) assert.equal(findNodes(layout(footprint), node => node.type === 'more').length, 0)
-  const [mode, fan, swing] = pkg.drawer.sections
+  const [top, mode, fan, swing] = pkg.drawer.sections
+  // Every setting the tile has is in the drawer too, so the 2×2 and 2×1 can set the target.
+  assert.deepEqual(top.rows.map(row => [row.kind, row.label, row.action]), [['toggle', 'Power', 'setPower'], ['stepper', 'Target', 'setTarget']])
+  assert.deepEqual(top.rows[1].limits, { min: { bind: 'climate.min' }, max: { bind: 'climate.max' }, step: { bind: 'climate.step' } })
+  // One icon setting per choice, read the same way as a segmented control's (pick, then reported, then fixed).
+  assert.deepEqual([mode.rows[0].iconSetting, fan.rows[0].iconSetting, ...swing.rows[0].rows.map(row => row.iconSetting)],
+    ['modeIcons', 'fanIcons', 'swingIcons', 'swingHorizontalIcons'])
+  for (const [key, field] of [['modeIcons', 'modes'], ['fanIcons', 'fanModes'], ['swingIcons', 'swingModes'], ['swingHorizontalIcons', 'swingHorizontalModes']]) {
+    assert.deepEqual(pkg.settings[key].of, { choices: { from: { input: 'climate', field } } }, key)
+  }
   assert.deepEqual(mode.rows[0].labels, { auto: 'Auto', heat: 'Heat', cool: 'Cool', heat_cool: 'Heat/Cool', dry: 'Dry', fan_only: 'Fan' })
   assert.deepEqual(fan.rows[0].labels, { medium: 'Mid' })
   assert.deepEqual(swing.rows[0].rows.map(row => [row.label, row.action, row.options]), [

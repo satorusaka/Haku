@@ -21,11 +21,13 @@ const report = {
   swingHorizontal: 'center', swingHorizontalModes: ['left', 'center', 'right'],
 }
 
-function mount(options: { drawer?: V2Drawer; root?: V2WidgetNode; value?: Record<string, unknown>; inert?: boolean; feedback?: LightFeedback; availability?: 'ready' | 'stale'; actions?: string[] } = {}) {
+function mount(options: { drawer?: V2Drawer; root?: V2WidgetNode; value?: Record<string, unknown>; inert?: boolean; feedback?: LightFeedback; availability?: 'ready' | 'stale'; actions?: string[]
+  /** Declared settings beside the name, and the Owner's saved values. */
+  settings?: { declared: V2WidgetPackage['settings']; saved: Record<string, unknown> } } = {}) {
   const root = options.root ?? { type: 'stack', axis: 'horizontal', children: [{ type: 'text', role: 'title', text: { bind: 'setting.label' } }, { type: 'spacer' }, { type: 'more' }] }
   const manifest: V2WidgetPackage = { formatVersion: 2, key: 'test.climate', release: '1.0.0', title: 'Climate', inputs: { climate: { capability: 'climate.control.v1' } },
-    settings: { label: { kind: 'text', label: 'Name', default: 'Living Room' } }, drawer: options.drawer ?? climateDrawer, layouts: [{ footprint: '4x2', root }] }
-  const widget: DisplayWidget = { id: id(1), definitionId: id(2), settings: {}, bindings: { climate: id(3) } }
+    settings: { label: { kind: 'text', label: 'Name', default: 'Living Room' }, ...options.settings?.declared }, drawer: options.drawer ?? climateDrawer, layouts: [{ footprint: '4x2', root }] }
+  const widget: DisplayWidget = { id: id(1), definitionId: id(2), settings: (options.settings?.saved ?? {}) as DisplayWidget['settings'], bindings: { climate: id(3) } }
   const intents: WidgetIntent[] = []
   const draw = (value: Record<string, unknown>, feedback = options.feedback, availability = options.availability ?? 'ready') =>
     <WidgetV2 widget={widget} manifest={manifest} cols={4} rows={2} feedback={feedback} onIntent={options.inert ? undefined : intent => intents.push(intent)}
@@ -264,6 +266,46 @@ describe('More drawer', () => {
     expect(within(dialog).getByRole('button', { name: 'Up/down: Up down auto' })).toBeInTheDocument()
   })
 
+  it('a track draws each option as its icon over its label, the lit one filled; an option without an icon is its label alone', () => {
+    mount({ drawer: { sections: [{ label: 'Mode', rows: [choice('Mode', 'setMode', 'mode', 'modes', {
+      where: { op: 'compare', cmp: 'ne', args: [{ bind: 'item' }, 'off'] }, icons: { cool: 'snow', heat: 'fire' } })] }] } })
+    const mode = within(open()).getByRole('radiogroup', { name: 'Mode' })
+    const icon = (name: string) => within(mode).getByRole('radio', { name }).querySelector('.hd2-icon')
+    expect(icon('Cool')).toHaveAttribute('data-weight', 'fill')
+    expect(icon('Heat')).toHaveAttribute('data-weight', 'regular')
+    expect(icon('Dry')).toBeNull()
+    expect(within(mode).getByRole('radio', { name: 'Dry' })).toHaveAttribute('data-show', 'label')
+    expect(screen.getByRole('dialog').querySelector('.hd2-drawer-led')).toBeNull()
+  })
+
+  it('an option icon the Owner picked replaces the fixed one, through the same setting a segmented control reads', () => {
+    const glyph = (saved: Record<string, unknown>) => {
+      mount({
+        drawer: { sections: [{ label: 'Mode', rows: [choice('Mode', 'setMode', 'mode', 'modes', { icons: { cool: 'snow', heat: 'fan' }, iconSetting: 'modeIcons' })] }] },
+        settings: { declared: { modeIcons: { kind: 'optionIcons', label: 'Mode icons', of: { choices: { from: { input: 'climate', field: 'modes' } } }, default: {} } }, saved },
+        value: { ...report, mode: 'heat', modes: ['cool', 'heat'] },
+      })
+      const html = within(open()).getByRole('radio', { name: 'Cool' }).querySelector('.hd2-icon')?.innerHTML
+      cleanup()
+      return html
+    }
+    const fixed = glyph({})
+    const fan = glyph({ modeIcons: { cool: 'fan', heat: 'fan' } })
+    expect(fixed).toBeTruthy()
+    expect(fan).not.toBe(fixed)
+    expect(fan).toBe(glyph({ modeIcons: { cool: 'fan' } }))
+  })
+
+  it('a toggle row draws its glyph (power by default), filled when on, with no LED', () => {
+    const { intents } = mount({ drawer: { sections: [{ rows: [{ kind: 'toggle', label: 'Power', input: 'climate', action: 'setPower', value: { bind: 'climate.isOn' } }] }] } })
+    const power = within(open()).getByRole('switch', { name: 'Power' })
+    expect(power).toHaveAttribute('aria-checked', 'true')
+    expect(power.querySelector('.hd2-icon')).toHaveAttribute('data-weight', 'fill')
+    expect(power.querySelector('.hd2-drawer-led')).toBeNull()
+    fireEvent.click(power)
+    expect(intents).toEqual([{ instanceId: id(1), inputKey: 'climate', action: 'setPower', args: { isOn: false } }])
+  })
+
   it('a drawer with a title expression uses it', () => {
     mount({ drawer: { ...climateDrawer, title: 'Bedroom unit' } })
     fireEvent.click(screen.getByRole('button', { name: 'More settings for Bedroom unit' }))
@@ -295,6 +337,28 @@ describe('More drawer list page', () => {
     act(() => { vi.advanceTimersByTime(250) })
     expect(screen.queryByRole('radiogroup', { name: 'Up/down' })).toBeNull()
     expect(screen.getByRole('button', { name: /Up\/down: / })).toBeInTheDocument()
+  })
+
+  it('the back button is bare, like Close', () => {
+    mount()
+    toList()
+    expect(screen.getByRole('button', { name: 'Back' })).toHaveAttribute('data-plain')
+  })
+
+  it('options lead with their icon, filled when lit; without any icons the list has no icon slot', () => {
+    // A one-row drawer opens straight on its list.
+    mount({ drawer: { sections: [{ label: 'Swing', rows: [choice('Up/down', 'setSwing', 'swing', 'swingModes', { icons: { auto: 'swing-vertical' } })] }] } })
+    open()
+    const slots = [...list().querySelectorAll('.hd2-drawer-option')].map(option => option.querySelector('.hd2-drawer-option-icon'))
+    // Every row keeps the slot so labels line up; only Auto has a glyph in it, filled because it is current.
+    expect(slots.every(Boolean)).toBe(true)
+    expect(slots[0]?.querySelector('.hd2-icon')).toHaveAttribute('data-weight', 'fill')
+    expect(slots[1]?.querySelector('.hd2-icon')).toBeNull()
+    expect(list().querySelector('.hd2-drawer-led')).toBeNull()
+    cleanup()
+    mount()
+    toList()
+    expect(list().querySelector('.hd2-drawer-option-icon')).toBeNull()
   })
 
   it('Back returns without sending', () => {

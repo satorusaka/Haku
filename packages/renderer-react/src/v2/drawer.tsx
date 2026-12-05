@@ -2,7 +2,7 @@
 // fit on the tile. The widget declares its rows as data; Base UI's Dialog supplies the modal mechanics (focus, Escape,
 // outside press, scroll lock) and the look is Haku's own. Changes go out as they're made: there is no Done.
 import { Dialog } from '@base-ui/react/dialog'
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { feedbackFor } from '../index.tsx'
 import { DrawerRows, findChoice, trackLimit, type VisibleRow, type VisibleSection } from './drawer-rows.tsx'
 import { evaluate } from './expressions.ts'
@@ -23,6 +23,14 @@ export const returnAfterMs = 250
 const resizeMs = 250
 
 type Choice = Extract<VisibleRow, { kind: 'choice' }>
+const iconData = (name: string | undefined) => name === undefined ? undefined : namedIcons[name as keyof typeof namedIcons]
+
+/** Which sides of a scroller have more to show. */
+function scrollFade(element: HTMLElement | null) {
+  if (!element) return { top: false, bottom: false }
+  const end = element.scrollHeight - element.clientHeight
+  return { top: element.scrollTop > 0, bottom: element.scrollTop < end - 1 }
+}
 
 /** No slide when the person asked for less motion, or on a low-power display. */
 function useReducedMotion(lowPower: boolean) {
@@ -93,6 +101,22 @@ export function MoreDrawer({ title, kind, sections, context, open, onOpenChange,
     const timer = setTimeout(release, resizeMs + 100)
     return () => { clearTimeout(timer); element.removeEventListener('transitionend', ended) }
   }, [listed?.path])
+  // The root page scrolls when it outgrows the screen; a fade marks each side with more.
+  // The page mounts with the portal, after open changes, so it is measured as it mounts and whenever its size changes.
+  const body = useRef<HTMLDivElement | null>(null)
+  const [fade, setFade] = useState({ top: false, bottom: false })
+  const measure = () => setFade(scrollFade(body.current))
+  const resized = useRef<ResizeObserver | undefined>(undefined)
+  const bodyRef = useCallback((element: HTMLDivElement | null) => {
+    resized.current?.disconnect()
+    body.current = element
+    if (!element) return
+    setFade(scrollFade(element))
+    if (typeof ResizeObserver === 'undefined') return
+    resized.current = new ResizeObserver(() => setFade(scrollFade(element)))
+    resized.current.observe(element)
+    for (const child of Array.from(element.children)) resized.current.observe(child)
+  }, [])
   const chosen = () => {
     clearTimeout(back.current)
     back.current = setTimeout(() => go(null), returnAfterMs)
@@ -102,11 +126,11 @@ export function MoreDrawer({ title, kind, sections, context, open, onOpenChange,
     <Dialog.Portal>
       {/* The portal leaves the page's surface, so the drawer carries the display's style with it. */}
       <StyledSurface style={context.style} className="hd2-drawer-layer">
-        <Dialog.Backdrop className="hd2-drawer-dim" />
+        <Dialog.Backdrop className="hd2-drawer-dim" data-motion={reduced ? 'none' : undefined} />
         <Dialog.Popup ref={popup} className="hd2-drawer" style={size} data-motion={reduced ? 'none' : undefined}>
           <header className="hd2-drawer-header">
             {listed ? <>
-              <button type="button" className="hd2-drawer-key" aria-label="Back" onClick={() => go(null)}><Icon data={namedIcons['chevron-left']} /></button>
+              <button type="button" className="hd2-drawer-key" data-plain data-back aria-label="Back" onClick={() => go(null)}><Icon data={namedIcons['chevron-left']} /></button>
               <span className="hd2-drawer-heading">
                 {/* The dialog keeps its name (the drawer title) while the heading says where you are. */}
                 <span className="hd2-drawer-eyebrow"><Dialog.Title render={<span />}>{title}</Dialog.Title>{listed.section ? ` · ${listed.section}` : ''}</span>
@@ -118,7 +142,8 @@ export function MoreDrawer({ title, kind, sections, context, open, onOpenChange,
             </span>}
             <Dialog.Close className="hd2-drawer-key" data-plain aria-label="Close"><Icon data={namedIcons.close} /></Dialog.Close>
           </header>
-          <div className="hd2-drawer-body" key={listed ? listed.path : 'root'} data-page={listed ? 'list' : 'root'} data-enter={enter}>
+          <div ref={bodyRef} className="hd2-drawer-body" key={listed ? listed.path : 'root'} data-page={listed ? 'list' : 'root'} data-enter={enter}
+            data-scroll={(!listed && !single) || undefined} onScroll={measure} data-fade-top={(!listed && !single && fade.top) || undefined} data-fade-bottom={(!listed && !single && fade.bottom) || undefined}>
             {single ? <section className="hd2-drawer-section" aria-label={single.section}>
               {single.section && <h3 className="hd2-drawer-section-label">{single.section}</h3>}
               <OptionList choice={single} context={context} onChosen={() => {}} />
@@ -133,7 +158,7 @@ export function MoreDrawer({ title, kind, sections, context, open, onOpenChange,
 }
 
 /**
- * A choice's options as a list: 44 px rows in a recessed well, the current one a raised thumb with its LED. It opens
+ * A choice's options as a list: 44 px rows in a recessed well, each led by its icon, the current one a raised thumb. It opens
  * scrolled so the current option is in view, with a fade on any side that has more.
  */
 function OptionList({ choice, context, onChosen }: { choice: Choice; context: Context; onChosen: () => void }) {
@@ -145,12 +170,7 @@ function OptionList({ choice, context, onChosen }: { choice: Choice; context: Co
   const ready = !!context.onIntent && !!arg && context.scope.inputs[row.input]?.availability === 'ready'
   const well = useRef<HTMLDivElement>(null)
   const [fade, setFade] = useState({ top: false, bottom: false })
-  const measure = () => {
-    const element = well.current
-    if (!element) return
-    const end = element.scrollHeight - element.clientHeight
-    setFade({ top: element.scrollTop > 0, bottom: element.scrollTop < end - 1 })
-  }
+  const measure = () => { if (well.current) setFade(scrollFade(well.current)) }
   useLayoutEffect(() => {
     const element = well.current
     if (!element) return
@@ -169,6 +189,8 @@ function OptionList({ choice, context, onChosen }: { choice: Choice; context: Co
     }
     onChosen()
   }
+  // Icons lead the rows when any option has one; then an option without one keeps an empty slot, so labels line up.
+  const iconed = options.some(option => iconData(option.icon))
   // The well is the solid recess; the scroller inside it carries the fade, so options fade into the well, not the drawer.
   return <div className="hd2-drawer-well"><div ref={well} className="hd2-drawer-scroll" onScroll={measure} data-fade-top={fade.top || undefined} data-fade-bottom={fade.bottom || undefined}>
     <div role="radiogroup" aria-label={row.label} className="hd2-drawer-options">
@@ -176,7 +198,7 @@ function OptionList({ choice, context, onChosen }: { choice: Choice; context: Co
         const lit = option.value === current
         return <button key={option.value} type="button" role="radio" className="hd2-drawer-option" aria-checked={lit} data-lit={lit || undefined}
           aria-disabled={!ready || undefined} onClick={() => choose(option.value)}>
-          <span className="hd2-drawer-led" aria-hidden data-lit={lit || undefined} />
+          {iconed && <span className="hd2-drawer-option-icon" aria-hidden><Icon data={iconData(option.icon)} weight={lit ? 'fill' : 'regular'} /></span>}
           <span>{option.label}</span>
         </button>
       })}

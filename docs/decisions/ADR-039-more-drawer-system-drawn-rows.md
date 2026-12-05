@@ -1,6 +1,6 @@
 # ADR-039 · More drawer: system-drawn rows
 
-**Status** · Accepted by the project owner on 5 December 2026. Supersedes the "More drawer (next slice)" section of [ADR-032](ADR-032-surface-controls-and-widget-finish.md#more-drawer-next-slice) and the `detail` row in its table. Design reference: Haku DS, page "More drawer · exploration" (rows "A refined", "Placement" and the four theme rows). Design: [More drawer](../superpowers/specs/2026-12-05-more-drawer-design.md). Work: [HAK-143](https://linear.app/haku-displays/issue/HAK-143).
+**Status** · Accepted by the project owner on 5 December 2026. Supersedes the "More drawer (next slice)" section of [ADR-032](ADR-032-surface-controls-and-widget-finish.md#more-drawer-next-slice) and the `detail` row in its table. Design reference: Haku DS, page "More drawer · exploration" (rows "A refined", "Placement" and the four theme rows). Design: [More drawer](../superpowers/specs/2026-12-05-more-drawer-design.md). Work: [HAK-143](https://linear.app/haku-displays/issue/HAK-143). The [6 December amendment](#amendment-6-december-2026) (drawer refinements) is proposed and awaits the owner.
 
 ## Context
 
@@ -29,8 +29,8 @@ Holding still for 500 ms anywhere on a tile whose widget has a drawer also opens
 The Display Runtime draws it on Base UI's Dialog (focus trap, Escape, outside press, scroll lock), with Haku's own look and no coss:
 
 - centred, 462 px wide at zoom 1, scaled with the page zoom and never closer than 15 px to the screen's sides, as tall as its content up to the screen height less 80 px;
-- over a dim of black at 65%, closed by ✕, the dim, Escape, or the widget going away;
-- a choice of up to 5 options draws as a recessed track with a raised thumb and LED labels; 6 or more, and each half of a pair, as a raised select row with a next-page keycap that opens a list page. The list page slides in, scrolls inside a recessed well with 44 px options, opens on the current option, and slides back 250 ms after a choice. A drawer whose only row is a long choice opens on its list and stays open after a choice. Reduced motion and Low power swap pages without the slide.
+- over a dim of black at 65%, closed by ✕ (amended 6 December: black at 32% over an 8 px blur), the dim, Escape, or the widget going away;
+- a choice of up to 5 options draws as a recessed track with a raised thumb and LED labels (amended 6 December: icons, not LEDs); 6 or more, and each half of a pair, as a raised select row with a next-page keycap that opens a list page. The list page slides in, scrolls inside a recessed well with 44 px options, opens on the current option, and slides back 250 ms after a choice. A drawer whose only row is a long choice opens on its list and stays open after a choice. Reduced motion and Low power swap pages without the slide.
 
 Every change is sent at once, on the tile's command path: no Done or Apply. Feedback is kept per input and action, so two quick changes each keep their own pending value and failure mark.
 
@@ -49,6 +49,18 @@ Climate's More button replaces the placeholder gear on 4×4 and 4×2. The 2×2 i
 
 - Authors get four row kinds and nothing else. A setting that needs another kind needs a new row kind in the format, the renderer and this ADR.
 - Two widgets with the same rows draw the same drawer, in every theme, from one set of tokens (`--hd2-drawer-*`).
-- Climate's 2×2 and 2×1 no longer set the target: it is on the 4×2 and 4×4 only. Both reach the drawer (the 2×2 by its More button, the 2×1 by long-press).
+- Climate's 2×2 and 2×1 no longer set the target on the tile. Both reach the drawer (the 2×2 by its More button, the 2×1 by long-press), which holds the target from Climate 1.4.0.
 - Anchored placement is parked, not rejected. If a large display makes a centred drawer read as detached from its tile, revisit it.
 - The drawer isn't opened in Studio's editor canvas. Studio's settings panel is where the Owner configures the widget.
+
+## Amendment, 6 December 2026
+
+**Status** · Proposed. From the owner's drawer refinements after HAK-143 shipped.
+
+- **Every setting the widget has.** A drawer lists all of its widget's settings, the ones on the tile included. Climate 1.4.0 (migration 0072) opens with Power and Target in an unlabelled first section, then Mode, Fan and Swing.
+- **Icons, not LEDs.** A track draws each option as its icon over its label, the lit one in the Fill weight, as the Segmented Control widget does; an option with no icon is its label alone. A list page leads each option with its icon (Fill when lit); when any option in the list has an icon, the others keep an empty slot so labels line up, and a list with no icons has no slot. A `toggle` row draws its glyph in a recessed switch, `power` unless the row names an `icon`, outline and secondary when off, filled in the key colour when on. No LEDs are left in the drawer.
+- **One icon setting per choice.** A drawer `choice` resolves icons as a `segmented` control does: the Owner's pick in its `iconSetting` (an `optionIcons` setting), then the icon the device reports, then the row's fixed `icons`. A widget with a segmented control and a drawer row over the same options points both at one setting, so the Owner picks each icon once. Settings belong to a widget, so two widgets never share one. Climate declares `modeIcons`, `fanIcons`, `swingIcons` and `swingHorizontalIcons`, defaulting to the glyphs the Home Assistant integration reports for those options (`climateOptionIcons` in `@haku/contracts`, shared with the integration's mode parts), so speeds read as `speed-low`/`speed-medium`/`speed-high`. The 4×4 mode chips still take their icons from the Modes list, because a chip in a `Repeat` can't yet look an icon up in a map setting by `item()`.
+- **Select rows:** the next-page chevron is the bare glyph in the secondary colour, with no recessed well; the whole row is the target.
+- **Dim:** black at 32% over an 8 px backdrop blur, as coss ui's modal backdrop, fading over 200 ms. A low-power display skips the blur and keeps the 65% dim; reduced motion skips the fade.
+- **Back button:** bare like ✕ (a faint disc on hover and press), its chevron 32 px, its target 44 px; the title's left edge doesn't move.
+- **Height:** when its rows are taller than the screen allows (Climate's six rows on a 480 px display), the root page scrolls, fading at the side that has more, as the list well does.
