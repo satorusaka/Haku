@@ -666,6 +666,30 @@ test('segmented supports one to ten options and validates the row arrangement', 
   assert.equal(parse(modeWidget(segmented({ arrangement: 'other' }))).success, false)
 })
 
+const displayChoice = { kind: 'choice', label: 'Show', default: 'both', choices: [
+  { value: 'both', label: 'Both' }, { value: 'label', label: 'Label' }, { value: 'icon', label: 'Icon' },
+] }
+
+test('segmented showSetting refers to a fixed, non-nullable display choice', () => {
+  const pkg = declaration => modeWidget(segmented({ showSetting: 'show', icons: { low: 'fan' } }), { settings: { show: declaration } })
+  assert.ok(parse(pkg(displayChoice)).success)
+  for (const declaration of [
+    { kind: 'text', label: 'Show', default: 'both' },
+    { ...displayChoice, choices: { from: { input: 'control', field: 'modes' } } },
+    { ...displayChoice, nullable: true, default: null },
+    { ...displayChoice, choices: [...displayChoice.choices, { value: 'other', label: 'Other' }] },
+  ]) {
+    assert.ok(paths(parse(pkg(declaration))).includes('layouts.0.root.showSetting'))
+  }
+  assert.ok(paths(parse(modeWidget(segmented({ showSetting: 'missing' })))).includes('layouts.0.root.showSetting'))
+})
+
+test('a showSetting that can show icons needs an icon source', () => {
+  const pkg = show => modeWidget(segmented({ showSetting: 'show' }), { settings: { show } })
+  assert.deepEqual(paths(parse(pkg(displayChoice))), ['layouts.0.root.showSetting'])
+  assert.ok(parse(pkg({ ...displayChoice, default: 'label', choices: [displayChoice.choices[1]] })).success)
+})
+
 test('segmented may not sit in a repeat or in surface content', () => {
   const inRepeat = modeWidget({ type: 'repeat', items: { bind: 'control.modes' }, limit: 2, template: segmented() })
   assert.equal(parse(inRepeat).success, false)

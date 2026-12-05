@@ -280,7 +280,7 @@ const previousDefaults = {
   'haku.slider': { label: 'Slider', icon: 'bulb' },
   'haku.stepper': { label: 'Stepper' },
   'haku.button': { label: 'Button', icon: 'play' },
-  'haku.mode': { label: 'Segmented Control', options: null, icons: {} },
+  'haku.mode': { label: 'Segmented Control', show: 'both', options: null, icons: {} },
   'haku.readout': { label: 'Readout' },
 }
 
@@ -377,12 +377,16 @@ test('a split stepper is a region without content, and a rule is a shape', () =>
 test('Segmented Control keeps the Mode identity, orderable options, and original 4×1', () => {
   const { package: pkg } = builtins.mode
   assert.equal(pkg.key, 'haku.mode')
-  assert.equal(pkg.release, '1.5.0')
+  assert.equal(pkg.release, '1.6.0')
   assert.equal(pkg.title, 'Segmented Control')
   // The Owner may pick an icon for any option the device reports (HAK-151); a pick wins over the device's own.
   assert.deepEqual(pkg.settings.icons, { kind: 'optionIcons', label: 'Icons', of: { choices: { from: { input: 'control', field: 'modes' } } }, default: {} })
   assert.deepEqual(pkg.settings.options, { kind: 'list', label: 'Options', of: { choices: { from: { input: 'control', field: 'modes' } } }, max: 16, default: null })
   assert.deepEqual(pkg.layouts.map(layout => layout.footprint), ['4x1', '4x2', '2x2', '2x1', '1x1'])
+  assert.deepEqual(pkg.settings.show, { kind: 'choice', label: 'Show', default: 'both', choices: [
+    { value: 'both', label: 'Both' }, { value: 'label', label: 'Label' }, { value: 'icon', label: 'Icon' },
+  ] })
+  for (const { root } of pkg.layouts) assert.equal(root.showSetting, 'show')
   // A segmented control at the root (HAK-142), keeping the device's text.
   const root = pkg.layouts[0].root
   assert.equal(root.type, 'segmented')
