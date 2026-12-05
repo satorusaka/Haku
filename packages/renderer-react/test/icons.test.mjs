@@ -41,7 +41,8 @@ test('the closed drawings differ from the matching open drawings', () => {
   }
 })
 
-test('Studio owns Hugeicons and the renderer generator owns the Material source dependency', () => {
+// Studio and the Display Runtime shell draw Hugeicons (ADR-037, amended 6 December 2026); widgets and the renderer don't.
+test('Studio and the display shell own Hugeicons and the renderer generator owns the Material source dependency', () => {
   const root = fileURLToPath(new URL('../../../', import.meta.url))
   const materialPackage = '@iconify-json/material-symbols'
   let generatorImports = 0
@@ -53,7 +54,7 @@ test('Studio owns Hugeicons and the renderer generator owns the Material source 
       if (item.name.endsWith('.json') && item.name !== 'package.json') continue
       const source = readFileSync(resolve(root, path), 'utf8')
       assert.doesNotMatch(source, /['"]@phosphor-icons\//, path)
-      if (/['"]@hugeicons\//.test(source)) assert.ok(path.startsWith('apps/studio-web/'), path)
+      if (/['"]@hugeicons\//.test(source)) assert.ok(path.startsWith('apps/studio-web/') || path.startsWith('apps/display/'), path)
       if (!source.includes("'"+materialPackage) && !source.includes('"'+materialPackage)) continue
       if (path === 'packages/renderer-react/scripts/build-icons.ts') {
         generatorImports++
