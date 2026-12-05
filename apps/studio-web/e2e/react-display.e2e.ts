@@ -567,12 +567,22 @@ test("the display flags a different screen size, returns Home when idle, and say
     // The settings page (ADR-029) and calibration (R15): fill this 1024 × 600 screen instead of the 800 × 480 profile.
     await display.keyboard.press("s")
     const settings = display.getByRole("region", { name: "Display settings" })
-    await expect(settings).toContainText("Display settings")
-    await expect(settings).toContainText("1024 × 600 · 10 × 6")
+    await expect(settings.getByRole("heading", { name: "Settings", exact: true })).toBeVisible()
+    for (const name of ["Appearance", "Background", "Screen", "Behaviour", "Security", "About"]) {
+      await expect(settings.getByRole("region", { name, exact: true })).toBeVisible()
+    }
+    await expect(settings.getByRole("region", { name: "Screen", exact: true })).toContainText("1024 × 600 · 10 × 6 grid")
     await settings.getByRole("slider", { name: "Brightness" }).fill("60")
     await expect(display.locator("main.react-display")).toHaveCSS("filter", "brightness(0.6)")
     await capture(display, info, "display-settings")
-    await settings.getByRole("button", { name: "Calibrate" }).click()
+    // Unpair asks first (ADR-029); Cancel leaves the display paired.
+    await settings.getByRole("button", { name: "Unpair…" }).click()
+    const unpair = display.getByRole("alertdialog", { name: "Unpair Landing panel?" })
+    await expect(unpair).toBeVisible()
+    await unpair.getByRole("button", { name: "Cancel" }).click()
+    await expect(unpair).toHaveCount(0)
+    await expect(settings).toBeVisible()
+    await settings.getByRole("button", { name: "Calibrate…" }).click()
     const calibration = display.getByRole("dialog", { name: "Check the edges" })
     await expect(calibration).toContainText("Profile 800 × 480 · 10 × 6 · measured 1024 × 600")
     await capture(display, info, "display-calibration")

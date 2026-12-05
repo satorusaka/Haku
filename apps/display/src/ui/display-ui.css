@@ -104,4 +104,6 @@
     letter-spacing: inherit;
   }
   :where([data-slot] h2, [data-slot] p) { font: inherit; }
+  /* Popups and dialogs render in a portal outside the settings page, so give them its font, not the browser's serif. */
+  :where([data-slot$="-popup"], [data-slot$="-positioner"], [data-slot$="-backdrop"]) { font-family: var(--font-sans); }
 }

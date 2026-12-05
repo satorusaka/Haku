@@ -4,7 +4,7 @@ Haku redistributes artwork under the licences below.
 
 ## Hugeicons Free
 
-Studio uses Hugeicons Free Stroke Rounded via `@hugeicons/react` and `@hugeicons/core-free-icons`.
+Studio uses Hugeicons Free Stroke Rounded via `@hugeicons/react` and `@hugeicons/core-free-icons`. The Display Runtime's own shell (its Settings page) draws icons from `@hugeicons/core-free-icons`.
 
 ```text
 MIT License

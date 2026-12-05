@@ -1,6 +1,6 @@
 # ADR-022 · Studio component system
 
-**Status:** Accepted by the project owner on 25 November 2026. Implementation follows review and merge of the transition documentation.
+**Status:** Accepted by the project owner on 25 November 2026. Implementation follows review and merge of the transition documentation. Amended on 6 December 2026: the Display Runtime's Settings page may use Coss.
 
 ## Context
 
@@ -11,7 +11,7 @@
 - Adopt [Coss UI](https://coss.com/ui) and its Base UI primitives for Studio. Copy components from the official registry as needed into one Studio collection. Keep upstream typography, neutral colours, surfaces, borders, radii, shadows, and interactive and semantic states by default. Compose product-specific patterns with those components. Use a small development gallery for the variants and states Haku actually uses.
 - Keep the Haku shell and its exact deep-black dark token, the flush, square main canvas, edge-to-edge tables where applicable, compact status badges, and the display editor and authentication compositions. Use a dedicated Jade primary CTA variant. Keep the generic Coss primary, focus, selection and semantic roles independent of Jade. The [design direction](../design/direction.md#studio) defines the exceptions.
 - Use Haku DS for retained Haku patterns and Haku Flows for layout, hierarchy, interactions and states. Generic Studio controls in Sketch serve as wireframes. Display Kit, Haku Theme and Haku Key continue to specify the bespoke Display Runtime and widget design.
-- Scope the Studio theme and CSS to Studio UI. Keep Coss out of the Display Runtime and shared React widget renderer, including widgets previewed in Studio. Display Runtime may use Base UI directly for behavior where appropriate. The shared renderer owns widget presentation and consumes the same Display tokens in previews, fixtures and the kiosk.
+- Scope the Studio theme and CSS to Studio UI. Keep Coss out of the Display Runtime and shared React widget renderer, including widgets previewed in Studio. Display Runtime may use Base UI directly for behavior where appropriate. **Amended 6 December 2026:** the Display Runtime's Settings page is the one exception. It uses Coss copies kept in `apps/display/src/ui`, without Tailwind's global reset and themed from the display's appearance and key colour, so that it matches Studio's settings sheet ([ADR-030](ADR-030-display-settings.md)). Pages, widgets and overlays such as the More drawer stay free of Coss. The shared renderer owns widget presentation and consumes the same Display tokens in previews, fixtures and the kiosk.
 - Keep React, TypeScript, Vite, Tailwind CSS, existing workspaces, Server v1 contracts and authorization, widget definitions, pairing and publication as specified by [ADR-017](ADR-017-production-frontend.md) and the accepted architecture. The editor canvas remains governed by [ADR-021](ADR-021-editor-canvas.md).
 
 ## Delivery and consequences

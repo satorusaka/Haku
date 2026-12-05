@@ -1,4 +1,4 @@
-import type { V1AppearanceSchedule, V1DisplaySettings, V1DisplaySettingsDocument, V1Household } from "@haku/contracts"
+import type { V1AppearanceSchedule, V1DisplaySettings, V1DisplaySettingsDocument } from "@haku/contracts"
 import type { CatalogEntry, WidgetCatalog } from "@/features/editor/catalog"
 
 // Display settings in Studio (ADR-027, ADR-029, ADR-030). Settings save straight to the server and reach the display
@@ -17,7 +17,7 @@ export function keyColorName(hex: string) {
   return keyColors.find(item => item.hex === hex.toLowerCase())?.name ?? `Custom ${hex}`
 }
 
-export const appearanceLabels = { light: "Light", dark: "Dark", automatic: "Automatic" } as const
+export const appearanceLabels = { light: "Light", dark: "Dark", automatic: "Auto" } as const
 export const surfaceLabels = { solid: "Solid", glass: "Glass" } as const
 
 /** "Automatic · Glass" for the Display inspector. */
@@ -81,12 +81,6 @@ export function editorStyle(document: Pick<V1DisplaySettingsDocument, "settings"
     appearance: currentAppearance(document, now), surface: settings.surface, rendering: settings.rendering,
     keyColor: settings.keyColor, cornerScale: settings.cornerScale, lowPower: settings.lowPower,
   }
-}
-
-/** Where Automatic gets its times from, in a sentence. */
-export function scheduleSource(household: V1Household | undefined) {
-  if (household?.location) return `Sunrise and sunset in ${household.location.label}.`
-  return "No household location, so Automatic uses the times below."
 }
 
 /** Validates a PIN as the server does: 4 to 8 digits. */

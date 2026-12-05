@@ -1,0 +1,44 @@
+import { useEffect, useState } from 'react'
+import { defaultDisplaySettings, type V1DisplaySettings, type V1RuntimeSettings } from '@haku/contracts'
+import { DisplaySurface, defaultDisplayStyle } from '@haku/renderer-react'
+import { SettingsPage } from './settings-page.tsx'
+import { usePaging } from './pager.tsx'
+
+// /display/fixture?settings draws the Settings page (ADR-029, ADR-030) at the window's size with sample settings that
+// save locally; &light uses the light appearance, &dialog opens the Unpair confirmation, &paged puts the page under the
+// pager's swipe handlers and marks a page turn on <body data-paged>.
+
+export function SettingsFixture({ light, dialog, paged }: { light: boolean; dialog: boolean; paged?: boolean }) {
+  const paging = usePaging({ order: ['home', 'settings'], position: 1, live: true, reducedMotion: true,
+    navigate: target => { document.body.dataset.paged = String(target) } })
+  const [settings, setSettings] = useState<V1DisplaySettings>({
+    ...defaultDisplaySettings,
+    appearance: { ...defaultDisplaySettings.appearance, mode: 'automatic' },
+    keyColor: '#54d8f4',
+    background: { type: 'shader', preset: 'meshGradient', colors: null, speed: 1 },
+    smartRotate: true,
+  })
+  const [banners, setBanners] = useState(true)
+  const [bounds, setBounds] = useState({ width: innerWidth, height: innerHeight })
+  const appearance = light ? 'light' : 'dark'
+  useEffect(() => {
+    document.documentElement.dataset.hdUi = appearance
+    document.documentElement.style.setProperty('--hd-ui-key', settings.keyColor)
+  }, [appearance, settings.keyColor])
+  useEffect(() => {
+    const resize = () => setBounds({ width: innerWidth, height: innerHeight })
+    addEventListener('resize', resize)
+    return () => removeEventListener('resize', resize)
+  }, [])
+  useEffect(() => {
+    if (dialog) Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Unpair…')?.click()
+  }, [dialog])
+  const runtime = { schedule: { source: 'custom', timeZone: 'UTC', days: [] }, pin: null, screenSaver: null } as unknown as V1RuntimeSettings
+  const { ref: _wheel, ...swipe } = paging.handlers
+  return <DisplaySurface style={{ ...defaultDisplayStyle, appearance, keyColor: settings.keyColor }}>
+    <div {...(paged ? swipe : {})}><SettingsPage settings={settings} runtime={runtime} save={change => setSettings(current => ({ ...current, ...change }))} saving={false} error=""
+      displayName="Hallway clock" revision="c63ba2e" live server="haku.local:8443" appearance={appearance} bounds={bounds}
+      profile={{ cols: 14, rows: 6, widthCssPx: bounds.width, heightCssPx: bounds.height, paddingCssPx: 12, gapCssPx: 8 }}
+      orientations banners={banners} onBanners={setBanners} onCalibrate={() => undefined} onUnpair={() => new Promise(() => undefined)} /></div>
+  </DisplaySurface>
+}

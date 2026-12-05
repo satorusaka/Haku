@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { GridProfile, V1DisplaySettings, V1RuntimeSettings } from '@haku/contracts'
+import { v1ShaderPresets, type GridProfile, type V1Background, type V1DisplaySettings, type V1RuntimeSettings } from '@haku/contracts'
+import { keyRamp, shaderFallback } from '@haku/renderer-react'
+import {
+  ColorPickerIcon, ComputerIcon, ContrastIcon, FullScreenIcon, Home01Icon, Image02Icon, InformationCircleIcon, Layers01Icon, Leaf01Icon,
+  LockPasswordIcon, Moon02Icon, PaintBoardIcon, PaintBrush01Icon, RefreshIcon, ScreenRotationIcon, ServerStack01Icon, Shield01Icon,
+  SlidersHorizontalIcon, SparklesIcon, SquareRoundCornerIcon, Sun03Icon, Tablet01Icon, Tag01Icon, Unlink03Icon, Wifi01Icon,
+} from '@hugeicons/core-free-icons'
 import { pinMatches } from './pin.ts'
 import {
   AlertDialog, AlertDialogClose, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogPopup, AlertDialogTitle,
@@ -8,12 +14,17 @@ import { Button } from './ui/button.tsx'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from './ui/select.tsx'
 import { Slider } from './ui/slider.tsx'
 import { Switch } from './ui/switch.tsx'
-import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group.tsx'
+import { Radio } from '@base-ui/react/radio'
+import { RadioGroup } from '@base-ui/react/radio-group'
+import { SegmentedControl, SegmentedControlItem } from './ui/segmented-control.tsx'
+import { ShellIcon, type ShellGlyph } from './ui/icons.tsx'
+import { cn } from './ui/utils.ts'
 import './ui/display-ui.css'
 
 // Settings is the last page (ADR-029): reached by swiping past the last page or from the edge bar. With a PIN set in
-// Studio it opens behind a keypad, checked on the display so it works offline. Unpair needs a long press and a
-// confirmation. Controls are coss UI, at their touch sizes.
+// Studio it opens behind a keypad, checked on the display so it works offline. The sections and their order match
+// Studio's settings sheet (ADR-030): one card each, in one column, with a section list beside it on wide screens.
+// Unpair asks for confirmation. Controls are coss UI, at their touch sizes, with Hugeicons (ADR-037).
 
 type Mode = V1DisplaySettings['appearance']['mode']
 export type SettingsPageProps = {
@@ -23,7 +34,13 @@ export type SettingsPageProps = {
   saving: boolean
   error: string
   displayName: string
-  details: string
+  /** The published revision, shortened; null before the first one. */
+  revision: string | null
+  /** Connected to the server and showing fresh state. */
+  live: boolean
+  server: string
+  /** The appearance on screen now, for the shader pictures. */
+  appearance: 'light' | 'dark'
   bounds: { width: number; height: number }
   profile: GridProfile | undefined
   orientations: boolean
@@ -48,62 +65,146 @@ const idleOptions = [
   { value: 0, label: 'Never' },
 ]
 
-function SettingsList({ settings, runtime, save, saving, error, displayName, details, bounds, profile, orientations, banners, onBanners, onCalibrate, onUnpair }: SettingsPageProps) {
+const sections = [
+  { id: 'appearance', title: 'Appearance', icon: PaintBrush01Icon },
+  { id: 'background', title: 'Background', icon: Image02Icon },
+  { id: 'screen', title: 'Screen', icon: Tablet01Icon },
+  { id: 'behaviour', title: 'Behaviour', icon: SlidersHorizontalIcon },
+  { id: 'security', title: 'Security', icon: Shield01Icon },
+  { id: 'about', title: 'About', icon: InformationCircleIcon },
+] as const
+type SectionId = typeof sections[number]['id']
+
+/** Key colour presets (Haku Flows, Display theme), the same as Studio's. */
+const keyColors = [
+  { name: 'Signal', hex: '#ff2019' }, { name: 'Amber', hex: '#ffb330' }, { name: 'Phosphor', hex: '#59de65' },
+  { name: 'Cyan', hex: '#54d8f4' }, { name: 'Violet', hex: '#9874ff' },
+] as const
+/** Background colour presets, the same as Studio's. */
+const solidColors = ['#0b0c0e', '#101216', '#1b2230', '#183a2a', '#3a1d2b', '#f4f4f2'] as const
+type ShaderPreset = typeof v1ShaderPresets[number]
+const shaderLabels: Record<ShaderPreset, string> = { meshGradient: 'Mesh gradient', grainGradient: 'Grain gradient', warp: 'Warp', dotOrbit: 'Dot orbit' }
+// Still frames of each preset in the default key colours (the same pictures Studio's picker shows).
+const shaderPictures = Object.fromEntries(Object.entries(import.meta.glob<string>('./shaders/*.webp', { eager: true, import: 'default' }))
+  .map(([path, url]) => [path.slice('./shaders/'.length, -'.webp'.length), url]))
+
+function SettingsList({ settings, runtime, save, saving, error, displayName, revision, live, server, appearance: shown, bounds, profile, orientations, banners, onBanners, onCalibrate, onUnpair }: SettingsPageProps) {
   const [confirming, setConfirming] = useState(false)
   const [unpairing, setUnpairing] = useState('')
+  const current = useCurrentSection()
   const idle = idleOptions.some(option => option.value === settings.idleReturnSeconds)
     ? idleOptions : [{ value: settings.idleReturnSeconds, label: `After ${settings.idleReturnSeconds} seconds` }, ...idleOptions]
-  return <div className="mx-auto grid max-w-[1080px] gap-5">
-    <header className="grid gap-1">
-      <p className="font-mono text-xs tracking-widest text-muted-foreground uppercase">Display settings{saving ? ' · saving' : ''}</p>
-      <h2 className="m-0 text-2xl font-normal">{displayName}</h2>
-      <p className="m-0 font-mono text-xs text-muted-foreground">{details}</p>
-    </header>
-    <div className="columns-[340px] gap-4 *:mb-4 *:break-inside-avoid">
-      <Group title="Look">
-        <Row label="Appearance">
-          <Choice label="Appearance" value={settings.appearance.mode} onChange={mode => save({ appearance: { ...settings.appearance, mode } })}
+  const appearance = settings.appearance
+  const schedule = runtime?.schedule.source === 'location' ? 'Sunrise and sunset' : `Light ${appearance.lightAt} · Dark ${appearance.darkAt}`
+
+  return <div className="mx-auto flex max-w-[866px] justify-center gap-9">
+    <nav aria-label="Settings sections" className="sticky top-0 hidden w-[190px] shrink-0 gap-0.5 self-start pt-[100px] min-[960px]:grid">
+      {sections.map(section => <button key={section.id} type="button" data-slot="section-link" aria-current={current === section.id ? 'true' : undefined}
+        className="flex h-11 items-center gap-3 rounded-lg px-3.5 text-start text-muted-foreground aria-[current]:bg-accent aria-[current]:text-foreground"
+        onClick={() => document.getElementById(`settings-${section.id}`)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })}>
+        <ShellIcon icon={section.icon} size={22} className="shrink-0" />{section.title}
+      </button>)}
+    </nav>
+    <div className="grid w-full max-w-[640px] min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-7">
+      <header className="grid gap-1">
+        <h2 className="m-0 text-[28px] leading-tight font-normal">Settings</h2>
+        <p className="m-0 flex items-center gap-2 text-muted-foreground">
+          {displayName} ·<span aria-hidden className={cn('size-2 rounded-full', live ? 'bg-[#79d157]' : 'bg-muted-foreground')} />
+          {saving ? 'Saving…' : live ? 'Live' : 'Offline'}
+        </p>
+        <p role="status" aria-live="polite" className="sr-only">{saving ? 'Saving…' : ''}</p>
+      </header>
+      {error && <p className="m-0 text-sm text-destructive-foreground" role="alert">{error}</p>}
+
+      <Section id="appearance">
+        <Row icon={ContrastIcon} label="Theme" wraps>
+          <Choice label="Theme" value={appearance.mode} onChange={mode => save({ appearance: { ...appearance, mode } })}
             options={[['light', 'Light'], ['dark', 'Dark'], ['automatic', 'Auto']] as [Mode, string][]} />
         </Row>
-        <Row label="Low power"><Switch aria-label="Low power" checked={settings.lowPower} onCheckedChange={lowPower => save({ lowPower })} /></Row>
-      </Group>
-      <Group title="Screen">
-        <Row label="Brightness" stacked>
-          <Level label="Brightness" min={30} value={settings.brightness} onCommit={brightness => save({ brightness })} />
+        {appearance.mode === 'automatic' && <SubRow label={schedule}><span className="text-sm text-muted-foreground">Change in Studio</span></SubRow>}
+        <Row icon={Layers01Icon} label="Surface" wraps>
+          <Choice label="Surface" value={settings.surface} onChange={surface => save({ surface })}
+            options={[['solid', 'Solid'], ['glass', 'Glass']] as [V1DisplaySettings['surface'], string][]} />
         </Row>
-        <Row label="Night dimming"><Switch aria-label="Night dimming" checked={settings.nightDimming.enabled}
-          onCheckedChange={enabled => save({ nightDimming: { ...settings.nightDimming, enabled } })} /></Row>
-        {settings.nightDimming.enabled && <Row label="Night level" stacked>
-          <Level label="Night level" min={10} value={settings.nightDimming.level}
+        <Row icon={PaintBoardIcon} label="Widget colour" wraps>
+          <Choice label="Widget colour" value={settings.rendering} onChange={rendering => save({ rendering })}
+            options={[['fullColor', 'Full colour'], ['tinted', 'Tinted']] as [V1DisplaySettings['rendering'], string][]} />
+        </Row>
+        <Row icon={ColorPickerIcon} label="Key colour">
+          <Swatches label="Key colour" value={settings.keyColor} options={keyColors.map(item => [item.hex, item.name] as const)}
+            onChange={keyColor => save({ keyColor })} />
+        </Row>
+        <Row icon={SquareRoundCornerIcon} label="Corners" wraps>
+          <Pick label="Corners" value={settings.cornerScale} onChange={cornerScale => save({ cornerScale })}
+            options={[0.5, 0.75, 1, 1.25, 1.5].map(value => ({ value, label: value === 1 ? 'Standard' : `${value * 100}%` }))} />
+        </Row>
+      </Section>
+
+      <Section id="background" caption="Pages without their own">
+        <BackgroundRows value={settings.background} keyColor={settings.keyColor} appearance={shown} onChange={background => save({ background })} />
+      </Section>
+
+      <Section id="screen">
+        <Row icon={Sun03Icon} label="Brightness" wraps>
+          <Level label="Brightness" min={30} max={100} step={5} value={settings.brightness} format={value => `${value}%`} onCommit={brightness => save({ brightness })} />
+        </Row>
+        <Row icon={Moon02Icon} label="Night dimming" note="Dims and switches to ambient widgets after dark">
+          <Switch aria-label="Night dimming" checked={settings.nightDimming.enabled}
+            onCheckedChange={enabled => save({ nightDimming: { ...settings.nightDimming, enabled } })} />
+        </Row>
+        {settings.nightDimming.enabled && <SubRow label="Night level">
+          <Level label="Night level" min={10} max={100} step={5} value={settings.nightDimming.level} format={value => `${value}%`}
             onCommit={level => save({ nightDimming: { ...settings.nightDimming, level } })} />
-        </Row>}
-        {runtime?.screenSaver && <Row label="Screen saver"><Switch aria-label="Screen saver" checked={settings.screenSaver.enabled}
-          onCheckedChange={enabled => save({ screenSaver: { ...settings.screenSaver, enabled } })} /></Row>}
-        {orientations && <Row label="Orientation">
+        </SubRow>}
+        {orientations && <Row icon={ScreenRotationIcon} label="Orientation" wraps>
           <Choice label="Orientation" value={settings.orientation} onChange={orientation => save({ orientation })}
             options={[['auto', 'Auto'], ['landscape', 'Landscape'], ['portrait', 'Portrait']] as [V1DisplaySettings['orientation'], string][]} />
         </Row>}
-      </Group>
-      <Group title="Behaviour">
-        <Row label="Return to Home">
-          <Select items={idle} value={settings.idleReturnSeconds}
-            onValueChange={value => { if (value !== null) save({ idleReturnSeconds: value as V1DisplaySettings['idleReturnSeconds'] }) }}>
-            <SelectTrigger aria-label="Return to Home" className="w-52 min-w-0"><SelectValue /></SelectTrigger>
-            <SelectPopup alignItemWithTrigger={false}>{idle.map(option => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectPopup>
-          </Select>
+        <Row icon={FullScreenIcon} label="Calibration"
+          note={`${bounds.width} × ${bounds.height}${profile ? ` · ${profile.cols} × ${profile.rows} grid` : ''}`}>
+          {profile && <Button variant="outline" size="lg" onClick={onCalibrate}>Calibrate…</Button>}
         </Row>
-        <Row label="Smart rotate"><Switch aria-label="Smart rotate" checked={settings.smartRotate} onCheckedChange={smartRotate => save({ smartRotate })} /></Row>
-        <Row label="Connection status"><Switch aria-label="Connection status" checked={banners} onCheckedChange={onBanners} /></Row>
-        <Row label="Screen"><span className="font-mono text-xs text-muted-foreground">{bounds.width} × {bounds.height}{profile ? ` · ${profile.cols} × ${profile.rows}` : ''}</span></Row>
-      </Group>
+      </Section>
+
+      <Section id="behaviour">
+        <Row icon={Home01Icon} label="Return to Home" wraps>
+          <Pick label="Return to Home" value={settings.idleReturnSeconds} options={idle}
+            onChange={value => save({ idleReturnSeconds: value as V1DisplaySettings['idleReturnSeconds'] })} />
+        </Row>
+        <Row icon={SparklesIcon} label="Smart rotate" note="Jumps to Media or Calendar while they’re active">
+          <Switch aria-label="Smart rotate" checked={settings.smartRotate} onCheckedChange={smartRotate => save({ smartRotate })} />
+        </Row>
+        <Row icon={Leaf01Icon} label="Low power" note="For older tablets">
+          <Switch aria-label="Low power" checked={settings.lowPower} onCheckedChange={lowPower => save({ lowPower })} />
+        </Row>
+        {runtime?.screenSaver && <Row icon={ComputerIcon} label="Screen saver">
+          <Switch aria-label="Screen saver" checked={settings.screenSaver.enabled}
+            onCheckedChange={enabled => save({ screenSaver: { ...settings.screenSaver, enabled } })} />
+        </Row>}
+        <Row icon={Wifi01Icon} label="Connection status" note="This device only">
+          <Switch aria-label="Connection status" checked={banners} onCheckedChange={onBanners} />
+        </Row>
+      </Section>
+
+      <Section id="security">
+        <Row icon={LockPasswordIcon} label="Settings PIN">
+          <span className="font-mono text-sm text-muted-foreground">{runtime?.pin ? 'On · change in Studio' : 'Off · set in Studio'}</span>
+        </Row>
+      </Section>
+
+      <Section id="about">
+        <Row icon={ServerStack01Icon} label="Server"><span className="font-mono text-sm text-muted-foreground">{server}</span></Row>
+        {revision && <Row icon={Tag01Icon} label="Version"><span className="font-mono text-sm text-muted-foreground">Revision {revision}</span></Row>}
+        <Row icon={RefreshIcon} label="Reload" note="Restarts the display app">
+          <Button variant="outline" size="lg" onClick={() => location.reload()}>Reload</Button>
+        </Row>
+        <Row icon={Unlink03Icon} label="Unpair" note="Shows the pairing screen again">
+          <Button variant="destructive-outline" size="lg" onClick={() => setConfirming(true)}>Unpair…</Button>
+        </Row>
+      </Section>
+
+      <p className="m-0 text-center text-sm text-muted-foreground">Swipe right to go back to your pages</p>
     </div>
-    {error && <p className="m-0 text-sm text-destructive-foreground" role="alert">{error}</p>}
-    <div className="flex max-w-[640px] flex-wrap gap-2 *:flex-1">
-      {profile && <Button variant="outline" size="lg" onClick={onCalibrate}>Calibrate</Button>}
-      <Button variant="outline" size="lg" onClick={() => location.reload()}>Reload</Button>
-      <HoldButton label="Hold to unpair" onHold={() => setConfirming(true)} />
-    </div>
-    <p className="m-0 font-mono text-xs text-muted-foreground">Settings are saved on the server. Swipe right to go back to your pages.</p>
     <AlertDialog open={confirming} onOpenChange={open => { if (!open && unpairing !== 'busy') { setConfirming(false); setUnpairing('') } }}>
       <AlertDialogPopup bottomStickOnMobile={false} className="max-w-md font-sans text-foreground">
         <AlertDialogHeader className="text-left">
@@ -123,56 +224,181 @@ function SettingsList({ settings, runtime, save, saving, error, displayName, det
   </div>
 }
 
-function Group({ title, children }: { title: string; children: ReactNode }) {
-  return <section aria-label={title} className="rounded-2xl border border-border bg-muted px-4 pt-3 pb-1">
-    <h3 className="m-0 mb-1 font-mono text-xs font-normal tracking-widest text-muted-foreground uppercase">{title}</h3>
-    {children}
+/** The section nearest the top of the scrolling page, for the section list. */
+function useCurrentSection() {
+  const [current, setCurrent] = useState<SectionId>('appearance')
+  useEffect(() => {
+    const page = document.querySelector('.react-display-settings-page')
+    if (!page) return
+    const update = () => {
+      const top = page.getBoundingClientRect().top
+      let found: SectionId = 'appearance'
+      for (const section of sections) {
+        const element = document.getElementById(`settings-${section.id}`)
+        if (element && element.getBoundingClientRect().top - top <= 120) found = section.id
+      }
+      // At the end of the page the last sections can't reach the top.
+      if (page.scrollTop + page.clientHeight >= page.scrollHeight - 2) found = sections.at(-1)!.id
+      setCurrent(found)
+    }
+    update()
+    page.addEventListener('scroll', update, { passive: true })
+    return () => page.removeEventListener('scroll', update)
+  }, [])
+  return current
+}
+
+function Section({ id, caption, children }: { id: SectionId; caption?: string; children: ReactNode }) {
+  const title = sections.find(section => section.id === id)!.title
+  return <section id={`settings-${id}`} aria-label={title} className="grid scroll-mt-4 grid-cols-[minmax(0,1fr)] gap-2.5">
+    <div className="flex items-baseline justify-between gap-4 px-1">
+      <h3 className="m-0 font-mono text-[13px] font-normal tracking-[0.1em] text-muted-foreground uppercase">{title}</h3>
+      {caption && <p className="m-0 font-mono text-[13px] text-muted-foreground">{caption}</p>}
+    </div>
+    <div className="divide-y divide-border rounded-2xl border border-border bg-background dark:bg-muted">{children}</div>
   </section>
 }
 
-function Row({ label, stacked, children }: { label: string; stacked?: boolean; children: ReactNode }) {
-  return <div className={stacked
-    ? 'grid gap-3 border-b border-border py-3 last:border-b-0'
-    : 'flex min-h-14 items-center justify-between gap-4 border-b border-border py-2 last:border-b-0'}>
-    <span className="shrink-0">{label}</span>{children}
+/** A top-level row: icon, label (and a short note), then the control. `wraps` puts a segmented control on its own line on a phone. */
+function Row({ icon, label, note, wraps, children }: { icon: ShellGlyph; label: string; note?: string; wraps?: boolean; children?: ReactNode }) {
+  return <div className={cn('flex min-h-15 items-center gap-x-4 gap-y-2.5 px-4.5 py-2', wraps && 'max-[479px]:flex-wrap max-[479px]:py-3')}>
+    <ShellIcon icon={icon} className="shrink-0 text-muted-foreground" />
+    <div className="me-auto min-w-0">
+      <p className="m-0">{label}</p>
+      {note && <p className="m-0 mt-0.5 text-sm text-muted-foreground">{note}</p>}
+    </div>
+    {children && <div className={cn('flex shrink-0 items-center', wraps && 'max-[479px]:basis-full max-[479px]:*:w-full max-[479px]:*:max-w-none')}>{children}</div>}
   </div>
+}
+
+/** A follow-on row, indented to the labels above and without an icon. */
+function SubRow({ label, children }: { label?: string; children?: ReactNode }) {
+  return <div className="flex min-h-14 items-center gap-4 py-2 ps-[58px] pe-4.5">
+    {label && <p className="m-0 me-auto min-w-0 text-muted-foreground">{label}</p>}
+    {children}
+  </div>
+}
+
+function BackgroundRows({ value, keyColor, appearance, onChange }: {
+  value: V1Background | null; keyColor: string; appearance: 'light' | 'dark'; onChange: (value: V1Background | null) => void
+}) {
+  // Images are uploaded and picked in Studio (ADR-030). Choosing Image here only points there; the current
+  // background stays until an image is set in Studio.
+  const kinds: [string, string][] = [['none', 'None'], ['solid', 'Colour'], ['image', 'Image'], ['shader', 'Shader']]
+  const [kind, setKind] = useState<string>(value?.type ?? 'none')
+  useEffect(() => setKind(value?.type ?? 'none'), [value?.type])
+  return <>
+    <Row icon={Image02Icon} label="Type" wraps>
+      <Pick label="Background" value={kind} options={kinds.map(([value, label]) => ({ value, label }))} onChange={next => {
+        setKind(next)
+        if (next === 'none') onChange(null)
+        else if (next === 'solid') onChange({ type: 'solid', color: solidColors[1] })
+        else if (next === 'shader') onChange({ type: 'shader', preset: 'meshGradient', colors: null, speed: 1 })
+      }} />
+    </Row>
+    {kind === 'image' && <SubRow label={value?.type === 'image' ? 'Uploaded image' : 'Upload or pick an image in Studio'}>
+      {value?.type === 'image' && <span className="text-sm text-muted-foreground">Change in Studio</span>}
+    </SubRow>}
+    {kind === 'solid' && value?.type === 'solid' && <SubRow label="Colour">
+      <Swatches label="Background colour" value={value.color} options={solidColors.map(color => [color, color] as const)}
+        onChange={color => onChange({ type: 'solid', color })} />
+    </SubRow>}
+    {kind === 'shader' && value?.type === 'shader' && <ShaderRows value={value} keyColor={keyColor} appearance={appearance} onChange={onChange} />}
+  </>
+}
+
+function ShaderRows({ value, keyColor, appearance, onChange }: {
+  value: Extract<V1Background, { type: 'shader' }>; keyColor: string; appearance: 'light' | 'dark'; onChange: (value: V1Background) => void
+}) {
+  const ramp = keyRamp(keyColor, appearance)
+  const colors = value.colors ?? ramp
+  return <>
+    <div role="radiogroup" aria-label="Shader" className="grid grid-cols-4 gap-2.5 px-4.5 py-4">
+      {v1ShaderPresets.map(preset => <button key={preset} type="button" role="radio" aria-checked={value.preset === preset} data-slot="shader-option"
+        className={cn('relative aspect-video overflow-hidden rounded-[10px] bg-cover bg-center text-start', value.preset === preset && 'ring-[3px] ring-foreground ring-offset-2 ring-offset-background')}
+        style={{ backgroundImage: `url(${shaderPictures[`${preset}-${appearance}`]})` }}
+        onClick={() => { if (value.preset !== preset) onChange({ ...value, preset }) }}>
+        <span aria-hidden className="absolute inset-0 mix-blend-color" style={{ backgroundImage: shaderFallback(colors) }} />
+        <span className="absolute start-2 bottom-1.5 text-[13px] text-white [text-shadow:0_1px_2px_#000]">{shaderLabels[preset]}</span>
+      </button>)}
+    </div>
+    <SubRow label="Colours">
+      <Choice label="Shader colours" value={value.colors ? 'custom' : 'key'} onChange={picked => {
+        if (picked === 'key' && value.colors) onChange({ ...value, colors: null })
+        if (picked === 'custom' && !value.colors) onChange({ ...value, colors: [...ramp] })
+      }} options={[['key', 'Key colour'], ['custom', 'Custom']]} />
+    </SubRow>
+    {value.colors && <SubRow label="Custom colours">
+      <div className="flex gap-2.5">{value.colors.map((color, index) => <ColorWell key={index} label={`Shader colour ${index + 1}`} value={color}
+        onChange={next => onChange({ ...value, colors: value.colors!.map((item, at) => at === index ? next : item) })} />)}</div>
+    </SubRow>}
+    <SubRow label="Speed">
+      <Level label="Speed" min={0} max={2} step={0.25} value={value.speed} format={speed => speed === 0 ? 'Still' : `${speed}×`}
+        onCommit={speed => onChange({ ...value, speed })} />
+    </SubRow>
+  </>
 }
 
 function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (value: T) => void }) {
-  return <ToggleGroup aria-label={label} variant="outline" size="lg" value={[value]}
-    onValueChange={next => { const picked = next.at(-1) as T | undefined; if (picked && picked !== value) onChange(picked) }}>
-    {options.map(([key, text]) => <ToggleGroupItem key={key} value={key}>{text}</ToggleGroupItem>)}
-  </ToggleGroup>
+  return <RadioGroup aria-label={label} value={value} onValueChange={next => { if (next !== value) onChange(next as T) }}
+    render={<SegmentedControl size="lg" />}>
+    {options.map(([key, text]) => <Radio.Root key={key} value={key} nativeButton
+      render={<SegmentedControlItem className="h-10 px-3.5 max-[479px]:flex-1" />}>{text}</Radio.Root>)}
+  </RadioGroup>
 }
 
-/** A 5% step slider that saves when released, not on every step. */
-function Level({ label, min, value, onCommit }: { label: string; min: number; value: number; onCommit: (value: number) => void }) {
-  const [draft, setDraft] = useState<number | null>(null)
-  const shown = draft ?? value
-  const first = (next: number | readonly number[]) => typeof next === 'number' ? next : next[0]!
-  return <div className="flex items-center gap-4">
-    <Slider getAriaLabel={() => label} min={min} max={100} step={5} value={shown} className="flex-1"
-      onValueChange={next => setDraft(first(next))}
-      onValueCommitted={next => { const level = first(next); setDraft(null); if (level !== value) onCommit(level) }} />
-    <span className="w-12 text-end font-mono text-sm tabular-nums">{shown}%</span>
+function Pick<T extends string | number>({ label, value, options, onChange }: {
+  label: string; value: T; options: readonly { value: T; label: string }[]; onChange: (value: T) => void
+}) {
+  return <Select items={options as { value: T; label: string }[]} value={value}
+    onValueChange={next => { if (next !== null && next !== value) onChange(next as T) }}>
+    <SelectTrigger aria-label={label} className="w-52 min-w-0"><SelectValue /></SelectTrigger>
+    <SelectPopup alignItemWithTrigger={false}>{options.map(option => <SelectItem key={String(option.value)} value={option.value}>{option.label}</SelectItem>)}</SelectPopup>
+  </Select>
+}
+
+/** Colour presets and a custom colour that saves once the picker settles. */
+function Swatches({ label, value, options, onChange }: { label: string; value: string; options: readonly (readonly [string, string])[]; onChange: (value: string) => void }) {
+  const preset = options.some(([hex]) => hex === value.toLowerCase())
+  const ring = 'ring-2 ring-foreground ring-offset-2 ring-offset-background'
+  return <div role="radiogroup" aria-label={label} className="flex flex-wrap items-center justify-end gap-3 max-[479px]:gap-2">
+    {options.map(([hex, name]) => <button key={hex} type="button" role="radio" aria-checked={value.toLowerCase() === hex} aria-label={name} data-slot="swatch"
+      className={cn('size-8 rounded-full border border-black/10 max-[479px]:size-7', value.toLowerCase() === hex && ring)} style={{ backgroundColor: hex }}
+      onClick={() => { if (value.toLowerCase() !== hex) onChange(hex) }} />)}
+    <ColorWell label={`Custom ${label.toLowerCase()}`} value={value} empty={preset} className={cn(!preset && ring)} onChange={onChange} />
   </div>
 }
 
-/** A destructive action needs a 1.5 second press, so a stray tap never starts it. */
-function HoldButton({ label, onHold }: { label: string; onHold: () => void }) {
+function ColorWell({ label, value, empty, className, onChange }: { label: string; value: string; empty?: boolean; className?: string; onChange: (value: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null)
   const timer = useRef<number | undefined>(undefined)
-  const [holding, setHolding] = useState(false)
-  const stop = () => { window.clearTimeout(timer.current); setHolding(false) }
-  useEffect(() => stop, [])
-  return <Button variant="destructive-outline" size="lg" data-holding={holding || undefined}
-    className="overflow-hidden after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:origin-left after:scale-x-0 after:bg-destructive data-holding:after:scale-x-100 data-holding:after:transition-transform data-holding:after:duration-[1500ms] data-holding:after:ease-linear"
-    onPointerDown={event => {
-      event.stopPropagation()
-      setHolding(true)
-      timer.current = window.setTimeout(() => { setHolding(false); onHold() }, 1500)
-    }}
-    onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop}
-    onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onHold() } }}>{label}</Button>
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  return <label data-slot="color-well" className={cn('relative grid size-8 cursor-pointer place-items-center rounded-full border text-muted-foreground max-[479px]:size-7',
+    empty ? 'border-dashed border-muted-foreground' : 'border-black/10', className)} style={empty ? undefined : { backgroundColor: draft ?? value }}>
+    {empty && <span aria-hidden>+</span>}
+    <input type="color" aria-label={label} className="absolute inset-0 size-full cursor-pointer opacity-0" value={draft ?? value}
+      onChange={event => {
+        const next = event.target.value.toLowerCase()
+        setDraft(next)
+        window.clearTimeout(timer.current)
+        timer.current = window.setTimeout(() => { setDraft(null); if (next !== value) onChange(next) }, 400)
+      }} />
+  </label>
+}
+
+/** A slider that saves when released, not on every step. */
+function Level({ label, min, max, step, value, format, onCommit }: {
+  label: string; min: number; max: number; step: number; value: number; format: (value: number) => string; onCommit: (value: number) => void
+}) {
+  const [draft, setDraft] = useState<number | null>(null)
+  const shown = draft ?? value
+  const first = (next: number | readonly number[]) => typeof next === 'number' ? next : next[0]!
+  return <div className="flex w-[300px] max-w-[52vw] items-center gap-4">
+    <Slider getAriaLabel={() => label} min={min} max={max} step={step} value={shown} className="min-w-0 flex-1 *:min-w-0"
+      onValueChange={next => setDraft(first(next))}
+      onValueCommitted={next => { const level = first(next); setDraft(null); if (level !== value) onCommit(level) }} />
+    <span className="w-12 text-end font-mono text-sm tabular-nums">{format(shown)}</span>
+  </div>
 }
 
 function PinPad({ verifier, onUnlock }: { verifier: NonNullable<V1RuntimeSettings['pin']>; onUnlock: () => void }) {
