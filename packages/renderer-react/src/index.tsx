@@ -39,6 +39,16 @@ export function feedbackFor(feedback: LightFeedback | undefined, inputKey: strin
     ...(feedback.pending && intent ? { pending: true } : {}),
   }
 }
+/**
+ * The on/off state a toggle asked for and is waiting on. With per-action intents (the display's command lanes) it is the
+ * toggle's own intent, so a drawer toggle never lights the tile's switch; feedback without intents (a fixture, the
+ * single-command path) gives `requested`.
+ */
+export function requestedFor(feedback: LightFeedback | undefined, inputKey: string, action: string): boolean | undefined {
+  if (!feedback?.intents) return feedback?.requested
+  const values = Object.values(feedback.intents[feedbackKey(inputKey, action)]?.args ?? {})
+  return values.length === 1 && typeof values[0] === 'boolean' ? values[0] : undefined
+}
 export type StatusTone = 'neutral' | 'warning' | 'danger'
 
 /** The tone a status tag takes: stale and unconfirmed states warn, failures are dangers, the rest are neutral. */

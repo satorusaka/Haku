@@ -22,12 +22,11 @@ export function asking(prev: LightFeedback | undefined, intent: Intent): LightFe
   const key = actionKey(intent.inputKey, intent.action)
   const { inputKey, action, args } = intent
   const failures = without(prev?.failures, key)
-  // The state line shows the latest outcome; asking again clears it when it was this action's.
-  const ownFailure = prev?.failures && Object.hasOwn(prev.failures, key) && prev.failures[key]?.message === prev.message
   const requested = toggleValue(intent) ?? prev?.requested
   const next: LightFeedback = { ...prev, intents: { ...prev?.intents, [key]: { inputKey, action, args } } }
   if (failures) next.failures = failures; else delete next.failures
-  if (ownFailure) { delete next.message; delete next.tone }
+  // The state line shows the latest outcome, so a new ask clears it; each row keeps its own failure mark until retried.
+  delete next.message; delete next.tone
   if (requested === undefined) delete next.requested; else next.requested = requested
   return next
 }
@@ -39,7 +38,7 @@ export function settled(prev: LightFeedback | undefined, key: string, result: Re
   const next: LightFeedback = { ...prev }
   if (intents) next.intents = intents; else { delete next.intents; delete next.pending }
   if (finished && toggleValue(finished) !== undefined) delete next.requested
-  if (result.message) {
+  if (!result.message) { delete next.message; delete next.tone } else {
     next.failures = { ...next.failures, [key]: { message: result.message, ...(result.tone ? { tone: result.tone } : {}) } }
     next.message = result.message
     if (result.tone) next.tone = result.tone; else delete next.tone

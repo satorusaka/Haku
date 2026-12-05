@@ -85,3 +85,16 @@ test('busy tells whether any command of a widget is in flight', () => {
   lanes.finish('w', 'climate/setFanMode', 'a')
   assert.equal(lanes.busy('w'), false)
 })
+
+test('the state line shows the latest outcome: a later ask or success clears an earlier failure, the row mark stays', () => {
+  const mode = { inputKey: 'climate', action: 'setMode', args: { mode: 'dry' } }
+  const fan = { inputKey: 'climate', action: 'setFanMode', args: { fanMode: 'low' } }
+  const failed = settled(asking(undefined, mode), 'climate/setMode', { message: 'Rejected', tone: 'danger' })
+  const asked = asking(failed, fan)
+  assert.equal(asked.message, undefined)
+  assert.equal(asked.tone, undefined)
+  assert.deepEqual(asked.failures, { 'climate/setMode': { message: 'Rejected', tone: 'danger' } })
+  const done = settled(asked, 'climate/setFanMode', {})
+  assert.equal(done.message, undefined)
+  assert.deepEqual(done.failures, { 'climate/setMode': { message: 'Rejected', tone: 'danger' } })
+})

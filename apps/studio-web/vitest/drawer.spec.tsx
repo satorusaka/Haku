@@ -29,7 +29,7 @@ function mount(options: { drawer?: V2Drawer; root?: V2WidgetNode; value?: Record
   const intents: WidgetIntent[] = []
   const draw = (value: Record<string, unknown>, feedback = options.feedback, availability = options.availability ?? 'ready') =>
     <WidgetV2 widget={widget} manifest={manifest} cols={4} rows={2} feedback={feedback} onIntent={options.inert ? undefined : intent => intents.push(intent)}
-      state={{ instanceId: widget.id, availableActions: (options.actions ?? allActions).map(action => ({ inputKey: 'climate', action: action as 'setPower' })),
+      state={{ instanceId: widget.id, availableActions: (availability === 'ready' ? options.actions ?? allActions : []).map(action => ({ inputKey: 'climate', action: action as 'setPower' })),
         inputs: { climate: { availability, receivedAt: '2026-12-05T00:00:00.000Z', value: value as never } } }} />
   const view = render(draw(options.value ?? report))
   return { intents, rerender: (value: Record<string, unknown>, feedback?: LightFeedback, availability?: 'ready' | 'stale') => view.rerender(draw(value, feedback, availability)) }
@@ -132,6 +132,39 @@ describe('More drawer', () => {
     expect(within(dialog).getByRole('button', { name: 'Up/down: Auto' })).toBeDisabled()
     fireEvent.click(within(dialog).getByRole('radio', { name: 'Dry' }))
     expect(intents).toEqual([])
+    // As the server reports it: no actions while the device is stale. The drawer stays as it was and comes back live.
+    expect(document.querySelector('button[data-more]')).not.toBeNull()
+    rerender(report)
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Up/down: Auto' })).toBeEnabled()
+  })
+
+  it('sends a stepper change still waiting on its debounce when the drawer closes', () => {
+    const stepper: V2Drawer = { sections: [{ label: 'Target', rows: [{ kind: 'stepper', label: 'Target', input: 'climate', action: 'setTarget',
+      value: { bind: 'climate.target' }, min: 16, max: 30, step: 0.5, unit: '°' }] }] }
+    const { intents } = mount({ drawer: stepper })
+    const dialog = open()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Increase Target' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Increase Target' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(intents).toEqual([{ instanceId: id(1), inputKey: 'climate', action: 'setTarget', args: { target: 23 } }])
+  })
+
+  it('a toggle asked for in the drawer does not light the tile\'s own switch', () => {
+    const root: V2WidgetNode = { type: 'stack', axis: 'horizontal', children: [
+      { type: 'toggle', input: 'climate', action: 'setPower', value: { bind: 'climate.isOn' }, presentation: 'chip', icon: { name: 'power' } }, { type: 'spacer' }, { type: 'more' }] }
+    const feedback: LightFeedback = { intents: { 'climate/setSwing': { inputKey: 'climate', action: 'setSwing', args: { swing: true } } }, requested: true }
+    mount({ root, feedback, value: { ...report, isOn: false } })
+    expect(screen.getByRole('switch', { name: 'Living Room power' })).toHaveAttribute('aria-checked', 'false')
+  })
+
+  it('closes when it has no rows left, and does not reopen by itself when they return', () => {
+    const { rerender } = mount()
+    open()
+    rerender({ ...report, modes: [], fanModes: [], swingModes: [], swingHorizontalModes: [] })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    rerender(report)
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('shows the raw value and lights nothing when the current value is not offered', () => { // Review Focus 5

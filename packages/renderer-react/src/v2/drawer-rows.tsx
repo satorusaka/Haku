@@ -25,9 +25,14 @@ export type VisibleRow = Choice
 export type VisibleSection = { label?: string; rows: VisibleRow[] }
 
 const shown = (when: V2DrawerRow['when'], context: Context) => when === undefined || truthy(evaluate(when, context.scope))
-/** A row hides when the unit doesn't take its action, as a tile control does; without a display to send to it still draws. */
+/**
+ * A row hides when the unit doesn't take its action, as a tile control does. Only a ready input says so: while the
+ * device is stale or the display offline no actions are reported, and the row stays, disabled, rather than vanishing.
+ * Without a display to send to it still draws.
+ */
 const offered = (row: { input: string; action: string }, context: Context) =>
-  !!controlArgument(context, row.input, row.action) && (!context.onIntent || available(context, row.input, row.action))
+  !!controlArgument(context, row.input, row.action) && (!context.onIntent || context.scope.inputs[row.input]?.availability !== 'ready'
+    || available(context, row.input, row.action))
 
 /**
  * What the drawer shows now: sections and rows whose `when` holds, choices with at least one option, and actions the
@@ -119,8 +124,9 @@ function StepperRow({ row, context }: { row: Extract<V2DrawerRow, { kind: 'stepp
   const arg = controlArgument(context, row.input, row.action)
   const live = ready(context, row.input) && !!arg
   const debounce = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => () => clearTimeout(debounce.current), [])
   const commit = useRef(() => {})
+  // A change still waiting when the row goes away (the drawer closes, a list page opens) is sent, not lost.
+  useEffect(() => () => { if (debounce.current !== undefined) { clearTimeout(debounce.current); commit.current() } }, [])
   commit.current = () => {
     const next = latest.current
     if (!live || next === reported) return
@@ -134,7 +140,7 @@ function StepperRow({ row, context }: { row: Extract<V2DrawerRow, { kind: 'stepp
     latest.current = next
     held.hold(next)
     clearTimeout(debounce.current)
-    debounce.current = setTimeout(() => commit.current(), stepperDebounceMs)
+    debounce.current = setTimeout(() => { debounce.current = undefined; commit.current() }, stepperDebounceMs)
   })
   const text = known || held.value !== null ? new Intl.NumberFormat(context.scope.locale, {
     minimumFractionDigits: decimals(size), maximumFractionDigits: decimals(size) }).format(value) + (row.unit ?? '') : '—'

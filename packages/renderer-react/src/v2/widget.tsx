@@ -5,7 +5,7 @@ import { useLongPress } from './long-press.ts'
 import { Marquee } from './marquee.tsx'
 import { isPaletteRef, v2ControlArgument, v2IsSurfaceControl, v2LayoutShape, v2StandardCapabilities } from '@haku/contracts'
 import type { V1CommandRequest, V1RuntimeWidgetState, V2CapabilityRegistry, V2Color, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
-import { statusTone, type DisplayWidget, type LightFeedback, type StatusTone } from '../index.tsx'
+import { requestedFor, statusTone, type DisplayWidget, type LightFeedback, type StatusTone } from '../index.tsx'
 
 /** A control's request: an action its input's capability declares, with arguments the server checks against that action's schema. */
 export type WidgetIntent = Pick<V1CommandRequest, 'instanceId' | 'inputKey' | 'action' | 'args'>
@@ -258,7 +258,7 @@ export function renderNode(node: V2WidgetNode, context: Context, path: string): 
  */
 function ChipToggle({ node, context, common }: { node: Extract<V2WidgetNode, { type: 'toggle' }>; context: Context; common: Record<string, unknown> }) {
   const reported = truthy(evaluate(node.value, context.scope))
-  const isOn = context.feedback?.requested ?? reported
+  const isOn = requestedFor(context.feedback, node.input, node.action) ?? reported
   const arg = controlArgument(context, node.input, node.action)
   const interactive = !!context.onIntent && !!arg && available(context, node.input, node.action)
   const ready = interactive && context.scope.inputs[node.input]?.availability === 'ready'
@@ -274,7 +274,7 @@ function ChipToggle({ node, context, common }: { node: Extract<V2WidgetNode, { t
 function renderToggle(node: Extract<V2WidgetNode, { type: 'toggle' }>, context: Context, path: string, common: Record<string, unknown>): ReactNode {
   const current = context.scope.inputs[node.input]
   const reported = truthy(evaluate(node.value, context.scope))
-  const isOn = context.feedback?.requested ?? reported
+  const isOn = requestedFor(context.feedback, node.input, node.action) ?? reported
   const ready = current?.availability === 'ready'
   const arg = controlArgument(context, node.input, node.action)
   if (!context.onIntent || !arg || !available(context, node.input, node.action)) return null
@@ -389,7 +389,10 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
   if (drawerSections.length) context.drawer = { title: drawerTitle, ...(onIntent ? { open: () => setDrawerOpen(true) } : {}) }
   // A long-press anywhere on the tile opens it too (not on a stepper's − and +, which repeat).
   const longPress = useLongPress(context.drawer?.open)
-  const drawer = manifest.drawer && onIntent && (drawerOpen && drawerSections.length > 0) &&
+  // A drawer that can't draw (no rows left, the display gone) is closed, so it never pops back open on its own.
+  const canDraw = !!onIntent && drawerSections.length > 0
+  useEffect(() => { if (drawerOpen && !canDraw) setDrawerOpen(false) }, [drawerOpen, canDraw])
+  const drawer = manifest.drawer && canDraw && drawerOpen &&
     <MoreDrawer title={drawerTitle} sections={drawerSections} context={context} open onOpenChange={setDrawerOpen} dismissible={!longPress.holding} />
   const note = feedback?.message ?? status(context)
   const bg = background(context, backdrop, sampled)

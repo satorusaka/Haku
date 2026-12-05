@@ -9,7 +9,7 @@ import { SplitFace } from './split-stepper.tsx'
 import { listOptions, optionLabel, stepOption } from './list-stepper.ts'
 import { clamp, decimals, dragSlop, fixed, isNumber, useHeld, useRangeGesture } from './range-gesture.ts'
 import { available, controlArgument, renderNode, Transition, valueLength, type Context } from './widget.tsx'
-import { feedbackFor } from '../index.tsx'
+import { feedbackFor, requestedFor } from '../index.tsx'
 
 export type SurfaceNode = Extract<V2WidgetNode, { type: 'toggle' | 'button' | 'slider' | 'stepper' }>
 type ArticleProps = HTMLAttributes<HTMLElement> & Record<`data-${string}`, unknown>
@@ -93,7 +93,7 @@ function control(context: Context, input: string, action: string) {
 
 function SurfaceToggle({ node, context, path, article, note, region }: Props<'toggle'>) {
   const reported = truthy(evaluate(node.value, context.scope))
-  const isOn = context.feedback?.requested ?? reported
+  const isOn = requestedFor(context.feedback, node.input, node.action) ?? reported
   const arg = controlArgument(context, node.input, node.action)
   const { interactive, ready: canSend } = control(context, node.input, node.action)
   const ready = canSend && !!arg
@@ -104,7 +104,7 @@ function SurfaceToggle({ node, context, path, article, note, region }: Props<'to
   const lit = isOn && !dim && !mixed
   // A lit chip already carries the state, and the check would sit outside its 40 px circle.
   const switchCue = lit && !chip && article['data-footprint'] === '1x1'
-  const inner: Context = { ...(context.feedback?.requested === undefined ? context : showing(context, isOn, node.value)), surface: { lit, chip, switchCue } }
+  const inner: Context = { ...(requestedFor(context.feedback, node.input, node.action) === undefined ? context : showing(context, isOn, node.value)), surface: { lit, chip, switchCue } }
   const send = () => { if (ready && arg) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg]: !isOn } }) }
   const tap = useTap(send)
   // A 1×1 switch shows its state with its lit surface; a Material glyph also fills where it has a Fill drawing (ADR-037).

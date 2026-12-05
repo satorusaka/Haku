@@ -86,8 +86,9 @@ export function Segmented({ node, context, path, common, label }: { node: Node; 
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
   // Like a button: without a display to send to (a Studio preview, a display still connecting) the segments still draw,
   // lit and inert, so the layout matches the device. Only a unit that doesn't take the action hides them.
-  if (context.onIntent && (!arg || !available(context, node.input, node.action))) return null
   const ready = !!context.onIntent && !!arg && context.scope.inputs[node.input]?.availability === 'ready'
+  // A stale or offline input reports no actions; the segments stay, disabled, rather than vanishing.
+  if (context.onIntent && (!arg || (ready && !available(context, node.input, node.action)))) return null
   const preference = node.showSetting === undefined ? undefined : context.scope.settings[node.showSetting]
   const show = isSegmentedShowMode(preference) ? preference : node.show ?? 'label'
   const focusedIndex = options.findIndex(option => option.value === focused)
