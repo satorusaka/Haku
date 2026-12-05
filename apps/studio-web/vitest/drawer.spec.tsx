@@ -204,6 +204,50 @@ describe('More drawer', () => {
     expect(again.querySelector('.hd2-drawer-body')).not.toHaveAttribute('data-enter')
   })
 
+  describe('height between pages', () => {
+    // jsdom lays nothing out: the popup measures 200 px on the root page and 320 px on a list page.
+    const saved = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')
+    beforeEach(() => {
+      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get(this: HTMLElement) {
+        if (!this.classList.contains('hd2-drawer') || this.style.height) return parseFloat(this.style.height) || 0
+        return this.querySelector('[data-page="list"]') ? 320 : 200
+      } })
+    })
+    afterEach(() => { if (saved) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', saved) })
+    const heightEnd = (popup: HTMLElement) => {
+      const event = new Event('transitionend', { bubbles: true })
+      Object.defineProperty(event, 'propertyName', { value: 'height' })
+      act(() => { popup.dispatchEvent(event) })
+    }
+
+    it('glides from the old page\'s height to the new one, then lets go', () => {
+      mount()
+      const dialog = open()
+      expect(dialog.style.height).toBe('')
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Up/down: Auto' }))
+      expect(dialog.style.height).toBe('320px')
+      expect(dialog).toHaveAttribute('data-resizing')
+      heightEnd(dialog)
+      expect(dialog.style.height).toBe('')
+      expect(dialog).not.toHaveAttribute('data-resizing')
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Back' }))
+      expect(dialog.style.height).toBe('200px')
+      heightEnd(dialog)
+      expect(dialog.style.height).toBe('')
+    })
+
+    it('does not size the drawer when reduced motion is set', () => {
+      const matchMedia = window.matchMedia
+      window.matchMedia = ((query: string) => ({ matches: query.includes('reduce'), media: query, addEventListener() {}, removeEventListener() {} })) as never
+      try {
+        mount()
+        const dialog = open()
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Up/down: Auto' }))
+        expect(dialog.style.height).toBe('')
+      } finally { window.matchMedia = matchMedia }
+    })
+  })
+
   it('a track draws one thumb, placed on the current option, that moves when another is chosen', () => {
     mount()
     const mode = within(open()).getByRole('radiogroup', { name: 'Mode' })
@@ -279,7 +323,14 @@ describe('More drawer list page', () => {
     const saved = Object.fromEntries(Object.keys(sizes).map(key => [key, Object.getOwnPropertyDescriptor(HTMLElement.prototype, key)]))
     beforeEach(() => { for (const [key, value] of Object.entries(sizes)) Object.defineProperty(HTMLElement.prototype, key, { configurable: true, get: () => value }) })
     afterEach(() => { for (const [key, descriptor] of Object.entries(saved)) if (descriptor) Object.defineProperty(HTMLElement.prototype, key, descriptor) })
-    const well = () => list().closest('.hd2-drawer-well') as HTMLElement
+    // The well stays a solid recess; only the scroller inside it fades, so the fade meets the well, not the drawer.
+    const well = () => list().closest('.hd2-drawer-scroll') as HTMLElement
+    it('the fade is on the scroller inside the well, not the well', () => {
+      mount({ value: { ...report, swing: 'down' } })
+      fireEvent.click(within(open()).getByRole('button', { name: 'Up/down: Down' }))
+      expect(well().parentElement).toHaveClass('hd2-drawer-well')
+      expect(well().parentElement).not.toHaveAttribute('data-fade-top')
+    })
 
     it('the list opens scrolled to centre the current option', () => {
       mount({ value: { ...report, swing: 'down' } })

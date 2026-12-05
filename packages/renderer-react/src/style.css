@@ -885,19 +885,28 @@
 [data-haku-display-theme] .hd2-drawer:not([data-motion="none"]) .hd2-drawer-body[data-enter="back"] { animation: hd2-drawer-root-in 250ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 [data-haku-display-theme] .hd2-drawer[data-starting-style] .hd2-drawer-body { animation: none; }
 [data-haku-display-theme] .hd2-drawer:not([data-motion="none"]) { transition: opacity 180ms ease-out, transform 180ms ease-out; }
+/* Between pages the drawer's height is pinned from the old page's to the new one's, and glides with the page slide. */
+[data-haku-display-theme] .hd2-drawer[data-resizing]:not([data-motion="none"]) {
+  transition: opacity 180ms ease-out, transform 180ms ease-out, height 250ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
 [data-haku-display-theme] .hd2-drawer:is([data-starting-style], [data-ending-style]) { opacity: 0; transform: translate(-50%, -48%); }
 [data-haku-display-theme] .hd2-drawer-dim { transition: opacity 180ms ease-out; }
 [data-haku-display-theme] .hd2-drawer-dim:is([data-starting-style], [data-ending-style]) { opacity: 0; }
-/* The options in a recessed well; past its height the list scrolls inside it, with a fade on each side that has more. */
+/* The options in a recessed well; past its height the list scrolls inside it, with a fade on each side that has more.
+   The well itself stays solid, edge and inset shadow included: only the scroller inside fades, so options melt into the
+   well's own colour instead of the well dissolving into the drawer. */
 [data-haku-display-theme] .hd2-drawer-well {
-  position: relative; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px; border-radius: 12px;
+  display: flex; flex-direction: column; min-height: 0; overflow: hidden; border-radius: 12px;
   background: var(--hd2-drawer-well); box-shadow: inset 0 2px 5px var(--hd2-drawer-inset);
+}
+[data-haku-display-theme] .hd2-drawer-scroll {
+  position: relative; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px;
   scrollbar-width: thin; scrollbar-color: var(--hd2-fill-strong) transparent;
   --hd2-fade: 28px;
 }
-[data-haku-display-theme] .hd2-drawer-well[data-fade-top] { mask: linear-gradient(transparent, #000 var(--hd2-fade)); }
-[data-haku-display-theme] .hd2-drawer-well[data-fade-bottom] { mask: linear-gradient(#000 calc(100% - var(--hd2-fade)), transparent); }
-[data-haku-display-theme] .hd2-drawer-well[data-fade-top][data-fade-bottom] { mask: linear-gradient(transparent, #000 var(--hd2-fade), #000 calc(100% - var(--hd2-fade)), transparent); }
+[data-haku-display-theme] .hd2-drawer-scroll[data-fade-top] { mask: linear-gradient(transparent, #000 var(--hd2-fade)); }
+[data-haku-display-theme] .hd2-drawer-scroll[data-fade-bottom] { mask: linear-gradient(#000 calc(100% - var(--hd2-fade)), transparent); }
+[data-haku-display-theme] .hd2-drawer-scroll[data-fade-top][data-fade-bottom] { mask: linear-gradient(transparent, #000 var(--hd2-fade), #000 calc(100% - var(--hd2-fade)), transparent); }
 [data-haku-display-theme] .hd2-drawer-options { display: flex; flex-direction: column; }
 [data-haku-display-theme] .hd2-drawer-option {
   display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 9px; text-align: start;

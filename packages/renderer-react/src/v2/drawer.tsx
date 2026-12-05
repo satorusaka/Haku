@@ -19,6 +19,8 @@ export const drawerWidth = 462
 const optionHeight = 44
 /** How long the list page stays after a choice before sliding back, so the lit option is seen. */
 export const returnAfterMs = 250
+/** The longest a height glide between pages can take; past it the drawer lets go even if no transitionend came. */
+const resizeMs = 250
 
 type Choice = Extract<VisibleRow, { kind: 'choice' }>
 
@@ -56,7 +58,13 @@ export function MoreDrawer({ title, kind, sections, context, open, onOpenChange,
   const [page, setPage] = useState<string | null>(null)
   // Which way the last page move went. Opening sets none, so the drawer's own entrance is the only motion on open.
   const [enter, setEnter] = useState<'forward' | 'back' | undefined>(undefined)
-  const go = (next: string | null) => { setEnter(next === null ? 'back' : 'forward'); setPage(next) }
+  const popup = useRef<HTMLDivElement>(null)
+  // The drawer's height as the person last saw it, taken just before a page move, so the new page can grow from it.
+  const from = useRef<number | undefined>(undefined)
+  const go = (next: string | null) => {
+    from.current = popup.current?.offsetHeight
+    setEnter(next === null ? 'back' : 'forward'); setPage(next)
+  }
   // The drawer stays mounted while it closes, so it opens again on its root, with no page motion.
   useLayoutEffect(() => { if (open) { setPage(null); setEnter(undefined) } }, [open])
   const single = onlyChoice(sections)
@@ -65,6 +73,26 @@ export function MoreDrawer({ title, kind, sections, context, open, onOpenChange,
   useEffect(() => { if (page !== null && !listed) go(null) }, [page, listed])
   const back = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(back.current), [])
+  // Between pages the drawer glides from the old page's height to the new one (CSS transitions the pinned height),
+  // then lets go so it follows its content again. Its centre stays put, so it grows and shrinks evenly about it.
+  useLayoutEffect(() => {
+    const element = popup.current
+    const start = from.current
+    from.current = undefined
+    if (!element || start === undefined) return
+    element.style.height = ''
+    const end = element.offsetHeight
+    if (reduced || !start || Math.abs(end - start) < 1) { delete element.dataset.resizing; return }
+    const release = () => { clearTimeout(timer); element.removeEventListener('transitionend', ended); element.style.height = ''; delete element.dataset.resizing }
+    const ended = (event: TransitionEvent) => { if (event.target === element && event.propertyName === 'height') release() }
+    element.style.height = `${start}px`
+    element.dataset.resizing = ''
+    void element.offsetHeight
+    element.style.height = `${end}px`
+    element.addEventListener('transitionend', ended)
+    const timer = setTimeout(release, resizeMs + 100)
+    return () => { clearTimeout(timer); element.removeEventListener('transitionend', ended) }
+  }, [listed?.path])
   const chosen = () => {
     clearTimeout(back.current)
     back.current = setTimeout(() => go(null), returnAfterMs)
@@ -75,7 +103,7 @@ export function MoreDrawer({ title, kind, sections, context, open, onOpenChange,
       {/* The portal leaves the page's surface, so the drawer carries the display's style with it. */}
       <StyledSurface style={context.style} className="hd2-drawer-layer">
         <Dialog.Backdrop className="hd2-drawer-dim" />
-        <Dialog.Popup className="hd2-drawer" style={size} data-motion={reduced ? 'none' : undefined}>
+        <Dialog.Popup ref={popup} className="hd2-drawer" style={size} data-motion={reduced ? 'none' : undefined}>
           <header className="hd2-drawer-header">
             {listed ? <>
               <button type="button" className="hd2-drawer-key" aria-label="Back" onClick={() => go(null)}><Icon data={namedIcons['chevron-left']} /></button>
@@ -141,7 +169,8 @@ function OptionList({ choice, context, onChosen }: { choice: Choice; context: Co
     }
     onChosen()
   }
-  return <div ref={well} className="hd2-drawer-well" onScroll={measure} data-fade-top={fade.top || undefined} data-fade-bottom={fade.bottom || undefined}>
+  // The well is the solid recess; the scroller inside it carries the fade, so options fade into the well, not the drawer.
+  return <div className="hd2-drawer-well"><div ref={well} className="hd2-drawer-scroll" onScroll={measure} data-fade-top={fade.top || undefined} data-fade-bottom={fade.bottom || undefined}>
     <div role="radiogroup" aria-label={row.label} className="hd2-drawer-options">
       {options.map(option => {
         const lit = option.value === current
@@ -152,5 +181,5 @@ function OptionList({ choice, context, onChosen }: { choice: Choice; context: Co
         </button>
       })}
     </div>
-  </div>
+  </div></div>
 }
