@@ -5,7 +5,8 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { v2StandardCapabilities, type V2CapabilityRegistry, type V2WidgetNode, type V2WidgetPackage } from '@haku/contracts'
-import { displayIcons, WidgetV2, type DisplayWidget, type WidgetIntent } from '@haku/renderer-react'
+import { displayIcons, WidgetV2, type DisplayWidget, type LightFeedback, type WidgetIntent } from '@haku/renderer-react'
+import builtins from '@haku/sdk/builtins'
 
 const integer = { type: 'integer', minimum: 0, maximum: 100 } as const
 const set = (name: string, schema: object) => ({ args: { type: 'object', properties: { [name]: schema }, required: [name] } })
@@ -276,6 +277,32 @@ describe('switch', () => {
     fireEvent.pointerDown(surface, { clientX: 10, clientY: 10 })
     fireEvent.click(surface)
     expect(intents.map(intent => intent.args)).toEqual([{ isOn: true }])
+  })
+})
+
+describe('named compact switch', () => {
+  const label = 'Front entrance pendant lights'
+  const states: { text: string; on: boolean; availability?: 'stale'; feedback?: LightFeedback }[] = [
+    { text: 'On', on: true },
+    { text: 'Off', on: false },
+    { text: 'Sending', on: true, feedback: { pending: true } },
+    { text: 'Stale', on: false, availability: 'stale' },
+    { text: 'Failed', on: true, feedback: { message: 'Failed', tone: 'danger' } },
+  ]
+
+  it.each(states)('keeps the full accessible name and a separate $text line', ({ text, on, availability, feedback }) => {
+    const instance = { ...widget, settings: { label }, bindings: { control: id(3) } }
+    const onIntent = vi.fn()
+    const root = builtins['icon-switch'].package
+    render(<WidgetV2 widget={instance} manifest={root} cols={2} rows={1} feedback={feedback} onIntent={onIntent}
+      state={{ instanceId: instance.id, availableActions: [{ inputKey: 'control', action: 'setPower' }],
+        inputs: { control: { availability: availability ?? 'ready', receivedAt: '2026-12-05T00:00:00.000Z', value: { isOn: on } } } }} />)
+    const control = screen.getByRole('switch', { name: label })
+    expect(control.querySelector('.hd2-surface-content')).toHaveAttribute('data-layout', 'named')
+    expect(screen.getByText(label)).toHaveAttribute('title', label)
+    expect(control.querySelector('[data-role="label"]')).toHaveTextContent(text)
+    fireEvent.click(control)
+    expect(onIntent).toHaveBeenCalledTimes(availability === 'stale' ? 0 : 1)
   })
 })
 

@@ -197,6 +197,13 @@ test('a control at the layout root takes content and draws it on the surface', (
   assert.ok(result.success, JSON.stringify(result.error?.issues))
 })
 
+test('the named surface layout takes authored content', () => {
+  const parse = root => v2WidgetPackageSchema.safeParse(withLayouts([{ footprint: '2x1', root }]))
+  assert.ok(parse(surfaceSwitch({ contentLayout: 'named' })).success)
+  assert.deepEqual(paths(parse(surfaceSwitch({ contentLayout: 'named', content: undefined }))), ['layouts.0.root.contentLayout'])
+  assert.deepEqual(paths(parse(surfaceSwitch({ contentLayout: 'unknown' }))), ['layouts.0.root.contentLayout'])
+})
+
 test('only the layout root is a surface control, and its content holds no controls', () => {
   const nested = v2WidgetPackageSchema.safeParse(withLayouts([{ footprint: '2x2', root: { type: 'stack', children: [surfaceSwitch()] } }]))
   assert.deepEqual(paths(nested), ['layouts.0.root.children.0.content'])
