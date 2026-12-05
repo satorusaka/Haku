@@ -255,7 +255,7 @@ function Section({ id, caption, children }: { id: SectionId; caption?: string; c
       <h3 className="m-0 font-mono text-[13px] font-normal tracking-[0.1em] text-muted-foreground uppercase">{title}</h3>
       {caption && <p className="m-0 font-mono text-[13px] text-muted-foreground">{caption}</p>}
     </div>
-    <div className="divide-y divide-border rounded-2xl border border-border bg-background dark:bg-muted">{children}</div>
+    <div className="divide-y divide-border rounded-2xl border border-border bg-background dark:bg-(--settings-card)">{children}</div>
   </section>
 }
 

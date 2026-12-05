@@ -359,6 +359,25 @@ test.describe("display paging background fades", () => {
     await page.mouse.up()
   })
 
+  test("Settings' see-through scrim fades in without holding the page behind it opaque", async ({ page }) => {
+    await open(page, { query: "&withSettings" })
+    for (let step = 0; step < 2; step++) {
+      await page.keyboard.press("ArrowRight")
+      await settle(page)
+    }
+    const { width, height } = page.viewportSize()!
+    await page.mouse.move(width / 2, height / 2)
+    await page.mouse.down()
+    for (let step = 1; step <= 10; step++) await page.mouse.move(width / 2 - step * 20, height / 2)
+    // A quarter of the way: the scrim fades in while Glow fades out, rather than Glow staying opaque under it.
+    expect(await place(page, "settings")).toEqual({ x: 0, opacity: 0.25 })
+    expect(await place(page, "glow")).toEqual({ x: 0, opacity: 0.75 })
+    await page.mouse.up()
+    await settle(page)
+    expect(await place(page, "settings")).toMatchObject({ opacity: 1 })
+    expect(await place(page, "glow")).toMatchObject({ opacity: 0 })
+  })
+
   test("a slide whose transition is cancelled still settles", async ({ page }) => { // final review: Minor 3
     await open(page)
     await page.keyboard.press("ArrowRight")

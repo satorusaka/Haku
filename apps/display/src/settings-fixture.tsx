@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react'
 import { defaultDisplaySettings, type V1DisplaySettings, type V1RuntimeSettings } from '@haku/contracts'
-import { DisplaySurface, defaultDisplayStyle } from '@haku/renderer-react'
+import { DisplayBackground, DisplaySurface, defaultDisplayStyle } from '@haku/renderer-react'
 import { SettingsPage } from './settings-page.tsx'
 import { usePaging } from './pager.tsx'
 
 // /display/fixture?settings draws the Settings page (ADR-029, ADR-030) at the window's size with sample settings that
 // save locally; &light uses the light appearance, &dialog opens the Unpair confirmation, &paged puts the page under the
-// pager's swipe handlers and marks a page turn on <body data-paged>.
+// pager's swipe handlers and marks a page turn on <body data-paged>, &backdrop draws the display background and the
+// Settings scrim behind it, as on a display.
 
-export function SettingsFixture({ light, dialog, paged }: { light: boolean; dialog: boolean; paged?: boolean }) {
+export function SettingsFixture({ light, dialog, paged, backdrop }: { light: boolean; dialog: boolean; paged?: boolean; backdrop?: boolean }) {
   const paging = usePaging({ order: ['home', 'settings'], position: 1, live: true, reducedMotion: true,
     navigate: target => { document.body.dataset.paged = String(target) } })
   const [settings, setSettings] = useState<V1DisplaySettings>({
@@ -36,7 +37,13 @@ export function SettingsFixture({ light, dialog, paged }: { light: boolean; dial
   const runtime = { schedule: { source: 'custom', timeZone: 'UTC', days: [] }, pin: null, screenSaver: null } as unknown as V1RuntimeSettings
   const { ref: _wheel, ...swipe } = paging.handlers
   return <DisplaySurface style={{ ...defaultDisplayStyle, appearance, keyColor: settings.keyColor }}>
-    <div {...(paged ? swipe : {})}><SettingsPage settings={settings} runtime={runtime} save={change => setSettings(current => ({ ...current, ...change }))} saving={false} error=""
+    {backdrop && <div style={{ position: 'fixed', inset: 0, display: 'grid', placeItems: 'center', overflow: 'hidden' }}>
+      <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}>
+        <DisplayBackground background={settings.background} sizeCssPx={Math.max(bounds.width, bounds.height)} imageUrl={() => ''} />
+      </div>
+      <div className="react-display-settings-scrim" style={{ position: 'absolute', inset: 0 }} />
+    </div>}
+    <div style={{ position: 'relative' }} {...(paged ? swipe : {})}><SettingsPage settings={settings} runtime={runtime} save={change => setSettings(current => ({ ...current, ...change }))} saving={false} error=""
       displayName="Hallway clock" revision="c63ba2e" live server="haku.local:8443" appearance={appearance} bounds={bounds}
       profile={{ cols: 14, rows: 6, widthCssPx: bounds.width, heightCssPx: bounds.height, paddingCssPx: 12, gapCssPx: 8 }}
       orientations banners={banners} onBanners={setBanners} onCalibrate={() => undefined} onUnpair={() => new Promise(() => undefined)} /></div>

@@ -33,8 +33,10 @@ export const Pager = forwardRef<PagerHandle, {
    * page comes in (null for a page without one). Leave it out and backgrounds travel with their panes.
    */
   background?: (view: string, current: boolean) => ReactNode
+  /** Views whose background is a see-through scrim (Settings): it fades in over what is beneath without hiding it. */
+  seeThrough?: string[]
   onSettled: () => void
-}>(function Pager({ panes, order, render, background, onSettled }, ref) {
+}>(function Pager({ panes, order, render, background, seeThrough, onSettled }, ref) {
   const track = useRef<HTMLDivElement>(null)
   const stack = useRef<HTMLDivElement>(null)
   const settled = useRef(onSettled)
@@ -55,8 +57,9 @@ export const Pager = forwardRef<PagerHandle, {
     })
     placed.forEach(({ layer, opacity }, index) => {
       // Two pages' own backgrounds crossfade: the lower stays opaque while the upper fades over it, so what is beneath
-      // never shows through between them. A background beside a page without one fades over what is beneath.
-      const covered = placed.slice(index + 1).some(above => above.opacity > 0)
+      // never shows through between them. A background beside a page without one, or beside a see-through scrim, fades
+      // over what is beneath.
+      const covered = placed.slice(index + 1).some(above => above.opacity > 0 && !above.layer.dataset.seeThrough)
       layer.style.opacity = String(opacity > 0 && covered ? 1 : opacity)
     })
   })
@@ -134,7 +137,8 @@ export const Pager = forwardRef<PagerHandle, {
     {background && <div ref={stack} className="react-display-page-backgrounds" aria-hidden>
       {sorted.map(({ view, slot }) => {
         const drawn = background(view, slot === 0)
-        return drawn ? <div key={view} className="react-display-page-background" data-view={view}>{drawn}</div> : null
+        return drawn ? <div key={view} className="react-display-page-background" data-view={view}
+          data-see-through={seeThrough?.includes(view) || undefined}>{drawn}</div> : null
       })}
     </div>}
     <div ref={track} className="react-display-track">
