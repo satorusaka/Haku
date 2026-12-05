@@ -81,8 +81,11 @@ body { margin: 0; background: #0b0c0e; }
 .react-display-pane[data-slot="parked"] { visibility: hidden; transform: translateX(-300%); }
 
 /* Settings page (ADR-029): coss UI controls (src/ui) in grouped rows, then actions. */
-.react-display-settings-page { touch-action: pan-y; box-sizing: border-box; background: var(--hd-canvas); width: 100vw; height: 100dvh; overflow: auto; padding: 28px 32px 88px; color: var(--hd-text); }
+.react-display-settings-page { touch-action: pan-y; box-sizing: border-box; background: transparent; width: 100vw; height: 100dvh; overflow: auto; padding: 28px 32px 88px; color: var(--hd-text); }
 @media (max-width: 479px) { .react-display-settings-page { padding: 24px 16px 88px; } }
+/* The page itself is clear: its scrim sits in the background stack behind the pager, fading in like a page's own
+   background, so the display's background shows faintly through. */
+.react-display-settings-scrim { width: 100vw; height: 100dvh; background: color-mix(in srgb, var(--hd-canvas) 82%, transparent); }
 /* In light, the settings cards are white on the grey canvas, like dark's lighter cards on the darker canvas.
    Only this page sees the white --background; dialogs and menus are portalled outside it. */
 [data-hd-ui="light"] .react-display-settings-page { --background: #ffffff; }

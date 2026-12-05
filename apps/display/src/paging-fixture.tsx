@@ -1,7 +1,7 @@
 // /display/fixture?paging: the real pager and gestures over three pages, for the paging regression
 // (apps/studio-web/visual/display-paging.visual.ts). Home has a playing Media 4×4 whose cover the test serves and counts;
 // Photo has its own image background and a light switch; Glow a shader background and a slider. &lowPower turns Low
-// power on. window.__rotate(index) changes page from outside the pager, as Smart rotate does.
+// power on, &withSettings adds a Settings page on its see-through scrim after Glow. window.__rotate(index) changes page from outside the pager, as Smart rotate does.
 import { useEffect, useState } from 'react'
 import { defaultDisplayStyle, DisplayBackground, StyledSurface, type DisplayStyle } from '@haku/renderer-react'
 import builtins from '@haku/sdk/builtins'
@@ -42,9 +42,10 @@ const pages: { id: string; name: string; background?: V1Background; tiles: Tile[
     { name: 'Blinds', col: 0, row: 0, cols: 4, rows: 1, pkg: blinds, value: { level: 40 }, actions: ['setLevel'], label: 'Blinds' },
   ] },
 ]
-const order = pages.map(page => page.id)
+const pageOrder = pages.map(page => page.id)
 
-export function PagingFixture({ lowPower, fades = true }: { lowPower: boolean; fades?: boolean }) {
+export function PagingFixture({ lowPower, fades = true, withSettings = false }: { lowPower: boolean; fades?: boolean; withSettings?: boolean }) {
+  const order = withSettings ? [...pageOrder, 'settings'] : pageOrder
   const [position, setPosition] = useState(0)
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
   const style: DisplayStyle = { ...defaultDisplayStyle, lowPower: lowPower || reducedMotion }
@@ -67,12 +68,14 @@ export function PagingFixture({ lowPower, fades = true }: { lowPower: boolean; f
   })
   return <StyledSurface style={style}>
     <main className="react-display" {...paging.handlers} style={{ width: '100vw', height: '100vh', background: '#0b0c0e' }}>
-      <Pager ref={paging.pager} panes={paging.panes} order={order} onSettled={paging.settled} background={fadesOn ? (view, current) => {
+      <Pager ref={paging.pager} panes={paging.panes} order={order} onSettled={paging.settled} seeThrough={['settings']} background={fadesOn ? (view, current) => {
+        if (view === 'settings') return <div className="react-display-settings-scrim" data-page-background="settings" />
         const page = pages.find(item => item.id === view)!
         return page.background ? <section data-page-background={page.id} style={{ position: 'relative', width: 800, height: 480, overflow: 'hidden' }}>
           <DisplayBackground background={page.background} sizeCssPx={800} imageUrl={() => '/display/__paging/photo.png'} paused={!current || paging.moving} />
         </section> : null
       } : undefined} render={(view, current) => {
+        if (view === 'settings') return <section aria-label="Settings" data-page="settings" style={{ width: 800, height: 480, padding: 32, color: 'var(--hd-text)', font: '500 28px system-ui' }}>Settings</section>
         const page = pages.find(item => item.id === view)!
         return <section aria-label={page.name} data-page={page.id} style={{ position: 'relative', width: 800, height: 480, overflow: 'hidden' }}>
           {!fadesOn && <DisplayBackground background={page.background} sizeCssPx={800} imageUrl={() => '/display/__paging/photo.png'} paused={!current || paging.moving} />}

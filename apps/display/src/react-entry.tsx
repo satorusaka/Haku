@@ -204,6 +204,8 @@ function ReactDisplay() {
   const paneStyle = (shown: typeof page) => ({ ...displayStyle(settings, night, shown, reducedMotion || saverOn), cellPitch: referenceCellPitch, night: dimmed })
   /** A page's own background for the stack behind the pager, the size, crop, focus and dim its grid would draw it at. */
   function viewBackground(view: string, current: boolean) {
+    // Settings sits on a see-through scrim over the display's background, fading in as the page comes in.
+    if (view === settingsView) return <DisplaySurface style={paneStyle(undefined)}><div className="react-display-settings-scrim" /></DisplaySurface>
     const shown = config?.pages.find(item => item.id === view)
     if (!shown || !blends(shown.background) || !shown.layouts[orientation]) return null
     const shownProfile = pageProfile(config!, shown, orientation) ?? profile!
@@ -269,7 +271,7 @@ function ReactDisplay() {
         </Viewport>
       </div>}
       {live ? <Pager ref={paging.pager} panes={paging.panes} order={views} render={viewContent}
-        background={viewBackground} onSettled={paging.settled} /> : <section className="react-display-message" data-mode={state.firstLoad ? 'first-load' : state.mode}>
+        background={viewBackground} seeThrough={[settingsView]} onSettled={paging.settled} /> : <section className="react-display-message" data-mode={state.firstLoad ? 'first-load' : state.mode}>
         <p className="react-display-eyebrow">Haku display</p>
         <h1>{message.title}</h1>
         {message.body && <p>{message.body}</p>}
