@@ -1,10 +1,10 @@
 // @haku/sdk: TypeScript builders for Haku widget packages (format version 2, ADR-031).
 // Builders only produce data; validation is the same v2 validator the server runs at import.
 import { v2StandardCapabilities, v2WidgetPackageSchemaFor } from '@haku/contracts'
-import type { V2CapabilityDefinition, V2CapabilityRegistry, V2Choices, V2Color, V2Expression, V2IconName, V2SettingDeclaration, V2SettingValue, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
+import type { V2CapabilityDefinition, V2CapabilityRegistry, V2Choices, V2Color, V2Drawer, V2DrawerChoice, V2DrawerRow, V2Expression, V2IconName, V2SettingDeclaration, V2SettingValue, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
 import type { DefinedCapability } from './capability.ts'
 
-export type { V2CapabilityDefinition, V2CapabilityRegistry, V2Choices, V2Color, V2Expression, V2FixedChoice, V2IconName, V2SettingDeclaration, V2SettingValue, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
+export type { V2CapabilityDefinition, V2CapabilityRegistry, V2Choices, V2Color, V2Drawer, V2DrawerChoice, V2DrawerRow, V2Expression, V2FixedChoice, V2IconName, V2SettingDeclaration, V2SettingValue, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
 export { defineCapability, isDefinedCapability } from './capability.ts'
 export type { ActionArgs, CapabilityInput, CapabilitySpec, DefinedCapability, ReportField } from './capability.ts'
 
@@ -143,6 +143,25 @@ export const Segmented = (input: string, action: string, value: Expr, items: str
   ({ type: 'segmented', input, action, value, options: typeof items === 'string' ? { bind: items } : items, limit: 5, ...options })
 export const Slot = (name: string): V2WidgetNode => ({ type: 'slot', slot: name })
 
+// The More drawer (HAK-143): the widget lists rows as data, and the system draws them. More places the button that
+// opens it; a long-press anywhere on the tile opens it too.
+type Section = V2Drawer['sections'][number]
+type When = { when?: Expr }
+export const More = (options: Common = {}): V2WidgetNode => ({ type: 'more', ...options })
+/** One option from a list: a segmented track for up to five options, else a row that opens a list page. */
+export const Choice = (label: string, input: string, action: string, value: Expr, items: string | Expr,
+  options: Pick<V2DrawerChoice, 'where' | 'labels' | 'icons' | 'iconSetting' | 'when'> = {}): V2DrawerChoice =>
+  ({ kind: 'choice', label, input, action, value, options: typeof items === 'string' ? { bind: items } : items, ...options })
+/** Two choices side by side under one section, such as swing up/down and left/right. */
+export const Pair = (first: V2DrawerChoice, second: V2DrawerChoice, options: When = {}): V2DrawerRow => ({ kind: 'pair', rows: [first, second], ...options })
+export const DrawerStepper = (label: string, input: string, action: string, value: Expr, range: { min: number; max: number; step?: number },
+  options: { unit?: string; limits?: { min?: Expr; max?: Expr; step?: Expr } } & When = {}): V2DrawerRow =>
+  ({ kind: 'stepper', label, input, action, value, min: range.min, max: range.max, step: range.step ?? 1, ...options })
+export const DrawerToggle = (label: string, input: string, action: string, value: Expr, options: When = {}): V2DrawerRow =>
+  ({ kind: 'toggle', label, input, action, value, ...options })
+export const Section = (label: string | undefined, rows: V2DrawerRow[], options: When = {}): Section =>
+  ({ ...(label === undefined ? {} : { label }), rows, ...options })
+
 /** Templates over the surface controls (ADR-032): templates.Switch, IconSwitch, Button, Slider, Stepper, Readout, Media. */
 export * as templates from './templates.ts'
 export { measureTargets, targetFloor, targetRowsFit, targetWarnings, type TargetRect } from './target-size.ts'
@@ -175,6 +194,8 @@ export type WidgetSpec = {
   container?: V2WidgetPackage['container']
   assets?: V2WidgetPackage['assets']
   layouts: Partial<Record<Footprint, LayoutSpec>>
+  /** The More drawer's rows (HAK-143), shared by every layout. */
+  drawer?: V2Drawer
   /** Sample data for `haku-widget preview`. Not part of the package. */
   preview?: WidgetPreview
 }
@@ -206,6 +227,7 @@ export function defineWidget(spec: WidgetSpec): DefinedWidget {
     ...(spec.container ? { container: spec.container } : {}),
     ...(spec.assets ? { assets: spec.assets } : {}),
     layouts,
+    ...(spec.drawer ? { drawer: spec.drawer } : {}),
   }
   const defined = [...new Map(Object.values(spec.inputs ?? {}).filter(capability => typeof capability !== 'string')
     .map(capability => [capability.name, capability.definition] as const)).values()]

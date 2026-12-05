@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { v2ReportValidator, v2SettingDefaults, v2StandardCapabilities as standardCapabilities, v2WeatherConditions, v2WidgetPackageSchema, v2WidgetPackageSchemaFor as schemaFor } from '@haku/contracts'
-import { bind, choice, Segmented, templates, defineCapability, defineWidget, format, fromInput, GridRepeat, Repeat, Text, hourCycle, HStack, Icon, icon, Label, list, number, optionIcons, palette, ramp, scale, setting, Shape, text, Toggle, toggle, validate, Value, VStack } from '@haku/sdk'
+import { bind, Choice, choice, DrawerStepper, DrawerToggle, item, More, ne, Pair, Section, Segmented, templates, defineCapability, defineWidget, format, fromInput, GridRepeat, Repeat, Text, hourCycle, HStack, Icon, icon, Label, list, number, optionIcons, palette, ramp, scale, setting, Shape, text, Toggle, toggle, validate, Value, VStack } from '@haku/sdk'
 import builtins from '@haku/sdk/builtins'
 import { previewCapabilities, previewState } from '../src/preview-data.ts'
 
@@ -439,4 +439,28 @@ test('Segmented builds a segmented node (HAK-142)', () => {
     { type: 'segmented', input: 'control', action: 'setMode', value: { bind: 'control.mode' }, options: { bind: 'control.modes' }, limit: 5 })
   assert.deepEqual(Segmented('control', 'setMode', bind('control.mode'), bind('control.modes'), { limit: 3, icons: { Auto: 'fan' }, show: 'both' }),
     { type: 'segmented', input: 'control', action: 'setMode', value: { bind: 'control.mode' }, options: { bind: 'control.modes' }, limit: 3, icons: { Auto: 'fan' }, show: 'both' })
+})
+
+test('defineWidget carries a drawer built from the helpers', () => {
+  const swing = Pair(Choice('Up/down', 'climate', 'setSwing', bind('climate.swing'), 'climate.swingModes'),
+    Choice('Left/right', 'climate', 'setSwingHorizontal', bind('climate.swingHorizontal'), 'climate.swingHorizontalModes'))
+  const { package: pkg } = defineWidget({
+    key: 'example.climate', release: '1.0.0', title: 'Climate', inputs: { climate: 'climate.control.v1' },
+    layouts: { '4x2': HStack([More(), Toggle('climate', 'setPower', bind('climate.isOn'))]) },
+    drawer: { sections: [
+      Section('Mode', [Choice('Mode', 'climate', 'setMode', bind('climate.mode'), 'climate.modes', { where: ne(item(), 'off'), labels: { fan_only: 'Fan' } })]),
+      Section('Swing', [swing]),
+      Section(undefined, [DrawerToggle('Power', 'climate', 'setPower', bind('climate.isOn')), DrawerStepper('Target', 'climate', 'setTarget', bind('climate.target'), { min: 16, max: 30, step: 0.5 }, { unit: '°' })]),
+    ] },
+  })
+  assert.equal(pkg.drawer.sections[1].rows[0].kind, 'pair')
+  assert.equal(pkg.drawer.sections[2].rows[1].step, 0.5)
+  assert.equal(Object.hasOwn(pkg.drawer.sections[2], 'label'), false)
+  assert.deepEqual(More(), { type: 'more' })
+  assert.deepEqual(validate(pkg), [])
+})
+
+test('defineWidget leaves drawer out when none is given', () => {
+  const { package: pkg } = defineWidget({ key: 'example.plain', release: '1.0.0', title: 'Plain', layouts: { '2x2': Text('Hi') } })
+  assert.equal(Object.hasOwn(pkg, 'drawer'), false)
 })
