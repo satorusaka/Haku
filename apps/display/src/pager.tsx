@@ -5,7 +5,7 @@
 import { forwardRef, useCallback, useImperativeHandle, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { releaseTarget, releaseVelocity } from './pager-gesture.ts'
 import { paneWindow, type Outgoing, type PaneSlot } from './pager-layout.ts'
-import { parallax } from './parallax.ts'
+import { fade } from './background-fade.ts'
 import { createWheelPaging } from './wheel-paging.ts'
 
 export type PagerHandle = {
@@ -29,8 +29,8 @@ export const Pager = forwardRef<PagerHandle, {
   order: string[]
   render: (view: string, current: boolean) => ReactNode
   /**
-   * A page's own background, drawn behind the track instead of in its pane so it moves with parallax (null for a page
-   * without one). Leave it out for no parallax: backgrounds then travel with their panes.
+   * A page's own background, drawn behind the track instead of in its pane so it stays in place and fades in as its
+   * page comes in (null for a page without one). Leave it out and backgrounds travel with their panes.
    */
   background?: (view: string, current: boolean) => ReactNode
   onSettled: () => void
@@ -39,7 +39,7 @@ export const Pager = forwardRef<PagerHandle, {
   const stack = useRef<HTMLDivElement>(null)
   const settled = useRef(onSettled)
   settled.current = onSettled
-  // Where each page is on the track, for its background's parallax.
+  // Where each page is on the track, for its background's fade.
   const slots = useRef(new Map<string, number | null>())
   slots.current = new Map(panes.map(pane => [pane.view, pane.slot]))
   const offset = () => track.current ? new DOMMatrixReadOnly(getComputedStyle(track.current).transform).m41 : 0
@@ -51,14 +51,13 @@ export const Pager = forwardRef<PagerHandle, {
     const page = width()
     const placed = (Array.from(layers) as HTMLElement[]).map(layer => {
       const slot = slots.current.get(layer.dataset.view!)
-      return { layer, place: slot === null || slot === undefined ? null : parallax({ offsetPx: slot * page + px, width: page, lowPower: false }) }
+      return { layer, opacity: slot === null || slot === undefined ? 0 : fade({ offsetPx: slot * page + px, width: page }) }
     })
-    placed.forEach(({ layer, place }, index) => {
+    placed.forEach(({ layer, opacity }, index) => {
       // Two pages' own backgrounds crossfade: the lower stays opaque while the upper fades over it, so what is beneath
       // never shows through between them. A background beside a page without one fades over what is beneath.
-      const covered = placed.slice(index + 1).some(above => (above.place?.opacity ?? 0) > 0)
-      layer.style.transform = place ? `translateX(${place.x}px)` : ''
-      layer.style.opacity = String(place && place.opacity > 0 && covered ? 1 : place?.opacity ?? 0)
+      const covered = placed.slice(index + 1).some(above => above.opacity > 0)
+      layer.style.opacity = String(opacity > 0 && covered ? 1 : opacity)
     })
   })
   // While the track eases (a snap or a slide) the backgrounds follow it frame by frame.

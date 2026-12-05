@@ -312,7 +312,7 @@ test.describe("display paging", () => {
   })
 })
 
-test.describe("display paging parallax", () => {
+test.describe("display paging background fades", () => {
   test.beforeEach(({}, info) => { test.skip(info.project.name !== "desktop-1440", "One viewport project drives its own sizes.") })
   test.use({ reducedMotion: "no-preference" })
 
@@ -322,7 +322,7 @@ test.describe("display paging parallax", () => {
     return { x: new DOMMatrixReadOnly(style.transform).m41, opacity: Number(style.opacity) }
   })
 
-  test("a page background moves a quarter as far as its page, at most 24 px, and fades as it leaves", async ({ page }) => {
+  test("a page background stays in place and fades with the swipe", async ({ page }) => {
     await open(page)
     await page.keyboard.press("ArrowRight")
     await settle(page)
@@ -336,11 +336,11 @@ test.describe("display paging parallax", () => {
     await page.mouse.move(width / 2 - 40, height / 2)
     // Glow's own background fades in over Photo's, which stays opaque beneath it, so the two crossfade without the
     // canvas showing through (final review: Important 1).
-    expect(await place(page, "photo")).toEqual({ x: -10, opacity: 1 })
+    expect(await place(page, "photo")).toEqual({ x: 0, opacity: 1 })
     expect(await place(page, "glow")).toMatchObject({ opacity: 0.05 })
     for (let step = 1; step <= 8; step++) await page.mouse.move(width / 2 - 40 - step * 20, height / 2)
-    expect(await place(page, "photo")).toEqual({ x: -24, opacity: 1 })
-    expect(await place(page, "glow")).toEqual({ x: 24, opacity: 0.25 })
+    expect(await place(page, "photo")).toEqual({ x: 0, opacity: 1 })
+    expect(await place(page, "glow")).toEqual({ x: 0, opacity: 0.25 })
     // Home has no background of its own: nothing of it in the stack.
     await expect(layer(page, "home")).toHaveCount(0)
     await page.mouse.up()
@@ -355,7 +355,7 @@ test.describe("display paging parallax", () => {
     await page.mouse.move(width / 2, height / 2)
     await page.mouse.down()
     for (let step = 1; step <= 10; step++) await page.mouse.move(width / 2 - step * 20, height / 2)
-    expect(await place(page, "photo")).toEqual({ x: 24, opacity: 0.25 })
+    expect(await place(page, "photo")).toEqual({ x: 0, opacity: 0.25 })
     await page.mouse.up()
   })
 
@@ -376,22 +376,27 @@ test.describe("display paging parallax", () => {
     await expect(img).toHaveCSS("object-fit", "cover")
     await expect(layer(page, "photo").locator(".hd-background-dim")).toHaveCSS("opacity", "0.3")
     await expect.poll(() => img.evaluate(element => (element as HTMLImageElement).complete)).toBe(true)
-    const withParallax = await page.screenshot()
-    await open(page, { query: "&noParallax" })
+    const withFades = await page.screenshot()
+    await open(page, { query: "&inPane" })
     await page.keyboard.press("ArrowRight")
     await settle(page)
     await expect.poll(() => page.locator('[data-page="photo"] .hd-background img').evaluate(element => (element as HTMLImageElement).complete)).toBe(true)
     // The same pixels, but for compositing rounding under translucent tiles (at most 2 of 255 per channel).
-    expect(await largestDifference(withParallax, await page.screenshot())).toBeLessThanOrEqual(2)
+    expect(await largestDifference(withFades, await page.screenshot())).toBeLessThanOrEqual(2)
   })
 
-  test("Low power has no parallax: backgrounds travel with their pages", async ({ page }) => {
+  test("Low power fades the same way", async ({ page }) => {
     await open(page, { query: "&lowPower" })
-    await expect(page.locator(".react-display-page-backgrounds")).toHaveCount(0)
-    await expect(page.locator('[data-page="photo"] .hd-background')).toHaveCount(1)
-    await drag(page, -200, 160)
+    await expect(page.locator('[data-page="photo"] .hd-background')).toHaveCount(0)
+    const { width, height } = page.viewportSize()!
+    await page.mouse.move(width / 2, height / 2)
+    await page.mouse.down()
+    for (let step = 1; step <= 10; step++) await page.mouse.move(width / 2 - step * 20, height / 2)
+    expect(await place(page, "photo")).toEqual({ x: 0, opacity: 0.25 })
+    await page.mouse.up()
     await settle(page)
     expect(await shownPage(page)).toBe(1)
+    expect(await place(page, "photo")).toEqual({ x: 0, opacity: 1 })
   })
 })
 
@@ -409,7 +414,7 @@ test.describe("display paging with reduced motion", () => {
     await drag(page, -200, 80, 2)
     expect(await track.evaluate(element => getComputedStyle(element).transitionDuration)).toBe("0s")
     await expect.poll(() => shownPage(page), { timeout: 1000 }).toBe(2)
-    // No parallax: backgrounds stay in their panes, so none is ever caught half faded.
-    await expect(page.locator(".react-display-page-backgrounds")).toHaveCount(0)
+    // The new page's background is shown at once: none is caught half faded.
+    expect(await page.locator('.react-display-page-background[data-view="glow"]').evaluate(element => getComputedStyle(element).opacity)).toBe("1")
   })
 })

@@ -21,9 +21,9 @@ const keyColor = params.get('key') ?? undefined
 // /display/fixture?media&theme=solid-dark shows the Media catalog. Add &idle or &long for alternate metadata,
 // or &artwork=available, missing or failed to put every tile in the same artwork state.
 // /display/fixture?home&theme=solid-dark rebuilds the Home · Final v2 board from the built-ins (HAK-140).
-// /display/fixture?paging swipes three pages through the real pager (display paging plan); &lowPower turns Low power on, &noParallax draws page backgrounds in their panes.
+// /display/fixture?paging swipes three pages through the real pager (display paging plan); &lowPower turns Low power on, &inPane draws page backgrounds in their panes.
 // /display/fixture?drawer&theme=solid-dark&page=root opens the More drawer (HAK-143); page is root, list, long, one or track.
-createRoot(document.getElementById('app')!).render(params.has('paging') ? <PagingFixture lowPower={params.has('lowPower')} parallax={!params.has('noParallax')} />
+createRoot(document.getElementById('app')!).render(params.has('paging') ? <PagingFixture lowPower={params.has('lowPower')} fades={!params.has('inPane')} />
   : params.has('templates')
   ? <TemplatesFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} keyColor={keyColor} lowPower={params.has('lowPower')} night={params.has('night')} />
   : params.has('iconReview') ? <HomeFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} tiles={iconReviewTiles(!params.has('off'))} />

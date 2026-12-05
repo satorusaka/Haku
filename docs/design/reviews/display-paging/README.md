@@ -4,14 +4,14 @@ The same display, browser, viewports and gestures (`apps/studio-web/e2e/display-
 (a playing Media 4×4) to Photo (its own image background) and Glow (a shader), then back. Before is `main` at
 `48e679e`; after is this branch. Why the widgets flashed is in [findings.md](findings.md).
 
-| Viewport | Before | After | With parallax |
+| Viewport | Before | After | With background fades |
 |---|---|---|---|
-| 800 × 480 | ![before](before-800x480.webp) | ![after](after-800x480.webp) | ![parallax](parallax-800x480.webp) |
-| 480 × 800 | ![before](before-480x800.webp) | ![after](after-480x800.webp) | ![parallax](parallax-480x800.webp) |
-| 1440 × 900 | ![before](before-1440x900.webp) | ![after](after-1440x900.webp) | ![parallax](parallax-1440x900.webp) |
+| 800 × 480 | ![before](before-800x480.webp) | ![after](after-800x480.webp) | ![fades](fades-800x480.webp) |
+| 480 × 800 | ![before](before-480x800.webp) | ![after](after-480x800.webp) | ![fades](fades-480x800.webp) |
+| 1440 × 900 | ![before](before-1440x900.webp) | ![after](after-1440x900.webp) | ![fades](fades-1440x900.webp) |
 
-With parallax (the second change), Photo's and Glow's own backgrounds stay behind the sliding widgets, moving a
-quarter as far (24 px at most) and crossfading, while Home's display background stays put.
+With background fades (the second change), Photo's and Glow's own backgrounds stay in place behind the sliding
+widgets and crossfade, while Home's display background stays put.
 
 | Check, at each viewport | Before | After |
 |---|---|---|
