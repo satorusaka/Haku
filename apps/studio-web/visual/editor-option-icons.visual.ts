@@ -1,5 +1,6 @@
-// Icons picked per option in a real browser (HAK-151): the Mode tile follows the picks, search finds icons by name, a
-// cleared pick goes back to the built-in icon or the label, and long icon names fit the narrowest inspector.
+// Icons picked per option in a real browser (HAK-151; card and compact picker, 6 December 2026): the section starts
+// closed, the Mode tile follows the picks, search in the popup finds icons by name, a cleared pick goes back to the
+// built-in icon or the label, and the rows fit the narrowest inspector.
 import { expect, test, type Page } from "@playwright/test"
 
 test.beforeEach(async ({ page }, info) => {
@@ -12,16 +13,26 @@ async function open(page: Page, flags = "") {
   await page.locator(".editor-widget", { has: page.getByRole("article", { name: "Bedroom fan" }) }).first().click()
   const icons = page.getByRole("complementary", { name: "Widget inspector" }).getByRole("group", { name: "Icons" })
   await expect(icons).toBeVisible()
+  const header = icons.getByRole("button", { name: /^Icons/ })
+  await expect(header).toHaveAttribute("aria-expanded", "false")
+  await header.click()
   return icons
+}
+/** Opens a picker and chooses "Use default". */
+async function clear(page: Page, icons: ReturnType<Page["locator"]>, option: string) {
+  await icons.getByRole("combobox", { name: `Icons ${option}` }).click()
+  await page.getByRole("button", { name: `Use the default icon for ${option}` }).click()
 }
 const segment = (page: Page, name: string) => page.getByRole("radiogroup", { name: "Bedroom fan" }).getByRole("radio", { name })
 
 test("rows, defaults and the tile", async ({ page }) => {
   const icons = await open(page)
   await expect(icons.getByRole("combobox")).toHaveCount(4)
-  await expect(icons.getByRole("combobox", { name: "Icons auto" })).toHaveAttribute("placeholder", "Default")
-  await expect(icons.getByRole("combobox", { name: "Icons Quiet" })).toHaveValue("Moon")
-  await expect(icons.getByRole("combobox", { name: "Icons Boost" })).toHaveAttribute("placeholder", "No icon")
+  await expect(icons.getByRole("combobox", { name: "Icons Auto" })).toHaveAttribute("aria-description", /^Default icon: /)
+  await expect(icons.getByRole("combobox", { name: "Icons Auto" })).toContainText("Default")
+  await expect(icons.getByRole("combobox", { name: "Icons Quiet" })).toHaveAttribute("aria-description", "Icon: Moon")
+  await expect(icons.getByRole("combobox", { name: "Icons Boost" })).toHaveAttribute("aria-description", "No icon")
+  await expect(icons.getByText("1 of 4 set", { exact: true })).toBeVisible()
   await expect(segment(page, "Quiet")).toHaveAttribute("data-show", "both")
   await expect(segment(page, "Boost")).toHaveAttribute("data-show", "label")
   await icons.scrollIntoViewIfNeeded()
@@ -32,38 +43,35 @@ test("search picks an icon, and the tile draws it", async ({ page }) => {
   const icons = await open(page)
   const boost = icons.getByRole("combobox", { name: "Icons Boost" })
   await boost.click()
-  await boost.fill("fla")
+  const search = page.getByRole("combobox", { name: "Search icons" })
+  await expect(search).toBeFocused()
+  await search.fill("fla")
   await page.getByRole("option", { name: "Flash" }).click()
-  await expect(boost).toHaveValue("Flash")
+  await expect(boost).toHaveAttribute("aria-description", "Icon: Flash")
   await expect(segment(page, "Boost")).toHaveAttribute("data-show", "both")
+  await expect(icons.getByText("2 of 4 set", { exact: true })).toBeVisible()
 })
 
 test("clearing goes back to the default", async ({ page }) => {
   const icons = await open(page)
-  await icons.getByRole("button", { name: "Use the default icon for Quiet" }).click()
-  await expect(icons.getByRole("combobox", { name: "Icons Quiet" })).toHaveValue("")
+  await clear(page, icons, "Quiet")
+  await expect(icons.getByRole("combobox", { name: "Icons Quiet" })).toHaveAttribute("aria-description", "No icon")
   await expect(segment(page, "Quiet")).toHaveAttribute("data-show", "label")
   // A built-in icon: the pick replaces it, and clearing brings it back.
-  const auto = icons.getByRole("combobox", { name: "Icons auto" })
+  const auto = icons.getByRole("combobox", { name: "Icons Auto" })
   await auto.click()
-  await auto.fill("moon")
+  await page.getByRole("combobox", { name: "Search icons" }).fill("moon")
   await page.getByRole("option", { name: "Moon" }).click()
-  await icons.getByRole("button", { name: "Use the default icon for auto" }).click()
-  await expect(auto).toHaveAttribute("placeholder", "Default")
+  await expect(auto).toHaveAttribute("aria-description", "Icon: Moon")
+  await clear(page, icons, "Auto")
+  await expect(auto).toContainText("Default")
   await expect(segment(page, "auto")).toHaveAttribute("data-show", "both")
 })
 
-test("the default fits the narrowest inspector", async ({ page }) => {
+test("the rows fit the narrowest inspector", async ({ page }) => {
   const icons = await open(page)
-  const auto = icons.getByRole("combobox", { name: "Icons auto" })
-  // The placeholder can't report overflow, so measure its text against the field.
-  const fits = await auto.evaluate((el: HTMLInputElement) => {
-    const style = getComputedStyle(el)
-    const context = document.createElement("canvas").getContext("2d")!
-    context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
-    return context.measureText(el.placeholder).width <= el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
-  })
-  expect(fits).toBe(true)
+  const auto = icons.getByRole("combobox", { name: "Icons Auto" })
+  await expect(auto).toBeInViewport({ ratio: 1 })
   const inspector = page.getByRole("complementary", { name: "Widget inspector" })
   expect(await inspector.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
 })

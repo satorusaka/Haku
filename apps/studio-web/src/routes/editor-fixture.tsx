@@ -37,7 +37,8 @@ export default function EditorFixture() {
 
 // List settings (ADR-035, HAK-149): a Climate tile whose fixed mode list is checked against the unit (it lacks dry), and a
 // Mode tile whose options come from the device ("Boost" was saved but is no longer offered). Flags: `unbound` leaves Mode
-// without a resource, `following` saves Mode's options as null, `long` gives Heat (offered) and Heat/Cool (not offered, so it carries a note) very long labels.
+// without a resource, `following` saves Mode's options as null, `long` gives Heat (offered) and Heat/Cool (not offered, so it carries a note) very long labels, and `full` has the unit
+// offer Heat/Cool too and Climate show four modes, its max, so an offered mode waits in Hidden.
 const climateId = "00000000-0000-4000-8000-000000000301"
 const modeId = "00000000-0000-4000-8000-000000000302"
 const listResources = [
@@ -51,10 +52,15 @@ const listResources = [
     values: { "control.mode.v1": { mode: "Low", modes: ["Auto", "Low", "Medium", "High", "Turbo", "Silent"] } } },
 ]
 
+const offeringAll = listResources.map((resource, index) => index > 0 ? resource : { ...resource, values: { "climate.control.v1": {
+  ...resource.values["climate.control.v1"], modes: ["off", "auto", "heat", "cool", "heat_cool", "fan_only"] } } })
+
 function ListsFixture({ params }: { params: URLSearchParams }) {
   const initial = editorSample()
   const home = initial.configuration.pages[0]!
-  const climate = { id: "00000000-0000-4000-8000-000000000321", definitionId: climateId, settings: { label: "Living room aircon", modes: ["cool", "auto"] },
+  const full = params.has("full")
+  const climate = { id: "00000000-0000-4000-8000-000000000321", definitionId: climateId,
+    settings: { label: "Living room aircon", modes: full ? ["cool", "auto", "heat", "fan_only"] : ["cool", "auto"] },
     bindings: { climate: listResources[0]!.id } }
   const mode = { id: "00000000-0000-4000-8000-000000000322", definitionId: modeId,
     settings: { label: "Fan speed", options: params.has("following") ? null : ["Low", "Boost"] },
@@ -77,5 +83,5 @@ function ListsFixture({ params }: { params: URLSearchParams }) {
     { id: modeId, key: builtins.mode.package.key, title: builtins.mode.package.title, manifest: builtins.mode.package },
   ]
   const catalog = new Map([...sampleCatalog, ...catalogOf(entries)])
-  return <EditorWorkspace name="Kitchen panel" initial={initial} catalog={catalog} resources={[...sampleResources, ...listResources]} />
+  return <EditorWorkspace name="Kitchen panel" initial={initial} catalog={catalog} resources={[...sampleResources, ...(full ? offeringAll : listResources)]} />
 }
