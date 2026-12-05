@@ -18,6 +18,7 @@ export {
 export { v2SettingDeclaration, v2SettingDefaults, v2SettingValueIssue } from './v2-settings.ts'
 export type { V2Choices, V2FixedChoice, V2SettingDeclaration, V2SettingValue } from './v2-settings.ts'
 export { v2IconNames } from './v2-icons.ts'
+export { climateOptionIcons } from './climate-option-icons.ts'
 export type { V2IconName } from './v2-icons.ts'
 export {
   v2ActionNameSchema, v2CapabilityDefinitionSchema, v2CapabilityLimits, v2CapabilityNameSchema, v2CapabilityRegistry, v2CapabilityReportMaxBytes, v2ReportValidator,

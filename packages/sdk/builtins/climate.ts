@@ -1,3 +1,4 @@
+import { climateOptionIcons } from '@haku/contracts'
 import { bind, Choice, defineWidget, DrawerStepper, DrawerToggle, fromInput, item, list, ne, optionIcons, Pair, Section, setting, templates, text } from '../src/index.ts'
 
 // Climate (HAK-144, ADR-032) for climate.control.v1. 4×4: the power chip, name, state and More button on top; the room temperature
@@ -6,7 +7,8 @@ import { bind, Choice, defineWidget, DrawerStepper, DrawerToggle, fromInput, ite
 // out as the Icon Switch, a power toggle with the mode's glyph, the name and the state.
 // The Owner picks and orders the mode chips (never Off). The More drawer (HAK-143) holds every setting the unit has: power and
 // the target first, then every mode it offers but off, the fan mode and swing; 2×2 opens it from its More button, and 2×1 by
-// long-press. Mode, fan and swing options show the icon the Owner picked for them, or the default glyph where one fits.
+// long-press. Mode, fan and swing options show the icon the Owner picked for them, else the one the unit reports, else the
+// glyph the Home Assistant integration gives that option (climateOptionIcons).
 const modes = [
   { value: 'auto', label: 'Auto', icon: 'climate-auto' as const },
   { value: 'heat', label: 'Heat', icon: 'fire' as const },
@@ -40,11 +42,11 @@ const drawer = {
       icons: Object.fromEntries(modes.map(mode => [mode.value, mode.icon])),
       iconSetting: 'modeIcons',
     })]),
-    Section('Fan', [choice('Fan', 'setFanMode', 'fanMode', 'fanModes', { labels: { medium: 'Mid' }, iconSetting: 'fanIcons' })]),
+    Section('Fan', [choice('Fan', 'setFanMode', 'fanMode', 'fanModes', { labels: { medium: 'Mid' }, icons: climateOptionIcons.fanMode, iconSetting: 'fanIcons' })]),
     Section('Swing', [Pair(
-      choice('Up/down', 'setSwing', 'swing', 'swingModes', { labels: swingLabels, icons: { vertical: 'swing-vertical' }, iconSetting: 'swingIcons' }),
+      choice('Up/down', 'setSwing', 'swing', 'swingModes', { labels: swingLabels, icons: climateOptionIcons.swingMode, iconSetting: 'swingIcons' }),
       choice('Left/right', 'setSwingHorizontal', 'swingHorizontal', 'swingHorizontalModes', {
-        labels: swingHorizontalLabels, icons: { horizontal: 'swing-horizontal' }, iconSetting: 'swingHorizontalIcons',
+        labels: swingHorizontalLabels, icons: climateOptionIcons.swingHorizontalMode, iconSetting: 'swingHorizontalIcons',
       }),
     )]),
   ],
