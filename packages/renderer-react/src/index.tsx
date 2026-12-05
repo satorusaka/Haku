@@ -76,6 +76,7 @@ export { keyRamp, renditionWidth, shaderAnimates, shaderFallback, shaderFrame } 
 export { defaultDisplayStyle, referenceCellPitch, styleVariables, tintColor, typeRoles } from './v2/style.ts'
 export type { Appearance, DisplayStyle, RenderingMode, Surface, TypeRole } from './v2/style.ts'
 export { evaluate } from './v2/expressions.ts'
+export { segmentedOptionCounts } from './v2/segmented.tsx'
 /** The Haku icon set (v2IconNames): Material Symbols Rounded outline and fill paths, for Studio's icon choices. */
 export { namedIcons as displayIcons } from './v2/icons.ts'
 export type { ChromeIconName, IconWeight } from './v2/icons.ts'

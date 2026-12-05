@@ -101,6 +101,43 @@ describe('segmented', () => {
     expect(intents.map(intent => intent.args)).toEqual([{ mode: 'low' }])
   })
 
+  it.each([[1], [2], [3], [2, 2], [3, 2], [3, 3], [4, 3], [4, 4], [5, 4], [5, 5]].map(rows => ({ rows })))
+    ('fills rows of $rows in the balanced arrangement', ({ rows }) => {
+      const modes = Array.from({ length: rows.reduce((sum, row) => sum + row, 0) }, (_, index) => `Mode ${index + 1}`)
+      mount({ arrangement: 'balanced', limit: 10 }, { mode: modes[0], modes })
+      const group = screen.getByRole('radiogroup')
+      const rowSizes = rows.length === 1 ? [radios().length]
+        : Array.from(group.children, row => row.querySelectorAll('[role="radio"]').length)
+      expect(rowSizes).toEqual(rows)
+      expect(radios().map(radio => radio.textContent)).toEqual(modes)
+    })
+
+  it('moves focus between uneven rows and sends a single choice', () => {
+    const { intents } = mount({ arrangement: 'balanced', limit: 10 }, { mode: 'a', modes: ['a', 'b', 'c', 'd', 'e'] })
+    const [a, , c, , e] = radios()
+    c!.focus()
+    fireEvent.keyDown(c!, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(e)
+    fireEvent.keyDown(e!, { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(c)
+    fireEvent.keyDown(c!, { key: 'Home' })
+    expect(document.activeElement).toBe(a)
+    fireEvent.keyDown(a!, { key: 'End' })
+    fireEvent.keyDown(e!, { key: 'Enter' })
+    expect(intents.map(intent => intent.args)).toEqual([{ mode: 'e' }])
+  })
+
+  it('stacks two choices and keeps a tab stop when a focused option disappears', () => {
+    const { report } = mount({ arrangement: 'stack', limit: 2 }, { mode: 'a', modes: ['a', 'b', 'c'] })
+    const [a, b] = radios()
+    expect(a!.parentElement).not.toBe(b!.parentElement)
+    a!.focus()
+    fireEvent.keyDown(a!, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(b)
+    report({ mode: 'a', modes: ['a'] })
+    expect(radios()[0]).toHaveAttribute('tabindex', '0')
+  })
+
   it('is disabled until the input is ready', () => {
     const { intents } = mount({}, { mode: 'auto', modes: ['auto', 'low'] }, { availability: 'stale' })
     radios().forEach(radio => expect(radio).toHaveAttribute('aria-disabled', 'true'))

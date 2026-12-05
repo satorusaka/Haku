@@ -142,7 +142,7 @@ export default { feed, widget: defineWidget({ key: 'example.feed', release: '1',
 })
 
 test('target-size warnings flag targets under the floor, outside the tile or packed past three per 2u (ADR-032)', async () => {
-  const { targetWarnings } = await import('../src/target-size.ts')
+  const { targetRowsFit, targetWarnings } = await import('../src/target-size.ts')
   const tile = { left: 0, top: 0, width: 305.6, height: 146.67 }
   const cell = 70.4
   const row = (count, width) => Array.from({ length: count }, (_, i) => ({ left: 120 + i * width, top: 70, width, height: 70 }))
@@ -151,6 +151,31 @@ test('target-size warnings flag targets under the floor, outside the tile or pac
   assert.match(targetWarnings(tile, row(3, 30), cell).join(' '), /under the 44 px floor/)
   assert.match(targetWarnings(tile, row(4, 44), cell).join(' '), /4 targets share 176 px/)
   assert.match(targetWarnings(tile, [{ left: 290, top: 70, width: 44, height: 44 }], cell).join(' '), /outside the tile/)
+  assert.match(targetWarnings(tile, row(1, 43.2), cell, 0.75).join(' '), /43.2 × 70 px, under the 44 px floor/)
+  assert.deepEqual(targetWarnings(tile, row(1, 44), cell, 2), [])
+  assert.equal(targetRowsFit(220, 88, [5, 4]), true)
+  assert.equal(targetRowsFit(219.9, 88, [5, 4]), false)
+  assert.equal(targetRowsFit(220, 87.9, [5, 4]), false)
+  assert.equal(targetRowsFit(0, 0, []), true)
+})
+
+test('target measurement includes each segmented button', async () => {
+  const { measureTargets } = await import('../src/target-size.ts')
+  const target = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 43, height: 44 }) }
+  const tile = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }),
+    querySelectorAll: selector => selector.split(', ').includes('.hd2-segment') ? [target] : [] }
+  assert.match(measureTargets(tile, 50).join(' '), /43 × 44 px, under the 44 px floor/)
+})
+
+test('the Segmented Control template adds footprints and keeps the Mode row compatible', async () => {
+  const { bind, templates } = await import('@haku/sdk')
+  const options = { input: 'control', action: 'setMode', value: bind('control.mode'), options: 'control.modes' }
+  const layouts = templates.SegmentedControl(options)
+  assert.deepEqual(layouts['4x1'], templates.Mode(options)['4x1'])
+  assert.deepEqual(Object.fromEntries(Object.entries(layouts).map(([footprint, root]) => [footprint, root.limit])),
+    { '4x1': 5, '4x2': 10, '2x2': 2, '2x1': 2, '1x1': 1 })
+  assert.equal(layouts['4x2'].arrangement, 'balanced')
+  assert.equal(layouts['2x2'].arrangement, 'stack')
 })
 
 test('every template fills its footprints with layouts that validate (ADR-032)', async () => {

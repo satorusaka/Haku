@@ -3,6 +3,7 @@
 import { z } from 'zod'
 import { v2CapabilityNameSchema, v2ResolveField, v2StandardCapabilities, type V2CapabilityRegistry, type V2ScalarSchema, type V2ValueSchema } from './v2-capabilities.ts'
 import { v2IconNames, type V2IconName } from './v2-icons.ts'
+import { segmentedArrangements, type SegmentedArrangement } from './segmented-layout.ts'
 import { v2SettingDeclaration, type V2SettingDeclaration } from './v2-settings.ts'
 
 export { v2StandardCapabilities, type V2CapabilityContract, type V2CapabilityRegistry } from './v2-capabilities.ts'
@@ -187,7 +188,7 @@ export type V2WidgetNode = Common & (
    * `labels`, else the fixed choice's, else the option capitalised, and an icon from the `iconSetting` the Owner picks
    * (HAK-151), else `icons`, else the fixed choice's.
    */
-  | ({ type: 'segmented'; value: V2Expression; options: V2Expression; where?: V2Expression; limit: number
+  | ({ type: 'segmented'; value: V2Expression; options: V2Expression; where?: V2Expression; limit: number; arrangement?: SegmentedArrangement
     labels?: Record<string, string>; icons?: Record<string, V2IconName>; iconSetting?: string; show?: 'label' | 'icon' | 'both'
     /** `original` shows an option without a label of its own as the device gives it, rather than capitalised. */
     case?: 'original' } & Control)
@@ -308,7 +309,7 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type',
   }),
   z.strictObject({
     ...common, ...control, type: z.literal('segmented'), value: expression, options: expression, where: expression.optional(),
-    limit: z.int().min(2).max(8),
+    limit: z.int().min(1).max(10), arrangement: z.enum(segmentedArrangements).optional(),
     labels: z.record(boundedText(64), boundedText(16)).refine(labels => Object.keys(labels).length <= 16, 'A segmented control names at most 16 options.').optional(),
     icons: z.record(boundedText(64), z.enum(v2IconNames, { error: 'Use a name from the Haku icon set (v2IconNames).' }))
       .refine(icons => Object.keys(icons).length <= 16, 'A segmented control gives at most 16 options an icon.').optional(),

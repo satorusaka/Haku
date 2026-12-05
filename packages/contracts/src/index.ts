@@ -1,5 +1,7 @@
 export { displayZooms, displayZoomSchema, gridProfileSchema, overlaps } from './display.ts'
 export type { DisplayZoom, GridProfile, Orientation, Placement } from './display.ts'
+export { segmentedRows, type SegmentedArrangement } from './segmented-layout.ts'
+export { targetFits, targetFloor, targetRowsFit } from './target-fit.ts'
 export { fieldIssues } from './messages.ts'
 export type { FieldIssue } from './messages.ts'
 
