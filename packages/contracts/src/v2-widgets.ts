@@ -23,6 +23,9 @@ export const v2WidgetBudgets = {
   maxIconBytes: 8 * 1024,
 } as const
 
+/** The More drawer's limits (HAK-143): its own budget, apart from any layout's. A pair counts as two rows. */
+export const v2DrawerBudgets = { maxSections: 4, maxRows: 8, maxLabel: 24 } as const
+
 export function v2NodeBudget(footprint: V2Footprint) {
   if (footprint === 'full') return v2WidgetBudgets.maxNodesPerLayout
   const { cols, rows } = parseFootprint(footprint)
@@ -193,7 +196,24 @@ export type V2WidgetNode = Common & (
     /** `original` shows an option without a label of its own as the device gives it, rather than capitalised. */
     case?: 'original' } & Control)
   | { type: 'slot'; slot: string }
+  /** The More button (HAK-143): opens the widget's drawer. Placed by the widget; the system draws it. */
+  | { type: 'more' }
 )
+
+/** One option from a list in the More drawer (HAK-143): the segmented control's options, drawn by the system. */
+export type V2DrawerChoice = Control & {
+  kind: 'choice'; label: string; value: V2Expression; options: V2Expression; where?: V2Expression
+  labels?: Record<string, string>; icons?: Record<string, V2IconName>; iconSetting?: string; when?: V2Expression
+}
+/** A row of the More drawer. The widget says what each row is; the system owns layout, look and motion. */
+export type V2DrawerRow = V2DrawerChoice
+  /** Two choices side by side under one section (swing up/down and left/right). */
+  | { kind: 'pair'; rows: [V2DrawerChoice, V2DrawerChoice]; when?: V2Expression }
+  | (Control & { kind: 'stepper'; label: string; value: V2Expression; min: number; max: number; step: number; unit?: string
+    limits?: { min?: V2Expression; max?: V2Expression; step?: V2Expression }; when?: V2Expression })
+  | (Control & { kind: 'toggle'; label: string; value: V2Expression; when?: V2Expression })
+/** The More drawer: sections of rows, titled by the tile's label unless `title` says otherwise. */
+export type V2Drawer = { title?: V2Expression; sections: { label?: string; when?: V2Expression; rows: V2DrawerRow[] }[] }
 
 const iconRef = z.union([
   z.strictObject({ name: z.enum(v2IconNames, { error: 'Use a name from the Haku icon set (v2IconNames), or bundle the icon in assets.' }) }),
@@ -317,7 +337,33 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type',
     show: z.enum(segmentedShowModes).optional(), showSetting: key.optional(), case: z.literal('original').optional(),
   }),
   z.strictObject({ ...common, type: z.literal('slot'), slot: key }),
+  z.strictObject({ ...common, type: z.literal('more') }),
 ]) as unknown as z.ZodType<V2WidgetNode>))
+
+const drawerLabel = boundedText(v2DrawerBudgets.maxLabel)
+const drawerChoice = z.strictObject({
+  kind: z.literal('choice'), label: drawerLabel, ...control, value: expression, options: expression, where: expression.optional(),
+  labels: z.record(boundedText(64), boundedText(16)).refine(labels => Object.keys(labels).length <= 16, 'A drawer choice names at most 16 options.').optional(),
+  icons: z.record(boundedText(64), z.enum(v2IconNames, { error: 'Use a name from the Haku icon set (v2IconNames).' }))
+    .refine(icons => Object.keys(icons).length <= 16, 'A drawer choice gives at most 16 options an icon.').optional(),
+  iconSetting: key.optional(), when: expression.optional(),
+})
+const drawerRow = z.discriminatedUnion('kind', [
+  drawerChoice,
+  z.strictObject({ kind: z.literal('pair'), rows: z.tuple([drawerChoice, drawerChoice]), when: expression.optional() }),
+  z.strictObject({
+    kind: z.literal('stepper'), label: drawerLabel, ...control, value: expression, min: z.number(), max: z.number(), step: z.number().positive(),
+    unit: boundedText(8).optional(), limits: z.strictObject({ min: expression.optional(), max: expression.optional(), step: expression.optional() }).optional(),
+    when: expression.optional(),
+  }),
+  z.strictObject({ kind: z.literal('toggle'), label: drawerLabel, ...control, value: expression, when: expression.optional() }),
+])
+const drawer = z.strictObject({
+  title: expression.optional(),
+  sections: z.array(z.strictObject({ label: drawerLabel.optional(), when: expression.optional(), rows: z.array(drawerRow).min(1).max(v2DrawerBudgets.maxRows) }))
+    .min(1).max(v2DrawerBudgets.maxSections),
+}).refine(value => value.sections.flatMap(section => section.rows).reduce((sum, row) => sum + (row.kind === 'pair' ? 2 : 1), 0) <= v2DrawerBudgets.maxRows,
+  `A drawer holds at most ${v2DrawerBudgets.maxRows} rows; a pair counts as 2.`) as z.ZodType<V2Drawer>
 
 /** A background colour that names a palette entry, not an expression over the data. */
 export const isPaletteRef = (value: unknown): value is { palette: string } =>
@@ -371,6 +417,8 @@ const structure = z.strictObject({
     images: z.record(key, z.strictObject({ path: z.string().max(256).regex(/^assets\/[A-Za-z0-9._/-]+\.(?:png|jpe?g|webp)$/) })).optional(),
   }).optional(),
   layouts: z.array(layout).min(1).max(16),
+  /** The More drawer (HAK-143), shared by every layout. */
+  drawer: drawer.optional(),
 })
 
 export type V2WidgetPackage = z.infer<typeof structure>
@@ -712,9 +760,62 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
     }
   }
 
+  /**
+   * What a segmented control and a drawer choice share: options that are a list of text, `where` over them, the value,
+   * and the Owner's icon setting. Returns the list setting the options walk, if any.
+   */
+  function checkChoiceOptions(item: { options: V2Expression; where?: V2Expression; value: V2Expression; iconSetting?: string },
+    at: (string | number)[], ctx: Ctx, notText: string) {
+    const element = checkItems(item.options, [...at, 'options'], ctx)
+    if (element && element.type !== 'string') invalid([...at, 'options'], notText)
+    const source = itemSource(item.options)
+    const inner: Ctx = { ...ctx, inRepeat: true, region: false, item: element, itemSource: source }
+    if (item.where !== undefined) checkExpression(item.where, [...at, 'where'], inner)
+    checkExpression(item.value, [...at, 'value'], ctx)
+    if (item.iconSetting !== undefined) {
+      const declared = Object.hasOwn(manifest.settings, item.iconSetting) ? manifest.settings[item.iconSetting] : undefined
+      if (declared?.kind !== 'optionIcons') invalid([...at, 'iconSetting'], `Declare setting ${item.iconSetting} in settings with kind optionIcons.`)
+    }
+    return source
+  }
+
+  /** The More drawer (HAK-143): each row follows the rules of the control it draws as. */
+  function checkDrawer(value: V2Drawer) {
+    const top: Ctx = { inRepeat: false }
+    if (value.title !== undefined) checkExpression(value.title, ['drawer', 'title'], top)
+    const checkRow = (row: V2DrawerRow, at: (string | number)[]) => {
+      if (row.when !== undefined) checkExpression(row.when, [...at, 'when'], top)
+      switch (row.kind) {
+        case 'choice': {
+          checkChoiceOptions(row, at, top, 'A drawer choice offers a list of text.')
+          checkControl({ type: 'segmented', input: row.input, action: row.action, value: row.value, options: row.options, limit: 1 } as ControlNode, at, offerings(row.options))
+          return
+        }
+        case 'pair':
+          row.rows.forEach((half, i) => checkRow(half, [...at, 'rows', i]))
+          return
+        case 'stepper':
+          for (const field of ['min', 'max', 'step'] as const) if (row.limits?.[field] !== undefined) checkExpression(row.limits[field], [...at, 'limits', field], top)
+          checkExpression(row.value, [...at, 'value'], top)
+          checkControl({ type: 'stepper', input: row.input, action: row.action, value: row.value, min: row.min, max: row.max, step: row.step } as ControlNode, at)
+          return
+        case 'toggle':
+          checkExpression(row.value, [...at, 'value'], top)
+          checkControl({ type: 'toggle', input: row.input, action: row.action, value: row.value } as ControlNode, at)
+          return
+      }
+    }
+    value.sections.forEach((section, s) => {
+      if (section.when !== undefined) checkExpression(section.when, ['drawer', 'sections', s, 'when'], top)
+      section.rows.forEach((row, r) => checkRow(row, ['drawer', 'sections', s, 'rows', r]))
+    })
+  }
+  if (manifest.drawer) checkDrawer(manifest.drawer)
+
   function checkTree(tree: V2WidgetNode, path: (string | number)[], footprint: string, slots: Set<string>) {
     let nodes = 0
     let rendered = 0
+    let mores = 0
     const ids = new Set<string>()
     function visit(item: V2WidgetNode, at: (string | number)[], depth: number, ctx: Ctx, multiplier: number) {
       nodes += 1
@@ -800,16 +901,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
           if (ctx.inContent) invalid(at, 'A surface control draws its content on the surface; content may not hold controls.')
           if (ctx.inRepeat) invalid(at, 'A segmented control repeats its own options; it may not sit in a repeat.')
           rendered += multiplier * (item.limit - 1)
-          const element = checkItems(item.options, [...at, 'options'], ctx)
-          if (element && element.type !== 'string') invalid([...at, 'options'], 'A segmented control offers a list of text.')
-          const source = itemSource(item.options)
-          const inner: Ctx = { ...ctx, inRepeat: true, region: false, item: element, itemSource: source }
-          if (item.where !== undefined) checkExpression(item.where, [...at, 'where'], inner)
-          checkExpression(item.value, [...at, 'value'], ctx)
-          if (item.iconSetting !== undefined) {
-            const declared = Object.hasOwn(manifest.settings, item.iconSetting) ? manifest.settings[item.iconSetting] : undefined
-            if (declared?.kind !== 'optionIcons') invalid([...at, 'iconSetting'], `Declare setting ${item.iconSetting} in settings with kind optionIcons.`)
-          }
+          const source = checkChoiceOptions(item, at, ctx, 'A segmented control offers a list of text.')
           const staticIcons = item.show !== undefined && item.show !== 'label'
           let settingIcons = false
           if (item.showSetting !== undefined) {
@@ -827,6 +919,14 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
             if (!withIcons) invalid([...at, staticIcons ? 'show' : 'showSetting'], 'show icon needs icons, an iconSetting, or options from a list setting whose choices have icons.')
           }
           checkControl(item, at, offerings(item.options))
+          return
+        }
+        case 'more': {
+          // The More button opens the drawer (HAK-143): a control, so never in surface content, and one per layout.
+          if (ctx.inContent) invalid(at, 'A surface control draws its content on the surface; content may not hold controls.')
+          if (!manifest.drawer) invalid(at, 'Declare a drawer for the More button to open.')
+          mores += 1
+          if (mores === 2) invalid(at, 'A layout has at most one More button.')
           return
         }
         case 'toggle': case 'button': case 'slider': case 'stepper':

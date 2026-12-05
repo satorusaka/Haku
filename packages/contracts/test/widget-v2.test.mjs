@@ -764,3 +764,80 @@ test('an optionIcons setting is read through iconSetting, not bound', () => {
   assert.equal(result.success, false)
   assert.ok(messages(result).includes("Setting icons holds icons per option; read it with a segmented control's iconSetting."), JSON.stringify(messages(result)))
 })
+
+// The More drawer (HAK-143): rows as data, opened by a `more` node or a long-press.
+const choiceRow = (label, action, field, options = {}) =>
+  ({ kind: 'choice', label, input: 'climate', action, value: { bind: `climate.${field}` }, options: { bind: `climate.${field}s` }, ...options })
+const drawerPackage = (drawer, root = { type: 'stack', children: [{ type: 'more' }, { type: 'toggle', input: 'climate', action: 'setPower', value: { bind: 'climate.isOn' } }] }) => ({
+  formatVersion: 2, key: 'example.climate', release: '1.0.0', title: 'Climate',
+  inputs: { climate: { capability: 'climate.control.v1' } }, settings: {},
+  ...(drawer === undefined ? {} : { drawer }),
+  layouts: [{ footprint: '4x2', root }],
+})
+const climateDrawer = {
+  sections: [
+    { label: 'Mode', rows: [choiceRow('Mode', 'setMode', 'mode', { where: { op: 'compare', cmp: 'ne', args: [{ bind: 'item' }, 'off'] } })] },
+    { label: 'Fan', rows: [choiceRow('Fan', 'setFanMode', 'fanMode', { labels: { medium: 'Mid' } })] },
+    { label: 'Swing', rows: [{ kind: 'pair', rows: [choiceRow('Up/down', 'setSwing', 'swing', { options: { bind: 'climate.swingModes' } }), choiceRow('Left/right', 'setSwingHorizontal', 'swingHorizontal', { options: { bind: 'climate.swingHorizontalModes' } })] }] },
+    { rows: [
+      { kind: 'toggle', label: 'Power', input: 'climate', action: 'setPower', value: { bind: 'climate.isOn' } },
+      { kind: 'stepper', label: 'Target', input: 'climate', action: 'setTarget', value: { bind: 'climate.target' }, min: 16, max: 30, step: 0.5, unit: '°' },
+    ] },
+  ],
+}
+
+test('a drawer of choice, pair, stepper and toggle rows validates', () => {
+  const result = v2WidgetPackageSchema.safeParse(drawerPackage(climateDrawer))
+  assert.equal(result.success, true, JSON.stringify(result.error?.issues))
+})
+
+test('a drawer choice follows the segmented enum rule', () => {
+  const pkg = drawerPackage({ sections: [{ rows: [{ ...choiceRow('Mode', 'setMode', 'mode'), options: { bind: 'setting.picks' } }] }] })
+  pkg.settings = { picks: { kind: 'list', label: 'Picks', of: { choices: [{ value: 'off', label: 'Off' }, { value: 'turbo', label: 'Turbo' }] }, max: 2, default: ['off'] } }
+  const result = v2WidgetPackageSchema.safeParse(pkg)
+  assert.deepEqual(messages(result), ['setting.picks offers turbo, which setMode doesn\'t take.'])
+  assert.deepEqual(paths(result), ['drawer.sections.0.rows.0.options'])
+})
+
+test('a drawer choice checks its action exists', () => {
+  const result = v2WidgetPackageSchema.safeParse(drawerPackage({ sections: [{ rows: [choiceRow('Mode', 'setNothing', 'mode')] }] }))
+  assert.deepEqual(messages(result), ['climate.control.v1 has no action setNothing.'])
+})
+
+test('a drawer holds at most 4 sections and 8 rows, a pair counting 2', () => {
+  const fan = choiceRow('Fan', 'setFanMode', 'fanMode')
+  const sections = Array.from({ length: 5 }, () => ({ rows: [fan] }))
+  assert.equal(v2WidgetPackageSchema.safeParse(drawerPackage({ sections })).success, false)
+  const pair = { kind: 'pair', rows: [fan, fan] }
+  const rows = v2WidgetPackageSchema.safeParse(drawerPackage({ sections: [{ rows: [pair, pair, pair, pair, fan] }] }))
+  assert.deepEqual(messages(rows), ['A drawer holds at most 8 rows; a pair counts as 2.'])
+  assert.equal(v2WidgetPackageSchema.safeParse(drawerPackage({ sections: [{ rows: [pair, pair, pair, pair] }] })).success, true)
+})
+
+test('drawer labels are at most 24 characters', () => {
+  const long = 'x'.repeat(25)
+  assert.equal(v2WidgetPackageSchema.safeParse(drawerPackage({ sections: [{ label: long, rows: [choiceRow('Fan', 'setFanMode', 'fanMode')] }] })).success, false)
+  assert.equal(v2WidgetPackageSchema.safeParse(drawerPackage({ sections: [{ rows: [choiceRow(long, 'setFanMode', 'fanMode')] }] })).success, false)
+})
+
+test('a more node needs a drawer', () => {
+  const result = v2WidgetPackageSchema.safeParse(drawerPackage(undefined))
+  assert.deepEqual(messages(result), ['Declare a drawer for the More button to open.'])
+})
+
+test('a layout holds at most one more node', () => {
+  const result = v2WidgetPackageSchema.safeParse(drawerPackage(climateDrawer, { type: 'stack', children: [{ type: 'more' }, { type: 'more' }] }))
+  assert.deepEqual(messages(result), ['A layout has at most one More button.'])
+})
+
+test('a more node may not sit in surface content', () => {
+  const root = { type: 'toggle', input: 'climate', action: 'setPower', value: { bind: 'climate.isOn' }, content: [{ type: 'more' }] }
+  const result = v2WidgetPackageSchema.safeParse(drawerPackage(climateDrawer, root))
+  assert.deepEqual(messages(result), ['A surface control draws its content on the surface; content may not hold controls.'])
+})
+
+test('a pair holds two choices', () => {
+  const toggle = { kind: 'toggle', label: 'Power', input: 'climate', action: 'setPower', value: { bind: 'climate.isOn' } }
+  const result = v2WidgetPackageSchema.safeParse(drawerPackage({ sections: [{ rows: [{ kind: 'pair', rows: [choiceRow('Fan', 'setFanMode', 'fanMode'), toggle] }] }] }))
+  assert.equal(result.success, false)
+})
