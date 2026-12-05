@@ -3,7 +3,7 @@
 // `only`. Authors supply data and names; the system owns the finish, type, spacing and shapes.
 import type { V2Expression, V2IconName, V2WidgetNode } from '@haku/contracts'
 import {
-  and, bind, Button as ButtonNode, eq, Caption, fallback, format, gt, HStack, Icon, Image, includes, Label, ListStepper, match, ne, not, or, item, Progress, Repeat, Segmented, Shape, Slider as SliderNode, Spacer, Stepper as StepperNode, Text,
+  and, bind, Button as ButtonNode, eq, Caption, fallback, format, gt, HStack, Icon, Image, includes, Label, ListStepper, match, More, ne, not, or, item, Progress, Repeat, Segmented, Shape, Slider as SliderNode, Spacer, Stepper as StepperNode, Text,
   Title, Toggle, Value, VStack, Well,
 } from './index.ts'
 
@@ -298,9 +298,9 @@ export type ClimateOptions = {
 }
 
 /**
- * A climate tile (HAK-144, ADR-032). At 4×2 a power chip, the gear and the name with the unit's mode and room
+ * A climate tile (HAK-144, ADR-032). At 4×2 a power chip, the More button and the name with the unit's mode and room
  * temperature sit on the left; the right half is the target stepper in the split look. At 4×4 the top half has the
- * power chip, name, state and gear; the middle the room temperature beside a row of up to four mode chips; the
+ * power chip, name, state and More button; the middle the room temperature beside a row of up to four mode chips; the
  * bottom half is two regions split by a hairline, the fan-mode list stepper on the left (only when the unit reports
  * fan modes and takes setFanMode) and the target stepper on the right. At 2×2 the tile is the target stepper with the
  * name, and at 2×1 a target capsule. The stepper keeps to the unit's own range and step.
@@ -337,8 +337,8 @@ export function Climate({ input, name, modes: chosen }: ClimateOptions): Layouts
     Label('Off', { when: not(isOn), lines: 1 }),
     Label(fallback(match(field('mode'), doing), 'On'), { when: isOn, lines: 1 }),
   ]), { gap: 1 })
-  // The gear is a placeholder for the detail pane: an icon, never a control (hidden from screen readers, not focusable).
-  const gear = Icon('settings')
+  // The More button opens the widget's drawer (HAK-143): mode, fan and swing. It draws only when the package declares one.
+  const more = More()
   const power = () => Toggle(input, 'setPower', isOn, { presentation: 'chip', icon: { name: 'power' } })
   // A mode chip sends setMode with its mode. The current mode, while the unit is on, sits on the selected disc.
   const modeChip = (selected: boolean) => ButtonNode(input, 'setMode', {
@@ -351,7 +351,7 @@ export function Climate({ input, name, modes: chosen }: ClimateOptions): Layouts
     '2x2': target('vertical', [Title(name, { lines: 1 })]),
     '4x2': HStack([
       VStack([
-        HStack([power(), Spacer(), gear], { gap: 0 }),
+        HStack([power(), Spacer(), more], { gap: 0 }),
         Spacer(),
         VStack([Title(name, { lines: 1 }), state], { gap: 0 }),
       ], { gap: 0 }),
@@ -360,7 +360,7 @@ export function Climate({ input, name, modes: chosen }: ClimateOptions): Layouts
     // The upper half (header, then the room temperature beside the mode row) and the row of regions each take half the tile.
     '4x4': VStack([
       VStack([
-      HStack([power(), VStack([Title(name, { lines: 1 }), stateWord], { gap: 0 }), Spacer(), gear], { gap: 3.5 }),
+      HStack([power(), VStack([Title(name, { lines: 1 }), stateWord], { gap: 0 }), Spacer(), more], { gap: 3.5 }),
       Spacer(),
       HStack([
         VStack([Label('Current', { when: reported, lines: 1 }), Value(format.number(field('current'), { digits: 1, unit: '°' }), { role: 'title', weight: 'medium', when: reported })], { gap: 0 }),

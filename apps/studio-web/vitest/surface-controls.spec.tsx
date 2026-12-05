@@ -475,7 +475,7 @@ describe('nested regions', () => {
   })
 })
 
-describe('climate 1.2.0', async () => {
+describe('climate 1.3.0', async () => {
   const { default: builtins } = await import('@haku/sdk/builtins')
   const base = { isOn: true, mode: 'cool', modes: ['off', 'cool', 'heat', 'fan_only', 'auto'], current: 31.5, target: 24, unit: '°C', min: 16, max: 30, step: 0.5, fanMode: 'quiet', fanModes: ['quiet', 'auto'] }
   const all = ['setPower', 'setTarget', 'setMode', 'setFanMode']
@@ -558,14 +558,12 @@ describe('climate 1.2.0', async () => {
     expect(document.querySelectorAll(rule![1]!)).toHaveLength(0)
   })
 
-  it('draws the gear as a decorative icon on the 4×4 and the 4×2', () => {
-    const gearPath = displayIcons.settings.regular[0]
+  it('draws the More button where the gear was on the 4×4 and the 4×2 (1.3.0)', () => {
     for (const footprint of ['4x4', '4x2'] as const) {
       climate(footprint, base)
-      const gears = [...document.querySelectorAll('svg')].filter(svg => svg.querySelector('path')?.getAttribute('d') === gearPath)
-      expect(gears, footprint).toHaveLength(1)
-      expect(gears[0]).toHaveAttribute('aria-hidden', 'true')
-      expect(gears[0]!.closest('button, [tabindex], [role]')).toBeNull()
+      expect(screen.getAllByRole('button', { name: /^More settings for / }), footprint).toHaveLength(1)
+      const gearPath = displayIcons.settings.regular[0]
+      expect([...document.querySelectorAll('svg path')].filter(path => path.getAttribute('d') === gearPath), footprint).toHaveLength(0)
       cleanup()
     }
   })
