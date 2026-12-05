@@ -9,6 +9,7 @@ import { SplitFace } from './split-stepper.tsx'
 import { listOptions, optionLabel, stepOption } from './list-stepper.ts'
 import { clamp, decimals, dragSlop, fixed, isNumber, useHeld, useRangeGesture } from './range-gesture.ts'
 import { available, controlArgument, renderNode, Transition, valueLength, type Context } from './widget.tsx'
+import { feedbackFor } from '../index.tsx'
 
 export type SurfaceNode = Extract<V2WidgetNode, { type: 'toggle' | 'button' | 'slider' | 'stepper' }>
 type ArticleProps = HTMLAttributes<HTMLElement> & Record<`data-${string}`, unknown>
@@ -158,7 +159,7 @@ function SurfaceSlider({ node, context, path, article, note, region }: Props<'sl
   // Relative drag: the full tile length covers the full range, from wherever the finger starts.
   const range = useRangeGesture({
     reported, min: node.min, max: node.max, step: node.step, axis: node.axis, mode: 'relative',
-    interactive, ready, canSend: !!arg, live, feedback: context.feedback, onTap: toggle,
+    interactive, ready, canSend: !!arg, live, feedback: feedbackFor(context.feedback, node.input, node.action), onTap: toggle,
     onSend: next => context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg!]: next } }),
   })
   const { value, fraction, dragging } = range
@@ -209,7 +210,7 @@ function SurfaceStepper({ node: declared, context, path, article, note, region }
   // rather than showing the range's minimum as if it were the value.
   const known = isNumber(reported)
   const current = known ? reported : node.min
-  const settled = useHeld(reported, context.feedback)
+  const settled = useHeld(reported, feedbackFor(context.feedback, node.input, node.action))
   const value = settled.value ?? current
   // The latest local value, read by timers that outlive a render.
   const latest = useRef(value)

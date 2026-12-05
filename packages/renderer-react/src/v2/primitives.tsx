@@ -10,6 +10,7 @@ import { listOptions, optionLabel, stepOption } from './list-stepper.ts'
 import { fixed, useRangeGesture } from './range-gesture.ts'
 import { RangeTrack, type RangeState, type RangeStyle } from './range-track.tsx'
 import { available, controlArgument, renderNode, resolveColor, Transition, type Context } from './widget.tsx'
+import { feedbackFor } from '../index.tsx'
 
 const gapStyle = (gap: number | undefined, fallback = 1.5): CSSProperties => ({ gap: `calc(var(--hd2-space) * ${gap ?? fallback})` })
 const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
@@ -86,7 +87,7 @@ function Slider({ node, context, path }: { node: Extract<V2WidgetNode, { type: '
   const style: RangeStyle = node.presentation === 'bar' ? 'bar' : 'groove'
   const range = useRangeGesture({
     reported, min: node.min, max: node.max, step: node.step, axis: node.axis, mode: 'absolute',
-    interactive, ready, canSend: !!arg, live, feedback: context.feedback,
+    interactive, ready, canSend: !!arg, live, feedback: feedbackFor(context.feedback, node.input, node.action),
     onSend: next => context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg!]: next } }),
   })
   const shown = fixed(range.value, node.step)
@@ -351,7 +352,7 @@ function Progress({ node, context, common }: { node: Extract<V2WidgetNode, { typ
     && (node.seekable === undefined || truthy(evaluate(node.seekable, context.scope)))
   const range = useRangeGesture({
     reported, min: 0, max: timing?.duration ?? 1, step: 1, axis: node.axis, mode: 'absolute',
-    interactive: seekable, ready: seekable && context.scope.inputs[seek!.input]?.availability === 'ready', canSend: !!arg, feedback: context.feedback,
+    interactive: seekable, ready: seekable && context.scope.inputs[seek!.input]?.availability === 'ready', canSend: !!arg, feedback: seek ? feedbackFor(context.feedback, seek.input, seek.action) : undefined,
     onSend: next => context.onIntent?.({ instanceId: context.widget.id, inputKey: seek!.input, action: seek!.action, args: { [arg!]: next } }),
   })
   // A released position holds until the player confirms it, and the clock counts on from it while playing.

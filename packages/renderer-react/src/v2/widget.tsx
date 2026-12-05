@@ -316,10 +316,11 @@ export function valueLength(text: string) {
  * command finishes; a failure then shows the device's value again, with its tag.
  */
 function asked(input: V1RuntimeWidgetState['inputs'][string] | undefined, key: string, feedback?: LightFeedback) {
-  const intent = feedback?.intent
-  if (!input || intent?.inputKey !== key || !input.value || typeof input.value !== 'object' || Array.isArray(input.value)) return input
+  const intents = Object.values(feedback?.intents ?? {}).filter(intent => intent.inputKey === key)
+  if (!input || !intents.length || !input.value || typeof input.value !== 'object' || Array.isArray(input.value)) return input
   const value = input.value as Record<string, unknown>
-  const fields = Object.entries(intent.args).filter(([name]) => Object.hasOwn(value, name))
+  // Every action in flight on this input lays its arguments over the report, in the order they were asked for.
+  const fields = intents.flatMap(intent => Object.entries(intent.args).filter(([name]) => Object.hasOwn(value, name)))
   return fields.length ? { ...input, value: { ...value, ...Object.fromEntries(fields) } } : input
 }
 

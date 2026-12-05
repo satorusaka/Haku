@@ -9,6 +9,7 @@ import { Icon } from './primitives.tsx'
 import { controlLabel, useTap } from './surface-control.tsx'
 import { useHeld } from './range-gesture.ts'
 import { available, controlArgument, type Context } from './widget.tsx'
+import { feedbackFor } from '../index.tsx'
 
 type Node = Extract<V2WidgetNode, { type: 'segmented' }>
 type Segment = { value: string; label: string; icon?: string }
@@ -63,7 +64,7 @@ function pickedIcons(node: Node, context: Context): Record<string, string> {
 
 export function Segmented({ node, context, path, common }: { node: Node; context: Context; path: string; common: Record<string, unknown> }) {
   const reported = evaluate(node.value, context.scope)
-  const held = useHeld<string>(reported, context.feedback)
+  const held = useHeld<string>(reported, feedbackFor(context.feedback, node.input, node.action))
   const current = held.value ?? reported
   const arg = controlArgument(context, node.input, node.action)
   const options = segments(node, context)

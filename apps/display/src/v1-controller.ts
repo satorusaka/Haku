@@ -6,6 +6,7 @@ import type { DisplayIntent, LightFeedback as PowerFeedback } from '@haku/render
 import { clearV1Display, identifyV1Display, loadV1Display, saveV1Display } from './v1Cache.ts'
 import { v1Sync } from './v1Sync.ts'
 import { actionKey, v1DisplayView } from './v1View.ts'
+import { asking, CommandLanes, settled } from './command-feedback.ts'
 import type { V1DisplayView } from './v1View.ts'
 
 /** How long a command runs before its control says Sending. */
@@ -14,7 +15,7 @@ const sendingAfterMs = 3000
 // update: the server needs a newer display (R16). retired: the Owner retired this display (R17).
 type Mode = 'starting' | 'pairing' | 'waiting' | 'live' | 'offline' | 'update' | 'retired'
 type Session = Awaited<ReturnType<typeof displayV1.session>>
-type Pending = { id: string; wait: number; deadline: number; action: string }
+type Pending = { instanceId: string; key: string; wait: number; deadline: number }
 // Command outcome tags (display-runtime.md): FAILED is a danger, NO REPLY and MISMATCH warn, CANCELED keeps the last reported state.
 type Outcome = { message: string; tone?: 'warning' | 'danger' }
 const outcome: Record<Exclude<V1Command['status'], 'accepted' | 'dispatching'>, Outcome> = {
@@ -65,9 +66,10 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
   const ruleActive = cell(false)
   // What chose the page, for the R11 label; undefined when nothing did or the server didn't say.
   const rotationSignal = cell<V1Navigation['signal']>(undefined)
-  const commands = new Map<string, Pending>()
-  // The latest value a slider or stepper asked for while its previous command was in flight; it goes out next.
-  const nextCommands = new Map<string, DisplayIntent>()
+  // One lane per widget and action (HAK-143): another action goes out while one is in flight; the same action asked
+  // again with a value waits and goes out next. Timers per command id.
+  const lanes = new CommandLanes<DisplayIntent>()
+  const timers = new Map<string, Pending>()
   let session: Session | undefined
   let saved: Awaited<ReturnType<typeof loadV1Display>>
   let socket: WebSocket | undefined
@@ -100,12 +102,12 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
   }
 
   function clearCommands() {
-    for (const pending of commands.values()) {
+    for (const pending of timers.values()) {
       window.clearTimeout(pending.wait)
       window.clearTimeout(pending.deadline)
     }
-    commands.clear()
-    nextCommands.clear()
+    timers.clear()
+    lanes.clear()
     feedback.value = new Map()
   }
 
@@ -331,9 +333,8 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
           if (frame.type === 'navigation') applyNavigation(frame)
           if (frame.type === 'settings') onSettings?.({ version: frame.version, householdVersion: frame.householdVersion })
           if (frame.type === 'command.result' && view.value?.revisionId === frame.revisionId) {
-            for (const [instanceId, pending] of commands) {
-              if (pending.id === frame.commandId) finish(instanceId, pending.id, outcome[frame.outcome])
-            }
+            const pending = timers.get(frame.commandId)
+            if (pending) finish(pending.instanceId, pending.key, frame.commandId, outcome[frame.outcome])
           }
         } catch { active.close() }
       }
@@ -367,63 +368,52 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
     finally { pairing.value = false }
   }
 
-  const asked = ({ inputKey, action, args }: DisplayIntent) => ({ inputKey, action, args })
-
-  function finish(instanceId: string, id: string, result: Outcome) {
-    const pending = commands.get(instanceId)
-    if (pending?.id !== id) return
-    window.clearTimeout(pending.wait)
-    window.clearTimeout(pending.deadline)
-    commands.delete(instanceId)
-    feedbackFor(instanceId, result.message ? result : undefined)
-    const next = nextCommands.get(instanceId)
-    nextCommands.delete(instanceId)
+  function finish(instanceId: string, key: string, id: string, result: Outcome) {
+    const pending = timers.get(id)
+    if (pending) {
+      window.clearTimeout(pending.wait)
+      window.clearTimeout(pending.deadline)
+      timers.delete(id)
+    }
+    if (lanes.inFlight(instanceId, key)?.id !== id) return
+    const next = lanes.finish(instanceId, key, id)
+    feedbackFor(instanceId, settled(feedback.value.get(instanceId), key, result))
     if (next) void command(next)
   }
 
   async function command(intent: DisplayIntent) {
     const { instanceId } = intent
     const current = view.value
-    if (!ready.value || !current?.allowedActions.get(instanceId)?.has(actionKey(intent.inputKey, intent.action))) return
-    const inFlight = commands.get(instanceId)
-    if (inFlight) {
-      // A level dragged or stepped further, a switch tapped again or another mode chosen while the last command is in
-      // flight: keep the latest and send it next, so the final value always lands and nothing waits on Sending. The
-      // widget shows the latest straight away. Button presses (no value) are dropped as before.
-      const values = Object.values(intent.args)
-      if (inFlight.action === actionKey(intent.inputKey, intent.action) && values.length && values.every(value => ['number', 'boolean', 'string'].includes(typeof value))) {
-        nextCommands.set(instanceId, intent)
-        const [only] = values
-        const requested = values.length === 1 && typeof only === 'boolean' ? only : feedback.value.get(instanceId)?.requested
-        feedbackFor(instanceId, { ...feedback.value.get(instanceId), requested, intent: asked(intent) })
-      }
-      return
-    }
-    const revisionId = current.revisionId
+    const key = actionKey(intent.inputKey, intent.action)
+    if (!ready.value || !current?.allowedActions.get(instanceId)?.has(key)) return
     const id = crypto.randomUUID()
-    // A toggle shows its requested state while the command is in flight.
-    const [only] = Object.values(intent.args)
-    const requested = Object.keys(intent.args).length === 1 && typeof only === 'boolean' ? only : undefined
+    const started = lanes.start(instanceId, key, intent, id)
+    // A level dragged or stepped further, a switch tapped again or another option chosen while the last command for
+    // that action is in flight: keep the latest and send it next, so the final value always lands and nothing waits on
+    // Sending. The widget shows the latest straight away. A press with no value is dropped. Another action goes now.
+    if (started === 'drop') return
     // The widget shows what was asked for until the command settles (optimistic rendering).
-    feedbackFor(instanceId, { requested, intent: asked(intent) })
+    feedbackFor(instanceId, asking(feedback.value.get(instanceId), intent))
+    if (started === 'queue') return
+    const revisionId = current.revisionId
     // Sending shows only for a command that takes a while: most land well inside 3 s, and the control already shows the value.
     const wait = window.setTimeout(() => {
-      if (commands.get(instanceId)?.id === id) feedbackFor(instanceId, { ...feedback.value.get(instanceId), pending: true })
+      if (lanes.inFlight(instanceId, key)?.id === id) feedbackFor(instanceId, { ...feedback.value.get(instanceId), pending: true })
     }, sendingAfterMs)
     const deadline = window.setTimeout(async () => {
       const result = await displayV1.command(id, AbortSignal.timeout(2000)).catch(() => undefined)
       const status = result?.status
-      finish(instanceId, id, status && status in outcome ? outcome[status as keyof typeof outcome] : outcome.unknown)
+      finish(instanceId, key, id, status && status in outcome ? outcome[status as keyof typeof outcome] : outcome.unknown)
     }, 8000)
-    commands.set(instanceId, { id, wait, deadline, action: actionKey(intent.inputKey, intent.action) })
+    timers.set(id, { instanceId, key, wait, deadline })
     try {
       const accepted = await displayV1.sendCommand({ ...intent, commandId: id, revisionId }, AbortSignal.timeout(6000))
-      if (accepted.status in outcome) finish(instanceId, id, outcome[accepted.status as keyof typeof outcome])
+      if (accepted.status in outcome) finish(instanceId, key, id, outcome[accepted.status as keyof typeof outcome])
     } catch (error) {
-      if (commands.get(instanceId)?.id !== id || !(error instanceof RequestError)) return
+      if (lanes.inFlight(instanceId, key)?.id !== id || !(error instanceof RequestError)) return
       if (error.status === 410) void ended(error)
       else if (error.problem.code === 'REVISION_CHANGED') reconnect()
-      else if (error.status < 500) finish(instanceId, id, error.problem.code === 'CONTROL_NOT_ALLOWED' ? { message: 'Not allowed', tone: 'danger' } : { message: 'Rejected', tone: 'danger' })
+      else if (error.status < 500) finish(instanceId, key, id, error.problem.code === 'CONTROL_NOT_ALLOWED' ? { message: 'Not allowed', tone: 'danger' } : { message: 'Rejected', tone: 'danger' })
     }
   }
 

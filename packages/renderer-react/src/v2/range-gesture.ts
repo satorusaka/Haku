@@ -27,7 +27,8 @@ export function useHeld<T extends number | string = number>(reported: unknown, f
   const [value, setValue] = useState<T | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const sent = useRef<T | null>(null)
-  const busy = !!feedback?.intent
+  // The feedback is the control's own (feedbackFor): busy while its command is in flight, failed when it failed.
+  const busy = !!feedback?.intents && Object.keys(feedback.intents).length > 0
   const failed = !!feedback?.message
   const release = () => { clearTimeout(timer.current); sent.current = null; setValue(null) }
   useEffect(() => { if (value !== null && reported === value) release() }, [reported, value])

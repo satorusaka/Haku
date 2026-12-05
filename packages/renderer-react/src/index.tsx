@@ -11,9 +11,33 @@ export type DisplayIntent = Pick<V1CommandRequest, 'instanceId' | 'inputKey' | '
  * A widget's command state. `requested` is a switch's asked-for state; `intent` is the latest action asked for while a
  * command for it is in flight or queued, so controls and lines show what was asked for until the device settles it.
  */
+/**
+ * What a widget's commands are doing (optimistic rendering). `intents` and `failures` are kept per action, keyed by
+ * `feedbackKey`, so two changes in flight (fan, then swing, in the More drawer) each show; `message` and `tone` are the
+ * latest outcome, which the tile's state line shows. `requested` is the state a toggle asked for.
+ */
 export type LightFeedback = {
   requested?: boolean; pending?: boolean; message?: string; tone?: StatusTone
-  intent?: { inputKey: string; action: string; args: Record<string, unknown> }
+  intents?: Record<string, { inputKey: string; action: string; args: Record<string, unknown> }>
+  failures?: Record<string, { message: string; tone?: StatusTone }>
+}
+/** The key of one action's intent and failure in LightFeedback: `<input>/<action>`, as the display keys its grants. */
+export const feedbackKey = (inputKey: string, action: string) => `${inputKey}/${action}`
+/**
+ * A widget's feedback seen by one control: only its own action's intent, and its own failure as the message. A
+ * control lets go of its held value when its own command finishes or fails, not another's.
+ */
+export function feedbackFor(feedback: LightFeedback | undefined, inputKey: string, action: string): LightFeedback | undefined {
+  if (!feedback) return undefined
+  const key = feedbackKey(inputKey, action)
+  const intent = feedback.intents?.[key]
+  const failure = feedback.failures?.[key]
+  if (!intent && !failure) return undefined
+  return {
+    ...(intent ? { intents: { [key]: intent } } : {}),
+    ...(failure ? { message: failure.message, ...(failure.tone ? { tone: failure.tone } : {}) } : {}),
+    ...(feedback.pending && intent ? { pending: true } : {}),
+  }
 }
 export type StatusTone = 'neutral' | 'warning' | 'danger'
 
