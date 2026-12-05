@@ -1,6 +1,6 @@
 # ADR-035 · Declared widget settings
 
-**Status** · Proposed, 3 December 2026 (declared settings and Climate design, approved by the project owner). Amends [ADR-031](ADR-031-widget-sdk-and-style-system.md) (the `settingDefaults` field) and [ADR-033](ADR-033-generic-controls-and-basic-widgets.md) (the rule for icon settings).
+**Status** · Accepted by the project owner on 5 December 2026 (proposed 3 December with the declared settings and Climate design). Amends [ADR-031](ADR-031-widget-sdk-and-style-system.md) (the `settingDefaults` field) and [ADR-033](ADR-033-generic-controls-and-basic-widgets.md) (the rule for icon settings).
 
 ## Context
 
