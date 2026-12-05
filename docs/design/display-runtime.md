@@ -58,7 +58,10 @@ The [display contract](../decisions/ADR-012-mvp-display-contract.md) governs cac
 
 ## Chrome
 
-- Pages follow the finger, or a mouse drag, and snap (ADR-029). A drag may start on a widget button; it pages and the button isn't pressed. Sliders and steppers keep their own drags.
+- Pages follow the finger, a mouse drag or a two-finger trackpad swipe, and snap (ADR-029). A drag may start on a widget button; it pages and the button isn't pressed. Sliders and steppers keep their own drags.
+- A release pages if it moved 120 px (18% of a narrow screen), or if it was a flick: faster than 0.35 px/ms over its last 100 ms and at least 16 px. A flick back against a long drag snaps back. A swipe that catches a page still sliding carries on from where it is: a flick goes one page further the way it was thrown, a slow release goes to the nearest page. Past the first page or Settings the page resists. A trackpad swipe releases 120 ms after its last event, and its momentum tail never pages again.
+- The current page, its neighbours, a page sliding out and Home stay mounted on one track, so a swipe never reloads a widget, a cover or a background, and fetches no snapshot. A Smart rotate or idle page change shows at once and ends any drag. Leaving a Smart rotate page reloads the revision quietly, without marking widgets loading. With reduced motion, pages change at once.
+- A new Media cover keeps the old one and its tint on screen until it has decoded; a cover that fails shows the music note.
 - While a drag pulls the page aside, the page it would go to follows it in from that side. Pages on the display default background share one background layer that stays still while their content slides; a page with its own background, and Settings, carry theirs along.
 - One glass toolbar floats at the bottom centre: previous, Home, page dots, Settings, next, with icons. It shows for 3 seconds after a tap in the 32 px zone at the left, right or bottom edge, while the mouse is near the bottom, during a drag, and on keyboard focus. It stays hidden at rest.
 - Notices (Reconnecting, Offline, Catching up, Rule, Idle return, Calibration) are a glass pill at the top centre over the widgets.
@@ -66,7 +69,7 @@ The [display contract](../decisions/ADR-012-mvp-display-contract.md) governs cac
 - The screen saver shows its Full Page widget (Clock by default) after the idle time. The first touch only wakes the display. Idle return, Smart rotate and the screen saver never land on Settings.
 - Appearance follows the display's mode. Automatic uses the server's sunrise and sunset schedule, falling back to the custom times past the week it covers. A page's surface and rendering override the display's.
 - Night dimming lowers brightness to its level between dark and light times, and widgets show their Ambient variant while dimmed.
-- Backgrounds (ADR-005) sit under the widgets: a colour, an uploaded image at the smallest rendition that covers the screen, or a Paper shader drawn at 30 fps at most. Low power and reduced motion hold shaders on a still frame, and Low power loads the 640 px image. Without WebGL 2 a shader shows a gradient of its colours.
+- Backgrounds (ADR-005) sit under the widgets: a colour, an uploaded image at the smallest rendition that covers the screen, or a Paper shader drawn at 30 fps at most. Low power and reduced motion hold shaders on a still frame, and Low power loads the 640 px image. A shader holds its frame while its page moves and carries on from it when the page settles. Without WebGL 2 a shader shows a gradient of its colours.
 - Keyboard and remote focus is a 2 px key-coloured ring 4 px outside the widget.
 
 Test bright and dark imagery, low-powered devices and the intended viewing distance. Favour stable values and restrained animation, and keep an opaque fallback for blur.
