@@ -1,0 +1,54 @@
+# ADR-039 · More drawer: system-drawn rows
+
+**Status** · Accepted by the project owner on 5 December 2026. Supersedes the "More drawer (next slice)" section of [ADR-032](ADR-032-surface-controls-and-widget-finish.md#more-drawer-next-slice) and the `detail` row in its table. Design reference: Haku DS, page "More drawer · exploration" (rows "A refined", "Placement" and the four theme rows). Design: [More drawer](../superpowers/specs/2026-12-05-more-drawer-design.md). Work: [HAK-143](https://linear.app/haku-displays/issue/HAK-143).
+
+## Context
+
+Some settings don't fit on a tile, such as Climate's mode, fan and swing. ADR-032 planned a widget-authored `detail` layout that the system would draw beside the widget or full screen. That gives every widget its own drawer to design, budget and theme, and the look drifts from widget to widget. The owner wants the drawer designed by the system, so widget and extension authors say what goes in it and never how it looks.
+
+## Decision
+
+### Rows as data
+
+A package may declare a top-level `drawer`, shared by all its layouts: an optional `title` expression and up to 4 `sections`, each with an optional `label`, a `when` and its rows. A drawer holds at most 8 rows (a `pair` counts as 2), and labels are at most 24 characters. A row is one of:
+
+- `choice`: one option from a list, with the option fields and validator rules of `segmented` (`options`, `where`, `labels`, `icons`, `iconSetting`), but not `limit`, `arrangement` or `show`, since the system decides how it draws;
+- `pair`: two choices side by side, such as swing up/down and left/right;
+- `stepper` and `toggle`, under the rules of the controls of the same name.
+
+Every row and section may take `when`. A row hides when `when` is false, when its unit doesn't take its action, or (for a choice) when it has no options; a section with no visible rows hides; a pair left with one half draws that half as a full-width choice.
+
+### The More button and long-press
+
+A layout opens the drawer with a `more` node, a `more-horizontal` glyph button (24 px glyph, 44 px target) named "More settings for {title}". A layout has at most one, it may not sit inside a control's content, and a package with a `more` node must declare a drawer. The title is the drawer's `title`, else the tile's label.
+
+Holding still for 500 ms anywhere on a tile whose widget has a drawer also opens it, in every layout, including layouts with no More button. A long-press cancels the tap of the control under the finger, so a held button sends nothing. On a slider, moving first (8 px) starts the drag and holding still opens the drawer. A stepper's − and + keep hold-to-repeat and never open the drawer. With no visible rows, the More button hides and takes no space, and long-press does nothing.
+
+### The drawer
+
+The Display Runtime draws it on Base UI's Dialog (focus trap, Escape, outside press, scroll lock), with Haku's own look and no coss:
+
+- centred, 462 px wide at zoom 1, scaled with the page zoom and never closer than 15 px to the screen's sides, as tall as its content up to the screen height less 80 px;
+- over a dim of black at 65%, closed by ✕, the dim, Escape, or the widget going away;
+- a choice of up to 5 options draws as a recessed track with a raised thumb and LED labels; 6 or more, and each half of a pair, as a raised select row with a next-page keycap that opens a list page. The list page slides in, scrolls inside a recessed well with 44 px options, opens on the current option, and slides back 250 ms after a choice. A drawer whose only row is a long choice opens on its list and stays open after a choice. Reduced motion and Low power swap pages without the slide.
+
+Every change is sent at once, on the tile's command path: no Done or Apply. Feedback is kept per input and action, so two quick changes each keep their own pending value and failure mark.
+
+### Climate 1.3.0
+
+Climate's More button replaces the placeholder gear on 4×4 and 4×2; 2×2 and 2×1 open the drawer by long-press. The drawer holds Mode (every mode the unit offers except off, named and drawn as the Modes setting names them), Fan, and Swing as a pair of up/down and left/right.
+
+## Alternatives
+
+- **A `detail` layout per widget (ADR-032's plan).** Fully flexible, but each widget designs, budgets and themes its own drawer. Rejected: the owner wants the drawer system-designed.
+- **Anchored beside the tile.** Keeps the drawer near its widget, but its side and edge depend on where the tile sits, and it leaves less height for long lists. Compared with centred on an 800 × 480 page and parked.
+- **coss Dialog for the shell.** Less to build, but coss stays out of the Display Runtime and shared renderer (AGENTS.md). Base UI is used directly.
+- **For long choices:** a keycap grid, a row that expands in place and a dropdown over the drawer were drawn in Sketch. The list page was chosen: it takes any length and stays inside the drawer's frame.
+
+## Consequences
+
+- Authors get four row kinds and nothing else. A setting that needs another kind needs a new row kind in the format, the renderer and this ADR.
+- Two widgets with the same rows draw the same drawer, in every theme, from one set of tokens (`--hd2-drawer-*`).
+- Climate's 2×2 and 2×1 are made entirely of stepper halves, and a stepper's − and + keep hold-to-repeat, so long-press can't open the drawer from them. Their drawer stays reachable from the 4×2 and 4×4 until the owner decides otherwise.
+- Anchored placement is parked, not rejected. If a large display makes a centred drawer read as detached from its tile, revisit it.
+- The drawer isn't opened in Studio's editor canvas. Studio's settings panel is where the Owner configures the widget.

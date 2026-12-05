@@ -39,6 +39,7 @@
 | [ADR-036 · Device parts and option icons from the integration](ADR-036-device-parts-and-option-icons.md) | Accepted on 4 December 2026. Amends the generic controls (ADR-033), the adapter resource description (ADR-016) and the capability schema language (ADR-031). |
 | [ADR-037 · Split the Studio and Display icon system](ADR-037-split-icon-system.md) | Accepted on 4 December 2026. Supersedes ADR-034 and amends ADR-031 and ADR-032. |
 | [ADR-038 · Inline sliders: groove and bar](ADR-038-inline-sliders-groove-and-bar.md) | Accepted on 5 December 2026. Amends sliders inside tiles and the touch-target rule (ADR-032); adds seek to `media.playback.v1`. |
+| [ADR-039 · More drawer: system-drawn rows](ADR-039-more-drawer-system-drawn-rows.md) | Accepted on 5 December 2026. Supersedes ADR-032's More drawer plan and its `detail` layout. |
 
 **Proposed** awaits a decision. **Accepted** records a decision approved by the project owner. **Superseded** remains as history and links to its replacement. **Rejected** records a considered decision that was declined.
 

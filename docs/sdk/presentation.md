@@ -49,6 +49,7 @@ A version 2 package has these parts:
 | `container` | `shape` (`standard`, or `capsule` on one-row or one-column footprints) and `background` (system, palette colour, a colour from an expression over the inputs, gradient or image). An expression colour is #rrggbb, such as a weather condition passed through `match`, or an image URL whose average colour is taken (album artwork, darkened and quietened so the cover stays brightest); `fallback: { "palette": "<name>" }` paints the tile while there is no usable colour, so a widget that is always tinted never shows the system surface. A colour or gradient is clamped to mid brightness (OKLCH lightness 0.40 to 0.56, chroma up to 0.13, then darkened until white passes 4.5:1), keeps the same look in every appearance, Glass, Tinted and Low power, gets the satin finish on top and always takes white text (ADR-032). A colour or image background may take a `when` expression; while it is false the tile shows the system surface (Media with nothing playing) |
 | `assets` | Bundled monochrome SVG icons, plus image paths under `assets/` |
 | `layouts` | One entry per footprint (`"2x2"`, `"1x1"`, or `"full"` for Full Page), each with a `root` tree and optional `ambient` and `interactive` variants. A layout may set its own `background`, with the same kinds as `container`, in place of the container's for that footprint (Media 4×4 sets the artwork full-bleed). Full Page layouts declare named `slots` |
+| `drawer` | Optional. Rows the More drawer shows, shared by every layout. See [More drawer](#more-drawer) |
 
 Nodes come from five families:
 - **Layout:** `stack`, `grid`, `overlay`, `well`, `spacer`
@@ -59,7 +60,7 @@ An `icon` (on an icon node, a chip toggle or a button) is `{ "name": … }` from
 The renderer draws Haku names as Material Symbols Rounded ([ADR-037](../decisions/ADR-037-split-icon-system.md)). Outline is the default. An icon node can set `fill` for a state the glyph shows, such as `{ "bind": "lock.isLocked" }`. Lit switch, slider and chip icons use Fill. A line-only Material glyph keeps its outline in both switch states. Media transport is always filled. Bundled icons draw as supplied.
 - **Data:** `repeat`, `gridRepeat`
 - **Drawing:** `shape`, `ring`, `bar`, `sparkline`, `chart`
-- **Controls:** `toggle`, `button`, `slider`, `stepper`
+- **Controls:** `toggle`, `button`, `slider`, `stepper`, `segmented`, `more`
 
 Surface controls ([ADR-032](../decisions/ADR-032-surface-controls-and-widget-finish.md)): a control at a layout root owns the whole tile. It takes `content` (up to 8 nodes, no controls inside) drawn on the surface. A toggle lights the surface, or with `presentation: "chip"` only its icon chip. A slider takes an `axis` and an optional `tap` that toggles power, and a stepper takes an `axis` and a `unit`. A control layout on one row or one column is a capsule; every other layout is a rounded rectangle. `v2LayoutShape(manifest, footprint)` decides, and a layout may set `shape` to override it where the footprint allows. Controls inside a larger tile, such as Media transport, are flat target regions sized by the 1u guideline; a button with `presentation: "pill"` is instead a filled capsule with its label, or a round filled button when it has no label. A control with `content` may also be a region of the tile: a child of the root horizontal stack, or of a horizontal stack that is a direct child of a vertical root (rows of regions). It owns its part of the tile to the edges and is split from its sibling by a centred hairline (the Climate target); a vertical stepper region steps up in its upper half and down in its lower half. Any other depth is rejected with "Only children of the root horizontal stack, or of a horizontal stack directly inside a vertical root, can be regions." A toggle nested in a tile with `presentation: "chip"` and an `icon` draws as a round power chip. A stepper's `limits` (`min`, `max`, `step` expressions) narrow its bounds at runtime to what the device reports.
 
@@ -169,6 +170,40 @@ A segmented node can set `showSetting` to the name of a fixed, non-nullable `cho
 **Nested regions.** See Surface controls above and the amendment to [ADR-032](../decisions/ADR-032-surface-controls-and-widget-finish.md).
 
 **Icons.** The climate controls use the Haku names `chevron-up`, `chevron-down`, `climate-auto` and `heat-cool`. The shared renderer supplies their artwork.
+
+### More drawer
+
+[ADR-039](../decisions/ADR-039-more-drawer-system-drawn-rows.md) adds a drawer for settings that don't fit on the tile. The package lists the rows as data; the Display Runtime draws every drawer the same way ([Display Runtime](../design/display-runtime.md#more-drawer)).
+
+```json
+"drawer": {
+  "title": { "bind": "setting.label" },
+  "sections": [
+    { "label": "Mode", "rows": [{ "kind": "choice", "label": "Mode", "input": "climate", "action": "setMode",
+      "value": { "bind": "climate.mode" }, "options": { "bind": "climate.modes" },
+      "where": { "op": "compare", "cmp": "ne", "args": [{ "bind": "item" }, "off"] } }] },
+    { "label": "Swing", "rows": [{ "kind": "pair", "rows": [
+      { "kind": "choice", "label": "Up/down", "input": "climate", "action": "setSwing", "value": { "bind": "climate.swing" }, "options": { "bind": "climate.swingModes" } },
+      { "kind": "choice", "label": "Left/right", "input": "climate", "action": "setSwingHorizontal", "value": { "bind": "climate.swingHorizontal" }, "options": { "bind": "climate.swingHorizontalModes" } }] }] }
+  ]
+}
+```
+
+| Row | Holds | Draws as |
+| --- | --- | --- |
+| `choice` | `label`, `input`, `action`, `value`, `options`, and optional `where`, `labels`, `icons`, `iconSetting`, under the `segmented` rules | A segmented track for up to 5 options; a select row that opens a list page for 6 or more |
+| `pair` | Two `choice` rows | Two select rows side by side; one half alone draws full width |
+| `stepper` | `label`, `input`, `action`, `value`, `min`, `max`, optional `step` (1), `unit`, `limits` | Label, value and − / + keycaps |
+| `toggle` | `label`, `input`, `action`, `value` | Label and a lit switch |
+
+- **Limits:** at most 4 sections and 8 rows (a `pair` counts as 2). Section and row labels are at most 24 characters.
+- **Visibility:** every section and row may take `when`. A row also hides when the unit doesn't take its action or a choice has no options; a section with no rows left hides.
+- **Title:** `title`, else the widget's `label` setting as the tile shows it.
+- **Sending:** each change is sent at once, as on the tile. Pending values and failure marks are kept per input and action.
+
+A layout opens the drawer with `{ "type": "more" }`, a glyph button named "More settings for" the title. Validation rejects a `more` node without a `drawer` ("Declare a drawer for the More button to open."), a second one in a layout ("A layout has at most one More button.") and one inside a control's `content`. Long-press (500 ms, held still) opens the drawer from any layout of a widget that has one, except on a stepper's − and +, which keep hold-to-repeat. With no visible rows the button hides and long-press does nothing.
+
+`@haku/sdk` builds these with `More()`, `Section(label, rows, { when })`, `Choice(label, input, action, value, options, { where, labels, icons, iconSetting, when })`, `Pair(first, second)`, `DrawerStepper(label, input, action, value, { min, max, step }, { unit, limits })` and `DrawerToggle(label, input, action, value)`, passed to `defineWidget` as `drawer: { sections: [...] }`.
 
 ### Visual change for packages published before ADR-032
 

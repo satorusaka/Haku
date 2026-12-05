@@ -71,6 +71,31 @@ The [display contract](../decisions/ADR-012-mvp-display-contract.md) governs cac
 
 Test bright and dark imagery, low-powered devices and the intended viewing distance. Favour stable values and restrained animation, and keep an opaque fallback for blur.
 
+## More drawer
+
+The More drawer ([ADR-039](../decisions/ADR-039-more-drawer-system-drawn-rows.md)) holds the settings that don't fit on a tile. The widget lists its rows; the runtime draws every drawer the same way. It opens from the tile's More button or a 500 ms long-press, and never in Studio's editor canvas. Design reference: Haku DS, page "More drawer · exploration".
+
+- **Shell:** Base UI's Dialog with Haku's look, centred, 462 px wide at zoom 1 (scaled with the zoom, at least 15 px from the screen's sides), as tall as its rows up to the screen height less 80 px. It has the widget finish (satin and rim, blurred on Glass), a header with the title and a bare ✕, and a hairline below. There are no footer buttons: each change is sent as it's made.
+- **Dim:** black at 65% over the page, which doesn't swipe or scroll. ✕, a tap on the dim, Escape, or the widget going away closes the drawer. The release of the long-press that opened it doesn't close it.
+- **Rows:** sections run top to bottom under small Geist Mono captions. A choice of up to 5 options is a recessed track with a raised neutral thumb and an LED under each label, lit in the key colour for the current option. Longer choices, and each half of a pair, are raised select rows (caption, current value and a recessed next-page keycap). A full-width select row under a section of the same name drops its caption. Steppers have − / + keycaps; toggles a lit switch. Targets are at least 44 px.
+- **List page:** a select row opens its options in a recessed well, 44 px each, the current one a raised thumb with a lit LED. The header shows a back keycap and "TITLE · SECTION" over the row's label. The list opens on the current option, scrolls inside the well with a fade on any side that has more, and slides back 250 ms after a choice. A drawer whose only row is a long choice opens on its list and stays open after a choice.
+- **Motion:** pages slide in 250 ms. Reduced motion and Low power swap them at once.
+- **Sending:** as on the tile: the change shows at once, reverts with the row's status mark if it fails, and every row is disabled while the device is unavailable.
+
+The drawer's parts take their colours from `--hd2-drawer-*`, from the Haku DS boards; its surface, rim, hairline and text use the theme's widget finish.
+
+| Token | Solid dark | Solid light | Glass dark | Glass light |
+| --- | --- | --- | --- | --- |
+| `--hd2-drawer-well` (track, list, keycap well) | `#0d0e10` | `#d4d4d0` | `#00000059` | `#10121414` |
+| `--hd2-drawer-inset` (the well's inner shadow) | `#000000b3` | `#10121433` | `#00000080` | `#10121426` |
+| `--hd2-drawer-thumb-top` / `-bottom` | `#3d3f44` / `#2a2c30` | `#ffffff` / `#f7f7f5` | `#ffffff2e` / `#ffffff1a` | `#ffffffe6` / `#ffffffb3` |
+| `--hd2-drawer-thumb-highlight` | `#ffffff38` | `#ffffff` | `#ffffff38` | `#ffffff` |
+| `--hd2-drawer-raised-top` / `-bottom` (select rows, keycaps) | `#2a2c30` / `#1f2023` | `#f7f7f5` / `#ebebe8` | `#ffffff1a` / `#ffffff0d` | `#ffffffb3` / `#ffffff80` |
+| `--hd2-drawer-raised-highlight` | `#ffffff26` | `#ffffffe6` | `#ffffff26` | `#ffffffcc` |
+| `--hd2-drawer-led-off` | `#ffffff29` | `#10121426` | `#ffffff29` | `#10121426` |
+
+A lit LED is the key colour (`#54d8f4` by default) with `--hd2-led-glow`, which Low power and night dimming turn off.
+
 ## Settings in Studio
 
 Display settings open in a sheet from the display's row menu, its page and the editor's Display inspector (ADR-030). They save as they change and reach the display over its settings stream, so they never wait for publishing. The sheet groups Look (appearance, surface, widget colour, key colour, corners, Low power), Screen (brightness, night dimming, orientation, fit), Behaviour (Return to Home, screen saver) and About (reported screen, settings PIN). Only the Owner sets the PIN and the household location; Editors see whether a PIN is on.
