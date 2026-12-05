@@ -2,19 +2,18 @@ import { useId, type ReactNode } from "react"
 import { InspectorSections } from "./inspector-sections"
 import type { GridProfile, Orientation, V1Background, V1Configuration } from "@haku/contracts"
 import {
+  Add01Icon,
+  ArrowRight01Icon,
   BulbIcon as LightbulbIcon,
   DashboardSquare01Icon as SquaresFourIcon,
   GridViewIcon as GridFourIcon,
   Image01Icon as ImageIcon,
   Maximize01Icon as CornersOutIcon,
-  PaintBoardIcon as PaletteIcon,
   Rotate01Icon as DeviceRotateIcon,
-  Settings02Icon as GearSixIcon,
 } from "@hugeicons/core-free-icons"
 import type { StudioGlyph } from "@/components/haku/icon"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
-import { Field, FieldLabel } from "@/components/ui/field"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { BackgroundPicker } from "@/features/backgrounds/background-picker"
 import { describeBackground } from "@/features/backgrounds/backgrounds"
@@ -24,17 +23,14 @@ import { findPlacement } from "./placement"
 import { widgetName } from "./widget-inspector"
 import { isLight, type WidgetCatalog } from "./catalog"
 import { PageZoomControl, ScreenControls } from "./screen-inspector"
-import { InspectorCard, PageCards } from "./page-cards"
+import { InspectorCard, inspectorList, PageCards } from "./page-cards"
 import type { Screen } from "./screen"
 
 /**
- * The display's settings the editor shows: the theme summary, and the display-wide background, which saves to the
- * display's settings right away rather than waiting for publishing.
+ * The display's settings the editor shows: a summary of its look and how to open the settings sheet, where they save
+ * right away rather than waiting for publishing.
  */
-export type DisplaySettingsEntry = {
-  summary: string | null; open: () => void
-  background?: V1Background | null; onBackground?: (background: V1Background | null) => void
-}
+export type DisplaySettingsEntry = { summary: string | null; open: () => void; background?: V1Background | null }
 /** What the background picker needs from the display's settings to preview shaders in the key colour. */
 export type PreviewStyle = { keyColor: string; appearance: "light" | "dark"; surface: "solid" | "glass"; rendering: "fullColor" | "tinted" }
 const fallbackPreview: PreviewStyle = { keyColor: "#54d8f4", appearance: "dark", surface: "solid", rendering: "fullColor" }
@@ -93,6 +89,21 @@ function Property({ icon, label, value }: { icon: StudioGlyph; label: string; va
   </div>
 }
 
+/** The display's look in one line, opening the settings sheet: theme and surface, then the background. */
+function DisplaySettingsCard({ entry, keyColor }: { entry: DisplaySettingsEntry; keyColor: string }) {
+  const detail = [entry.summary, entry.background !== undefined ? describeBackground(entry.background, "No background") : null].filter(Boolean).join(" · ")
+  return <div className="rounded-lg border border-haku-divider bg-haku-raised p-1">
+    <Button variant="ghost" className="h-auto min-w-0 justify-start gap-3 px-2.5 py-2 text-start font-normal" onClick={entry.open}>
+      <span aria-hidden className="size-4 shrink-0 rounded-full border border-black/10" style={{ backgroundColor: keyColor }} />
+      <span className="grid min-w-0 flex-1">
+        <span className="truncate">Display settings</span>
+        {detail && <span className="truncate text-xs text-haku-secondary" title={detail}>{detail}</span>}
+      </span>
+      <StudioIcon icon={ArrowRight01Icon} className="ms-auto shrink-0 text-haku-secondary" />
+    </Button>
+  </div>
+}
+
 /** The inspector shown when nothing on the canvas is selected. */
 export function DisplayInspector({ name, configuration, orientation, pages, onRevealPage, readOnly = true, reportedScreen, onChangeConfiguration, displaySettings, preview = fallbackPreview }: {
   name: string
@@ -114,38 +125,29 @@ export function DisplayInspector({ name, configuration, orientation, pages, onRe
       <h2 className="wrap-anywhere text-xl font-normal">{name}</h2>
       <p className="mt-1 font-mono text-xs text-haku-secondary">Display · {pages.length} {pages.length === 1 ? "page" : "pages"}</p>
     </div>
-    <InspectorSection title="Display">
+    <InspectorSection title="Screen">
       <Property icon={DeviceRotateIcon} label="Orientation" value={enabled.length ? enabled.map(item => orientationLabel[item]).join(" · ")
         : <span className="text-haku-tertiary">Not measured yet</span>} />
       {profile && !onChangeConfiguration && <Property icon={CornersOutIcon} label="Resolution" value={`${profile.widthCssPx} × ${profile.heightCssPx}`} />}
       {profile && <Property icon={GridFourIcon} label="Grid" value={`${profile.cols} × ${profile.rows}`} />}
-    </InspectorSection>
-    {onChangeConfiguration && enabled.length > 0 && <InspectorSection title="Screen">
-      <div className="grid gap-3">
+      {onChangeConfiguration && enabled.length > 0 && <div className="mt-2 grid gap-3">
         <ScreenControls configuration={configuration} orientation={orientation} reportedScreen={reportedScreen} readOnly={readOnly}
           labelClassName="text-sm text-haku-secondary" onChange={onChangeConfiguration} />
-      </div>
+      </div>}
+    </InspectorSection>
+    {displaySettings && <InspectorSection title="Appearance">
+      <DisplaySettingsCard entry={displaySettings} keyColor={preview.keyColor} />
+      <p className="text-xs text-haku-secondary">Saves to the display right away, without publishing.</p>
     </InspectorSection>}
     <InspectorSection title="Pages">
       <PageCards pages={pages} homePageId={configuration.homePageId} onReveal={onRevealPage}
         onReorder={!readOnly && onChangeConfiguration ? order => onChangeConfiguration({ ...configuration, pageOrder: order }) : undefined} />
     </InspectorSection>
-    <InspectorSection title="Appearance">
-      <Property icon={PaletteIcon} label="Display theme" value={displaySettings?.summary ?? <span className="text-haku-tertiary">—</span>} />
-      {displaySettings && <Button variant="outline" size="sm" className="justify-self-start" onClick={displaySettings.open}>
-        <StudioIcon icon={GearSixIcon} />Display settings…
-      </Button>}
-    </InspectorSection>
-    {displaySettings?.background !== undefined && <InspectorSection title="Background">
-      <BackgroundEditor value={displaySettings.background} noneLabel="None" preview={preview} readOnly={readOnly}
-        onChange={displaySettings.onBackground} />
-      <p className="text-xs text-haku-secondary">Shows behind pages without their own. Changes reach the display right away.</p>
-    </InspectorSection>}
   </InspectorSections>
 }
 
 /** The inspector shown when a page is selected. */
-export function PageInspector({ page, index, profile, orientation, readOnly, catalog, onSelectWidget, onChangePage, configuration, onChangeConfiguration, preview = fallbackPreview }: {
+export function PageInspector({ page, index, profile, orientation, readOnly, catalog, onSelectWidget, onAddWidget, onChangePage, configuration, onChangeConfiguration, preview = fallbackPreview }: {
   page: EditorPage
   /** For the page's zoom, which moves its placements onto a new grid. */
   configuration?: V1Configuration
@@ -156,6 +158,8 @@ export function PageInspector({ page, index, profile, orientation, readOnly, cat
   readOnly: boolean
   catalog: WidgetCatalog
   onSelectWidget: (widget: DraftWidget) => void
+  /** Opens the widget picker for this page; absent when read-only or the display is full. */
+  onAddWidget?: () => void
   onChangePage?: (page: EditorPage) => void
   preview?: PreviewStyle
 }) {
@@ -173,23 +177,10 @@ export function PageInspector({ page, index, profile, orientation, readOnly, cat
       </p>}
     </div>
     <div className="grid gap-5">
-    <Field className="items-stretch gap-1.5">
-      <FieldLabel id="editor-layout-label" className={inspectorLabel}>Layout</FieldLabel>
-      <Select items={[{ value: "grid", label: "Grid" }]} value="grid" disabled={readOnly}>
-        <SelectTrigger aria-labelledby="editor-layout-label"><SelectValue /></SelectTrigger>
-        <SelectPopup alignItemWithTrigger={false}><SelectItem value="grid">Grid</SelectItem></SelectPopup>
-      </Select>
-    </Field>
-    {configuration && onChangeConfiguration && <PageZoomControl configuration={configuration} pageId={page.id} readOnly={readOnly}
-      labelClassName={inspectorLabel} onChange={onChangeConfiguration} />}
+      <Property icon={GridFourIcon} label="Layout" value="Grid" />
+      {configuration && onChangeConfiguration && <PageZoomControl configuration={configuration} pageId={page.id} readOnly={readOnly}
+        labelClassName={inspectorLabel} onChange={onChangeConfiguration} />}
     </div>
-    {page.widgets.length > 0 && <InspectorSection title="Widgets">
-      <ul aria-label="Widgets" className="grid grid-cols-1 gap-1.5">{page.widgets.map(widget => <li key={widget.id}>
-        <InspectorCard icon={isLight(catalog.get(widget.definitionId)) ? LightbulbIcon : SquaresFourIcon} label={widgetName(widget)}
-          trailing={findPlacement(page, orientation, widget.id) ? undefined : <span className="text-xs text-haku-secondary">Unplaced</span>}
-          onClick={() => onSelectWidget(widget)} />
-      </li>)}</ul>
-    </InspectorSection>}
     <InspectorSection title="Appearance">
       <div className="grid gap-4">
         <BackgroundEditor value={page.background} noneLabel="Display default" preview={preview} readOnly={readOnly}
@@ -203,5 +194,14 @@ export function PageInspector({ page, index, profile, orientation, readOnly, cat
         </>}
       </div>
     </InspectorSection>
+    {(page.widgets.length > 0 || onAddWidget) && <InspectorSection title="Widgets">
+      <ul aria-label="Widgets" className={inspectorList}>{page.widgets.map(widget => <li key={widget.id}>
+        <InspectorCard icon={isLight(catalog.get(widget.definitionId)) ? LightbulbIcon : SquaresFourIcon} label={widgetName(widget)}
+          trailing={findPlacement(page, orientation, widget.id) ? undefined : <span className="text-xs text-haku-secondary">Unplaced</span>}
+          onClick={() => onSelectWidget(widget)} />
+      </li>)}
+        {onAddWidget && <li><InspectorCard icon={Add01Icon} label="Add widget" onClick={onAddWidget} /></li>}
+      </ul>
+    </InspectorSection>}
   </InspectorSections>
 }

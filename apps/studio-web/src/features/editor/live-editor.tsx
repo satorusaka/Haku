@@ -32,7 +32,7 @@ import { migrateLights } from "./light-migration"
 import { parkRetiredMediaSize } from "./media-migration"
 import { appearanceSummary, editorStyle } from "@/features/displays/display-settings"
 import { needsScreen, recalibration } from "./screen"
-import { DisplaySettingsSheet, useSettingsSaver } from "@/features/displays/display-settings-sheet"
+import { DisplaySettingsSheet } from "@/features/displays/display-settings-sheet"
 
 export default function LiveEditor() {
   const { displayId = "" } = useParams()
@@ -105,7 +105,6 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, re
   const wide = useMediaQuery("(min-width: 1024px)")
   const editorHref = useHref(`/displays/${displayId}/editor`)
   const settings = useDisplaySettings(displayId)
-  const saveSettings = useSettingsSaver(displayId)
   const [settingsOpen, setSettingsOpen] = useState(false)
   // Placed Light widgets become Sliders and Switches (ADR-033); the change shows as unsaved until the Editor saves it.
   const [loaded] = useState(() => {
@@ -356,7 +355,7 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, re
       displayStyle={settings.data ? editorStyle(settings.data) : undefined}
       displaySettings={{
         summary: settings.data ? appearanceSummary(settings.data.settings) : null, open: () => setSettingsOpen(true),
-        background: settings.data?.settings.background, onBackground: background => saveSettings.mutate({ background }),
+        background: settings.data?.settings.background,
       }} readOnly={readOnly || publishing} viewConfiguration={publishedView} target={target} header={<>
         <ServerStatus status={ready === undefined ? "checking" : ready ? "online" : "offline"} />
         {wide && <StudioPreferences account={initials(session.account.username)} accountSettings onSignOut={session.signOut} />}

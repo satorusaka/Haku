@@ -2,7 +2,7 @@
 // how a layout uses the value.
 import type { V2Choices, V2FixedChoice, V2SettingDeclaration, V2SettingValue } from "@haku/contracts"
 import { displayIcons, HakuIcon } from "@haku/renderer-react"
-import { Checkbox } from "@/components/ui/checkbox"
+import { Switch } from "@/components/ui/switch"
 import { useRef, useState } from "react"
 import { UnfoldMoreIcon } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
@@ -79,9 +79,9 @@ export function SettingField({ name, declaration, value, onChange, context }: {
 }) {
   const labelId = `editor-setting-${name}`
   switch (declaration.kind) {
-    case "toggle": return <label className="flex items-center gap-2 wrap-anywhere">
-      <Checkbox checked={value === true} onCheckedChange={checked => onChange(checked === true)} />
+    case "toggle": return <label className="flex min-h-8 items-center justify-between gap-3 wrap-anywhere">
       {declaration.label}
+      <Switch checked={value === true} onCheckedChange={checked => onChange(checked === true)} />
     </label>
     case "hourCycle": return <div className="grid gap-1">
       <span id={labelId} className={fieldLabel}>{declaration.label}</span>

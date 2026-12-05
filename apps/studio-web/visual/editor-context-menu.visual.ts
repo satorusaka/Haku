@@ -15,7 +15,7 @@ test("right-click menus act on pages and widgets", async ({ page }, info) => {
   // Each item's accessible name leaves out its shortcut, which aria-keyshortcuts carries.
   const names = (list: typeof menu) => list.getByRole("menuitem").evaluateAll(items => items.map(item => item.childNodes.length
     ? [...item.childNodes].filter(node => !(node instanceof Element && node.getAttribute("aria-hidden"))).map(node => node.textContent).join("").trim() : ""))
-  expect(await names(menu)).toEqual(["Undo", "Redo", "Unplace", "Copy", "Duplicate", "Remove"])
+  expect(await names(menu)).toEqual(["Undo", "Redo", "Unplace", "Move to page", "Copy", "Duplicate", "Remove"])
   await expect(menu.getByRole("menuitem", { name: "Undo" })).toHaveAttribute("aria-disabled", "true")
   await expect(menu.getByRole("menuitem", { name: "Redo" })).toHaveAttribute("aria-keyshortcuts", /^(Meta|Control)\+Shift\+Z$/)
   await expect(menu.getByRole("menuitem", { name: "Copy" })).toHaveAttribute("aria-keyshortcuts", /^(Meta|Control)\+C$/)
@@ -28,7 +28,7 @@ test("right-click menus act on pages and widgets", async ({ page }, info) => {
   await page.getByRole("menuitem", { name: "Unplace" }).click()
   await expect(lamp.locator(".editor-parked-outline")).toHaveCount(1)
   await lamp.click({ button: "right" })
-  expect(await names(page.getByRole("menu", { name: "Actions for Desk lamp" }))).toEqual(["Undo", "Redo", "Copy", "Duplicate", "Remove"])
+  expect(await names(page.getByRole("menu", { name: "Actions for Desk lamp" }))).toEqual(["Undo", "Redo", "Move to page", "Copy", "Duplicate", "Remove"])
   await page.getByRole("menuitem", { name: "Copy" }).click()
   await expect(page.getByText("Widget copied")).toBeVisible()
   await lamp.click({ button: "right" })

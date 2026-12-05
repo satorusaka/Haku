@@ -36,7 +36,8 @@ test("long names fit the Display, Page and Widget inspectors", async ({ page }, 
   const shortLabel = inspector.getByRole("button", { name: "Desk lamp", exact: true }).getByText("Desk lamp")
   await expect(shortLabel).toBeInViewport()
   await expectNoHorizontalOverflow(shortLabel)
-  for (const name of ["Layout", "Zoom", "Surface", "Widget colour"]) {
+  await expect(inspector.getByText("Layout", { exact: true })).toBeInViewport()
+  for (const name of ["Zoom", "Surface", "Widget colour"]) {
     await expect(inspector.getByRole("combobox", { name, exact: true })).toBeInViewport({ ratio: 1 })
   }
   await expectNoHorizontalOverflow(inspector)
@@ -75,8 +76,10 @@ test("long names fit the Display, Page and Widget inspectors", async ({ page }, 
   await expectEllipsis(page.getByRole("option", { name: longResource }).getByText(longResource, { exact: true }))
   await resource.press("Escape")
 
-  await settings.getByRole("combobox", { name: "Move to page" }).click()
-  const destination = page.getByRole("option", { name: longPage })
+  // Move to page lives in the widget's right-click menu.
+  await page.locator(".react-flow__node-widget .editor-widget[data-selected=true]").first().click({ button: "right" })
+  await page.getByRole("menuitem", { name: "Move to page" }).click()
+  const destination = page.getByRole("menu", { name: "Move to page" }).getByRole("menuitem", { name: longPage })
   await expectEllipsis(destination.getByText(longPage, { exact: true }))
   await destination.click()
   await expect(settings.getByText(new RegExp(`^${longPage} ·`))).toBeVisible()
