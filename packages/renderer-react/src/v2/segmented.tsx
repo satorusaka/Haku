@@ -1,7 +1,7 @@
 // The segmented control (HAK-142): one option from a list, each a flush segment with the current one lit. A tap sends
 // the option as the action's text argument; the tapped segment lights at once and stays lit until the device settles it.
 import { useRef, useState, type KeyboardEvent } from 'react'
-import { segmentedRows, v2WidgetBudgets, type V2WidgetNode, type V2WidgetPackage } from '@haku/contracts'
+import { isSegmentedShowMode, segmentedRows, v2WidgetBudgets, type SegmentedShowMode, type V2WidgetNode, type V2WidgetPackage } from '@haku/contracts'
 import { evaluate, repeatEntries, type Scope } from './expressions.ts'
 import { namedIcons } from './icons.ts'
 import { optionLabel } from './list-stepper.ts'
@@ -75,7 +75,8 @@ export function Segmented({ node, context, path, common }: { node: Node; context
   // lit and inert, so the layout matches the device. Only a unit that doesn't take the action hides them.
   if (context.onIntent && (!arg || !available(context, node.input, node.action))) return null
   const ready = !!context.onIntent && !!arg && context.scope.inputs[node.input]?.availability === 'ready'
-  const show = node.show ?? 'label'
+  const preference = node.showSetting === undefined ? undefined : context.scope.settings[node.showSetting]
+  const show = isSegmentedShowMode(preference) ? preference : node.show ?? 'label'
   const focusedIndex = options.findIndex(option => option.value === focused)
   const tabStop = focusedIndex >= 0 ? focusedIndex : Math.max(0, selected)
 
@@ -132,7 +133,7 @@ function focusIndex(key: string, index: number, row: number, start: number, rows
 }
 
 function SegmentButton({ option, show, lit, ready, tabIndex, buttonRef, onChoose, onKeyDown, onFocus }: {
-  option: Segment; show: 'label' | 'icon' | 'both'; lit: boolean; ready: boolean; tabIndex: number
+  option: Segment; show: SegmentedShowMode; lit: boolean; ready: boolean; tabIndex: number
   buttonRef: (element: HTMLButtonElement | null) => void; onChoose: () => void; onKeyDown: (event: KeyboardEvent) => void; onFocus: () => void
 }) {
   // Taps only: a drag that starts on a segment pages the display instead (ADR-032).

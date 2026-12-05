@@ -3,7 +3,7 @@
 import { z } from 'zod'
 import { v2CapabilityNameSchema, v2ResolveField, v2StandardCapabilities, type V2CapabilityRegistry, type V2ScalarSchema, type V2ValueSchema } from './v2-capabilities.ts'
 import { v2IconNames, type V2IconName } from './v2-icons.ts'
-import { segmentedArrangements, type SegmentedArrangement } from './segmented-layout.ts'
+import { isSegmentedShowMode, segmentedArrangements, segmentedShowModes, type SegmentedArrangement, type SegmentedShowMode } from './segmented-layout.ts'
 import { v2SettingDeclaration, type V2SettingDeclaration } from './v2-settings.ts'
 
 export { v2StandardCapabilities, type V2CapabilityContract, type V2CapabilityRegistry } from './v2-capabilities.ts'
@@ -189,7 +189,7 @@ export type V2WidgetNode = Common & (
    * (HAK-151), else `icons`, else the fixed choice's.
    */
   | ({ type: 'segmented'; value: V2Expression; options: V2Expression; where?: V2Expression; limit: number; arrangement?: SegmentedArrangement
-    labels?: Record<string, string>; icons?: Record<string, V2IconName>; iconSetting?: string; show?: 'label' | 'icon' | 'both'
+    labels?: Record<string, string>; icons?: Record<string, V2IconName>; iconSetting?: string; show?: SegmentedShowMode; showSetting?: string
     /** `original` shows an option without a label of its own as the device gives it, rather than capitalised. */
     case?: 'original' } & Control)
   | { type: 'slot'; slot: string }
@@ -314,7 +314,7 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type',
     icons: z.record(boundedText(64), z.enum(v2IconNames, { error: 'Use a name from the Haku icon set (v2IconNames).' }))
       .refine(icons => Object.keys(icons).length <= 16, 'A segmented control gives at most 16 options an icon.').optional(),
     iconSetting: key.optional(),
-    show: z.enum(['label', 'icon', 'both']).optional(), case: z.literal('original').optional(),
+    show: z.enum(segmentedShowModes).optional(), showSetting: key.optional(), case: z.literal('original').optional(),
   }),
   z.strictObject({ ...common, type: z.literal('slot'), slot: key }),
 ]) as unknown as z.ZodType<V2WidgetNode>))
@@ -810,10 +810,21 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
             const declared = Object.hasOwn(manifest.settings, item.iconSetting) ? manifest.settings[item.iconSetting] : undefined
             if (declared?.kind !== 'optionIcons') invalid([...at, 'iconSetting'], `Declare setting ${item.iconSetting} in settings with kind optionIcons.`)
           }
-          if ((item.show ?? 'label') !== 'label' && item.icons === undefined && item.iconSetting === undefined) {
+          const staticIcons = item.show !== undefined && item.show !== 'label'
+          let settingIcons = false
+          if (item.showSetting !== undefined) {
+            const declared = Object.hasOwn(manifest.settings, item.showSetting) ? manifest.settings[item.showSetting] : undefined
+            if (declared?.kind !== 'choice' || declared.nullable || !Array.isArray(declared.choices) ||
+              !declared.choices.every(choice => isSegmentedShowMode(choice.value))) {
+              invalid([...at, 'showSetting'], `Declare setting ${item.showSetting} as a fixed, non-nullable choice of label, icon, or both.`)
+            } else {
+              settingIcons = declared.choices.some(choice => choice.value !== 'label')
+            }
+          }
+          if ((staticIcons || settingIcons) && item.icons === undefined && item.iconSetting === undefined) {
             const declared = source ? manifest.settings[source.setting] : undefined
             const withIcons = declared?.kind === 'list' && Array.isArray(declared.of.choices) && declared.of.choices.some(choice => choice.icon !== undefined)
-            if (!withIcons) invalid([...at, 'show'], 'show icon needs icons, an iconSetting, or options from a list setting whose choices have icons.')
+            if (!withIcons) invalid([...at, staticIcons ? 'show' : 'showSetting'], 'show icon needs icons, an iconSetting, or options from a list setting whose choices have icons.')
           }
           checkControl(item, at, offerings(item.options))
           return

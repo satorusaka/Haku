@@ -1,7 +1,8 @@
-import { fireEvent, render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, within } from "@testing-library/react"
 import { afterAll, beforeAll, expect, it, vi } from "vitest"
 import { generateGrid, referenceProfile } from "@haku/contracts"
 import builtins from "@haku/sdk/builtins"
+import type { DraftWidget } from "./model"
 import { WidgetInspector } from "./widget-inspector"
 
 const manifest = builtins.mode.package
@@ -41,4 +42,24 @@ it("warns when calibrated touch targets are too small at the page's zoom", () =>
   expect(screen.getByText(/44 px per touch target/)).toBeInTheDocument()
   rerender(draw(800, 480))
   expect(screen.queryByText(/44 px per touch target/)).not.toBeInTheDocument()
+})
+
+it("defaults to Icon and label and reloads the saved Show choice", () => {
+  const onEdit = vi.fn<(next: DraftWidget) => void>()
+  const draw = (instance: DraftWidget) => <WidgetInspector widget={instance} page={page} pages={[page]}
+    placement={placement} profile={referenceProfile} resources={resources}
+    entry={{ id: instance.definitionId, key: manifest.key, title: manifest.title, manifest }}
+    selectedCount={1} onEdit={onEdit} onMove={() => {}} onPlace={() => {}} />
+  const { unmount } = render(draw(widget))
+  const show = within(screen.getByRole("group", { name: "Show" }))
+  expect(show.getByRole("button", { name: "Both" })).toHaveAttribute("aria-pressed", "true")
+  fireEvent.click(show.getByRole("button", { name: "Icon" }))
+  const saved = onEdit.mock.calls[0]![0]
+  expect(saved.settings).toEqual({ ...widget.settings, show: "icon" })
+  unmount()
+  render(draw(saved))
+  const reloadedShow = within(screen.getByRole("group", { name: "Show" }))
+  expect(reloadedShow.getByRole("button", { name: "Icon" })).toHaveAttribute("aria-pressed", "true")
+  fireEvent.click(reloadedShow.getByRole("button", { name: "Label" }))
+  expect(onEdit.mock.lastCall?.[0].settings).toEqual({ ...widget.settings, show: "label" })
 })

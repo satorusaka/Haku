@@ -68,7 +68,7 @@ XS is 1×1, XS Wide is 2×1, S is 2×2, M is 4×2, L is 4×4, and XL is 6×4. Fu
 
 Segmented Control (formerly Mode) uses the same `control.mode.v1` binding and flush segments. It shows up to ten options at 4×2, five at 4×1, two stacked at 2×2, two side by side at 2×1, and one at 1×1. At 4×2, up to three options share one row. Counts four through ten split into rows of 2+2, 3+2, 3+3, 4+3, 4+4, 5+4, and 5+5. Each row fills the tile width.
 
-The Owner can save and order up to 16 options. Studio shows how many of the available options fit the chosen footprint and warns about undersized touch targets at the page's zoom. Resizing preserves the saved list and its icons. A smaller tile shows the first eligible options in order. See the [segmented layouts amendment](../decisions/ADR-032-surface-controls-and-widget-finish.md#amendment-5-december-2026-segmented-layouts).
+In Studio, **Show** selects **Both** (icon and label, the default), **Label**, or **Icon** for the widget at every size. A choice without an icon displays its label. The Owner can save and order up to 16 options. Studio shows how many of the available options fit the chosen footprint and warns about undersized touch targets at the page's zoom. Resizing preserves the saved list and its icons. A smaller tile shows the first eligible options in order. See the [segmented layouts amendment](../decisions/ADR-032-surface-controls-and-widget-finish.md#amendment-5-december-2026-segmented-layouts).
 
 ### Media
 

@@ -8,7 +8,7 @@ import { WidgetV2, type DisplayWidget, type WidgetIntent } from '@haku/renderer-
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 
 function mount(root: Partial<Extract<V2WidgetNode, { type: 'segmented' }>>, value: Record<string, unknown>, options: {
-  actions?: string[]; availability?: 'ready' | 'stale'; inert?: boolean; capability?: string; settings?: Record<string, V2SettingDeclaration>; saved?: Record<string, string[]>
+  actions?: string[]; availability?: 'ready' | 'stale'; inert?: boolean; capability?: string; settings?: Record<string, V2SettingDeclaration>; saved?: DisplayWidget['settings']
 } = {}) {
   const node = { type: 'segmented', input: 'x', action: 'setMode', value: { bind: 'x.mode' }, options: { bind: 'x.modes' }, limit: 5, ...root } as V2WidgetNode
   const manifest: V2WidgetPackage = { formatVersion: 2, key: 'test.segmented', release: '1.0.0', title: 'Fan', inputs: { x: { capability: options.capability ?? 'control.mode.v1' } },
@@ -161,6 +161,30 @@ describe('segmented', () => {
     const low = screen.getByRole('radio', { name: 'Low' })
     expect(low.querySelector('.hd2-icon')).toBeNull()
     expect(low).toHaveTextContent('Low')
+  })
+
+  it.each([
+    { description: 'the declared default', value: undefined, icon: true, label: true },
+    { description: 'Label only', value: 'label', icon: false, label: true },
+    { description: 'Icon only', value: 'icon', icon: true, label: false },
+    { description: 'the static fallback for an invalid value', value: 'invalid', icon: true, label: true },
+  ])('resolves $description and keeps unillustrated options identifiable', ({ value, icon, label }) => {
+    const show: V2SettingDeclaration = { kind: 'choice', label: 'Show', default: 'both', choices: [
+      { value: 'both', label: 'Both' }, { value: 'label', label: 'Label' }, { value: 'icon', label: 'Icon' },
+    ] }
+    const { intents } = mount({ show: 'both', showSetting: 'show' },
+      { mode: 'auto', modes: ['auto', 'low'], icons: { auto: 'fan' } }, { settings: { show }, saved: value === undefined ? undefined : { show: value } })
+    const auto = screen.getByRole('radio', { name: 'Auto' })
+    const low = screen.getByRole('radio', { name: 'Low' })
+    expect(Boolean(auto.querySelector('.hd2-icon'))).toBe(icon)
+    expect(Boolean(auto.querySelector('.hd2-segment-label'))).toBe(label)
+    expect(low).toHaveTextContent('Low')
+    expect(low.querySelector('.hd2-icon')).toBeNull()
+    auto.focus()
+    fireEvent.keyDown(auto, { key: 'ArrowRight' })
+    expect(document.activeElement).toBe(low)
+    fireEvent.keyDown(low, { key: 'Enter' })
+    expect(intents.map(intent => intent.args)).toEqual([{ mode: 'low' }])
   })
 
   it('takes labels and icons from the fixed choices of a list setting', () => {
