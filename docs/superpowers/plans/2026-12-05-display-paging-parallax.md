@@ -56,8 +56,11 @@ Reading `apps/display/src/react-entry.tsx` and `packages/renderer-react` on `48e
   - 480 × 800 (compact portrait);
   - 1440 × 900 (a wider browser window).
 - Two independently reviewable PRs:
-  - **A:** the paging fix, branch `satorusaka/display-paging`, Tasks 1–6.
+  - **A:** the paging fix, branch `satorusaka/display-paging`, Tasks 1–6 (with 3b).
   - **B:** parallax, branch `satorusaka/display-parallax`, cut from A and stacked on it, Tasks 7–9.
+- Two-finger trackpad swipes (horizontal `wheel` events) page the Display. This is new: Jimmy asked for it on 2026-12-05.
+- Fast flicks must work however few pointer events the browser delivers. That includes a pointerdown followed straight by a pointerup, with no pointermove between.
+- Built from main only. Don't read, follow or copy the uncommitted work in `haku-segmented-control`.
 - Never push or merge without Jimmy's go-ahead. Commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Never use bare `git stash`.
 
 ## Review Focus
@@ -193,6 +196,11 @@ Reading `apps/display/src/react-entry.tsx` and `packages/renderer-react` on `48e
   ```
 - Produces: `Pager` reads the track's live `translateX` on `pointerdown` during a slide or snap. It drops the transition and carries on from that offset, so a second swipe starts where the page is.
 
+Fast flicks (Jimmy: a flick must never be lost):
+- The release point is a sample, and the direction lock is decided at release if no move decided it.
+- Samples come from `getCoalescedEvents()` when the browser offers it.
+- The velocity of a gesture that lasts 0 ms is taken over 8 ms, never `Infinity` or `NaN`.
+
 Thresholds:
 - **Distance:** `|dx| ≥ min(120, 0.18·width)`, as today.
 - **Flick:** `|velocity| ≥ 0.35` and `|dx| ≥ 16`, in the same direction.
@@ -207,12 +215,18 @@ Thresholds:
   releaseStep({ dx: -200, velocity: 0.5, width: 800 })   // → 0 (reversal)
   releaseStep({ dx: 10, velocity: 0.9, width: 800 })     // → 0 (under 16 px: a tap that wobbled)
   releaseVelocity([{x:0,t:0},{x:-40,t:80}])              // → -0.5
+  releaseVelocity([{x:0,t:0},{x:-40,t:0}])               // → -5 (0 ms is taken as 8 ms, finite)
+  releaseVelocity([{x:0,t:0}])                           // → 0
   ```
 
 - [ ] **Step 2: Run them.** Run `node --test apps/display/test/pager-gesture.test.mjs`. Expected: FAIL.
 - [ ] **Step 3: Implement** the two functions and wire them into the pointer handlers. Keep the 10 px direction lock, the 1.2 horizontal bias, pointer capture, the resistance at the ends and the click-swallow.
 - [ ] **Step 4: Add browser tests** to `display-paging.visual.ts`:
   - A flick of 40 px in 80 ms advances. A 60 px drag over 600 ms snaps back.
+  - **Fast flicks:**
+    - `mouse.down` then `mouse.move(-80, steps: 1)` then `mouse.up`, with no waits, advances.
+    - A pointerdown dispatched straight before a pointerup 60 px away (no move) advances.
+    - Five fast flicks in a row advance five times (to Settings at most). Run this at all three viewports.
   - A second swipe 100 ms after the first lands two pages over. The covers' `__probe` survives.
   - Dragging a slider widget's track 200 px sideways changes its value and doesn't page.
   - A tap on a switch toggles it. A drag that starts on the switch pages and doesn't toggle it.
@@ -222,6 +236,42 @@ Thresholds:
   - **Review Focus 3:** resize from 800 × 480 to 480 × 800 in the middle of a slide. After settling, the track's transform is `translateX(calc(0 * 100% + 0px))` and the page is the target.
 - [ ] **Step 5: Run.** `node --test apps/display/test`, then the visual file. Expected: PASS.
 - [ ] **Step 6: Commit.** `git commit -m "feat(display): flick, reversal and successive swipes"`
+
+### Task 3b: Two-finger trackpad swipes
+
+**Files:**
+- Create: `apps/display/src/wheel-paging.ts`
+- Modify: `apps/display/src/react-entry.tsx` (a `wheel` listener on `main`, passive: false)
+- Test: `apps/display/test/wheel-paging.test.mjs`, `apps/studio-web/visual/display-paging.visual.ts`
+
+**Interfaces:**
+- Produces:
+  ```ts
+  createWheelPaging(options: {
+    width: () => number
+    onDrag(px: number): void
+    onRelease(step: -1 | 0 | 1): void
+  }): { wheel(event: { deltaX: number; deltaY: number; deltaMode: number; timeStamp: number }): boolean }
+  ```
+  `wheel()` returns true when it took the event, and the caller then calls `preventDefault`.
+- **Behaviour:**
+  - Takes only events where `|deltaX| > |deltaY|`, and `deltaMode` 0 (pixels), so mouse wheels and vertical scrolls are left alone.
+  - Accumulates `-deltaX` into a drag offset that follows the fingers, with the same resistance at the ends.
+  - A gesture ends after 120 ms without events. It then releases through `releaseStep` with the velocity of the last 100 ms.
+  - Momentum events that arrive after a release are ignored until 200 ms of quiet, so one swipe never pages twice.
+  - Swipes over a slider or the More drawer are left alone (`closest('.hd2-range, [role="dialog"]')`).
+
+- [ ] **Step 1: Write the failing tests**, with fake timers:
+  - Ten events of `deltaX: 12` over 100 ms, then quiet: `onRelease(1)`.
+  - Events of `deltaX: 2` over 600 ms (40 px, slow): `onRelease(0)`.
+  - `deltaY`-dominant events: `wheel()` returns false.
+  - A momentum tail of 20 events after a release: no second `onRelease`.
+  - `deltaMode: 1` (lines): returns false.
+- [ ] **Step 2: Run them.** `node --test apps/display/test/wheel-paging.test.mjs`. Expected: FAIL.
+- [ ] **Step 3: Implement** and wire it to the same drag and release path as the pointer.
+- [ ] **Step 4: Add a browser test.** `page.mouse.wheel(30, 0)` ten times, 10 ms apart, advances one page and the cover's `__probe` survives. A vertical wheel over a scrollable Settings page still scrolls it.
+- [ ] **Step 5: Run.** Expected: PASS.
+- [ ] **Step 6: Commit.** `git commit -m "feat(display): page with two-finger trackpad swipes"`
 
 ### Task 4: Keep the cover and tint until the new cover decodes
 
