@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { MoreDrawer } from './drawer.tsx'
 import { visibleDrawer } from './drawer-rows.tsx'
+import { useLongPress } from './long-press.ts'
 import { Marquee } from './marquee.tsx'
 import { isPaletteRef, v2ControlArgument, v2IsSurfaceControl, v2LayoutShape, v2StandardCapabilities } from '@haku/contracts'
 import type { V1CommandRequest, V1RuntimeWidgetState, V2CapabilityRegistry, V2Color, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
@@ -386,8 +387,10 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
   const drawerTitle = manifest.drawer?.title === undefined ? label : display(evaluate(manifest.drawer.title, scope))
   const drawerSections = manifest.drawer ? visibleDrawer(manifest.drawer, context) : []
   if (drawerSections.length) context.drawer = { title: drawerTitle, ...(onIntent ? { open: () => setDrawerOpen(true) } : {}) }
+  // A long-press anywhere on the tile opens it too (not on a stepper's − and +, which repeat).
+  const longPress = useLongPress(context.drawer?.open)
   const drawer = manifest.drawer && onIntent && (drawerOpen && drawerSections.length > 0) &&
-    <MoreDrawer title={drawerTitle} sections={drawerSections} context={context} open onOpenChange={setDrawerOpen} />
+    <MoreDrawer title={drawerTitle} sections={drawerSections} context={context} open onOpenChange={setDrawerOpen} dismissible={!longPress.holding} />
   const note = feedback?.message ?? status(context)
   const bg = background(context, backdrop, sampled)
   const root = layout ? (variant && layout[variant]) || layout.root : undefined
@@ -401,6 +404,7 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
     // ADR-032 states: stale and unavailable dim the tile and turn the lit tint into an outline; read-only drops pressed depth.
     'data-state': note === 'Stale' ? 'stale' : note === 'No data' ? 'unavailable' : note === 'Read-only' ? 'readonly' : undefined, 'data-thin': (cols === 1 || rows === 1) && footprint !== 'full' ? (rows === 1 ? 'row' : 'column') : undefined,
     style: layout?.padding === undefined ? bg.style : { ...bg.style, padding: `calc(var(--hd2-space) * ${layout.padding})` },
+    ...longPress.handlers,
   }
   // Without a status line the status is a small mark in the corner, never over the content: a triangle for a warning, a
   // crossed circle for a failure, a dot for the rest, so it never rests on colour alone. The words stay in its name.

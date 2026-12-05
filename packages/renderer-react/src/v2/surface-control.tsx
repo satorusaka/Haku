@@ -258,7 +258,7 @@ function SurfaceStepper({ node: declared, context, path, article, note, region }
   const shown = <span className="hd2-value" data-size={vertical ? 'medium' : 'small'} data-chars={valueLength(text)}>
     <Transition kind={node.transition ?? 'numberRoll'} value={text}>{text}</Transition>
   </span>
-  const half = (direction: 1 | -1) => <button type="button" className="hd2-half" data-direction={direction > 0 ? 'increase' : 'decrease'}
+  const half = (direction: 1 | -1) => <button type="button" className="hd2-half" data-long-press="off" data-direction={direction > 0 ? 'increase' : 'decrease'}
     aria-label={direction > 0 ? 'Increase' : 'Decrease'} aria-disabled={!ready || (!known && settled.value === null) || (direction > 0 ? value >= node.max : value <= node.min) || undefined}
     onPointerDown={event => startRepeat(event, direction)} onPointerUp={stopRepeat} onPointerLeave={stopRepeat} onPointerCancel={stopRepeat}
     onPointerMove={event => {
@@ -333,7 +333,7 @@ function SurfaceListStepper({ node, context, path, article, note, region }: Prop
   const shown = <span className="hd2-value" data-size="medium" data-chars={valueLength(text)}>
     <Transition kind={node.transition ?? 'numberRoll'} value={text}>{text}</Transition>
   </span>
-  const half = (direction: 1 | -1, tap: ReturnType<typeof useTap>) => <button type="button" className="hd2-half" data-direction={direction > 0 ? 'increase' : 'decrease'}
+  const half = (direction: 1 | -1, tap: ReturnType<typeof useTap>) => <button type="button" className="hd2-half" data-long-press="off" data-direction={direction > 0 ? 'increase' : 'decrease'}
     aria-label={direction > 0 ? 'Next option' : 'Previous option'} aria-disabled={!ready || stepOption(options, value, direction) === undefined || undefined} {...tap}>
     <Icon data={direction > 0 ? namedIcons['chevron-up'] : namedIcons['chevron-down']} />
   </button>

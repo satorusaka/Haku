@@ -245,7 +245,7 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
           if (ready && next !== undefined) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg]: next } })
         }
         const text = typeof reported === 'string' ? optionLabel(reported, node.labels) : '—'
-        return <div key={path} {...common} className="hd2-stepper" role="group" aria-label={`${label} ${node.action}`} {...holdGesture}>
+        return <div key={path} {...common} className="hd2-stepper" data-long-press="off" role="group" aria-label={`${label} ${node.action}`} {...holdGesture}>
           <button type="button" disabled={!ready || stepOption(options, reported, -1) === undefined} aria-label="Previous option" onClick={() => go(-1)}>
             <Icon data={namedIcons['chevron-down']} /></button>
           <span className="hd2-stepper-value"><Transition kind={node.transition ?? 'numberRoll'} value={text}>{text}</Transition></span>
@@ -259,7 +259,7 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
         const clamped = Math.min(max, Math.max(min, next))
         if (ready && clamped !== value) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg]: clamped } })
       }
-      return <div key={path} {...common} className="hd2-stepper" role="group" aria-label={`${label} ${node.action}`} {...holdGesture}>
+      return <div key={path} {...common} className="hd2-stepper" data-long-press="off" role="group" aria-label={`${label} ${node.action}`} {...holdGesture}>
         <button type="button" disabled={!ready || value <= min} aria-label="Decrease" onClick={() => send(value - stepSize)}>
           <Icon data={namedIcons.minus} /></button>
         <span className="hd2-stepper-value"><Transition kind={node.transition ?? 'numberRoll'} value={String(value)}>{display(value)}</Transition></span>

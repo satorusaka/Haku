@@ -43,8 +43,10 @@ function onlyChoice(sections: VisibleSection[]): Choice | undefined {
   return rows.length === 1 && only?.kind === 'choice' && only.options.length > trackLimit ? only : undefined
 }
 
-export function MoreDrawer({ title, sections, context, open, onOpenChange }: {
+export function MoreDrawer({ title, sections, context, open, onOpenChange, dismissible = true }: {
   title: string; sections: VisibleSection[]; context: Context; open: boolean; onOpenChange: (open: boolean) => void
+  /** False while the long-press that opened it is still down, so its release on the dim doesn't close it. */
+  dismissible?: boolean
 }) {
   const zoom = context.style.cellPitch / referenceCellPitch
   const size = { '--hd2-drawer-width': `min(${drawerWidth * zoom}px, 100vw - 30px)` } as CSSProperties
@@ -61,7 +63,7 @@ export function MoreDrawer({ title, sections, context, open, onOpenChange }: {
     back.current = setTimeout(() => setPage(null), returnAfterMs)
   }
 
-  return <Dialog.Root open={open} onOpenChange={next => onOpenChange(next)}>
+  return <Dialog.Root open={open} onOpenChange={next => onOpenChange(next)} disablePointerDismissal={!dismissible}>
     <Dialog.Portal>
       {/* The portal leaves the page's surface, so the drawer carries the display's style with it. */}
       <StyledSurface style={context.style} className="hd2-drawer-layer">
