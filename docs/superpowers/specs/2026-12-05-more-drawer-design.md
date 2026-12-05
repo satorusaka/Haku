@@ -150,7 +150,7 @@ These are the SPEC-01 treatments, as drawn in Sketch "A refined · 1":
 - **Release and seed:** Climate goes to the next minor release, seeded in migration 0070.
 - **More button:** replaces the placeholder gear on 4×2 and 4×4, in the same spot, drawn as the `more` node's `…` glyph. 2×2 and 2×1 have no button and open the drawer by long-press. *(Owner's decision.)*
 - **Drawer sections:**
-  - **Mode:** a `choice` over every mode the unit reports (`modes`) except `off`, not just the Owner's tile chips, so the drawer reaches modes the tile doesn't show. Labels and icons come from the device's report, falling back to the Mode list setting's fixed names ("Fan", "Heat/Cool"). Power stays the power chip. *(Owner's decision.)*
+  - **Mode:** a `choice` over every mode the unit reports (`modes`) except `off`, not just the Owner's tile chips, so the drawer reaches modes the tile doesn't show. Labels and icons come from the Climate `modes` list setting's fixed choices ("Fan", "Heat/Cool"), because `climate.control.v1` reports no option icons or labels (only `control.mode.v1` does, per ADR-036). Power stays the power chip. *(Owner's decision.)*
   - **Fan:** a `choice` over `fanModes`.
   - **Swing:** a `pair` of `swingModes` (Up/down) and `swingHorizontalModes` (Left/right). When only one of the two is offered, the pair rule above draws it full width.
 - **Actions:** the widget's actions grow to include `setSwing` and `setSwingHorizontal`.
