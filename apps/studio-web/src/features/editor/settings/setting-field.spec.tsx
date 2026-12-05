@@ -49,7 +49,7 @@ describe("SettingField", () => {
 
   it("toggle renders a checkbox", () => {
     const onChange = draw({ kind: "toggle", label: "Show date", default: false }, false)
-    fireEvent.click(screen.getByRole("checkbox", { name: "Show date" }))
+    fireEvent.click(screen.getByRole("switch", { name: "Show date" }))
     expect(onChange).toHaveBeenCalledWith(true)
   })
 
