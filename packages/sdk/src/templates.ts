@@ -9,6 +9,7 @@ import {
 
 type Expr = V2Expression
 type Layouts<F extends string> = Record<F, V2WidgetNode>
+type NameLines = 1 | 2
 /** A template's icon: a named icon, a declared asset, or the icon named by a string setting the Owner picks (ADR-033). */
 export type IconRef = V2IconName | { asset: string } | { setting: string }
 
@@ -30,7 +31,9 @@ function stateLine(value: Expr, words: { on: string; off: string }, group?: Swit
   if (!group) return withStatus([Label(words.on, { when: value }), Label(words.off, { when: not(value) })])
   return withStatus([Label(group.count, { when: and(value, group.mixed) }), Label(words.on, { when: and(value, not(group.mixed)) }), Label(words.off, { when: not(value) })])
 }
-const nameBlock = (name: Expr, lines: V2WidgetNode[]) => VStack([Title(name, { lines: 1 }), ...lines], { gap: 0 })
+const nameBlock = (name: Expr, supporting: V2WidgetNode[], lines: NameLines = 1) => VStack([Title(name, { lines }), ...supporting], { gap: 0 })
+const nameRow = (icon: IconRef, text: V2WidgetNode) => HStack([Icon(icon), text], { gap: 3 })
+const namedSurface = (lines: NameLines): { contentLayout?: 'named' } => lines === 2 ? { contentLayout: 'named' } : {}
 
 export type SwitchOptions = {
   input: string
@@ -38,6 +41,8 @@ export type SwitchOptions = {
   action?: string
   value: Expr
   name: Expr
+  /** Maximum name lines on 2×1 and 2×2. Defaults to one. */
+  nameLines?: NameLines
   icon: IconRef
   /** The words under the name. */
   state?: { on: string; off: string }
@@ -46,22 +51,25 @@ export type SwitchOptions = {
 }
 
 /** A switch: tap anywhere; off is the standard surface and on is lit (1×1 circle, 2×1 pill, 2×2 tile). */
-export function Switch({ input, action = 'setPower', value, name, icon, state = { on: 'On', off: 'Off' }, group }: SwitchOptions): Layouts<'1x1' | '2x1' | '2x2'> {
-  const toggle = (content: V2WidgetNode[]) => Toggle(input, action, value, { content, ...(group ? { mixed: group.mixed } : {}) })
-  return {
-    '1x1': toggle([Icon(icon)]),
-    '2x1': toggle([HStack([Icon(icon), nameBlock(name, stateLine(value, state, group))], { gap: 3 })]),
-    '2x2': toggle([Icon(icon), nameBlock(name, stateLine(value, state, group))]),
-  }
+export function Switch(options: SwitchOptions): Layouts<'1x1' | '2x1' | '2x2'> {
+  return switchLayouts(options)
 }
 
 /** An icon switch: a neutral surface whose icon chip is lit when on. For locks and crowded switch rows. */
-export function IconSwitch({ input, action = 'setPower', value, name, icon, state = { on: 'On', off: 'Off' }, group }: SwitchOptions): Layouts<'1x1' | '2x1' | '2x2'> {
-  const toggle = (content: V2WidgetNode[]) => Toggle(input, action, value, { presentation: 'chip', content, ...(group ? { mixed: group.mixed } : {}) })
+export function IconSwitch(options: SwitchOptions): Layouts<'1x1' | '2x1' | '2x2'> {
+  return switchLayouts(options, 'chip')
+}
+
+function switchLayouts({ input, action = 'setPower', value, name, nameLines = 1, icon, state = { on: 'On', off: 'Off' }, group }: SwitchOptions,
+  presentation?: 'chip'): Layouts<'1x1' | '2x1' | '2x2'> {
+  const toggle = (content: V2WidgetNode[], compactLines: NameLines = 1) => Toggle(input, action, value, {
+    ...(presentation ? { presentation } : {}), content, ...namedSurface(compactLines), ...(group ? { mixed: group.mixed } : {}),
+  })
+  const nameAndState = () => nameBlock(name, stateLine(value, state, group), nameLines)
   return {
     '1x1': toggle([Icon(icon)]),
-    '2x1': toggle([HStack([Icon(icon), nameBlock(name, stateLine(value, state, group))], { gap: 3 })]),
-    '2x2': toggle([Icon(icon), nameBlock(name, stateLine(value, state, group))]),
+    '2x1': toggle([nameRow(icon, nameAndState())], nameLines),
+    '2x2': toggle([Icon(icon), nameAndState()]),
   }
 }
 
@@ -70,18 +78,22 @@ export type ButtonOptions = {
   action: string
   args?: Record<string, Expr>
   name: Expr
+  /** Maximum name lines on 2×1 and 2×2. Defaults to one. */
+  nameLines?: NameLines
   icon: IconRef
   /** A second line on the 2×2 tile, such as "Scene". */
   detail?: Expr
 }
 
 /** A button: tap anywhere; press darkens the surface and sinks it 1 px. */
-export function Button({ input, action, args, name, icon, detail }: ButtonOptions): Layouts<'1x1' | '2x1' | '2x2'> {
-  const button = (content: V2WidgetNode[]) => ButtonNode(input, action, { ...(args ? { args } : {}), label: name, content })
+export function Button({ input, action, args, name, nameLines = 1, icon, detail }: ButtonOptions): Layouts<'1x1' | '2x1' | '2x2'> {
+  const button = (content: V2WidgetNode[], compactLines: NameLines = 1) => ButtonNode(input, action, {
+    ...(args ? { args } : {}), label: name, content, ...namedSurface(compactLines),
+  })
   return {
     '1x1': button([Icon(icon)]),
-    '2x1': button([HStack([Icon(icon), Title(name, { lines: 1 })], { gap: 3 })]),
-    '2x2': button([Icon(icon), nameBlock(name, detail === undefined ? [] : [Label(detail)])]),
+    '2x1': button([nameRow(icon, nameLines === 2 ? nameBlock(name, [], nameLines) : Title(name, { lines: 1 }))], nameLines),
+    '2x2': button([Icon(icon), nameBlock(name, detail === undefined ? [] : [Label(detail)], nameLines)]),
   }
 }
 
@@ -91,6 +103,8 @@ export type SliderOptions = {
   value: Expr
   range: { min: number; max: number; step?: number }
   name: Expr
+  /** Maximum name lines on 2×1 and 2×2. Defaults to one. */
+  nameLines?: NameLines
   icon: IconRef
   /** How the level reads, such as format.percent(bind('light.level')). Defaults to a percentage; "Off" when missing. */
   reading?: Expr
@@ -104,17 +118,19 @@ export type SliderOptions = {
  * A slider: the whole tile is the track and the level is edge-lit. Relative drag anywhere; tap toggles when `tap` is
  * set. 1×2 and 2×2 are vertical; 2×1 and 4×1 horizontal.
  */
-export function Slider({ input, action, value, range, name, icon, reading, detail, tap }: SliderOptions): Layouts<'1x2' | '2x2' | '2x1' | '4x1'> {
+export function Slider({ input, action, value, range, name, nameLines = 1, icon, reading, detail, tap }: SliderOptions): Layouts<'1x2' | '2x2' | '2x1' | '4x1'> {
   const shown = reading ?? fallback(format.percent(value), 'Off')
   const level = (size: 'large' | 'small') => [
     Value(shown, { transition: 'numberRoll', when: value, ...(size === 'small' ? { role: 'title' as const } : {}) }),
     Value('Off', { color: 'secondary', when: not(value) }),
   ]
-  const slider = (axis: 'horizontal' | 'vertical', content: V2WidgetNode[]) => SliderNode(input, action, value, range, { axis, content, ...(tap ? { tap } : {}) })
+  const slider = (axis: 'horizontal' | 'vertical', content: V2WidgetNode[], compactLines: NameLines = 1) => SliderNode(input, action, value, range, {
+    axis, content, ...namedSurface(compactLines), ...(tap ? { tap } : {}),
+  })
   return {
     '1x2': slider('vertical', [Icon(icon), Value(reading ?? format.number(value), { role: 'title', transition: 'numberRoll', when: value }), Value('Off', { role: 'title', color: 'secondary', when: not(value) })]),
-    '2x2': slider('vertical', [nameBlock(name, withStatus([])), ...level('large')]),
-    '2x1': slider('horizontal', [HStack([Icon(icon), nameBlock(name, withStatus([Label(shown)]))], { gap: 3 })]),
+    '2x2': slider('vertical', [nameBlock(name, withStatus([]), nameLines), ...level('large')]),
+    '2x1': slider('horizontal', [nameRow(icon, nameBlock(name, withStatus([Label(shown)]), nameLines))], nameLines),
     '4x1': slider('horizontal', [HStack([
       Icon(icon), nameBlock(name, withStatus(detail === undefined ? [] : [Label(detail)])), Spacer(), ...level('small'),
     ], { gap: 3 })]),
@@ -127,23 +143,27 @@ export type StepperOptions = {
   value: Expr
   range: { min: number; max: number; step?: number }
   name: Expr
+  /** Maximum name lines on 2×2. Defaults to one. */
+  nameLines?: NameLines
   unit?: string
   /** Bounds the resource reports, narrowing `range`: a number's own min, max and step. */
   limits?: { min?: Expr; max?: Expr; step?: Expr }
 }
 
 /** A stepper: tap a half, hold to repeat. 2×1 is − value +; 2×2 splits top (name, +) and bottom (value, −). */
-export function Stepper({ input, action, value, range, name, unit, limits }: StepperOptions): Layouts<'2x1' | '2x2'> {
+export function Stepper({ input, action, value, range, name, nameLines = 1, unit, limits }: StepperOptions): Layouts<'2x1' | '2x2'> {
   const options = { ...(unit ? { unit } : {}), ...(limits ? { limits } : {}) }
   return {
     '2x1': StepperNode(input, action, value, range, { axis: 'horizontal', ...options }),
-    '2x2': StepperNode(input, action, value, range, { axis: 'vertical', content: [Title(name, { lines: 1 })], ...options }),
+    '2x2': StepperNode(input, action, value, range, { axis: 'vertical', content: [Title(name, { lines: nameLines })], ...namedSurface(nameLines), ...options }),
   }
 }
 
 export type ReadoutOptions = {
   /** The mono label, such as INDOOR. */
   label: Expr
+  /** Maximum label lines on 2×2. Defaults to one. */
+  nameLines?: NameLines
   value: Expr
   /** A unit set small after the value, such as °C. */
   unit?: Expr
@@ -152,14 +172,14 @@ export type ReadoutOptions = {
 }
 
 /** A readout: a large Geist Light value and a mono label on the surface, no well. */
-export function Readout({ label, value, unit, detail }: ReadoutOptions): Layouts<'2x1' | '2x2'> {
+export function Readout({ label, nameLines = 1, value, unit, detail }: ReadoutOptions): Layouts<'2x1' | '2x2'> {
   return {
     '2x1': VStack([
       Caption(label),
       HStack([Value(value, { transition: 'numberRoll', ...(unit === undefined ? {} : { unit }) }), Spacer(), ...(detail === undefined ? [] : [Label(detail, { lines: 1 })])], { align: 'end' }),
     ], { gap: 1, justify: 'center' }),
     '2x2': VStack([
-      Caption(label),
+      Caption(label, nameLines === 2 ? { lines: nameLines } : undefined),
       Spacer(),
       VStack([Value(value, { transition: 'numberRoll', ...(unit === undefined ? {} : { unit }) }), ...(detail === undefined ? [] : [Label(detail, { lines: 1 })])], { gap: 1.5 }),
     ], { gap: 0 }),
@@ -397,6 +417,8 @@ export type WeatherOptions = {
   /** An input with the weather.forecast.v1 capability. */
   input: string
   name: Expr
+  /** Maximum location or name lines on 2×2. Defaults to one. */
+  nameLines?: NameLines
 }
 
 /** What each condition is called on the tile. */
@@ -448,12 +470,16 @@ const rainDots = [88, 75, 63, 50, 38, 25, 13, 0]
  * 4×2 adds a well of the next six hours: the temperature, the chance of rain as eight dots filling the height, and the hour. 2×2 is the left
  * half alone. Spread `weatherContainer(input)` and `weatherPalette` into the package.
  */
-export function Weather({ input, name }: WeatherOptions): Layouts<'2x2' | '4x2'> {
+export function Weather({ input, name, nameLines = 1 }: WeatherOptions): Layouts<'2x2' | '4x2'> {
   const field = (path: string) => bind(`${input}.${path}`)
   const degrees = (value: Expr) => format.number(value, { digits: 0, unit: '°' })
   const rainAt = field('rainAt')
-  const now = VStack([
-    HStack([Caption(fallback(field('location'), name), { lines: 1 }), Spacer(), ...weatherIcon(field('condition'))], { gap: 1, align: 'start' }),
+  const now = (lines: NameLines) => VStack([
+    HStack([
+      Caption(fallback(field('location'), name), { lines, ...(lines === 2 ? { grow: true } : {}) }),
+      ...(lines === 1 ? [Spacer()] : []),
+      ...weatherIcon(field('condition')),
+    ], { gap: 1, align: 'start' }),
     Spacer(),
     Text(degrees(field('temperature')), { role: 'display', lines: 1, when: field('temperature') }),
     HStack([
@@ -472,7 +498,7 @@ export function Weather({ input, name }: WeatherOptions): Layouts<'2x2' | '4x2'>
     Caption(format.hour(item('time')), { lines: 1, color: 'secondary' }),
   ], { gap: 2, align: 'center' })
   return {
-    '2x2': now,
-    '4x2': HStack([now, Well([Repeat(`${input}.hourly`, 6, hour, { axis: 'horizontal', gap: 0 })])], { gap: 2.5, align: 'stretch' }),
+    '2x2': now(nameLines),
+    '4x2': HStack([now(1), Well([Repeat(`${input}.hourly`, 6, hour, { axis: 'horizontal', gap: 0 })])], { gap: 2.5, align: 'stretch' }),
   }
 }

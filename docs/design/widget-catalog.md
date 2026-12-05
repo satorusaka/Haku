@@ -1,6 +1,6 @@
 # Widget templates and catalog
 
-**Status:** Proposed reference. **Implemented today:** the Light 2×2 (the Server v1 bundled `haku.light`), and the built-in Clock, Date and Text from [ADR-023](../decisions/ADR-023-display-clock-nodes.md); every other entry is a recipe. Haku DS "Widget catalog · status" tags each designed widget as Implemented or Recipe.
+This catalog records shipped widgets alongside proposed recipes. The [built-in definitions](../../packages/sdk/builtins/) declare the footprints Studio offers. Haku DS "Widget catalog · status" tags each designed widget as Implemented or Recipe.
 
 Templates are reusable compositions. Recipes describe what a widget could show and which sizes to evaluate. Both inventories are reference material, with no promise of implementation or integration support. Studio should only show footprints declared by an actual definition.
 
@@ -63,6 +63,10 @@ XS is 1×1, XS Wide is 2×1, S is 2×2, M is 4×2, L is 4×4, and XL is 6×4. Fu
 | Device group overview | M, L, XL | grid of 3–8 entities with icon, name, state. Actions should be explicitly predictable; tile may show overview, not all complex controls at once. |
 | Robot vacuum | S, M, L | status, area, battery, start/pause/dock; L map only if integration offers usable data and performance allows. |
 | Security status | S, M, L | alarm armed/disarmed, camera count/event summary, sensors; prominent confirmation before security-sensitive actions. |
+
+#### Names on small tiles
+
+Switch, Icon Switch, Button, and Slider show up to two name lines on 2×1 and 2×2. On 2×1, the state or reading has a separate line. If the calibrated tile is too short for both name lines, it uses one and keeps that state visible. On 2×2, Stepper gives the name up to two lines beside the plus glyph. Readout and Weather give their name or location up to two lines in their existing mono style. Short names take one line, and longer names end with an ellipsis.
 
 #### Segmented Control
 

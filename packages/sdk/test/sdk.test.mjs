@@ -326,6 +326,24 @@ const findNodes = (node, test, found = []) => {
   return found
 }
 
+test('the compact built-ins opt into two name lines on the audited footprints', () => {
+  const twoLineFootprints = {
+    switch: ['2x1', '2x2'], 'icon-switch': ['2x1', '2x2'], button: ['2x1', '2x2'], slider: ['2x1', '2x2'],
+    stepper: ['2x2'], readout: ['2x2'], weather: ['2x2'],
+  }
+  for (const [key, expected] of Object.entries(twoLineFootprints)) {
+    const { package: pkg } = builtins[key]
+    const names = pkg.layouts.filter(({ root }) => findNodes(root, node => node.type === 'text' && node.lines === 2 &&
+      ['title', 'caption'].includes(node.role) && JSON.stringify(node.text).includes('setting.label')).length > 0)
+    assert.deepEqual(names.map(layout => layout.footprint).sort(), expected, key)
+    assert.deepEqual(pkg.layouts.filter(({ root }) => root.contentLayout === 'named').map(layout => layout.footprint),
+      key === 'stepper' ? ['2x2'] : expected.includes('2x1') ? ['2x1'] : [], key)
+  }
+  const original = templates.Switch({ input: 'light', value: bind('light.isOn'), name: setting('label'), icon: 'bulb' })
+  assert.deepEqual(findNodes(original['2x1'], node => node.role === 'title').map(node => node.lines), [1])
+  assert.equal(original['2x1'].contentLayout, undefined)
+})
+
 test('climate declares modes without off', () => {
   const { package: pkg } = builtins.climate
   assert.equal(pkg.release, '1.3.0')

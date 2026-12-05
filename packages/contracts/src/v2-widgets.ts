@@ -142,7 +142,7 @@ type Control = { input: string; action: string }
  * may also be a region: a child of the root horizontal stack, or of a horizontal stack directly inside a vertical
  * root, which owns that part of the tile to its edges (the target stepper of a climate tile, HAK-144).
  */
-type SurfaceContent = { content?: V2WidgetNode[] }
+type SurfaceContent = { content?: V2WidgetNode[]; contentLayout?: 'named' }
 export type V2Axis = 'horizontal' | 'vertical'
 /** A named Haku icon, a bundled asset, the icon a string setting names (ADR-033), or the icon of a repeated choice. */
 export type V2IconRef = { name: V2IconName } | { asset: string } | { setting: string } | { item: 'icon' }
@@ -233,7 +233,7 @@ const common = {
 }
 const control = { input: key, action: key }
 const axis = z.enum(['horizontal', 'vertical'])
-const content = { content: z.array(z.lazy(() => node)).min(1).max(8).optional() }
+const content = { content: z.array(z.lazy(() => node)).min(1).max(8).optional(), contentLayout: z.literal('named').optional() }
 const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type', [
   z.strictObject({
     ...common, type: z.literal('stack'), axis: z.enum(['vertical', 'horizontal']).optional(), gap: gap.optional(),
@@ -932,6 +932,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
         case 'toggle': case 'button': case 'slider': case 'stepper':
           // Content on the surface never takes touches (ADR-032), and only the layout's root is a surface control.
           if (ctx.inContent) invalid(at, 'A surface control draws its content on the surface; content may not hold controls.')
+          if (item.contentLayout && !item.content) invalid([...at, 'contentLayout'], 'A content layout needs surface content.')
           // A control with content is a region, and so is a split stepper, which draws its own caption and needs none.
           const regional = item.content !== undefined || (item.type === 'stepper' && item.presentation === 'split')
           if (regional && depth !== 1 && !ctx.region) {

@@ -191,9 +191,10 @@ export function renderNode(node: V2WidgetNode, context: Context, path: string): 
       const role = typeRoles[node.role]
       // A line showing the widget's status takes the status tone (a red dot for Rejected, amber for Stale).
       const tone = isStatusBind(node.text) && context.scope.status ? context.statusTone : undefined
+      const lines = node.lines ?? (node.role === 'body' ? 6 : node.role === 'title' ? 2 : 1)
       return <span key={path} {...common} className="hd2-text" data-role={node.role} data-status-tone={tone} data-overflow={node.overflow} data-case={node.case} title={text} style={{
         color: resolveColor(node.color, context, node.accent), fontWeight: node.weight === 'bold' ? 650 : node.weight === 'medium' ? 500 : role.weight,
-        WebkitLineClamp: node.lines ?? (node.role === 'body' ? 6 : node.role === 'title' ? 2 : 1),
+        WebkitLineClamp: node.role === 'title' && node.lines === 2 ? 'var(--hd2-name-lines, 2)' : lines,
       }}>{node.overflow === 'marquee'
         ? <Marquee key={text} text={text} />
         : <Transition kind={node.transition} value={text}>{text}</Transition>}</span>

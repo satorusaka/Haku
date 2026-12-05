@@ -1,5 +1,5 @@
-import { expect, test, type Page, type TestInfo } from "@playwright/test"
-import { referenceProfile, type V1Configuration } from "@haku/contracts"
+import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test"
+import { referenceProfile, type DisplayZoom, type V1Configuration } from "@haku/contracts"
 
 const origin = process.env.HAKU_E2E_ORIGIN ?? ""
 const session = process.env.HAKU_E2E_OWNER_SESSION
@@ -29,6 +29,101 @@ async function activePairings(page: Page, id: string) {
 async function capture(page: Page, info: TestInfo, name: string) {
   await page.screenshot({ path: info.outputPath(name + ".png"), animations: "disabled", scale: "css" })
 }
+
+async function expectNameLines(tile: Locator, label: string, lines: 1 | 2) {
+  await expect(tile).toHaveAccessibleName(label)
+  await expect(tile.locator('.hd2-text[data-role="label"]')).toHaveText(/^(On|Off)$/)
+  await tile.page().evaluate(() => document.fonts.ready.then(() => undefined))
+  const measured = await tile.locator('.hd2-surface').evaluate(element => {
+    const surface = element as HTMLElement
+    const name = surface.querySelector<HTMLElement>('.hd2-text[data-role="title"]')!
+    const state = surface.querySelector<HTMLElement>('.hd2-text[data-role="label"]')!
+    const block = getComputedStyle(name)
+    return {
+      height: name.offsetHeight, lineHeight: parseFloat(block.lineHeight),
+      stateBelowName: state.getBoundingClientRect().top >= name.getBoundingClientRect().bottom - 0.1,
+      target: [surface.offsetWidth, surface.offsetHeight],
+    }
+  })
+  expect(Math.abs(measured.height - lines * measured.lineHeight)).toBeLessThan(1)
+  expect(measured.stateBelowName).toBe(true)
+  expect(Math.min(...measured.target)).toBeGreaterThanOrEqual(44)
+}
+
+test("Studio and the paired display fit two-line switch names at the calibrated page zoom", async ({ page, browser }) => {
+  const endpoint = process.env.HAKU_E2E_HOME_ASSISTANT_ORIGIN
+  const credential = process.env.HAKU_E2E_HOME_ASSISTANT_TOKEN
+  test.skip(!endpoint || !credential, "The disposable provider needs a private IPv4 interface.")
+  await openOwnerStudio(page)
+  async function request(method: string, path: string, status: number, data?: unknown) {
+    const response = await page.request.fetch(`${origin}/api/v1${path}`, { method, headers, data })
+    expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status)
+    return response.json()
+  }
+
+  const { id: integration } = await request("POST", "/integrations", 201,
+    { name: "Two-line names fixture", kind: "home-assistant", endpoint, credential, allowDeviceControl: true })
+  const provider = `/integrations/${integration}`
+  await expect.poll(async () => (await request("GET", provider, 200)).status).toBe("ready")
+  const { items: resources } = await request("GET", provider + "/resources", 200)
+  const resource = resources.find((item: { label: string }) => item.label === "Fixture desk light")
+  const { items: catalog } = await request("GET", "/widgets", 200)
+  const switchId = catalog.find((item: { key: string }) => item.key === "haku.switch").id
+  const iconSwitchId = catalog.find((item: { key: string }) => item.key === "haku.icon-switch").id
+  const { items: spaces } = await request("GET", "/spaces", 200)
+  const home = spaces.find((item: { name: string }) => item.name === "Home")
+
+  const scenarios: { width: number; height: number; zooms: DisplayZoom[]; capsuleLines?: 1 }[] = [
+    { width: 800, height: 480, zooms: [75, 100, 200] },
+    { width: 240, height: 320, zooms: [75] },
+    { width: 320, height: 236, zooms: [75], capsuleLines: 1 },
+  ]
+  const labels = ["Kitchen ceiling lights", "Front entrance pendant lights"]
+  for (const { width, height, zooms, capsuleLines = 2 } of scenarios) {
+    const { id } = await request("POST", `/spaces/${home.id}/displays`, 201,
+      { name: `Widget names ${width}×${height}`, screen: { widthCssPx: width, heightCssPx: height } })
+    const path = `/displays/${id}`
+    const { version, configuration } = await request("GET", path + "/draft", 200) as { version: number; configuration: V1Configuration }
+    const orientation = configuration.defaultOrientation
+    const pages = zooms.map((zoom, index) => {
+      const id = index === 0 ? configuration.pages[0]!.id : crypto.randomUUID()
+      const widgets = [switchId, iconSwitchId].map((definitionId, position) => ({
+        id: crypto.randomUUID(), definitionId, settings: { label: labels[position]! }, bindings: { control: resource.id },
+      }))
+      const placements = widgets.map((widget, position) => ({ instanceId: widget.id, col: position * 2, row: 0, cols: 2, rows: position + 1 }))
+      return { ...configuration.pages[0]!, id, name: `Names at ${zoom}%`, zoom, widgets, layouts: { [orientation]: { type: "grid" as const, placements } } }
+    })
+    const saved = await request("PUT", path + "/draft", 200, { expectedVersion: version,
+      configuration: { ...configuration, pages, pageOrder: pages.map(item => item.id) } })
+    await page.goto(`displays/${id}/editor`)
+    for (const item of pages) for (const [position, widget] of item.widgets.entries()) {
+      const tile = page.locator(`.react-flow__node-widget[data-id="${widget.id}"]`).getByRole("article", { name: widget.settings.label })
+      await expectNameLines(tile, widget.settings.label, position === 0 ? capsuleLines : 2)
+    }
+
+    await request("POST", path + "/publications", 201, { expectedVersion: saved.version, expectedRevisionId: null })
+    const { pairingUrl } = await request("POST", path + "/pairing-links", 201)
+    const kiosk = await browser.newContext({ ignoreHTTPSErrors: insecure, viewport: { width, height } })
+    try {
+      const screen = await kiosk.newPage()
+      await confirmPairing(screen, pairingUrl)
+      const calibration = screen.getByRole("dialog", { name: "Check the edges" })
+      await calibration.getByRole("button", { name: "Keep current size" }).click()
+      await expect(calibration).toBeHidden()
+      for (const [index, item] of pages.entries()) {
+        if (index > 0) await screen.keyboard.press("ArrowRight")
+        const region = screen.getByRole("region", { name: item.name, exact: true })
+        for (const [position, label] of labels.entries()) {
+          const tile = region.getByRole("article", { name: label })
+          await expect(tile.getByRole("switch", { name: label })).toBeVisible()
+          await expectNameLines(tile, label, position === 0 ? capsuleLines : 2)
+        }
+      }
+    } finally {
+      await kiosk.close()
+    }
+  }
+})
 
 test("React display switches revisions, restores an offline page and clears it after revocation", async ({ page, browser }, info) => {
   await openOwnerStudio(page)

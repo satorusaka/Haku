@@ -39,7 +39,7 @@ export function controlLabel(context: Context) {
 /** Draws a surface control's content, or a default glyph when the author gave none. */
 function Content({ node, context, path, fallback }: { node: SurfaceNode; context: Context; path: string; fallback?: ReactNode }) {
   if (!node.content) return <>{fallback}</>
-  return <div className="hd2-surface-content">{node.content.map((child, index) => renderNode(child, context, `${path}.content.${index}`))}</div>
+  return <div className="hd2-surface-content" data-layout={node.contentLayout}>{node.content.map((child, index) => renderNode(child, context, `${path}.content.${index}`))}</div>
 }
 
 /**

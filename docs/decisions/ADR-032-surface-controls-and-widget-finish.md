@@ -76,7 +76,7 @@ A widget may set its own background: an album colour for Media, a condition colo
 | Rendering cost | WidgetKit has no blur; Material avoids layered shadows | Low power drops the glows, background blur and second shadow; [HAK-106](https://linear.app/haku-displays/issue/HAK-106) measures the finish within the render budget |
 | Accessibility semantics | WidgetKit and Glance map controls to switch and slider roles | Surface controls expose switch, slider and spinbutton roles with value and label; arrow keys step sliders and steppers; the focus ring wraps the whole tile |
 | Contrast with any key | Material derives on-colours from its tonal palette | Lit text and icon are derived and checked for 4.5:1 against the lit tint for every preset and any custom key |
-| Right-to-left and long names | Platforms mirror horizontal sliders | Horizontal fill grows from the start edge; names truncate on one line, as the long-value rules already say |
+| Right-to-left and long names | Platforms mirror horizontal sliders | Horizontal fill grows from the start edge; names originally truncated on one line. See the compact names amendment below |
 | Visual regression | — | Renderer fixtures for each template in four themes and five keys |
 | Existing v2 packages | — | The `value` default changing from a well to the plain surface changes the look of v2 packages already published; note it in the release notes (there are no third-party installs yet) |
 
@@ -145,3 +145,7 @@ Mode 1.2.0 draws its options as a segmented control with `case: "original"`, at 
 A `segmented` control accepts a limit from one to ten and an optional arrangement (`row`, `stack`, or `balanced`). The default is the original row. Stacked segments fill the tile in equal rows. Balanced segments use one row for up to three choices and two for four or more. The first row gets the extra choice when the count is odd. Row splits keep one radio group, the same rounded tile, and the existing flush segments and lit treatment.
 
 The platform checks touch fit against the tile's actual CSS size at its display zoom. A row of five needs at least 220 CSS px of width, and two rows need at least 88 CSS px of height. Preview warnings apply the 44 CSS px floor to segments and other controls. The layout limits still apply after filtering the options and before rendering. See the [SDK presentation specification](../sdk/presentation.md#display-additions-3-december-2026).
+
+## Amendment, 5 December 2026: names on small tiles
+
+Named surface controls can use two name lines with the existing type ramp. A 2×1 control with `contentLayout: "named"` has 6 px block insets at reference zoom. The name sits beside the icon, with a separate line for the state or reading. If the calibrated height cannot hold both name lines, the name uses one complete line. A named 2×2 stepper reserves width for its plus glyph. See the [SDK presentation specification](../sdk/presentation.md#authoring-and-primitives) for the template option and [widget catalog](../design/widget-catalog.md#names-on-small-tiles) for built-in coverage.
