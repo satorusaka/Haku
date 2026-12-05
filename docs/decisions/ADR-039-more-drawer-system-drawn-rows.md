@@ -36,7 +36,7 @@ Every change is sent at once, on the tile's command path: no Done or Apply. Feed
 
 ### Climate 1.3.0
 
-Climate's More button replaces the placeholder gear on 4×4 and 4×2. The 2×2 is the 4×2's left half (power chip and More on top, the name and state below), laid out like the Icon Switch's 2×2; the 2×1 is laid out as the Icon Switch's 2×1, a power toggle whose chip shows the mode's glyph, and opens the drawer by long-press. The target stepper stays on the 4×2 and 4×4. The drawer holds Mode (every mode the unit offers except off, named and drawn as the Modes setting names them), Fan, and Swing as a pair of up/down and left/right, its values named as Home Assistant names them.
+Climate's More button replaces the placeholder gear on 4×4 and 4×2. The 2×2 is the 4×2's left half (power chip and More on top, the name and state below), laid out like the Icon Switch's 2×2; the 2×1 is laid out as the Icon Switch's 2×1, a power toggle whose chip shows the mode's glyph, and opens the drawer by long-press. Both take the name on up to two lines, as the Icon Switch does. The target stepper stays on the 4×2 and 4×4. The drawer holds Mode (every mode the unit offers except off, named and drawn as the Modes setting names them), Fan, and Swing as a pair of up/down and left/right, its values named as Home Assistant names them.
 
 ## Alternatives
 

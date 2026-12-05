@@ -39,7 +39,7 @@ const drawer = {
     )]),
   ],
 }
-const climate = templates.Climate({ input: 'climate', name: setting('label'), modes: setting('modes') })
+const climate = templates.Climate({ input: 'climate', name: setting('label'), modes: setting('modes'), nameLines: 2 })
 
 export default defineWidget({
   key: 'haku.climate', release: '1.3.0', title: 'Climate',

@@ -315,6 +315,8 @@ export type ClimateOptions = {
   name: Expr
   /** The Owner's chosen modes, in order: a list setting whose fixed choices carry the label and icon of each mode. */
   modes: Expr
+  /** Maximum name lines on 2×1 and 2×2 (and the 4×2's left half, which is the 2×2). Defaults to one. */
+  nameLines?: NameLines
 }
 
 /**
@@ -326,7 +328,7 @@ export type ClimateOptions = {
  * out as the Icon Switch's 2×2 (power chip and More on top, the name and state below); at 2×1 it is laid out as the Icon Switch, a power toggle whose chip shows the
  * mode's glyph beside the name and what it is doing ("Cooling"). The stepper keeps to the unit's own range and step.
  */
-export function Climate({ input, name, modes: chosen }: ClimateOptions): Layouts<'2x1' | '2x2' | '4x2' | '4x4'> {
+export function Climate({ input, name, modes: chosen, nameLines = 1 }: ClimateOptions): Layouts<'2x1' | '2x2' | '4x2' | '4x4'> {
   const field = (name: string) => bind(`${input}.${name}`)
   const isOn = field('isOn')
   // The target in the split look, as a region of the tile: the caption over the value on the divider, + above −.
@@ -374,14 +376,14 @@ export function Climate({ input, name, modes: chosen }: ClimateOptions): Layouts
   const left = () => VStack([
     HStack([power(), Spacer(), more], { gap: 0 }),
     Spacer(),
-    VStack([Title(name, { lines: 1 }), state], { gap: 0 }),
+    nameBlock(name, [state], nameLines),
   ], { gap: 0 })
   const modeRow = Repeat(chosen, 4, HStack([modeChip(true), modeChip(false)], { gap: 0 }), { axis: 'horizontal', gap: 1, where: includes(field('modes'), item()) })
   return {
     // The Icon Switch's 2×1: tap toggles power, the chip shows the mode's glyph (lit while on), long-press opens the drawer.
     '2x1': Toggle(input, 'setPower', isOn, {
-      presentation: 'chip',
-      content: [HStack([...modeGlyphs, VStack([Title(name, { lines: 1 }), stateWord], { gap: 0 })], { gap: 3 })],
+      presentation: 'chip', ...namedSurface(nameLines),
+      content: [HStack([...modeGlyphs, nameBlock(name, [stateWord], nameLines)], { gap: 3 })],
     }),
     // The 4×2's left half on its own, laid out as the Icon Switch's 2×2: the power chip and More on top, the name and state below.
     '2x2': left(),

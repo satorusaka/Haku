@@ -400,6 +400,16 @@ test('climate 2×2 is the 4×2 left half, and 2×1 an icon switch for power (HAK
   assert.equal(findNodes(icon, node => node.type === 'stepper').length, 0)
 })
 
+test('climate names take two lines on 2×1 and 2×2, as the Icon Switch\'s do; 4×4 keeps one', () => {
+  const layout = footprint => builtins.climate.package.layouts.find(each => each.footprint === footprint).root
+  const titleLines = node => findNodes(node, each => each.type === 'text' && each.role === 'title').map(each => each.lines)
+  assert.deepEqual(titleLines(layout('2x1')), [2])
+  assert.equal(layout('2x1').contentLayout, 'named')
+  assert.deepEqual(titleLines(layout('2x2')), [2])
+  assert.deepEqual(titleLines(layout('4x2').children[0]), [2])
+  assert.ok(titleLines(layout('4x4')).every(lines => lines === 1))
+})
+
 test('a split stepper is a region without content, and a rule is a shape', () => {
   const { package: pkg } = builtins.climate
   const root = pkg.layouts.find(layout => layout.footprint === '4x4').root
