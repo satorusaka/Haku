@@ -44,10 +44,12 @@ const pages: { id: string; name: string; background?: V1Background; tiles: Tile[
 ]
 const order = pages.map(page => page.id)
 
-export function PagingFixture({ lowPower }: { lowPower: boolean }) {
+export function PagingFixture({ lowPower, fades = true }: { lowPower: boolean; fades?: boolean }) {
   const [position, setPosition] = useState(0)
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
   const style: DisplayStyle = { ...defaultDisplayStyle, lowPower: lowPower || reducedMotion }
+  // As on a display: page backgrounds fade in place behind the pages (&inPane draws them in their panes, for comparison).
+  const fadesOn = fades
   const paging = usePaging({ order, position, home: 'home', live: true, reducedMotion, navigate: setPosition })
   useEffect(() => {
     const globals = window as unknown as { __rotate?: (index: number) => void; __position?: () => number }
@@ -65,10 +67,15 @@ export function PagingFixture({ lowPower }: { lowPower: boolean }) {
   })
   return <StyledSurface style={style}>
     <main className="react-display" {...paging.handlers} style={{ width: '100vw', height: '100vh', background: '#0b0c0e' }}>
-      <Pager ref={paging.pager} panes={paging.panes} order={order} onSettled={paging.settled} render={(view, current) => {
+      <Pager ref={paging.pager} panes={paging.panes} order={order} onSettled={paging.settled} background={fadesOn ? (view, current) => {
+        const page = pages.find(item => item.id === view)!
+        return page.background ? <section data-page-background={page.id} style={{ position: 'relative', width: 800, height: 480, overflow: 'hidden' }}>
+          <DisplayBackground background={page.background} sizeCssPx={800} imageUrl={() => '/display/__paging/photo.png'} paused={!current || paging.moving} />
+        </section> : null
+      } : undefined} render={(view, current) => {
         const page = pages.find(item => item.id === view)!
         return <section aria-label={page.name} data-page={page.id} style={{ position: 'relative', width: 800, height: 480, overflow: 'hidden' }}>
-          <DisplayBackground background={page.background} sizeCssPx={800} imageUrl={() => '/display/__paging/photo.png'} paused={!current || paging.moving} />
+          {!fadesOn && <DisplayBackground background={page.background} sizeCssPx={800} imageUrl={() => '/display/__paging/photo.png'} paused={!current || paging.moving} />}
           {page.tiles.map((tile, index) => <HomeTile key={tile.name} tile={tile} index={index + pages.indexOf(page) * 10} style={style} />)}
         </section>
       }} />

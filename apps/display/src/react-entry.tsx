@@ -11,6 +11,7 @@ import { clearV1Display } from './v1Cache.ts'
 import { snapshotCapabilities } from './v1View.ts'
 import { ScreenSaver, useScreenSaver } from './screen-saver.tsx'
 import { Pager, usePaging } from './pager.tsx'
+import { blends } from './background-fade.ts'
 // The settings page and its coss controls load when first opened; the service worker keeps the chunk for offline use.
 const SettingsPage = lazy(() => import('./settings-page.tsx').then(module => ({ default: module.SettingsPage })))
 import './react-runtime.css'
@@ -198,6 +199,23 @@ function ReactDisplay() {
   // Pages on the display default background share one layer behind the pager, so it stays put while their content
   // slides; a page with its own background carries it along.
   const fixedBackground = Boolean(settings.background && profile)
+  // A page's own image or shader background (not a solid colour) is drawn behind the pager instead, where it stays in
+  // place and fades in as its page comes in rather than sliding in from the side.
+  const paneStyle = (shown: typeof page) => ({ ...displayStyle(settings, night, shown, reducedMotion || saverOn), cellPitch: referenceCellPitch, night: dimmed })
+  /** A page's own background for the stack behind the pager, the size, crop, focus and dim its grid would draw it at. */
+  function viewBackground(view: string, current: boolean) {
+    const shown = config?.pages.find(item => item.id === view)
+    if (!shown || !blends(shown.background) || !shown.layouts[orientation]) return null
+    const shownProfile = pageProfile(config!, shown, orientation) ?? profile!
+    return <DisplaySurface style={paneStyle(shown)}>
+      <Viewport profile={shownProfile} bounds={bounds} mismatch={false}>
+        <div style={{ position: 'relative', overflow: 'hidden', width: shownProfile.widthCssPx, height: shownProfile.heightCssPx, background: 'var(--hd-canvas)' }}>
+          <DisplayBackground background={shown.background} sizeCssPx={Math.max(shownProfile.widthCssPx, shownProfile.heightCssPx)}
+            imageUrl={displayV1.imageUrl} paused={!current || paging.moving} />
+        </div>
+      </Viewport>
+    </DisplaySurface>
+  }
   /**
    * The settings page, or a published page laid out for this orientation, each on its own surface with its own colour
    * overrides and the display's real Low power setting, so a page looks the same beside the current one as when it is
@@ -205,8 +223,7 @@ function ReactDisplay() {
    */
   function viewContent(view: string, current: boolean) {
     const shown = config?.pages.find(item => item.id === view)
-    const paneStyle = { ...displayStyle(settings, night, shown, reducedMotion || saverOn), cellPitch: referenceCellPitch, night: dimmed }
-    return <DisplaySurface style={paneStyle}>{viewBody(view, shown, current && !paging.moving)}</DisplaySurface>
+    return <DisplaySurface style={paneStyle(shown)}>{viewBody(view, shown, current && !paging.moving)}</DisplaySurface>
   }
   function viewBody(view: string, shown: typeof page, animated: boolean) {
     if (view === settingsView) return <Suspense fallback={<section className="react-display-settings-page" aria-label="Display settings" />}><SettingsPage settings={settings} runtime={runtime} save={save} saving={saving} error={settingsError}
@@ -216,9 +233,13 @@ function ReactDisplay() {
           banners={banners} onBanners={setBanners} onCalibrate={() => setCalibrating(true)} onUnpair={unpair} /></Suspense>
     const shownLayout = shown?.layouts[orientation]
     if (!shown || !shownLayout) return null
+    // Only a solid-colour page background is drawn in the pane, sliding with it. Everything else is behind the pages:
+    // the display default in the fixed layer, a page's own image or shader in the fading stack, and the canvas under
+    // both, so a page without a background of its own never slides a canvas over a wallpaper fading in.
+    const behind = !(shown.background && !blends(shown.background))
     return <Viewport profile={profile!} bounds={bounds} mismatch={mismatch}>
-          <DisplayGrid page={shown} layout={shownLayout} profile={pageProfile(config!, shown, orientation) ?? profile!} background={fixedBackground && !shown.background ? null : pageBackground(settings, shown)}
-            transparent={fixedBackground && !shown.background} imageUrl={displayV1.imageUrl} backgroundPaused={!animated} renderWidget={(widget, rows, cols) => {
+          <DisplayGrid page={shown} layout={shownLayout} profile={pageProfile(config!, shown, orientation) ?? profile!} background={behind ? null : pageBackground(settings, shown)}
+            transparent={behind} imageUrl={displayV1.imageUrl} backgroundPaused={!animated} renderWidget={(widget, rows, cols) => {
             const live = frames.get(widget.id)
             const data = live && !state.ready ? {
               ...live, availableActions: [],
@@ -247,7 +268,8 @@ function ReactDisplay() {
           </div>
         </Viewport>
       </div>}
-      {live ? <Pager ref={paging.pager} panes={paging.panes} order={views} render={viewContent} onSettled={paging.settled} /> : <section className="react-display-message" data-mode={state.firstLoad ? 'first-load' : state.mode}>
+      {live ? <Pager ref={paging.pager} panes={paging.panes} order={views} render={viewContent}
+        background={viewBackground} onSettled={paging.settled} /> : <section className="react-display-message" data-mode={state.firstLoad ? 'first-load' : state.mode}>
         <p className="react-display-eyebrow">Haku display</p>
         <h1>{message.title}</h1>
         {message.body && <p>{message.body}</p>}

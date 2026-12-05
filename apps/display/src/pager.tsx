@@ -5,6 +5,7 @@
 import { forwardRef, useCallback, useImperativeHandle, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { releaseTarget, releaseVelocity } from './pager-gesture.ts'
 import { paneWindow, type Outgoing, type PaneSlot } from './pager-layout.ts'
+import { fade } from './background-fade.ts'
 import { createWheelPaging } from './wheel-paging.ts'
 
 export type PagerHandle = {
@@ -27,11 +28,49 @@ export const Pager = forwardRef<PagerHandle, {
   /** Page order, so panes keep a stable DOM order as the window moves. */
   order: string[]
   render: (view: string, current: boolean) => ReactNode
+  /**
+   * A page's own background, drawn behind the track instead of in its pane so it stays in place and fades in as its
+   * page comes in (null for a page without one). Leave it out and backgrounds travel with their panes.
+   */
+  background?: (view: string, current: boolean) => ReactNode
   onSettled: () => void
-}>(function Pager({ panes, order, render, onSettled }, ref) {
+}>(function Pager({ panes, order, render, background, onSettled }, ref) {
   const track = useRef<HTMLDivElement>(null)
+  const stack = useRef<HTMLDivElement>(null)
   const settled = useRef(onSettled)
   settled.current = onSettled
+  // Where each page is on the track, for its background's fade.
+  const slots = useRef(new Map<string, number | null>())
+  slots.current = new Map(panes.map(pane => [pane.view, pane.slot]))
+  const offset = () => track.current ? new DOMMatrixReadOnly(getComputedStyle(track.current).transform).m41 : 0
+  const width = () => track.current?.getBoundingClientRect().width || window.innerWidth
+  /** Puts each page background where the track at `px` puts it. */
+  const follow = useRef((px: number) => {
+    const layers = stack.current?.children
+    if (!layers) return
+    const page = width()
+    const placed = (Array.from(layers) as HTMLElement[]).map(layer => {
+      const slot = slots.current.get(layer.dataset.view!)
+      return { layer, opacity: slot === null || slot === undefined ? 0 : fade({ offsetPx: slot * page + px, width: page }) }
+    })
+    placed.forEach(({ layer, opacity }, index) => {
+      // Two pages' own backgrounds crossfade: the lower stays opaque while the upper fades over it, so what is beneath
+      // never shows through between them. A background beside a page without one fades over what is beneath.
+      const covered = placed.slice(index + 1).some(above => above.opacity > 0)
+      layer.style.opacity = String(opacity > 0 && covered ? 1 : opacity)
+    })
+  })
+  // While the track eases (a snap or a slide) the backgrounds follow it frame by frame.
+  const frame = useRef(0)
+  const ease = () => {
+    cancelAnimationFrame(frame.current)
+    if (!stack.current) return
+    const tick = () => {
+      follow.current(offset())
+      if (track.current?.dataset.motion) frame.current = requestAnimationFrame(tick)
+    }
+    frame.current = requestAnimationFrame(tick)
+  }
   useImperativeHandle(ref, () => {
     const element = () => track.current!
     const place = (px: number, motion?: 'slide' | 'snap') => {
@@ -39,8 +78,9 @@ export const Pager = forwardRef<PagerHandle, {
       if (motion) node.dataset.motion = motion
       else delete node.dataset.motion
       node.style.transform = `translateX(${px}px)`
+      follow.current(motion ? offset() : px)
+      if (motion) ease()
     }
-    const offset = () => new DOMMatrixReadOnly(getComputedStyle(element()).transform).m41
     return {
       drag: px => place(px),
       snap() {
@@ -59,17 +99,46 @@ export const Pager = forwardRef<PagerHandle, {
         place(px)
         return px
       },
-      width: () => element().getBoundingClientRect().width || window.innerWidth,
+      width,
+    }
+  }, [])
+  // The window moved (a new current page, a page arriving or leaving): place the backgrounds for it.
+  useLayoutEffect(() => { follow.current(offset()) })
+  useLayoutEffect(() => () => cancelAnimationFrame(frame.current), [])
+  // A slide that ends, or whose transition is cancelled (reduced motion turned on mid-slide), leaves the track at rest.
+  const rest = useRef((event: globalThis.TransitionEvent) => {
+    const node = track.current
+    // A track a swipe has caught (or that has started a new slide) isn't at rest: its motion was already changed.
+    if (!node || event.target !== node || event.propertyName !== 'transform' || !node.dataset.motion) return
+    // A cancel means rest only if transitions are now off (reduced motion turned on): a new slide replacing a running
+    // one cancels the old one too, and that one will end on its own.
+    if (event.type === 'transitioncancel' && getComputedStyle(node).transitionDuration.split(',').some(duration => parseFloat(duration) > 0)) return
+    delete node.dataset.motion
+    follow.current(offset())
+    settled.current()
+  })
+  // React doesn't deliver transitioncancel, so the track listens for both itself.
+  useLayoutEffect(() => {
+    const node = track.current!
+    const listener = (event: globalThis.TransitionEvent) => rest.current(event)
+    node.addEventListener('transitionend', listener)
+    node.addEventListener('transitioncancel', listener)
+    return () => {
+      node.removeEventListener('transitionend', listener)
+      node.removeEventListener('transitioncancel', listener)
     }
   }, [])
   const rank = (view: string) => order.indexOf(view)
+  const sorted = [...panes].sort((a, b) => rank(a.view) - rank(b.view))
   return <div className="react-display-pager">
-    <div ref={track} className="react-display-track" onTransitionEnd={event => {
-      if (event.target !== event.currentTarget || event.propertyName !== 'transform') return
-      delete event.currentTarget.dataset.motion
-      settled.current()
-    }}>
-      {[...panes].sort((a, b) => rank(a.view) - rank(b.view)).map(({ view, slot }) =>
+    {background && <div ref={stack} className="react-display-page-backgrounds" aria-hidden>
+      {sorted.map(({ view, slot }) => {
+        const drawn = background(view, slot === 0)
+        return drawn ? <div key={view} className="react-display-page-background" data-view={view}>{drawn}</div> : null
+      })}
+    </div>}
+    <div ref={track} className="react-display-track">
+      {sorted.map(({ view, slot }) =>
         <div key={view} className="react-display-pane" data-slot={slot ?? 'parked'} aria-hidden={slot !== 0 || undefined} inert={slot !== 0}
           style={slot === null ? undefined : { transform: `translateX(${slot * 100}%)` }}>
           {render(view, slot === 0)}

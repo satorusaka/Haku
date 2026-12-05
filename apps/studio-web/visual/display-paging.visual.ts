@@ -31,6 +31,14 @@ async function open(page: Page, { width = 800, height = 480, query = "" } = {}):
   return served
 }
 
+/** The largest difference in any colour channel between two same-sized screenshots. */
+async function largestDifference(a: Buffer, b: Buffer) {
+  const [left, right] = await Promise.all([a, b].map(image => sharp(image).removeAlpha().raw().toBuffer()))
+  let largest = 0
+  for (let index = 0; index < left!.length; index++) largest = Math.max(largest, Math.abs(left![index]! - right![index]!))
+  return largest
+}
+
 const cover = (page: Page) => page.locator('[data-page="home"] .hd2-artwork-backdrop img, [data-page="home"] .hd2-image[data-artwork] img').first()
 const shownPage = (page: Page) => page.evaluate(() => (window as unknown as { __position: () => number }).__position())
 
@@ -304,6 +312,94 @@ test.describe("display paging", () => {
   })
 })
 
+test.describe("display paging background fades", () => {
+  test.beforeEach(({}, info) => { test.skip(info.project.name !== "desktop-1440", "One viewport project drives its own sizes.") })
+  test.use({ reducedMotion: "no-preference" })
+
+  const layer = (page: Page, view: string) => page.locator(`.react-display-page-background[data-view="${view}"]`)
+  const place = (page: Page, view: string) => layer(page, view).evaluate(element => {
+    const style = getComputedStyle(element)
+    return { x: new DOMMatrixReadOnly(style.transform).m41, opacity: Number(style.opacity) }
+  })
+
+  test("a page background stays in place and fades with the swipe", async ({ page }) => {
+    await open(page)
+    await page.keyboard.press("ArrowRight")
+    await settle(page)
+    expect(await place(page, "photo")).toEqual({ x: 0, opacity: 1 })
+    expect(await place(page, "glow")).toMatchObject({ opacity: 0 })
+    // Hold a drag 40 px left, then 200 px left.
+    const { width, height } = page.viewportSize()!
+    await page.mouse.move(width / 2, height / 2)
+    await page.mouse.down()
+    await page.mouse.move(width / 2 - 20, height / 2)
+    await page.mouse.move(width / 2 - 40, height / 2)
+    // Glow's own background fades in over Photo's, which stays opaque beneath it, so the two crossfade without the
+    // canvas showing through (final review: Important 1).
+    expect(await place(page, "photo")).toEqual({ x: 0, opacity: 1 })
+    expect(await place(page, "glow")).toMatchObject({ opacity: 0.05 })
+    for (let step = 1; step <= 8; step++) await page.mouse.move(width / 2 - 40 - step * 20, height / 2)
+    expect(await place(page, "photo")).toEqual({ x: 0, opacity: 1 })
+    expect(await place(page, "glow")).toEqual({ x: 0, opacity: 0.25 })
+    // Home has no background of its own: nothing of it in the stack.
+    await expect(layer(page, "home")).toHaveCount(0)
+    await page.mouse.up()
+    await settle(page)
+    expect(await place(page, "glow")).toEqual({ x: 0, opacity: 1 })
+    expect(await place(page, "photo")).toMatchObject({ opacity: 0 })
+  })
+
+  test("a page background beside a page without one fades over what is beneath", async ({ page }) => {
+    await open(page)
+    const { width, height } = page.viewportSize()!
+    await page.mouse.move(width / 2, height / 2)
+    await page.mouse.down()
+    for (let step = 1; step <= 10; step++) await page.mouse.move(width / 2 - step * 20, height / 2)
+    expect(await place(page, "photo")).toEqual({ x: 0, opacity: 0.25 })
+    await page.mouse.up()
+  })
+
+  test("a slide whose transition is cancelled still settles", async ({ page }) => { // final review: Minor 3
+    await open(page)
+    await page.keyboard.press("ArrowRight")
+    await page.locator(".react-display-track").evaluate(track => { (track as HTMLElement).style.transition = "none" })
+    await expect.poll(() => page.locator(".react-display-track").evaluate(track => track.hasAttribute("data-motion")), { timeout: 1000 }).toBe(false)
+    expect(await place(page, "photo")).toEqual({ x: 0, opacity: 1 })
+  })
+
+  test("at rest a page background keeps its crop, focus and dim, and looks as it did in its pane", async ({ page }) => {
+    await open(page)
+    await page.keyboard.press("ArrowRight")
+    await settle(page)
+    const img = layer(page, "photo").locator(".hd-background img")
+    await expect(img).toHaveCSS("object-position", "30% 40%")
+    await expect(img).toHaveCSS("object-fit", "cover")
+    await expect(layer(page, "photo").locator(".hd-background-dim")).toHaveCSS("opacity", "0.3")
+    await expect.poll(() => img.evaluate(element => (element as HTMLImageElement).complete)).toBe(true)
+    const withFades = await page.screenshot()
+    await open(page, { query: "&inPane" })
+    await page.keyboard.press("ArrowRight")
+    await settle(page)
+    await expect.poll(() => page.locator('[data-page="photo"] .hd-background img').evaluate(element => (element as HTMLImageElement).complete)).toBe(true)
+    // The same pixels, but for compositing rounding under translucent tiles (at most 2 of 255 per channel).
+    expect(await largestDifference(withFades, await page.screenshot())).toBeLessThanOrEqual(2)
+  })
+
+  test("Low power fades the same way", async ({ page }) => {
+    await open(page, { query: "&lowPower" })
+    await expect(page.locator('[data-page="photo"] .hd-background')).toHaveCount(0)
+    const { width, height } = page.viewportSize()!
+    await page.mouse.move(width / 2, height / 2)
+    await page.mouse.down()
+    for (let step = 1; step <= 10; step++) await page.mouse.move(width / 2 - step * 20, height / 2)
+    expect(await place(page, "photo")).toEqual({ x: 0, opacity: 0.25 })
+    await page.mouse.up()
+    await settle(page)
+    expect(await shownPage(page)).toBe(1)
+    expect(await place(page, "photo")).toEqual({ x: 0, opacity: 1 })
+  })
+})
+
 test.describe("display paging with reduced motion", () => {
   test.beforeEach(({}, info) => { test.skip(info.project.name !== "desktop-1440", "One viewport project drives its own sizes.") })
   test.use({ reducedMotion: "reduce" })
@@ -318,5 +414,7 @@ test.describe("display paging with reduced motion", () => {
     await drag(page, -200, 80, 2)
     expect(await track.evaluate(element => getComputedStyle(element).transitionDuration)).toBe("0s")
     await expect.poll(() => shownPage(page), { timeout: 1000 }).toBe(2)
+    // The new page's background is shown at once: none is caught half faded.
+    expect(await page.locator('.react-display-page-background[data-view="glow"]').evaluate(element => getComputedStyle(element).opacity)).toBe("1")
   })
 })

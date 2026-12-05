@@ -215,6 +215,10 @@ test("the Media cover stays the same loaded element and no snapshot is fetched t
       expect.soft(after.loaded, `${name}: cover loaded after the return`).toBe(true)
       expect.soft(after.probe, `${name}: the cover is the same element after a swipe and return`).toBe(1)
       expect.soft(snapshots, `${name}: snapshot requests during a plain swipe and return`).toBe(0)
+      // Home has no background of its own: its grid leaves the canvas to the display, so Photo's wallpaper fades in
+      // place rather than being uncovered by Home's canvas sliding off.
+      expect.soft(await homeRegion.evaluate(grid => getComputedStyle(grid).backgroundColor), `${name}: Home's grid paints no canvas of its own`)
+        .toBe("rgba(0, 0, 0, 0)")
     } finally {
       await kiosk.close()
     }
