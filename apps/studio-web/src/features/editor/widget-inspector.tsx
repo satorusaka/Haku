@@ -175,7 +175,9 @@ function SegmentedSizeNote({ node, manifest, profile, cols, rows, widget, report
 /**
  * Binds a resource to one of the widget's inputs. Settings still at their defaults follow the resource: the label takes
  * its name, so a new Switch reads "Desk lamp", and icon settings take the icon its integration suggests. A setting
- * that still shows the last resource's name or icon follows too; one the person chose stays.
+ * that still shows the last resource's name or icon follows too; one the person chose stays. Lists and option icons whose
+ * choices come from that input go back to their defaults when the resource changes: the old device's options mean
+ * nothing to the new one (ADR-035).
  */
 export function bindResource(widget: DraftWidget, entry: CatalogEntry | undefined, resources: readonly BindableLight[], key: string,
   id: string | null, iconSettings: ReadonlySet<string>): DraftWidget {
@@ -192,7 +194,13 @@ export function bindResource(widget: DraftWidget, entry: CatalogEntry | undefine
     const next = after?.icon && isIconName(after.icon) ? after.icon : defaults[setting]
     return single && untouched && next !== current ? [[setting, next]] : []
   }))
-  return { ...widget, bindings: { ...widget.bindings, [key]: id }, settings: { ...widget.settings, ...(follows ? { label: after.label } : {}), ...icons } }
+  const changed = (widget.bindings[key] ?? null) !== id
+  const fromThisInput = Object.fromEntries(Object.entries(entry?.manifest.settings ?? {}).flatMap(([name, declaration]) =>
+    changed && (declaration.kind === "list" || declaration.kind === "optionIcons") && !Array.isArray(declaration.of.choices)
+      && declaration.of.choices.from.input === key && Object.hasOwn(widget.settings, name)
+      ? [[name, declaration.default]] : []))
+  return { ...widget, bindings: { ...widget.bindings, [key]: id },
+    settings: { ...widget.settings, ...(follows ? { label: after.label } : {}), ...icons, ...fromThisInput } }
 }
 
 type ResourceGroup = { value: string; items: BindableLight[] }
