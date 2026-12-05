@@ -6,14 +6,13 @@ import { CSS } from "@dnd-kit/utilities"
 import { DashboardSquare01Icon as SquaresFourIcon, DragDropVerticalIcon as DotsSixVerticalIcon, Home01Icon as HouseIcon } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
-import { Card } from "@/components/ui/card"
 import type { StudioGlyph } from "@/components/haku/icon"
 import { cn } from "@/lib/utils"
 import type { EditorPage } from "./model"
 
 /**
- * The display's pages as cards in page order. Dragging a card's handle reorders the pages, and the up and down arrow
- * keys move the focused handle's page one place. Clicking a card shows the page on the canvas.
+ * The display's pages as rows of one card, in page order. Dragging a row's handle reorders the pages, and the up and down
+ * arrow keys move the focused handle's page one place. Clicking a row shows the page on the canvas.
  *
  * dnd-kit's keyboard sensor isn't used: inside the scrolling inspector it scrolls the panel instead of moving the card
  * whenever the card sits in the panel's lower half.
@@ -44,7 +43,7 @@ export function PageCards({ pages, homePageId, onReveal, onReorder }: {
       announcements: { onDragStart: () => undefined, onDragOver: () => undefined, onDragEnd: () => undefined, onDragCancel: () => undefined },
     }}>
     <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-      <ol aria-label="Pages" className="grid grid-cols-1 gap-1.5">
+      <ol aria-label="Pages" className={inspectorList}>
         {pages.map((page, index) => <PageCard key={page.id} page={page} index={index} home={page.id === homePageId}
           sortable={Boolean(onReorder)} onReveal={() => onReveal(page.id)}
           onMoveKey={event => {
@@ -74,9 +73,12 @@ function PageCard({ page, index, home, sortable, onReveal, onMoveKey }: {
   </li>
 }
 
+/** One card holding an inspector list's rows, divided like the Shown and Hidden cards of list settings. */
+export const inspectorList = "grid grid-cols-1 rounded-lg border border-haku-divider bg-haku-raised [&>li+li]:border-t [&>li+li]:border-haku-divider-subtle"
+
 /**
- * A card in an inspector list: an optional leading control (a drag handle), then a button with an icon, a label and a
- * trailing detail, such as a page number or "Unplaced".
+ * A row in an inspector list: an optional leading control (a drag handle), then a button with an icon, a label and a
+ * trailing detail, such as a page number or "Unplaced". While dragged it lifts out of its card.
  */
 export function InspectorCard({ icon, label, trailing, leading, lifted, accessibleName, onClick }: {
   icon: StudioGlyph; label: string; trailing?: ReactNode; leading?: ReactNode; lifted?: boolean
@@ -84,12 +86,12 @@ export function InspectorCard({ icon, label, trailing, leading, lifted, accessib
   accessibleName?: string
   onClick: () => void
 }) {
-  return <Card className={cn("flex-row items-center gap-0.5 rounded-xl p-1", lifted && "shadow-lg/10")}>
+  return <div className={cn("flex min-h-10 items-center gap-0.5 p-1", lifted && "rounded-lg border border-haku-divider bg-haku-raised shadow-lg")}>
     {leading}
     <Button variant="ghost" size="sm" className="min-w-0 flex-1 justify-start gap-2.5 px-2 font-normal" aria-label={accessibleName} onClick={onClick}>
       <StudioIcon icon={icon} className="text-haku-secondary" />
       <span className="truncate" title={label}>{label}</span>
       {trailing && <span className="ms-auto shrink-0">{trailing}</span>}
     </Button>
-  </Card>
+  </div>
 }

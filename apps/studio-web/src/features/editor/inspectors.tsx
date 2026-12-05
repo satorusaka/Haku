@@ -14,7 +14,6 @@ import {
 import type { StudioGlyph } from "@/components/haku/icon"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
-import { Card } from "@/components/ui/card"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { BackgroundPicker } from "@/features/backgrounds/background-picker"
 import { describeBackground } from "@/features/backgrounds/backgrounds"
@@ -24,7 +23,7 @@ import { findPlacement } from "./placement"
 import { widgetName } from "./widget-inspector"
 import { isLight, type WidgetCatalog } from "./catalog"
 import { PageZoomControl, ScreenControls } from "./screen-inspector"
-import { InspectorCard, PageCards } from "./page-cards"
+import { InspectorCard, inspectorList, PageCards } from "./page-cards"
 import type { Screen } from "./screen"
 
 /**
@@ -93,7 +92,7 @@ function Property({ icon, label, value }: { icon: StudioGlyph; label: string; va
 /** The display's look in one line, opening the settings sheet: theme and surface, then the background. */
 function DisplaySettingsCard({ entry, keyColor }: { entry: DisplaySettingsEntry; keyColor: string }) {
   const detail = [entry.summary, entry.background !== undefined ? describeBackground(entry.background, "No background") : null].filter(Boolean).join(" · ")
-  return <Card className="rounded-xl p-1">
+  return <div className="rounded-lg border border-haku-divider bg-haku-raised p-1">
     <Button variant="ghost" className="h-auto min-w-0 justify-start gap-3 px-2.5 py-2 text-start font-normal" onClick={entry.open}>
       <span aria-hidden className="size-4 shrink-0 rounded-full border border-black/10" style={{ backgroundColor: keyColor }} />
       <span className="grid min-w-0 flex-1">
@@ -102,7 +101,7 @@ function DisplaySettingsCard({ entry, keyColor }: { entry: DisplaySettingsEntry;
       </span>
       <StudioIcon icon={ArrowRight01Icon} className="ms-auto shrink-0 text-haku-secondary" />
     </Button>
-  </Card>
+  </div>
 }
 
 /** The inspector shown when nothing on the canvas is selected. */
@@ -196,14 +195,13 @@ export function PageInspector({ page, index, profile, orientation, readOnly, cat
       </div>
     </InspectorSection>
     {(page.widgets.length > 0 || onAddWidget) && <InspectorSection title="Widgets">
-      <ul aria-label="Widgets" className="grid grid-cols-1 gap-1.5">{page.widgets.map(widget => <li key={widget.id}>
+      <ul aria-label="Widgets" className={inspectorList}>{page.widgets.map(widget => <li key={widget.id}>
         <InspectorCard icon={isLight(catalog.get(widget.definitionId)) ? LightbulbIcon : SquaresFourIcon} label={widgetName(widget)}
           trailing={findPlacement(page, orientation, widget.id) ? undefined : <span className="text-xs text-haku-secondary">Unplaced</span>}
           onClick={() => onSelectWidget(widget)} />
-      </li>)}</ul>
-      {onAddWidget && <Button variant="ghost" size="sm" className="justify-self-start text-haku-secondary" onClick={onAddWidget}>
-        <StudioIcon icon={Add01Icon} />Add widget
-      </Button>}
+      </li>)}
+        {onAddWidget && <li><InspectorCard icon={Add01Icon} label="Add widget" onClick={onAddWidget} /></li>}
+      </ul>
     </InspectorSection>}
   </InspectorSections>
 }
