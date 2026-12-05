@@ -54,3 +54,16 @@ test("the Return to Home list uses the page's font", async ({ page }, info) => {
   await expect(option).toBeVisible()
   expect(await option.evaluate(element => getComputedStyle(element).fontFamily)).toContain("Geist")
 })
+
+test("choosing Image on the display points to Studio", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop-1440", "The display fixture sets its own sizes.")
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto("http://127.0.0.1:5177/display/fixture?settings")
+  const background = page.getByRole("region", { name: "Background", exact: true })
+  await background.getByRole("combobox", { name: "Background" }).click()
+  await page.getByRole("option", { name: "Image" }).click()
+  await expect(background.getByText("Upload or pick an image in Studio")).toBeVisible()
+  // The shader stays until an image is set in Studio.
+  await expect(background.getByRole("radiogroup", { name: "Shader" })).toHaveCount(0)
+  await expect(background).toHaveScreenshot("display-settings-page-image.png", { scale: "css" })
+})

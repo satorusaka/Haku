@@ -280,23 +280,28 @@ function SubRow({ label, children }: { label?: string; children?: ReactNode }) {
 function BackgroundRows({ value, keyColor, appearance, onChange }: {
   value: V1Background | null; keyColor: string; appearance: 'light' | 'dark'; onChange: (value: V1Background | null) => void
 }) {
-  // An uploaded image is chosen in Studio (ADR-030): the display shows it but offers no way to pick one.
-  const kinds: [string, string][] = [['none', 'None'], ['solid', 'Colour'], ...(value?.type === 'image' ? [['image', 'Image'] as [string, string]] : []), ['shader', 'Shader']]
-  const kind = value?.type ?? 'none'
+  // Images are uploaded and picked in Studio (ADR-030). Choosing Image here only points there; the current
+  // background stays until an image is set in Studio.
+  const kinds: [string, string][] = [['none', 'None'], ['solid', 'Colour'], ['image', 'Image'], ['shader', 'Shader']]
+  const [kind, setKind] = useState<string>(value?.type ?? 'none')
+  useEffect(() => setKind(value?.type ?? 'none'), [value?.type])
   return <>
     <Row icon={Image02Icon} label="Type" wraps>
       <Pick label="Background" value={kind} options={kinds.map(([value, label]) => ({ value, label }))} onChange={next => {
+        setKind(next)
         if (next === 'none') onChange(null)
         else if (next === 'solid') onChange({ type: 'solid', color: solidColors[1] })
         else if (next === 'shader') onChange({ type: 'shader', preset: 'meshGradient', colors: null, speed: 1 })
       }} />
     </Row>
-    {value?.type === 'image' && <SubRow label="Uploaded image"><span className="text-sm text-muted-foreground">Change in Studio</span></SubRow>}
-    {value?.type === 'solid' && <SubRow label="Colour">
+    {kind === 'image' && <SubRow label={value?.type === 'image' ? 'Uploaded image' : 'Upload or pick an image in Studio'}>
+      {value?.type === 'image' && <span className="text-sm text-muted-foreground">Change in Studio</span>}
+    </SubRow>}
+    {kind === 'solid' && value?.type === 'solid' && <SubRow label="Colour">
       <Swatches label="Background colour" value={value.color} options={solidColors.map(color => [color, color] as const)}
         onChange={color => onChange({ type: 'solid', color })} />
     </SubRow>}
-    {value?.type === 'shader' && <ShaderRows value={value} keyColor={keyColor} appearance={appearance} onChange={onChange} />}
+    {kind === 'shader' && value?.type === 'shader' && <ShaderRows value={value} keyColor={keyColor} appearance={appearance} onChange={onChange} />}
   </>
 }
 
