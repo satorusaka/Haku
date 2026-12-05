@@ -8,6 +8,10 @@ import { WidgetV2, type DisplayWidget, type LightFeedback, type WidgetIntent } f
 const set = (name: string, schema: object) => ({ args: { type: 'object', properties: { [name]: schema }, required: [name] } })
 const capabilities = {
   ...v2StandardCapabilities,
+  'test.pair.v1': {
+    report: { type: 'object', properties: { fanMode: { type: 'string', maxLength: 16 }, swing: { type: 'string', maxLength: 16 } }, required: ['fanMode', 'swing'] },
+    actions: { setFanMode: set('fanMode', { type: 'string', maxLength: 16 }), setSwing: set('swing', { type: 'string', maxLength: 16 }) },
+  },
   'test.setpoint.v1': { report: { type: 'object', properties: { target: { type: 'number', nullable: true } }, required: ['target'] }, actions: { setTarget: set('target', { type: 'number', minimum: 5, maximum: 35 }) } },
 } as V2CapabilityRegistry
 
@@ -26,7 +30,7 @@ function harness(capability: string, footprint: string, root: V2WidgetNode, acti
   return { intents, view }
 }
 
-const sending = (target: number): LightFeedback => ({ intent: { inputKey: 'x', action: 'setTarget', args: { target } } })
+const sending = (target: number): LightFeedback => ({ intents: { 'x/setTarget': { inputKey: 'x', action: 'setTarget', args: { target } } } })
 
 beforeEach(() => { vi.useFakeTimers() })
 afterEach(() => { vi.useRealTimers() })
@@ -85,11 +89,22 @@ describe('optimistic rendering', () => {
     const lit = () => [...document.querySelectorAll('[role=radio][aria-checked="true"]')].map(radio => radio.textContent)
     const { rerender } = render(view(value))
     expect(lit()).toEqual(['auto'])
-    rerender(view(value, { intent: { inputKey: 'control', action: 'setMode', args: { mode: 'low' } } }))
+    rerender(view(value, { intents: { 'control/setMode': { inputKey: 'control', action: 'setMode', args: { mode: 'low' } } } }))
     expect(lit(), 'the option asked for, before the device reports it').toEqual(['low'])
     rerender(view(value, { message: 'Failed', tone: 'danger' }))
     expect(lit(), 'back to the device\'s mode when the command fails').toEqual(['auto'])
     rerender(view({ mode: null, modes: ['auto', 'low', 'high'] }))
     expect(lit()).toEqual([])
+  })
+
+  it('lays every intent on one input over its report, so two changes in flight both show', () => {
+    const root: V2WidgetNode = { type: 'stack', children: [{ type: 'text', role: 'body', text: { bind: 'x.fanMode' } }, { type: 'text', role: 'body', text: { bind: 'x.swing' } }] }
+    const { view } = harness('test.pair.v1', '2x2', root, ['setFanMode', 'setSwing'])
+    render(view({ fanMode: 'auto', swing: 'off' }, { intents: {
+      'x/setFanMode': { inputKey: 'x', action: 'setFanMode', args: { fanMode: 'low' } },
+      'x/setSwing': { inputKey: 'x', action: 'setSwing', args: { swing: 'vertical' } },
+    } }))
+    expect(screen.getByText('low')).toBeInTheDocument()
+    expect(screen.getByText('vertical')).toBeInTheDocument()
   })
 })

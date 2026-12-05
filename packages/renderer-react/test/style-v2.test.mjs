@@ -230,3 +230,14 @@ test('the selected mode disc is #18191c on Solid Dark and follows the chip-off f
   assert.ok(parseInt(disc('light', 'solid').slice(7), 16) > parseInt(styleVariables({ ...defaultDisplayStyle, appearance: 'light' })['--hd2-chip-off'].slice(7), 16))
   assert.ok(disc('dark', 'glass') && disc('light', 'glass'))
 })
+
+test('the More drawer draws its well, raised thumb and select rows from the Haku DS boards in each theme (HAK-143)', () => {
+  const drawer = (surface, appearance) => {
+    const vars = styleVariables({ ...defaultDisplayStyle, surface, appearance })
+    return ['well', 'thumb-top', 'thumb-bottom', 'thumb-highlight', 'raised-top', 'raised-bottom', 'raised-highlight', 'led-off', 'inset'].map(name => vars[`--hd2-drawer-${name}`])
+  }
+  assert.deepEqual(drawer('solid', 'dark'), ['#0d0e10', '#3d3f44', '#2a2c30', '#ffffff38', '#2a2c30', '#1f2023', '#ffffff26', '#ffffff29', '#000000b3'])
+  assert.deepEqual(drawer('solid', 'light'), ['#d4d4d0', '#ffffff', '#f7f7f5', '#ffffff', '#f7f7f5', '#ebebe8', '#ffffffe6', '#10121426', '#10121433'])
+  assert.deepEqual(drawer('glass', 'dark'), ['#00000059', '#ffffff2e', '#ffffff1a', '#ffffff38', '#ffffff1a', '#ffffff0d', '#ffffff26', '#ffffff29', '#00000080'])
+  assert.deepEqual(drawer('glass', 'light'), ['#10121414', '#ffffffe6', '#ffffffb3', '#ffffff', '#ffffffb3', '#ffffff80', '#ffffffcc', '#10121426', '#10121426'])
+})

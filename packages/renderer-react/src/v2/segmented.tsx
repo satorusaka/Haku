@@ -1,17 +1,18 @@
 // The segmented control (HAK-142): one option from a list, each a flush segment with the current one lit. A tap sends
 // the option as the action's text argument; the tapped segment lights at once and stays lit until the device settles it.
-import { useRef, useState, type KeyboardEvent } from 'react'
-import { isSegmentedShowMode, segmentedRows, v2WidgetBudgets, type SegmentedShowMode, type V2WidgetNode, type V2WidgetPackage } from '@haku/contracts'
+import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
+import { isSegmentedShowMode, segmentedRows, v2WidgetBudgets, type SegmentedShowMode, type V2DrawerChoice, type V2WidgetNode, type V2WidgetPackage } from '@haku/contracts'
 import { evaluate, repeatEntries, type Scope } from './expressions.ts'
 import { namedIcons } from './icons.ts'
 import { optionLabel } from './list-stepper.ts'
 import { Icon } from './primitives.tsx'
 import { controlLabel, useTap } from './surface-control.tsx'
-import { useHeld } from './range-gesture.ts'
+import { clamp, dragSlop, useHeld } from './range-gesture.ts'
 import { available, controlArgument, type Context } from './widget.tsx'
+import { feedbackFor } from '../index.tsx'
 
 type Node = Extract<V2WidgetNode, { type: 'segmented' }>
-type Segment = { value: string; label: string; icon?: string }
+export type Segment = { value: string; label: string; icon?: string }
 
 function segmentedEntries(node: Node, manifest: Pick<V2WidgetPackage, 'settings'>, scope: Scope, limit: number) {
   return repeatEntries({ items: node.options, where: node.where, limit }, manifest, scope)
@@ -42,6 +43,18 @@ function segments(node: Node, context: Context): Segment[] {
   })
 }
 
+/** A drawer choice (HAK-143) as a segmented control: the same options, labels and icons, `limit` of them. */
+export function choiceNode(row: V2DrawerChoice, limit: number): Node {
+  const { input, action, value, options, where, labels, icons, iconSetting } = row
+  return { type: 'segmented', input, action, value, options, limit,
+    ...(where === undefined ? {} : { where }), ...(labels ? { labels } : {}), ...(icons ? { icons } : {}), ...(iconSetting === undefined ? {} : { iconSetting }) }
+}
+
+/** Every option a drawer choice offers, each with its label and icon, as its segmented control would draw them. */
+export function choiceSegments(row: V2DrawerChoice, context: Context): Segment[] {
+  return segments(choiceNode(row, v2WidgetBudgets.maxRepeatItems), context)
+}
+
 /**
  * The icons and names the bound input reports for its options (control.mode.v1's icons and labels, keyed by the option).
  * Haku icon names only; anything of another shape is ignored.
@@ -61,9 +74,13 @@ function pickedIcons(node: Node, context: Context): Record<string, string> {
   return Object.fromEntries(Object.entries(saved).filter(([, name]) => typeof name === 'string' && Object.hasOwn(namedIcons, name)))
 }
 
-export function Segmented({ node, context, path, common }: { node: Node; context: Context; path: string; common: Record<string, unknown> }) {
+export function Segmented({ node, context, path, common, label, track = false }: {
+  node: Node; context: Context; path: string; common: Record<string, unknown>; label?: string
+  /** The drawer's track (HAK-143): one raised thumb that slides to the chosen option and can be dragged along it. */
+  track?: boolean
+}) {
   const reported = evaluate(node.value, context.scope)
-  const held = useHeld<string>(reported, context.feedback)
+  const held = useHeld<string>(reported, feedbackFor(context.feedback, node.input, node.action))
   const current = held.value ?? reported
   const arg = controlArgument(context, node.input, node.action)
   const options = segments(node, context)
@@ -71,10 +88,12 @@ export function Segmented({ node, context, path, common }: { node: Node; context
   const selected = options.findIndex(option => option.value === current)
   const [focused, setFocused] = useState<string | null>(null)
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
+  const drag = useThumbDrag(options.length, index => choose(options[index]!))
   // Like a button: without a display to send to (a Studio preview, a display still connecting) the segments still draw,
   // lit and inert, so the layout matches the device. Only a unit that doesn't take the action hides them.
-  if (context.onIntent && (!arg || !available(context, node.input, node.action))) return null
   const ready = !!context.onIntent && !!arg && context.scope.inputs[node.input]?.availability === 'ready'
+  // A stale or offline input reports no actions; the segments stay, disabled, rather than vanishing.
+  if (context.onIntent && (!arg || (ready && !available(context, node.input, node.action)))) return null
   const preference = node.showSetting === undefined ? undefined : context.scope.settings[node.showSetting]
   const show = isSegmentedShowMode(preference) ? preference : node.show ?? 'label'
   const focusedIndex = options.findIndex(option => option.value === focused)
@@ -99,18 +118,68 @@ export function Segmented({ node, context, path, common }: { node: Node; context
 
   const drawRow = (row: number, start: number, count: number) => options.slice(start, start + count).map((option, col) => {
     const index = start + col
-    return <SegmentButton key={option.value} option={option} show={show} lit={index === selected} ready={ready}
+    return <SegmentButton key={option.value} option={option} show={show} lit={index === (thumb ? lit : selected)} ready={ready}
       tabIndex={index === tabStop ? 0 : -1} buttonRef={element => { buttons.current[index] = element }}
       onChoose={() => choose(option)} onKeyDown={event => keyDown(event, index, row, start)} onFocus={() => setFocused(option.value)} />
   })
   let start = 0
-  return <div key={path} {...common} className="hd2-segmented" role="radiogroup" aria-label={controlLabel(context)} data-path={path}>
+  const thumb = track && rows.length <= 1
+  // While dragged, the option under the thumb is the one lit, so its LED follows the finger.
+  const lit = thumb && drag.index !== undefined ? drag.index : selected
+  return <div key={path} {...common} className="hd2-segmented" role="radiogroup" aria-label={label ?? controlLabel(context)} data-path={path}
+    data-track={thumb || undefined} {...(thumb && ready ? drag.handlers : {})}>
+    {thumb && <span className="hd2-segmented-thumb" aria-hidden data-dragging={drag.x !== undefined || undefined} data-empty={lit < 0 || undefined}
+      style={{ '--hd2-thumb-index': String(Math.max(0, lit)), '--hd2-thumb-count': String(options.length),
+        ...(drag.x === undefined ? {} : { '--hd2-thumb-x': `${drag.x}px` }) } as CSSProperties} />}
     {rows.length <= 1 ? drawRow(0, 0, options.length) : rows.map((count, row) => {
       const segments = drawRow(row, start, count)
       start += count
       return <div className="hd2-segment-row" key={row}>{segments}</div>
     })}
   </div>
+}
+
+/**
+ * Dragging the track's thumb: past the drag slop the thumb follows the finger (clamped to the track), the option under
+ * its centre lights, and lifting the finger chooses it. A tap without movement is left to the segment's own click.
+ */
+function useThumbDrag(count: number, onDrop: (index: number) => void) {
+  // Positions are the thumb's offset from its resting place at the first option, in px.
+  const start = useRef<{ x: number; offset: number; slot: number; pointer: number } | null>(null)
+  const [x, setX] = useState<number | undefined>(undefined)
+  const end = () => { start.current = null; setX(undefined) }
+  const at = (clientX: number) => {
+    const s = start.current!
+    return clamp(s.offset + clientX - s.x, 0, s.slot * (count - 1))
+  }
+  const handlers = {
+    onPointerDown: (event: PointerEvent<HTMLDivElement>) => {
+      const thumb = event.currentTarget.querySelector<HTMLElement>('.hd2-segmented-thumb')
+      if (!thumb || count < 2) return
+      const box = thumb.getBoundingClientRect()
+      const base = event.currentTarget.getBoundingClientRect().left + thumb.offsetLeft
+      // Held on the thumb, it stays where the finger took it; held elsewhere, it centres under the finger once dragged.
+      const onThumb = event.clientX >= box.left && event.clientX <= box.right
+      start.current = { x: event.clientX, offset: onThumb ? box.left - base : event.clientX - base - box.width / 2, slot: box.width, pointer: event.pointerId }
+    },
+    onPointerMove: (event: PointerEvent<HTMLDivElement>) => {
+      const s = start.current
+      if (!s || s.pointer !== event.pointerId) return
+      if (x === undefined) {
+        if (Math.abs(event.clientX - s.x) < dragSlop) return
+        event.currentTarget.setPointerCapture?.(event.pointerId)
+      }
+      setX(at(event.clientX))
+    },
+    onPointerUp: (event: PointerEvent<HTMLDivElement>) => {
+      const s = start.current
+      if (s && x !== undefined) onDrop(Math.round(at(event.clientX) / s.slot))
+      end()
+    },
+    onPointerCancel: end,
+  }
+  const index = x === undefined || !start.current ? undefined : Math.round(x / start.current.slot)
+  return { handlers, x, index }
 }
 
 function focusIndex(key: string, index: number, row: number, start: number, rows: readonly number[], total: number) {

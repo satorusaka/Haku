@@ -6,6 +6,7 @@ import { CustomFixture, TemplatesFixture, type Theme } from './templates-fixture
 import { climateTiles, HomeFixture, iconReviewTiles, mediaTiles } from './home-fixture.tsx'
 import { ShaderThumbs } from './shader-thumbs.tsx'
 import { BuiltinsFixture } from './builtins-fixture.tsx'
+import { DrawerFixture, type DrawerPage } from './drawer-fixture.tsx'
 
 // /display/fixture?tags adds the status tag row (R20) beside the Kitchen light.
 // /display/fixture?styles shows version 2 widgets in every display style (HAK-112); ?key=%23e8a33d picks the key colour.
@@ -15,10 +16,11 @@ const keyColor = params.get('key') ?? undefined
 // /display/fixture?backgrounds shows every background kind (HAK-127); add &light, &glass or &lowPower.
 // /display/fixture?templates&theme=glass-light rebuilds the Haku DS template board (ADR-032); &lowPower drops the glows,
 // &night shows night dimming; the states row sits below the board. ?custom shows widget backgrounds (HAK-138).
-// /display/fixture?climate&theme=solid-dark shows Climate at 4×4 and 4×2.
+// /display/fixture?climate&theme=solid-dark shows Climate at 4×4, 4×2, 2×2 and 2×1.
 // /display/fixture?media&theme=solid-dark shows the Media catalog. Add &idle or &long for alternate metadata,
 // or &artwork=available, missing or failed to put every tile in the same artwork state.
 // /display/fixture?home&theme=solid-dark rebuilds the Home · Final v2 board from the built-ins (HAK-140).
+// /display/fixture?drawer&theme=solid-dark&page=root opens the More drawer (HAK-143); page is root, list, long, one or track.
 createRoot(document.getElementById('app')!).render(params.has('templates')
   ? <TemplatesFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} keyColor={keyColor} lowPower={params.has('lowPower')} night={params.has('night')} />
   : params.has('iconReview') ? <HomeFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} tiles={iconReviewTiles(!params.has('off'))} />
@@ -26,6 +28,7 @@ createRoot(document.getElementById('app')!).render(params.has('templates')
   : params.has('climate') ? <HomeFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} keyColor={keyColor} tiles={climateTiles} />
   : params.has('media') ? <HomeFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} keyColor={keyColor} lowPower={params.has('lowPower')}
     tiles={mediaTiles(params.has('idle') ? 'idle' : params.has('long') ? 'long' : 'playing', params.get('artwork'))} width={1280} height={520} />
+  : params.has('drawer') ? <DrawerFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} page={(params.get('page') ?? 'root') as DrawerPage} />
   : params.has('builtins') ? <BuiltinsFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} />
   : params.has('shaderThumbs') ? <ShaderThumbs appearance={params.has('light') ? 'light' : 'dark'} />
   : params.has('custom') ? <CustomFixture lowPower={params.has('lowPower')} tinted={params.has('tinted')} />

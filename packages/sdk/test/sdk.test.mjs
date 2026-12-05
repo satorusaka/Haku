@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { v2ReportValidator, v2SettingDefaults, v2StandardCapabilities as standardCapabilities, v2WeatherConditions, v2WidgetPackageSchema, v2WidgetPackageSchemaFor as schemaFor } from '@haku/contracts'
-import { bind, choice, Segmented, templates, defineCapability, defineWidget, format, fromInput, GridRepeat, Repeat, Text, hourCycle, HStack, Icon, icon, Label, list, number, optionIcons, palette, ramp, scale, setting, Shape, text, Toggle, toggle, validate, Value, VStack } from '@haku/sdk'
+import { bind, Choice, choice, DrawerStepper, DrawerToggle, item, More, ne, Pair, Section, Segmented, templates, defineCapability, defineWidget, format, fromInput, GridRepeat, Repeat, Text, hourCycle, HStack, Icon, icon, Label, list, number, optionIcons, palette, ramp, scale, setting, Shape, text, Toggle, toggle, validate, Value, VStack } from '@haku/sdk'
 import builtins from '@haku/sdk/builtins'
 import { previewCapabilities, previewState } from '../src/preview-data.ts'
 
@@ -206,7 +206,9 @@ test('every template fills its footprints with layouts that validate (ADR-032)',
   for (const [capability, layouts, footprints] of cases) {
     assert.deepEqual(Object.keys(layouts), footprints)
     const pkg = { formatVersion: 2, key: 'test.template', release: '1.0.0', title: 'Template', inputs: { x: { capability } }, settings: { label: { kind: 'text', label: 'Name', default: 'Hall' }, modes: { kind: 'list', label: 'Modes', of: { choices: [{ value: 'cool', label: 'Cool', icon: 'snow' }] }, max: 4, default: ['cool'] } },
-      layouts: Object.entries(layouts).map(([footprint, root]) => ({ footprint, root })) }
+      layouts: Object.entries(layouts).map(([footprint, root]) => ({ footprint, root })),
+      // A template with a More button (Climate) opens the package's drawer, so its package declares one.
+      ...(JSON.stringify(layouts).includes('"type":"more"') ? { drawer: { sections: [{ rows: [{ kind: 'toggle', label: 'Power', input: 'x', action: 'setPower', value: bind('x.isOn') }] }] } } : {}) }
     const result = v2WidgetPackageSchemaFor(registry).safeParse(pkg)
     assert.ok(result.success, `${capability} ${JSON.stringify(result.error?.issues)}`)
     // Controls one row or one column tall are capsules; everything else is a rounded rect.
@@ -344,7 +346,7 @@ test('the compact built-ins opt into two name lines on the audited footprints', 
 
 test('climate declares modes without off', () => {
   const { package: pkg } = builtins.climate
-  assert.equal(pkg.release, '1.2.0')
+  assert.equal(pkg.release, '1.3.0')
   assert.deepEqual(pkg.settings.modes, {
     kind: 'list', label: 'Modes', max: 4, default: ['auto', 'heat', 'fan_only', 'cool'], offeredBy: { input: 'climate', field: 'modes' },
     of: { choices: [
@@ -354,7 +356,7 @@ test('climate declares modes without off', () => {
   })
   assert.ok(!pkg.settings.modes.of.choices.some(choice => choice.value === 'off'))
   assert.deepEqual(pkg.layouts.map(layout => layout.footprint), ['4x4', '4x2', '2x2', '2x1'])
-  assert.deepEqual(builtins.climate.preview.actions.climate, ['setPower', 'setTarget', 'setMode', 'setFanMode'])
+  assert.deepEqual(builtins.climate.preview.actions.climate, ['setPower', 'setTarget', 'setMode', 'setFanMode', 'setSwing', 'setSwingHorizontal'])
   const { modes, fanModes } = builtins.climate.preview.inputs.climate
   for (const mode of ['auto', 'heat', 'fan_only', 'cool']) assert.ok(modes.includes(mode))
   assert.ok(fanModes.length > 0)
@@ -362,23 +364,50 @@ test('climate declares modes without off', () => {
   assert.ok(fanStepper.includes('"labels":{"medium":"Mid"}'), 'the fan stepper shows medium as Mid')
 })
 
-test('climate 2×2 and 2×1 are unchanged from 1.1.1', () => {
-  const before = {
-    '2x1': { type: 'stepper', axis: 'horizontal', unit: '°', limits: { min: { bind: 'climate.min' }, max: { bind: 'climate.max' }, step: { bind: 'climate.step' } },
-      input: 'climate', action: 'setTarget', value: { bind: 'climate.target' }, min: -100, max: 200, step: 0.5 },
-    '2x2': { type: 'stepper', axis: 'vertical', unit: '°', limits: { min: { bind: 'climate.min' }, max: { bind: 'climate.max' }, step: { bind: 'climate.step' } },
-      content: [{ type: 'text', role: 'title', lines: 1, text: { bind: 'setting.label' } }], input: 'climate', action: 'setTarget', value: { bind: 'climate.target' }, min: -100, max: 200, step: 0.5 },
+test('Climate 1.3.0 opens mode, fan and swing in its drawer', () => {
+  const { package: pkg } = builtins.climate
+  assert.deepEqual(pkg.drawer.sections.map(section => section.label), ['Mode', 'Fan', 'Swing'])
+  const layout = footprint => pkg.layouts.find(each => each.footprint === footprint)
+  for (const footprint of ['4x2', '4x4', '2x2']) {
+    assert.equal(findNodes(layout(footprint), node => node.type === 'more').length, 1, `${footprint} has one More button`)
+    assert.equal(findNodes(layout(footprint), node => node.type === 'icon' && JSON.stringify(node).includes('settings')).length, 0, `${footprint} has no gear`)
   }
-  for (const footprint of ['2x1', '2x2']) assert.deepEqual(builtins.climate.package.layouts.find(layout => layout.footprint === footprint).root, before[footprint], footprint)
+  for (const footprint of ['2x1']) assert.equal(findNodes(layout(footprint), node => node.type === 'more').length, 0)
+  const [mode, fan, swing] = pkg.drawer.sections
+  assert.deepEqual(mode.rows[0].labels, { auto: 'Auto', heat: 'Heat', cool: 'Cool', heat_cool: 'Heat/Cool', dry: 'Dry', fan_only: 'Fan' })
+  assert.deepEqual(fan.rows[0].labels, { medium: 'Mid' })
+  assert.deepEqual(swing.rows[0].rows.map(row => [row.label, row.action, row.options]), [
+    ['Up/down', 'setSwing', { bind: 'climate.swingModes' }], ['Left/right', 'setSwingHorizontal', { bind: 'climate.swingHorizontalModes' }]])
+  assert.deepEqual(validate(pkg), [])
 })
 
-test('the gear is an icon node, not a control, on the 4×4 and the 4×2', () => {
-  for (const footprint of ['4x4', '4x2']) {
-    const root = builtins.climate.package.layouts.find(layout => layout.footprint === footprint).root
-    assert.equal(findNodes(root, node => node.type === 'icon' && node.icon.name === 'settings').length, 1, footprint)
-    assert.ok(!findNodes(root, node => 'action' in node && node.input === undefined).length)
-    assert.ok(!findNodes(root, node => node.type === 'button' && node.icon?.name === 'settings').length, footprint)
-  }
+test('climate 2×2 is the 4×2 left half, and 2×1 an icon switch for power (HAK-143)', () => {
+  const layout = footprint => builtins.climate.package.layouts.find(each => each.footprint === footprint).root
+  // The 2×2 is the 4×2's left half alone: power chip and More on top, the name and state below, and no stepper.
+  assert.deepEqual(layout('2x2'), layout('4x2').children[0])
+  assert.equal(findNodes(layout('2x2'), node => node.type === 'more').length, 1)
+  assert.equal(findNodes(layout('2x2'), node => node.type === 'stepper').length, 0)
+  // The 2×1 is laid out as the Icon Switch: the tile toggles power, a mode glyph beside the name and state.
+  const icon = layout('2x1')
+  assert.equal(icon.type, 'toggle')
+  assert.equal(icon.action, 'setPower')
+  assert.equal(icon.presentation, 'chip')
+  const [row] = icon.content
+  assert.equal(row.type, 'stack')
+  const glyphs = row.children.filter(node => node.type === 'icon').map(node => node.icon.name)
+  assert.deepEqual(glyphs, ['climate-auto', 'fire', 'snow', 'heat-cool', 'droplet', 'fan', 'power'])
+  assert.ok(JSON.stringify(row).includes('"bind":"setting.label"'))
+  assert.equal(findNodes(icon, node => node.type === 'stepper').length, 0)
+})
+
+test('climate names take two lines on 2×1 and 2×2, as the Icon Switch\'s do; 4×4 keeps one', () => {
+  const layout = footprint => builtins.climate.package.layouts.find(each => each.footprint === footprint).root
+  const titleLines = node => findNodes(node, each => each.type === 'text' && each.role === 'title').map(each => each.lines)
+  assert.deepEqual(titleLines(layout('2x1')), [2])
+  assert.equal(layout('2x1').contentLayout, 'named')
+  assert.deepEqual(titleLines(layout('2x2')), [2])
+  assert.deepEqual(titleLines(layout('4x2').children[0]), [2])
+  assert.ok(titleLines(layout('4x4')).every(lines => lines === 1))
 })
 
 test('a split stepper is a region without content, and a rule is a shape', () => {
@@ -457,4 +486,28 @@ test('Segmented builds a segmented node (HAK-142)', () => {
     { type: 'segmented', input: 'control', action: 'setMode', value: { bind: 'control.mode' }, options: { bind: 'control.modes' }, limit: 5 })
   assert.deepEqual(Segmented('control', 'setMode', bind('control.mode'), bind('control.modes'), { limit: 3, icons: { Auto: 'fan' }, show: 'both' }),
     { type: 'segmented', input: 'control', action: 'setMode', value: { bind: 'control.mode' }, options: { bind: 'control.modes' }, limit: 3, icons: { Auto: 'fan' }, show: 'both' })
+})
+
+test('defineWidget carries a drawer built from the helpers', () => {
+  const swing = Pair(Choice('Up/down', 'climate', 'setSwing', bind('climate.swing'), 'climate.swingModes'),
+    Choice('Left/right', 'climate', 'setSwingHorizontal', bind('climate.swingHorizontal'), 'climate.swingHorizontalModes'))
+  const { package: pkg } = defineWidget({
+    key: 'example.climate', release: '1.0.0', title: 'Climate', inputs: { climate: 'climate.control.v1' },
+    layouts: { '4x2': HStack([More(), Toggle('climate', 'setPower', bind('climate.isOn'))]) },
+    drawer: { sections: [
+      Section('Mode', [Choice('Mode', 'climate', 'setMode', bind('climate.mode'), 'climate.modes', { where: ne(item(), 'off'), labels: { fan_only: 'Fan' } })]),
+      Section('Swing', [swing]),
+      Section(undefined, [DrawerToggle('Power', 'climate', 'setPower', bind('climate.isOn')), DrawerStepper('Target', 'climate', 'setTarget', bind('climate.target'), { min: 16, max: 30, step: 0.5 }, { unit: '°' })]),
+    ] },
+  })
+  assert.equal(pkg.drawer.sections[1].rows[0].kind, 'pair')
+  assert.equal(pkg.drawer.sections[2].rows[1].step, 0.5)
+  assert.equal(Object.hasOwn(pkg.drawer.sections[2], 'label'), false)
+  assert.deepEqual(More(), { type: 'more' })
+  assert.deepEqual(validate(pkg), [])
+})
+
+test('defineWidget leaves drawer out when none is given', () => {
+  const { package: pkg } = defineWidget({ key: 'example.plain', release: '1.0.0', title: 'Plain', layouts: { '2x2': Text('Hi') } })
+  assert.equal(Object.hasOwn(pkg, 'drawer'), false)
 })

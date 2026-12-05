@@ -23,6 +23,7 @@ export const v2IconNames = [
   'calendar',
   'camera',
   'cancel',
+  'close',
   'car',
   'chart',
   'check',

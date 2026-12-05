@@ -9,6 +9,7 @@ import { SplitFace } from './split-stepper.tsx'
 import { listOptions, optionLabel, stepOption } from './list-stepper.ts'
 import { clamp, decimals, dragSlop, fixed, isNumber, useHeld, useRangeGesture } from './range-gesture.ts'
 import { available, controlArgument, renderNode, Transition, valueLength, type Context } from './widget.tsx'
+import { feedbackFor, requestedFor } from '../index.tsx'
 
 export type SurfaceNode = Extract<V2WidgetNode, { type: 'toggle' | 'button' | 'slider' | 'stepper' }>
 type ArticleProps = HTMLAttributes<HTMLElement> & Record<`data-${string}`, unknown>
@@ -92,7 +93,7 @@ function control(context: Context, input: string, action: string) {
 
 function SurfaceToggle({ node, context, path, article, note, region }: Props<'toggle'>) {
   const reported = truthy(evaluate(node.value, context.scope))
-  const isOn = context.feedback?.requested ?? reported
+  const isOn = requestedFor(context.feedback, node.input, node.action) ?? reported
   const arg = controlArgument(context, node.input, node.action)
   const { interactive, ready: canSend } = control(context, node.input, node.action)
   const ready = canSend && !!arg
@@ -103,7 +104,7 @@ function SurfaceToggle({ node, context, path, article, note, region }: Props<'to
   const lit = isOn && !dim && !mixed
   // A lit chip already carries the state, and the check would sit outside its 40 px circle.
   const switchCue = lit && !chip && article['data-footprint'] === '1x1'
-  const inner: Context = { ...(context.feedback?.requested === undefined ? context : showing(context, isOn, node.value)), surface: { lit, chip, switchCue } }
+  const inner: Context = { ...(requestedFor(context.feedback, node.input, node.action) === undefined ? context : showing(context, isOn, node.value)), surface: { lit, chip, switchCue } }
   const send = () => { if (ready && arg) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg]: !isOn } }) }
   const tap = useTap(send)
   // A 1×1 switch shows its state with its lit surface; a Material glyph also fills where it has a Fill drawing (ADR-037).
@@ -158,7 +159,7 @@ function SurfaceSlider({ node, context, path, article, note, region }: Props<'sl
   // Relative drag: the full tile length covers the full range, from wherever the finger starts.
   const range = useRangeGesture({
     reported, min: node.min, max: node.max, step: node.step, axis: node.axis, mode: 'relative',
-    interactive, ready, canSend: !!arg, live, feedback: context.feedback, onTap: toggle,
+    interactive, ready, canSend: !!arg, live, feedback: feedbackFor(context.feedback, node.input, node.action), onTap: toggle,
     onSend: next => context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg!]: next } }),
   })
   const { value, fraction, dragging } = range
@@ -209,7 +210,7 @@ function SurfaceStepper({ node: declared, context, path, article, note, region }
   // rather than showing the range's minimum as if it were the value.
   const known = isNumber(reported)
   const current = known ? reported : node.min
-  const settled = useHeld(reported, context.feedback)
+  const settled = useHeld(reported, feedbackFor(context.feedback, node.input, node.action))
   const value = settled.value ?? current
   // The latest local value, read by timers that outlive a render.
   const latest = useRef(value)
@@ -257,7 +258,7 @@ function SurfaceStepper({ node: declared, context, path, article, note, region }
   const shown = <span className="hd2-value" data-size={vertical ? 'medium' : 'small'} data-chars={valueLength(text)}>
     <Transition kind={node.transition ?? 'numberRoll'} value={text}>{text}</Transition>
   </span>
-  const half = (direction: 1 | -1) => <button type="button" className="hd2-half" data-direction={direction > 0 ? 'increase' : 'decrease'}
+  const half = (direction: 1 | -1) => <button type="button" className="hd2-half" data-long-press="off" data-direction={direction > 0 ? 'increase' : 'decrease'}
     aria-label={direction > 0 ? 'Increase' : 'Decrease'} aria-disabled={!ready || (!known && settled.value === null) || (direction > 0 ? value >= node.max : value <= node.min) || undefined}
     onPointerDown={event => startRepeat(event, direction)} onPointerUp={stopRepeat} onPointerLeave={stopRepeat} onPointerCancel={stopRepeat}
     onPointerMove={event => {
@@ -332,7 +333,7 @@ function SurfaceListStepper({ node, context, path, article, note, region }: Prop
   const shown = <span className="hd2-value" data-size="medium" data-chars={valueLength(text)}>
     <Transition kind={node.transition ?? 'numberRoll'} value={text}>{text}</Transition>
   </span>
-  const half = (direction: 1 | -1, tap: ReturnType<typeof useTap>) => <button type="button" className="hd2-half" data-direction={direction > 0 ? 'increase' : 'decrease'}
+  const half = (direction: 1 | -1, tap: ReturnType<typeof useTap>) => <button type="button" className="hd2-half" data-long-press="off" data-direction={direction > 0 ? 'increase' : 'decrease'}
     aria-label={direction > 0 ? 'Next option' : 'Previous option'} aria-disabled={!ready || stepOption(options, value, direction) === undefined || undefined} {...tap}>
     <Icon data={direction > 0 ? namedIcons['chevron-up'] : namedIcons['chevron-down']} />
   </button>

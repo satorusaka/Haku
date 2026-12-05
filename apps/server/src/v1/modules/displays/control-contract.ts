@@ -23,6 +23,14 @@ export function declaredActions(manifest: V2WidgetPackage, inputKey: string, cap
       }
     }
   }
+  // The More drawer's rows send too (HAK-143), some with actions no tile layout uses, such as swing.
+  for (const section of manifest.drawer?.sections ?? []) {
+    for (const row of section.rows) {
+      for (const each of row.kind === 'pair' ? row.rows : [row]) {
+        if (each.input === inputKey && Object.hasOwn(contract.actions, each.action)) actions.add(each.action)
+      }
+    }
+  }
   return [...actions].sort()
 }
 

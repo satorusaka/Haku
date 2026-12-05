@@ -99,3 +99,17 @@ test('media play, pause and volume confirm against the report; skipping tracks s
   assert.ok(argumentsValidator('media.playback.v1', 'next').safeParse({}).success)
   assert.equal(argumentsValidator('calendar.events.v1', 'refresh'), undefined)
 })
+
+test('the More drawer declares its rows\' actions, including ones no tile layout uses (HAK-143)', () => {
+  const choice = (action, field) => ({ kind: 'choice', label: field, input: 'climate', action, value: { bind: `climate.${field}` }, options: { bind: `climate.${field}s` } })
+  const manifest = {
+    inputs: { climate: { capability: 'climate.control.v1' } },
+    layouts: [{ footprint: '4x2', root: { type: 'stack', children: [{ type: 'toggle', input: 'climate', action: 'setPower', value: true }, { type: 'more' }] } }],
+    drawer: { sections: [
+      { rows: [choice('setFanMode', 'fanMode')] },
+      { rows: [{ kind: 'pair', rows: [choice('setSwing', 'swing'), choice('setSwingHorizontal', 'swingHorizontal')] }] },
+      { rows: [{ kind: 'toggle', label: 'Nope', input: 'climate', action: 'explode', value: true }] },
+    ] },
+  }
+  assert.deepEqual(declaredActions(manifest, 'climate'), ['setFanMode', 'setPower', 'setSwing', 'setSwingHorizontal'])
+})

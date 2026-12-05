@@ -82,6 +82,8 @@ A widget may set its own background: an album colour for Media, a condition colo
 
 ### More drawer (next slice)
 
+> Superseded by [ADR-039](ADR-039-more-drawer-system-drawn-rows.md): the widget declares drawer rows as data and the system draws a centred drawer; there is no `detail` layout.
+
 A widget may declare a `detail` layout for settings that don't fit the tile, such as mode, fan and swing on Climate. A More control or a long-press opens it; on a slider, holding still for about 500 ms opens it and moving starts the drag. The system draws it: anchored beside the widget, iOS context-menu style, when it fits next to the widget at the current zoom, and full screen otherwise. Drawer controls use the SPEC-01 treatment: a recessed segmented track with a raised thumb and LED labels, raised selects with a recessed chevron, and keycap buttons with a lip. Tiles stay flush.
 
 ## Changes to format version 2 and the renderer
@@ -103,7 +105,7 @@ Footprints are already free-form up to 12 × 12, so 1×2, 1×3 and 4×1 need no 
 | Validator and SDK preview | The preview warns when a target is below the guideline. Validation never rejects for target size | This |
 | `@haku/sdk` templates | Switch, IconSwitch, Button, Slider, Stepper, Mode, Readout, Media | This |
 | New `segmented` control | Sends one value from a fixed list, with options bound from the report. Needs enum string arguments in the control rules | Done ([HAK-142](https://linear.app/haku-displays/issue/HAK-142)); drawer look in [HAK-143](https://linear.app/haku-displays/issue/HAK-143) |
-| New `more` node and `detail` layout | The drawer composition, at a fixed width, under its own render budget. Distinct from the existing `interactive` variant | Next |
+| New `more` node and `detail` layout | The drawer composition, at a fixed width, under its own render budget. Distinct from the existing `interactive` variant | Superseded by [ADR-039](ADR-039-more-drawer-system-drawn-rows.md): a `more` node and a `drawer` of rows |
 | Standard capability `climate.control.v1` | Current and target temperature, power, mode, fan mode, swing, and the supported lists, with an action for each; Home Assistant mapping; a Climate template | This (mode, fan and swing in the drawer: Next) |
 
 ### Amendment to ADR-031

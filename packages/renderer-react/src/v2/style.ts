@@ -98,6 +98,22 @@ const selectedChip: Record<Surface, Record<Appearance, string>> = {
 /** Glass without blur (Low power) needs a denser fill so text stays readable over the wallpaper. */
 const glassScrim: Record<Appearance, string> = { dark: '#141518e0', light: '#f4f4f2eb' }
 
+/**
+ * The More drawer's parts (HAK-143), from the Haku DS boards: a recessed well, a raised neutral thumb (a choice is not
+ * lit; its LED is), and raised select rows. The thumb's bottom is the select row's top, so the two read as one family.
+ */
+type DrawerParts = Record<'well' | 'thumbTop' | 'thumbBottom' | 'thumbHighlight' | 'raisedTop' | 'raisedBottom' | 'raisedHighlight' | 'ledOff' | 'inset', string>
+const drawerParts: Record<Surface, Record<Appearance, DrawerParts>> = {
+  solid: {
+    dark: { well: '#0d0e10', thumbTop: '#3d3f44', thumbBottom: '#2a2c30', thumbHighlight: '#ffffff38', raisedTop: '#2a2c30', raisedBottom: '#1f2023', raisedHighlight: '#ffffff26', ledOff: '#ffffff29', inset: '#000000b3' },
+    light: { well: '#d4d4d0', thumbTop: '#ffffff', thumbBottom: '#f7f7f5', thumbHighlight: '#ffffff', raisedTop: '#f7f7f5', raisedBottom: '#ebebe8', raisedHighlight: '#ffffffe6', ledOff: '#10121426', inset: '#10121433' },
+  },
+  glass: {
+    dark: { well: '#00000059', thumbTop: '#ffffff2e', thumbBottom: '#ffffff1a', thumbHighlight: '#ffffff38', raisedTop: '#ffffff1a', raisedBottom: '#ffffff0d', raisedHighlight: '#ffffff26', ledOff: '#ffffff29', inset: '#00000080' },
+    light: { well: '#10121414', thumbTop: '#ffffffe6', thumbBottom: '#ffffffb3', thumbHighlight: '#ffffff', raisedTop: '#ffffffb3', raisedBottom: '#ffffff80', raisedHighlight: '#ffffffcc', ledOff: '#10121426', inset: '#10121426' },
+  },
+}
+
 /** The CSS custom properties a display sets on its surface. */
 export function styleVariables(style: DisplayStyle): Record<string, string> {
   const k = style.cellPitch / referenceCellPitch
@@ -174,6 +190,7 @@ export function styleVariables(style: DisplayStyle): Record<string, string> {
     '--hd2-led-glow': !glows ? 'none' : `0 0 6px ${withAlpha(style.keyColor, 0.8)}`,
   }
   for (const [name, value] of Object.entries(tokens)) if (name !== 'chassis' && name !== 'well') vars[`--hd2-${kebab(name)}`] = value
+  for (const [name, value] of Object.entries(drawerParts[style.surface][style.appearance])) vars[`--hd2-drawer-${kebab(name)}`] = value
   for (const [role, spec] of Object.entries(typeRoles)) vars[`--hd2-type-${role}`] = px(spec.size)
   for (const [size, value] of Object.entries(valueSizes)) vars[`--hd2-value-${size}`] = px(value)
   vars['--hd2-type-name-small'] = px(14)
