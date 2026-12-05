@@ -50,7 +50,7 @@ test("long names fit the Display, Page and Widget inspectors", async ({ page }, 
   await expectEllipsis(list.getByText(longOption, { exact: true }))
   await expectEllipsis(list.getByText("RemovedOption".repeat(6), { exact: true }))
   await expect(list.getByRole("img", { name: "No longer offered" })).toBeInViewport({ ratio: 1 })
-  await expect(list.getByRole("button", { name: "Remove", exact: true })).toBeInViewport()
+  await expect(list.getByRole("button", { name: `Remove ${"RemovedOption".repeat(6)}`, exact: true })).toBeInViewport()
   await expect(list.getByRole("button", { name: `Hide ${longOption}` })).toBeInViewport()
   await list.getByRole("button", { name: "Show Short option" }).click()
   await expect(list.getByRole("button", { name: "Hide Short option" })).toBeVisible()

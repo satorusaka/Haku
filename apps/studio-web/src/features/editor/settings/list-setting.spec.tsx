@@ -107,7 +107,7 @@ describe("ListSetting", () => {
     expect(screen.queryByText("Choose a resource first")).toBeNull()
     expect(screen.getByRole("img", { name: "No longer offered" })).toBeVisible()
     expect(screen.queryByText("No longer offered")).toBeNull()
-    fireEvent.click(button("Remove"))
+    fireEvent.click(button("Remove Sleep"))
     expect(onChange).toHaveBeenCalledWith(["away"])
   })
 
@@ -158,7 +158,7 @@ describe("ListSetting", () => {
 
   it("removing the last unknown item of a list that follows the device goes back to following it", () => {
     const onChange = draw(fromDevice(), ["gone"], { boundValues: { climate: { modes: ["a", "b"] } } })
-    fireEvent.click(button("Remove"))
+    fireEvent.click(button("Remove Gone"))
     expect(onChange).toHaveBeenCalledWith(null)
   })
 

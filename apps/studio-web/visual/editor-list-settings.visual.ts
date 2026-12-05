@@ -110,6 +110,22 @@ test("pointer drag within Shown", async ({ page }) => {
   await expect(list.locator("p[role=status]")).toHaveText("Auto moved to position 1 of 2.")
 })
 
+test("while a row crosses into the other card, that card makes room and the row stays in sight", async ({ page }) => {
+  const { list } = await open(page, "Living room aircon")
+  const from = await centre(handle(list, "Heat"))
+  const to = await centre(row(list, "Auto"))
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  for (let y = from.y; y > to.y; y -= 4) await page.mouse.move(from.x, y)
+  // Before the drop: Shown already holds Heat's gap, the counts follow, and the lifted row is drawn above both cards.
+  await expect(count(list, "3 of 4")).toBeVisible()
+  expect(await order(list)).toEqual(["Cool", "Heat", "Auto"])
+  const lifted = page.locator("body > * [data-row-label]", { hasText: /^Heat$/ }).last()
+  await expect(lifted).toBeVisible()
+  await page.mouse.up()
+  expect(await order(list)).toEqual(["Cool", "Heat", "Auto"])
+})
+
 test("pointer drag between the cards", async ({ page }) => {
   const { list } = await open(page, "Living room aircon")
   // Hidden → Shown, onto Auto: Heat takes Auto's place.
@@ -171,7 +187,7 @@ test("no longer offered", async ({ page }) => {
   await expect(boost.getByText("No longer offered")).toHaveCount(0)
   await gone.hover()
   await expect(page.getByRole("tooltip")).toHaveText("No longer offered")
-  await boost.getByRole("button", { name: "Remove" }).click()
+  await boost.getByRole("button", { name: "Remove Boost" }).click()
   await expect(count(list, "1 of 16")).toBeVisible()
   expect((await order(list))[0]).toBe("Low")
   await expect(row(list, "Boost")).toHaveCount(0)

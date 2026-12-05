@@ -3,14 +3,15 @@
 // Hidden holds the rest in the choices' order, and Show (or a drag) brings one back. A null value follows the device,
 // so Shown mirrors what it offers until the Owner changes something.
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { createPortal } from "react-dom"
 import {
-  closestCenter, DndContext, PointerSensor, pointerWithin, useDroppable, useSensor, useSensors,
-  type CollisionDetection, type DragEndEvent, type DragStartEvent, type UniqueIdentifier,
+  closestCenter, DndContext, DragOverlay, PointerSensor, pointerWithin, useDroppable, useSensor, useSensors,
+  type CollisionDetection, type DragEndEvent, type DragOverEvent, type DragStartEvent, type UniqueIdentifier,
 } from "@dnd-kit/core"
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers"
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { AddCircleIcon, AlertCircleIcon, DragDropVerticalIcon, MinusSignCircleIcon, UnavailableIcon } from "@hugeicons/core-free-icons"
+import { AddCircleIcon, AlertCircleIcon, Delete02Icon, DragDropVerticalIcon, MinusSignCircleIcon, UnavailableIcon, Undo02Icon } from "@hugeicons/core-free-icons"
 import type { V2SettingDeclaration, V2SettingValue } from "@haku/contracts"
 import { HakuIcon } from "@haku/renderer-react"
 import { StudioIcon, type StudioGlyph } from "@/components/haku/icon"
@@ -26,15 +27,6 @@ type Card = "shown" | "hidden"
 
 const strings = (value: unknown) => Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []
 const cards = new Set<UniqueIdentifier>(["card:shown", "card:hidden"])
-
-// Rows under the pointer win; between rows (or over an empty card) the card itself is the target.
-const collision: CollisionDetection = args => {
-  const hits = pointerWithin(args)
-  const rows = hits.filter(hit => !cards.has(hit.id))
-  if (rows.length) return rows
-  if (hits.length) return hits
-  return closestCenter(args)
-}
 
 export function ListSetting({ name, declaration, value, onChange, context }: {
   name?: string
@@ -119,37 +111,79 @@ export function ListSetting({ name, declaration, value, onChange, context }: {
   }
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
-  const [dragging, setDragging] = useState<{ value: string; from: Card } | null>(null)
-  const [overCard, setOverCard] = useState<Card | null>(null)
-  const cardOf = (id: UniqueIdentifier | undefined): Card | null => {
+  // While a row is dragged, both cards draw from a draft: crossing into the other card moves the row there at once, so
+  // that card makes room and the drop lands where the gap is. The lifted row is drawn above everything by DragOverlay.
+  type Draft = { shown: string[]; hidden: string[] }
+  const [draft, setDraft] = useState<Draft | null>(null)
+  const [active, setActive] = useState<string | null>(null)
+  const hiddenOrder = (items: string[]) => [...items].sort((x, y) =>
+    available.findIndex(choice => choice.value === x) - available.findIndex(choice => choice.value === y))
+  const current: Draft = draft ?? { shown, hidden: hiddenRows.map(row => row.value) }
+  const cardIn = (lists: Draft, id: UniqueIdentifier | undefined): Card | null => {
     if (id === undefined) return null
-    if (id === "card:shown" || shown.includes(String(id))) return "shown"
-    if (id === "card:hidden" || hiddenRows.some(row => row.value === String(id))) return "hidden"
+    if (id === "card:shown" || lists.shown.includes(String(id))) return "shown"
+    if (id === "card:hidden" || lists.hidden.includes(String(id))) return "hidden"
     return null
   }
-  // A drop the list can't take: into a full Shown card, or out of Shown at min.
-  const refused = (from: Card, to: Card, item: string) =>
-    (from === "hidden" && to === "shown" && atMax) || (from === "shown" && to === "hidden" && atMin && known.has(item) && offered(item))
+  const rowFor = new Map([...shownRows, ...hiddenRows].map(row => [row.value, row]))
+  // Leaving Shown is refused at min, and entering it at max.
+  const canEnter = (lists: Draft, item: string, to: Card) => to === "shown"
+    ? lists.shown.length < declaration.max
+    : !(min > 0 && lists.shown.length <= min && known.has(item) && offered(item))
+  const [refusedOver, setRefusedOver] = useState<Card | null>(null)
+  // Rows under the pointer win; between rows (or over an empty card) the card itself is the target. When the pointer is
+  // over neither, as when a card shifts after a row crosses into the other, the last target holds, so the row doesn't
+  // bounce back. Just after a crossing the target holds for a frame while the cards reflow.
+  const lastOver = useRef<UniqueIdentifier | null>(null)
+  const settling = useRef(false)
+  const collision: CollisionDetection = args => {
+    if (settling.current && lastOver.current !== null) return [{ id: lastOver.current }]
+    const hits = pointerWithin(args)
+    const rows = hits.filter(hit => !cards.has(hit.id))
+    const found = rows.length ? rows : hits
+    if (found.length) { lastOver.current = found[0]!.id; return found }
+    return lastOver.current !== null ? [{ id: lastOver.current }] : closestCenter(args)
+  }
+  const settle = () => { settling.current = true; requestAnimationFrame(() => requestAnimationFrame(() => { settling.current = false })) }
   const start = ({ active }: DragStartEvent) => {
-    const from = cardOf(active.id)
-    setDragging(from ? { value: String(active.id), from } : null)
+    lastOver.current = null
+    setActive(String(active.id))
+    setDraft({ shown, hidden: hiddenRows.map(row => row.value) })
+  }
+  const over = ({ active, over }: DragOverEvent) => {
+    if (!draft) return
+    const item = String(active.id)
+    const from = cardIn(draft, item)
+    const to = cardIn(draft, over?.id)
+    if (!from || !to || from === to) { setRefusedOver(null); return }
+    // A row the unit doesn't know can only be removed, not hidden.
+    if (!canEnter(draft, item, to) || (to === "hidden" && !known.has(item))) { setRefusedOver(to); return }
+    setRefusedOver(null)
+    if (to === "shown") {
+      const at = over!.id === "card:shown" ? draft.shown.length : draft.shown.indexOf(String(over!.id))
+      setDraft({ shown: [...draft.shown.slice(0, at), item, ...draft.shown.slice(at)], hidden: draft.hidden.filter(other => other !== item) })
+    } else {
+      setDraft({ shown: draft.shown.filter(other => other !== item), hidden: hiddenOrder([...draft.hidden, item]) })
+    }
+    settle()
   }
   const end = ({ active, over }: DragEndEvent) => {
-    setDragging(null)
-    setOverCard(null)
-    const from = cardOf(active.id)
-    const to = cardOf(over?.id)
+    const lists = draft
+    setDraft(null); setActive(null); setRefusedOver(null)
+    if (!lists || !over) return
     const item = String(active.id)
-    if (!from || !to || !over || refused(from, to, item)) return
-    if (from === "shown" && to === "shown") {
-      const target = over.id === "card:shown" ? shown.length - 1 : shown.indexOf(String(over.id))
-      move(shown.indexOf(item), target)
-    } else if (from === "shown" && to === "hidden") hide(item)
-    else if (from === "hidden" && to === "shown") show(item, over.id === "card:shown" ? shown.length : shown.indexOf(String(over.id)))
+    let next = lists.shown
+    if (cardIn(lists, item) === "shown" && cardIn(lists, over.id) === "shown" && over.id !== "card:shown") {
+      next = arrayMove(lists.shown, lists.shown.indexOf(item), lists.shown.indexOf(String(over.id)))
+    }
+    if (next.length === shown.length && next.every((value, index) => value === shown[index])) return
+    const was = shown.includes(item)
+    const is = next.includes(item)
+    commit(next)
+    setAnnouncement(was && !is ? `${labelOf(item)} hidden.` : !was && is ? `${labelOf(item)} shown.`
+      : `${labelOf(item)} moved to position ${next.indexOf(item) + 1} of ${next.length}.`)
   }
-  const target = (card: Card) => dragging && dragging.from !== card && overCard === card
-    ? refused(dragging.from, card, dragging.value) ? "refused" : "accepts"
-    : null
+  const cancel = () => { setDraft(null); setActive(null); setRefusedOver(null) }
 
   const onHandleKey = (item: string) => (event: KeyboardEvent) => {
     const offset = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0
@@ -159,62 +193,74 @@ export function ListSetting({ name, declaration, value, onChange, context }: {
     move(index, index + offset, true)
   }
   const noun = declaration.label.toLowerCase()
+  const shownCount = current.shown.length
+  const draftAtMax = shownCount >= declaration.max
+  const draftAtMin = min > 0 && shownCount <= min
+
+  const renderRow = (value: string, card: Card, index: number) => {
+    const base = rowFor.get(value)!
+    const row = { ...base, shown: card === "shown" }
+    if (card === "shown") return <ListRow key={value} row={row} draggable
+      onHandleKey={onHandleKey(value)} position={`${index + 1} of ${current.shown.length}`}
+      action={!row.known
+        ? <RowAction icon={Delete02Icon} label={`Remove ${row.label}`} onClick={() => remove(value)} reason={null} />
+        : <RowAction icon={MinusSignCircleIcon} label={`Hide ${row.label}`} onClick={() => hide(value, true)}
+          reason={draftAtMin && row.offered ? `Keep at least ${min}` : null} />}
+      note={!row.known ? <NoteIcon note="No longer offered" icon={AlertCircleIcon} />
+        : !row.offered ? <NoteIcon note="Not offered by this unit" icon={UnavailableIcon} /> : null} />
+    return <ListRow key={value} row={row} draggable={row.offered}
+      action={row.offered ? <RowAction icon={AddCircleIcon} label={`Show ${row.label}`} onClick={() => show(value, undefined, true)}
+        reason={draftAtMax ? `Up to ${declaration.max} ${noun}. Hide one first.` : null} /> : null}
+      note={row.offered ? null : <NoteIcon note="Not offered by this unit" icon={UnavailableIcon} />} />
+  }
+  const lifted = active ? rowFor.get(active) : null
 
   return <SettingSection id={`list:${name ?? declaration.label}`} labelId={labelId} label={declaration.label}
-    summary={`${shown.length} of ${declaration.max}`} defaultOpen>
+    summary={`${shownCount} of ${declaration.max}`} defaultOpen>
     <div ref={root} className="grid grid-cols-1 gap-1.5">
       {following && <p className="text-xs text-haku-secondary">Following the device</p>}
-      {follows && !following && <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => onChange(null)}>Follow the device</Button>}
+      {follows && !following && <Button variant="ghost" size="xs" className="justify-self-start text-haku-secondary" onClick={() => onChange(null)}>
+        <StudioIcon icon={Undo02Icon} aria-hidden />Follow the device</Button>}
       {unbound && <p className="text-xs text-haku-secondary">{bound ? "Waiting for the device's options" : "Choose a resource first"}</p>}
       {(shownRows.length > 0 || hiddenRows.length > 0) && <DndContext sensors={sensors} collisionDetection={collision}
-        modifiers={[restrictToVerticalAxis]} onDragStart={start} onDragEnd={end}
-        onDragOver={({ over }) => setOverCard(cardOf(over?.id))}
-        onDragCancel={() => { setDragging(null); setOverCard(null) }}
+        modifiers={[restrictToVerticalAxis]} onDragStart={start} onDragOver={over} onDragEnd={end} onDragCancel={cancel}
         accessibility={{
           screenReaderInstructions: { draggable: "Press the up or down arrow key to move the item, or drag it. Hide and Show move it between Shown and Hidden." },
           // Every move is announced through the status below.
           announcements: { onDragStart: () => undefined, onDragOver: () => undefined, onDragEnd: () => undefined, onDragCancel: () => undefined },
         }}>
-        <ListCard card="shown" label="Shown" target={target("shown")} empty="Nothing shown">
-          <SortableContext items={shown} strategy={verticalListSortingStrategy}>
-            {shownRows.map((row, index) => <ListRow key={row.value} row={row} draggable
-              onHandleKey={onHandleKey(row.value)} position={`${index + 1} of ${shownRows.length}`}
-              action={!row.known
-                ? <Button variant="ghost" size="sm" data-row-action onClick={() => remove(row.value)}>Remove</Button>
-                : <RowAction icon={MinusSignCircleIcon} label={`Hide ${row.label}`} onClick={() => hide(row.value, true)}
-                  reason={atMin && row.offered ? `Keep at least ${min}` : null} />}
-              note={!row.known ? <NoteIcon note="No longer offered" icon={AlertCircleIcon} />
-                : !row.offered ? <NoteIcon note="Not offered by this unit" icon={UnavailableIcon} /> : null} />)}
+        <ListCard card="shown" label="Shown" refused={refusedOver === "shown"} empty="Nothing shown">
+          <SortableContext items={current.shown} strategy={verticalListSortingStrategy}>
+            {current.shown.map((value, index) => renderRow(value, "shown", index))}
           </SortableContext>
         </ListCard>
         <div className="flex items-baseline justify-between gap-2 pt-1.5">
           <span className={fieldLabel}>Hidden</span>
-          <span className="font-mono text-xs text-haku-secondary">{hiddenRows.length}</span>
+          <span className="font-mono text-xs text-haku-secondary">{current.hidden.length}</span>
         </div>
-        <ListCard card="hidden" label="Hidden" target={target("hidden")} empty="Drag here to hide">
-          <SortableContext items={hiddenRows.filter(row => row.offered).map(row => row.value)} strategy={verticalListSortingStrategy}>
-            {hiddenRows.map(row => <ListRow key={row.value} row={row} draggable={row.offered}
-              action={row.offered ? <RowAction icon={AddCircleIcon} label={`Show ${row.label}`} onClick={() => show(row.value, undefined, true)}
-                reason={atMax ? `Up to ${declaration.max} ${noun}. Hide one first.` : null} /> : null}
-              note={row.offered ? null : <NoteIcon note="Not offered by this unit" icon={UnavailableIcon} />} />)}
+        <ListCard card="hidden" label="Hidden" refused={refusedOver === "hidden"} empty="Drag here to hide">
+          <SortableContext items={current.hidden.filter(value => rowFor.get(value)?.offered)} strategy={verticalListSortingStrategy}>
+            {current.hidden.map((value, index) => renderRow(value, "hidden", index))}
           </SortableContext>
         </ListCard>
+        {createPortal(<DragOverlay modifiers={[restrictToVerticalAxis]} dropAnimation={{ duration: 160, easing: "ease-out" }}>
+          {lifted && <RowView row={{ ...lifted, shown: current.shown.includes(lifted.value) }} lifted />}
+        </DragOverlay>, document.body)}
       </DndContext>}
       <p role="status" className="sr-only">{announcement}</p>
     </div>
   </SettingSection>
 }
 
-function ListCard({ card, label, target, empty, children }: {
-  card: Card; label: string; target: "accepts" | "refused" | null; empty: string; children: ReactNode
+function ListCard({ card, label, refused, empty, children }: {
+  card: Card; label: string; refused: boolean; empty: string; children: ReactNode
 }) {
   const { setNodeRef } = useDroppable({ id: `card:${card}` })
-  return <ul ref={setNodeRef} aria-label={label} data-card={card}
-    className={cn("grid grid-cols-1 rounded-lg border border-haku-divider bg-haku-raised transition-shadow",
+  return <ul ref={setNodeRef} aria-label={label} data-card={card} data-refused={refused || undefined}
+    className={cn("grid grid-cols-1 rounded-lg border border-haku-divider bg-haku-raised transition-[opacity,border-color] duration-150",
       "[&>li+li]:border-t [&>li+li]:border-haku-divider-subtle",
       "has-[>li[data-empty]:only-child]:border-dashed has-[>li[data-empty]:only-child]:bg-transparent",
-      target === "accepts" && "ring-2 ring-ring",
-      target === "refused" && "cursor-not-allowed opacity-64")}>
+      refused && "border-dashed opacity-64")}>
     {children}
     <EmptyRow text={empty} />
   </ul>
@@ -230,9 +276,9 @@ function ListRow({ row, draggable, action, note, onHandleKey, position }: {
   onHandleKey?: (event: KeyboardEvent) => void; position?: string
 }) {
   const { listeners, attributes, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: row.value, disabled: !draggable })
-  const dim = !row.shown
-  return <li ref={setNodeRef} data-row={row.value} style={{ transform: CSS.Translate.toString(transform), transition }}
-    className={cn("relative flex min-h-10 items-center gap-2 pe-1 ps-1", isDragging && "z-10 rounded-lg bg-haku-raised shadow-md")}>
+  return <li ref={setNodeRef} data-row={row.value} data-dragging={isDragging || undefined}
+    style={{ transform: CSS.Translate.toString(transform), transition }}
+    className="relative flex min-h-10 items-center gap-2 pe-1 ps-1 data-dragging:*:invisible data-dragging:bg-haku-divider-subtle/40">
     <span className="flex size-8 shrink-0 items-center justify-center">{draggable && (row.shown
       // In Shown the handle is a tab stop: the arrow keys move the row. In Hidden order means nothing, so only the pointer drags.
       ? <button ref={setActivatorNodeRef} type="button" data-drag-handle aria-label={`Reorder ${row.label}`}
@@ -245,13 +291,26 @@ function ListRow({ row, draggable, action, note, onHandleKey, position }: {
         className="flex size-8 cursor-grab touch-none items-center justify-center rounded-md text-haku-secondary active:cursor-grabbing sm:size-7">
         <StudioIcon icon={DragDropVerticalIcon} className="size-4" />
       </span>)}</span>
-    <span className={cn("flex min-w-0 flex-1 items-center gap-2", dim && "text-haku-secondary")}>
-      {row.icon && isIconName(row.icon) && <HakuIcon name={row.icon} className={cn("size-4 shrink-0", dim && "opacity-64")} />}
-      <span data-row-label className="truncate" title={row.label}>{row.label}</span>
-    </span>
+    <RowLabel row={row} />
     {note}
     {action}
   </li>
+}
+
+function RowLabel({ row }: { row: Row }) {
+  const dim = !row.shown || !row.known
+  return <span className={cn("flex min-w-0 flex-1 items-center gap-2", dim && "text-haku-secondary")}>
+    {row.icon && isIconName(row.icon) && <HakuIcon name={row.icon} className={cn("size-4 shrink-0", dim && "opacity-64")} />}
+    <span data-row-label className="truncate" title={row.label}>{row.label}</span>
+  </span>
+}
+
+/** The row under the pointer while it's dragged: drawn above both cards, so it never hides behind the one it enters. */
+function RowView({ row }: { row: Row; lifted: true }) {
+  return <div className="flex min-h-10 cursor-grabbing items-center gap-2 rounded-lg border text-sm border-haku-divider bg-haku-raised pe-1 ps-1 shadow-lg">
+    <span className="flex size-8 shrink-0 items-center justify-center text-haku-secondary sm:size-7"><StudioIcon icon={DragDropVerticalIcon} className="size-4" aria-hidden /></span>
+    <RowLabel row={row} />
+  </div>
 }
 
 /** Hide or Show at a row's end. When it can't act it stays focusable, so its tooltip can say why. */

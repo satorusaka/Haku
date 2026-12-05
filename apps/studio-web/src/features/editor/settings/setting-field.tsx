@@ -213,10 +213,8 @@ function CompactIconPicker({ labelId, value, onChange, fallback, onClear, clearL
       <StudioIcon icon={UnfoldMoreIcon} className="size-4 opacity-80" aria-hidden />
     </ComboboxTrigger>
     <ComboboxPopup anchor={trigger} align="end" className="w-60">
-      <div className="flex items-center gap-1 border-b p-1.5">
+      <div className="border-b p-1.5">
         <ComboboxInput showTrigger={false} size="sm" placeholder="Search icons" aria-label="Search icons" />
-        {onClear && selected && <Button variant="ghost" size="sm" className="shrink-0" aria-label={clearLabel}
-          onClick={() => { onClear(); setOpen(false) }}>Use default</Button>}
       </div>
       <ComboboxEmpty>No icons match.</ComboboxEmpty>
       <ComboboxList>
@@ -224,6 +222,14 @@ function CompactIconPicker({ labelId, value, onChange, fallback, onClear, clearL
           <span className="flex items-center gap-2"><HakuIcon name={name} className="size-4" />{iconLabel(name)}</span>
         </ComboboxItem>}
       </ComboboxList>
+      {/* Going back to the default sits apart from the list it would otherwise be mistaken for, and names what it restores. */}
+      {onClear && selected && <div className="border-t p-1">
+        <Button variant="ghost" size="sm" className="w-full justify-start gap-2 text-haku-secondary" aria-label={clearLabel}
+          onClick={() => { onClear(); setOpen(false) }}>
+          {shown ? <HakuIcon name={shown} className="size-4 opacity-64" /> : <span aria-hidden className="size-4 rounded-sm border border-dashed border-haku-tertiary" />}
+          {shown ? `Use default (${iconLabel(shown)})` : "Use no icon"}
+        </Button>
+      </div>}
     </ComboboxPopup>
   </Combobox>
 }
