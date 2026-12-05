@@ -5,12 +5,12 @@ import { bind, defineWidget, setting, templates, text } from '../src/index.ts'
 // name.
 const field = (name: string) => bind(`control.${name}`)
 const layouts = templates.Stepper({
-  input: 'control', action: 'setValue', value: field('value'), range: { min: -1_000_000, max: 1_000_000, step: 1 }, name: setting('label'),
+  input: 'control', action: 'setValue', value: field('value'), range: { min: -1_000_000, max: 1_000_000, step: 1 }, name: setting('label'), nameLines: 2,
   limits: { min: field('min'), max: field('max'), step: field('step') },
 })
 
 export default defineWidget({
-  key: 'haku.stepper', release: '1.0.1', title: 'Stepper',
+  key: 'haku.stepper', release: '1.1.0', title: 'Stepper',
   inputs: { control: 'control.number.v1' },
   settings: { label: text('Name', 'Stepper') },
   layouts,

@@ -235,6 +235,26 @@
 [data-haku-display-theme] .hd2-surface-content > .hd2-stack[data-axis="horizontal"] { align-self: stretch; }
 /* One-row capsules: the text may run to 12 px from the end, as on the boards. */
 [data-haku-display-theme] .hd2[data-thin="row"][data-control]:not([data-footprint="1x1"]) .hd2-surface { padding-inline-end: calc(var(--hd2-space) * 3); }
+/* A compact named control shares the capsule's inline insets. Its shallower block insets make room for two name
+   lines and the state without changing the type ramp, the centered icon, or the surface's hit area. */
+[data-haku-display-theme] .hd2[data-footprint="2x1"] > .hd2-surface:has(> .hd2-surface-content[data-layout="named"]) {
+  padding-block: calc(var(--hd2-space) * 1.5);
+}
+[data-haku-display-theme] .hd2[data-footprint="2x1"] > .hd2-surface > .hd2-surface-content[data-layout="named"] {
+  container: hd2-control-content / size;
+  font-size: var(--hd2-type-name-small);
+}
+[data-haku-display-theme] .hd2-surface-content[data-layout="named"] > .hd2-stack[data-axis="horizontal"] > .hd2-stack[data-axis="vertical"] {
+  flex: 1 1 0;
+}
+/* The query unit is the control name's 14 px font at 100%. Two 18 px lines need 36 px, or 52 px with a 16 px
+   supporting line. The small margin accounts for fractional scaled type and preserves a whole line at the cutoff. */
+@container hd2-control-content (height < 3.72em) {
+  [data-haku-display-theme] .hd2-surface-content[data-layout="named"] .hd2-stack:has(> .hd2-text[data-role="label"]) { --hd2-name-lines: 1; }
+}
+@container hd2-control-content (height < 2.58em) {
+  [data-haku-display-theme] .hd2-surface-content[data-layout="named"] > .hd2-stack { --hd2-name-lines: 1; }
+}
 [data-haku-display-theme] :is(.hd2, .hd2-region)[data-control] .hd2-icon { width: var(--hd2-icon); height: var(--hd2-icon); color: var(--hd2-icon-color, var(--hd2-secondary)); }
 [data-haku-display-theme] :is(.hd2, .hd2-region)[data-control="button"] .hd2-icon,
 [data-haku-display-theme] :is(.hd2, .hd2-region)[data-control="stepper"] .hd2-icon { color: var(--hd2-icon-color, var(--hd2-primary)); }
@@ -298,6 +318,10 @@
 [data-haku-display-theme] .hd2-stepper-face { position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center; pointer-events: none; }
 [data-haku-display-theme] :is(.hd2, .hd2-region)[data-axis="vertical"] .hd2-stepper-face { flex-direction: column; align-items: flex-start; justify-content: space-between; padding: var(--hd2-pad); }
 [data-haku-display-theme] :is(.hd2, .hd2-region)[data-axis="vertical"] .hd2-stepper-face > .hd2-surface-content { flex: none; }
+/* Leave the plus glyph its own column in the upper half of a named stepper. The half itself remains the target. */
+[data-haku-display-theme] .hd2[data-footprint="2x2"][data-control="stepper"][data-axis="vertical"] .hd2-stepper-face > .hd2-surface-content[data-layout="named"] {
+  max-inline-size: calc(100% - var(--hd2-icon) - var(--hd2-space) * 2);
+}
 /* A toggle inside a larger tile (not the root): a small capsule that lights with the key. */
 [data-haku-display-theme] .hd2-toggle {
   display: flex;
