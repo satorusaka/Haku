@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test"
 test("the canvas bar and Display inspector open display settings", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop-1440", "Editing starts at 1024 CSS pixels.")
   await page.goto("__editor?settings")
-  const editor = page.getByRole("region", { name: "Editor workspace" })
+  const editor = page.getByRole("group", { name: "Editor actions" })
   await expect(editor.getByRole("button", { name: "Display settings" })).toBeVisible()
   const display = page.getByRole("complementary", { name: "Display inspector" })
   const sections = await display.getByRole("region").evaluateAll(items => items.map(item => item.getAttribute("aria-label")))

@@ -360,7 +360,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     change({ ...configuration, pages: configuration.pages.map(page => page.id === id ? { ...page, name } : page) })
   }
 
-  // Always on hand, whatever is selected: display settings save live, so the button sits with orientation, away from publishing.
+  // Always on hand, whatever is selected, at the right end of the canvas bar, next to where the settings sheet opens.
   const settingsButton = displaySettings && <Button variant="outline" size="sm" onClick={displaySettings.open}
     title="Changes reach the display right away, without publishing"><StudioIcon icon={Settings02Icon} />Display settings</Button>
   const orientationSwitch = <OrientationSwitch value={orientation} available={orientations.filter(item => configuration.profiles[item])} onChange={setOrientation} />
@@ -424,11 +424,12 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
       <section aria-label="Editor workspace" className="editor-canvas-column relative flex min-w-0 flex-1 flex-col overflow-hidden">
         <div ref={chromeRef} data-editor-chrome className="pointer-events-none absolute inset-x-0 top-0 z-10 grid gap-y-0.5 pb-2 *:*:pointer-events-auto">
           <div className="flex min-h-8 flex-wrap items-center justify-between gap-2 ps-8 pe-5 pt-6">
-            <div className="flex flex-wrap items-center gap-2">
-              {!screenNeeded && orientationSwitch}
-              {settingsButton}
+            {!screenNeeded && orientationSwitch}
+            <div role="group" aria-label="Editor actions" className="ms-auto flex flex-wrap items-center gap-2">
+              {unreadyButton}{unplacedBadge}{controls}
+              {/* Display settings save live, so a divider sets them apart from the draft controls; the sheet opens on this side. */}
+              {settingsButton && <>{controls && <span aria-hidden className="mx-1 h-5 w-px bg-haku-divider" />}{settingsButton}</>}
             </div>
-            <div role="group" aria-label="Editor actions" className="ms-auto flex flex-wrap items-center gap-2">{unreadyButton}{unplacedBadge}{controls}</div>
           </div>
           <div className="flex min-h-5 flex-wrap items-end gap-x-3 ps-8 pe-5 text-xs text-haku-secondary">{feedback}</div>
           <div className="empty:hidden grid max-w-3xl gap-2 ps-8 pe-5 pt-1.5">

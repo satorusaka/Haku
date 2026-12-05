@@ -361,13 +361,13 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, re
         {wide && <StudioPreferences account={initials(session.account.username)} accountSettings onSignOut={session.signOut} />}
       </>}
       controls={wide ? <>
+        {published && versionSwitch}
         {!readOnly && <Button variant="jade" size="sm" disabled={conflict || saving || publishing || Boolean(unchecked) || noUnpublishedChanges}
           onClick={openReview}><StudioIcon icon={UploadSimpleIcon} />
           {unpublishedChanges ? <>Review &amp; publish<span className="opacity-80">· {unpublishedChanges}</span></> : "Review & publish…"}</Button>}
         {!readOnly && <ActionMenu label="More editor actions">
           <MenuItem disabled={!dirty || conflict || saving || publishing} onClick={() => void save()}>{saving ? "Saving…" : "Save draft"}</MenuItem>
         </ActionMenu>}
-        {published && versionSwitch}
       </> : undefined}
       narrowShell={content => <LiveShell title={name} detail>{content}</LiveShell>}
       narrowStatus={<>
