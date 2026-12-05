@@ -216,6 +216,29 @@ test.describe("display paging", () => {
     expect(await slider.getAttribute("aria-valuenow")).not.toBe(before)
   })
 
+  test("a two-finger trackpad swipe pages once and keeps the cover; a vertical scroll does not page", async ({ page }) => {
+    await open(page)
+    await tag(page)
+    await page.mouse.move(600, 300)
+    for (let i = 0; i < 10; i++) { await page.mouse.wheel(30, 0); await page.waitForTimeout(10) }
+    // The fingers lift: the momentum tail must not page a second time.
+    for (let i = 0; i < 10; i++) { await page.mouse.wheel(12 - i, 0); await page.waitForTimeout(16) }
+    await page.waitForTimeout(300)
+    await settle(page)
+    expect(await shownPage(page)).toBe(1)
+    await page.keyboard.press("ArrowLeft")
+    await settle(page)
+    expect(await probe(page)).toBe(1)
+    const prevented = await page.evaluate(() => {
+      const event = new WheelEvent("wheel", { deltaY: 40, deltaMode: 0, bubbles: true, cancelable: true })
+      document.querySelector("main")!.dispatchEvent(event)
+      return event.defaultPrevented
+    })
+    expect(prevented).toBe(false)
+    await page.waitForTimeout(200)
+    expect(await shownPage(page)).toBe(0)
+  })
+
   test("arrow keys page and Home returns", async ({ page }) => {
     await open(page)
     await page.keyboard.press("ArrowRight")

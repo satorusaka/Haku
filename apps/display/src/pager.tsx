@@ -2,9 +2,10 @@
 // one comes in. Every page the pager keeps (current, neighbours, the one sliding out, Home) is a pane keyed by its view
 // on one track that never changes shape, so widgets, loaded covers and their state survive a swipe. The track moves
 // imperatively, so a drag never re-renders the pages.
-import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { forwardRef, useCallback, useImperativeHandle, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { releaseTarget, releaseVelocity } from './pager-gesture.ts'
 import { paneWindow, type PaneSlot } from './pager-layout.ts'
+import { createWheelPaging } from './wheel-paging.ts'
 
 export type PagerHandle = {
   /** Holds the track `px` from rest, following a finger. */
@@ -94,7 +95,7 @@ function positions(event: PointerEvent<HTMLElement>) {
 /**
  * Swipes, mouse drags and page changes for a pager over `order` (published pages, then Settings). `navigate` makes
  * `order[target]` current; a change of position that didn't come from here (Smart rotate, idle return, a republish)
- * shows at once and ends any drag in progress.
+ * shows at once and ends any drag in progress. Two-finger trackpad swipes page the same way.
  */
 export function usePaging({ order, position, home, live, reducedMotion, navigate, onTap, onIdleMove }: {
   order: string[]
@@ -119,6 +120,9 @@ export function usePaging({ order, position, home, live, reducedMotion, navigate
   // The slide a page change from here asked for, started once the new page is in place.
   const arrival = useRef<{ target: number; fromPx: number } | null>(null)
   const shown = useRef(position)
+  // A trackpad swipe under way: where the track was when it began (non-zero if it caught a page mid-slide).
+  const wheelBase = useRef<number | null>(null)
+  const wheelPaging = useRef<ReturnType<typeof createWheelPaging>>(null)
 
   useLayoutEffect(() => {
     if (shown.current === position) return
@@ -128,6 +132,8 @@ export function usePaging({ order, position, home, live, reducedMotion, navigate
     if (wanted && wanted.target === position && !reducedMotion) { pager.current?.arrive(wanted.fromPx); return }
     // Moved from elsewhere: no slide, and a finger still down no longer drags.
     swipe.current = null
+    wheelBase.current = null
+    wheelPaging.current?.cancel()
     setDragging(false)
     pager.current?.jump()
   }, [position, reducedMotion])
@@ -206,17 +212,54 @@ export function usePaging({ order, position, home, live, reducedMotion, navigate
       if (Math.hypot(x, y) < 10) onTap?.(event)
       return
     }
-    const fingerDx = first.horizontal ? x : 0
-    const total = first.base + fingerDx
-    const target = releaseTarget({
-      position, total, fingerDx,
-      velocity: first.horizontal ? releaseVelocity(first.samples, event.timeStamp) : 0,
-      width: pager.current?.width() ?? window.innerWidth,
-    })
+    release(first.base, first.horizontal ? x : 0, first.horizontal ? releaseVelocity(first.samples, event.timeStamp) : 0)
+  }
+  /** Where the track lets go: the page the release rule picks, or back to rest. */
+  function release(base: number, fingerDx: number, velocity: number) {
+    const total = base + fingerDx
+    const target = releaseTarget({ position, total, fingerDx, velocity, width: pager.current?.width() ?? window.innerWidth })
     if (target !== position && goTo(target, resist(total))) return
     if (reducedMotion) pager.current?.jump()
     else pager.current?.snap()
   }
+  // The trackpad callbacks run from timers and native listeners, so they reach this render's state through a ref.
+  const wheelCallbacks = useRef({ drag(_px: number) {}, release(_dx: number, _velocity: number) {} })
+  wheelCallbacks.current = {
+    drag(px) {
+      if (wheelBase.current === null) {
+        wheelBase.current = moving && pager.current ? pager.current.grab() : 0
+        setMoving(true)
+        setDragging(true)
+      }
+      pager.current?.drag(resist(wheelBase.current + px))
+    },
+    release(dx, velocity) {
+      const base = wheelBase.current ?? 0
+      wheelBase.current = null
+      setDragging(false)
+      release(base, dx, velocity)
+    },
+  }
+  wheelPaging.current ??= createWheelPaging({
+    width: () => pager.current?.width() ?? window.innerWidth,
+    onDrag: px => wheelCallbacks.current.drag(px),
+    onRelease: (_step, { dx, velocity }) => wheelCallbacks.current.release(dx, velocity),
+  })
+  const wheel = useRef((_event: WheelEvent) => {})
+  wheel.current = event => {
+    if (!live || swipe.current) return
+    // Sliders and the More drawer scroll and drag on their own.
+    if ((event.target as Element | null)?.closest?.('.hd2-range, [role="dialog"]')) return
+    if (wheelPaging.current!.wheel(event)) event.preventDefault()
+  }
+  // React listens to wheel passively, so the swipe takes its events from a listener of its own that may prevent them.
+  const wheelTarget = useCallback((node: HTMLElement | null) => {
+    if (!node) return
+    const listener = (event: WheelEvent) => wheel.current(event)
+    node.addEventListener('wheel', listener, { passive: false })
+    return () => node.removeEventListener('wheel', listener)
+  }, [])
+
   function cancel() {
     swipe.current = null
     dragged.current = false
@@ -229,6 +272,7 @@ export function usePaging({ order, position, home, live, reducedMotion, navigate
     panes: paneWindow({ order, position, outgoing, home }),
     goTo, settled,
     handlers: {
+      ref: wheelTarget,
       onPointerDown: start, onPointerMove: move, onPointerUp: finish, onPointerCancel: cancel,
       onClickCapture: (event: { stopPropagation(): void; preventDefault(): void }) => { if (dragged.current) { event.stopPropagation(); event.preventDefault() } },
       onDragStart: (event: { preventDefault(): void }) => event.preventDefault(),
