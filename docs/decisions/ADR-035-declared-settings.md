@@ -1,6 +1,6 @@
 # ADR-035 · Declared widget settings
 
-**Status** · Accepted by the project owner on 5 December 2026 (proposed 3 December with the declared settings and Climate design). Amends [ADR-031](ADR-031-widget-sdk-and-style-system.md) (the `settingDefaults` field) and [ADR-033](ADR-033-generic-controls-and-basic-widgets.md) (the rule for icon settings).
+**Status** · Accepted by the project owner on 5 December 2026 (proposed 3 December with the declared settings and Climate design). Amends [ADR-031](ADR-031-widget-sdk-and-style-system.md) (the `settingDefaults` field) and [ADR-033](ADR-033-generic-controls-and-basic-widgets.md) (the rule for icon settings). Amended on 6 December 2026, accepted by the project owner: Studio draws a list as Shown and Hidden cards, and list and option-icon settings collapse.
 
 ## Context
 
@@ -42,8 +42,9 @@ Every declaration has a `kind`, a `label` of up to 64 characters and a `default`
 - `text` is an input, or a textarea when `multiline`. `number` is a number field with its range.
 - `toggle` is a checkbox. `choice` is a select, or a segmented control for two or three choices.
 - `icon` is the icon picker. `hourCycle` is the 24 or 12-hour segmented control.
-- `list` is an ordered checklist. Ticked items come first, each with a drag handle ordered with dnd-kit and keyboard move up and move down actions. Unticked items follow and are greyed out once `max` are ticked. A "n of max" count is shown.
-- Choices that `offeredBy` reports the unit lacks show "Not offered by this unit" and cannot be ticked. A saved item that a from-input list no longer offers shows "No longer offered" with a remove action. A `null` list shows the device's options ticked, with "Following the device", and the first edit saves an explicit list. With no resource bound, a from-input list asks to choose a resource first.
+- `list` is drawn as two cards (amended 6 December 2026). **Shown** holds the chosen items in order, headed by a "n of max" count. Each has a drag handle on the left, ordered with dnd-kit by pointer or with the up and down arrow keys on the focused handle, and a Hide action on the right. **Hidden**, headed by its count, holds the rest in the choices' order, each with a handle and a Show action. Items can be dragged between the cards. Once `max` items are shown, Show is disabled and a drop into Shown is refused; at `min`, Hide is disabled.
+- Choices that `offeredBy` reports the unit lacks show a "Not offered by this unit" mark in place of the action, have no handle, and cannot be shown. A saved item that a from-input list no longer offers shows "No longer offered" with a remove action. A `null` list shows the device's options ticked, with "Following the device", and the first edit saves an explicit list. With no resource bound, a from-input list asks to choose a resource first.
+- `list` and `optionIcons` settings sit in collapsible sections whose header carries a short summary ("n of max"; "k of n set" or "Defaults"). Lists start open and option icons start closed; Studio remembers each section's state for the session only.
 
 **Migration 0056** follows migration 0035's precedent. It inserts each built-in's patch release in the new form, repoints published displays at it, and deletes the old built-in versions. A guard refuses to run, telling the operator to reset, when the database holds a non-built-in widget version whose artifact still has `settingDefaults`. Nothing is deployed and development databases may be reset (project owner, 29 November 2026). The rehearsal reinstalls its extensions from `examples/`. `node packages/sdk/builtins/seed-sql.ts --declared-settings` generates the seed, and `packages/sdk/test/builtins-migration.test.mjs` checks it.
 

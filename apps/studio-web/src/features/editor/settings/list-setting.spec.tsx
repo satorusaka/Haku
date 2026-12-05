@@ -1,8 +1,10 @@
-// An ordered checklist: ticked items lead in their order, the rest follow, and null follows the device.
+// A list setting as two cards (ADR-035, amended 6 December 2026): Shown in order, Hidden in the choices' order, and null
+// follows the device.
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { V2SettingDeclaration, V2SettingValue } from "@haku/contracts"
 import { SettingField, type SettingContext } from "./setting-field"
+import { forgetSettingSections } from "./setting-section"
 
 const modes = ["auto", "heat", "cool", "dry", "fan_only"]
 const fixed = modes.map(value => ({ value, label: { auto: "Auto", heat: "Heat", cool: "Cool", dry: "Dry", fan_only: "Fan" }[value]! }))
@@ -14,69 +16,86 @@ function draw(declaration: V2SettingDeclaration, value: V2SettingValue, context:
   render(<SettingField name="modes" declaration={declaration} value={value} onChange={onChange} context={context} />)
   return onChange
 }
-const order = () => screen.getAllByRole("checkbox").map(box => box.closest("label")?.textContent ?? "")
+const card = (name: "Shown" | "Hidden") => screen.getByRole("list", { name })
+const labels = (name: "Shown" | "Hidden") => within(card(name)).queryAllByRole("listitem")
+  .filter(item => item.hasAttribute("data-row")).map(item => item.querySelector("[data-row-label]")!.textContent)
+const row = (label: string) => screen.getAllByRole("listitem").find(item => item.querySelector("[data-row-label]")?.textContent === label)!
+const button = (name: string) => screen.getByRole("button", { name })
 
 describe("ListSetting", () => {
-  afterEach(cleanup)
+  afterEach(() => { cleanup(); forgetSettingSections() })
 
-  it("ticked items come first in their order, then the rest", () => {
+  it("shown items come first in their order, then the rest in the choices' order", () => {
     draw(list(), ["cool", "auto"])
-    expect(order().map(text => text.replace(/\s.*$/, ""))).toEqual(["Cool", "Auto", "Heat", "Dry", "Fan"])
-    expect(screen.getByRole("checkbox", { name: "Cool" })).toBeChecked()
-    expect(screen.getByRole("checkbox", { name: "Auto" })).toBeChecked()
-    expect(screen.getByRole("checkbox", { name: "Heat" })).not.toBeChecked()
+    expect(labels("Shown")).toEqual(["Cool", "Auto"])
+    expect(labels("Hidden")).toEqual(["Heat", "Dry", "Fan"])
+    expect(screen.getByText("2 of 5")).toBeVisible()
+    expect(within(screen.getByText("Hidden").parentElement!).getByText("3")).toBeVisible()
   })
 
-  it("unticked items are disabled at max", () => {
-    draw(list({ max: 2 }), ["cool", "auto"])
-    expect(screen.getByRole("checkbox", { name: "Heat" })).toHaveAttribute("aria-disabled", "true")
-    expect(screen.getByRole("checkbox", { name: "Cool" })).not.toHaveAttribute("aria-disabled", "true")
+  it("Show is disabled at max and says why", () => {
+    const onChange = draw(list({ max: 2 }), ["cool", "auto"])
+    const show = button("Show Heat")
+    expect(show).toHaveAttribute("aria-disabled", "true")
+    fireEvent.click(show)
+    expect(onChange).not.toHaveBeenCalled()
+    expect(button("Hide Cool")).not.toHaveAttribute("aria-disabled")
     expect(screen.getByText("2 of 2")).toBeVisible()
   })
 
-  it("ticking adds to the end", () => {
-    const onChange = draw(list(), ["cool"])
-    fireEvent.click(screen.getByRole("checkbox", { name: "Heat" }))
-    expect(onChange).toHaveBeenCalledWith(["cool", "heat"])
-  })
-
-  it("the chevrons at a ticked row's end move it one place", () => {
-    const onChange = draw(list(), ["cool", "auto", "heat"])
-    fireEvent.click(screen.getByRole("button", { name: "Move Cool down" }))
-    expect(onChange).toHaveBeenLastCalledWith(["auto", "cool", "heat"])
-    fireEvent.click(screen.getByRole("button", { name: "Move Heat up" }))
-    expect(onChange).toHaveBeenLastCalledWith(["cool", "heat", "auto"])
-    expect(screen.queryByRole("menu")).toBeNull()
-  })
-
-  it("the chevrons stop at the ends and say where the item went", () => {
+  it("Show adds to the end and Hide takes it out", () => {
     const onChange = draw(list(), ["cool", "auto"])
-    expect(screen.getByRole("button", { name: "Move Cool up" })).toBeDisabled()
-    expect(screen.getByRole("button", { name: "Move Auto down" })).toBeDisabled()
-    fireEvent.click(screen.getByRole("button", { name: "Move Cool down" }))
-    expect(onChange).toHaveBeenCalledWith(["auto", "cool"])
-    expect(screen.getByText("Cool moved to position 2 of 2.")).toHaveAttribute("role", "status")
+    fireEvent.click(button("Show Heat"))
+    expect(onChange).toHaveBeenLastCalledWith(["cool", "auto", "heat"])
+    expect(screen.getByText("Heat shown.")).toHaveAttribute("role", "status")
+    fireEvent.click(button("Hide Cool"))
+    expect(onChange).toHaveBeenLastCalledWith(["auto"])
+    expect(screen.getByText("Cool hidden.")).toHaveAttribute("role", "status")
   })
 
-  it("unticked rows have no chevrons and the drag handle is not a tab stop", () => {
+  it("Hide is disabled at min", () => {
+    const onChange = draw(list({ min: 2, default: ["cool", "auto"] }), ["cool", "auto"])
+    fireEvent.click(button("Hide Cool"))
+    expect(button("Hide Cool")).toHaveAttribute("aria-disabled", "true")
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it("the arrow keys on a shown row's handle move it one place and say where it went", () => {
+    const onChange = draw(list(), ["cool", "auto", "heat"])
+    fireEvent.keyDown(button("Reorder Cool"), { key: "ArrowDown" })
+    expect(onChange).toHaveBeenLastCalledWith(["auto", "cool", "heat"])
+    expect(screen.getByText("Cool moved to position 2 of 3.")).toHaveAttribute("role", "status")
+    fireEvent.keyDown(button("Reorder Heat"), { key: "ArrowUp" })
+    expect(onChange).toHaveBeenLastCalledWith(["cool", "heat", "auto"])
+  })
+
+  it("the arrow keys stop at the ends", () => {
+    const onChange = draw(list(), ["cool", "auto"])
+    fireEvent.keyDown(button("Reorder Cool"), { key: "ArrowUp" })
+    fireEvent.keyDown(button("Reorder Auto"), { key: "ArrowDown" })
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it("hidden rows have no handle in the tab order", () => {
     draw(list(), ["cool"])
-    expect(screen.queryByRole("button", { name: /Move Heat/ })).toBeNull()
-    expect(screen.queryByRole("button", { name: /Reorder/ })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Reorder Heat" })).toBeNull()
+    expect(row("Heat").querySelector("[data-drag-handle]")).toHaveAttribute("aria-hidden", "true")
   })
 
-  it("fixed choices the unit doesn't offer can't be ticked", () => {
+  it("fixed choices the unit doesn't offer can't be shown", () => {
     draw(list({ offeredBy: { input: "climate", field: "modes" } }), ["cool"], { boundValues: { climate: { modes: ["cool", "heat", "off"] } } })
-    expect(screen.getByRole("checkbox", { name: /Dry/ })).toHaveAttribute("aria-disabled", "true")
-    // An icon at the row's end says so; its tooltip and its accessible name carry the words.
-    const dry = screen.getByRole("checkbox", { name: /Dry/ }).closest("li")!
+    // An icon at the row's end says so in place of Show; its tooltip and its accessible name carry the words.
+    const dry = row("Dry")
     expect(within(dry).getByRole("img", { name: "Not offered by this unit" })).toBeVisible()
     expect(within(dry).queryByText("Not offered by this unit")).toBeNull()
-    expect(screen.getByRole("checkbox", { name: "Heat" })).not.toHaveAttribute("aria-disabled", "true")
+    expect(within(dry).queryByRole("button")).toBeNull()
+    expect(dry.querySelector("[data-drag-handle]")).toBeNull()
+    expect(button("Show Heat")).not.toHaveAttribute("aria-disabled")
   })
 
   it("reads dotted paths into the report", () => {
     draw(list({ offeredBy: { input: "climate", field: "capabilities.modes" } }), ["cool"], { boundValues: { climate: { capabilities: { modes: ["cool"] } } } })
-    expect(screen.getByRole("checkbox", { name: /Heat/ })).toHaveAttribute("aria-disabled", "true")
+    expect(screen.queryByRole("button", { name: "Show Heat" })).toBeNull()
   })
 
   it("choices from an input", () => {
@@ -88,18 +107,18 @@ describe("ListSetting", () => {
     expect(screen.queryByText("Choose a resource first")).toBeNull()
     expect(screen.getByRole("img", { name: "No longer offered" })).toBeVisible()
     expect(screen.queryByText("No longer offered")).toBeNull()
-    fireEvent.click(screen.getByRole("button", { name: "Remove" }))
+    fireEvent.click(button("Remove"))
     expect(onChange).toHaveBeenCalledWith(["away"])
   })
 
-  it("uses reported names for input choices while saving the original values", () => {
+  it("uses reported names for input choices, makes the rest readable, and saves the original values", () => {
     const declaration = list({ of: { choices: { from: { input: "climate", field: "swing.modes" } } } })
     const onChange = draw(declaration, ["quiet_night"], { boundValues: { climate: { swing: {
-      modes: ["quiet_night", "3d_auto", "custom_value"], labels: { quiet_night: "Quiet night", "3d_auto": "3D Auto", custom_value: " " },
+      modes: ["quiet_night", "3d_auto", "custom_value", "fan_only"], labels: { quiet_night: "Quiet night", "3d_auto": "3D Auto", custom_value: " " },
     } } } })
-    expect(screen.getByRole("checkbox", { name: "Quiet night" })).toBeChecked()
-    expect(screen.getByRole("checkbox", { name: "custom_value" })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole("checkbox", { name: "3D Auto" }))
+    expect(labels("Shown")).toEqual(["Quiet night"])
+    expect(labels("Hidden")).toEqual(["3D Auto", "Custom value", "Fan only"])
+    fireEvent.click(button("Show 3D Auto"))
     expect(onChange).toHaveBeenCalledWith(["quiet_night", "3d_auto"])
   })
 
@@ -108,18 +127,17 @@ describe("ListSetting", () => {
     const onChange = draw(list({ of: { choices: { from: { input: "climate", field: "modes" } } } }), null, { boundValues: { climate: { modes: device } } })
     expect(screen.getByText("Following the device")).toBeVisible()
     expect(screen.getByText("5 of 5")).toBeVisible()
-    expect(screen.getAllByRole("checkbox").filter(box => box.getAttribute("aria-checked") === "true")).toHaveLength(5)
-    expect(screen.getByRole("checkbox", { name: "f" })).not.toBeChecked()
-    fireEvent.click(screen.getByRole("checkbox", { name: "e" }))
+    expect(labels("Shown")).toEqual(["A", "B", "C", "D", "E"])
+    expect(labels("Hidden")).toEqual(["F", "G"])
+    fireEvent.click(button("Hide E"))
     expect(onChange).toHaveBeenCalledWith(["a", "b", "c", "d"])
   })
 
-  it("a ticked item the unit doesn't offer says so and can be unticked, even at min", () => {
+  it("a shown item the unit doesn't offer says so and can be hidden, even at min", () => {
     const onChange = draw(list({ min: 1, default: ["cool"], offeredBy: { input: "climate", field: "modes" } }), ["dry"], { boundValues: { climate: { modes: ["cool"] } } })
-    const box = screen.getByRole("checkbox", { name: /Dry/ })
-    expect(within(box.closest("li")!).getByRole("img", { name: "Not offered by this unit" })).toBeVisible()
-    expect(box).not.toHaveAttribute("aria-disabled", "true")
-    fireEvent.click(box)
+    expect(within(row("Dry")).getByRole("img", { name: "Not offered by this unit" })).toBeVisible()
+    expect(button("Hide Dry")).not.toHaveAttribute("aria-disabled")
+    fireEvent.click(button("Hide Dry"))
     expect(onChange).toHaveBeenCalledWith([])
   })
 
@@ -127,34 +145,41 @@ describe("ListSetting", () => {
     draw(list({ of: { choices: { from: { input: "climate", field: "modes" } } } }), ["eco", "away"])
     expect(screen.getByText("Choose a resource first")).toBeVisible()
     expect(screen.queryByRole("img", { name: "No longer offered" })).toBeNull()
-    expect(order().map(text => text.trim())).toEqual(["eco", "away"])
-    expect(screen.getByRole("checkbox", { name: "eco" })).toBeChecked()
+    expect(labels("Shown")).toEqual(["Eco", "Away"])
   })
 
   const fromDevice = () => list({ of: { choices: { from: { input: "climate", field: "modes" } } } })
 
-  it("unticking the last item of a list that follows the device goes back to following it", () => {
+  it("hiding the last item of a list that follows the device goes back to following it", () => {
     const onChange = draw(fromDevice(), ["a"], { boundValues: { climate: { modes: ["a", "b"] } } })
-    fireEvent.click(screen.getByRole("checkbox", { name: "a" }))
+    fireEvent.click(button("Hide A"))
     expect(onChange).toHaveBeenCalledWith(null)
   })
 
   it("removing the last unknown item of a list that follows the device goes back to following it", () => {
     const onChange = draw(fromDevice(), ["gone"], { boundValues: { climate: { modes: ["a", "b"] } } })
-    fireEvent.click(screen.getByRole("button", { name: "Remove" }))
+    fireEvent.click(button("Remove"))
     expect(onChange).toHaveBeenCalledWith(null)
   })
 
-  it("a list with a default of its own may be emptied", () => {
+  it("a list with a default of its own may be emptied, and says nothing is shown", () => {
     const onChange = draw(list({ default: ["cool"] }), ["cool"])
-    fireEvent.click(screen.getByRole("checkbox", { name: "Cool" }))
+    fireEvent.click(button("Hide Cool"))
     expect(onChange).toHaveBeenCalledWith([])
     expect(screen.queryByRole("button", { name: "Follow the device" })).toBeNull()
+    cleanup()
+    draw(list({ default: ["cool"] }), [])
+    expect(within(card("Shown")).getByText("Nothing shown")).toBeInTheDocument()
+  })
+
+  it("an empty Hidden card stays as a drop target", () => {
+    draw(list(), modes)
+    expect(within(card("Hidden")).getByText("Drag here to hide")).toBeInTheDocument()
   })
 
   it("offers Follow the device while the list holds its own choice, and not while it follows", () => {
     const onChange = draw(fromDevice(), ["a"], { boundValues: { climate: { modes: ["a", "b"] } } })
-    fireEvent.click(screen.getByRole("button", { name: "Follow the device" }))
+    fireEvent.click(button("Follow the device"))
     expect(onChange).toHaveBeenCalledWith(null)
     cleanup()
     draw(fromDevice(), null, { boundValues: { climate: { modes: ["a", "b"] } } })
@@ -166,8 +191,20 @@ describe("ListSetting", () => {
     expect(screen.getByText("Waiting for the device's options")).toBeVisible()
     expect(screen.queryByText("Choose a resource first")).toBeNull()
     expect(screen.queryByRole("img", { name: "No longer offered" })).toBeNull()
-    expect(order().map(text => text.trim())).toEqual(["eco", "away"])
-    fireEvent.click(screen.getByRole("checkbox", { name: "eco" }))
+    expect(labels("Shown")).toEqual(["Eco", "Away"])
+    fireEvent.click(button("Hide Eco"))
     expect(onChange).toHaveBeenCalledWith(["away"])
+  })
+
+  it("starts open, collapses from its header, and remembers that for the session", () => {
+    draw(list(), ["cool"])
+    const header = screen.getByRole("button", { name: /Modes/ })
+    expect(header).toHaveAttribute("aria-expanded", "true")
+    fireEvent.click(header)
+    expect(header).toHaveAttribute("aria-expanded", "false")
+    cleanup()
+    draw(list(), ["cool"])
+    expect(screen.getByRole("button", { name: /Modes/ })).toHaveAttribute("aria-expanded", "false")
+    expect(screen.getByText("1 of 5")).toBeInTheDocument()
   })
 })

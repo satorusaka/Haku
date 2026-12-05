@@ -1,6 +1,6 @@
 # ADR-036 · Device parts and option icons from the integration
 
-**Status** · Accepted by the project owner on 4 December 2026. Amends [ADR-033](ADR-033-generic-controls-and-basic-widgets.md) (what reports the generic controls), [ADR-016](ADR-016-v1-extensions.md) (the adapter's resource description) and [ADR-031](ADR-031-widget-sdk-and-style-system.md) (the capability schema language gains maps).
+**Status** · Accepted by the project owner on 4 December 2026. Amends [ADR-033](ADR-033-generic-controls-and-basic-widgets.md) (what reports the generic controls), [ADR-016](ADR-016-v1-extensions.md) (the adapter's resource description) and [ADR-031](ADR-031-widget-sdk-and-style-system.md) (the capability schema language gains maps). Amended on 6 December 2026, accepted by the project owner: an option without a label is shown made readable.
 
 ## Context
 
@@ -35,7 +35,7 @@ They are maps keyed by option rather than lists in the order of `modes`, so a re
 
 A segmented control picks an option's icon in this order: the Owner's pick (the `iconSetting`, HAK-151), the report's `icons`, the node's `icons`, the fixed choice's icon. Labels go the same way: the report's `labels`, then the node's `labels`, then the option itself with the node's `case`. The node's maps stay for sources that send none, such as an extension adapter that leaves them out, but a built-in package doesn't guess them from names. Mode drops its built-in icon and label maps.
 
-The Home Assistant adapter fills both maps per attribute, not per option name: climate hvac modes, fan modes, swing modes and presets, and fan presets each have their own table. The tables cover standard options and known integration values, including the WF-RAC fan and louver modes. Studio's Options and Icons settings show the reported labels and save settings by the original option values. An option without a label keeps its own name. Home Assistant's icons and translations (each integration's `icons.json` and translation strings, served to its frontend over the websocket API) may later fill these maps for options our tables don't know, including integration-specific `select` options. A spike checks the websocket commands and how Home Assistant's icon names map to the Haku icon set before we depend on them.
+The Home Assistant adapter fills both maps per attribute, not per option name: climate hvac modes, fan modes, swing modes and presets, and fan presets each have their own table. The tables cover standard options and known integration values, including the WF-RAC fan and louver modes. Studio's Options and Icons settings show the reported labels and save settings by the original option values. An option without a label shows its own name made readable, so `fan_only` reads "Fan only" (amended 6 December 2026); saved settings still key by the original name. Home Assistant's icons and translations (each integration's `icons.json` and translation strings, served to its frontend over the websocket API) may later fill these maps for options our tables don't know, including integration-specific `select` options. A spike checks the websocket commands and how Home Assistant's icon names map to the Haku icon set before we depend on them.
 
 ### First parts
 
