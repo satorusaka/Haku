@@ -88,7 +88,7 @@ export function DisplaySettingsSheet({ displayId, displayName, open, onOpenChang
   // The PIN and location dialogs sit beside the sheet, not inside it, so they stack above it.
   const [dialog, setDialog] = useState<"pin" | "household" | null>(null)
   return <><Sheet open={open} onOpenChange={onOpenChange}>
-    <SheetPopup side={phone ? "bottom" : "right"} variant={phone ? "default" : "inset"} className={phone ? "max-h-[90dvh]" : "max-w-lg"}>
+    <SheetPopup side={phone ? "bottom" : "right"} variant={phone ? "default" : "inset"} className={cn("bg-shell", phone ? "max-h-[90dvh]" : "max-w-lg")}>
       <SheetHeader className="pe-14">
         <SheetTitle className="font-normal">Display settings</SheetTitle>
         <SheetDescription className="flex items-center gap-1.5">{displayName} ·

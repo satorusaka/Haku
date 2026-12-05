@@ -11,7 +11,7 @@ export function SettingsSection({ title, caption, children }: { title: string; c
       <h3 className="font-mono text-xs tracking-[0.1em] text-haku-tertiary uppercase">{title}</h3>
       {caption && <p className="font-mono text-xs text-haku-tertiary">{caption}</p>}
     </div>
-    <div className="divide-y divide-haku-divider-subtle rounded-xl border border-haku-divider-subtle bg-muted">{children}</div>
+    <div className="divide-y divide-haku-divider-subtle rounded-xl border border-haku-divider-subtle bg-card">{children}</div>
   </section>
 }
 
