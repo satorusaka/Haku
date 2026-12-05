@@ -489,9 +489,22 @@ test('item.label and the item icon need a repeat over a list setting', () => {
   // A list from an input has a label (the item itself) but no icon.
   assert.ok(repeatPackage({ bind: 'setting.options' }, { options: optionsList }, label).success)
   assert.equal(repeatPackage({ bind: 'setting.options' }, { options: optionsList }, icon).success, false)
-  const outside = withSettings({ modes: fixedList })
+  const outside = structuredClone(withSettings({ modes: fixedList }))
   outside.layouts[0].root.children.push(label)
   assert.equal(v2WidgetPackageSchema.safeParse(outside).success, false)
+})
+
+test('the item icon may look the item up in an optionIcons setting first', () => {
+  const picks = { kind: 'optionIcons', label: 'Icons', of: { choices: { from: { input: 'control', field: 'modes' } } }, default: {} }
+  const icon = { type: 'icon', icon: { item: 'icon', setting: 'picks' } }
+  const ok = repeatPackage({ bind: 'setting.modes' }, { modes: fixedList, picks }, icon)
+  assert.ok(ok.success, JSON.stringify(ok.error?.issues))
+  // The setting must be declared, and hold icons per option.
+  assert.equal(repeatPackage({ bind: 'setting.modes' }, { modes: fixedList }, icon).success, false)
+  const wrongKind = repeatPackage({ bind: 'setting.modes' }, { modes: fixedList, picks: { kind: 'icon', label: 'Icon', default: 'fan' } }, icon)
+  assert.equal(wrongKind.success, false)
+  // Still only inside a repeat over a list setting of fixed choices.
+  assert.equal(repeatPackage({ bind: 'control.modes' }, { picks }, icon).success, false)
 })
 
 test('v2RepeatItemSetting finds the list setting a repeat walks', () => {

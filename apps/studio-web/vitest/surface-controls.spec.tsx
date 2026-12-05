@@ -502,11 +502,11 @@ describe('nested regions', () => {
   })
 })
 
-describe('climate 1.3.0', async () => {
+describe('climate 1.4.0', async () => {
   const { default: builtins } = await import('@haku/sdk/builtins')
   const base = { isOn: true, mode: 'cool', modes: ['off', 'cool', 'heat', 'fan_only', 'auto'], current: 31.5, target: 24, unit: '°C', min: 16, max: 30, step: 0.5, fanMode: 'quiet', fanModes: ['quiet', 'auto'] }
   const all = ['setPower', 'setTarget', 'setMode', 'setFanMode']
-  function climate(footprint: '4x4' | '4x2', report: Record<string, unknown>, actions = all, settings: Record<string, string[]> = {}) {
+  function climate(footprint: '4x4' | '4x2', report: Record<string, unknown>, actions = all, settings: Record<string, string[] | Record<string, string>> = {}) {
     const intents: WidgetIntent[] = []
     const [cols = 0, rows = 0] = footprint.split('x').map(Number)
     render(<WidgetV2 widget={{ ...widget, bindings: { climate: id(3) }, settings }} manifest={builtins.climate.package} cols={cols} rows={rows} capabilities={capabilities}
@@ -534,6 +534,18 @@ describe('climate 1.3.0', async () => {
     climate('4x4', { ...base, isOn: false })
     expect(chips()).toHaveLength(4)
     expect(chips().some(chip => chip.hasAttribute('data-accent'))).toBe(false)
+  })
+
+  it('a mode chip shows the icon the Owner picked for that mode in modeIcons, as the drawer does', () => {
+    const glyph = (name: string) => screen.getByRole('button', { name }).querySelector('svg')?.innerHTML
+    climate('4x4', base)
+    const heat = glyph('Heat')
+    const cool = glyph('Cool')
+    cleanup()
+    climate('4x4', base, all, { modeIcons: { cool: 'fire' } })
+    expect(glyph('Cool')).toBe(heat)
+    expect(glyph('Cool')).not.toBe(cool)
+    expect(glyph('Heat')).toBe(heat)
   })
 
   it('sends setMode with the chip mode and names the chip for screen readers', () => {
@@ -599,7 +611,7 @@ describe('climate 1.3.0', async () => {
 describe('mode 1.4.0', async () => {
   const { default: builtins } = await import('@haku/sdk/builtins')
   const seven = ['auto', 'cool', 'heat', 'dry', 'fan_only', 'low', 'high']
-  function mode(report: Record<string, unknown>, settings: Record<string, unknown> = {}) {
+  function mode(report: Record<string, unknown>, settings: Record<string, string[] | Record<string, string>> = {}) {
     const intents: WidgetIntent[] = []
     render(<WidgetV2 widget={{ ...widget, bindings: { control: id(3) }, settings: settings as never }} manifest={builtins.mode.package} cols={4} rows={1} capabilities={capabilities}
       onIntent={intent => intents.push(intent)} state={{ instanceId: widget.id, availableActions: [{ inputKey: 'control', action: 'setMode' as 'setPower' }],

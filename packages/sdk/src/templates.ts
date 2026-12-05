@@ -315,6 +315,8 @@ export type ClimateOptions = {
   name: Expr
   /** The Owner's chosen modes, in order: a list setting whose fixed choices carry the label and icon of each mode. */
   modes: Expr
+  /** An optionIcons setting over the unit's modes: the 4×4 chips show the Owner's pick for a mode before its own icon. */
+  modeIcons?: string
   /** Maximum name lines on 2×1 and 2×2 (and the 4×2's left half, which is the 2×2). Defaults to one. */
   nameLines?: NameLines
 }
@@ -328,7 +330,7 @@ export type ClimateOptions = {
  * out as the Icon Switch's 2×2 (power chip and More on top, the name and state below); at 2×1 it is laid out as the Icon Switch, a power toggle whose chip shows the
  * mode's glyph beside the name and what it is doing ("Cooling"). The stepper keeps to the unit's own range and step.
  */
-export function Climate({ input, name, modes: chosen, nameLines = 1 }: ClimateOptions): Layouts<'2x1' | '2x2' | '4x2' | '4x4'> {
+export function Climate({ input, name, modes: chosen, modeIcons, nameLines = 1 }: ClimateOptions): Layouts<'2x1' | '2x2' | '4x2' | '4x4'> {
   const field = (name: string) => bind(`${input}.${name}`)
   const isOn = field('isOn')
   // The target in the split look, as a region of the tile: the caption over the value on the divider, + above −.
@@ -362,7 +364,7 @@ export function Climate({ input, name, modes: chosen, nameLines = 1 }: ClimateOp
   const power = () => Toggle(input, 'setPower', isOn, { presentation: 'chip', icon: { name: 'power' } })
   // A mode chip sends setMode with its mode. The current mode, while the unit is on, sits on the selected disc.
   const modeChip = (selected: boolean) => ButtonNode(input, 'setMode', {
-    presentation: 'chip', icon: { item: 'icon' }, label: item('label'), args: { mode: item() },
+    presentation: 'chip', icon: modeIcons === undefined ? { item: 'icon' } : { item: 'icon', setting: modeIcons }, label: item('label'), args: { mode: item() },
     when: selected ? and(isOn, eq(field('mode'), item())) : not(and(isOn, eq(field('mode'), item()))), ...(selected ? { accent: true } : {}),
   })
   // The glyph of the unit's mode, or power while it is off or names no mode the tile knows.
