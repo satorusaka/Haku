@@ -43,7 +43,7 @@ const centre = async (target: Locator) => { const box = (await target.boundingBo
 test("order and count", async ({ page }) => {
   const { list } = await open(page, "Living room aircon")
   expect(await order(list)).toEqual(["Cool", "Auto"])
-  expect(await order(list, "Hidden")).toEqual(["Heat", "Heat/Cool", "Dry", "Fan"])
+  expect(await order(list, "Hidden")).toEqual(["Heat", "Fan", "Heat/Cool", "Dry"])
   await expect(count(list, "2 of 4")).toBeVisible()
   await expect(row(list, "Dry").getByRole("button")).toHaveCount(0)
 })
@@ -58,9 +58,10 @@ test("not offered is an icon with a tooltip", async ({ page }) => {
   await expect(page.getByRole("tooltip")).toHaveText("Not offered by this unit")
   await page.mouse.move(0, 0)
   await expect(page.getByRole("tooltip")).toHaveCount(0)
-  // Keyboard users reach it too: Shift+Tab back from Fan's Show button lands on Dry's icon and the tooltip shows.
+  // Keyboard users reach it too: after Fan's Show button, Tab passes Heat/Cool's icon and lands on Dry's, and the tooltip shows.
   await action(list, "Show", "Fan").focus()
-  await page.keyboard.press("Shift+Tab")
+  await page.keyboard.press("Tab")
+  await page.keyboard.press("Tab")
   await expect(icon).toBeFocused()
   await expect(page.getByRole("tooltip")).toHaveText("Not offered by this unit")
 })
@@ -75,7 +76,7 @@ test("show and hide, keeping focus on the moved row", async ({ page }) => {
   // The row moved cards; focus follows it to its new action.
   await expect(action(list, "Hide", "Heat")).toBeFocused()
   await page.keyboard.press("Enter")
-  expect(await order(list, "Hidden")).toEqual(["Heat", "Heat/Cool", "Dry", "Fan"])
+  expect(await order(list, "Hidden")).toEqual(["Heat", "Fan", "Heat/Cool", "Dry"])
   await expect(action(list, "Show", "Heat")).toBeFocused()
   await expect(list.locator("p[role=status]")).toHaveText("Heat hidden.")
 })
@@ -93,6 +94,9 @@ test("max holds, and says why", async ({ page }) => {
   await expect(page.getByRole("tooltip")).toHaveText("Up to 4 modes. Hide one first.")
   await page.keyboard.press("Enter")
   await expect(count(list, "4 of 4")).toBeVisible()
+  // Close the tooltip, which sits over the row above.
+  await show.blur()
+  await expect(page.getByRole("tooltip")).toHaveCount(0)
   // A drop into the full Shown card is refused: the row snaps back.
   await drag(page, handle(list, "Heat/Cool"), await centre(row(list, "Auto")))
   expect(await order(list)).toEqual(["Cool", "Auto", "Heat", "Fan"])
@@ -135,7 +139,7 @@ test("pointer drag between the cards", async ({ page }) => {
   // Shown → Hidden: Cool lands at its own place among the hidden.
   await drag(page, handle(list, "Cool"), await centre(list.getByRole("list", { name: "Hidden" })))
   expect(await order(list)).toEqual(["Heat", "Auto"])
-  expect(await order(list, "Hidden")).toEqual(["Cool", "Heat/Cool", "Dry", "Fan"])
+  expect(await order(list, "Hidden")).toEqual(["Cool", "Fan", "Heat/Cool", "Dry"])
 })
 
 test("arrow keys on the handle move, announce and keep focus", async ({ page }) => {

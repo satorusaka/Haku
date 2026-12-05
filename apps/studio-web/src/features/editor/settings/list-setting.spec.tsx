@@ -87,6 +87,8 @@ describe("ListSetting", () => {
     // An icon at the row's end says so in place of Show; its tooltip and its accessible name carry the words.
     const dry = row("Dry")
     expect(within(dry).getByRole("img", { name: "Not offered by this unit" })).toBeVisible()
+    // Rows that can't move settle at the bottom of Hidden.
+    expect(labels("Hidden")).toEqual(["Heat", "Auto", "Dry", "Fan"])
     expect(within(dry).queryByText("Not offered by this unit")).toBeNull()
     expect(within(dry).queryByRole("button")).toBeNull()
     expect(dry.querySelector("[data-drag-handle]")).toBeNull()

@@ -62,7 +62,12 @@ export function ListSetting({ name, declaration, value, onChange, context }: {
   const labelOf = (item: string) => known.get(item)?.label ?? optionLabel(labels, item)
   const shownRows: Row[] = shown.map(item => ({ value: item, label: labelOf(item), icon: known.get(item)?.icon, shown: true,
     offered: unbound || (known.has(item) && offered(item)), known: unbound || known.has(item) }))
+  // Hidden keeps the choices' order, with the ones the unit doesn't offer settled at the bottom: they can't move, so
+  // they never sit between rows that can.
+  const settled = (item: string) => offered(item) ? 0 : 1
+  const rank = (item: string) => settled(item) * available.length + available.findIndex(choice => choice.value === item)
   const hiddenRows: Row[] = available.filter(choice => !shown.includes(choice.value))
+    .sort((x, y) => rank(x.value) - rank(y.value))
     .map(choice => ({ ...choice, shown: false, offered: offered(choice.value), known: true }))
   const min = declaration.min ?? 0
   const atMax = shown.length >= declaration.max
@@ -116,8 +121,7 @@ export function ListSetting({ name, declaration, value, onChange, context }: {
   type Draft = { shown: string[]; hidden: string[] }
   const [draft, setDraft] = useState<Draft | null>(null)
   const [active, setActive] = useState<string | null>(null)
-  const hiddenOrder = (items: string[]) => [...items].sort((x, y) =>
-    available.findIndex(choice => choice.value === x) - available.findIndex(choice => choice.value === y))
+  const hiddenOrder = (items: string[]) => [...items].sort((x, y) => rank(x) - rank(y))
   const current: Draft = draft ?? { shown, hidden: hiddenRows.map(row => row.value) }
   const cardIn = (lists: Draft, id: UniqueIdentifier | undefined): Card | null => {
     if (id === undefined) return null
