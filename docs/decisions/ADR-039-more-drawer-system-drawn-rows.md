@@ -36,7 +36,7 @@ Every change is sent at once, on the tile's command path: no Done or Apply. Feed
 
 ### Climate 1.3.0
 
-Climate's More button replaces the placeholder gear on 4×4 and 4×2; 2×2 and 2×1 open the drawer by long-press. The drawer holds Mode (every mode the unit offers except off, named and drawn as the Modes setting names them), Fan, and Swing as a pair of up/down and left/right.
+Climate's More button replaces the placeholder gear on 4×4 and 4×2. The 2×2 is the 4×2's left half (power chip and More on top, the name and state below), laid out like the Icon Switch's 2×2; the 2×1 is laid out as the Icon Switch's 2×1, a power toggle whose chip shows the mode's glyph, and opens the drawer by long-press. The target stepper stays on the 4×2 and 4×4. The drawer holds Mode (every mode the unit offers except off, named and drawn as the Modes setting names them), Fan, and Swing as a pair of up/down and left/right, its values named as Home Assistant names them.
 
 ## Alternatives
 
@@ -49,6 +49,6 @@ Climate's More button replaces the placeholder gear on 4×4 and 4×2; 2×2 and 2
 
 - Authors get four row kinds and nothing else. A setting that needs another kind needs a new row kind in the format, the renderer and this ADR.
 - Two widgets with the same rows draw the same drawer, in every theme, from one set of tokens (`--hd2-drawer-*`).
-- Climate's 2×2 and 2×1 are made entirely of stepper halves, and a stepper's − and + keep hold-to-repeat, so long-press can't open the drawer from them. Their drawer stays reachable from the 4×2 and 4×4 until the owner decides otherwise.
+- Climate's 2×2 and 2×1 no longer set the target: it is on the 4×2 and 4×4 only. Both reach the drawer (the 2×2 by its More button, the 2×1 by long-press).
 - Anchored placement is parked, not rejected. If a large display makes a centred drawer read as detached from its tile, revisit it.
 - The drawer isn't opened in Studio's editor canvas. Studio's settings panel is where the Owner configures the widget.

@@ -350,11 +350,11 @@ test('Climate 1.3.0 opens mode, fan and swing in its drawer', () => {
   const { package: pkg } = builtins.climate
   assert.deepEqual(pkg.drawer.sections.map(section => section.label), ['Mode', 'Fan', 'Swing'])
   const layout = footprint => pkg.layouts.find(each => each.footprint === footprint)
-  for (const footprint of ['4x2', '4x4']) {
+  for (const footprint of ['4x2', '4x4', '2x2']) {
     assert.equal(findNodes(layout(footprint), node => node.type === 'more').length, 1, `${footprint} has one More button`)
     assert.equal(findNodes(layout(footprint), node => node.type === 'icon' && JSON.stringify(node).includes('settings')).length, 0, `${footprint} has no gear`)
   }
-  for (const footprint of ['2x2', '2x1']) assert.equal(findNodes(layout(footprint), node => node.type === 'more').length, 0)
+  for (const footprint of ['2x1']) assert.equal(findNodes(layout(footprint), node => node.type === 'more').length, 0)
   const [mode, fan, swing] = pkg.drawer.sections
   assert.deepEqual(mode.rows[0].labels, { auto: 'Auto', heat: 'Heat', cool: 'Cool', heat_cool: 'Heat/Cool', dry: 'Dry', fan_only: 'Fan' })
   assert.deepEqual(fan.rows[0].labels, { medium: 'Mid' })
@@ -363,11 +363,12 @@ test('Climate 1.3.0 opens mode, fan and swing in its drawer', () => {
   assert.deepEqual(validate(pkg), [])
 })
 
-test('climate 2×2 is the 4×2 target half, and 2×1 an icon switch for power (HAK-143)', () => {
+test('climate 2×2 is the 4×2 left half, and 2×1 an icon switch for power (HAK-143)', () => {
   const layout = footprint => builtins.climate.package.layouts.find(each => each.footprint === footprint).root
-  const half = findNodes(layout('4x2'), node => node.type === 'stepper' && node.presentation === 'split')[0]
-  // The 2×2 is the 4×2's right half alone, its caption the room's name so the tile says where it is.
-  assert.deepEqual(layout('2x2'), { ...half, caption: { bind: 'setting.label' } })
+  // The 2×2 is the 4×2's left half alone: power chip and More on top, the name and state below, and no stepper.
+  assert.deepEqual(layout('2x2'), layout('4x2').children[0])
+  assert.equal(findNodes(layout('2x2'), node => node.type === 'more').length, 1)
+  assert.equal(findNodes(layout('2x2'), node => node.type === 'stepper').length, 0)
   // The 2×1 is laid out as the Icon Switch: the tile toggles power, a mode glyph beside the name and state.
   const icon = layout('2x1')
   assert.equal(icon.type, 'toggle')

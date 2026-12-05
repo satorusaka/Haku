@@ -459,11 +459,10 @@
 [data-haku-display-theme] .hd2-stack[data-axis="horizontal"] > .hd2-button:not([data-presentation]):has(> .hd2-icon:only-child):last-child {
   margin-inline-end: calc((var(--hd2-icon) - var(--hd2-glyph-target)) / 2);
 }
-/* The More glyph at the end of a tile's top row sits in its corner (HAK-143): its dots as far from the top as from the edge
-   beside them (the tile's side, or the hairline of a region). The dots sit 4/24 of the glyph in from its sides and 10/24
-   from its top, so the glyph rises a quarter of its size above the inset; the row's other content stays centred. */
-[data-haku-display-theme] .hd2-stack[data-axis="horizontal"]:first-child > .hd2-button[data-more]:last-child {
-  align-self: flex-start; margin-block-start: calc((var(--hd2-icon) - 44px) / 2 - var(--hd2-icon) / 4);
+/* The More button at the end of a tile's top row (HAK-143): its 44 px target, like the power chip it mirrors, sits as far
+   from the edge beside it (the tile's side, or a region's hairline) as from the tile's top, centred on the row. */
+[data-haku-display-theme] .hd2-stack[data-axis="horizontal"]:first-child > .hd2-button[data-more]:not([data-presentation]):has(> .hd2-icon:only-child):last-child {
+  width: 44px; margin-inline-end: calc((var(--hd2-chip) - 44px) / 2);
 }
 /* A target inside a nested row (play or pause in its own stack) reaches out only on the sides where that row meets
    its parent's edge, so it never overlaps its neighbours in the middle of a transport. */

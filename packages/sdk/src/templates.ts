@@ -302,8 +302,8 @@ export type ClimateOptions = {
  * temperature sit on the left; the right half is the target stepper in the split look. At 4×4 the top half has the
  * power chip, name, state and More button; the middle the room temperature beside a row of up to four mode chips; the
  * bottom half is two regions split by a hairline, the fan-mode list stepper on the left (only when the unit reports
- * fan modes and takes setFanMode) and the target stepper on the right. At 2×2 the tile is the 4×2's right half, the
- * split target captioned with the name; at 2×1 it is laid out as the Icon Switch, a power toggle whose chip shows the
+ * fan modes and takes setFanMode) and the target stepper on the right. At 2×2 the tile is the 4×2's left half, laid
+ * out as the Icon Switch's 2×2 (power chip and More on top, the name and state below); at 2×1 it is laid out as the Icon Switch, a power toggle whose chip shows the
  * mode's glyph beside the name and what it is doing ("Cooling"). The stepper keeps to the unit's own range and step.
  */
 export function Climate({ input, name, modes: chosen }: ClimateOptions): Layouts<'2x1' | '2x2' | '4x2' | '4x4'> {
@@ -350,6 +350,12 @@ export function Climate({ input, name, modes: chosen }: ClimateOptions): Layouts
     ...Object.entries(glyphs).map(([mode, glyph]) => Icon(glyph, { when: and(isOn, eq(field('mode'), mode)) })),
     Icon('power', { when: not(and(isOn, known)) }),
   ]
+  // The 4×2's left half, and the whole 2×2: power chip and More on top, the name and state at the foot.
+  const left = () => VStack([
+    HStack([power(), Spacer(), more], { gap: 0 }),
+    Spacer(),
+    VStack([Title(name, { lines: 1 }), state], { gap: 0 }),
+  ], { gap: 0 })
   const modeRow = Repeat(chosen, 4, HStack([modeChip(true), modeChip(false)], { gap: 0 }), { axis: 'horizontal', gap: 1, where: includes(field('modes'), item()) })
   return {
     // The Icon Switch's 2×1: tap toggles power, the chip shows the mode's glyph (lit while on), long-press opens the drawer.
@@ -357,14 +363,10 @@ export function Climate({ input, name, modes: chosen }: ClimateOptions): Layouts
       presentation: 'chip',
       content: [HStack([...modeGlyphs, VStack([Title(name, { lines: 1 }), stateWord], { gap: 0 })], { gap: 3 })],
     }),
-    // The 4×2's right half on its own, captioned with the room's name so the tile says where it is.
-    '2x2': splitTarget(name),
+    // The 4×2's left half on its own, laid out as the Icon Switch's 2×2: the power chip and More on top, the name and state below.
+    '2x2': left(),
     '4x2': HStack([
-      VStack([
-        HStack([power(), Spacer(), more], { gap: 0 }),
-        Spacer(),
-        VStack([Title(name, { lines: 1 }), state], { gap: 0 }),
-      ], { gap: 0 }),
+      left(),
       splitTarget(),
     ], { gap: 0, align: 'stretch' }),
     // The upper half (header, then the room temperature beside the mode row) and the row of regions each take half the tile.

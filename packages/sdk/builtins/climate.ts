@@ -2,10 +2,10 @@ import { bind, Choice, defineWidget, item, list, ne, Pair, Section, setting, tem
 
 // Climate (HAK-144, ADR-032) for climate.control.v1. 4×4: the power chip, name, state and More button on top; the room temperature
 // beside up to four mode chips in the middle; the fan-mode and target steppers below. 4×2: the board tile, a power chip, More and
-// the room on the left and the target stepper on the right. 2×2 is the 4×2's right half, captioned with the name; 2×1 is laid
+// the room on the left and the target stepper on the right. 2×2 is the 4×2's left half (power, More, name and state); 2×1 is laid
 // out as the Icon Switch, a power toggle with the mode's glyph, the name and the state.
 // The Owner picks and orders the mode chips (never Off). The More drawer (HAK-143) holds every mode the unit offers but off,
-// the fan mode and swing; 2×2 and 2×1 open it by long-press (on 2×2, anywhere but the − and + keys).
+// the fan mode and swing; 2×2 opens it from its More button, and 2×1 by long-press.
 const modes = [
   { value: 'auto', label: 'Auto', icon: 'climate-auto' as const },
   { value: 'heat', label: 'Heat', icon: 'fire' as const },
