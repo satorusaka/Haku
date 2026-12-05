@@ -10,6 +10,9 @@ import { StudioIcon } from "@/components/haku/icon"
 import { SettingsBlock, SettingsRow, SettingsSubRow } from "@/components/haku/settings-card"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { Radio } from "@base-ui/react/radio"
+import { RadioGroup } from "@base-ui/react/radio-group"
+import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Slider } from "@/components/ui/slider"
 import { Spinner } from "@/components/ui/spinner"
@@ -240,7 +243,16 @@ function ShaderOptions({ value, keyColor, appearance, readOnly, onChange, rows }
 
   if (rows) return <>
     <SettingsBlock>{presets}</SettingsBlock>
-    <SettingsSubRow label="Colours">{colourChoice}</SettingsSubRow>
+    <SettingsSubRow label="Colours">
+      <RadioGroup aria-label="Shader colours" value={value.colors ? "custom" : "key"} disabled={readOnly} render={<SegmentedControl />}
+        onValueChange={picked => {
+          if (picked === "key" && value.colors) onChange({ ...value, colors: null })
+          if (picked === "custom" && !value.colors) onChange({ ...value, colors: [...ramp] })
+        }}>
+        <Radio.Root value="key" nativeButton render={<SegmentedControlItem />}>Key colour</Radio.Root>
+        <Radio.Root value="custom" nativeButton render={<SegmentedControlItem />}>Custom</Radio.Root>
+      </RadioGroup>
+    </SettingsSubRow>
     {customColours && <SettingsSubRow>{customColours}</SettingsSubRow>}
     <SettingsSubRow label="Speed">{speed(true)}</SettingsSubRow>
   </>

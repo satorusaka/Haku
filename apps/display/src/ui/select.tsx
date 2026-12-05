@@ -82,7 +82,7 @@ export function SelectTrigger({
       {...props}
     >
       {children}
-      <SelectPrimitive.Icon data-slot="select-icon">
+      <SelectPrimitive.Icon data-slot="select-icon" className="flex">
         <ChevronsUpDownIcon className={selectTriggerIconClassName} />
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>

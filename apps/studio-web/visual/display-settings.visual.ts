@@ -56,7 +56,7 @@ for (const theme of ["dark", "light"] as const) {
     const sheet = page.getByRole("dialog", { name: "Display settings" })
     await expect(sheet.getByRole("region", { name: "Appearance" })).toBeVisible()
     for (const name of ["Background", "Screen", "Behaviour", "Security"]) await expect(sheet.getByRole("region", { name })).toBeVisible()
-    await expect(sheet.getByRole("group", { name: "Theme" }).getByRole("button", { name: "Auto" })).toHaveAttribute("aria-pressed", "true")
+    await expect(sheet.getByRole("radiogroup", { name: "Theme" }).getByRole("radio", { name: "Auto" })).toBeChecked()
     await expect(sheet.getByLabel("Light from")).toHaveValue("07:00")
     await expect(sheet.getByText("1133 × 488")).toBeVisible()
     await expect(sheet).toHaveScreenshot(`display-settings-${theme}.png`, { scale: "css" })

@@ -17,7 +17,9 @@ import { Sheet, SheetDescription, SheetHeader, SheetPanel, SheetPopup, SheetTitl
 import { Slider } from "@/components/ui/slider"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Radio } from "@base-ui/react/radio"
+import { RadioGroup } from "@base-ui/react/radio-group"
+import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip"
 import { SettingsRow, SettingsSection, SettingsSubRow } from "@/components/haku/settings-card"
 import { BackgroundPicker } from "@/features/backgrounds/background-picker"
@@ -247,10 +249,11 @@ function SettingsForm({ displayId, document, onDialog }: {
 function Choice<T extends string>({ label, value, options, onChange }: {
   label: string; value: T; options: Record<T, string>; onChange: (value: T) => void
 }) {
-  return <ToggleGroup aria-label={label} variant="outline" size="sm" value={[value]}
-    onValueChange={next => { const picked = next.at(-1) as T | undefined; if (picked && picked !== value) onChange(picked) }}>
-    {(Object.entries(options) as [T, string][]).map(([key, text]) => <ToggleGroupItem key={key} value={key}>{text}</ToggleGroupItem>)}
-  </ToggleGroup>
+  return <RadioGroup aria-label={label} value={value} onValueChange={next => { if (next !== value) onChange(next as T) }}
+    render={<SegmentedControl />}>
+    {(Object.entries(options) as [T, string][]).map(([key, text]) =>
+      <Radio.Root key={key} value={key} nativeButton render={<SegmentedControlItem />}>{text}</Radio.Root>)}
+  </RadioGroup>
 }
 
 function SelectRow<T extends string | number>({ label, value, options, onChange }: {

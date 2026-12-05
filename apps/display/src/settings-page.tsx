@@ -14,7 +14,9 @@ import { Button } from './ui/button.tsx'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from './ui/select.tsx'
 import { Slider } from './ui/slider.tsx'
 import { Switch } from './ui/switch.tsx'
-import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group.tsx'
+import { Radio } from '@base-ui/react/radio'
+import { RadioGroup } from '@base-ui/react/radio-group'
+import { SegmentedControl, SegmentedControlItem } from './ui/segmented-control.tsx'
 import { ShellIcon, type ShellGlyph } from './ui/icons.tsx'
 import { cn } from './ui/utils.ts'
 import './ui/display-ui.css'
@@ -338,10 +340,11 @@ function ShaderRows({ value, keyColor, appearance, onChange }: {
 }
 
 function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (value: T) => void }) {
-  return <ToggleGroup aria-label={label} variant="outline" size="lg" value={[value]}
-    onValueChange={next => { const picked = next.at(-1) as T | undefined; if (picked && picked !== value) onChange(picked) }}>
-    {options.map(([key, text]) => <ToggleGroupItem key={key} value={key} className="max-[479px]:flex-1">{text}</ToggleGroupItem>)}
-  </ToggleGroup>
+  return <RadioGroup aria-label={label} value={value} onValueChange={next => { if (next !== value) onChange(next as T) }}
+    render={<SegmentedControl size="lg" />}>
+    {options.map(([key, text]) => <Radio.Root key={key} value={key} nativeButton
+      render={<SegmentedControlItem className="h-10 px-3.5 max-[479px]:flex-1" />}>{text}</Radio.Root>)}
+  </RadioGroup>
 }
 
 function Pick<T extends string | number>({ label, value, options, onChange }: {
