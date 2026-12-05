@@ -43,8 +43,10 @@ function onlyChoice(sections: VisibleSection[]): Choice | undefined {
   return rows.length === 1 && only?.kind === 'choice' && only.options.length > trackLimit ? only : undefined
 }
 
-export function MoreDrawer({ title, sections, context, open, onOpenChange, dismissible = true }: {
+export function MoreDrawer({ title, kind, sections, context, open, onOpenChange, dismissible = true }: {
   title: string; sections: VisibleSection[]; context: Context; open: boolean; onOpenChange: (open: boolean) => void
+  /** What the widget is (its package title, "Climate"), shown under the title on the root page. */
+  kind?: string
   /** False while the long-press that opened it is still down, so its release on the dim doesn't close it. */
   dismissible?: boolean
 }) {
@@ -52,15 +54,20 @@ export function MoreDrawer({ title, sections, context, open, onOpenChange, dismi
   const size = { '--hd2-drawer-width': `min(${drawerWidth * zoom}px, 100vw - 30px)` } as CSSProperties
   const reduced = useReducedMotion(context.style.lowPower)
   const [page, setPage] = useState<string | null>(null)
+  // Which way the last page move went. Opening sets none, so the drawer's own entrance is the only motion on open.
+  const [enter, setEnter] = useState<'forward' | 'back' | undefined>(undefined)
+  const go = (next: string | null) => { setEnter(next === null ? 'back' : 'forward'); setPage(next) }
+  // The drawer stays mounted while it closes, so it opens again on its root, with no page motion.
+  useLayoutEffect(() => { if (open) { setPage(null); setEnter(undefined) } }, [open])
   const single = onlyChoice(sections)
   const listed = page === null ? undefined : findChoice(sections, page)
   // A list page whose row went away (the device stopped offering it) goes back to the root.
-  useEffect(() => { if (page !== null && !listed) setPage(null) }, [page, listed])
+  useEffect(() => { if (page !== null && !listed) go(null) }, [page, listed])
   const back = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(back.current), [])
   const chosen = () => {
     clearTimeout(back.current)
-    back.current = setTimeout(() => setPage(null), returnAfterMs)
+    back.current = setTimeout(() => go(null), returnAfterMs)
   }
 
   return <Dialog.Root open={open} onOpenChange={next => onOpenChange(next)} disablePointerDismissal={!dismissible}>
@@ -71,22 +78,25 @@ export function MoreDrawer({ title, sections, context, open, onOpenChange, dismi
         <Dialog.Popup className="hd2-drawer" style={size} data-motion={reduced ? 'none' : undefined}>
           <header className="hd2-drawer-header">
             {listed ? <>
-              <button type="button" className="hd2-drawer-key" aria-label="Back" onClick={() => setPage(null)}><Icon data={namedIcons['chevron-left']} /></button>
+              <button type="button" className="hd2-drawer-key" aria-label="Back" onClick={() => go(null)}><Icon data={namedIcons['chevron-left']} /></button>
               <span className="hd2-drawer-heading">
                 {/* The dialog keeps its name (the drawer title) while the heading says where you are. */}
                 <span className="hd2-drawer-eyebrow"><Dialog.Title render={<span />}>{title}</Dialog.Title>{listed.section ? ` · ${listed.section}` : ''}</span>
                 <span className="hd2-drawer-title" aria-hidden>{listed.row.label}</span>
               </span>
-            </> : <Dialog.Title className="hd2-drawer-title">{title}</Dialog.Title>}
-            <Dialog.Close className="hd2-drawer-key" data-plain aria-label="Close"><Icon data={namedIcons.plus} /></Dialog.Close>
+            </> : <span className="hd2-drawer-heading">
+              <Dialog.Title className="hd2-drawer-title">{title}</Dialog.Title>
+              {kind && kind !== title && <span className="hd2-drawer-subtitle">{kind}</span>}
+            </span>}
+            <Dialog.Close className="hd2-drawer-key" data-plain aria-label="Close"><Icon data={namedIcons.close} /></Dialog.Close>
           </header>
-          <div className="hd2-drawer-body" key={listed ? listed.path : 'root'} data-page={listed ? 'list' : 'root'}>
+          <div className="hd2-drawer-body" key={listed ? listed.path : 'root'} data-page={listed ? 'list' : 'root'} data-enter={enter}>
             {single ? <section className="hd2-drawer-section" aria-label={single.section}>
               {single.section && <h3 className="hd2-drawer-section-label">{single.section}</h3>}
               <OptionList choice={single} context={context} onChosen={() => {}} />
             </section>
               : listed ? <OptionList choice={listed} context={context} onChosen={chosen} />
-                : <DrawerRows sections={sections} context={context} onOpen={setPage} />}
+                : <DrawerRows sections={sections} context={context} onOpen={go} />}
           </div>
         </Dialog.Popup>
       </StyledSurface>

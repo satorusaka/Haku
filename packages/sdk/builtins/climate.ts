@@ -2,9 +2,10 @@ import { bind, Choice, defineWidget, item, list, ne, Pair, Section, setting, tem
 
 // Climate (HAK-144, ADR-032) for climate.control.v1. 4×4: the power chip, name, state and More button on top; the room temperature
 // beside up to four mode chips in the middle; the fan-mode and target steppers below. 4×2: the board tile, a power chip, More and
-// the room on the left and the target stepper on the right. 2×2 is the target stepper with the name; 2×1 a target capsule.
+// the room on the left and the target stepper on the right. 2×2 is the 4×2's right half, captioned with the name; 2×1 is laid
+// out as the Icon Switch, a power toggle with the mode's glyph, the name and the state.
 // The Owner picks and orders the mode chips (never Off). The More drawer (HAK-143) holds every mode the unit offers but off,
-// the fan mode and swing; 2×2 and 2×1 open it by long-press.
+// the fan mode and swing; 2×2 and 2×1 open it by long-press (on 2×2, anywhere but the − and + keys).
 const modes = [
   { value: 'auto', label: 'Auto', icon: 'climate-auto' as const },
   { value: 'heat', label: 'Heat', icon: 'fire' as const },
@@ -13,6 +14,15 @@ const modes = [
   { value: 'dry', label: 'Dry', icon: 'droplet' as const },
   { value: 'fan_only', label: 'Fan', icon: 'fan' as const },
 ]
+// Home Assistant's swing values by name, as its climate card shows them; any other value reads with its underscores as spaces.
+const swingLabels = {
+  off: 'Off', on: 'On', both: 'Both', vertical: 'Vertical', horizontal: 'Horizontal', up_down_auto: 'Up/down auto',
+  highest: 'Highest', middle: 'Middle', normal: 'Normal', lowest: 'Lowest', '3d_auto': '3D auto',
+}
+const swingHorizontalLabels = {
+  off: 'Off', on: 'On', left_right_auto: 'Auto swing', left_left: 'Left–Left', left_center: 'Left–Center', center_center: 'Center–Center',
+  center_right: 'Center–Right', right_right: 'Right–Right', left_right: 'Wide', right_left: 'Spot', '3d_auto': '3D auto',
+}
 const choice = (label: string, action: string, field: string, list: string, options: Parameters<typeof Choice>[5] = {}) =>
   Choice(label, 'climate', action, bind(`climate.${field}`), `climate.${list}`, options)
 const drawer = {
@@ -23,7 +33,10 @@ const drawer = {
       icons: Object.fromEntries(modes.map(mode => [mode.value, mode.icon])),
     })]),
     Section('Fan', [choice('Fan', 'setFanMode', 'fanMode', 'fanModes', { labels: { medium: 'Mid' } })]),
-    Section('Swing', [Pair(choice('Up/down', 'setSwing', 'swing', 'swingModes'), choice('Left/right', 'setSwingHorizontal', 'swingHorizontal', 'swingHorizontalModes'))]),
+    Section('Swing', [Pair(
+      choice('Up/down', 'setSwing', 'swing', 'swingModes', { labels: swingLabels }),
+      choice('Left/right', 'setSwingHorizontal', 'swingHorizontal', 'swingHorizontalModes', { labels: swingHorizontalLabels }),
+    )]),
   ],
 }
 const climate = templates.Climate({ input: 'climate', name: setting('label'), modes: setting('modes') })

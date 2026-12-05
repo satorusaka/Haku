@@ -392,8 +392,9 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
   // A drawer that can't draw (no rows left, the display gone) is closed, so it never pops back open on its own.
   const canDraw = !!onIntent && drawerSections.length > 0
   useEffect(() => { if (drawerOpen && !canDraw) setDrawerOpen(false) }, [drawerOpen, canDraw])
-  const drawer = manifest.drawer && canDraw && drawerOpen &&
-    <MoreDrawer title={drawerTitle} sections={drawerSections} context={context} open onOpenChange={setDrawerOpen} dismissible={!longPress.holding} />
+  // Mounted while it can draw, so Base UI plays its closing animation before taking it away.
+  const drawer = manifest.drawer && canDraw &&
+    <MoreDrawer title={drawerTitle} kind={manifest.title} sections={drawerSections} context={context} open={drawerOpen} onOpenChange={setDrawerOpen} dismissible={!longPress.holding} />
   const note = feedback?.message ?? status(context)
   const bg = background(context, backdrop, sampled)
   const root = layout ? (variant && layout[variant]) || layout.root : undefined

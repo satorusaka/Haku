@@ -363,14 +363,22 @@ test('Climate 1.3.0 opens mode, fan and swing in its drawer', () => {
   assert.deepEqual(validate(pkg), [])
 })
 
-test('climate 2×2 and 2×1 are unchanged from 1.1.1', () => {
-  const before = {
-    '2x1': { type: 'stepper', axis: 'horizontal', unit: '°', limits: { min: { bind: 'climate.min' }, max: { bind: 'climate.max' }, step: { bind: 'climate.step' } },
-      input: 'climate', action: 'setTarget', value: { bind: 'climate.target' }, min: -100, max: 200, step: 0.5 },
-    '2x2': { type: 'stepper', axis: 'vertical', unit: '°', limits: { min: { bind: 'climate.min' }, max: { bind: 'climate.max' }, step: { bind: 'climate.step' } },
-      content: [{ type: 'text', role: 'title', lines: 1, text: { bind: 'setting.label' } }], input: 'climate', action: 'setTarget', value: { bind: 'climate.target' }, min: -100, max: 200, step: 0.5 },
-  }
-  for (const footprint of ['2x1', '2x2']) assert.deepEqual(builtins.climate.package.layouts.find(layout => layout.footprint === footprint).root, before[footprint], footprint)
+test('climate 2×2 is the 4×2 target half, and 2×1 an icon switch for power (HAK-143)', () => {
+  const layout = footprint => builtins.climate.package.layouts.find(each => each.footprint === footprint).root
+  const half = findNodes(layout('4x2'), node => node.type === 'stepper' && node.presentation === 'split')[0]
+  // The 2×2 is the 4×2's right half alone, its caption the room's name so the tile says where it is.
+  assert.deepEqual(layout('2x2'), { ...half, caption: { bind: 'setting.label' } })
+  // The 2×1 is laid out as the Icon Switch: the tile toggles power, a mode glyph beside the name and state.
+  const icon = layout('2x1')
+  assert.equal(icon.type, 'toggle')
+  assert.equal(icon.action, 'setPower')
+  assert.equal(icon.presentation, 'chip')
+  const [row] = icon.content
+  assert.equal(row.type, 'stack')
+  const glyphs = row.children.filter(node => node.type === 'icon').map(node => node.icon.name)
+  assert.deepEqual(glyphs, ['climate-auto', 'fire', 'snow', 'heat-cool', 'droplet', 'fan', 'power'])
+  assert.ok(JSON.stringify(row).includes('"bind":"setting.label"'))
+  assert.equal(findNodes(icon, node => node.type === 'stepper').length, 0)
 })
 
 test('a split stepper is a region without content, and a rule is a shape', () => {

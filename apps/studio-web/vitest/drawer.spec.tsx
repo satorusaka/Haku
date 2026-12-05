@@ -175,6 +175,51 @@ describe('More drawer', () => {
     expect(within(mode).queryAllByRole('radio', { checked: true })).toHaveLength(0)
   })
 
+  it('names the widget under the title on the root page', () => {
+    mount()
+    const dialog = open()
+    expect(dialog.querySelector('.hd2-drawer-subtitle')?.textContent).toBe('Climate')
+    expect(dialog).toHaveAccessibleName('Living Room')
+  })
+
+  it('opens on the root without a page slide; only moving between pages slides', () => {
+    mount()
+    const dialog = open()
+    const body = () => dialog.querySelector('.hd2-drawer-body')!
+    expect(body()).not.toHaveAttribute('data-enter')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Up/down: Auto' }))
+    expect(body()).toHaveAttribute('data-enter', 'forward')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Back' }))
+    expect(body()).toHaveAttribute('data-enter', 'back')
+  })
+
+  it('reopens on the root page after closing from a list page', () => {
+    mount()
+    const dialog = open()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Up/down: Auto' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }))
+    act(() => { vi.advanceTimersByTime(1000) })
+    const again = open()
+    expect(within(again).queryByRole('button', { name: 'Back' })).toBeNull()
+    expect(again.querySelector('.hd2-drawer-body')).not.toHaveAttribute('data-enter')
+  })
+
+  it('a track draws one thumb, placed on the current option, that moves when another is chosen', () => {
+    mount()
+    const mode = within(open()).getByRole('radiogroup', { name: 'Mode' })
+    const thumb = () => mode.querySelector<HTMLElement>('.hd2-segmented-thumb')!
+    expect(thumb().style.getPropertyValue('--hd2-thumb-index')).toBe('1')
+    expect(thumb().style.getPropertyValue('--hd2-thumb-count')).toBe('5')
+    fireEvent.click(within(mode).getByRole('radio', { name: 'Heat' }))
+    expect(thumb().style.getPropertyValue('--hd2-thumb-index')).toBe('4')
+  })
+
+  it('names options with underscores in words', () => {
+    mount({ value: { ...report, swing: 'up_down_auto', swingModes: ['off', 'up_down_auto', 'a', 'b', 'c', 'd'], swingHorizontal: 'left_right_auto' } })
+    const dialog = open()
+    expect(within(dialog).getByRole('button', { name: 'Up/down: Up down auto' })).toBeInTheDocument()
+  })
+
   it('a drawer with a title expression uses it', () => {
     mount({ drawer: { ...climateDrawer, title: 'Bedroom unit' } })
     fireEvent.click(screen.getByRole('button', { name: 'More settings for Bedroom unit' }))

@@ -24,7 +24,7 @@ test('identifies every static Fill pair and keeps media transport always filled'
   const identical = [
     'arrow-down', 'arrow-down-left', 'arrow-down-right', 'arrow-left', 'arrow-right', 'arrows-outward',
     'activity', 'battery-full', 'battery-low', 'blinds', 'bluetooth', 'chart', 'chevron-down', 'chevron-left', 'chevron-right',
-    'chevron-up', 'climate-auto', 'fan-diffuse', 'fan-focus', 'first-page', 'heat-cool', 'horizontal-center', 'last-page',
+    'chevron-up', 'climate-auto', 'close', 'fan-diffuse', 'fan-focus', 'first-page', 'heat-cool', 'horizontal-center', 'last-page',
     'minus', 'more-horizontal', 'music',
     'plus', 'power', 'refresh', 'restaurant', 'sliders', 'snow', 'thermometer',
     'thermometer-cold', 'thermometer-warm', 'vertical-bottom', 'vertical-middle', 'vertical-top', 'walking', 'wifi', 'wifi-off', 'wind',

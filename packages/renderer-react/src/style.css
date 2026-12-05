@@ -459,6 +459,12 @@
 [data-haku-display-theme] .hd2-stack[data-axis="horizontal"] > .hd2-button:not([data-presentation]):has(> .hd2-icon:only-child):last-child {
   margin-inline-end: calc((var(--hd2-icon) - var(--hd2-glyph-target)) / 2);
 }
+/* The More glyph at the end of a tile's top row sits in its corner (HAK-143): its dots as far from the top as from the edge
+   beside them (the tile's side, or the hairline of a region). The dots sit 4/24 of the glyph in from its sides and 10/24
+   from its top, so the glyph rises a quarter of its size above the inset; the row's other content stays centred. */
+[data-haku-display-theme] .hd2-stack[data-axis="horizontal"]:first-child > .hd2-button[data-more]:last-child {
+  align-self: flex-start; margin-block-start: calc((var(--hd2-icon) - 44px) / 2 - var(--hd2-icon) / 4);
+}
 /* A target inside a nested row (play or pause in its own stack) reaches out only on the sides where that row meets
    its parent's edge, so it never overlaps its neighbours in the middle of a transport. */
 [data-haku-display-theme] .hd2-stack[data-axis="horizontal"] > .hd2-stack[data-axis="horizontal"]:not(:first-child) > .hd2-button:not([data-presentation]):has(> .hd2-icon:only-child):first-child { margin-inline-start: 0; }
@@ -768,7 +774,7 @@
   mask: linear-gradient(#000 0 0) padding-box exclude, linear-gradient(#000 0 0);
 }
 [data-haku-display-theme] .hd2-drawer-header {
-  display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 12px 6px 18px; border-bottom: 1px solid var(--hd2-hairline);
+  display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 6px 6px 18px; border-bottom: 1px solid var(--hd2-hairline);
 }
 [data-haku-display-theme] .hd2-drawer-title { flex: 1; margin: 0; font-size: 17px; font-weight: 500; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-haku-display-theme] .hd2-drawer-body { display: flex; flex-direction: column; gap: 14px; min-height: 0; overflow: hidden; padding: 12px 18px 18px; }
@@ -784,21 +790,46 @@
   box-shadow: inset 0 1px var(--hd2-drawer-raised-highlight), 0 2px 4px #00000040; cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
 [data-haku-display-theme] .hd2-drawer-key .hd2-icon { width: 20px; height: 20px; }
-/* Close is the bare glyph on the header, as on the boards; its 44 px target stays. */
-[data-haku-display-theme] .hd2-drawer-key[data-plain] { background: none; box-shadow: none; }
-[data-haku-display-theme] .hd2-drawer-key[data-plain] .hd2-icon { transform: rotate(45deg); }
-[data-haku-display-theme] .hd2-drawer-key:active:not(:disabled) { transform: translateY(1px); box-shadow: inset 0 1px var(--hd2-drawer-raised-highlight), 0 1px 2px #00000040; }
+/* Close is the bare glyph on the header, as on the boards; its 44 px target stays, so the glyph sits 18 px in like the title.
+   Pointing at it rings it in a faint disc; pressing deepens the disc and sinks the glyph, with no keycap shadow. */
+[data-haku-display-theme] .hd2-drawer-key[data-plain] {
+  border-radius: 50%; background: transparent; box-shadow: none; color: var(--hd2-secondary);
+  transition: background-color 120ms ease-out, color 120ms ease-out;
+}
+@media (hover: hover) {
+  [data-haku-display-theme] .hd2-drawer-key[data-plain]:hover { background: color-mix(in oklch, var(--hd2-primary) 8%, transparent); color: var(--hd2-primary); }
+}
+[data-haku-display-theme] .hd2-drawer-key[data-plain]:active { background: color-mix(in oklch, var(--hd2-primary) 14%, transparent); color: var(--hd2-primary); transform: none; box-shadow: none; }
+[data-haku-display-theme] .hd2-drawer-key[data-plain]:active .hd2-icon { transform: scale(0.9); }
+[data-haku-display-theme] .hd2-drawer-key[data-plain] .hd2-icon { transition: transform 120ms ease-out; }
+[data-haku-display-theme] .hd2-drawer-key:not([data-plain]):active:not(:disabled) { transform: translateY(1px); box-shadow: inset 0 1px var(--hd2-drawer-raised-highlight), 0 1px 2px #00000040; }
 [data-haku-display-theme] .hd2-drawer-key:disabled { opacity: 0.4; cursor: default; }
 [data-haku-display-theme] .hd2-drawer-row { position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 [data-haku-display-theme] .hd2-drawer-row:is([data-row="stepper"], [data-row="toggle"]) { flex-direction: row; align-items: center; justify-content: space-between; min-height: 44px; }
 [data-haku-display-theme] .hd2-drawer-label { font-size: 15px; }
 /* A short choice: the recessed track, a raised thumb on the lit option, its LED under the label. */
 [data-haku-display-theme] .hd2-drawer .hd2-segmented {
-  flex: none; min-height: 44px; padding: 3px; border-radius: 12px; background: var(--hd2-drawer-well); box-shadow: inset 0 2px 5px var(--hd2-drawer-inset);
+  position: relative; box-sizing: border-box; flex: none; min-height: 44px; padding: 3px; border-radius: 12px; background: var(--hd2-drawer-well); box-shadow: inset 0 2px 5px var(--hd2-drawer-inset);
 }
 [data-haku-display-theme] .hd2-drawer .hd2-segment { min-height: 38px; border-radius: 9px; box-shadow: none !important; color: var(--hd2-secondary); }
+/* The track's thumb (HAK-143): one raised key under the segments that slides to the chosen option and follows a drag. */
+[data-haku-display-theme] .hd2-drawer .hd2-segmented[data-track] { touch-action: pan-y; }
+[data-haku-display-theme] .hd2-drawer .hd2-segmented[data-track] > .hd2-segment { position: relative; z-index: 1; background: none; }
+[data-haku-display-theme] .hd2-segmented-thumb {
+  position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--hd2-thumb-count)); border-radius: 9px;
+  background: linear-gradient(var(--hd2-drawer-thumb-top), var(--hd2-drawer-thumb-bottom)); box-shadow: inset 0 1px var(--hd2-drawer-thumb-highlight), 0 2px 4px #00000059;
+  transform: translateX(var(--hd2-thumb-x, calc(100% * var(--hd2-thumb-index)))); transition: transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  pointer-events: none;
+}
+[data-haku-display-theme] .hd2-segmented-thumb[data-dragging] { transition: none; }
+[data-haku-display-theme] .hd2-segmented-thumb[data-empty] { opacity: 0; }
+[data-haku-display-theme] .hd2-drawer[data-motion="none"] .hd2-segmented-thumb { transition: none; }
 [data-haku-display-theme] .hd2-drawer .hd2-segment[data-lit] {
-  background: linear-gradient(var(--hd2-drawer-thumb-top), var(--hd2-drawer-thumb-bottom)); box-shadow: inset 0 1px var(--hd2-drawer-thumb-highlight), 0 2px 4px #00000059 !important; color: var(--hd2-primary);
+  color: var(--hd2-primary);
+}
+[data-haku-display-theme] .hd2-drawer .hd2-segmented:not([data-track]) > .hd2-segment[data-lit],
+[data-haku-display-theme] .hd2-drawer .hd2-segment-row > .hd2-segment[data-lit] {
+  background: linear-gradient(var(--hd2-drawer-thumb-top), var(--hd2-drawer-thumb-bottom)); box-shadow: inset 0 1px var(--hd2-drawer-thumb-highlight), 0 2px 4px #00000059 !important;
 }
 [data-haku-display-theme] .hd2-drawer .hd2-segment-label { text-transform: uppercase; font: 500 10px/1 "Geist Mono Variable", ui-monospace, monospace; letter-spacing: 0.06em; }
 [data-haku-display-theme] .hd2-drawer .hd2-segment-label::before {
@@ -841,12 +872,18 @@
   overflow: hidden; color: var(--hd2-tertiary); font: 500 10px/1.2 "Geist Mono Variable", ui-monospace, monospace;
   letter-spacing: 0.06em; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap;
 }
-[data-haku-display-theme] .hd2-drawer-header:has(.hd2-drawer-heading) { padding-inline-start: 8px; }
+/* A list page's back key takes the leading place, its glyph 20 px in. */
+[data-haku-display-theme] .hd2-drawer-header:has(> .hd2-drawer-key:first-child) { padding-inline-start: 8px; }
+/* The root page names what the widget is under its title ("Climate"). */
+[data-haku-display-theme] .hd2-drawer-subtitle {
+  overflow: hidden; color: var(--hd2-tertiary); font-size: 12px; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap;
+}
+[data-haku-display-theme] .hd2-drawer-heading .hd2-drawer-title:only-child { font-size: 17px; }
 @keyframes hd2-drawer-list-in { from { opacity: 0; transform: translateX(40%); } }
 @keyframes hd2-drawer-root-in { from { opacity: 0; transform: translateX(-25%); } }
-[data-haku-display-theme] .hd2-drawer:not([data-motion="none"]) .hd2-drawer-body[data-page="list"] { animation: hd2-drawer-list-in 250ms cubic-bezier(0.2, 0.8, 0.2, 1); }
-[data-haku-display-theme] .hd2-drawer:not([data-motion="none"]) .hd2-drawer-body[data-page="root"] { animation: hd2-drawer-root-in 250ms cubic-bezier(0.2, 0.8, 0.2, 1); }
-/* The first open fades in rather than sliding. */
+/* Pages slide only when moved between; opening the drawer is the popup's own entrance, with the content still. */
+[data-haku-display-theme] .hd2-drawer:not([data-motion="none"]) .hd2-drawer-body[data-enter="forward"] { animation: hd2-drawer-list-in 250ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+[data-haku-display-theme] .hd2-drawer:not([data-motion="none"]) .hd2-drawer-body[data-enter="back"] { animation: hd2-drawer-root-in 250ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 [data-haku-display-theme] .hd2-drawer[data-starting-style] .hd2-drawer-body { animation: none; }
 [data-haku-display-theme] .hd2-drawer:not([data-motion="none"]) { transition: opacity 180ms ease-out, transform 180ms ease-out; }
 [data-haku-display-theme] .hd2-drawer:is([data-starting-style], [data-ending-style]) { opacity: 0; transform: translate(-50%, -48%); }

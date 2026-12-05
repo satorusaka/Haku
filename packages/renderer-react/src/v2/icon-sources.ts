@@ -24,6 +24,7 @@ export const iconSources = {
   'calendar': 'calendar-today',
   'camera': 'photo-camera',
   'cancel': 'cancel',
+  'close': 'close',
   'car': 'directions-car',
   'chart': 'show-chart',
   'check': 'check-circle',

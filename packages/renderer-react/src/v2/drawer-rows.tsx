@@ -85,7 +85,7 @@ function ChoiceTrack({ choice, context }: { choice: Choice; context: Context }) 
   return <div className="hd2-drawer-row" data-row="choice" data-look="track">
     {/* The section label names a row that is its section's only subject (Mode under MODE); otherwise the row says its own. */}
     {row.label !== choice.section && <span className="hd2-drawer-caption" aria-hidden>{row.label}</span>}
-    <Segmented node={choiceNode(row, trackLimit)} context={context} path={choice.path} common={{}} label={row.label} />
+    <Segmented node={choiceNode(row, trackLimit)} context={context} path={choice.path} common={{}} label={row.label} track />
     <RowStatus context={context} input={row.input} action={row.action} />
   </div>
 }

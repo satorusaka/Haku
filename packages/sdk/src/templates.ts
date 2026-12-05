@@ -302,18 +302,16 @@ export type ClimateOptions = {
  * temperature sit on the left; the right half is the target stepper in the split look. At 4×4 the top half has the
  * power chip, name, state and More button; the middle the room temperature beside a row of up to four mode chips; the
  * bottom half is two regions split by a hairline, the fan-mode list stepper on the left (only when the unit reports
- * fan modes and takes setFanMode) and the target stepper on the right. At 2×2 the tile is the target stepper with the
- * name, and at 2×1 a target capsule. The stepper keeps to the unit's own range and step.
+ * fan modes and takes setFanMode) and the target stepper on the right. At 2×2 the tile is the 4×2's right half, the
+ * split target captioned with the name; at 2×1 it is laid out as the Icon Switch, a power toggle whose chip shows the
+ * mode's glyph beside the name and what it is doing ("Cooling"). The stepper keeps to the unit's own range and step.
  */
 export function Climate({ input, name, modes: chosen }: ClimateOptions): Layouts<'2x1' | '2x2' | '4x2' | '4x4'> {
   const field = (name: string) => bind(`${input}.${name}`)
   const isOn = field('isOn')
-  const target = (axis: 'horizontal' | 'vertical', content?: V2WidgetNode[]) => StepperNode(input, 'setTarget', field('target'), { min: -100, max: 200, step: 0.5 }, {
-    axis, unit: '°', limits: { min: field('min'), max: field('max'), step: field('step') }, ...(content ? { content } : {}),
-  })
   // The target in the split look, as a region of the tile: the caption over the value on the divider, + above −.
-  const splitTarget = () => StepperNode(input, 'setTarget', field('target'), { min: -100, max: 200, step: 0.5 }, {
-    unit: '°', limits: { min: field('min'), max: field('max'), step: field('step') }, presentation: 'split', caption: 'Target',
+  const splitTarget = (caption: Expr = 'Target') => StepperNode(input, 'setTarget', field('target'), { min: -100, max: 200, step: 0.5 }, {
+    unit: '°', limits: { min: field('min'), max: field('max'), step: field('step') }, presentation: 'split', caption,
   })
   // The unit's HVAC mode, which is its state, rather than hvac_action: many units report idle while they run.
   const modes = [
@@ -345,10 +343,22 @@ export function Climate({ input, name, modes: chosen }: ClimateOptions): Layouts
     presentation: 'chip', icon: { item: 'icon' }, label: item('label'), args: { mode: item() },
     when: selected ? and(isOn, eq(field('mode'), item())) : not(and(isOn, eq(field('mode'), item()))), ...(selected ? { accent: true } : {}),
   })
+  // The glyph of the unit's mode, or power while it is off or names no mode the tile knows.
+  const glyphs = { auto: 'climate-auto', heat: 'fire', cool: 'snow', heat_cool: 'heat-cool', dry: 'droplet', fan_only: 'fan' } as const
+  const known = or(...Object.keys(glyphs).map(mode => eq(field('mode'), mode)))
+  const modeGlyphs = [
+    ...Object.entries(glyphs).map(([mode, glyph]) => Icon(glyph, { when: and(isOn, eq(field('mode'), mode)) })),
+    Icon('power', { when: not(and(isOn, known)) }),
+  ]
   const modeRow = Repeat(chosen, 4, HStack([modeChip(true), modeChip(false)], { gap: 0 }), { axis: 'horizontal', gap: 1, where: includes(field('modes'), item()) })
   return {
-    '2x1': target('horizontal'),
-    '2x2': target('vertical', [Title(name, { lines: 1 })]),
+    // The Icon Switch's 2×1: tap toggles power, the chip shows the mode's glyph (lit while on), long-press opens the drawer.
+    '2x1': Toggle(input, 'setPower', isOn, {
+      presentation: 'chip',
+      content: [HStack([...modeGlyphs, VStack([Title(name, { lines: 1 }), stateWord], { gap: 0 })], { gap: 3 })],
+    }),
+    // The 4×2's right half on its own, captioned with the room's name so the tile says where it is.
+    '2x2': splitTarget(name),
     '4x2': HStack([
       VStack([
         HStack([power(), Spacer(), more], { gap: 0 }),

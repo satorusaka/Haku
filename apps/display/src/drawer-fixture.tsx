@@ -1,15 +1,16 @@
 // The More drawer (HAK-143, ADR-039) on the reference 800 × 480 page. Tap More to open it, as a person does; the visual
 // test taps through to each page with real pointer clicks, so focus shows as it does after a touch.
-// /display/fixture?drawer&theme=solid-dark (solid-light, glass-dark, glass-light) &page=root|list|long|one
+// /display/fixture?drawer&theme=solid-dark (solid-light, glass-dark, glass-light) &page=root|list|long|one|track
 //   root, list, long: Climate 4×2, whose drawer has Mode (six options: a select row and a list page that fits), Fan (ten:
-//   a list page that scrolls to the current one) and the swing pair; one: a fan whose one-row drawer opens on its list.
+//   a list page that scrolls to the current one) and the swing pair; one: a fan whose one-row drawer opens on its list;
+//   track: a unit with five modes and four fan speeds, so both draw as tracks with a sliding, draggable thumb.
 import type { V2WidgetPackage } from '@haku/contracts'
 import { bind, Choice, HStack, Label, More, Section, setting, Spacer, Title, VStack } from '@haku/sdk'
 import builtins from '@haku/sdk/builtins'
 import { HomeFixture, type Tile } from './home-fixture.tsx'
 import type { Theme } from './templates-fixture.tsx'
 
-export type DrawerPage = 'root' | 'list' | 'long' | 'one'
+export type DrawerPage = 'root' | 'list' | 'long' | 'one' | 'track'
 
 const climate = {
   isOn: true, mode: 'cool', modes: ['off', 'auto', 'heat', 'cool', 'heat_cool', 'dry', 'fan_only'], action: 'cooling', current: 33.5, target: 24, unit: '°C',
@@ -19,6 +20,12 @@ const climate = {
 const climateTile: Tile = {
   name: 'Climate 4x2', col: 1, row: 2, cols: 4, rows: 2, pkg: builtins.climate.package, input: 'climate', value: climate, label: 'Living Room',
   actions: ['setPower', 'setTarget', 'setMode', 'setFanMode', 'setSwing', 'setSwingHorizontal'],
+}
+
+const trackTile: Tile = {
+  ...climateTile, value: { ...climate, modes: ['off', 'auto', 'heat', 'cool', 'dry', 'fan_only'], fanMode: 'medium', fanModes: ['auto', 'low', 'medium', 'high'],
+    swing: 'up_down_auto', swingModes: ['off', 'up_down_auto', 'highest', 'middle', 'lowest'], swingHorizontal: 'center_center',
+    swingHorizontalModes: ['off', 'left_right_auto', 'left_left', 'center_center', 'right_right'] },
 }
 
 /** A fan whose presets don't fit on the tile: its drawer is one long choice. */
@@ -34,5 +41,5 @@ const fanTile: Tile = {
 }
 
 export function DrawerFixture({ theme, page }: { theme: Theme; page: DrawerPage }) {
-  return <HomeFixture theme={theme} tiles={[page === 'one' ? fanTile : climateTile]} />
+  return <HomeFixture theme={theme} tiles={[page === 'one' ? fanTile : page === 'track' ? trackTile : climateTile]} />
 }
