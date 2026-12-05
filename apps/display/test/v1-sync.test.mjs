@@ -12,17 +12,18 @@ function fixture() {
   const views = []
   const loads = []
   let failures = 0
+  let loadings = 0
   const sync = v1Sync({
     load(revisionId, signal) {
       const result = Promise.withResolvers()
       loads.push({ revisionId, signal, ...result })
       return result.promise
     },
-    loading() {},
+    loading() { loadings++ },
     failed() { failures++ },
     apply(view) { views.push(view) },
   })
-  return { sync, views, loads, failures: () => failures }
+  return { sync, views, loads, failures: () => failures, loadings: () => loadings }
 }
 
 test('v1 display synchronization combines the published revision with only its newest projection', async () => {
@@ -97,4 +98,28 @@ test('v1 display synchronization marks state-frame merges as not fresh, so they 
   sync.receive(stateFrame(revision, 2, ['playing']))
   assert.deepEqual(applied.map(item => item.fresh), [true, false])
   assert.equal(applied.at(-1).view.navigation, null)
+})
+
+test('a sync for the revision on screen reloads without marking the display loading', async () => {
+  // Leaving a Smart rotate page ends the rotation, and the server sends a sync for the revision already shown.
+  const { sync, views, loads, loadings } = fixture()
+  sync.receive(syncFrame('r1', 3))
+  loads[0].resolve(snapshot('r1', 3))
+  await tick()
+  assert.equal(loadings(), 1)
+  sync.receive(syncFrame('r1', 3))
+  assert.equal(loadings(), 1)
+  loads[1].resolve(snapshot('r1', 3, ['quiet']))
+  await tick()
+  assert.equal(views.length, 2)
+  assert.deepEqual(views[1].widgets, ['quiet'])
+})
+
+test('a sync for a new revision still marks loading', async () => {
+  const { sync, loads, loadings } = fixture()
+  sync.receive(syncFrame('r1', 3))
+  loads[0].resolve(snapshot('r1', 3))
+  await tick()
+  sync.receive(syncFrame('r2', 0))
+  assert.equal(loadings(), 2)
 })
