@@ -2,11 +2,12 @@ import { useEffect, useId, useRef, useState, type ChangeEvent, type MouseEvent }
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { keyRamp, shaderFallback } from "@haku/renderer-react"
 import type { V1Background } from "@haku/contracts"
-import { Delete02Icon, Upload01Icon } from "@hugeicons/core-free-icons"
+import { Delete02Icon, Image02Icon, Upload01Icon } from "@hugeicons/core-free-icons"
 import { backgroundImageUrl, studioApi, type BackgroundImage } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { keys, useBackgroundImageUsage, useBackgroundImages } from "@/api/queries"
 import { StudioIcon } from "@/components/haku/icon"
+import { SettingsBlock, SettingsRow, SettingsSubRow } from "@/components/haku/settings-card"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -26,9 +27,10 @@ const shaderPictures = Object.fromEntries(Object.entries(import.meta.glob<string
 
 /**
  * Chooses a background: none (or the display default, for a page), a colour, an uploaded image or a shader. Every
- * change goes to the draft at once, so the canvas shows it and undo takes it back.
+ * change goes to the draft at once, so the canvas shows it and undo takes it back. The settings variant draws its parts
+ * as rows of a settings card (ADR-030), for the display settings sheet.
  */
-export function BackgroundPicker({ value, onChange, noneLabel, keyColor, appearance, readOnly }: {
+export function BackgroundPicker({ value, onChange, noneLabel, keyColor, appearance, readOnly, variant = "inspector" }: {
   value: V1Background | null
   onChange: (value: V1Background | null) => void
   /** "None" for the display, "Display default" for a page. */
@@ -36,6 +38,7 @@ export function BackgroundPicker({ value, onChange, noneLabel, keyColor, appeara
   keyColor: string
   appearance: "light" | "dark"
   readOnly?: boolean
+  variant?: "inspector" | "settings"
 }) {
   const labelId = useId()
   const [kind, setKind] = useState<BackgroundKind>(value?.type ?? "none")
@@ -49,14 +52,26 @@ export function BackgroundPicker({ value, onChange, noneLabel, keyColor, appeara
     // An image waits until one is picked.
   }
 
+  const kindSelect = (props: { "aria-labelledby"?: string; "aria-label"?: string; className?: string }) =>
+    <Select items={kinds.map(([value, label]) => ({ value, label }))} value={kind} disabled={readOnly}
+      onValueChange={picked => { if (picked && picked !== kind) choose(picked as BackgroundKind) }}>
+      <SelectTrigger {...props} size="sm"><SelectValue /></SelectTrigger>
+      <SelectPopup alignItemWithTrigger={false}>{kinds.map(([id, label]) => <SelectItem key={id} value={id}>{label}</SelectItem>)}</SelectPopup>
+    </Select>
+
+  if (variant === "settings") return <>
+    <SettingsRow icon={Image02Icon} label="Type">{kindSelect({ "aria-label": "Background", className: "min-w-40" })}</SettingsRow>
+    {kind === "solid" && value?.type === "solid" && <SettingsBlock>
+      <SolidOptions value={value.color} readOnly={readOnly} onChange={color => onChange({ type: "solid", color })} />
+    </SettingsBlock>}
+    {kind === "image" && <SettingsBlock><ImageOptions value={value?.type === "image" ? value : null} readOnly={readOnly} onChange={onChange} /></SettingsBlock>}
+    {kind === "shader" && value?.type === "shader" && <ShaderOptions value={value} keyColor={keyColor} appearance={appearance} readOnly={readOnly} onChange={onChange} rows />}
+  </>
+
   return <div className="grid gap-4">
     <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-center gap-3">
       <span id={labelId} className="text-sm text-haku-secondary">Background</span>
-      <Select items={kinds.map(([value, label]) => ({ value, label }))} value={kind} disabled={readOnly}
-        onValueChange={picked => { if (picked && picked !== kind) choose(picked as BackgroundKind) }}>
-        <SelectTrigger aria-labelledby={labelId} size="sm"><SelectValue /></SelectTrigger>
-        <SelectPopup alignItemWithTrigger={false}>{kinds.map(([id, label]) => <SelectItem key={id} value={id}>{label}</SelectItem>)}</SelectPopup>
-      </Select>
+      {kindSelect({ "aria-labelledby": labelId })}
     </div>
     {kind === "solid" && value?.type === "solid" && <SolidOptions value={value.color} readOnly={readOnly} onChange={color => onChange({ type: "solid", color })} />}
     {kind === "image" && <ImageOptions value={value?.type === "image" ? value : null} readOnly={readOnly} onChange={onChange} />}
@@ -187,13 +202,14 @@ function ImageFocus({ value, readOnly, onChange }: { value: Image; readOnly?: bo
   </div>
 }
 
-function ShaderOptions({ value, keyColor, appearance, readOnly, onChange }: {
+function ShaderOptions({ value, keyColor, appearance, readOnly, onChange, rows }: {
   value: Shader; keyColor: string; appearance: "light" | "dark"; readOnly?: boolean; onChange: (value: V1Background) => void
+  /** Draw as settings card rows: the presets four across, then Colours and Speed as follow-on rows. */
+  rows?: boolean
 }) {
   const ramp = keyRamp(keyColor, appearance)
   const colors = value.colors ?? ramp
-  return <div className="grid gap-4">
-    <div role="radiogroup" aria-label="Shader" className="grid grid-cols-2 gap-2">
+  const presets = <div role="radiogroup" aria-label="Shader" className={cn("grid gap-2", rows ? "grid-cols-4" : "grid-cols-2")}>
       {shaderPresets.map(preset => <button key={preset.id} type="button" role="radio" aria-checked={value.preset === preset.id} disabled={readOnly}
         className={cn("grid gap-1.5 rounded-md border border-haku-divider p-1.5 text-start text-xs", value.preset === preset.id && "ring-2 ring-foreground ring-offset-2 ring-offset-background")}
         onClick={() => onChange({ ...value, preset: preset.id })}>
@@ -206,9 +222,7 @@ function ShaderOptions({ value, keyColor, appearance, readOnly, onChange }: {
         {preset.label}
       </button>)}
     </div>
-    <div className="flex items-center justify-between gap-3">
-      <span className="text-sm">Colours</span>
-      <ToggleGroup aria-label="Shader colours" variant="outline" size="sm" value={[value.colors ? "custom" : "key"]} disabled={readOnly}
+  const colourChoice = <ToggleGroup aria-label="Shader colours" variant="outline" size="sm" value={[value.colors ? "custom" : "key"]} disabled={readOnly}
         onValueChange={next => {
           const picked = next.at(-1)
           if (picked === "key" && value.colors) onChange({ ...value, colors: null })
@@ -217,23 +231,45 @@ function ShaderOptions({ value, keyColor, appearance, readOnly, onChange }: {
         <ToggleGroupItem value="key">Key colour</ToggleGroupItem>
         <ToggleGroupItem value="custom">Custom</ToggleGroupItem>
       </ToggleGroup>
+  const customColours = value.colors && <div className="flex gap-2.5">
+    {value.colors.map((color, index) => <ColorInput key={index} label={`Shader colour ${index + 1}`} value={color} readOnly={readOnly}
+      onChange={next => onChange({ ...value, colors: value.colors!.map((item, at) => at === index ? next : item) })} />)}
+  </div>
+  const speed = (inline?: boolean) => <Level label="Speed" min={0} max={2} step={0.25} value={value.speed} readOnly={readOnly} inline={inline}
+    format={speed => speed === 0 ? "Still" : `${speed}×`} onCommit={speed => onChange({ ...value, speed })} />
+
+  if (rows) return <>
+    <SettingsBlock>{presets}</SettingsBlock>
+    <SettingsSubRow label="Colours">{colourChoice}</SettingsSubRow>
+    {customColours && <SettingsSubRow>{customColours}</SettingsSubRow>}
+    <SettingsSubRow label="Speed">{speed(true)}</SettingsSubRow>
+  </>
+
+  return <div className="grid gap-4">
+    {presets}
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-sm">Colours</span>
+      {colourChoice}
     </div>
-    {value.colors && <div className="flex gap-2.5">
-      {value.colors.map((color, index) => <ColorInput key={index} label={`Shader colour ${index + 1}`} value={color} readOnly={readOnly}
-        onChange={next => onChange({ ...value, colors: value.colors!.map((item, at) => at === index ? next : item) })} />)}
-    </div>}
-    <Level label="Speed" min={0} max={2} step={0.25} value={value.speed} readOnly={readOnly}
-      format={speed => speed === 0 ? "Still" : `${speed}×`} onCommit={speed => onChange({ ...value, speed })} />
+    {customColours}
+    {speed()}
     <p className="text-xs text-haku-secondary">Shaders hold still in Low power and when the display asks for reduced motion.</p>
   </div>
 }
 
-function Level({ label, min, max, step, value, readOnly, format, onCommit }: {
-  label: string; min: number; max: number; step: number; value: number; readOnly?: boolean; format: (value: number) => string; onCommit: (value: number) => void
+function Level({ label, min, max, step, value, readOnly, inline, format, onCommit }: {
+  label: string; min: number; max: number; step: number; value: number; readOnly?: boolean; inline?: boolean
+  format: (value: number) => string; onCommit: (value: number) => void
 }) {
   const [draft, setDraft] = useState<number | null>(null)
   const shown = draft ?? value
   const first = (next: number | readonly number[]) => typeof next === "number" ? next : next[0]!
+  if (inline) return <div className="flex w-56 items-center gap-3">
+    <Slider getAriaLabel={() => label} min={min} max={max} step={step} value={shown} disabled={readOnly} className="flex-1"
+      onValueChange={next => setDraft(first(next))}
+      onValueCommitted={next => { const committed = first(next); setDraft(null); if (committed !== value) onCommit(committed) }} />
+    <span className="w-9 text-end font-mono text-xs tabular-nums">{format(shown)}</span>
+  </div>
   return <div className="grid gap-2">
     <div className="flex items-center justify-between text-sm"><span>{label}</span><span className="font-mono text-xs tabular-nums">{format(shown)}</span></div>
     <Slider getAriaLabel={() => label} min={min} max={max} step={step} value={shown} disabled={readOnly}
