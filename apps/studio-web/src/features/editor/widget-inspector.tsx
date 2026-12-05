@@ -1,8 +1,8 @@
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
-import { StatusBadge } from "@/shell/status-badge"
+import { LockIcon } from "@hugeicons/core-free-icons"
+import { StudioIcon } from "@/components/haku/icon"
 import { gridRect, segmentedRows, targetFloor, targetRowsFit, v2SettingDefaults, type GridProfile, type V2WidgetNode, type V2WidgetPackage } from "@haku/contracts"
 import { segmentedOptionCounts } from "@haku/renderer-react"
 import { fieldLabel, isIconName, SettingField, type SettingContext } from "./settings/setting-field"
@@ -36,10 +36,9 @@ const capabilityLabel: Record<string, string> = {
 /** Capabilities that take commands, for the Control status. */
 const controllable = (capability: string) => capability === "light.power.v1" || capability.startsWith("control.")
 
-export function WidgetInspector({ widget, page, pages, placement, parked, parkedAt, profile, resources, entry, selectedCount, onEdit, onMove, onPlace }: {
+export function WidgetInspector({ widget, page, placement, parked, parkedAt, profile, resources, entry, selectedCount, onEdit, onMove }: {
   widget: DraftWidget
   page: EditorPage
-  pages: EditorPage[]
   placement?: GridPlacement
   resources: readonly BindableLight[]
   /** The size an unplaced widget remembers from the page. */
@@ -52,7 +51,6 @@ export function WidgetInspector({ widget, page, pages, placement, parked, parked
   selectedCount: number
   onEdit: (widget: DraftWidget) => void
   onMove: (target: Target) => void
-  onPlace: (pageId: string, size: Footprint) => void
 }) {
   const footprints = footprintsFor(entry)
   const preferred = parked ?? defaultFootprint(footprints)
@@ -68,8 +66,9 @@ export function WidgetInspector({ widget, page, pages, placement, parked, parked
   const boundInputs = inputs.map(([key]) => key).filter(key => widget.bindings[key] !== undefined && resources.some(item => item.id === widget.bindings[key]))
   const context: SettingContext = { boundValues: reports.length ? Object.fromEntries(reports) : null, boundInputs,
     builtInIcons: entry ? builtInIcons(entry.manifest) : undefined }
-  const controlled = inputs.filter(([, capability]) => controllable(capability))
-    .map(([key]) => resources.find(item => item.id === widget.bindings[key])).filter(item => item !== undefined)
+  // A bound control whose integration doesn't allow device control only shows state; the note under Resource says so.
+  const readOnlyControl = inputs.filter(([, capability]) => controllable(capability))
+    .map(([key]) => resources.find(item => item.id === widget.bindings[key])).some(item => item !== undefined && !item.allowDeviceControl)
   const width = placement?.cols ?? preferred.cols
   const height = placement?.rows ?? preferred.rows
   const kind = entry?.manifest.title ?? "Light"
@@ -78,36 +77,8 @@ export function WidgetInspector({ widget, page, pages, placement, parked, parked
     <div>
       <h2 className="min-w-0 wrap-anywhere text-xl font-normal">{widgetName(widget)}</h2>
       <p className="mt-1 wrap-anywhere font-mono text-xs text-haku-secondary">{page.name} · {placement ? `${kind} ${width}×${height} · col ${placement.col + 1}, row ${placement.row + 1}` : "Unplaced"}</p>
-      {selectedCount > 1 && <p className="mt-1 text-xs text-haku-secondary">{selectedCount} widgets selected</p>}
+      {selectedCount > 1 && <p className="mt-1 text-xs text-haku-secondary">{selectedCount} widgets selected. Edits here apply to this one.</p>}
     </div>
-    {inputs.length > 0 && <div className="grid grid-cols-1 gap-5">{inputs.map(([key, capability]) => {
-      const items = resources.filter(item => item.capabilities.includes(capability) && item.availability !== "retired")
-      const labelId = `editor-resource-${key}`
-      return <Field key={key} className="items-stretch gap-1 wrap-anywhere">
-        <FieldLabel id={labelId} className={fieldLabel}>{inputs.length > 1 ? `Resource · ${key}` : "Resource"}</FieldLabel>
-        <ResourcePicker labelId={labelId} items={items} bound={widget.bindings[key] ?? null}
-          placeholder={`Choose a ${capabilityLabel[capability] ?? "resource"}`}
-          onChange={id => onEdit(bindResource(widget, entry, resources, key, id, iconSettings))} />
-        {!items.length && <p className="text-xs text-haku-secondary" role="note">
-          No enabled {capabilityLabel[capability] ?? "matching"} resources yet. Add an integration, or ask the Owner to enable one.
-        </p>}
-      </Field>
-    })}</div>}
-    {controlled.length > 0 && <section aria-labelledby="editor-control-label" className="grid justify-items-start gap-1.5">
-      <h3 id="editor-control-label" className={fieldLabel}>Control</h3>
-      <StatusBadge tone={controlled.every(item => item.allowDeviceControl) ? "positive" : "neutral"}>
-        {controlled.every(item => item.allowDeviceControl) ? "Enabled" : "Read-only"}
-      </StatusBadge>
-      <p className="text-haku-secondary">{controlled.every(item => item.allowDeviceControl)
-        ? "Works on this display. The integration allows device control."
-        : "Shows state only. The integration doesn’t allow device control."}</p>
-    </section>}
-    {settings.length > 0 && <section aria-labelledby="editor-settings-label" className="grid grid-cols-1 gap-3 wrap-anywhere">
-      <h3 id="editor-settings-label" className={fieldLabel}>Settings</h3>
-      {settings.map(([key, declaration]) => <SettingField key={key} name={key} declaration={declaration} context={context}
-        value={widget.settings[key] ?? declaration.default}
-        onChange={next => onEdit({ ...widget, settings: { ...widget.settings, [key]: next } })} />)}
-    </section>}
     {(placement || parkedAt) && <div className="grid gap-1">
       <span id="editor-footprint-label" className={fieldLabel}>Size</span>
       <SegmentedControl role="group" aria-labelledby="editor-footprint-label" className="w-full flex-wrap">
@@ -124,29 +95,37 @@ export function WidgetInspector({ widget, page, pages, placement, parked, parked
       {entry && root?.type === "segmented" && <SegmentedSizeNote node={root} manifest={entry.manifest} profile={profile}
         cols={width} rows={height} widget={widget} reports={context.boundValues} />}
     </div>}
-    <div className="grid gap-4">
-      <Field className="items-stretch gap-1"><FieldLabel className={fieldLabel}>Widget label</FieldLabel>
-        <Input maxLength={120} defaultValue={widgetName(widget)} key={`${widget.id}-${widget.settings.label}`}
-          onBlur={event => {
-            const label = event.target.value.trim()
-            if (label && label !== widget.settings.label) onEdit({ ...widget, settings: { ...widget.settings, label } })
-            else if (!label) event.target.value = widgetName(widget)
-          }} />
+    {inputs.length > 0 && <div className="grid grid-cols-1 gap-5">{inputs.map(([key, capability]) => {
+      const items = resources.filter(item => item.capabilities.includes(capability) && item.availability !== "retired")
+      const labelId = `editor-resource-${key}`
+      return <Field key={key} className="items-stretch gap-1 wrap-anywhere">
+        <FieldLabel id={labelId} className={fieldLabel}>{inputs.length > 1 ? `Resource · ${key}` : "Resource"}</FieldLabel>
+        <ResourcePicker labelId={labelId} items={items} bound={widget.bindings[key] ?? null}
+          placeholder={`Choose a ${capabilityLabel[capability] ?? "resource"}`}
+          onChange={id => onEdit(bindResource(widget, entry, resources, key, id, iconSettings))} />
+        {!items.length && <p className="text-xs text-haku-secondary" role="note">
+          No enabled {capabilityLabel[capability] ?? "matching"} resources yet. Add an integration, or ask the Owner to enable one.
+        </p>}
       </Field>
-      <Field className="items-stretch gap-1">
-        <FieldLabel id="editor-placement-label" className={fieldLabel}>Move to page</FieldLabel>
-        <Select value={null} onValueChange={id => {
-          if (id) onPlace(id, { cols: width, rows: height })
-        }}>
-          <SelectTrigger aria-labelledby="editor-placement-label"><SelectValue placeholder="Choose a page" /></SelectTrigger>
-          <SelectPopup alignItemWithTrigger={false} className="max-w-[calc(var(--anchor-width)-2px)]">
-            {pages.map(item => <SelectItem key={item.id} value={item.id}>
-              <span className="block truncate" title={item.name}>{item.name}</span>
-            </SelectItem>)}
-          </SelectPopup>
-        </Select>
-      </Field>
-    </div>
+    })}
+      {readOnlyControl && <p className="flex items-center gap-2 text-xs text-haku-secondary" role="note">
+        <StudioIcon icon={LockIcon} className="size-3.5 shrink-0" aria-hidden />Read-only. The integration doesn’t allow control.
+      </p>}
+    </div>}
+    <Field className="items-stretch gap-1"><FieldLabel className={fieldLabel}>Widget label</FieldLabel>
+      <Input maxLength={120} defaultValue={widgetName(widget)} key={`${widget.id}-${widget.settings.label}`}
+        onBlur={event => {
+          const label = event.target.value.trim()
+          if (label && label !== widget.settings.label) onEdit({ ...widget, settings: { ...widget.settings, label } })
+          else if (!label) event.target.value = widgetName(widget)
+        }} />
+    </Field>
+    {settings.length > 0 && <section aria-labelledby="editor-settings-label" className="grid grid-cols-1 gap-3 wrap-anywhere">
+      <h3 id="editor-settings-label" className={fieldLabel}>Settings</h3>
+      {settings.map(([key, declaration]) => <SettingField key={key} name={key} declaration={declaration} context={context}
+        value={widget.settings[key] ?? declaration.default}
+        onChange={next => onEdit({ ...widget, settings: { ...widget.settings, [key]: next } })} />)}
+    </section>}
   </InspectorSections>
 }
 

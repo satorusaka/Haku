@@ -9,7 +9,7 @@ import "@xyflow/react/dist/style.css"
 import "@haku/renderer-react/style.css"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { ContextMenu, ContextMenuItem, ContextMenuPopup, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger } from "@/components/ui/context-menu"
+import { ContextMenu, ContextMenuItem, ContextMenuPopup, ContextMenuSeparator, ContextMenuShortcut, ContextMenuSub, ContextMenuSubPopup, ContextMenuSubTrigger, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { ToolbarButton, ToolbarGroup } from "@/components/ui/toolbar"
 import { StudioIcon } from "@/components/haku/icon"
 import { StatusBadge } from "@/shell/status-badge"
@@ -54,7 +54,9 @@ function keepPageLabelVisible(previous: Viewport, next: Viewport, chrome: number
  * or "Shift+Z" when Shift joins it.
  */
 export type EditorMenuEntry = {
-  label: string; icon?: IconSvgElement; onSelect: () => void; disabled?: boolean; destructive?: boolean; separatorBefore?: boolean; shortcut?: string
+  label: string; icon?: IconSvgElement; onSelect?: () => void; disabled?: boolean; destructive?: boolean; separatorBefore?: boolean; shortcut?: string
+  /** Opens a submenu of these choices instead of acting, as Move to page does. */
+  items?: { label: string; onSelect: () => void; disabled?: boolean }[]
 }
 
 const apple = () => typeof navigator !== "undefined" && /Mac|iP(hone|ad)/.test(navigator.platform)
@@ -81,11 +83,18 @@ function NodeMenu({ label, entries, onOpen, trigger, children }: {
     <ContextMenuPopup aria-label={label} align="start">
       {entries.map(entry => <Fragment key={entry.label}>
         {entry.separatorBefore && <ContextMenuSeparator />}
-        <ContextMenuItem disabled={entry.disabled} variant={entry.destructive ? "destructive" : "default"} onClick={entry.onSelect}
+        {entry.items ? <ContextMenuSub>
+          <ContextMenuSubTrigger disabled={entry.disabled}>{entry.icon && <StudioIcon icon={entry.icon} />}{entry.label}</ContextMenuSubTrigger>
+          <ContextMenuSubPopup aria-label={entry.label}>
+            {entry.items.map(item => <ContextMenuItem key={item.label} disabled={item.disabled} onClick={item.onSelect}>
+              <span className="block max-w-56 truncate" title={item.label}>{item.label}</span>
+            </ContextMenuItem>)}
+          </ContextMenuSubPopup>
+        </ContextMenuSub> : <ContextMenuItem disabled={entry.disabled} variant={entry.destructive ? "destructive" : "default"} onClick={entry.onSelect}
           aria-keyshortcuts={entry.shortcut && shortcutKeys(entry.shortcut)}>
           {entry.icon && <StudioIcon icon={entry.icon} />}{entry.label}
           {entry.shortcut && <ContextMenuShortcut aria-hidden>{shortcutLabel(entry.shortcut)}</ContextMenuShortcut>}
-        </ContextMenuItem>
+        </ContextMenuItem>}
       </Fragment>)}
     </ContextMenuPopup>
   </ContextMenu>

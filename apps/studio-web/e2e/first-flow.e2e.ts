@@ -1585,8 +1585,9 @@ test("an assigned Editor publishes a Light to the paired reference display", asy
     await capture(studio, info, "editor-live-view")
     await studio.getByRole("button", { name: "Draft", exact: true }).click()
 
-    await inspector.getByRole("combobox", { name: "Move to page" }).click()
-    await studio.getByRole("option", { name: "Home", exact: true }).click()
+    await studio.locator(".react-flow__node-widget .editor-widget[data-selected=true]").click({ button: "right" })
+    await studio.getByRole("menuitem", { name: "Move to page" }).click()
+    await studio.getByRole("menu", { name: "Move to page" }).getByRole("menuitem", { name: "Home", exact: true }).click()
     await reviewToggle.click()
     await expect(review.getByText("Desk light moved to Home")).toBeVisible()
     await capture(studio, info, "review-named-move")

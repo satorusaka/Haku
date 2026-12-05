@@ -9,7 +9,10 @@ export default function EditorFixture() {
   if (params.has("lists")) return <ListsFixture params={params} />
   const initial = editorSample()
   if (!params.has("long-labels")) {
-    return <EditorWorkspace name="Kitchen panel" initial={initial} catalog={sampleCatalog} resources={sampleResources} />
+    // `settings` adds the display's settings entry, as the live editor has: the canvas bar button and the Appearance card.
+    const displaySettings = params.has("settings") ? { summary: "Dark · Solid", open: () => {},
+      background: { type: "shader" as const, preset: "meshGradient" as const, colors: null, speed: 1 } } : undefined
+    return <EditorWorkspace name="Kitchen panel" initial={initial} catalog={sampleCatalog} resources={sampleResources} displaySettings={displaySettings} />
   }
 
   const [home, lights] = initial.configuration.pages

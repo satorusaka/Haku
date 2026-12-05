@@ -4,7 +4,7 @@ import { ReactFlowProvider } from "@xyflow/react"
 import { pageProfile, type Orientation, type V1Configuration } from "@haku/contracts"
 import { useStore } from "zustand"
 import { Link } from "react-router"
-import { Add01Icon, ArrowLeft02Icon, ArrowRight02Icon, ClipboardPasteIcon, Copy01Icon, Copy02Icon, DashboardSquareRemoveIcon, Delete02Icon, Home01Icon, Layers01Icon, PencilEdit02Icon, Redo02Icon, Undo02Icon } from "@hugeicons/core-free-icons"
+import { Add01Icon, ArrowLeft02Icon, ArrowMoveUpRightIcon, ArrowRight02Icon, ClipboardPasteIcon, Copy01Icon, Copy02Icon, DashboardSquareRemoveIcon, Delete02Icon, Home01Icon, Layers01Icon, PencilEdit02Icon, Redo02Icon, Settings02Icon, Undo02Icon } from "@hugeicons/core-free-icons"
 import { Alert } from "@/components/ui/alert"
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb"
 import { ActionMenu } from "@/components/haku/action-menu"
@@ -287,12 +287,36 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     move([{ id, target: { parking: nextParkingSpot(draft, found.page, orientation, placement, widget => sizeOf(widget, orientation)) } }])
   }
 
+  /** Places widgets on another page, each at its size in the first free spot. Leaves them where they are when one doesn't fit. */
+  function moveToPage(ids: string[], pageId: string) {
+    const page = pages.find(item => item.id === pageId)
+    const grid = page && pageProfile(configuration, page, orientation)
+    if (!page || !grid) return
+    const occupied = page.layouts[orientation]?.placements.filter(item => !ids.includes(item.instanceId)) ?? []
+    const moves: WidgetMove[] = []
+    for (const id of ids) {
+      const found = findWidget(configuration, id)
+      if (!found) continue
+      const { cols, rows } = findPlacement(found.page, orientation, id) ?? sizeOf(found.widget, orientation)
+      const placement = firstFree(grid, occupied, id, { cols, rows })
+      if (!placement) { showPlacementIssue(ids.length > 1 ? `Not enough free space on ${page.name}.` : "No free space for that size."); return }
+      occupied.push(placement)
+      moves.push({ id, target: { pageId, placement } })
+    }
+    if (moves.length) move(moves)
+  }
+
   const widgetMenu = (id: string): EditorMenuEntry[] => {
     const found = readOnly ? undefined : findWidget(configuration, id)
     if (!found) return []
     const targets = widgetIds.includes(id) ? widgetIds : [id]
+    // Pages other than the one every target is already on.
+    const homes = new Set(targets.map(target => findWidget(configuration, target)?.page.id))
+    const destinations = pages.filter(page => !(homes.size === 1 && homes.has(page.id)))
     return [
       ...(findPlacement(found.page, orientation, id) ? [{ label: "Unplace", icon: DashboardSquareRemoveIcon, onSelect: () => unplace(id) }] : []),
+      ...(destinations.length ? [{ label: "Move to page", icon: ArrowMoveUpRightIcon,
+        items: destinations.map(page => ({ label: page.name, onSelect: () => moveToPage(targets, page.id) })) }] : []),
       { label: targets.length > 1 ? `Copy ${targets.length} widgets` : "Copy", icon: Copy01Icon, shortcut: "C", onSelect: () => copy(targets) },
       { label: "Duplicate", icon: Copy02Icon, disabled: full, shortcut: "D", onSelect: () => duplicate(found.widget, found.page.id) },
       { label: targets.length > 1 ? `Remove ${targets.length} widgets` : "Remove", icon: Delete02Icon, destructive: true, separatorBefore: true,
@@ -336,6 +360,9 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     change({ ...configuration, pages: configuration.pages.map(page => page.id === id ? { ...page, name } : page) })
   }
 
+  // Always on hand, whatever is selected: display settings save live, so the button sits with orientation, away from publishing.
+  const settingsButton = displaySettings && <Button variant="outline" size="sm" onClick={displaySettings.open}
+    title="Changes reach the display right away, without publishing"><StudioIcon icon={Settings02Icon} />Display settings</Button>
   const orientationSwitch = <OrientationSwitch value={orientation} available={orientations.filter(item => configuration.profiles[item])} onChange={setOrientation} />
   const unplacedBadge = unplaced > 0 && <StatusBadge tone="warning">{unplaced} unplaced</StatusBadge>
   // Selects every widget that still needs a resource, so each can be set up from the inspector in turn.
@@ -362,7 +389,10 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
         {unplacedBadge}
       </div>
     </div>
-    {orientations.filter(item => configuration.profiles[item]).length > 1 && <div>{orientationSwitch}</div>}
+    <div className="empty:hidden flex flex-wrap items-center gap-2">
+      {orientations.filter(item => configuration.profiles[item]).length > 1 && orientationSwitch}
+      {settingsButton}
+    </div>
     {!narrowShell && controls && <div className="flex flex-wrap items-center gap-2">{controls}</div>}
     <div className="empty:hidden grid gap-2">{notices}</div>
     <PhonePreview pages={pages} selectedId={selected?.id ?? configuration.homePageId ?? undefined} onSelect={selectPage}
@@ -394,7 +424,10 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
       <section aria-label="Editor workspace" className="editor-canvas-column relative flex min-w-0 flex-1 flex-col overflow-hidden">
         <div ref={chromeRef} data-editor-chrome className="pointer-events-none absolute inset-x-0 top-0 z-10 grid gap-y-0.5 pb-2 *:*:pointer-events-auto">
           <div className="flex min-h-8 flex-wrap items-center justify-between gap-2 ps-8 pe-5 pt-6">
-            {!screenNeeded && orientationSwitch}
+            <div className="flex flex-wrap items-center gap-2">
+              {!screenNeeded && orientationSwitch}
+              {settingsButton}
+            </div>
             <div role="group" aria-label="Editor actions" className="ms-auto flex flex-wrap items-center gap-2">{unreadyButton}{unplacedBadge}{controls}</div>
           </div>
           <div className="flex min-h-5 flex-wrap items-end gap-x-3 ps-8 pe-5 text-xs text-haku-secondary">{feedback}</div>
@@ -435,7 +468,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
       <aside aria-label={picked ? "Widget inspector" : selected ? "Page inspector" : "Display inspector"} className="w-[300px] shrink-0 overflow-y-auto border-s border-haku-divider-subtle bg-shell p-5">
         {picked ? <WidgetInspector key={picked.widget.id}
             selectedCount={widgetIds.length}
-            widget={picked.widget} page={picked.page} pages={pages}
+            widget={picked.widget} page={picked.page}
             profile={pageProfile(configuration, picked.page, orientation)}
             placement={findPlacement(picked.page, orientation, picked.widget.id)} resources={resources} entry={catalog.get(picked.widget.definitionId)}
             parked={parkedFootprint(draft.parking, orientation, picked.widget.id, footprintsFor(catalog.get(picked.widget.definitionId)))}
@@ -443,19 +476,11 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
               : unplacedSpots(configuration, draft.parking, picked.page, orientation, catalog).get(picked.widget.id)}
             onEdit={widget => change({ ...configuration, pages: configuration.pages.map(page => page.id === picked.page.id
               ? { ...page, widgets: page.widgets.map(item => item.id === widget.id ? widget : item) } : page) })}
-            onMove={target => move([{ id: picked.widget.id, target }])}
-            onPlace={(pageId, size) => {
-              const page = pages.find(item => item.id === pageId)
-              const grid = page && pageProfile(configuration, page, orientation)
-              if (!page || !grid) return
-              const occupied = page.layouts[orientation]?.placements.filter(item => item.instanceId !== picked.widget.id) ?? []
-              const placement = firstFree(grid, occupied, picked.widget.id, size)
-              if (placement) move([{ id: picked.widget.id, target: { pageId, placement } }])
-              else showPlacementIssue("No free space for that size.")
-            }} />
+            onMove={target => move([{ id: picked.widget.id, target }])} />
           : selected ? <PageInspector page={selected} index={pages.indexOf(selected)} profile={pageProfile(configuration, selected, orientation)} orientation={orientation}
             configuration={configuration} onChangeConfiguration={viewConfiguration ? undefined : next => change(next)}
             readOnly={readOnly} catalog={catalog} preview={displayStyle}
+            onAddWidget={!readOnly && !viewConfiguration && catalog.size && !full ? () => setPicker(true) : undefined}
             onChangePage={viewConfiguration ? undefined : next => change({ ...configuration, pages: configuration.pages.map(page => page.id === next.id ? next : page) })}
             onSelectWidget={widget => {
               setWidgetIds([widget.id])
