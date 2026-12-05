@@ -8,6 +8,7 @@ import { ShaderThumbs } from './shader-thumbs.tsx'
 import { BuiltinsFixture } from './builtins-fixture.tsx'
 import { DrawerFixture, type DrawerPage } from './drawer-fixture.tsx'
 import { PagingFixture } from './paging-fixture.tsx'
+import { SettingsFixture } from './settings-fixture.tsx'
 
 // /display/fixture?tags adds the status tag row (R20) beside the Kitchen light.
 // /display/fixture?styles shows version 2 widgets in every display style (HAK-112); ?key=%23e8a33d picks the key colour.
@@ -22,8 +23,10 @@ const keyColor = params.get('key') ?? undefined
 // or &artwork=available, missing or failed to put every tile in the same artwork state.
 // /display/fixture?home&theme=solid-dark rebuilds the Home · Final v2 board from the built-ins (HAK-140).
 // /display/fixture?paging swipes three pages through the real pager (display paging plan); &lowPower turns Low power on, &inPane draws page backgrounds in their panes.
+// /display/fixture?settings draws the Settings page at the window's size; add &light, or &dialog for Unpair.
 // /display/fixture?drawer&theme=solid-dark&page=root opens the More drawer (HAK-143); page is root, list, long, one or track.
-createRoot(document.getElementById('app')!).render(params.has('paging') ? <PagingFixture lowPower={params.has('lowPower')} fades={!params.has('inPane')} />
+createRoot(document.getElementById('app')!).render(params.has('settings') ? <SettingsFixture light={params.has('light')} dialog={params.has('dialog')} />
+  : params.has('paging') ? <PagingFixture lowPower={params.has('lowPower')} fades={!params.has('inPane')} />
   : params.has('templates')
   ? <TemplatesFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} keyColor={keyColor} lowPower={params.has('lowPower')} night={params.has('night')} />
   : params.has('iconReview') ? <HomeFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} tiles={iconReviewTiles(!params.has('off'))} />

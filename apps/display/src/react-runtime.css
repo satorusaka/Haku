@@ -82,6 +82,7 @@ body { margin: 0; background: #0b0c0e; }
 
 /* Settings page (ADR-029): coss UI controls (src/ui) in grouped rows, then actions. */
 .react-display-settings-page { touch-action: pan-y; box-sizing: border-box; background: var(--hd-canvas); width: 100vw; height: 100dvh; overflow: auto; padding: 28px 32px 88px; color: var(--hd-text); }
+@media (max-width: 479px) { .react-display-settings-page { padding: 24px 16px 88px; } }
 /* Screen saver (ADR-030): a Full Page widget over everything; the first touch only wakes the display. */
 .react-display-saver { position: fixed; inset: 0; z-index: 10; display: grid; background: var(--hd-canvas); outline: none; }
 .react-display-saver > .hd2 { border-radius: 0; border: 0; }
