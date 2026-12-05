@@ -24,7 +24,7 @@ A resource reports every capability it supports, its primary one first. A light 
 
 ### Basic widgets
 
-Each template becomes a built-in widget bound to one capability: Switch and Icon switch (`control.power.v1`), Slider (`control.level.v1`), Stepper (`control.number.v1`), Button (`control.press.v1`), Mode (`control.mode.v1`, up to five options at 4×1 until the More drawer lands) and Readout (`sensor.number.v1`). A widget's label defaults to the bound resource's name. Studio keeps following the resource's name until the Editor types their own label.
+Each template becomes a built-in widget bound to one capability: Switch and Icon switch (`control.power.v1`), Slider (`control.level.v1`), Stepper (`control.number.v1`), Button (`control.press.v1`), Segmented Control (formerly Mode, `control.mode.v1`) and Readout (`sensor.number.v1`). A widget's label defaults to the bound resource's name. Studio keeps following the resource's name until the Editor types their own label.
 
 ### Pickable icons
 
@@ -38,5 +38,5 @@ Studio no longer offers Light once the basic widgets are installed. When the Edi
 
 - New Home Assistant entity types reach the display without new widgets.
 - `light.power.v1` stays for existing extension widgets and published revisions; new widgets should use the control capabilities.
-- A select with more than five options shows its first five until the More drawer (HAK-143).
+- Segmented Control shows the first eligible choices up to the [footprint limit](ADR-032-surface-controls-and-widget-finish.md#amendment-5-december-2026-segmented-layouts), including five on 4×1. The More drawer remains HAK-143.
 - Readouts still bind only to `sensor.number.v1`.

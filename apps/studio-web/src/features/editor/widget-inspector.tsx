@@ -3,7 +3,8 @@ import { Input } from "@/components/ui/input"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { StatusBadge } from "@/shell/status-badge"
-import { v2SettingDefaults } from "@haku/contracts"
+import { gridRect, segmentedRows, targetFloor, targetRowsFit, v2SettingDefaults, type GridProfile, type V2WidgetNode, type V2WidgetPackage } from "@haku/contracts"
+import { segmentedOptionCounts } from "@haku/renderer-react"
 import { fieldLabel, isIconName, SettingField, type SettingContext } from "./settings/setting-field"
 import { InspectorSections } from "./inspector-sections"
 import { builtInIcons } from "./settings/option-icons"
@@ -35,7 +36,7 @@ const capabilityLabel: Record<string, string> = {
 /** Capabilities that take commands, for the Control status. */
 const controllable = (capability: string) => capability === "light.power.v1" || capability.startsWith("control.")
 
-export function WidgetInspector({ widget, page, pages, placement, parked, parkedAt, resources, entry, selectedCount, onEdit, onMove, onPlace }: {
+export function WidgetInspector({ widget, page, pages, placement, parked, parkedAt, profile, resources, entry, selectedCount, onEdit, onMove, onPlace }: {
   widget: DraftWidget
   page: EditorPage
   pages: EditorPage[]
@@ -45,6 +46,7 @@ export function WidgetInspector({ widget, page, pages, placement, parked, parked
   parked?: Footprint
   /** Where an unplaced widget sits, so a new size keeps it there. */
   parkedAt?: Point
+  profile?: GridProfile
   /** The widget's catalog entry: its title, inputs, settings and footprints. */
   entry?: CatalogEntry
   selectedCount: number
@@ -71,6 +73,7 @@ export function WidgetInspector({ widget, page, pages, placement, parked, parked
   const width = placement?.cols ?? preferred.cols
   const height = placement?.rows ?? preferred.rows
   const kind = entry?.manifest.title ?? "Light"
+  const root = entry?.manifest.layouts.find(layout => layout.footprint === `${width}x${height}`)?.root
   return <InspectorSections>
     <div>
       <h2 className="min-w-0 wrap-anywhere text-xl font-normal">{widgetName(widget)}</h2>
@@ -118,6 +121,8 @@ export function WidgetInspector({ widget, page, pages, placement, parked, parked
             }}>{size.cols}×{size.rows}</SegmentedControlItem>
         })}
       </SegmentedControl>
+      {entry && root?.type === "segmented" && <SegmentedSizeNote node={root} manifest={entry.manifest} profile={profile}
+        cols={width} rows={height} widget={widget} reports={context.boundValues} />}
     </div>}
     <div className="grid gap-4">
       <Field className="items-stretch gap-1"><FieldLabel className={fieldLabel}>Widget label</FieldLabel>
@@ -143,6 +148,28 @@ export function WidgetInspector({ widget, page, pages, placement, parked, parked
       </Field>
     </div>
   </InspectorSections>
+}
+
+function SegmentedSizeNote({ node, manifest, profile, cols, rows, widget, reports }: {
+  node: Extract<V2WidgetNode, { type: "segmented" }>; manifest: V2WidgetPackage; profile?: GridProfile
+  cols: number; rows: number; widget: DraftWidget; reports: SettingContext["boundValues"]
+}) {
+  const { eligible, visible } = segmentedOptionCounts(node, manifest, {
+    inputs: Object.fromEntries(Object.entries(reports ?? {}).map(([key, value]) => [key, { availability: "ready", value }])),
+    settings: { ...v2SettingDefaults(manifest.settings), ...widget.settings },
+    now: new Date(),
+  })
+  const tile = profile && gridRect(profile, { col: 0, row: 0, cols, rows })
+  const targetCount = reports !== null && Object.hasOwn(reports, node.input) ? visible : (visible || node.limit)
+  const fits = !tile || targetRowsFit(tile.width, tile.height, segmentedRows(targetCount, node.arrangement))
+  return <>
+    <p className="text-xs text-haku-secondary" role="status">{eligible > visible
+      ? `Shows ${visible} of ${eligible} available options at this size.`
+      : `Shows up to ${node.limit} ${node.limit === 1 ? "option" : "options"} at this size.`}</p>
+    {!fits && <p className="text-xs text-haku-secondary" role="note">
+      These options need {targetFloor} px per touch target. Increase page zoom or show fewer options.
+    </p>}
+  </>
 }
 
 /**

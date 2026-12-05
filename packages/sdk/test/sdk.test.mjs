@@ -280,7 +280,7 @@ const previousDefaults = {
   'haku.slider': { label: 'Slider', icon: 'bulb' },
   'haku.stepper': { label: 'Stepper' },
   'haku.button': { label: 'Button', icon: 'play' },
-  'haku.mode': { label: 'Mode', options: null, icons: {} },
+  'haku.mode': { label: 'Segmented Control', options: null, icons: {} },
   'haku.readout': { label: 'Readout' },
 }
 
@@ -374,17 +374,19 @@ test('a split stepper is a region without content, and a rule is a shape', () =>
   assert.ok(validate(stray).length > 0)
 })
 
-// Mode 1.1.0: an orderable options list that follows the device until the Owner chooses.
-test('mode declares an options list that follows the device', () => {
+test('Segmented Control keeps the Mode identity, orderable options, and original 4×1', () => {
   const { package: pkg } = builtins.mode
-  assert.equal(pkg.release, '1.4.0')
+  assert.equal(pkg.key, 'haku.mode')
+  assert.equal(pkg.release, '1.5.0')
+  assert.equal(pkg.title, 'Segmented Control')
   // The Owner may pick an icon for any option the device reports (HAK-151); a pick wins over the device's own.
   assert.deepEqual(pkg.settings.icons, { kind: 'optionIcons', label: 'Icons', of: { choices: { from: { input: 'control', field: 'modes' } } }, default: {} })
-  assert.deepEqual(pkg.settings.options, { kind: 'list', label: 'Options', of: { choices: { from: { input: 'control', field: 'modes' } } }, max: 5, default: null })
-  assert.deepEqual(pkg.layouts.map(layout => layout.footprint), ['4x1'])
+  assert.deepEqual(pkg.settings.options, { kind: 'list', label: 'Options', of: { choices: { from: { input: 'control', field: 'modes' } } }, max: 16, default: null })
+  assert.deepEqual(pkg.layouts.map(layout => layout.footprint), ['4x1', '4x2', '2x2', '2x1', '1x1'])
   // A segmented control at the root (HAK-142), keeping the device's text.
   const root = pkg.layouts[0].root
   assert.equal(root.type, 'segmented')
+  assert.equal(root.arrangement, undefined)
   assert.equal(root.limit, 5)
   assert.equal(root.case, 'original')
   assert.deepEqual(root.options, { op: 'default', args: [{ bind: 'setting.options' }, { bind: 'control.modes' }] })
