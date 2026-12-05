@@ -306,7 +306,7 @@ function ShaderRows({ value, keyColor, appearance, onChange }: {
   const ramp = keyRamp(keyColor, appearance)
   const colors = value.colors ?? ramp
   return <>
-    <div role="radiogroup" aria-label="Shader" className="grid grid-cols-4 gap-2.5 px-4.5 pt-1 pb-4">
+    <div role="radiogroup" aria-label="Shader" className="grid grid-cols-4 gap-2.5 px-4.5 py-4">
       {v1ShaderPresets.map(preset => <button key={preset} type="button" role="radio" aria-checked={value.preset === preset} data-slot="shader-option"
         className={cn('relative aspect-video overflow-hidden rounded-[10px] bg-cover bg-center text-start', value.preset === preset && 'ring-[3px] ring-foreground ring-offset-2 ring-offset-background')}
         style={{ backgroundImage: `url(${shaderPictures[`${preset}-${appearance}`]})` }}
