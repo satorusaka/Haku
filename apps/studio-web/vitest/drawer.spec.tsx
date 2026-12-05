@@ -140,3 +140,110 @@ describe('More drawer', () => {
     expect(screen.getByRole('dialog')).toHaveAccessibleName('Bedroom unit')
   })
 })
+
+describe('More drawer list page', () => {
+  const list = () => within(screen.getByRole('dialog')).getByRole('radiogroup', { name: 'Up/down' })
+  const toList = () => { open(); fireEvent.click(screen.getByRole('button', { name: 'Up/down: Auto' })) }
+  const eyebrow = () => screen.getByRole('dialog').querySelector('.hd2-drawer-eyebrow')?.textContent
+
+  it('a select row opens its list, with a back keycap and the eyebrow', () => {
+    mount()
+    toList()
+    expect(eyebrow()).toBe('Living Room · Swing')
+    expect(screen.getByRole('button', { name: 'Back' })).toBeInTheDocument()
+    expect(within(list()).getAllByRole('radio').map(radio => radio.textContent)).toEqual(['Auto', 'Up', 'Middle', 'Down', 'Swing', 'Off'])
+    expect(within(list()).getByRole('radio', { checked: true })).toHaveTextContent('Auto')
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('Living Room')
+  })
+
+  it('choosing on the list sends at once and returns after 250 ms', () => {
+    const { intents } = mount()
+    toList()
+    fireEvent.click(within(list()).getByRole('radio', { name: 'Middle' }))
+    expect(intents).toEqual([{ instanceId: id(1), inputKey: 'climate', action: 'setSwing', args: { swing: 'middle' } }])
+    expect(within(list()).getByRole('radio', { checked: true })).toHaveTextContent('Middle')
+    act(() => { vi.advanceTimersByTime(250) })
+    expect(screen.queryByRole('radiogroup', { name: 'Up/down' })).toBeNull()
+    expect(screen.getByRole('button', { name: /Up\/down: / })).toBeInTheDocument()
+  })
+
+  it('Back returns without sending', () => {
+    const { intents } = mount()
+    toList()
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    expect(screen.getByRole('button', { name: 'Up/down: Auto' })).toBeInTheDocument()
+    expect(intents).toEqual([])
+  })
+
+  it('a one-row drawer opens on its list and stays open after a choice', () => {
+    const presets = { sections: [{ label: 'Preset', rows: [choice('Preset', 'setFanMode', 'fanMode', 'fanModes')] }] }
+    const { intents } = mount({ drawer: presets, value: { ...report, fanMode: 'sleep', fanModes: ['normal', 'eco', 'sleep', 'nature', 'breeze', 'turbo'] } })
+    open()
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).queryByRole('button', { name: 'Back' })).toBeNull()
+    const presetList = within(dialog).getByRole('radiogroup', { name: 'Preset' })
+    fireEvent.click(within(presetList).getByRole('radio', { name: 'Turbo' }))
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(intents).toHaveLength(1)
+    expect(within(screen.getByRole('dialog')).getByRole('radiogroup', { name: 'Preset' })).toBeInTheDocument()
+  })
+
+  describe('scroll position', () => {
+    const sizes = { clientHeight: 132, scrollHeight: 264 }
+    const saved = Object.fromEntries(Object.keys(sizes).map(key => [key, Object.getOwnPropertyDescriptor(HTMLElement.prototype, key)]))
+    beforeEach(() => { for (const [key, value] of Object.entries(sizes)) Object.defineProperty(HTMLElement.prototype, key, { configurable: true, get: () => value }) })
+    afterEach(() => { for (const [key, descriptor] of Object.entries(saved)) if (descriptor) Object.defineProperty(HTMLElement.prototype, key, descriptor) })
+    const well = () => list().closest('.hd2-drawer-well') as HTMLElement
+
+    it('the list opens scrolled to centre the current option', () => {
+      mount({ value: { ...report, swing: 'down' } })
+      fireEvent.click(within(open()).getByRole('button', { name: 'Up/down: Down' }))
+      expect(well().scrollTop).toBe(88)
+      expect(well()).toHaveAttribute('data-fade-top')
+      expect(well()).toHaveAttribute('data-fade-bottom')
+    })
+
+    it('clamps to the end of the list', () => {
+      mount({ value: { ...report, swing: 'off' } })
+      fireEvent.click(within(open()).getByRole('button', { name: 'Up/down: Off' }))
+      expect(well().scrollTop).toBe(132)
+      expect(well()).not.toHaveAttribute('data-fade-bottom')
+    })
+
+    it('opens at the top and lights nothing when the current value is not offered', () => { // Review Focus 5
+      mount({ value: { ...report, swing: 'turbo' } })
+      fireEvent.click(within(open()).getByRole('button', { name: 'Up/down: turbo' }))
+      expect(well().scrollTop).toBe(0)
+      expect(within(list()).queryAllByRole('radio', { checked: true })).toHaveLength(0)
+      expect(well()).toHaveAttribute('data-fade-bottom')
+    })
+  })
+
+  it('returns to the root when the open row loses its options', () => { // Review Focus 1
+    const { rerender } = mount()
+    toList()
+    rerender({ ...report, swingModes: [] })
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).queryByRole('radiogroup', { name: 'Up/down' })).toBeNull()
+    expect(within(dialog).getByRole('radiogroup', { name: 'Mode' })).toBeInTheDocument()
+  })
+
+  it('disables the options while the device is unavailable', () => {
+    const { rerender, intents } = mount()
+    toList()
+    rerender(report, undefined, 'stale')
+    for (const radio of within(list()).getAllByRole('radio')) expect(radio).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(within(list()).getByRole('radio', { name: 'Up' }))
+    expect(intents).toEqual([])
+  })
+
+  it('swaps pages without motion when reduced motion is set', () => {
+    const matchMedia = window.matchMedia
+    window.matchMedia = ((query: string) => ({ matches: query.includes('reduce'), media: query, addEventListener() {}, removeEventListener() {} })) as never
+    try {
+      mount()
+      expect(open()).toHaveAttribute('data-motion', 'none')
+    } finally { window.matchMedia = matchMedia }
+  })
+})
+
