@@ -40,4 +40,22 @@ describe("bindResource", () => {
     const bound = bindResource(newWidget(entry), entry, [odd], "control", odd.id, icons)
     expect(bound.settings.icon).toBe(switchDefaults.icon)
   })
+
+  const modeEntry: CatalogEntry = { id: "00000000-0000-4000-8000-000000000002", key: "haku.mode", title: "Mode", manifest: builtins.mode.package }
+  const modeDefaults = v2SettingDefaults(builtins.mode.package.settings)
+  const speed = resource("00000000-0000-4000-8000-00000000000e", "Fan speed")
+  const preset = resource("00000000-0000-4000-8000-00000000000f", "Aircon preset")
+
+  it("clears options and option icons taken from the input when its resource changes", () => {
+    const first = bindResource(newWidget(modeEntry), modeEntry, [speed, preset], "control", speed.id, new Set())
+    const edited = { ...first, settings: { ...first.settings, options: ["Low", "Boost"], icons: { Low: "moon" }, show: "label" } }
+    const rebound = bindResource(edited, modeEntry, [speed, preset], "control", preset.id, new Set())
+    expect(rebound.settings.options).toEqual(modeDefaults.options)
+    expect(rebound.settings.icons).toEqual(modeDefaults.icons)
+    // Settings that don't come from the device stay.
+    expect(rebound.settings.show).toBe("label")
+    // Unbinding clears them too; choosing the same resource again changes nothing.
+    expect(bindResource(edited, modeEntry, [speed, preset], "control", null, new Set()).settings.options).toEqual(modeDefaults.options)
+    expect(bindResource(edited, modeEntry, [speed, preset], "control", speed.id, new Set()).settings.options).toEqual(["Low", "Boost"])
+  })
 })
