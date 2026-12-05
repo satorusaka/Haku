@@ -145,7 +145,8 @@ type Control = { input: string; action: string }
 type SurfaceContent = { content?: V2WidgetNode[]; contentLayout?: 'named' }
 export type V2Axis = 'horizontal' | 'vertical'
 /** A named Haku icon, a bundled asset, the icon a string setting names (ADR-033), or the icon of a repeated choice. */
-export type V2IconRef = { name: V2IconName } | { asset: string } | { setting: string } | { item: 'icon' }
+/** `{ item: 'icon', setting }` takes the Owner's pick for the item in an optionIcons setting, else the item's own icon. */
+export type V2IconRef = { name: V2IconName } | { asset: string } | { setting: string } | { item: 'icon'; setting?: string }
 export type V2WidgetNode = Common & (
   | { type: 'stack'; axis?: 'vertical' | 'horizontal'; gap?: number; align?: 'start' | 'center' | 'end' | 'stretch'; justify?: 'start' | 'center' | 'end' | 'between'; inset?: number; children: V2WidgetNode[] }
   | { type: 'grid'; columns: number; gap?: number; children: V2WidgetNode[] }
@@ -222,7 +223,9 @@ const iconRef = z.union([
   // The icon named by a string setting, so the Owner can pick it (ADR-033). Its default must name a Haku icon.
   z.strictObject({ setting: key }),
   // The icon of the fixed choice a repeat over a list setting is drawing.
-  z.strictObject({ item: z.literal('icon') }),
+  // The icon of the fixed choice a repeat over a list setting is drawing; with `setting`, the Owner's pick for that item in an
+  // optionIcons setting comes first, so a chip and a drawer row over the same options show one icon (ADR-039 amendment).
+  z.strictObject({ item: z.literal('icon'), setting: key.optional() }),
 ])
 const common = {
   id: key.optional(),
@@ -492,9 +495,13 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
     if ('item' in icon) {
       const declared = ctx.itemSource && Object.hasOwn(manifest.settings, ctx.itemSource.setting) ? manifest.settings[ctx.itemSource.setting] : undefined
       if (declared?.kind !== 'list' || !Array.isArray(declared.of.choices)) invalid([...at, 'item'], 'The item icon is the icon of a fixed choice: repeat over a list setting of fixed choices.')
+      if (icon.setting !== undefined) {
+        const picks = Object.hasOwn(manifest.settings, icon.setting) ? manifest.settings[icon.setting] : undefined
+        if (picks?.kind !== 'optionIcons') invalid([...at, 'setting'], `Declare setting ${icon.setting} in settings with kind optionIcons.`)
+      }
     }
     if ('asset' in icon && !Object.hasOwn(icons, icon.asset)) invalid([...at, 'asset'], `Declare icon ${icon.asset} in assets.`)
-    if ('setting' in icon) {
+    if ('setting' in icon && !('item' in icon)) {
       const declared = Object.hasOwn(manifest.settings, icon.setting) ? manifest.settings[icon.setting] : undefined
       if (declared?.kind !== 'icon') invalid([...at, 'setting'], `Declare setting ${icon.setting} in settings with kind icon.`)
     }
