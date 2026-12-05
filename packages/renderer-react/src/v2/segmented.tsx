@@ -124,7 +124,7 @@ export function Segmented({ node, context, path, common, label, track = false }:
   })
   let start = 0
   const thumb = track && rows.length <= 1
-  // While dragged, the option under the thumb is the one lit, so its LED follows the finger.
+  // While dragged, the option under the thumb is the one lit, so its icon and label follow the finger.
   const lit = thumb && drag.index !== undefined ? drag.index : selected
   return <div key={path} {...common} className="hd2-segmented" role="radiogroup" aria-label={label ?? controlLabel(context)} data-path={path}
     data-track={thumb || undefined} {...(thumb && ready ? drag.handlers : {})}>

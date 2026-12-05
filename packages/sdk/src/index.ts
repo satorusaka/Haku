@@ -157,7 +157,7 @@ export const Pair = (first: V2DrawerChoice, second: V2DrawerChoice, options: Whe
 export const DrawerStepper = (label: string, input: string, action: string, value: Expr, range: { min: number; max: number; step?: number },
   options: { unit?: string; limits?: { min?: Expr; max?: Expr; step?: Expr } } & When = {}): V2DrawerRow =>
   ({ kind: 'stepper', label, input, action, value, min: range.min, max: range.max, step: range.step ?? 1, ...options })
-export const DrawerToggle = (label: string, input: string, action: string, value: Expr, options: When = {}): V2DrawerRow =>
+export const DrawerToggle = (label: string, input: string, action: string, value: Expr, options: { icon?: V2IconName } & When = {}): V2DrawerRow =>
   ({ kind: 'toggle', label, input, action, value, ...options })
 export const Section = (label: string | undefined, rows: V2DrawerRow[], options: When = {}): Section =>
   ({ ...(label === undefined ? {} : { label }), rows, ...options })

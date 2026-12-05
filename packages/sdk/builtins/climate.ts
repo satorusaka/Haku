@@ -1,11 +1,12 @@
-import { bind, Choice, defineWidget, item, list, ne, Pair, Section, setting, templates, text } from '../src/index.ts'
+import { bind, Choice, defineWidget, DrawerStepper, DrawerToggle, fromInput, item, list, ne, optionIcons, Pair, Section, setting, templates, text } from '../src/index.ts'
 
 // Climate (HAK-144, ADR-032) for climate.control.v1. 4×4: the power chip, name, state and More button on top; the room temperature
 // beside up to four mode chips in the middle; the fan-mode and target steppers below. 4×2: the board tile, a power chip, More and
 // the room on the left and the target stepper on the right. 2×2 is the 4×2's left half (power, More, name and state); 2×1 is laid
 // out as the Icon Switch, a power toggle with the mode's glyph, the name and the state.
-// The Owner picks and orders the mode chips (never Off). The More drawer (HAK-143) holds every mode the unit offers but off,
-// the fan mode and swing; 2×2 opens it from its More button, and 2×1 by long-press.
+// The Owner picks and orders the mode chips (never Off). The More drawer (HAK-143) holds every setting the unit has: power and
+// the target first, then every mode it offers but off, the fan mode and swing; 2×2 opens it from its More button, and 2×1 by
+// long-press. Mode, fan and swing options show the icon the Owner picked for them, or the default glyph where one fits.
 const modes = [
   { value: 'auto', label: 'Auto', icon: 'climate-auto' as const },
   { value: 'heat', label: 'Heat', icon: 'fire' as const },
@@ -27,26 +28,39 @@ const choice = (label: string, action: string, field: string, list: string, opti
   Choice(label, 'climate', action, bind(`climate.${field}`), `climate.${list}`, options)
 const drawer = {
   sections: [
+    Section(undefined, [
+      DrawerToggle('Power', 'climate', 'setPower', bind('climate.isOn')),
+      DrawerStepper('Target', 'climate', 'setTarget', bind('climate.target'), { min: -100, max: 200, step: 0.5 }, {
+        unit: '°', limits: { min: bind('climate.min'), max: bind('climate.max'), step: bind('climate.step') },
+      }),
+    ]),
     Section('Mode', [choice('Mode', 'setMode', 'mode', 'modes', {
       where: ne(item(), 'off'),
       labels: Object.fromEntries(modes.map(mode => [mode.value, mode.label])),
       icons: Object.fromEntries(modes.map(mode => [mode.value, mode.icon])),
+      iconSetting: 'modeIcons',
     })]),
-    Section('Fan', [choice('Fan', 'setFanMode', 'fanMode', 'fanModes', { labels: { medium: 'Mid' } })]),
+    Section('Fan', [choice('Fan', 'setFanMode', 'fanMode', 'fanModes', { labels: { medium: 'Mid' }, iconSetting: 'fanIcons' })]),
     Section('Swing', [Pair(
-      choice('Up/down', 'setSwing', 'swing', 'swingModes', { labels: swingLabels }),
-      choice('Left/right', 'setSwingHorizontal', 'swingHorizontal', 'swingHorizontalModes', { labels: swingHorizontalLabels }),
+      choice('Up/down', 'setSwing', 'swing', 'swingModes', { labels: swingLabels, icons: { vertical: 'swing-vertical' }, iconSetting: 'swingIcons' }),
+      choice('Left/right', 'setSwingHorizontal', 'swingHorizontal', 'swingHorizontalModes', {
+        labels: swingHorizontalLabels, icons: { horizontal: 'swing-horizontal' }, iconSetting: 'swingHorizontalIcons',
+      }),
     )]),
   ],
 }
 const climate = templates.Climate({ input: 'climate', name: setting('label'), modes: setting('modes'), nameLines: 2 })
 
 export default defineWidget({
-  key: 'haku.climate', release: '1.3.0', title: 'Climate',
+  key: 'haku.climate', release: '1.4.0', title: 'Climate',
   inputs: { climate: 'climate.control.v1' },
   settings: {
     label: text('Name', 'Living Room'),
     modes: list('Modes', modes, { max: 4, default: ['auto', 'heat', 'fan_only', 'cool'], offeredBy: { input: 'climate', field: 'modes' } }),
+    modeIcons: optionIcons('Mode icons', fromInput('climate', 'modes')),
+    fanIcons: optionIcons('Fan icons', fromInput('climate', 'fanModes')),
+    swingIcons: optionIcons('Swing up/down icons', fromInput('climate', 'swingModes')),
+    swingHorizontalIcons: optionIcons('Swing left/right icons', fromInput('climate', 'swingHorizontalModes')),
   },
   drawer,
   layouts: { '4x4': climate['4x4'], '4x2': climate['4x2'], '2x2': climate['2x2'], '2x1': climate['2x1'] },

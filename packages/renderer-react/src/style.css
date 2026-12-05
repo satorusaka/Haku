@@ -782,7 +782,12 @@
 /* The More drawer (HAK-143, ADR-039): centred over the dimmed page, the tile's satin finish, rows in the SPEC-01
    treatment. Rows are at least 44 px; the page swaps by sliding (see the list page below). */
 [data-haku-display-theme].hd2-drawer-layer { position: fixed; inset: 0; z-index: 50; pointer-events: none; }
-[data-haku-display-theme] .hd2-drawer-dim { position: fixed; inset: 0; background: #000000a6; pointer-events: auto; }
+/* The dim matches coss ui's modal backdrop: black at 32% over an 8 px blur. A low-power display skips the blur, which is
+   costly on small hardware, and dims harder (65%) so the drawer still stands clear of the page. */
+[data-haku-display-theme] .hd2-drawer-dim {
+  position: fixed; inset: 0; background: #00000052; pointer-events: auto; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+}
+[data-haku-display-theme][data-low-power] .hd2-drawer-dim { background: #000000a6; -webkit-backdrop-filter: none; backdrop-filter: none; }
 [data-haku-display-theme] .hd2-drawer {
   position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: auto;
   box-sizing: border-box; display: flex; flex-direction: column; width: var(--hd2-drawer-width, 462px); max-height: calc(100vh - 80px);
@@ -801,6 +806,15 @@
 }
 [data-haku-display-theme] .hd2-drawer-title { flex: 1; margin: 0; font-size: 17px; font-weight: 500; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-haku-display-theme] .hd2-drawer-body { display: flex; flex-direction: column; gap: 14px; min-height: 0; overflow: hidden; padding: 12px 18px 18px; }
+/* The root page scrolls when its rows outgrow the screen (a 480 px display with every Climate setting), fading at the
+   side that has more, as the list well does. */
+[data-haku-display-theme] .hd2-drawer-body[data-scroll] {
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; --hd2-fade: 28px;
+}
+[data-haku-display-theme] .hd2-drawer-body[data-scroll] > * { flex: none; }
+[data-haku-display-theme] .hd2-drawer-body[data-fade-top] { mask: linear-gradient(transparent, #000 var(--hd2-fade)); }
+[data-haku-display-theme] .hd2-drawer-body[data-fade-bottom] { mask: linear-gradient(#000 calc(100% - var(--hd2-fade)), transparent); }
+[data-haku-display-theme] .hd2-drawer-body[data-fade-top][data-fade-bottom] { mask: linear-gradient(transparent, #000 var(--hd2-fade), #000 calc(100% - var(--hd2-fade)), transparent); }
 [data-haku-display-theme] .hd2-drawer-section { display: flex; flex-direction: column; gap: 8px; }
 [data-haku-display-theme] .hd2-drawer-section-label,
 [data-haku-display-theme] .hd2-drawer-caption {
@@ -830,7 +844,7 @@
 [data-haku-display-theme] .hd2-drawer-row { position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 [data-haku-display-theme] .hd2-drawer-row:is([data-row="stepper"], [data-row="toggle"]) { flex-direction: row; align-items: center; justify-content: space-between; min-height: 44px; }
 [data-haku-display-theme] .hd2-drawer-label { font-size: 15px; }
-/* A short choice: the recessed track, a raised thumb on the lit option, its LED under the label. */
+/* A short choice: the recessed track, a raised thumb on the lit option, its icon (filled) over the label. */
 [data-haku-display-theme] .hd2-drawer .hd2-segmented {
   position: relative; box-sizing: border-box; flex: none; min-height: 44px; padding: 3px; border-radius: 12px; background: var(--hd2-drawer-well); box-shadow: inset 0 2px 5px var(--hd2-drawer-inset);
 }
@@ -855,10 +869,10 @@
   background: linear-gradient(var(--hd2-drawer-thumb-top), var(--hd2-drawer-thumb-bottom)); box-shadow: inset 0 1px var(--hd2-drawer-thumb-highlight), 0 2px 4px #00000059 !important;
 }
 [data-haku-display-theme] .hd2-drawer .hd2-segment-label { text-transform: uppercase; font: 500 10px/1 "Geist Mono Variable", ui-monospace, monospace; letter-spacing: 0.06em; }
-[data-haku-display-theme] .hd2-drawer .hd2-segment-label::before {
-  content: ""; display: block; width: 5px; height: 5px; margin: 0 auto 5px; border-radius: 50%; background: var(--hd2-drawer-led-off);
-}
-[data-haku-display-theme] .hd2-drawer .hd2-segment[data-lit] .hd2-segment-label::before { background: var(--hd2-accent); box-shadow: var(--hd2-led-glow); }
+/* Each option's icon over its label, as the Segmented Control widget draws them; the lit one fills. No icon, the label alone. */
+[data-haku-display-theme] .hd2-drawer .hd2-segment[data-show="both"] { gap: 4px; padding-block: 6px; }
+[data-haku-display-theme] .hd2-drawer .hd2-segment[data-show="both"] .hd2-icon { width: 18px; height: 18px; }
+[data-haku-display-theme] .hd2-drawer .hd2-segment[data-show="both"] .hd2-segment-label { font: 500 10px/1 "Geist Mono Variable", ui-monospace, monospace; }
 [data-haku-display-theme] .hd2-drawer .hd2-segment[aria-disabled] { opacity: 0.5; cursor: default; }
 /* A long choice: a raised select row, its caption over the value, and the next-page keycap recessed at its end. */
 [data-haku-display-theme] .hd2-drawer-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -869,7 +883,8 @@
 }
 [data-haku-display-theme] .hd2-drawer-select-text { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0; }
 [data-haku-display-theme] .hd2-drawer-select-value { overflow: hidden; font-size: 15px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-[data-haku-display-theme] .hd2-drawer-select .hd2-drawer-key { width: 36px; height: 36px; background: var(--hd2-drawer-well); box-shadow: inset 0 2px 5px var(--hd2-drawer-inset); }
+/* The next-page chevron is the bare glyph: the whole row is the target, so it needs no key of its own. */
+[data-haku-display-theme] .hd2-drawer-select .hd2-drawer-key { width: 36px; height: 36px; background: none; box-shadow: none; color: var(--hd2-secondary); }
 [data-haku-display-theme] .hd2-drawer-select:disabled { opacity: 0.5; cursor: default; }
 [data-haku-display-theme] .hd2-drawer-stepper { display: flex; align-items: center; gap: 8px; }
 [data-haku-display-theme] .hd2-drawer-stepper-value { min-width: 64px; font-size: 17px; font-variant-numeric: tabular-nums; text-align: center; }
@@ -878,8 +893,10 @@
   background: var(--hd2-drawer-well); box-shadow: inset 0 2px 5px var(--hd2-drawer-inset);
 }
 [data-haku-display-theme] .hd2-drawer-switch:disabled { opacity: 0.5; cursor: default; }
-[data-haku-display-theme] .hd2-drawer-led { width: 8px; height: 8px; border-radius: 50%; background: var(--hd2-drawer-led-off); }
-[data-haku-display-theme] .hd2-drawer-led[data-lit] { background: var(--hd2-accent); box-shadow: var(--hd2-led-glow); }
+/* The switch shows its glyph (Power's power sign): outline and secondary when off, filled in the accent when on. */
+[data-haku-display-theme] .hd2-drawer-switch { color: var(--hd2-secondary); transition: color 120ms ease-out; }
+[data-haku-display-theme] .hd2-drawer-switch .hd2-icon { width: 22px; height: 22px; color: currentColor; }
+[data-haku-display-theme] .hd2-drawer-switch[aria-checked="true"] { color: var(--hd2-accent); }
 /* A row's own failure: the tile's mark, at the row's top-right corner. */
 [data-haku-display-theme] .hd2-drawer .hd2-drawer-status {
   inset: 0 0 auto auto; display: grid; place-items: center; width: 12px; height: 12px; padding: 0; background: none; font-size: 0;
@@ -895,8 +912,9 @@
   overflow: hidden; color: var(--hd2-tertiary); font: 500 10px/1.2 "Geist Mono Variable", ui-monospace, monospace;
   letter-spacing: 0.06em; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap;
 }
-/* A list page's back key takes the leading place, its glyph 20 px in. */
+/* A list page's back key takes the leading place: bare like ✕, its chevron larger (32 px; the caret is a narrow glyph) so it reads as the way out. */
 [data-haku-display-theme] .hd2-drawer-header:has(> .hd2-drawer-key:first-child) { padding-inline-start: 8px; }
+[data-haku-display-theme] .hd2-drawer-key[data-back] .hd2-icon { width: 32px; height: 32px; }
 /* The root page names what the widget is under its title ("Climate"). */
 [data-haku-display-theme] .hd2-drawer-subtitle {
   overflow: hidden; color: var(--hd2-tertiary); font-size: 12px; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap;
@@ -914,7 +932,8 @@
   transition: opacity 180ms ease-out, transform 180ms ease-out, height 250ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 [data-haku-display-theme] .hd2-drawer:is([data-starting-style], [data-ending-style]) { opacity: 0; transform: translate(-50%, -48%); }
-[data-haku-display-theme] .hd2-drawer-dim { transition: opacity 180ms ease-out; }
+[data-haku-display-theme] .hd2-drawer-dim { transition: opacity 200ms ease-out; }
+[data-haku-display-theme] .hd2-drawer-dim[data-motion="none"] { transition: none; }
 [data-haku-display-theme] .hd2-drawer-dim:is([data-starting-style], [data-ending-style]) { opacity: 0; }
 /* The options in a recessed well; past its height the list scrolls inside it, with a fade on each side that has more.
    The well itself stays solid, edge and inset shadow included: only the scroller inside fades, so options melt into the
@@ -941,7 +960,9 @@
   background: linear-gradient(var(--hd2-drawer-thumb-top), var(--hd2-drawer-thumb-bottom)); color: var(--hd2-primary); font-weight: 500;
   box-shadow: inset 0 1px var(--hd2-drawer-thumb-highlight), 0 2px 4px #00000059;
 }
-[data-haku-display-theme] .hd2-drawer-option .hd2-drawer-led { width: 5px; height: 5px; }
+/* The option's icon leads its row, filled when lit. A list where some options have icons keeps every label aligned. */
+[data-haku-display-theme] .hd2-drawer-option-icon { flex: none; display: grid; place-items: center; width: 20px; height: 20px; }
+[data-haku-display-theme] .hd2-drawer-option-icon .hd2-icon { width: 20px; height: 20px; }
 [data-haku-display-theme] .hd2-drawer-option[aria-disabled] { opacity: 0.5; cursor: default; }
 [data-haku-display-theme] .hd2-drawer-option:active:not([aria-disabled]):not([data-lit]) { background: color-mix(in oklch, var(--hd2-pressed-bottom) 70%, transparent); }
 [data-haku-display-theme] .hd2-drawer-body:has(> .hd2-drawer-well), [data-haku-display-theme] .hd2-drawer-section:has(> .hd2-drawer-well) { min-height: 0; }

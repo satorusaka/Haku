@@ -1,6 +1,6 @@
 // The More drawer's rows (HAK-143). The widget says what each row is; these draw it in the SPEC-01 treatment: a
 // recessed track with a raised thumb for a short choice, a raised select row with a next-page keycap for a long one,
-// keycaps for a stepper and a lit switch for a toggle. Each row sends its change at once, as the tile does.
+// keycaps for a stepper and a switch drawn as its glyph for a toggle. Each row sends its change at once, as the tile does.
 import { useEffect, useRef, type ReactNode } from 'react'
 import type { V2Drawer, V2DrawerChoice, V2DrawerRow } from '@haku/contracts'
 import { feedbackFor, feedbackKey, statusTone } from '../index.tsx'
@@ -79,13 +79,13 @@ export function currentLabel(choice: Choice, current: unknown) {
   return choice.options.find(option => option.value === current)?.label ?? (current === null || current === undefined ? '—' : display(current))
 }
 
-/** A short choice: a recessed track with a raised thumb, the option lit, sent at once. */
+/** A short choice: a recessed track with a raised thumb, each option its icon over its label, sent at once. */
 function ChoiceTrack({ choice, context }: { choice: Choice; context: Context }) {
   const { row } = choice
   return <div className="hd2-drawer-row" data-row="choice" data-look="track">
     {/* The section label names a row that is its section's only subject (Mode under MODE); otherwise the row says its own. */}
     {row.label !== choice.section && <span className="hd2-drawer-caption" aria-hidden>{row.label}</span>}
-    <Segmented node={choiceNode(row, trackLimit)} context={context} path={choice.path} common={{}} label={row.label} track />
+    <Segmented node={{ ...choiceNode(row, trackLimit), show: 'both' }} context={context} path={choice.path} common={{}} label={row.label} track />
     <RowStatus context={context} input={row.input} action={row.action} />
   </div>
 }
@@ -170,7 +170,7 @@ function ToggleRow({ row, context }: { row: Extract<V2DrawerRow, { kind: 'toggle
     <span className="hd2-drawer-label">{row.label}</span>
     <button type="button" role="switch" className="hd2-drawer-switch" aria-label={row.label} aria-checked={isOn} disabled={!live}
       onClick={() => { if (live) context.onIntent?.({ instanceId: context.widget.id, inputKey: row.input, action: row.action, args: { [arg!]: !isOn } }) }}>
-      <span className="hd2-drawer-led" aria-hidden data-lit={isOn || undefined} />
+      <Icon data={namedIcons[row.icon ?? 'power']} weight={isOn ? 'fill' : 'regular'} />
     </button>
     <RowStatus context={context} input={row.input} action={row.action} />
   </div>

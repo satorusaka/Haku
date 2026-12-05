@@ -193,19 +193,21 @@ A segmented node can set `showSetting` to the name of a fixed, non-nullable `cho
 
 | Row | Holds | Draws as |
 | --- | --- | --- |
-| `choice` | `label`, `input`, `action`, `value`, `options`, and optional `where`, `labels`, `icons`, `iconSetting`, under the `segmented` rules | A segmented track for up to 5 options; a select row that opens a list page for 6 or more |
+| `choice` | `label`, `input`, `action`, `value`, `options`, and optional `where`, `labels`, `icons`, `iconSetting`, under the `segmented` rules | A segmented track (icon over label) for up to 5 options; a select row that opens a list page for 6 or more |
 | `pair` | Two `choice` rows | Two select rows side by side; one half alone draws full width |
 | `stepper` | `label`, `input`, `action`, `value`, `min`, `max`, optional `step` (1), `unit`, `limits` | Label, value and − / + keycaps |
-| `toggle` | `label`, `input`, `action`, `value` | Label and a lit switch |
+| `toggle` | `label`, `input`, `action`, `value`, optional `icon` (`power`) | Label and a switch showing the icon, filled when on |
 
 - **Limits:** at most 4 sections and 8 rows (a `pair` counts as 2). Section and row labels are at most 24 characters.
 - **Visibility:** every section and row may take `when`. A row also hides when the unit doesn't take its action or a choice has no options; a section with no rows left hides.
 - **Title:** `title`, else the widget's `label` setting as the tile shows it.
 - **Sending:** each change is sent at once, as on the tile. Pending values and failure marks are kept per input and action.
+- **Every setting:** list every setting the widget has, the ones on the tile too, so a small layout without them can still reach them.
+- **Icons:** a choice's icons resolve as a segmented control's: the Owner's pick in `iconSetting`, then the device's, then `icons`. Point a segmented control and a drawer row over the same options at one `optionIcons` setting so the Owner picks each icon once.
 
 A layout opens the drawer with `{ "type": "more" }`, a glyph button named "More settings for" the title. Validation rejects a `more` node without a `drawer` ("Declare a drawer for the More button to open."), a second one in a layout ("A layout has at most one More button.") and one inside a control's `content`. Long-press (500 ms, held still) opens the drawer from any layout of a widget that has one, except on a stepper's − and +, which keep hold-to-repeat. With no visible rows the button hides and long-press does nothing.
 
-`@haku/sdk` builds these with `More()`, `Section(label, rows, { when })`, `Choice(label, input, action, value, options, { where, labels, icons, iconSetting, when })`, `Pair(first, second)`, `DrawerStepper(label, input, action, value, { min, max, step }, { unit, limits })` and `DrawerToggle(label, input, action, value)`, passed to `defineWidget` as `drawer: { sections: [...] }`.
+`@haku/sdk` builds these with `More()`, `Section(label, rows, { when })`, `Choice(label, input, action, value, options, { where, labels, icons, iconSetting, when })`, `Pair(first, second)`, `DrawerStepper(label, input, action, value, { min, max, step }, { unit, limits })` and `DrawerToggle(label, input, action, value, { icon })`, passed to `defineWidget` as `drawer: { sections: [...] }`.
 
 ### Visual change for packages published before ADR-032
 

@@ -211,7 +211,8 @@ export type V2DrawerRow = V2DrawerChoice
   | { kind: 'pair'; rows: [V2DrawerChoice, V2DrawerChoice]; when?: V2Expression }
   | (Control & { kind: 'stepper'; label: string; value: V2Expression; min: number; max: number; step: number; unit?: string
     limits?: { min?: V2Expression; max?: V2Expression; step?: V2Expression }; when?: V2Expression })
-  | (Control & { kind: 'toggle'; label: string; value: V2Expression; when?: V2Expression })
+  /** A switch drawn as its glyph (`icon`, `power` unless given), filled and lit when on. */
+  | (Control & { kind: 'toggle'; label: string; value: V2Expression; icon?: V2IconName; when?: V2Expression })
 /** The More drawer: sections of rows, titled by the tile's label unless `title` says otherwise. */
 export type V2Drawer = { title?: V2Expression; sections: { label?: string; when?: V2Expression; rows: V2DrawerRow[] }[] }
 
@@ -356,7 +357,10 @@ const drawerRow = z.discriminatedUnion('kind', [
     unit: boundedText(8).optional(), limits: z.strictObject({ min: expression.optional(), max: expression.optional(), step: expression.optional() }).optional(),
     when: expression.optional(),
   }),
-  z.strictObject({ kind: z.literal('toggle'), label: drawerLabel, ...control, value: expression, when: expression.optional() }),
+  z.strictObject({
+    kind: z.literal('toggle'), label: drawerLabel, ...control, value: expression,
+    icon: z.enum(v2IconNames, { error: 'Use a name from the Haku icon set (v2IconNames).' }).optional(), when: expression.optional(),
+  }),
 ])
 const drawer = z.strictObject({
   title: expression.optional(),
