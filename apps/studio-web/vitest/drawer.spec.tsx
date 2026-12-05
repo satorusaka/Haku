@@ -75,6 +75,14 @@ describe('More drawer', () => {
     expect(within(dialog).getByRole('button', { name: 'Left/right: Center' })).toBeInTheDocument()
   })
 
+  it('a full-width select row under its own section name drops the repeated caption; a pair half keeps its own', () => {
+    mount({ value: { ...report, modes: ['off', 'auto', 'cool', 'dry', 'fan_only', 'heat', 'heat_cool'] } })
+    const dialog = open()
+    const mode = within(dialog).getByRole('button', { name: 'Mode: Cool' })
+    expect(mode.querySelector('.hd2-drawer-caption')).toBeNull()
+    expect(within(dialog).getByRole('button', { name: 'Up/down: Auto' }).querySelector('.hd2-drawer-caption')).toHaveTextContent('Up/down')
+  })
+
   it('hides a row whose options are empty and a section left with no rows', () => {
     mount({ value: { ...report, fanModes: [] } })
     const dialog = open()

@@ -78,7 +78,7 @@ export function MoreDrawer({ title, sections, context, open, onOpenChange, dismi
                 <span className="hd2-drawer-title" aria-hidden>{listed.row.label}</span>
               </span>
             </> : <Dialog.Title className="hd2-drawer-title">{title}</Dialog.Title>}
-            <Dialog.Close className="hd2-drawer-key" data-plain aria-label="Close"><Icon data={namedIcons.cancel} /></Dialog.Close>
+            <Dialog.Close className="hd2-drawer-key" data-plain aria-label="Close"><Icon data={namedIcons.plus} /></Dialog.Close>
           </header>
           <div className="hd2-drawer-body" key={listed ? listed.path : 'root'} data-page={listed ? 'list' : 'root'}>
             {single ? <section className="hd2-drawer-section" aria-label={single.section}>

@@ -93,7 +93,8 @@ export function SelectRow({ choice, context, onOpen, half }: { choice: Choice; c
   const body = <button type="button" className="hd2-drawer-select" aria-label={`${row.label}: ${value}`} disabled={!ready(context, row.input)}
     onClick={() => onOpen(choice.path)}>
     <span className="hd2-drawer-select-text">
-      <span className="hd2-drawer-caption">{row.label}</span>
+      {/* As on the track: a full-width row that is its section's only subject lets the section label name it. */}
+      {(half || row.label !== choice.section) && <span className="hd2-drawer-caption">{row.label}</span>}
       <span className="hd2-drawer-select-value">{value}</span>
     </span>
     <span className="hd2-drawer-key" data-icon="chevron-right" aria-hidden><Icon data={namedIcons['chevron-right']} /></span>

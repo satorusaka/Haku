@@ -18,7 +18,7 @@ const pkg = (key: string, capability: string, layouts: Record<string, V2WidgetNo
   layouts: Object.entries(layouts).map(([footprint, root]) => ({ footprint, root })),
 })
 
-type Tile = { name: string; col: number; row: number; cols: number; rows: number; pkg: V2WidgetPackage; value?: unknown; actions?: string[]; label?: string; input?: string; settings?: Record<string, unknown>; iconSize?: number; nextArtwork?: string }
+export type Tile = { name: string; col: number; row: number; cols: number; rows: number; pkg: V2WidgetPackage; value?: unknown; actions?: string[]; label?: string; input?: string; settings?: Record<string, unknown>; iconSize?: number; nextArtwork?: string }
 const builtin = (key: keyof typeof builtins) => builtins[key].package
 const hourAt = (hour: number) => `2026-11-21T${String(hour).padStart(2, '0')}:00:00`
 /** A weather.forecast.v1 report with hours given as [hour, temperature, chance of rain], in the display's local time. */
@@ -38,7 +38,7 @@ export const homeTiles: Tile[] = [
   { name: 'Climate', col: 4, row: 2, cols: 4, rows: 2, pkg: builtin('climate'), input: 'climate', label: 'Living Room',
     value: { isOn: true, mode: 'cool', modes: ['off', 'cool', 'dry', 'fan_only'], action: 'cooling', current: 33.5, target: 24, unit: '°C', min: 16, max: 30, step: 0.5,
       fanMode: 'auto', fanModes: ['auto', 'low', 'high'], swing: 'off', swingModes: ['off', 'vertical'], swingHorizontal: null, swingHorizontalModes: [] },
-    actions: ['setPower', 'setTarget'] },
+    actions: ['setPower', 'setTarget', 'setMode', 'setFanMode'] },
   { name: 'Bedroom blinds', col: 8, row: 2, cols: 2, rows: 2, pkg: pkg('blinds', 'fixture.level.v1', only(Slider({ input: 'x', action: 'setLevel', value: bind('x.level'), range: { min: 0, max: 100 }, name: setting('label'), icon: 'blinds' }), '2x2')),
     value: { level: 60 }, actions: ['setLevel'], label: 'Bedroom blinds' },
   { name: 'Media', col: 0, row: 4, cols: 4, rows: 2, pkg: builtin('media'), input: 'media',
