@@ -378,6 +378,10 @@ test('Climate 1.4.0 opens power, target, mode, fan and swing in its drawer', () 
   assert.deepEqual(top.rows.map(row => [row.kind, row.label, row.action]), [['toggle', 'Power', 'setPower'], ['stepper', 'Target', 'setTarget']])
   assert.deepEqual(top.rows[1].limits, { min: { bind: 'climate.min' }, max: { bind: 'climate.max' }, step: { bind: 'climate.step' } })
   // One icon setting per choice, read the same way as a segmented control's (pick, then reported, then fixed).
+  // The 4×4 mode chips read the same setting, so a mode shows one icon on the tile and in the drawer.
+  const chips = findNodes(layout('4x4'), node => node.type === 'button' && node.action === 'setMode')
+  assert.ok(chips.length > 0)
+  for (const chip of chips) assert.deepEqual(chip.icon, { item: 'icon', setting: 'modeIcons' })
   assert.deepEqual([mode.rows[0].iconSetting, fan.rows[0].iconSetting, ...swing.rows[0].rows.map(row => row.iconSetting)],
     ['modeIcons', 'fanIcons', 'swingIcons', 'swingHorizontalIcons'])
   for (const [key, field] of [['modeIcons', 'modes'], ['fanIcons', 'fanModes'], ['swingIcons', 'swingModes'], ['swingHorizontalIcons', 'swingHorizontalModes']]) {

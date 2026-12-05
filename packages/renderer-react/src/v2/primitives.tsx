@@ -58,7 +58,14 @@ export function Icon({ data, weight = 'regular', label, color, size, switchCue, 
 /** An icon's drawing: a named Haku icon, a bundled asset, or the Haku icon a setting names (its default when unknown). */
 export function iconFor(icon: V2IconRef, context: Context) {
   if ('name' in icon) return namedIcons[icon.name as keyof typeof namedIcons]
-  if ('item' in icon) return context.scope.itemIcon ? namedIcons[context.scope.itemIcon as keyof typeof namedIcons] : undefined
+  if ('item' in icon) {
+    // The Owner's pick for this item in an optionIcons setting, when the ref names one, else the fixed choice's icon.
+    const picks = icon.setting === undefined ? undefined : context.scope.settings[icon.setting]
+    const picked = picks && typeof picks === 'object' && !Array.isArray(picks) && typeof context.scope.item === 'string'
+      ? (picks as Record<string, unknown>)[context.scope.item] : undefined
+    const name = typeof picked === 'string' && Object.hasOwn(namedIcons, picked) ? picked : context.scope.itemIcon
+    return name ? namedIcons[name as keyof typeof namedIcons] : undefined
+  }
   if ('setting' in icon) {
     const named = (value: unknown) => typeof value === 'string' && Object.hasOwn(namedIcons, value) ? namedIcons[value as keyof typeof namedIcons] : undefined
     return named(context.scope.settings[icon.setting]) ?? named(v2SettingDefaults(context.manifest.settings)[icon.setting])
