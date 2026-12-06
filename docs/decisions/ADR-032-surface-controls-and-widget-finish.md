@@ -149,3 +149,14 @@ The platform checks touch fit against the tile's actual CSS size at its display 
 ## Amendment, 5 December 2026: names on small tiles
 
 Named surface controls can use two name lines with the existing type ramp. A 2×1 control with `contentLayout: "named"` has 6 px block insets at reference zoom. The name sits beside the icon, with a separate line for the state or reading. If the calibrated height cannot hold both name lines, the name uses one complete line. A named 2×2 stepper reserves width for its plus glyph. See the [SDK presentation specification](../sdk/presentation.md#authoring-and-primitives) for the template option and [widget catalog](../design/widget-catalog.md#names-on-small-tiles) for built-in coverage.
+
+## Amendment, 6 December 2026: superellipse corners
+
+Accepted by the project owner on 6 December 2026. Where the browser draws CSS `corner-shape` (Chrome and Edge 139 and later, which covers the Chromium kiosk), rounded rectangles use the squircle curve, `superellipse(2)`. A squircle at the same radius looks almost square, so its radius grows by a boost of 1.75: at that size it removes about as much of the corner as a circular corner does. Browsers without `corner-shape` (Safari and Firefox today) keep circular corners at today's radii, and nothing else changes for them.
+
+- The boost multiplies the corner size the display already computes from the grid scale and the Corners setting, so every scale and every Corners step keeps its meaning. The renderer exposes the drawn radii as `--hd2-corner` and `--hd2-corner-inner`. `--hd2-corner-boost` is 1.75 under `@supports (corner-shape: squircle)` and 1 elsewhere.
+- Only a named list of rounded rectangles takes the curve: tiles and their rims, wells, inner buttons and steppers, images, rounded-square shapes, the More drawer and its controls, the widget placeholder and runtime panels, and the Display Runtime Settings page. Capsules, circles and pills stay round, because a squircle with a capsule's radius draws a flat-ended rectangle, not a pill.
+- `corner-shape` is not inherited, so an overlay that copies its parent's radius with `border-radius: inherit` also takes `corner-shape: inherit`.
+- Low-power displays keep squircles. Low power still drops the blur, the second shadow and the glows.
+- Studio's previews use the renderer and match the display in the same browser. The editor's selection, hover, attention, parked and drop outlines and the resize handle take the same shape and boost.
+

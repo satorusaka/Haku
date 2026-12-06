@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { defaultDisplayStyle, hexToOklch, litColors, referenceCellPitch, rampColor, styleVariables, tintColor } from '../src/v2/style.ts'
+import { readFileSync } from 'node:fs'
+import { defaultDisplayStyle, hexToOklch, litColors, referenceCellPitch, rampColor, squircleCornerBoost, styleVariables, tintColor } from '../src/v2/style.ts'
 import { display, evaluate, repeatEntries, settingValues } from '../src/v2/expressions.ts'
 
 test('sizes scale with the cell pitch, so a widget looks the same at every zoom (ADR-028)', () => {
@@ -13,6 +14,19 @@ test('sizes scale with the cell pitch, so a widget looks the same at every zoom 
   // The touch target is the 1u cell (ADR-032 guideline) and never goes below 44 px.
   assert.equal(base['--hd2-touch'], base['--hd2-cell'])
   assert.equal(styleVariables({ ...defaultDisplayStyle, cellPitch: 40 })['--hd2-touch'], '44px')
+})
+
+test('squircle corners keep the grid scale and the Corners setting, boosted only where corner-shape is drawn (ADR-032)', () => {
+  const corners = style => styleVariables({ ...defaultDisplayStyle, ...style })
+  assert.equal(corners({})['--hd2-corner'], 'calc(16px * var(--hd2-corner-boost, 1))')
+  assert.equal(corners({})['--hd2-corner-inner'], 'calc(10px * var(--hd2-corner-boost, 1))')
+  assert.equal(corners({ cornerScale: 1.5 })['--hd2-corner'], 'calc(24px * var(--hd2-corner-boost, 1))')
+  assert.equal(corners({ cornerScale: 0.5, cellPitch: referenceCellPitch * 2 })['--hd2-corner'], 'calc(16px * var(--hd2-corner-boost, 1))')
+  // style.css sets the same boost under @supports (corner-shape: squircle), and 1 everywhere else.
+  const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8')
+  assert.match(css, /:root, \[data-haku-display-theme\] \{ --hd2-corner-boost: 1; \}/)
+  const supported = css.match(/@supports \(corner-shape: squircle\) \{\s*:root, \[data-haku-display-theme\] \{ --hd2-corner-boost: ([\d.]+); \}/)
+  assert.equal(Number(supported?.[1]), squircleCornerBoost)
 })
 
 test('appearance, surface and Low power set the chassis (ADR-027, ADR-030)', () => {

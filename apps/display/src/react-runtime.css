@@ -13,7 +13,7 @@ body { margin: 0; background: #0b0c0e; }
 @media (prefers-reduced-motion: reduce) { .react-display-progress { animation: none; opacity: 0.6; } }
 .react-display button, .react-display select { font: inherit; }
 .react-display-message button, .react-display-settings button, .react-display-settings select {
-  min-height: 44px; border: 1px solid var(--hd-edge); background: var(--hd-chassis); color: var(--hd-text); border-radius: 8px; padding: 0 14px;
+  min-height: 44px; border: 1px solid var(--hd-edge); background: var(--hd-chassis); color: var(--hd-text); border-radius: calc(8px * var(--hd2-corner-boost, 1)); corner-shape: squircle; padding: 0 14px;
 }
 .react-display button:not([data-slot]):focus-visible, .react-display select:focus-visible { outline: 2px solid var(--hd-led); outline-offset: 3px; }
 .react-display-status { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; border: 1px solid var(--hd-edge); border-radius: 100px; background: color-mix(in srgb, var(--hd-chassis) 82%, transparent); backdrop-filter: blur(12px); color: var(--hd-text); padding: 6px 14px; font-size: 13px; white-space: nowrap; }
@@ -29,12 +29,12 @@ body { margin: 0; background: #0b0c0e; }
 @supports not (backdrop-filter: blur(1px)) { .react-display-status { background: var(--hd-chassis); } }
 /* Screen size mismatch (R18): outline the calibrated area. */
 .react-display-viewport[data-mismatch] { outline: 1px dashed var(--hd-edge); outline-offset: 0; }
-.react-display-placeholder { box-sizing: border-box; display: grid; align-content: center; padding: 8px; width: 100%; height: 100%; border-radius: 16px; background: var(--hd-chassis); overflow: hidden; }
+.react-display-placeholder { box-sizing: border-box; display: grid; align-content: center; padding: 8px; width: 100%; height: 100%; border-radius: var(--hd2-corner, 16px); corner-shape: squircle; background: var(--hd-chassis); overflow: hidden; }
 .react-display-placeholder small { color: var(--hd-label); }
 
 /* Device settings (R13): a glass sheet that drops from the top edge. */
 .react-display-settings { box-sizing: border-box; width: min(380px, calc(100vw - 32px)); max-height: calc(100dvh - 24px); margin: 12px auto auto; overflow: auto;
-  border: 1px solid var(--hd-edge); border-radius: 18px; background: color-mix(in srgb, var(--hd-chassis) 92%, transparent); color: var(--hd-text); padding: 20px 22px 14px; }
+  border: 1px solid var(--hd-edge); border-radius: calc(18px * var(--hd2-corner-boost, 1)); corner-shape: squircle; background: color-mix(in srgb, var(--hd-chassis) 92%, transparent); color: var(--hd-text); padding: 20px 22px 14px; }
 .react-display-settings[open] { animation: react-display-sheet 180ms ease-out; }
 @keyframes react-display-sheet { from { transform: translateY(-16px); opacity: 0 } }
 @media (prefers-reduced-motion: reduce) { .react-display-settings[open] { animation: none; } }
@@ -51,10 +51,10 @@ body { margin: 0; background: #0b0c0e; }
 .react-display-calibration { box-sizing: border-box; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0;
   display: grid; place-items: center; color: var(--hd-text);
   background-color: var(--hd-canvas); background-image: linear-gradient(var(--hd-edge) 1px, transparent 1px), linear-gradient(90deg, var(--hd-edge) 1px, transparent 1px); }
-.react-display-calibration section { display: grid; gap: 12px; width: min(480px, calc(100vw - 64px)); padding: 22px; border: 1px solid var(--hd-edge); border-radius: 18px; background: var(--hd-chassis); }
+.react-display-calibration section { display: grid; gap: 12px; width: min(480px, calc(100vw - 64px)); padding: 22px; border: 1px solid var(--hd-edge); border-radius: calc(18px * var(--hd2-corner-boost, 1)); corner-shape: squircle; background: var(--hd-chassis); }
 .react-display-calibration h2 { margin: 0; font-size: 22px; font-weight: 400; }
 .react-display-calibration p { margin: 0; }
-.react-display-calibration button { min-height: 52px; border: 1px solid var(--hd-edge); border-radius: 12px; background: var(--hd-chassis); color: var(--hd-text); }
+.react-display-calibration button { min-height: 52px; border: 1px solid var(--hd-edge); border-radius: calc(12px * var(--hd2-corner-boost, 1)); corner-shape: squircle; background: var(--hd-chassis); color: var(--hd-text); }
 .react-display-calibration button[aria-pressed="true"] { border-color: var(--hd-led); }
 .react-display-corner { position: fixed; width: 22px; height: 22px; border: 0 solid var(--hd-led); }
 .react-display-corner[data-corner="top-left"] { top: 10px; left: 10px; border-width: 3px 0 0 3px; }

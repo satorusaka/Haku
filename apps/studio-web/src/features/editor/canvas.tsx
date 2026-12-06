@@ -1,5 +1,5 @@
 import { ReactFlow, useReactFlow, useViewport, type Node, type NodeProps, type NodeChangeset, type OnNodeDrag, type Viewport } from "@xyflow/react"
-import { DisplayGrid, DisplaySurface, referenceCellPitch, type DisplayStyle } from "@haku/renderer-react"
+import { DisplayGrid, DisplaySurface, referenceCellPitch, squircleCornerBoost, supportsSquircleCorners, type DisplayStyle } from "@haku/renderer-react"
 import { gridPitch, gridRect, gridMetrics, pageProfile, v2LayoutShape, type GridProfile, type Orientation, type V1Background, type V1Configuration } from "@haku/contracts"
 import { cloneElement, Fragment, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react"
 import type React from "react"
@@ -234,11 +234,21 @@ type WidgetNode = Node<{
   ringOffset?: number
   style?: DisplayStyle
 }, "widget">
-type DropNode = Node<{ invalid: boolean; label?: string; issue?: string; radius: number }, "drop">
+type DropNode = Node<{ invalid: boolean; label?: string; issue?: string; corner: Corner }, "drop">
 type EditorNode = PageNode | WidgetNode | DropNode
 
 /** Widget corner radius in display pixels. */
 const widgetRadius = 16
+
+/**
+ * A widget's corner as the display draws it: its radius in display pixels and its shape. Where the browser draws
+ * corner-shape, a rounded rectangle is a squircle at squircleCornerBoost × the radius (ADR-032), so the outlines take
+ * the same shape and size; capsules stay round.
+ */
+type Corner = { radius: number; shape: "round" | "squircle" }
+const squircles = supportsSquircleCorners()
+const rectCorner = (radius: number): Corner => squircles ? { radius: radius * squircleCornerBoost, shape: "squircle" } : { radius, shape: "round" }
+const defaultCorner = rectCorner(widgetRadius)
 
 /**
  * The resize control: a thick rounded arc on the selection ring's centre line at the bottom-right corner.
@@ -247,18 +257,32 @@ const widgetRadius = 16
  */
 /**
  * The corner radius a widget draws with on the display at a footprint: a capsule's half height (or width), otherwise
- * the display's corner size at this grid's scale and corner scale, as the renderer's --hd2-radius. The shape comes from
+ * the display's corner size at this grid's scale and corner scale, as the renderer's --hd2-corner. The shape comes from
  * the same rule the renderer uses (ADR-032): a control on one row or one column is a capsule, so a switch is a pill at
  * 2×1 and a rounded rect at 2×2, and hover, selection, resize and drop outlines follow it.
  */
-function cornerRadius(data: WidgetNode["data"], width: number, height: number, footprint = { cols: data.cols, rows: data.rows }) {
+function widgetCorner(data: WidgetNode["data"], width: number, height: number, footprint = { cols: data.cols, rows: data.rows }): Corner {
   const manifest = data.entry?.manifest
-  if (manifest && v2LayoutShape(manifest, `${footprint.cols}x${footprint.rows}`) === "capsule") return Math.min(width, height) / 2
+  if (manifest && v2LayoutShape(manifest, `${footprint.cols}x${footprint.rows}`) === "capsule") return { radius: Math.min(width, height) / 2, shape: "round" }
   const style = data.style
-  return style ? widgetRadius * (style.cellPitch / referenceCellPitch) * style.cornerScale : widgetRadius
+  return rectCorner(style ? widgetRadius * (style.cellPitch / referenceCellPitch) * style.cornerScale : widgetRadius)
 }
 
-function ResizeArc({ zoom, offset, corner: cornerSize }: { zoom: number; offset: number; corner: number }) {
+/**
+ * Points along a squircle corner (superellipse(2): |x|⁴ + |y|⁴ = 1) of this radius about its centre, from `from` to `to`
+ * degrees of the parameter, as an SVG path. The circular arc's parameter is its angle; here it is the same parameter
+ * pushed through the superellipse, so the handle covers the same stretch of the corner.
+ */
+function squirclePath(centre: number, radius: number, from: number, to: number) {
+  const steps = 24
+  const points = Array.from({ length: steps + 1 }, (_, index) => {
+    const t = (from + (to - from) * index / steps) * Math.PI / 180
+    return `${centre + radius * Math.sqrt(Math.cos(t))} ${centre + radius * Math.sqrt(Math.sin(t))}`
+  })
+  return `M ${points.join(" L ")}`
+}
+
+function ResizeArc({ zoom, offset, corner: { radius: cornerSize, shape } }: { zoom: number; offset: number; corner: Corner }) {
   const radius = (cornerSize + offset) * zoom
   const corner = -cornerSize * zoom
   const point = (degrees: number) => {
@@ -267,7 +291,7 @@ function ResizeArc({ zoom, offset, corner: cornerSize }: { zoom: number; offset:
   }
   const margin = 8
   const box = { x: corner - margin, size: radius + 2 * margin }
-  const path = `M ${point(6)} A ${radius} ${radius} 0 0 1 ${point(84)}`
+  const path = shape === "squircle" ? squirclePath(corner, radius, 6, 84) : `M ${point(6)} A ${radius} ${radius} 0 0 1 ${point(84)}`
   return <svg aria-hidden className="editor-resize-arc" viewBox={`${box.x} ${box.x} ${box.size} ${box.size}`}
     style={{ left: box.x, top: box.x, width: box.size, height: box.size }}>
     <path className="editor-resize-hit" d={path} />
@@ -277,7 +301,7 @@ function ResizeArc({ zoom, offset, corner: cornerSize }: { zoom: number; offset:
 }
 
 function WidgetFrame({ data, selected, width = 0, height = 0 }: NodeProps<WidgetNode>) {
-  const corner = cornerRadius(data, width, height)
+  const corner = widgetCorner(data, width, height)
   const start = useRef<Point | null>(null)
   const { zoom } = useViewport()
   const resize = data.resize
@@ -295,7 +319,7 @@ function WidgetFrame({ data, selected, width = 0, height = 0 }: NodeProps<Widget
 
   return <NodeMenu label={`Actions for ${widgetName(data.widget)}`} entries={data.ghost ? undefined : data.menu} onOpen={data.openMenu}
     trigger={<div className="editor-widget" data-selected={showSelection} data-ghost={data.ghost} data-attention={data.attention && !data.ghost || undefined}
-      style={{ "--editor-ring-offset": `${data.ringOffset ?? 4}px`, "--editor-widget-radius": `${corner}px` } as CSSProperties} />}>
+      style={{ "--editor-ring-offset": `${data.ringOffset ?? 4}px`, "--editor-widget-radius": `${corner.radius}px`, "--editor-corner-shape": corner.shape } as CSSProperties} />}>
     <DisplaySurface style={data.style}><WidgetPreview widget={data.widget} entry={data.entry} rows={data.rows} cols={data.cols}
       state={previewState(data.widget, data.entry, data.resources)} /></DisplaySurface>
     {resize && showSelection && <button type="button" className="editor-resize nodrag nopan" aria-label="Resize widget"
@@ -315,12 +339,12 @@ function WidgetFrame({ data, selected, width = 0, height = 0 }: NodeProps<Widget
         const next = resize.options[current + (event.key === "ArrowRight" ? 1 : -1)]
         if (next) resize.preview(next, true)
       }}><ResizeArc zoom={zoom} offset={data.ringOffset ?? 4} corner={corner} /></button>}
-    {data.parked && !data.ghost && <div aria-hidden className="editor-parked-outline" style={{ borderRadius: corner + 13 }} />}
+    {data.parked && !data.ghost && <div aria-hidden className="editor-parked-outline" style={{ borderRadius: corner.radius + 13, cornerShape: corner.shape } as CSSProperties} />}
   </NodeMenu>
 }
 
 function DropFrame({ data }: NodeProps<DropNode>) {
-  return <div className="editor-drop size-full" data-invalid={data.invalid} style={{ borderRadius: data.radius }}>
+  return <div className="editor-drop size-full" data-invalid={data.invalid} style={{ borderRadius: data.corner.radius, cornerShape: data.corner.shape } as CSSProperties}>
     {data.label && <div className="absolute top-full mt-2 w-max max-w-[28rem] wrap-anywhere rounded-md border bg-popover px-3 py-1.5 text-lg font-medium shadow-md"
       role="status">
       {data.label}
@@ -513,12 +537,12 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
       const { col, row } = target.placement
       // The drop outline takes the dragged widget's own corners, like its hover and selection rings.
       const source = nodes.find((item): item is WidgetNode => item.type === "widget" && item.id === id)
-      const radius = source ? cornerRadius(source.data, rect.width, rect.height, target.placement) : widgetRadius
+      const corner = source ? widgetCorner(source.data, rect.width, rect.height, target.placement) : defaultCorner
       nodes.push({
         id: `drop:${id}`, type: "drop", draggable: false, selectable: false, zIndex: 3000,
         position: { x: rect.x + point.x, y: rect.y + point.y },
         width: rect.width, height: rect.height, measured: { width: rect.width, height: rect.height },
-        data: { radius, invalid: Boolean(problem), issue: index === 0 ? problem : undefined, label: index === 0 && page
+        data: { corner, invalid: Boolean(problem), issue: index === 0 ? problem : undefined, label: index === 0 && page
           ? `${page.name} · column ${col + 1}, row ${row + 1}` : undefined },
       })
     }

@@ -36,11 +36,12 @@
   --color-ring: var(--ring);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-2xl: calc(var(--radius) + 8px);
+  /* × the squircle boost (renderer style.css, ADR-032): 1 unless the browser draws corner-shape. */
+  --radius-sm: calc((var(--radius) - 4px) * var(--hd2-corner-boost, 1));
+  --radius-md: calc((var(--radius) - 2px) * var(--hd2-corner-boost, 1));
+  --radius-lg: calc(var(--radius) * var(--hd2-corner-boost, 1));
+  --radius-xl: calc((var(--radius) + 4px) * var(--hd2-corner-boost, 1));
+  --radius-2xl: calc((var(--radius) + 8px) * var(--hd2-corner-boost, 1));
 }
 
 :root {
@@ -86,6 +87,15 @@
   --ring: color-mix(in srgb, var(--hd-ui-key) 70%, transparent);
   --secondary: --alpha(var(--color-black) / 5%);
   --secondary-foreground: #1b1c1f;
+}
+
+/* Superellipse corners (ADR-032): the rounded rectangles squircle where the browser supports it, with radii that take
+   the boost above. Only the token radii and fixed rounded utilities: rounded-full pills and circles (switches, dots)
+   stay round, and rounded-none is square either way. Each rounded element's ::before (coss's inner border) follows. */
+@layer base {
+  :where(.rounded-sm, .rounded-md, .rounded-lg, .rounded-xl, .rounded-2xl, [class*="rounded-[calc(var(--radius"],
+    [class*="rounded-t-[calc(var(--radius"], [class*="rounded-b-[calc(var(--radius"], [class*="rounded-[calc(10px*var(--hd2-corner-boost"]),
+  :where([class*="before:rounded-"]:not([class*="before:rounded-full"]))::before { corner-shape: squircle; }
 }
 
 /* Tailwind's reset, but only for coss components (they carry data-slot), so the rest of the display is untouched. */

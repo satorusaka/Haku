@@ -158,11 +158,11 @@ export function HomeTile({ tile, index, style }: { tile: Tile; index: number; st
   </div>
 }
 
-export function HomeFixture({ theme = 'solid-dark', keyColor = defaultDisplayStyle.keyColor, lowPower = false, tiles = homeTiles, width = 800, height = 480 }: {
-  theme?: Theme; keyColor?: string; lowPower?: boolean; tiles?: Tile[]; width?: number; height?: number
+export function HomeFixture({ theme = 'solid-dark', keyColor = defaultDisplayStyle.keyColor, lowPower = false, cornerScale = 1, tiles = homeTiles, width = 800, height = 480 }: {
+  theme?: Theme; keyColor?: string; lowPower?: boolean; cornerScale?: number; tiles?: Tile[]; width?: number; height?: number
 }) {
   const { style: partial, page } = pages[theme]
-  const style: DisplayStyle = { ...defaultDisplayStyle, keyColor, lowPower, ...partial }
+  const style: DisplayStyle = { ...defaultDisplayStyle, keyColor, lowPower, ...partial, cornerScale }
   return <StyledSurface style={style}>
     <div data-board={`home-${theme}`} style={{ position: 'relative', width, height, overflow: 'hidden', ...page }}>
       {tiles.map((tile, index) => <HomeTile key={tile.name} tile={tile} index={index} style={style} />)}
