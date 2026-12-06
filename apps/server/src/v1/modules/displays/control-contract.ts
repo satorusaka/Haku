@@ -71,6 +71,8 @@ export function projectedPosition(report: unknown, now = Date.now()) {
   return Number.isFinite(at) ? position + Math.max(0, now - at) / 1000 : null
 }
 
+const coverPositionTolerance = 5
+
 const confirmations: Readonly<Record<string, (args: Record<string, unknown>, report: unknown) => boolean>> = {
   'light.power.v1/setPower': (args, report) => field(report, 'isOn') === args.isOn,
   // Level 0 is off. Otherwise the light is on within a percent of the level (Home Assistant keeps brightness in 0-255).
@@ -98,10 +100,14 @@ const confirmations: Readonly<Record<string, (args: Record<string, unknown>, rep
   },
   // A cover confirms once it is on its way: opening or open, closing or closed. Stop has no confirmation, so it is never
   // skipped against a report that lags the cover; it settles on Home Assistant's answer.
-  'cover.position.v1/open': (_args, report) => field(report, 'state') === 'opening' || field(report, 'state') === 'open',
+  // A cover stopped partway reports open, so open confirms only when fully open (or with no position to say otherwise).
+  'cover.position.v1/open': (_args, report) => field(report, 'state') === 'opening'
+    || (field(report, 'state') === 'open' && (field(report, 'position') ?? 100) === 100),
   'cover.position.v1/close': (_args, report) => field(report, 'state') === 'closing' || field(report, 'state') === 'closed',
+  // Motors stop near a position rather than on it, and Home Assistant doesn't say how finely a cover can stop, so a
+  // position confirms within 5.
   'cover.position.v1/setPosition': (args, report) => typeof field(report, 'position') === 'number'
-    && Math.abs((field(report, 'position') as number) - (args.position as number)) <= 1,
+    && Math.abs((field(report, 'position') as number) - (args.position as number)) <= coverPositionTolerance,
   'climate.control.v1/setPower': (args, report) => field(report, 'isOn') === args.isOn,
   // A target confirms within a hundredth, since providers round to their own step.
   'climate.control.v1/setTarget': (args, report) => typeof field(report, 'target') === 'number'

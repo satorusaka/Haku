@@ -1,6 +1,6 @@
 // Surface controls (ADR-032): when a toggle, button, slider or stepper is a layout's root, the whole tile is the
 // control and its surface shows the state. Content draws on the surface and never takes touches of its own.
-import { useEffect, useRef, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import type { V2WidgetNode } from '@haku/contracts'
 import { display, evaluate, truthy } from './expressions.ts'
 import { buttonAction, Icon, iconFor } from './primitives.tsx'
@@ -160,13 +160,30 @@ function SurfaceSlider({ node, context, path, article, note, region }: Props<'sl
     if (!tap || !tapReady || !tapArg) return
     context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: tap.action, args: { [tapArg]: !truthy(evaluate(tap.value, context.scope)) } })
   }
+  // Slats mark where the blind was last sent while it travels there (Jimmy, 6 Dec). Home Assistant doesn't report a
+  // cover's target, so only a target set from this tile shows. It clears on arrival, or once the blind stops moving.
+  const [target, setTarget] = useState<number | null>(null)
+  // A motor stops near the target, not on it (the server confirms a cover position within 5%).
+  const arrived = Math.max(node.step, (node.max - node.min) * 0.05)
+  const moving = slats && !!node.stop && truthy(evaluate(node.stop.when, context.scope))
+  const wasMoving = useRef(false)
+  useEffect(() => {
+    if (target !== null && ((isNumber(reported) && Math.abs(reported - target) <= arrived) || (wasMoving.current && !moving))) setTarget(null)
+    wasMoving.current = moving
+  }, [moving, reported, target, arrived])
   // Relative drag: the full tile length covers the full range, from wherever the finger starts.
   const range = useRangeGesture({
     reported, min: node.min, max: node.max, step: node.step, axis: node.axis, mode: slats ? 'absolute' : 'relative',
     interactive, ready, canSend: !!arg, live, feedback: feedbackFor(context.feedback, node.input, node.action), onTap: toggle,
-    onSend: next => context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg!]: next } }),
+    onSend: next => {
+      if (slats) setTarget(next)
+      context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg!]: next } })
+    },
   })
   const { value, fraction, dragging } = range
+  const targetFraction = target === null || dragging !== null ? undefined : clamp((target - node.min) / (node.max - node.min), 0, 1)
+  // Drawn from the reported level, not the held one: while Sending, the edge sits on the target and covers the line.
+  const showTarget = targetFraction !== undefined && isNumber(reported) && Math.abs(reported - target!) > arrived
   const label = controlLabel(context)
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const step = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[event.key]
@@ -181,8 +198,9 @@ function SurfaceSlider({ node, context, path, article, note, region }: Props<'sl
   const stop = node.stop && truthy(evaluate(node.stop.when, context.scope)) ? node.stop : undefined
   return <Shell region={region} {...article} data-control="slider" data-axis={node.axis ?? 'horizontal'} data-dragging={dragging !== null || undefined}
     data-interactive={interactive || undefined} data-level={slats || fraction > 0 || undefined} data-presentation={slats ? 'slats' : undefined} data-open={(slats && fraction >= 1) || undefined}
-    data-stop={stop ? '' : undefined} style={{ ...article.style, '--hd2-level': String(fraction) } as CSSProperties}>
-    <span className="hd2-level" aria-hidden><span className="hd2-level-fill" /><span className="hd2-level-edge" /><span className="hd2-level-edge" data-end /></span>
+    data-stop={stop ? '' : undefined} style={{ ...article.style, '--hd2-level': String(fraction), ...(showTarget ? { '--hd2-target': String(targetFraction) } : {}) } as CSSProperties}>
+    <span className="hd2-level" aria-hidden><span className="hd2-level-fill" /><span className="hd2-level-edge" /><span className="hd2-level-edge" data-end />
+      {showTarget && <span className="hd2-level-target" />}</span>
     <div className="hd2-surface" role={interactive ? 'slider' : 'meter'} tabIndex={interactive ? 0 : undefined} aria-label={label} aria-orientation={vertical ? 'vertical' : 'horizontal'}
       aria-valuemin={node.min} aria-valuemax={node.max} aria-valuenow={shown} aria-disabled={(interactive && !ready) || undefined} data-path={path}
       {...range.handlers} onKeyDown={onKeyDown}>

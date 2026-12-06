@@ -57,6 +57,35 @@ describe('Blind', () => {
   })
 })
 
+describe('Blind target line', () => {
+  it('marks where the blind was sent while it travels, and clears on arrival or once it stops', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ x: 0, y: 0, left: 0, top: 0, width: 140, height: 200, right: 140, bottom: 200, toJSON: () => ({}) } as DOMRect)
+    const { view } = mount(blind.package, 2, 2, report('open', 60))
+    const surface = screen.getByRole('slider')
+    fireEvent.pointerDown(surface, { clientX: 70, clientY: 50, pointerId: 1 })
+    fireEvent.pointerUp(surface, { clientX: 70, clientY: 50, pointerId: 1 })
+    let current = view
+    const rerender = (value: unknown) => current.rerender(<WidgetV2 widget={widget} manifest={blind.package} cols={2} rows={2} capabilities={v2StandardCapabilities} now={now}
+      locale="en-US" state={{ instanceId: widget.id, availableActions: [{ inputKey: 'cover', action: 'setPosition' }, { inputKey: 'cover', action: 'stop' }],
+        inputs: { cover: { availability: 'ready', receivedAt: now.toISOString(), value: value as never } } }} />)
+    rerender(report('opening', 64))
+    expect(document.querySelector('.hd2-level-target')).not.toBeNull()
+    expect((article() as HTMLElement).style.getPropertyValue('--hd2-target')).toBe('0.75')
+    rerender(report('open', 75))
+    expect(document.querySelector('.hd2-level-target')).toBeNull()
+    // Stopped short: the line goes once the blind stops moving.
+    view.unmount()
+    const again = mount(blind.package, 2, 2, report('open', 60))
+    fireEvent.pointerDown(screen.getByRole('slider'), { clientX: 70, clientY: 150, pointerId: 2 })
+    fireEvent.pointerUp(screen.getByRole('slider'), { clientX: 70, clientY: 150, pointerId: 2 })
+    current = again.view
+    rerender(report('closing', 60))
+    expect(document.querySelector('.hd2-level-target')).not.toBeNull()
+    rerender(report('open', 50))
+    expect(document.querySelector('.hd2-level-target')).toBeNull()
+  })
+})
+
 describe('Cover', () => {
   it('turns the arrow for the way it moves into a lit Stop, never three buttons', () => {
     const rest = mount(cover.package, 4, 1, report('open', 60))
