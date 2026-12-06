@@ -1,6 +1,6 @@
 # ADR-029 · Display navigation: settings page and edge controls
 
-**Status** · Accepted by the project owner on 29 November 2026. Implementation pending ([HAK-109](https://linear.app/haku-displays/issue/HAK-109)). Supersedes the top-edge swipe to device settings in the [Display Runtime design](../design/display-runtime.md) and settles the navigation questions [ADR-004](ADR-004-page-navigation.md) left open. Amended on 6 December 2026: Unpair needs a confirmation but no long press.
+**Status** · Accepted by the project owner on 29 November 2026. Decided in [HAK-109](https://linear.app/haku-displays/issue/HAK-109); implemented in HAK-127 and HAK-128. Supersedes the top-edge swipe to device settings in the [Display Runtime design](../design/display-runtime.md) and settles the navigation questions [ADR-004](ADR-004-page-navigation.md) left open. Amended on 6 December 2026: Unpair needs a confirmation but no long press.
 
 ## Context
 

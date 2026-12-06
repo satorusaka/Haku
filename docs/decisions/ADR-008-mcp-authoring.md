@@ -1,6 +1,6 @@
 # ADR-008 · MCP authoring for Haku displays
 
-**Status:** Accepted
+**Status:** Accepted. Not yet implemented: the first workflow is in the backlog as [HAK-26](https://linear.app/haku-displays/issue/HAK-26).
 
 ## Context
 

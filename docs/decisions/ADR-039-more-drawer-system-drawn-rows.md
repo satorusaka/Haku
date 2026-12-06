@@ -1,6 +1,6 @@
 # ADR-039 · More drawer: system-drawn rows
 
-**Status** · Accepted by the project owner on 5 December 2026. Supersedes the "More drawer (next slice)" section of [ADR-032](ADR-032-surface-controls-and-widget-finish.md#more-drawer-next-slice) and the `detail` row in its table. Design reference: Haku DS, page "More drawer · exploration" (rows "A refined", "Placement" and the four theme rows). Design: [More drawer](../superpowers/specs/2026-12-05-more-drawer-design.md). Work: [HAK-143](https://linear.app/haku-displays/issue/HAK-143). The [6 December amendment](#amendment-6-december-2026) (drawer refinements) is proposed and awaits the owner.
+**Status** · Accepted by the project owner on 5 December 2026. Supersedes the "More drawer (next slice)" section of [ADR-032](ADR-032-surface-controls-and-widget-finish.md#more-drawer-next-slice) and the `detail` row in its table. Design reference: Haku DS, page "More drawer · exploration" (rows "A refined", "Placement" and the four theme rows). Design: [More drawer](../superpowers/specs/2026-12-05-more-drawer-design.md). Work: [HAK-143](https://linear.app/haku-displays/issue/HAK-143). Amended on 6 December 2026, accepted by the project owner: [drawer refinements](#amendment-6-december-2026).
 
 ## Context
 
@@ -55,7 +55,7 @@ Climate's More button replaces the placeholder gear on 4×4 and 4×2. The 2×2 i
 
 ## Amendment, 6 December 2026
 
-**Status** · Proposed. From the owner's drawer refinements after HAK-143 shipped.
+**Status** · Accepted by the project owner on 6 December 2026. From the owner's drawer refinements after HAK-143 shipped. Implemented in #258 and #259 (Climate 1.4.0 and 1.4.1).
 
 - **Every setting the widget has.** A drawer lists all of its widget's settings, the ones on the tile included. Climate 1.4.0 (migration 0072) opens with Power and Target in an unlabelled first section, then Mode, Fan and Swing.
 - **Icons, not LEDs.** A track draws each option as its icon over its label, the lit one in the Fill weight, as the Segmented Control widget does; an option with no icon is its label alone. A list page leads each option with its icon (Fill when lit); when any option in the list has an icon, the others keep an empty slot so labels line up, and a list with no icons has no slot. A `toggle` row draws its glyph in a recessed switch, `power` unless the row names an `icon`, outline and secondary when off, filled in the key colour when on. No LEDs are left in the drawer.

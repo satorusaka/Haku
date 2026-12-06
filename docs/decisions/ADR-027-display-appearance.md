@@ -1,6 +1,6 @@
 # ADR-027 · Display appearance: theme, surface and rendering mode
 
-**Status** · Accepted by the project owner on 29 November 2026. Implementation pending ([HAK-107](https://linear.app/haku-displays/issue/HAK-107)). Supersedes the per-page surface choice and the Hardware name in the [design direction](../design/direction.md).
+**Status** · Accepted by the project owner on 29 November 2026. Decided in [HAK-107](https://linear.app/haku-displays/issue/HAK-107); implemented in HAK-126, HAK-127 and HAK-128. Supersedes the per-page surface choice and the Hardware name in the [design direction](../design/direction.md).
 
 ## Context
 
