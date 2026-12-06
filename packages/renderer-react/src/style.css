@@ -547,6 +547,8 @@
 [data-haku-display-theme] .hd2-button[data-presentation="round"] {
   flex: none; align-self: flex-start; width: 44px; max-width: none; height: 44px; border-radius: 50%; corner-shape: round; background: var(--hd2-fill-strong);
 }
+/* In a row, a pill or round button sits on the row's centre line, level with the name beside it. */
+[data-haku-display-theme] .hd2-stack[data-axis="horizontal"] > .hd2-button:is([data-presentation="pill"], [data-presentation="round"]) { align-self: center; }
 [data-haku-display-theme] .hd2[data-on="custom"] .hd2-button[data-presentation="round"] { background: #fffffff0; color: #101214; }
 [data-haku-display-theme] .hd2-button[data-presentation="round"]:active:not(:disabled) { opacity: 0.8; }
 [data-haku-display-theme] .hd2-button:active:not(:disabled) { background: color-mix(in oklch, var(--hd2-pressed-bottom) 70%, transparent); }
