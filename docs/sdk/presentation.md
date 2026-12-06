@@ -74,6 +74,8 @@ Images bound to a `media.playback.v1` input's `artwork` retain their space and s
 
 Values, names and supporting text sit directly on the surface. A `well` is the only inset screen: use it for dense data such as an hourly forecast, a dot matrix or a list. Its children count toward the render budget like a stack's. A horizontal `repeat` as a well's child runs edge to edge in equal columns with captions at Geist Mono 10, as the Home board's hourly forecast does.
 
+The renderer draws corners; a presentation never sets a radius. Tiles follow the display's Corners setting, and an `image`, a `well` and inline buttons are concentric with the tile or well they sit in: their radius is the container's minus its inset, with a small minimum ([ADR-032, concentric corners](../decisions/ADR-032-surface-controls-and-widget-finish.md#amendment-6-december-2026-concentric-corners)). Album art therefore follows the tile at every size and corner setting with no extra settings.
+
 Any node can carry:
 - `when`, to make it conditional
 - `accent`, to take the tint
