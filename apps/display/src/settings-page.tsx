@@ -315,7 +315,7 @@ function ShaderRows({ value, keyColor, appearance, onChange }: {
   return <>
     <div role="radiogroup" aria-label="Shader" className="grid grid-cols-4 gap-2.5 px-4.5 py-4">
       {v1ShaderPresets.map(preset => <button key={preset} type="button" role="radio" aria-checked={value.preset === preset} data-slot="shader-option"
-        className={cn('relative aspect-video overflow-hidden rounded-[10px] bg-cover bg-center text-start', value.preset === preset && 'ring-[3px] ring-foreground ring-offset-2 ring-offset-background')}
+        className={cn('relative aspect-video overflow-hidden rounded-[calc(10px*var(--hd2-corner-boost,1))] bg-cover bg-center text-start', value.preset === preset && 'ring-[3px] ring-foreground ring-offset-2 ring-offset-background')}
         style={{ backgroundImage: `url(${shaderPictures[`${preset}-${appearance}`]})` }}
         onClick={() => { if (value.preset !== preset) onChange({ ...value, preset }) }}>
         <span aria-hidden className="absolute inset-0 mix-blend-color" style={{ backgroundImage: shaderFallback(colors) }} />

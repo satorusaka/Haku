@@ -119,6 +119,7 @@
   inset: calc(-1 * var(--editor-ring-offset, 4px) - var(--editor-px));
   border: calc(2 * var(--editor-px)) solid transparent;
   border-radius: calc(var(--editor-widget-radius, 16px) + var(--editor-ring-offset, 4px) + var(--editor-px));
+  corner-shape: var(--editor-corner-shape, round);
   pointer-events: none;
   transition: border-color .12s ease-out;
 }
@@ -137,6 +138,7 @@
   inset: 0;
   border: calc(2 * var(--editor-px)) dashed #e8a33d;
   border-radius: var(--editor-widget-radius, 16px);
+  corner-shape: var(--editor-corner-shape, round);
   pointer-events: none;
 }
 .editor-page-name input { field-sizing: content; min-width: 4ch; max-width: 40ch; height: 28px; padding-inline: 0; line-height: 28px; font-size: inherit; }
@@ -175,4 +177,4 @@
 .editor-resize-stroke { fill: none; stroke: #f4f5f6; stroke-width: 5px; stroke-linecap: round; filter: drop-shadow(0 1px 2px #0009); pointer-events: none; }
 .editor-resize:hover .editor-resize-stroke { stroke: #fff; }
 .editor-resize:focus-visible .editor-resize-stroke { stroke: var(--editor-placement-accent); }
-.editor-unsupported { width: 100%; height: 100%; box-sizing: border-box; display: grid; place-items: center; overflow: hidden; padding: 6px; border-radius: 16px; border: 1px dashed var(--hd-edge); background: var(--hd-chassis); color: var(--hd-label); text-align: center; }
+.editor-unsupported { width: 100%; height: 100%; box-sizing: border-box; display: grid; place-items: center; overflow: hidden; padding: 6px; border-radius: var(--hd2-corner, calc(16px * var(--hd2-corner-boost, 1))); corner-shape: squircle; border: 1px dashed var(--hd-edge); background: var(--hd-chassis); color: var(--hd-label); text-align: center; }

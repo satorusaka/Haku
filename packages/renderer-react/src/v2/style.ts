@@ -22,6 +22,18 @@ export type DisplayStyle = {
 }
 
 /** The reference profile's cell pitch (about 77.9 CSS px), so 100% zoom on 800 × 480 renders at scale 1. */
+/**
+ * How much larger a squircle corner is drawn than a circular one of the same softness, where the browser supports
+ * corner-shape (ADR-032). superellipse(2) at 1.75× the radius cuts about the same area from the corner as a circle.
+ * style.css sets the same number in --hd2-corner-boost; Studio's editor outlines use this one.
+ */
+export const squircleCornerBoost = 1.75
+
+/** Whether this browser draws superellipse corners, so radii take squircleCornerBoost. */
+export function supportsSquircleCorners() {
+  return typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('corner-shape', 'squircle')
+}
+
 export const referenceCellPitch = gridPitch(referenceProfile)
 export const defaultDisplayStyle: DisplayStyle = {
   appearance: 'dark', surface: 'solid', rendering: 'fullColor', keyColor: '#54d8f4', cornerScale: 1, cellPitch: referenceCellPitch, lowPower: false,
@@ -132,6 +144,10 @@ export function styleVariables(style: DisplayStyle): Record<string, string> {
     '--hd2-pad-capsule': px(16),
     '--hd2-radius': `${round(16 * k * style.cornerScale)}px`,
     '--hd2-radius-inner': `${round(10 * k * style.cornerScale)}px`,
+    // The radii rounded rectangles draw with: the corner size × the squircle boost, which is 1 unless the browser draws
+    // corner-shape (style.css). Set here, beside the radius, so every element that restyles the grid recomputes them.
+    '--hd2-corner': `calc(${round(16 * k * style.cornerScale)}px * var(--hd2-corner-boost, 1))`,
+    '--hd2-corner-inner': `calc(${round(10 * k * style.cornerScale)}px * var(--hd2-corner-boost, 1))`,
     // A target aims for one grid cell (1u) and never drops below 44 CSS px, whatever the zoom.
     '--hd2-touch': `${Math.max(44, round(style.cellPitch - 8 * k))}px`,
     '--hd2-cell': `${round(style.cellPitch - 8 * k)}px`,

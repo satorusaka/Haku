@@ -1,6 +1,16 @@
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
 
+/* Superellipse corners (ADR-032, amended 6 December 2026). Where the browser draws corner-shape, rounded rectangles use the
+   squircle curve. A squircle at the same radius looks almost square, so the radius grows by --hd2-corner-boost to keep
+   the same softness: 1.75 removes about the same area from the corner as a circular corner does. Every other browser
+   keeps circular corners at the boost of 1. Circles and capsules stay round everywhere. The boost is also set on :root
+   so runtime panels outside a display surface (the Settings page) share it; Studio reads squircleCornerBoost. The drawn
+   radii, --hd2-corner and --hd2-corner-inner, come from styleVariables() wherever a display's style is applied. */
+:root, [data-haku-display-theme] { --hd2-corner-boost: 1; }
+@supports (corner-shape: squircle) {
+  :root, [data-haku-display-theme] { --hd2-corner-boost: 1.75; }
+}
 [data-haku-display-theme] {
   color-scheme: dark;
   --hd-canvas: #0b0c0e;
@@ -67,7 +77,8 @@
   height: 100%;
   overflow: hidden;
   padding: var(--hd2-pad);
-  border-radius: var(--hd2-radius);
+  border-radius: var(--hd2-corner);
+  corner-shape: squircle;
   /* The finish (ADR-032): satin lit from the top, a 1 px top highlight and a soft shadow; the rim is ::before. */
   background: linear-gradient(var(--hd2-satin-top), var(--hd2-satin-bottom));
   backdrop-filter: var(--hd2-blur);
@@ -90,6 +101,7 @@
   box-sizing: border-box;
   border: var(--hd2-rim-width) solid transparent;
   border-radius: inherit;
+  corner-shape: inherit; /* corner-shape doesn't inherit by itself: without this the rim draws round on a squircle tile */
   background: var(--hd2-rim) border-box;
   -webkit-mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0) border-box;
   -webkit-mask-composite: xor;
@@ -97,7 +109,7 @@
   pointer-events: none;
 }
 /* One-row and one-column controls are capsules (a circle at 1×1), with 16 px content insets. */
-[data-haku-display-theme] .hd2[data-shape="capsule"] { border-radius: 9999px; padding: var(--hd2-pad-capsule); justify-content: center; }
+[data-haku-display-theme] .hd2[data-shape="capsule"] { border-radius: 9999px; corner-shape: round; padding: var(--hd2-pad-capsule); justify-content: center; }
 /* The lit surface: the key colour at mid lightness, dark lit text and icons, and a faint key glow. */
 [data-haku-display-theme] .hd2[data-lit] {
   --hd2-primary: var(--hd2-lit-text);
@@ -135,7 +147,7 @@
    inset, so the radii nest: 16 outside, 10 inside) and carries its own text colour. */
 [data-haku-display-theme] .hd2-well {
   --hd2-well-bleed: calc(var(--hd2-space) * 2 - var(--hd2-pad));
-  flex: 1; align-self: stretch; padding: calc(var(--hd2-space) * 2.5); border-radius: calc(var(--hd2-radius) - 6px);
+  flex: 1; align-self: stretch; padding: calc(var(--hd2-space) * 2.5); border-radius: calc(var(--hd2-corner) - 6px * var(--hd2-corner-boost)); corner-shape: squircle;
   background: var(--hd2-well); color: var(--hd2-well-text);
   --hd2-primary: var(--hd2-well-text);
 }
@@ -341,7 +353,7 @@
 [data-haku-display-theme] .hd2-toggle[aria-checked="true"] { background: linear-gradient(var(--hd2-lit-top), var(--hd2-lit-bottom)); color: var(--hd2-lit-text); }
 [data-haku-display-theme] .hd2-toggle:disabled { cursor: default; opacity: 0.6; }
 [data-haku-display-theme] .hd2-toggle-led { display: none; }
-[data-haku-display-theme] .hd2-pending { flex: 1; min-height: var(--hd2-space); border-radius: var(--hd2-radius-inner); background: repeating-linear-gradient(45deg, var(--hd2-fill), var(--hd2-fill) 4px, transparent 4px, transparent 8px); }
+[data-haku-display-theme] .hd2-pending { flex: 1; min-height: var(--hd2-space); border-radius: var(--hd2-corner-inner); corner-shape: squircle; background: repeating-linear-gradient(45deg, var(--hd2-fill), var(--hd2-fill) 4px, transparent 4px, transparent 8px); }
 /* On a v2 tile without a status line the status is a small mark in the top end corner, inside the corner's curve and
    outside the padded content box, so it never covers a name, a value or a control: a 12 px triangle for a warning, a
    crossed circle for a failure, a 6 px dot for the rest. The words stay in the accessible name and the tooltip; a layout
@@ -410,7 +422,7 @@
 [data-haku-display-theme] .hd2-overlay > * { grid-area: 1 / 1; min-width: 0; min-height: 0; }
 [data-haku-display-theme] .hd2-icon { display: inline-grid; flex: none; width: var(--hd2-icon); height: var(--hd2-icon); color: var(--hd2-icon-color, var(--hd2-primary)); }
 [data-haku-display-theme] span.hd2-icon > svg { width: 100%; height: 100%; }
-[data-haku-display-theme] .hd2-image { display: block; flex: 1; width: 100%; min-height: 0; object-fit: cover; border-radius: var(--hd2-radius-inner); background: var(--hd2-fill); }
+[data-haku-display-theme] .hd2-image { display: block; flex: 1; width: 100%; min-height: 0; object-fit: cover; border-radius: var(--hd2-corner-inner); corner-shape: squircle; background: var(--hd2-fill); }
 /* Artwork beside text in a horizontal tile is square and sits 12 px in, as on the Media boards. */
 [data-haku-display-theme] .hd2 > .hd2-stack[data-axis="horizontal"] > :is(.hd2-image, .hd2-tr:has(> .hd2-image)):first-child { --hd2-art: calc(100cqh + var(--hd2-space)); flex: none; align-self: flex-start; width: var(--hd2-art); height: var(--hd2-art); margin-block: calc(var(--hd2-space) * -0.5); margin-inline-start: calc(var(--hd2-space) * -0.5); }
 /* A row that marks a child with `grow` is laid out by it; otherwise the stacks after the artwork share the room. */
@@ -435,7 +447,7 @@
 [data-haku-display-theme] .hd2-cell { display: flex; aspect-ratio: 1; min-width: 0; min-height: 0; }
 [data-haku-display-theme] .hd2-cell > * { flex: 1; }
 [data-haku-display-theme] .hd2-shape { display: block; flex: 1; min-width: 2px; min-height: 2px; background: var(--hd2-fill-strong); }
-[data-haku-display-theme] .hd2-shape[data-shape="roundedSquare"] { border-radius: 22%; }
+[data-haku-display-theme] .hd2-shape[data-shape="roundedSquare"] { border-radius: calc(22% * var(--hd2-corner-boost)); corner-shape: squircle; }
 [data-haku-display-theme] .hd2-shape[data-shape="circle"] { aspect-ratio: 1; flex: none; height: 100%; border-radius: 50%; }
 [data-haku-display-theme] .hd2-shape[data-shape="capsule"] { border-radius: 9999px; }
 /* A circle in a row is an LED indicator: a small lit dot beside a label. */
@@ -461,7 +473,7 @@
 [data-haku-display-theme] .hd2-button {
   display: inline-flex; flex: 1 1 0; align-items: center; justify-content: center; gap: var(--hd2-space);
   min-width: 44px; max-width: var(--hd2-cell); min-height: 44px; padding: 0;
-  border: 0; border-radius: var(--hd2-radius-inner); background: none;
+  border: 0; border-radius: var(--hd2-corner-inner); corner-shape: squircle; background: none;
   color: var(--hd2-primary); font: 500 var(--hd2-type-name-small)/1 "Geist Variable", ui-sans-serif, system-ui, sans-serif; cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
@@ -497,14 +509,14 @@
 [data-haku-display-theme] .hd2-button[data-presentation="pill"] {
   position: relative; flex: none; align-self: flex-start; max-width: none; min-width: 0; min-height: 0;
   height: calc(var(--hd2-space) * 7.5); gap: calc(var(--hd2-space) * 2.25); padding-inline: calc(var(--hd2-space) * 3.5) calc(var(--hd2-space) * 4);
-  border-radius: 999px; background: var(--hd2-fill); font: 400 var(--hd2-type-label)/1 "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  border-radius: 999px; corner-shape: round; background: var(--hd2-fill); font: 400 var(--hd2-type-label)/1 "Geist Variable", ui-sans-serif, system-ui, sans-serif;
 }
 [data-haku-display-theme] .hd2-button[data-presentation="pill"]::after { content: ""; position: absolute; inset: calc(var(--hd2-space) * -1.75) 0; }
 [data-haku-display-theme] .hd2-button[data-presentation="pill"] .hd2-icon { width: calc(var(--hd2-space) * 3.25); height: calc(var(--hd2-space) * 3.25); }
 [data-haku-display-theme] .hd2-button[data-presentation="pill"]:active:not(:disabled) { background: var(--hd2-fill-strong); }
 /* A pill with no label is a round button: a 44 px filled circle, white with a dark glyph on a widget's own colour. */
 [data-haku-display-theme] .hd2-button[data-presentation="round"] {
-  flex: none; align-self: flex-start; width: 44px; max-width: none; height: 44px; border-radius: 50%; background: var(--hd2-fill-strong);
+  flex: none; align-self: flex-start; width: 44px; max-width: none; height: 44px; border-radius: 50%; corner-shape: round; background: var(--hd2-fill-strong);
 }
 [data-haku-display-theme] .hd2[data-on="custom"] .hd2-button[data-presentation="round"] { background: #fffffff0; color: #101214; }
 [data-haku-display-theme] .hd2-button[data-presentation="round"]:active:not(:disabled) { opacity: 0.8; }
@@ -577,7 +589,7 @@
 /* A mode chip (Climate): a bare 24 px glyph in a 40 px round target; the selected one sits on its disc and keeps the glyph Regular.
    The target reaches 2 px past the chip, to the 44 px floor. */
 [data-haku-display-theme] .hd2-button[data-presentation="chip"] {
-  position: relative; flex: none; width: var(--hd2-chip); min-width: 0; max-width: none; height: var(--hd2-chip); min-height: 0; border-radius: 50%;
+  position: relative; flex: none; width: var(--hd2-chip); min-width: 0; max-width: none; height: var(--hd2-chip); min-height: 0; border-radius: 50%; corner-shape: round;
   color: var(--hd2-secondary);
 }
 [data-haku-display-theme] .hd2-button[data-presentation="chip"]::after { content: ""; position: absolute; inset: -2px; }
@@ -687,7 +699,7 @@
   [data-haku-display-theme] .hd2-range-track { transition: none; }
 }
 [data-haku-display-theme] .hd2-stepper { display: flex; align-items: center; justify-content: space-between; gap: var(--hd2-space); touch-action: manipulation; }
-[data-haku-display-theme] .hd2-stepper > button { display: grid; place-items: center; width: var(--hd2-touch); height: var(--hd2-touch); border: 0; border-radius: var(--hd2-radius-inner); background: var(--hd2-fill-strong); color: var(--hd2-primary); cursor: pointer; }
+[data-haku-display-theme] .hd2-stepper > button { display: grid; place-items: center; width: var(--hd2-touch); height: var(--hd2-touch); border: 0; border-radius: var(--hd2-corner-inner); corner-shape: squircle; background: var(--hd2-fill-strong); color: var(--hd2-primary); cursor: pointer; }
 [data-haku-display-theme] .hd2-stepper > button:disabled { opacity: 0.4; cursor: default; }
 [data-haku-display-theme] .hd2-stepper > button .hd2-icon { color: currentColor; }
 [data-haku-display-theme] .hd2-stepper-value { flex: 1; color: var(--hd2-primary); font: 400 var(--hd2-type-title)/1 "Geist Mono Variable", ui-monospace, monospace; font-variant-numeric: tabular-nums; text-align: center; }
@@ -791,14 +803,14 @@
 [data-haku-display-theme] .hd2-drawer {
   position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: auto;
   box-sizing: border-box; display: flex; flex-direction: column; width: var(--hd2-drawer-width, 462px); max-height: calc(100vh - 80px);
-  overflow: hidden; isolation: isolate; border-radius: var(--hd2-radius); color: var(--hd2-primary);
+  overflow: hidden; isolation: isolate; border-radius: var(--hd2-corner); corner-shape: squircle; color: var(--hd2-primary);
   background: linear-gradient(var(--hd2-satin-top), var(--hd2-satin-bottom)); backdrop-filter: var(--hd2-blur);
   box-shadow: var(--hd2-shadow), inset 0 1px var(--hd2-highlight);
   font-family: "Geist Variable", ui-sans-serif, system-ui, sans-serif; outline: none;
 }
 [data-haku-display-theme] .hd2-drawer::before {
   content: ""; position: absolute; inset: 0; z-index: 2; box-sizing: border-box; border: var(--hd2-rim-width) solid transparent;
-  border-radius: inherit; background: var(--hd2-rim) border-box; pointer-events: none;
+  border-radius: inherit; corner-shape: inherit; background: var(--hd2-rim) border-box; pointer-events: none;
   mask: linear-gradient(#000 0 0) padding-box exclude, linear-gradient(#000 0 0);
 }
 [data-haku-display-theme] .hd2-drawer-header {
@@ -822,7 +834,7 @@
 }
 /* Keycaps: ✕, back, −, + and the next-page arrow. Raised with a lip; 44 px targets. */
 [data-haku-display-theme] .hd2-drawer-key {
-  flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px;
+  flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: calc(10px * var(--hd2-corner-boost)); corner-shape: squircle;
   background: linear-gradient(var(--hd2-drawer-raised-top), var(--hd2-drawer-raised-bottom)); color: var(--hd2-primary);
   box-shadow: inset 0 1px var(--hd2-drawer-raised-highlight), 0 2px 4px #00000040; cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
@@ -830,7 +842,7 @@
 /* Close is the bare glyph on the header, as on the boards; its 44 px target stays, so the glyph sits 18 px in like the title.
    Pointing at it rings it in a faint disc; pressing deepens the disc and sinks the glyph, with no keycap shadow. */
 [data-haku-display-theme] .hd2-drawer-key[data-plain] {
-  border-radius: 50%; background: transparent; box-shadow: none; color: var(--hd2-secondary);
+  border-radius: 50%; corner-shape: round; background: transparent; box-shadow: none; color: var(--hd2-secondary);
   transition: background-color 120ms ease-out, color 120ms ease-out;
 }
 @media (hover: hover) {
@@ -846,14 +858,14 @@
 [data-haku-display-theme] .hd2-drawer-label { font-size: 15px; }
 /* A short choice: the recessed track, a raised thumb on the lit option, its icon (filled) over the label. */
 [data-haku-display-theme] .hd2-drawer .hd2-segmented {
-  position: relative; box-sizing: border-box; flex: none; min-height: 44px; padding: 3px; border-radius: 12px; background: var(--hd2-drawer-well); box-shadow: inset 0 2px 5px var(--hd2-drawer-inset);
+  position: relative; box-sizing: border-box; flex: none; min-height: 44px; padding: 3px; border-radius: calc(12px * var(--hd2-corner-boost)); corner-shape: squircle; background: var(--hd2-drawer-well); box-shadow: inset 0 2px 5px var(--hd2-drawer-inset);
 }
-[data-haku-display-theme] .hd2-drawer .hd2-segment { min-height: 38px; border-radius: 9px; box-shadow: none !important; color: var(--hd2-secondary); }
+[data-haku-display-theme] .hd2-drawer .hd2-segment { min-height: 38px; border-radius: calc(9px * var(--hd2-corner-boost)); corner-shape: squircle; box-shadow: none !important; color: var(--hd2-secondary); }
 /* The track's thumb (HAK-143): one raised key under the segments that slides to the chosen option and follows a drag. */
 [data-haku-display-theme] .hd2-drawer .hd2-segmented[data-track] { touch-action: pan-y; }
 [data-haku-display-theme] .hd2-drawer .hd2-segmented[data-track] > .hd2-segment { position: relative; z-index: 1; background: none; }
 [data-haku-display-theme] .hd2-segmented-thumb {
-  position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--hd2-thumb-count)); border-radius: 9px;
+  position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--hd2-thumb-count)); border-radius: calc(9px * var(--hd2-corner-boost)); corner-shape: squircle;
   background: linear-gradient(var(--hd2-drawer-thumb-top), var(--hd2-drawer-thumb-bottom)); box-shadow: inset 0 1px var(--hd2-drawer-thumb-highlight), 0 2px 4px #00000059;
   transform: translateX(var(--hd2-thumb-x, calc(100% * var(--hd2-thumb-index)))); transition: transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
   pointer-events: none;
@@ -877,7 +889,7 @@
 /* A long choice: a raised select row, its caption over the value, and the next-page keycap recessed at its end. */
 [data-haku-display-theme] .hd2-drawer-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 [data-haku-display-theme] .hd2-drawer-select {
-  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 4px 4px 4px 12px; border: 0; border-radius: 12px; text-align: start;
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 4px 4px 4px 12px; border: 0; border-radius: calc(12px * var(--hd2-corner-boost)); corner-shape: squircle; text-align: start;
   background: linear-gradient(var(--hd2-drawer-raised-top), var(--hd2-drawer-raised-bottom)); color: var(--hd2-primary);
   box-shadow: inset 0 1px var(--hd2-drawer-raised-highlight), 0 2px 4px #00000040; font: inherit; cursor: pointer;
 }
@@ -889,7 +901,7 @@
 [data-haku-display-theme] .hd2-drawer-stepper { display: flex; align-items: center; gap: 8px; }
 [data-haku-display-theme] .hd2-drawer-stepper-value { min-width: 64px; font-size: 17px; font-variant-numeric: tabular-nums; text-align: center; }
 [data-haku-display-theme] .hd2-drawer-switch {
-  display: grid; place-items: center; width: 64px; height: 44px; padding: 0; border: 0; border-radius: 12px; cursor: pointer;
+  display: grid; place-items: center; width: 64px; height: 44px; padding: 0; border: 0; border-radius: calc(12px * var(--hd2-corner-boost)); corner-shape: squircle; cursor: pointer;
   background: var(--hd2-drawer-well); box-shadow: inset 0 2px 5px var(--hd2-drawer-inset);
 }
 [data-haku-display-theme] .hd2-drawer-switch:disabled { opacity: 0.5; cursor: default; }
@@ -939,7 +951,7 @@
    The well itself stays solid, edge and inset shadow included: only the scroller inside fades, so options melt into the
    well's own colour instead of the well dissolving into the drawer. */
 [data-haku-display-theme] .hd2-drawer-well {
-  display: flex; flex-direction: column; min-height: 0; overflow: hidden; border-radius: 12px;
+  display: flex; flex-direction: column; min-height: 0; overflow: hidden; border-radius: calc(12px * var(--hd2-corner-boost)); corner-shape: squircle;
   background: var(--hd2-drawer-well); box-shadow: inset 0 2px 5px var(--hd2-drawer-inset);
 }
 [data-haku-display-theme] .hd2-drawer-scroll {
@@ -952,7 +964,7 @@
 [data-haku-display-theme] .hd2-drawer-scroll[data-fade-top][data-fade-bottom] { mask: linear-gradient(transparent, #000 var(--hd2-fade), #000 calc(100% - var(--hd2-fade)), transparent); }
 [data-haku-display-theme] .hd2-drawer-options { display: flex; flex-direction: column; }
 [data-haku-display-theme] .hd2-drawer-option {
-  display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 9px; text-align: start;
+  display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 14px; border: 0; border-radius: calc(9px * var(--hd2-corner-boost)); corner-shape: squircle; text-align: start;
   background: none; color: var(--hd2-secondary); font: 400 15px/1.2 "Geist Variable", ui-sans-serif, system-ui, sans-serif; cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
