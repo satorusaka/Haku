@@ -160,3 +160,13 @@ Accepted by the project owner on 6 December 2026. Where the browser draws CSS `c
 - Low-power displays keep squircles. Low power still drops the blur, the second shadow and the glows.
 - Studio's previews use the renderer and match the display in the same browser. The editor's selection, hover, attention, parked and drop outlines and the resize handle take the same shape and boost.
 
+## Amendment, 6 December 2026: concentric corners
+
+Accepted by the project owner on 6 December 2026. Content inside a tile rounds concentrically with the tile, as SwiftUI's `ConcentricRectangle` does: its radius is the container's radius minus the distance from the container's edge, and never less than a floor.
+
+- A container sets `--hd2-concentric` for what sits at its content edge. A tile sets it to its corner minus its 14 px inset. A well is a container too: its own corner is concentric with the tile (minus 8 px where it bleeds out beside other content in a row, minus 14 px elsewhere), and it sets `--hd2-concentric` to its corner minus its 10 px padding.
+- Images and album art, the pending placeholder, glyph-button target regions and stepper buttons draw with `--hd2-concentric`. At the reference size and Standard corners, that is 28 − 14 = 14 px where squircles are drawn, and the floor elsewhere.
+- The floor `--hd2-corner-min` is 4 px, scaled by the grid, the Corners setting and the squircle boost like every other radius. Content too far inside its container to resolve a concentric corner uses it. With circular corners (16 px tile, 14 px inset), most content sits at the floor.
+- Inside a capsule, concentric content is round.
+- The subtraction comes after the squircle boost, so concentricity holds at every Corners step and grid scale.
+

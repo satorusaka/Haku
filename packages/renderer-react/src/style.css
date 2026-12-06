@@ -6,7 +6,8 @@
    the same softness: 1.75 removes about the same area from the corner as a circular corner does. Every other browser
    keeps circular corners at the boost of 1. Circles and capsules stay round everywhere. The boost is also set on :root
    so runtime panels outside a display surface (the Settings page) share it; Studio reads squircleCornerBoost. The drawn
-   radii, --hd2-corner and --hd2-corner-inner, come from styleVariables() wherever a display's style is applied. */
+   radii, --hd2-corner, --hd2-corner-inner and the concentric floor --hd2-corner-min, come from styleVariables() wherever a
+   display's style is applied. */
 :root, [data-haku-display-theme] { --hd2-corner-boost: 1; }
 @supports (corner-shape: squircle) {
   :root, [data-haku-display-theme] { --hd2-corner-boost: 1.75; }
@@ -79,6 +80,11 @@
   padding: var(--hd2-pad);
   border-radius: var(--hd2-corner);
   corner-shape: squircle;
+  /* Concentric corners (ADR-032, 6 December 2026): content at the tile's inset (images, album art, wells, inner
+     buttons) rounds to the tile's corner minus that inset, never below --hd2-corner-min, as SwiftUI's
+     ConcentricRectangle does. A container sets --hd2-concentric for what sits at its content edge. */
+  --hd2-concentric: max(var(--hd2-corner-min), calc(var(--hd2-corner) - var(--hd2-pad)));
+  --hd2-concentric-shape: squircle;
   /* The finish (ADR-032): satin lit from the top, a 1 px top highlight and a soft shadow; the rim is ::before. */
   background: linear-gradient(var(--hd2-satin-top), var(--hd2-satin-bottom));
   backdrop-filter: var(--hd2-blur);
@@ -109,7 +115,7 @@
   pointer-events: none;
 }
 /* One-row and one-column controls are capsules (a circle at 1×1), with 16 px content insets. */
-[data-haku-display-theme] .hd2[data-shape="capsule"] { border-radius: 9999px; corner-shape: round; padding: var(--hd2-pad-capsule); justify-content: center; }
+[data-haku-display-theme] .hd2[data-shape="capsule"] { border-radius: 9999px; corner-shape: round; --hd2-concentric: 9999px; --hd2-concentric-shape: round; padding: var(--hd2-pad-capsule); justify-content: center; }
 /* The lit surface: the key colour at mid lightness, dark lit text and icons, and a faint key glow. */
 [data-haku-display-theme] .hd2[data-lit] {
   --hd2-primary: var(--hd2-lit-text);
@@ -143,15 +149,20 @@
 [data-haku-display-theme] .hd2 > .hd2-stack { flex: 1; }
 [data-haku-display-theme] .hd2-stack { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 [data-haku-display-theme] .hd2-stack[data-axis="horizontal"] { flex-direction: row; align-items: center; }
-/* The well (ADR-032): a flat inset screen for dense data. It sits 8 px from the tile's edges (closer than the 14 px
-   inset, so the radii nest: 16 outside, 10 inside) and carries its own text colour. */
+/* The well (ADR-032): a flat inset screen for dense data, with its own text colour. Beside other content in a row it
+   bleeds out to 8 px from the tile's edges; elsewhere it sits at the 14 px inset. Either way its corners are concentric
+   with the tile's, and it is a container in turn: what sits at its 10 px padding is concentric with the well. */
 [data-haku-display-theme] .hd2-well {
   --hd2-well-bleed: calc(var(--hd2-space) * 2 - var(--hd2-pad));
-  flex: 1; align-self: stretch; padding: calc(var(--hd2-space) * 2.5); border-radius: calc(var(--hd2-corner) - 6px * var(--hd2-corner-boost)); corner-shape: squircle;
+  --hd2-well-corner: max(var(--hd2-corner-min), calc(var(--hd2-corner) - var(--hd2-pad)));
+  flex: 1; align-self: stretch; padding: calc(var(--hd2-space) * 2.5); border-radius: var(--hd2-well-corner); corner-shape: var(--hd2-concentric-shape);
   background: var(--hd2-well); color: var(--hd2-well-text);
   --hd2-primary: var(--hd2-well-text);
+  --hd2-concentric: max(var(--hd2-corner-min), calc(var(--hd2-well-corner) - var(--hd2-space) * 2.5));
 }
-[data-haku-display-theme] .hd2 > .hd2-stack[data-axis="horizontal"] > .hd2-well { margin-block: var(--hd2-well-bleed); }
+[data-haku-display-theme] .hd2 > .hd2-stack[data-axis="horizontal"] > .hd2-well {
+  margin-block: var(--hd2-well-bleed); --hd2-well-corner: max(var(--hd2-corner-min), calc(var(--hd2-corner) - var(--hd2-space) * 2));
+}
 /* Beside a well the tile splits in halves, so the well starts on the grid line as on the boards. */
 [data-haku-display-theme] .hd2 > .hd2-stack[data-axis="horizontal"]:has(> .hd2-well) > * { flex: 1 1 0; min-width: 0; }
 [data-haku-display-theme] .hd2-well .hd2-text[data-role="caption"] { color: var(--hd2-well-text); }
@@ -353,7 +364,7 @@
 [data-haku-display-theme] .hd2-toggle[aria-checked="true"] { background: linear-gradient(var(--hd2-lit-top), var(--hd2-lit-bottom)); color: var(--hd2-lit-text); }
 [data-haku-display-theme] .hd2-toggle:disabled { cursor: default; opacity: 0.6; }
 [data-haku-display-theme] .hd2-toggle-led { display: none; }
-[data-haku-display-theme] .hd2-pending { flex: 1; min-height: var(--hd2-space); border-radius: var(--hd2-corner-inner); corner-shape: squircle; background: repeating-linear-gradient(45deg, var(--hd2-fill), var(--hd2-fill) 4px, transparent 4px, transparent 8px); }
+[data-haku-display-theme] .hd2-pending { flex: 1; min-height: var(--hd2-space); border-radius: var(--hd2-concentric); corner-shape: var(--hd2-concentric-shape); background: repeating-linear-gradient(45deg, var(--hd2-fill), var(--hd2-fill) 4px, transparent 4px, transparent 8px); }
 /* On a v2 tile without a status line the status is a small mark in the top end corner, inside the corner's curve and
    outside the padded content box, so it never covers a name, a value or a control: a 12 px triangle for a warning, a
    crossed circle for a failure, a 6 px dot for the rest. The words stay in the accessible name and the tooltip; a layout
@@ -422,7 +433,7 @@
 [data-haku-display-theme] .hd2-overlay > * { grid-area: 1 / 1; min-width: 0; min-height: 0; }
 [data-haku-display-theme] .hd2-icon { display: inline-grid; flex: none; width: var(--hd2-icon); height: var(--hd2-icon); color: var(--hd2-icon-color, var(--hd2-primary)); }
 [data-haku-display-theme] span.hd2-icon > svg { width: 100%; height: 100%; }
-[data-haku-display-theme] .hd2-image { display: block; flex: 1; width: 100%; min-height: 0; object-fit: cover; border-radius: var(--hd2-corner-inner); corner-shape: squircle; background: var(--hd2-fill); }
+[data-haku-display-theme] .hd2-image { display: block; flex: 1; width: 100%; min-height: 0; object-fit: cover; border-radius: var(--hd2-concentric); corner-shape: var(--hd2-concentric-shape); background: var(--hd2-fill); }
 /* Artwork beside text in a horizontal tile is square and sits 12 px in, as on the Media boards. */
 [data-haku-display-theme] .hd2 > .hd2-stack[data-axis="horizontal"] > :is(.hd2-image, .hd2-tr:has(> .hd2-image)):first-child { --hd2-art: calc(100cqh + var(--hd2-space)); flex: none; align-self: flex-start; width: var(--hd2-art); height: var(--hd2-art); margin-block: calc(var(--hd2-space) * -0.5); margin-inline-start: calc(var(--hd2-space) * -0.5); }
 /* A row that marks a child with `grow` is laid out by it; otherwise the stacks after the artwork share the room. */
@@ -473,7 +484,7 @@
 [data-haku-display-theme] .hd2-button {
   display: inline-flex; flex: 1 1 0; align-items: center; justify-content: center; gap: var(--hd2-space);
   min-width: 44px; max-width: var(--hd2-cell); min-height: 44px; padding: 0;
-  border: 0; border-radius: var(--hd2-corner-inner); corner-shape: squircle; background: none;
+  border: 0; border-radius: var(--hd2-concentric); corner-shape: var(--hd2-concentric-shape); background: none;
   color: var(--hd2-primary); font: 500 var(--hd2-type-name-small)/1 "Geist Variable", ui-sans-serif, system-ui, sans-serif; cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
@@ -699,7 +710,7 @@
   [data-haku-display-theme] .hd2-range-track { transition: none; }
 }
 [data-haku-display-theme] .hd2-stepper { display: flex; align-items: center; justify-content: space-between; gap: var(--hd2-space); touch-action: manipulation; }
-[data-haku-display-theme] .hd2-stepper > button { display: grid; place-items: center; width: var(--hd2-touch); height: var(--hd2-touch); border: 0; border-radius: var(--hd2-corner-inner); corner-shape: squircle; background: var(--hd2-fill-strong); color: var(--hd2-primary); cursor: pointer; }
+[data-haku-display-theme] .hd2-stepper > button { display: grid; place-items: center; width: var(--hd2-touch); height: var(--hd2-touch); border: 0; border-radius: var(--hd2-concentric); corner-shape: var(--hd2-concentric-shape); background: var(--hd2-fill-strong); color: var(--hd2-primary); cursor: pointer; }
 [data-haku-display-theme] .hd2-stepper > button:disabled { opacity: 0.4; cursor: default; }
 [data-haku-display-theme] .hd2-stepper > button .hd2-icon { color: currentColor; }
 [data-haku-display-theme] .hd2-stepper-value { flex: 1; color: var(--hd2-primary); font: 400 var(--hd2-type-title)/1 "Geist Mono Variable", ui-monospace, monospace; font-variant-numeric: tabular-nums; text-align: center; }

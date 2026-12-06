@@ -22,6 +22,9 @@ test('squircle corners keep the grid scale and the Corners setting, boosted only
   assert.equal(corners({})['--hd2-corner-inner'], 'calc(10px * var(--hd2-corner-boost, 1))')
   assert.equal(corners({ cornerScale: 1.5 })['--hd2-corner'], 'calc(24px * var(--hd2-corner-boost, 1))')
   assert.equal(corners({ cornerScale: 0.5, cellPitch: referenceCellPitch * 2 })['--hd2-corner'], 'calc(16px * var(--hd2-corner-boost, 1))')
+  // The concentric floor scales the same way, so concentric content keeps its proportions.
+  assert.equal(corners({})['--hd2-corner-min'], 'calc(4px * var(--hd2-corner-boost, 1))')
+  assert.equal(corners({ cornerScale: 1.5, cellPitch: referenceCellPitch * 2 })['--hd2-corner-min'], 'calc(12px * var(--hd2-corner-boost, 1))')
   // style.css sets the same boost under @supports (corner-shape: squircle), and 1 everywhere else.
   const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8')
   assert.match(css, /:root, \[data-haku-display-theme\] \{ --hd2-corner-boost: 1; \}/)

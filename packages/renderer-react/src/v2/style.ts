@@ -148,6 +148,8 @@ export function styleVariables(style: DisplayStyle): Record<string, string> {
     // corner-shape (style.css). Set here, beside the radius, so every element that restyles the grid recomputes them.
     '--hd2-corner': `calc(${round(16 * k * style.cornerScale)}px * var(--hd2-corner-boost, 1))`,
     '--hd2-corner-inner': `calc(${round(10 * k * style.cornerScale)}px * var(--hd2-corner-boost, 1))`,
+    // The smallest concentric corner: content too far inside its container to resolve one keeps this (style.css).
+    '--hd2-corner-min': `calc(${round(4 * k * style.cornerScale)}px * var(--hd2-corner-boost, 1))`,
     // A target aims for one grid cell (1u) and never drops below 44 CSS px, whatever the zoom.
     '--hd2-touch': `${Math.max(44, round(style.cellPitch - 8 * k))}px`,
     '--hd2-cell': `${round(style.cellPitch - 8 * k)}px`,
