@@ -35,7 +35,7 @@ createRoot(document.getElementById('app')!).render(params.has('settings') ? <Set
   : params.has('climate') ? <HomeFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} keyColor={keyColor} tiles={climateTiles} />
   : params.has('media') ? <HomeFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} keyColor={keyColor} lowPower={params.has('lowPower')}
     tiles={mediaTiles(params.has('idle') ? 'idle' : params.has('long') ? 'long' : 'playing', params.get('artwork'))} width={1280} height={520} />
-  : params.has('drawer') ? <DrawerFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} page={(params.get('page') ?? 'root') as DrawerPage} />
+  : params.has('drawer') ? <DrawerFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} page={(params.get('page') ?? 'root') as DrawerPage} paged={params.has('paged')} />
   : params.has('builtins') ? <BuiltinsFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} />
   : params.has('shaderThumbs') ? <ShaderThumbs appearance={params.has('light') ? 'light' : 'dark'} />
   : params.has('custom') ? <CustomFixture lowPower={params.has('lowPower')} tinted={params.has('tinted')} />
