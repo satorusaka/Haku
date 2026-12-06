@@ -361,7 +361,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   }
 
   // Always on hand, whatever is selected, at the right end of the canvas bar, next to where the settings sheet opens.
-  const settingsButton = displaySettings && <Button variant="outline" size="sm" onClick={displaySettings.open}
+  const settingsButton = displaySettings && <Button variant="outline" onClick={displaySettings.open}
     title="Changes reach the display right away, without publishing"><StudioIcon icon={Settings02Icon} />Display settings</Button>
   const orientationSwitch = <OrientationSwitch value={orientation} available={orientations.filter(item => configuration.profiles[item])} onChange={setOrientation} />
   const unplacedBadge = unplaced > 0 && <StatusBadge tone="warning">{unplaced} unplaced</StatusBadge>
