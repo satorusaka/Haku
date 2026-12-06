@@ -4,7 +4,7 @@ import { networkInterfaces } from 'node:os'
 import test from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { v2ReportValidator, v2StandardCapabilities, v2ValueValidator } from '@haku/contracts'
-import { confirmationFor } from '../src/v1/modules/displays/control-contract.ts'
+import { confirmationFor, dispatchConfirmationFor } from '../src/v1/modules/displays/control-contract.ts'
 import { coverActs, coverReport, coverService, coverSupports } from '../src/v1/modules/integrations/home-assistant-covers.ts'
 import { connectHomeAssistant } from '../src/v1/modules/integrations/home-assistant-session.ts'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
@@ -65,6 +65,14 @@ test('cover actions map to Home Assistant services only when the cover supports 
   assert.equal(confirmationFor('cover.position.v1', 'stop'), undefined, 'stop is never skipped against a lagging report')
   assert.equal(confirmationFor('cover.position.v1', 'setPosition')({ position: 40 }, moved('open', 41)), true)
   assert.equal(confirmationFor('cover.position.v1', 'setPosition')({ position: 40 }, moved('closing', 60)), false)
+  // After dispatch, a position also confirms once the cover moves toward it, since travel can outlast the command.
+  const sent = dispatchConfirmationFor('cover.position.v1', 'setPosition')
+  assert.equal(sent({ position: 40 }, moved('closing', 60)), true)
+  assert.equal(sent({ position: 40 }, moved('opening', 20)), true)
+  assert.equal(sent({ position: 40 }, moved('opening', 60)), false, 'moving away is not on its way')
+  assert.equal(sent({ position: 40 }, moved('open', 60)), false)
+  assert.equal(sent({ position: 40 }, moved('open', 40)), true)
+  assert.equal(dispatchConfirmationFor('cover.position.v1', 'open'), confirmationFor('cover.position.v1', 'open'))
 })
 
 const address = Object.values(networkInterfaces()).flat().find(item =>

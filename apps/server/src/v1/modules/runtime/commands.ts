@@ -2,7 +2,7 @@ import { adapterV1InvocationSchema } from '@haku/contracts'
 import type { V1CommandRequest } from '@haku/contracts'
 import type { Pool } from 'pg'
 import { V1Problem } from '../../problem.ts'
-import { confirmationFor } from '../displays/control-contract.ts'
+import { confirmationFor, dispatchConfirmationFor } from '../displays/control-contract.ts'
 import type { createIntegrationLifecycle } from '../integrations/lifecycle.ts'
 import type { CommandNotice } from './changes.ts'
 import { createCommandStore } from './command-store.ts'
@@ -91,7 +91,7 @@ export function createRuntimeCommands(pool: Pool, integrations: Integrations, re
     }
     const result = await integrations.invoke(integrationId, generation, invocation.data, life.signal)
     const outcome = result === 'declined' ? 'failed' : result === 'unavailable' ? 'canceled' : result === 'unknown' ? 'unknown'
-      : confirm ? await awaitConfirmation(target, confirm, args, snapshot.version, command.expiresAt) : 'confirmed'
+      : confirm ? await awaitConfirmation(target, dispatchConfirmationFor(capability, action) ?? confirm, args, snapshot.version, command.expiresAt) : 'confirmed'
     if (outcome === 'unknown') integrations.markStale(integrationId, generation, resourceId, capability)
     notify(await store.finish(command.id, outcome))
   }

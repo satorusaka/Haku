@@ -112,6 +112,28 @@ const confirmations: Readonly<Record<string, (args: Record<string, unknown>, rep
   'climate.control.v1/setSwingHorizontal': (args, report) => field(report, 'swingHorizontal') === args.swingHorizontal,
 }
 
+/**
+ * After dispatch only: a command also confirms once the device reports that it is on its way to the requested value.
+ * A cover can take a minute to travel, longer than a command lives, so a position confirms as soon as the cover moves
+ * toward it. These never skip a dispatch: a cover already moving the same way may be headed past the target.
+ */
+const underway: Readonly<Record<string, (args: Record<string, unknown>, report: unknown) => boolean>> = {
+  'cover.position.v1/setPosition': (args, report) => {
+    const position = field(report, 'position')
+    const state = field(report, 'state')
+    if (typeof position !== 'number') return false
+    return (state === 'opening' && position < (args.position as number)) || (state === 'closing' && position > (args.position as number))
+  },
+}
+
+/** The confirmation to wait for after dispatch: the settled value, or the device on its way to it. */
+export function dispatchConfirmationFor(capability: string, action: string) {
+  const settled = confirmationFor(capability, action)
+  const moving = Object.hasOwn(underway, `${capability}/${action}`) ? underway[`${capability}/${action}`] : undefined
+  if (!settled || !moving) return settled
+  return (args: Record<string, unknown>, report: unknown) => settled(args, report) || moving(args, report)
+}
+
 export function confirmationFor(capability: string, action: string) {
   return Object.hasOwn(confirmations, `${capability}/${action}`) ? confirmations[`${capability}/${action}`] : undefined
 }
