@@ -42,7 +42,7 @@ function displayMeta(display: Display, space: string | undefined) {
 }
 
 /**
- * Overview (Haku Flows X7, Z1): what needs attention across the installation, then displays, integration health and
+ * Overview (Haku Flows X7, Z1): displays first, then what needs attention across the installation, integration health and
  * recent activity. Until the first page is published, Owners see the Get started checklist instead. Editors see their
  * Spaces' displays.
  */
