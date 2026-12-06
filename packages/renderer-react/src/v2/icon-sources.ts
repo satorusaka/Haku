@@ -91,6 +91,7 @@ export const iconSources = {
   'speed-high': 'speed-4',
   'speed-low': 'speed-2',
   'speed-medium': 'speed-3',
+  'stop': 'stop',
   'sun': 'sunny',
   'sun-cloud': 'partly-cloudy-day',
   'swing-3d': '3d-rotation',
