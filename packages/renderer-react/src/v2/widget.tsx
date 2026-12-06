@@ -17,6 +17,7 @@ import { Segmented } from './segmented.tsx'
 import { Icon, iconFor } from './primitives.tsx'
 import { namedIcons } from './icons.ts'
 import { useDisplayStyle } from './surface.tsx'
+import { useContinuousCapsule } from './capsule.ts'
 import { artworkTone, clampBackground, rampColor, withAlpha, tintColor, typeRoles, type DisplayStyle } from './style.ts'
 
 export type Context = {
@@ -417,7 +418,12 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
   if (note && note !== 'Read-only') { scope.status = note; context.statusTone = statusTone(note, feedback) }
   const inLine = !!root && !!scope.status && showsStatus(root)
   const shape = v2LayoutShape(manifest, footprint)
+  // Capsules other than the 1×1 circle draw continuous ends (ADR-032): the outline follows the tile's size.
+  const continuous = shape === 'capsule' && footprint !== '1x1'
+  const capsuleRef = useContinuousCapsule(continuous)
+  const capsuleShadow = continuous && <span className="hd2-capsule-shadow" aria-hidden />
   const article = {
+    ref: capsuleRef,
     className: 'hd2', 'aria-label': label, 'data-shape': shape, 'data-footprint': footprint, 'data-on': bg.on, 'data-compact': cols === 1 || rows === 1,
     'data-stale': note === 'Stale',
     // ADR-032 states: stale and unavailable dim the tile and turn the lit tint into an outline; read-only drops pressed depth.
@@ -435,14 +441,20 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
     style={{ '--hd2-artwork-scrim': bg.artwork.scrim } as CSSProperties}>
     <ArtworkImage src={bg.artwork.src} />
   </span>
-  if (v2IsSurfaceControl(root)) return <SurfaceArticle node={root} context={context} path="root" article={article}
-    note={<>{artworkLayer}{note === 'Read-only' ? undefined : tag}{drawer}</>} />
-  return <article {...article}>
-    {artworkLayer}
-    {root ? renderNode(root, context, 'root') : <span className="hd2-text" data-role="caption">Unsupported size</span>}
-    {tag}
-    {drawer}
-  </article>
+  if (v2IsSurfaceControl(root)) return <>
+    {capsuleShadow}
+    <SurfaceArticle node={root} context={context} path="root" article={article}
+      note={<>{artworkLayer}{note === 'Read-only' ? undefined : tag}{drawer}</>} />
+  </>
+  return <>
+    {capsuleShadow}
+    <article {...article}>
+      {artworkLayer}
+      {root ? renderNode(root, context, 'root') : <span className="hd2-text" data-role="caption">Unsupported size</span>}
+      {tag}
+      {drawer}
+    </article>
+  </>
 }
 
 /**

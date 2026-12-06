@@ -12,7 +12,7 @@ import { available, controlArgument, renderNode, Transition, valueLength, type C
 import { feedbackFor, requestedFor } from '../index.tsx'
 
 export type SurfaceNode = Extract<V2WidgetNode, { type: 'toggle' | 'button' | 'slider' | 'stepper' }>
-type ArticleProps = HTMLAttributes<HTMLElement> & Record<`data-${string}`, unknown>
+type ArticleProps = HTMLAttributes<HTMLElement> & Record<`data-${string}`, unknown> & { ref?: (element: HTMLElement | null) => void }
 
 
 /**

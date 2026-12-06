@@ -116,6 +116,24 @@
 }
 /* One-row and one-column controls are capsules (a circle at 1×1), with 16 px content insets. */
 [data-haku-display-theme] .hd2[data-shape="capsule"] { border-radius: 9999px; corner-shape: round; --hd2-concentric: 9999px; --hd2-concentric-shape: round; padding: var(--hd2-pad-capsule); justify-content: center; }
+/* Continuous capsules (ADR-032, 6 December 2026): the renderer fits a capsule outline whose ends are circles that the
+   straight edges bend into gradually, as iOS draws them (v2/capsule.ts), and clips the tile to it; the rim is a ring of
+   the same outline. The clip takes the tile's own shadow and focus ring with it, so the .hd2-capsule-shadow element just
+   before the tile draws them instead, underneath it: an empty round pill a hair inside the continuous outline, with the
+   tile's shadow for each state. */
+[data-haku-display-theme] .hd2[data-continuous] { clip-path: var(--hd2-capsule-clip); }
+[data-haku-display-theme] .hd2[data-continuous]::before {
+  border: 0; -webkit-mask: none; mask: none; clip-path: var(--hd2-capsule-rim);
+}
+[data-haku-display-theme] .hd2-capsule-shadow { display: none; }
+[data-haku-display-theme] .hd2-capsule-shadow:has(+ .hd2[data-continuous]) {
+  display: block; position: absolute; box-sizing: border-box; border-radius: 9999px; pointer-events: none;
+  box-shadow: var(--hd2-shadow); transition: box-shadow var(--hd2-motion) ease-out;
+}
+[data-haku-display-theme] .hd2-capsule-shadow:has(+ .hd2[data-continuous][data-lit]) { box-shadow: var(--hd2-lit-shadow); }
+[data-haku-display-theme] .hd2-capsule-shadow:has(+ .hd2[data-continuous][data-on="custom"]) { box-shadow: var(--hd2-custom-shadow); }
+[data-haku-display-theme] .hd2-capsule-shadow:has(+ .hd2[data-continuous]:is([data-lit-outline], [data-mixed])) { box-shadow: var(--hd2-shadow); }
+[data-haku-display-theme] .hd2-capsule-shadow:has(+ .hd2[data-continuous]:has(:focus-visible)) { outline: 2px solid var(--hd2-accent); outline-offset: 5px; }
 /* The lit surface: the key colour at mid lightness, dark lit text and icons, and a faint key glow. */
 [data-haku-display-theme] .hd2[data-lit] {
   --hd2-primary: var(--hd2-lit-text);
