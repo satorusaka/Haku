@@ -140,7 +140,7 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
 
 /** A footprint drawn as its cells, up to 4 × 4. */
 function FootprintShape({ cols, rows, active }: { cols: number; rows: number; active: boolean }) {
-  return <span aria-hidden className="grid gap-[1.5px]" style={{ gridTemplateColumns: `repeat(${cols}, 6px)` }}>
+  return <span aria-hidden className="grid gap-0.5" style={{ gridTemplateColumns: `repeat(${cols}, 6px)` }}>
     {Array.from({ length: cols * rows }, (_, index) => <span key={index}
       className={active ? "size-1.5 rounded-[1.5px] bg-haku-primary" : "size-1.5 rounded-[1.5px] bg-haku-secondary/50"} />)}
   </span>
