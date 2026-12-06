@@ -108,8 +108,8 @@ function Tile({ label, value, detail, trend, color, tone }: {
 }
 
 /**
- * The Owner dashboard (Haku Flows X7, extended): KPI tiles, fleet health over time, what needs attention, activity,
- * command outcomes, recent changes and a live wall of every display.
+ * The Owner dashboard (Haku Flows X7, extended): a live wall of every display first, then KPI tiles, fleet health over
+ * time, what needs attention, activity, command outcomes and recent changes.
  */
 export function OwnerDashboard({ displays, spaceNames, integrations }: {
   displays: Display[]; spaceNames: Map<string, string>; integrations: Integration[]
@@ -128,6 +128,7 @@ export function OwnerDashboard({ displays, spaceNames, integrations }: {
   const format = tick(range)
 
   return <div className="grid gap-6">
+    <DisplayWall displays={displays} spaceNames={spaceNames} />
     <div className="flex flex-wrap items-center justify-between gap-3">
       <SegmentedControl role="group" aria-label="Range">
         {(["24h", "7d", "30d"] as const).map(value => <SegmentedControlItem key={value} aria-pressed={range === value}
@@ -201,7 +202,6 @@ export function OwnerDashboard({ displays, spaceNames, integrations }: {
         <RecentActivity />
       </div>
     </>}
-    <DisplayWall displays={displays} spaceNames={spaceNames} />
   </div>
 }
 
