@@ -6,6 +6,7 @@ import { CustomFixture, TemplatesFixture, type Theme } from './templates-fixture
 import { climateTiles, HomeFixture, iconReviewTiles, mediaTiles } from './home-fixture.tsx'
 import { ShaderThumbs } from './shader-thumbs.tsx'
 import { BuiltinsFixture } from './builtins-fixture.tsx'
+import { CoversFixture } from './covers-fixture.tsx'
 import { DrawerFixture, type DrawerPage } from './drawer-fixture.tsx'
 import { PagingFixture } from './paging-fixture.tsx'
 import { SettingsFixture } from './settings-fixture.tsx'
@@ -25,6 +26,7 @@ const keyColor = params.get('key') ?? undefined
 // Add &corners=0.5 … 1.5 for the Corners setting (squircle corners, ADR-032).
 // /display/fixture?paging swipes three pages through the real pager (display paging plan); &lowPower turns Low power on, &inPane draws page backgrounds in their panes, &withSettings adds Settings.
 // /display/fixture?settings draws the Settings page at the window's size; add &light, or &dialog for Unpair.
+// /display/fixture?covers&theme=solid-dark shows Blind, Cover and Garage door in each state.
 // /display/fixture?drawer&theme=solid-dark&page=root opens the More drawer (HAK-143); page is root, list, long, one or track.
 createRoot(document.getElementById('app')!).render(params.has('settings') ? <SettingsFixture light={params.has('light')} dialog={params.has('dialog')} paged={params.has('paged')} backdrop={params.has('backdrop')} />
   : params.has('paging') ? <PagingFixture lowPower={params.has('lowPower')} fades={!params.has('inPane')} withSettings={params.has('withSettings')} />
@@ -37,6 +39,7 @@ createRoot(document.getElementById('app')!).render(params.has('settings') ? <Set
     tiles={mediaTiles(params.has('idle') ? 'idle' : params.has('long') ? 'long' : 'playing', params.get('artwork'))} width={1280} height={520} />
   : params.has('drawer') ? <DrawerFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} page={(params.get('page') ?? 'root') as DrawerPage} />
   : params.has('builtins') ? <BuiltinsFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} />
+  : params.has('covers') ? <CoversFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} />
   : params.has('shaderThumbs') ? <ShaderThumbs appearance={params.has('light') ? 'light' : 'dark'} />
   : params.has('custom') ? <CustomFixture lowPower={params.has('lowPower')} tinted={params.has('tinted')} />
   : params.has('backgrounds')

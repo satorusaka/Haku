@@ -137,10 +137,16 @@ function format(value: Value, expr: Extract<V2Expression, { op: 'format' }>, sco
       const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60
       return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`
     }
-    case 'date': case 'time': case 'hour': case 'relative': case 'minutes': {
+    case 'date': case 'time': case 'hour': case 'relative': case 'minutes': case 'elapsed': {
       const date = typeof value === 'string' || isNumber(value) ? new Date(value) : null
       if (!date || Number.isNaN(date.getTime())) return null
       if (expr.style === 'minutes') return String(Math.max(0, Math.ceil((date.getTime() - scope.now.getTime()) / 60000)))
+      if (expr.style === 'elapsed') {
+        // Whole minutes under an hour, whole hours under a day, then days, in the locale's short units: "Open · 12 min".
+        const minutes = Math.max(0, Math.floor((scope.now.getTime() - date.getTime()) / 60000))
+        const [amount, unitName] = minutes < 60 ? [minutes, 'minute'] : minutes < 1440 ? [Math.floor(minutes / 60), 'hour'] : [Math.floor(minutes / 1440), 'day']
+        return new Intl.NumberFormat(locale, { style: 'unit', unit: unitName, unitDisplay: unitName === 'day' ? 'long' : 'short' }).format(amount)
+      }
       if (expr.style === 'date') return new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' }).format(date)
       if (expr.style === 'time') return new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(date)
       if (expr.style === 'hour') {

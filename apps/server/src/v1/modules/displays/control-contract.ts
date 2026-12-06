@@ -18,6 +18,12 @@ export function declaredActions(manifest: V2WidgetPackage, inputKey: string, cap
       if (!root) continue
       for (const node of nodes(root)) {
         if ('input' in node && 'action' in node && node.input === inputKey && Object.hasOwn(contract.actions, node.action)) actions.add(node.action)
+        if ('input' in node && node.input === inputKey) {
+          // A slider's tap (power) and Stop chip, and a button's action cases, send actions of their own.
+          const more = node.type === 'slider' ? [node.tap?.action, node.stop?.action]
+            : node.type === 'button' && node.actionCases ? Object.values(node.actionCases.cases) : []
+          for (const action of more) if (action !== undefined && Object.hasOwn(contract.actions, action)) actions.add(action)
+        }
         // A seekable progress declares its seek action too (HAK-161).
         if (node.type === 'progress' && node.input === inputKey && node.seek && Object.hasOwn(contract.actions, node.seek)) actions.add(node.seek)
       }
@@ -90,6 +96,12 @@ const confirmations: Readonly<Record<string, (args: Record<string, unknown>, rep
     const position = projectedPosition(report)
     return position !== null && Math.abs(position - (args.position as number)) <= seekToleranceSeconds
   },
+  // A cover confirms once it is on its way: opening or open, closing or closed. Stop has no confirmation, so it is never
+  // skipped against a report that lags the cover; it settles on Home Assistant's answer.
+  'cover.position.v1/open': (_args, report) => field(report, 'state') === 'opening' || field(report, 'state') === 'open',
+  'cover.position.v1/close': (_args, report) => field(report, 'state') === 'closing' || field(report, 'state') === 'closed',
+  'cover.position.v1/setPosition': (args, report) => typeof field(report, 'position') === 'number'
+    && Math.abs((field(report, 'position') as number) - (args.position as number)) <= 1,
   'climate.control.v1/setPower': (args, report) => field(report, 'isOn') === args.isOn,
   // A target confirms within a hundredth, since providers round to their own step.
   'climate.control.v1/setTarget': (args, report) => typeof field(report, 'target') === 'number'

@@ -11,6 +11,7 @@ import { builtInIcons } from "./settings/option-icons"
 import type { DraftWidget, EditorPage, GridPlacement, Point } from "./model"
 import type { Footprint, Target } from "./placement"
 import { defaultFootprint, footprintsFor, type CatalogEntry } from "./catalog"
+import { coverSuggestion } from "./cover-suggestion"
 import {
   Combobox, ComboboxCollection, ComboboxEmpty, ComboboxGroup, ComboboxGroupLabel, ComboboxInput, ComboboxItem, ComboboxList, ComboboxPopup,
   ComboboxStatus,
@@ -31,7 +32,7 @@ export function widgetName(widget: DraftWidget) {
 
 const capabilityLabel: Record<string, string> = {
   "control.power.v1": "switch", "control.level.v1": "dimmer or level", "control.number.v1": "number", "control.press.v1": "button or scene",
-  "control.mode.v1": "mode list", "light.power.v1": "light", "sensor.number.v1": "sensor", "sensor.state.v1": "state sensor", "media.playback.v1": "media player", "calendar.events.v1": "calendar", "climate.control.v1": "climate", "weather.forecast.v1": "weather",
+  "control.mode.v1": "mode list", "cover.position.v1": "cover", "light.power.v1": "light", "sensor.number.v1": "sensor", "sensor.state.v1": "state sensor", "media.playback.v1": "media player", "calendar.events.v1": "calendar", "climate.control.v1": "climate", "weather.forecast.v1": "weather",
 }
 /** Capabilities that take commands, for the Control status. */
 const controllable = (capability: string) => capability === "light.power.v1" || capability.startsWith("control.")
@@ -53,6 +54,8 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
   onMove: (target: Target) => void
 }) {
   const footprints = footprintsFor(entry)
+  // A cover widget bound to a cover another one suits better (a Blind on a garage door) says which.
+  const suggestion = (key: string) => coverSuggestion(entry?.key, resources.find(item => item.id === widget.bindings[key]))
   const preferred = parked ?? defaultFootprint(footprints)
   const inputs = Object.entries(entry?.manifest.inputs ?? { light: { capability: "light.power.v1" } }).map(([key, input]) => [key, input.capability] as const)
   const declared = entry?.manifest.settings ?? {}
@@ -112,6 +115,7 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
         <ResourcePicker labelId={labelId} items={items} bound={widget.bindings[key] ?? null}
           placeholder={`Choose a ${capabilityLabel[capability] ?? "resource"}`}
           onChange={id => onEdit(bindResource(widget, entry, resources, key, id, iconSettings))} />
+        {suggestion(key) && <p className="text-xs text-haku-secondary" role="note">{suggestion(key)}</p>}
         {!items.length && <p className="text-xs text-haku-secondary" role="note">
           No enabled {capabilityLabel[capability] ?? "matching"} resources yet. Add an integration, or ask the Owner to enable one.
         </p>}

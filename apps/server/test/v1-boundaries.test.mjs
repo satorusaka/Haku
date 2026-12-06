@@ -11,7 +11,7 @@ const modules = resolve(v1, 'modules')
 const integrations = resolve(modules, 'integrations')
 const transports = new Set(['adapter-ingress.ts', 'adapter-socket.ts', 'bounded-http.ts', 'external-session.ts', 'home-assistant-session.ts',
   // Pure Home Assistant mapping shared by the session and its tests.
-  'home-assistant-controls.ts', 'home-assistant-parts.ts', 'home-assistant-sensors.ts'])
+  'home-assistant-controls.ts', 'home-assistant-covers.ts', 'home-assistant-parts.ts', 'home-assistant-sensors.ts'])
 const sharedChannel = resolve(source, 'platform/home-assistant-socket.ts')
 const transportPackages = new Set(['@haku/contracts', 'ws', 'zod'])
 

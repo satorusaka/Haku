@@ -181,3 +181,16 @@ Accepted by the project owner on 6 December 2026. Capsule tiles keep circular en
 - 1×1 tiles stay circles. Rounded rectangles keep their squircles. Content inside a capsule stays round.
 - It does not depend on `corner-shape`, so every Chromium build draws it, low power included. Without `ResizeObserver`, tiles stay round pills.
 - Studio's previews use the renderer, so they match. The editor's selection and drop outlines stay round pills: they sit outside the tile, where the two shapes differ by under a pixel.
+
+## Amendment, 6 December 2026: covers and the attention tone
+
+Proposed on 6 December 2026, for the project owner to accept. The cover widgets ([ADR-033 amendment](ADR-033-generic-controls-and-basic-widgets.md#amendment--covers)) need a few drawings the renderer owns. Locks and the alarm panel will reuse the attention tone and the action cases. Design reference: Haku DS, "Catalog · Controls · HA proposal", directions B to E.
+
+- **Slats.** A vertical surface slider at the layout root takes `presentation: 'slats'`. The closed amount hangs from the top as repeating slats in the level tint, down to the lit edge. The value is still the open amount. A tap or drag puts the edge under the finger (absolute mode), so a tap sets the position. When the slider is fully open, the edge is hidden.
+- **Stop chip.** A surface slider takes `stop: { action, when }`. While `when` holds, the system draws a lit Stop chip in the top trailing corner, and the first row of content leaves room for it. The chip sits beside the surface, not on it, so its touches never set the level. Its action takes no arguments and is sent at once. Content still holds no controls.
+- **Action cases.** A button takes `actionCases: { value, cases }`. It sends the case for the value, or `action` for any other value. One target can open a closed door, close an open one and stop one that is moving. Every case must be an action of the input's capability with no required arguments the button doesn't pass. The server declares each case's action for the binding.
+- **Lit Stop.** `accent` on a round or pill button lights it with the key colour, as a lit tile is lit. A cover's Stop uses it, so the arrow for the way it moves turns into a lit Stop and there are never three buttons. Stop is always drawn filled, like the media transport glyphs.
+- **Rings.** A `ring` takes `indeterminate`. While it is true, the ring draws a quarter arc that turns, for something moving whose progress isn't known. Reduced motion and Low power keep the arc still. A ring overlaid on a chip draws just outside the chip, with no track.
+- **Chip icons.** An `icon` takes `chip: true` to sit in the 40 px round chip outside an Icon switch, such as a cover's or garage door's glyph.
+- **Attention tone.** `container.attention` turns the tile amber while it is true. The tile is an amber wash over the finish with an amber rim, and chips turn amber with a dark glyph. Text keeps the appearance's colours. Stale and unavailable tiles never show it, so old state never warns. Amber is for a state worth noticing, such as a garage door left open, a door unlocked or an alarm pending. It is not for failures, which keep the status marks.
+- **Elapsed time.** `format` gains `elapsed`: how long ago a time was, short and in the display's locale ("12 min", "3 hr", "2 days"), for "Open · 12 min".
