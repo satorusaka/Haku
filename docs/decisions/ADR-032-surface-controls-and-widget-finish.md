@@ -155,7 +155,7 @@ Named surface controls can use two name lines with the existing type ramp. A 2×
 Accepted by the project owner on 6 December 2026. Where the browser draws CSS `corner-shape` (Chrome and Edge 139 and later, which covers the Chromium kiosk), rounded rectangles use the squircle curve, `superellipse(2)`. A squircle at the same radius looks almost square, so its radius grows by a boost of 1.75: at that size it removes about as much of the corner as a circular corner does. Browsers without `corner-shape` (Safari and Firefox today) keep circular corners at today's radii, and nothing else changes for them.
 
 - The boost multiplies the corner size the display already computes from the grid scale and the Corners setting, so every scale and every Corners step keeps its meaning. The renderer exposes the drawn radii as `--hd2-corner` and `--hd2-corner-inner`. `--hd2-corner-boost` is 1.75 under `@supports (corner-shape: squircle)` and 1 elsewhere.
-- Only a named list of rounded rectangles takes the curve: tiles and their rims, wells, inner buttons and steppers, images, rounded-square shapes, the More drawer and its controls, the widget placeholder and runtime panels, and the Display Runtime Settings page. Capsules, circles and pills stay round, because a squircle with a capsule's radius draws a flat-ended rectangle, not a pill.
+- Only a named list of rounded rectangles takes the curve: tiles and their rims, wells, inner buttons and steppers, images, rounded-square shapes, the More drawer and its controls, the widget placeholder and runtime panels, and the Display Runtime Settings page. Capsules, circles and pills stay round, because a squircle with a capsule's radius draws a flat-ended rectangle, not a pill. Capsule tiles later took a continuous outline of their own (see [continuous capsules](#amendment-6-december-2026-continuous-capsules)).
 - `corner-shape` is not inherited, so an overlay that copies its parent's radius with `border-radius: inherit` also takes `corner-shape: inherit`.
 - Low-power displays keep squircles. Low power still drops the blur, the second shadow and the glows.
 - Studio's previews use the renderer and match the display in the same browser. The editor's selection, hover, attention, parked and drop outlines and the resize handle take the same shape and boost.
@@ -170,3 +170,14 @@ Accepted by the project owner on 6 December 2026. Content inside a tile rounds c
 - Inside a capsule, concentric content is round.
 - The subtraction comes after the squircle boost, so concentricity holds at every Corners step and grid scale.
 
+## Amendment, 6 December 2026: continuous capsules
+
+Proposed on 6 December 2026, following the plan the project owner approved that day. Capsule tiles keep circular ends, but the straight edges bend into them gradually, as iOS draws its capsules, instead of meeting the circle at a corner where the curvature jumps.
+
+- The outline comes from oubble/corners (MIT): each quarter is a cubic Bézier transition, then a circular arc of half the short side, R. The transition starts 0.4154·R before the circle's tangent point and meets the circle 0.5976 rad from the end's middle, with handles 0.2591·R and 0.3102·R. Those constants were fitted to a native iOS capsule. Below an aspect ratio of 1.4154, the transitions shrink together, so a square stays an exact circle.
+- The curve lies inside the round pill everywhere, by at most 0.02·R at the shoulders. Each end is still a true half circle.
+- The renderer clips a capsule tile to the outline (`clip-path: path()`), and draws its glass rim as a ring of the same outline. It measures the tile with a `ResizeObserver`, so the outline follows the grid scale, any size and either orientation.
+- The clip would take the tile's shadow and focus ring with it. They move to an empty round pill under the tile (`.hd2-capsule-shadow`), inset by 0.025·R so that no unshaded crescent shows at the shoulders. It takes the tile's shadow in each state (resting, lit, custom colour).
+- 1×1 tiles stay circles. Rounded rectangles keep their squircles. Content inside a capsule stays round.
+- It does not depend on `corner-shape`, so every Chromium build draws it, low power included. Without `ResizeObserver`, tiles stay round pills.
+- Studio's previews use the renderer, so they match. The editor's selection and drop outlines stay round pills: they sit outside the tile, where the two shapes differ by under a pixel.
