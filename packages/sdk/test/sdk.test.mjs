@@ -18,7 +18,7 @@ test('the built-in widgets are valid version 2 packages', () => {
     assert.ok(result.success, `${pkg.key}: ${JSON.stringify(result.error?.issues)}`)
   }
   assert.deepEqual(Object.values(builtins).map(widget => widget.package.key), ['haku.light', 'haku.clock', 'haku.date', 'haku.text', 'haku.media', 'haku.calendar', 'haku.climate', 'haku.weather',
-    'haku.switch', 'haku.icon-switch', 'haku.slider', 'haku.stepper', 'haku.button', 'haku.mode', 'haku.readout'])
+    'haku.switch', 'haku.icon-switch', 'haku.slider', 'haku.stepper', 'haku.button', 'haku.mode', 'haku.readout', 'haku.status'])
 })
 
 test('builders compile to the package format and keep preview data out of it', () => {
@@ -267,8 +267,7 @@ test('defineWidget turns setting helpers into declarations', () => {
   assert.deepEqual(fromInput('light', 'modes'), { from: { input: 'light', field: 'modes' } })
 })
 
-// What each built-in's settings defaulted to before they were declared (captured from the built-ins as they were).
-const previousDefaults = {
+const builtInDefaults = {
   'haku.light': { label: 'Light', showLevelMeter: true },
   'haku.clock': { label: 'Clock', caption: '', hourCycle: 'h23' },
   'haku.date': { label: 'Date' },
@@ -283,14 +282,15 @@ const previousDefaults = {
   'haku.stepper': { label: 'Stepper' },
   'haku.button': { label: 'Button', icon: 'play' },
   'haku.mode': { label: 'Segmented Control', show: 'both', options: null, icons: {} },
-  'haku.readout': { label: 'Readout' },
+  'haku.readout': { label: 'Readout', icon: 'gauge', digits: 'auto' },
+  'haku.status': { label: 'Status', icon: 'activity' },
 }
 
 test('every built-in declares its settings', () => {
   for (const { package: pkg } of Object.values(builtins)) {
-    const before = previousDefaults[pkg.key]
-    assert.deepEqual(Object.keys(pkg.settings).sort(), Object.keys(before).sort(), pkg.key)
-    assert.deepEqual(v2SettingDefaults(pkg.settings), before, pkg.key)
+    const defaults = builtInDefaults[pkg.key]
+    assert.deepEqual(Object.keys(pkg.settings).sort(), Object.keys(defaults).sort(), pkg.key)
+    assert.deepEqual(v2SettingDefaults(pkg.settings), defaults, pkg.key)
     assert.deepEqual(validate(pkg), [], pkg.key)
   }
 })

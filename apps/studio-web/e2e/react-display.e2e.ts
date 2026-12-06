@@ -30,6 +30,91 @@ async function capture(page: Page, info: TestInfo, name: string) {
   await page.screenshot({ path: info.outputPath(name + ".png"), animations: "disabled", scale: "css" })
 }
 
+test("Home Assistant sensor tiles stay live on the paired display at every footprint", async ({ page, browser }, info) => {
+  const endpoint = process.env.HAKU_E2E_SENSOR_HOME_ASSISTANT_ORIGIN
+  const credential = process.env.HAKU_E2E_SENSOR_HOME_ASSISTANT_TOKEN
+  test.skip(!endpoint || !credential, "The disposable provider needs a private IPv4 interface.")
+  await openOwnerStudio(page)
+  async function request(method: string, path: string, status: number, data?: unknown) {
+    const response = await page.request.fetch(`${origin}/api/v1${path}`, { method, headers, data })
+    expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status)
+    return response.json()
+  }
+  async function state(entity: string, state: string) {
+    const response = await page.request.put(`${origin}/__rehearsal/sensors`, { data: { entity, state } })
+    expect(response.status()).toBe(204)
+  }
+
+  const { id: integration } = await request("POST", "/integrations", 201,
+    { name: "Sensor fixture", kind: "home-assistant", endpoint, credential, allowDeviceControl: false })
+  const provider = `/integrations/${integration}`
+  await expect.poll(async () => (await request("GET", provider, 200)).status).toBe("ready")
+  const { items: catalog } = await request("GET", "/widgets", 200)
+  const widget = (key: string) => catalog.find((item: { key: string }) => item.key === key)
+  const { items: spaces } = await request("GET", "/spaces", 200)
+  const home = spaces.find((item: { name: string }) => item.name === "Home")
+  const { items: resources } = await request("GET", "/spaces/" + home.id + "/resources", 200)
+  const resource = (label: string) => resources.find((item: { label: string }) => item.label === label)
+  expect(resource("Fixture temperature")?.icon).toBe("thermometer")
+  expect(resource("Fixture front door")?.icon).toBe("door")
+  const { id } = await request("POST", `/spaces/${home.id}/displays`, 201,
+    { name: "Home Assistant sensor tiles", screen: { widthCssPx: 800, heightCssPx: 480 } })
+  const path = `/displays/${id}`
+  const draft = await request("GET", path + "/draft", 200) as { version: number; configuration: V1Configuration }
+  const homePage = draft.configuration.pages[0]!
+  const tiles = [
+    { name: "Fixture temperature", key: "haku.readout", footprints: [[1, 1, 0, 0], [2, 1, 1, 0], [2, 2, 3, 0]] },
+    { name: "Fixture front door", key: "haku.status", footprints: [[1, 1, 5, 0], [2, 1, 6, 0], [2, 2, 8, 0]] },
+    { name: "Fixture washer", key: "haku.status", footprints: [[1, 1, 5, 1], [2, 2, 6, 1]] },
+  ]
+  for (const { name, key, footprints } of tiles) for (const [cols, rows, col, row] of footprints) {
+    const id = crypto.randomUUID()
+    const bound = resource(name)
+    homePage.widgets.push({ id, definitionId: widget(key).id, bindings: { sensor: bound.id }, settings: { label: bound.label, icon: bound.icon } })
+    homePage.layouts.landscape!.placements.push({ instanceId: id, col: col!, row: row!, cols: cols!, rows: rows! })
+  }
+  const saved = await request("PUT", path + "/draft", 200, { expectedVersion: draft.version, configuration: draft.configuration })
+  await request("POST", path + "/publications", 201, { expectedVersion: saved.version, expectedRevisionId: null })
+  const { pairingUrl } = await request("POST", path + "/pairing-links", 201)
+  const kiosk = await browser.newContext({ ignoreHTTPSErrors: insecure, viewport: { width: 800, height: 480 } })
+  try {
+    const screen = await kiosk.newPage()
+    await confirmPairing(screen, pairingUrl)
+    const calibration = screen.getByRole("dialog", { name: "Check the edges" })
+    await calibration.getByRole("button", { name: "Keep current size" }).click()
+    await expect(calibration).toBeHidden()
+    const temperature = screen.getByRole("article", { name: "Fixture temperature" })
+    const doors = screen.getByRole("article", { name: "Fixture front door" })
+    const compact = doors.and(screen.locator('[data-footprint="1x1"]'))
+    const larger = doors.and(screen.locator('[data-footprint="2x1"], [data-footprint="2x2"]'))
+    await expect(temperature.locator(".hd2-value")).toHaveText(["22.8°C", "22.8°C", "22.8°C"])
+    await expect(compact.getByRole("img", { name: "Closed" })).toBeVisible()
+    await expect(larger.locator(".hd2-text[data-role=title]")).toHaveText(["Closed", "Closed"])
+    await expect(screen.getByRole("article", { name: "Fixture washer" }).first()).toContainText("Ready to start")
+
+    await state("sensor.temperature", "23.92")
+    await state("binary_sensor.front_door", "on")
+    await expect(temperature.locator(".hd2-value")).toHaveText(["23.9°C", "23.9°C", "23.9°C"])
+    await expect(larger.locator(".hd2-text[data-role=title]")).toHaveText(["Open", "Open"])
+    await expect(doors.and(screen.locator("[data-lit]"))).toHaveCount(3)
+    await expect(compact.getByRole("img", { name: "Open" })).toBeVisible()
+    await capture(screen, info, "home-assistant-sensors-dark")
+
+    const display = await request("GET", path + "/settings", 200)
+    await request("PUT", path + "/settings", 200, {
+      expectedVersion: display.version, settings: { ...display.settings, appearance: { ...display.settings.appearance, mode: "light" } },
+    })
+    await expect(doors.first().locator('xpath=ancestor::*[@data-haku-display-theme][1]')).toHaveAttribute("data-theme", "light")
+    await capture(screen, info, "home-assistant-sensors-light")
+    await state("binary_sensor.front_door", "unavailable")
+    await expect(doors.and(screen.locator('[data-state="unavailable"]'))).toHaveCount(3)
+    await expect(doors.and(screen.locator("[data-lit]"))).toHaveCount(0)
+    await expect(doors.locator(".hd-light-status")).toHaveText(["No data", "No data", "No data"])
+  } finally {
+    await kiosk.close()
+  }
+})
+
 async function expectNameLines(tile: Locator, label: string, lines: 1 | 2) {
   await expect(tile).toHaveAccessibleName(label)
   await expect(tile.locator('.hd2-text[data-role="label"]')).toHaveText(/^(On|Off)$/)

@@ -7,7 +7,8 @@ export const sampleLightId = "00000000-0000-4000-8000-000000000010"
 export const sampleResources = [
   { id: "00000000-0000-4000-8000-000000000011", label: "Desk lamp", icon: "lamp", availability: "ready", allowDeviceControl: true, capabilities: ["light.power.v1", "control.power.v1", "control.level.v1"] },
   { id: "00000000-0000-4000-8000-000000000012", label: "Pendant", icon: "bulb", availability: "ready", allowDeviceControl: false, capabilities: ["light.power.v1", "control.power.v1"] },
-  { id: "00000000-0000-4000-8000-000000000013", label: "Living room temperature", availability: "ready", allowDeviceControl: false, capabilities: ["sensor.number.v1"] },
+  { id: "00000000-0000-4000-8000-000000000013", label: "Living room temperature", icon: "thermometer", availability: "ready", allowDeviceControl: false, capabilities: ["sensor.number.v1"], values: { "sensor.number.v1": { value: 22.8, unit: "°C", digits: 1 } } },
+  { id: "00000000-0000-4000-8000-000000000017", label: "Front door", icon: "door", availability: "ready", allowDeviceControl: false, capabilities: ["sensor.state.v1"], values: { "sensor.state.v1": { state: "on", label: "Open", active: true, deviceClass: "door" } } },
 ] as const
 
 const { light, clock, text } = builtins
@@ -26,7 +27,7 @@ const entries: CatalogEntry[] = [
   { id: "00000000-0000-4000-8000-000000000015", key: "haku.clock", title: "Clock", manifest: clock.package },
   { id: "00000000-0000-4000-8000-000000000016", key: "haku.text", title: "Text", manifest: text.package },
   // The basic controls (ADR-033); with them installed the picker no longer offers Light.
-  ...(["switch", "icon-switch", "slider", "stepper", "button", "mode", "readout"] as const).map((name, index) => ({
+  ...(["switch", "icon-switch", "slider", "stepper", "button", "mode", "readout", "status"] as const).map((name, index) => ({
     id: `00000000-0000-4000-8000-0000000001${String(index).padStart(2, "0")}`, key: builtins[name].package.key,
     title: builtins[name].package.title, manifest: builtins[name].package,
   })),

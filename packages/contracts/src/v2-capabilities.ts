@@ -342,7 +342,26 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
   },
   {
     name: 'sensor.number.v1',
-    report: { type: 'object', properties: { value: { type: 'number' }, unit: { type: 'string', maxLength: 32 } }, required: ['value'] },
+    report: {
+      type: 'object',
+      properties: {
+        value: { type: 'number' }, unit: { type: 'string', maxLength: 32 },
+        digits: { type: 'integer', minimum: 0, maximum: 6 }, deviceClass: { type: 'string', maxLength: 32 },
+      },
+      required: ['value'],
+    },
+    actions: {},
+  },
+  {
+    name: 'sensor.state.v1',
+    report: {
+      type: 'object',
+      properties: {
+        state: { type: 'string', maxLength: 255 }, label: { type: 'string', maxLength: 64 },
+        active: { type: 'boolean', nullable: true }, deviceClass: { type: 'string', maxLength: 32 },
+      },
+      required: ['state', 'label', 'active'],
+    },
     actions: {},
   },
   {

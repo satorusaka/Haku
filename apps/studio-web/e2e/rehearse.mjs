@@ -36,7 +36,7 @@ const accounts = {
 const database = new URL(process.env.HAKU_REHEARSAL_DATABASE)
 const admin = new pg.Client({ connectionString: database.href })
 const rolePassword = randomBytes(18).toString('hex')
-let pool, app, front, issuerServer, commands, integrations, smartRotate, mediaFixture, closeHomeAssistant, closeMediaHomeAssistant, thermometer, github
+let pool, app, front, issuerServer, commands, integrations, smartRotate, mediaFixture, closeHomeAssistant, closeMediaHomeAssistant, sensorHomeAssistant, closeSensorHomeAssistant, thermometer, github
 try {
   await admin.connect()
   await admin.query("CREATE ROLE v1_rehearsal_serve LOGIN PASSWORD '" + rolePassword + "'")
@@ -83,6 +83,18 @@ try {
       Object.assign(thermometer.state, JSON.parse(body))
       res.writeHead(204)
       return res.end()
+    }
+    if (url.pathname === '/__rehearsal/sensors' && req.method === 'PUT' && sensorHomeAssistant) {
+      let body = ''
+      for await (const chunk of req) body += chunk
+      const { entity, state } = JSON.parse(body)
+      const index = sensorHomeAssistant.states.findIndex(item => item.entity_id === entity)
+      if (index < 0 || typeof state !== 'string') return res.writeHead(400).end()
+      const prior = sensorHomeAssistant.states[index]
+      const next = { ...prior, state, last_updated: new Date(Math.max(Date.now(), Date.parse(prior.last_updated) + 1)).toISOString() }
+      sensorHomeAssistant.states[index] = next
+      sensorHomeAssistant.stateChange(entity, next, prior)
+      return res.writeHead(204).end()
     }
     if (url.pathname === '/studio' || url.pathname.startsWith('/studio/')) {
       // The React build, with the SPA fallback for client routes.
@@ -264,6 +276,21 @@ try {
     thermometer = createTemperatureFixture()
     thermometer.server.listen(0, fixtureAddress)
     await new Promise(resolve => thermometer.server.once('listening', resolve))
+    // Keep sensor discovery and updates independent of the existing light and media rehearsals.
+    sensorHomeAssistant = await fakeHomeAssistant({ after: cleanup => { closeSensorHomeAssistant = cleanup } }, fixtureAddress)
+    sensorHomeAssistant.credential = randomBytes(24).toString('hex')
+    const last_updated = new Date().toISOString()
+    sensorHomeAssistant.states = [
+      { entity_id: 'sensor.temperature', state: '22.83', last_updated,
+        attributes: { friendly_name: 'Fixture temperature', device_class: 'temperature', unit_of_measurement: '°C' } },
+      { entity_id: 'binary_sensor.front_door', state: 'off', last_updated,
+        attributes: { friendly_name: 'Fixture front door', device_class: 'door' } },
+      { entity_id: 'sensor.washer', state: 'ready_to_start', last_updated,
+        attributes: { friendly_name: 'Fixture washer', device_class: 'enum' } },
+    ]
+    sensorHomeAssistant.registry = sensorHomeAssistant.states.map(({ entity_id }) =>
+      ({ id: randomUUID().replaceAll('-', ''), entity_id, disabled_by: null }))
+    sensorHomeAssistant.displayRegistry = { entities: [{ ei: 'sensor.temperature', dp: 1 }] }
   }
   console.log('Rehearsal server ready at', origin)
 
@@ -309,6 +336,8 @@ To pair a display, open a pairing link from Studio in a separate browser window
           HAKU_E2E_HOME_ASSISTANT_TOKEN: homeAssistant?.credential ?? '',
           HAKU_E2E_MEDIA_HOME_ASSISTANT_ORIGIN: mediaHomeAssistant?.origin ?? '',
           HAKU_E2E_MEDIA_HOME_ASSISTANT_TOKEN: mediaHomeAssistant?.credential ?? '',
+          HAKU_E2E_SENSOR_HOME_ASSISTANT_ORIGIN: sensorHomeAssistant?.origin ?? '',
+          HAKU_E2E_SENSOR_HOME_ASSISTANT_TOKEN: sensorHomeAssistant?.credential ?? '',
           HAKU_E2E_MEDIA_FIXTURE_ENDPOINT: mediaFixture ? `ws://${mediaHost}:${mediaFixture.port}/adapter` : '',
           HAKU_E2E_MEDIA_FIXTURE_CONTROLS: mediaFixture ? `http://${fixtureAddress}:${mediaFixture.port}/fixture` : '',
           HAKU_E2E_MEDIA_FIXTURE_TOKEN: mediaFixture ? mediaToken : '',
@@ -326,6 +355,7 @@ To pair a display, open a pairing link from Studio in a separate browser window
   await mediaFixture?.close()
   await closeHomeAssistant?.()
   await closeMediaHomeAssistant?.()
+  await closeSensorHomeAssistant?.()
   thermometer?.server.closeAllConnections()
   thermometer?.server.close()
   await app?.close()

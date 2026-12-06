@@ -60,7 +60,7 @@ export type V2Expression =
   /** True when the list holds the value; a missing or non-list `list` is false. */
   | { op: 'includes'; list: V2Expression; value: V2Expression }
   /** `minutes` is whole minutes from now until a time, for countdowns such as "20 MIN TO GO"; `hour` is the hour alone, as an hourly forecast labels its columns (08, or 8 AM). */
-  | { op: 'format'; value: V2Expression; style: 'number' | 'percent' | 'date' | 'time' | 'hour' | 'duration' | 'relative' | 'minutes' | 'capitalize'; digits?: number; unit?: string }
+  | { op: 'format'; value: V2Expression; style: 'number' | 'percent' | 'date' | 'time' | 'hour' | 'duration' | 'relative' | 'minutes' | 'capitalize'; digits?: V2Expression; unit?: string }
   | { op: 'scale'; value: V2Expression; domain: [number, number]; steps: number }
   | { op: 'clamp'; value: V2Expression; min: number; max: number }
   /** The case whose key equals the value (as text), else `otherwise`: a weather condition to its colour or its words. */
@@ -99,7 +99,10 @@ const expression: z.ZodType<V2Expression> = z.lazy(() => z.union([
   z.strictObject({ op: z.literal('includes'), list: expression, value: expression }),
   z.strictObject({
     op: z.literal('format'), value: expression, style: z.enum(['number', 'percent', 'date', 'time', 'hour', 'duration', 'relative', 'minutes', 'capitalize']),
-    digits: z.int().min(0).max(3).optional(), unit: boundedText(16).optional(),
+    digits: expression.optional(), unit: boundedText(16).optional(),
+  }).refine(({ style, digits }) => style === 'number' || digits === undefined ||
+    (typeof digits === 'number' && Number.isInteger(digits) && digits >= 0 && digits <= 3), {
+    path: ['digits'], message: 'Only number formatting supports a digits expression.',
   }),
   z.strictObject({ op: z.literal('scale'), value: expression, domain: z.tuple([z.number(), z.number()]), steps: z.int().min(2).max(9) }),
   z.strictObject({ op: z.literal('clamp'), value: expression, min: z.number(), max: z.number() }),
@@ -157,7 +160,7 @@ export type V2WidgetNode = Common & (
   | { type: 'text'; text: V2Expression; role: z.infer<typeof typeRole>; weight?: 'regular' | 'medium' | 'bold'; lines?: number; overflow?: 'marquee'; case?: 'original'; color?: V2Color }
   | { type: 'value'; value: V2Expression; unit?: V2Expression; role?: z.infer<typeof typeRole>; weight?: 'regular' | 'medium' | 'bold'; tabular?: boolean; color?: V2Color }
   /** `fill`, when true, draws the filled glyph: for a state the glyph alone shows (locked, detected, active). */
-  | { type: 'icon'; icon: V2IconRef; fill?: V2Expression; size?: 'small'; color?: V2Color }
+  | { type: 'icon'; icon: V2IconRef; fill?: V2Expression; label?: V2Expression; size?: 'small'; color?: V2Color }
   /** `aspect: square` draws the largest square its stack has room for (a cover). */
   | { type: 'image'; source: { asset: string } | { bind: string }; fit?: 'fit' | 'fill'; aspect?: 'square' }
   | { type: 'time'; hourCycle?: V2Expression }
@@ -261,7 +264,7 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type',
     case: z.literal('original').optional(), color: color.optional(),
   }),
   z.strictObject({ ...common, type: z.literal('value'), value: expression, unit: expression.optional(), role: typeRole.optional(), weight: z.enum(['regular', 'medium', 'bold']).optional(), tabular: z.boolean().optional(), color: color.optional() }),
-  z.strictObject({ ...common, type: z.literal('icon'), icon: iconRef, fill: expression.optional(), size: z.literal('small').optional(), color: color.optional() }),
+  z.strictObject({ ...common, type: z.literal('icon'), icon: iconRef, fill: expression.optional(), label: expression.optional(), size: z.literal('small').optional(), color: color.optional() }),
   z.strictObject({ ...common, type: z.literal('image'), source: imageSource, fit: z.enum(['fit', 'fill']).optional(), aspect: z.literal('square').optional() }),
   z.strictObject({ ...common, type: z.literal('time'), hourCycle: expression.optional() }),
   z.strictObject({ ...common, type: z.literal('date'), style: z.enum(['long', 'short', 'weekday', 'day', 'monthYear']), role: typeRole.optional() }),
@@ -417,7 +420,7 @@ const structure = z.strictObject({
   settings: z.record(key, v2SettingDeclaration).refine(settings => Object.keys(settings).length <= 32, 'A widget declares at most 32 settings.'),
   settingDefaults: z.never({ error: 'settingDefaults was replaced by settings (see ADR-035)' }).optional(),
   palette: z.record(key, z.strictObject({ light: hex, dark: hex })).refine(palette => Object.keys(palette).length <= 16, 'A palette holds at most 16 colours.').optional(),
-  container: z.strictObject({ shape: shape.optional(), background: background.optional() }).optional(),
+  container: z.strictObject({ shape: shape.optional(), background: background.optional(), lit: expression.optional() }).optional(),
   assets: z.strictObject({
     icons: z.record(key, z.string().min(1).max(v2WidgetBudgets.maxIconBytes)).refine(icons => Object.keys(icons).length <= v2WidgetBudgets.maxIcons,
       `A package bundles at most ${v2WidgetBudgets.maxIcons} icons.`).optional(),
@@ -543,6 +546,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
     if (bg.kind === 'image' && 'bind' in bg.source) checkExpression(bg.source, [...at, 'source'], { inRepeat: false })
   }
   if (manifest.container?.background) checkBackground(manifest.container.background, ['container', 'background'])
+  if (manifest.container?.lit !== undefined) checkExpression(manifest.container.lit, ['container', 'lit'], { inRepeat: false })
   manifest.layouts.forEach((item, index) => { if (item.background) checkBackground(item.background, ['layouts', index, 'background']) })
 
   function textBackground(appearance: 'light' | 'dark') {
@@ -575,10 +579,23 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
   type Ctx = { verticalRoot?: boolean; inRepeat: boolean; item?: V2ValueSchema; itemSource?: { setting: string }; inContent?: boolean; region?: boolean }
   function checkExpression(value: V2Expression, path: (string | number)[], ctx: Ctx) {
     let operations = 0
-    function visit(expr: V2Expression, at: (string | number)[]): V2ValueSchema | undefined {
-      if (expr === null || typeof expr !== 'object') return
+    function visit(expr: V2Expression, at: (string | number)[], precision = false): V2ValueSchema | undefined {
+      function checkDigits(candidate: unknown, location: (string | number)[]) {
+        if (candidate !== null && (typeof candidate !== 'number' || !Number.isInteger(candidate) || candidate < 0 || candidate > 6)) {
+          invalid(location, 'Digits must be an integer from 0 to 6.')
+        }
+      }
+      if (expr === null || typeof expr !== 'object') {
+        if (precision) checkDigits(expr, at)
+        return
+      }
       operations += 1
-      if ('bind' in expr) return checkBind(expr.bind, at, ctx)
+      if ('bind' in expr) {
+        const schema = checkBind(expr.bind, at, ctx)
+        if (precision && schema && schema.type !== 'number' && schema.type !== 'integer') invalid(at, 'Digits must come from a numeric field.')
+        return schema
+      }
+      if (precision && !['default', 'match', 'scale', 'clamp'].includes(expr.op)) invalid(at, 'Digits must be a numeric expression.')
       if (expr.op === 'includes') {
         const list = expr.list
         const schema = visit(list, [...at, 'list'])
@@ -588,11 +605,16 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
       }
       if (expr.op === 'match') {
         visit(expr.value, [...at, 'value'])
+        if (precision) {
+          for (const [key, result] of Object.entries(expr.cases)) checkDigits(result, [...at, 'cases', key])
+          if (expr.otherwise !== undefined) checkDigits(expr.otherwise, [...at, 'otherwise'])
+        }
         return
       }
       if (expr.op === 'not') visit(expr.arg, [...at, 'arg'])
-      else if ('args' in expr) expr.args.forEach((arg, i) => visit(arg, [...at, 'args', i]))
+      else if ('args' in expr) expr.args.forEach((arg, i) => visit(arg, [...at, 'args', i], precision && expr.op === 'default'))
       else visit(expr.value, [...at, 'value'])
+      if (expr.op === 'format' && expr.style === 'number' && expr.digits !== undefined) visit(expr.digits, [...at, 'digits'], true)
       if (expr.op === 'scale' && expr.domain[0] >= expr.domain[1]) invalid([...at, 'domain'], 'A scale domain runs from a lower to a higher number.')
       if (expr.op === 'clamp' && expr.min > expr.max) invalid([...at, 'min'], 'Clamp min must not exceed max.')
     }
@@ -873,6 +895,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
         case 'icon':
           checkIcon(item.icon, [...at, 'icon'], ctx)
           if (item.fill !== undefined) checkExpression(item.fill, [...at, 'fill'], ctx)
+          if (item.label !== undefined) checkExpression(item.label, [...at, 'label'], ctx)
           checkColor(item.color, [...at, 'color'], ctx, 3)
           return
         case 'image':

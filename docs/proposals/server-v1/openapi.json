@@ -8381,6 +8381,11 @@
             "type": "integer",
             "minimum": 0,
             "description": "Reports and events dropped since the server started because they didn't match their capability's schema. Present on reads and diagnostics."
+          },
+          "sensorsOmitted": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Eligible Home Assistant sensors omitted at the 2,000-resource limit. Present on integration details after discovery."
           }
         },
         "required": [

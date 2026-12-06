@@ -43,7 +43,11 @@ export function registerIntegrationRoutes(app: FastifyInstance, pool: Pool, curs
   app.get('/api/v1/integrations/:integrationId', async request => {
     await requireOwner(pool, request)
     const { integrationId } = validate(params, request.params)
-    return { ...await readIntegration(pool, integrationId), rejectedReports: lifecycle.rejectedReports(integrationId) }
+    return {
+      ...await readIntegration(pool, integrationId),
+      rejectedReports: lifecycle.rejectedReports(integrationId),
+      sensorsOmitted: lifecycle.sensorsOmitted(integrationId),
+    }
   })
 
   app.put('/api/v1/integrations/:integrationId', { bodyLimit: 32768 }, async request => {

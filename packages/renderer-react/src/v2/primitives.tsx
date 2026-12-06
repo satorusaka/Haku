@@ -145,7 +145,8 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
         if (data === namedIcons.blinds) data = chromeIcons['blinds-closed']
         if (data === namedIcons.curtains) data = chromeIcons['curtains-closed']
       }
-      const icon = <Icon key={path} data={data} weight={filled ? 'fill' : 'regular'} size={node.size}
+      const label = node.label === undefined ? null : evaluate(node.label, context.scope)
+      const icon = <Icon key={path} data={data} weight={filled ? 'fill' : 'regular'} size={node.size} label={typeof label === 'string' ? label : undefined}
         color={resolveColor(node.color, context, node.accent, 'fill')} switchCue={context.surface?.switchCue} />
       // On an icon switch the glyph sits in a 40 px chip, lit with the key when the switch is on (ADR-032).
       return context.surface?.chip ? <span key={path} className="hd2-chip" data-lit={context.surface.lit || undefined}>{icon}</span> : icon

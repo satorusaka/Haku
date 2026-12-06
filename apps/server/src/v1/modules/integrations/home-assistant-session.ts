@@ -9,6 +9,7 @@ import { readHttpImage } from './bounded-http.ts'
 import { controlAvailable, controlCapabilities, controlDomains, controlIcon, controlLevel, controlMode, controlNumber, controlPower, controlPress, controlReport, controlService } from './home-assistant-controls.ts'
 import type { AdapterSessionOutcome, AdapterSessionUpdate } from './external-session.ts'
 import { deviceParts, partReport, partService, type ClimateTarget, type DevicePart } from './home-assistant-parts.ts'
+import { isSensor, isSensorCapability, sensorCapabilities, sensorIcon, sensorNumber, sensorReport, sensorState } from './home-assistant-sensors.ts'
 
 const light = 'light.power.v1'
 const media = 'media.playback.v1'
@@ -21,6 +22,7 @@ const domains: Readonly<Record<string, string>> = { light, media_player: media, 
 const fetched = new Set([calendar, weather])
 const startupDeadlineMs = 8000
 const refreshIntervalMs = 20000
+const numericReportIntervalMs = 2000
 const calendarIntervalMs = 5 * 60 * 1000
 const calendarWindowMs = 24 * 60 * 60 * 1000
 const calendarRequestMs = 3000
@@ -32,11 +34,26 @@ const preDispatchRejections = new Set(['unauthorized', 'not_found', 'invalid_for
 const haId = z.string().regex(/^[0-9a-fA-F]{32}$/).toLowerCase()
 const providerUser = z.object({ id: haId.transform(id => `${id.slice(0, 8)}-${id.slice(8, 12)}-${id.slice(12, 16)}-${id.slice(16, 20)}-${id.slice(20)}`).pipe(z.uuid()) })
 const entityId = z.string().max(255).regex(/^[a-z0-9_]+\.[a-z0-9_]+$/)
-const registryEntry = z.object({ id: haId, entity_id: entityId, disabled_by: z.string().nullable() })
+const registryEntry = z.object({
+  id: haId, entity_id: entityId, disabled_by: z.string().nullable(),
+  entity_category: z.string().nullish(), hidden_by: z.string().nullish(),
+})
 const registrySchema = z.array(registryEntry).max(maximumHomeAssistantEntries)
+const precisionSchema = z.int().nonnegative()
+const displayRegistrySchema = z.object({
+  entities: z.array(z.object({ ei: entityId, dp: precisionSchema.optional().catch(undefined) })).max(maximumHomeAssistantEntries),
+})
+const sensorOptionsSchema = z.object({ options: z.object({ sensor: z.object({
+  display_precision: precisionSchema.nullish().catch(undefined), suggested_display_precision: precisionSchema.nullish().catch(undefined),
+}).optional() }).nullish() })
+const registryEvent = z.object({
+  event_type: z.literal('entity_registry_updated'),
+  data: z.object({ action: z.enum(['create', 'update', 'remove']), entity_id: entityId, changes: z.record(z.string(), z.unknown()).optional() }),
+})
 const state = z.object({
   entity_id: entityId,
-  state: z.string().max(255),
+  // Home Assistant counts Unicode code points, which can take two UTF-16 units each.
+  state: z.string().max(510),
   last_updated: z.iso.datetime({ offset: true }),
   attributes: z.object({
     friendly_name: z.unknown().optional(), brightness: z.unknown().optional(), supported_features: z.unknown().optional(),
@@ -55,6 +72,7 @@ const state = z.object({
     supported_color_modes: z.unknown().optional(), percentage: z.unknown().optional(), current_position: z.unknown().optional(),
     min: z.unknown().optional(), max: z.unknown().optional(), step: z.unknown().optional(),
     unit_of_measurement: z.unknown().optional(), options: z.unknown().optional(),
+    state_class: z.unknown().optional(), device_class: z.unknown().optional(),
   }),
 })
 const statesSchema = z.array(state).max(maximumHomeAssistantEntries)
@@ -63,12 +81,14 @@ const stateEvent = z.object({
   data: z.object({ entity_id: entityId, new_state: state.nullable(), old_state: state.nullable().optional() }),
 })
 type HomeAssistantState = z.infer<typeof state>
+type QueuedState = { state: HomeAssistantState | null; refreshed: boolean }
 type Observation = Extract<AdapterV1FromAdapter, { type: 'observations' }>['observations'][number]
 type HomeAssistantResource = {
   descriptor: AdapterV1Resource; capability: string; observedAt: string; eventAt: string; available: boolean
   /** The parts the entity offers, each a resource of its own (ADR-036). Kept while the entity is unavailable. */
   parts: DevicePart[]
   state: HomeAssistantState; events?: { value: ReturnType<typeof calendarReport> | ReturnType<typeof weatherReport>; json: string }
+  nextNumericAt?: number
 }
 type ChangeEvent = Omit<Extract<AdapterV1FromAdapter, { type: 'event' }>, 'v' | 'generation' | 'seq'>
 type InvocationOutcome = Extract<AdapterSessionUpdate, { type: 'result' }>['outcome']
@@ -80,14 +100,15 @@ function capabilityOf(id: string) {
 
 /** Whether Haku maps the entity's domain at all: a domain with its own capability, or one with generic controls (ADR-033). */
 function mapped(id: string) {
-  return capabilityOf(id) !== undefined || controlDomains.has(id.slice(0, id.indexOf('.')))
+  return isSensor(id) || capabilityOf(id) !== undefined || controlDomains.has(id.slice(0, id.indexOf('.')))
 }
 
 /**
  * Every capability an entity reports, its primary one first. A light reports light.power.v1 for the widgets placed
  * before ADR-033, then the generic controls (control.level.v1 only when it dims).
  */
-function capabilitiesOf(value: HomeAssistantState): string[] {
+function capabilitiesOf(value: HomeAssistantState, previous?: string): string[] {
+  if (isSensor(value.entity_id)) return sensorCapabilities(value, previous)
   const own = capabilityOf(value.entity_id)
   if (own === light) return [light, ...controlCapabilities(value)]
   return own ? [own] : controlCapabilities(value)
@@ -103,6 +124,11 @@ function available(value: HomeAssistantState | null) {
   if (capabilityOf(value.entity_id) === light) return reportsPower(value)
   if (!capabilityOf(value.entity_id)) return controlAvailable(value)
   return value.state !== 'unavailable' && value.state !== 'unknown'
+}
+
+function registryPrecision(value: unknown) {
+  const options = sensorOptionsSchema.safeParse(value).data?.options?.sensor
+  return options?.display_precision ?? options?.suggested_display_precision ?? undefined
 }
 
 function reportedTime(value: string) {
@@ -332,8 +358,13 @@ export function weatherReport(value: HomeAssistantState, hourlyResult: unknown, 
   }
 }
 
-function observation(key: string, value: HomeAssistantState, unit?: string, capability = capabilitiesOf(value)[0]!): Observation {
+function observation(key: string, value: HomeAssistantState, unit?: string, capability = capabilitiesOf(value)[0]!, precision?: number): Observation {
   const reportedAt = reportedTime(value.last_updated)
+  if (isSensorCapability(capability)) {
+    const report = sensorReport(capability, value, precision)
+    return report ? { key, capability, reportedAt, availability: 'ready', value: report }
+      : { key, capability, reportedAt, availability: 'unavailable', value: null }
+  }
   if (!available(value)) return { key, capability, reportedAt, availability: 'unavailable', value: null }
   if (capability.startsWith('control.')) {
     const report = controlReport(capability, value)
@@ -345,8 +376,8 @@ function observation(key: string, value: HomeAssistantState, unit?: string, capa
 }
 
 /** One observation for each capability the resource reports. */
-function observations(key: string, value: HomeAssistantState, capabilities: readonly string[], unit?: string) {
-  return capabilities.map(capability => observation(key, value, unit, capability))
+function observations(key: string, value: HomeAssistantState, capabilities: readonly string[], unit?: string, precision?: number) {
+  return capabilities.map(capability => observation(key, value, unit, capability, precision))
 }
 
 /** Whether a state change starts or stops something a display reacts to: a light switching, or playback starting or stopping. */
@@ -364,7 +395,10 @@ function entityLabel(item: HomeAssistantState) {
 
 /** The resource as the catalog lists it: its name, capabilities and the icon its domain and device class suggest. */
 function describe(key: string, item: HomeAssistantState, capabilities: string[]): AdapterV1Resource {
-  const icon = adapterV1ResourceSchema.shape.icon.safeParse(controlIcon(item))
+  const capability = capabilities[0]
+  const icon = adapterV1ResourceSchema.shape.icon.safeParse(
+    isSensorCapability(capability) ? sensorIcon(item, capability) : controlIcon(item),
+  )
   return { key, label: entityLabel(item), capabilities, ...(icon.success && icon.data ? { icon: icon.data } : {}) }
 }
 
@@ -407,7 +441,12 @@ export async function connectHomeAssistant(
   const lifetime = new AbortController()
   const known = new Map<string, HomeAssistantResource>()
   const readable = new Set<string>()
-  const pending = new Map<string, { state: HomeAssistantState | null; refreshed: boolean }>()
+  const pending = new Map<string, QueuedState>()
+  const startingSensors = new Map<string, QueuedState>()
+  const numericReports = new Map<string, QueuedState>()
+  const stateTransitions: [string, QueuedState][] = []
+  const sensorPrecisions = new Map<string, number>()
+  const registryUpdates = new Set<string>()
   // Each climate unit's last mode that wasn't off, so power on can bring it back (kept while the session runs).
   const lastModes = new Map<string, string>()
   const rememberMode = (entity: string, state: HomeAssistantState) => {
@@ -423,19 +462,34 @@ export async function connectHomeAssistant(
   let status: AdapterSessionOutcome | undefined
   let live = false
   let flushing = false
+  let refreshingPrecision = false
+  let registryMembershipChanged = false
+  let resourceCount = 0
+  let sensorsOmitted = 0
   let seq = 0
   let refreshTimer: NodeJS.Timeout | undefined
+  let numericTimer: NodeJS.Timeout | undefined
+  let numericTimerAt = Infinity
   const startupTimer = setTimeout(() => close('offline'), startupDeadlineMs)
 
-  function close(outcome: AdapterSessionOutcome) {
-    if (status) return
-    status = outcome
+  function stopWork() {
     lifetime.abort()
     pending.clear()
+    startingSensors.clear()
+    numericReports.clear()
+    registryUpdates.clear()
+    stateTransitions.length = 0
     pendingEvents.length = 0
     clearTimeout(startupTimer)
     clearInterval(refreshTimer)
     clearInterval(calendarTimer)
+    clearTimeout(numericTimer)
+  }
+
+  function close(outcome: AdapterSessionOutcome) {
+    if (status) return
+    status = outcome
+    stopWork()
     channel.close()
   }
 
@@ -443,12 +497,7 @@ export async function connectHomeAssistant(
     channel.onClosed = () => {
       if (!status) {
         status = 'offline'
-        lifetime.abort()
-        pending.clear()
-        pendingEvents.length = 0
-        clearTimeout(startupTimer)
-        clearInterval(refreshTimer)
-        clearInterval(calendarTimer)
+        stopWork()
       }
       resolve(status)
     }
@@ -468,11 +517,11 @@ export async function connectHomeAssistant(
   async function flushStates() {
     flushing = true
     try {
-      while ((pending.size || pendingEvents.length) && !status) {
-        const batch = [...pending]
+      while ((pending.size || pendingEvents.length || stateTransitions.length) && !status) {
+        const batch = [...stateTransitions.splice(0), ...pending]
         pending.clear()
         const reports: Observation[] = []
-        const updates: AdapterV1Resource[] = []
+        const updates = new Map<string, AdapterV1Resource>()
         const retiredKeys: string[] = []
         const events = pendingEvents.splice(0)
         for (const [entity, { state: next, refreshed }] of batch) {
@@ -483,20 +532,29 @@ export async function connectHomeAssistant(
           }
           const resource = known.get(entity)
           if (!resource || !next) continue
-          const capabilities = capabilitiesOf(next)
+          const sensor = isSensor(entity)
+          const reportedAt = reportedTime(next.last_updated)
+          if (sensor && (reportedAt < resource.observedAt || (reportedAt === resource.observedAt && !refreshed))) continue
+          const capabilities = capabilitiesOf(next, resource.capability)
+          if (sensor && !capabilities.length) { close('offline'); return }
           const described = describe(resource.descriptor.key, next, capabilities.length ? capabilities : resource.descriptor.capabilities)
           const renamed = described.label !== resource.descriptor.label || described.icon !== resource.descriptor.icon
           if (renamed || described.capabilities.join() !== resource.descriptor.capabilities.join()) {
             resource.descriptor = described
-            updates.push(resource.descriptor)
+            updates.set(described.key, described)
           }
+          if (isSensorCapability(capabilities[0])) resource.capability = capabilities[0]
           // An unavailable entity's state may leave out what it lists, so its parts stay until it's back (ADR-036).
-          if (available(next)) {
+          if (!sensor && available(next)) {
             const parts = deviceParts(next)
             const now = new Set(parts.map(part => part.name))
             const before = new Set(resource.parts.map(part => part.name))
             for (const part of resource.parts) if (!now.has(part.name)) retiredKeys.push(resource.descriptor.key + '#' + part.name)
-            for (const part of parts) if (renamed || !before.has(part.name)) updates.push(describePart(resource.descriptor, part))
+            for (const part of parts) if (renamed || !before.has(part.name)) {
+              const describedPart = describePart(resource.descriptor, part)
+              updates.set(describedPart.key, describedPart)
+            }
+            resourceCount += parts.length - resource.parts.length
             resource.parts = parts
           }
           if (fetched.has(resource.capability)) {
@@ -518,22 +576,42 @@ export async function connectHomeAssistant(
             }
             continue
           }
-          const reportedAt = reportedTime(next.last_updated)
           if (reportedAt < resource.observedAt || (reportedAt === resource.observedAt && !refreshed)) continue
           resource.observedAt = reportedAt
           resource.state = next
           resource.available = available(next)
           rememberMode(entity, next)
-          reports.push(...observations(resource.descriptor.key, next, resource.descriptor.capabilities, temperatureUnit),
+          if (resource.capability === sensorNumber) resource.nextNumericAt = performance.now() + numericReportIntervalMs
+          reports.push(...observations(resource.descriptor.key, next, resource.descriptor.capabilities, temperatureUnit, sensorPrecisions.get(entity)),
             ...partObservations(resource.descriptor, resource.parts, next, temperatureUnit))
         }
-        for (let start = 0; start < updates.length && !status; start += adapterV1BatchSize) {
-          await emit({ ...envelope(), type: 'resources.changed', upserts: updates.slice(start, start + adapterV1BatchSize), retiredKeys: [] })
+        // A newly offered device part has the same priority over sensors as it does in the startup catalog.
+        const evicted = new Set<string>()
+        if (resourceCount > adapterV1MaxResources) {
+          for (const [entity, resource] of [...known].reverse()) {
+            if (!isSensor(entity)) continue
+            known.delete(entity)
+            sensorPrecisions.delete(entity)
+            numericReports.delete(entity)
+            evicted.add(resource.descriptor.key)
+            sensorsOmitted += 1
+            if (--resourceCount <= adapterV1MaxResources) break
+          }
+          if (resourceCount > adapterV1MaxResources) { close('overloaded'); return }
+          retiredKeys.push(...evicted)
+          for (const key of evicted) updates.delete(key)
         }
         for (let start = 0; start < retiredKeys.length && !status; start += adapterV1BatchSize) {
-          await emit({ ...envelope(), type: 'resources.changed', upserts: [], retiredKeys: retiredKeys.slice(start, start + adapterV1BatchSize) })
+          await emit({
+            ...envelope(), type: 'resources.changed', upserts: [], retiredKeys: retiredKeys.slice(start, start + adapterV1BatchSize),
+            ...(evicted.size ? { sensorsOmitted } : {}),
+          })
         }
-        await emitObservations(reports, false)
+        const upserts = [...updates.values()]
+        for (let start = 0; start < upserts.length && !status; start += adapterV1BatchSize) {
+          await emit({ ...envelope(), type: 'resources.changed', upserts: upserts.slice(start, start + adapterV1BatchSize), retiredKeys: [] })
+        }
+        await emitObservations(evicted.size ? reports.filter(report => !evicted.has(report.key)) : reports, false)
         for (const event of events) await emit({ ...event, ...envelope() })
       }
     } catch {
@@ -543,19 +621,63 @@ export async function connectHomeAssistant(
     }
   }
 
+  function scheduleNumericReports(due: number) {
+    if (status || due >= numericTimerAt) return
+    clearTimeout(numericTimer)
+    numericTimerAt = due
+    numericTimer = setTimeout(() => {
+      numericTimerAt = Infinity
+      const now = performance.now()
+      let nextDue = Infinity
+      for (const [entity, item] of numericReports) {
+        const resource = known.get(entity)
+        if (!resource) { numericReports.delete(entity); continue }
+        const time = resource.nextNumericAt ?? 0
+        if (time > now) { nextDue = Math.min(nextDue, time); continue }
+        numericReports.delete(entity)
+        queueState(entity, item.state, item.refreshed)
+      }
+      scheduleNumericReports(nextDue)
+      if (!flushing) void flushStates()
+    }, Math.max(1, Math.ceil(due - performance.now())))
+  }
+
   function queueState(entity: string, next: HomeAssistantState | null, refreshed = false) {
+    const sensor = isSensor(entity)
+    const resource = known.get(entity)
+    if (sensor && live && !resource && readable.has(entity)) return
+    if (sensor && !live) {
+      const prior = startingSensors.get(entity)?.state
+      if ((!prior || !next || reportedTime(next.last_updated) >= reportedTime(prior.last_updated)) &&
+          (startingSensors.has(entity) || startingSensors.size < maximumHomeAssistantEntries)) startingSensors.set(entity, { state: next, refreshed })
+      return
+    }
+    const prior = pending.get(entity) ?? numericReports.get(entity)
+    if (prior?.state && next && reportedTime(next.last_updated) < reportedTime(prior.state.last_updated)) return
+    const update = { state: next, refreshed }
+    const due = resource?.nextNumericAt
+    if (resource?.capability === sensorNumber && due !== undefined && due > performance.now() &&
+        next && sensorCapabilities(next, sensorNumber)[0] === sensorNumber) {
+      pending.delete(entity)
+      numericReports.set(entity, update)
+      scheduleNumericReports(due)
+      return
+    }
+    numericReports.delete(entity)
     if (!pending.has(entity) && pending.size >= adapterV1MaxResources) {
       close('overloaded')
       return
     }
-    const prior = pending.get(entity)?.state
-    if (!prior || !next || reportedTime(next.last_updated) >= reportedTime(prior.last_updated)) {
-      pending.set(entity, { state: next, refreshed })
-    }
+    pending.set(entity, update)
   }
 
   channel.onEvent = incoming => {
     if (status) return
+    if (incoming && typeof incoming === 'object' && 'event_type' in incoming && incoming.event_type === 'entity_registry_updated') {
+      const registry = registryEvent.safeParse(incoming)
+      if (registry.success) onRegistryUpdate(registry.data.data)
+      return
+    }
     const event = stateEvent.safeParse(incoming)
     if (!event.success) return
     const { entity_id: entity, old_state: previous, new_state: next } = event.data.data
@@ -564,8 +686,12 @@ export async function connectHomeAssistant(
       close('offline')
       return
     }
-    queueState(entity, next)
     const resource = known.get(entity)
+    if (live && next && resource?.capability === sensorState && sensorCapabilities(next)[0] === sensorState &&
+        previous?.state !== next.state && stateTransitions.length < maximumPendingEvents) {
+      // Keep short pulses even when a resource or observation batch is being written.
+      stateTransitions.push([entity, { state: next, refreshed: false }])
+    } else queueState(entity, next)
     if (live && resource && next) {
       const at = reportedTime(next.last_updated)
       if (at > resource.eventAt) {
@@ -663,6 +789,75 @@ export async function connectHomeAssistant(
     }
   }
 
+  async function initializeSensorPrecisions(entities: string[]) {
+    if (!entities.length) return
+    // One bulk read on current Home Assistant, with a bounded fallback for registry entries without dp.
+    const deadline = performance.now() + 2500
+    const request = (body: Parameters<HaSocket['request']>[0]) => {
+      const remaining = Math.floor(deadline - performance.now())
+      return remaining > 0 && !status ? channel.request(body, Math.min(remaining, 900)).catch(() => undefined) : Promise.resolve(undefined)
+    }
+    const compact = displayRegistrySchema.safeParse(await request({ type: 'config/entity_registry/list_for_display' }))
+    if (compact.success) {
+      const requested = new Set(entities)
+      for (const { ei, dp } of compact.data.entities) if (dp !== undefined && requested.has(ei)) sensorPrecisions.set(ei, dp)
+    }
+    const missing = entities.filter(entity => !sensorPrecisions.has(entity))
+    for (let start = 0; start < missing.length && performance.now() < deadline && !status; start += adapterV1BatchSize) {
+      const ids = missing.slice(start, start + adapterV1BatchSize)
+      const entries = await request({ type: 'config/entity_registry/get_entries', entity_ids: ids })
+      if (!entries || typeof entries !== 'object' || Array.isArray(entries)) {
+        // Older servers can serve individual entries. Keep startup time and concurrent requests bounded.
+        for (let index = start; index < missing.length && performance.now() < deadline && !status; index += 8) {
+          await Promise.all(missing.slice(index, index + 8).map(async entity => {
+            const digits = registryPrecision(await request({ type: 'config/entity_registry/get', entity_id: entity }))
+            if (digits !== undefined) sensorPrecisions.set(entity, digits)
+          }))
+        }
+        break
+      }
+      for (const id of ids) {
+        const digits = registryPrecision((entries as Record<string, unknown>)[id])
+        if (digits !== undefined) sensorPrecisions.set(id, digits)
+      }
+    }
+  }
+
+  async function refreshSensorPrecisions() {
+    refreshingPrecision = true
+    try {
+      for (const entity of registryUpdates) {
+        registryUpdates.delete(entity)
+        const resource = known.get(entity)
+        if (status || resource?.capability !== sensorNumber) continue
+        const result = await channel.request({ type: 'config/entity_registry/get', entity_id: entity }).catch(() => undefined)
+        if (!result || status || known.get(entity) !== resource) continue
+        const digits = registryPrecision(result)
+        if (digits === sensorPrecisions.get(entity)) continue
+        if (digits === undefined) sensorPrecisions.delete(entity)
+        else sensorPrecisions.set(entity, digits)
+        queueState(entity, resource.state, true)
+        if (!flushing) void flushStates()
+      }
+    } finally {
+      refreshingPrecision = false
+    }
+  }
+
+  function onRegistryUpdate({ action, entity_id: entity, changes }: z.infer<typeof registryEvent>['data']) {
+    if (!isSensor(entity)) return
+    const membership = action !== 'update' || Object.keys(changes ?? {}).some(field =>
+      ['entity_id', 'disabled_by', 'entity_category', 'hidden_by', 'device_class'].includes(field))
+    if (membership) {
+      if (live) close('offline')
+      else registryMembershipChanged = true
+      return
+    }
+    if (known.get(entity)?.capability !== sensorNumber) return
+    registryUpdates.add(entity)
+    if (live && !refreshingPrecision) void refreshSensorPrecisions()
+  }
+
   async function initialize() {
     try { await channel.authenticated }
     catch (error) { close(error instanceof HaRejected ? 'invalidCredentials' : 'offline'); return }
@@ -672,7 +867,7 @@ export async function connectHomeAssistant(
       await emit({
         ...envelope(), type: 'ready', major: 1, adapterName: 'Home Assistant', adapterVersion: '1',
         providerInstanceId: account.id,
-        capabilities: [light, media, calendar, climate, weather, controlPower, controlLevel, controlNumber, controlPress, controlMode],
+        capabilities: [light, media, calendar, climate, weather, controlPower, controlLevel, controlNumber, controlPress, controlMode, sensorNumber, sensorState],
       })
       if (status) return
       await channel.request({ type: 'subscribe_events', event_type: 'state_changed' })
@@ -692,16 +887,22 @@ export async function connectHomeAssistant(
       const reports: Observation[] = []
       const resourceKeys = new Set<string>()
       const calendars: string[] = []
-      for (const item of statesSchema.parse(stateResult)) {
-        if (!mapped(item.entity_id)) continue
+      const states = statesSchema.parse(stateResult).filter(item => mapped(item.entity_id))
+      const sensors = states.filter(item => isSensor(item.entity_id)).sort((a, b) => a.entity_id.localeCompare(b.entity_id))
+      for (const item of [...states.filter(item => !isSensor(item.entity_id)), ...sensors]) {
         if (readable.has(item.entity_id)) throw new AdapterProtocolError('Home Assistant state contains duplicate entities.')
         readable.add(item.entity_id)
         const capabilities = capabilitiesOf(item)
         const capability = capabilities[0]
-        // A cover that neither opens, closes nor moves to a position offers nothing to control.
+        // A fixed cover or a date/timestamp sensor has no capability Haku displays.
         if (!capability) continue
         const entry = registry.get(item.entity_id)
         if (!entry || entry.disabled_by) continue
+        if (isSensorCapability(capability)) {
+          const battery = item.attributes.device_class === 'battery'
+          if (entry.hidden_by != null || (entry.entity_category != null && !(entry.entity_category === 'diagnostic' && battery))) continue
+          if (resourceKeys.size >= adapterV1MaxResources) { sensorsOmitted += 1; continue }
+        }
         const key = entry.id
         if (resourceKeys.has(key) || resourceKeys.size >= adapterV1MaxResources) {
           throw new AdapterProtocolError('Home Assistant entity catalog is invalid.')
@@ -717,21 +918,46 @@ export async function connectHomeAssistant(
         const resource = { descriptor, capability, observedAt: at, eventAt: at, available: available(item), parts, state: item }
         known.set(item.entity_id, resource)
         rememberMode(item.entity_id, item)
+        if (isSensorCapability(capability)) continue
         if (!fetched.has(capability)) reports.push(...observations(key, item, capabilities, temperatureUnit), ...partObservations(descriptor, parts, item, temperatureUnit))
         else if (resource.available) calendars.push(item.entity_id)
         else reports.push(unavailableFetched(resource))
+      }
+      resourceCount = resourceKeys.size
+      if (sensors.length) {
+        const numericEntities = [...known].filter(([, resource]) => resource.capability === sensorNumber).map(([entity]) => entity)
+        await Promise.all([
+          initializeSensorPrecisions(numericEntities),
+          channel.request({ type: 'subscribe_events', event_type: 'entity_registry_updated' }, 1800).catch(() => undefined),
+        ])
+        if (status) return
+        for (const [entity, resource] of known) {
+          if (isSensorCapability(resource.capability)) reports.push(
+            observation(resource.descriptor.key, resource.state, temperatureUnit, resource.capability, sensorPrecisions.get(entity)),
+          )
+        }
       }
       for (const report of await Promise.all(calendars.map(entity => fetchReport(entity, known.get(entity)!)))) {
         if (status) return
         reports.push(report)
       }
       const snapshotId = randomUUID()
-      await emit({ type: 'catalog.complete', snapshotId, seq: ++seq, resources: [...known.values()].flatMap(resource => [resource.descriptor, ...resource.parts.map(part => describePart(resource.descriptor, part))]) })
+      await emit({
+        type: 'catalog.complete', snapshotId, seq: ++seq,
+        resources: [...known.values()].flatMap(resource => [resource.descriptor, ...resource.parts.map(part => describePart(resource.descriptor, part))]),
+        sensorsOmitted,
+      })
+      const firstNumericUpdateAt = performance.now() + numericReportIntervalMs
+      for (const resource of known.values()) if (resource.capability === sensorNumber) resource.nextNumericAt = firstNumericUpdateAt
       await emitObservations(reports, true)
       await emit({ ...envelope(), type: 'baseline.end', snapshotId })
       clearTimeout(startupTimer)
       if (status) return
       live = true
+      if (registryMembershipChanged) { close('offline'); return }
+      for (const [entity, item] of startingSensors) queueState(entity, item.state, item.refreshed)
+      startingSensors.clear()
+      if (registryUpdates.size) void refreshSensorPrecisions()
       refreshTimer = setInterval(() => void refreshStates(), refreshIntervalMs)
       calendarTimer = setInterval(() => {
         for (const [entity, resource] of known) if (fetched.has(resource.capability) && resource.available) void refreshFetched(entity)

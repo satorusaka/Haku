@@ -56,7 +56,7 @@ export const match = (value: Expr, cases: Record<string, string | number | boole
   ({ op: 'match', value, cases, ...(otherwise === undefined ? {} : { otherwise }) })
 export const scale = (value: Expr, domain: [number, number], steps: number): Expr => ({ op: 'scale', value, domain, steps })
 export const format = {
-  number: (value: Expr, options: { digits?: number; unit?: string } = {}): Expr => ({ op: 'format', value, style: 'number', ...options }),
+  number: (value: Expr, options: { digits?: Expr; unit?: string } = {}): Expr => ({ op: 'format', value, style: 'number', ...options }),
   percent: (value: Expr, options: { digits?: number } = {}): Expr => ({ op: 'format', value, style: 'percent', ...options }),
   date: (value: Expr): Expr => ({ op: 'format', value, style: 'date' }),
   time: (value: Expr): Expr => ({ op: 'format', value, style: 'time' }),

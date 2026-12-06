@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react"
-import { gridRect, referenceProfile } from "@haku/contracts"
+import { gridRect, referenceProfile, type V1RuntimeWidgetState } from "@haku/contracts"
 import { DisplaySurface } from "@haku/renderer-react"
+import { readout, status } from "@haku/sdk/builtins"
 import { BulbIcon, Clock01Icon, SlidersHorizontalIcon, DashboardSquare01Icon, GridViewIcon, MusicNote01Icon, PuzzleIcon, Search01Icon, SnowflakeIcon, SunCloud01Icon, ThermometerIcon } from "@hugeicons/core-free-icons"
 import type { IconSvgElement } from "@hugeicons/react"
 import { StudioIcon } from "@/components/haku/icon"
@@ -9,7 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogClose, DialogDescription, DialogPopup, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
-import { defaultFootprint, footprintsFor, lightKey, newWidget, nodesOf, placementSizes, WidgetPreview, type CatalogEntry, type WidgetCatalog } from "./catalog"
+import { defaultFootprint, footprintsFor, lightKey, newWidget, nodesOf, placementSizes, previewState, WidgetPreview, type CatalogEntry, type WidgetCatalog } from "./catalog"
 import { sliderKey } from "./light-migration"
 import type { Footprint } from "./placement"
 
@@ -40,7 +41,7 @@ function categoryOf(entry: CatalogEntry) {
   if (capabilities.includes("light.power.v1")) return "lights"
   if (capabilities.includes("climate.control.v1")) return "climate"
   if (capabilities.includes("weather.forecast.v1")) return "weather"
-  if (capabilities.includes("sensor.number.v1")) return "sensors"
+  if (capabilities.some(capability => capability === "sensor.number.v1" || capability === "sensor.state.v1")) return "sensors"
   if (capabilities.includes("media.playback.v1")) return "media"
   if (capabilities.includes("calendar.events.v1")) return "time"
   if (nodesOf(entry.manifest).some(node => node.type === "time" || node.type === "date")) return "time"
@@ -51,10 +52,22 @@ function categoryOf(entry: CatalogEntry) {
 export function WidgetThumbnail({ entry, scale = 0.75, footprint }: { entry: CatalogEntry; scale?: number; footprint?: Footprint }) {
   const size = footprint ?? defaultFootprint(footprintsFor(entry))
   const { width, height } = gridRect(referenceProfile, { col: 0, row: 0, ...size })
+  const widget = newWidget(entry, `preview-${entry.id}`)
+  const sample = entry.key === readout.package.key ? readout.preview : entry.key === status.package.key ? status.preview : undefined
+  let state: V1RuntimeWidgetState | undefined
+  if (sample?.inputs) {
+    Object.assign(widget.settings, sample.settings)
+    const resources = Object.entries(entry.manifest.inputs).map(([key, { capability }]) => {
+      const id = `${widget.id}-${key}`
+      widget.bindings[key] = id
+      return { id, label: entry.title, availability: "ready", allowDeviceControl: false, capabilities: [capability], values: { [capability]: sample.inputs?.[key] } }
+    })
+    state = previewState(widget, entry, resources)
+  }
   // Not clipped: the scaled widget overflows its layout box only by its drop shadow, which must keep its rounded shape.
-  return <div style={{ width: width * scale, height: height * scale }}>
+  return <div style={{ width: width * scale, height: height * scale, ...(sample ? { textAlign: "start" } : {}) }}>
     <div className="[&>[data-haku-display-theme]]:size-full" style={{ width, height, transform: `scale(${scale})`, transformOrigin: "top left" }}>
-      <DisplaySurface><WidgetPreview widget={newWidget(entry, `preview-${entry.id}`)} entry={entry} rows={size.rows} cols={size.cols} /></DisplaySurface>
+      <DisplaySurface><WidgetPreview widget={widget} entry={entry} rows={size.rows} cols={size.cols} state={state} /></DisplaySurface>
     </div>
   </div>
 }

@@ -67,6 +67,8 @@ export const v1IntegrationSchema = z.object({
   extensionId: id.nullable().optional(),
   /** Reports and events dropped since the server started for not matching their capability's schema. */
   rejectedReports: z.int().nonnegative().optional(),
+  /** Eligible Home Assistant sensors omitted to stay within the resource limit. */
+  sensorsOmitted: z.int().nonnegative().optional(),
 })
 export const v1IntegrationPageSchema = page(v1IntegrationSchema)
 export const v1OwnerDiagnosticsSchema = z.object({

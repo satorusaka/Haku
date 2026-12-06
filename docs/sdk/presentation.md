@@ -58,6 +58,8 @@ Nodes come from five families:
 An `icon` (on an icon node, a chip toggle or a button) is `{ "name": … }` from the Haku icon set, `{ "asset": … }`, or `{ "setting": … }`: the icon a string setting names, so the Owner can pick it in Studio. The setting must be declared with kind `icon` ([ADR-033](../decisions/ADR-033-generic-controls-and-basic-widgets.md), [ADR-035](../decisions/ADR-035-declared-settings.md)).
 
 The renderer draws Haku names as Material Symbols Rounded ([ADR-037](../decisions/ADR-037-split-icon-system.md)). Outline is the default. An icon node can set `fill` for a state the glyph shows, such as `{ "bind": "lock.isLocked" }`. Lit switch, slider and chip icons use Fill. A line-only Material glyph keeps its outline in both switch states. Media transport is always filled. Bundled icons draw as supplied.
+
+An icon can set a `label` expression for its accessible name. A read-only widget can bind `container.lit` to a reported state to use the same lit surface and filled glyphs as a switch. A stale lit state uses an outline until a fresh reading arrives.
 - **Data:** `repeat`, `gridRepeat`
 - **Drawing:** `shape`, `ring`, `bar`, `sparkline`, `chart`
 - **Controls:** `toggle`, `button`, `slider`, `stepper`, `segmented`, `more`
@@ -116,6 +118,8 @@ An inline slider or a `progress` can set `axis: "vertical"`. It then fills from 
 An inline slider with a `presentation` stays in place, disabled, in a preview, on a read-only display, or while its value is unknown. One without a `presentation` is hidden when its action isn't available.
 
 Expressions are a literal, `{ "bind": "<input>.<field>" }`, or an operation: `compare`, `and`, `or`, `not`, `default`, `format` (number, percent, date, time, `hour`, duration, relative, minutes, `capitalize`, which upper-cases the first letter of a string), `includes` (`{ op: "includes", list, value }`: true when the list holds the value, false when `list` is missing or not a list; a list setting reads as a list), `scale`, `clamp` or `match` (the case whose key equals the value, else `otherwise`: a condition to its colour or its words). Inside a repeat, `item` and `index` refer to the current element. `{ "bind": "status" }` is the widget's status while it has one (Sending, Rejected, Stale, No data, Setup), else null: bind a state line to it, as the templates do, and the status shows there instead of as a tag over the tile. `status` is reserved and can't name an input.
+
+`format.number(value, { digits })` accepts a constant or a numeric expression that resolves to an integer from 0 to 6. An omitted or unusable precision displays up to one decimal place.
 
 ### Declared settings
 
@@ -219,7 +223,9 @@ See the [runtime proposal](../proposals/presentation-runtime.md) for a concrete 
 
 ### Capability schemas
 
-A capability declares the report a resource sends and the actions it accepts, in a bounded subset of JSON Schema ([`v2-capabilities.ts`](../../packages/contracts/src/v2-capabilities.ts)). Standard capabilities (`light.power.v1`, `sensor.number.v1`, `media.playback.v1`, `calendar.events.v1`, `climate.control.v1`, `weather.forecast.v1`, and the generic controls `control.power.v1`, `control.level.v1`, `control.number.v1`, `control.press.v1` and `control.mode.v1` from [ADR-033](../decisions/ADR-033-generic-controls-and-basic-widgets.md)) are written in the same language. Extensions declare their own in capability files ([HAK-114](https://linear.app/haku-displays/issue/HAK-114)).
+A capability declares the report a resource sends and the actions it accepts, in a bounded subset of JSON Schema ([`v2-capabilities.ts`](../../packages/contracts/src/v2-capabilities.ts)). Standard capabilities (`light.power.v1`, `sensor.number.v1`, `sensor.state.v1`, `media.playback.v1`, `calendar.events.v1`, `climate.control.v1`, `weather.forecast.v1`, and the generic controls `control.power.v1`, `control.level.v1`, `control.number.v1`, `control.press.v1` and `control.mode.v1` from [ADR-033](../decisions/ADR-033-generic-controls-and-basic-widgets.md)) are written in the same language. Extensions declare their own in capability files ([HAK-114](https://linear.app/haku-displays/issue/HAK-114)).
+
+Read-only sensor reports use `sensor.number.v1` for a numeric `value` with optional `unit`, `digits` (0–6) and `deviceClass`. Use `sensor.state.v1` for a raw `state` up to 255 characters, a display `label` up to 64 characters, `active` (boolean or null), and optional `deviceClass` up to 32 characters. Use null for `active` where the state has no binary meaning.
 
 ```json
 {

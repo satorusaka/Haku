@@ -16,7 +16,8 @@ const closeDeadlineMs = 250
 
 export type AdapterSessionOutcome = 'stopped' | 'offline' | 'invalidCredentials' | 'incompatible' | 'overloaded'
 type Incoming = NonNullable<ReturnType<ReturnType<typeof createAdapterIngress>['accept']>>
-export type AdapterSessionUpdate = Exclude<Incoming, { type: 'ping' | 'pong' }>
+export type AdapterSessionUpdate = Exclude<Incoming, { type: 'ping' | 'pong' | 'resources.changed' }>
+  | (Extract<Incoming, { type: 'resources.changed' }> & { sensorsOmitted?: number })
 type WireFields<T = AdapterV1FromHaku> = T extends AdapterV1FromHaku ? Omit<T, 'v' | 'generation' | 'seq'> : never
 type Connection = {
   integrationId: string
