@@ -172,7 +172,7 @@ Accepted by the project owner on 6 December 2026. Content inside a tile rounds c
 
 ## Amendment, 6 December 2026: continuous capsules
 
-Proposed on 6 December 2026, following the plan the project owner approved that day. Capsule tiles keep circular ends, but the straight edges bend into them gradually, as iOS draws its capsules, instead of meeting the circle at a corner where the curvature jumps.
+Accepted by the project owner on 6 December 2026. Capsule tiles keep circular ends, but the straight edges bend into them gradually, as iOS draws its capsules, instead of meeting the circle at a corner where the curvature jumps.
 
 - The outline comes from oubble/corners (MIT): each quarter is a cubic Bézier transition, then a circular arc of half the short side, R. The transition starts 0.4154·R before the circle's tangent point and meets the circle 0.5976 rad from the end's middle, with handles 0.2591·R and 0.3102·R. Those constants were fitted to a native iOS capsule. Below an aspect ratio of 1.4154, the transitions shrink together, so a square stays an exact circle.
 - The curve lies inside the round pill everywhere, by at most 0.02·R at the shoulders. Each end is still a true half circle.
