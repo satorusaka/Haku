@@ -14,7 +14,7 @@ export default function EditorFixture() {
     const displaySettings = params.has("settings") ? { summary: "Dark · Solid", open: () => {},
       background: { type: "shader" as const, preset: "meshGradient" as const, colors: null, speed: 1 } } : undefined
     return <EditorWorkspace name="Kitchen panel" initial={initial} catalog={sampleCatalog} resources={sampleResources} displaySettings={displaySettings}
-      controls={displaySettings && <Button variant="jade" size="sm">Review &amp; publish<span className="opacity-80">· 3</span></Button>} />
+      controls={displaySettings && <Button variant="jade">Review &amp; publish<span className="opacity-80">· 3</span></Button>} />
   }
 
   const [home, lights] = initial.configuration.pages

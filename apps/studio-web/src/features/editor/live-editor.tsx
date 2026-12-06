@@ -362,7 +362,7 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, re
       </>}
       controls={wide ? <>
         {published && versionSwitch}
-        {!readOnly && <Button variant="jade" size="sm" disabled={conflict || saving || publishing || Boolean(unchecked) || noUnpublishedChanges}
+        {!readOnly && <Button variant="jade" disabled={conflict || saving || publishing || Boolean(unchecked) || noUnpublishedChanges}
           onClick={openReview}><StudioIcon icon={UploadSimpleIcon} />
           {unpublishedChanges ? <>Review &amp; publish<span className="opacity-80">· {unpublishedChanges}</span></> : "Review & publish…"}</Button>}
         {!readOnly && <ActionMenu label="More editor actions">
