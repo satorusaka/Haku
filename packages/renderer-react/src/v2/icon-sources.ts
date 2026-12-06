@@ -119,7 +119,7 @@ export const iconSources = {
   'wind': 'air',
 } satisfies Record<V2IconName, string>
 
-export const alwaysFilled: readonly V2IconName[] = ['play', 'pause', 'next', 'previous']
+export const alwaysFilled: readonly V2IconName[] = ['play', 'pause', 'next', 'previous', 'stop']
 
 export const chromeSources = {
   'caret-left': 'chevron-left',

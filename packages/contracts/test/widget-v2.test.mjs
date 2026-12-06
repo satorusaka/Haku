@@ -887,3 +887,51 @@ test('a pair holds two choices', () => {
   const result = v2WidgetPackageSchema.safeParse(drawerPackage({ sections: [{ rows: [{ kind: 'pair', rows: [choiceRow('Fan', 'setFanMode', 'fanMode'), toggle] }] }] }))
   assert.equal(result.success, false)
 })
+
+// Covers (ADR-033 amendment, ADR-032 amendment): slats and a Stop chip on a surface slider, action cases on a button,
+// an indeterminate ring, a chip icon and the attention tone.
+const coverWidget = (root, container) => ({
+  formatVersion: 2, key: 'example.cover', release: '1.0.0', title: 'Cover', inputs: { cover: { capability: 'cover.position.v1' } }, settings: {},
+  ...(container ? { container } : {}), layouts: [{ footprint: '2x2', root }],
+})
+const slats = (extra = {}) => ({
+  type: 'slider', input: 'cover', action: 'setPosition', value: { bind: 'cover.position' }, min: 0, max: 100, step: 1,
+  axis: 'vertical', presentation: 'slats', ...extra,
+})
+const moving = { op: 'compare', cmp: 'eq', args: [{ bind: 'cover.state' }, 'opening'] }
+
+test('slats and a Stop chip go on a vertical surface slider at the root, and Stop takes no arguments', () => {
+  assert.equal(v2WidgetPackageSchema.safeParse(coverWidget(slats({ stop: { action: 'stop', when: moving } }))).success, true)
+  const horizontal = v2WidgetPackageSchema.safeParse(coverWidget(slats({ axis: 'horizontal' })))
+  assert.deepEqual(paths(horizontal), ['layouts.0.root.presentation'])
+  const nested = v2WidgetPackageSchema.safeParse(coverWidget({ type: 'stack', children: [slats({ stop: { action: 'stop', when: moving } })] }))
+  assert.ok(paths(nested).includes('layouts.0.root.children.0.presentation'))
+  assert.ok(paths(nested).includes('layouts.0.root.children.0.stop'))
+  const withValue = v2WidgetPackageSchema.safeParse(coverWidget(slats({ stop: { action: 'setPosition', when: moving } })))
+  assert.deepEqual(paths(withValue), ['layouts.0.root.stop.args'])
+  const unknown = v2WidgetPackageSchema.safeParse(coverWidget(slats({ stop: { action: 'halt', when: moving } })))
+  assert.deepEqual(paths(unknown), ['layouts.0.root.stop.action'])
+})
+
+test('a button picks its action from cases, each declared by the capability', () => {
+  const button = cases => ({ type: 'button', input: 'cover', action: 'open', actionCases: { value: { bind: 'cover.state' }, cases } })
+  assert.equal(v2WidgetPackageSchema.safeParse(coverWidget(button({ open: 'close', opening: 'stop', closing: 'stop' }))).success, true)
+  const unknown = v2WidgetPackageSchema.safeParse(coverWidget(button({ open: 'shut' })))
+  assert.deepEqual(paths(unknown), ['layouts.0.root.actionCases.cases.open.action'])
+  const needsValue = v2WidgetPackageSchema.safeParse(coverWidget(button({ open: 'setPosition' })))
+  assert.deepEqual(paths(needsValue), ['layouts.0.root.actionCases.cases.open.args'])
+  assert.equal(v2WidgetPackageSchema.safeParse(coverWidget(button({}))).success, false, 'give at least one case')
+  const missing = v2WidgetPackageSchema.safeParse(coverWidget({ ...button({ open: 'close' }), actionCases: { value: { bind: 'cover.nope' }, cases: { open: 'close' } } }))
+  assert.deepEqual(paths(missing), ['layouts.0.root.actionCases.value'])
+})
+
+test('an indeterminate ring, a chip icon, the attention tone and elapsed time validate their expressions', () => {
+  const tile = (children, container) => coverWidget({ type: 'stack', children }, container)
+  const ring = { type: 'ring', value: { bind: 'cover.position' }, indeterminate: { op: 'compare', cmp: 'eq', args: [{ bind: 'cover.position' }, null] } }
+  const chip = { type: 'icon', icon: { name: 'garage' }, chip: true }
+  const since = { type: 'text', role: 'label', text: { op: 'format', value: { bind: 'cover.since' }, style: 'elapsed' } }
+  const open = { op: 'compare', cmp: 'eq', args: [{ bind: 'cover.state' }, 'open'] }
+  assert.equal(v2WidgetPackageSchema.safeParse(tile([ring, chip, since], { attention: open })).success, true)
+  assert.deepEqual(paths(v2WidgetPackageSchema.safeParse(tile([{ ...ring, indeterminate: { bind: 'cover.nope' } }]))), ['layouts.0.root.children.0.indeterminate'])
+  assert.deepEqual(paths(v2WidgetPackageSchema.safeParse(tile([chip], { attention: { bind: 'cover.nope' } }))), ['container.attention'])
+})

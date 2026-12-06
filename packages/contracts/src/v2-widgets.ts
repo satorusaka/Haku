@@ -59,8 +59,11 @@ export type V2Expression =
   | { op: 'join'; args: V2Expression[]; separator: string }
   /** True when the list holds the value; a missing or non-list `list` is false. */
   | { op: 'includes'; list: V2Expression; value: V2Expression }
-  /** `minutes` is whole minutes from now until a time, for countdowns such as "20 MIN TO GO"; `hour` is the hour alone, as an hourly forecast labels its columns (08, or 8 AM). */
-  | { op: 'format'; value: V2Expression; style: 'number' | 'percent' | 'date' | 'time' | 'hour' | 'duration' | 'relative' | 'minutes' | 'capitalize'; digits?: V2Expression; unit?: string }
+  /**
+   * `minutes` is whole minutes from now until a time, for countdowns such as "20 MIN TO GO"; `hour` is the hour alone, as an
+   * hourly forecast labels its columns (08, or 8 AM); `elapsed` is how long ago a time was, short: 12 min, 3 hr, 2 days.
+   */
+  | { op: 'format'; value: V2Expression; style: 'number' | 'percent' | 'date' | 'time' | 'hour' | 'duration' | 'relative' | 'minutes' | 'elapsed' | 'capitalize'; digits?: V2Expression; unit?: string }
   | { op: 'scale'; value: V2Expression; domain: [number, number]; steps: number }
   | { op: 'clamp'; value: V2Expression; min: number; max: number }
   /** The case whose key equals the value (as text), else `otherwise`: a weather condition to its colour or its words. */
@@ -98,7 +101,7 @@ const expression: z.ZodType<V2Expression> = z.lazy(() => z.union([
   z.strictObject({ op: z.literal('join'), args: z.array(expression).min(2).max(8), separator: z.string().max(16) }),
   z.strictObject({ op: z.literal('includes'), list: expression, value: expression }),
   z.strictObject({
-    op: z.literal('format'), value: expression, style: z.enum(['number', 'percent', 'date', 'time', 'hour', 'duration', 'relative', 'minutes', 'capitalize']),
+    op: z.literal('format'), value: expression, style: z.enum(['number', 'percent', 'date', 'time', 'hour', 'duration', 'relative', 'minutes', 'elapsed', 'capitalize']),
     digits: expression.optional(), unit: boundedText(16).optional(),
   }).refine(({ style, digits }) => style === 'number' || digits === undefined ||
     (typeof digits === 'number' && Number.isInteger(digits) && digits >= 0 && digits <= 3), {
@@ -159,8 +162,11 @@ export type V2WidgetNode = Common & (
   | { type: 'spacer' }
   | { type: 'text'; text: V2Expression; role: z.infer<typeof typeRole>; weight?: 'regular' | 'medium' | 'bold'; lines?: number; overflow?: 'marquee'; case?: 'original'; color?: V2Color }
   | { type: 'value'; value: V2Expression; unit?: V2Expression; role?: z.infer<typeof typeRole>; weight?: 'regular' | 'medium' | 'bold'; tabular?: boolean; color?: V2Color }
-  /** `fill`, when true, draws the filled glyph: for a state the glyph alone shows (locked, detected, active). */
-  | { type: 'icon'; icon: V2IconRef; fill?: V2Expression; label?: V2Expression; size?: 'small'; color?: V2Color }
+  /**
+   * `fill`, when true, draws the filled glyph: for a state the glyph alone shows (locked, detected, active). `chip` sets the
+   * glyph in a 40 px round chip, lit with the tile and amber with the attention tone (a cover's or a garage door's glyph).
+   */
+  | { type: 'icon'; icon: V2IconRef; fill?: V2Expression; label?: V2Expression; size?: 'small'; chip?: boolean; color?: V2Color }
   /** `aspect: square` draws the largest square its stack has room for (a cover). */
   | { type: 'image'; source: { asset: string } | { bind: string }; fit?: 'fit' | 'fill'; aspect?: 'square' }
   | { type: 'time'; hourCycle?: V2Expression }
@@ -269,7 +275,7 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type',
     case: z.literal('original').optional(), color: color.optional(),
   }),
   z.strictObject({ ...common, type: z.literal('value'), value: expression, unit: expression.optional(), role: typeRole.optional(), weight: z.enum(['regular', 'medium', 'bold']).optional(), tabular: z.boolean().optional(), color: color.optional() }),
-  z.strictObject({ ...common, type: z.literal('icon'), icon: iconRef, fill: expression.optional(), label: expression.optional(), size: z.literal('small').optional(), color: color.optional() }),
+  z.strictObject({ ...common, type: z.literal('icon'), icon: iconRef, fill: expression.optional(), label: expression.optional(), size: z.literal('small').optional(), chip: z.boolean().optional(), color: color.optional() }),
   z.strictObject({ ...common, type: z.literal('image'), source: imageSource, fit: z.enum(['fit', 'fill']).optional(), aspect: z.literal('square').optional() }),
   z.strictObject({ ...common, type: z.literal('time'), hourCycle: expression.optional() }),
   z.strictObject({ ...common, type: z.literal('date'), style: z.enum(['long', 'short', 'weekday', 'day', 'monthYear']), role: typeRole.optional() }),
