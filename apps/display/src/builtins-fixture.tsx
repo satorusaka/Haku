@@ -1,7 +1,7 @@
 // /display/fixture?builtins&theme=solid-dark draws every built-in widget at every footprint it offers, with its
 // preview data, on the 800 × 480 reference pitch. It is the audit sheet for the "Final · Templates" boards: each row is
 // one widget, so a collision or overflow at any size shows at a glance. Full Page layouts are left out.
-import type { V1RuntimeWidgetState, V2WidgetPackage } from '@haku/contracts'
+import type { V1RuntimeWidgetState, V2SettingValue, V2WidgetPackage } from '@haku/contracts'
 import { v2StandardCapabilities } from '@haku/contracts'
 import { defaultDisplayStyle, StyledSurface, WidgetV2, type DisplayStyle, type DisplayWidget } from '@haku/renderer-react'
 import builtins from '@haku/sdk/builtins'
@@ -12,14 +12,14 @@ const size = (cols: number, rows: number) => ({ width: cols * pitch.x - 8, heigh
 const ids = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const now = new Date('2026-12-02T09:41:00')
 
-type Built = { package: V2WidgetPackage; preview?: { inputs?: Record<string, unknown>; actions?: Record<string, string[]> } }
+type Built = { package: V2WidgetPackage; preview?: { inputs?: Record<string, unknown>; actions?: Record<string, string[]>; settings?: Record<string, V2SettingValue> } }
 
 function Tile({ built, footprint, index, style }: { built: Built; footprint: string; index: number; style: DisplayStyle }) {
   const [cols, rows] = footprint.split('x').map(Number) as [number, number]
   const manifest = built.package
   const inputs = Object.entries(manifest.inputs)
   const widget: DisplayWidget = {
-    id: ids(index + 1), definitionId: ids(index + 500), settings: {},
+    id: ids(index + 1), definitionId: ids(index + 500), settings: built.preview?.settings ?? {},
     bindings: Object.fromEntries(inputs.map(([key], n) => [key, ids(index * 10 + n + 900)])),
   }
   const state: V1RuntimeWidgetState = {

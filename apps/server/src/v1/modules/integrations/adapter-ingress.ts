@@ -3,7 +3,7 @@ import type { AdapterV1FromAdapter, AdapterV1Resource, V2CapabilityRegistry } fr
 
 type CatalogFrame = Extract<AdapterV1FromAdapter, { type: 'catalog' }>
 type ObservationFrame = Extract<AdapterV1FromAdapter, { type: 'observations' }>
-type CatalogUpdate = { type: 'catalog.complete'; snapshotId: string; seq: number; resources: AdapterV1Resource[] }
+type CatalogUpdate = { type: 'catalog.complete'; snapshotId: string; seq: number; resources: AdapterV1Resource[]; sensorsOmitted?: number }
 type IngressUpdate = Exclude<AdapterV1FromAdapter, CatalogFrame | ObservationFrame>
   | (ObservationFrame & { baseline: boolean }) | CatalogUpdate | null
 

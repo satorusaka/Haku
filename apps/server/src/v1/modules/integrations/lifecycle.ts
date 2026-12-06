@@ -68,6 +68,7 @@ export function createIntegrationLifecycle(
   const closing = new AbortController()
   // Reports and events dropped for not matching their capability's schema, per connection, since the server started.
   const rejected = new Map<string, number>()
+  const omittedSensors = new Map<string, number>()
 
   function changed(id: string) {
     for (const listener of listeners) listener(id)
@@ -117,6 +118,10 @@ export function createIntegrationLifecycle(
         }
         if (!current || identities === null) throw new Error('Integration generation was replaced.')
         if (identities && !signal.aborted && !sessionSignal.aborted) {
+          if ((update.type === 'catalog.complete' || update.type === 'resources.changed') && update.sensorsOmitted !== undefined) {
+            if (update.sensorsOmitted) omittedSensors.set(id, update.sensorsOmitted)
+            else omittedSensors.delete(id)
+          }
           observations.setCatalog(id, generation, identities)
           changed(id)
         }
@@ -378,6 +383,9 @@ export function createIntegrationLifecycle(
     rejectedReports(id: string) {
       return rejected.get(id) ?? 0
     },
+    sensorsOmitted(id: string) {
+      return omittedSensors.get(id)
+    },
     async test(input: ExternalEnrollment) {
       const { result, capabilities } = await probeCandidate(input)
       return { result, capabilities }
@@ -418,6 +426,7 @@ export function createIntegrationLifecycle(
       await auditedChange(pool, audit, 'integration.retire', [id], db => retireIntegration(db, id))
       observations.forget(id)
       rejected.delete(id)
+      omittedSensors.delete(id)
       changed(id)
       wake(id)
     },

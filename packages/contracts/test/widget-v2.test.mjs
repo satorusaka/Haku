@@ -62,6 +62,32 @@ test('a version 2 package with one layout per footprint validates', () => {
   assert.ok(v2WidgetPackageSchema.safeParse(light).success, JSON.stringify(v2WidgetPackageSchema.safeParse(light).error?.issues))
 })
 
+test('number format checks numeric precision expressions and their bind paths', () => {
+  const manifest = {
+    ...light,
+    inputs: { sensor: { capability: 'sensor.number.v1' } },
+    layouts: [{ footprint: '1x1', root: { type: 'value',
+      value: { op: 'format', style: 'number', value: { bind: 'sensor.value' },
+        digits: { op: 'default', args: [{ bind: 'sensor.digits' }, 1] } },
+    } }],
+  }
+  assert.equal(v2WidgetPackageSchema.safeParse(manifest).success, true)
+  const formatted = manifest.layouts[0].root.value
+  formatted.digits.args[0].bind = 'sensor.unknown'
+  assert.ok(paths(v2WidgetPackageSchema.safeParse(manifest))?.includes('layouts.0.root.value.digits.args.0'))
+  formatted.digits.args[0].bind = 'sensor.unit'
+  assert.ok(messages(v2WidgetPackageSchema.safeParse(manifest))?.includes('Digits must come from a numeric field.'))
+  formatted.digits = 6
+  assert.equal(v2WidgetPackageSchema.safeParse(manifest).success, true)
+  for (const digits of [7, -1, 0.5, '2']) {
+    formatted.digits = digits
+    assert.equal(v2WidgetPackageSchema.safeParse(manifest).success, false)
+  }
+  formatted.style = 'percent'
+  formatted.digits = { bind: 'sensor.digits' }
+  assert.equal(v2WidgetPackageSchema.safeParse(manifest).success, false)
+})
+
 test('version 2 does not accept version 1 packages', () => {
   const v1 = { formatVersion: 1, key: 'example.clock', release: '1.0.0', title: 'Clock', footprints: [{ cols: 2, rows: 2 }], inputs: {}, settings: {}, root: { type: 'date', style: 'long' } }
   assert.equal(v2WidgetPackageSchema.safeParse(v1).success, false)

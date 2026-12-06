@@ -119,7 +119,8 @@ export function truthy(value: Value) {
 function format(value: Value, expr: Extract<V2Expression, { op: 'format' }>, scope: Scope): string | null {
   if (value === null) return null
   const locale = scope.locale
-  const digits = expr.digits
+  const precision = expr.digits === undefined ? null : evaluate(expr.digits, scope)
+  const digits = typeof precision === 'number' && Number.isInteger(precision) && precision >= 0 && precision <= 6 ? precision : undefined
   // A bare degree sign or percent sign sits against the number (24.0°); other units take a space (21 km/h).
   const unit = expr.unit ? (expr.unit === '°' || expr.unit === '%' ? expr.unit : ` ${expr.unit}`) : ''
   switch (expr.style) {

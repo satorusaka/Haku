@@ -414,6 +414,10 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
   const note = feedback?.message ?? status(context)
   const bg = background(context, backdrop, sampled)
   const root = layout ? (variant && layout[variant]) || layout.root : undefined
+  const litWhen = manifest.container?.lit
+  const lit = litWhen !== undefined && truthy(evaluate(litWhen, scope))
+  const dim = note === 'Stale' || note === 'No data' || note === 'Setup'
+  if (litWhen !== undefined) context.surface = { lit: lit && !dim }
   // A layout with a state line shows the status there, in place of the state, instead of a tag over the tile.
   if (note && note !== 'Read-only') { scope.status = note; context.statusTone = statusTone(note, feedback) }
   const inLine = !!root && !!scope.status && showsStatus(root)
@@ -426,6 +430,7 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
     ref: capsuleRef,
     className: 'hd2', 'aria-label': label, 'data-shape': shape, 'data-footprint': footprint, 'data-on': bg.on, 'data-compact': cols === 1 || rows === 1,
     'data-stale': note === 'Stale',
+    'data-lit': (lit && !dim) || undefined, 'data-lit-outline': (lit && dim) || undefined,
     // ADR-032 states: stale and unavailable dim the tile and turn the lit tint into an outline; read-only drops pressed depth.
     'data-state': note === 'Stale' ? 'stale' : note === 'No data' ? 'unavailable' : note === 'Read-only' ? 'readonly' : undefined, 'data-thin': (cols === 1 || rows === 1) && footprint !== 'full' ? (rows === 1 ? 'row' : 'column') : undefined,
     style: layout?.padding === undefined ? bg.style : { ...bg.style, padding: `calc(var(--hd2-space) * ${layout.padding})` },

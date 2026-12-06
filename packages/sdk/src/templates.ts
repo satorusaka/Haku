@@ -169,19 +169,30 @@ export type ReadoutOptions = {
   unit?: Expr
   /** Supporting text: beside the value at 2×1, under it at 2×2. */
   detail?: Expr
+  /** A small icon at the trailing edge of the label row. */
+  icon?: IconRef
+  /** Display words with wrapping in the value slot. */
+  words?: boolean
 }
 
 /** A readout: a large Geist Light value and a mono label on the surface, no well. */
-export function Readout({ label, nameLines = 1, value, unit, detail }: ReadoutOptions): Layouts<'2x1' | '2x2'> {
+export function Readout({ label, nameLines = 1, value, unit, detail, icon, words }: ReadoutOptions): Layouts<'2x1' | '2x2'> {
+  const heading = (lines: NameLines) => {
+    const name = Caption(label, lines === 2 ? { lines } : undefined)
+    return icon ? HStack([name, Spacer(), Icon(icon, { size: 'small' })]) : name
+  }
+  const reading = (lines: NameLines) => words
+    ? Title(value, { lines })
+    : Value(value, { transition: 'numberRoll', ...(unit === undefined ? {} : { unit }) })
   return {
     '2x1': VStack([
-      Caption(label),
-      HStack([Value(value, { transition: 'numberRoll', ...(unit === undefined ? {} : { unit }) }), Spacer(), ...(detail === undefined ? [] : [Label(detail, { lines: 1 })])], { align: 'end' }),
+      heading(1),
+      HStack([reading(1), Spacer(), ...(detail === undefined ? [] : [Label(detail, { lines: 1 })])], { align: 'end' }),
     ], { gap: 1, justify: 'center' }),
     '2x2': VStack([
-      Caption(label, nameLines === 2 ? { lines: nameLines } : undefined),
+      heading(nameLines),
       Spacer(),
-      VStack([Value(value, { transition: 'numberRoll', ...(unit === undefined ? {} : { unit }) }), ...(detail === undefined ? [] : [Label(detail, { lines: 1 })])], { gap: 1.5 }),
+      VStack([reading(2), ...(detail === undefined ? [] : [Label(detail, { lines: 1 })])], { gap: 1.5 }),
     ], { gap: 0 }),
   }
 }

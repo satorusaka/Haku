@@ -39,4 +39,14 @@ Studio no longer offers Light once the basic widgets are installed. When the Edi
 - New Home Assistant entity types reach the display without new widgets.
 - `light.power.v1` stays for existing extension widgets and published revisions; new widgets should use the control capabilities.
 - Segmented Control shows the first eligible choices up to the [footprint limit](ADR-032-surface-controls-and-widget-finish.md#amendment-5-december-2026-segmented-layouts), including five on 4×1. The More drawer remains HAK-143.
-- Readouts still bind only to `sensor.number.v1`.
+- Readout binds to `sensor.number.v1` and Status binds to `sensor.state.v1`.
+
+## Amendment · Home Assistant sensors
+
+Accepted on 6 December 2026 in [HAK-168](https://linear.app/haku-displays/issue/HAK-168/show-home-assistant-sensors-and-binary-sensors-on-displays).
+
+- **Readout 1.2.0** shows numeric sensors in Home Assistant's units. Its Decimals setting defaults to Auto, which uses the entity's display precision, then the integration's suggested precision, then the decimals in the reported value. An Editor can choose 0, 1 or 2 decimal places. Reports without precision metadata keep the one-decimal default. The 1×1 tile shows the value and unit. The 2×1 and 2×2 tiles also show the name and icon.
+- **Status 1.0.0** shows binary sensors and text or enum sensors. Binary sensors use Home Assistant's English device-class wording, such as Open and Closed. Text and enum sensors display readable versions of their raw states. A binary sensor lights the surface when its state is on. At 1×1 a binary sensor uses an icon and exposes its state as the icon's accessible name. Text and enum sensors use compact text. Larger tiles show the name, icon and state.
+- The adapter offers enabled, visible sensors with a registry entry. It excludes diagnostic and config sensors, with an exception for enabled, visible battery diagnostics. Date and timestamp sensors are excluded. Numeric reports coalesce per resource over two seconds and send the latest reading at the end of the interval. Binary and text state changes are delivered promptly. Existing resource types and their parts have priority at the 2,000-resource limit. Studio's integration details show the count of eligible sensors omitted at that limit.
+
+Both widgets are read-only and use one input capability. Their name and icon default to the bound resource's suggestions in Studio. See the [SDK presentation contract](../sdk/presentation.md#capability-schemas) and [Home Assistant adapter](../proposals/server-v1/realtime.md#home-assistant-adapter).

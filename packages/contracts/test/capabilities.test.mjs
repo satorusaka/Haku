@@ -92,6 +92,25 @@ test('standard capabilities use the same schema language', () => {
   assert.throws(() => v2CapabilityRegistry([contributions, contributions]), /defined twice/)
 })
 
+test('sensor reports support optional numeric precision and bounded read-only states', () => {
+  const number = v2ReportValidator(v2StandardCapabilities['sensor.number.v1'])
+  assert.equal(number.safeParse({ value: 12.34, unit: 'W' }).success, true)
+  assert.equal(number.safeParse({ value: 12.34, digits: 0, deviceClass: 'power' }).success, true)
+  assert.equal(number.safeParse({ value: 0, digits: 6 }).success, true)
+  for (const digits of [-1, 7, '0', 1.5, null]) assert.equal(number.safeParse({ value: 1, digits }).success, false)
+  assert.equal(number.safeParse({ value: 1, deviceClass: 'x'.repeat(33) }).success, false)
+
+  const state = v2StandardCapabilities['sensor.state.v1']
+  const validate = v2ReportValidator(state)
+  assert.deepEqual(state.actions, {})
+  for (const active of [true, false, null]) assert.equal(validate.safeParse({ state: 'on', label: 'Open', active }).success, true)
+  assert.equal(validate.safeParse({ state: 'x'.repeat(255), label: 'A'.repeat(64), active: null, deviceClass: 'enum' }).success, true)
+  for (const report of [{ state: 'on', label: 'Open' }, { state: 'x'.repeat(256), label: 'A', active: true },
+    { state: 'on', label: 'A'.repeat(65), active: true }, { state: 'on', label: 'Open', active: 'on' }]) {
+    assert.equal(validate.safeParse(report).success, false)
+  }
+})
+
 test('media playback reports a track, a measured position and what the player supports', () => {
   const media = v2ReportValidator(v2StandardCapabilities['media.playback.v1'])
   const supports = { play: true, pause: true, next: true, previous: false, setVolume: true }

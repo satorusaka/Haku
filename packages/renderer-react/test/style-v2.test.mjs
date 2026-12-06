@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { defaultDisplayStyle, hexToOklch, litColors, referenceCellPitch, rampColor, squircleCornerBoost, styleVariables, tintColor } from '../src/v2/style.ts'
 import { display, evaluate, repeatEntries, settingValues } from '../src/v2/expressions.ts'
+import { readout } from '@haku/sdk/builtins'
 
 test('sizes scale with the cell pitch, so a widget looks the same at every zoom (ADR-028)', () => {
   const base = styleVariables(defaultDisplayStyle)
@@ -78,6 +79,23 @@ test('expressions read inputs, settings and repeat items, and unavailable inputs
   assert.equal(evaluate({ op: 'format', value: new Date(2026, 10, 29, 0).toISOString(), style: 'hour' }, { ...scope, locale: 'en-US' }), '12')
   assert.equal(display(null), '—')
   assert.equal(display(true), 'On')
+})
+
+test('Readout formats the current precision, an explicit override, and the legacy default', () => {
+  const expression = readout.package.layouts.find(layout => layout.footprint === '1x1').root.children[0].value
+  const render = (report, override) => evaluate(expression, {
+    inputs: { sensor: { availability: report ? 'ready' : 'unavailable', value: report } },
+    settings: settingValues(readout.package, override === undefined ? {} : { digits: override }),
+    now: new Date(), locale: 'en-GB',
+  })
+  assert.equal(render({ value: 22.3456, digits: 3 }), '22.346')
+  assert.equal(render({ value: 22.3, digits: 6 }), '22.300000')
+  assert.equal(render({ value: 22.9, digits: 0 }), '23')
+  assert.equal(render({ value: 22.123, digits: 4 }, '0'), '22')
+  assert.equal(render({ value: 22.123, digits: 4 }, '2'), '22.12')
+  assert.equal(render({ value: 22 }), '22.0')
+  assert.equal(render({ value: 22.3, digits: 99 }), '22.3')
+  assert.equal(render(null), '—')
 })
 
 // ADR-032: lit text and icon must read on the lit tint for every key, in both appearances and at night.

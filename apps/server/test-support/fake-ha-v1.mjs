@@ -39,6 +39,9 @@ export async function fakeHomeAssistant(t, address) {
     ],
     timeZone: 'Europe/London',
     serviceCalls: [],
+    registryRequests: [],
+    displayRegistry: { entities: [] },
+    bulkRegistry: true,
     beforeRegistryReply: async () => {},
     serviceReply: () => ({ success: true, result: {} }),
   }
@@ -59,6 +62,7 @@ export async function fakeHomeAssistant(t, address) {
         return
       }
       const { type, id } = message
+      if (type.startsWith('config/entity_registry/')) fixture.registryRequests.push(message)
       if (type === 'config/entity_registry/get') {
         await fixture.beforeRegistryReply()
         if (socket.readyState !== socket.OPEN) return
@@ -75,29 +79,46 @@ export async function fakeHomeAssistant(t, address) {
         if (reply) send({ type: 'result', id, ...reply })
         return
       }
+      if ((type === 'config/entity_registry/list_for_display' && fixture.displayRegistry === null) ||
+          (type === 'config/entity_registry/get_entries' && !fixture.bulkRegistry)) {
+        send({ type: 'result', id, success: false, error: { code: 'unknown_command' } })
+        return
+      }
       const results = {
         'auth/current_user': { id: fixture.accountId, is_admin: false },
         get_states: fixture.states,
         'config/entity_registry/list': fixture.registry,
+        'config/entity_registry/list_for_display': fixture.displayRegistry,
+        'config/entity_registry/get_entries': type === 'config/entity_registry/get_entries'
+          ? Object.fromEntries(fixture.registry.filter(entry => message.entity_ids.includes(entry.entity_id)).map(entry => [entry.entity_id, entry])) : null,
         get_config: { time_zone: fixture.timeZone, ...(fixture.locationName ? { location_name: fixture.locationName } : {}), ...(fixture.temperatureUnit ? { unit_system: { temperature: fixture.temperatureUnit } } : {}) },
         subscribe_events: null,
       }
       assert.ok(Object.hasOwn(results, type), 'unexpected Home Assistant request: ' + type)
       if (type === 'subscribe_events') {
-        assert.equal(message.event_type, 'state_changed')
-        subscribers.set(socket, { id, send })
+        assert.ok(['state_changed', 'entity_registry_updated'].includes(message.event_type))
+        const subscriptions = subscribers.get(socket) ?? new Map()
+        subscriptions.set(message.event_type, { id, send })
+        subscribers.set(socket, subscriptions)
       }
       send({ type: 'result', id, success: true, result: results[type] })
     })
   })
+  const event = (event_type, data) => {
+    for (const subscriptions of subscribers.values()) {
+      const subscription = subscriptions.get(event_type)
+      if (subscription) subscription.send({ id: subscription.id, type: 'event', event: { event_type, data } })
+    }
+  }
   return Object.assign(fixture, {
     disconnect() {
       for (const socket of server.clients) socket.terminate()
     },
     stateChange(entity, next, prior) {
-      for (const { id, send } of subscribers.values()) {
-        send({ id, type: 'event', event: { event_type: 'state_changed', data: { entity_id: entity, new_state: next, old_state: prior } } })
-      }
+      event('state_changed', { entity_id: entity, new_state: next, old_state: prior })
+    },
+    registryChange(entity, changes, action = 'update') {
+      event('entity_registry_updated', { entity_id: entity, changes, action })
     },
   })
 }
