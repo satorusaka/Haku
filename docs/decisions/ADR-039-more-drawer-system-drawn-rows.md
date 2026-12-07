@@ -64,3 +64,10 @@ Climate's More button replaces the placeholder gear on 4×4 and 4×2. The 2×2 i
 - **Dim:** black at 32% over an 8 px backdrop blur, as coss ui's modal backdrop, fading over 200 ms. A low-power display skips the blur and keeps the 65% dim; reduced motion skips the fade.
 - **Back button:** bare like ✕ (a faint disc on hover and press), its chevron 32 px, its target 44 px; the title's left edge doesn't move.
 - **Height:** when its rows are taller than the screen allows (Climate's six rows on a 480 px display), the root page scrolls, fading at the side that has more, as the list well does.
+
+## Amendment, 7 December 2026: level and toggles rows
+
+**Status** · Proposed on 7 December 2026, awaiting the project owner. For lights and groups ([ADR-033 amendment](ADR-033-generic-controls-and-basic-widgets.md#amendment--lights-and-groups)). Two row kinds join the four.
+
+- **`level`** (`label`, `input`, `action`, `value`, `min`, `max`, optional `step`, `unit`, `limits`, `gradient`): a full-width groove under its label and value, set by a tap or a drag where the finger is, and by the arrow keys. It is checked like a slider. Light's Brightness and Warmth use it.
+- **`toggles`** (`label`, `input`, `action`, `items`, `itemLabel`, `value`, optional `args`): one toggle row per item of a list, such as a group's members. `itemLabel`, `value` and `args` are evaluated with the item in scope. The action must have exactly one required boolean argument that `args` doesn't give; the toggle sends it. Up to 8 items show in place; with more, 7 show and a "Show all N" select row opens a list page of every item's toggle. It hides when the list is empty or the action isn't available.

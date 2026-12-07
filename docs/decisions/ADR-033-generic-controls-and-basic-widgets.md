@@ -74,3 +74,27 @@ Three built-in widgets bind one `cover` input to `cover.position.v1`. Their name
 - **Garage door 1.0.0** (2×2, 4×1). At 2×2 a tap opens it when closed, closes it when open and stops it while it moves. While it moves, the chip becomes Stop inside a ring that shows the position, or turns when there is none. At 4×1 one button reads Open, Close or Stop. Open turns the tile amber with how long: "Open · 12 min". There is no confirmation before opening or closing (project owner, 6 December 2026).
 
 Studio files the three under Controls. When a cover widget is bound to a cover that another one suits better, the inspector says which: Garage door for the `garage`, `gate` and `door` classes, Blind for `blind`, `shade`, `curtain` and `shutter` covers with a position, and Cover otherwise. Any of the three binds to any cover. The renderer additions are in the [ADR-032 amendment](ADR-032-surface-controls-and-widget-finish.md#amendment-6-december-2026-covers-and-the-attention-tone).
+
+## Amendment · Lights and groups
+
+**Status** · Proposed on 7 December 2026, awaiting the project owner. Plan approved by the project owner on 7 December 2026, with three decisions: a tap on a group switches the whole group, a tap on a partly-on group turns it all off as Home Assistant does, and the lit surface follows the light's warmth. Design reference: Haku DS "Catalog · Controls · HA proposal" and the Light More drawer on "Widget language v2 - reference".
+
+Lights mapped only to `light.power.v1` and the generic controls, so a display couldn't set a light's warmth or effect, and a group read as one switch with nothing inside it.
+
+| Capability | Reports | Actions |
+| --- | --- | --- |
+| `light.control.v1` | `isOn`, `level` 0 to 100, `warmth` (`kelvin` or null, `min`, `max`) or null, `effect` or null, `effects` (at most 16), `supports` (`level`, `warmth`, `effect`), `members` | `setPower`, `setLevel`, `setWarmth` (`kelvin`), `setEffect` (`effect`), `setMemberPower` |
+
+- Home Assistant lights report `light.control.v1` first, then `light.power.v1` and the generic controls they reported before, so widgets already placed on lights keep working.
+- `warmth.kelvin` is null while the light is off or in a colour mode other than colour temperature. Studio and the display read that as "Colour". The range is the light's `min_color_temp_kelvin` to `max_color_temp_kelvin`, else 2,000 to 6,535 K. A light that doesn't dim reports 100 while on. Effects need the EFFECT feature bit and are the first 16 the light lists.
+- `setLevel` 0 turns the light off. `setWarmth` is clamped to the light's range and confirms within 1.5% of that value. `setEffect` must name a listed effect.
+- **Group members.** `control.power.v1`, `control.level.v1` and `light.control.v1` gain an optional `members` report (`total`, `on`, and up to 32 `items` with `key`, `label` and `isOn`) and a `setMemberPower` action (`member`, `isOn`). Light, switch and fan groups, and old-style `group.*` entities whose state is on or off, report it. `total` and `on` count the members Haku knows that can switch and are available. A member's change re-reports its groups. `setMemberPower` switches that member through its own service; it is declined for an entity that isn't a member of this group. It confirms when the member's item reports the state.
+- Old-style groups get `control.power.v1` and switch through `homeassistant.turn_on` and `turn_off`.
+
+Two new built-in widgets bind one `light` input to `light.control.v1`. Their name defaults to the bound resource's.
+
+- **Light 1.0.0** (1×1, 2×1, 2×2, 4×1, 4×2). It reinstates a Light widget on the new capability, which the original ADR retired with `light.power.v1`. 1×1 and 2×1 are switches; 2×2, 4×1 and 4×2 are level sliders that tap to switch. The state reads "64% · 3,000 K", "Colour", or "Off". The lit surface takes the light's warmth. Its More drawer has Power, Brightness, Warmth (on the warmth gradient, limited to the light's range), Effect, and the group's Lights.
+- **Warmth 1.0.0** (2×1, 4×1) is a slider on the warmth gradient, limited to the light's range, reading "3,000 K".
+- **Groups.** Switch, Icon switch and Slider 1.2.0, and Light, show a group's members in the More drawer, each with its own power toggle. A tap on the tile switches the whole group; a tap on a partly-on group turns it all off. Switch, Icon switch and Light read "2 of 4 on" while a group is partly on, and draw the tile half lit.
+
+Studio files Light and Warmth under Lights. When a Switch, Icon switch or Slider is bound to a light that reports `light.control.v1`, the inspector suggests Light. The renderer additions are in the [ADR-032 amendment](ADR-032-surface-controls-and-widget-finish.md#amendment-7-december-2026-warmth) and the drawer rows in the [ADR-039 amendment](ADR-039-more-drawer-system-drawn-rows.md#amendment-7-december-2026-level-and-toggles-rows).

@@ -555,7 +555,7 @@ test('Light and Warmth bind light.control.v1, tint the lit tile with the warmth,
   assert.deepEqual(sizes(builtins.warmth), ['4x1', '2x1'])
   assert.deepEqual(builtins.lamp.package.container, { lit: { bind: 'light.isOn' }, litTint: { bind: 'light.warmth.kelvin' } })
   const rows = builtins.lamp.package.drawer.sections.flatMap(section => section.rows)
-  assert.deepEqual(rows.map(row => [row.kind, row.action]), [['toggle', 'setPower'], ['level', 'setLevel'], ['level', 'setWarmth'], ['choice', 'setEffect']])
+  assert.deepEqual(rows.map(row => [row.kind, row.action]), [['toggle', 'setPower'], ['level', 'setLevel'], ['level', 'setWarmth'], ['choice', 'setEffect'], ['toggles', 'setMemberPower']])
   assert.equal(rows[2].gradient, 'warmth')
   const warmth = builtins.warmth.package.layouts[0].root
   assert.deepEqual([warmth.type, warmth.action, warmth.gradient], ['slider', 'setWarmth', 'warmth'])
