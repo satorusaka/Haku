@@ -235,6 +235,13 @@ export type V2DrawerRow = V2DrawerChoice
    */
   | (Control & { kind: 'level'; label: string; value: V2Expression; min: number; max: number; step: number; unit?: string
     limits?: { min?: V2Expression; max?: V2Expression }; gradient?: 'warmth'; when?: V2Expression })
+  /**
+   * A switch for each item of a list (a group's members, ADR-039 amendment): `itemLabel` names it and `value` says whether
+   * it is on, both with the item in scope. A tap sends the action with `args` (evaluated for the item) and the opposite of
+   * `value` as the action's boolean argument. Up to 8 show; past that, Show all opens them on a page of their own.
+   */
+  | (Control & { kind: 'toggles'; label: string; items: V2Expression; itemLabel: V2Expression; value: V2Expression
+    args?: Record<string, V2Expression>; when?: V2Expression })
 /** The More drawer: sections of rows, titled by the tile's label unless `title` says otherwise. */
 export type V2Drawer = { title?: V2Expression; sections: { label?: string; when?: V2Expression; rows: V2DrawerRow[] }[] }
 
@@ -406,6 +413,11 @@ const drawerRow = z.discriminatedUnion('kind', [
     kind: z.literal('level'), label: drawerLabel, ...control, value: expression, min: z.number(), max: z.number(), step: z.number().positive(),
     unit: boundedText(8).optional(), limits: z.strictObject({ min: expression.optional(), max: expression.optional() }).optional(),
     gradient: z.literal('warmth').optional(), when: expression.optional(),
+  }),
+  z.strictObject({
+    kind: z.literal('toggles'), label: drawerLabel, ...control, items: expression, itemLabel: expression, value: expression,
+    args: z.record(key, expression).refine(args => Object.keys(args).length <= 7, 'A toggles row passes at most 7 arguments.').optional(),
+    when: expression.optional(),
   }),
 ])
 const drawer = z.strictObject({
@@ -895,6 +907,30 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
           if (row.min >= row.max) invalid([...at, 'min'], 'A level runs from a lower min to a higher max.')
           checkControl({ type: 'slider', input: row.input, action: row.action, value: row.value, min: row.min, max: row.max, step: row.step } as ControlNode, at)
           return
+        case 'toggles': {
+          // The label, value and arguments read each item; the action's one boolean argument not given in args carries
+          // the switch, as a toggle's does.
+          const element = checkItems(row.items, [...at, 'items'], top)
+          const inner: Ctx = { ...top, inRepeat: true, item: element }
+          checkExpression(row.itemLabel, [...at, 'itemLabel'], inner)
+          checkExpression(row.value, [...at, 'value'], inner)
+          for (const [name, arg] of Object.entries(row.args ?? {})) checkExpression(arg, [...at, 'args', name], inner)
+          if (!Object.hasOwn(inputs, row.input)) { invalid([...at, 'input'], 'Declare the resource input in inputs.'); return }
+          const capability = inputs[row.input]?.capability ?? ''
+          const contract = Object.hasOwn(capabilities, capability) ? capabilities[capability] : undefined
+          if (!contract) return
+          const declared = Object.hasOwn(contract.actions, row.action) ? contract.actions[row.action] : undefined
+          if (!declared) { invalid([...at, 'action'], `${capability} has no action ${row.action}.`); return }
+          const given = row.args ?? {}
+          for (const name of Object.keys(given)) if (!Object.hasOwn(declared.args.properties, name)) invalid([...at, 'args', name], `${row.action} takes no argument ${name}.`)
+          const rest = Object.entries(declared.args.properties).filter(([name]) => !Object.hasOwn(given, name))
+          const required = new Set(declared.args.required ?? [])
+          const switched = rest.filter(([name]) => required.has(name))
+          if (switched.length !== 1 || switched[0]![1].type !== 'boolean') {
+            invalid([...at, 'action'], `A toggles row sends a true or false value, so ${row.action} must take one required boolean argument besides args.`)
+          }
+          return
+        }
       }
     }
     value.sections.forEach((section, s) => {

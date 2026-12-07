@@ -6,7 +6,7 @@ import { HaRejected, HaSocket } from '../../../platform/home-assistant-socket.ts
 import { AdapterProtocolError } from './adapter-ingress.ts'
 import { dialAdapterSocket, resolveHomeAssistantHttp } from './adapter-socket.ts'
 import { readHttpImage } from './bounded-http.ts'
-import { controlAvailable, controlCapabilities, controlDomains, controlIcon, controlLevel, controlMode, controlNumber, controlPower, controlPress, controlReport, controlService } from './home-assistant-controls.ts'
+import { controlAvailable, controlCapabilities, controlDomains, controlIcon, controlLevel, controlMode, controlNumber, controlPower, controlPress, controlReport, controlService, groupMembers } from './home-assistant-controls.ts'
 import type { AdapterSessionOutcome, AdapterSessionUpdate } from './external-session.ts'
 import { coverActs, coverPosition as cover, coverReport, coverService } from './home-assistant-covers.ts'
 import { lightControl, lightControlReport, lightControlService } from './home-assistant-lights.ts'
@@ -75,7 +75,7 @@ const state = z.object({
     // Generic controls (ADR-033).
     supported_color_modes: z.unknown().optional(), color_mode: z.unknown().optional(), color_temp_kelvin: z.unknown().optional(),
     min_color_temp_kelvin: z.unknown().optional(), max_color_temp_kelvin: z.unknown().optional(), effect: z.unknown().optional(),
-    effect_list: z.unknown().optional(), percentage: z.unknown().optional(), current_position: z.unknown().optional(),
+    effect_list: z.unknown().optional(), entity_id: z.unknown().optional(), percentage: z.unknown().optional(), current_position: z.unknown().optional(),
     min: z.unknown().optional(), max: z.unknown().optional(), step: z.unknown().optional(),
     unit_of_measurement: z.unknown().optional(), options: z.unknown().optional(),
     state_class: z.unknown().optional(), device_class: z.unknown().optional(),
@@ -367,7 +367,20 @@ export function weatherReport(value: HomeAssistantState, hourlyResult: unknown, 
   }
 }
 
-function observation(key: string, value: HomeAssistantState, unit?: string, capability = capabilitiesOf(value)[0]!, precision?: number): Observation {
+/** A group's members as its reports carry them (ADR-033 amendment, groups). */
+type Members = { total: number; on: number; items: { key: string; label: string; isOn: boolean }[] }
+/** The capabilities whose reports carry a group's members. */
+const memberCapabilities = new Set([controlPower, controlLevel, lightControl])
+
+function observation(key: string, value: HomeAssistantState, unit?: string, capability = capabilitiesOf(value)[0]!, precision?: number,
+  members?: Members, at?: string): Observation {
+  const observed = observationOf(key, value, unit, capability, precision)
+  if (at && at > observed.reportedAt) observed.reportedAt = at
+  if (members && observed.value && memberCapabilities.has(capability)) observed.value = { ...observed.value, members }
+  return observed
+}
+
+function observationOf(key: string, value: HomeAssistantState, unit: string | undefined, capability: string, precision?: number): Observation {
   const reportedAt = reportedTime(value.last_updated)
   if (isSensorCapability(capability)) {
     const report = sensorReport(capability, value, precision)
@@ -394,9 +407,9 @@ function observation(key: string, value: HomeAssistantState, unit?: string, capa
   return { key, capability, reportedAt, availability: 'ready', value: report }
 }
 
-/** One observation for each capability the resource reports. */
-function observations(key: string, value: HomeAssistantState, capabilities: readonly string[], unit?: string, precision?: number) {
-  return capabilities.map(capability => observation(key, value, unit, capability, precision))
+/** One observation for each capability the resource reports, with a group's members on those that carry them. */
+function observations(key: string, value: HomeAssistantState, capabilities: readonly string[], unit?: string, precision?: number, members?: Members, at?: string) {
+  return capabilities.map(capability => observation(key, value, unit, capability, precision, members, at))
 }
 
 /**
@@ -474,6 +487,39 @@ export async function connectHomeAssistant(
   const rememberMode = (entity: string, state: HomeAssistantState) => {
     if (entity.startsWith('climate.') && state.state !== 'off' && (hvacModes as readonly string[]).includes(state.state)) lastModes.set(entity, state.state)
   }
+  // Groups (ADR-033 amendment, groups): each group's member entities, and the groups each entity belongs to, so a
+  // member's change reports its groups again with their counts.
+  const groupMembersOf = new Map<string, string[]>()
+  const groupsOf = new Map<string, Set<string>>()
+  const indexGroup = (entity: string, state: HomeAssistantState | null) => {
+    for (const member of groupMembersOf.get(entity) ?? []) groupsOf.get(member)?.delete(entity)
+    groupMembersOf.delete(entity)
+    const members = state && known.has(entity) ? groupMembers(state) : undefined
+    if (!members) return
+    groupMembersOf.set(entity, members)
+    for (const member of members) groupsOf.set(member, (groupsOf.get(member) ?? new Set()).add(entity))
+  }
+  /**
+   * A group's members report: every listed member counts in the total; those Haku maps and can switch count as on
+   * when they are, and up to 32 of them are listed with their key, name and power.
+   */
+  const membersReport = (entity: string): Members | undefined => {
+    const members = groupMembersOf.get(entity)
+    if (!members) return undefined
+    let on = 0
+    const items: Members['items'] = []
+    for (const member of members) {
+      const resource = known.get(member)
+      if (!resource || !resource.descriptor.capabilities.includes(controlPower) || !resource.available) continue
+      const isOn = controlReport(controlPower, resource.state)?.isOn === true
+      if (isOn) on += 1
+      if (items.length < 32) items.push({ key: resource.descriptor.key, label: resource.descriptor.label, isOn })
+    }
+    return { total: Math.min(10000, members.length), on, items }
+  }
+  /** Every report of an entity, with a group's members, at `at` when a member's change is later than the group's own. */
+  const entityObservations = (entity: string, resource: HomeAssistantResource, value: HomeAssistantState, at?: string) =>
+    observations(resource.descriptor.key, value, resource.descriptor.capabilities, temperatureUnit, sensorPrecisions.get(entity), membersReport(entity), at)
   const pendingEvents: ChangeEvent[] = []
   const invoking = new Set<string>()
   const fetching = new Set<string>()
@@ -546,7 +592,13 @@ export async function connectHomeAssistant(
         const updates = new Map<string, AdapterV1Resource>()
         const retiredKeys: string[] = []
         const events = pendingEvents.splice(0)
+        // Groups whose members changed in this batch, with the latest member time, reported again after it.
+        const regroup = new Map<string, string>()
         for (const [entity, { state: next, refreshed }] of batch) {
+          if (next) for (const group of groupsOf.get(entity) ?? []) {
+            const at = reportedTime(next.last_updated)
+            if (!regroup.has(group) || at > regroup.get(group)!) regroup.set(group, at)
+          }
           if ((!readable.has(entity) && next) || (known.has(entity) && !next)) {
             // Reconcile state membership with a fresh registry and state snapshot.
             close('offline')
@@ -603,9 +655,13 @@ export async function connectHomeAssistant(
           resource.state = next
           resource.available = available(next)
           rememberMode(entity, next)
+          indexGroup(entity, next)
           if (resource.capability === sensorNumber) resource.nextNumericAt = performance.now() + numericReportIntervalMs
-          reports.push(...observations(resource.descriptor.key, next, resource.descriptor.capabilities, temperatureUnit, sensorPrecisions.get(entity)),
-            ...partObservations(resource.descriptor, resource.parts, next, temperatureUnit))
+          reports.push(...entityObservations(entity, resource, next), ...partObservations(resource.descriptor, resource.parts, next, temperatureUnit))
+        }
+        for (const [group, at] of regroup) {
+          const resource = known.get(group)
+          if (resource?.available && groupMembersOf.has(group)) reports.push(...entityObservations(group, resource, resource.state, at))
         }
         // A newly offered device part has the same priority over sensors as it does in the startup catalog.
         const evicted = new Set<string>()
@@ -909,6 +965,7 @@ export async function connectHomeAssistant(
       const reports: Observation[] = []
       const resourceKeys = new Set<string>()
       const calendars: string[] = []
+      const groups: string[] = []
       const states = statesSchema.parse(stateResult).filter(item => mapped(item.entity_id))
       const sensors = states.filter(item => isSensor(item.entity_id)).sort((a, b) => a.entity_id.localeCompare(b.entity_id))
       for (const item of [...states.filter(item => !isSensor(item.entity_id)), ...sensors]) {
@@ -941,11 +998,18 @@ export async function connectHomeAssistant(
         known.set(item.entity_id, resource)
         rememberMode(item.entity_id, item)
         if (isSensorCapability(capability)) continue
-        if (!fetched.has(capability)) reports.push(...observations(key, item, capabilities, temperatureUnit), ...partObservations(descriptor, parts, item, temperatureUnit))
+        // A group reports once every member is known, below.
+        if (groupMembers(item)) groups.push(item.entity_id)
+        else if (!fetched.has(capability)) reports.push(...observations(key, item, capabilities, temperatureUnit), ...partObservations(descriptor, parts, item, temperatureUnit))
         else if (resource.available) calendars.push(item.entity_id)
         else reports.push(unavailableFetched(resource))
       }
       resourceCount = resourceKeys.size
+      for (const entity of groups) {
+        const resource = known.get(entity)!
+        indexGroup(entity, resource.state)
+        reports.push(...entityObservations(entity, resource, resource.state), ...partObservations(resource.descriptor, resource.parts, resource.state, temperatureUnit))
+      }
       if (sensors.length) {
         const numericEntities = [...known].filter(([, resource]) => resource.capability === sensorNumber).map(([entity]) => entity)
         await Promise.all([
@@ -1077,6 +1141,27 @@ export async function connectHomeAssistant(
     }
   }
 
+  /**
+   * Switches one member of a group (ADR-033 amendment, groups): the member must be listed by this group, mapped and
+   * enabled, and switchable. The member's own service is called, under the group's command.
+   */
+  function invokeMember(invocation: AdapterV1Invocation, entity: string, resource: HomeAssistantResource) {
+    const { member, isOn } = invocation.args
+    if (!memberCapabilities.has(invocation.capability) || !resource.descriptor.capabilities.includes(invocation.capability)) return false
+    if (Object.keys(invocation.args).length !== 2 || typeof member !== 'string' || typeof isOn !== 'boolean') return false
+    const target = (groupMembersOf.get(entity) ?? []).find(item => known.get(item)?.descriptor.key === member)
+    const memberResource = target === undefined ? undefined : known.get(target)
+    if (!target || !memberResource || !memberResource.descriptor.capabilities.includes(controlPower)) return false
+    const call = controlService(controlPower, 'setPower', { isOn }, memberResource.state)
+    if (!call || !canInvoke(entity, resource) || !canInvoke(target, memberResource)) return false
+    invoking.add(invocation.key)
+    void callService(invocation, target, memberResource, call)
+      .then(outcome => emit({ ...envelope(), type: 'result', invocationId: invocation.invocationId, outcome }))
+      .catch(() => close('offline'))
+      .finally(() => { invoking.delete(invocation.key) })
+    return true
+  }
+
   function invoke(input: AdapterV1Invocation) {
     if (!live || status || invoking.size >= maximumInvocations) return false
     const parsed = adapterV1InvocationSchema.safeParse(input)
@@ -1089,6 +1174,7 @@ export async function connectHomeAssistant(
     const partName = mark < 0 ? undefined : invocation.key.slice(mark + 1)
     for (const [entity, resource] of known) {
       if (resource.descriptor.key !== deviceKey) continue
+      if (partName === undefined && invocation.action === 'setMemberPower') return invokeMember(invocation, entity, resource)
       // Lights take setPower with a boolean isOn or setLevel with a 0-100 level; media players the actions their features allow; calendars none.
       const part = partName === undefined ? undefined : resource.parts.find(item => item.name === partName && item.capability === invocation.capability)
       const call = partName !== undefined

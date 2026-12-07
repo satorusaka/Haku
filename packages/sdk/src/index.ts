@@ -165,6 +165,28 @@ export const DrawerToggle = (label: string, input: string, action: string, value
 export const DrawerLevel = (label: string, input: string, action: string, value: Expr, range: { min: number; max: number; step?: number },
   options: { unit?: string; limits?: { min?: Expr; max?: Expr }; gradient?: 'warmth' } & When = {}): V2DrawerRow =>
   ({ kind: 'level', label, input, action, value, min: range.min, max: range.max, step: range.step ?? 1, ...options })
+/**
+ * A switch for each item of a list, such as a group's members: `itemLabel` and `value` read each item (`item('label')`),
+ * and a tap sends the action with `args` and the opposite of `value`. Up to 8 show; Show all opens the rest.
+ */
+export const DrawerToggles = (label: string, input: string, action: string, items: string | Expr,
+  options: { itemLabel: Expr; value: Expr; args?: Record<string, Expr> } & When): V2DrawerRow =>
+  ({ kind: 'toggles', label, input, action, items: typeof items === 'string' ? { bind: items } : items, ...options })
+/**
+ * A group's state from a members report (ADR-033 amendment, groups): `mixed` while some but not all are on, `count`
+ * reading "2 of 4 on", and the drawer section that lists each member as a switch. Pass `group` to the switch templates.
+ */
+export function groupOf(input: string, sectionLabel = 'Members') {
+  const members = (field: string) => ({ bind: `${input}.members.${field}` })
+  const on = members('on')
+  return {
+    mixed: and(compare('gt')(on, 0), compare('lt')(on, members('total'))),
+    count: join(' ', on, 'of', members('total'), 'on'),
+    section: Section(sectionLabel, [DrawerToggles(sectionLabel, input, 'setMemberPower', `${input}.members.items`, {
+      itemLabel: item('label'), value: item('isOn'), args: { member: item('key') },
+    })]),
+  }
+}
 export const Section = (label: string | undefined, rows: V2DrawerRow[], options: When = {}): Section =>
   ({ ...(label === undefined ? {} : { label }), rows, ...options })
 

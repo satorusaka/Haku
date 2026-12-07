@@ -4,7 +4,7 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { feedbackFor } from '../index.tsx'
-import { DrawerRows, findChoice, trackLimit, type VisibleRow, type VisibleSection } from './drawer-rows.tsx'
+import { DrawerRows, findChoice, findToggles, MemberToggle, trackLimit, type VisibleRow, type VisibleSection } from './drawer-rows.tsx'
 import { evaluate } from './expressions.ts'
 import { namedIcons } from './icons.ts'
 import { Icon } from './primitives.tsx'
@@ -76,7 +76,7 @@ export function MoreDrawer({ title, kind, sections, context, open, onOpenChange,
   // The drawer stays mounted while it closes, so it opens again on its root, with no page motion.
   useLayoutEffect(() => { if (open) { setPage(null); setEnter(undefined) } }, [open])
   const single = onlyChoice(sections)
-  const listed = page === null ? undefined : findChoice(sections, page)
+  const listed = page === null ? undefined : findChoice(sections, page) ?? findToggles(sections, page)
   // A list page whose row went away (the device stopped offering it) goes back to the root.
   useEffect(() => { if (page !== null && !listed) go(null) }, [page, listed])
   const back = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -143,11 +143,14 @@ export function MoreDrawer({ title, kind, sections, context, open, onOpenChange,
             <Dialog.Close className="hd2-drawer-key" data-plain aria-label="Close"><Icon data={namedIcons.close} /></Dialog.Close>
           </header>
           <div ref={bodyRef} className="hd2-drawer-body" key={listed ? listed.path : 'root'} data-page={listed ? 'list' : 'root'} data-enter={enter}
-            data-scroll={(!listed && !single) || undefined} onScroll={measure} data-fade-top={(!listed && !single && fade.top) || undefined} data-fade-bottom={(!listed && !single && fade.bottom) || undefined}>
+            data-scroll={((!listed || listed.kind === 'toggles') && !single) || undefined} onScroll={measure} data-fade-top={(!listed && !single && fade.top) || undefined} data-fade-bottom={(!listed && !single && fade.bottom) || undefined}>
             {single ? <section className="hd2-drawer-section" aria-label={single.section}>
               {single.section && <h3 className="hd2-drawer-section-label">{single.section}</h3>}
               <OptionList choice={single} context={context} onChosen={() => {}} />
             </section>
+              : listed?.kind === 'toggles' ? <div className="hd2-drawer-toggles" role="group" aria-label={listed.row.label}>
+                {listed.items.map(item => <MemberToggle key={item.id} toggles={listed} item={item} context={context} />)}
+              </div>
               : listed ? <OptionList choice={listed} context={context} onChosen={chosen} />
                 : <DrawerRows sections={sections} context={context} onOpen={go} />}
           </div>

@@ -276,6 +276,31 @@ export const v2WeatherConditions = [
 ] as const
 const weatherConditions = v2WeatherConditions
 
+/**
+ * A group's members (ADR-033 amendment, groups): how many there are, how many are on, and up to 32 of them by their Haku
+ * resource key, name and power. Members Haku doesn't map count in the total but aren't listed. Present only on a group.
+ */
+export const v2GroupMembersSchema = {
+  type: 'object', nullable: true,
+  properties: {
+    total: { type: 'integer', minimum: 0, maximum: 10000 },
+    on: { type: 'integer', minimum: 0, maximum: 10000 },
+    items: {
+      type: 'array', maxItems: 32,
+      items: {
+        type: 'object',
+        properties: { key: { type: 'string', maxLength: 128 }, label: { type: 'string', maxLength: 120 }, isOn: { type: 'boolean' } },
+        required: ['key', 'label', 'isOn'],
+      },
+    },
+  },
+  required: ['total', 'on', 'items'],
+} as const satisfies V2ObjectSchema
+/** Switches one member of a group, by its key in `members.items`. */
+const setMemberPower = {
+  args: { type: 'object', properties: { member: { type: 'string', maxLength: 128 }, isOn: { type: 'boolean' } }, required: ['member', 'isOn'] },
+} as const satisfies { args: V2ArgumentsSchema }
+
 export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] = [
   {
     name: 'light.power.v1',
@@ -309,6 +334,7 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
         },
         effect: { type: 'string', maxLength: 64, nullable: true },
         effects: { type: 'array', items: { type: 'string', maxLength: 64 }, maxItems: 16 },
+        members: v2GroupMembersSchema,
         supports: {
           type: 'object',
           properties: { level: { type: 'boolean' }, warmth: { type: 'boolean' }, effect: { type: 'boolean' } },
@@ -325,24 +351,26 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
       setWarmth: { args: { type: 'object', properties: { kelvin: { type: 'integer', minimum: 1000, maximum: 12000 } }, required: ['kelvin'] } },
       // One of the effects the light lists.
       setEffect: { args: { type: 'object', properties: { effect: { type: 'string', maxLength: 64 } }, required: ['effect'] } },
+      setMemberPower,
     },
   },
   // Generic controls (ADR-033): any integration maps what it can switch, dim, set, press or choose to these, and the
   // basic widgets (Switch, Icon switch, Slider, Stepper, Button, Mode) bind to them.
   {
     name: 'control.power.v1',
-    // Something that switches on and off: a light, a plug, a fan, a cover (open is on).
-    report: { type: 'object', properties: { isOn: { type: 'boolean' } }, required: ['isOn'] },
-    actions: { setPower: { args: { type: 'object', properties: { isOn: { type: 'boolean' } }, required: ['isOn'] } } },
+    // Something that switches on and off: a light, a plug, a fan, a cover (open is on). A group also reports its members.
+    report: { type: 'object', properties: { isOn: { type: 'boolean' }, members: v2GroupMembersSchema }, required: ['isOn'] },
+    actions: { setPower: { args: { type: 'object', properties: { isOn: { type: 'boolean' } }, required: ['isOn'] } }, setMemberPower },
   },
   {
     name: 'control.level.v1',
     // A 0-100 level: a dimmable light's brightness, a fan's speed, a cover's position. isOn is reported when the device
     // also switches; level 0 then means off.
-    report: { type: 'object', properties: { level: { type: 'integer', minimum: 0, maximum: 100 }, isOn: { type: 'boolean' } }, required: ['level'] },
+    report: { type: 'object', properties: { level: { type: 'integer', minimum: 0, maximum: 100 }, isOn: { type: 'boolean' }, members: v2GroupMembersSchema }, required: ['level'] },
     actions: {
       setLevel: { args: { type: 'object', properties: { level: { type: 'integer', minimum: 0, maximum: 100 } }, required: ['level'] } },
       setPower: { args: { type: 'object', properties: { isOn: { type: 'boolean' } }, required: ['isOn'] } },
+      setMemberPower,
     },
   },
   {

@@ -25,6 +25,10 @@ export type VisibleRow = Choice
   | { kind: 'stepper'; row: Extract<V2DrawerRow, { kind: 'stepper' }>; path: string }
   | { kind: 'toggle'; row: Extract<V2DrawerRow, { kind: 'toggle' }>; path: string }
   | { kind: 'level'; row: Extract<V2DrawerRow, { kind: 'level' }>; path: string }
+  | Toggles
+/** A toggles row: its items, each with its label, whether it is on and the arguments it sends. */
+export type Toggles = { kind: 'toggles'; row: Extract<V2DrawerRow, { kind: 'toggles' }>; items: ToggleItem[]; path: string; section?: string }
+export type ToggleItem = { id: string; label: string; isOn: boolean; args: Record<string, unknown> }
 export type VisibleSection = { label?: string; rows: VisibleRow[] }
 
 const shown = (when: V2DrawerRow['when'], context: Context) => when === undefined || truthy(evaluate(when, context.scope))
@@ -62,6 +66,13 @@ export function visibleDrawer(drawer: V2Drawer, context: Context): VisibleSectio
         }
         case 'stepper': case 'toggle': case 'level':
           return offered(row, context) ? [{ kind: row.kind, row, path } as VisibleRow] : []
+        case 'toggles': {
+          // A toggles row sends its item's arguments too, so its action has a switched argument rather than one argument.
+          const hidden = !switchedArgument(context, row) || (!!context.onIntent && context.scope.inputs[row.input]?.availability === 'ready' && !available(context, row.input, row.action))
+          if (hidden) return []
+          const items = toggleItems(row, context)
+          return items.length ? [{ kind: 'toggles', row, items, path, ...(section.label === undefined ? {} : { section: section.label }) }] : []
+        }
       }
     })
     return rows.length ? [{ ...(section.label === undefined ? {} : { label: section.label }), rows }] : []
@@ -179,6 +190,73 @@ function ToggleRow({ row, context }: { row: Extract<V2DrawerRow, { kind: 'toggle
   </div>
 }
 
+/** How many switches a toggles row shows before Show all. */
+export const togglesShown = 8
+
+/** A toggles row's items, each read with the item in scope. Items without a label are left out. */
+function toggleItems(row: Extract<V2DrawerRow, { kind: 'toggles' }>, context: Context): ToggleItem[] {
+  const list = evaluate(row.items, context.scope)
+  if (!Array.isArray(list)) return []
+  return list.slice(0, 64).flatMap((item, index) => {
+    const scope = { ...context.scope, item, index }
+    const label = evaluate(row.itemLabel, scope)
+    if (label === null || label === '' || typeof label === 'object') return []
+    const args = Object.fromEntries(Object.entries(row.args ?? {}).map(([name, arg]) => [name, evaluate(arg, scope)]))
+    return [{ id: JSON.stringify(args) || String(index), label: display(label), isOn: truthy(evaluate(row.value, scope)), args }]
+  })
+}
+
+/** The boolean argument a toggles row switches: the action's one required argument it doesn't give in args. */
+function switchedArgument(context: Context, row: Extract<V2DrawerRow, { kind: 'toggles' }>) {
+  const capability = context.manifest.inputs[row.input]?.capability
+  const declared = capability ? context.capabilities[capability]?.actions[row.action] : undefined
+  if (!declared) return undefined
+  const required = new Set(declared.args.required ?? [])
+  return Object.entries(declared.args.properties).find(([name, schema]) => required.has(name) && schema.type === 'boolean' && !Object.hasOwn(row.args ?? {}, name))?.[0]
+}
+
+/**
+ * One switch of a toggles row (a group's member): its own name and a switch drawn as the power glyph. While its own
+ * command is in flight it shows the state asked for, as a toggle row does.
+ */
+export function MemberToggle({ toggles, item, context }: { toggles: Toggles; item: ToggleItem; context: Context }) {
+  const { row } = toggles
+  const arg = switchedArgument(context, row)
+  const own = feedbackFor(context.feedback, row.input, row.action)
+  const asked = own?.intents ? Object.values(own.intents).map(intent => intent.args)
+    .find(args => args && Object.entries(item.args).every(([name, value]) => args[name] === value)) : undefined
+  const isOn = asked && arg && typeof asked[arg] === 'boolean' ? asked[arg] as boolean : item.isOn
+  const live = ready(context, row.input) && !!arg
+  return <div className="hd2-drawer-row" data-row="toggle">
+    <span className="hd2-drawer-label">{item.label}</span>
+    <button type="button" role="switch" className="hd2-drawer-switch" aria-label={item.label} aria-checked={isOn} disabled={!live}
+      onClick={() => { if (live) context.onIntent?.({ instanceId: context.widget.id, inputKey: row.input, action: row.action, args: { ...item.args, [arg!]: !isOn } as Record<string, string | number | boolean | null> }) }}>
+      <Icon data={namedIcons.power} weight={isOn ? 'fill' : 'regular'} />
+    </button>
+  </div>
+}
+
+/** A switch for each item (a group's members), the first eight in place and the rest behind Show all. */
+function TogglesRow({ toggles, context, onOpen }: { toggles: Toggles; context: Context; onOpen: (path: string) => void }) {
+  const { row, items } = toggles
+  const more = items.length > togglesShown
+  return <div className="hd2-drawer-toggles" role="group" aria-label={row.label}>
+    {row.label !== toggles.section && <span className="hd2-drawer-caption" aria-hidden>{row.label}</span>}
+    {items.slice(0, more ? togglesShown - 1 : togglesShown).map(item => <MemberToggle key={item.id} toggles={toggles} item={item} context={context} />)}
+    {more && <button type="button" className="hd2-drawer-select" data-show-all onClick={() => onOpen(toggles.path)}>
+      <span className="hd2-drawer-select-text"><span className="hd2-drawer-select-value">Show all {items.length}</span></span>
+      <span className="hd2-drawer-key" data-icon="chevron-right" aria-hidden><Icon data={namedIcons['chevron-right']} /></span>
+    </button>}
+    <RowStatus context={context} input={row.input} action={row.action} />
+  </div>
+}
+
+/** The visible toggles row at `path`, if it is still there, for its Show all page. */
+export function findToggles(sections: VisibleSection[], path: string): Toggles | undefined {
+  for (const section of sections) for (const item of section.rows) if (item.kind === 'toggles' && item.path === path) return item
+  return undefined
+}
+
 /** Keys a level row answers: arrows step, Page Up and Page Down step by ten. */
 const levelKeys: Record<string, number> = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }
 
@@ -244,6 +322,7 @@ export function DrawerRows({ sections, context, onOpen }: { sections: VisibleSec
         case 'stepper': return <StepperRow key={item.path} row={item.row} context={context} />
         case 'toggle': return <ToggleRow key={item.path} row={item.row} context={context} />
         case 'level': return <LevelRow key={item.path} row={item.row} context={context} />
+        case 'toggles': return <TogglesRow key={item.path} toggles={item} context={context} onOpen={onOpen} />
       }
     })}
   </section>)

@@ -960,3 +960,17 @@ test('a drawer level row checks its action, range and limits like a slider', () 
   assert.deepEqual(paths(v2WidgetPackageSchema.safeParse(withRow(level({ min: 12000 })))), ['drawer.sections.0.rows.0.min'])
   assert.deepEqual(paths(v2WidgetPackageSchema.safeParse(withRow(level({ limits: { max: { bind: 'light.nope' } } })))), ['drawer.sections.0.rows.0.limits.max'])
 })
+
+test('a drawer toggles row reads each item and switches the action\'s one boolean argument besides args', () => {
+  const toggles = extra => ({
+    kind: 'toggles', label: 'Members', input: 'light', action: 'setMemberPower', items: { bind: 'light.members.items' },
+    itemLabel: { bind: 'item.label' }, value: { bind: 'item.isOn' }, args: { member: { bind: 'item.key' } }, ...extra,
+  })
+  const withRow = row => lightWidget(warmthSlider(), { drawer: { sections: [{ rows: [row] }] } })
+  assert.equal(v2WidgetPackageSchema.safeParse(withRow(toggles())).success, true)
+  assert.deepEqual(paths(v2WidgetPackageSchema.safeParse(withRow(toggles({ itemLabel: { bind: 'item.nope' } })))), ['drawer.sections.0.rows.0.itemLabel'])
+  assert.deepEqual(paths(v2WidgetPackageSchema.safeParse(withRow(toggles({ items: { bind: 'light.nope' } })))), ['drawer.sections.0.rows.0.items'])
+  assert.deepEqual(paths(v2WidgetPackageSchema.safeParse(withRow(toggles({ args: {} })))), ['drawer.sections.0.rows.0.action'], 'member must be given')
+  assert.deepEqual(paths(v2WidgetPackageSchema.safeParse(withRow(toggles({ args: { member: { bind: 'item.key' }, colour: 'red' } })))), ['drawer.sections.0.rows.0.args.colour'])
+  assert.deepEqual(paths(v2WidgetPackageSchema.safeParse(withRow(toggles({ action: 'setLevel', args: {} })))), ['drawer.sections.0.rows.0.action'])
+})

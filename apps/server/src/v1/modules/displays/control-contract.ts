@@ -73,6 +73,12 @@ export function projectedPosition(report: unknown, now = Date.now()) {
 
 const coverPositionTolerance = 5
 
+/** Whether a group's report lists the member in the power asked for. */
+function memberConfirmed(args: Record<string, unknown>, report: unknown) {
+  const items = field(field(report, 'members'), 'items')
+  return Array.isArray(items) && items.some(item => field(item, 'key') === args.member && field(item, 'isOn') === args.isOn)
+}
+
 const confirmations: Readonly<Record<string, (args: Record<string, unknown>, report: unknown) => boolean>> = {
   'light.power.v1/setPower': (args, report) => field(report, 'isOn') === args.isOn,
   // Level 0 is off. Otherwise the light is on within a percent of the level (Home Assistant keeps brightness in 0-255).
@@ -94,6 +100,10 @@ const confirmations: Readonly<Record<string, (args: Record<string, unknown>, rep
     return Math.abs(kelvin - wanted) <= wanted * 0.015
   },
   'light.control.v1/setEffect': (args, report) => field(report, 'effect') === args.effect,
+  // A group's member (ADR-033 amendment, groups) confirms when the group lists it in the state asked for.
+  'control.power.v1/setMemberPower': memberConfirmed,
+  'control.level.v1/setMemberPower': memberConfirmed,
+  'light.control.v1/setMemberPower': memberConfirmed,
   // Generic controls (ADR-033). A level confirms within a percent, and level 0 confirms as off when the device switches.
   'control.power.v1/setPower': (args, report) => field(report, 'isOn') === args.isOn,
   'control.level.v1/setPower': (args, report) => field(report, 'isOn') === args.isOn,
