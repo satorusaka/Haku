@@ -743,27 +743,28 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       try {
         await waitFor(() => updates.some(update => update.type === 'baseline.end'))
         assert.deepEqual(updates[1].resources, [{
-          key: fixture.registryId, label: 'Fixture front light', capabilities: ['light.power.v1', 'control.power.v1'], icon: 'bulb',
+          key: fixture.registryId, label: 'Fixture front light', capabilities: ['light.control.v1', 'light.power.v1', 'control.power.v1'], icon: 'bulb',
         }])
         assert.equal(updates[2].baseline, true)
         assert.deepEqual(updates[2].observations[0].value, { isOn: false })
         const first = fixture.states[0]
         fixture.stateChange(fixture.entityId, { ...first, last_updated: '2026-01-01T01:02:03.000003+00:00', state: 'on' })
         const live = await waitFor(() => updates.find(update => update.type === 'observations' && !update.baseline))
-        assert.deepEqual(live.observations[0].value, { isOn: true })
+        const power = update => update.observations.find(observation => observation.capability === 'light.power.v1')
+        assert.deepEqual(power(live).value, { isOn: true })
         const count = updates.length
         fixture.stateChange(fixture.entityId, { ...first, last_updated: '2026-01-01T01:02:03.000002+00:00', state: 'off' })
         fixture.stateChange(fixture.entityId, { ...first, last_updated: '2026-01-01T01:02:03.000004+00:00', state: 'unavailable' })
         await waitFor(() => updates.length > count)
         assert.equal(updates.length, count + 1)
-        assert.deepEqual(updates.at(-1).observations[0], {
+        assert.deepEqual(power(updates.at(-1)), {
           key: fixture.registryId, capability: 'light.power.v1', reportedAt: '2026-01-01T01:02:03.000004Z',
           availability: 'unavailable', value: null,
         })
         fixture.states = [{ ...first, last_updated: '2026-01-01T01:02:03.000004Z', state: 'unavailable' }]
         t.mock.timers.tick(20000)
         await waitFor(() => updates.length > count + 1)
-        assert.deepEqual(updates.at(-1).observations[0], updates.at(-2).observations[0])
+        assert.deepEqual(power(updates.at(-1)), power(updates.at(-2)))
         fixture.states = [first]
       } finally {
         direct.close()
