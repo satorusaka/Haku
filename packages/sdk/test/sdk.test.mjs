@@ -18,7 +18,8 @@ test('the built-in widgets are valid version 2 packages', () => {
     assert.ok(result.success, `${pkg.key}: ${JSON.stringify(result.error?.issues)}`)
   }
   assert.deepEqual(Object.values(builtins).map(widget => widget.package.key), ['haku.light', 'haku.clock', 'haku.date', 'haku.text', 'haku.media', 'haku.calendar', 'haku.climate', 'haku.weather',
-    'haku.switch', 'haku.icon-switch', 'haku.slider', 'haku.stepper', 'haku.button', 'haku.mode', 'haku.readout', 'haku.status'])
+    'haku.switch', 'haku.icon-switch', 'haku.slider', 'haku.stepper', 'haku.button', 'haku.mode', 'haku.readout', 'haku.status',
+    'haku.blind', 'haku.cover', 'haku.garage'])
 })
 
 test('builders compile to the package format and keep preview data out of it', () => {
@@ -284,6 +285,9 @@ const builtInDefaults = {
   'haku.mode': { label: 'Segmented Control', show: 'both', options: null, icons: {} },
   'haku.readout': { label: 'Readout', icon: 'gauge', digits: 'auto' },
   'haku.status': { label: 'Status', icon: 'activity' },
+  'haku.blind': { label: 'Blind' },
+  'haku.cover': { label: 'Cover', icon: 'blinds' },
+  'haku.garage': { label: 'Garage', icon: 'garage' },
 }
 
 test('every built-in declares its settings', () => {
@@ -523,4 +527,20 @@ test('defineWidget carries a drawer built from the helpers', () => {
 test('defineWidget leaves drawer out when none is given', () => {
   const { package: pkg } = defineWidget({ key: 'example.plain', release: '1.0.0', title: 'Plain', layouts: { '2x2': Text('Hi') } })
   assert.equal(Object.hasOwn(pkg, 'drawer'), false)
+})
+
+test('the cover widgets bind cover.position.v1 at the sizes the Controls board draws', () => {
+  const sizes = widget => widget.package.layouts.map(layout => layout.footprint)
+  for (const widget of [builtins.blind, builtins.cover, builtins.garage]) assert.deepEqual(widget.package.inputs, { cover: { capability: 'cover.position.v1' } })
+  assert.deepEqual(sizes(builtins.blind), ['2x2', '2x4'])
+  assert.deepEqual(sizes(builtins.cover), ['2x2', '4x1'])
+  assert.deepEqual(sizes(builtins.garage), ['2x2', '4x1'])
+  const blind = builtins.blind.package.layouts[0].root
+  assert.equal(blind.presentation, 'slats')
+  assert.equal(blind.stop.action, 'stop')
+  const garage = builtins.garage.package.layouts[0].root
+  assert.deepEqual(garage.actionCases.cases, { open: 'close', opening: 'stop', closing: 'stop' })
+  assert.equal(garage.action, 'open')
+  assert.ok(builtins.garage.package.container.attention, 'an open garage door turns amber')
+  assert.deepEqual(format.elapsed(bind('cover.since')), { op: 'format', value: { bind: 'cover.since' }, style: 'elapsed' })
 })

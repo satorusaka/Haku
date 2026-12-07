@@ -90,6 +90,7 @@ export const v2IconNames = [
   'speed-high',
   'speed-low',
   'speed-medium',
+  'stop',
   'sun',
   'sun-cloud',
   'swing-3d',

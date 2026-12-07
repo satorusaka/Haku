@@ -59,8 +59,11 @@ export type V2Expression =
   | { op: 'join'; args: V2Expression[]; separator: string }
   /** True when the list holds the value; a missing or non-list `list` is false. */
   | { op: 'includes'; list: V2Expression; value: V2Expression }
-  /** `minutes` is whole minutes from now until a time, for countdowns such as "20 MIN TO GO"; `hour` is the hour alone, as an hourly forecast labels its columns (08, or 8 AM). */
-  | { op: 'format'; value: V2Expression; style: 'number' | 'percent' | 'date' | 'time' | 'hour' | 'duration' | 'relative' | 'minutes' | 'capitalize'; digits?: V2Expression; unit?: string }
+  /**
+   * `minutes` is whole minutes from now until a time, for countdowns such as "20 MIN TO GO"; `hour` is the hour alone, as an
+   * hourly forecast labels its columns (08, or 8 AM); `elapsed` is how long ago a time was, short: 12 min, 3 hr, 2 days.
+   */
+  | { op: 'format'; value: V2Expression; style: 'number' | 'percent' | 'date' | 'time' | 'hour' | 'duration' | 'relative' | 'minutes' | 'elapsed' | 'capitalize'; digits?: V2Expression; unit?: string }
   | { op: 'scale'; value: V2Expression; domain: [number, number]; steps: number }
   | { op: 'clamp'; value: V2Expression; min: number; max: number }
   /** The case whose key equals the value (as text), else `otherwise`: a weather condition to its colour or its words. */
@@ -98,7 +101,7 @@ const expression: z.ZodType<V2Expression> = z.lazy(() => z.union([
   z.strictObject({ op: z.literal('join'), args: z.array(expression).min(2).max(8), separator: z.string().max(16) }),
   z.strictObject({ op: z.literal('includes'), list: expression, value: expression }),
   z.strictObject({
-    op: z.literal('format'), value: expression, style: z.enum(['number', 'percent', 'date', 'time', 'hour', 'duration', 'relative', 'minutes', 'capitalize']),
+    op: z.literal('format'), value: expression, style: z.enum(['number', 'percent', 'date', 'time', 'hour', 'duration', 'relative', 'minutes', 'elapsed', 'capitalize']),
     digits: expression.optional(), unit: boundedText(16).optional(),
   }).refine(({ style, digits }) => style === 'number' || digits === undefined ||
     (typeof digits === 'number' && Number.isInteger(digits) && digits >= 0 && digits <= 3), {
@@ -159,8 +162,11 @@ export type V2WidgetNode = Common & (
   | { type: 'spacer' }
   | { type: 'text'; text: V2Expression; role: z.infer<typeof typeRole>; weight?: 'regular' | 'medium' | 'bold'; lines?: number; overflow?: 'marquee'; case?: 'original'; color?: V2Color }
   | { type: 'value'; value: V2Expression; unit?: V2Expression; role?: z.infer<typeof typeRole>; weight?: 'regular' | 'medium' | 'bold'; tabular?: boolean; color?: V2Color }
-  /** `fill`, when true, draws the filled glyph: for a state the glyph alone shows (locked, detected, active). */
-  | { type: 'icon'; icon: V2IconRef; fill?: V2Expression; label?: V2Expression; size?: 'small'; color?: V2Color }
+  /**
+   * `fill`, when true, draws the filled glyph: for a state the glyph alone shows (locked, detected, active). `chip` sets the
+   * glyph in a 40 px round chip, lit with the tile and amber with the attention tone (a cover's or a garage door's glyph).
+   */
+  | { type: 'icon'; icon: V2IconRef; fill?: V2Expression; label?: V2Expression; size?: 'small'; chip?: boolean; color?: V2Color }
   /** `aspect: square` draws the largest square its stack has room for (a cover). */
   | { type: 'image'; source: { asset: string } | { bind: string }; fit?: 'fit' | 'fill'; aspect?: 'square' }
   | { type: 'time'; hourCycle?: V2Expression }
@@ -171,15 +177,20 @@ export type V2WidgetNode = Common & (
   | { type: 'repeat'; items: V2Expression; where?: V2Expression; limit: number; axis?: 'vertical' | 'horizontal'; gap?: number; template: V2WidgetNode }
   | { type: 'gridRepeat'; items: V2Expression; where?: V2Expression; limit: number; flow: 'row' | 'column'; lines: number; gap?: number; cell: V2WidgetNode }
   | { type: 'shape'; shape: 'rect' | 'roundedSquare' | 'circle' | 'capsule' | 'rule'; fill: V2Color }
-  | { type: 'ring'; value: V2Expression; color?: V2Color }
+  /** `indeterminate`, when true, draws a turning arc in place of the value: something moving whose progress isn't known. */
+  | { type: 'ring'; value: V2Expression; indeterminate?: V2Expression; color?: V2Color }
   | { type: 'bar'; value: V2Expression; axis?: 'horizontal' | 'vertical'; color?: V2Color }
   | { type: 'sparkline'; points: { bind: string }; limit: number; color?: V2Color }
   | { type: 'chart'; kind: 'line' | 'bar' | 'heatmap'; series: { bind: string }; limit: number; color?: V2Color }
   /** `mixed` is true when a group is partly on: the surface is half lit (ADR-032), with a count in the content. */
   /** Inside a tile, a `chip` toggle with an `icon` draws as a round chip that is lit when on (a climate power chip). */
   | ({ type: 'toggle'; value: V2Expression; presentation?: 'lit' | 'chip'; mixed?: V2Expression; icon?: V2IconRef } & Control & SurfaceContent)
-  | ({ type: 'button'; label?: V2Expression; icon?: V2IconRef; color?: V2Color; disabled?: V2Expression; args?: Record<string, V2Expression>; presentation?: 'flat' | 'pill' | 'chip' } & Control & SurfaceContent)
-  | ({ type: 'slider'; value: V2Expression; min: number; max: number; step: number; axis?: V2Axis; presentation?: 'groove' | 'bar' | 'track'; icons?: { low: V2IconRef; high: V2IconRef }; tap?: { action: string; value: V2Expression } } & Control & SurfaceContent)
+  /** `actionCases` picks the action from a value (a cover's state: open when closed, close when open, stop while it moves); `action` is the rest. */
+  | ({ type: 'button'; label?: V2Expression; icon?: V2IconRef; color?: V2Color; disabled?: V2Expression; args?: Record<string, V2Expression>; presentation?: 'flat' | 'pill' | 'chip'
+    actionCases?: { value: V2Expression; cases: Record<string, string> } } & Control & SurfaceContent)
+  /** `slats` draws a blind: slats from the top for the closed amount. `stop` is a lit Stop chip in the corner while `when` holds. */
+  | ({ type: 'slider'; value: V2Expression; min: number; max: number; step: number; axis?: V2Axis; presentation?: 'groove' | 'bar' | 'track' | 'slats'; icons?: { low: V2IconRef; high: V2IconRef }; tap?: { action: string; value: V2Expression }
+    stop?: { action: string; when: V2Expression } } & Control & SurfaceContent)
   /** `limits` narrow min, max and step to the resource's own bounds (a thermostat's range) when they bind to numbers. */
   | ({ type: 'stepper'; value: V2Expression; axis?: V2Axis; unit?: string;
     limits?: { min?: V2Expression; max?: V2Expression; step?: V2Expression }
@@ -264,7 +275,7 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type',
     case: z.literal('original').optional(), color: color.optional(),
   }),
   z.strictObject({ ...common, type: z.literal('value'), value: expression, unit: expression.optional(), role: typeRole.optional(), weight: z.enum(['regular', 'medium', 'bold']).optional(), tabular: z.boolean().optional(), color: color.optional() }),
-  z.strictObject({ ...common, type: z.literal('icon'), icon: iconRef, fill: expression.optional(), label: expression.optional(), size: z.literal('small').optional(), color: color.optional() }),
+  z.strictObject({ ...common, type: z.literal('icon'), icon: iconRef, fill: expression.optional(), label: expression.optional(), size: z.literal('small').optional(), chip: z.boolean().optional(), color: color.optional() }),
   z.strictObject({ ...common, type: z.literal('image'), source: imageSource, fit: z.enum(['fit', 'fill']).optional(), aspect: z.literal('square').optional() }),
   z.strictObject({ ...common, type: z.literal('time'), hourCycle: expression.optional() }),
   z.strictObject({ ...common, type: z.literal('date'), style: z.enum(['long', 'short', 'weekday', 'day', 'monthYear']), role: typeRole.optional() }),
@@ -288,7 +299,7 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type',
     flow: z.enum(['row', 'column']), lines: z.int().min(1).max(64), gap: gap.optional(), cell: node,
   }),
   z.strictObject({ ...common, type: z.literal('shape'), shape: z.enum(['rect', 'roundedSquare', 'circle', 'capsule', 'rule']), fill: color }),
-  z.strictObject({ ...common, type: z.literal('ring'), value: expression, color: color.optional() }),
+  z.strictObject({ ...common, type: z.literal('ring'), value: expression, indeterminate: expression.optional(), color: color.optional() }),
   z.strictObject({ ...common, type: z.literal('bar'), value: expression, axis: z.enum(['horizontal', 'vertical']).optional(), color: color.optional() }),
   z.strictObject({ ...common, type: z.literal('sparkline'), points: items, limit: z.int().min(2).max(v2WidgetBudgets.maxRepeatItems), color: color.optional() }),
   z.strictObject({
@@ -310,6 +321,14 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type',
      */
     presentation: z.enum(['flat', 'pill', 'chip']).optional(),
     args: z.record(key, expression).refine(args => Object.keys(args).length <= 8, 'A button passes at most 8 arguments.').optional(),
+    /**
+     * The action for each value of an expression, with `action` for any other value: one target that opens a closed
+     * garage door, closes an open one and stops one that is moving. Every case takes the same arguments.
+     */
+    actionCases: z.strictObject({
+      value: expression,
+      cases: z.record(boundedText(64), key).refine(cases => Object.keys(cases).length >= 1 && Object.keys(cases).length <= 8, 'Give 1 to 8 action cases.'),
+    }).optional(),
   }),
   z.strictObject({
     ...common, ...control, ...content, type: z.literal('slider'), value: expression, min: z.number(), max: z.number(), step: z.number().positive(),
@@ -317,13 +336,18 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type',
      * An inline slider's look (HAK-159): `groove` for values you set (volume), `bar` for values you mostly read. `track`
      * is the older name for `groove` and still validates, so saved packages keep working.
      */
-    presentation: z.enum(['groove', 'bar', 'track']).optional(),
+    presentation: z.enum(['groove', 'bar', 'track', 'slats']).optional(),
     /**
      * Glyphs at the two ends of an inline slider's track (HAK-160): `low` at the start (left, or the bottom when vertical)
      * and `high` at the end. While a vertical slider is dragged, its value shows in place of the high glyph.
      */
     icons: z.strictObject({ low: iconRef, high: iconRef }).optional(),
     axis: axis.optional(), tap: z.strictObject({ action: key, value: expression }).optional(),
+    /**
+     * A Stop chip the surface slider draws in its top trailing corner while `when` holds (a blind that is moving). A tap
+     * sends `action`, which takes no arguments, straight away.
+     */
+    stop: z.strictObject({ action: key, when: expression }).optional(),
   }),
   // A stepper steps through a range (min, max, step) or through a list of options; the two never mix.
   z.strictObject({
@@ -420,7 +444,11 @@ const structure = z.strictObject({
   settings: z.record(key, v2SettingDeclaration).refine(settings => Object.keys(settings).length <= 32, 'A widget declares at most 32 settings.'),
   settingDefaults: z.never({ error: 'settingDefaults was replaced by settings (see ADR-035)' }).optional(),
   palette: z.record(key, z.strictObject({ light: hex, dark: hex })).refine(palette => Object.keys(palette).length <= 16, 'A palette holds at most 16 colours.').optional(),
-  container: z.strictObject({ shape: shape.optional(), background: background.optional(), lit: expression.optional() }).optional(),
+  /**
+   * `lit` lights the tile while true. `attention` turns it amber while true: a state worth noticing, such as a garage
+   * door left open, a door unlocked or an alarm pending (ADR-032 amendment, attention tone).
+   */
+  container: z.strictObject({ shape: shape.optional(), background: background.optional(), lit: expression.optional(), attention: expression.optional() }).optional(),
   assets: z.strictObject({
     icons: z.record(key, z.string().min(1).max(v2WidgetBudgets.maxIconBytes)).refine(icons => Object.keys(icons).length <= v2WidgetBudgets.maxIcons,
       `A package bundles at most ${v2WidgetBudgets.maxIcons} icons.`).optional(),
@@ -547,6 +575,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
   }
   if (manifest.container?.background) checkBackground(manifest.container.background, ['container', 'background'])
   if (manifest.container?.lit !== undefined) checkExpression(manifest.container.lit, ['container', 'lit'], { inRepeat: false })
+  if (manifest.container?.attention !== undefined) checkExpression(manifest.container.attention, ['container', 'attention'], { inRepeat: false })
   manifest.layouts.forEach((item, index) => { if (item.background) checkBackground(item.background, ['layouts', index, 'background']) })
 
   function textBackground(appearance: 'light' | 'dark') {
@@ -910,6 +939,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
           return
         case 'ring': case 'bar':
           checkExpression(item.value, [...at, 'value'], ctx)
+          if (item.type === 'ring' && item.indeterminate !== undefined) checkExpression(item.indeterminate, [...at, 'indeterminate'], ctx)
           checkColor(item.color, [...at, 'color'], ctx, null)
           return
         case 'progress':
@@ -1003,6 +1033,10 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
             if (item.label !== undefined) checkExpression(item.label, [...at, 'label'], ctx)
             if (item.icon) checkIcon(item.icon, [...at, 'icon'], ctx)
             for (const [name, arg] of Object.entries(item.args ?? {})) checkExpression(arg, [...at, 'args', name], ctx)
+            if (item.actionCases) {
+              checkExpression(item.actionCases.value, [...at, 'actionCases', 'value'], ctx)
+              for (const [value, action] of Object.entries(item.actionCases.cases)) checkControl({ ...item, action }, [...at, 'actionCases', 'cases', value], [], 'action')
+            }
           } else {
             checkExpression(item.value, [...at, 'value'], ctx)
             if (item.type === 'toggle' && item.mixed !== undefined) checkExpression(item.mixed, [...at, 'mixed'], ctx)
@@ -1013,6 +1047,15 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
             if (item.content || depth === 1) invalid([...at, 'icons'], 'Only an inline slider inside a tile takes icons; a surface slider draws its content.')
             checkIcon(item.icons.low, [...at, 'icons', 'low'], ctx)
             checkIcon(item.icons.high, [...at, 'icons', 'high'], ctx)
+          }
+          if (item.type === 'slider' && item.presentation === 'slats' && (depth !== 1 || item.axis !== 'vertical')) {
+            invalid([...at, 'presentation'], 'Slats draw a blind across a whole tile: use them on a vertical surface slider at the layout root.')
+          }
+          if (item.type === 'slider' && item.stop) {
+            if (depth !== 1) invalid([...at, 'stop'], 'Only a surface slider at the layout root draws a Stop chip.')
+            // Stop sends no value: its action must take no required arguments, as a button with none does.
+            checkControl({ type: 'button', input: item.input, action: item.stop.action }, [...at, 'stop'])
+            checkExpression(item.stop.when, [...at, 'stop', 'when'], ctx)
           }
           if (item.type === 'slider' && item.tap) {
             // A tap on a slider toggles power: the tap action sends the opposite of its value, as a toggle does.

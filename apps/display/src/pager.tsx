@@ -165,6 +165,11 @@ function positions(event: PointerEvent<HTMLElement>) {
   return (coalesced.length ? coalesced : [native]).map(item => ({ x: item.clientX, t: item.timeStamp }))
 }
 
+/** React portals bubble through this pager, but a drawer's pointer belongs to its own DOM surface. */
+function isPagePointer(event: PointerEvent<HTMLElement>) {
+  return event.target instanceof Element && event.currentTarget.contains(event.target)
+}
+
 /**
  * Swipes, mouse drags and page changes for a pager over `order` (published pages, then Settings). `navigate` makes
  * `order[target]` current; a change of position that didn't come from here (Smart rotate, idle return, a republish)
@@ -234,7 +239,7 @@ export function usePaging({ order, position, home, live, reducedMotion, navigate
   }
 
   function start(event: PointerEvent<HTMLElement>) {
-    if (event.pointerType === 'mouse' && event.button !== 0) return
+    if (!isPagePointer(event) || (event.pointerType === 'mouse' && event.button !== 0)) return
     if ((event.target as HTMLElement).closest('select, input, textarea, dialog, .react-display-toolbar, [data-slot="slider-control"], [role="slider"]')) return
     dragged.current = false
     // A swipe that starts while a page still slides carries on from where the page is.
@@ -243,6 +248,7 @@ export function usePaging({ order, position, home, live, reducedMotion, navigate
     if (base !== 0) { setMoving(true); setDragging(true) }
   }
   function move(event: PointerEvent<HTMLElement>) {
+    if (!isPagePointer(event)) return
     const first = swipe.current
     if (!first) { onIdleMove?.(event); return }
     if (first.id !== event.pointerId || !live) return
@@ -271,8 +277,8 @@ export function usePaging({ order, position, home, live, reducedMotion, navigate
   }
   function finish(event: PointerEvent<HTMLElement>) {
     const first = swipe.current
+    if (!first || first.id !== event.pointerId || !isPagePointer(event)) return
     swipe.current = null
-    if (!first || first.id !== event.pointerId) return
     setDragging(false)
     // The click that follows this release is swallowed below; later clicks, such as from a key, are not.
     window.setTimeout(() => { dragged.current = false })
@@ -339,7 +345,8 @@ export function usePaging({ order, position, home, live, reducedMotion, navigate
     return () => node.removeEventListener('wheel', listener)
   }, [])
 
-  function cancel() {
+  function cancel(event: PointerEvent<HTMLElement>) {
+    if (!isPagePointer(event)) return
     swipe.current = null
     dragged.current = false
     setDragging(false)

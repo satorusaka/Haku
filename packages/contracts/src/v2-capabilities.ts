@@ -341,6 +341,34 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
     actions: { setMode: { args: { type: 'object', properties: { mode: { type: 'string', maxLength: 64 } }, required: ['mode'] } } },
   },
   {
+    // A blind, shade, curtain, garage door or gate (ADR-033 amendment, covers). state is where it is or which way it is
+    // moving, position how far open it is (0-100, null when the cover doesn't report one), since when the state last
+    // changed (for "Open · 12 min"), deviceClass what kind of cover it is, and supports which actions it accepts. A
+    // cover that stopped part way reports open.
+    name: 'cover.position.v1',
+    report: {
+      type: 'object',
+      properties: {
+        state: { type: 'string', maxLength: 8, enum: ['open', 'closed', 'opening', 'closing'] },
+        position: { type: 'integer', minimum: 0, maximum: 100, nullable: true },
+        since: { type: 'string', maxLength: 40, nullable: true },
+        deviceClass: { type: 'string', maxLength: 32, nullable: true },
+        supports: {
+          type: 'object',
+          properties: { open: { type: 'boolean' }, close: { type: 'boolean' }, stop: { type: 'boolean' }, position: { type: 'boolean' } },
+          required: ['open', 'close', 'stop', 'position'],
+        },
+      },
+      required: ['state', 'position', 'supports'],
+    },
+    actions: {
+      open: { args: { type: 'object', properties: {} } },
+      close: { args: { type: 'object', properties: {} } },
+      stop: { args: { type: 'object', properties: {} } },
+      setPosition: { args: { type: 'object', properties: { position: { type: 'integer', minimum: 0, maximum: 100 } }, required: ['position'] } },
+    },
+  },
+  {
     name: 'sensor.number.v1',
     report: {
       type: 'object',

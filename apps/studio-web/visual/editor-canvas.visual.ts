@@ -158,7 +158,7 @@ test("editor page actions preserve Home independently of order", async ({ page }
     const picker = page.getByRole("dialog", { name: "Add widgets" })
     await expect(picker).toHaveAccessibleDescription("Choose widgets for Morning.")
     // One choice per widget size; Light is retired once the basic controls are installed.
-    await expect(picker.getByRole("checkbox")).toHaveCount(35)
+    await expect(picker.getByRole("checkbox")).toHaveCount(41)
     await picker.getByRole("button", { name: "Cancel" }).click()
     await page.getByRole("button", { name: "Undo" }).click()
     await clickEmptyCanvas()

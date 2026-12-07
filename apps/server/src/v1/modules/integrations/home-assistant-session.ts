@@ -8,6 +8,7 @@ import { dialAdapterSocket, resolveHomeAssistantHttp } from './adapter-socket.ts
 import { readHttpImage } from './bounded-http.ts'
 import { controlAvailable, controlCapabilities, controlDomains, controlIcon, controlLevel, controlMode, controlNumber, controlPower, controlPress, controlReport, controlService } from './home-assistant-controls.ts'
 import type { AdapterSessionOutcome, AdapterSessionUpdate } from './external-session.ts'
+import { coverActs, coverPosition as cover, coverReport, coverService } from './home-assistant-covers.ts'
 import { deviceParts, partReport, partService, type ClimateTarget, type DevicePart } from './home-assistant-parts.ts'
 import { isSensor, isSensorCapability, sensorCapabilities, sensorIcon, sensorNumber, sensorReport, sensorState } from './home-assistant-sensors.ts'
 
@@ -17,7 +18,7 @@ const calendar = 'calendar.events.v1'
 const climate = 'climate.control.v1'
 const weather = 'weather.forecast.v1'
 /** The Home Assistant entity domains Haku maps, and the capability each reports. */
-const domains: Readonly<Record<string, string>> = { light, media_player: media, calendar, climate, weather }
+const domains: Readonly<Record<string, string>> = { light, media_player: media, calendar, climate, weather, cover }
 /** Capabilities whose report Haku fetches from a service (an event list, a forecast) rather than reading it from the state. */
 const fetched = new Set([calendar, weather])
 const startupDeadlineMs = 8000
@@ -55,6 +56,8 @@ const state = z.object({
   // Home Assistant counts Unicode code points, which can take two UTF-16 units each.
   state: z.string().max(510),
   last_updated: z.iso.datetime({ offset: true }),
+  // When the state last changed, as opposed to an attribute: a cover's "Open · 12 min".
+  last_changed: z.iso.datetime({ offset: true }).optional().catch(undefined),
   attributes: z.object({
     friendly_name: z.unknown().optional(), brightness: z.unknown().optional(), supported_features: z.unknown().optional(),
     media_title: z.unknown().optional(), media_artist: z.unknown().optional(), media_album_name: z.unknown().optional(),
@@ -111,6 +114,8 @@ function capabilitiesOf(value: HomeAssistantState, previous?: string): string[] 
   if (isSensor(value.entity_id)) return sensorCapabilities(value, previous)
   const own = capabilityOf(value.entity_id)
   if (own === light) return [light, ...controlCapabilities(value)]
+  // A cover reports cover.position.v1 first, then the generic controls the Sliders and Switches placed before it bind to.
+  if (own === cover) return coverActs(value) ? [cover, ...controlCapabilities(value)] : []
   return own ? [own] : controlCapabilities(value)
 }
 
@@ -371,6 +376,11 @@ function observation(key: string, value: HomeAssistantState, unit?: string, capa
     return report ? { key, capability, reportedAt, availability: 'ready', value: report as Observation['value'] & object }
       : { key, capability, reportedAt, availability: 'unavailable', value: null }
   }
+  if (capability === cover) {
+    const report = coverReport(value)
+    return report ? { key, capability, reportedAt, availability: 'ready', value: report }
+      : { key, capability, reportedAt, availability: 'unavailable', value: null }
+  }
   const report = capability === light ? lightReport(value) : capability === climate ? climateReport(value, unit) : mediaReport(value)
   return { key, capability, reportedAt, availability: 'ready', value: report }
 }
@@ -380,11 +390,14 @@ function observations(key: string, value: HomeAssistantState, capabilities: read
   return capabilities.map(capability => observation(key, value, unit, capability, precision))
 }
 
-/** Whether a state change starts or stops something a display reacts to: a light switching, or playback starting or stopping. */
+/**
+ * Whether a state change starts or stops something a display reacts to: a light switching, playback starting or
+ * stopping, or a cover starting to open or close and getting there.
+ */
 function changeEvent(previous: HomeAssistantState | null | undefined, next: HomeAssistantState) {
   if (!previous || previous.entity_id !== next.entity_id || !available(previous) || !available(next)) return false
   const capability = capabilityOf(next.entity_id)
-  if (capability === light || capability === climate) return previous.state !== next.state
+  if (capability === light || capability === climate || capability === cover) return previous.state !== next.state
   return capability === media && mediaState(previous) !== mediaState(next)
 }
 
@@ -867,7 +880,7 @@ export async function connectHomeAssistant(
       await emit({
         ...envelope(), type: 'ready', major: 1, adapterName: 'Home Assistant', adapterVersion: '1',
         providerInstanceId: account.id,
-        capabilities: [light, media, calendar, climate, weather, controlPower, controlLevel, controlNumber, controlPress, controlMode, sensorNumber, sensorState],
+        capabilities: [light, media, calendar, climate, weather, cover, controlPower, controlLevel, controlNumber, controlPress, controlMode, sensorNumber, sensorState],
       })
       if (status) return
       await channel.request({ type: 'subscribe_events', event_type: 'state_changed' })
@@ -977,6 +990,7 @@ export async function connectHomeAssistant(
   function serviceFor(invocation: AdapterV1Invocation, resource: HomeAssistantResource) {
     const { action, args } = invocation
     if (invocation.capability.startsWith('control.')) return controlService(invocation.capability, action, args, resource.state)
+    if (invocation.capability === cover) return coverService(action, args, resource.state)
     if (resource.capability === light) {
       if (action === 'setLevel') {
         // Brightness as a percentage; level 0 turns the light off, as Home Assistant and Apple Home treat it (HAK-99).

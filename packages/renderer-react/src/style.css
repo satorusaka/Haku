@@ -331,7 +331,16 @@
 /* Edge-lit levels: a glowing key line at the value over a faint key tint. Vertical fills grow up from the bottom;
    horizontal ones from the start edge, with short edge ticks so the line doesn't cross the text. */
 [data-haku-display-theme] .hd2-level { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
-[data-haku-display-theme] .hd2:not([data-level]) .hd2-level { display: none; }
+[data-haku-display-theme] .hd2:not([data-level]) .hd2-level { visibility: hidden; transition: visibility 0s linear var(--hd2-glide); }
+/* Levels glide to a new value (a report, a tap, a blind travelling) and follow the finger at once while dragging. The
+   level is a registered number so it can transition; it hides only once a glide down to nothing has finished. */
+@property --hd2-level { syntax: "<number>"; inherits: true; initial-value: 0; }
+@property --hd2-range-level { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
+[data-haku-display-theme] { --hd2-glide: 450ms; --hd2-glide-ease: cubic-bezier(0.2, 0.8, 0.2, 1); }
+[data-haku-display-theme] :is(.hd2, .hd2-region)[data-control="slider"] {
+  transition: background var(--hd2-motion) ease-out, box-shadow var(--hd2-motion) ease-out, --hd2-level var(--hd2-glide) var(--hd2-glide-ease);
+}
+[data-haku-display-theme] :is(.hd2, .hd2-region)[data-control="slider"][data-dragging] { --hd2-glide: 0s; }
 [data-haku-display-theme] .hd2-level-fill { position: absolute; inset: auto 0 0 0; height: calc(var(--hd2-level) * 100%); background: linear-gradient(var(--hd2-level-tint-strong), var(--hd2-level-tint-faint)); }
 [data-haku-display-theme] .hd2-level-edge { position: absolute; inset: auto 0 calc(var(--hd2-level) * 100% - 2px) 0; height: 2px; border-radius: 1px; background: var(--hd2-level-edge); box-shadow: var(--hd2-level-glow); }
 [data-haku-display-theme] .hd2-level-edge[data-end] { display: none; }
@@ -485,9 +494,9 @@
 [data-haku-display-theme] .hd2-ring { flex: 1; min-height: 0; max-width: 100%; }
 [data-haku-display-theme] .hd2-ring circle { fill: none; stroke-width: 3.2; stroke-linecap: round; transform: rotate(-90deg); transform-origin: center; }
 [data-haku-display-theme] .hd2-ring-track { stroke: var(--hd2-fill-strong); }
-[data-haku-display-theme] .hd2-ring-value { transition: stroke-dasharray var(--hd2-motion) ease-out; }
+[data-haku-display-theme] .hd2-ring-value { transition: stroke-dasharray var(--hd2-glide) var(--hd2-glide-ease); }
 [data-haku-display-theme] .hd2-bar { position: relative; display: block; overflow: hidden; height: calc(var(--hd2-space) * 1.5); border-radius: 9999px; background: var(--hd2-fill-strong); }
-[data-haku-display-theme] .hd2-bar > span { position: absolute; inset: 0 auto 0 0; border-radius: inherit; transition: width var(--hd2-motion) ease-out, height var(--hd2-motion) ease-out; }
+[data-haku-display-theme] .hd2-bar > span { position: absolute; inset: 0 auto 0 0; border-radius: inherit; transition: width var(--hd2-glide) var(--hd2-glide-ease), height var(--hd2-glide) var(--hd2-glide-ease); }
 [data-haku-display-theme] .hd2-stack[data-axis="horizontal"] > .hd2-bar:not([data-axis="vertical"]) { flex: 1; min-width: calc(var(--hd2-space) * 6); }
 [data-haku-display-theme] .hd2-progress-group { display: flex; flex-direction: column; gap: var(--hd2-space); }
 [data-haku-display-theme] .hd2-progress-times {
@@ -547,6 +556,8 @@
 [data-haku-display-theme] .hd2-button[data-presentation="round"] {
   flex: none; align-self: flex-start; width: 44px; max-width: none; height: 44px; border-radius: 50%; corner-shape: round; background: var(--hd2-fill-strong);
 }
+/* In a row, a pill or round button sits on the row's centre line, level with the name beside it. */
+[data-haku-display-theme] .hd2-stack[data-axis="horizontal"] > .hd2-button:is([data-presentation="pill"], [data-presentation="round"]) { align-self: center; }
 [data-haku-display-theme] .hd2[data-on="custom"] .hd2-button[data-presentation="round"] { background: #fffffff0; color: #101214; }
 [data-haku-display-theme] .hd2-button[data-presentation="round"]:active:not(:disabled) { opacity: 0.8; }
 [data-haku-display-theme] .hd2-button:active:not(:disabled) { background: color-mix(in oklch, var(--hd2-pressed-bottom) 70%, transparent); }
@@ -676,8 +687,11 @@
   /* It keeps its resting footprint: while it grows for dragging, a negative margin takes the extra size back, so it
      swells evenly about its centre line and nothing around it moves. */
   margin-block: calc((var(--hd2-range-rest) - var(--hd2-range-size)) / 2);
-  transition: height var(--hd2-motion) ease-out, width var(--hd2-motion) ease-out, margin var(--hd2-motion) ease-out;
+  transition: height var(--hd2-motion) ease-out, width var(--hd2-motion) ease-out, margin var(--hd2-motion) ease-out,
+    --hd2-range-level var(--hd2-glide) var(--hd2-glide-ease);
 }
+/* Held, the level follows the finger at once. */
+[data-haku-display-theme] .hd2-range-track[data-state="active"] { --hd2-glide: 0s; }
 [data-haku-display-theme] .hd2-range-track[data-axis="vertical"] {
   height: auto; width: var(--hd2-range-size); margin-block: 0; margin-inline: calc((var(--hd2-range-rest) - var(--hd2-range-size)) / 2);
 }
@@ -733,6 +747,9 @@
 [data-haku-display-theme] .hd2-stepper > button .hd2-icon { color: currentColor; }
 [data-haku-display-theme] .hd2-stepper-value { flex: 1; color: var(--hd2-primary); font: 400 var(--hd2-type-title)/1 "Geist Mono Variable", ui-monospace, monospace; font-variant-numeric: tabular-nums; text-align: center; }
 [data-haku-display-theme] .hd2-slot { display: flex; min-width: 0; min-height: 0; }
+/* Low power and reduced motion set levels at once. */
+[data-haku-display-theme][data-low-power] { --hd2-glide: 0s; }
+@media (prefers-reduced-motion: reduce) { [data-haku-display-theme] { --hd2-glide: 0s; } }
 [data-haku-display-theme][data-low-power] .hd2-ring-value,
 [data-haku-display-theme][data-low-power] .hd2-bar > span { transition: none; }
 
@@ -1008,3 +1025,61 @@
 [data-haku-display-theme] .hd2-drawer-option:active:not([aria-disabled]):not([data-lit]) { background: color-mix(in oklch, var(--hd2-pressed-bottom) 70%, transparent); }
 [data-haku-display-theme] .hd2-drawer-body:has(> .hd2-drawer-well), [data-haku-display-theme] .hd2-drawer-section:has(> .hd2-drawer-well) { min-height: 0; }
 [data-haku-display-theme] .hd2-drawer-section:has(> .hd2-drawer-well) { display: flex; flex: 1; }
+
+/* Covers (ADR-032 amendment, Haku DS "Catalog · Controls"). Slats draw a blind: the closed part hangs from the top as
+   repeating slats down to a lit edge at the level, so 60% open reads at a glance. The value is still the open amount. */
+[data-haku-display-theme] .hd2[data-presentation="slats"] .hd2-level-fill {
+  inset: 0 0 auto 0; height: calc((1 - var(--hd2-level)) * 100%);
+  background: repeating-linear-gradient(to bottom, var(--hd2-level-tint-strong) 0 calc(var(--hd2-space) * 1.5), var(--hd2-level-tint-faint) calc(var(--hd2-space) * 1.5) calc(var(--hd2-space) * 2));
+}
+[data-haku-display-theme] .hd2[data-presentation="slats"] .hd2-level-edge:not([data-end]) { inset: calc((1 - var(--hd2-level)) * 100% - 1px) 0 auto 0; }
+/* Where the blind is headed while it travels: a dashed line at the target, dimmer than the lit edge. */
+[data-haku-display-theme] .hd2[data-presentation="slats"] .hd2-level-target {
+  position: absolute; inset: calc((1 - var(--hd2-target)) * 100% - 1px) 0 auto 0; height: 0; border-top: 2px dashed var(--hd2-level-edge); opacity: 0.6;
+}
+/* Under the finger the line is the control: solid and bright, while the slats stay where the blind is. */
+[data-haku-display-theme] .hd2[data-presentation="slats"] .hd2-level-target[data-aiming] { border-top-style: solid; opacity: 1; }
+/* Fully open, the edge tucks under the top: nothing hangs. */
+[data-haku-display-theme] .hd2[data-presentation="slats"][data-open] .hd2-level-edge { display: none; }
+/* The Stop chip: lit, in the top trailing corner while the cover moves. The content's first row leaves it room. */
+[data-haku-display-theme] .hd2-button.hd2-stop-chip { position: absolute; z-index: 2; top: var(--hd2-pad); inset-inline-end: var(--hd2-pad); }
+[data-haku-display-theme] .hd2-button.hd2-stop-chip .hd2-icon { width: var(--hd2-chip-icon); height: var(--hd2-chip-icon); }
+[data-haku-display-theme] .hd2[data-stop] .hd2-surface-content > :first-child { padding-inline-end: calc(var(--hd2-chip) + var(--hd2-space) * 2); }
+/* A lit chip, round button or pill: Stop while a cover moves. The key fill with the lit glyph, as a lit tile. */
+[data-haku-display-theme] .hd2-button[data-presentation="chip"]:is([data-lit], [data-accent][data-lit]),
+[data-haku-display-theme] .hd2-button:is([data-presentation="round"], [data-presentation="pill"])[data-accent] {
+  background: linear-gradient(var(--hd2-lit-top), var(--hd2-lit-bottom)); color: var(--hd2-lit-icon);
+}
+[data-haku-display-theme] .hd2-button:is([data-presentation="round"], [data-presentation="pill"])[data-accent] { color: var(--hd2-lit-text); }
+[data-haku-display-theme] .hd2 .hd2-button:is([data-lit], [data-accent]) .hd2-icon { color: currentColor; }
+/* A ring around a chip (a garage door moving): the ring sits just outside the chip, which keeps its place in the row. */
+[data-haku-display-theme] .hd2-overlay:has(> .hd2-chip) {
+  flex: none; place-items: center; width: calc(var(--hd2-chip) + var(--hd2-space) * 2); height: calc(var(--hd2-chip) + var(--hd2-space) * 2);
+  margin: calc(var(--hd2-space) * -1);
+}
+[data-haku-display-theme] .hd2-overlay:has(> .hd2-chip) > .hd2-ring { width: 100%; height: 100%; }
+[data-haku-display-theme] .hd2-overlay:has(> .hd2-chip) > .hd2-ring .hd2-ring-track { stroke: transparent; }
+[data-haku-display-theme] .hd2-overlay:has(> .hd2-chip) > .hd2-ring circle { stroke-width: 2; }
+/* Indeterminate: a quarter arc that turns. Reduced motion and Low power keep it still. */
+[data-haku-display-theme] .hd2-ring[data-indeterminate] { animation: hd2-spin 1.4s linear infinite; }
+[data-haku-display-theme][data-low-power] .hd2-ring[data-indeterminate] { animation: none; }
+@media (prefers-reduced-motion: reduce) { [data-haku-display-theme] .hd2-ring[data-indeterminate] { animation: none; } }
+@keyframes hd2-spin { to { transform: rotate(1turn); } }
+/* The attention tone: amber for a state worth noticing (a garage door left open). An amber wash over the finish with an
+   amber rim; chips turn amber with a dark glyph. Text keeps the theme's colours, so it reads in every appearance. */
+[data-haku-display-theme] .hd2[data-tone="attention"] {
+  background: linear-gradient(var(--hd2-attention-tint), var(--hd2-attention-tint)), linear-gradient(var(--hd2-satin-top), var(--hd2-satin-bottom));
+  box-shadow: var(--hd2-shadow), inset 0 1px 0 var(--hd2-highlight), inset 0 0 0 1.5px var(--hd2-attention-edge);
+}
+[data-haku-display-theme] .hd2[data-tone="attention"][data-interactive]:has(> .hd2-surface:active:not([aria-disabled])) {
+  background: linear-gradient(var(--hd2-attention-tint), var(--hd2-attention-tint)), linear-gradient(var(--hd2-pressed-top), var(--hd2-pressed-bottom));
+}
+[data-haku-display-theme] .hd2[data-tone="attention"] .hd2-chip { background: var(--hd2-attention); }
+[data-haku-display-theme] .hd2[data-tone="attention"] .hd2-chip > .hd2-icon { color: var(--hd2-attention-glyph); }
+[data-haku-display-theme] .hd2-capsule-shadow:has(+ .hd2[data-continuous][data-tone="attention"]) { box-shadow: var(--hd2-shadow); }
+/* Round buttons that grow share their row as capsules (a cover's Up and Down at 2×2). */
+/* Like a pill they draw 30 px tall and keep a 44 px target by reaching past their edges. */
+[data-haku-display-theme] .hd2-button[data-presentation="round"][data-grow] {
+  position: relative; flex: 1 1 0; width: auto; min-height: 0; height: calc(var(--hd2-space) * 7.5); border-radius: 999px;
+}
+[data-haku-display-theme] .hd2-button[data-presentation="round"][data-grow]::after { content: ""; position: absolute; inset: calc(var(--hd2-space) * -1.75) 0; }

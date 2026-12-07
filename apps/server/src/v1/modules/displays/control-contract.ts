@@ -18,6 +18,12 @@ export function declaredActions(manifest: V2WidgetPackage, inputKey: string, cap
       if (!root) continue
       for (const node of nodes(root)) {
         if ('input' in node && 'action' in node && node.input === inputKey && Object.hasOwn(contract.actions, node.action)) actions.add(node.action)
+        if ('input' in node && node.input === inputKey) {
+          // A slider's tap (power) and Stop chip, and a button's action cases, send actions of their own.
+          const more = node.type === 'slider' ? [node.tap?.action, node.stop?.action]
+            : node.type === 'button' && node.actionCases ? Object.values(node.actionCases.cases) : []
+          for (const action of more) if (action !== undefined && Object.hasOwn(contract.actions, action)) actions.add(action)
+        }
         // A seekable progress declares its seek action too (HAK-161).
         if (node.type === 'progress' && node.input === inputKey && node.seek && Object.hasOwn(contract.actions, node.seek)) actions.add(node.seek)
       }
@@ -65,6 +71,8 @@ export function projectedPosition(report: unknown, now = Date.now()) {
   return Number.isFinite(at) ? position + Math.max(0, now - at) / 1000 : null
 }
 
+const coverPositionTolerance = 5
+
 const confirmations: Readonly<Record<string, (args: Record<string, unknown>, report: unknown) => boolean>> = {
   'light.power.v1/setPower': (args, report) => field(report, 'isOn') === args.isOn,
   // Level 0 is off. Otherwise the light is on within a percent of the level (Home Assistant keeps brightness in 0-255).
@@ -90,6 +98,16 @@ const confirmations: Readonly<Record<string, (args: Record<string, unknown>, rep
     const position = projectedPosition(report)
     return position !== null && Math.abs(position - (args.position as number)) <= seekToleranceSeconds
   },
+  // A cover confirms once it is on its way: opening or open, closing or closed. Stop has no confirmation, so it is never
+  // skipped against a report that lags the cover; it settles on Home Assistant's answer.
+  // A cover stopped partway reports open, so open confirms only when fully open (or with no position to say otherwise).
+  'cover.position.v1/open': (_args, report) => field(report, 'state') === 'opening'
+    || (field(report, 'state') === 'open' && (field(report, 'position') ?? 100) === 100),
+  'cover.position.v1/close': (_args, report) => field(report, 'state') === 'closing' || field(report, 'state') === 'closed',
+  // Motors stop near a position rather than on it, and Home Assistant doesn't say how finely a cover can stop, so a
+  // position confirms within 5.
+  'cover.position.v1/setPosition': (args, report) => typeof field(report, 'position') === 'number'
+    && Math.abs((field(report, 'position') as number) - (args.position as number)) <= coverPositionTolerance,
   'climate.control.v1/setPower': (args, report) => field(report, 'isOn') === args.isOn,
   // A target confirms within a hundredth, since providers round to their own step.
   'climate.control.v1/setTarget': (args, report) => typeof field(report, 'target') === 'number'
@@ -98,6 +116,28 @@ const confirmations: Readonly<Record<string, (args: Record<string, unknown>, rep
   'climate.control.v1/setFanMode': (args, report) => field(report, 'fanMode') === args.fanMode,
   'climate.control.v1/setSwing': (args, report) => field(report, 'swing') === args.swing,
   'climate.control.v1/setSwingHorizontal': (args, report) => field(report, 'swingHorizontal') === args.swingHorizontal,
+}
+
+/**
+ * After dispatch only: a command also confirms once the device reports that it is on its way to the requested value.
+ * A cover can take a minute to travel, longer than a command lives, so a position confirms as soon as the cover moves
+ * toward it. These never skip a dispatch: a cover already moving the same way may be headed past the target.
+ */
+const underway: Readonly<Record<string, (args: Record<string, unknown>, report: unknown) => boolean>> = {
+  'cover.position.v1/setPosition': (args, report) => {
+    const position = field(report, 'position')
+    const state = field(report, 'state')
+    if (typeof position !== 'number') return false
+    return (state === 'opening' && position < (args.position as number)) || (state === 'closing' && position > (args.position as number))
+  },
+}
+
+/** The confirmation to wait for after dispatch: the settled value, or the device on its way to it. */
+export function dispatchConfirmationFor(capability: string, action: string) {
+  const settled = confirmationFor(capability, action)
+  const moving = Object.hasOwn(underway, `${capability}/${action}`) ? underway[`${capability}/${action}`] : undefined
+  if (!settled || !moving) return settled
+  return (args: Record<string, unknown>, report: unknown) => settled(args, report) || moving(args, report)
 }
 
 export function confirmationFor(capability: string, action: string) {
