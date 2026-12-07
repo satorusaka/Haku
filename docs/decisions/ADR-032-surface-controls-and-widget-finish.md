@@ -198,7 +198,7 @@ Proposed on 6 December 2026 and accepted by the project owner on 7 December 2026
 
 ## Amendment, 7 December 2026: warmth
 
-**Status** · Proposed on 7 December 2026, awaiting the project owner. For the Light and Warmth widgets ([ADR-033 amendment](ADR-033-generic-controls-and-basic-widgets.md#amendment--lights-and-groups)).
+**Status** · Proposed and accepted by the project owner on 7 December 2026. For the Light and Warmth widgets ([ADR-033 amendment](ADR-033-generic-controls-and-basic-widgets.md#amendment--lights-and-groups)).
 
 - **Lit tint.** `container.litTint` takes a colour temperature in kelvin. While it is a number, the lit surface, its text, icon, chip, level edge and glow are drawn from the warmth colour for that temperature instead of the key colour. Null keeps the key colour, as for a light in a colour mode.
 - **Warmth colour.** The renderer maps 2,000 to 6,500 K to an amber-to-cool-white ramp, interpolated in OKLCH, and clamps outside it.

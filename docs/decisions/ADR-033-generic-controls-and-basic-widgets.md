@@ -77,7 +77,7 @@ Studio files the three under Controls. When a cover widget is bound to a cover t
 
 ## Amendment · Lights and groups
 
-**Status** · Proposed on 7 December 2026, awaiting the project owner. Plan approved by the project owner on 7 December 2026, with three decisions: a tap on a group switches the whole group, a tap on a partly-on group turns it all off as Home Assistant does, and the lit surface follows the light's warmth. Design reference: Haku DS "Catalog · Controls · HA proposal" and the Light More drawer on "Widget language v2 - reference".
+**Status** · Proposed and accepted by the project owner on 7 December 2026. Plan approved by the project owner on 7 December 2026, with three decisions: a tap on a group switches the whole group, a tap on a partly-on group turns it all off as Home Assistant does, and the lit surface follows the light's warmth. Design reference: Haku DS "Catalog · Controls · HA proposal" and the Light More drawer on "Widget language v2 - reference".
 
 Lights mapped only to `light.power.v1` and the generic controls, so a display couldn't set a light's warmth or effect, and a group read as one switch with nothing inside it.
 
