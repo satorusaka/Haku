@@ -202,7 +202,7 @@ A segmented node can set `showSetting` to the name of a fixed, non-nullable `cho
 | `choice` | `label`, `input`, `action`, `value`, `options`, and optional `where`, `labels`, `icons`, `iconSetting`, under the `segmented` rules | A segmented track (icon over label) for up to 5 options; a select row that opens a list page for 6 or more |
 | `pair` | Two `choice` rows | Two select rows side by side; one half alone draws full width |
 | `stepper` | `label`, `input`, `action`, `value`, `min`, `max`, optional `step` (1), `unit`, `limits` | Label, value and − / + keycaps |
-| `toggle` | `label`, `input`, `action`, `value`, optional `icon` (`power`) | Label and a switch showing the icon, filled when on |
+| `toggle` | `label`, `input`, `action`, `value`, optional `icon` (`power`) | Label and a 104×44 switch: a recessed track with a raised thumb carrying the icon, sliding to the end and tinting the track when on |
 | `level` | `label`, `input`, `action`, `value`, `min`, `max`, optional `step`, `unit`, `limits`, `gradient` | Label, value and a full-width groove set where it is touched ([ADR-039 amendment](../decisions/ADR-039-more-drawer-system-drawn-rows.md#amendment-7-december-2026-level-and-toggles-rows)) |
 | `toggles` | `label`, `input`, `action`, `items`, `itemLabel`, `value`, optional `args`, with `item` in scope | A toggle row per item, up to 8, else 7 and "Show all N" opening a list page; the action's one unset boolean argument is the switch |
 

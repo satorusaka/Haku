@@ -173,6 +173,18 @@ function StepperRow({ row, context }: { row: Extract<V2DrawerRow, { kind: 'stepp
   </div>
 }
 
+/**
+ * A drawer switch (Haku DS "Drawer switch · A", approved 7 December 2026): a recessed track like a segmented control's,
+ * 104×44, with a raised thumb carrying the row's icon. Off, the thumb sits left and the icon is an outline; on, it
+ * slides right, the icon fills in the accent and the track takes an accent tint.
+ */
+function DrawerSwitch({ label, icon, isOn, live, onToggle }: { label: string; icon: keyof typeof namedIcons; isOn: boolean; live: boolean; onToggle: () => void }) {
+  return <button type="button" role="switch" className="hd2-drawer-switch" aria-label={label} aria-checked={isOn} disabled={!live}
+    onClick={() => { if (live) onToggle() }}>
+    <span className="hd2-drawer-switch-thumb" aria-hidden><Icon data={namedIcons[icon]} weight={isOn ? 'fill' : 'regular'} /></span>
+  </button>
+}
+
 function ToggleRow({ row, context }: { row: Extract<V2DrawerRow, { kind: 'toggle' }>; context: Context }) {
   const own = feedbackFor(context.feedback, row.input, row.action)
   const asked = own?.intents ? Object.values(own.intents)[0]?.args : undefined
@@ -182,10 +194,8 @@ function ToggleRow({ row, context }: { row: Extract<V2DrawerRow, { kind: 'toggle
   const live = ready(context, row.input) && !!arg
   return <div className="hd2-drawer-row" data-row="toggle">
     <span className="hd2-drawer-label">{row.label}</span>
-    <button type="button" role="switch" className="hd2-drawer-switch" aria-label={row.label} aria-checked={isOn} disabled={!live}
-      onClick={() => { if (live) context.onIntent?.({ instanceId: context.widget.id, inputKey: row.input, action: row.action, args: { [arg!]: !isOn } }) }}>
-      <Icon data={namedIcons[row.icon ?? 'power']} weight={isOn ? 'fill' : 'regular'} />
-    </button>
+    <DrawerSwitch label={row.label} icon={row.icon ?? 'power'} isOn={isOn} live={live}
+      onToggle={() => context.onIntent?.({ instanceId: context.widget.id, inputKey: row.input, action: row.action, args: { [arg!]: !isOn } })} />
     <RowStatus context={context} input={row.input} action={row.action} />
   </div>
 }
@@ -232,10 +242,8 @@ export function MemberToggle({ toggles, item, context }: { toggles: Toggles; ite
   return <div className="hd2-drawer-row" data-row="toggle">
     <span className="hd2-drawer-label">{item.label}</span>
     {failure && <StatusMark className="hd-light-status hd2-drawer-status" note={failure.message} tone={statusTone(failure.message, failure)} />}
-    <button type="button" role="switch" className="hd2-drawer-switch" aria-label={item.label} aria-checked={isOn} disabled={!live}
-      onClick={() => { if (live) context.onIntent?.({ instanceId: context.widget.id, inputKey: row.input, action: row.action, args: { ...item.args, [arg!]: !isOn } as Record<string, string | number | boolean | null> }) }}>
-      <Icon data={namedIcons.power} weight={isOn ? 'fill' : 'regular'} />
-    </button>
+    <DrawerSwitch label={item.label} icon="power" isOn={isOn} live={live}
+      onToggle={() => context.onIntent?.({ instanceId: context.widget.id, inputKey: row.input, action: row.action, args: { ...item.args, [arg!]: !isOn } as Record<string, string | number | boolean | null> })} />
   </div>
 }
 
