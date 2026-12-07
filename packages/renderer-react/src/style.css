@@ -1037,6 +1037,8 @@
 [data-haku-display-theme] .hd2[data-presentation="slats"] .hd2-level-target {
   position: absolute; inset: calc((1 - var(--hd2-target)) * 100% - 1px) 0 auto 0; height: 0; border-top: 2px dashed var(--hd2-level-edge); opacity: 0.6;
 }
+/* Under the finger the line is the control: solid and bright, while the slats stay where the blind is. */
+[data-haku-display-theme] .hd2[data-presentation="slats"] .hd2-level-target[data-aiming] { border-top-style: solid; opacity: 1; }
 /* Fully open, the edge tucks under the top: nothing hangs. */
 [data-haku-display-theme] .hd2[data-presentation="slats"][data-open] .hd2-level-edge { display: none; }
 /* The Stop chip: lit, in the top trailing corner while the cover moves. The content's first row leaves it room. */

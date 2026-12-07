@@ -63,7 +63,11 @@ describe('Blind target line', () => {
     const { view } = mount(blind.package, 2, 2, report('open', 60))
     const surface = screen.getByRole('slider')
     fireEvent.pointerDown(surface, { clientX: 70, clientY: 50, pointerId: 1 })
+    // The finger moves the line; after release it stays at the target while the slats stay where the blind is.
+    expect(document.querySelector('.hd2-level-target')).not.toBeNull()
     fireEvent.pointerUp(surface, { clientX: 70, clientY: 50, pointerId: 1 })
+    expect((article() as HTMLElement).style.getPropertyValue('--hd2-level')).toBe('0.6')
+    expect((article() as HTMLElement).style.getPropertyValue('--hd2-target')).toBe('0.75')
     let current = view
     const rerender = (value: unknown) => current.rerender(<WidgetV2 widget={widget} manifest={blind.package} cols={2} rows={2} capabilities={v2StandardCapabilities} now={now}
       locale="en-US" state={{ instanceId: widget.id, availableActions: [{ inputKey: 'cover', action: 'setPosition' }, { inputKey: 'cover', action: 'stop' }],

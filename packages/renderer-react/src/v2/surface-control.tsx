@@ -181,9 +181,12 @@ function SurfaceSlider({ node, context, path, article, note, region }: Props<'sl
     },
   })
   const { value, fraction, dragging } = range
-  const targetFraction = target === null || dragging !== null ? undefined : clamp((target - node.min) / (node.max - node.min), 0, 1)
-  // Drawn from the reported level, not the held one: while Sending, the edge sits on the target and covers the line.
-  const showTarget = targetFraction !== undefined && isNumber(reported) && Math.abs(reported - target!) > arrived
+  // Slats (Jimmy, 7 Dec): the finger moves the target line, and the slats show where the blind really is, travelling
+  // to the line. After release the line stays at the target, and goes once the blind arrives or stops.
+  const toFraction = (level: number) => clamp((level - node.min) / (node.max - node.min), 0, 1)
+  const aim = slats ? dragging ?? target : null
+  const showTarget = aim !== null && (dragging !== null || !isNumber(reported) || Math.abs(reported - aim) > arrived)
+  const level = slats && isNumber(reported) ? toFraction(reported) : fraction
   const label = controlLabel(context)
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const step = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[event.key]
@@ -197,14 +200,14 @@ function SurfaceSlider({ node, context, path, article, note, region }: Props<'sl
   const on = tap ? truthy(evaluate(tap.value, context.scope)) : fraction > 0
   const stop = node.stop && truthy(evaluate(node.stop.when, context.scope)) ? node.stop : undefined
   return <Shell region={region} {...article} data-control="slider" data-axis={node.axis ?? 'horizontal'} data-dragging={dragging !== null || undefined}
-    data-interactive={interactive || undefined} data-level={slats || fraction > 0 || undefined} data-presentation={slats ? 'slats' : undefined} data-open={(slats && fraction >= 1) || undefined}
-    data-stop={stop ? '' : undefined} style={{ ...article.style, '--hd2-level': String(fraction), ...(showTarget ? { '--hd2-target': String(targetFraction) } : {}) } as CSSProperties}>
+    data-interactive={interactive || undefined} data-level={slats || fraction > 0 || undefined} data-presentation={slats ? 'slats' : undefined} data-open={(slats && level >= 1) || undefined}
+    data-stop={stop ? '' : undefined} style={{ ...article.style, '--hd2-level': String(level), ...(showTarget ? { '--hd2-target': String(toFraction(aim!)) } : {}) } as CSSProperties}>
     <span className="hd2-level" aria-hidden><span className="hd2-level-fill" /><span className="hd2-level-edge" /><span className="hd2-level-edge" data-end />
-      {showTarget && <span className="hd2-level-target" />}</span>
+      {showTarget && <span className="hd2-level-target" data-aiming={dragging !== null || undefined} />}</span>
     <div className="hd2-surface" role={interactive ? 'slider' : 'meter'} tabIndex={interactive ? 0 : undefined} aria-label={label} aria-orientation={vertical ? 'vertical' : 'horizontal'}
       aria-valuemin={node.min} aria-valuemax={node.max} aria-valuenow={shown} aria-disabled={(interactive && !ready) || undefined} data-path={path}
       {...range.handlers} onKeyDown={onKeyDown}>
-      <Content node={node} context={{ ...(dragging ?? range.held) === null ? context : showing(context, shown, node.value), surface: { dragging: dragging === null ? undefined : shown, lit: on, closedCover: isNumber(reported) && shown === 0 } }} path={path}
+      <Content node={node} context={{ ...(slats ? dragging : dragging ?? range.held) === null ? context : showing(context, shown, node.value), surface: { dragging: dragging === null ? undefined : shown, lit: on, closedCover: isNumber(reported) && shown === 0 } }} path={path}
         fallback={<div className="hd2-surface-content" data-fallback><span className="hd2-value" data-size="small">{display(shown)}</span></div>} />
     </div>
     {stop && <StopChip input={node.input} action={stop.action} context={context} />}
