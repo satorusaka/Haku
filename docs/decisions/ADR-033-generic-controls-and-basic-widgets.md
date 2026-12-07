@@ -53,7 +53,7 @@ Both widgets are read-only and use one input capability. Their name and icon def
 
 ## Amendment · Covers
 
-Proposed on 6 December 2026, for the project owner to accept. Plan: Haku DS "Catalog · Controls · HA proposal", directions B to E, approved by the project owner on 6 December 2026.
+Proposed on 6 December 2026 and accepted by the project owner on 7 December 2026. Plan: Haku DS "Catalog · Controls · HA proposal", directions B to E, approved by the project owner on 6 December 2026.
 
 Covers mapped only to generic controls: `control.level.v1` with a position, else `control.power.v1` with open as on. There was no stop, no moving state and no device class, and a closing cover read as on until it closed. Covers now have a capability and widgets of their own.
 
