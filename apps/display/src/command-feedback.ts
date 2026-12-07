@@ -2,7 +2,7 @@
 // swing) goes out while another is in flight, and each keeps its own optimistic value and failure mark. The widget's
 // latest outcome still shows in its state line. Pure: the controller owns the timers.
 import type { LightFeedback, StatusTone } from '@haku/renderer-react'
-import { actionKey } from './v1View.ts'
+import { laneKey } from './v1View.ts'
 
 type Intent = { inputKey: string; action: string; args: Record<string, unknown> }
 type Result = { message?: string; tone?: StatusTone }
@@ -19,7 +19,7 @@ const without = <T>(record: Record<string, T> | undefined, key: string) => {
 
 /** The widget's feedback once `intent` is asked for: shown at once, and any earlier failure of that action cleared. */
 export function asking(prev: LightFeedback | undefined, intent: Intent): LightFeedback {
-  const key = actionKey(intent.inputKey, intent.action)
+  const key = laneKey(intent)
   const { inputKey, action, args } = intent
   const failures = without(prev?.failures, key)
   const requested = toggleValue(intent) ?? prev?.requested

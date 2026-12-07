@@ -988,7 +988,14 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           })
           assert.equal((await result(startCommand.commandId)).json().status, 'dispatching')
           assert.equal((await diagnostics()).pendingCommands, 1)
-          assert.equal((await send(commandRequest(false))).statusCode, 429)
+          // A device runs one command at a time; more wait, one per action, and the latest ask replaces an earlier one.
+          const replaced = commandRequest(true)
+          const latest = commandRequest(true)
+          assert.equal((await send(replaced)).statusCode, 202)
+          assert.equal((await send(latest)).statusCode, 202)
+          assert.equal((await live.wait(frame => frame.type === 'command.result' && frame.commandId === replaced.commandId)).outcome, 'canceled')
+          assert.equal((await result(latest.commandId)).json().status, 'accepted')
+          assert.equal((await diagnostics()).pendingCommands, 2)
           // An unchanged provider report cannot confirm an invocation.
           fixture.stateChange(renamedEntity, fixture.states[0])
           await sleep(30)
@@ -998,6 +1005,8 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.equal(commandNotice.revisionId, revisionId)
           assert.equal(commandNotice.outcome, 'confirmed')
           assert.equal((await result(startCommand.commandId)).json().status, 'confirmed')
+          // The waiting command goes once the device is free, and the light is already on, so it is confirmed unsent.
+          assert.equal((await live.wait(frame => frame.type === 'command.result' && frame.commandId === latest.commandId)).outcome, 'confirmed')
           assert.equal((await diagnostics()).pendingCommands, 0)
           assert.equal((await send(startCommand)).json().status, 'confirmed')
           const reconnected = connect(cookie)

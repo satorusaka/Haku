@@ -33,10 +33,10 @@ export function widgetName(widget: DraftWidget) {
 
 const capabilityLabel: Record<string, string> = {
   "control.power.v1": "switch", "control.level.v1": "dimmer or level", "control.number.v1": "number", "control.press.v1": "button or scene",
-  "control.mode.v1": "mode list", "cover.position.v1": "cover", "light.control.v1": "light", "light.power.v1": "light", "sensor.number.v1": "sensor", "sensor.state.v1": "state sensor", "media.playback.v1": "media player", "calendar.events.v1": "calendar", "climate.control.v1": "climate", "weather.forecast.v1": "weather",
+  "control.mode.v1": "mode list", "cover.position.v1": "cover", "light.control.v1": "light", "light.power.v1": "light", "light.warmth.v1": "light with warmth", "sensor.number.v1": "sensor", "sensor.state.v1": "state sensor", "media.playback.v1": "media player", "calendar.events.v1": "calendar", "climate.control.v1": "climate", "weather.forecast.v1": "weather",
 }
 /** Capabilities that take commands, for the Control status. */
-const controllable = (capability: string) => capability === "light.power.v1" || capability === "light.control.v1" || capability.startsWith("control.")
+const controllable = (capability: string) => capability === "light.power.v1" || capability === "light.control.v1" || capability === "light.warmth.v1" || capability.startsWith("control.")
 
 export function WidgetInspector({ widget, page, placement, parked, parkedAt, profile, resources, entry, selectedCount, onEdit, onMove }: {
   widget: DraftWidget

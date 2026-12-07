@@ -91,7 +91,7 @@ describe('Light', () => {
 
 describe('Warmth', () => {
   it('paints the tile warm to cool over the light\'s range and steps by 50 K', () => {
-    const { intents } = mount(warmth.package, 4, 1, report())
+    const { intents } = mount(warmth.package, 4, 1, { isOn: true, kelvin: 3000, min: 2200, max: 6500 })
     expect(article()).toHaveAttribute('data-gradient', 'warmth')
     expect(article().style.getPropertyValue('--hd2-warmth-gradient')).toMatch(/^linear-gradient\(to right/)
     const surface = screen.getByRole('slider')
@@ -99,5 +99,13 @@ describe('Warmth', () => {
     expect(screen.getByText('3,000 K')).toBeInTheDocument()
     fireEvent.keyDown(surface, { key: 'ArrowRight' })
     expect(sent(intents)).toEqual([['setWarmth', { kelvin: 3050 }]])
+  })
+
+  it('reads Colour while the light shows a colour, and Off while it is off', () => {
+    mount(warmth.package, 4, 1, { isOn: true, kelvin: null, min: 2200, max: 6500 })
+    expect(screen.getByText('Colour')).toBeInTheDocument()
+    cleanup()
+    mount(warmth.package, 4, 1, { isOn: false, kelvin: null, min: 2200, max: 6500 })
+    expect(screen.getByText('Off')).toBeInTheDocument()
   })
 })

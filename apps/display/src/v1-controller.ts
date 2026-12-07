@@ -5,7 +5,7 @@ import type { V1Command, V1Navigation, V1RuntimeSnapshot } from '@haku/contracts
 import type { DisplayIntent, LightFeedback as PowerFeedback } from '@haku/renderer-react'
 import { clearV1Display, identifyV1Display, loadV1Display, saveV1Display } from './v1Cache.ts'
 import { v1Sync } from './v1Sync.ts'
-import { actionKey, v1DisplayView } from './v1View.ts'
+import { actionKey, laneKey, v1DisplayView } from './v1View.ts'
 import { asking, CommandLanes, settled } from './command-feedback.ts'
 import type { V1DisplayView } from './v1View.ts'
 
@@ -384,8 +384,8 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
   async function command(intent: DisplayIntent) {
     const { instanceId } = intent
     const current = view.value
-    const key = actionKey(intent.inputKey, intent.action)
-    if (!ready.value || !current?.allowedActions.get(instanceId)?.has(key)) return
+    if (!ready.value || !current?.allowedActions.get(instanceId)?.has(actionKey(intent.inputKey, intent.action))) return
+    const key = laneKey(intent)
     const id = crypto.randomUUID()
     const started = lanes.start(instanceId, key, intent, id)
     // A level dragged or stepped further, a switch tapped again or another option chosen while the last command for
@@ -413,7 +413,8 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
       if (lanes.inFlight(instanceId, key)?.id !== id || !(error instanceof RequestError)) return
       if (error.status === 410) void ended(error)
       else if (error.problem.code === 'REVISION_CHANGED') reconnect()
-      else if (error.status < 500) finish(instanceId, key, id, error.problem.code === 'CONTROL_NOT_ALLOWED' ? { message: 'Not allowed', tone: 'danger' } : { message: 'Rejected', tone: 'danger' })
+      else if (error.status < 500) finish(instanceId, key, id, error.problem.code === 'CONTROL_NOT_ALLOWED' ? { message: 'Not allowed', tone: 'danger' }
+        : error.status === 429 ? { message: 'Busy', tone: 'warning' } : { message: 'Rejected', tone: 'danger' })
     }
   }
 

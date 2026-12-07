@@ -222,13 +222,16 @@ function switchedArgument(context: Context, row: Extract<V2DrawerRow, { kind: 't
 export function MemberToggle({ toggles, item, context }: { toggles: Toggles; item: ToggleItem; context: Context }) {
   const { row } = toggles
   const arg = switchedArgument(context, row)
-  const own = feedbackFor(context.feedback, row.input, row.action)
-  const asked = own?.intents ? Object.values(own.intents).map(intent => intent.args)
-    .find(args => args && Object.entries(item.args).every(([name, value]) => args[name] === value)) : undefined
+  // Each member has its own lane (`<input>/<action>#<member>`), so several can be switched at once.
+  const asked = Object.values(context.feedback?.intents ?? {})
+    .filter(intent => intent.inputKey === row.input && intent.action === row.action).map(intent => intent.args)
+    .find(args => Object.entries(item.args).every(([name, value]) => args[name] === value))
+  const failure = typeof item.args.member === 'string' ? context.feedback?.failures?.[`${feedbackKey(row.input, row.action)}#${item.args.member}`] : undefined
   const isOn = asked && arg && typeof asked[arg] === 'boolean' ? asked[arg] as boolean : item.isOn
   const live = ready(context, row.input) && !!arg
   return <div className="hd2-drawer-row" data-row="toggle">
     <span className="hd2-drawer-label">{item.label}</span>
+    {failure && <StatusMark className="hd-light-status hd2-drawer-status" note={failure.message} tone={statusTone(failure.message, failure)} />}
     <button type="button" role="switch" className="hd2-drawer-switch" aria-label={item.label} aria-checked={isOn} disabled={!live}
       onClick={() => { if (live) context.onIntent?.({ instanceId: context.widget.id, inputKey: row.input, action: row.action, args: { ...item.args, [arg!]: !isOn } as Record<string, string | number | boolean | null> }) }}>
       <Icon data={namedIcons.power} weight={isOn ? 'fill' : 'regular'} />

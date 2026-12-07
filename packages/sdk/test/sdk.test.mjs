@@ -547,10 +547,12 @@ test('the cover widgets bind cover.position.v1 at the sizes the Controls board d
   assert.deepEqual(format.elapsed(bind('cover.since')), { op: 'format', value: { bind: 'cover.since' }, style: 'elapsed' })
 })
 
-test('Light and Warmth bind light.control.v1, tint the lit tile with the warmth, and list the drawer rows', async () => {
+test('Light binds light.control.v1 and Warmth light.warmth.v1; Light tints the lit tile with the warmth, and list the drawer rows', async () => {
   const { DrawerLevel } = await import('@haku/sdk')
   const sizes = widget => widget.package.layouts.map(layout => layout.footprint)
-  for (const widget of [builtins.lamp, builtins.warmth]) assert.deepEqual(widget.package.inputs, { light: { capability: 'light.control.v1' } })
+  assert.deepEqual(builtins.lamp.package.inputs, { light: { capability: 'light.control.v1' } })
+  // Only lights with a colour temperature list light.warmth.v1, so Warmth is offered for those alone.
+  assert.deepEqual(builtins.warmth.package.inputs, { light: { capability: 'light.warmth.v1' } })
   assert.deepEqual(sizes(builtins.lamp), ['1x1', '2x1', '2x2', '4x1', '4x2'])
   assert.deepEqual(sizes(builtins.warmth), ['4x1', '2x1'])
   assert.deepEqual(builtins.lamp.package.container, { lit: { bind: 'light.isOn' }, litTint: { bind: 'light.warmth.kelvin' } })
@@ -558,7 +560,8 @@ test('Light and Warmth bind light.control.v1, tint the lit tile with the warmth,
   assert.deepEqual(rows.map(row => [row.kind, row.action]), [['toggle', 'setPower'], ['level', 'setLevel'], ['level', 'setWarmth'], ['choice', 'setEffect'], ['toggles', 'setMemberPower']])
   assert.equal(rows[2].gradient, 'warmth')
   const warmth = builtins.warmth.package.layouts[0].root
-  assert.deepEqual([warmth.type, warmth.action, warmth.gradient], ['slider', 'setWarmth', 'warmth'])
+  assert.deepEqual([warmth.type, warmth.action, warmth.gradient, warmth.value], ['slider', 'setWarmth', 'warmth', { bind: 'light.kelvin' }])
+  assert.deepEqual(warmth.limits, { min: { bind: 'light.min' }, max: { bind: 'light.max' } })
   assert.deepEqual(DrawerLevel('Warmth', 'light', 'setWarmth', bind('light.warmth.kelvin'), { min: 1000, max: 12000, step: 50 }, { unit: ' K', gradient: 'warmth' }),
     { kind: 'level', label: 'Warmth', input: 'light', action: 'setWarmth', value: { bind: 'light.warmth.kelvin' }, min: 1000, max: 12000, step: 50, unit: ' K', gradient: 'warmth' })
 })

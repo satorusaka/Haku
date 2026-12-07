@@ -34,7 +34,11 @@ const groupCases = (light: boolean): Case[] => [
 ]
 const rows: { built: { package: V2WidgetPackage }; footprints: string[]; label: string; cases: Case[]; input?: string }[] = [
   { built: lamp, footprints: ['1x1', '2x1', '2x2', '4x1', '4x2'], label: 'Living room', cases },
-  { built: warmth, footprints: ['4x1', '2x1'], label: 'Living room', cases: [cases[0]!, cases[2]!, cases[3]!, cases[4]!, cases[5]!] },
+  // Warmth binds light.warmth.v1: power and the warmth alone.
+  { built: warmth, footprints: ['4x1', '2x1'], label: 'Living room', cases: [cases[0]!, cases[2]!, cases[3]!, cases[4]!, cases[5]!].map(item => {
+    const value = item.value as { isOn: boolean; warmth: Record<string, unknown> }
+    return { ...item, value: { isOn: value.isOn, ...value.warmth } }
+  }) },
   { built: lamp, footprints: ['2x1', '2x2'], label: 'Downstairs', cases: groupCases(true) },
   { built: builtins.switch, footprints: ['1x1', '2x1', '2x2'], label: 'Downstairs', cases: groupCases(false), input: 'control' },
   { built: builtins['icon-switch'], footprints: ['2x1'], label: 'Downstairs', cases: groupCases(false), input: 'control' },

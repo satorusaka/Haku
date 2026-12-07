@@ -5,7 +5,7 @@ import test from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { v2ReportValidator, v2StandardCapabilities } from '@haku/contracts'
 import { confirmationFor } from '../src/v1/modules/displays/control-contract.ts'
-import { lightControlReport, lightControlService, lightEffects } from '../src/v1/modules/integrations/home-assistant-lights.ts'
+import { lightControlReport, lightControlService, lightEffects, lightWarmthReport } from '../src/v1/modules/integrations/home-assistant-lights.ts'
 import { connectHomeAssistant } from '../src/v1/modules/integrations/home-assistant-session.ts'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
 
@@ -97,21 +97,34 @@ test('Home Assistant lights report light.control.v1 first, keep light.power.v1 a
   t.after(() => session.close())
   await waitFor(() => updates.some(update => update.type === 'baseline.end'))
   const lounge = updates.find(update => update.type === 'catalog.complete').resources.find(resource => resource.key === id)
-  assert.deepEqual(lounge.capabilities, ['light.control.v1', 'light.power.v1', 'control.power.v1', 'control.level.v1'])
+  // light.warmth.v1 is listed because the lounge has a colour temperature; the Warmth widget binds it.
+  assert.deepEqual(lounge.capabilities, ['light.control.v1', 'light.power.v1', 'light.warmth.v1', 'control.power.v1', 'control.level.v1'])
   const baseline = updates.filter(update => update.type === 'observations' && update.baseline).flatMap(update => update.observations)
   assert.deepEqual(baseline.find(item => item.key === id && item.capability === 'light.control.v1').value.warmth, { kelvin: 3000, min: 2202, max: 6535 })
   assert.deepEqual(baseline.find(item => item.key === id && item.capability === 'light.power.v1').value, { isOn: true, level: 64 })
+  assert.deepEqual(baseline.find(item => item.key === id && item.capability === 'light.warmth.v1').value, { isOn: true, kelvin: 3000, min: 2202, max: 6535 })
 
   const invoke = (capability, action, args) => {
     const sent = { invocationId: randomUUID(), key: id, capability, action, args, expiresAt: new Date(Date.now() + 2000).toISOString() }
     assert.equal(session.invoke(sent), true)
     return waitFor(() => updates.find(update => update.type === 'result' && update.invocationId === sent.invocationId))
   }
-  await invoke('light.control.v1', 'setWarmth', { kelvin: 4000 })
+  await invoke('light.warmth.v1', 'setWarmth', { kelvin: 4000 })
   await invoke('light.control.v1', 'setEffect', { effect: 'Candle' })
   await invoke('light.power.v1', 'setLevel', { level: 20 })
   const calls = fixture.serviceCalls.filter(call => call.domain === 'light')
   assert.deepEqual(calls.map(call => [call.service, call.service_data]), [
     ['turn_on', { color_temp_kelvin: 4000 }], ['turn_on', { effect: 'Candle' }], ['turn_on', { brightness_pct: 20 }],
   ])
+})
+
+test('light.warmth.v1 is power and warmth alone, only for lights with a colour temperature', () => {
+  const validate = v2ReportValidator(v2StandardCapabilities['light.warmth.v1'])
+  const report = lightWarmthReport(light('on', warm))
+  assert.deepEqual(report, { isOn: true, kelvin: 3000, min: 2202, max: 6535 })
+  assert.equal(validate.safeParse(report).success, true)
+  assert.deepEqual(lightWarmthReport(light('off', warm)), { isOn: false, kelvin: null, min: 2202, max: 6535 })
+  assert.equal(lightWarmthReport(light('on', { supported_color_modes: ['brightness'], color_mode: 'brightness', brightness: 100 })), null)
+  assert.equal(confirmationFor('light.warmth.v1', 'setWarmth')({ kelvin: 4000 }, { ...report, kelvin: 4020 }), true)
+  assert.equal(confirmationFor('light.warmth.v1', 'setWarmth')({ kelvin: 4000 }, { ...report, kelvin: null }), false)
 })

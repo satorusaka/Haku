@@ -38,7 +38,7 @@ function categoryOf(entry: CatalogEntry) {
   if (extension) return extension
   const capabilities = Object.values(entry.manifest.inputs).map(input => input.capability)
   if (capabilities.some(capability => capability.startsWith("control.") || capability === "cover.position.v1")) return "controls"
-  if (capabilities.includes("light.power.v1") || capabilities.includes("light.control.v1")) return "lights"
+  if (capabilities.includes("light.power.v1") || capabilities.includes("light.control.v1") || capabilities.includes("light.warmth.v1")) return "lights"
   if (capabilities.includes("climate.control.v1")) return "climate"
   if (capabilities.includes("weather.forecast.v1")) return "weather"
   if (capabilities.some(capability => capability === "sensor.number.v1" || capability === "sensor.state.v1")) return "sensors"

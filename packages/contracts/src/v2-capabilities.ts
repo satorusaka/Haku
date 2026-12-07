@@ -354,6 +354,24 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
       setMemberPower,
     },
   },
+  {
+    // A light's warmth alone (ADR-033 amendment, lights): only lights with a colour temperature list it, so the Warmth
+    // widget binds only to those. kelvin is null while the light is off or shows a colour; min and max are its range.
+    name: 'light.warmth.v1',
+    report: {
+      type: 'object',
+      properties: {
+        isOn: { type: 'boolean' },
+        kelvin: { type: 'integer', minimum: 1000, maximum: 12000, nullable: true },
+        min: { type: 'integer', minimum: 1000, maximum: 12000 },
+        max: { type: 'integer', minimum: 1000, maximum: 12000 },
+      },
+      required: ['isOn', 'kelvin', 'min', 'max'],
+    },
+    actions: {
+      setWarmth: { args: { type: 'object', properties: { kelvin: { type: 'integer', minimum: 1000, maximum: 12000 } }, required: ['kelvin'] } },
+    },
+  },
   // Generic controls (ADR-033): any integration maps what it can switch, dim, set, press or choose to these, and the
   // basic widgets (Switch, Icon switch, Slider, Stepper, Button, Mode) bind to them.
   {

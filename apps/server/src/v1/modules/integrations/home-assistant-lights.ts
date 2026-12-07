@@ -4,6 +4,8 @@
 import { lightDims } from './home-assistant-controls.ts'
 
 export const lightControl = 'light.control.v1'
+/** Only lights with a colour temperature list it, so the Warmth widget binds only to those. */
+export const lightWarmth = 'light.warmth.v1'
 
 type Attributes = Record<string, unknown>
 export type LightState = { entity_id: string; state: string; attributes: Attributes }
@@ -84,6 +86,12 @@ export function lightControlReport(value: LightState) {
     effects,
     supports: { level: dims, warmth: range !== null, effect: effects.length > 0 },
   }
+}
+
+/** The light.warmth.v1 report: power and warmth alone, or null when the light has no warmth or is neither on nor off. */
+export function lightWarmthReport(value: LightState) {
+  const report = lightControlReport(value)
+  return report?.warmth ? { isOn: report.isOn, ...report.warmth } : null
 }
 
 const only = (args: Record<string, unknown>, key: string) => Object.keys(args).length === 1 && Object.hasOwn(args, key) ? args[key] : undefined

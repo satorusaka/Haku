@@ -74,6 +74,14 @@ export function projectedPosition(report: unknown, now = Date.now()) {
 const coverPositionTolerance = 5
 
 /** Whether a group's report lists the member in the power asked for. */
+/** A warmth (kelvin, min, max) within 1.5% of the kelvin asked for, clamped to the light's range. */
+function warmthConfirmed(args: Record<string, unknown>, warmth: unknown) {
+  const kelvin = field(warmth, 'kelvin'), min = field(warmth, 'min'), max = field(warmth, 'max')
+  if (typeof kelvin !== 'number' || typeof min !== 'number' || typeof max !== 'number') return false
+  const wanted = Math.min(max, Math.max(min, args.kelvin as number))
+  return Math.abs(kelvin - wanted) <= wanted * 0.015
+}
+
 function memberConfirmed(args: Record<string, unknown>, report: unknown) {
   const items = field(field(report, 'members'), 'items')
   return Array.isArray(items) && items.some(item => field(item, 'key') === args.member && field(item, 'isOn') === args.isOn)
@@ -92,13 +100,8 @@ const confirmations: Readonly<Record<string, (args: Record<string, unknown>, rep
   'light.control.v1/setLevel': (args, report) => args.level === 0
     ? field(report, 'isOn') === false
     : field(report, 'isOn') === true && typeof field(report, 'level') === 'number' && Math.abs((field(report, 'level') as number) - (args.level as number)) <= 1,
-  'light.control.v1/setWarmth': (args, report) => {
-    const warmth = field(report, 'warmth')
-    const kelvin = field(warmth, 'kelvin'), min = field(warmth, 'min'), max = field(warmth, 'max')
-    if (typeof kelvin !== 'number' || typeof min !== 'number' || typeof max !== 'number') return false
-    const wanted = Math.min(max, Math.max(min, args.kelvin as number))
-    return Math.abs(kelvin - wanted) <= wanted * 0.015
-  },
+  'light.control.v1/setWarmth': (args, report) => warmthConfirmed(args, field(report, 'warmth')),
+  'light.warmth.v1/setWarmth': (args, report) => warmthConfirmed(args, report),
   'light.control.v1/setEffect': (args, report) => field(report, 'effect') === args.effect,
   // A group's member (ADR-033 amendment, groups) confirms when the group lists it in the state asked for.
   'control.power.v1/setMemberPower': memberConfirmed,

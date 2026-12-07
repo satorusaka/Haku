@@ -106,7 +106,8 @@ export function createRuntimeCommands(pool: Pool, integrations: Integrations, re
     for (const command of await store.queued()) {
       if (life.signal.aborted || running.size >= maxRunning) break
       if (running.has(command.resourceId)) continue
-      running.set(command.resourceId, run(command).catch(reportFailure).finally(() => { running.delete(command.resourceId) }))
+      // The next command waiting for this device goes as soon as this one ends, not at the next poll.
+      running.set(command.resourceId, run(command).catch(reportFailure).finally(() => { running.delete(command.resourceId); kick() }))
     }
   }
 
@@ -142,9 +143,10 @@ export function createRuntimeCommands(pool: Pool, integrations: Integrations, re
     },
     async submit(token: string | undefined, request: V1CommandRequest) {
       if (!ready) throw new V1Problem(503, 'UNAVAILABLE', 'Service Unavailable')
-      const command = await store.submit(token, request)
+      const submitted = await store.submit(token, request)
+      for (const notice of submitted.superseded) notify(notice)
       kick()
-      return command
+      return submitted.command
     },
     get: store.get,
   }

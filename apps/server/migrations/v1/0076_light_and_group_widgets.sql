@@ -4,7 +4,7 @@ ALTER TABLE haku_v1.widget_definitions DROP CONSTRAINT builtin_widgets_are_activ
 INSERT INTO haku_v1.widget_definitions (id, key) VALUES ('20dbae79-7f15-4894-af85-98a561206db0', 'haku.lamp');
 INSERT INTO haku_v1.widget_version_releases (definition_id, release) VALUES ('20dbae79-7f15-4894-af85-98a561206db0', '1.0.0');
 INSERT INTO haku_v1.widget_versions (definition_id, id, release, digest, artifact)
-VALUES ('20dbae79-7f15-4894-af85-98a561206db0', '756bfca5-e7e5-43f1-be73-f2fe3d86d2d8', '1.0.0', 'cf29b1820cf92e92d93fbc9c349ee54cc6703273450fd7b5ed8f4f22e6d92554', $widget$
+VALUES ('20dbae79-7f15-4894-af85-98a561206db0', '076f60a6-5f6b-42db-a859-0ba4cbcc45f7', '1.0.0', 'cf29b1820cf92e92d93fbc9c349ee54cc6703273450fd7b5ed8f4f22e6d92554', $widget$
 {
   "formatVersion": 2,
   "key": "haku.lamp",
@@ -1145,11 +1145,11 @@ VALUES ('20dbae79-7f15-4894-af85-98a561206db0', '756bfca5-e7e5-43f1-be73-f2fe3d8
   }
 }
 $widget$::jsonb);
-UPDATE haku_v1.widget_definitions SET previous_version_id = active_version_id, active_version_id = '756bfca5-e7e5-43f1-be73-f2fe3d86d2d8' WHERE id = '20dbae79-7f15-4894-af85-98a561206db0';
+UPDATE haku_v1.widget_definitions SET previous_version_id = active_version_id, active_version_id = '076f60a6-5f6b-42db-a859-0ba4cbcc45f7' WHERE id = '20dbae79-7f15-4894-af85-98a561206db0';
 INSERT INTO haku_v1.widget_definitions (id, key) VALUES ('5d56a140-83ce-473f-aac4-ccc9d1d4c478', 'haku.warmth');
 INSERT INTO haku_v1.widget_version_releases (definition_id, release) VALUES ('5d56a140-83ce-473f-aac4-ccc9d1d4c478', '1.0.0');
 INSERT INTO haku_v1.widget_versions (definition_id, id, release, digest, artifact)
-VALUES ('5d56a140-83ce-473f-aac4-ccc9d1d4c478', 'f3fe4de6-d625-47fe-9509-4e386b263305', '1.0.0', 'c09d6e9f99e31db9aef4d9402e0c6315983433b15f470fe1b075fe018f7dbccd', $widget$
+VALUES ('5d56a140-83ce-473f-aac4-ccc9d1d4c478', '459604d7-eab4-41d1-beb7-995ed68c2c8d', '1.0.0', '978b4d191f4e2b7d86bb6abb04e25902bb53f25040f68df98fa01aaaeb5644c9', $widget$
 {
   "formatVersion": 2,
   "key": "haku.warmth",
@@ -1157,7 +1157,7 @@ VALUES ('5d56a140-83ce-473f-aac4-ccc9d1d4c478', 'f3fe4de6-d625-47fe-9509-4e386b2
   "title": "Warmth",
   "inputs": {
     "light": {
-      "capability": "light.control.v1"
+      "capability": "light.warmth.v1"
     }
   },
   "settings": {
@@ -1181,10 +1181,10 @@ VALUES ('5d56a140-83ce-473f-aac4-ccc9d1d4c478', 'f3fe4de6-d625-47fe-9509-4e386b2
         "gradient": "warmth",
         "limits": {
           "min": {
-            "bind": "light.warmth.min"
+            "bind": "light.min"
           },
           "max": {
-            "bind": "light.warmth.max"
+            "bind": "light.max"
           }
         },
         "content": [
@@ -1226,6 +1226,20 @@ VALUES ('5d56a140-83ce-473f-aac4-ccc9d1d4c478', 'f3fe4de6-d625-47fe-9509-4e386b2
                   {
                     "type": "text",
                     "role": "label",
+                    "when": {
+                      "op": "and",
+                      "args": [
+                        {
+                          "op": "not",
+                          "arg": {
+                            "bind": "status"
+                          }
+                        },
+                        {
+                          "bind": "light.isOn"
+                        }
+                      ]
+                    },
                     "lines": 1,
                     "text": {
                       "op": "default",
@@ -1233,21 +1247,38 @@ VALUES ('5d56a140-83ce-473f-aac4-ccc9d1d4c478', 'f3fe4de6-d625-47fe-9509-4e386b2
                         {
                           "op": "format",
                           "value": {
-                            "bind": "light.warmth.kelvin"
+                            "bind": "light.kelvin"
                           },
                           "style": "number",
                           "digits": 0,
                           "unit": "K"
                         },
-                        "—"
+                        "Colour"
+                      ]
+                    }
+                  },
+                  {
+                    "type": "text",
+                    "role": "label",
+                    "when": {
+                      "op": "and",
+                      "args": [
+                        {
+                          "op": "not",
+                          "arg": {
+                            "bind": "status"
+                          }
+                        },
+                        {
+                          "op": "not",
+                          "arg": {
+                            "bind": "light.isOn"
+                          }
+                        }
                       ]
                     },
-                    "when": {
-                      "op": "not",
-                      "arg": {
-                        "bind": "status"
-                      }
-                    }
+                    "lines": 1,
+                    "text": "Off"
                   }
                 ]
               }
@@ -1257,7 +1288,7 @@ VALUES ('5d56a140-83ce-473f-aac4-ccc9d1d4c478', 'f3fe4de6-d625-47fe-9509-4e386b2
         "input": "light",
         "action": "setWarmth",
         "value": {
-          "bind": "light.warmth.kelvin"
+          "bind": "light.kelvin"
         },
         "min": 1000,
         "max": 12000,
@@ -1272,10 +1303,10 @@ VALUES ('5d56a140-83ce-473f-aac4-ccc9d1d4c478', 'f3fe4de6-d625-47fe-9509-4e386b2
         "gradient": "warmth",
         "limits": {
           "min": {
-            "bind": "light.warmth.min"
+            "bind": "light.min"
           },
           "max": {
-            "bind": "light.warmth.max"
+            "bind": "light.max"
           }
         },
         "content": [
@@ -1317,6 +1348,20 @@ VALUES ('5d56a140-83ce-473f-aac4-ccc9d1d4c478', 'f3fe4de6-d625-47fe-9509-4e386b2
                   {
                     "type": "text",
                     "role": "label",
+                    "when": {
+                      "op": "and",
+                      "args": [
+                        {
+                          "op": "not",
+                          "arg": {
+                            "bind": "status"
+                          }
+                        },
+                        {
+                          "bind": "light.isOn"
+                        }
+                      ]
+                    },
                     "lines": 1,
                     "text": {
                       "op": "default",
@@ -1324,21 +1369,38 @@ VALUES ('5d56a140-83ce-473f-aac4-ccc9d1d4c478', 'f3fe4de6-d625-47fe-9509-4e386b2
                         {
                           "op": "format",
                           "value": {
-                            "bind": "light.warmth.kelvin"
+                            "bind": "light.kelvin"
                           },
                           "style": "number",
                           "digits": 0,
                           "unit": "K"
                         },
-                        "—"
+                        "Colour"
+                      ]
+                    }
+                  },
+                  {
+                    "type": "text",
+                    "role": "label",
+                    "when": {
+                      "op": "and",
+                      "args": [
+                        {
+                          "op": "not",
+                          "arg": {
+                            "bind": "status"
+                          }
+                        },
+                        {
+                          "op": "not",
+                          "arg": {
+                            "bind": "light.isOn"
+                          }
+                        }
                       ]
                     },
-                    "when": {
-                      "op": "not",
-                      "arg": {
-                        "bind": "status"
-                      }
-                    }
+                    "lines": 1,
+                    "text": "Off"
                   }
                 ]
               }
@@ -1349,7 +1411,7 @@ VALUES ('5d56a140-83ce-473f-aac4-ccc9d1d4c478', 'f3fe4de6-d625-47fe-9509-4e386b2
         "input": "light",
         "action": "setWarmth",
         "value": {
-          "bind": "light.warmth.kelvin"
+          "bind": "light.kelvin"
         },
         "min": 1000,
         "max": 12000,
@@ -1359,10 +1421,10 @@ VALUES ('5d56a140-83ce-473f-aac4-ccc9d1d4c478', 'f3fe4de6-d625-47fe-9509-4e386b2
   ]
 }
 $widget$::jsonb);
-UPDATE haku_v1.widget_definitions SET previous_version_id = active_version_id, active_version_id = 'f3fe4de6-d625-47fe-9509-4e386b263305' WHERE id = '5d56a140-83ce-473f-aac4-ccc9d1d4c478';
+UPDATE haku_v1.widget_definitions SET previous_version_id = active_version_id, active_version_id = '459604d7-eab4-41d1-beb7-995ed68c2c8d' WHERE id = '5d56a140-83ce-473f-aac4-ccc9d1d4c478';
 INSERT INTO haku_v1.widget_version_releases (definition_id, release) VALUES ('c1a2b3c4-d5e6-4f70-8a91-b2c3d4e5f601', '1.2.0');
 INSERT INTO haku_v1.widget_versions (definition_id, id, release, digest, artifact)
-VALUES ('c1a2b3c4-d5e6-4f70-8a91-b2c3d4e5f601', '1173bf8d-dfaf-48e6-a8b1-39ecd719918e', '1.2.0', 'd39d363a3b4dd06f0fa2940db1023c73fc4b99355813da4943088a20a2fe861b', $widget$
+VALUES ('c1a2b3c4-d5e6-4f70-8a91-b2c3d4e5f601', 'f0b374b1-0289-4932-829b-56c699aaf5de', '1.2.0', 'd39d363a3b4dd06f0fa2940db1023c73fc4b99355813da4943088a20a2fe861b', $widget$
 {
   "formatVersion": 2,
   "key": "haku.switch",
@@ -1894,10 +1956,10 @@ VALUES ('c1a2b3c4-d5e6-4f70-8a91-b2c3d4e5f601', '1173bf8d-dfaf-48e6-a8b1-39ecd71
   }
 }
 $widget$::jsonb);
-UPDATE haku_v1.widget_definitions SET previous_version_id = active_version_id, active_version_id = '1173bf8d-dfaf-48e6-a8b1-39ecd719918e' WHERE id = 'c1a2b3c4-d5e6-4f70-8a91-b2c3d4e5f601';
+UPDATE haku_v1.widget_definitions SET previous_version_id = active_version_id, active_version_id = 'f0b374b1-0289-4932-829b-56c699aaf5de' WHERE id = 'c1a2b3c4-d5e6-4f70-8a91-b2c3d4e5f601';
 INSERT INTO haku_v1.widget_version_releases (definition_id, release) VALUES ('c1a2b3c4-d5e6-4f70-8a91-b2c3d4e5f611', '1.2.0');
 INSERT INTO haku_v1.widget_versions (definition_id, id, release, digest, artifact)
-VALUES ('c1a2b3c4-d5e6-4f70-8a91-b2c3d4e5f611', 'c3cf3d44-1254-4865-8cce-2759ed49ad05', '1.2.0', '81dd65ce0b270f4a360bf296f3a7eecc5ba3bd8e3745beff47ec57d89a790305', $widget$
+VALUES ('c1a2b3c4-d5e6-4f70-8a91-b2c3d4e5f611', '0d85158a-36f0-49ab-984d-1bf8f7dd975d', '1.2.0', '81dd65ce0b270f4a360bf296f3a7eecc5ba3bd8e3745beff47ec57d89a790305', $widget$
 {
   "formatVersion": 2,
   "key": "haku.icon-switch",
@@ -2432,10 +2494,10 @@ VALUES ('c1a2b3c4-d5e6-4f70-8a91-b2c3d4e5f611', 'c3cf3d44-1254-4865-8cce-2759ed4
   }
 }
 $widget$::jsonb);
-UPDATE haku_v1.widget_definitions SET previous_version_id = active_version_id, active_version_id = 'c3cf3d44-1254-4865-8cce-2759ed49ad05' WHERE id = 'c1a2b3c4-d5e6-4f70-8a91-b2c3d4e5f611';
+UPDATE haku_v1.widget_definitions SET previous_version_id = active_version_id, active_version_id = '0d85158a-36f0-49ab-984d-1bf8f7dd975d' WHERE id = 'c1a2b3c4-d5e6-4f70-8a91-b2c3d4e5f611';
 INSERT INTO haku_v1.widget_version_releases (definition_id, release) VALUES ('c1a2b3c4-d5e6-4f70-8a91-b2c3d4e5f621', '1.2.0');
 INSERT INTO haku_v1.widget_versions (definition_id, id, release, digest, artifact)
-VALUES ('c1a2b3c4-d5e6-4f70-8a91-b2c3d4e5f621', '089470d5-6baf-4c17-b511-19e6de474c09', '1.2.0', '1d400d7f16d36a0a725fd813c45f647d1cdcdaeb72579686194a64756ec4f5f5', $widget$
+VALUES ('c1a2b3c4-d5e6-4f70-8a91-b2c3d4e5f621', '4a72278b-4dff-46c0-975c-386c6ee71969', '1.2.0', '1d400d7f16d36a0a725fd813c45f647d1cdcdaeb72579686194a64756ec4f5f5', $widget$
 {
   "formatVersion": 2,
   "key": "haku.slider",
@@ -2886,6 +2948,6 @@ VALUES ('c1a2b3c4-d5e6-4f70-8a91-b2c3d4e5f621', '089470d5-6baf-4c17-b511-19e6de4
   }
 }
 $widget$::jsonb);
-UPDATE haku_v1.widget_definitions SET previous_version_id = active_version_id, active_version_id = '089470d5-6baf-4c17-b511-19e6de474c09' WHERE id = 'c1a2b3c4-d5e6-4f70-8a91-b2c3d4e5f621';
+UPDATE haku_v1.widget_definitions SET previous_version_id = active_version_id, active_version_id = '4a72278b-4dff-46c0-975c-386c6ee71969' WHERE id = 'c1a2b3c4-d5e6-4f70-8a91-b2c3d4e5f621';
 ALTER TABLE haku_v1.widget_definitions ADD CONSTRAINT builtin_widgets_are_active
 CHECK (key NOT LIKE 'haku.%' OR (NOT retired AND active_version_id IS NOT NULL));

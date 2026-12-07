@@ -9,7 +9,7 @@ import { readHttpImage } from './bounded-http.ts'
 import { controlAvailable, controlCapabilities, controlDomains, controlIcon, controlLevel, controlMode, controlNumber, controlPower, controlPress, controlReport, controlService, groupMembers } from './home-assistant-controls.ts'
 import type { AdapterSessionOutcome, AdapterSessionUpdate } from './external-session.ts'
 import { coverActs, coverPosition as cover, coverReport, coverService } from './home-assistant-covers.ts'
-import { lightControl, lightControlReport, lightControlService } from './home-assistant-lights.ts'
+import { lightControl, lightControlReport, lightControlService, lightWarms, lightWarmth, lightWarmthReport } from './home-assistant-lights.ts'
 import { deviceParts, partReport, partService, type ClimateTarget, type DevicePart } from './home-assistant-parts.ts'
 import { isSensor, isSensorCapability, sensorCapabilities, sensorIcon, sensorNumber, sensorReport, sensorState } from './home-assistant-sensors.ts'
 
@@ -117,7 +117,7 @@ function mapped(id: string) {
 function capabilitiesOf(value: HomeAssistantState, previous?: string): string[] {
   if (isSensor(value.entity_id)) return sensorCapabilities(value, previous)
   const own = capabilityOf(value.entity_id)
-  if (own === light) return [lightControl, light, ...controlCapabilities(value)]
+  if (own === light) return [lightControl, light, ...(lightWarms(value) ? [lightWarmth] : []), ...controlCapabilities(value)]
   // A cover reports cover.position.v1 first, then the generic controls the Sliders and Switches placed before it bind to.
   if (own === cover) return coverActs(value) ? [cover, ...controlCapabilities(value)] : []
   return own ? [own] : controlCapabilities(value)
@@ -391,6 +391,11 @@ function observationOf(key: string, value: HomeAssistantState, unit: string | un
   if (capability.startsWith('control.')) {
     const report = controlReport(capability, value)
     return report ? { key, capability, reportedAt, availability: 'ready', value: report as Observation['value'] & object }
+      : { key, capability, reportedAt, availability: 'unavailable', value: null }
+  }
+  if (capability === lightWarmth) {
+    const report = lightWarmthReport(value)
+    return report ? { key, capability, reportedAt, availability: 'ready', value: report }
       : { key, capability, reportedAt, availability: 'unavailable', value: null }
   }
   if (capability === lightControl) {
@@ -945,7 +950,7 @@ export async function connectHomeAssistant(
       await emit({
         ...envelope(), type: 'ready', major: 1, adapterName: 'Home Assistant', adapterVersion: '1',
         providerInstanceId: account.id,
-        capabilities: [light, lightControl, media, calendar, climate, weather, cover, controlPower, controlLevel, controlNumber, controlPress, controlMode, sensorNumber, sensorState],
+        capabilities: [light, lightControl, lightWarmth, media, calendar, climate, weather, cover, controlPower, controlLevel, controlNumber, controlPress, controlMode, sensorNumber, sensorState],
       })
       if (status) return
       await channel.request({ type: 'subscribe_events', event_type: 'state_changed' })
@@ -1065,6 +1070,7 @@ export async function connectHomeAssistant(
     if (invocation.capability.startsWith('control.')) return controlService(invocation.capability, action, args, resource.state)
     if (invocation.capability === cover) return coverService(action, args, resource.state)
     if (invocation.capability === lightControl) return lightControlService(action, args, resource.state)
+    if (invocation.capability === lightWarmth) return action === 'setWarmth' ? lightControlService(action, args, resource.state) : undefined
     if (invocation.capability === light) {
       if (action === 'setLevel') {
         // Brightness as a percentage; level 0 turns the light off, as Home Assistant and Apple Home treat it (HAK-99).
