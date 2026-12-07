@@ -746,11 +746,11 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           key: fixture.registryId, label: 'Fixture front light', capabilities: ['light.control.v1', 'light.power.v1', 'control.power.v1'], icon: 'bulb',
         }])
         assert.equal(updates[2].baseline, true)
-        assert.deepEqual(updates[2].observations[0].value, { isOn: false })
+        const power = update => update.observations.find(observation => observation.capability === 'light.power.v1')
+        assert.deepEqual(power(updates[2]).value, { isOn: false })
         const first = fixture.states[0]
         fixture.stateChange(fixture.entityId, { ...first, last_updated: '2026-01-01T01:02:03.000003+00:00', state: 'on' })
         const live = await waitFor(() => updates.find(update => update.type === 'observations' && !update.baseline))
-        const power = update => update.observations.find(observation => observation.capability === 'light.power.v1')
         assert.deepEqual(power(live).value, { isOn: true })
         const count = updates.length
         fixture.stateChange(fixture.entityId, { ...first, last_updated: '2026-01-01T01:02:03.000002+00:00', state: 'off' })
