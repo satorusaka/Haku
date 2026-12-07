@@ -64,11 +64,12 @@ Covers mapped only to generic controls: `control.level.v1` with a position, else
 - A cover that stopped part way reports `open`, as Home Assistant does. Home Assistant's feature bits give `supports`: OPEN 1, CLOSE 2, SET_POSITION 4 and STOP 8. The adapter refuses an action the cover doesn't support. Tilt stays out for now. It will come to the More drawer as a level row.
 - Covers report `cover.position.v1` first, then the generic controls they reported before. Sliders and Switches already placed on covers keep working. A cover with no supported action is not offered.
 - Opening, closing, open and closed are change events, so Smart rotate can react to a garage door opening.
-- Open and close confirm once the cover is on its way or there. A position confirms within a percent. Stop has no confirmation, so it is never skipped against a report that lags the cover. It settles on the provider's answer.
+- Open and close confirm once the cover is on its way or there. A cover stopped part way reports open, so open confirms only when it is fully open. A position confirms once the cover moves toward it, since travel can outlast a command, or when it is within 5, since motors stop near a position and Home Assistant doesn't say how finely a cover can stop. Stop has no confirmation, so it is never skipped against a report that lags the cover. It settles on the provider's answer.
+- While a command is in flight, the display doesn't lay the requested position over a cover's report as it does for other controls. A cover's position is where it physically is, so the report stands until the cover moves.
 
 Three built-in widgets bind one `cover` input to `cover.position.v1`. Their name defaults to the bound resource's.
 
-- **Blind 1.0.0** (2×2, 2×4) draws the blind as slats down to the closed amount. A drag or a tap sets the position. While the blind moves, a Stop chip shows, and the state reads Opening or Closing. It needs a cover with a position.
+- **Blind 1.0.0** (2×2, 2×4) draws the blind as slats down to the closed amount. A drag or a tap moves a target line, and the slats follow the blind there as it reports its travel. While the blind moves, a Stop chip shows, and the state reads Opening or Closing. It needs a cover with a position.
 - **Cover 1.0.0** (2×2, 4×1) has Up and Down. While the cover moves, the arrow for that direction becomes a lit Stop. The state reads "60% open", "Opening · 72%", "Open" or "Closed". It works with or without a position.
 - **Garage door 1.0.0** (2×2, 4×1). At 2×2 a tap opens it when closed, closes it when open and stops it while it moves. While it moves, the chip becomes Stop inside a ring that shows the position, or turns when there is none. At 4×1 one button reads Open, Close or Stop. Open turns the tile amber with how long: "Open · 12 min". There is no confirmation before opening or closing (project owner, 6 December 2026).
 
