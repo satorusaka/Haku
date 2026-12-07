@@ -90,6 +90,17 @@ describe('Blind target line', () => {
   })
 })
 
+describe('Blind while Sending', () => {
+  it('keeps the slats on the reported position while the command for a new one is in flight', () => {
+    const intents = { 'cover/setPosition': { inputKey: 'cover', action: 'setPosition', args: { position: 25 } } }
+    render(<WidgetV2 widget={widget} manifest={blind.package} cols={2} rows={4} capabilities={v2StandardCapabilities} now={now} locale="en-US"
+      feedback={{ intents }} state={{ instanceId: widget.id, availableActions: [{ inputKey: 'cover', action: 'setPosition' }],
+        inputs: { cover: { availability: 'ready', receivedAt: now.toISOString(), value: report('open', 60) as never } } }} />)
+    expect((article() as HTMLElement).style.getPropertyValue('--hd2-level')).toBe('0.6')
+    expect(document.querySelector('.hd2-surface')).toHaveAttribute('aria-valuenow', '60')
+  })
+})
+
 describe('Cover', () => {
   it('turns the arrow for the way it moves into a lit Stop, never three buttons', () => {
     const rest = mount(cover.package, 4, 1, report('open', 60))

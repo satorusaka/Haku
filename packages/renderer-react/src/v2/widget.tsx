@@ -342,13 +342,18 @@ export function valueLength(text: string) {
   return text.length >= 8 ? 'longer' : text.length >= 6 ? 'long' : undefined
 }
 
+const travelling = new Set(['cover.position.v1'])
+
 /**
  * An input's report with the action asked for laid over it while its command is in flight or queued (optimistic
  * rendering): each argument that names a field of the report, such as `mode`, `target` or `isOn`, shows the value asked
  * for, so a Mode option lights and a target reads its new value at once. The controller drops the intent when the
  * command finishes; a failure then shows the device's value again, with its tag.
  */
-function asked(input: V1RuntimeWidgetState['inputs'][string] | undefined, key: string, feedback?: LightFeedback) {
+function asked(input: V1RuntimeWidgetState['inputs'][string] | undefined, key: string, feedback?: LightFeedback, capability?: string) {
+  // A cover's position is where it physically is, and it takes a while to get anywhere: the position asked for is its
+  // target (the Blind's target line), so the report stands until Home Assistant says the cover moved.
+  if (capability && travelling.has(capability)) return input
   const intents = Object.values(feedback?.intents ?? {}).filter(intent => intent.inputKey === key)
   if (!input || !intents.length || !input.value || typeof input.value !== 'object' || Array.isArray(input.value)) return input
   const value = input.value as Record<string, unknown>
@@ -388,7 +393,7 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
   const footprint = rows === 0 || cols === 0 ? 'full' : `${cols}x${rows}`
   const layout = manifest.layouts.find(item => item.footprint === footprint)
   const scope: Scope = {
-    inputs: Object.fromEntries(Object.keys(manifest.inputs).map(key => [key, widget.bindings[key] ? asked(state?.inputs[key], key, feedback) : undefined])),
+    inputs: Object.fromEntries(Object.keys(manifest.inputs).map(key => [key, widget.bindings[key] ? asked(state?.inputs[key], key, feedback, manifest.inputs[key]?.capability) : undefined])),
     settings: settingValues(manifest, widget.settings),
     now: clock, locale,
   }
