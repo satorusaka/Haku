@@ -4,10 +4,13 @@
 //   root, list, long: Climate 4×2, whose drawer has Mode (six options: a select row and a list page that fits), Fan (ten:
 //   a list page that scrolls to the current one) and the swing pair; one: a fan whose one-row drawer opens on its list;
 //   track: a unit with five modes and four fan speeds, so both draw as tracks with a sliding, draggable thumb.
+// Add &paged to mount the drawer's widget inside the Display pager with a second page.
+import { useState, type ReactNode } from 'react'
 import type { V2WidgetPackage } from '@haku/contracts'
 import { bind, Choice, HStack, Label, More, Section, setting, Spacer, Title, VStack } from '@haku/sdk'
 import builtins from '@haku/sdk/builtins'
 import { HomeFixture, type Tile } from './home-fixture.tsx'
+import { Pager, usePaging } from './pager.tsx'
 import type { Theme } from './templates-fixture.tsx'
 
 export type DrawerPage = 'root' | 'list' | 'long' | 'one' | 'track'
@@ -40,6 +43,18 @@ const fanTile: Tile = {
   value: { mode: 'sleep', modes: ['normal', 'eco', 'sleep', 'nature', 'breeze', 'turbo', 'quiet', 'boost'] },
 }
 
-export function DrawerFixture({ theme, page }: { theme: Theme; page: DrawerPage }) {
-  return <HomeFixture theme={theme} tiles={[page === 'one' ? fanTile : page === 'track' ? trackTile : climateTile]} />
+export function DrawerFixture({ theme, page, paged }: { theme: Theme; page: DrawerPage; paged?: boolean }) {
+  const home = <HomeFixture theme={theme} tiles={[page === 'one' ? fanTile : page === 'track' ? trackTile : climateTile]} />
+  return paged ? <DrawerPager>{home}</DrawerPager> : home
+}
+
+const order = ['drawer', 'next']
+
+function DrawerPager({ children }: { children: ReactNode }) {
+  const [position, navigate] = useState(0)
+  const paging = usePaging({ order, position, live: true, reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches, navigate })
+  return <main className="react-display" {...paging.handlers}>
+    <Pager ref={paging.pager} panes={paging.panes} order={order} onSettled={paging.settled}
+      render={view => view === 'drawer' ? children : <section aria-label="Next page">Next page</section>} />
+  </main>
 }
