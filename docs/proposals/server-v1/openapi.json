@@ -3621,7 +3621,7 @@
           }
         ],
         "x-authorization": "Pairing",
-        "description": "Requires the configured Origin. An identical retry for the same pairing and retained command ID returns its stored status. A changed request yields 409. Commands expire after eight seconds and outcomes are retained for 24 hours. CONTROL_NOT_ALLOWED indicates that the active published binding, the resource's enablement, or the integration write policy does not permit the action. INVALID_ARGUMENTS (422) indicates arguments that do not match the action's schema in the bound capability.",
+        "description": "Requires the configured Origin. An identical retry for the same pairing and retained command ID returns its stored status. A changed request yields 409. Commands expire after eight seconds and outcomes are retained for 24 hours. CONTROL_NOT_ALLOWED indicates that the active published binding, the resource's enablement, or the integration write policy does not permit the action. INVALID_ARGUMENTS (422) indicates arguments that do not match the action's schema in the bound capability. A resource runs one command at a time; while it does, one more per action waits, and a newer command for the same action cancels the waiting one. TRY_LATER (429) means a pairing or server limit was reached.",
         "requestBody": {
           "required": true,
           "content": {

@@ -98,7 +98,7 @@ export function createCommandStore(pool: Pool, isReady: IsReady) {
             || canonical(prior.args) !== canonical(args)) {
             throw new V1Problem(409, 'COMMAND_ID_REUSED', 'Conflict')
           }
-          return { command: present(prior), superseded: [] as CommandNotice[] }
+          return { command: present(prior), superseded: [] as CommandNotice[], resourceId: undefined as string | undefined }
         }
         if (activeRevisionId !== revisionId) {
           throw new V1Problem(409, 'REVISION_CHANGED', 'Conflict', undefined, { currentRevisionId: activeRevisionId })
@@ -132,7 +132,7 @@ export function createCommandStore(pool: Pool, isReady: IsReady) {
         `, [pairingId, commandId, displayId, revisionId, instanceId, inputKey, target.enablementId, target.writePolicyId, generation,
           target.resourceId, target.capability, action, JSON.stringify(args)])
         if (!command) throw busy()
-        return { command: present(command), superseded }
+        return { command: present(command), superseded, resourceId: target.resourceId as string | undefined }
       })
     },
     async get(token: string | undefined, commandId: string) {

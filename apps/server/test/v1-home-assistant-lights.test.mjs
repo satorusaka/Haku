@@ -128,3 +128,11 @@ test('light.warmth.v1 is power and warmth alone, only for lights with a colour t
   assert.equal(confirmationFor('light.warmth.v1', 'setWarmth')({ kelvin: 4000 }, { ...report, kelvin: 4020 }), true)
   assert.equal(confirmationFor('light.warmth.v1', 'setWarmth')({ kelvin: 4000 }, { ...report, kelvin: null }), false)
 })
+
+test('a level on a light that does not dim confirms once it is on', () => {
+  const confirm = confirmationFor('light.control.v1', 'setLevel')
+  const plain = { isOn: true, level: 100, warmth: null, effect: null, effects: [], supports: { level: false, warmth: false, effect: false } }
+  assert.equal(confirm({ level: 40 }, plain), true)
+  assert.equal(confirm({ level: 40 }, { ...plain, isOn: false, level: 0 }), false)
+  assert.equal(confirm({ level: 40 }, { ...plain, supports: { ...plain.supports, level: true } }), false)
+})

@@ -83,18 +83,24 @@ Lights mapped only to `light.power.v1` and the generic controls, so a display co
 
 | Capability | Reports | Actions |
 | --- | --- | --- |
+| `light.warmth.v1` | `isOn`, `kelvin` or null, `min`, `max` | `setWarmth` (`kelvin`) |
 | `light.control.v1` | `isOn`, `level` 0 to 100, `warmth` (`kelvin` or null, `min`, `max`) or null, `effect` or null, `effects` (at most 16), `supports` (`level`, `warmth`, `effect`), `members` | `setPower`, `setLevel`, `setWarmth` (`kelvin`), `setEffect` (`effect`), `setMemberPower` |
 
-- Home Assistant lights report `light.control.v1` first, then `light.power.v1` and the generic controls they reported before, so widgets already placed on lights keep working.
+- Home Assistant lights report `light.control.v1` first, then `light.power.v1` and the generic controls they reported before, so widgets already placed on lights keep working. Lights whose colour modes include `color_temp` also list `light.warmth.v1`, so the Warmth widget is offered only for lights that have a colour temperature (project owner, 7 December 2026).
 - `warmth.kelvin` is null while the light is off or in a colour mode other than colour temperature. Studio and the display read that as "Colour". The range is the light's `min_color_temp_kelvin` to `max_color_temp_kelvin`, else 2,000 to 6,535 K. A light that doesn't dim reports 100 while on. Effects need the EFFECT feature bit and are the first 16 the light lists.
-- `setLevel` 0 turns the light off. `setWarmth` is clamped to the light's range and confirms within 1.5% of that value. `setEffect` must name a listed effect.
+- `setLevel` 0 turns the light off. On a light that doesn't dim, any other level confirms once it is on. `setWarmth` is clamped to the light's range and confirms within 1.5% of that value. `setEffect` must name a listed effect.
 - **Group members.** `control.power.v1`, `control.level.v1` and `light.control.v1` gain an optional `members` report (`total`, `on`, and up to 32 `items` with `key`, `label` and `isOn`) and a `setMemberPower` action (`member`, `isOn`). Light, switch and fan groups, and old-style `group.*` entities whose state is on or off, report it. `total` and `on` count the members Haku knows that can switch and are available. A member's change re-reports its groups. `setMemberPower` switches that member through its own service; it is declined for an entity that isn't a member of this group. It confirms when the member's item reports the state.
 - Old-style groups get `control.power.v1` and switch through `homeassistant.turn_on` and `turn_off`.
 
 Two new built-in widgets bind one `light` input to `light.control.v1`. Their name defaults to the bound resource's.
 
 - **Light 1.0.0** (1×1, 2×1, 2×2, 4×1, 4×2). It reinstates a Light widget on the new capability, which the original ADR retired with `light.power.v1`. 1×1 and 2×1 are switches; 2×2, 4×1 and 4×2 are level sliders that tap to switch. The state reads "64% · 3,000 K", "Colour", or "Off". The lit surface takes the light's warmth. Its More drawer has Power, Brightness, Warmth (on the warmth gradient, limited to the light's range), Effect, and the group's Lights.
-- **Warmth 1.0.0** (2×1, 4×1) is a slider on the warmth gradient, limited to the light's range, reading "3,000 K".
+- **Warmth 1.0.0** (2×1, 4×1) binds `light.warmth.v1`: a slider on the warmth gradient, limited to the light's range, reading "3,000 K", "Colour" or "Off".
 - **Groups.** Switch, Icon switch and Slider 1.2.0, and Light, show a group's members in the More drawer, each with its own power toggle. A tap on the tile switches the whole group; a tap on a partly-on group turns it all off. Switch, Icon switch and Light read "2 of 4 on" while a group is partly on, and draw the tile half lit.
+
+**Command pacing** (the project owner asked on 7 December 2026 that every control pace its commands by default). It holds for every capability, not just lights and covers:
+
+- On the display, each control has one command in flight; a value asked for meanwhile waits and only the latest goes next. A group's members each have their own lane, so switching several at once keeps every one. Light sliders send while dragging at most every 500 ms; other sliders send on release; steppers wait 500 ms after the last press. A refusal for load reads Busy.
+- On the server, a device runs one command at a time. One more per action waits (per member for `setMemberPower`), and a newer one for the same action replaces it, so two widgets or two displays on one light never pile up. Before this, a second command to a busy device was refused (429), so a Stop pressed while a cover started to move, or Warmth changed while Brightness was settling, read Rejected. A newer command also ends the running one's wait for its effect once Home Assistant has accepted it, and the next starts as soon as the device is free. A display can still send 60 commands a minute, and the server holds 32 waiting.
 
 Studio files Light and Warmth under Lights. When a Switch, Icon switch or Slider is bound to a light that reports `light.control.v1`, the inspector suggests Light. The renderer additions are in the [ADR-032 amendment](ADR-032-surface-controls-and-widget-finish.md#amendment-7-december-2026-warmth) and the drawer rows in the [ADR-039 amendment](ADR-039-more-drawer-system-drawn-rows.md#amendment-7-december-2026-level-and-toggles-rows).

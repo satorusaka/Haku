@@ -97,9 +97,11 @@ const confirmations: Readonly<Record<string, (args: Record<string, unknown>, rep
   // kelvin asked for, clamped to the light's range: Home Assistant keeps many lights in mireds, a step of about 40 K at
   // the cool end. An effect confirms when it is the light's effect.
   'light.control.v1/setPower': (args, report) => field(report, 'isOn') === args.isOn,
+  // A light that doesn't dim (a Light slider on an on/off bulb) only switches: any level above 0 confirms once it is on.
   'light.control.v1/setLevel': (args, report) => args.level === 0
     ? field(report, 'isOn') === false
-    : field(report, 'isOn') === true && typeof field(report, 'level') === 'number' && Math.abs((field(report, 'level') as number) - (args.level as number)) <= 1,
+    : field(report, 'isOn') === true && (field(field(report, 'supports'), 'level') === false
+      || typeof field(report, 'level') === 'number' && Math.abs((field(report, 'level') as number) - (args.level as number)) <= 1),
   'light.control.v1/setWarmth': (args, report) => warmthConfirmed(args, field(report, 'warmth')),
   'light.warmth.v1/setWarmth': (args, report) => warmthConfirmed(args, report),
   'light.control.v1/setEffect': (args, report) => field(report, 'effect') === args.effect,
