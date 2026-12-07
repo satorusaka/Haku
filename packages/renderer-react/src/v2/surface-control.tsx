@@ -1,9 +1,9 @@
 // Surface controls (ADR-032): when a toggle, button, slider or stepper is a layout's root, the whole tile is the
 // control and its surface shows the state. Content draws on the surface and never takes touches of its own.
-import { useEffect, useRef, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import type { V2WidgetNode } from '@haku/contracts'
 import { display, evaluate, truthy } from './expressions.ts'
-import { Icon, iconFor } from './primitives.tsx'
+import { buttonAction, Icon, iconFor } from './primitives.tsx'
 import { namedIcons } from './icons.ts'
 import { SplitFace } from './split-stepper.tsx'
 import { listOptions, optionLabel, stepOption } from './list-stepper.ts'
@@ -123,17 +123,19 @@ function SurfaceToggle({ node, context, path, article, note, region }: Props<'to
 }
 
 function SurfaceButton({ node, context, path, article, note, region }: Props<'button'>) {
-  const { interactive, ready: canSend } = control(context, node.input, node.action)
+  // A button with action cases sends the action for the current value: a garage door opens, closes or stops.
+  const action = buttonAction(node, context)
+  const { interactive, ready: canSend } = control(context, node.input, action)
   const ready = canSend && (node.disabled === undefined || !truthy(evaluate(node.disabled, context.scope)))
   const label = node.label === undefined ? undefined : display(evaluate(node.label, context.scope))
   const args = Object.fromEntries(Object.entries(node.args ?? {}).map(([name, arg]) => {
     const value = evaluate(arg, context.scope)
     return [name, value === null || typeof value !== 'object' ? value : null]
   }))
-  const send = () => { if (ready) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args }) }
+  const send = () => { if (ready) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action, args }) }
   const tap = useTap(send)
   const fallback = <>{node.icon && <Icon data={iconFor(node.icon, context)} />}{label && <span className="hd2-text" data-role="title">{label}</span>}</>
-  return <Shell region={region} {...article} data-control="button" data-interactive={interactive || undefined}>
+  return <Shell region={region} {...article} data-control="button" data-interactive={interactive || undefined} data-action={node.actionCases ? action : undefined}>
     <button type="button" className="hd2-surface" aria-label={label ?? controlLabel(context)} aria-disabled={!ready || undefined}
       data-path={path} {...tap}>
       <Content node={node} context={{ ...context, surface: {} }} path={path} fallback={<div className="hd2-surface-content" data-fallback>{fallback}</div>} />
@@ -152,17 +154,39 @@ function SurfaceSlider({ node, context, path, article, note, region }: Props<'sl
   const tapArg = tap ? controlArgument(context, node.input, tap.action) : undefined
   const tapReady = !!tap && !!tapArg && control(context, node.input, tap.action).ready
   const vertical = node.axis === 'vertical'
+  // Slats draw a blind (Haku DS "Controls"): a tap or drag puts the blind's edge where the finger is.
+  const slats = node.presentation === 'slats'
   const toggle = () => {
     if (!tap || !tapReady || !tapArg) return
     context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: tap.action, args: { [tapArg]: !truthy(evaluate(tap.value, context.scope)) } })
   }
+  // Slats mark where the blind was last sent while it travels there (Jimmy, 6 Dec). Home Assistant doesn't report a
+  // cover's target, so only a target set from this tile shows. It clears on arrival, or once the blind stops moving.
+  const [target, setTarget] = useState<number | null>(null)
+  // A motor stops near the target, not on it (the server confirms a cover position within 5%).
+  const arrived = Math.max(node.step, (node.max - node.min) * 0.05)
+  const moving = slats && !!node.stop && truthy(evaluate(node.stop.when, context.scope))
+  const wasMoving = useRef(false)
+  useEffect(() => {
+    if (target !== null && ((isNumber(reported) && Math.abs(reported - target) <= arrived) || (wasMoving.current && !moving))) setTarget(null)
+    wasMoving.current = moving
+  }, [moving, reported, target, arrived])
   // Relative drag: the full tile length covers the full range, from wherever the finger starts.
   const range = useRangeGesture({
-    reported, min: node.min, max: node.max, step: node.step, axis: node.axis, mode: 'relative',
+    reported, min: node.min, max: node.max, step: node.step, axis: node.axis, mode: slats ? 'absolute' : 'relative',
     interactive, ready, canSend: !!arg, live, feedback: feedbackFor(context.feedback, node.input, node.action), onTap: toggle,
-    onSend: next => context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg!]: next } }),
+    onSend: next => {
+      if (slats) setTarget(next)
+      context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg!]: next } })
+    },
   })
   const { value, fraction, dragging } = range
+  // Slats (Jimmy, 7 Dec): the finger moves the target line, and the slats show where the blind really is, travelling
+  // to the line. After release the line stays at the target, and goes once the blind arrives or stops.
+  const toFraction = (level: number) => clamp((level - node.min) / (node.max - node.min), 0, 1)
+  const aim = slats ? dragging ?? target : null
+  const showTarget = aim !== null && (dragging !== null || !isNumber(reported) || Math.abs(reported - aim) > arrived)
+  const level = slats && isNumber(reported) ? toFraction(reported) : fraction
   const label = controlLabel(context)
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const step = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[event.key]
@@ -174,17 +198,36 @@ function SurfaceSlider({ node, context, path, article, note, region }: Props<'sl
   const shown = fixed(value, node.step)
   // On (its power, or any level without one) fills the glyph, like a lit switch.
   const on = tap ? truthy(evaluate(tap.value, context.scope)) : fraction > 0
+  const stop = node.stop && truthy(evaluate(node.stop.when, context.scope)) ? node.stop : undefined
   return <Shell region={region} {...article} data-control="slider" data-axis={node.axis ?? 'horizontal'} data-dragging={dragging !== null || undefined}
-    data-interactive={interactive || undefined} data-level={fraction > 0 || undefined} style={{ ...article.style, '--hd2-level': String(fraction) } as CSSProperties}>
-    <span className="hd2-level" aria-hidden><span className="hd2-level-fill" /><span className="hd2-level-edge" /><span className="hd2-level-edge" data-end /></span>
+    data-interactive={interactive || undefined} data-level={slats || fraction > 0 || undefined} data-presentation={slats ? 'slats' : undefined} data-open={(slats && level >= 1) || undefined}
+    data-stop={stop ? '' : undefined} style={{ ...article.style, '--hd2-level': String(level), ...(showTarget ? { '--hd2-target': String(toFraction(aim!)) } : {}) } as CSSProperties}>
+    <span className="hd2-level" aria-hidden><span className="hd2-level-fill" /><span className="hd2-level-edge" /><span className="hd2-level-edge" data-end />
+      {showTarget && <span className="hd2-level-target" data-aiming={dragging !== null || undefined} />}</span>
     <div className="hd2-surface" role={interactive ? 'slider' : 'meter'} tabIndex={interactive ? 0 : undefined} aria-label={label} aria-orientation={vertical ? 'vertical' : 'horizontal'}
       aria-valuemin={node.min} aria-valuemax={node.max} aria-valuenow={shown} aria-disabled={(interactive && !ready) || undefined} data-path={path}
       {...range.handlers} onKeyDown={onKeyDown}>
-      <Content node={node} context={{ ...(dragging ?? range.held) === null ? context : showing(context, shown, node.value), surface: { dragging: dragging === null ? undefined : shown, lit: on, closedCover: isNumber(reported) && shown === 0 } }} path={path}
+      <Content node={node} context={{ ...(slats ? dragging : dragging ?? range.held) === null ? context : showing(context, shown, node.value), surface: { dragging: dragging === null ? undefined : shown, lit: on, closedCover: isNumber(reported) && shown === 0 } }} path={path}
         fallback={<div className="hd2-surface-content" data-fallback><span className="hd2-value" data-size="small">{display(shown)}</span></div>} />
     </div>
+    {stop && <StopChip input={node.input} action={stop.action} context={context} />}
     {note}
   </Shell>
+}
+
+/**
+ * The lit Stop chip a surface slider draws in its top trailing corner while the device moves (a blind). It sits beside
+ * the surface, not on it, so its touches never set the level, and Stop goes out at once.
+ */
+function StopChip({ input, action, context }: { input: string; action: string; context: Context }) {
+  const { interactive, ready } = control(context, input, action)
+  // In a Studio preview it draws, inert, so the layout matches the device; on a display it needs the action.
+  if (context.onIntent && !interactive) return null
+  const send = () => { if (ready) context.onIntent?.({ instanceId: context.widget.id, inputKey: input, action, args: {} }) }
+  return <button type="button" className="hd2-button hd2-stop-chip" data-presentation="chip" data-lit="" data-long-press="off"
+    aria-label={`Stop ${controlLabel(context)}`} aria-disabled={!ready || undefined} onPointerDown={event => event.stopPropagation()} onClick={send}>
+    <Icon data={namedIcons.stop} weight="fill" />
+  </button>
 }
 
 /** A stepper sends one command this long after the last change, so a run of taps is one request. */

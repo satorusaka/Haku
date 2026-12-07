@@ -77,6 +77,14 @@ function iconData(icon: V2IconRef | undefined, context: Context) {
   return icon ? iconFor(icon, context) : undefined
 }
 
+/** The action a button sends now: its case for the current value (a cover's state), else its own action. */
+export function buttonAction(node: Extract<V2WidgetNode, { type: 'button' }>, context: Context) {
+  if (!node.actionCases) return node.action
+  const value = evaluate(node.actionCases.value, context.scope)
+  const key = value === null || typeof value === 'object' ? undefined : String(value)
+  return key !== undefined && Object.hasOwn(node.actionCases.cases, key) ? node.actionCases.cases[key]! : node.action
+}
+
 /** Keys an inline slider answers: arrows step, Page Up and Page Down step by ten. */
 const sliderSteps: Record<string, number> = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }
 
@@ -148,8 +156,9 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
       const label = node.label === undefined ? null : evaluate(node.label, context.scope)
       const icon = <Icon key={path} data={data} weight={filled ? 'fill' : 'regular'} size={node.size} label={typeof label === 'string' ? label : undefined}
         color={resolveColor(node.color, context, node.accent, 'fill')} switchCue={context.surface?.switchCue} />
-      // On an icon switch the glyph sits in a 40 px chip, lit with the key when the switch is on (ADR-032).
-      return context.surface?.chip ? <span key={path} className="hd2-chip" data-lit={context.surface.lit || undefined}>{icon}</span> : icon
+      // On an icon switch, or where the icon asks for one, the glyph sits in a 40 px chip, lit with the key when the switch
+      // or the tile is lit (ADR-032).
+      return context.surface?.chip || node.chip ? <span key={path} {...common} className="hd2-chip" data-lit={context.surface?.lit || undefined}>{icon}</span> : icon
     }
     case 'image': {
       const source = 'asset' in node.source
@@ -188,6 +197,12 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
     case 'ring': {
       const value = percent(evaluate(node.value, context.scope))
       const color = resolveColor(node.color, context, node.accent ?? true, 'fill') ?? 'var(--hd2-accent)'
+      // Moving with no known progress: a quarter arc that turns (a still arc with reduced motion or Low power).
+      const indeterminate = node.indeterminate !== undefined && truthy(evaluate(node.indeterminate, context.scope))
+      if (indeterminate) return <svg key={path} {...common} className="hd2-ring" data-indeterminate="" viewBox="0 0 36 36" role="progressbar" aria-valuetext="In progress">
+        <circle cx="18" cy="18" r="15.5" pathLength={100} className="hd2-ring-track" />
+        <circle cx="18" cy="18" r="15.5" pathLength={100} stroke={color} strokeDasharray="28 100" className="hd2-ring-value" />
+      </svg>
       return <svg key={path} {...common} className="hd2-ring" viewBox="0 0 36 36" role="meter" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100}>
         <circle cx="18" cy="18" r="15.5" pathLength={100} className="hd2-ring-track" />
         <circle cx="18" cy="18" r="15.5" pathLength={100} stroke={color} strokeDasharray={`${value} 100`} className="hd2-ring-value" />
@@ -210,8 +225,9 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
       return <Chart key={path} values={values} kind={kind} color={color} area={node.type === 'chart'} />
     }
     case 'button': {
+      const action = buttonAction(node, context)
       // Without a display to send to (a Studio preview) the target still draws, inert, so the layout matches the device.
-      if (context.onIntent && !available(context, node.input, node.action)) return null
+      if (context.onIntent && !available(context, node.input, action)) return null
       const label = node.label === undefined ? undefined : display(evaluate(node.label, context.scope))
       const ready = !!context.onIntent && context.scope.inputs[node.input]?.availability === 'ready'
         && (node.disabled === undefined || !truthy(evaluate(node.disabled, context.scope)))
@@ -220,7 +236,7 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
         const value = evaluate(arg, context.scope)
         return [name, value === null || typeof value !== 'object' ? value : null]
       }))
-      const name = label ?? `${display(context.scope.settings.label ?? context.manifest.title)} ${node.action}`
+      const name = label ?? `${display(context.scope.settings.label ?? context.manifest.title)} ${action}`
       // A chip is a bare glyph: its label names it for screen readers, and `accent` marks the selected one.
       const chip = node.presentation === 'chip'
       const icon = iconData(node.icon, context)
@@ -228,7 +244,7 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
       const viewBox = transport && icon && typeof icon !== 'string' ? transportIconViewBoxes.get(icon) : undefined
       return <button key={path} {...common} type="button" className="hd2-button" data-presentation={chip ? 'chip' : node.presentation === 'pill' ? (label ? 'pill' : 'round') : undefined}
         disabled={!ready} aria-label={label && !chip ? undefined : name} aria-pressed={chip ? !!node.accent : undefined}
-        onClick={() => { if (ready) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args }) }}>
+        onClick={() => { if (ready) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action, args }) }}>
         {icon && <Icon data={icon} viewBox={viewBox} color={resolveColor(node.color, context)} />}{label && !chip && <span>{label}</span>}
       </button>
     }

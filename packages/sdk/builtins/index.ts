@@ -12,6 +12,9 @@ import iconSwitch from './icon-switch.ts'
 import mode from './mode.ts'
 import readout from './readout.ts'
 import status from './status.ts'
+import blind from './blind.ts'
+import cover from './cover.ts'
+import garage from './garage.ts'
 import slider from './slider.ts'
 import stepper from './stepper.ts'
 import switchWidget from './switch.ts'
@@ -20,6 +23,8 @@ export const builtins = {
   light, clock, date, text, media, calendar, climate, weather,
   // The basic control widgets (ADR-033).
   switch: switchWidget, 'icon-switch': iconSwitch, slider, stepper, button, mode, readout, status,
+  // Covers (ADR-033 amendment): blinds and shades, covers you open and close, garage doors and gates.
+  blind, cover, garage,
 }
-export { readout, status }
+export { blind, cover, garage, readout, status }
 export default builtins

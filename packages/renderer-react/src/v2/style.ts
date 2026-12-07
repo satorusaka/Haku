@@ -205,6 +205,12 @@ export function styleVariables(style: DisplayStyle): Record<string, string> {
     '--hd2-range-groove-size-active': px(18),
     '--hd2-range-bar-size': px(4),
     '--hd2-range-bar-size-active': px(10),
+    // The attention tone (ADR-032 amendment): amber for a state worth noticing, such as a garage door left open, a door
+    // unlocked or an alarm pending. A tint over the finish with an amber rim, and an amber chip with a dark glyph.
+    '--hd2-attention': style.appearance === 'dark' ? '#f2b45a' : '#e09a2c',
+    '--hd2-attention-tint': style.appearance === 'dark' ? (style.night ? '#f2b45a1f' : '#f2b45a2e') : '#f5b2473d',
+    '--hd2-attention-edge': style.appearance === 'dark' ? '#f2b45a8c' : '#d98f1fa6',
+    '--hd2-attention-glyph': '#2b1c05',
     '--hd2-led-glow': !glows ? 'none' : `0 0 6px ${withAlpha(style.keyColor, 0.8)}`,
   }
   for (const [name, value] of Object.entries(tokens)) if (name !== 'chassis' && name !== 'well') vars[`--hd2-${kebab(name)}`] = value

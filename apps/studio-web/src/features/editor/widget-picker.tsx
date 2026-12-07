@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react"
 import { gridRect, referenceProfile, type V1RuntimeWidgetState } from "@haku/contracts"
 import { DisplaySurface } from "@haku/renderer-react"
-import { readout, status } from "@haku/sdk/builtins"
+import { blind, cover, garage, readout, status } from "@haku/sdk/builtins"
 import { BulbIcon, Clock01Icon, SlidersHorizontalIcon, DashboardSquare01Icon, GridViewIcon, MusicNote01Icon, PuzzleIcon, Search01Icon, SnowflakeIcon, SunCloud01Icon, ThermometerIcon } from "@hugeicons/core-free-icons"
 import type { IconSvgElement } from "@hugeicons/react"
 import { StudioIcon } from "@/components/haku/icon"
@@ -37,7 +37,7 @@ function categoryOf(entry: CatalogEntry) {
   const extension = extensionCategory(entry)
   if (extension) return extension
   const capabilities = Object.values(entry.manifest.inputs).map(input => input.capability)
-  if (capabilities.some(capability => capability.startsWith("control."))) return "controls"
+  if (capabilities.some(capability => capability.startsWith("control.") || capability === "cover.position.v1")) return "controls"
   if (capabilities.includes("light.power.v1")) return "lights"
   if (capabilities.includes("climate.control.v1")) return "climate"
   if (capabilities.includes("weather.forecast.v1")) return "weather"
@@ -48,12 +48,15 @@ function categoryOf(entry: CatalogEntry) {
   return "other"
 }
 
+/** Built-ins whose thumbnail draws their preview data rather than an empty state. */
+const sampled = new Map([readout, status, blind, cover, garage].map(widget => [widget.package.key, widget.preview]))
+
 /** A live preview of a catalog widget at a footprint (its default unless given), scaled into a card. */
 export function WidgetThumbnail({ entry, scale = 0.75, footprint }: { entry: CatalogEntry; scale?: number; footprint?: Footprint }) {
   const size = footprint ?? defaultFootprint(footprintsFor(entry))
   const { width, height } = gridRect(referenceProfile, { col: 0, row: 0, ...size })
   const widget = newWidget(entry, `preview-${entry.id}`)
-  const sample = entry.key === readout.package.key ? readout.preview : entry.key === status.package.key ? status.preview : undefined
+  const sample = sampled.get(entry.key)
   let state: V1RuntimeWidgetState | undefined
   if (sample?.inputs) {
     Object.assign(widget.settings, sample.settings)

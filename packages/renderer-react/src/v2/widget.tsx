@@ -342,13 +342,18 @@ export function valueLength(text: string) {
   return text.length >= 8 ? 'longer' : text.length >= 6 ? 'long' : undefined
 }
 
+const travelling = new Set(['cover.position.v1'])
+
 /**
  * An input's report with the action asked for laid over it while its command is in flight or queued (optimistic
  * rendering): each argument that names a field of the report, such as `mode`, `target` or `isOn`, shows the value asked
  * for, so a Mode option lights and a target reads its new value at once. The controller drops the intent when the
  * command finishes; a failure then shows the device's value again, with its tag.
  */
-function asked(input: V1RuntimeWidgetState['inputs'][string] | undefined, key: string, feedback?: LightFeedback) {
+function asked(input: V1RuntimeWidgetState['inputs'][string] | undefined, key: string, feedback?: LightFeedback, capability?: string) {
+  // A cover's position is where it physically is, and it takes a while to get anywhere: the position asked for is its
+  // target (the Blind's target line), so the report stands until Home Assistant says the cover moved.
+  if (capability && travelling.has(capability)) return input
   const intents = Object.values(feedback?.intents ?? {}).filter(intent => intent.inputKey === key)
   if (!input || !intents.length || !input.value || typeof input.value !== 'object' || Array.isArray(input.value)) return input
   const value = input.value as Record<string, unknown>
@@ -388,7 +393,7 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
   const footprint = rows === 0 || cols === 0 ? 'full' : `${cols}x${rows}`
   const layout = manifest.layouts.find(item => item.footprint === footprint)
   const scope: Scope = {
-    inputs: Object.fromEntries(Object.keys(manifest.inputs).map(key => [key, widget.bindings[key] ? asked(state?.inputs[key], key, feedback) : undefined])),
+    inputs: Object.fromEntries(Object.keys(manifest.inputs).map(key => [key, widget.bindings[key] ? asked(state?.inputs[key], key, feedback, manifest.inputs[key]?.capability) : undefined])),
     settings: settingValues(manifest, widget.settings),
     now: clock, locale,
   }
@@ -418,6 +423,8 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
   const lit = litWhen !== undefined && truthy(evaluate(litWhen, scope))
   const dim = note === 'Stale' || note === 'No data' || note === 'Setup'
   if (litWhen !== undefined) context.surface = { lit: lit && !dim }
+  // The attention tone turns the tile amber while its expression holds (ADR-032 amendment); stale data never warns.
+  const attention = manifest.container?.attention !== undefined && !dim && truthy(evaluate(manifest.container.attention, scope))
   // A layout with a state line shows the status there, in place of the state, instead of a tag over the tile.
   if (note && note !== 'Read-only') { scope.status = note; context.statusTone = statusTone(note, feedback) }
   const inLine = !!root && !!scope.status && showsStatus(root)
@@ -430,7 +437,7 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
     ref: capsuleRef,
     className: 'hd2', 'aria-label': label, 'data-shape': shape, 'data-footprint': footprint, 'data-on': bg.on, 'data-compact': cols === 1 || rows === 1,
     'data-stale': note === 'Stale',
-    'data-lit': (lit && !dim) || undefined, 'data-lit-outline': (lit && dim) || undefined,
+    'data-lit': (lit && !dim) || undefined, 'data-lit-outline': (lit && dim) || undefined, 'data-tone': attention ? 'attention' : undefined,
     // ADR-032 states: stale and unavailable dim the tile and turn the lit tint into an outline; read-only drops pressed depth.
     'data-state': note === 'Stale' ? 'stale' : note === 'No data' ? 'unavailable' : note === 'Read-only' ? 'readonly' : undefined, 'data-thin': (cols === 1 || rows === 1) && footprint !== 'full' ? (rows === 1 ? 'row' : 'column') : undefined,
     style: layout?.padding === undefined ? bg.style : { ...bg.style, padding: `calc(var(--hd2-space) * ${layout.padding})` },

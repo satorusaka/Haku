@@ -113,3 +113,12 @@ test('the More drawer declares its rows\' actions, including ones no tile layout
   }
   assert.deepEqual(declaredActions(manifest, 'climate'), ['setFanMode', 'setPower', 'setSwing', 'setSwingHorizontal'])
 })
+
+test('a slider tap and Stop chip, and a button\'s action cases, declare their actions (covers)', async () => {
+  const { default: builtins } = await import('@haku/sdk/builtins')
+  assert.deepEqual(declaredActions(builtins.blind.package, 'cover'), ['setPosition', 'stop'])
+  assert.deepEqual(declaredActions(builtins.cover.package, 'cover'), ['close', 'open', 'stop'])
+  assert.deepEqual(declaredActions(builtins.garage.package, 'cover'), ['close', 'open', 'stop'])
+  // The Slider's tap toggles power, so its setPower reaches the display.
+  assert.deepEqual(declaredActions(builtins.slider.package, 'control'), ['setLevel', 'setPower'])
+})
