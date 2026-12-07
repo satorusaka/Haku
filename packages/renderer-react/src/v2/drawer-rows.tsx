@@ -1,14 +1,16 @@
 // The More drawer's rows (HAK-143). The widget says what each row is; these draw it in the SPEC-01 treatment: a
 // recessed track with a raised thumb for a short choice, a raised select row with a next-page keycap for a long one,
 // keycaps for a stepper and a switch drawn as its glyph for a toggle. Each row sends its change at once, as the tile does.
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import type { V2Drawer, V2DrawerChoice, V2DrawerRow } from '@haku/contracts'
 import { feedbackFor, feedbackKey, statusTone } from '../index.tsx'
 import { display, evaluate, truthy } from './expressions.ts'
 import { useHoldRepeat } from './hold-repeat.ts'
 import { namedIcons } from './icons.ts'
 import { Icon } from './primitives.tsx'
-import { clamp, decimals, fixed, isNumber, useHeld } from './range-gesture.ts'
+import { clamp, decimals, fixed, isNumber, useHeld, useRangeGesture } from './range-gesture.ts'
+import { RangeTrack } from './range-track.tsx'
+import { warmthGradient } from './style.ts'
 import { choiceNode, choiceSegments, Segmented, type Segment } from './segmented.tsx'
 import { available, controlArgument, StatusMark, Transition, type Context } from './widget.tsx'
 
@@ -22,6 +24,7 @@ export type VisibleRow = Choice
   | { kind: 'pair'; halves: [Choice, Choice]; path: string }
   | { kind: 'stepper'; row: Extract<V2DrawerRow, { kind: 'stepper' }>; path: string }
   | { kind: 'toggle'; row: Extract<V2DrawerRow, { kind: 'toggle' }>; path: string }
+  | { kind: 'level'; row: Extract<V2DrawerRow, { kind: 'level' }>; path: string }
 export type VisibleSection = { label?: string; rows: VisibleRow[] }
 
 const shown = (when: V2DrawerRow['when'], context: Context) => when === undefined || truthy(evaluate(when, context.scope))
@@ -57,7 +60,7 @@ export function visibleDrawer(drawer: V2Drawer, context: Context): VisibleSectio
           if (first && second) return [{ kind: 'pair', halves: [first, second], path }]
           return first ? [first] : second ? [second] : []
         }
-        case 'stepper': case 'toggle':
+        case 'stepper': case 'toggle': case 'level':
           return offered(row, context) ? [{ kind: row.kind, row, path } as VisibleRow] : []
       }
     })
@@ -176,6 +179,54 @@ function ToggleRow({ row, context }: { row: Extract<V2DrawerRow, { kind: 'toggle
   </div>
 }
 
+/** Keys a level row answers: arrows step, Page Up and Page Down step by ten. */
+const levelKeys: Record<string, number> = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }
+
+/**
+ * A level on a groove (ADR-039 amendment, lights): a light's brightness, or its warmth on a warm-to-cool track. A tap
+ * sets the value at that point and a drag follows the finger; a light follows the finger while dragging (throttled),
+ * and the released value goes out once. The reading beside the label shows the value under the finger.
+ */
+function LevelRow({ row, context }: { row: Extract<V2DrawerRow, { kind: 'level' }>; context: Context }) {
+  const bound = (expr: V2DrawerRow['when']) => { const value = expr === undefined ? undefined : evaluate(expr, context.scope); return isNumber(value) ? value : undefined }
+  const min = Math.max(row.min, bound(row.limits?.min) ?? row.min)
+  const max = Math.min(row.max, bound(row.limits?.max) ?? row.max)
+  const reported = evaluate(row.value, context.scope)
+  const known = isNumber(reported)
+  const arg = controlArgument(context, row.input, row.action)
+  const live = ready(context, row.input) && !!arg
+  const range = useRangeGesture({
+    reported, min, max: max > min ? max : min + row.step, step: row.step, mode: 'absolute', interactive: live, ready: live, canSend: !!arg,
+    live: context.manifest.inputs[row.input]?.capability.startsWith('light.') ?? false, feedback: feedbackFor(context.feedback, row.input, row.action),
+    onSend: next => context.onIntent?.({ instanceId: context.widget.id, inputKey: row.input, action: row.action, args: { [arg!]: next } }),
+  })
+  const shown = fixed(range.value, row.step)
+  const text = known || range.held !== null || range.dragging !== null ? new Intl.NumberFormat(context.scope.locale, {
+    maximumFractionDigits: decimals(row.step) }).format(shown) + (row.unit ?? '') : '—'
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const steps = levelKeys[event.key]
+    const to = event.key === 'Home' ? min : event.key === 'End' ? max : undefined
+    if (steps === undefined && to === undefined) return
+    event.preventDefault()
+    if (to !== undefined) range.setTo(to)
+    else range.stepBy(steps!)
+  }
+  const gradient = row.gradient === 'warmth' ? warmthGradient(min, max) : undefined
+  return <div className="hd2-drawer-row" data-row="level">
+    <span className="hd2-drawer-level-head">
+      <span className="hd2-drawer-label">{row.label}</span>
+      <span className="hd2-drawer-level-value" aria-hidden><Transition kind="numberRoll" value={text}>{text}</Transition></span>
+    </span>
+    <div className="hd2-drawer-level" role="slider" tabIndex={live ? 0 : undefined} aria-label={row.label} aria-valuemin={min} aria-valuemax={max}
+      aria-valuenow={known ? shown : undefined} aria-valuetext={known ? text : 'Unknown'} aria-disabled={!live || undefined} data-long-press="off"
+      onKeyDown={onKeyDown} {...range.handlers}>
+      <RangeTrack fraction={range.fraction} style="groove" state={!known && range.dragging === null ? 'unknown' : range.dragging !== null ? 'active' : live ? 'rest' : 'disabled'}
+        gradient={gradient} />
+    </div>
+    <RowStatus context={context} input={row.input} action={row.action} />
+  </div>
+}
+
 /** The drawer's root page: each section with its label, then its rows. */
 export function DrawerRows({ sections, context, onOpen }: { sections: VisibleSection[]; context: Context; onOpen: (path: string) => void }): ReactNode {
   return sections.map((section, s) => <section key={s} className="hd2-drawer-section" aria-label={section.label}>
@@ -192,6 +243,7 @@ export function DrawerRows({ sections, context, onOpen }: { sections: VisibleSec
           </div>
         case 'stepper': return <StepperRow key={item.path} row={item.row} context={context} />
         case 'toggle': return <ToggleRow key={item.path} row={item.row} context={context} />
+        case 'level': return <LevelRow key={item.path} row={item.row} context={context} />
       }
     })}
   </section>)

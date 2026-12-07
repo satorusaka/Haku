@@ -935,3 +935,28 @@ test('an indeterminate ring, a chip icon, the attention tone and elapsed time va
   assert.deepEqual(paths(v2WidgetPackageSchema.safeParse(tile([{ ...ring, indeterminate: { bind: 'cover.nope' } }]))), ['layouts.0.root.children.0.indeterminate'])
   assert.deepEqual(paths(v2WidgetPackageSchema.safeParse(tile([chip], { attention: { bind: 'cover.nope' } }))), ['container.attention'])
 })
+
+const lightWidget = (root, extra = {}) => ({
+  formatVersion: 2, key: 'test.lamp', release: '1.0.0', title: 'Lamp', inputs: { light: { capability: 'light.control.v1' } }, settings: {},
+  layouts: [{ footprint: '4x1', root }], ...extra,
+})
+const warmthSlider = extra => ({ type: 'slider', input: 'light', action: 'setWarmth', value: { bind: 'light.warmth.kelvin' }, min: 1000, max: 12000, step: 50, ...extra })
+
+test('a light tints its lit tile from its warmth, and the warmth slider takes the light\'s range', () => {
+  const tint = { lit: { bind: 'light.isOn' }, litTint: { bind: 'light.warmth.kelvin' } }
+  const limits = { min: { bind: 'light.warmth.min' }, max: { bind: 'light.warmth.max' } }
+  assert.equal(v2WidgetPackageSchema.safeParse(lightWidget(warmthSlider({ gradient: 'warmth', limits }), { container: tint })).success, true)
+  assert.deepEqual(paths(v2WidgetPackageSchema.safeParse(lightWidget(warmthSlider(), { container: { litTint: { bind: 'light.nope' } } }))), ['container.litTint'])
+  assert.deepEqual(paths(v2WidgetPackageSchema.safeParse(lightWidget(warmthSlider({ limits: { min: { bind: 'light.nope' } } })))), ['layouts.0.root.limits.min'])
+  assert.equal(v2WidgetPackageSchema.safeParse(lightWidget(warmthSlider({ gradient: 'rainbow' }))).success, false)
+  assert.deepEqual(paths(v2WidgetPackageSchema.safeParse(lightWidget(warmthSlider({ min: 500 })))), ['layouts.0.root.min'], 'setWarmth takes 1000 K and up')
+})
+
+test('a drawer level row checks its action, range and limits like a slider', () => {
+  const level = extra => ({ kind: 'level', label: 'Warmth', input: 'light', action: 'setWarmth', value: { bind: 'light.warmth.kelvin' }, min: 1000, max: 12000, step: 50, ...extra })
+  const withRow = row => lightWidget(warmthSlider(), { drawer: { sections: [{ rows: [row] }] } })
+  assert.equal(v2WidgetPackageSchema.safeParse(withRow(level({ unit: ' K', gradient: 'warmth', limits: { min: { bind: 'light.warmth.min' }, max: { bind: 'light.warmth.max' } } }))).success, true)
+  assert.deepEqual(paths(v2WidgetPackageSchema.safeParse(withRow(level({ action: 'setEffect' })))), ['drawer.sections.0.rows.0.action'])
+  assert.deepEqual(paths(v2WidgetPackageSchema.safeParse(withRow(level({ min: 12000 })))), ['drawer.sections.0.rows.0.min'])
+  assert.deepEqual(paths(v2WidgetPackageSchema.safeParse(withRow(level({ limits: { max: { bind: 'light.nope' } } })))), ['drawer.sections.0.rows.0.limits.max'])
+})

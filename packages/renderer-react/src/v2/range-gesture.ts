@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import type { V2WidgetNode } from '@haku/contracts'
+import { evaluate } from './expressions.ts'
 import type { Context } from './widget.tsx'
 
 export const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
@@ -6,6 +8,19 @@ export const clamp = (value: number, min: number, max: number) => Math.min(max, 
 export const snap = (value: number, min: number, step: number) => min + Math.round((value - min) / step) * step
 export const decimals = (step: number) => (String(step).split('.')[1] ?? '').length
 export const fixed = (value: number, step: number) => Number(value.toFixed(decimals(step)))
+
+type SliderNode = Extract<V2WidgetNode, { type: 'slider' }>
+/**
+ * A slider with `limits` narrowed to the device's own range (a light's warmth) where they bind to numbers inside its
+ * min and max. A range that would close up is left as declared.
+ */
+export function sliderBounds(node: SliderNode, context: Pick<Context, 'scope'>): SliderNode {
+  if (!node.limits) return node
+  const bound = (expr: V2WidgetNode['when']) => { const value = expr === undefined ? undefined : evaluate(expr, context.scope); return isNumber(value) ? value : undefined }
+  const min = Math.max(node.min, bound(node.limits.min) ?? node.min)
+  const max = Math.min(node.max, bound(node.limits.max) ?? node.max)
+  return max > min ? { ...node, min, max } : node
+}
 
 /** How far a finger moves before a press becomes a drag. */
 export const dragSlop = 6

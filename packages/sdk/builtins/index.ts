@@ -15,6 +15,8 @@ import status from './status.ts'
 import blind from './blind.ts'
 import cover from './cover.ts'
 import garage from './garage.ts'
+import lamp from './lamp.ts'
+import warmth from './warmth.ts'
 import slider from './slider.ts'
 import stepper from './stepper.ts'
 import switchWidget from './switch.ts'
@@ -25,6 +27,8 @@ export const builtins = {
   switch: switchWidget, 'icon-switch': iconSwitch, slider, stepper, button, mode, readout, status,
   // Covers (ADR-033 amendment): blinds and shades, covers you open and close, garage doors and gates.
   blind, cover, garage,
+  // Lights (ADR-033 amendment): Light with its drawer, and Warmth on the tile.
+  lamp, warmth,
 }
-export { blind, cover, garage, readout, status }
+export { blind, cover, garage, lamp, readout, status, warmth }
 export default builtins

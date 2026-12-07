@@ -287,6 +287,46 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
       setLevel: { args: { type: 'object', properties: { level: { type: 'integer', minimum: 0, maximum: 100 } }, required: ['level'] } },
     },
   },
+  {
+    // A light with everything it offers (ADR-033 amendment, lights): power, brightness, warmth (colour temperature) and
+    // effects. level is 0-100 (0 while off; a light that doesn't dim reads 100 while on). warmth is null when the light
+    // has no colour temperature; its kelvin is null while the light shows a colour, so a tile says "Colour" instead of a
+    // stale number. effects lists the light's effects, and supports says which of level, warmth and effect it takes.
+    name: 'light.control.v1',
+    report: {
+      type: 'object',
+      properties: {
+        isOn: { type: 'boolean' },
+        level: { type: 'integer', minimum: 0, maximum: 100 },
+        warmth: {
+          type: 'object', nullable: true,
+          properties: {
+            kelvin: { type: 'integer', minimum: 1000, maximum: 12000, nullable: true },
+            min: { type: 'integer', minimum: 1000, maximum: 12000 },
+            max: { type: 'integer', minimum: 1000, maximum: 12000 },
+          },
+          required: ['kelvin', 'min', 'max'],
+        },
+        effect: { type: 'string', maxLength: 64, nullable: true },
+        effects: { type: 'array', items: { type: 'string', maxLength: 64 }, maxItems: 16 },
+        supports: {
+          type: 'object',
+          properties: { level: { type: 'boolean' }, warmth: { type: 'boolean' }, effect: { type: 'boolean' } },
+          required: ['level', 'warmth', 'effect'],
+        },
+      },
+      required: ['isOn', 'level', 'warmth', 'effect', 'effects', 'supports'],
+    },
+    actions: {
+      setPower: { args: { type: 'object', properties: { isOn: { type: 'boolean' } }, required: ['isOn'] } },
+      // Level 0 turns the light off, as on light.power.v1 (HAK-99).
+      setLevel: { args: { type: 'object', properties: { level: { type: 'integer', minimum: 0, maximum: 100 } }, required: ['level'] } },
+      // Kelvin, clamped to the light's own range by the integration.
+      setWarmth: { args: { type: 'object', properties: { kelvin: { type: 'integer', minimum: 1000, maximum: 12000 } }, required: ['kelvin'] } },
+      // One of the effects the light lists.
+      setEffect: { args: { type: 'object', properties: { effect: { type: 'string', maxLength: 64 } }, required: ['effect'] } },
+    },
+  },
   // Generic controls (ADR-033): any integration maps what it can switch, dim, set, press or choose to these, and the
   // basic widgets (Switch, Icon switch, Slider, Stepper, Button, Mode) bind to them.
   {

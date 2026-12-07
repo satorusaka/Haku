@@ -9,6 +9,7 @@ import { readHttpImage } from './bounded-http.ts'
 import { controlAvailable, controlCapabilities, controlDomains, controlIcon, controlLevel, controlMode, controlNumber, controlPower, controlPress, controlReport, controlService } from './home-assistant-controls.ts'
 import type { AdapterSessionOutcome, AdapterSessionUpdate } from './external-session.ts'
 import { coverActs, coverPosition as cover, coverReport, coverService } from './home-assistant-covers.ts'
+import { lightControl, lightControlReport, lightControlService } from './home-assistant-lights.ts'
 import { deviceParts, partReport, partService, type ClimateTarget, type DevicePart } from './home-assistant-parts.ts'
 import { isSensor, isSensorCapability, sensorCapabilities, sensorIcon, sensorNumber, sensorReport, sensorState } from './home-assistant-sensors.ts'
 
@@ -72,7 +73,9 @@ const state = z.object({
     swing_horizontal_mode: z.unknown().optional(), swing_horizontal_modes: z.unknown().optional(),
     temperature_unit: z.unknown().optional(), humidity: z.unknown().optional(),
     // Generic controls (ADR-033).
-    supported_color_modes: z.unknown().optional(), percentage: z.unknown().optional(), current_position: z.unknown().optional(),
+    supported_color_modes: z.unknown().optional(), color_mode: z.unknown().optional(), color_temp_kelvin: z.unknown().optional(),
+    min_color_temp_kelvin: z.unknown().optional(), max_color_temp_kelvin: z.unknown().optional(), effect: z.unknown().optional(),
+    effect_list: z.unknown().optional(), percentage: z.unknown().optional(), current_position: z.unknown().optional(),
     min: z.unknown().optional(), max: z.unknown().optional(), step: z.unknown().optional(),
     unit_of_measurement: z.unknown().optional(), options: z.unknown().optional(),
     state_class: z.unknown().optional(), device_class: z.unknown().optional(),
@@ -107,13 +110,14 @@ function mapped(id: string) {
 }
 
 /**
- * Every capability an entity reports, its primary one first. A light reports light.power.v1 for the widgets placed
- * before ADR-033, then the generic controls (control.level.v1 only when it dims).
+ * Every capability an entity reports, its primary one first. A light reports light.control.v1 first (ADR-033
+ * amendment, lights), then light.power.v1 for the widgets placed before ADR-033, then the generic controls
+ * (control.level.v1 only when it dims).
  */
 function capabilitiesOf(value: HomeAssistantState, previous?: string): string[] {
   if (isSensor(value.entity_id)) return sensorCapabilities(value, previous)
   const own = capabilityOf(value.entity_id)
-  if (own === light) return [light, ...controlCapabilities(value)]
+  if (own === light) return [lightControl, light, ...controlCapabilities(value)]
   // A cover reports cover.position.v1 first, then the generic controls the Sliders and Switches placed before it bind to.
   if (own === cover) return coverActs(value) ? [cover, ...controlCapabilities(value)] : []
   return own ? [own] : controlCapabilities(value)
@@ -374,6 +378,11 @@ function observation(key: string, value: HomeAssistantState, unit?: string, capa
   if (capability.startsWith('control.')) {
     const report = controlReport(capability, value)
     return report ? { key, capability, reportedAt, availability: 'ready', value: report as Observation['value'] & object }
+      : { key, capability, reportedAt, availability: 'unavailable', value: null }
+  }
+  if (capability === lightControl) {
+    const report = lightControlReport(value)
+    return report ? { key, capability, reportedAt, availability: 'ready', value: report }
       : { key, capability, reportedAt, availability: 'unavailable', value: null }
   }
   if (capability === cover) {
@@ -880,7 +889,7 @@ export async function connectHomeAssistant(
       await emit({
         ...envelope(), type: 'ready', major: 1, adapterName: 'Home Assistant', adapterVersion: '1',
         providerInstanceId: account.id,
-        capabilities: [light, media, calendar, climate, weather, cover, controlPower, controlLevel, controlNumber, controlPress, controlMode, sensorNumber, sensorState],
+        capabilities: [light, lightControl, media, calendar, climate, weather, cover, controlPower, controlLevel, controlNumber, controlPress, controlMode, sensorNumber, sensorState],
       })
       if (status) return
       await channel.request({ type: 'subscribe_events', event_type: 'state_changed' })
@@ -991,7 +1000,8 @@ export async function connectHomeAssistant(
     const { action, args } = invocation
     if (invocation.capability.startsWith('control.')) return controlService(invocation.capability, action, args, resource.state)
     if (invocation.capability === cover) return coverService(action, args, resource.state)
-    if (resource.capability === light) {
+    if (invocation.capability === lightControl) return lightControlService(action, args, resource.state)
+    if (invocation.capability === light) {
       if (action === 'setLevel') {
         // Brightness as a percentage; level 0 turns the light off, as Home Assistant and Apple Home treat it (HAK-99).
         const { level } = args

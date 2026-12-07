@@ -161,6 +161,10 @@ export const DrawerStepper = (label: string, input: string, action: string, valu
   ({ kind: 'stepper', label, input, action, value, min: range.min, max: range.max, step: range.step ?? 1, ...options })
 export const DrawerToggle = (label: string, input: string, action: string, value: Expr, options: { icon?: V2IconName } & When = {}): V2DrawerRow =>
   ({ kind: 'toggle', label, input, action, value, ...options })
+/** A level on a groove: a light's brightness, or its warmth on a warm-to-cool track (`gradient: 'warmth'`). Sent on release. */
+export const DrawerLevel = (label: string, input: string, action: string, value: Expr, range: { min: number; max: number; step?: number },
+  options: { unit?: string; limits?: { min?: Expr; max?: Expr }; gradient?: 'warmth' } & When = {}): V2DrawerRow =>
+  ({ kind: 'level', label, input, action, value, min: range.min, max: range.max, step: range.step ?? 1, ...options })
 export const Section = (label: string | undefined, rows: V2DrawerRow[], options: When = {}): Section =>
   ({ ...(label === undefined ? {} : { label }), rows, ...options })
 
