@@ -152,7 +152,7 @@ test('Home Assistant serves media players and calendars, reports playback change
   t.after(() => session.close())
   await waitFor(() => updates.some(update => update.type === 'baseline.end'))
 
-  assert.deepEqual(updates.find(update => update.type === 'ready').capabilities, ['light.power.v1', 'light.control.v1', 'light.warmth.v1', 'media.playback.v1', 'calendar.events.v1', 'climate.control.v1', 'weather.forecast.v1',
+  assert.deepEqual(updates.find(update => update.type === 'ready').capabilities, ['light.power.v1', 'light.control.v1', 'light.warmth.v1', 'fan.control.v1', 'media.playback.v1', 'calendar.events.v1', 'climate.control.v1', 'weather.forecast.v1',
     'cover.position.v1', 'control.power.v1', 'control.level.v1', 'control.number.v1', 'control.press.v1', 'control.mode.v1', 'sensor.number.v1', 'sensor.state.v1'])
   const catalog = updates.find(update => update.type === 'catalog.complete').resources
   assert.deepEqual(catalog.map(resource => [resource.label, resource.capabilities]), [
