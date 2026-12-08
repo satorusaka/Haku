@@ -146,7 +146,7 @@ test('built-in Media and Calendar widgets show Home Assistant players and calend
   assert.match(playing.artwork, new RegExp(`^/api/v1/runtime/media-artwork/${player.id}\\?v=[0-9a-f]{16}$`))
   assert.ok(!JSON.stringify(snapshot).includes('secret-token') && !JSON.stringify(snapshot).includes('media_player_proxy'),
     'the display never sees the provider reference')
-  assert.deepEqual(byInstance(mediaId).availableActions.map(item => item.action), ['next', 'pause', 'play', 'previous', 'seek', 'setPower', 'setVolume'])
+  assert.deepEqual(byInstance(mediaId).availableActions.map(item => item.action), ['next', 'pause', 'play', 'previous', 'seek', 'setPower', 'setRepeat', 'setShuffle', 'setSource', 'setVolume'])
   assert.deepEqual(byInstance(calendarInstance).inputs.calendar.value.events.map(event => event.title), ['Dinner'])
 
   // The artwork route serves the display's own media resource at its current version, re-encoded as WebP.
