@@ -49,6 +49,9 @@ export const fallback = (value: Expr, otherwise: Expr): Expr => ({ op: 'default'
 export const join = (separator: string, ...args: Expr[]): Expr => ({ op: 'join', args, separator })
 /** True when the list holds the value: `includes(bind('climate.modes'), 'dry')`. */
 export const includes = (list: Expr, value: Expr): Expr => ({ op: 'includes', list, value })
+/** The smallest or largest number in a list, or in one field of its items. */
+export const min = (list: Expr, field?: string): Expr => ({ op: 'min', list, ...(field ? { field } : {}) })
+export const max = (list: Expr, field?: string): Expr => ({ op: 'max', list, ...(field ? { field } : {}) })
 export const clamp = (value: Expr, min: number, max: number): Expr => ({ op: 'clamp', value, min, max })
 /** Which of `steps` equal bands of `domain` a value falls in, from 0. For ramps and heatmaps. */
 /** The case whose key equals the value, else `otherwise`: `match(bind('weather.condition'), { sunny: '#3f78b0' }, '#59647a')`. */
@@ -74,6 +77,8 @@ export const format = {
   day: (value: Expr): Expr => ({ op: 'format', value, style: 'day' }),
   /** Days from today to a time's day, as a number: 0 today, 1 tomorrow. */
   dayOffset: (value: Expr): Expr => ({ op: 'format', value, style: 'dayOffset' }),
+  /** The short weekday alone: Wed. */
+  weekday: (value: Expr): Expr => ({ op: 'format', value, style: 'weekday' }),
 }
 
 // Colours.

@@ -223,10 +223,28 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
       </svg>
     }
     case 'bar': {
-      const value = percent(evaluate(node.value, context.scope))
       const color = resolveColor(node.color, context, node.accent ?? true, 'fill') ?? 'var(--hd2-accent)'
+      const vertical = node.axis === 'vertical'
+      if (node.from !== undefined) {
+        // A span on a scale: low to high across the week's range. Both ends must be known.
+        const number = (expr: typeof node.value | undefined, otherwise: number) => {
+          const value = expr === undefined ? otherwise : evaluate(expr, context.scope)
+          return typeof value === 'number' && Number.isFinite(value) ? value : null
+        }
+        const [min, max, from, to] = [number(node.min, 0), number(node.max, 100), number(node.from, 0), number(node.value, 0)]
+        if (min === null || max === null || from === null || to === null) return <span key={path} {...common} className="hd2-bar" data-axis={node.axis ?? 'horizontal'} data-empty="" aria-hidden />
+        const span = max - min || 1
+        const start = Math.min(100, Math.max(0, (Math.min(from, to) - min) / span * 100))
+        const end = Math.min(100, Math.max(start, (Math.max(from, to) - min) / span * 100))
+        return <span key={path} {...common} className="hd2-bar" data-axis={node.axis ?? 'horizontal'} data-span="" role="meter"
+          aria-valuenow={to} aria-valuemin={min} aria-valuemax={max} aria-valuetext={`${from} to ${to}`}>
+          <span style={vertical ? { bottom: `${start}%`, height: `${end - start}%`, background: color }
+            : { left: `${start}%`, width: `${end - start}%`, background: color }} />
+        </span>
+      }
+      const value = percent(evaluate(node.value, context.scope))
       return <span key={path} {...common} className="hd2-bar" data-axis={node.axis ?? 'horizontal'} role="meter" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100}>
-        <span style={{ [node.axis === 'vertical' ? 'height' : 'width']: `${value}%`, background: color }} />
+        <span style={{ [vertical ? 'height' : 'width']: `${value}%`, background: color }} />
       </span>
     }
     case 'progress':

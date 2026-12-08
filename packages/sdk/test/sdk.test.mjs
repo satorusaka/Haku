@@ -19,7 +19,7 @@ test('the built-in widgets are valid version 2 packages', () => {
   }
   assert.deepEqual(Object.values(builtins).map(widget => widget.package.key), ['haku.light', 'haku.clock', 'haku.date', 'haku.text', 'haku.media', 'haku.calendar', 'haku.climate', 'haku.weather',
     'haku.switch', 'haku.icon-switch', 'haku.slider', 'haku.stepper', 'haku.button', 'haku.mode', 'haku.readout', 'haku.status',
-    'haku.blind', 'haku.cover', 'haku.garage', 'haku.lamp', 'haku.warmth', 'haku.fan'])
+    'haku.blind', 'haku.cover', 'haku.garage', 'haku.lamp', 'haku.warmth', 'haku.fan', 'haku.forecast'])
 })
 
 test('builders compile to the package format and keep preview data out of it', () => {
@@ -291,6 +291,7 @@ const builtInDefaults = {
   'haku.lamp': { label: 'Light', icon: 'bulb' },
   'haku.warmth': { label: 'Warmth', icon: 'sun' },
   'haku.fan': { label: 'Fan', icon: 'fan' },
+  'haku.forecast': { label: 'Forecast' },
 }
 
 test('every built-in declares its settings', () => {

@@ -130,3 +130,11 @@ Fans mapped only to `control.power.v1`, `control.level.v1` (with a speed) and a 
 - **Calendar 2.2.0.** The 4×4 is an agenda under day headings (Today, Tomorrow, then "Thu 10 Dec"), each row a dot in its calendar's series colour, the title over its time and the calendar's name at the right. New settings: **Days** (1, 3 or 7; default 1) and **Calendars** (a list offered by the report's `calendars`; unset shows all). Smaller sizes show the next event of the chosen calendars, with its day when it isn't today; the 4×2 countdown shows only for today's events.
 - **Presentation.** A `repeat` gains `groupBy` (a heading before each run of equal values), `format` gains `day` and `dayOffset`, and colours gain `{ series }`, six theme accents ([presentation](../sdk/presentation.md)).
 
+## Amendment · Forecast
+
+**Status** · Proposed on 8 December 2026, for the project owner to accept. Plan approved by the project owner on 8 December 2026 (part 4 of the Home Assistant round-out, Forecast as its own widget). Design reference: Haku DS "Catalog · Weather · HA proposal".
+
+- **Contract.** `weather.forecast.v1` gains an optional `daily`: today and up to 6 days after, earliest first, each `{ time, condition, high, low, precipitation }`, `time` falling within its day. Any weather source can fill it; Home Assistant takes it from the daily forecast it already fetched for today's high and low.
+- **Forecast (`haku.forecast` 1.0.0).** 4×2: five days in a well, as Weather draws its hours, each the day ("Today", then the weekday), glyph, high, a vertical bar from low to high and the low. 4×4: seven rows of the day, chance of rain, glyph, low, a bar from low to high across the week's span, and high; the halves of each row take equal shares so the bars line up. Tinted by the condition now, like Weather. Without a daily forecast it says "No daily forecast".
+- **Presentation.** `bar` gains `from`, `min` and `max` (a span on a scale); expressions gain `min` and `max` over a list and the `weekday` format ([presentation](../sdk/presentation.md)).
+

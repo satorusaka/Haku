@@ -16,6 +16,7 @@ import blind from './blind.ts'
 import cover from './cover.ts'
 import garage from './garage.ts'
 import fan from './fan.ts'
+import forecast from './forecast.ts'
 import lamp from './lamp.ts'
 import warmth from './warmth.ts'
 import slider from './slider.ts'
@@ -32,6 +33,8 @@ export const builtins = {
   lamp, warmth,
   // Fans (ADR-033 amendment): Fan with its drawer.
   fan,
+  // The daily forecast (HA round-out, part 4), beside Weather.
+  forecast,
 }
-export { blind, calendar, cover, fan, garage, lamp, readout, status, warmth }
+export { blind, calendar, cover, fan, forecast, garage, lamp, readout, status, warmth }
 export default builtins

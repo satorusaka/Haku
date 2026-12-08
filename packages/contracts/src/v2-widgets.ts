@@ -59,14 +59,17 @@ export type V2Expression =
   | { op: 'join'; args: V2Expression[]; separator: string }
   /** True when the list holds the value; a missing or non-list `list` is false. */
   | { op: 'includes'; list: V2Expression; value: V2Expression }
+  /** The smallest or largest number in a list, or in a field of its items: a week's lowest low. Null when there is none. */
+  | { op: 'min' | 'max'; list: V2Expression; field?: string }
   /**
    * `minutes` is whole minutes from now until a time, for countdowns such as "20 MIN TO GO"; `hour` is the hour alone, as an
    * hourly forecast labels its columns (08, or 8 AM); `elapsed` is how long ago a time was, short: 12 min, 3 hr, 2 days.
-   * `day` names a time's day as an agenda heads it: Today, Tomorrow, else the weekday and date (Wed 9 Dec). `dayOffset` is
+   * `day` names a time's day as an agenda heads it: Today, Tomorrow, else the weekday and date (Wed 9 Dec); `weekday` is the
+   * short weekday alone (Wed), as a forecast heads its columns. `dayOffset` is
    * the number of days from today to that day, 0 today and -1 yesterday, on the display's clock; it is a number, so it
    * compares (a calendar keeps the events of its next few days).
    */
-  | { op: 'format'; value: V2Expression; style: 'number' | 'percent' | 'date' | 'time' | 'hour' | 'duration' | 'relative' | 'minutes' | 'elapsed' | 'capitalize' | 'day' | 'dayOffset'; digits?: V2Expression; unit?: string }
+  | { op: 'format'; value: V2Expression; style: 'number' | 'percent' | 'date' | 'time' | 'hour' | 'duration' | 'relative' | 'minutes' | 'elapsed' | 'capitalize' | 'day' | 'weekday' | 'dayOffset'; digits?: V2Expression; unit?: string }
   | { op: 'scale'; value: V2Expression; domain: [number, number]; steps: number }
   | { op: 'clamp'; value: V2Expression; min: number; max: number }
   /** The case whose key equals the value (as text), else `otherwise`: a weather condition to its colour or its words. */
@@ -103,8 +106,9 @@ const expression: z.ZodType<V2Expression> = z.lazy(() => z.union([
   z.strictObject({ op: z.literal('default'), args: z.tuple([expression, expression]) }),
   z.strictObject({ op: z.literal('join'), args: z.array(expression).min(2).max(8), separator: z.string().max(16) }),
   z.strictObject({ op: z.literal('includes'), list: expression, value: expression }),
+  z.strictObject({ op: z.enum(['min', 'max']), list: expression, field: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/).optional() }),
   z.strictObject({
-    op: z.literal('format'), value: expression, style: z.enum(['number', 'percent', 'date', 'time', 'hour', 'duration', 'relative', 'minutes', 'elapsed', 'capitalize', 'day', 'dayOffset']),
+    op: z.literal('format'), value: expression, style: z.enum(['number', 'percent', 'date', 'time', 'hour', 'duration', 'relative', 'minutes', 'elapsed', 'capitalize', 'day', 'weekday', 'dayOffset']),
     digits: expression.optional(), unit: boundedText(16).optional(),
   }).refine(({ style, digits }) => style === 'number' || digits === undefined ||
     (typeof digits === 'number' && Number.isInteger(digits) && digits >= 0 && digits <= 3), {
@@ -190,7 +194,11 @@ export type V2WidgetNode = Common & (
   | { type: 'shape'; shape: 'rect' | 'roundedSquare' | 'circle' | 'capsule' | 'rule'; fill: V2Color }
   /** `indeterminate`, when true, draws a turning arc in place of the value: something moving whose progress isn't known. */
   | { type: 'ring'; value: V2Expression; indeterminate?: V2Expression; color?: V2Color }
-  | { type: 'bar'; value: V2Expression; axis?: 'horizontal' | 'vertical'; color?: V2Color }
+  /**
+   * A bar fills from 0 to `value` on a 0–100 scale. With `from` it fills only between `from` and `value`, and `min` and `max`
+   * set the scale's ends: a day's low to high across the week's span.
+   */
+  | { type: 'bar'; value: V2Expression; from?: V2Expression; min?: V2Expression; max?: V2Expression; axis?: 'horizontal' | 'vertical'; color?: V2Color }
   | { type: 'sparkline'; points: { bind: string }; limit: number; color?: V2Color }
   | { type: 'chart'; kind: 'line' | 'bar' | 'heatmap'; series: { bind: string }; limit: number; color?: V2Color }
   /** `mixed` is true when a group is partly on: the surface is half lit (ADR-032), with a count in the content. */
@@ -326,7 +334,10 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type',
   }),
   z.strictObject({ ...common, type: z.literal('shape'), shape: z.enum(['rect', 'roundedSquare', 'circle', 'capsule', 'rule']), fill: color }),
   z.strictObject({ ...common, type: z.literal('ring'), value: expression, indeterminate: expression.optional(), color: color.optional() }),
-  z.strictObject({ ...common, type: z.literal('bar'), value: expression, axis: z.enum(['horizontal', 'vertical']).optional(), color: color.optional() }),
+  z.strictObject({
+    ...common, type: z.literal('bar'), value: expression, from: expression.optional(), min: expression.optional(), max: expression.optional(),
+    axis: z.enum(['horizontal', 'vertical']).optional(), color: color.optional(),
+  }),
   z.strictObject({ ...common, type: z.literal('sparkline'), points: items, limit: z.int().min(2).max(v2WidgetBudgets.maxRepeatItems), color: color.optional() }),
   z.strictObject({
     ...common, type: z.literal('chart'), kind: z.enum(['line', 'bar', 'heatmap']), series: items,
@@ -678,6 +689,11 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
         return schema
       }
       if (precision && !['default', 'match', 'scale', 'clamp'].includes(expr.op)) invalid(at, 'Digits must be a numeric expression.')
+      if (expr.op === 'min' || expr.op === 'max') {
+        const schema = visit(expr.list, [...at, 'list'])
+        if (expr.list === null || typeof expr.list !== 'object' || (schema !== undefined && schema.type !== 'array')) invalid([...at, 'list'], `${expr.op} needs a list.`)
+        return
+      }
       if (expr.op === 'includes') {
         const list = expr.list
         const schema = visit(list, [...at, 'list'])
@@ -695,7 +711,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
       }
       if (expr.op === 'not') visit(expr.arg, [...at, 'arg'])
       else if ('args' in expr) expr.args.forEach((arg, i) => visit(arg, [...at, 'args', i], precision && expr.op === 'default'))
-      else visit(expr.value, [...at, 'value'])
+      else if ('value' in expr) visit(expr.value, [...at, 'value'])
       if (expr.op === 'format' && expr.style === 'number' && expr.digits !== undefined) visit(expr.digits, [...at, 'digits'], true)
       if (expr.op === 'scale' && expr.domain[0] >= expr.domain[1]) invalid([...at, 'domain'], 'A scale domain runs from a lower to a higher number.')
       if (expr.op === 'clamp' && expr.min > expr.max) invalid([...at, 'min'], 'Clamp min must not exceed max.')
@@ -1028,6 +1044,9 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
         case 'ring': case 'bar':
           checkExpression(item.value, [...at, 'value'], ctx)
           if (item.type === 'ring' && item.indeterminate !== undefined) checkExpression(item.indeterminate, [...at, 'indeterminate'], ctx)
+          if (item.type === 'bar') for (const field of ['from', 'min', 'max'] as const) {
+            if (item[field] !== undefined) checkExpression(item[field], [...at, field], ctx)
+          }
           checkColor(item.color, [...at, 'color'], ctx, null)
           return
         case 'progress':
