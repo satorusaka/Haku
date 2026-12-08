@@ -185,7 +185,16 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
     case 'repeat': {
       const entries = repeatEntries(node, context.manifest, context.scope)
       return <div key={path} {...common} className="hd2-stack" data-axis={node.axis ?? 'vertical'} data-repeat="" style={gapStyle(node.gap, 1)}>
-        {entries.map(entry => renderNode(node.template, within(context, entry.item, entry.index, entry), `${path}.${entry.index}`))}
+        {entries.flatMap((entry, position) => {
+          const scope = within(context, entry.item, entry.index, entry)
+          const row = renderNode(node.template, scope, `${path}.${entry.index}`)
+          if (!node.groupBy) return [row]
+          // A heading opens each run of items that share a group value: an agenda's day.
+          const group = evaluate(node.groupBy.value, scope.scope)
+          const previous = position === 0 ? undefined : entries[position - 1]
+          const opens = !previous || evaluate(node.groupBy.value, within(context, previous.item, previous.index, previous).scope) !== group
+          return opens ? [renderNode(node.groupBy.heading, scope, `${path}.${entry.index}.heading`), row] : [row]
+        })}
       </div>
     }
     case 'gridRepeat': {

@@ -35,7 +35,7 @@ type JsonIntegrationConfiguration = {
   name: string; kind: 'http-json'; endpoint: string; credential: string; extensionId: string; allowPrivateEndpoint: boolean
 }
 export type IntegrationEnrollment = ExternalEnrollment | JsonIntegrationConfiguration
-export type IntegrationKind = IntegrationEnrollment['kind']
+export type IntegrationKind = IntegrationEnrollment['kind'] | 'calendar-sets'
 
 export async function registerIntegration(db: PoolClient, cipher: CredentialCipher, input: IntegrationEnrollment, providerInstanceId: string | null = null) {
   const { name, kind, endpoint, credential } = input.kind === 'http-json'

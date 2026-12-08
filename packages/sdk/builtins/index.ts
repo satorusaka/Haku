@@ -33,5 +33,5 @@ export const builtins = {
   // Fans (ADR-033 amendment): Fan with its drawer.
   fan,
 }
-export { blind, cover, fan, garage, lamp, readout, status, warmth }
+export { blind, calendar, cover, fan, garage, lamp, readout, status, warmth }
 export default builtins

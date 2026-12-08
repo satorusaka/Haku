@@ -24,6 +24,7 @@ import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/c
 import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { LiveShell } from "@/features/live-shell"
+import { CalendarSetsSection } from "./calendar-sets"
 import { resourcesQuery, supportsControl, useIntegrations, useReconnectIntegration } from "./data"
 import {
   columnLabel, ConnectionStatus, IntegrationToolbar, kindLabel, lastContact, resourceCount, statusLabel,
@@ -146,6 +147,7 @@ export default function IntegrationList() {
           </li>)}
         </ul>
       </>}
+    {integrations.isSuccess && items.length > 0 && <CalendarSetsSection />}
     {peek && <IntegrationSheet key={peek.item.id} integration={peek.item} resources={peek.catalog.data}
       open={peekOpen} onOpenChange={setPeekOpen} afterClose={() => {
         setPeekId(null)

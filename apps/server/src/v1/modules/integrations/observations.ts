@@ -85,6 +85,11 @@ export function createObservationCache(monotonic = () => performance.now(), wall
       if (!fresh || !report?.value) return undefined
       return { version: report.version, value: report.value as unknown, receivedAt: Date.parse(report.receivedAt) }
     },
+    /** The resource a connection's catalog lists under a key, for the current generation. */
+    resourceOf(integrationId: string, generation: string, key: string) {
+      const source = sources.get(integrationId)
+      return source?.generation === generation ? source.byKey.get(key)?.id : undefined
+    },
     /** Marks a capability's report stale after a command whose outcome is unknown. */
     markStale(integrationId: string, generation: string, resourceId: string, capability: string) {
       const { fresh, report } = current(integrationId, generation, resourceId, capability, true)

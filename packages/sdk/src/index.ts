@@ -70,6 +70,10 @@ export const format = {
   elapsed: (value: Expr): Expr => ({ op: 'format', value, style: 'elapsed' }),
   /** Upper-cases the first letter: quiet becomes Quiet. */
   capitalize: (value: Expr): Expr => ({ op: 'format', value, style: 'capitalize' }),
+  /** A time's day as an agenda heads it: Today, Tomorrow, else Wed 9 Dec. */
+  day: (value: Expr): Expr => ({ op: 'format', value, style: 'day' }),
+  /** Days from today to a time's day, as a number: 0 today, 1 tomorrow. */
+  dayOffset: (value: Expr): Expr => ({ op: 'format', value, style: 'dayOffset' }),
 }
 
 // Colours.

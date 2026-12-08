@@ -57,6 +57,16 @@ export const valueSizes = { large: 40, medium: 32, small: 24 } as const
 
 type Tokens = Record<'chassis' | 'edge' | 'primary' | 'secondary' | 'tertiary' | 'well' | 'wellText' | 'fill' | 'fillStrong' | 'success' | 'warning' | 'danger' | 'hairline' | 'chipOff', string>
 
+/**
+ * Series colours: six accents told apart by hue, for things a widget lists side by side, such as the calendars of a
+ * calendar set. They are dot and bar colours, not text colours.
+ */
+export const seriesColors: Record<Appearance, readonly string[]> = {
+  // Each passes 3:1 against its satin finish, as non-text marks need.
+  dark: ['#5b9cf5', '#f0806a', '#5fcf9a', '#c58af0', '#eebd4c', '#4fc9d6'],
+  light: ['#2f6fd6', '#c84a31', '#1d7f51', '#9450c9', '#93690a', '#127784'],
+}
+
 const solid: Record<Appearance, Tokens> = {
   dark: {
     chassis: '#1a1b1e', edge: '#ffffff29', primary: '#fffffff5', secondary: '#ffffffa3', tertiary: '#ffffff7a',
@@ -214,6 +224,7 @@ export function styleVariables(style: DisplayStyle): Record<string, string> {
     '--hd2-led-glow': !glows ? 'none' : `0 0 6px ${withAlpha(style.keyColor, 0.8)}`,
   }
   for (const [name, value] of Object.entries(tokens)) if (name !== 'chassis' && name !== 'well') vars[`--hd2-${kebab(name)}`] = value
+  seriesColors[style.appearance].forEach((value, index) => { vars[`--hd2-series-${index}`] = value })
   for (const [name, value] of Object.entries(drawerParts[style.surface][style.appearance])) vars[`--hd2-drawer-${kebab(name)}`] = value
   for (const [role, spec] of Object.entries(typeRoles)) vars[`--hd2-type-${role}`] = px(spec.size)
   for (const [size, value] of Object.entries(valueSizes)) vars[`--hd2-value-${size}`] = px(value)

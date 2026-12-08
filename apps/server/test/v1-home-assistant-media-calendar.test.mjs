@@ -118,10 +118,10 @@ test('Home Assistant calendar events map to calendar.events.v1 in the household 
   assert.equal(report.events[3].end, '2026-12-02T05:00:00.000Z')
   assert.equal(report.events[0].calendar, 'Family')
   assert.ok(validCalendar.safeParse(report).success)
-  const many = calendarReport(response(Array.from({ length: 30 }, (_, index) => ({
+  const many = calendarReport(response(Array.from({ length: 50 }, (_, index) => ({
     summary: 'Event ' + index, start: new Date(now + index * 60_000).toISOString(), end: new Date(now + index * 60_000 + 600_000).toISOString(),
   }))), 'calendar.family', 'Family', 'UTC', now)
-  assert.equal(many.events.length, 20)
+  assert.equal(many.events.length, 40)
   assert.deepEqual(calendarReport({ response: {} }, 'calendar.family', 'Family', 'UTC', now), { events: [] })
   assert.throws(() => calendarReport({}, 'calendar.family', 'Family', 'UTC', now))
 })
@@ -167,7 +167,7 @@ test('Home Assistant serves media players and calendars, reports playback change
   const get = fixture.serviceCalls.find(call => call.target.entity_id === 'calendar.family')
   assert.equal(get.service, 'get_events')
   assert.equal(get.return_response, true)
-  assert.equal(Date.parse(get.service_data.end_date_time) - Date.parse(get.service_data.start_date_time), 24 * 3600_000)
+  assert.equal(Date.parse(get.service_data.end_date_time) - Date.parse(get.service_data.start_date_time), 7 * 24 * 3600_000)
 
   // Playback starting is an event Smart rotate can use; a new track while playing is only an observation.
   fixture.stateChange('media_player.kitchen', speaker('playing', {}, '2026-11-30T09:00:01.000000+00:00'), speaker('paused'))

@@ -69,6 +69,12 @@ export function resolveColor(color: V2Color | undefined, context: Context, accen
   if (color === undefined) return accent ? accentColor : undefined
   if (color === 'accent') return accentColor
   if (typeof color === 'string') return `var(--hd2-${kebab(color)})`
+  if ('series' in color) {
+    // Tinted rendering is one colour throughout, so every series takes the accent there.
+    if (tinted) return accentColor
+    const index = evaluate(color.series, context.scope)
+    return `var(--hd2-series-${typeof index === 'number' && Number.isInteger(index) ? ((index % 6) + 6) % 6 : 0})`
+  }
   const palette = (name: string) => {
     const entry = context.manifest.palette?.[name]
     if (!entry) return undefined
@@ -330,7 +336,7 @@ function controlInputs(manifest: V2WidgetPackage) {
   const walk = (node: V2WidgetNode) => {
     if ('input' in node && 'action' in node) inputs.add(node.input)
     const children = 'children' in node ? node.children : 'content' in node && node.content ? node.content
-      : node.type === 'repeat' ? [node.template] : node.type === 'gridRepeat' ? [node.cell] : []
+      : node.type === 'repeat' ? [node.template, ...(node.groupBy ? [node.groupBy.heading] : [])] : node.type === 'gridRepeat' ? [node.cell] : []
     children.forEach(walk)
   }
   for (const layout of manifest.layouts) [layout.root, layout.ambient, layout.interactive].forEach(root => { if (root) walk(root) })

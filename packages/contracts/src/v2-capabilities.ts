@@ -612,14 +612,16 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
     },
   },
   {
-    // A calendar's upcoming events (HAK-130): at most 20 in the next 24 hours, earliest first. start and end are ISO
-    // 8601 times with an offset; an all-day event starts and ends at midnight in the household's time zone.
+    // A calendar's upcoming events (HAK-130): at most 40 in the next 7 days, earliest first. start and end are ISO
+    // 8601 times with an offset; an all-day event starts and ends at midnight in the household's time zone. A calendar
+    // set merges several calendars: each event's calendarIndex is its calendar's place in the set (for a stable colour),
+    // and calendars lists the set's calendar names in that order.
     name: 'calendar.events.v1',
     report: {
       type: 'object',
       properties: {
         events: {
-          type: 'array', maxItems: 20,
+          type: 'array', maxItems: 40,
           items: {
             type: 'object',
             properties: {
@@ -628,10 +630,12 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
               end: { type: 'string', maxLength: 40 },
               allDay: { type: 'boolean' },
               calendar: { type: 'string', maxLength: 120, nullable: true },
+              calendarIndex: { type: 'integer', minimum: 0, maximum: 7 },
             },
             required: ['title', 'start', 'end', 'allDay'],
           },
         },
+        calendars: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 120 } },
       },
       required: ['events'],
     },
