@@ -770,6 +770,13 @@
 [data-haku-display-theme][data-low-power] .hd2-ring-value,
 [data-haku-display-theme][data-low-power] .hd2-bar > span { transition: none; }
 
+/* A spinning glyph (a fan that is on): one turn every 2.4 s, still in low power and under reduced motion. */
+[data-haku-display-theme] .hd2-spin { display: inline-flex; flex: none; }
+@keyframes hd2-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: no-preference) {
+  [data-haku-display-theme]:not([data-low-power]) .hd2-spin { animation: hd2-spin 2.4s linear infinite; }
+}
+
 /* Layout options any widget can use (the Media catalog does). `grow` takes an equal share of what the stack leaves and
    may shrink below its content, so long text clips or scrolls rather than pushing its neighbours out. */
 [data-haku-display-theme] .hd2-stack > [data-grow] { flex: 1 1 0; min-width: 0; }

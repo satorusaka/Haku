@@ -72,6 +72,11 @@ export function projectedPosition(report: unknown, now = Date.now()) {
 }
 
 const coverPositionTolerance = 5
+/** A fan's speed step: Home Assistant rounds a percentage to the fan's nearest speed, so a speed confirms within one step. */
+const fanSpeedTolerance = (report: unknown) => {
+  const step = field(report, 'speedStep')
+  return typeof step === 'number' && step >= 1 && step <= 100 ? step : 1
+}
 
 /** Whether a group's report lists the member in the power asked for. */
 /** A warmth (kelvin, min, max) within 1.5% of the kelvin asked for, clamped to the light's range. */
@@ -105,6 +110,17 @@ const confirmations: Readonly<Record<string, (args: Record<string, unknown>, rep
   'light.control.v1/setWarmth': (args, report) => warmthConfirmed(args, field(report, 'warmth')),
   'light.warmth.v1/setWarmth': (args, report) => warmthConfirmed(args, report),
   'light.control.v1/setEffect': (args, report) => field(report, 'effect') === args.effect,
+  // Fans (ADR-033 amendment, fans): a speed confirms within the fan's speed step (many fans have 3 to 6 speeds, and
+  // Home Assistant rounds a percentage to the nearest); speed 0 confirms as off, and a fan without a speed confirms on.
+  'fan.control.v1/setPower': (args, report) => field(report, 'isOn') === args.isOn,
+  'fan.control.v1/setSpeed': (args, report) => args.speed === 0
+    ? field(report, 'isOn') === false
+    : field(report, 'isOn') === true && (field(field(report, 'supports'), 'speed') === false
+      || (typeof field(report, 'speed') === 'number' && Math.abs((field(report, 'speed') as number) - (args.speed as number)) <= fanSpeedTolerance(report))),
+  'fan.control.v1/setPreset': (args, report) => field(report, 'preset') === args.preset,
+  'fan.control.v1/setOscillating': (args, report) => field(report, 'oscillating') === args.oscillating,
+  'fan.control.v1/setDirection': (args, report) => field(report, 'direction') === args.direction,
+  'fan.control.v1/setMemberPower': memberConfirmed,
   // A group's member (ADR-033 amendment, groups) confirms when the group lists it in the state asked for.
   'control.power.v1/setMemberPower': memberConfirmed,
   'control.level.v1/setMemberPower': memberConfirmed,

@@ -1,5 +1,5 @@
 // Device parts for Home Assistant entities (ADR-036): a climate unit's mode, preset, fan, swing and target, a fan's
-// preset, a media player's volume, each a resource of its own with one generic capability. Pure functions over an
+// preset, oscillation and direction, a media player's volume, each a resource of its own with one generic capability. Pure functions over an
 // entity's state, so the session and its tests share them.
 
 import { climateOptionIcons, type V2IconName } from '@haku/contracts'
@@ -16,6 +16,9 @@ const hvacModes = ['off', 'heat', 'cool', 'heat_cool', 'auto', 'dry', 'fan_only'
 const climateTarget = 1
 const volumeSet = 4
 const volumeMute = 8
+// Fan OSCILLATE and DIRECTION.
+const fanOscillate = 2
+const fanDirection = 4
 
 const domainOf = (value: PartState) => value.entity_id.slice(0, value.entity_id.indexOf('.'))
 const features = (value: PartState) => {
@@ -84,6 +87,8 @@ const fanModes: Record<string, ModePart> = {
     labels: { auto: 'Auto', sleep: 'Sleep', nature: 'Nature', breeze: 'Breeze', eco: 'Eco', boost: 'Boost', quiet: 'Quiet' },
   },
 }
+/** A fan's direction as a mode part: Home Assistant lists no options for it, so the two are fixed. */
+const fanDirections = ['forward', 'reverse'] as const
 const modesByDomain: Record<string, Record<string, ModePart>> = { climate: climateModes, fan: fanModes }
 
 /** The entity's mode row of that name, when its domain has one. */
@@ -99,6 +104,8 @@ export function deviceParts(value: PartState): DevicePart[] {
   for (const [name, mode] of Object.entries(modesByDomain[domain] ?? {})) {
     if (options(value.attributes[mode.list], mode.allowed).length) parts.push({ name, label: mode.label, capability: 'control.mode.v1' })
   }
+  if (domain === 'fan' && features(value) & fanOscillate) parts.push({ name: 'oscillating', label: 'Oscillate', capability: 'control.power.v1' })
+  if (domain === 'fan' && features(value) & fanDirection) parts.push({ name: 'direction', label: 'Direction', capability: 'control.mode.v1' })
   if (domain === 'climate' && features(value) & climateTarget) parts.push({ name: 'temperature', label: 'Target temperature', capability: 'control.number.v1' })
   if (domain === 'media_player' && features(value) & volumeSet) parts.push({ name: 'volume', label: 'Volume', capability: 'control.level.v1' })
   return parts
@@ -120,6 +127,16 @@ export function partReport(name: string, value: PartState, target?: ClimateTarge
     const labels = named(mode.labels)
     return { mode: typeof current === 'string' && modes.includes(current) ? current : null, modes, ...(icons ? { icons } : {}), ...(labels ? { labels } : {}) }
   }
+  if (name === 'oscillating' && domainOf(value) === 'fan') {
+    return typeof attributes.oscillating === 'boolean' ? { isOn: attributes.oscillating } : null
+  }
+  if (name === 'direction' && domainOf(value) === 'fan') {
+    const direction = attributes.direction
+    return {
+      mode: fanDirections.includes(direction as typeof fanDirections[number]) ? direction : null, modes: [...fanDirections],
+      icons: { forward: 'arrow-right', reverse: 'arrow-left' }, labels: { forward: 'Forward', reverse: 'Reverse' },
+    }
+  }
   if (name === 'temperature' && target) {
     return target.value === null ? null : { value: target.value, min: target.min, max: target.max, step: target.step, unit: target.unit }
   }
@@ -139,6 +156,14 @@ export function partService(name: string, action: string, args: Record<string, u
     const chosen = action === 'setMode' ? only(args, 'mode') : undefined
     return typeof chosen === 'string' && options(value.attributes[mode.list], mode.allowed).includes(chosen)
       ? { domain: domainOf(value), service: mode.service, service_data: { [mode.field]: chosen } } : undefined
+  }
+  if (name === 'oscillating') {
+    const isOn = action === 'setPower' ? only(args, 'isOn') : undefined
+    return typeof isOn === 'boolean' ? { domain: 'fan', service: 'oscillate', service_data: { oscillating: isOn } } : undefined
+  }
+  if (name === 'direction') {
+    const chosen = action === 'setMode' ? only(args, 'mode') : undefined
+    return fanDirections.includes(chosen as typeof fanDirections[number]) ? { domain: 'fan', service: 'set_direction', service_data: { direction: chosen } } : undefined
   }
   if (name === 'temperature') {
     const chosen = action === 'setValue' ? only(args, 'value') : undefined
