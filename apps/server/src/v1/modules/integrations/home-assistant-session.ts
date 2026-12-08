@@ -65,6 +65,7 @@ const state = z.object({
     source: z.unknown().optional(), app_name: z.unknown().optional(), entity_picture: z.unknown().optional(),
     media_duration: z.unknown().optional(), media_position: z.unknown().optional(), media_position_updated_at: z.unknown().optional(),
     volume_level: z.unknown().optional(), is_volume_muted: z.unknown().optional(),
+    shuffle: z.unknown().optional(), repeat: z.unknown().optional(), source_list: z.unknown().optional(),
     hvac_modes: z.unknown().optional(), hvac_action: z.unknown().optional(), current_temperature: z.unknown().optional(),
     temperature: z.unknown().optional(), min_temp: z.unknown().optional(), max_temp: z.unknown().optional(),
     target_temp_step: z.unknown().optional(), fan_mode: z.unknown().optional(), fan_modes: z.unknown().optional(),
@@ -174,13 +175,59 @@ const mediaFeatures = { pause: 1, seek: 2, setVolume: 4, previous: 16, next: 32,
 // Home Assistant's TURN_ON (128) and TURN_OFF (256): Haku offers power only when the player has both.
 const mediaPowerBits = 128 | 256
 
+// SELECT_SOURCE, SHUFFLE_SET and REPEAT_SET.
+const mediaSourceBit = 2048
+const mediaShuffleBit = 32768
+const mediaRepeatBit = 262144
+const repeatModes = ['off', 'all', 'one'] as const
+/** The most inputs a report lists. */
+export const maximumMediaSources = 16
+
 function mediaFeatureSet(value: HomeAssistantState) {
   const features = value.attributes.supported_features
   const bits = typeof features === 'number' && Number.isSafeInteger(features) && features >= 0 ? features : 0
   return {
     ...Object.fromEntries(Object.entries(mediaFeatures).map(([action, bit]) => [action, (bits & bit) !== 0])) as Record<keyof typeof mediaFeatures, boolean>,
     setPower: (bits & mediaPowerBits) === mediaPowerBits,
+    shuffle: (bits & mediaShuffleBit) !== 0,
+    repeat: (bits & mediaRepeatBit) !== 0,
+    source: (bits & mediaSourceBit) !== 0 && mediaSources(value).length > 0,
   }
+}
+
+/** The inputs a player lists (source_list), as text that fits a report, at most 16. */
+export function mediaSources(value: HomeAssistantState) {
+  const listed = Array.isArray(value.attributes.source_list) ? value.attributes.source_list : []
+  const sources: string[] = []
+  for (const item of listed) {
+    if (typeof item !== 'string' || !item.trim() || item.length > 120 || /[\p{Cc}\p{Cs}]/u.test(item) || sources.includes(item)) continue
+    sources.push(item)
+    if (sources.length === maximumMediaSources) break
+  }
+  return sources
+}
+
+/**
+ * Shuffle, repeat and source for a media player (media.playback.v1 setShuffle, setRepeat and setSource) as Home
+ * Assistant services, or undefined when the player doesn't take the action or the arguments don't fit. A source must
+ * be one the player lists.
+ */
+export function mediaOptionService(action: string, args: Record<string, unknown>, value: HomeAssistantState) {
+  const keys = Object.keys(args)
+  const supports = mediaFeatureSet(value)
+  if (action === 'setShuffle') {
+    return supports.shuffle && keys.length === 1 && typeof args.shuffle === 'boolean'
+      ? { domain: 'media_player', service: 'shuffle_set', service_data: { shuffle: args.shuffle } } : undefined
+  }
+  if (action === 'setRepeat') {
+    return supports.repeat && keys.length === 1 && repeatModes.includes(args.repeat as typeof repeatModes[number])
+      ? { domain: 'media_player', service: 'repeat_set', service_data: { repeat: args.repeat } } : undefined
+  }
+  if (action === 'setSource') {
+    return supports.source && keys.length === 1 && typeof args.source === 'string' && mediaSources(value).includes(args.source)
+      ? { domain: 'media_player', service: 'select_source', service_data: { source: args.source } } : undefined
+  }
+  return undefined
 }
 
 function mediaState(value: HomeAssistantState) {
@@ -217,7 +264,12 @@ export function mediaReport(value: HomeAssistantState) {
     title: track ? reportText(attributes.media_title, 256) : null,
     artist: track ? reportText(attributes.media_artist, 256) : null,
     album: track ? reportText(attributes.media_album_name, 256) : null,
-    source: reportText(attributes.source ?? attributes.app_name, 120),
+    source: reportText(attributes.source, 120),
+    sources: mediaSources(value),
+    app: reportText(attributes.app_name, 120),
+    shuffle: typeof attributes.shuffle === 'boolean' ? attributes.shuffle : null,
+    repeat: repeatModes.includes(attributes.repeat as typeof repeatModes[number]) ? attributes.repeat as typeof repeatModes[number] : null,
+    repeatModes: mediaFeatureSet(value).repeat ? [...repeatModes] : [],
     artwork: track ? artworkReference(value.entity_id, attributes.entity_picture) : null,
     duration: track ? seconds(attributes.media_duration) : null,
     position,
@@ -1085,6 +1137,9 @@ export async function connectHomeAssistant(
     if (resource.capability === media && action === 'setPower') {
       return mediaFeatureSet(resource.state).setPower && typeof args.isOn === 'boolean' && Object.keys(args).length === 1
         ? { domain: 'media_player', service: args.isOn ? 'turn_on' : 'turn_off' } : undefined
+    }
+    if (resource.capability === media && (action === 'setShuffle' || action === 'setRepeat' || action === 'setSource')) {
+      return mediaOptionService(action, args, resource.state)
     }
     if (resource.capability !== media || !Object.hasOwn(mediaFeatures, action) || !mediaFeatureSet(resource.state)[action as keyof typeof mediaFeatures]) {
       return undefined

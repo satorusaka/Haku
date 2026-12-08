@@ -492,7 +492,15 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
         title: { type: 'string', maxLength: 256, nullable: true },
         artist: { type: 'string', maxLength: 256, nullable: true },
         album: { type: 'string', maxLength: 256, nullable: true },
+        // The player's input: an HDMI port on a TV, Line-in or TV on a speaker, the Connect device on Spotify. sources lists
+        // the inputs it can switch to (up to 16), for setSource. app is the app playing, which can't be picked.
         source: { type: 'string', maxLength: 120, nullable: true },
+        sources: { type: 'array', maxItems: 16, items: { type: 'string', maxLength: 120 } },
+        app: { type: 'string', maxLength: 120, nullable: true },
+        // Shuffle and repeat, when the player reports them. repeatModes lists the repeat modes it cycles through.
+        shuffle: { type: 'boolean', nullable: true },
+        repeat: { type: 'string', maxLength: 8, enum: ['off', 'all', 'one'], nullable: true },
+        repeatModes: { type: 'array', maxItems: 3, items: { type: 'string', maxLength: 8, enum: ['off', 'all', 'one'] } },
         artwork: { type: 'string', maxLength: 1024, nullable: true },
         duration: { type: 'number', minimum: 0, maximum: 604800, nullable: true },
         position: { type: 'number', minimum: 0, maximum: 604800, nullable: true },
@@ -505,6 +513,8 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
             previous: { type: 'boolean' }, setVolume: { type: 'boolean' }, setPower: { type: 'boolean' },
             // The player can jump to a position (HAK-161). Optional, so reports from before seek stay valid.
             seek: { type: 'boolean' },
+            // Shuffle, repeat and switching the input. Optional, so earlier reports stay valid.
+            shuffle: { type: 'boolean' }, repeat: { type: 'boolean' }, source: { type: 'boolean' },
           },
           required: ['play', 'pause', 'next', 'previous', 'setVolume'],
         },
@@ -520,6 +530,10 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
       setPower: { args: { type: 'object', properties: { isOn: { type: 'boolean' } }, required: ['isOn'] } },
       // Jumps to a position in the current item, in seconds (HAK-161).
       seek: { args: { type: 'object', properties: { position: { type: 'number', minimum: 0, maximum: 604800 } }, required: ['position'] } },
+      setShuffle: { args: { type: 'object', properties: { shuffle: { type: 'boolean' } }, required: ['shuffle'] } },
+      setRepeat: { args: { type: 'object', properties: { repeat: { type: 'string', maxLength: 8, enum: ['off', 'all', 'one'] } }, required: ['repeat'] } },
+      // Switches to one of the inputs in sources.
+      setSource: { args: { type: 'object', properties: { source: { type: 'string', maxLength: 120 } }, required: ['source'] } },
     },
   },
   {

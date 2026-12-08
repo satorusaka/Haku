@@ -8,6 +8,7 @@ import { ShaderThumbs } from './shader-thumbs.tsx'
 import { BuiltinsFixture } from './builtins-fixture.tsx'
 import { CoversFixture } from './covers-fixture.tsx'
 import { LightsFixture } from './lights-fixture.tsx'
+import { MediaFixture } from './media-fixture.tsx'
 import { DrawerFixture, type DrawerPage } from './drawer-fixture.tsx'
 import { PagingFixture } from './paging-fixture.tsx'
 import { SettingsFixture } from './settings-fixture.tsx'
@@ -28,6 +29,7 @@ const keyColor = params.get('key') ?? undefined
 // /display/fixture?paging swipes three pages through the real pager (display paging plan); &lowPower turns Low power on, &inPane draws page backgrounds in their panes, &withSettings adds Settings.
 // /display/fixture?settings draws the Settings page at the window's size; add &light, or &dialog for Unpair.
 // /display/fixture?covers&theme=solid-dark shows Blind, Cover and Garage door in each state.
+// /display/fixture?mediaOptions&theme=solid-dark shows Media at each size with shuffle, repeat and Playing from; &only=4x4 for one size.
 // /display/fixture?lights&theme=solid-dark shows Light and Warmth across the warmth range; long-press a Light for its drawer.
 // /display/fixture?drawer&theme=solid-dark&page=root opens the More drawer (HAK-143); page is root, list, long, one or track.
 createRoot(document.getElementById('app')!).render(params.has('settings') ? <SettingsFixture light={params.has('light')} dialog={params.has('dialog')} paged={params.has('paged')} backdrop={params.has('backdrop')} />
@@ -37,6 +39,7 @@ createRoot(document.getElementById('app')!).render(params.has('settings') ? <Set
   : params.has('iconReview') ? <HomeFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} tiles={iconReviewTiles(!params.has('off'))} />
   : params.has('home') ? <HomeFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} keyColor={keyColor} lowPower={params.has('lowPower')} cornerScale={Number(params.get('corners') ?? 1)} />
   : params.has('climate') ? <HomeFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} keyColor={keyColor} tiles={climateTiles} />
+  : params.has('mediaOptions') ? <MediaFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} only={params.get('only') ?? undefined} />
   : params.has('media') ? <HomeFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} keyColor={keyColor} lowPower={params.has('lowPower')}
     tiles={mediaTiles(params.has('idle') ? 'idle' : params.has('long') ? 'long' : 'playing', params.get('artwork'))} width={1280} height={520} />
   : params.has('drawer') ? <DrawerFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} page={(params.get('page') ?? 'root') as DrawerPage} paged={params.has('paged')} />

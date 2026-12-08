@@ -1,4 +1,5 @@
-import { and, bind, Button, defineWidget, eq, fallback, HStack, Icon, Image, join, Label, not, setting, Slider, Spacer, templates, text, Title, toggle, VStack } from '../src/index.ts'
+import { and, bind, Button, Caption, Choice, defineWidget, DrawerLevel, DrawerToggle, eq, fallback, HStack, Image, join, Label, More, not, Section, setting, Slider, Spacer, templates, text, Title, toggle, VStack } from '../src/index.ts'
+import type { V2WidgetNode } from '../src/index.ts'
 
 const idle = eq(bind('media.state'), 'idle')
 const title = fallback(bind('media.title'), 'Nothing playing')
@@ -10,8 +11,8 @@ const artistOrStatus = [
   Label(status, { ...singleLine, when: status }),
   Label(artist, { ...singleLine, when: and(not(status), not(idle), artist) }),
 ]
-const details = (options: { grow?: boolean, align?: 'center', gap?: number } = {}) =>
-  VStack([Title(title, singleLine), ...artistOrStatus], { id: 'track-details', gap: 0, ...options })
+const details = (options: { grow?: boolean, align?: 'center', gap?: number } = {}, top: V2WidgetNode[] = []) =>
+  VStack([...top, Title(title, singleLine), ...artistOrStatus], { id: 'track-details', gap: 0, ...options })
 const artwork = Image(bind('media.artwork'), { fit: 'fill' })
 const next = templates.mediaSkip('media', 'next')
 const playPause = templates.mediaPlayPause('media')
@@ -21,32 +22,74 @@ const transport = templates.mediaTransport('media')
 // where a drag lands. The compact layouts keep a read-only bar: they have no times to show, and no room for a 44 px
 // scrub band beside their transport.
 const progress = (showTimes = false) => templates.mediaProgress('media', showTimes, { seek: showTimes })
-// Power and more flank the transport in secondary, a step below the glyphs you reach for most. More has no action yet:
-// it draws the glyph only, with no target.
+// Power and More flank the transport in secondary, a step below the glyphs you reach for most. More opens the drawer.
 const power = Button('media', 'setPower', {
   icon: { name: 'power' }, color: 'secondary', args: { isOn: not(bind('media.isOn')) },
   when: and(setting('powerButton'), bind('media.supports.setPower')),
 })
-const more = Icon('more-horizontal', { color: 'secondary' })
-// Power, the transport and more across the row; equal slots either side keep the transport in the middle.
-const controls = (inset = 0) => HStack([
-  HStack([power], { gap: 0, grow: true }), transport, HStack([more], { gap: 0, grow: true, justify: 'end' }),
-], { id: 'player-controls', gap: 0, ...(inset ? { inset } : {}) })
+const more = More({ id: 'more' })
+// Shuffle and repeat sit either side of the transport on the larger sizes, lit in accent while on and in tertiary while
+// off: on an artwork tint the accent is white, so the off state has to step down further than secondary to read as off.
+// Repeat cycles off, all, one; one shows the glyph with its 1. Each hides when the player doesn't take it.
+const shuffle = bind('media.shuffle')
+const repeat = bind('media.repeat')
+const shuffleButton = HStack([
+  Button('media', 'setShuffle', { icon: { name: 'shuffle' }, color: 'tertiary', args: { shuffle: true }, when: not(eq(shuffle, true)) }),
+  Button('media', 'setShuffle', { icon: { name: 'shuffle' }, color: 'accent', args: { shuffle: false }, when: eq(shuffle, true) }),
+], { id: 'shuffle', gap: 0, when: bind('media.supports.shuffle') })
+const repeatButton = HStack([
+  Button('media', 'setRepeat', { icon: { name: 'repeat' }, color: 'tertiary', args: { repeat: 'all' }, when: and(not(eq(repeat, 'all')), not(eq(repeat, 'one'))) }),
+  Button('media', 'setRepeat', { icon: { name: 'repeat' }, color: 'accent', args: { repeat: 'one' }, when: eq(repeat, 'all') }),
+  Button('media', 'setRepeat', { icon: { name: 'repeat-one' }, color: 'accent', args: { repeat: 'off' }, when: eq(repeat, 'one') }),
+], { id: 'repeat', gap: 0, when: bind('media.supports.repeat') })
+// Shuffle, the transport and repeat across the row, centred. Seven targets don't fit across a 4-column tile, so power
+// and More sit in the top corner instead (corner()).
+const controls = (inset = 0) => HStack([shuffleButton, transport, repeatButton], {
+  id: 'player-controls', gap: 1, justify: 'center', ...(inset ? { inset } : {}),
+})
+// Power and More, top right beside the heading.
+const corner = HStack([power, more], { id: 'corner', gap: 0 })
+// "Playing from": the app, else the input (Spotify, HDMI 1). Read-only; the Source row in the drawer switches it. The
+// Owner can hide it (on by default), and it hides when the player reports neither.
+const from = fallback(bind('media.app'), bind('media.source'))
+const playingFrom = () => Caption(from, { ...singleLine, case: 'original', color: 'secondary', when: and(setting('sourceLabel'), from) })
 // The title and artist on one line, the player's name (or the widget's status) under it.
 const heading = VStack([
+  playingFrom(),
   Title(join(' — ', title, artist), singleLine),
   Label(status, { ...singleLine, when: status }),
   Label(player, { ...singleLine, when: not(status) }),
-], { id: 'heading', gap: 0.5 })
+], { id: 'heading', gap: 0.5, grow: true })
 // A groove with its glyphs at the ends: 16 px, 10 px from the groove, outside the drag area.
 const volume = Slider('media', 'setVolume', bind('media.volume'), { min: 0, max: 100 }, {
   id: 'volume', presentation: 'groove', icons: { low: { name: 'volume-low' }, high: { name: 'volume-high' } }, when: bind('media.supports.setVolume'),
 })
 
+// The More drawer (Haku DS Media drawer on "Widget language v2"): power and volume, the input (only when the player lists
+// inputs), shuffle and repeat. Switching the
+// input happens only here, never on the tile.
+const field = (name: string) => bind(`media.${name}`)
+const drawer = {
+  sections: [
+    // A drawer holds at most four sections, so volume shares power's.
+    Section(undefined, [
+      DrawerToggle('Power', 'media', 'setPower', field('isOn'), { when: field('supports.setPower') }),
+      DrawerLevel('Volume', 'media', 'setVolume', field('volume'), { min: 0, max: 100 }, { unit: '%', when: field('supports.setVolume') }),
+    ]),
+    Section('Source', [Choice('Source', 'media', 'setSource', field('source'), 'media.sources')], { when: field('supports.source') }),
+    Section(undefined, [DrawerToggle('Shuffle', 'media', 'setShuffle', field('shuffle'), { icon: 'shuffle' })], { when: field('supports.shuffle') }),
+    Section('Repeat', [Choice('Repeat', 'media', 'setRepeat', field('repeat'), 'media.repeatModes', {
+      labels: { off: 'Off', all: 'All', one: 'One' },
+      icons: { off: 'repeat', all: 'repeat', one: 'repeat-one' },
+    })], { when: field('supports.repeat') }),
+  ],
+}
+
 export default defineWidget({
-  key: 'haku.media', release: '4.4.0', title: 'Media',
+  key: 'haku.media', release: '4.5.0', title: 'Media',
   inputs: { media: 'media.playback.v1' },
-  settings: { label: text('Name', 'Now playing'), powerButton: toggle('Power button', true) },
+  settings: { label: text('Name', 'Now playing'), powerButton: toggle('Power button', true), sourceLabel: toggle('Playing from', true) },
+  drawer,
   palette: templates.mediaPalette,
   container: templates.mediaContainer('media'),
   layouts: {
@@ -62,15 +105,25 @@ export default defineWidget({
     ], { gap: 1.5, align: 'stretch' }),
     '4x1': {
       padding: 2.5,
-      root: HStack([artwork, details({ grow: true }), HStack([playPause, next], { id: 'compact-transport', gap: 0, justify: 'end', inset: 3 })], { gap: 3 }),
+      root: HStack([artwork, details({ grow: true }), HStack([playPause, next, more], { id: 'compact-transport', gap: 0, justify: 'end', inset: 3 })], { gap: 3 }),
     },
-    '4x2': templates.Media({ input: 'media' })['4x2'],
+    // The catalog's 4×2 (templates.Media) with More beside the title: shuffle, repeat and the input live in the drawer.
+    '4x2': HStack([
+      artwork,
+      VStack([
+        HStack([details({ grow: true }), more], { gap: 1, align: 'start' }),
+        Spacer(),
+        HStack([transport], { gap: 0, justify: 'center' }),
+        Spacer(),
+        progress(),
+      ], { gap: 0, align: 'stretch' }),
+    ], { gap: 3.5, align: 'stretch' }),
     '4x4': {
       // 16 px on every side; the controls row sits 8 px further in, as in 4×6.
       padding: 4,
       background: { kind: 'image', source: { bind: 'media.artwork' }, scrim: 'edges', when: not(idle) },
       root: VStack([
-        heading,
+        HStack([heading, corner], { gap: 2, align: 'start' }),
         Spacer(),
         // The controls and the bar's scrub band sit 44 px apart, centre to centre, so their targets meet without overlapping.
         VStack([controls(2), progress(true)], { gap: 7.5, align: 'stretch' }),
@@ -81,7 +134,7 @@ export default defineWidget({
       root: HStack([
         artwork,
         VStack([
-          VStack([heading, progress(true)], { gap: 6, align: 'stretch' }),
+          VStack([HStack([heading, corner], { gap: 2, align: 'start' }), progress(true)], { gap: 6, align: 'stretch' }),
           // The free height splits 1 : 2 around the controls, so their glyphs sit about midway between the progress bar
           // and the volume groove, with the times hanging under the bar. The volume ends at the artwork's bottom edge.
           Spacer(),
@@ -96,9 +149,12 @@ export default defineWidget({
       root: VStack([
         VStack([Image(bind('media.artwork'), { fit: 'fill', aspect: 'square' })], { id: 'cover', gap: 0, grow: true }),
         VStack([
-          // 14 px between the text and the bar and between the times and the glyphs. The glyphs and the groove sit
+          // Power and More flank the text, from its top. 20 px between the text and the bar, so their targets clear the
+          // bar's scrub band, and 14 px between the times and the glyphs. The glyphs and the groove sit
           // 44 px apart, centre to centre, so their targets meet without overlapping.
-          VStack([details({ align: 'center', gap: 0.5 }), progress(true)], { gap: 3.5, align: 'stretch' }),
+          VStack([HStack([
+            HStack([power], { gap: 0, grow: true }), details({ align: 'center', gap: 0.5 }, [playingFrom()]), HStack([more], { gap: 0, grow: true, justify: 'end' }),
+          ], { gap: 1, align: 'start' }), progress(true)], { gap: 5, align: 'stretch' }),
           VStack([
             controls(),
             volume,
@@ -110,9 +166,12 @@ export default defineWidget({
   preview: {
     inputs: {
       media: {
-        state: 'playing', title: 'Night Drive', artist: 'Analog Coast', album: 'Coastlines', source: 'Kitchen speaker',
+        state: 'playing', title: 'Night Drive', artist: 'Analog Coast', album: 'Coastlines', source: 'Line-in',
+        sources: ['Line-in', 'TV', 'Spotify Connect'], app: 'Spotify', shuffle: true, repeat: 'off', repeatModes: ['off', 'all', 'one'],
         artwork: null, duration: 248, position: 100, positionAt: '2026-11-30T09:00:00.000Z', volume: 35,
-        isOn: true, supports: { play: true, pause: true, next: true, previous: true, setVolume: true, setPower: true, seek: true },
+        isOn: true, supports: {
+          play: true, pause: true, next: true, previous: true, setVolume: true, setPower: true, seek: true, shuffle: true, repeat: true, source: true,
+        },
       },
     },
   },

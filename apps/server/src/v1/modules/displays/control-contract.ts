@@ -124,6 +124,9 @@ const confirmations: Readonly<Record<string, (args: Record<string, unknown>, rep
   'media.playback.v1/pause': (_args, report) => field(report, 'state') === 'paused',
   'media.playback.v1/setVolume': (args, report) => field(report, 'volume') === args.volume,
   'media.playback.v1/setPower': (args, report) => field(report, 'isOn') === args.isOn,
+  'media.playback.v1/setShuffle': (args, report) => field(report, 'shuffle') === args.shuffle,
+  'media.playback.v1/setRepeat': (args, report) => field(report, 'repeat') === args.repeat,
+  'media.playback.v1/setSource': (args, report) => field(report, 'source') === args.source,
   'media.playback.v1/seek': (args, report) => {
     const position = projectedPosition(report)
     return position !== null && Math.abs(position - (args.position as number)) <= seekToleranceSeconds

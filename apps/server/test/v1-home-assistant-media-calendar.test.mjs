@@ -4,7 +4,7 @@ import { networkInterfaces } from 'node:os'
 import test from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { v2ReportValidator, v2StandardCapabilities } from '@haku/contracts'
-import { calendarReport, connectHomeAssistant, mediaReport, reportText } from '../src/v1/modules/integrations/home-assistant-session.ts'
+import { calendarReport, connectHomeAssistant, mediaOptionService, mediaReport, reportText } from '../src/v1/modules/integrations/home-assistant-session.ts'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
 
 const address = Object.values(networkInterfaces()).flat().find(item =>
@@ -35,8 +35,10 @@ test('a Home Assistant media player maps to media.playback.v1 without its access
   const playing = mediaReport(speaker('playing'))
   assert.deepEqual(playing, {
     state: 'playing', isOn: true, title: 'Blue in Green', artist: 'Miles Davis', album: 'Kind of Blue', source: 'Spotify',
+    sources: [], app: null, shuffle: null, repeat: null, repeatModes: [],
     artwork: '/api/media_player_proxy/media_player.kitchen?cache=4f2a', duration: 337, position: 12.5,
-    positionAt: '2026-11-30T09:00:00.000Z', volume: 35, supports: { pause: true, seek: true, setVolume: true, previous: true, next: true, play: true, setPower: false },
+    positionAt: '2026-11-30T09:00:00.000Z', volume: 35,
+    supports: { pause: true, seek: true, setVolume: true, previous: true, next: true, play: true, setPower: false, shuffle: false, repeat: false, source: false },
   })
   assert.ok(validMedia.safeParse(playing).success)
   assert.equal(mediaReport(speaker('buffering')).state, 'playing')
@@ -56,11 +58,43 @@ test('a Home Assistant media player maps to media.playback.v1 without its access
   }))
   assert.equal(odd.title.length, 256)
   assert.deepEqual([odd.volume, odd.duration, odd.position, odd.positionAt], [null, null, null, null])
-  assert.deepEqual(odd.supports, { pause: false, seek: false, setVolume: false, previous: false, next: false, play: false, setPower: false })
+  assert.deepEqual(odd.supports, { pause: false, seek: false, setVolume: false, previous: false, next: false, play: false, setPower: false, shuffle: false, repeat: false, source: false })
   assert.match(odd.artwork, /^\/api\/media_player_proxy\/media_player\.kitchen\?cache=[0-9a-f]{32}$/, 'remote pictures go through the proxy too')
   assert.ok(!odd.artwork.includes('abc'))
   assert.ok(validMedia.safeParse(odd).success)
   assert.equal(reportText('😀'.repeat(3), 5), '😀😀', 'text is cut at whole characters')
+})
+
+test('a Home Assistant media player reports its inputs, app, shuffle and repeat, and takes them as services', () => {
+  const features = 1 | 16384 | 2048 | 32768 | 262144
+  const tv = speaker('playing', {
+    supported_features: features, source: 'HDMI 1', app_name: 'Netflix', shuffle: true, repeat: 'all',
+    source_list: ['HDMI 1', 'HDMI 2', 'HDMI 1', 42, '', 'TV\u0007', ...Array.from({ length: 20 }, (_, index) => `Input ${index}`)],
+  })
+  const report = mediaReport(tv)
+  assert.equal(report.source, 'HDMI 1', 'the input, not the app')
+  assert.equal(report.app, 'Netflix')
+  assert.equal(report.sources.length, 16, 'at most 16 inputs')
+  assert.deepEqual(report.sources.slice(0, 3), ['HDMI 1', 'HDMI 2', 'Input 0'], 'duplicates, non-text and control characters are left out')
+  assert.deepEqual([report.shuffle, report.repeat, report.repeatModes], [true, 'all', ['off', 'all', 'one']])
+  assert.deepEqual([report.supports.shuffle, report.supports.repeat, report.supports.source], [true, true, true])
+  assert.ok(validMedia.safeParse(report).success)
+  // A player with no inputs listed can't switch, even with SELECT_SOURCE; one that only names its app reports it as the app.
+  const speakerOnly = mediaReport(speaker('playing', { supported_features: features, source: undefined, app_name: 'Spotify', repeat: 'sideways' }))
+  assert.deepEqual([speakerOnly.source, speakerOnly.app, speakerOnly.supports.source, speakerOnly.repeat], [null, 'Spotify', false, null])
+  assert.ok(validMedia.safeParse(speakerOnly).success)
+
+  assert.deepEqual(mediaOptionService('setShuffle', { shuffle: false }, tv), { domain: 'media_player', service: 'shuffle_set', service_data: { shuffle: false } })
+  assert.deepEqual(mediaOptionService('setRepeat', { repeat: 'one' }, tv), { domain: 'media_player', service: 'repeat_set', service_data: { repeat: 'one' } })
+  assert.deepEqual(mediaOptionService('setSource', { source: 'HDMI 2' }, tv), { domain: 'media_player', service: 'select_source', service_data: { source: 'HDMI 2' } })
+  for (const [action, args] of [['setSource', { source: 'HDMI 9' }], ['setRepeat', { repeat: 'twice' }], ['setShuffle', { shuffle: 'yes' }],
+    ['setShuffle', { shuffle: true, extra: 1 }], ['setSource', {}]]) {
+    assert.equal(mediaOptionService(action, args, tv), undefined, `${action} ${JSON.stringify(args)}`)
+  }
+  const plain = speaker('playing')
+  for (const [action, args] of [['setShuffle', { shuffle: true }], ['setRepeat', { repeat: 'all' }], ['setSource', { source: 'Spotify' }]]) {
+    assert.equal(mediaOptionService(action, args, plain), undefined, `a player without the feature refuses ${action}`)
+  }
 })
 
 test('Home Assistant calendar events map to calendar.events.v1 in the household time zone', () => {

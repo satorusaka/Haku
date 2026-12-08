@@ -124,9 +124,22 @@ test('media playback reports a track, a measured position and what the player su
   assert.equal(media.safeParse({ state: 'idle' }).success, false, 'supports is required')
   assert.equal(media.safeParse({ state: 'idle', volume: 101, supports }).success, false)
   assert.equal(media.safeParse({ state: 'idle', position: -1, supports }).success, false)
-  assert.deepEqual(Object.keys(v2StandardCapabilities['media.playback.v1'].actions), ['play', 'pause', 'next', 'previous', 'setVolume', 'setPower', 'seek'])
+  assert.deepEqual(Object.keys(v2StandardCapabilities['media.playback.v1'].actions), ['play', 'pause', 'next', 'previous', 'setVolume', 'setPower', 'seek', 'setShuffle', 'setRepeat', 'setSource'])
   assert.ok(media.safeParse({ state: 'idle', isOn: false, supports: { ...supports, setPower: true } }).success, 'power is optional')
   assert.ok(media.safeParse({ state: 'paused', supports: { ...supports, seek: true } }).success, 'seek is optional (HAK-161)')
+  // Shuffle, repeat and the input (HA round-out): optional, so earlier reports stay valid.
+  const options = {
+    state: 'playing', source: 'HDMI 1', sources: ['HDMI 1', 'HDMI 2', 'TV'], app: 'Netflix', shuffle: true, repeat: 'one',
+    repeatModes: ['off', 'all', 'one'], supports: { ...supports, shuffle: true, repeat: true, source: true },
+  }
+  assert.ok(media.safeParse(options).success)
+  assert.ok(media.safeParse({ ...options, shuffle: null, repeat: null, app: null }).success)
+  assert.equal(media.safeParse({ ...options, repeat: 'shuffle' }).success, false, 'repeat is off, all or one')
+  assert.equal(media.safeParse({ ...options, sources: Array(17).fill('TV') }).success, false, 'at most 16 inputs')
+  const actions = v2StandardCapabilities['media.playback.v1'].actions
+  assert.deepEqual(actions.setRepeat.args.properties.repeat.enum, ['off', 'all', 'one'])
+  assert.deepEqual(actions.setShuffle.args.required, ['shuffle'])
+  assert.deepEqual(actions.setSource.args.required, ['source'])
 })
 
 test('calendar events are a bounded, read-only list', () => {
