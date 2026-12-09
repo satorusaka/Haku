@@ -6,7 +6,8 @@ import { defaultDisplayStyle, StyledSurface, WidgetV2, type DisplayStyle, type D
 import builtins from '@haku/sdk/builtins'
 import { fixtureCapabilities, pages, type Theme } from './templates-fixture.tsx'
 
-const pitch = { x: (800 - 24 + 8) / 10, y: (480 - 24 + 8) / 6 }
+const zoom = Number(new URLSearchParams(location.search).get('zoom') ?? 100) / 100
+const pitch = { x: zoom * (800 - 24 + 8) / 10, y: zoom * (480 - 24 + 8) / 6 }
 const size = (cols: number, rows: number) => ({ width: cols * pitch.x - 8, height: rows * pitch.y - 8 })
 const ids = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const now = new Date('2026-12-07T09:01:40Z')
@@ -47,7 +48,7 @@ function Tile({ manifest, footprint, index, style, item }: { manifest: V2WidgetP
 
 export function MediaFixture({ theme = 'solid-dark', only }: { theme?: Theme; only?: string }) {
   const { style: partial, page } = pages[theme]
-  const style: DisplayStyle = { ...defaultDisplayStyle, ...partial }
+  const style: DisplayStyle = { ...defaultDisplayStyle, ...partial, cellPitch: defaultDisplayStyle.cellPitch * zoom }
   let index = 0
   return <StyledSurface style={style}>
     <div data-board={`media-${theme}`} style={{ display: 'grid', gap: 20, padding: 20, width: 2400, ...page }}>
