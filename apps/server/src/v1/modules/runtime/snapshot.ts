@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { v1ConfigurationSchema, v1SnapshotMaxBytes, v2StandardCapabilities } from '@haku/contracts'
+import { hoistGroupMembers, v1ConfigurationSchema, v1SnapshotMaxBytes, v2StandardCapabilities } from '@haku/contracts'
 import type { V1RuntimeInputState, V1RuntimeSnapshot, V1RuntimeWidgetState } from '@haku/contracts'
 import type { Pool, PoolClient } from 'pg'
 import { inV1Transaction } from '../../database.ts'
@@ -111,8 +111,12 @@ export function createRuntimeProjection(pool: Pool, observations?: ObservationCa
       }
       if (!revisionId) return { session, snapshot: null, integrationIds: [], configurationDigest: '' }
       const { configuration, packageVersions, bindings, widgets, capabilities } = await projectRevision(db, displayId, revisionId, observations)
+      // Each group's members go once, not in every input bound to the group.
+      const shared = hoistGroupMembers(configuration, packageVersions, widgets)
       const view = {
-        revisionId, configuration, widgets, navigation: smartRotate?.navigation(displayId, revisionId, configuration) ?? null,
+        revisionId, configuration, widgets: shared.widgets,
+        ...(Object.keys(shared.members).length ? { members: shared.members } : {}),
+        navigation: smartRotate?.navigation(displayId, revisionId, configuration) ?? null,
         definitions: packageVersions.map(version => ({ ...version, createdAt: version.createdAt.toISOString() })),
         ...(capabilities.length ? { capabilities } : {}),
       }

@@ -123,3 +123,20 @@ test('a sync for a new revision still marks loading', async () => {
   sync.receive(syncFrame('r2', 0))
   assert.equal(loadings(), 2)
 })
+
+test('v1 display synchronization puts a group\'s shared members back into the widgets bound to it', async () => {
+  const { sync, views, loads } = fixture()
+  const revisionId = randomUUID()
+  const group = randomUUID()
+  const configuration = { pages: [{ widgets: [{ id: 'w1', definitionId: 'switch', bindings: { power: group } }] }] }
+  const definitions = [{ definitionId: 'switch', package: { inputs: { power: { capability: 'control.power.v1' } } } }]
+  const members = on => ({ total: 2, on, items: [] })
+  const widgets = isOn => [{ instanceId: 'w1', inputs: { power: { availability: 'ready', receivedAt: '2026-12-10T00:00:00.000Z', value: { isOn } } }, availableActions: [] }]
+  sync.receive(syncFrame(revisionId, 1))
+  loads[0].resolve({ ...snapshot(revisionId, 1, widgets(false)), configuration, definitions, members: { [group]: members(0) } })
+  await tick()
+  assert.deepEqual(views.at(-1).widgets[0].inputs.power.value, { isOn: false, members: members(0) })
+  assert.equal(Object.hasOwn(views.at(-1), 'members'), false)
+  sync.receive({ ...stateFrame(revisionId, 2, widgets(true)), members: { [group]: members(2) } })
+  assert.deepEqual(views.at(-1).widgets[0].inputs.power.value, { isOn: true, members: members(2) })
+})
