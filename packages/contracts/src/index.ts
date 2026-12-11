@@ -22,10 +22,12 @@ export { climateOptionIcons } from './climate-option-icons.ts'
 export type { V2IconName } from './v2-icons.ts'
 export {
   v2ActionNameSchema, v2CapabilityDefinitionSchema, v2CapabilityLimits, v2CapabilityNameSchema, v2CapabilityRegistry, v2CapabilityReportMaxBytes, v2ReportValidator,
-  v2ControlArgument, v2ResolveField, v2SampleValue, v2StandardCapabilityDefinitions, v2ValueValidator, v2WeatherConditions, v2WorstCaseValue,
+  v2ControlArgument, v2ResolveField, v2SampleValue, v2StandardCapabilityDefinitions, v2ValueValidator, v2WeatherConditions, v2WorstCaseValue, v2GroupMembersSchema,
 } from './v2-capabilities.ts'
 export type { V2ArgumentsSchema, V2ArraySchema, V2CapabilityDefinition, V2ObjectSchema, V2ScalarSchema, V2ValueSchema } from './v2-capabilities.ts'
 export type { V2Axis, V2CapabilityContract, V2CapabilityRegistry, V2Color, V2Drawer, V2DrawerChoice, V2DrawerRow, V2Expression, V2IconRef, V2Shape, V2WidgetLayout, V2WidgetNode, V2WidgetPackage } from './v2-widgets.ts'
+export { hoistGroupMembers, v1GroupMemberCapabilities, withGroupMembers } from './v1-group-members.ts'
+export type { V1GroupMembers } from './v1-group-members.ts'
 export {
   v1CommandRequestSchema, v1CommandSchema, v1DisplayFrameMaxBytes, v1DisplayStreamSchema,
   v1DisplaySettingsSubprotocol, v1DisplaySubprotocol, v1ManualNavigationSchema, v1RuntimeSnapshotSchema, v1SmartRotateSignals,

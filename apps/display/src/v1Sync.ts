@@ -1,3 +1,4 @@
+import { withGroupMembers } from '@haku/contracts'
 import type { V1DisplayStreamFrame, V1RuntimeSnapshot } from '@haku/contracts'
 
 type SyncFrame = Extract<V1DisplayStreamFrame, { type: 'sync' }>
@@ -19,9 +20,10 @@ export function v1Sync(options: {
     pending = undefined
   }
 
+  // Snapshots and state frames carry each group's members once; the widgets on screen get them in their inputs.
   function apply(snapshot: V1RuntimeSnapshot, fresh: boolean) {
-    current = snapshot
-    options.apply(snapshot, fresh)
+    current = withGroupMembers(snapshot)
+    options.apply(current, fresh)
   }
 
   return {
@@ -36,7 +38,7 @@ export function v1Sync(options: {
             pending.state = frame
           }
         } else if (current?.revisionId === frame.revisionId && current.projectionVersion < frame.projectionVersion) {
-          apply({ ...current, projectionVersion: frame.projectionVersion, widgets: frame.widgets }, false)
+          apply({ ...current, projectionVersion: frame.projectionVersion, widgets: frame.widgets, members: frame.members }, false)
         }
         return
       }
@@ -64,7 +66,7 @@ export function v1Sync(options: {
         }
         const state = loading.state
         const complete = state && state.projectionVersion > snapshot.projectionVersion
-          ? { ...snapshot, projectionVersion: state.projectionVersion, widgets: state.widgets }
+          ? { ...snapshot, projectionVersion: state.projectionVersion, widgets: state.widgets, members: state.members }
           : snapshot
         if (complete.projectionVersion < loading.version) {
           options.failed()

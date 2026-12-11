@@ -120,7 +120,7 @@ export function registerDisplayStream(
         if (!latest || latest.revisionId !== revisionId || latest.digest !== configurationDigest || cleared) {
           send({ type: 'sync', revisionId, projectionVersion })
         } else if (snapshot && snapshot.projectionVersion !== latest.projectionVersion) {
-          send({ type: 'state', revisionId: snapshot.revisionId, projectionVersion, widgets: snapshot.widgets })
+          send({ type: 'state', revisionId: snapshot.revisionId, projectionVersion, widgets: snapshot.widgets, ...(snapshot.members ? { members: snapshot.members } : {}) })
         } else if (heartbeat) {
           send({ type: 'heartbeat' })
         }
