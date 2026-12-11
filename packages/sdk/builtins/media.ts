@@ -103,9 +103,10 @@ export default defineWidget({
       ], { id: 'thumbnail-row', gap: 3.5, align: 'stretch' }),
       Spacer(), details(), progress(),
     ], { gap: 1.5, align: 'stretch' }),
+    // No More at 4×1: the row has no room beside the transport; a long press opens the drawer.
     '4x1': {
       padding: 2.5,
-      root: HStack([artwork, details({ grow: true }), HStack([playPause, next, more], { id: 'compact-transport', gap: 0, justify: 'end', inset: 3 })], { gap: 3 }),
+      root: HStack([artwork, details({ grow: true }), HStack([playPause, next], { id: 'compact-transport', gap: 0, justify: 'end', inset: 3 })], { gap: 3 }),
     },
     // The catalog's 4×2 (templates.Media) with More beside the title: shuffle, repeat and the input live in the drawer.
     '4x2': HStack([
