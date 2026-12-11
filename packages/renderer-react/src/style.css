@@ -516,32 +516,40 @@
   -webkit-tap-highlight-color: transparent;
 }
 /* A glyph-only target (no presentation) is two thirds of a cell (ADR-032: three targets in 2u, as the Media board
-   spaces its transport), never under the 44 px floor, so a row of them reads as one group. At either end of a horizontal stack it reaches into the inset, so its glyph, not its target, lines up with
-   the content edge: a power button with the progress bar, a trailing next with the tile's end. */
+   spaces its transport), so a row of them reads as one group. At either end of a horizontal stack it reaches into the inset, so its glyph, not its target, lines up with
+   the content edge: a power button with the progress bar, a trailing next with the tile's end.
+   Touch floors never change layout (ADR-032): the box scales with the zoom like everything else in the tile, and where
+   it is under 44 px (75% zoom) the ::after below widens only the hit area, centred on the glyph. Laying out at the
+   floor overfilled Media's five-target rows at 75%, and the row squeezed play/pause off centre. */
 [data-haku-display-theme] .hd2-stack[data-axis="horizontal"] > .hd2-button:not([data-presentation]):has(> .hd2-icon:only-child) {
-  --hd2-glyph-target: max(44px, calc(var(--hd2-cell) * 2 / 3));
-  flex: none; width: var(--hd2-glyph-target);
-  /* In height it takes only its glyph's room: the 44 px target reaches past the row, so rows sit as close as their
-     glyphs and a top row's glyph lines up with the tile's inset (HAK-162). */
-  margin-block: calc((var(--hd2-icon) - 44px) / 2);
+  --hd2-glyph-target: calc(var(--hd2-cell) * 2 / 3);
+  position: relative; flex: none; width: var(--hd2-glyph-target); min-width: 0;
+  /* In height it takes only its glyph's room: the target (44 px at 100%) reaches 2.5u past the row, so rows sit as
+     close as their glyphs and a top row's glyph lines up with the tile's inset (HAK-162). */
+  height: calc(var(--hd2-icon) + var(--hd2-space) * 5); min-height: 0; margin-block: calc(var(--hd2-space) * -2.5);
 }
 /* A row made only of targets that fills the tile keeps its full height. */
-[data-haku-display-theme] .hd2 > .hd2-stack[data-axis="horizontal"]:not(:has(> :not(.hd2-button))) > .hd2-button { margin-block: 0; }
+[data-haku-display-theme] .hd2 > .hd2-stack[data-axis="horizontal"]:not(:has(> :not(.hd2-button))) > .hd2-button { height: auto; margin-block: 0; }
 [data-haku-display-theme] .hd2-stack[data-axis="horizontal"] > .hd2-button:not([data-presentation]):has(> .hd2-icon:only-child):first-child {
   margin-inline-start: calc((var(--hd2-icon) - var(--hd2-glyph-target)) / 2);
 }
 [data-haku-display-theme] .hd2-stack[data-axis="horizontal"] > .hd2-button:not([data-presentation]):has(> .hd2-icon:only-child):last-child {
   margin-inline-end: calc((var(--hd2-icon) - var(--hd2-glyph-target)) / 2);
 }
-/* The More button at the end of a tile's top row (HAK-143): its 44 px target, like the power chip it mirrors, sits as far
-   from the edge beside it (the tile's side, or a region's hairline) as from the tile's top, centred on the row. */
+/* The More button at the end of a tile's top row (HAK-143): its target (44 px at 100%, scaling with the zoom like the
+   power chip it mirrors) sits as far from the edge beside it (the tile's side, or a region's hairline) as from the
+   tile's top, centred on the row. */
 [data-haku-display-theme] .hd2-stack[data-axis="horizontal"]:first-child > .hd2-button[data-more]:not([data-presentation]):has(> .hd2-icon:only-child):last-child {
-  width: 44px; margin-inline-end: calc((var(--hd2-chip) - 44px) / 2);
+  width: calc(var(--hd2-chip) + var(--hd2-space)); margin-inline-end: calc(var(--hd2-space) / -2);
+}
+/* The hit area: at least 44 × 44 CSS px around the glyph, whatever the zoom. Where two overlap at 75%, the later wins. */
+[data-haku-display-theme] .hd2-stack[data-axis="horizontal"] > .hd2-button:not([data-presentation]):has(> .hd2-icon:only-child)::after {
+  content: ""; position: absolute; top: 50%; left: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);
 }
 /* In a top row that hangs from its top (no chip to centre on, as Media 4×2 beside its title), the glyph sits on the
    text's first line, half a glyph below the inset; it keeps the same distance from the trailing edge. */
 [data-haku-display-theme] .hd2-stack[data-axis="horizontal"][data-align="start"]:first-child > .hd2-button[data-more]:not([data-presentation]):has(> .hd2-icon:only-child):last-child {
-  margin-inline-end: calc((var(--hd2-icon) - 44px) / 2);
+  margin-inline-end: calc((var(--hd2-icon) - var(--hd2-chip) - var(--hd2-space)) / 2);
 }
 /* A target inside a nested row (play or pause in its own stack) reaches out only on the sides where that row meets
    its parent's edge, so it never overlaps its neighbours in the middle of a transport. */

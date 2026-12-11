@@ -37,6 +37,7 @@ const keyColor = params.get('key') ?? undefined
 // /display/fixture?forecast&theme=solid-dark shows Forecast at 4×2 and 4×4.
 // /display/fixture?mediaOptions&theme=solid-dark shows Media at each size with shuffle, repeat and Playing from; &only=4x4 for one size.
 // /display/fixture?lights&theme=solid-dark shows Light and Warmth across the warmth range; long-press a Light for its drawer.
+// ?builtins, ?mediaOptions, ?covers and ?lights take &zoom=75 (or 125, 150, 200) for the display zoom setting.
 // /display/fixture?drawer&theme=solid-dark&page=root opens the More drawer (HAK-143); page is root, list, long, one or track.
 createRoot(document.getElementById('app')!).render(params.has('settings') ? <SettingsFixture light={params.has('light')} dialog={params.has('dialog')} paged={params.has('paged')} backdrop={params.has('backdrop')} />
   : params.has('paging') ? <PagingFixture lowPower={params.has('lowPower')} fades={!params.has('inPane')} withSettings={params.has('withSettings')} />

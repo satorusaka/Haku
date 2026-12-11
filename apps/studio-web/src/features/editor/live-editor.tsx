@@ -302,8 +302,10 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, re
       } else if (!(cause instanceof RequestError) || cause.status >= 500 || cause.status === 426) {
         await checkPublication(review)
       } else {
-        setServerIssues(cause.problem.issues ?? [])
-        setPublishError(problemMessage(cause))
+        const issues = cause.problem.issues ?? []
+        setServerIssues(issues)
+        // Listed issues explain themselves; the message is for problems with none.
+        setPublishError(issues.length ? "" : problemMessage(cause))
       }
     } finally {
       publishLock.current = false
