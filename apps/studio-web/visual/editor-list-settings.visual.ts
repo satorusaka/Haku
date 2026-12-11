@@ -229,6 +229,9 @@ test("long rows fit", async ({ page }) => {
   const heatCool = list.locator("li[data-row]", { has: page.locator("[data-row-label]", { hasText: /^(HeatCool){20}$/ }) })
   const crowded = heatCool.locator("[data-row-label]")
   expect(await crowded.evaluate(el => el.scrollWidth > el.clientWidth && el.clientWidth > 0)).toBe(true)
-  await expect(heatCool.getByRole("img", { name: "Not offered by this unit" })).toBeInViewport({ ratio: 1 })
+  // At 768 px tall the row sits below the fold: what matters is that the icon is whole across the inspector's width.
+  const notOffered = heatCool.getByRole("img", { name: "Not offered by this unit" })
+  await notOffered.scrollIntoViewIfNeeded()
+  await expect(notOffered).toBeInViewport({ ratio: 1 })
   expect(await inspector.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
 })
