@@ -207,7 +207,7 @@ Proposed on 6 December 2026 and accepted by the project owner on 7 December 2026
 
 ## Amendment, 9 December 2026: touch floors never change layout
 
-**Status** · Proposed on 9 December 2026. Plan: Media's transport drifted off centre at 75% zoom.
+**Status** · Proposed on 9 December 2026 and accepted by the project owner on 11 December 2026. Plan: Media's transport drifted off centre at 75% zoom.
 
 - **Layout scales, the floor widens the hit area.** A tile lays out at its scaled sizes at every zoom. A glyph target in a row is two thirds of a cell wide and its glyph plus 5u tall (46.6 × 44 px at 100%), and the More button at the end of a top row is a chip plus 1u. Where the box is under 44 CSS px (75% zoom), an invisible area centred on the glyph widens the hit area to 44 × 44 without moving anything, as pill and chip buttons already did. Where two hit areas overlap, the later target takes the overlap.
 - **Why.** Laying out at the floor made a target 44 px at 75%, while the row around it shrank with the zoom. Media's rows of five targets (shuffle, the transport, repeat; power and More on `main`) no longer fit. Flexbox then squeezed the stack around play/pause, so the glyph spilled onto Next and Power overlapped Previous.
