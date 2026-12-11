@@ -104,3 +104,19 @@ Two new built-in widgets bind one `light` input to `light.control.v1`. Their nam
 - On the server, a device runs one command at a time. One more per action waits (per member for `setMemberPower`), and a newer one for the same action replaces it, so two widgets or two displays on one light never pile up. Before this, a second command to a busy device was refused (429), so a Stop pressed while a cover started to move, or Warmth changed while Brightness was settling, read Rejected. A newer command also ends the running one's wait for its effect once Home Assistant has accepted it, and the next starts as soon as the device is free. A display can still send 60 commands a minute, and the server holds 32 waiting.
 
 Studio files Light and Warmth under Lights. When a Switch, Icon switch or Slider is bound to a light that reports `light.control.v1`, the inspector suggests Light. The renderer additions are in the [ADR-032 amendment](ADR-032-surface-controls-and-widget-finish.md#amendment-7-december-2026-warmth) and the drawer rows in the [ADR-039 amendment](ADR-039-more-drawer-system-drawn-rows.md#amendment-7-december-2026-level-and-toggles-rows).
+
+## Amendment · Fans
+
+**Status** · Proposed on 8 December 2026, for the project owner to accept. Plan approved by the project owner on 8 December 2026 (part 2 of the Home Assistant round-out). Design reference: Haku DS "Catalog · Controls · HA proposal" and the Fan More drawer on "Widget language v2 - reference".
+
+Fans mapped only to `control.power.v1`, `control.level.v1` (with a speed) and a preset part, so a display couldn't set oscillation or direction, and no widget showed a fan's speed and preset together.
+
+| Capability | Reports | Actions |
+| --- | --- | --- |
+| `fan.control.v1` | `isOn`, `speed` 0 to 100 or null, `speedStep`, `preset` or null, `presets` (at most 16), `oscillating` or null, `direction` (`forward`, `reverse`) or null, `directions`, `supports` (`speed`, `preset`, `oscillate`, `direction`), `members` | `setPower`, `setSpeed` (`speed`), `setPreset` (`preset`), `setOscillating` (`oscillating`), `setDirection` (`direction`), `setMemberPower` |
+
+- Home Assistant fans report `fan.control.v1` first, then the generic controls they reported before, so widgets already placed on fans keep working. Fans with OSCILLATE (2) or DIRECTION (4) also offer Oscillate (`control.power.v1`) and Direction (`control.mode.v1`) parts beside the preset part ([ADR-036](ADR-036-device-parts-and-option-icons.md)), so the basic widgets can bind them.
+- `speed` is 0 while off. A fan without SET_SPEED (1) reads 100 while on, as a light that doesn't dim does, and any speed above 0 turns it on. `speedStep` is the fan's `percentage_step` (33.33 for a three-speed fan), else 1. A preset needs PRESET_MODE (8) and at least one listed preset.
+- Actions call `fan.turn_on`, `turn_off`, `set_percentage`, `set_preset_mode`, `oscillate` and `set_direction`; one the fan doesn't support is declined. `setSpeed` 0 turns it off. A speed confirms within one `speedStep`, because Home Assistant rounds a percentage to the fan's nearest speed. The rest confirm through the reported field. Fan groups report `members` as light groups do.
+
+**Fan 1.0.0** (1×1, 2×1, 2×2, 4×1) binds one `fan` input to `fan.control.v1`. 1×1 and 2×1 are switches; 2×2 and 4×1 are speed sliders that tap to switch. The state reads "50% · Sleep", the preset (or "On") for a fan without speeds, "2 of 4 on" for a group partly on, or "Off". The glyph turns slowly while the fan is on (a new icon `spin` option, still in low power and under reduced motion). Its More drawer has Power, Speed, Oscillate (the drawer switch), Preset, Direction (Forward or Reverse), and a group's Fans. Studio files Fan under Controls, and suggests it when a Switch, Icon switch or Slider is bound to a fan that reports `fan.control.v1`.

@@ -166,7 +166,8 @@ export type V2WidgetNode = Common & (
    * `fill`, when true, draws the filled glyph: for a state the glyph alone shows (locked, detected, active). `chip` sets the
    * glyph in a 40 px round chip, lit with the tile and amber with the attention tone (a cover's or a garage door's glyph).
    */
-  | { type: 'icon'; icon: V2IconRef; fill?: V2Expression; label?: V2Expression; size?: 'small'; chip?: boolean; color?: V2Color }
+  /** `spin`, while true, turns the glyph slowly (a fan that is on); it holds still in low power and under reduced motion. */
+  | { type: 'icon'; icon: V2IconRef; fill?: V2Expression; label?: V2Expression; size?: 'small'; chip?: boolean; color?: V2Color; spin?: V2Expression }
   /** `aspect: square` draws the largest square its stack has room for (a cover). */
   | { type: 'image'; source: { asset: string } | { bind: string }; fit?: 'fit' | 'fill'; aspect?: 'square' }
   | { type: 'time'; hourCycle?: V2Expression }
@@ -289,7 +290,7 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type',
     case: z.literal('original').optional(), color: color.optional(),
   }),
   z.strictObject({ ...common, type: z.literal('value'), value: expression, unit: expression.optional(), role: typeRole.optional(), weight: z.enum(['regular', 'medium', 'bold']).optional(), tabular: z.boolean().optional(), color: color.optional() }),
-  z.strictObject({ ...common, type: z.literal('icon'), icon: iconRef, fill: expression.optional(), label: expression.optional(), size: z.literal('small').optional(), chip: z.boolean().optional(), color: color.optional() }),
+  z.strictObject({ ...common, type: z.literal('icon'), icon: iconRef, fill: expression.optional(), label: expression.optional(), size: z.literal('small').optional(), chip: z.boolean().optional(), color: color.optional(), spin: expression.optional() }),
   z.strictObject({ ...common, type: z.literal('image'), source: imageSource, fit: z.enum(['fit', 'fill']).optional(), aspect: z.literal('square').optional() }),
   z.strictObject({ ...common, type: z.literal('time'), hourCycle: expression.optional() }),
   z.strictObject({ ...common, type: z.literal('date'), style: z.enum(['long', 'short', 'weekday', 'day', 'monthYear']), role: typeRole.optional() }),
@@ -991,6 +992,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
           checkIcon(item.icon, [...at, 'icon'], ctx)
           if (item.fill !== undefined) checkExpression(item.fill, [...at, 'fill'], ctx)
           if (item.label !== undefined) checkExpression(item.label, [...at, 'label'], ctx)
+          if (item.spin !== undefined) checkExpression(item.spin, [...at, 'spin'], ctx)
           checkColor(item.color, [...at, 'color'], ctx, 3)
           return
         case 'image':

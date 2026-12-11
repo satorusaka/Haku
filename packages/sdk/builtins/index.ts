@@ -15,6 +15,7 @@ import status from './status.ts'
 import blind from './blind.ts'
 import cover from './cover.ts'
 import garage from './garage.ts'
+import fan from './fan.ts'
 import lamp from './lamp.ts'
 import warmth from './warmth.ts'
 import slider from './slider.ts'
@@ -29,6 +30,8 @@ export const builtins = {
   blind, cover, garage,
   // Lights (ADR-033 amendment): Light with its drawer, and Warmth on the tile.
   lamp, warmth,
+  // Fans (ADR-033 amendment): Fan with its drawer.
+  fan,
 }
-export { blind, cover, garage, lamp, readout, status, warmth }
+export { blind, cover, fan, garage, lamp, readout, status, warmth }
 export default builtins

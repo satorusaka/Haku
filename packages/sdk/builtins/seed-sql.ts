@@ -37,6 +37,7 @@ const definitionIds: Record<string, string> = {
   'haku.garage': '708a4f70-e180-47ed-8378-43a8252d16c4',
   'haku.lamp': '20dbae79-7f15-4894-af85-98a561206db0',
   'haku.warmth': '5d56a140-83ce-473f-aac4-ccc9d1d4c478',
+  'haku.fan': '8f12c21a-fb74-4c00-babf-10937e9f308d',
 }
 
 // With --seed haku.climate,haku.mode it prints the single-widget seeds (the 0055 form) for the named built-ins, under a header

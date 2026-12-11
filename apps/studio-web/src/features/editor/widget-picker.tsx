@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react"
 import { gridRect, referenceProfile, type V1RuntimeWidgetState } from "@haku/contracts"
 import { DisplaySurface } from "@haku/renderer-react"
-import { blind, cover, garage, lamp, readout, status, warmth } from "@haku/sdk/builtins"
+import { blind, cover, fan, garage, lamp, readout, status, warmth } from "@haku/sdk/builtins"
 import { BulbIcon, Clock01Icon, SlidersHorizontalIcon, DashboardSquare01Icon, GridViewIcon, MusicNote01Icon, PuzzleIcon, Search01Icon, SnowflakeIcon, SunCloud01Icon, ThermometerIcon } from "@hugeicons/core-free-icons"
 import type { IconSvgElement } from "@hugeicons/react"
 import { StudioIcon } from "@/components/haku/icon"
@@ -37,7 +37,7 @@ function categoryOf(entry: CatalogEntry) {
   const extension = extensionCategory(entry)
   if (extension) return extension
   const capabilities = Object.values(entry.manifest.inputs).map(input => input.capability)
-  if (capabilities.some(capability => capability.startsWith("control.") || capability === "cover.position.v1")) return "controls"
+  if (capabilities.some(capability => capability.startsWith("control.") || capability === "cover.position.v1" || capability === "fan.control.v1")) return "controls"
   if (capabilities.includes("light.power.v1") || capabilities.includes("light.control.v1") || capabilities.includes("light.warmth.v1")) return "lights"
   if (capabilities.includes("climate.control.v1")) return "climate"
   if (capabilities.includes("weather.forecast.v1")) return "weather"
@@ -49,7 +49,7 @@ function categoryOf(entry: CatalogEntry) {
 }
 
 /** Built-ins whose thumbnail draws their preview data rather than an empty state. */
-const sampled = new Map([readout, status, blind, cover, garage, lamp, warmth].map(widget => [widget.package.key, widget.preview]))
+const sampled = new Map([readout, status, blind, cover, garage, lamp, warmth, fan].map(widget => [widget.package.key, widget.preview]))
 
 /** A live preview of a catalog widget at a footprint (its default unless given), scaled into a card. */
 export function WidgetThumbnail({ entry, scale = 0.75, footprint }: { entry: CatalogEntry; scale?: number; footprint?: Footprint }) {

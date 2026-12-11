@@ -9,6 +9,7 @@ import { readHttpImage } from './bounded-http.ts'
 import { controlAvailable, controlCapabilities, controlDomains, controlIcon, controlLevel, controlMode, controlNumber, controlPower, controlPress, controlReport, controlService, groupMembers } from './home-assistant-controls.ts'
 import type { AdapterSessionOutcome, AdapterSessionUpdate } from './external-session.ts'
 import { coverActs, coverPosition as cover, coverReport, coverService } from './home-assistant-covers.ts'
+import { fanControl, fanControlReport, fanControlService } from './home-assistant-fans.ts'
 import { lightControl, lightControlReport, lightControlService, lightWarms, lightWarmth, lightWarmthReport } from './home-assistant-lights.ts'
 import { deviceParts, partReport, partService, type ClimateTarget, type DevicePart } from './home-assistant-parts.ts'
 import { isSensor, isSensorCapability, sensorCapabilities, sensorIcon, sensorNumber, sensorReport, sensorState } from './home-assistant-sensors.ts'
@@ -66,6 +67,7 @@ const state = z.object({
     media_duration: z.unknown().optional(), media_position: z.unknown().optional(), media_position_updated_at: z.unknown().optional(),
     volume_level: z.unknown().optional(), is_volume_muted: z.unknown().optional(),
     shuffle: z.unknown().optional(), repeat: z.unknown().optional(), source_list: z.unknown().optional(),
+    oscillating: z.unknown().optional(), direction: z.unknown().optional(), percentage_step: z.unknown().optional(),
     hvac_modes: z.unknown().optional(), hvac_action: z.unknown().optional(), current_temperature: z.unknown().optional(),
     temperature: z.unknown().optional(), min_temp: z.unknown().optional(), max_temp: z.unknown().optional(),
     target_temp_step: z.unknown().optional(), fan_mode: z.unknown().optional(), fan_modes: z.unknown().optional(),
@@ -119,6 +121,8 @@ function capabilitiesOf(value: HomeAssistantState, previous?: string): string[] 
   if (isSensor(value.entity_id)) return sensorCapabilities(value, previous)
   const own = capabilityOf(value.entity_id)
   if (own === light) return [lightControl, light, ...(lightWarms(value) ? [lightWarmth] : []), ...controlCapabilities(value)]
+  // A fan reports fan.control.v1 first (ADR-033 amendment, fans), then the generic controls Switches and Sliders bind to.
+  if (value.entity_id.startsWith('fan.')) return [fanControl, ...controlCapabilities(value)]
   // A cover reports cover.position.v1 first, then the generic controls the Sliders and Switches placed before it bind to.
   if (own === cover) return coverActs(value) ? [cover, ...controlCapabilities(value)] : []
   return own ? [own] : controlCapabilities(value)
@@ -422,7 +426,7 @@ export function weatherReport(value: HomeAssistantState, hourlyResult: unknown, 
 /** A group's members as its reports carry them (ADR-033 amendment, groups). */
 type Members = { total: number; on: number; items: { key: string; label: string; isOn: boolean }[] }
 /** The capabilities whose reports carry a group's members. */
-const memberCapabilities = new Set([controlPower, controlLevel, lightControl])
+const memberCapabilities = new Set([controlPower, controlLevel, lightControl, fanControl])
 
 function observation(key: string, value: HomeAssistantState, unit?: string, capability = capabilitiesOf(value)[0]!, precision?: number,
   members?: Members, at?: string): Observation {
@@ -447,6 +451,11 @@ function observationOf(key: string, value: HomeAssistantState, unit: string | un
   }
   if (capability === lightWarmth) {
     const report = lightWarmthReport(value)
+    return report ? { key, capability, reportedAt, availability: 'ready', value: report }
+      : { key, capability, reportedAt, availability: 'unavailable', value: null }
+  }
+  if (capability === fanControl) {
+    const report = fanControlReport(value)
     return report ? { key, capability, reportedAt, availability: 'ready', value: report }
       : { key, capability, reportedAt, availability: 'unavailable', value: null }
   }
@@ -1002,7 +1011,7 @@ export async function connectHomeAssistant(
       await emit({
         ...envelope(), type: 'ready', major: 1, adapterName: 'Home Assistant', adapterVersion: '1',
         providerInstanceId: account.id,
-        capabilities: [light, lightControl, lightWarmth, media, calendar, climate, weather, cover, controlPower, controlLevel, controlNumber, controlPress, controlMode, sensorNumber, sensorState],
+        capabilities: [light, lightControl, lightWarmth, fanControl, media, calendar, climate, weather, cover, controlPower, controlLevel, controlNumber, controlPress, controlMode, sensorNumber, sensorState],
       })
       if (status) return
       await channel.request({ type: 'subscribe_events', event_type: 'state_changed' })
@@ -1121,6 +1130,7 @@ export async function connectHomeAssistant(
     const { action, args } = invocation
     if (invocation.capability.startsWith('control.')) return controlService(invocation.capability, action, args, resource.state)
     if (invocation.capability === cover) return coverService(action, args, resource.state)
+    if (invocation.capability === fanControl) return fanControlService(action, args, resource.state)
     if (invocation.capability === lightControl) return lightControlService(action, args, resource.state)
     if (invocation.capability === lightWarmth) return action === 'setWarmth' ? lightControlService(action, args, resource.state) : undefined
     if (invocation.capability === light) {

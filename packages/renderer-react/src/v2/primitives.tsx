@@ -157,8 +157,10 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
         if (data === namedIcons.curtains) data = chromeIcons['curtains-closed']
       }
       const label = node.label === undefined ? null : evaluate(node.label, context.scope)
-      const icon = <Icon key={path} data={data} weight={filled ? 'fill' : 'regular'} size={node.size} label={typeof label === 'string' ? label : undefined}
+      const glyph = <Icon key={path} data={data} weight={filled ? 'fill' : 'regular'} size={node.size} label={typeof label === 'string' ? label : undefined}
         color={resolveColor(node.color, context, node.accent, 'fill')} switchCue={context.surface?.switchCue} />
+      // A spinning glyph (a fan that is on) turns inside a wrapper, so the glyph keeps its own size and colour.
+      const icon = node.spin !== undefined && truthy(evaluate(node.spin, context.scope)) ? <span key={path} className="hd2-spin">{glyph}</span> : glyph
       // On an icon switch, or where the icon asks for one, the glyph sits in a 40 px chip, lit with the key when the switch
       // or the tile is lit (ADR-032).
       return context.surface?.chip || node.chip ? <span key={path} {...common} className="hd2-chip" data-lit={context.surface?.lit || undefined}>{icon}</span> : icon

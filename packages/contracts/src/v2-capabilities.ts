@@ -372,6 +372,45 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
       setWarmth: { args: { type: 'object', properties: { kelvin: { type: 'integer', minimum: 1000, maximum: 12000 } }, required: ['kelvin'] } },
     },
   },
+  {
+    // A fan (ADR-033 amendment, fans): power, speed (0-100; 0 while off, 100 while on for a fan without speeds, null when
+    // the fan doesn't say), the size of one speed, a preset from its
+    // list, oscillation and direction (null when the fan doesn't do them), and which of these it supports. A fan group
+    // also reports its members.
+    name: 'fan.control.v1',
+    report: {
+      type: 'object',
+      properties: {
+        isOn: { type: 'boolean' },
+        speed: { type: 'integer', minimum: 0, maximum: 100, nullable: true },
+        // The size of one of the fan's speeds, in percent (33.33 for a three-speed fan); 1 when it is stepless.
+        speedStep: { type: 'number', minimum: 1, maximum: 100 },
+        preset: { type: 'string', maxLength: 64, nullable: true },
+        presets: { type: 'array', items: { type: 'string', maxLength: 64 }, maxItems: 16 },
+        oscillating: { type: 'boolean', nullable: true },
+        direction: { type: 'string', maxLength: 8, enum: ['forward', 'reverse'], nullable: true },
+        // The directions it turns: both, or none when it has no direction.
+        directions: { type: 'array', items: { type: 'string', maxLength: 8, enum: ['forward', 'reverse'] }, maxItems: 2 },
+        supports: {
+          type: 'object',
+          properties: { speed: { type: 'boolean' }, preset: { type: 'boolean' }, oscillate: { type: 'boolean' }, direction: { type: 'boolean' } },
+          required: ['speed', 'preset', 'oscillate', 'direction'],
+        },
+        members: v2GroupMembersSchema,
+      },
+      required: ['isOn', 'speed', 'supports'],
+    },
+    actions: {
+      setPower: { args: { type: 'object', properties: { isOn: { type: 'boolean' } }, required: ['isOn'] } },
+      // Speed 0 turns the fan off.
+      setSpeed: { args: { type: 'object', properties: { speed: { type: 'integer', minimum: 0, maximum: 100 } }, required: ['speed'] } },
+      // A preset must be one in presets.
+      setPreset: { args: { type: 'object', properties: { preset: { type: 'string', maxLength: 64 } }, required: ['preset'] } },
+      setOscillating: { args: { type: 'object', properties: { oscillating: { type: 'boolean' } }, required: ['oscillating'] } },
+      setDirection: { args: { type: 'object', properties: { direction: { type: 'string', maxLength: 8, enum: ['forward', 'reverse'] } }, required: ['direction'] } },
+      setMemberPower,
+    },
+  },
   // Generic controls (ADR-033): any integration maps what it can switch, dim, set, press or choose to these, and the
   // basic widgets (Switch, Icon switch, Slider, Stepper, Button, Mode) bind to them.
   {

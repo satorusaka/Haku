@@ -190,7 +190,7 @@ test('Home Assistant lists device parts, reports them, calls their services and 
   assert.equal(catalog.find(resource => resource.key === playerId + '#volume').label, 'Kitchen speaker · Volume')
   assert.deepEqual(catalog.find(resource => resource.key === fanId + '#preset_mode'),
     { key: fanId + '#preset_mode', label: 'Study fan · Preset', capabilities: ['control.mode.v1'], partOf: fanId, icon: 'fan' })
-  assert.deepEqual(catalog.find(resource => resource.key === fanId).capabilities, ['control.power.v1', 'control.level.v1'], 'the fan keeps its controls')
+  assert.deepEqual(catalog.find(resource => resource.key === fanId).capabilities, ['fan.control.v1', 'control.power.v1', 'control.level.v1'], 'the fan keeps its controls')
   const baseline = updates.filter(update => update.type === 'observations' && update.baseline).flatMap(update => update.observations)
   assert.deepEqual(baseline.find(item => item.key === climateId + '#fan_mode').value,
     { mode: 'auto', modes: ['auto', 'low', 'high'], icons: { auto: 'fan', low: 'speed-low', high: 'speed-high' },
