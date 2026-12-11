@@ -125,6 +125,10 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
       return "Some details aren’t valid. Check the highlighted fields."
     case "UNAVAILABLE":
       return "Haku is starting or restarting. Wait a moment, then try again."
+    case "PUBLICATION_TOO_LARGE":
+      return "This display holds more than Haku can send to it. Remove some widgets or pages, then publish again."
+    case "INVALID_PUBLICATION":
+      return "Some widgets need attention before this display can publish. Fix the issues listed, then publish again."
   }
   if (status === 403) return "Only the Owner can do this."
   if (status >= 500) {
@@ -133,8 +137,16 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
       ? "Haku couldn’t create a pairing link. Try again."
       : "Haku couldn’t complete the request. Try again; nothing was lost."
   }
-  return error.problem.message || "Haku couldn’t complete the request. Try again."
+  // Server v1 titles are only the HTTP status text ("Unprocessable Content"), which tells nobody what to do.
+  const { message } = error.problem
+  if (message && !httpTitles.has(message)) return message
+  return `Haku couldn’t complete the request (${code}). Try again, or reload the page if it keeps happening.`
 }
+
+const httpTitles = new Set([
+  "Bad Request", "Unauthorized", "Forbidden", "Not Found", "Conflict", "Gone", "Unsupported Media Type",
+  "Unprocessable Content", "Unprocessable Entity", "Upgrade Required", "Too Many Requests", "Service Unavailable",
+])
 
 export const isUnauthorized = (error: unknown) =>
   error instanceof RequestError && error.status === 401 && error.problem.code !== "INVALID_CREDENTIALS"

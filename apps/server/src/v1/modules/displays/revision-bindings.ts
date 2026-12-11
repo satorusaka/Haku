@@ -1,4 +1,4 @@
-import { v1SnapshotMaxBytes, v2SettingValueIssue, v2StandardCapabilities, v2WorstCaseValue } from '@haku/contracts'
+import { v1GroupMemberCapabilities, v1SnapshotMaxBytes, v2GroupMembersSchema, v2SettingValueIssue, v2StandardCapabilities, v2WorstCaseValue } from '@haku/contracts'
 import type { FieldIssue, V1Configuration, V1RuntimeInputState, V1RuntimeWidgetState } from '@haku/contracts'
 import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
@@ -58,6 +58,8 @@ export async function prepareRevisionBindings(
   const widgets: WidgetReference[] = []
   const bindings: ResourceBinding[] = []
   const projectedStates: V1RuntimeWidgetState[] = []
+  // Snapshots carry a group's members once per resource (v1-group-members.ts), so they are sized once per resource too.
+  const groups = new Set<string>()
   const issues: FieldIssue[] = []
   function issue(path: string, code: string, message: string) {
     if (issues.length < 100) issues.push({ path, code, message })
@@ -101,10 +103,17 @@ export async function prepareRevisionBindings(
         // Size the snapshot with the largest report the capability's schema allows.
         const contract = Object.hasOwn(capabilities, capability) ? capabilities[capability] : undefined
         if (!contract) issue(path + '/definitionId', 'UNKNOWN_CAPABILITY', `Install the extension that defines ${capability}.`.slice(0, 512))
-        inputs.push([key, contract
-          ? { availability: 'stale', receivedAt: sampleTime, value: v2WorstCaseValue(contract.report) as Extract<V1RuntimeInputState, { availability: 'stale' }>['value'] }
-          : { availability: 'unavailable', receivedAt: sampleTime, value: null }])
         const id = widget.bindings[key]
+        const grouped = v1GroupMemberCapabilities.has(capability)
+        if (grouped && id) groups.add(id)
+        let worst = contract ? v2WorstCaseValue(contract.report) as Record<string, unknown> : null
+        if (worst && grouped && id) {
+          worst = { ...worst }
+          delete worst.members
+        }
+        inputs.push([key, worst
+          ? { availability: 'stale', receivedAt: sampleTime, value: worst as Extract<V1RuntimeInputState, { availability: 'stale' }>['value'] }
+          : { availability: 'unavailable', receivedAt: sampleTime, value: null }])
         const available = id ? resources.get(id) : undefined
         const bindingPath = path + '/bindings/' + key
         if (!id || !available) {
@@ -127,6 +136,7 @@ export async function prepareRevisionBindings(
   const snapshot = {
     revisionId: sampleId, projectionVersion: Number.MAX_SAFE_INTEGER, configuration,
     definitions: versions, widgets: projectedStates,
+    members: Object.fromEntries([...groups].map(id => [id, v2WorstCaseValue(v2GroupMembersSchema)])),
     capabilities: [...new Set(versions.flatMap(version => Object.values(version.package.inputs).map(input => input.capability)))]
       .filter(name => !Object.hasOwn(v2StandardCapabilities, name) && Object.hasOwn(capabilities, name))
       .map(name => ({ name, ...capabilities[name] })),

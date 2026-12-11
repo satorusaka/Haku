@@ -3,7 +3,7 @@ import { v1ConfigurationSchema, v1PageIdSchema } from './v1-publication.ts'
 import { v2ActionNameSchema, v2CapabilityDefinitionSchema } from './v2-capabilities.ts'
 import { v2StoredWidgetPackageSchema } from './v2-widgets.ts'
 
-export const v1SnapshotMaxBytes = 512 * 1024
+export const v1SnapshotMaxBytes = 2 * 1024 * 1024
 export const v1DisplayFrameMaxBytes = 256 * 1024
 export const v1DisplaySubprotocol = 'haku.display.v1'
 /** Offered before v1 by displays that understand settings frames (ADR-030). Older displays never receive them. */
@@ -17,6 +17,8 @@ const inputState = z.discriminatedUnion('availability', [
   z.strictObject({ availability: z.enum(['ready', 'stale']), value, receivedAt: z.iso.datetime() }),
   z.strictObject({ availability: z.literal('unavailable'), value: z.null(), receivedAt }),
 ])
+/** Each group's members once, by resource ID; the widget inputs bound to the group leave them out (see v1-group-members.ts). */
+const members = z.record(id, z.json()).refine(entries => Object.keys(entries).length <= 3200).optional()
 const widgetState = z.strictObject({
   instanceId: id,
   inputs: z.record(key, inputState).refine(inputs => Object.keys(inputs).length <= 32),
@@ -63,7 +65,7 @@ export const v1CommandSchema = z.strictObject({
 
 export const v1DisplayStreamSchema = z.discriminatedUnion('type', [
   frame.extend({ type: z.literal('sync'), revisionId: id.nullable(), projectionVersion: counter }),
-  frame.extend({ type: z.literal('state'), revisionId: id, projectionVersion: counter, widgets: z.array(widgetState).max(100) }),
+  frame.extend({ type: z.literal('state'), revisionId: id, projectionVersion: counter, widgets: z.array(widgetState).max(100), members }),
   frame.extend({ type: z.literal('heartbeat') }),
   frame.extend({ type: z.literal('revoked'), pairingId: id }),
   frame.extend({ type: z.literal('navigation'), ...navigation.shape }),
@@ -81,6 +83,7 @@ export const v1RuntimeSnapshotSchema = z.strictObject({
   configuration: v1ConfigurationSchema,
   definitions: z.array(v1WidgetVersionSchema).max(100),
   widgets: z.array(widgetState).max(100),
+  members,
   navigation: navigation.nullable(),
   /** The extension capabilities the widgets use (ADR-031), so controls can build their arguments. Absent when there are none. */
   capabilities: z.array(v2CapabilityDefinitionSchema).max(32).optional(),

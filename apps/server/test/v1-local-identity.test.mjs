@@ -1094,7 +1094,8 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           bufferedAmount.mock.restore()
           await waitFor(async () => (await diagnostics()).socketCount < socketCount)
 
-          const manyInputs = Object.fromEntries(Array.from({ length: 10 }, (_, index) => ['sensor' + index, { capability: 'light.power.v1' }]))
+          // Light reports without members: a group's members are sized once per resource, not once per input.
+          const manyInputs = Object.fromEntries(Array.from({ length: 32 }, (_, index) => ['light' + index, { capability: 'light.control.v1' }]))
           const declared = { label: { kind: 'text', label: 'Label', default: '' }, detail: { kind: 'text', label: 'Detail', default: '' }, hint: { kind: 'text', label: 'Hint', default: '' } }
           const large = await stage({
             ...registration, key: 'fixture.snapshot-budget', inputs: manyInputs, settings: declared,
@@ -1106,7 +1107,8 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           const page = tooBig.pages[0]
           page.widgets = []
           page.layouts.landscape.placements = []
-          const long = '\u0800'.repeat(512)
+          // Short settings keep the draft under the request body limit; the input reports make it too large.
+          const long = '\u0800'.repeat(64)
           for (let index = 0; index < 90; index++) {
             const instanceId = randomUUID()
             page.widgets.push({
