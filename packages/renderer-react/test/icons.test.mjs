@@ -26,7 +26,7 @@ test('identifies every static Fill pair and keeps media transport always filled'
     'activity', 'battery-full', 'battery-low', 'blinds', 'bluetooth', 'chart', 'chevron-down', 'chevron-left', 'chevron-right',
     'chevron-up', 'climate-auto', 'close', 'fan-diffuse', 'fan-focus', 'first-page', 'heat-cool', 'horizontal-center', 'last-page',
     'minus', 'more-horizontal', 'music',
-    'plus', 'power', 'refresh', 'restaurant', 'sliders', 'snow', 'thermometer',
+    'plus', 'power', 'refresh', 'repeat', 'repeat-one', 'restaurant', 'shuffle', 'sliders', 'snow', 'thermometer',
     'thermometer-cold', 'thermometer-warm', 'vertical-bottom', 'vertical-middle', 'vertical-top', 'walking', 'wifi', 'wifi-off', 'wind',
     ...alwaysFilled,
   ]
