@@ -57,7 +57,7 @@ test("right-click menus act on pages and widgets", async ({ page }, info) => {
   if (!box) throw new Error("Expected the canvas.")
   await canvas.click({ button: "right", position: { x: 40, y: box.height - 120 } })
   const canvasMenu = page.getByRole("menu", { name: "Canvas actions" })
-  expect(await names(canvasMenu)).toEqual(["Undo", "Redo", "Add widget", "Add page", "Paste", "Fit canvas", "Actual size"])
+  expect(await names(canvasMenu)).toEqual(["Undo", "Redo", "Add widget", "Add page", "Paste", "Auto arrange", "Fit canvas", "Actual size"])
   // Undo from the canvas menu takes back the last change, making Lights no longer Home.
   await canvasMenu.getByRole("menuitem", { name: "Undo" }).click()
   await expect(page.locator('[data-id="page:lights"] .editor-page-label').getByText("Home", { exact: true })).toHaveCount(0)
@@ -72,4 +72,32 @@ test("right-click menus act on pages and widgets", async ({ page }, info) => {
   await canvas.click({ button: "right", position: { x: 40, y: box.height - 120 } })
   await page.getByRole("menu", { name: "Canvas actions" }).getByRole("menuitem", { name: "Actual size" }).click()
   await expect(zoom).toHaveText("100%")
+})
+
+test("Auto arrange puts unplaced widgets back on pages", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop-1440", "Context menus need a desktop pointer.")
+  page.setDefaultTimeout(7000)
+  await page.goto("__editor")
+  const parked = page.locator(".editor-parked-outline")
+  const before = await parked.count()
+  for (const id of ["00000000-0000-4000-8000-000000000020", "00000000-0000-4000-8000-000000000021"]) {
+    await page.locator(`[data-id="${id}"]`).click({ button: "right" })
+    await page.getByRole("menuitem", { name: "Unplace" }).click()
+  }
+  await expect(parked).toHaveCount(before + 2)
+  const canvas = page.getByLabel("Editor canvas")
+  const box = await canvas.boundingBox()
+  if (!box) throw new Error("Expected the canvas.")
+  await canvas.click({ button: "right", position: { x: 40, y: box.height - 120 } })
+  const arrange = page.getByRole("menu", { name: "Canvas actions" }).getByRole("menuitem", { name: /^Auto arrange/ })
+  await expect(arrange).toHaveText(`Auto arrange ${before + 2} widgets`)
+  await page.screenshot({ path: info.outputPath("editor-auto-arrange-menu.png"), scale: "css", animations: "disabled" })
+  await arrange.click()
+  await expect(parked).toHaveCount(0)
+  await expect(page.getByText(/^Placed \d+ (widget|widgets)/)).toBeVisible()
+  await page.screenshot({ path: info.outputPath("editor-auto-arrange-done.png"), scale: "css", animations: "disabled" })
+  // One undo step puts them all back.
+  await canvas.click({ button: "right", position: { x: 40, y: box.height - 120 } })
+  await page.getByRole("menu", { name: "Canvas actions" }).getByRole("menuitem", { name: "Undo" }).click()
+  await expect(parked).toHaveCount(before + 2)
 })
