@@ -27,7 +27,7 @@ const startupDeadlineMs = 8000
 const refreshIntervalMs = 20000
 const numericReportIntervalMs = 2000
 const calendarIntervalMs = 5 * 60 * 1000
-const calendarWindowMs = 24 * 60 * 60 * 1000
+const calendarWindowMs = 7 * 24 * 60 * 60 * 1000
 const calendarRequestMs = 3000
 const maximumHomeAssistantEntries = 10000
 const maximumInvocations = 8
@@ -304,7 +304,7 @@ const calendarResponse = z.object({ response: z.record(z.string(), z.object({ ev
 const dateOnly = /^\d{4}-\d{2}-\d{2}$/
 
 /**
- * Home Assistant calendar events as calendar.events.v1: those not yet over, earliest first, at most 20. All-day events
+ * Home Assistant calendar events as calendar.events.v1: those not yet over in the next 7 days, earliest first, at most 40. All-day events
  * arrive as dates and start and end at midnight in the household's Home Assistant time zone.
  */
 export function calendarReport(result: unknown, entity: string, label: string, timeZone: string, now = Date.now()) {
@@ -319,7 +319,7 @@ export function calendarReport(result: unknown, entity: string, label: string, t
   }
   events.sort((left, right) => left.start - right.start || left.end - right.end)
   return {
-    events: events.slice(0, 20).map(event => ({
+    events: events.slice(0, 40).map(event => ({
       ...event, start: new Date(event.start).toISOString(), end: new Date(event.end).toISOString(), calendar: reportText(label, 120),
     })),
   }
@@ -875,7 +875,7 @@ export async function connectHomeAssistant(
     return resource.capability === weather ? fetchWeather(entity, resource) : fetchCalendar(entity, resource)
   }
 
-  /** Lists a calendar's events for the next 24 hours. A calendar that can't list them reports as unavailable until the next try. */
+  /** Lists a calendar's events for the next 7 days. A calendar that can't list them reports as unavailable until the next try. */
   async function fetchCalendar(entity: string, resource: HomeAssistantResource): Promise<Observation> {
     try {
       const start = Date.now()

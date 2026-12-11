@@ -274,7 +274,7 @@ const builtInDefaults = {
   'haku.date': { label: 'Date' },
   'haku.text': { label: 'Text', title: 'Note', body: 'A short message for everyone who uses this display.' },
   'haku.media': { label: 'Now playing', powerButton: true, sourceLabel: true },
-  'haku.calendar': { label: 'Calendar' },
+  'haku.calendar': { label: 'Calendar', days: '1', calendars: null },
   'haku.climate': { label: 'Living Room', modes: ['auto', 'heat', 'fan_only', 'cool'], modeIcons: {}, fanIcons: {}, swingIcons: {}, swingHorizontalIcons: {} },
   'haku.weather': { label: 'Weather' },
   'haku.switch': { label: 'Switch', icon: 'power' },

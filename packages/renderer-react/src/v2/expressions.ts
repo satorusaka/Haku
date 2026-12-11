@@ -116,7 +116,7 @@ export function truthy(value: Value) {
   return value !== null && value !== false && value !== 0 && value !== ''
 }
 
-function format(value: Value, expr: Extract<V2Expression, { op: 'format' }>, scope: Scope): string | null {
+function format(value: Value, expr: Extract<V2Expression, { op: 'format' }>, scope: Scope): string | number | null {
   if (value === null) return null
   const locale = scope.locale
   const precision = expr.digits === undefined ? null : evaluate(expr.digits, scope)
@@ -137,9 +137,20 @@ function format(value: Value, expr: Extract<V2Expression, { op: 'format' }>, sco
       const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60
       return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`
     }
-    case 'date': case 'time': case 'hour': case 'relative': case 'minutes': case 'elapsed': {
+    case 'date': case 'time': case 'hour': case 'relative': case 'minutes': case 'elapsed': case 'day': case 'dayOffset': {
       const date = typeof value === 'string' || isNumber(value) ? new Date(value) : null
       if (!date || Number.isNaN(date.getTime())) return null
+      if (expr.style === 'day' || expr.style === 'dayOffset') {
+        // Calendar days on the display's clock, so a day runs midnight to midnight where the display is.
+        const offset = Math.round((Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
+          - Date.UTC(scope.now.getFullYear(), scope.now.getMonth(), scope.now.getDate())) / 86400000)
+        if (expr.style === 'dayOffset') return offset
+        if (offset === 0 || offset === 1) {
+          const word = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(offset, 'day')
+          return word.charAt(0).toLocaleUpperCase(locale) + word.slice(1)
+        }
+        return new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' }).format(date)
+      }
       if (expr.style === 'minutes') return String(Math.max(0, Math.ceil((date.getTime() - scope.now.getTime()) / 60000)))
       if (expr.style === 'elapsed') {
         // Whole minutes under an hour, whole hours under a day, then days, in the locale's short units: "Open · 12 min".

@@ -289,3 +289,28 @@ test('a light\'s warmth maps to amber at the warm end, near white in the middle 
   const vars = litVariables(warmthColor(2700), { appearance: 'dark', surface: 'solid', lowPower: false })
   assert.ok(vars['--hd2-lit-top'] && vars['--hd2-level-edge'] && vars['--hd2-lit-shadow'])
 })
+
+test('agenda days: day names a time\'s day, and dayOffset counts days on the display\'s clock', () => {
+  const now = new Date(2026, 11, 8, 22, 30)
+  const scope = { inputs: {}, settings: {}, now, locale: 'en-GB' }
+  const at = (day, hour) => new Date(2026, 11, day, hour).toISOString()
+  const style = (value, kind) => evaluate({ op: 'format', value, style: kind }, scope)
+  assert.equal(style(at(8, 23), 'dayOffset'), 0)
+  assert.equal(style(at(9, 0), 'dayOffset'), 1)
+  assert.equal(style(at(7, 9), 'dayOffset'), -1)
+  assert.equal(style(at(8, 23), 'day'), 'Today')
+  assert.equal(style(at(9, 1), 'day'), 'Tomorrow')
+  assert.equal(style(at(11, 9), 'day'), 'Fri 11 Dec')
+  // A number, so it compares: the agenda keeps its next few days.
+  assert.equal(evaluate({ op: 'compare', cmp: 'lt', args: [{ op: 'format', value: at(10, 9), style: 'dayOffset' }, 3] }, scope), true)
+  assert.equal(style('not a time', 'day'), null)
+})
+
+test('series colours are six distinct accents for each appearance', () => {
+  for (const appearance of ['dark', 'light']) {
+    const vars = styleVariables({ ...defaultDisplayStyle, appearance })
+    const colours = [0, 1, 2, 3, 4, 5].map(index => vars[`--hd2-series-${index}`])
+    assert.equal(new Set(colours).size, 6)
+    assert.ok(colours.every(colour => /^#[0-9a-f]{6}$/.test(colour)))
+  }
+})

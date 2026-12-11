@@ -135,7 +135,7 @@ export function WidgetPreview({ widget, entry, rows, cols = 2, state, onIntent }
 export function nodesOf(manifest: V2WidgetPackage): V2WidgetNode[] {
   // A surface control's content (the icon in a toggle chip) counts as well as children.
   const walk = (node: V2WidgetNode): V2WidgetNode[] => [node, ...("children" in node ? node.children
-    : node.type === "repeat" ? [node.template] : node.type === "gridRepeat" ? [node.cell] : []).flatMap(walk),
+    : node.type === "repeat" ? [node.template, ...(node.groupBy ? [node.groupBy.heading] : [])] : node.type === "gridRepeat" ? [node.cell] : []).flatMap(walk),
     ...("content" in node && Array.isArray(node.content) ? (node.content as V2WidgetNode[]).flatMap(walk) : [])]
   return manifest.layouts.flatMap(layout => [layout.root, layout.ambient, layout.interactive].flatMap(root => root ? walk(root) : []))
 }
