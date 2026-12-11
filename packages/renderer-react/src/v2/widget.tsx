@@ -18,7 +18,7 @@ import { Icon, iconFor } from './primitives.tsx'
 import { namedIcons } from './icons.ts'
 import { useDisplayStyle } from './surface.tsx'
 import { useContinuousCapsule } from './capsule.ts'
-import { artworkTone, clampBackground, rampColor, withAlpha, tintColor, typeRoles, type DisplayStyle } from './style.ts'
+import { artworkTone, clampBackground, litVariables, rampColor, withAlpha, tintColor, typeRoles, warmthColor, type DisplayStyle } from './style.ts'
 
 export type Context = {
   widget: DisplayWidget
@@ -421,6 +421,9 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
   const root = layout ? (variant && layout[variant]) || layout.root : undefined
   const litWhen = manifest.container?.lit
   const lit = litWhen !== undefined && truthy(evaluate(litWhen, scope))
+  // A light's warmth tints its lit surface (ADR-032 amendment, lights); a tile without one keeps the key's lit colour.
+  const tint = manifest.container?.litTint === undefined ? undefined : evaluate(manifest.container.litTint, scope)
+  const tinted = typeof tint === 'number' && Number.isFinite(tint) ? litVariables(warmthColor(tint), style) : undefined
   const dim = note === 'Stale' || note === 'No data' || note === 'Setup'
   if (litWhen !== undefined) context.surface = { lit: lit && !dim }
   // The attention tone turns the tile amber while its expression holds (ADR-032 amendment); stale data never warns.
@@ -440,7 +443,7 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
     'data-lit': (lit && !dim) || undefined, 'data-lit-outline': (lit && dim) || undefined, 'data-tone': attention ? 'attention' : undefined,
     // ADR-032 states: stale and unavailable dim the tile and turn the lit tint into an outline; read-only drops pressed depth.
     'data-state': note === 'Stale' ? 'stale' : note === 'No data' ? 'unavailable' : note === 'Read-only' ? 'readonly' : undefined, 'data-thin': (cols === 1 || rows === 1) && footprint !== 'full' ? (rows === 1 ? 'row' : 'column') : undefined,
-    style: layout?.padding === undefined ? bg.style : { ...bg.style, padding: `calc(var(--hd2-space) * ${layout.padding})` },
+    style: { ...bg.style, ...tinted, ...(layout?.padding === undefined ? {} : { padding: `calc(var(--hd2-space) * ${layout.padding})` }) } as CSSProperties,
     ...longPress.handlers,
   }
   // Without a status line the status is a small mark in the corner, never over the content: a triangle for a warning, a

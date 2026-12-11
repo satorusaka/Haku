@@ -7,7 +7,8 @@ import { buttonAction, Icon, iconFor } from './primitives.tsx'
 import { namedIcons } from './icons.ts'
 import { SplitFace } from './split-stepper.tsx'
 import { listOptions, optionLabel, stepOption } from './list-stepper.ts'
-import { clamp, decimals, dragSlop, fixed, isNumber, useHeld, useRangeGesture } from './range-gesture.ts'
+import { clamp, decimals, dragSlop, fixed, isNumber, sliderBounds, useHeld, useRangeGesture } from './range-gesture.ts'
+import { warmthGradient } from './style.ts'
 import { available, controlArgument, renderNode, Transition, valueLength, type Context } from './widget.tsx'
 import { feedbackFor, requestedFor } from '../index.tsx'
 
@@ -145,7 +146,8 @@ function SurfaceButton({ node, context, path, article, note, region }: Props<'bu
 }
 
 
-function SurfaceSlider({ node, context, path, article, note, region }: Props<'slider'>) {
+function SurfaceSlider({ node: declared, context, path, article, note, region }: Props<'slider'>) {
+  const node = sliderBounds(declared, context)
   const reported = evaluate(node.value, context.scope)
   const arg = controlArgument(context, node.input, node.action)
   const { interactive, ready } = control(context, node.input, node.action)
@@ -201,7 +203,9 @@ function SurfaceSlider({ node, context, path, article, note, region }: Props<'sl
   const stop = node.stop && truthy(evaluate(node.stop.when, context.scope)) ? node.stop : undefined
   return <Shell region={region} {...article} data-control="slider" data-axis={node.axis ?? 'horizontal'} data-dragging={dragging !== null || undefined}
     data-interactive={interactive || undefined} data-level={slats || fraction > 0 || undefined} data-presentation={slats ? 'slats' : undefined} data-open={(slats && level >= 1) || undefined}
-    data-stop={stop ? '' : undefined} style={{ ...article.style, '--hd2-level': String(level), ...(showTarget ? { '--hd2-target': String(toFraction(aim!)) } : {}) } as CSSProperties}>
+    data-stop={stop ? '' : undefined} data-gradient={node.gradient}
+    style={{ ...article.style, '--hd2-level': String(level), ...(showTarget ? { '--hd2-target': String(toFraction(aim!)) } : {}),
+      ...(node.gradient === 'warmth' ? { '--hd2-warmth-gradient': warmthGradient(node.min, node.max, vertical ? 'to top' : 'to right') } : {}) } as CSSProperties}>
     <span className="hd2-level" aria-hidden><span className="hd2-level-fill" /><span className="hd2-level-edge" /><span className="hd2-level-edge" data-end />
       {showTarget && <span className="hd2-level-target" data-aiming={dragging !== null || undefined} />}</span>
     <div className="hd2-surface" role={interactive ? 'slider' : 'meter'} tabIndex={interactive ? 0 : undefined} aria-label={label} aria-orientation={vertical ? 'vertical' : 'horizontal'}

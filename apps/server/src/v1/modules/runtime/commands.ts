@@ -18,6 +18,8 @@ export function createRuntimeCommands(pool: Pool, integrations: Integrations, re
     Boolean(observations.readFresh(integrationId, generation, resourceId, capability)))
   const life = new AbortController()
   const running = new Map<string, Promise<void>>()
+  // A command waiting to see its effect, per device: a newer command for that device ends the wait (see awaitConfirmation).
+  const waiting = new Map<string, () => void>()
   const listeners = new Set<(notice: CommandNotice) => void>()
   let ready = false
   let timer: NodeJS.Timeout | undefined
@@ -37,12 +39,18 @@ export function createRuntimeCommands(pool: Pool, integrations: Integrations, re
         return current && current.version > afterVersion && current.receivedAt <= expiresAt.getTime() ? current : undefined
       }
       function finish(outcome: 'confirmed' | 'different' | 'unknown') {
+        if (waiting.get(resourceId) === yieldTo) waiting.delete(resourceId)
         unsubscribe()
         clearTimeout(timeout)
         life.signal.removeEventListener('abort', interrupt)
         resolve(outcome)
       }
       function interrupt() { finish('unknown') }
+      // A newer command for this device (a Stop while a cover starts to move, the next level of a drag) doesn't wait for
+      // this one's effect. The provider accepted this one, so it settles as an action with no confirmation does; the
+      // device's reports still show what it did.
+      function yieldTo() { finish('confirmed') }
+      waiting.set(resourceId, yieldTo)
       function update() {
         const state = observed()
         if (Date.now() < expiresAt.getTime() && state && confirm(args, state.value)) finish('confirmed')
@@ -106,7 +114,8 @@ export function createRuntimeCommands(pool: Pool, integrations: Integrations, re
     for (const command of await store.queued()) {
       if (life.signal.aborted || running.size >= maxRunning) break
       if (running.has(command.resourceId)) continue
-      running.set(command.resourceId, run(command).catch(reportFailure).finally(() => { running.delete(command.resourceId) }))
+      // The next command waiting for this device goes as soon as this one ends, not at the next poll.
+      running.set(command.resourceId, run(command).catch(reportFailure).finally(() => { running.delete(command.resourceId); kick() }))
     }
   }
 
@@ -142,9 +151,11 @@ export function createRuntimeCommands(pool: Pool, integrations: Integrations, re
     },
     async submit(token: string | undefined, request: V1CommandRequest) {
       if (!ready) throw new V1Problem(503, 'UNAVAILABLE', 'Service Unavailable')
-      const command = await store.submit(token, request)
+      const submitted = await store.submit(token, request)
+      for (const notice of submitted.superseded) notify(notice)
+      if (submitted.resourceId) waiting.get(submitted.resourceId)?.()
       kick()
-      return command
+      return submitted.command
     },
     get: store.get,
   }

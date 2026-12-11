@@ -276,3 +276,16 @@ test('the More drawer draws its well, raised thumb and select rows from the Haku
   assert.deepEqual(drawer('glass', 'dark'), ['#00000059', '#ffffff2e', '#ffffff1a', '#ffffff38', '#ffffff1a', '#ffffff0d', '#ffffff26', '#ffffff29', '#00000080'])
   assert.deepEqual(drawer('glass', 'light'), ['#10121414', '#ffffffe6', '#ffffffb3', '#ffffff', '#ffffffb3', '#ffffff80', '#ffffffcc', '#10121426', '#10121426'])
 })
+
+test('a light\'s warmth maps to amber at the warm end, near white in the middle and blue at the cool end', async () => {
+  const { warmthColor, warmthGradient, litVariables, hexToOklch } = await import('../src/v2/style.ts')
+  const hue = kelvin => hexToOklch(warmthColor(kelvin))
+  assert.ok(hue(2700).h > 50 && hue(2700).h < 90 && hue(2700).c > 0.1, 'amber at 2700 K')
+  assert.ok(hue(4500).c < 0.03, 'near neutral at 4500 K')
+  assert.ok(hue(6500).h > 220 && hue(6500).h < 270, 'blue at 6500 K')
+  assert.equal(warmthColor(1000), warmthColor(2000), 'clamped at the warm end')
+  assert.equal(warmthColor(9000), warmthColor(6500), 'clamped at the cool end')
+  assert.match(warmthGradient(2200, 6500), /^linear-gradient\(to right, #[0-9a-f]{6} 0%, .* 100%\)$/)
+  const vars = litVariables(warmthColor(2700), { appearance: 'dark', surface: 'solid', lowPower: false })
+  assert.ok(vars['--hd2-lit-top'] && vars['--hd2-level-edge'] && vars['--hd2-lit-shadow'])
+})

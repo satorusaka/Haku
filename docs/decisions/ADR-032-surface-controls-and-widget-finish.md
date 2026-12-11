@@ -195,3 +195,12 @@ Proposed on 6 December 2026 and accepted by the project owner on 7 December 2026
 - **Attention tone.** `container.attention` turns the tile amber while it is true. The tile is an amber wash over the finish with an amber rim, and chips turn amber with a dark glyph. Text keeps the appearance's colours. Stale and unavailable tiles never show it, so old state never warns. Amber is for a state worth noticing, such as a garage door left open, a door unlocked or an alarm pending. It is not for failures, which keep the status marks.
 - **Gliding levels.** Surface slider levels, range fills, bars and rings glide to a new value over 450 ms (`--hd2-glide`), so a level reported in steps, such as a blind travelling, moves smoothly. Held by a finger, a level follows it at once. Low power and reduced motion set levels at once.
 - **Elapsed time.** `format` gains `elapsed`: how long ago a time was, short and in the display's locale ("12 min", "3 hr", "2 days"), for "Open · 12 min".
+
+## Amendment, 7 December 2026: warmth
+
+**Status** · Proposed and accepted by the project owner on 7 December 2026. For the Light and Warmth widgets ([ADR-033 amendment](ADR-033-generic-controls-and-basic-widgets.md#amendment--lights-and-groups)).
+
+- **Lit tint.** `container.litTint` takes a colour temperature in kelvin. While it is a number, the lit surface, its text, icon, chip, level edge and glow are drawn from the warmth colour for that temperature instead of the key colour. Null keeps the key colour, as for a light in a colour mode.
+- **Warmth colour.** The renderer maps 2,000 to 6,500 K to an amber-to-cool-white ramp, interpolated in OKLCH, and clamps outside it.
+- **Warmth gradient.** A slider (surface or inline) and a drawer level row take `gradient: 'warmth'`. The groove draws the ramp across its range, and a surface slider draws it under its content with a white edge in place of the level fill.
+- **Slider limits.** A slider takes `limits` (`min`, `max` expressions), as a stepper does, to narrow its bounds at runtime to what the device reports, such as a light's warmth range.

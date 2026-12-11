@@ -98,7 +98,7 @@ export function createCommandStore(pool: Pool, isReady: IsReady) {
             || canonical(prior.args) !== canonical(args)) {
             throw new V1Problem(409, 'COMMAND_ID_REUSED', 'Conflict')
           }
-          return present(prior)
+          return { command: present(prior), superseded: [] as CommandNotice[], resourceId: undefined as string | undefined }
         }
         if (activeRevisionId !== revisionId) {
           throw new V1Problem(409, 'REVISION_CHANGED', 'Conflict', undefined, { currentRevisionId: activeRevisionId })
@@ -117,6 +117,13 @@ export function createCommandStore(pool: Pool, isReady: IsReady) {
           FROM haku_v1.runtime_commands
         `, [maximumRetained, maximumQueued, pairingId, maximumPerMinute])
         if (capacity.full) throw busy()
+        // The latest ask wins: a command still waiting for the same action on this device (the same member, for a
+        // group's setMemberPower) is replaced. The device keeps running one command at a time.
+        const { rows: superseded } = await db.query<CommandNotice>(`
+          UPDATE haku_v1.runtime_commands SET status = 'canceled'
+          WHERE status = 'accepted' AND resource_id = $1 AND action = $2 AND coalesce(args ->> 'member', '') = $3
+          RETURNING ${noticeColumns}
+        `, [target.resourceId, action, typeof args.member === 'string' ? args.member : ''])
         const { rows: [command] } = await db.query<Command>(`
           INSERT INTO haku_v1.runtime_commands (pairing_id, command_id, display_id, revision_id, instance_id, input_key,
             enablement_id, write_policy_id, generation, resource_id, capability, action, args)
@@ -125,7 +132,7 @@ export function createCommandStore(pool: Pool, isReady: IsReady) {
         `, [pairingId, commandId, displayId, revisionId, instanceId, inputKey, target.enablementId, target.writePolicyId, generation,
           target.resourceId, target.capability, action, JSON.stringify(args)])
         if (!command) throw busy()
-        return present(command)
+        return { command: present(command), superseded, resourceId: target.resourceId as string | undefined }
       })
     },
     async get(token: string | undefined, commandId: string) {

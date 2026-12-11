@@ -743,27 +743,28 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       try {
         await waitFor(() => updates.some(update => update.type === 'baseline.end'))
         assert.deepEqual(updates[1].resources, [{
-          key: fixture.registryId, label: 'Fixture front light', capabilities: ['light.power.v1', 'control.power.v1'], icon: 'bulb',
+          key: fixture.registryId, label: 'Fixture front light', capabilities: ['light.control.v1', 'light.power.v1', 'control.power.v1'], icon: 'bulb',
         }])
         assert.equal(updates[2].baseline, true)
-        assert.deepEqual(updates[2].observations[0].value, { isOn: false })
+        const power = update => update.observations.find(observation => observation.capability === 'light.power.v1')
+        assert.deepEqual(power(updates[2]).value, { isOn: false })
         const first = fixture.states[0]
         fixture.stateChange(fixture.entityId, { ...first, last_updated: '2026-01-01T01:02:03.000003+00:00', state: 'on' })
         const live = await waitFor(() => updates.find(update => update.type === 'observations' && !update.baseline))
-        assert.deepEqual(live.observations[0].value, { isOn: true })
+        assert.deepEqual(power(live).value, { isOn: true })
         const count = updates.length
         fixture.stateChange(fixture.entityId, { ...first, last_updated: '2026-01-01T01:02:03.000002+00:00', state: 'off' })
         fixture.stateChange(fixture.entityId, { ...first, last_updated: '2026-01-01T01:02:03.000004+00:00', state: 'unavailable' })
         await waitFor(() => updates.length > count)
         assert.equal(updates.length, count + 1)
-        assert.deepEqual(updates.at(-1).observations[0], {
+        assert.deepEqual(power(updates.at(-1)), {
           key: fixture.registryId, capability: 'light.power.v1', reportedAt: '2026-01-01T01:02:03.000004Z',
           availability: 'unavailable', value: null,
         })
         fixture.states = [{ ...first, last_updated: '2026-01-01T01:02:03.000004Z', state: 'unavailable' }]
         t.mock.timers.tick(20000)
         await waitFor(() => updates.length > count + 1)
-        assert.deepEqual(updates.at(-1).observations[0], updates.at(-2).observations[0])
+        assert.deepEqual(power(updates.at(-1)), power(updates.at(-2)))
         fixture.states = [first]
       } finally {
         direct.close()
@@ -987,7 +988,6 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           })
           assert.equal((await result(startCommand.commandId)).json().status, 'dispatching')
           assert.equal((await diagnostics()).pendingCommands, 1)
-          assert.equal((await send(commandRequest(false))).statusCode, 429)
           // An unchanged provider report cannot confirm an invocation.
           fixture.stateChange(renamedEntity, fixture.states[0])
           await sleep(30)
@@ -1031,9 +1031,20 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           const observed = await live.wait(frame => frame.type === 'state' && frame.widgets[0].inputs.light.value?.isOn)
           assert.ok(observed.projectionVersion > allowed.projectionVersion)
           assert.ok(privateStream.frames.every(frame => frame.type === 'sync' || frame.type === 'heartbeat'))
+          // A newer command for the device ends the wait for the last one's effect: Home Assistant accepted it, so it
+          // settles as confirmed, and the newer one goes at once (here the light is already on, so nothing is sent).
+          const waitingOff = commandRequest(false)
+          assert.equal((await send(waitingOff)).statusCode, 202)
+          await waitFor(() => fixture.serviceCalls.length === 5)
+          assert.equal((await result(waitingOff.commandId)).json().status, 'dispatching')
+          const takesOver = commandRequest(true)
+          assert.equal((await send(takesOver)).statusCode, 202)
+          assert.equal((await live.wait(frame => frame.type === 'command.result' && frame.commandId === waitingOff.commandId)).outcome, 'confirmed')
+          assert.equal((await live.wait(frame => frame.type === 'command.result' && frame.commandId === takesOver.commandId)).outcome, 'confirmed')
+          assert.equal(fixture.serviceCalls.length, 5)
           const priorRevisionCommand = commandRequest(false)
           assert.equal((await send(priorRevisionCommand)).statusCode, 202)
-          await waitFor(() => fixture.serviceCalls.length === 5)
+          await waitFor(() => fixture.serviceCalls.length === 6)
           const oldRevision = revisionId
           const switched = await owner('POST', displayPath + '/publications', { expectedVersion: 1, expectedRevisionId: oldRevision })
           assert.equal(switched.statusCode, 201, switched.body)
@@ -1126,7 +1137,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.equal(revokedClaim.notice.outcome, 'canceled')
           assert.equal(revokedClaim.target, undefined)
           assert.equal((await result(canceled.commandId, renewed)).json().status, 'canceled')
-          assert.equal(fixture.serviceCalls.length, 5)
+          assert.equal(fixture.serviceCalls.length, 6)
 
           const reShared = commandRequest(false)
           await commandStore.submit(pairedToken, reShared)
@@ -1134,7 +1145,20 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.equal((await owner('PUT', share, { enabled: false })).statusCode, 200)
           assert.equal((await owner('PUT', share, { enabled: true })).statusCode, 200)
           assert.equal((await commandStore.claim(queuedBeforeUnshare)).notice.outcome, 'canceled')
-          assert.equal(fixture.serviceCalls.length, 5)
+          assert.equal(fixture.serviceCalls.length, 6)
+
+          // A device runs one command at a time; others wait, one per action (per member for setMemberPower), and a newer
+          // ask replaces the one waiting for the same action.
+          const replaced = commandRequest(false)
+          const latest = commandRequest(true)
+          const level = commandRequest(false, { action: 'setLevel', args: { level: 30 } })
+          await commandStore.submit(pairedToken, replaced)
+          const superseding = await commandStore.submit(pairedToken, latest)
+          assert.deepEqual(superseding.superseded.map(notice => [notice.commandId, notice.outcome]), [[replaced.commandId, 'canceled']])
+          assert.deepEqual((await commandStore.submit(pairedToken, level)).superseded, [])
+          assert.deepEqual((await commandStore.queued()).map(command => command.commandId), [latest.commandId, level.commandId])
+          assert.equal((await result(replaced.commandId, renewed)).json().status, 'canceled')
+          await commandStore.expire(true)
 
           const interrupted = commandRequest(false)
           await commandStore.submit(pairedToken, interrupted)
@@ -1144,7 +1168,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           // Startup classifies an interrupted provider call separately from an unsent queued operation.
           await commandStore.expire(true)
           assert.equal((await result(interrupted.commandId, renewed)).json().status, 'unknown')
-          assert.equal(fixture.serviceCalls.length, 5)
+          assert.equal(fixture.serviceCalls.length, 6)
           const unsent = commandRequest(false)
           await commandStore.submit(pairedToken, unsent)
           await commandStore.expire(true)

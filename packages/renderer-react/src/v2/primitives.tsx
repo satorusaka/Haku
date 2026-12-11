@@ -7,7 +7,8 @@ import { display, evaluate, repeatEntries, truthy, type RepeatEntry, type Scope 
 import { HakuIcon, NamedIconSvg } from './haku-icon.tsx'
 import { chromeIcons, namedIcons, transportIconViewBoxes, type IconData, type IconWeight } from './icons.ts'
 import { listOptions, optionLabel, stepOption } from './list-stepper.ts'
-import { fixed, useRangeGesture } from './range-gesture.ts'
+import { fixed, sliderBounds, useRangeGesture } from './range-gesture.ts'
+import { warmthGradient } from './style.ts'
 import { RangeTrack, type RangeState, type RangeStyle } from './range-track.tsx'
 import { available, controlArgument, renderNode, resolveColor, Transition, type Context } from './widget.tsx'
 import { feedbackFor } from '../index.tsx'
@@ -92,7 +93,8 @@ const sliderSteps: Record<string, number> = { ArrowUp: 1, ArrowRight: 1, ArrowDo
  * An inline slider (HAK-159): a range on a track inside a larger tile, such as Media's volume. A tap sets the value at
  * that point and a drag follows the finger (absolute mode); the hit box is 1u across whatever the drawn thickness.
  */
-function Slider({ node, context, path }: { node: Extract<V2WidgetNode, { type: 'slider' }>; context: Context; path: string }) {
+function Slider({ node: declared, context, path }: { node: Extract<V2WidgetNode, { type: 'slider' }>; context: Context; path: string }) {
+  const node = sliderBounds(declared, context)
   const reported = evaluate(node.value, context.scope)
   const known = isNumber(reported)
   const arg = controlArgument(context, node.input, node.action)
@@ -127,7 +129,8 @@ function Slider({ node, context, path }: { node: Extract<V2WidgetNode, { type: '
     {node.icons && <span className="hd2-range-end" data-end="low" aria-hidden="true"><Icon data={iconData(node.icons.low, context)} size="small" /></span>}
     {/* Only the track takes the gesture, so a drag maps over the track's length and not the glyphs beside it. */}
     <span className="hd2-range-hit" {...range.handlers}>
-      <RangeTrack fraction={range.fraction} style={style} axis={axis} state={state} label={display(shown)} />
+      <RangeTrack fraction={range.fraction} style={style} axis={axis} state={state} label={display(shown)}
+        gradient={node.gradient === 'warmth' ? warmthGradient(node.min, node.max, vertical ? 'to top' : 'to right') : undefined} />
     </span>
     {node.icons && <span className="hd2-range-end" data-end="high" aria-hidden="true">
       {swapHigh ? <span className="hd2-range-end-value">{display(shown)}</span> : <Icon data={iconData(node.icons.high, context)} size="small" />}

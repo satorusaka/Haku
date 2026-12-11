@@ -15,6 +15,8 @@ type Service = { domain: string; service: string; service_data?: Record<string, 
 /** The domains mapped only to generic controls (lights also report light.power.v1; see the session). */
 export const controlDomains = new Set([
   'switch', 'input_boolean', 'fan', 'cover', 'input_number', 'number', 'button', 'input_button', 'scene', 'script', 'select', 'input_select',
+  // Old-style groups (ADR-033 amendment, groups): switched with homeassistant.turn_on and turn_off.
+  'group',
 ])
 const powerDomains = new Set(['light', 'switch', 'input_boolean', 'fan'])
 const pressDomains = new Set(['button', 'input_button', 'scene', 'script'])
@@ -50,9 +52,27 @@ const coverOpen = 1
 const coverClose = 2
 const coverPosition = 4
 
+/** The domains whose groups report their members: light, switch and fan groups, and old-style groups. */
+const groupDomains = new Set(['light', 'switch', 'fan', 'group'])
+/** The most members Haku reads from a group. */
+export const maximumGroupMembers = 1000
+
+/**
+ * A group's member entities, or undefined when the entity isn't a group (ADR-033 amendment, groups). Home Assistant's
+ * light, switch and fan groups and old-style groups list their members in attributes.entity_id.
+ */
+export function groupMembers(value: ControlState): string[] | undefined {
+  const listed = value.attributes.entity_id
+  if (!groupDomains.has(domainOf(value)) || !Array.isArray(listed)) return undefined
+  const members = [...new Set(listed.filter((item): item is string => typeof item === 'string' && /^[a-z0-9_]+\.[a-z0-9_]+$/.test(item) && item !== value.entity_id))]
+  return members.length ? members.slice(0, maximumGroupMembers) : undefined
+}
+
 /** The control.* capabilities an entity offers, from its domain and features. */
 export function controlCapabilities(value: ControlState): string[] {
   const domain = domainOf(value)
+  // An old-style group switches when it is on or off; groups of people or covers (home, open) are left out.
+  if (domain === 'group') return groupMembers(value) && (value.state === 'on' || value.state === 'off') ? [controlPower] : []
   if (domain === 'light') return lightDims(value) ? [controlPower, controlLevel] : [controlPower]
   if (domain === 'fan') return features(value) & fanSpeed ? [controlPower, controlLevel] : [controlPower]
   if (powerDomains.has(domain)) return [controlPower]
@@ -111,6 +131,7 @@ export function controlService(capability: string, action: string, args: Record<
   if (action === 'setPower' && (capability === controlPower || capability === controlLevel)) {
     const isOn = only(args, 'isOn')
     if (typeof isOn !== 'boolean') return undefined
+    if (domain === 'group') return { domain: 'homeassistant', service: isOn ? 'turn_on' : 'turn_off' }
     if (domain === 'cover') {
       const bit = isOn ? coverOpen : coverClose
       return features(value) & bit ? { domain, service: isOn ? 'open_cover' : 'close_cover' } : undefined
@@ -152,7 +173,7 @@ const mediaIcons: Readonly<Record<string, string>> = { tv: 'tv', speaker: 'speak
 const domainIcons: Readonly<Record<string, string>> = {
   light: 'bulb', switch: 'power', input_boolean: 'power', fan: 'fan', cover: 'blinds',
   input_number: 'sliders', number: 'sliders', button: 'flash', input_button: 'flash', scene: 'home', script: 'play',
-  select: 'settings', input_select: 'settings', climate: 'thermometer', media_player: 'music', calendar: 'calendar', weather: 'sun-cloud',
+  select: 'settings', input_select: 'settings', group: 'home', climate: 'thermometer', media_player: 'music', calendar: 'calendar', weather: 'sun-cloud',
 }
 
 /**

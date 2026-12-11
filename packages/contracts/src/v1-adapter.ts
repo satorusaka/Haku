@@ -12,7 +12,7 @@ const encoder = new TextEncoder()
 export const adapterV1ResourceKeySchema = text(128).refine(value => encoder.encode(value).length <= 128)
 const capabilityId = z.string().regex(/^[a-z0-9]+(?:[.-][a-z0-9]+)*\.v[1-9][0-9]*$/).max(100)
 /** The standard capabilities every Haku server supports. */
-export const adapterV1CapabilitySchema = z.enum(['light.power.v1', 'control.power.v1', 'control.level.v1', 'control.number.v1', 'control.press.v1', 'control.mode.v1', 'cover.position.v1', 'sensor.number.v1', 'sensor.state.v1', 'media.playback.v1', 'calendar.events.v1', 'climate.control.v1', 'weather.forecast.v1'])
+export const adapterV1CapabilitySchema = z.enum(['light.power.v1', 'light.control.v1', 'light.warmth.v1', 'control.power.v1', 'control.level.v1', 'control.number.v1', 'control.press.v1', 'control.mode.v1', 'cover.position.v1', 'sensor.number.v1', 'sensor.state.v1', 'media.playback.v1', 'calendar.events.v1', 'climate.control.v1', 'weather.forecast.v1'])
 /**
  * Any capability name: a standard one or one an installed extension defines (ADR-031). The server checks resources,
  * reports and arguments against the capabilities it supports for the connection.
@@ -42,7 +42,7 @@ export const adapterV1InvocationSchema = z.strictObject({
 })
 /**
  * A report is a JSON object. Its shape follows the capability's report schema, which the server checks with the
- * size limit before accepting it: light.power.v1 reports isOn and an optional 0-100 level (ADR-024), sensor.number.v1
+ * size limit before accepting it: light.power.v1 reports isOn and an optional 0-100 level (ADR-024), light.control.v1 a light's power, level, warmth and effects, sensor.number.v1
  * a numeric reading, sensor.state.v1 a state and display label, media.playback.v1 the player's state and track, calendar.events.v1 upcoming events, cover.position.v1 a cover's state, position and supported actions, climate.control.v1 a thermostat's
  * power, mode, temperatures, fan and swing, and weather.forecast.v1 the weather now and hours ahead.
  */

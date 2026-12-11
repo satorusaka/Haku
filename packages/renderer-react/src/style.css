@@ -718,6 +718,23 @@
   background: color-mix(in srgb, var(--hd2-range-level-color) 92%, transparent);
 }
 [data-haku-display-theme] .hd2-range-track[data-state="active"] > .hd2-range-edge { background: var(--hd2-range-level-color); }
+/* A warmth groove (ADR-039 amendment, lights): the track itself runs warm to cool, so there is no fill; a raised white
+   edge marks the value over the colour. */
+[data-haku-display-theme] .hd2-range-track[data-gradient] { background: var(--hd2-range-gradient); box-shadow: var(--hd2-range-groove-shadow); }
+[data-haku-display-theme] .hd2-range-track[data-gradient] > .hd2-range-fill { display: none; }
+[data-haku-display-theme] .hd2-range-track[data-gradient] > .hd2-range-edge { inset-block: -3px; width: 4px; inset-inline-start: calc(var(--hd2-range-level) - 2px); border-radius: 2px; background: #ffffff; box-shadow: 0 0 0 1px #0000004d, 0 1px 3px #00000066; }
+/* A level row in the More drawer: its label and reading over a full-width groove. */
+[data-haku-display-theme] .hd2-drawer-row[data-row="level"] { gap: 4px; }
+[data-haku-display-theme] .hd2-drawer-level-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+[data-haku-display-theme] .hd2-drawer-level-value { color: var(--hd2-secondary); font-size: 15px; font-variant-numeric: tabular-nums; }
+[data-haku-display-theme] .hd2-drawer-level { --hd2-range-level-color: var(--hd2-primary); position: relative; display: flex; align-items: center; min-height: 44px; cursor: pointer; touch-action: none; }
+[data-haku-display-theme] .hd2-drawer-level[aria-disabled] { cursor: default; opacity: 0.5; }
+[data-haku-display-theme] .hd2-drawer-level > .hd2-range-track { --hd2-range-groove-size: 14px; --hd2-range-groove-size-active: 18px; }
+/* A surface slider on the warmth scale (the Warmth widget): the tile is the gradient, muted under the satin, and the
+   level is a white edge rather than a key tint. */
+[data-haku-display-theme] .hd2[data-gradient="warmth"] { background: linear-gradient(#0000004d, #00000026), var(--hd2-warmth-gradient); --hd2-primary: #ffffff; --hd2-secondary: #ffffffcc; --hd2-icon-color: #ffffff; }
+[data-haku-display-theme] .hd2[data-gradient="warmth"] .hd2-level-fill { display: none; }
+[data-haku-display-theme] .hd2[data-gradient="warmth"] .hd2-level-edge { --hd2-level-edge: #ffffff; width: 3px; box-shadow: 0 0 0 1px #00000040, 0 0 8px #ffffff99; }
 [data-haku-display-theme] .hd2-range-track[data-axis="vertical"] > .hd2-range-edge { inset: auto -2px calc(var(--hd2-range-level) - 1px) -2px; width: auto; height: 2px; }
 [data-haku-display-theme] .hd2-range-value {
   position: absolute; inset-block: 0; display: flex; align-items: center; color: var(--hd2-range-level-color);
@@ -946,15 +963,29 @@
 [data-haku-display-theme] .hd2-drawer-select:disabled { opacity: 0.5; cursor: default; }
 [data-haku-display-theme] .hd2-drawer-stepper { display: flex; align-items: center; gap: 8px; }
 [data-haku-display-theme] .hd2-drawer-stepper-value { min-width: 64px; font-size: 17px; font-variant-numeric: tabular-nums; text-align: center; }
+/*
+ * A drawer switch (Haku DS "Drawer switch · A"): the segmented control's recessed track, 104×44, and its raised thumb,
+ * half the width, carrying the row's glyph. Off: thumb left, glyph outline in secondary. On: thumb right, glyph filled
+ * in the accent, and the track tinted with 42% of the accent. The thumb slides in 240 ms and the tint fades in 200 ms.
+ */
 [data-haku-display-theme] .hd2-drawer-switch {
-  display: grid; place-items: center; width: 64px; height: 44px; padding: 0; border: 0; border-radius: calc(12px * var(--hd2-corner-boost)); corner-shape: squircle; cursor: pointer;
-  background: var(--hd2-drawer-well); box-shadow: inset 0 2px 5px var(--hd2-drawer-inset);
+  position: relative; display: block; flex: none; width: 104px; height: 44px; padding: 0; border: 0; border-radius: calc(12px * var(--hd2-corner-boost)); corner-shape: squircle; cursor: pointer;
+  background: var(--hd2-drawer-well); box-shadow: inset 0 2px 5px var(--hd2-drawer-inset); color: var(--hd2-secondary);
+  transition: background-color 200ms ease-out; -webkit-tap-highlight-color: transparent;
 }
-[data-haku-display-theme] .hd2-drawer-switch:disabled { opacity: 0.5; cursor: default; }
-/* The switch shows its glyph (Power's power sign): outline and secondary when off, filled in the accent when on. */
-[data-haku-display-theme] .hd2-drawer-switch { color: var(--hd2-secondary); transition: color 120ms ease-out; }
+[data-haku-display-theme] .hd2-drawer-switch[aria-checked="true"] {
+  background: color-mix(in oklch, var(--hd2-accent) 42%, var(--hd2-drawer-well)); box-shadow: inset 0 2px 5px #00000059; color: var(--hd2-accent);
+}
+[data-haku-display-theme] .hd2-drawer-switch-thumb {
+  position: absolute; top: 3px; bottom: 3px; left: 3px; display: grid; place-items: center; width: calc(50% - 3px);
+  border-radius: calc(9px * var(--hd2-corner-boost)); corner-shape: squircle;
+  background: linear-gradient(var(--hd2-drawer-thumb-top), var(--hd2-drawer-thumb-bottom)); box-shadow: inset 0 1px var(--hd2-drawer-thumb-highlight), 0 2px 4px #00000059;
+  transition: transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+[data-haku-display-theme] .hd2-drawer-switch[aria-checked="true"] .hd2-drawer-switch-thumb { transform: translateX(100%); }
 [data-haku-display-theme] .hd2-drawer-switch .hd2-icon { width: 22px; height: 22px; color: currentColor; }
-[data-haku-display-theme] .hd2-drawer-switch[aria-checked="true"] { color: var(--hd2-accent); }
+[data-haku-display-theme] .hd2-drawer-switch:disabled { opacity: 0.5; cursor: default; }
+[data-haku-display-theme] .hd2-drawer[data-motion="none"] :is(.hd2-drawer-switch, .hd2-drawer-switch-thumb) { transition: none; }
 /* A row's own failure: the tile's mark, at the row's top-right corner. */
 [data-haku-display-theme] .hd2-drawer .hd2-drawer-status {
   inset: 0 0 auto auto; display: grid; place-items: center; width: 12px; height: 12px; padding: 0; background: none; font-size: 0;
@@ -1083,3 +1114,8 @@
   position: relative; flex: 1 1 0; width: auto; min-height: 0; height: calc(var(--hd2-space) * 7.5); border-radius: 999px;
 }
 [data-haku-display-theme] .hd2-button[data-presentation="round"][data-grow]::after { content: ""; position: absolute; inset: calc(var(--hd2-space) * -1.75) 0; }
+[data-haku-display-theme] .hd2[data-gradient="warmth"] .hd2-surface-content { position: relative; z-index: 1; }
+/* A toggles row (a group's members, ADR-039 amendment): a switch for each, the rest behind Show all. */
+[data-haku-display-theme] .hd2-drawer-toggles { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+[data-haku-display-theme] .hd2-drawer-toggles > .hd2-drawer-caption { margin-bottom: 4px; }
+[data-haku-display-theme] .hd2-drawer-toggles > .hd2-drawer-select[data-show-all] { margin-top: 4px; }

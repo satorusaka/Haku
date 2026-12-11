@@ -245,6 +245,58 @@ export function litColors(keyHex: string, appearance: Appearance, night = false)
   }
 }
 
+// A light's warmth as a key colour (ADR-032 amendment, lights): deep amber at 2000 K, amber at 2700 K, through a
+// neutral white near 4500 K to a cool blue at 6500 K. Interpolated in OKLCH; litColors then restrains the chroma, so
+// a lit tile reads as warm or cool white rather than a colour.
+const warmthStops: [number, Oklch][] = [
+  [2000, { l: 0.74, c: 0.16, h: 58 }],
+  [2700, { l: 0.8, c: 0.14, h: 70 }],
+  [3500, { l: 0.86, c: 0.09, h: 80 }],
+  [4500, { l: 0.92, c: 0.015, h: 95 }],
+  [5500, { l: 0.88, c: 0.035, h: 235 }],
+  [6500, { l: 0.8, c: 0.08, h: 248 }],
+]
+
+/** The key colour for a colour temperature in kelvin, clamped to 2000-6500 K. */
+export function warmthColor(kelvin: number) {
+  const k = Math.min(6500, Math.max(2000, kelvin))
+  const upper = warmthStops.findIndex(([at]) => at >= k)
+  if (upper <= 0) return oklchToHex(warmthStops[0]![1])
+  const [k0, a] = warmthStops[upper - 1]!
+  const [k1, b] = warmthStops[upper]!
+  const t = (k - k0) / (k1 - k0)
+  return oklchToHex({ l: a.l + (b.l - a.l) * t, c: a.c + (b.c - a.c) * t, h: a.h + (b.h - a.h) * t })
+}
+
+/** A CSS gradient from `min` to `max` kelvin along `direction`, for a warmth track. */
+export function warmthGradient(min: number, max: number, direction = 'to right') {
+  const stops = [0, 0.25, 0.5, 0.75, 1].map(t => `${warmthColor(min + (max - min) * t)} ${t * 100}%`)
+  return `linear-gradient(${direction}, ${stops.join(', ')})`
+}
+
+/** The lit CSS custom properties for a key, so one tile can take a lit colour of its own (a light's warmth). */
+export function litVariables(keyHex: string, style: Pick<DisplayStyle, 'appearance' | 'surface' | 'lowPower' | 'night'>): Record<string, string> {
+  const lit = litColors(keyHex, style.appearance, style.night)
+  const glass = style.surface === 'glass'
+  const glows = !style.lowPower && !style.night
+  return {
+    '--hd2-lit-top': glass ? withAlpha(lit.top, 0.92) : lit.top,
+    '--hd2-lit-bottom': glass ? withAlpha(lit.bottom, 0.88) : lit.bottom,
+    '--hd2-lit-text': lit.text,
+    '--hd2-lit-text-secondary': withAlpha(lit.text, 0.7),
+    '--hd2-lit-icon': lit.icon,
+    '--hd2-lit-shadow': !glows ? '0 2px 4px #00000040'
+      : style.appearance === 'dark'
+        ? `0 0 22px ${withAlpha(lit.glow, glass ? 0.35 : 0.4)}${glass ? '' : ', 0 2px 4px #00000080'}`
+        : `0 4px 18px ${withAlpha(lit.glow, 0.35)}${glass ? '' : ', 0 1px 2px #0000001f'}`,
+    '--hd2-chip-on': lit.chip,
+    '--hd2-level-edge': lit.edge,
+    '--hd2-level-glow': !glows ? 'none' : `0 0 8px ${withAlpha(lit.edge, 0.7)}`,
+    '--hd2-level-tint-strong': withAlpha(lit.edge, style.appearance === 'dark' ? 0.18 : 0.24),
+    '--hd2-level-tint-faint': withAlpha(lit.edge, style.appearance === 'dark' ? 0.04 : 0.07),
+  }
+}
+
 /**
  * An author background clamped to mid brightness (ADR-032), so white text passes 4.5:1 and the tile sits on both
  * themes. The hue is the author's. Tuned against the Sketch "Custom widget backgrounds" board, whose sunny blue and

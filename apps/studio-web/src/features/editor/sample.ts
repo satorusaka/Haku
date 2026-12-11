@@ -28,7 +28,7 @@ const entries: CatalogEntry[] = [
   { id: "00000000-0000-4000-8000-000000000015", key: "haku.clock", title: "Clock", manifest: clock.package },
   { id: "00000000-0000-4000-8000-000000000016", key: "haku.text", title: "Text", manifest: text.package },
   // The basic controls (ADR-033); with them installed the picker no longer offers Light.
-  ...(["switch", "icon-switch", "slider", "stepper", "button", "mode", "readout", "status", "blind", "cover", "garage"] as const).map((name, index) => ({
+  ...(["switch", "icon-switch", "slider", "stepper", "button", "mode", "readout", "status", "blind", "cover", "garage", "lamp", "warmth"] as const).map((name, index) => ({
     id: `00000000-0000-4000-8000-0000000001${String(index).padStart(2, "0")}`, key: builtins[name].package.key,
     title: builtins[name].package.title, manifest: builtins[name].package,
   })),

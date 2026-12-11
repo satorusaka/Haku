@@ -18,6 +18,12 @@ export function snapshotCapabilities(snapshot: V1RuntimeSnapshot | null | undefi
 }
 
 export const actionKey = (inputKey: string, action: string) => `${inputKey}/${action}`
+/**
+ * The lane a command travels in: its input and action, and for a group's setMemberPower the member too, so switching
+ * one member never replaces another's command. Feedback is kept per lane.
+ */
+export const laneKey = (intent: { inputKey: string; action: string; args: Record<string, unknown> }) =>
+  actionKey(intent.inputKey, intent.action) + (typeof intent.args.member === 'string' ? `#${intent.args.member}` : '')
 
 /** The server grants actions per published binding (ADR-025); the display only sends those on a fresh report. */
 export function v1DisplayView(displayId: string, snapshot: V1RuntimeSnapshot): V1DisplayView {

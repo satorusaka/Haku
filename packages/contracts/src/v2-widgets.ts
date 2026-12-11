@@ -189,8 +189,9 @@ export type V2WidgetNode = Common & (
   | ({ type: 'button'; label?: V2Expression; icon?: V2IconRef; color?: V2Color; disabled?: V2Expression; args?: Record<string, V2Expression>; presentation?: 'flat' | 'pill' | 'chip'
     actionCases?: { value: V2Expression; cases: Record<string, string> } } & Control & SurfaceContent)
   /** `slats` draws a blind: slats from the top for the closed amount. `stop` is a lit Stop chip in the corner while `when` holds. */
+  /** `gradient: warmth` paints the track warm to cool (colour temperature); `limits` narrow min and max to the device's own range. */
   | ({ type: 'slider'; value: V2Expression; min: number; max: number; step: number; axis?: V2Axis; presentation?: 'groove' | 'bar' | 'track' | 'slats'; icons?: { low: V2IconRef; high: V2IconRef }; tap?: { action: string; value: V2Expression }
-    stop?: { action: string; when: V2Expression } } & Control & SurfaceContent)
+    stop?: { action: string; when: V2Expression }; gradient?: 'warmth'; limits?: { min?: V2Expression; max?: V2Expression } } & Control & SurfaceContent)
   /** `limits` narrow min, max and step to the resource's own bounds (a thermostat's range) when they bind to numbers. */
   | ({ type: 'stepper'; value: V2Expression; axis?: V2Axis; unit?: string;
     limits?: { min?: V2Expression; max?: V2Expression; step?: V2Expression }
@@ -228,6 +229,19 @@ export type V2DrawerRow = V2DrawerChoice
     limits?: { min?: V2Expression; max?: V2Expression; step?: V2Expression }; when?: V2Expression })
   /** A switch drawn as its glyph (`icon`, `power` unless given), filled and lit when on. */
   | (Control & { kind: 'toggle'; label: string; value: V2Expression; icon?: V2IconName; when?: V2Expression })
+  /**
+   * A level on a groove track (a light's brightness or warmth, ADR-039 amendment): drag or tap to set it, sent on release.
+   * `limits` narrow min and max to the device's range; `gradient: warmth` paints the track warm to cool.
+   */
+  | (Control & { kind: 'level'; label: string; value: V2Expression; min: number; max: number; step: number; unit?: string
+    limits?: { min?: V2Expression; max?: V2Expression }; gradient?: 'warmth'; when?: V2Expression })
+  /**
+   * A switch for each item of a list (a group's members, ADR-039 amendment): `itemLabel` names it and `value` says whether
+   * it is on, both with the item in scope. A tap sends the action with `args` (evaluated for the item) and the opposite of
+   * `value` as the action's boolean argument. Up to 8 show; past that, Show all opens them on a page of their own.
+   */
+  | (Control & { kind: 'toggles'; label: string; items: V2Expression; itemLabel: V2Expression; value: V2Expression
+    args?: Record<string, V2Expression>; when?: V2Expression })
 /** The More drawer: sections of rows, titled by the tile's label unless `title` says otherwise. */
 export type V2Drawer = { title?: V2Expression; sections: { label?: string; when?: V2Expression; rows: V2DrawerRow[] }[] }
 
@@ -348,6 +362,10 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type',
      * sends `action`, which takes no arguments, straight away.
      */
     stop: z.strictObject({ action: key, when: expression }).optional(),
+    /** Paints the track (or the tile, on a surface slider) warm to cool, for a light's colour temperature in kelvin. */
+    gradient: z.literal('warmth').optional(),
+    /** The device's own range (a light's warmth), narrowing min and max when they bind to numbers. */
+    limits: z.strictObject({ min: expression.optional(), max: expression.optional() }).optional(),
   }),
   // A stepper steps through a range (min, max, step) or through a list of options; the two never mix.
   z.strictObject({
@@ -390,6 +408,16 @@ const drawerRow = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('toggle'), label: drawerLabel, ...control, value: expression,
     icon: z.enum(v2IconNames, { error: 'Use a name from the Haku icon set (v2IconNames).' }).optional(), when: expression.optional(),
+  }),
+  z.strictObject({
+    kind: z.literal('level'), label: drawerLabel, ...control, value: expression, min: z.number(), max: z.number(), step: z.number().positive(),
+    unit: boundedText(8).optional(), limits: z.strictObject({ min: expression.optional(), max: expression.optional() }).optional(),
+    gradient: z.literal('warmth').optional(), when: expression.optional(),
+  }),
+  z.strictObject({
+    kind: z.literal('toggles'), label: drawerLabel, ...control, items: expression, itemLabel: expression, value: expression,
+    args: z.record(key, expression).refine(args => Object.keys(args).length <= 7, 'A toggles row passes at most 7 arguments.').optional(),
+    when: expression.optional(),
   }),
 ])
 const drawer = z.strictObject({
@@ -448,7 +476,14 @@ const structure = z.strictObject({
    * `lit` lights the tile while true. `attention` turns it amber while true: a state worth noticing, such as a garage
    * door left open, a door unlocked or an alarm pending (ADR-032 amendment, attention tone).
    */
-  container: z.strictObject({ shape: shape.optional(), background: background.optional(), lit: expression.optional(), attention: expression.optional() }).optional(),
+  container: z.strictObject({
+    shape: shape.optional(), background: background.optional(), lit: expression.optional(), attention: expression.optional(),
+    /**
+     * A colour temperature in kelvin that tints the lit surface (a light's warmth, ADR-032 amendment): amber at 2700 K
+     * through neutral to a cool tint at 6500 K. Anything but a number leaves the key's lit colour.
+     */
+    litTint: expression.optional(),
+  }).optional(),
   assets: z.strictObject({
     icons: z.record(key, z.string().min(1).max(v2WidgetBudgets.maxIconBytes)).refine(icons => Object.keys(icons).length <= v2WidgetBudgets.maxIcons,
       `A package bundles at most ${v2WidgetBudgets.maxIcons} icons.`).optional(),
@@ -576,6 +611,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
   if (manifest.container?.background) checkBackground(manifest.container.background, ['container', 'background'])
   if (manifest.container?.lit !== undefined) checkExpression(manifest.container.lit, ['container', 'lit'], { inRepeat: false })
   if (manifest.container?.attention !== undefined) checkExpression(manifest.container.attention, ['container', 'attention'], { inRepeat: false })
+  if (manifest.container?.litTint !== undefined) checkExpression(manifest.container.litTint, ['container', 'litTint'], { inRepeat: false })
   manifest.layouts.forEach((item, index) => { if (item.background) checkBackground(item.background, ['layouts', index, 'background']) })
 
   function textBackground(appearance: 'light' | 'dark') {
@@ -865,6 +901,36 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
           checkExpression(row.value, [...at, 'value'], top)
           checkControl({ type: 'toggle', input: row.input, action: row.action, value: row.value } as ControlNode, at)
           return
+        case 'level':
+          for (const field of ['min', 'max'] as const) if (row.limits?.[field] !== undefined) checkExpression(row.limits[field], [...at, 'limits', field], top)
+          checkExpression(row.value, [...at, 'value'], top)
+          if (row.min >= row.max) invalid([...at, 'min'], 'A level runs from a lower min to a higher max.')
+          checkControl({ type: 'slider', input: row.input, action: row.action, value: row.value, min: row.min, max: row.max, step: row.step } as ControlNode, at)
+          return
+        case 'toggles': {
+          // The label, value and arguments read each item; the action's one boolean argument not given in args carries
+          // the switch, as a toggle's does.
+          const element = checkItems(row.items, [...at, 'items'], top)
+          const inner: Ctx = { ...top, inRepeat: true, item: element }
+          checkExpression(row.itemLabel, [...at, 'itemLabel'], inner)
+          checkExpression(row.value, [...at, 'value'], inner)
+          for (const [name, arg] of Object.entries(row.args ?? {})) checkExpression(arg, [...at, 'args', name], inner)
+          if (!Object.hasOwn(inputs, row.input)) { invalid([...at, 'input'], 'Declare the resource input in inputs.'); return }
+          const capability = inputs[row.input]?.capability ?? ''
+          const contract = Object.hasOwn(capabilities, capability) ? capabilities[capability] : undefined
+          if (!contract) return
+          const declared = Object.hasOwn(contract.actions, row.action) ? contract.actions[row.action] : undefined
+          if (!declared) { invalid([...at, 'action'], `${capability} has no action ${row.action}.`); return }
+          const given = row.args ?? {}
+          for (const name of Object.keys(given)) if (!Object.hasOwn(declared.args.properties, name)) invalid([...at, 'args', name], `${row.action} takes no argument ${name}.`)
+          const rest = Object.entries(declared.args.properties).filter(([name]) => !Object.hasOwn(given, name))
+          const required = new Set(declared.args.required ?? [])
+          const switched = rest.filter(([name]) => required.has(name))
+          if (switched.length !== 1 || switched[0]![1].type !== 'boolean') {
+            invalid([...at, 'action'], `A toggles row sends a true or false value, so ${row.action} must take one required boolean argument besides args.`)
+          }
+          return
+        }
       }
     }
     value.sections.forEach((section, s) => {
@@ -1050,6 +1116,9 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
           }
           if (item.type === 'slider' && item.presentation === 'slats' && (depth !== 1 || item.axis !== 'vertical')) {
             invalid([...at, 'presentation'], 'Slats draw a blind across a whole tile: use them on a vertical surface slider at the layout root.')
+          }
+          if (item.type === 'slider') for (const field of ['min', 'max'] as const) {
+            if (item.limits?.[field] !== undefined) checkExpression(item.limits[field], [...at, 'limits', field], ctx)
           }
           if (item.type === 'slider' && item.stop) {
             if (depth !== 1) invalid([...at, 'stop'], 'Only a surface slider at the layout root draws a Stop chip.')

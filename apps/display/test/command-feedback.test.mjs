@@ -98,3 +98,16 @@ test('the state line shows the latest outcome: a later ask or success clears an 
   assert.equal(done.message, undefined)
   assert.deepEqual(done.failures, { 'climate/setMode': { message: 'Rejected', tone: 'danger' } })
 })
+
+test('each member of a group has its own lane, so switching several at once keeps every one (lights and groups)', async () => {
+  const { laneKey } = await import('../src/v1View.ts')
+  const member = (key, isOn) => ({ inputKey: 'control', action: 'setMemberPower', args: { member: key, isOn } })
+  const [sofa, hall, porch] = [member('light.sofa', true), member('light.hall', true), member('light.porch', false)]
+  assert.equal(laneKey(sofa), 'control/setMemberPower#light.sofa')
+  assert.equal(laneKey({ inputKey: 'light', action: 'setLevel', args: { level: 40 } }), 'light/setLevel')
+  const lanes = new CommandLanes()
+  assert.deepEqual([sofa, hall, porch].map((intent, index) => lanes.start('w', laneKey(intent), intent, String(index))), ['send', 'send', 'send'])
+  const shown = [sofa, hall, porch].reduce((feedback, intent) => asking(feedback, intent), undefined)
+  assert.deepEqual(Object.keys(shown.intents), ['control/setMemberPower#light.sofa', 'control/setMemberPower#light.hall', 'control/setMemberPower#light.porch'])
+  assert.equal(shown.requested, undefined)
+})

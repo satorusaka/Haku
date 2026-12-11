@@ -12,6 +12,7 @@ import type { DraftWidget, EditorPage, GridPlacement, Point } from "./model"
 import type { Footprint, Target } from "./placement"
 import { defaultFootprint, footprintsFor, type CatalogEntry } from "./catalog"
 import { coverSuggestion } from "./cover-suggestion"
+import { lightSuggestion } from "./light-suggestion"
 import {
   Combobox, ComboboxCollection, ComboboxEmpty, ComboboxGroup, ComboboxGroupLabel, ComboboxInput, ComboboxItem, ComboboxList, ComboboxPopup,
   ComboboxStatus,
@@ -32,10 +33,10 @@ export function widgetName(widget: DraftWidget) {
 
 const capabilityLabel: Record<string, string> = {
   "control.power.v1": "switch", "control.level.v1": "dimmer or level", "control.number.v1": "number", "control.press.v1": "button or scene",
-  "control.mode.v1": "mode list", "cover.position.v1": "cover", "light.power.v1": "light", "sensor.number.v1": "sensor", "sensor.state.v1": "state sensor", "media.playback.v1": "media player", "calendar.events.v1": "calendar", "climate.control.v1": "climate", "weather.forecast.v1": "weather",
+  "control.mode.v1": "mode list", "cover.position.v1": "cover", "light.control.v1": "light", "light.power.v1": "light", "light.warmth.v1": "light with warmth", "sensor.number.v1": "sensor", "sensor.state.v1": "state sensor", "media.playback.v1": "media player", "calendar.events.v1": "calendar", "climate.control.v1": "climate", "weather.forecast.v1": "weather",
 }
 /** Capabilities that take commands, for the Control status. */
-const controllable = (capability: string) => capability === "light.power.v1" || capability.startsWith("control.")
+const controllable = (capability: string) => capability === "light.power.v1" || capability === "light.control.v1" || capability === "light.warmth.v1" || capability.startsWith("control.")
 
 export function WidgetInspector({ widget, page, placement, parked, parkedAt, profile, resources, entry, selectedCount, onEdit, onMove }: {
   widget: DraftWidget
@@ -55,7 +56,11 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
 }) {
   const footprints = footprintsFor(entry)
   // A cover widget bound to a cover another one suits better (a Blind on a garage door) says which.
-  const suggestion = (key: string) => coverSuggestion(entry?.key, resources.find(item => item.id === widget.bindings[key]))
+  // A Switch or Slider bound to a light that the Light widget suits better says so too.
+  const suggestion = (key: string) => {
+    const bound = resources.find(item => item.id === widget.bindings[key])
+    return coverSuggestion(entry?.key, bound) ?? lightSuggestion(entry?.key, bound)
+  }
   const preferred = parked ?? defaultFootprint(footprints)
   const inputs = Object.entries(entry?.manifest.inputs ?? { light: { capability: "light.power.v1" } }).map(([key, input]) => [key, input.capability] as const)
   const declared = entry?.manifest.settings ?? {}

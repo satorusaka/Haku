@@ -73,12 +73,42 @@ export function projectedPosition(report: unknown, now = Date.now()) {
 
 const coverPositionTolerance = 5
 
+/** Whether a group's report lists the member in the power asked for. */
+/** A warmth (kelvin, min, max) within 1.5% of the kelvin asked for, clamped to the light's range. */
+function warmthConfirmed(args: Record<string, unknown>, warmth: unknown) {
+  const kelvin = field(warmth, 'kelvin'), min = field(warmth, 'min'), max = field(warmth, 'max')
+  if (typeof kelvin !== 'number' || typeof min !== 'number' || typeof max !== 'number') return false
+  const wanted = Math.min(max, Math.max(min, args.kelvin as number))
+  return Math.abs(kelvin - wanted) <= wanted * 0.015
+}
+
+function memberConfirmed(args: Record<string, unknown>, report: unknown) {
+  const items = field(field(report, 'members'), 'items')
+  return Array.isArray(items) && items.some(item => field(item, 'key') === args.member && field(item, 'isOn') === args.isOn)
+}
+
 const confirmations: Readonly<Record<string, (args: Record<string, unknown>, report: unknown) => boolean>> = {
   'light.power.v1/setPower': (args, report) => field(report, 'isOn') === args.isOn,
   // Level 0 is off. Otherwise the light is on within a percent of the level (Home Assistant keeps brightness in 0-255).
   'light.power.v1/setLevel': (args, report) => args.level === 0
     ? field(report, 'isOn') === false
     : field(report, 'isOn') === true && typeof field(report, 'level') === 'number' && Math.abs((field(report, 'level') as number) - (args.level as number)) <= 1,
+  // Lights (ADR-033 amendment, lights): power and level as on light.power.v1. Warmth confirms within 1.5% of the
+  // kelvin asked for, clamped to the light's range: Home Assistant keeps many lights in mireds, a step of about 40 K at
+  // the cool end. An effect confirms when it is the light's effect.
+  'light.control.v1/setPower': (args, report) => field(report, 'isOn') === args.isOn,
+  // A light that doesn't dim (a Light slider on an on/off bulb) only switches: any level above 0 confirms once it is on.
+  'light.control.v1/setLevel': (args, report) => args.level === 0
+    ? field(report, 'isOn') === false
+    : field(report, 'isOn') === true && (field(field(report, 'supports'), 'level') === false
+      || typeof field(report, 'level') === 'number' && Math.abs((field(report, 'level') as number) - (args.level as number)) <= 1),
+  'light.control.v1/setWarmth': (args, report) => warmthConfirmed(args, field(report, 'warmth')),
+  'light.warmth.v1/setWarmth': (args, report) => warmthConfirmed(args, report),
+  'light.control.v1/setEffect': (args, report) => field(report, 'effect') === args.effect,
+  // A group's member (ADR-033 amendment, groups) confirms when the group lists it in the state asked for.
+  'control.power.v1/setMemberPower': memberConfirmed,
+  'control.level.v1/setMemberPower': memberConfirmed,
+  'light.control.v1/setMemberPower': memberConfirmed,
   // Generic controls (ADR-033). A level confirms within a percent, and level 0 confirms as off when the device switches.
   'control.power.v1/setPower': (args, report) => field(report, 'isOn') === args.isOn,
   'control.level.v1/setPower': (args, report) => field(report, 'isOn') === args.isOn,

@@ -276,6 +276,31 @@ export const v2WeatherConditions = [
 ] as const
 const weatherConditions = v2WeatherConditions
 
+/**
+ * A group's members (ADR-033 amendment, groups): how many there are, how many are on, and up to 32 of them by their Haku
+ * resource key, name and power. Members Haku doesn't map count in the total but aren't listed. Present only on a group.
+ */
+export const v2GroupMembersSchema = {
+  type: 'object', nullable: true,
+  properties: {
+    total: { type: 'integer', minimum: 0, maximum: 10000 },
+    on: { type: 'integer', minimum: 0, maximum: 10000 },
+    items: {
+      type: 'array', maxItems: 32,
+      items: {
+        type: 'object',
+        properties: { key: { type: 'string', maxLength: 128 }, label: { type: 'string', maxLength: 120 }, isOn: { type: 'boolean' } },
+        required: ['key', 'label', 'isOn'],
+      },
+    },
+  },
+  required: ['total', 'on', 'items'],
+} as const satisfies V2ObjectSchema
+/** Switches one member of a group, by its key in `members.items`. */
+const setMemberPower = {
+  args: { type: 'object', properties: { member: { type: 'string', maxLength: 128 }, isOn: { type: 'boolean' } }, required: ['member', 'isOn'] },
+} as const satisfies { args: V2ArgumentsSchema }
+
 export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] = [
   {
     name: 'light.power.v1',
@@ -287,22 +312,83 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
       setLevel: { args: { type: 'object', properties: { level: { type: 'integer', minimum: 0, maximum: 100 } }, required: ['level'] } },
     },
   },
+  {
+    // A light with everything it offers (ADR-033 amendment, lights): power, brightness, warmth (colour temperature) and
+    // effects. level is 0-100 (0 while off; a light that doesn't dim reads 100 while on). warmth is null when the light
+    // has no colour temperature; its kelvin is null while the light shows a colour, so a tile says "Colour" instead of a
+    // stale number. effects lists the light's effects, and supports says which of level, warmth and effect it takes.
+    name: 'light.control.v1',
+    report: {
+      type: 'object',
+      properties: {
+        isOn: { type: 'boolean' },
+        level: { type: 'integer', minimum: 0, maximum: 100 },
+        warmth: {
+          type: 'object', nullable: true,
+          properties: {
+            kelvin: { type: 'integer', minimum: 1000, maximum: 12000, nullable: true },
+            min: { type: 'integer', minimum: 1000, maximum: 12000 },
+            max: { type: 'integer', minimum: 1000, maximum: 12000 },
+          },
+          required: ['kelvin', 'min', 'max'],
+        },
+        effect: { type: 'string', maxLength: 64, nullable: true },
+        effects: { type: 'array', items: { type: 'string', maxLength: 64 }, maxItems: 16 },
+        members: v2GroupMembersSchema,
+        supports: {
+          type: 'object',
+          properties: { level: { type: 'boolean' }, warmth: { type: 'boolean' }, effect: { type: 'boolean' } },
+          required: ['level', 'warmth', 'effect'],
+        },
+      },
+      required: ['isOn', 'level', 'warmth', 'effect', 'effects', 'supports'],
+    },
+    actions: {
+      setPower: { args: { type: 'object', properties: { isOn: { type: 'boolean' } }, required: ['isOn'] } },
+      // Level 0 turns the light off, as on light.power.v1 (HAK-99).
+      setLevel: { args: { type: 'object', properties: { level: { type: 'integer', minimum: 0, maximum: 100 } }, required: ['level'] } },
+      // Kelvin, clamped to the light's own range by the integration.
+      setWarmth: { args: { type: 'object', properties: { kelvin: { type: 'integer', minimum: 1000, maximum: 12000 } }, required: ['kelvin'] } },
+      // One of the effects the light lists.
+      setEffect: { args: { type: 'object', properties: { effect: { type: 'string', maxLength: 64 } }, required: ['effect'] } },
+      setMemberPower,
+    },
+  },
+  {
+    // A light's warmth alone (ADR-033 amendment, lights): only lights with a colour temperature list it, so the Warmth
+    // widget binds only to those. kelvin is null while the light is off or shows a colour; min and max are its range.
+    name: 'light.warmth.v1',
+    report: {
+      type: 'object',
+      properties: {
+        isOn: { type: 'boolean' },
+        kelvin: { type: 'integer', minimum: 1000, maximum: 12000, nullable: true },
+        min: { type: 'integer', minimum: 1000, maximum: 12000 },
+        max: { type: 'integer', minimum: 1000, maximum: 12000 },
+      },
+      required: ['isOn', 'kelvin', 'min', 'max'],
+    },
+    actions: {
+      setWarmth: { args: { type: 'object', properties: { kelvin: { type: 'integer', minimum: 1000, maximum: 12000 } }, required: ['kelvin'] } },
+    },
+  },
   // Generic controls (ADR-033): any integration maps what it can switch, dim, set, press or choose to these, and the
   // basic widgets (Switch, Icon switch, Slider, Stepper, Button, Mode) bind to them.
   {
     name: 'control.power.v1',
-    // Something that switches on and off: a light, a plug, a fan, a cover (open is on).
-    report: { type: 'object', properties: { isOn: { type: 'boolean' } }, required: ['isOn'] },
-    actions: { setPower: { args: { type: 'object', properties: { isOn: { type: 'boolean' } }, required: ['isOn'] } } },
+    // Something that switches on and off: a light, a plug, a fan, a cover (open is on). A group also reports its members.
+    report: { type: 'object', properties: { isOn: { type: 'boolean' }, members: v2GroupMembersSchema }, required: ['isOn'] },
+    actions: { setPower: { args: { type: 'object', properties: { isOn: { type: 'boolean' } }, required: ['isOn'] } }, setMemberPower },
   },
   {
     name: 'control.level.v1',
     // A 0-100 level: a dimmable light's brightness, a fan's speed, a cover's position. isOn is reported when the device
     // also switches; level 0 then means off.
-    report: { type: 'object', properties: { level: { type: 'integer', minimum: 0, maximum: 100 }, isOn: { type: 'boolean' } }, required: ['level'] },
+    report: { type: 'object', properties: { level: { type: 'integer', minimum: 0, maximum: 100 }, isOn: { type: 'boolean' }, members: v2GroupMembersSchema }, required: ['level'] },
     actions: {
       setLevel: { args: { type: 'object', properties: { level: { type: 'integer', minimum: 0, maximum: 100 } }, required: ['level'] } },
       setPower: { args: { type: 'object', properties: { isOn: { type: 'boolean' } }, required: ['isOn'] } },
+      setMemberPower,
     },
   },
   {

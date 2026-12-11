@@ -1,14 +1,16 @@
 // The More drawer's rows (HAK-143). The widget says what each row is; these draw it in the SPEC-01 treatment: a
 // recessed track with a raised thumb for a short choice, a raised select row with a next-page keycap for a long one,
 // keycaps for a stepper and a switch drawn as its glyph for a toggle. Each row sends its change at once, as the tile does.
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import type { V2Drawer, V2DrawerChoice, V2DrawerRow } from '@haku/contracts'
 import { feedbackFor, feedbackKey, statusTone } from '../index.tsx'
 import { display, evaluate, truthy } from './expressions.ts'
 import { useHoldRepeat } from './hold-repeat.ts'
 import { namedIcons } from './icons.ts'
 import { Icon } from './primitives.tsx'
-import { clamp, decimals, fixed, isNumber, useHeld } from './range-gesture.ts'
+import { clamp, decimals, fixed, isNumber, useHeld, useRangeGesture } from './range-gesture.ts'
+import { RangeTrack } from './range-track.tsx'
+import { warmthGradient } from './style.ts'
 import { choiceNode, choiceSegments, Segmented, type Segment } from './segmented.tsx'
 import { available, controlArgument, StatusMark, Transition, type Context } from './widget.tsx'
 
@@ -22,6 +24,11 @@ export type VisibleRow = Choice
   | { kind: 'pair'; halves: [Choice, Choice]; path: string }
   | { kind: 'stepper'; row: Extract<V2DrawerRow, { kind: 'stepper' }>; path: string }
   | { kind: 'toggle'; row: Extract<V2DrawerRow, { kind: 'toggle' }>; path: string }
+  | { kind: 'level'; row: Extract<V2DrawerRow, { kind: 'level' }>; path: string }
+  | Toggles
+/** A toggles row: its items, each with its label, whether it is on and the arguments it sends. */
+export type Toggles = { kind: 'toggles'; row: Extract<V2DrawerRow, { kind: 'toggles' }>; items: ToggleItem[]; path: string; section?: string }
+export type ToggleItem = { id: string; label: string; isOn: boolean; args: Record<string, unknown> }
 export type VisibleSection = { label?: string; rows: VisibleRow[] }
 
 const shown = (when: V2DrawerRow['when'], context: Context) => when === undefined || truthy(evaluate(when, context.scope))
@@ -57,8 +64,15 @@ export function visibleDrawer(drawer: V2Drawer, context: Context): VisibleSectio
           if (first && second) return [{ kind: 'pair', halves: [first, second], path }]
           return first ? [first] : second ? [second] : []
         }
-        case 'stepper': case 'toggle':
+        case 'stepper': case 'toggle': case 'level':
           return offered(row, context) ? [{ kind: row.kind, row, path } as VisibleRow] : []
+        case 'toggles': {
+          // A toggles row sends its item's arguments too, so its action has a switched argument rather than one argument.
+          const hidden = !switchedArgument(context, row) || (!!context.onIntent && context.scope.inputs[row.input]?.availability === 'ready' && !available(context, row.input, row.action))
+          if (hidden) return []
+          const items = toggleItems(row, context)
+          return items.length ? [{ kind: 'toggles', row, items, path, ...(section.label === undefined ? {} : { section: section.label }) }] : []
+        }
       }
     })
     return rows.length ? [{ ...(section.label === undefined ? {} : { label: section.label }), rows }] : []
@@ -159,6 +173,18 @@ function StepperRow({ row, context }: { row: Extract<V2DrawerRow, { kind: 'stepp
   </div>
 }
 
+/**
+ * A drawer switch (Haku DS "Drawer switch · A", approved 7 December 2026): a recessed track like a segmented control's,
+ * 104×44, with a raised thumb carrying the row's icon. Off, the thumb sits left and the icon is an outline; on, it
+ * slides right, the icon fills in the accent and the track takes an accent tint.
+ */
+function DrawerSwitch({ label, icon, isOn, live, onToggle }: { label: string; icon: keyof typeof namedIcons; isOn: boolean; live: boolean; onToggle: () => void }) {
+  return <button type="button" role="switch" className="hd2-drawer-switch" aria-label={label} aria-checked={isOn} disabled={!live}
+    onClick={() => { if (live) onToggle() }}>
+    <span className="hd2-drawer-switch-thumb" aria-hidden><Icon data={namedIcons[icon]} weight={isOn ? 'fill' : 'regular'} /></span>
+  </button>
+}
+
 function ToggleRow({ row, context }: { row: Extract<V2DrawerRow, { kind: 'toggle' }>; context: Context }) {
   const own = feedbackFor(context.feedback, row.input, row.action)
   const asked = own?.intents ? Object.values(own.intents)[0]?.args : undefined
@@ -168,10 +194,124 @@ function ToggleRow({ row, context }: { row: Extract<V2DrawerRow, { kind: 'toggle
   const live = ready(context, row.input) && !!arg
   return <div className="hd2-drawer-row" data-row="toggle">
     <span className="hd2-drawer-label">{row.label}</span>
-    <button type="button" role="switch" className="hd2-drawer-switch" aria-label={row.label} aria-checked={isOn} disabled={!live}
-      onClick={() => { if (live) context.onIntent?.({ instanceId: context.widget.id, inputKey: row.input, action: row.action, args: { [arg!]: !isOn } }) }}>
-      <Icon data={namedIcons[row.icon ?? 'power']} weight={isOn ? 'fill' : 'regular'} />
-    </button>
+    <DrawerSwitch label={row.label} icon={row.icon ?? 'power'} isOn={isOn} live={live}
+      onToggle={() => context.onIntent?.({ instanceId: context.widget.id, inputKey: row.input, action: row.action, args: { [arg!]: !isOn } })} />
+    <RowStatus context={context} input={row.input} action={row.action} />
+  </div>
+}
+
+/** How many switches a toggles row shows before Show all. */
+export const togglesShown = 8
+
+/** A toggles row's items, each read with the item in scope. Items without a label are left out. */
+function toggleItems(row: Extract<V2DrawerRow, { kind: 'toggles' }>, context: Context): ToggleItem[] {
+  const list = evaluate(row.items, context.scope)
+  if (!Array.isArray(list)) return []
+  return list.slice(0, 64).flatMap((item, index) => {
+    const scope = { ...context.scope, item, index }
+    const label = evaluate(row.itemLabel, scope)
+    if (label === null || label === '' || typeof label === 'object') return []
+    const args = Object.fromEntries(Object.entries(row.args ?? {}).map(([name, arg]) => [name, evaluate(arg, scope)]))
+    return [{ id: JSON.stringify(args) || String(index), label: display(label), isOn: truthy(evaluate(row.value, scope)), args }]
+  })
+}
+
+/** The boolean argument a toggles row switches: the action's one required argument it doesn't give in args. */
+function switchedArgument(context: Context, row: Extract<V2DrawerRow, { kind: 'toggles' }>) {
+  const capability = context.manifest.inputs[row.input]?.capability
+  const declared = capability ? context.capabilities[capability]?.actions[row.action] : undefined
+  if (!declared) return undefined
+  const required = new Set(declared.args.required ?? [])
+  return Object.entries(declared.args.properties).find(([name, schema]) => required.has(name) && schema.type === 'boolean' && !Object.hasOwn(row.args ?? {}, name))?.[0]
+}
+
+/**
+ * One switch of a toggles row (a group's member): its own name and a switch drawn as the power glyph. While its own
+ * command is in flight it shows the state asked for, as a toggle row does.
+ */
+export function MemberToggle({ toggles, item, context }: { toggles: Toggles; item: ToggleItem; context: Context }) {
+  const { row } = toggles
+  const arg = switchedArgument(context, row)
+  // Each member has its own lane (`<input>/<action>#<member>`), so several can be switched at once.
+  const asked = Object.values(context.feedback?.intents ?? {})
+    .filter(intent => intent.inputKey === row.input && intent.action === row.action).map(intent => intent.args)
+    .find(args => Object.entries(item.args).every(([name, value]) => args[name] === value))
+  const failure = typeof item.args.member === 'string' ? context.feedback?.failures?.[`${feedbackKey(row.input, row.action)}#${item.args.member}`] : undefined
+  const isOn = asked && arg && typeof asked[arg] === 'boolean' ? asked[arg] as boolean : item.isOn
+  const live = ready(context, row.input) && !!arg
+  return <div className="hd2-drawer-row" data-row="toggle">
+    <span className="hd2-drawer-label">{item.label}</span>
+    {failure && <StatusMark className="hd-light-status hd2-drawer-status" note={failure.message} tone={statusTone(failure.message, failure)} />}
+    <DrawerSwitch label={item.label} icon="power" isOn={isOn} live={live}
+      onToggle={() => context.onIntent?.({ instanceId: context.widget.id, inputKey: row.input, action: row.action, args: { ...item.args, [arg!]: !isOn } as Record<string, string | number | boolean | null> })} />
+  </div>
+}
+
+/** A switch for each item (a group's members), the first eight in place and the rest behind Show all. */
+function TogglesRow({ toggles, context, onOpen }: { toggles: Toggles; context: Context; onOpen: (path: string) => void }) {
+  const { row, items } = toggles
+  const more = items.length > togglesShown
+  return <div className="hd2-drawer-toggles" role="group" aria-label={row.label}>
+    {row.label !== toggles.section && <span className="hd2-drawer-caption" aria-hidden>{row.label}</span>}
+    {items.slice(0, more ? togglesShown - 1 : togglesShown).map(item => <MemberToggle key={item.id} toggles={toggles} item={item} context={context} />)}
+    {more && <button type="button" className="hd2-drawer-select" data-show-all onClick={() => onOpen(toggles.path)}>
+      <span className="hd2-drawer-select-text"><span className="hd2-drawer-select-value">Show all {items.length}</span></span>
+      <span className="hd2-drawer-key" data-icon="chevron-right" aria-hidden><Icon data={namedIcons['chevron-right']} /></span>
+    </button>}
+    <RowStatus context={context} input={row.input} action={row.action} />
+  </div>
+}
+
+/** The visible toggles row at `path`, if it is still there, for its Show all page. */
+export function findToggles(sections: VisibleSection[], path: string): Toggles | undefined {
+  for (const section of sections) for (const item of section.rows) if (item.kind === 'toggles' && item.path === path) return item
+  return undefined
+}
+
+/** Keys a level row answers: arrows step, Page Up and Page Down step by ten. */
+const levelKeys: Record<string, number> = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }
+
+/**
+ * A level on a groove (ADR-039 amendment, lights): a light's brightness, or its warmth on a warm-to-cool track. A tap
+ * sets the value at that point and a drag follows the finger; a light follows the finger while dragging (throttled),
+ * and the released value goes out once. The reading beside the label shows the value under the finger.
+ */
+function LevelRow({ row, context }: { row: Extract<V2DrawerRow, { kind: 'level' }>; context: Context }) {
+  const bound = (expr: V2DrawerRow['when']) => { const value = expr === undefined ? undefined : evaluate(expr, context.scope); return isNumber(value) ? value : undefined }
+  const min = Math.max(row.min, bound(row.limits?.min) ?? row.min)
+  const max = Math.min(row.max, bound(row.limits?.max) ?? row.max)
+  const reported = evaluate(row.value, context.scope)
+  const known = isNumber(reported)
+  const arg = controlArgument(context, row.input, row.action)
+  const live = ready(context, row.input) && !!arg
+  const range = useRangeGesture({
+    reported, min, max: max > min ? max : min + row.step, step: row.step, mode: 'absolute', interactive: live, ready: live, canSend: !!arg,
+    live: context.manifest.inputs[row.input]?.capability.startsWith('light.') ?? false, feedback: feedbackFor(context.feedback, row.input, row.action),
+    onSend: next => context.onIntent?.({ instanceId: context.widget.id, inputKey: row.input, action: row.action, args: { [arg!]: next } }),
+  })
+  const shown = fixed(range.value, row.step)
+  const text = known || range.held !== null || range.dragging !== null ? new Intl.NumberFormat(context.scope.locale, {
+    maximumFractionDigits: decimals(row.step) }).format(shown) + (row.unit ?? '') : '—'
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const steps = levelKeys[event.key]
+    const to = event.key === 'Home' ? min : event.key === 'End' ? max : undefined
+    if (steps === undefined && to === undefined) return
+    event.preventDefault()
+    if (to !== undefined) range.setTo(to)
+    else range.stepBy(steps!)
+  }
+  const gradient = row.gradient === 'warmth' ? warmthGradient(min, max) : undefined
+  return <div className="hd2-drawer-row" data-row="level">
+    <span className="hd2-drawer-level-head">
+      <span className="hd2-drawer-label">{row.label}</span>
+      <span className="hd2-drawer-level-value" aria-hidden><Transition kind="numberRoll" value={text}>{text}</Transition></span>
+    </span>
+    <div className="hd2-drawer-level" role="slider" tabIndex={live ? 0 : undefined} aria-label={row.label} aria-valuemin={min} aria-valuemax={max}
+      aria-valuenow={known ? shown : undefined} aria-valuetext={known ? text : 'Unknown'} aria-disabled={!live || undefined} data-long-press="off"
+      onKeyDown={onKeyDown} {...range.handlers}>
+      <RangeTrack fraction={range.fraction} style="groove" state={!known && range.dragging === null ? 'unknown' : range.dragging !== null ? 'active' : live ? 'rest' : 'disabled'}
+        gradient={gradient} />
+    </div>
     <RowStatus context={context} input={row.input} action={row.action} />
   </div>
 }
@@ -192,6 +332,8 @@ export function DrawerRows({ sections, context, onOpen }: { sections: VisibleSec
           </div>
         case 'stepper': return <StepperRow key={item.path} row={item.row} context={context} />
         case 'toggle': return <ToggleRow key={item.path} row={item.row} context={context} />
+        case 'level': return <LevelRow key={item.path} row={item.row} context={context} />
+        case 'toggles': return <TogglesRow key={item.path} toggles={item} context={context} onOpen={onOpen} />
       }
     })}
   </section>)
