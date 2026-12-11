@@ -314,3 +314,13 @@ test('series colours are six distinct accents for each appearance', () => {
     assert.ok(colours.every(colour => /^#[0-9a-f]{6}$/.test(colour)))
   }
 })
+
+test('a forecast reads the week\'s span with min and max, and names days by weekday', () => {
+  const daily = [{ high: 31, low: 25 }, { high: 33, low: 26 }, { high: null, low: 24 }, { high: 'n/a' }]
+  const scope = { inputs: { weather: { availability: 'ready', value: { daily } } }, settings: {}, now: new Date(2026, 11, 8, 9), locale: 'en-GB' }
+  assert.equal(evaluate({ op: 'min', list: { bind: 'weather.daily' }, field: 'low' }, scope), 24)
+  assert.equal(evaluate({ op: 'max', list: { bind: 'weather.daily' }, field: 'high' }, scope), 33)
+  assert.equal(evaluate({ op: 'max', list: [] }, scope), null)
+  assert.equal(evaluate({ op: 'min', list: { bind: 'weather.gone' } }, scope), null)
+  assert.equal(evaluate({ op: 'format', value: new Date(2026, 11, 10, 12).toISOString(), style: 'weekday' }, scope), 'Thu')
+})

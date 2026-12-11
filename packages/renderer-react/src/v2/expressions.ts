@@ -88,6 +88,13 @@ export function evaluate(expr: V2Expression | undefined, scope: Scope): Value {
     }
     case 'join': return expr.args.map(arg => evaluate(arg, scope))
       .filter(value => value !== null && value !== '' && typeof value !== 'object').join(expr.separator)
+    case 'min': case 'max': {
+      const list = evaluate(expr.list, scope)
+      if (!Array.isArray(list)) return null
+      const numbers = list.map(entry => expr.field ? (entry && typeof entry === 'object' ? (entry as Record<string, unknown>)[expr.field] : null) : entry)
+        .filter(isNumber)
+      return numbers.length ? (expr.op === 'min' ? Math.min(...numbers) : Math.max(...numbers)) : null
+    }
     case 'includes': {
       const list = evaluate(expr.list, scope)
       return Array.isArray(list) && list.includes(evaluate(expr.value, scope))
@@ -137,7 +144,7 @@ function format(value: Value, expr: Extract<V2Expression, { op: 'format' }>, sco
       const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60
       return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`
     }
-    case 'date': case 'time': case 'hour': case 'relative': case 'minutes': case 'elapsed': case 'day': case 'dayOffset': {
+    case 'date': case 'time': case 'hour': case 'relative': case 'minutes': case 'elapsed': case 'day': case 'weekday': case 'dayOffset': {
       const date = typeof value === 'string' || isNumber(value) ? new Date(value) : null
       if (!date || Number.isNaN(date.getTime())) return null
       if (expr.style === 'day' || expr.style === 'dayOffset') {
@@ -158,6 +165,7 @@ function format(value: Value, expr: Extract<V2Expression, { op: 'format' }>, sco
         const [amount, unitName] = minutes < 60 ? [minutes, 'minute'] : minutes < 1440 ? [Math.floor(minutes / 60), 'hour'] : [Math.floor(minutes / 1440), 'day']
         return new Intl.NumberFormat(locale, { style: 'unit', unit: unitName, unitDisplay: unitName === 'day' ? 'long' : 'short' }).format(amount)
       }
+      if (expr.style === 'weekday') return new Intl.DateTimeFormat(locale, { weekday: 'short' }).format(date)
       if (expr.style === 'date') return new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' }).format(date)
       if (expr.style === 'time') return new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(date)
       if (expr.style === 'hour') {
