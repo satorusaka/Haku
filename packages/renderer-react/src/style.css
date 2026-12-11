@@ -546,6 +546,11 @@
 [data-haku-display-theme] .hd2-stack[data-axis="horizontal"] > .hd2-button:not([data-presentation]):has(> .hd2-icon:only-child)::after {
   content: ""; position: absolute; top: 50%; left: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);
 }
+/* In a top row that hangs from its top (no chip to centre on, as Media 4×2 beside its title), the glyph sits on the
+   text's first line, half a glyph below the inset; it keeps the same distance from the trailing edge. */
+[data-haku-display-theme] .hd2-stack[data-axis="horizontal"][data-align="start"]:first-child > .hd2-button[data-more]:not([data-presentation]):has(> .hd2-icon:only-child):last-child {
+  margin-inline-end: calc((var(--hd2-icon) - 44px) / 2);
+}
 /* A target inside a nested row (play or pause in its own stack) reaches out only on the sides where that row meets
    its parent's edge, so it never overlaps its neighbours in the middle of a transport. */
 [data-haku-display-theme] .hd2-stack[data-axis="horizontal"] > .hd2-stack[data-axis="horizontal"]:not(:first-child) > .hd2-button:not([data-presentation]):has(> .hd2-icon:only-child):first-child { margin-inline-start: 0; }
