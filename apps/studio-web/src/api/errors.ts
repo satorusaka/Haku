@@ -61,12 +61,6 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
       return "This connection supplies read-only measurements."
     case "INTEGRATION_IN_USE":
       return "Remove this connection’s widgets from published displays before retiring it."
-    case "CALENDAR_SET_IN_USE":
-      return "A published display shows this calendar set. Remove its Calendar widgets first."
-    case "CALENDAR_SET_LIMIT":
-      return "Haku keeps up to 16 calendar sets. Delete one to add another."
-    case "CALENDAR_SOURCE_UNAVAILABLE":
-      return "One of those calendars is no longer available. Refresh and choose again."
     case "PROVIDER_CHANGED":
       return "This token identifies a different provider. Use a token for the original connection."
     case "EXTENSION_CATALOG_UNAVAILABLE":

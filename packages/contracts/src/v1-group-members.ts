@@ -46,7 +46,9 @@ export function hoistGroupMembers(configuration: V1Configuration, definitions: D
   const hoisted = widgets.map(widget => {
     const bindings = instances.get(widget.instanceId)?.bindings ?? {}
     const inputs = Object.fromEntries(Object.entries(widget.inputs).map(([key, state]): [string, V1RuntimeInputState] => {
-      const resourceId = bindings[key]
+      const bound = bindings[key]
+      // A multi-resource input combines its reports; groups only come one per input.
+      const resourceId = typeof bound === 'string' ? bound : null
       const capability = capabilities.get(widget.instanceId)?.[key]
       if (state.availability === 'unavailable' || !resourceId || !capability || !v1GroupMemberCapabilities.has(capability)) return [key, state]
       const value = state.value.members
@@ -76,7 +78,9 @@ export function withGroupMembers<T extends Pick<V1RuntimeSnapshot, 'configuratio
   const widgets = snapshot.widgets.map(widget => {
     const bindings = instances.get(widget.instanceId)?.bindings ?? {}
     const inputs = Object.fromEntries(Object.entries(widget.inputs).map(([key, state]): [string, V1RuntimeInputState] => {
-      const resourceId = bindings[key]
+      const bound = bindings[key]
+      // A multi-resource input combines its reports; groups only come one per input.
+      const resourceId = typeof bound === 'string' ? bound : null
       const capability = capabilities.get(widget.instanceId)?.[key]
       if (state.availability === 'unavailable' || !resourceId || !capability || !v1GroupMemberCapabilities.has(capability)) return [key, state]
       if (!Object.hasOwn(members, resourceId) || Object.hasOwn(state.value, 'members')) return [key, state]

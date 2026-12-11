@@ -58,8 +58,8 @@ export const valueSizes = { large: 40, medium: 32, small: 24 } as const
 type Tokens = Record<'chassis' | 'edge' | 'primary' | 'secondary' | 'tertiary' | 'well' | 'wellText' | 'fill' | 'fillStrong' | 'success' | 'warning' | 'danger' | 'hairline' | 'chipOff', string>
 
 /**
- * Series colours: six accents told apart by hue, for things a widget lists side by side, such as the calendars of a
- * calendar set. They are dot and bar colours, not text colours.
+ * Series colours: six accents told apart by hue, for things a widget lists side by side, such as the calendars a
+ * Calendar widget combines. They are dot and bar colours, not text colours.
  */
 export const seriesColors: Record<Appearance, readonly string[]> = {
   // Each passes 3:1 against its satin finish, as non-text marks need.

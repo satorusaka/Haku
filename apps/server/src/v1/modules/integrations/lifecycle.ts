@@ -14,11 +14,6 @@ import { AdapterEndpointError } from './adapter-socket.ts'
 import { activeCatalogIdentities, applyResourceChanges, beginCatalogConnection, replaceResourceCatalog } from './catalog.ts'
 import type { ExternalEnrollment, IntegrationConfiguration } from './catalog.ts'
 import { integrationCredentialCipher } from './credentials.ts'
-import {
-  calendarCapability, calendarSetsKind, connectCalendarSets, createCalendarSet, deleteCalendarSet, listCalendarSets,
-  listCalendarSources, updateCalendarSet,
-} from './calendar-sets.ts'
-import type { CalendarSetInput, SetSourceRow } from './calendar-sets.ts'
 import { connectExternalAdapter } from './external-session.ts'
 import type { AdapterSessionUpdate } from './external-session.ts'
 import { connectHomeAssistant } from './home-assistant-session.ts'
@@ -74,9 +69,6 @@ export function createIntegrationLifecycle(
   // Reports and events dropped for not matching their capability's schema, per connection, since the server started.
   const rejected = new Map<string, number>()
   const omittedSensors = new Map<string, number>()
-
-  const readCalendar = (source: SetSourceRow) =>
-    observations.read(source.integrationId, source.generation, source.resourceId, calendarCapability, source.connected)
 
   function changed(id: string) {
     for (const listener of listeners) listener(id)
@@ -135,20 +127,7 @@ export function createIntegrationLifecycle(
         }
       }
       let session: Session
-      if (stored.kind === calendarSetsKind) {
-        session = connectCalendarSets({
-          pool, providerInstanceId, generation,
-          read: readCalendar,
-          markStale: setId => {
-            const resourceId = observations.resourceOf(id, generation, setId)
-            if (resourceId && observations.markStale(id, generation, resourceId, calendarCapability)) changed(id)
-          },
-          subscribe: listener => {
-            listeners.add(listener)
-            return () => { listeners.delete(listener) }
-          },
-        }, onUpdate)
-      } else if (stored.kind === 'http-json') {
+      if (stored.kind === 'http-json') {
         if (!stored.connector) throw new AdapterProtocolError('The installed connector is unavailable.')
         const token: string | null = JSON.parse(stored.credential)
         session = json.connect({ endpoint: stored.endpoint, allowPrivateEndpoint: stored.allowPrivateEndpoint, token: token ?? undefined },
@@ -435,29 +414,8 @@ export function createIntegrationLifecycle(
     async rotate(id: string, credential: string, audit: AuditActor) {
       const current = await readIntegrationConfiguration(pool, id)
       if (current.kind === 'http-json') throw new V1Problem(409, 'CONNECTOR_CONFIGURATION_REQUIRED', 'Conflict')
-      if (current.kind === calendarSetsKind) throw new V1Problem(409, 'INTEGRATION_BUILT_IN', 'Conflict')
       return reconfigure(id, current, { name: current.name, endpoint: current.endpoint, kind: current.kind, credential },
         audit, 'integration.credential')
-    },
-    /** Owner-made calendar sets. Each change restarts the calendar-sets connection, so its catalog and reports follow. */
-    calendarSets: {
-      list: () => listCalendarSets(pool, readCalendar),
-      sources: () => listCalendarSources(pool),
-      async save(input: CalendarSetInput, audit: AuditActor, setId?: string) {
-        const saved = await inV1Transaction(pool, async db => {
-          const result = setId ? await updateCalendarSet(db, cipher, setId, input) : await createCalendarSet(db, cipher, input)
-          await recordAudit(db, audit, setId ? 'calendar-set.update' : 'calendar-set.create', [result.id])
-          return result
-        })
-        changed(saved.integrationId)
-        wake(saved.integrationId)
-        return saved.id
-      },
-      async remove(setId: string, audit: AuditActor) {
-        const removed = await auditedChange(pool, audit, 'calendar-set.delete', [setId], db => deleteCalendarSet(db, cipher, setId))
-        changed(removed.integrationId)
-        wake(removed.integrationId)
-      },
     },
     async reconnect(id: string, audit: AuditActor) {
       await auditedChange(pool, audit, 'integration.reconnect', [id], db => requestIntegrationReconnect(db, id))

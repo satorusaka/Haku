@@ -71,20 +71,6 @@ export const v1IntegrationSchema = z.object({
   sensorsOmitted: z.int().nonnegative().optional(),
 })
 export const v1IntegrationPageSchema = page(v1IntegrationSchema)
-/**
- * Calendar sets (HA round-out, part 3): Owner-made lists of calendars from any integration, merged by the server into
- * one calendar resource. resourceId is the set's own resource once its connection has catalogued it.
- */
-export const v1CalendarSetListSchema = z.object({
-  items: z.array(z.object({
-    id, name, resourceId: id.nullable(),
-    sources: z.array(z.object({ resourceId: id, label: name, availability: z.enum(['ready', 'stale', 'unavailable', 'retired']) })).max(8),
-  })).max(16),
-})
-export const v1CalendarSourceListSchema = z.object({
-  items: z.array(z.object({ resourceId: id, label: name, integrationName: name })).max(200),
-})
-export const v1CalendarSetSavedSchema = z.object({ id })
 export const v1OwnerDiagnosticsSchema = z.object({
   serverVersion: z.string().min(1).max(64), schemaVersion: z.int().nonnegative(), storageReady: z.boolean(),
   socketCount: z.int().nonnegative(), pendingCommands: z.int().nonnegative(), smartRotations: z.int().nonnegative(),

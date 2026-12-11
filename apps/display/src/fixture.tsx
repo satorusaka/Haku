@@ -33,7 +33,7 @@ const keyColor = params.get('key') ?? undefined
 // /display/fixture?settings draws the Settings page at the window's size; add &light, or &dialog for Unpair.
 // /display/fixture?covers&theme=solid-dark shows Blind, Cover and Garage door in each state.
 // /display/fixture?fans&theme=solid-dark shows Fan at each size; long-press a 2×2 for its drawer.
-// /display/fixture?agenda&theme=solid-dark shows Calendar at each size over a merged calendar set.
+// /display/fixture?agenda&theme=solid-dark shows Calendar at each size over several calendars combined.
 // /display/fixture?forecast&theme=solid-dark shows Forecast at 4×2 and 4×4.
 // /display/fixture?mediaOptions&theme=solid-dark shows Media at each size with shuffle, repeat and Playing from; &only=4x4 for one size.
 // /display/fixture?lights&theme=solid-dark shows Light and Warmth across the warmth range; long-press a Light for its drawer.

@@ -1,5 +1,5 @@
 import "@haku/renderer-react/style.css"
-import { v2GridFootprints, v2SettingDefaults, v2StandardCapabilities, type V1RuntimeWidgetState, type V2SettingValue, type V2WidgetNode, type V2WidgetPackage } from "@haku/contracts"
+import { v1BoundResourceIds, v1CombineInputs, v2GridFootprints, v2SettingDefaults, v2StandardCapabilities, type V1RuntimeWidgetState, type V2SettingValue, type V2WidgetNode, type V2WidgetPackage } from "@haku/contracts"
 import { WidgetV2, type WidgetIntent } from "@haku/renderer-react"
 import type { Orientation } from "@haku/contracts"
 import type { V1Configuration } from "@haku/contracts"
@@ -61,10 +61,12 @@ export function unplacedSpots(configuration: V1Configuration, parking: ParkedPos
  */
 export function needsSetup(widget: DraftWidget, entry: CatalogEntry | undefined, resources: readonly BindableLight[]) {
   return Object.entries(entry?.manifest.inputs ?? {}).some(([key, { capability }]) => {
-    const bound = widget.bindings[key]
-    if (!bound) return true
-    const resource = resources.find(item => item.id === bound)
-    return !!resource && (resource.availability === "retired" || !resource.capabilities.includes(capability))
+    const bound = v1BoundResourceIds(widget.bindings[key])
+    if (!bound.length) return true
+    return bound.some(id => {
+      const resource = resources.find(item => item.id === id)
+      return !!resource && (resource.availability === "retired" || !resource.capabilities.includes(capability))
+    })
   })
 }
 
@@ -94,7 +96,18 @@ export function previewState(widget: DraftWidget, entry: CatalogEntry | undefine
   return {
     instanceId: widget.id,
     inputs: Object.fromEntries(Object.entries(inputs).map(([key, capability]) => {
-      const resource = resources.find(item => item.id === widget.bindings[key])
+      const bound = widget.bindings[key]
+      // A multi-resource input previews as the display shows it: its resources' reports combined, in order.
+      if (Array.isArray(bound)) {
+        const sources = bound.flatMap((id, position) => {
+          const resource = resources.find(item => item.id === id)
+          if (resource?.availability !== "ready" && resource?.availability !== "stale") return []
+          const live = resource.values && Object.hasOwn(resource.values, capability) ? resource.values[capability] : undefined
+          return [{ label: resource.label, position, state: { availability: resource.availability as "ready" | "stale", value: (live ?? { events: [] }) as never, receivedAt: "2026-11-26T00:00:00Z" } }]
+        })
+        return [key, v1CombineInputs(capability, sources)]
+      }
+      const resource = resources.find(item => item.id === bound)
       if (resource?.availability !== "ready" && resource?.availability !== "stale") {
         return [key, { availability: "unavailable" as const, value: null, receivedAt: null }]
       }
@@ -114,7 +127,8 @@ export function previewState(widget: DraftWidget, entry: CatalogEntry | undefine
       return [key, { availability: resource.availability, value, receivedAt: "2026-11-26T00:00:00Z" }]
     })),
     availableActions: Object.entries(inputs).flatMap(([key, capability]) => {
-      const resource = resources.find(item => item.id === widget.bindings[key])
+      const bound = widget.bindings[key]
+      const resource = typeof bound === "string" ? resources.find(item => item.id === bound) : undefined
       // With device control on, the preview offers what the display would: every action of a standard capability.
       const actions = Object.keys((v2StandardCapabilities as Record<string, { actions: object } | undefined>)[capability]?.actions ?? {})
       return resource?.allowDeviceControl && resource.availability !== "retired" ? actions.map(action => ({ inputKey: key, action })) : []

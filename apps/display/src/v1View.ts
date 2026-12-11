@@ -1,5 +1,5 @@
 import { v1PublicationIssues, v2CapabilityRegistry, v2StandardCapabilities } from '@haku/contracts'
-import type { V1RuntimeSnapshot, V2CapabilityRegistry } from '@haku/contracts'
+import type { V1Binding, V1RuntimeSnapshot, V2CapabilityRegistry } from '@haku/contracts'
 
 /** What the controller tracks for the published revision: its pages, and which actions each instance may send now. */
 export type V1DisplayView = {
@@ -30,7 +30,7 @@ export function v1DisplayView(displayId: string, snapshot: V1RuntimeSnapshot): V
   const { homePageId, pages } = snapshot.configuration
   if (!homePageId || v1PublicationIssues(snapshot.configuration).length) throw new Error('Invalid published display.')
   const definitions = new Set(snapshot.definitions.map(version => version.definitionId))
-  const placed = new Map<string, Record<string, string | null>>()
+  const placed = new Map<string, Record<string, V1Binding>>()
   for (const page of pages) {
     for (const widget of page.widgets) {
       if (!definitions.has(widget.definitionId)) throw new Error('Missing published widget definition.')

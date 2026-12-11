@@ -59,3 +59,18 @@ describe("bindResource", () => {
     expect(bindResource(edited, modeEntry, [speed, preset], "control", speed.id, new Set()).settings.options).toEqual(["Low", "Boost"])
   })
 })
+
+describe("bindResource on a multi-resource input", () => {
+  const calendarEntry: CatalogEntry = { id: "00000000-0000-4000-8000-000000000002", key: "haku.calendar", title: "Calendar", manifest: builtins.calendar.package }
+  const calendar = (id: string, label: string): BindableLight =>
+    ({ id, label, availability: "ready", allowDeviceControl: false, capabilities: ["calendar.events.v1"] })
+  const family = calendar("00000000-0000-4000-8000-0000000000c1", "Family")
+  const work = calendar("00000000-0000-4000-8000-0000000000c2", "Work")
+
+  it("stores the calendars in order and keeps the widget's own name", () => {
+    const bound = bindResource(newWidget(calendarEntry), calendarEntry, [family, work], "calendar", [work.id, family.id], new Set())
+    expect(bound.bindings.calendar).toEqual([work.id, family.id])
+    expect(bound.settings.label).not.toBe("Work")
+    expect(bindResource(bound, calendarEntry, [family, work], "calendar", null, new Set()).bindings.calendar).toBeNull()
+  })
+})

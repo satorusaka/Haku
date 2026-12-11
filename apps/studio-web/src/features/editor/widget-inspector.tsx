@@ -3,9 +3,13 @@ import { Input } from "@/components/ui/input"
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { LockIcon } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
-import { gridRect, segmentedRows, targetFloor, targetRowsFit, v2SettingDefaults, type GridProfile, type V2WidgetNode, type V2WidgetPackage } from "@haku/contracts"
+import {
+  gridRect, segmentedRows, targetFloor, targetRowsFit, v1BoundResourceIds, v2SettingDefaults, type GridProfile, type V1Binding, type V2MultipleInput,
+  type V2SettingDeclaration, type V2WidgetNode, type V2WidgetPackage,
+} from "@haku/contracts"
 import { segmentedOptionCounts } from "@haku/renderer-react"
 import { fieldLabel, isIconName, SettingField, type SettingContext } from "./settings/setting-field"
+import { ListSetting } from "./settings/list-setting"
 import { InspectorSections } from "./inspector-sections"
 import { builtInIcons } from "./settings/option-icons"
 import type { DraftWidget, EditorPage, GridPlacement, Point } from "./model"
@@ -35,6 +39,8 @@ const capabilityLabel: Record<string, string> = {
   "control.power.v1": "switch", "control.level.v1": "dimmer or level", "control.number.v1": "number", "control.press.v1": "button or scene",
   "control.mode.v1": "mode list", "cover.position.v1": "cover", "fan.control.v1": "fan", "light.control.v1": "light", "light.power.v1": "light", "light.warmth.v1": "light with warmth", "sensor.number.v1": "sensor", "sensor.state.v1": "state sensor", "media.playback.v1": "media player", "calendar.events.v1": "calendar", "climate.control.v1": "climate", "weather.forecast.v1": "weather",
 }
+/** What a multi-resource input's list is called in the inspector. */
+const capabilityPlural: Record<string, string> = { "calendar.events.v1": "Calendars" }
 /** Capabilities that take commands, for the Control status. */
 const controllable = (capability: string) => capability === "light.power.v1" || capability === "light.control.v1" || capability === "light.warmth.v1" || capability === "fan.control.v1" || capability.startsWith("control.")
 
@@ -62,7 +68,8 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
     return coverSuggestion(entry?.key, bound) ?? lightSuggestion(entry?.key, bound) ?? fanSuggestion(entry?.key, bound)
   }
   const preferred = parked ?? defaultFootprint(footprints)
-  const inputs = Object.entries(entry?.manifest.inputs ?? { light: { capability: "light.power.v1" } }).map(([key, input]) => [key, input.capability] as const)
+  const declaredInputs: Record<string, { capability: string; multiple?: V2MultipleInput }> = entry?.manifest.inputs ?? { light: { capability: "light.power.v1" } }
+  const inputs = Object.entries(declaredInputs).map(([key, input]) => [key, input.capability] as const)
   const declared = entry?.manifest.settings ?? {}
   const settings = Object.entries(declared).filter(([key]) => key !== "label")
   const iconSettings = new Set(settings.flatMap(([key, declaration]) => declaration.kind === "icon" ? [key] : []))
@@ -71,7 +78,8 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
     const values = resources.find(item => item.id === widget.bindings[key])?.values
     return values && Object.hasOwn(values, capability) ? [[key, values[capability]] as const] : []
   })
-  const boundInputs = inputs.map(([key]) => key).filter(key => widget.bindings[key] !== undefined && resources.some(item => item.id === widget.bindings[key]))
+  const boundInputs = inputs.map(([key]) => key)
+    .filter(key => v1BoundResourceIds(widget.bindings[key]).some(id => resources.some(item => item.id === id)))
   const context: SettingContext = { boundValues: reports.length ? Object.fromEntries(reports) : null, boundInputs,
     builtInIcons: entry ? builtInIcons(entry.manifest) : undefined }
   // A bound control whose integration doesn't allow device control only shows state; the note under Resource says so.
@@ -115,9 +123,18 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
     {inputs.length > 0 && <div className="grid grid-cols-1 gap-5">{inputs.map(([key, capability]) => {
       const items = resources.filter(item => item.capabilities.includes(capability) && item.availability !== "retired")
       const labelId = `editor-resource-${key}`
+      const multiple = declaredInputs[key]?.multiple
+      if (multiple) return <Field key={key} className="items-stretch gap-1 wrap-anywhere">
+        <ResourceList name={key} label={capabilityPlural[capability] ?? (inputs.length > 1 ? `Resources · ${key}` : "Resources")}
+          items={items} bound={widget.bindings[key]} max={multiple.max}
+          onChange={ids => onEdit(bindResource(widget, entry, resources, key, ids, iconSettings))} />
+        {!items.length && <p className="text-xs text-haku-secondary" role="note">
+          No enabled {capabilityLabel[capability] ?? "matching"} resources yet. Add an integration, or ask the Owner to enable one.
+        </p>}
+      </Field>
       return <Field key={key} className="items-stretch gap-1 wrap-anywhere">
         <FieldLabel id={labelId} className={fieldLabel}>{inputs.length > 1 ? `Resource · ${key}` : "Resource"}</FieldLabel>
-        <ResourcePicker labelId={labelId} items={items} bound={widget.bindings[key] ?? null}
+        <ResourcePicker labelId={labelId} items={items} bound={typeof widget.bindings[key] === "string" ? widget.bindings[key] : null}
           placeholder={`Choose a ${capabilityLabel[capability] ?? "resource"}`}
           onChange={id => onEdit(bindResource(widget, entry, resources, key, id, iconSettings))} />
         {suggestion(key) && <p className="text-xs text-haku-secondary" role="note">{suggestion(key)}</p>}
@@ -185,7 +202,9 @@ function SegmentedSizeNote({ node, manifest, profile, cols, rows, widget, report
  * nothing to the new one (ADR-035).
  */
 export function bindResource(widget: DraftWidget, entry: CatalogEntry | undefined, resources: readonly BindableLight[], key: string,
-  id: string | null, iconSettings: ReadonlySet<string>): DraftWidget {
+  binding: V1Binding, iconSettings: ReadonlySet<string>): DraftWidget {
+  // Only a single resource lends the widget its name and icon; a list of calendars has no one name.
+  const id = typeof binding === "string" ? binding : null
   const single = Object.keys(entry?.manifest.inputs ?? { light: true }).length === 1
   const defaults = v2SettingDefaults(entry?.manifest.settings ?? {})
   const before = resources.find(item => item.id === widget.bindings[key])
@@ -199,13 +218,30 @@ export function bindResource(widget: DraftWidget, entry: CatalogEntry | undefine
     const next = after?.icon && isIconName(after.icon) ? after.icon : defaults[setting]
     return single && untouched && next !== current ? [[setting, next]] : []
   }))
-  const changed = (widget.bindings[key] ?? null) !== id
+  const changed = JSON.stringify(widget.bindings[key] ?? null) !== JSON.stringify(binding)
   const fromThisInput = Object.fromEntries(Object.entries(entry?.manifest.settings ?? {}).flatMap(([name, declaration]) =>
     changed && (declaration.kind === "list" || declaration.kind === "optionIcons") && !Array.isArray(declaration.of.choices)
       && declaration.of.choices.from.input === key && Object.hasOwn(widget.settings, name)
       ? [[name, declaration.default]] : []))
-  return { ...widget, bindings: { ...widget.bindings, [key]: id },
+  return { ...widget, bindings: { ...widget.bindings, [key]: binding },
     settings: { ...widget.settings, ...(follows ? { label: after.label } : {}), ...icons, ...fromThisInput } }
+}
+
+/**
+ * The resources of a multi-resource input (a Calendar's calendars), as an ordered list setting: Shown holds the bound
+ * ones in order (their order picks each one's colour), Hidden the rest. Emptied, the input is unbound.
+ */
+function ResourceList({ name, label, items, bound, max, onChange }: {
+  name: string; label: string; items: readonly BindableLight[]; bound: V1Binding | undefined; max: number
+  onChange: (ids: string[] | null) => void
+}) {
+  // Names repeat across integrations (two "Family" calendars), so each says where it is from when there are several.
+  const several = new Set(items.map(item => item.integrationName)).size > 1
+  const choices = [...items].sort((a, b) => (a.integrationName ?? "").localeCompare(b.integrationName ?? "") || a.label.localeCompare(b.label))
+    .map(item => ({ value: item.id, label: several && item.integrationName ? `${item.label} · ${item.integrationName}` : item.label }))
+  const declaration: Extract<V2SettingDeclaration, { kind: "list" }> = { kind: "list", label, of: { choices }, max, default: [] }
+  return <ListSetting name={`resources-${name}`} declaration={declaration} value={v1BoundResourceIds(bound)} context={{ boundValues: null }}
+    onChange={value => onChange(Array.isArray(value) && value.length ? value.filter((id): id is string => typeof id === "string") : null)} />
 }
 
 type ResourceGroup = { value: string; items: BindableLight[] }

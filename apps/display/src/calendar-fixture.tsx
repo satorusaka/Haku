@@ -1,6 +1,6 @@
-// /display/fixture?agenda&theme=solid-dark draws the Calendar widget (HA round-out, part 3) at each size over a calendar
-// set's merged report: 1, 3 and 7 days, the Calendars setting hiding one calendar, a single calendar with no set (no
-// calendarIndex), and no events.
+// /display/fixture?agenda&theme=solid-dark draws the Calendar widget (HA round-out, part 3) at each size over the report
+// the server combines from the widget's calendars (multi-resource inputs): 1, 3 and 7 days, two of the three calendars,
+// a single calendar, and no events.
 import type { V1RuntimeWidgetState, V2WidgetPackage } from '@haku/contracts'
 import { defaultDisplayStyle, StyledSurface, WidgetV2, type DisplayStyle, type DisplayWidget } from '@haku/renderer-react'
 import { calendar } from '@haku/sdk/builtins'
@@ -31,10 +31,12 @@ const cases: Case[] = [
   { title: 'Today', value: merged },
   { title: '3 days', value: merged, settings: { days: '3' } },
   { title: '7 days', value: merged, settings: { days: '7' } },
-  { title: 'Work hidden', value: merged, settings: { days: '3', calendars: ['Family', 'Jimmy'] } },
-  { title: 'One calendar', value: { events: [
-    { title: 'Bins out', start: at(8, 18), end: at(8, 18, 30), allDay: false, calendar: 'Household' },
-    { title: 'Piano', start: at(9, 17), end: at(9, 18), allDay: false, calendar: 'Household' },
+  // Family and Jimmy only: the server numbers them 0 and 1, so they take the first two colours.
+  { title: 'Two calendars', value: { calendars: ['Family', 'Jimmy'], events: merged.events.filter(item => item.calendarIndex > 0)
+    .map(item => ({ ...item, calendarIndex: item.calendarIndex - 1 })) }, settings: { days: '3' } },
+  { title: 'One calendar', value: { calendars: ['Household'], events: [
+    { title: 'Bins out', start: at(8, 18), end: at(8, 18, 30), allDay: false, calendar: 'Household', calendarIndex: 0 },
+    { title: 'Piano', start: at(9, 17), end: at(9, 18), allDay: false, calendar: 'Household', calendarIndex: 0 },
   ] }, settings: { days: '3' } },
   { title: 'Nothing on', value: { events: [], calendars } },
 ]
@@ -42,7 +44,7 @@ const footprints = ['2x1', '2x2', '4x2', '4x4']
 
 function Tile({ manifest, footprint, index, style, item }: { manifest: V2WidgetPackage; footprint: string; index: number; style: DisplayStyle; item: Case }) {
   const [cols, rows] = footprint.split('x').map(Number) as [number, number]
-  const widget: DisplayWidget = { id: ids(index + 1), definitionId: ids(index + 500), settings: { label: 'Household', ...item.settings } as never, bindings: { calendar: ids(index + 900) } }
+  const widget: DisplayWidget = { id: ids(index + 1), definitionId: ids(index + 500), settings: { label: 'Household', ...item.settings } as never, bindings: { calendar: [ids(index + 900), ids(index + 950)] } }
   const state: V1RuntimeWidgetState = {
     instanceId: widget.id, availableActions: [],
     inputs: { calendar: { availability: 'ready', receivedAt: now.toISOString(), value: item.value as never } },
