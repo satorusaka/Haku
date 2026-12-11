@@ -613,9 +613,9 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
   },
   {
     // A calendar's upcoming events (HAK-130): at most 40 in the next 7 days, earliest first. start and end are ISO
-    // 8601 times with an offset; an all-day event starts and ends at midnight in the household's time zone. A calendar
-    // set merges several calendars: each event's calendarIndex is its calendar's place in the set (for a stable colour),
-    // and calendars lists the set's calendar names in that order.
+    // 8601 times with an offset; an all-day event starts and ends at midnight in the household's time zone. When a widget
+    // combines several calendars (a multi-resource input), each event's calendarIndex is its calendar's place in the
+    // widget's list (for a stable colour), and calendars lists the calendars' names in that order.
     name: 'calendar.events.v1',
     report: {
       type: 'object',
@@ -696,3 +696,10 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
 ]
 
 export const v2StandardCapabilities: V2CapabilityRegistry = v2CapabilityRegistry(v2StandardCapabilityDefinitions)
+
+/**
+ * Capabilities whose reports the server can merge, so a widget input may take several resources of them
+ * (`multiple: { mode: 'combine' }`). calendar.events.v1: events not yet over from every calendar, earliest first, at most
+ * 40, each tagged with its calendar's name and place in the list (apps/server runtime/combine.ts).
+ */
+export const v2CombinableCapabilities: ReadonlySet<string> = new Set(['calendar.events.v1'])

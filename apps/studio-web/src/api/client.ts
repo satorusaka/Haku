@@ -19,9 +19,6 @@ import {
   v1DisplayRevisionPageSchema,
   v1DisplaySummarySchema,
   v1IntegrationImpactSchema,
-  v1CalendarSetListSchema,
-  v1CalendarSetSavedSchema,
-  v1CalendarSourceListSchema,
   v1IntegrationPageSchema,
   v1IntegrationSchema,
   v1IntegrationTestSchema,
@@ -55,8 +52,6 @@ export type Space = ReturnType<typeof v1SpacePageSchema.parse>["items"][number]
 export type Display = ReturnType<typeof v1DisplaySummarySchema.parse>
 export type Draft = ReturnType<typeof v1DisplayDraftSchema.parse>
 export type Revision = ReturnType<typeof v1DisplayRevisionSchema.parse>
-export type CalendarSet = ReturnType<typeof v1CalendarSetListSchema.parse>["items"][number]
-export type CalendarSource = ReturnType<typeof v1CalendarSourceListSchema.parse>["items"][number]
 export type Pairing = ReturnType<typeof v1PairingPageSchema.parse>["items"][number]
 export type PairLink = ReturnType<typeof v1PairLinkSchema.parse>
 export type Configuration = Draft["configuration"]
@@ -197,13 +192,6 @@ export const studioApi = {
     apiV1(`${integrationPath(id)}/credential`, v1IntegrationSchema, { method: "PUT", body: { credential } }),
   integrationImpact: (id: string, signal?: AbortSignal) => apiV1(`${integrationPath(id)}/impact`, v1IntegrationImpactSchema, { signal }),
   retireIntegration: (id: string) => apiNoContent(integrationPath(id), { method: "DELETE" }),
-  /** Owner only. Calendar sets merge calendars from any integration into one calendar resource. */
-  calendarSets: async (signal?: AbortSignal) => (await apiV1("/calendar-sets", v1CalendarSetListSchema, { signal })).items,
-  calendarSources: async (signal?: AbortSignal) => (await apiV1("/calendar-sets/sources", v1CalendarSourceListSchema, { signal })).items,
-  saveCalendarSet: (body: { name: string; sources: string[] }, id?: string) =>
-    apiV1(id ? `/calendar-sets/${path(id)}` : "/calendar-sets", v1CalendarSetSavedSchema, { method: id ? "PUT" : "POST", body }),
-  /** Refused with CALENDAR_SET_IN_USE while a published display shows the set. */
-  deleteCalendarSet: (id: string) => apiNoContent(`/calendar-sets/${path(id)}`, { method: "DELETE" }),
   ownerDiagnostics: (signal?: AbortSignal) => apiV1("/owner/diagnostics", v1OwnerDiagnosticsSchema, { signal }),
   ownerOverview: (range: "24h" | "7d" | "30d", signal?: AbortSignal) => apiV1(`/owner/overview?range=${range}`, v1OwnerOverviewSchema, { signal }),
   ownerDisplayLive: (displayId: string, signal?: AbortSignal) => apiV1(`/owner/displays/${path(displayId)}/live`, v1OwnerDisplayLiveSchema, { signal }),

@@ -15,7 +15,7 @@ const maxIntegrations = 16
 export async function listIntegrations(pool: Pool, after: string | null, limit: number) {
   const { rows } = await pool.query<Integration>(`
     SELECT ${summary} FROM haku_v1.integrations
-    WHERE retired_at IS NULL AND kind <> 'calendar-sets' AND ($1::uuid IS NULL OR id > $1) ORDER BY id LIMIT $2
+    WHERE retired_at IS NULL AND ($1::uuid IS NULL OR id > $1) ORDER BY id LIMIT $2
   `, [after, limit])
   return rows
 }
@@ -31,7 +31,7 @@ export async function readIntegration(db: Pool | PoolClient, id: string) {
 export async function createIntegration(db: PoolClient, cipher: Parameters<typeof registerIntegration>[1], input: IntegrationEnrollment, providerInstanceId: string) {
   await db.query('SELECT pg_advisory_xact_lock(68426712::bigint)')
   const { rows: [capacity] } = await db.query<{ count: number }>(`
-    SELECT count(*)::int AS count FROM haku_v1.integrations WHERE retired_at IS NULL AND kind <> 'calendar-sets'
+    SELECT count(*)::int AS count FROM haku_v1.integrations WHERE retired_at IS NULL
   `)
   if (capacity.count >= maxIntegrations) throw new V1Problem(409, 'INTEGRATION_LIMIT', 'Conflict')
   return readIntegration(db, (await registerIntegration(db, cipher, input, providerInstanceId)).id)

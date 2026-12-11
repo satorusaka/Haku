@@ -149,14 +149,14 @@ test('calendar events are a bounded, read-only list', () => {
   assert.ok(calendar.safeParse({ events: [event, { title: 'Bins', start: '2026-12-01T00:00:00+00:00', end: '2026-12-02T00:00:00+00:00', allDay: true }] }).success)
   assert.ok(calendar.safeParse({ events: Array(40).fill(event) }).success)
   assert.equal(calendar.safeParse({ events: Array(41).fill(event) }).success, false, 'at most 40 events')
-  // A calendar set numbers each event by its calendar's place in the set and lists the set's calendars.
+  // Combined calendars number each event by its calendar's place in the list and list the calendars.
   assert.ok(calendar.safeParse({ events: [{ ...event, calendarIndex: 2 }], calendars: ['Work', 'Family', 'School'] }).success)
   assert.equal(calendar.safeParse({ events: [{ ...event, calendarIndex: 8 }] }).success, false)
   assert.equal(calendar.safeParse({ events: [{ ...event, allDay: undefined }] }).success, false)
   assert.equal(calendar.safeParse({}).success, false)
   assert.deepEqual(v2StandardCapabilities['calendar.events.v1'].actions, {})
   const worst = new TextEncoder().encode(JSON.stringify(v2WorstCaseValue(v2StandardCapabilities['calendar.events.v1'].report))).length
-  // 40 events from a merged calendar set; still within the 64 KB a report may take.
+  // 40 events from combined calendars; still within the 64 KB a report may take.
   assert.ok(worst <= 64 * 1024, `the largest calendar report is ${worst} bytes`)
 })
 

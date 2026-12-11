@@ -1,4 +1,4 @@
-import { v1PublicationIssues, type FieldIssue, type Orientation, type V1Configuration } from "@haku/contracts"
+import { v1BoundResourceIds, v1PublicationIssues, type FieldIssue, type Orientation, type V1Configuration } from "@haku/contracts"
 import { Upload04Icon } from "@hugeicons/core-free-icons"
 import { orderedPages } from "@/features/displays/page-order"
 import { StudioIcon } from "@/components/haku/icon"
@@ -109,7 +109,7 @@ function targetForIssue(config: V1Configuration, path: string): ReviewTarget | u
  */
 export function reviewIssues(config: V1Configuration, resources: readonly BindableLight[], catalog: WidgetCatalog, published?: V1Configuration): ReviewIssue[] {
   const available = new Map(resources.filter(item => item.availability !== "retired").map(item => [item.id, item]))
-  const kept = new Set(published?.pages.flatMap(page => page.widgets.flatMap(widget => Object.values(widget.bindings))) ?? [])
+  const kept = new Set(published?.pages.flatMap(page => page.widgets.flatMap(widget => Object.values(widget.bindings).flatMap(v1BoundResourceIds))) ?? [])
   const result: ReviewIssue[] = v1PublicationIssues(config, true).flatMap(issue => {
     const target = targetForIssue(config, issue.path)
     const page = config.pages.find(item => item.id === target?.pageId)
@@ -124,8 +124,10 @@ export function reviewIssues(config: V1Configuration, resources: readonly Bindab
     for (const [index, widget] of page.widgets.entries()) {
       const inputs = catalog.get(widget.definitionId)?.manifest.inputs ?? { light: { capability: "light.power.v1" } }
       for (const [key, { capability }] of Object.entries(inputs)) {
-        const bound = widget.bindings[key] ?? ""
-        if (available.get(bound)?.capabilities.includes(capability) || (bound && !available.has(bound) && kept.has(bound))) continue
+        // Every resource of the input must be usable; a multi-resource input needs at least one.
+        const ids = v1BoundResourceIds(widget.bindings[key])
+        const usable = (id: string) => available.get(id)?.capabilities.includes(capability) || (!available.has(id) && kept.has(id))
+        if (ids.length && ids.every(usable)) continue
         result.push({
           code: "RESOURCE_UNAVAILABLE", path: `/configuration/pages/${pageIndex}/widgets/${index}/bindings/${key}`,
           message: `Choose ${capability === "light.power.v1" ? "a light" : "a resource"} for ${widgetName(widget)} on ${page.name}.`,
@@ -162,7 +164,7 @@ export function PublishReview({ name, configuration, live, resources, catalog, i
     for (const widget of page.widgets) {
       // Only light controls count here; read-only widgets such as sensors have nothing to allow.
       if (!("light" in widget.bindings)) continue
-      const resource = lights.get(widget.bindings.light ?? "")
+      const resource = typeof widget.bindings.light === "string" ? lights.get(widget.bindings.light) : undefined
       if (!resource) controls.unbound++
       else if (resource.allowDeviceControl) controls.allowed++
       else controls.readOnly++

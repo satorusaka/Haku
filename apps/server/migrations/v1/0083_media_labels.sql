@@ -2,7 +2,7 @@
 -- Generated with node packages/sdk/builtins/seed-sql.ts --seed haku.media
 INSERT INTO haku_v1.widget_version_releases (definition_id, release) VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', '4.5.1');
 INSERT INTO haku_v1.widget_versions (definition_id, id, release, digest, artifact)
-VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', 'ba4d6531-3af1-4967-a081-86f2d0bfa93a', '4.5.1', '69f4ef13b813779770b47627d518fedfd161773f7571f62e13d827d2fa7c2e71', $widget$
+VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', '7b3b9bb4-5efa-4a1e-9f13-c34e9e2e330f', '4.5.1', '60ef8550cf12c19c86df860a3f4cf0ec1559e4a5b2482d6a739bfef4f4096720', $widget$
 {
   "formatVersion": 2,
   "key": "haku.media",
@@ -1926,53 +1926,15 @@ VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', 'ba4d6531-3af1-4967-a081-86f2d0b
                 "align": "stretch",
                 "children": [
                   {
-                    "type": "stack",
-                    "axis": "horizontal",
-                    "gap": 1,
-                    "align": "start",
+                    "type": "overlay",
                     "children": [
-                      {
-                        "type": "stack",
-                        "axis": "horizontal",
-                        "gap": 0,
-                        "grow": true,
-                        "children": [
-                          {
-                            "type": "button",
-                            "icon": {
-                              "name": "power"
-                            },
-                            "color": "secondary",
-                            "args": {
-                              "isOn": {
-                                "op": "not",
-                                "arg": {
-                                  "bind": "media.isOn"
-                                }
-                              }
-                            },
-                            "when": {
-                              "op": "and",
-                              "args": [
-                                {
-                                  "bind": "setting.powerButton"
-                                },
-                                {
-                                  "bind": "media.supports.setPower"
-                                }
-                              ]
-                            },
-                            "input": "media",
-                            "action": "setPower"
-                          }
-                        ]
-                      },
                       {
                         "type": "stack",
                         "axis": "vertical",
                         "id": "heading",
                         "gap": 0.5,
                         "align": "center",
+                        "inset": 8,
                         "children": [
                           {
                             "type": "text",
@@ -2081,10 +2043,41 @@ VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', 'ba4d6531-3af1-4967-a081-86f2d0b
                       {
                         "type": "stack",
                         "axis": "horizontal",
+                        "id": "flank",
                         "gap": 0,
-                        "grow": true,
-                        "justify": "end",
+                        "align": "start",
                         "children": [
+                          {
+                            "type": "button",
+                            "icon": {
+                              "name": "power"
+                            },
+                            "color": "secondary",
+                            "args": {
+                              "isOn": {
+                                "op": "not",
+                                "arg": {
+                                  "bind": "media.isOn"
+                                }
+                              }
+                            },
+                            "when": {
+                              "op": "and",
+                              "args": [
+                                {
+                                  "bind": "setting.powerButton"
+                                },
+                                {
+                                  "bind": "media.supports.setPower"
+                                }
+                              ]
+                            },
+                            "input": "media",
+                            "action": "setPower"
+                          },
+                          {
+                            "type": "spacer"
+                          },
                           {
                             "type": "more",
                             "id": "more"
@@ -2575,4 +2568,4 @@ VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', 'ba4d6531-3af1-4967-a081-86f2d0b
   }
 }
 $widget$::jsonb);
-UPDATE haku_v1.widget_definitions SET previous_version_id = active_version_id, active_version_id = 'ba4d6531-3af1-4967-a081-86f2d0bfa93a' WHERE id = 'b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73';
+UPDATE haku_v1.widget_definitions SET previous_version_id = active_version_id, active_version_id = '7b3b9bb4-5efa-4a1e-9f13-c34e9e2e330f' WHERE id = 'b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73';

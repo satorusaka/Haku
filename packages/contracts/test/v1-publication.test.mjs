@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import test from 'node:test'
-import { referenceProfile, v1BackgroundSchema, v1ConfigurationSchema, v1PublicationIssues } from '@haku/contracts'
+import { referenceProfile, v1BackgroundSchema, v1BoundResourceIds, v1ConfigurationSchema, v1PublicationIssues } from '@haku/contracts'
 
 const definitionId = randomUUID()
 const widgets = [randomUUID(), randomUUID()].map(id => ({ id, definitionId, bindings: {}, settings: {} }))
@@ -63,4 +63,21 @@ test('a publication carries icons picked per option (HAK-151)', () => {
   assert.equal(parse({ ['x'.repeat(65)]: 'fan' }).success, false)
   assert.equal(parse({ Quiet: 'x'.repeat(65) }).success, false)
   assert.equal(parse({ Quiet: 3 }).success, false)
+})
+
+test('a binding is one resource, or an ordered list of up to 8 resources, each once', () => {
+  const parse = binding => v1ConfigurationSchema.safeParse({
+    formatVersion: 1, defaultOrientation: 'landscape', profiles: {}, homePageId: null, pageOrder: [],
+    pages: [{ id: 'home', name: 'Home', background: null, widgets: [{ id: randomUUID(), definitionId, bindings: { calendar: binding }, settings: {} }], layouts: {} }],
+  }).success
+  const ids = Array.from({ length: 9 }, () => randomUUID())
+  assert.equal(parse(ids[0]), true)
+  assert.equal(parse(null), true)
+  assert.equal(parse(ids.slice(0, 8)), true)
+  assert.equal(parse(ids), false)
+  assert.equal(parse([]), false)
+  assert.equal(parse([ids[0], ids[0]]), false)
+  assert.deepEqual(v1BoundResourceIds(ids[0]), [ids[0]])
+  assert.deepEqual(v1BoundResourceIds(ids.slice(0, 2)), ids.slice(0, 2))
+  assert.deepEqual(v1BoundResourceIds(null), [])
 })

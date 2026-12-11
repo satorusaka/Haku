@@ -1,4 +1,4 @@
-import { and, bind, Button, Choice, defineWidget, DrawerLevel, DrawerToggle, eq, fallback, HStack, Image, join, Label, More, not, Section, setting, Slider, Spacer, templates, text, Title, toggle, VStack } from '../src/index.ts'
+import { and, bind, Button, Choice, defineWidget, DrawerLevel, DrawerToggle, eq, fallback, HStack, Image, join, Label, More, not, Overlay, Section, setting, Slider, Spacer, templates, text, Title, toggle, VStack } from '../src/index.ts'
 
 const idle = eq(bind('media.state'), 'idle')
 const title = fallback(bind('media.title'), 'Nothing playing')
@@ -54,7 +54,7 @@ const corner = HStack([power, more], { id: 'corner', gap: 0 })
 const from = fallback(bind('media.app'), bind('media.source'))
 // The labels of the larger sizes (6×3, 4×4, 4×6): the title and artist on one line; under it the widget's status, else
 // its name and where it is playing from.
-const labels = (options: { align?: 'center', grow?: boolean } = {}) => VStack([
+const labels = (options: { align?: 'center', grow?: boolean, inset?: number } = {}) => VStack([
   Title(join(' — ', title, artist), singleLine),
   Label(status, { ...singleLine, when: status }),
   Label(join(' · ', player, from), { ...singleLine, when: and(not(status), setting('sourceLabel')) }),
@@ -151,12 +151,15 @@ export default defineWidget({
       root: VStack([
         VStack([Image(bind('media.artwork'), { fit: 'fill', aspect: 'square' })], { id: 'cover', gap: 0, grow: true }),
         VStack([
-          // Power and More flank the text, from its top. 20 px between the text and the bar, so their targets clear the
-          // bar's scrub band, and 14 px between the times and the glyphs. The glyphs and the groove sit
-          // 44 px apart, centre to centre, so their targets meet without overlapping.
-          VStack([HStack([
-            HStack([power], { gap: 0, grow: true }), labels({ align: 'center' }), HStack([more], { gap: 0, grow: true, justify: 'end' }),
-          ], { gap: 1, align: 'start' }), progress(true)], { gap: 5, align: 'stretch' }),
+          // Power and More flank the text, from its top. The text is centred on the tile, inset past the glyphs, in a layer
+          // under them, so a long title scrolls between them instead of squeezing their targets, and it stays centred when
+          // Power is off. 20 px between the text and the bar, so their targets clear the bar's scrub band, and 14 px between
+          // the times and the glyphs. The glyphs and the groove sit 44 px apart, centre to centre, so their targets meet
+          // without overlapping.
+          VStack([Overlay([
+            labels({ align: 'center', inset: 8 }),
+            HStack([power, Spacer(), more], { id: 'flank', gap: 0, align: 'start' }),
+          ]), progress(true)], { gap: 5, align: 'stretch' }),
           VStack([
             controls(),
             volume,

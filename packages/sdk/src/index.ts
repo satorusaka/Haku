@@ -1,7 +1,7 @@
 // @haku/sdk: TypeScript builders for Haku widget packages (format version 2, ADR-031).
 // Builders only produce data; validation is the same v2 validator the server runs at import.
 import { v2StandardCapabilities, v2WidgetPackageSchemaFor } from '@haku/contracts'
-import type { V2CapabilityDefinition, V2CapabilityRegistry, V2Choices, V2Color, V2Drawer, V2DrawerChoice, V2DrawerRow, V2Expression, V2IconName, V2SettingDeclaration, V2SettingValue, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
+import type { V2CapabilityDefinition, V2CapabilityRegistry, V2Choices, V2Color, V2Drawer, V2DrawerChoice, V2DrawerRow, V2Expression, V2IconName, V2MultipleInput, V2SettingDeclaration, V2SettingValue, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
 import type { DefinedCapability } from './capability.ts'
 
 export type { V2CapabilityDefinition, V2CapabilityRegistry, V2Choices, V2Color, V2Drawer, V2DrawerChoice, V2DrawerRow, V2Expression, V2FixedChoice, V2IconName, V2SettingDeclaration, V2SettingValue, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
@@ -224,8 +224,11 @@ export type WidgetSpec = {
   key: string
   release: string
   title: string
-  /** Each input's capability: a name, or a capability from `defineCapability`. */
-  inputs?: Record<string, string | Pick<DefinedCapability, 'name' | 'definition'>>
+  /**
+   * Each input's capability: a name, or a capability from `defineCapability`. `{ capability, multiple }` lets the Owner
+   * bind several resources that the server combines into one report (only combinable capabilities, such as calendars).
+   */
+  inputs?: Record<string, string | Pick<DefinedCapability, 'name' | 'definition'> | { capability: string; multiple: V2MultipleInput }>
   settings?: Record<string, V2SettingDeclaration>
   palette?: Record<string, { light: string; dark: string }>
   container?: V2WidgetPackage['container']
@@ -257,8 +260,9 @@ export function defineWidget(spec: WidgetSpec): DefinedWidget {
   })
   const pkg: V2WidgetPackage = {
     formatVersion: 2, key: spec.key, release: spec.release, title: spec.title,
-    inputs: Object.fromEntries(Object.entries(spec.inputs ?? {}).map(([name, capability]) =>
-      [name, { capability: typeof capability === 'string' ? capability : capability.name }])),
+    inputs: Object.fromEntries(Object.entries(spec.inputs ?? {}).map(([name, input]) => [name,
+      typeof input === 'string' ? { capability: input }
+        : 'multiple' in input ? { capability: input.capability, multiple: input.multiple } : { capability: input.name }])),
     settings: spec.settings ?? {},
     ...(spec.palette ? { palette: spec.palette } : {}),
     ...(spec.container ? { container: spec.container } : {}),
@@ -266,7 +270,8 @@ export function defineWidget(spec: WidgetSpec): DefinedWidget {
     layouts,
     ...(spec.drawer ? { drawer: spec.drawer } : {}),
   }
-  const defined = [...new Map(Object.values(spec.inputs ?? {}).filter(capability => typeof capability !== 'string')
+  const defined = [...new Map(Object.values(spec.inputs ?? {})
+    .filter((capability): capability is Pick<DefinedCapability, 'name' | 'definition'> => typeof capability !== 'string' && 'definition' in capability)
     .map(capability => [capability.name, capability.definition] as const)).values()]
   return { package: pkg, ...(spec.preview ? { preview: spec.preview } : {}), ...(defined.length ? { capabilities: defined } : {}) }
 }

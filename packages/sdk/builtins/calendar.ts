@@ -1,17 +1,16 @@
 import {
-  and, bind, Caption, choice, clamp, defineWidget, eq, fallback, format, fromInput, gt, HStack, includes, item, Label, list, lt, match,
-  ne, not, or, Repeat, setting, Shape, Spacer, text, Text, Title, Value, VStack,
+  and, bind, Caption, choice, clamp, defineWidget, eq, fallback, format, gt, HStack, item, Label, lt, match,
+  ne, not, Repeat, setting, Shape, Spacer, text, Text, Title, Value, VStack,
 } from '../src/index.ts'
 
-// Calendar (ADR-032, HAK-140) for calendar.events.v1 (HAK-133). A calendar set merges calendars from any integration on
-// the server (HA round-out part 3), so this widget only reads the standard report: each event may name its calendar and
-// its place in the set (calendarIndex), which picks its dot from the theme's series colours.
+// Calendar (ADR-032, HAK-140) for calendar.events.v1 (HAK-133). The Owner picks up to 8 calendars from any integrations
+// and the server combines them into one report (multi-resource inputs), so this widget only reads the standard report:
+// each event names its calendar and its place in the list (calendarIndex), which picks its dot from the theme's series
+// colours.
 //
-// Small sizes show the next event of the chosen calendars on the surface with a countdown; the 4×4 is an agenda of the
-// next 1, 3 or 7 days under day headings.
+// Small sizes show the next event on the surface with a countdown; the 4×4 is an agenda of the next 1, 3 or 7 days under
+// day headings.
 const days = match(setting('days'), { 1: 1, 3: 3, 7: 7 }, 1)
-// The Owner's Calendars setting hides calendars by name; unset, every calendar shows.
-const chosen = or(not(setting('calendars')), includes(setting('calendars'), item('calendar')))
 // An event already under way counts as today's.
 const dayOf = clamp(format.dayOffset(item('start')), 0, 7)
 const upcoming = and(item('title'), not(item('allDay')))
@@ -38,8 +37,8 @@ const minutes = format.minutes(item('start'))
 const countdown = VStack([Value(minutes, { transition: 'numberRoll' }), Caption('min to go')], {
   align: 'end', gap: 1, when: and(upcoming, eq(dayOf, 0), ne(minutes, '0')),
 })
-/** The first event of the chosen calendars, drawn by `template`. */
-const nextUp = (template: Parameters<typeof Repeat>[2]) => Repeat('calendar.events', 1, template, { where: chosen })
+/** The first event, drawn by `template`. */
+const nextUp = (template: Parameters<typeof Repeat>[2]) => Repeat('calendar.events', 1, template)
 const empty = Label('No upcoming events', { when: not(bind('calendar.events.0')) })
 
 // The agenda row from Haku DS (Catalog · Calendar · HA proposal): a dot in the calendar's colour, the title over its
@@ -57,16 +56,15 @@ const agendaRow = HStack([
 ], { gap: 2 })
 const heading = Caption(fallback(match(dayOf, { 0: 'Today' }), format.day(item('start'))))
 const agenda = Repeat('calendar.events', 6, agendaRow, {
-  gap: 1.5, where: and(lt(dayOf, days), chosen), groupBy: { value: dayOf, heading },
+  gap: 1.5, where: lt(dayOf, days), groupBy: { value: dayOf, heading },
 })
 
 export default defineWidget({
-  key: 'haku.calendar', release: '2.2.0', title: 'Calendar',
-  inputs: { calendar: 'calendar.events.v1' },
+  key: 'haku.calendar', release: '2.3.0', title: 'Calendar',
+  inputs: { calendar: { capability: 'calendar.events.v1', multiple: { max: 8, mode: 'combine' } } },
   settings: {
     label: text('Name', 'Calendar'),
     days: choice('Days', [{ value: '1', label: '1 day' }, { value: '3', label: '3 days' }, { value: '7', label: '7 days' }], '1'),
-    calendars: list('Calendars', fromInput('calendar', 'calendars'), { max: 8, default: null }),
   },
   layouts: {
     '2x2': VStack([caption('Next up'), Spacer(), nextUp(details), empty], { gap: 0 }),

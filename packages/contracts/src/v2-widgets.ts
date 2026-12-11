@@ -1,7 +1,7 @@
 // Widget package format version 2 (ADR-031). A package is data: one layout per footprint,
 // built from Haku primitives and styled through the system's roles, palette and transitions.
 import { z } from 'zod'
-import { v2CapabilityNameSchema, v2ResolveField, v2StandardCapabilities, type V2CapabilityRegistry, type V2ScalarSchema, type V2ValueSchema } from './v2-capabilities.ts'
+import { v2CapabilityNameSchema, v2CombinableCapabilities, v2ResolveField, v2StandardCapabilities, type V2CapabilityRegistry, type V2ScalarSchema, type V2ValueSchema } from './v2-capabilities.ts'
 import { v2IconNames, type V2IconName } from './v2-icons.ts'
 import { isSegmentedShowMode, segmentedArrangements, segmentedShowModes, type SegmentedArrangement, type SegmentedShowMode } from './segmented-layout.ts'
 import { v2SettingDeclaration, type V2SettingDeclaration } from './v2-settings.ts'
@@ -485,12 +485,21 @@ const layout = z.strictObject({
   slots: z.record(key, z.strictObject({ footprint: footprintKey })).refine(slots => Object.keys(slots).length <= 8, 'A Full Page layout declares at most 8 slots.').optional(),
 })
 
+/** Several resources on one input, merged by the server ('combine'). A per-resource mode ('each') is designed but not yet allowed. */
+export const v2MultipleInputSchema = z.strictObject({ max: z.int().min(2).max(8), mode: z.literal('combine') })
+export type V2MultipleInput = z.infer<typeof v2MultipleInputSchema>
+
 const structure = z.strictObject({
   formatVersion: z.literal(2),
   key: z.string().max(128).regex(/^[a-z0-9]+(?:[.-][a-z0-9]+)+$/),
   release: boundedText(64),
   title: boundedText(120),
-  inputs: z.record(key, z.strictObject({ capability: capabilityName })).refine(inputs => Object.keys(inputs).length <= 32, 'A widget declares at most 32 inputs.')
+  /**
+   * `multiple` lets the Owner bind several resources to one input, in order (multi-resource inputs). In `combine` mode the
+   * server merges their reports into one, by the capability's combine rule, so the layouts read a single report; only
+   * capabilities with such a rule (v2CombinableCapabilities) allow it.
+   */
+  inputs: z.record(key, z.strictObject({ capability: capabilityName, multiple: v2MultipleInputSchema.optional() })).refine(inputs => Object.keys(inputs).length <= 32, 'A widget declares at most 32 inputs.')
     .refine(inputs => !Object.hasOwn(inputs, 'status'), 'status is reserved for the widget\'s status; name the input something else.'),
   settings: z.record(key, v2SettingDeclaration).refine(settings => Object.keys(settings).length <= 32, 'A widget declares at most 32 settings.'),
   settingDefaults: z.never({ error: 'settingDefaults was replaced by settings (see ADR-035)' }).optional(),
@@ -558,6 +567,9 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
   const inputs = manifest.inputs
   for (const [name, input] of Object.entries(inputs)) {
     if (!allowUnknownCapabilities && !Object.hasOwn(capabilities, input.capability)) invalid(['inputs', name, 'capability'], `Unknown capability ${input.capability}.`)
+    if (input.multiple && !v2CombinableCapabilities.has(input.capability)) {
+      invalid(['inputs', name, 'multiple'], `${input.capability} reports can't be combined, so this input takes one resource.`)
+    }
   }
   // A choice source or offeredBy names a declared input and a field its capability reports as an array of strings.
   const checkSource = (source: { input: string; field: string }, at: (string | number)[]) => {
@@ -832,6 +844,10 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
     const { input, action } = item
     if (!Object.hasOwn(inputs, input)) {
       invalid([...path, 'input'], 'Declare the resource input in inputs.')
+      return
+    }
+    if (inputs[input]?.multiple) {
+      invalid([...path, 'input'], 'Controls act on one resource; this input combines several.')
       return
     }
     const capability = inputs[input]?.capability ?? ''

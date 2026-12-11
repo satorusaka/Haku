@@ -1,4 +1,4 @@
-import { v1GroupMemberCapabilities, v1SnapshotMaxBytes, v2GroupMembersSchema, v2SettingValueIssue, v2StandardCapabilities, v2WorstCaseValue } from '@haku/contracts'
+import { v1BoundResourceIds, v1GroupMemberCapabilities, v1SnapshotMaxBytes, v2GroupMembersSchema, v2SettingValueIssue, v2StandardCapabilities, v2WorstCaseValue } from '@haku/contracts'
 import type { FieldIssue, V1Configuration, V1RuntimeInputState, V1RuntimeWidgetState } from '@haku/contracts'
 import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
@@ -7,7 +7,7 @@ import { readCapabilityRegistry } from '../extensions/capabilities.ts'
 import { declaredActions } from './control-contract.ts'
 
 type WidgetReference = { instance_id: string; definition_id: string; version_id: string }
-type ResourceBinding = { instance_id: string; input_key: string; resource_id: string; capability: string; actions: string[] }
+type ResourceBinding = { instance_id: string; input_key: string; position: number; resource_id: string; capability: string; actions: string[] }
 type RevisionBindings = { widgets: WidgetReference[]; resources: ResourceBinding[] }
 const sampleId = '00000000-0000-4000-8000-000000000000'
 const sampleTime = '2026-01-01T00:00:00.000Z'
@@ -18,7 +18,7 @@ export async function prepareRevisionBindings(
   const resourceIds = new Set<string>()
   for (const page of configuration.pages) {
     for (const widget of page.widgets) {
-      for (const id of Object.values(widget.bindings)) if (id) resourceIds.add(id)
+      for (const binding of Object.values(widget.bindings)) for (const id of v1BoundResourceIds(binding)) resourceIds.add(id)
     }
   }
   const resources = new Map<string, { capabilities: string[]; extensionId: string | null }>()
@@ -99,33 +99,49 @@ export async function prepareRevisionBindings(
       for (const key of Object.keys(widget.bindings)) {
         if (!Object.hasOwn(manifest.inputs, key)) issue(path + '/bindings/' + key, 'UNKNOWN_WIDGET_INPUT', 'Choose an input declared by this widget.')
       }
-      for (const [key, { capability }] of Object.entries(manifest.inputs)) {
-        // Size the snapshot with the largest report the capability's schema allows.
+      for (const [key, { capability, multiple }] of Object.entries(manifest.inputs)) {
+        // Size the snapshot with the largest report the capability's schema allows. A multi-resource input is combined
+        // into one report of the same capability, so it is sized once however many resources it has.
         const contract = Object.hasOwn(capabilities, capability) ? capabilities[capability] : undefined
         if (!contract) issue(path + '/definitionId', 'UNKNOWN_CAPABILITY', `Install the extension that defines ${capability}.`.slice(0, 512))
-        const id = widget.bindings[key]
+        const bound = widget.bindings[key]
+        const ids = v1BoundResourceIds(bound)
+        const single = typeof bound === 'string' ? bound : null
         const grouped = v1GroupMemberCapabilities.has(capability)
-        if (grouped && id) groups.add(id)
+        if (grouped && single) groups.add(single)
         let worst = contract ? v2WorstCaseValue(contract.report) as Record<string, unknown> : null
-        if (worst && grouped && id) {
+        if (worst && grouped && single) {
           worst = { ...worst }
           delete worst.members
         }
         inputs.push([key, worst
           ? { availability: 'stale', receivedAt: sampleTime, value: worst as Extract<V1RuntimeInputState, { availability: 'stale' }>['value'] }
           : { availability: 'unavailable', receivedAt: sampleTime, value: null }])
-        const available = id ? resources.get(id) : undefined
         const bindingPath = path + '/bindings/' + key
-        if (!id || !available) {
-          issue(bindingPath, 'RESOURCE_UNAVAILABLE', 'Choose an active, enabled resource.')
-        } else if (!available.capabilities.includes(capability)) {
-          issue(bindingPath, 'INCOMPATIBLE_RESOURCE', 'Choose a resource with the capability required by this input.')
-        } else if (!Object.hasOwn(v2StandardCapabilities, capability) && owners.get(capability) !== available.extensionId) {
-          issue(bindingPath, 'INCOMPATIBLE_RESOURCE', 'Choose a resource from a connection linked to the extension that defines this capability.')
-        } else {
-          const actions = declaredActions(manifest, key, capabilities)
-          bindings.push({ instance_id: widget.id, input_key: key, resource_id: id, capability, actions })
-          for (const action of actions) availableActions.push({ inputKey: key, action })
+        if (Array.isArray(bound) && !multiple) {
+          issue(bindingPath, 'TOO_MANY_RESOURCES', 'This input takes one resource.')
+          continue
+        }
+        if (multiple && ids.length > multiple.max) {
+          issue(bindingPath, 'TOO_MANY_RESOURCES', `This input takes up to ${multiple.max} resources.`)
+          continue
+        }
+        if (!ids.length) issue(bindingPath, 'RESOURCE_UNAVAILABLE', 'Choose an active, enabled resource.')
+        for (const [position, id] of ids.entries()) {
+          const available = resources.get(id)
+          const at = Array.isArray(bound) ? `${bindingPath}/${position}` : bindingPath
+          if (!available) {
+            issue(at, 'RESOURCE_UNAVAILABLE', 'Choose an active, enabled resource.')
+          } else if (!available.capabilities.includes(capability)) {
+            issue(at, 'INCOMPATIBLE_RESOURCE', 'Choose a resource with the capability required by this input.')
+          } else if (!Object.hasOwn(v2StandardCapabilities, capability) && owners.get(capability) !== available.extensionId) {
+            issue(at, 'INCOMPATIBLE_RESOURCE', 'Choose a resource from a connection linked to the extension that defines this capability.')
+          } else {
+            // Controls act on one resource, so a combined input has none (the package validator refuses them).
+            const actions = multiple ? [] : declaredActions(manifest, key, capabilities)
+            bindings.push({ instance_id: widget.id, input_key: key, position, resource_id: id, capability, actions })
+            for (const action of actions) availableActions.push({ inputKey: key, action })
+          }
         }
       }
       if (availableActions.length > 16) issue(path, 'TOO_MANY_CONTROLS', 'A widget can expose up to 16 controls.')
@@ -161,9 +177,9 @@ export async function writeRevisionBindings(db: PoolClient, displayId: string, r
   }
   if (bindings.resources.length) {
     await db.query(`
-      INSERT INTO haku_v1.display_revision_bindings (display_id, revision_id, instance_id, input_key, resource_id, capability, actions)
-      SELECT $1, $2, item.instance_id, item.input_key, item.resource_id, item.capability, item.actions
-      FROM jsonb_to_recordset($3::jsonb) AS item(instance_id uuid, input_key text, resource_id uuid, capability text, actions text[])
+      INSERT INTO haku_v1.display_revision_bindings (display_id, revision_id, instance_id, input_key, position, resource_id, capability, actions)
+      SELECT $1, $2, item.instance_id, item.input_key, item.position, item.resource_id, item.capability, item.actions
+      FROM jsonb_to_recordset($3::jsonb) AS item(instance_id uuid, input_key text, position smallint, resource_id uuid, capability text, actions text[])
     `, [displayId, revisionId, JSON.stringify(bindings.resources)])
   }
 }

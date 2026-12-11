@@ -12,7 +12,7 @@ test.describe("Media options", () => {
       await page.setViewportSize({ width: 2440, height: 1300 })
       await page.goto(`${display}?mediaOptions&theme=${theme}`)
       const board = page.locator(`[data-board="media-${theme}"]`)
-      await expect(board.locator("[data-tile]")).toHaveCount(30)
+      await expect(board.locator("[data-tile]")).toHaveCount(36)
       await expect(board).toHaveScreenshot(`media-options-${theme}.png`, { scale: "css" })
     })
   }

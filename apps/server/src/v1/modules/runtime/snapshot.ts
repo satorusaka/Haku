@@ -11,6 +11,7 @@ import type { ObservationCache } from '../integrations/observations.ts'
 import type { SmartRotate } from '../smart-rotate/engine.ts'
 import type { WidgetVersion } from '../widgets/catalog.ts'
 import { displayReport } from './artwork.ts'
+import { combineInputs } from './combine.ts'
 type Projection = {
   session: Awaited<ReturnType<typeof lockDisplaySession>>
   snapshot: V1RuntimeSnapshot | null
@@ -21,7 +22,9 @@ type Projection = {
 type Binding = {
   instanceId: string
   inputKey: string
+  position: number
   resourceId: string
+  label: string
   integrationId: string
   capabilities: string[]
   enabled: boolean
@@ -35,7 +38,8 @@ type Binding = {
 
 async function readAuthorizedBindings(db: PoolClient, displayId: string, revisionId: string) {
   const { rows } = await db.query<Binding>(`
-    SELECT binding.instance_id AS "instanceId", binding.input_key AS "inputKey", resource.id AS "resourceId",
+    SELECT binding.instance_id AS "instanceId", binding.input_key AS "inputKey", binding.position, resource.id AS "resourceId",
+      resource.label,
       integration.id AS "integrationId", resource.capabilities,
       (integration.enabled AND resource.enablement_id IS NOT NULL) AS enabled,
       integration.status = 'ready' AS connected, integration.connection_generation AS generation,
@@ -44,8 +48,15 @@ async function readAuthorizedBindings(db: PoolClient, displayId: string, revisio
     JOIN haku_v1.resources AS resource ON resource.id = binding.resource_id AND resource.retired_at IS NULL
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id AND integration.retired_at IS NULL
     WHERE binding.display_id = $1 AND binding.revision_id = $2
+    ORDER BY binding.position
   `, [displayId, revisionId])
-  return new Map(rows.map(row => [row.instanceId + ':' + row.inputKey, row]))
+  // Each input's bindings in order: one for most inputs, the list of a multi-resource input.
+  const byInput = new Map<string, Binding[]>()
+  for (const row of rows) {
+    const key = row.instanceId + ':' + row.inputKey
+    byInput.set(key, [...byInput.get(key) ?? [], row])
+  }
+  return byInput
 }
 
 
@@ -72,11 +83,25 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
       if (!manifest) throw new Error('Published widget is missing its definition.')
       const inputs: Array<[string, V1RuntimeInputState]> = []
       const availableActions: V1RuntimeWidgetState['availableActions'] = []
-      for (const [inputKey, { capability }] of Object.entries(manifest.inputs)) {
-        const binding = bindings.get(instance.id + ':' + inputKey)
-        const bound = binding && binding.capabilities.includes(capability)
-        instance.bindings[inputKey] = bound ? binding.resourceId : null
-        const read = bound && binding.enabled
+      for (const [inputKey, { capability, multiple }] of Object.entries(manifest.inputs)) {
+        const bound = bindings.get(instance.id + ':' + inputKey) ?? []
+        if (multiple) {
+          // Several resources, combined into one report by the capability's rule (runtime/combine.ts). No controls.
+          const usable = bound.filter(binding => binding.capabilities.includes(capability))
+          instance.bindings[inputKey] = usable.length ? usable.map(binding => binding.resourceId) : null
+          const sources = usable.map(binding => ({
+            label: binding.label, position: binding.position,
+            state: binding.enabled && observations
+              ? observations.read(binding.integrationId, binding.generation, binding.resourceId, capability, binding.connected)
+              : unavailableObservation,
+          }))
+          inputs.push([inputKey, sources.length ? combineInputs(capability, sources) : unavailableObservation])
+          continue
+        }
+        const binding = bound[0]
+        const usable = binding && binding.capabilities.includes(capability)
+        instance.bindings[inputKey] = usable ? binding.resourceId : null
+        const read = usable && binding.enabled
           ? observations?.read(binding.integrationId, binding.generation, binding.resourceId, capability, binding.connected)
           : undefined
         // Displays load media artwork from the server, never from the provider (HAK-132).
@@ -128,7 +153,7 @@ export function createRuntimeProjection(pool: Pool, observations?: ObservationCa
         throw new V1Problem(503, 'SNAPSHOT_TOO_LARGE', 'Service Unavailable')
       }
       versionsByDisplay.set(displayId, { digest, version: projectionVersion })
-      const integrationIds = new Set([...bindings.values()].map(binding => binding.integrationId))
+      const integrationIds = new Set([...bindings.values()].flat().map(binding => binding.integrationId))
       return {
         session, snapshot, integrationIds: [...integrationIds],
         configurationDigest: createHash('sha256').update(JSON.stringify(configuration)).digest('hex'),

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test"
 
-// Calendar (HA round-out, part 3) over a calendar set's merged report, drawn by the real renderer at every size. Compared
+// Calendar (HA round-out, part 3) over several calendars' combined report, drawn by the real renderer at every size. Compared
 // by eye with Haku DS "Catalog · Calendar · HA proposal" (the 4×4 agenda), then held as baselines.
 const display = "http://127.0.0.1:5177/display/fixture"
 
@@ -13,12 +13,12 @@ test.describe("Calendar agenda", () => {
       await page.goto(`${display}?agenda&theme=${theme}`)
       const board = page.locator(`[data-board="agenda-${theme}"]`)
       await expect(board.locator("[data-tile]")).toHaveCount(24)
-      // One day keeps today's events; three days head tomorrow's; hidden calendars drop out.
+      // One day keeps today's events; three days head tomorrow's; only the bound calendars show.
       await expect(board.locator('[data-tile="4x4:Today"]')).not.toContainText("Sprint planning")
       await expect(board.locator('[data-tile="4x4:3 days"]')).toContainText("Tomorrow")
       await expect(board.locator('[data-tile="4x4:3 days"]')).toContainText("Sprint planning")
-      await expect(board.locator('[data-tile="4x4:Work hidden"]')).not.toContainText("Design review")
-      await expect(board.locator('[data-tile="2x2:Work hidden"]')).toContainText("Swim class")
+      await expect(board.locator('[data-tile="4x4:Two calendars"]')).not.toContainText("Design review")
+      await expect(board.locator('[data-tile="2x2:Two calendars"]')).toContainText("Swim class")
       await expect(board.locator('[data-tile="4x4:Nothing on"]')).toContainText("No upcoming events")
       await expect(board).toHaveScreenshot(`agenda-${theme}.png`, { scale: "css" })
     })

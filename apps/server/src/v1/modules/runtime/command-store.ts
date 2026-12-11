@@ -61,7 +61,7 @@ async function lockTarget(db: PoolClient, displayId: string, scope: Pick<Command
     SELECT integration.id FROM haku_v1.display_revision_bindings AS binding
     JOIN haku_v1.resources AS resource ON resource.id = binding.resource_id
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id
-    WHERE binding.display_id = $1 AND binding.revision_id = $2 AND binding.instance_id = $3 AND binding.input_key = $4
+    WHERE binding.display_id = $1 AND binding.revision_id = $2 AND binding.instance_id = $3 AND binding.input_key = $4 AND binding.position = 0
     FOR SHARE OF integration
   `, ids)
   const { rows: [target] } = await db.query<Target>(`
@@ -73,7 +73,7 @@ async function lockTarget(db: PoolClient, displayId: string, scope: Pick<Command
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id AND integration.retired_at IS NULL
     JOIN haku_v1.displays AS display ON display.id = binding.display_id
     JOIN haku_v1.spaces AS space ON space.id = display.space_id AND NOT space.archived
-    WHERE binding.display_id = $1 AND binding.revision_id = $2 AND binding.instance_id = $3 AND binding.input_key = $4
+    WHERE binding.display_id = $1 AND binding.revision_id = $2 AND binding.instance_id = $3 AND binding.input_key = $4 AND binding.position = 0
       AND $5 = ANY(binding.actions) AND integration.write_policy_id IS NOT NULL AND resource.enablement_id IS NOT NULL
       AND binding.capability = ANY(resource.capabilities)
   `, [...ids, scope.action])

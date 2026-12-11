@@ -974,3 +974,19 @@ test('a drawer toggles row reads each item and switches the action\'s one boolea
   assert.deepEqual(paths(v2WidgetPackageSchema.safeParse(withRow(toggles({ args: { member: { bind: 'item.key' }, colour: 'red' } })))), ['drawer.sections.0.rows.0.args.colour'])
   assert.deepEqual(paths(v2WidgetPackageSchema.safeParse(withRow(toggles({ action: 'setLevel', args: {} })))), ['drawer.sections.0.rows.0.action'])
 })
+
+test('multi-resource inputs combine only capabilities with a combine rule, and carry no controls', () => {
+  const agenda = {
+    formatVersion: 2, key: 'example.agenda', release: '1.0.0', title: 'Agenda', settings: {},
+    inputs: { calendar: { capability: 'calendar.events.v1', multiple: { max: 8, mode: 'combine' } } },
+    layouts: [{ footprint: '2x2', root: { type: 'text', text: { bind: 'calendar.events.0.title' }, role: 'label' } }],
+  }
+  assert.equal(v2WidgetPackageSchema.safeParse(agenda).success, true)
+  assert.deepEqual(paths(v2WidgetPackageSchema.safeParse({ ...agenda, inputs: { calendar: { capability: 'calendar.events.v1', multiple: { max: 9, mode: 'combine' } } } })),
+    ['inputs.calendar.multiple.max'])
+  assert.deepEqual(paths(v2WidgetPackageSchema.safeParse({ ...agenda, inputs: { calendar: { capability: 'calendar.events.v1', multiple: { max: 4, mode: 'each' } } } })),
+    ['inputs.calendar.multiple.mode'])
+  const lights = v2WidgetPackageSchema.safeParse({ ...light, inputs: { light: { capability: 'light.power.v1', multiple: { max: 4, mode: 'combine' } } } })
+  assert.ok(paths(lights).includes('inputs.light.multiple'))
+  assert.ok(messages(lights).includes('Controls act on one resource; this input combines several.'))
+})
