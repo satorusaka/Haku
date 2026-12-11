@@ -71,6 +71,9 @@ test("clearing goes back to the default", async ({ page }) => {
 test("the rows fit the narrowest inspector", async ({ page }) => {
   const icons = await open(page)
   const auto = icons.getByRole("combobox", { name: "Icons Auto" })
+  // Settings sit below Size, Resource and Widget label, so the open card can start below the fold: the check is
+  // that the row is whole across the inspector's width, not that it shows without scrolling.
+  await auto.scrollIntoViewIfNeeded()
   await expect(auto).toBeInViewport({ ratio: 1 })
   const inspector = page.getByRole("complementary", { name: "Widget inspector" })
   expect(await inspector.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
