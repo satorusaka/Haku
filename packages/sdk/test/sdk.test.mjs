@@ -271,7 +271,7 @@ test('defineWidget turns setting helpers into declarations', () => {
 const builtInDefaults = {
   'haku.light': { label: 'Light', showLevelMeter: true },
   'haku.clock': { label: 'Clock', caption: '', hourCycle: 'h23', background: true },
-  'haku.date': { label: 'Date' },
+  'haku.date': { label: 'Date', background: true },
   'haku.text': { label: 'Text', title: 'Note', body: 'A short message for everyone who uses this display.' },
   'haku.media': { label: 'Now playing', powerButton: false, sourceLabel: false },
   'haku.calendar': { label: 'Calendar', days: '1' },
@@ -568,10 +568,13 @@ test('Light binds light.control.v1 and Warmth light.warmth.v1; Light tints the l
     { kind: 'level', label: 'Warmth', input: 'light', action: 'setWarmth', value: { bind: 'light.warmth.kelvin' }, min: 1000, max: 12000, step: 50, unit: ' K', gradient: 'warmth' })
 })
 
-test('background declares a removable tile background, and Clock offers one (ADR-032 amendment, bare tiles)', async () => {
+test('background declares a removable tile background, and Clock and Date offer one (ADR-032 amendment, bare tiles)', async () => {
   const { background } = await import('@haku/sdk')
   assert.deepEqual(background('Background', true), { kind: 'background', label: 'Background', default: true })
   const clock = Object.values(builtins).find(widget => widget.package.key === 'haku.clock').package
   assert.equal(clock.release, '3.2.0')
   assert.deepEqual(clock.settings.background, { kind: 'background', label: 'Background', default: true })
+  const date = Object.values(builtins).find(widget => widget.package.key === 'haku.date').package
+  assert.equal(date.release, '3.2.0')
+  assert.deepEqual(date.settings.background, { kind: 'background', label: 'Background', default: true })
 })

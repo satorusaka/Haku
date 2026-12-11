@@ -1,14 +1,14 @@
 import { expect, test } from "@playwright/test"
 
-// Bare tiles (ADR-032 amendment, 11 December 2026): Clock with its background off on a light colour, a dark colour, a
-// bright photo, the photo under a 50% dim and the key shader, beside clocks that keep their background.
+// Bare tiles (ADR-032 amendment, 11 December 2026): Clock and Date with their background off on a light colour, a dark colour, a
+// bright photo, the photo under a 50% dim and the key shader, beside ones that keep their background.
 const display = "http://127.0.0.1:5177/display/fixture"
 
 test.describe("Bare tiles", () => {
   test.beforeEach(({}, info) => { test.skip(info.project.name !== "desktop-1440", "The board is drawn at fixed sizes.") })
 
   for (const theme of ["solid-dark", "glass-light"] as const) {
-    test(`Clock without its background in ${theme}`, async ({ page }) => {
+    test(`Clock and Date without their background in ${theme}`, async ({ page }) => {
       await page.setViewportSize({ width: 1700, height: 1600 })
       await page.goto(`${display}?bare&theme=${theme}`)
       const board = page.locator(`[data-board="bare-${theme}"]`)

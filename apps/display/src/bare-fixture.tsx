@@ -1,6 +1,6 @@
-// /display/fixture?bare&theme=solid-dark draws Clock with its background off (ADR-032 amendment, bare tiles) on five page
+// /display/fixture?bare&theme=solid-dark draws Clock and Date with their background off (ADR-032 amendment, bare tiles) on five page
 // backgrounds: a light colour, a dark colour, a bright photo, the same photo under a 50% dim, and the key-colour shader.
-// Each page also has one clock with its background on, for comparison. &lowPower turns Low power on.
+// Each page also has a clock and a date with their background on, for comparison. &lowPower turns Low power on.
 import { useEffect, useState } from 'react'
 import type { V1Background } from '@haku/contracts'
 import { defaultDisplayStyle, DisplayGrid, StyledSurface, WidgetV2, type DisplayStyle } from '@haku/renderer-react'
@@ -18,12 +18,17 @@ const backgrounds: [string, V1Background][] = [
   ['Photo, 50% dim', photo(50)],
   ['Shader', { type: 'shader', preset: 'meshGradient', colors: null, speed: 0 }],
 ]
+const clock = builtins.clock.package, date = builtins.date.package
 const tiles = [
-  { col: 0, row: 0, cols: 4, rows: 2, caption: 'Singapore', bare: true },
-  { col: 4, row: 0, cols: 2, rows: 2, caption: '', bare: true },
-  { col: 6, row: 0, cols: 2, rows: 1, caption: '', bare: true },
-  { col: 6, row: 1, cols: 2, rows: 1, caption: '', bare: false },
-  { col: 0, row: 2, cols: 2, rows: 2, caption: 'London', bare: false },
+  { pkg: clock, col: 0, row: 0, cols: 4, rows: 2, caption: 'Singapore', bare: true },
+  { pkg: clock, col: 4, row: 0, cols: 2, rows: 2, caption: '', bare: true },
+  { pkg: clock, col: 6, row: 0, cols: 2, rows: 1, caption: '', bare: true },
+  { pkg: clock, col: 6, row: 1, cols: 2, rows: 1, caption: '', bare: false },
+  { pkg: clock, col: 0, row: 2, cols: 2, rows: 2, caption: 'London', bare: false },
+  { pkg: date, col: 2, row: 2, cols: 2, rows: 2, caption: '', bare: true },
+  { pkg: date, col: 4, row: 2, cols: 2, rows: 1, caption: '', bare: true },
+  { pkg: date, col: 4, row: 3, cols: 2, rows: 1, caption: '', bare: false },
+  { pkg: date, col: 6, row: 2, cols: 2, rows: 2, caption: '', bare: false },
 ]
 
 /** A bright daylight "photo": sky, sun and pale ground, drawn once to a PNG so the sampler can read it. */
@@ -51,8 +56,8 @@ export function BareFixture({ theme = 'solid-dark', lowPower = false }: { theme?
   if (!src) return null
   const page = (index: number) => ({
     id: ids(100 + index), name: backgrounds[index]![0], background: backgrounds[index]![1],
-    widgets: tiles.map((tile, at) => ({ id: ids(200 + index * 10 + at), definitionId: ids(300), bindings: {},
-      settings: { label: 'Clock', caption: tile.caption, background: !tile.bare } })),
+    widgets: tiles.map((tile, at) => ({ id: ids(200 + index * 10 + at), definitionId: ids(tile.pkg === clock ? 300 : 301), bindings: {},
+      settings: (tile.pkg === clock ? { label: 'Clock', caption: tile.caption, background: !tile.bare } : { label: 'Date', background: !tile.bare }) as Record<string, string | boolean> })),
     layouts: { landscape: { type: 'grid' as const, placements: tiles.map((tile, at) => ({ instanceId: ids(200 + index * 10 + at), col: tile.col, row: tile.row, cols: tile.cols, rows: tile.rows })) } },
   })
   return <StyledSurface style={style}>
@@ -63,7 +68,7 @@ export function BareFixture({ theme = 'solid-dark', lowPower = false }: { theme?
           <figcaption style={{ font: '12px ui-monospace, monospace', color: '#8a8f98', marginBottom: 6 }}>{title}</figcaption>
           <div data-page={title} style={{ position: 'relative', width: 800, height: 480, overflow: 'hidden', borderRadius: 12 }}>
             <DisplayGrid page={shown} layout={shown.layouts.landscape} profile={referenceProfile} imageUrl={() => src}
-              renderWidget={(widget, rows, cols) => <WidgetV2 widget={widget} manifest={builtins.clock.package} cols={cols} rows={rows} style={style}
+              renderWidget={(widget, rows, cols) => <WidgetV2 widget={widget} manifest={widget.definitionId === ids(300) ? clock : date} cols={cols} rows={rows} style={style}
                 state={{ instanceId: widget.id, availableActions: [], inputs: {} }} now={now} locale="en-GB" capabilities={fixtureCapabilities} />} />
           </div>
         </figure>

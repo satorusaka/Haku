@@ -246,7 +246,7 @@ export function renderNode(node: V2WidgetNode, context: Context, path: string): 
       }
       const roles = { long: 'label', short: 'title', weekday: 'caption', day: 'display', monthYear: 'label' } as const
       const text = new Intl.DateTimeFormat(context.scope.locale, options[node.style]).format(context.scope.now)
-      return <time key={path} {...common} className="hd2-text" data-role={node.role ?? roles[node.style]} dateTime={context.scope.now.toISOString().slice(0, 10)}
+      return <time key={path} {...common} className="hd2-text" data-role={node.role ?? roles[node.style]} data-date={node.style} dateTime={context.scope.now.toISOString().slice(0, 10)}
         style={{ color: resolveColor(undefined, context, node.accent) }}>{node.transition ? <Transition kind={node.transition} value={text}>{text}</Transition> : text}</time>
     }
     case 'segmented':

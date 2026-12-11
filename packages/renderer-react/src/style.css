@@ -230,6 +230,8 @@
 [data-haku-display-theme] .hd2-text[data-role="label"] { font-size: var(--hd2-type-label); line-height: calc(16 / 13); }
 [data-haku-display-theme] .hd2-text[data-role="caption"] { font: 400 var(--hd2-type-caption)/calc(14 / 11) "Geist Mono Variable", ui-monospace, monospace; text-transform: uppercase; }
 [data-haku-display-theme] .hd2-text[data-role="display"] { color: var(--hd2-primary); font: var(--hd2-value-weight) var(--hd2-value-large)/1.1 "Geist Variable", ui-sans-serif, system-ui, sans-serif; }
+/* The day of the month never breaks between its digits: beside the weekday and month on a 2×1 Date, "12" wrapped to "1" over "2". */
+[data-haku-display-theme] .hd2-text[data-date="day"] { flex: none; white-space: nowrap; }
 /* Full Page layouts (screen saver, ambient faces) show the display role at three times its size. */
 [data-haku-display-theme] .hd2[data-footprint="full"] { background: none; box-shadow: none; }
 [data-haku-display-theme] .hd2[data-footprint="full"]::before { content: none; }
