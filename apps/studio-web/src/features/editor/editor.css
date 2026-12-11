@@ -126,6 +126,10 @@
 /* Hover never replaces the selection ring: a selected widget keeps its accent outline under the pointer. */
 .react-flow__node-widget:hover .editor-widget:not([data-ghost="true"]):not([data-selected="true"])::after { border-color: #ffffff4d; }
 .editor-widget[data-selected="true"]::after { border-color: var(--editor-placement-accent); }
+/* A bare tile (ADR-032 amendment, bare tiles) has no surface to find it by, so while it is neither hovered nor selected its
+   ring shows as a faint dashed line. */
+.editor-widget[data-bare]:not([data-selected="true"]):not([data-ghost="true"])::after { border-style: dashed; border-color: #8a8a8a66; }
+.react-flow__node-widget:hover .editor-widget[data-bare]:not([data-ghost="true"]):not([data-selected="true"])::after { border-style: solid; }
 /* Studio previews are pictures of the display: their controls take no pointer input, so a drag that starts on any part
    of a widget, a disabled button included, moves the widget. */
 .editor-widget > [data-haku-display-theme] { pointer-events: none; }

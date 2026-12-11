@@ -3,7 +3,7 @@ import { MoreDrawer } from './drawer.tsx'
 import { visibleDrawer } from './drawer-rows.tsx'
 import { useLongPress } from './long-press.ts'
 import { Marquee } from './marquee.tsx'
-import { isPaletteRef, v2ControlArgument, v2IsSurfaceControl, v2LayoutShape, v2StandardCapabilities } from '@haku/contracts'
+import { isPaletteRef, v2ControlArgument, v2IsSurfaceControl, v2LayoutShape, v2ShowsBackground, v2StandardCapabilities } from '@haku/contracts'
 import type { V1CommandRequest, V1RuntimeWidgetState, V2CapabilityRegistry, V2Color, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
 import { requestedFor, statusTone, type DisplayWidget, type LightFeedback, type StatusTone } from '../index.tsx'
 
@@ -439,12 +439,15 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
   const inLine = !!root && !!scope.status && showsStatus(root)
   const shape = v2LayoutShape(manifest, footprint)
   // Capsules other than the 1×1 circle draw continuous ends (ADR-032): the outline follows the tile's size.
-  const continuous = shape === 'capsule' && footprint !== '1x1'
+  // A bare tile (ADR-032 amendment) draws no surface: no fill, rim, blur or shadow, so no capsule clip either, which would
+  // cut the text halo at the ends. Its content keeps the shape's inset. Full Page layouts are always bare.
+  const bare = !v2ShowsBackground(manifest, widget.settings)
+  const continuous = shape === 'capsule' && footprint !== '1x1' && !bare
   const capsuleRef = useContinuousCapsule(continuous)
   const capsuleShadow = continuous && <span className="hd2-capsule-shadow" aria-hidden />
   const article = {
     ref: capsuleRef,
-    className: 'hd2', 'aria-label': label, 'data-shape': shape, 'data-footprint': footprint, 'data-on': bg.on, 'data-compact': cols === 1 || rows === 1,
+    className: 'hd2', 'aria-label': label, 'data-shape': shape, 'data-footprint': footprint, 'data-on': bg.on, 'data-bare': bare || undefined, 'data-compact': cols === 1 || rows === 1,
     'data-stale': note === 'Stale',
     'data-lit': (lit && !dim) || undefined, 'data-lit-outline': (lit && dim) || undefined, 'data-tone': attention ? 'attention' : undefined,
     // ADR-032 states: stale and unavailable dim the tile and turn the lit tint into an outline; read-only drops pressed depth.
