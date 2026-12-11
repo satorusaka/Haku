@@ -108,4 +108,5 @@ export function registerIntegrationRoutes(app: FastifyInstance, pool: Pool, curs
     await lifecycle.retire(integrationId, humanAudit(owner, request.id))
     return reply.code(204).send()
   })
+
 }

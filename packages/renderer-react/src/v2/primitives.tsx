@@ -157,8 +157,10 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
         if (data === namedIcons.curtains) data = chromeIcons['curtains-closed']
       }
       const label = node.label === undefined ? null : evaluate(node.label, context.scope)
-      const icon = <Icon key={path} data={data} weight={filled ? 'fill' : 'regular'} size={node.size} label={typeof label === 'string' ? label : undefined}
+      const glyph = <Icon key={path} data={data} weight={filled ? 'fill' : 'regular'} size={node.size} label={typeof label === 'string' ? label : undefined}
         color={resolveColor(node.color, context, node.accent, 'fill')} switchCue={context.surface?.switchCue} />
+      // A spinning glyph (a fan that is on) turns inside a wrapper, so the glyph keeps its own size and colour.
+      const icon = node.spin !== undefined && truthy(evaluate(node.spin, context.scope)) ? <span key={path} className="hd2-spin">{glyph}</span> : glyph
       // On an icon switch, or where the icon asks for one, the glyph sits in a 40 px chip, lit with the key when the switch
       // or the tile is lit (ADR-032).
       return context.surface?.chip || node.chip ? <span key={path} {...common} className="hd2-chip" data-lit={context.surface?.lit || undefined}>{icon}</span> : icon
@@ -183,7 +185,16 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
     case 'repeat': {
       const entries = repeatEntries(node, context.manifest, context.scope)
       return <div key={path} {...common} className="hd2-stack" data-axis={node.axis ?? 'vertical'} data-repeat="" style={gapStyle(node.gap, 1)}>
-        {entries.map(entry => renderNode(node.template, within(context, entry.item, entry.index, entry), `${path}.${entry.index}`))}
+        {entries.flatMap((entry, position) => {
+          const scope = within(context, entry.item, entry.index, entry)
+          const row = renderNode(node.template, scope, `${path}.${entry.index}`)
+          if (!node.groupBy) return [row]
+          // A heading opens each run of items that share a group value: an agenda's day.
+          const group = evaluate(node.groupBy.value, scope.scope)
+          const previous = position === 0 ? undefined : entries[position - 1]
+          const opens = !previous || evaluate(node.groupBy.value, within(context, previous.item, previous.index, previous).scope) !== group
+          return opens ? [renderNode(node.groupBy.heading, scope, `${path}.${entry.index}.heading`), row] : [row]
+        })}
       </div>
     }
     case 'gridRepeat': {
@@ -212,10 +223,28 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
       </svg>
     }
     case 'bar': {
-      const value = percent(evaluate(node.value, context.scope))
       const color = resolveColor(node.color, context, node.accent ?? true, 'fill') ?? 'var(--hd2-accent)'
+      const vertical = node.axis === 'vertical'
+      if (node.from !== undefined) {
+        // A span on a scale: low to high across the week's range. Both ends must be known.
+        const number = (expr: typeof node.value | undefined, otherwise: number) => {
+          const value = expr === undefined ? otherwise : evaluate(expr, context.scope)
+          return typeof value === 'number' && Number.isFinite(value) ? value : null
+        }
+        const [min, max, from, to] = [number(node.min, 0), number(node.max, 100), number(node.from, 0), number(node.value, 0)]
+        if (min === null || max === null || from === null || to === null) return <span key={path} {...common} className="hd2-bar" data-axis={node.axis ?? 'horizontal'} data-empty="" aria-hidden />
+        const span = max - min || 1
+        const start = Math.min(100, Math.max(0, (Math.min(from, to) - min) / span * 100))
+        const end = Math.min(100, Math.max(start, (Math.max(from, to) - min) / span * 100))
+        return <span key={path} {...common} className="hd2-bar" data-axis={node.axis ?? 'horizontal'} data-span="" role="meter"
+          aria-valuenow={to} aria-valuemin={min} aria-valuemax={max} aria-valuetext={`${from} to ${to}`}>
+          <span style={vertical ? { bottom: `${start}%`, height: `${end - start}%`, background: color }
+            : { left: `${start}%`, width: `${end - start}%`, background: color }} />
+        </span>
+      }
+      const value = percent(evaluate(node.value, context.scope))
       return <span key={path} {...common} className="hd2-bar" data-axis={node.axis ?? 'horizontal'} role="meter" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100}>
-        <span style={{ [node.axis === 'vertical' ? 'height' : 'width']: `${value}%`, background: color }} />
+        <span style={{ [vertical ? 'height' : 'width']: `${value}%`, background: color }} />
       </span>
     }
     case 'progress':

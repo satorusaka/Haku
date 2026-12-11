@@ -19,7 +19,7 @@ test('the built-in widgets are valid version 2 packages', () => {
   }
   assert.deepEqual(Object.values(builtins).map(widget => widget.package.key), ['haku.light', 'haku.clock', 'haku.date', 'haku.text', 'haku.media', 'haku.calendar', 'haku.climate', 'haku.weather',
     'haku.switch', 'haku.icon-switch', 'haku.slider', 'haku.stepper', 'haku.button', 'haku.mode', 'haku.readout', 'haku.status',
-    'haku.blind', 'haku.cover', 'haku.garage', 'haku.lamp', 'haku.warmth'])
+    'haku.blind', 'haku.cover', 'haku.garage', 'haku.lamp', 'haku.warmth', 'haku.fan', 'haku.forecast'])
 })
 
 test('builders compile to the package format and keep preview data out of it', () => {
@@ -273,8 +273,8 @@ const builtInDefaults = {
   'haku.clock': { label: 'Clock', caption: '', hourCycle: 'h23' },
   'haku.date': { label: 'Date' },
   'haku.text': { label: 'Text', title: 'Note', body: 'A short message for everyone who uses this display.' },
-  'haku.media': { label: 'Now playing', powerButton: true, sourceLabel: true },
-  'haku.calendar': { label: 'Calendar' },
+  'haku.media': { label: 'Now playing', powerButton: false, sourceLabel: false },
+  'haku.calendar': { label: 'Calendar', days: '1' },
   'haku.climate': { label: 'Living Room', modes: ['auto', 'heat', 'fan_only', 'cool'], modeIcons: {}, fanIcons: {}, swingIcons: {}, swingHorizontalIcons: {} },
   'haku.weather': { label: 'Weather' },
   'haku.switch': { label: 'Switch', icon: 'power' },
@@ -290,6 +290,8 @@ const builtInDefaults = {
   'haku.garage': { label: 'Garage', icon: 'garage' },
   'haku.lamp': { label: 'Light', icon: 'bulb' },
   'haku.warmth': { label: 'Warmth', icon: 'sun' },
+  'haku.fan': { label: 'Fan', icon: 'fan' },
+  'haku.forecast': { label: 'Forecast' },
 }
 
 test('every built-in declares its settings', () => {

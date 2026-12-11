@@ -8,6 +8,7 @@ import { editorSample, sampleCatalog, sampleLightId, sampleResources } from "@/f
 export default function EditorFixture() {
   const [params] = useSearchParams()
   if (params.has("lists")) return <ListsFixture params={params} />
+  if (params.has("calendars")) return <CalendarsFixture />
   const initial = editorSample()
   if (!params.has("long-labels")) {
     // `settings` adds the display's settings entry, as the live editor has: the canvas bar button and the Appearance card.
@@ -89,4 +90,33 @@ function ListsFixture({ params }: { params: URLSearchParams }) {
   ]
   const catalog = new Map([...sampleCatalog, ...catalogOf(entries)])
   return <EditorWorkspace name="Kitchen panel" initial={initial} catalog={catalog} resources={[...sampleResources, ...(full ? offeringAll : listResources)]} />
+}
+
+// Several calendars on one Calendar (multi-resource inputs): Work and Family are bound, in that order, from two
+// integrations; School and a retired calendar are not. The preview combines their reports as the server does.
+const calendarId = "00000000-0000-4000-8000-000000000401"
+const fromNow = (hours: number) => new Date(Date.now() + hours * 3600000).toISOString()
+const calendarResource = (n: number, label: string, integrationName: string, events: { title: string; start: string; end: string }[]) => ({
+  id: `00000000-0000-4000-8000-00000000041${n}`, label, integrationName, availability: "ready", allowDeviceControl: false,
+  capabilities: ["calendar.events.v1"], values: { "calendar.events.v1": { events: events.map(item => ({ ...item, allDay: false })) } },
+})
+const calendarResources = [
+  calendarResource(1, "Work", "Office calendars", [{ title: "Design review", start: fromNow(1), end: fromNow(2) }, { title: "Sprint planning", start: fromNow(26), end: fromNow(27) }]),
+  calendarResource(2, "Family", "Home Assistant", [{ title: "Swim class", start: fromNow(3), end: fromNow(4) }, { title: "Bin day", start: fromNow(28), end: fromNow(29) }]),
+  calendarResource(3, "School", "Home Assistant", []),
+  calendarResource(4, "Holidays", "Office calendars", []),
+]
+
+function CalendarsFixture() {
+  const initial = editorSample()
+  const home = initial.configuration.pages[0]!
+  const widget = { id: "00000000-0000-4000-8000-000000000421", definitionId: calendarId, settings: { label: "Household", days: "3" },
+    bindings: { calendar: [calendarResources[0]!.id, calendarResources[1]!.id] } }
+  home.widgets.push(widget)
+  for (const orientation of ["landscape", "portrait"] as const) {
+    home.layouts[orientation]?.placements.push({ instanceId: widget.id, col: 0, row: 2, cols: 4, rows: 4 })
+  }
+  const calendar = builtins.calendar.package
+  const catalog = new Map([...sampleCatalog, ...catalogOf([{ id: calendarId, key: calendar.key, title: calendar.title, manifest: calendar }])])
+  return <EditorWorkspace name="Kitchen panel" initial={initial} catalog={catalog} resources={[...sampleResources, ...calendarResources]} />
 }

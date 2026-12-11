@@ -54,6 +54,26 @@ test('a Home Assistant weather entity maps to weather.forecast.v1 with today\'s 
   assert.ok(validWeather.safeParse(report).success, JSON.stringify(validWeather.safeParse(report).error?.issues))
 })
 
+test('the daily forecast is today and the days after, one a day, each timed at midday where the household is', () => {
+  const daily = forecasts([
+    { datetime: '2026-11-29T16:00:00+00:00', condition: 'sunny', temperature: 30, templow: 24 }, // 30 Nov in Singapore: over
+    { datetime: '2026-12-01T16:00:00+00:00', condition: 'partlycloudy', temperature: 33, templow: 26, precipitation_probability: 20.4 },
+    { datetime: '2026-11-30T16:00:00+00:00', condition: 'rainy', temperature: 32, templow: 25, precipitation_probability: 80 },
+    { datetime: '2026-12-01T04:00:00+00:00', condition: 'sunny', temperature: 40, templow: 30 }, // a second entry for 1 Dec
+    ...Array.from({ length: 8 }, (_, index) => ({
+      datetime: new Date(Date.parse('2026-12-02T16:00:00Z') + index * 86400000).toISOString(), condition: 'cloudy', temperature: 31, templow: 25,
+    })),
+  ])
+  const report = weatherReport(home('rainy'), null, daily, '°C', 'Asia/Singapore', now)
+  assert.equal(report.daily.length, 7)
+  assert.deepEqual(report.daily.slice(0, 3), [
+    { time: '2026-12-01T04:00:00.000Z', condition: 'rainy', high: 32, low: 25, precipitation: 80 },
+    { time: '2026-12-02T04:00:00.000Z', condition: 'partly-cloudy', high: 33, low: 26, precipitation: 20 },
+    { time: '2026-12-03T04:00:00.000Z', condition: 'cloudy', high: 31, low: 25, precipitation: null },
+  ])
+  assert.ok(validWeather.safeParse(report).success)
+})
+
 test('rainAt is the first hour ahead when rain is likely', () => {
   const hourly = forecasts([
     { datetime: '2026-12-01T00:00:00+00:00', condition: 'rainy', temperature: 25 }, // the hour now, already started
@@ -68,7 +88,7 @@ test('rainAt is the first hour ahead when rain is likely', () => {
 
 test('a weather entity without forecasts still reports the weather now', () => {
   const report = weatherReport(home('exceptional-new', { temperature_unit: 'K' }), null, { error: true }, '°F', 'UTC', now)
-  assert.deepEqual(report, { location: null, condition: null, temperature: 25.4, unit: '°F', high: null, low: null, humidity: 78, hourly: [], rainAt: null })
+  assert.deepEqual(report, { location: null, condition: null, temperature: 25.4, unit: '°F', high: null, low: null, humidity: 78, hourly: [], daily: [], rainAt: null })
   assert.ok(validWeather.safeParse(report).success)
 })
 

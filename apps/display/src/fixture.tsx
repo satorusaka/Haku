@@ -9,6 +9,9 @@ import { BuiltinsFixture } from './builtins-fixture.tsx'
 import { CoversFixture } from './covers-fixture.tsx'
 import { LightsFixture } from './lights-fixture.tsx'
 import { MediaFixture } from './media-fixture.tsx'
+import { CalendarFixture } from './calendar-fixture.tsx'
+import { FansFixture } from './fans-fixture.tsx'
+import { ForecastFixture } from './forecast-fixture.tsx'
 import { DrawerFixture, type DrawerPage } from './drawer-fixture.tsx'
 import { PagingFixture } from './paging-fixture.tsx'
 import { SettingsFixture } from './settings-fixture.tsx'
@@ -29,8 +32,12 @@ const keyColor = params.get('key') ?? undefined
 // /display/fixture?paging swipes three pages through the real pager (display paging plan); &lowPower turns Low power on, &inPane draws page backgrounds in their panes, &withSettings adds Settings.
 // /display/fixture?settings draws the Settings page at the window's size; add &light, or &dialog for Unpair.
 // /display/fixture?covers&theme=solid-dark shows Blind, Cover and Garage door in each state.
+// /display/fixture?fans&theme=solid-dark shows Fan at each size; long-press a 2×2 for its drawer.
+// /display/fixture?agenda&theme=solid-dark shows Calendar at each size over several calendars combined.
+// /display/fixture?forecast&theme=solid-dark shows Forecast at 4×2 and 4×4.
 // /display/fixture?mediaOptions&theme=solid-dark shows Media at each size with shuffle, repeat and Playing from; &only=4x4 for one size.
 // /display/fixture?lights&theme=solid-dark shows Light and Warmth across the warmth range; long-press a Light for its drawer.
+// ?builtins, ?mediaOptions, ?covers and ?lights take &zoom=75 (or 125, 150, 200) for the display zoom setting.
 // /display/fixture?drawer&theme=solid-dark&page=root opens the More drawer (HAK-143); page is root, list, long, one or track.
 createRoot(document.getElementById('app')!).render(params.has('settings') ? <SettingsFixture light={params.has('light')} dialog={params.has('dialog')} paged={params.has('paged')} backdrop={params.has('backdrop')} />
   : params.has('paging') ? <PagingFixture lowPower={params.has('lowPower')} fades={!params.has('inPane')} withSettings={params.has('withSettings')} />
@@ -39,6 +46,9 @@ createRoot(document.getElementById('app')!).render(params.has('settings') ? <Set
   : params.has('iconReview') ? <HomeFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} tiles={iconReviewTiles(!params.has('off'))} />
   : params.has('home') ? <HomeFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} keyColor={keyColor} lowPower={params.has('lowPower')} cornerScale={Number(params.get('corners') ?? 1)} />
   : params.has('climate') ? <HomeFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} keyColor={keyColor} tiles={climateTiles} />
+  : params.has('forecast') ? <ForecastFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} />
+  : params.has('agenda') ? <CalendarFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} />
+  : params.has('fans') ? <FansFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} />
   : params.has('mediaOptions') ? <MediaFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} only={params.get('only') ?? undefined} />
   : params.has('media') ? <HomeFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} keyColor={keyColor} lowPower={params.has('lowPower')}
     tiles={mediaTiles(params.has('idle') ? 'idle' : params.has('long') ? 'long' : 'playing', params.get('artwork'))} width={1280} height={520} />

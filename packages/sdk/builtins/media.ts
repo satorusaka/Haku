@@ -1,5 +1,4 @@
-import { and, bind, Button, Caption, Choice, defineWidget, DrawerLevel, DrawerToggle, eq, fallback, HStack, Image, join, Label, More, not, Section, setting, Slider, Spacer, templates, text, Title, toggle, VStack } from '../src/index.ts'
-import type { V2WidgetNode } from '../src/index.ts'
+import { and, bind, Button, Choice, defineWidget, DrawerLevel, DrawerToggle, eq, fallback, HStack, Image, join, Label, More, not, Overlay, Section, setting, Slider, Spacer, templates, text, Title, toggle, VStack } from '../src/index.ts'
 
 const idle = eq(bind('media.state'), 'idle')
 const title = fallback(bind('media.title'), 'Nothing playing')
@@ -11,8 +10,8 @@ const artistOrStatus = [
   Label(status, { ...singleLine, when: status }),
   Label(artist, { ...singleLine, when: and(not(status), not(idle), artist) }),
 ]
-const details = (options: { grow?: boolean, align?: 'center', gap?: number } = {}, top: V2WidgetNode[] = []) =>
-  VStack([...top, Title(title, singleLine), ...artistOrStatus], { id: 'track-details', gap: 0, ...options })
+const details = (options: { grow?: boolean } = {}) =>
+  VStack([Title(title, singleLine), ...artistOrStatus], { id: 'track-details', gap: 0, ...options })
 const artwork = Image(bind('media.artwork'), { fit: 'fill' })
 const next = templates.mediaSkip('media', 'next')
 const playPause = templates.mediaPlayPause('media')
@@ -49,17 +48,19 @@ const controls = (inset = 0) => HStack([shuffleButton, transport, repeatButton],
 })
 // Power and More, top right beside the heading.
 const corner = HStack([power, more], { id: 'corner', gap: 0 })
-// "Playing from": the app, else the input (Spotify, HDMI 1). Read-only; the Source row in the drawer switches it. The
-// Owner can hide it (on by default), and it hides when the player reports neither.
+// "Playing from": the app, else the input (Spotify, HDMI 1). Read-only; the Source row in the drawer switches it. It
+// rides after the widget's name on the second line ("Living room · Spotify") while the Owner has it on (off by default)
+// and the player reports one.
 const from = fallback(bind('media.app'), bind('media.source'))
-const playingFrom = () => Caption(from, { ...singleLine, case: 'original', color: 'secondary', when: and(setting('sourceLabel'), from) })
-// The title and artist on one line, the player's name (or the widget's status) under it.
-const heading = VStack([
-  playingFrom(),
+// The labels of the larger sizes (6×3, 4×4, 4×6): the title and artist on one line; under it the widget's status, else
+// its name and where it is playing from.
+const labels = (options: { align?: 'center', grow?: boolean, inset?: number } = {}) => VStack([
   Title(join(' — ', title, artist), singleLine),
   Label(status, { ...singleLine, when: status }),
-  Label(player, { ...singleLine, when: not(status) }),
-], { id: 'heading', gap: 0.5, grow: true })
+  Label(join(' · ', player, from), { ...singleLine, when: and(not(status), setting('sourceLabel')) }),
+  Label(player, { ...singleLine, when: and(not(status), not(setting('sourceLabel'))) }),
+], { id: 'heading', gap: 0.5, ...options })
+const heading = labels({ grow: true })
 // A groove with its glyphs at the ends: 16 px, 10 px from the groove, outside the drag area.
 const volume = Slider('media', 'setVolume', bind('media.volume'), { min: 0, max: 100 }, {
   id: 'volume', presentation: 'groove', icons: { low: { name: 'volume-low' }, high: { name: 'volume-high' } }, when: bind('media.supports.setVolume'),
@@ -86,9 +87,9 @@ const drawer = {
 }
 
 export default defineWidget({
-  key: 'haku.media', release: '4.5.0', title: 'Media',
+  key: 'haku.media', release: '4.5.1', title: 'Media',
   inputs: { media: 'media.playback.v1' },
-  settings: { label: text('Name', 'Now playing'), powerButton: toggle('Power button', true), sourceLabel: toggle('Playing from', true) },
+  settings: { label: text('Name', 'Now playing'), powerButton: toggle('Power button', false), sourceLabel: toggle('Playing from', false) },
   drawer,
   palette: templates.mediaPalette,
   container: templates.mediaContainer('media'),
@@ -150,12 +151,15 @@ export default defineWidget({
       root: VStack([
         VStack([Image(bind('media.artwork'), { fit: 'fill', aspect: 'square' })], { id: 'cover', gap: 0, grow: true }),
         VStack([
-          // Power and More flank the text, from its top. 20 px between the text and the bar, so their targets clear the
-          // bar's scrub band, and 14 px between the times and the glyphs. The glyphs and the groove sit
-          // 44 px apart, centre to centre, so their targets meet without overlapping.
-          VStack([HStack([
-            HStack([power], { gap: 0, grow: true }), details({ align: 'center', gap: 0.5 }, [playingFrom()]), HStack([more], { gap: 0, grow: true, justify: 'end' }),
-          ], { gap: 1, align: 'start' }), progress(true)], { gap: 5, align: 'stretch' }),
+          // Power and More flank the text, from its top. The text is centred on the tile, inset past the glyphs, in a layer
+          // under them, so a long title scrolls between them instead of squeezing their targets, and it stays centred when
+          // Power is off. 20 px between the text and the bar, so their targets clear the bar's scrub band, and 14 px between
+          // the times and the glyphs. The glyphs and the groove sit 44 px apart, centre to centre, so their targets meet
+          // without overlapping.
+          VStack([Overlay([
+            labels({ align: 'center', inset: 8 }),
+            HStack([power, Spacer(), more], { id: 'flank', gap: 0, align: 'start' }),
+          ]), progress(true)], { gap: 5, align: 'stretch' }),
           VStack([
             controls(),
             volume,

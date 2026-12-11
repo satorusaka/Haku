@@ -56,10 +56,23 @@ const pageAppearance = z.strictObject({
   surface: z.enum(['solid', 'glass']).optional(),
   rendering: z.enum(['fullColor', 'tinted']).optional(),
 })
+const v1BindingListSchema = z.array(id).min(1).max(8).refine(ids => new Set(ids).size === ids.length, 'Bind each resource once.')
+export type V1Binding = string | string[] | null
+
+/** The resources bound to one input, in order: none, one, or a multi-resource input's list. */
+export function v1BoundResourceIds(binding: V1Binding | undefined): string[] {
+  if (!binding) return []
+  return typeof binding === 'string' ? [binding] : binding
+}
+
 const widget = z.strictObject({
   id,
   definitionId: id,
-  bindings: z.record(mapKey, id.nullable()).refine(value => Object.keys(value).length <= 32),
+  /**
+   * The resource each input shows. An input that takes several resources (a package input with `multiple`) holds them as
+   * an ordered list, at most 8 and each once; the order picks each one's place in the combined report.
+   */
+  bindings: z.record(mapKey, z.union([id, v1BindingListSchema]).nullable()).refine(value => Object.keys(value).length <= 32),
   settings: z.record(mapKey, setting).refine(value => Object.keys(value).length <= 32),
 })
 const page = z.strictObject({

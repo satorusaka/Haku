@@ -5,15 +5,15 @@ export { targetFits, targetFloor, targetRowsFit } from './target-fit.ts'
 export { fieldIssues } from './messages.ts'
 export type { FieldIssue } from './messages.ts'
 
-export { v1BackgroundSchema, v1ConfigurationSchema, v1DraftParkingSchema, v1PublicationIssues, v1ShaderPresets } from './v1-publication.ts'
-export type { V1Background, V1Configuration, V1DraftParking } from './v1-publication.ts'
+export { v1BackgroundSchema, v1BoundResourceIds, v1ConfigurationSchema, v1DraftParkingSchema, v1PublicationIssues, v1ShaderPresets } from './v1-publication.ts'
+export type { V1Background, V1Binding, V1Configuration, V1DraftParking } from './v1-publication.ts'
 export {
   adapterV1ArgumentsSchema, adapterV1BatchSize, adapterV1CapabilityNameSchema, adapterV1CapabilitySchema, adapterV1EventSchema, adapterV1FrameBytes, adapterV1FromAdapterSchema, adapterV1FromHakuSchema,
   adapterV1InvocationSchema, adapterV1MaxResources, adapterV1ResourceKeySchema, adapterV1ResourceSchema, adapterV1Subprotocol,
 } from './v1-adapter.ts'
 export type { AdapterV1FromAdapter, AdapterV1FromHaku, AdapterV1Invocation, AdapterV1Resource } from './v1-adapter.ts'
 export {
-  contrastRatio, isPaletteRef, v2Footprints, v2GridFootprints, v2IsSurfaceControl, v2LayoutShape, v2ListItemChoice, v2NodeBudget, v2RepeatItemSetting, v2StandardCapabilities, v2DrawerBudgets, v2WidgetBudgets, v2WidgetPackageMaxBytes, v2StoredWidgetPackageSchema, v2WidgetPackageSchema, v2WidgetPackageSchemaFor,
+  contrastRatio, isPaletteRef, v2Footprints, v2GridFootprints, v2IsSurfaceControl, v2LayoutShape, v2MultipleInputSchema, v2ListItemChoice, v2NodeBudget, v2RepeatItemSetting, v2StandardCapabilities, v2DrawerBudgets, v2WidgetBudgets, v2WidgetPackageMaxBytes, v2StoredWidgetPackageSchema, v2WidgetPackageSchema, v2WidgetPackageSchemaFor,
 } from './v2-widgets.ts'
 export { v2SettingDeclaration, v2SettingDefaults, v2SettingValueIssue } from './v2-settings.ts'
 export type { V2Choices, V2FixedChoice, V2SettingDeclaration, V2SettingValue } from './v2-settings.ts'
@@ -22,10 +22,12 @@ export { climateOptionIcons } from './climate-option-icons.ts'
 export type { V2IconName } from './v2-icons.ts'
 export {
   v2ActionNameSchema, v2CapabilityDefinitionSchema, v2CapabilityLimits, v2CapabilityNameSchema, v2CapabilityRegistry, v2CapabilityReportMaxBytes, v2ReportValidator,
-  v2ControlArgument, v2ResolveField, v2SampleValue, v2StandardCapabilityDefinitions, v2ValueValidator, v2WeatherConditions, v2WorstCaseValue,
+  v2ControlArgument, v2ResolveField, v2SampleValue, v2StandardCapabilityDefinitions, v2ValueValidator, v2WeatherConditions, v2WorstCaseValue, v2GroupMembersSchema, v2CombinableCapabilities,
 } from './v2-capabilities.ts'
 export type { V2ArgumentsSchema, V2ArraySchema, V2CapabilityDefinition, V2ObjectSchema, V2ScalarSchema, V2ValueSchema } from './v2-capabilities.ts'
-export type { V2Axis, V2CapabilityContract, V2CapabilityRegistry, V2Color, V2Drawer, V2DrawerChoice, V2DrawerRow, V2Expression, V2IconRef, V2Shape, V2WidgetLayout, V2WidgetNode, V2WidgetPackage } from './v2-widgets.ts'
+export type { V2Axis, V2CapabilityContract, V2CapabilityRegistry, V2Color, V2Drawer, V2DrawerChoice, V2DrawerRow, V2Expression, V2IconRef, V2MultipleInput, V2Shape, V2WidgetLayout, V2WidgetNode, V2WidgetPackage } from './v2-widgets.ts'
+export { hoistGroupMembers, v1GroupMemberCapabilities, withGroupMembers } from './v1-group-members.ts'
+export type { V1GroupMembers } from './v1-group-members.ts'
 export {
   v1CommandRequestSchema, v1CommandSchema, v1DisplayFrameMaxBytes, v1DisplayStreamSchema,
   v1DisplaySettingsSubprotocol, v1DisplaySubprotocol, v1ManualNavigationSchema, v1RuntimeSnapshotSchema, v1SmartRotateSignals,
@@ -76,3 +78,5 @@ export {
 export type {
   V1AppearanceSchedule, V1Calibration, V1DisplaySettings, V1DisplaySettingsDocument, V1Household, V1HouseholdLocation, V1RuntimeSettings,
 } from './v1-display-settings.ts'
+export { v1CombineInputs, v1MergeCalendars } from './v1-combine.ts'
+export type { V1CombineSource } from './v1-combine.ts'

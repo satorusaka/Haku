@@ -9,6 +9,7 @@ import { readHttpImage } from './bounded-http.ts'
 import { controlAvailable, controlCapabilities, controlDomains, controlIcon, controlLevel, controlMode, controlNumber, controlPower, controlPress, controlReport, controlService, groupMembers } from './home-assistant-controls.ts'
 import type { AdapterSessionOutcome, AdapterSessionUpdate } from './external-session.ts'
 import { coverActs, coverPosition as cover, coverReport, coverService } from './home-assistant-covers.ts'
+import { fanControl, fanControlReport, fanControlService } from './home-assistant-fans.ts'
 import { lightControl, lightControlReport, lightControlService, lightWarms, lightWarmth, lightWarmthReport } from './home-assistant-lights.ts'
 import { deviceParts, partReport, partService, type ClimateTarget, type DevicePart } from './home-assistant-parts.ts'
 import { isSensor, isSensorCapability, sensorCapabilities, sensorIcon, sensorNumber, sensorReport, sensorState } from './home-assistant-sensors.ts'
@@ -26,7 +27,7 @@ const startupDeadlineMs = 8000
 const refreshIntervalMs = 20000
 const numericReportIntervalMs = 2000
 const calendarIntervalMs = 5 * 60 * 1000
-const calendarWindowMs = 24 * 60 * 60 * 1000
+const calendarWindowMs = 7 * 24 * 60 * 60 * 1000
 const calendarRequestMs = 3000
 const maximumHomeAssistantEntries = 10000
 const maximumInvocations = 8
@@ -66,6 +67,7 @@ const state = z.object({
     media_duration: z.unknown().optional(), media_position: z.unknown().optional(), media_position_updated_at: z.unknown().optional(),
     volume_level: z.unknown().optional(), is_volume_muted: z.unknown().optional(),
     shuffle: z.unknown().optional(), repeat: z.unknown().optional(), source_list: z.unknown().optional(),
+    oscillating: z.unknown().optional(), direction: z.unknown().optional(), percentage_step: z.unknown().optional(),
     hvac_modes: z.unknown().optional(), hvac_action: z.unknown().optional(), current_temperature: z.unknown().optional(),
     temperature: z.unknown().optional(), min_temp: z.unknown().optional(), max_temp: z.unknown().optional(),
     target_temp_step: z.unknown().optional(), fan_mode: z.unknown().optional(), fan_modes: z.unknown().optional(),
@@ -119,6 +121,8 @@ function capabilitiesOf(value: HomeAssistantState, previous?: string): string[] 
   if (isSensor(value.entity_id)) return sensorCapabilities(value, previous)
   const own = capabilityOf(value.entity_id)
   if (own === light) return [lightControl, light, ...(lightWarms(value) ? [lightWarmth] : []), ...controlCapabilities(value)]
+  // A fan reports fan.control.v1 first (ADR-033 amendment, fans), then the generic controls Switches and Sliders bind to.
+  if (value.entity_id.startsWith('fan.')) return [fanControl, ...controlCapabilities(value)]
   // A cover reports cover.position.v1 first, then the generic controls the Sliders and Switches placed before it bind to.
   if (own === cover) return coverActs(value) ? [cover, ...controlCapabilities(value)] : []
   return own ? [own] : controlCapabilities(value)
@@ -300,7 +304,7 @@ const calendarResponse = z.object({ response: z.record(z.string(), z.object({ ev
 const dateOnly = /^\d{4}-\d{2}-\d{2}$/
 
 /**
- * Home Assistant calendar events as calendar.events.v1: those not yet over, earliest first, at most 20. All-day events
+ * Home Assistant calendar events as calendar.events.v1: those not yet over in the next 7 days, earliest first, at most 40. All-day events
  * arrive as dates and start and end at midnight in the household's Home Assistant time zone.
  */
 export function calendarReport(result: unknown, entity: string, label: string, timeZone: string, now = Date.now()) {
@@ -315,7 +319,7 @@ export function calendarReport(result: unknown, entity: string, label: string, t
   }
   events.sort((left, right) => left.start - right.start || left.end - right.end)
   return {
-    events: events.slice(0, 20).map(event => ({
+    events: events.slice(0, 40).map(event => ({
       ...event, start: new Date(event.start).toISOString(), end: new Date(event.end).toISOString(), calendar: reportText(label, 120),
     })),
   }
@@ -383,7 +387,7 @@ function dayIn(at: number, timeZone: string) {
 /**
  * A Home Assistant weather entity as weather.forecast.v1. The state is the condition now; hourly and daily come from
  * weather.get_forecasts (either may be missing when the integration doesn't offer it). High and low are today's, in the
- * household's time zone; hourly keeps the hours not yet over, at most 12. location is the household's location name in
+ * household's time zone; hourly keeps the hours not yet over, at most 12; daily is today and up to 6 days after. location is the household's location name in
  * Home Assistant, when it has one.
  */
 const wetConditions = new Set(['rainy', 'pouring', 'lightning-rainy', 'snowy-rainy'])
@@ -395,7 +399,20 @@ export function weatherReport(value: HomeAssistantState, hourlyResult: unknown, 
     return parsed.success ? parsed.data.response[entity]?.forecast ?? [] : []
   }
   const today = dayIn(now, timeZone)
-  const day = list(dailyResult).find(entry => Number.isFinite(Date.parse(entry.datetime)) && dayIn(Date.parse(entry.datetime), timeZone) === today)
+  const days = list(dailyResult).filter(entry => Number.isFinite(Date.parse(entry.datetime)))
+  const day = days.find(entry => dayIn(Date.parse(entry.datetime), timeZone) === today)
+  // Today and the days after it, one entry a day, each timed at midday where the household is so it names its own day
+  // on any display clock nearby.
+  const seen = new Set<string>()
+  const daily = days
+    .map(entry => ({ ...entry, on: dayIn(Date.parse(entry.datetime), timeZone) }))
+    .filter(entry => entry.on >= today && !seen.has(entry.on) && seen.add(entry.on))
+    .sort((left, right) => left.on.localeCompare(right.on))
+    .slice(0, 7)
+    .map(entry => ({
+      time: new Date(midnight(entry.on, timeZone) + 12 * 60 * 60 * 1000).toISOString(), condition: weatherCondition(entry.condition),
+      high: temperature(entry.temperature), low: temperature(entry.templow), precipitation: percent(entry.precipitation_probability),
+    }))
   const hourly = list(hourlyResult)
     .map(entry => ({ ...entry, at: Date.parse(entry.datetime) }))
     .filter(entry => Number.isFinite(entry.at) && entry.at + 60 * 60 * 1000 > now)
@@ -415,14 +432,14 @@ export function weatherReport(value: HomeAssistantState, hourlyResult: unknown, 
     location, condition, temperature: temperature(value.attributes.temperature),
     unit: own === '°C' || own === '°F' ? own : unit,
     high: day ? temperature(day.temperature) : null, low: day ? temperature(day.templow) : null,
-    humidity: percent(value.attributes.humidity), hourly, rainAt: rain?.time ?? null,
+    humidity: percent(value.attributes.humidity), hourly, daily, rainAt: rain?.time ?? null,
   }
 }
 
 /** A group's members as its reports carry them (ADR-033 amendment, groups). */
 type Members = { total: number; on: number; items: { key: string; label: string; isOn: boolean }[] }
 /** The capabilities whose reports carry a group's members. */
-const memberCapabilities = new Set([controlPower, controlLevel, lightControl])
+const memberCapabilities = new Set([controlPower, controlLevel, lightControl, fanControl])
 
 function observation(key: string, value: HomeAssistantState, unit?: string, capability = capabilitiesOf(value)[0]!, precision?: number,
   members?: Members, at?: string): Observation {
@@ -447,6 +464,11 @@ function observationOf(key: string, value: HomeAssistantState, unit: string | un
   }
   if (capability === lightWarmth) {
     const report = lightWarmthReport(value)
+    return report ? { key, capability, reportedAt, availability: 'ready', value: report }
+      : { key, capability, reportedAt, availability: 'unavailable', value: null }
+  }
+  if (capability === fanControl) {
+    const report = fanControlReport(value)
     return report ? { key, capability, reportedAt, availability: 'ready', value: report }
       : { key, capability, reportedAt, availability: 'unavailable', value: null }
   }
@@ -866,7 +888,7 @@ export async function connectHomeAssistant(
     return resource.capability === weather ? fetchWeather(entity, resource) : fetchCalendar(entity, resource)
   }
 
-  /** Lists a calendar's events for the next 24 hours. A calendar that can't list them reports as unavailable until the next try. */
+  /** Lists a calendar's events for the next 7 days. A calendar that can't list them reports as unavailable until the next try. */
   async function fetchCalendar(entity: string, resource: HomeAssistantResource): Promise<Observation> {
     try {
       const start = Date.now()
@@ -1002,7 +1024,7 @@ export async function connectHomeAssistant(
       await emit({
         ...envelope(), type: 'ready', major: 1, adapterName: 'Home Assistant', adapterVersion: '1',
         providerInstanceId: account.id,
-        capabilities: [light, lightControl, lightWarmth, media, calendar, climate, weather, cover, controlPower, controlLevel, controlNumber, controlPress, controlMode, sensorNumber, sensorState],
+        capabilities: [light, lightControl, lightWarmth, fanControl, media, calendar, climate, weather, cover, controlPower, controlLevel, controlNumber, controlPress, controlMode, sensorNumber, sensorState],
       })
       if (status) return
       await channel.request({ type: 'subscribe_events', event_type: 'state_changed' })
@@ -1121,6 +1143,7 @@ export async function connectHomeAssistant(
     const { action, args } = invocation
     if (invocation.capability.startsWith('control.')) return controlService(invocation.capability, action, args, resource.state)
     if (invocation.capability === cover) return coverService(action, args, resource.state)
+    if (invocation.capability === fanControl) return fanControlService(action, args, resource.state)
     if (invocation.capability === lightControl) return lightControlService(action, args, resource.state)
     if (invocation.capability === lightWarmth) return action === 'setWarmth' ? lightControlService(action, args, resource.state) : undefined
     if (invocation.capability === light) {

@@ -372,6 +372,45 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
       setWarmth: { args: { type: 'object', properties: { kelvin: { type: 'integer', minimum: 1000, maximum: 12000 } }, required: ['kelvin'] } },
     },
   },
+  {
+    // A fan (ADR-033 amendment, fans): power, speed (0-100; 0 while off, 100 while on for a fan without speeds, null when
+    // the fan doesn't say), the size of one speed, a preset from its
+    // list, oscillation and direction (null when the fan doesn't do them), and which of these it supports. A fan group
+    // also reports its members.
+    name: 'fan.control.v1',
+    report: {
+      type: 'object',
+      properties: {
+        isOn: { type: 'boolean' },
+        speed: { type: 'integer', minimum: 0, maximum: 100, nullable: true },
+        // The size of one of the fan's speeds, in percent (33.33 for a three-speed fan); 1 when it is stepless.
+        speedStep: { type: 'number', minimum: 1, maximum: 100 },
+        preset: { type: 'string', maxLength: 64, nullable: true },
+        presets: { type: 'array', items: { type: 'string', maxLength: 64 }, maxItems: 16 },
+        oscillating: { type: 'boolean', nullable: true },
+        direction: { type: 'string', maxLength: 8, enum: ['forward', 'reverse'], nullable: true },
+        // The directions it turns: both, or none when it has no direction.
+        directions: { type: 'array', items: { type: 'string', maxLength: 8, enum: ['forward', 'reverse'] }, maxItems: 2 },
+        supports: {
+          type: 'object',
+          properties: { speed: { type: 'boolean' }, preset: { type: 'boolean' }, oscillate: { type: 'boolean' }, direction: { type: 'boolean' } },
+          required: ['speed', 'preset', 'oscillate', 'direction'],
+        },
+        members: v2GroupMembersSchema,
+      },
+      required: ['isOn', 'speed', 'supports'],
+    },
+    actions: {
+      setPower: { args: { type: 'object', properties: { isOn: { type: 'boolean' } }, required: ['isOn'] } },
+      // Speed 0 turns the fan off.
+      setSpeed: { args: { type: 'object', properties: { speed: { type: 'integer', minimum: 0, maximum: 100 } }, required: ['speed'] } },
+      // A preset must be one in presets.
+      setPreset: { args: { type: 'object', properties: { preset: { type: 'string', maxLength: 64 } }, required: ['preset'] } },
+      setOscillating: { args: { type: 'object', properties: { oscillating: { type: 'boolean' } }, required: ['oscillating'] } },
+      setDirection: { args: { type: 'object', properties: { direction: { type: 'string', maxLength: 8, enum: ['forward', 'reverse'] } }, required: ['direction'] } },
+      setMemberPower,
+    },
+  },
   // Generic controls (ADR-033): any integration maps what it can switch, dim, set, press or choose to these, and the
   // basic widgets (Switch, Icon switch, Slider, Stepper, Button, Mode) bind to them.
   {
@@ -573,14 +612,16 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
     },
   },
   {
-    // A calendar's upcoming events (HAK-130): at most 20 in the next 24 hours, earliest first. start and end are ISO
-    // 8601 times with an offset; an all-day event starts and ends at midnight in the household's time zone.
+    // A calendar's upcoming events (HAK-130): at most 40 in the next 7 days, earliest first. start and end are ISO
+    // 8601 times with an offset; an all-day event starts and ends at midnight in the household's time zone. When a widget
+    // combines several calendars (a multi-resource input), each event's calendarIndex is its calendar's place in the
+    // widget's list (for a stable colour), and calendars lists the calendars' names in that order.
     name: 'calendar.events.v1',
     report: {
       type: 'object',
       properties: {
         events: {
-          type: 'array', maxItems: 20,
+          type: 'array', maxItems: 40,
           items: {
             type: 'object',
             properties: {
@@ -589,10 +630,12 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
               end: { type: 'string', maxLength: 40 },
               allDay: { type: 'boolean' },
               calendar: { type: 'string', maxLength: 120, nullable: true },
+              calendarIndex: { type: 'integer', minimum: 0, maximum: 7 },
             },
             required: ['title', 'start', 'end', 'allDay'],
           },
         },
+        calendars: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 120 } },
       },
       required: ['events'],
     },
@@ -603,7 +646,9 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
     // Temperatures are in unit. Conditions follow Home Assistant's, with partlycloudy written partly-cloudy and
     // windy-variant folded into windy. hourly times are ISO 8601 with an offset, earliest first. rainAt is the first hour
     // ahead when rain is likely (a wet condition or a 50% chance), null when it is raining now or none is forecast.
-    // location names the place the forecast is for, when the provider knows it.
+    // location names the place the forecast is for, when the provider knows it. daily (optional) is today and up to 6 days
+    // after, earliest first: each time falls within its day (midday where the forecast is), with its high, low and
+    // chance of rain.
     name: 'weather.forecast.v1',
     report: {
       type: 'object',
@@ -629,6 +674,20 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
             required: ['time'],
           },
         },
+        daily: {
+          type: 'array', maxItems: 7,
+          items: {
+            type: 'object',
+            properties: {
+              time: { type: 'string', maxLength: 40 },
+              condition: { type: 'string', maxLength: 24, enum: [...weatherConditions], nullable: true },
+              high: { type: 'number', minimum: -100, maximum: 200, nullable: true },
+              low: { type: 'number', minimum: -100, maximum: 200, nullable: true },
+              precipitation: { type: 'integer', minimum: 0, maximum: 100, nullable: true },
+            },
+            required: ['time'],
+          },
+        },
       },
       required: ['unit', 'hourly'],
     },
@@ -637,3 +696,10 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
 ]
 
 export const v2StandardCapabilities: V2CapabilityRegistry = v2CapabilityRegistry(v2StandardCapabilityDefinitions)
+
+/**
+ * Capabilities whose reports the server can merge, so a widget input may take several resources of them
+ * (`multiple: { mode: 'combine' }`). calendar.events.v1: events not yet over from every calendar, earliest first, at most
+ * 40, each tagged with its calendar's name and place in the list (apps/server runtime/combine.ts).
+ */
+export const v2CombinableCapabilities: ReadonlySet<string> = new Set(['calendar.events.v1'])

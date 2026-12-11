@@ -7846,6 +7846,17 @@
                         "format": "uuid"
                       },
                       {
+                        "type": "array",
+                        "description": "The ordered resources of a multi-resource input (a package input with multiple), each once.",
+                        "minItems": 1,
+                        "maxItems": 8,
+                        "uniqueItems": true,
+                        "items": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      {
                         "type": "null"
                       }
                     ]

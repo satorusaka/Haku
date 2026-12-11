@@ -16,6 +16,19 @@ describe("problemMessage", () => {
     expect(problemMessage(problem(426, "INCOMPATIBLE_SERVER"))).toMatch(/Reload the page/)
   })
 
+  it("explains a display too large to publish", () => {
+    expect(problemMessage(problem(422, "PUBLICATION_TOO_LARGE", { message: "Unprocessable Content" }))).toBe(
+      "This display holds more than Haku can send to it. Remove some widgets or pages, then publish again."
+    )
+  })
+
+  it("names the code instead of showing an HTTP status title", () => {
+    expect(problemMessage(problem(422, "SOMETHING_NEW", { message: "Unprocessable Content" }))).toBe(
+      "Haku couldn’t complete the request (SOMETHING_NEW). Try again, or reload the page if it keeps happening."
+    )
+    expect(problemMessage(problem(400, "LEGACY", { message: "The page name is taken." }))).toBe("The page name is taken.")
+  })
+
   it("explains network failures", () => {
     expect(problemMessage(new TypeError("Failed to fetch"))).toBe("Can’t reach Haku. Check the connection and try again.")
   })

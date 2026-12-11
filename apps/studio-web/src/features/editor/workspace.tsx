@@ -4,7 +4,7 @@ import { ReactFlowProvider } from "@xyflow/react"
 import { pageProfile, type Orientation, type V1Configuration } from "@haku/contracts"
 import { useStore } from "zustand"
 import { Link } from "react-router"
-import { Add01Icon, ArrowLeft02Icon, ArrowMoveUpRightIcon, ArrowRight02Icon, ClipboardPasteIcon, Copy01Icon, Copy02Icon, DashboardSquareRemoveIcon, Delete02Icon, Home01Icon, Layers01Icon, PencilEdit02Icon, Redo02Icon, Settings02Icon, Undo02Icon } from "@hugeicons/core-free-icons"
+import { Add01Icon, ArrowLeft02Icon, ArrowMoveUpRightIcon, ArrowRight02Icon, ClipboardPasteIcon, Copy01Icon, Copy02Icon, DashboardSquareRemoveIcon, Delete02Icon, Home01Icon, Layers01Icon, MagicWand01Icon, PencilEdit02Icon, Redo02Icon, Settings02Icon, Undo02Icon } from "@hugeicons/core-free-icons"
 import { Alert } from "@/components/ui/alert"
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb"
 import { ActionMenu } from "@/components/haku/action-menu"
@@ -23,6 +23,7 @@ import { useMediaQuery } from "@/shell/use-media-query"
 import { StatusBadge } from "@/shell/status-badge"
 import { EditorCanvas, EditorZoom, shortcutKeys, shortcutLabel, type EditorMenuEntry } from "./canvas"
 import { copyWidgets, pasteWidgets, setCopiedWidgets, useCopiedWidgets } from "./clipboard"
+import { arrangeUnplaced, nextPageName, type ArrangeLeft } from "./arrange"
 import { addPage, orientationLabel, removePage, reorderPage, type DraftWidget, type EditorDraft, type EditorPage } from "./model"
 import type { ReviewTarget } from "./publish-review"
 import { createEditorStore } from "./store"
@@ -36,6 +37,17 @@ import { DisplayInspector, PageInspector, type DisplaySettingsEntry } from "./in
 import { PhonePreview } from "./phone-preview"
 
 const orientations = ["landscape", "portrait"] as const
+
+/** Why Auto arrange left widgets in Unplaced, for its toast. */
+function arrangeLeftReason(left: ArrangeLeft[]) {
+  const count = (reason: ArrangeLeft["reason"]) => left.filter(item => item.reason === reason).length
+  const them = (n: number) => n === 1 ? "1 widget" : `${n} widgets`
+  return [
+    count("tooBig") && `${them(count("tooBig"))} ${count("tooBig") === 1 ? "is" : "are"} too big for a page at this zoom.`,
+    count("pageLimit") && `A display holds at most 32 pages.`,
+    count("ownPageFull") && `${them(count("ownPageFull"))} placed in the other orientation ${count("ownPageFull") === 1 ? "has" : "have"} no room on ${count("ownPageFull") === 1 ? "its" : "their"} own page.`,
+  ].filter(Boolean).join(" ")
+}
 
 export function EditorWorkspace({ name, initial, store: suppliedStore, header, controls, notices, feedback, pagesLink, target, catalog, resources = [], readOnly = false, viewConfiguration, editorLink, narrowShell, narrowStatus, saveState, copyTargets = [], onCopyPage, reportedScreen, displaySettings, displayStyle }: {
   name: string; initial: EditorDraft; store?: ReturnType<typeof createEditorStore>; header?: ReactNode; controls?: ReactNode; notices?: ReactNode;
@@ -329,7 +341,23 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     ...(catalog.size > 0 ? [{ label: "Add widget", icon: Add01Icon, disabled: full || !pages.length, onSelect: () => setPicker(true) }] : []),
     { label: "Add page", icon: Layers01Icon, disabled: configuration.pages.length >= 32, onSelect: addPageNow },
     { label: pasteLabel, icon: ClipboardPasteIcon, disabled: !copied.length || full || !pages.length, shortcut: "V", onSelect: () => paste() },
+    { label: unplaced > 1 ? `Auto arrange ${unplaced} widgets` : "Auto arrange", icon: MagicWand01Icon, disabled: unplaced === 0,
+      separatorBefore: true, onSelect: autoArrange },
   ]
+
+  /** Moves every widget unplaced in this orientation onto a page, adding pages when the others have no room. One undo step. */
+  function autoArrange() {
+    const result = arrangeUnplaced(draft, orientation, sizeOf, current => ({ id: crypto.randomUUID(), name: nextPageName(current) }))
+    if (result.placed) commit(result.draft)
+    if (result.addedPages[0]) revealPage(result.addedPages[0])
+    const added = result.addedPages.length ? ` · added ${result.addedPages.length} ${result.addedPages.length === 1 ? "page" : "pages"}` : ""
+    const total = result.placed + result.left.length
+    if (!result.left.length) {
+      toastManager.add({ type: "success", title: `Placed ${result.placed} ${result.placed === 1 ? "widget" : "widgets"}${added}` })
+      return
+    }
+    toastManager.add({ type: "warning", title: `Placed ${result.placed} of ${total} widgets${added}`, description: arrangeLeftReason(result.left) })
+  }
 
   async function copyPage(event: FormEvent) {
     event.preventDefault()

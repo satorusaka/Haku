@@ -1,7 +1,7 @@
 // Widget package format version 2 (ADR-031). A package is data: one layout per footprint,
 // built from Haku primitives and styled through the system's roles, palette and transitions.
 import { z } from 'zod'
-import { v2CapabilityNameSchema, v2ResolveField, v2StandardCapabilities, type V2CapabilityRegistry, type V2ScalarSchema, type V2ValueSchema } from './v2-capabilities.ts'
+import { v2CapabilityNameSchema, v2CombinableCapabilities, v2ResolveField, v2StandardCapabilities, type V2CapabilityRegistry, type V2ScalarSchema, type V2ValueSchema } from './v2-capabilities.ts'
 import { v2IconNames, type V2IconName } from './v2-icons.ts'
 import { isSegmentedShowMode, segmentedArrangements, segmentedShowModes, type SegmentedArrangement, type SegmentedShowMode } from './segmented-layout.ts'
 import { v2SettingDeclaration, type V2SettingDeclaration } from './v2-settings.ts'
@@ -59,11 +59,17 @@ export type V2Expression =
   | { op: 'join'; args: V2Expression[]; separator: string }
   /** True when the list holds the value; a missing or non-list `list` is false. */
   | { op: 'includes'; list: V2Expression; value: V2Expression }
+  /** The smallest or largest number in a list, or in a field of its items: a week's lowest low. Null when there is none. */
+  | { op: 'min' | 'max'; list: V2Expression; field?: string }
   /**
    * `minutes` is whole minutes from now until a time, for countdowns such as "20 MIN TO GO"; `hour` is the hour alone, as an
    * hourly forecast labels its columns (08, or 8 AM); `elapsed` is how long ago a time was, short: 12 min, 3 hr, 2 days.
+   * `day` names a time's day as an agenda heads it: Today, Tomorrow, else the weekday and date (Wed 9 Dec); `weekday` is the
+   * short weekday alone (Wed), as a forecast heads its columns. `dayOffset` is
+   * the number of days from today to that day, 0 today and -1 yesterday, on the display's clock; it is a number, so it
+   * compares (a calendar keeps the events of its next few days).
    */
-  | { op: 'format'; value: V2Expression; style: 'number' | 'percent' | 'date' | 'time' | 'hour' | 'duration' | 'relative' | 'minutes' | 'elapsed' | 'capitalize'; digits?: V2Expression; unit?: string }
+  | { op: 'format'; value: V2Expression; style: 'number' | 'percent' | 'date' | 'time' | 'hour' | 'duration' | 'relative' | 'minutes' | 'elapsed' | 'capitalize' | 'day' | 'weekday' | 'dayOffset'; digits?: V2Expression; unit?: string }
   | { op: 'scale'; value: V2Expression; domain: [number, number]; steps: number }
   | { op: 'clamp'; value: V2Expression; min: number; max: number }
   /** The case whose key equals the value (as text), else `otherwise`: a weather condition to its colour or its words. */
@@ -100,8 +106,9 @@ const expression: z.ZodType<V2Expression> = z.lazy(() => z.union([
   z.strictObject({ op: z.literal('default'), args: z.tuple([expression, expression]) }),
   z.strictObject({ op: z.literal('join'), args: z.array(expression).min(2).max(8), separator: z.string().max(16) }),
   z.strictObject({ op: z.literal('includes'), list: expression, value: expression }),
+  z.strictObject({ op: z.enum(['min', 'max']), list: expression, field: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/).optional() }),
   z.strictObject({
-    op: z.literal('format'), value: expression, style: z.enum(['number', 'percent', 'date', 'time', 'hour', 'duration', 'relative', 'minutes', 'elapsed', 'capitalize']),
+    op: z.literal('format'), value: expression, style: z.enum(['number', 'percent', 'date', 'time', 'hour', 'duration', 'relative', 'minutes', 'elapsed', 'capitalize', 'day', 'weekday', 'dayOffset']),
     digits: expression.optional(), unit: boundedText(16).optional(),
   }).refine(({ style, digits }) => style === 'number' || digits === undefined ||
     (typeof digits === 'number' && Number.isInteger(digits) && digits >= 0 && digits <= 3), {
@@ -118,9 +125,12 @@ const expression: z.ZodType<V2Expression> = z.lazy(() => z.union([
 
 // Colour: a semantic token, an author palette entry, or a step of a ramp (accent or palette).
 const colorToken = z.enum(['primary', 'secondary', 'tertiary', 'accent', 'success', 'warning', 'danger', 'fill', 'fillStrong'])
+/** `series` picks one of six theme accents by number (wrapping), so a list's entries keep their own colour: a calendar's dot. */
 export type V2Color = z.infer<typeof colorToken> | { palette: string } | { ramp: 'accent' | { palette: string }; step: V2Expression; steps: number }
+  | { series: V2Expression }
 const color: z.ZodType<V2Color> = z.union([
   colorToken,
+  z.strictObject({ series: expression }),
   z.strictObject({ palette: key }),
   z.strictObject({ ramp: z.union([z.literal('accent'), z.strictObject({ palette: key })]), step: expression, steps: z.int().min(2).max(9) }),
 ])
@@ -166,7 +176,8 @@ export type V2WidgetNode = Common & (
    * `fill`, when true, draws the filled glyph: for a state the glyph alone shows (locked, detected, active). `chip` sets the
    * glyph in a 40 px round chip, lit with the tile and amber with the attention tone (a cover's or a garage door's glyph).
    */
-  | { type: 'icon'; icon: V2IconRef; fill?: V2Expression; label?: V2Expression; size?: 'small'; chip?: boolean; color?: V2Color }
+  /** `spin`, while true, turns the glyph slowly (a fan that is on); it holds still in low power and under reduced motion. */
+  | { type: 'icon'; icon: V2IconRef; fill?: V2Expression; label?: V2Expression; size?: 'small'; chip?: boolean; color?: V2Color; spin?: V2Expression }
   /** `aspect: square` draws the largest square its stack has room for (a cover). */
   | { type: 'image'; source: { asset: string } | { bind: string }; fit?: 'fit' | 'fill'; aspect?: 'square' }
   | { type: 'time'; hourCycle?: V2Expression }
@@ -174,12 +185,20 @@ export type V2WidgetNode = Common & (
   | { type: 'date'; style: 'long' | 'short' | 'weekday' | 'day' | 'monthYear'; role?: z.infer<typeof typeRole> }
   /** Track progress that counts forward between reports: `position` seconds measured `at` a time, while `running`. */
   | { type: 'progress'; position: V2Expression; duration: V2Expression; at?: V2Expression; running?: V2Expression; placeholder?: V2Expression; showTimes?: boolean; color?: V2Color; axis?: V2Axis; input?: string; seek?: string; seekable?: V2Expression }
-  | { type: 'repeat'; items: V2Expression; where?: V2Expression; limit: number; axis?: 'vertical' | 'horizontal'; gap?: number; template: V2WidgetNode }
+  /**
+   * `groupBy` draws `heading` (in the scope of the run's first item) before each run of items whose value differs from the
+   * one before: an agenda's day headings. Headings count against the limit's rendered nodes like the template does.
+   */
+  | { type: 'repeat'; items: V2Expression; where?: V2Expression; limit: number; axis?: 'vertical' | 'horizontal'; gap?: number; template: V2WidgetNode; groupBy?: { value: V2Expression; heading: V2WidgetNode } }
   | { type: 'gridRepeat'; items: V2Expression; where?: V2Expression; limit: number; flow: 'row' | 'column'; lines: number; gap?: number; cell: V2WidgetNode }
   | { type: 'shape'; shape: 'rect' | 'roundedSquare' | 'circle' | 'capsule' | 'rule'; fill: V2Color }
   /** `indeterminate`, when true, draws a turning arc in place of the value: something moving whose progress isn't known. */
   | { type: 'ring'; value: V2Expression; indeterminate?: V2Expression; color?: V2Color }
-  | { type: 'bar'; value: V2Expression; axis?: 'horizontal' | 'vertical'; color?: V2Color }
+  /**
+   * A bar fills from 0 to `value` on a 0–100 scale. With `from` it fills only between `from` and `value`, and `min` and `max`
+   * set the scale's ends: a day's low to high across the week's span.
+   */
+  | { type: 'bar'; value: V2Expression; from?: V2Expression; min?: V2Expression; max?: V2Expression; axis?: 'horizontal' | 'vertical'; color?: V2Color }
   | { type: 'sparkline'; points: { bind: string }; limit: number; color?: V2Color }
   | { type: 'chart'; kind: 'line' | 'bar' | 'heatmap'; series: { bind: string }; limit: number; color?: V2Color }
   /** `mixed` is true when a group is partly on: the surface is half lit (ADR-032), with a count in the content. */
@@ -289,7 +308,7 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type',
     case: z.literal('original').optional(), color: color.optional(),
   }),
   z.strictObject({ ...common, type: z.literal('value'), value: expression, unit: expression.optional(), role: typeRole.optional(), weight: z.enum(['regular', 'medium', 'bold']).optional(), tabular: z.boolean().optional(), color: color.optional() }),
-  z.strictObject({ ...common, type: z.literal('icon'), icon: iconRef, fill: expression.optional(), label: expression.optional(), size: z.literal('small').optional(), chip: z.boolean().optional(), color: color.optional() }),
+  z.strictObject({ ...common, type: z.literal('icon'), icon: iconRef, fill: expression.optional(), label: expression.optional(), size: z.literal('small').optional(), chip: z.boolean().optional(), color: color.optional(), spin: expression.optional() }),
   z.strictObject({ ...common, type: z.literal('image'), source: imageSource, fit: z.enum(['fit', 'fill']).optional(), aspect: z.literal('square').optional() }),
   z.strictObject({ ...common, type: z.literal('time'), hourCycle: expression.optional() }),
   z.strictObject({ ...common, type: z.literal('date'), style: z.enum(['long', 'short', 'weekday', 'day', 'monthYear']), role: typeRole.optional() }),
@@ -307,6 +326,7 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type',
   z.strictObject({
     ...common, type: z.literal('repeat'), items: expression, where: expression.optional(), limit: z.int().min(1).max(v2WidgetBudgets.maxRepeatItems),
     axis: z.enum(['vertical', 'horizontal']).optional(), gap: gap.optional(), template: node,
+    groupBy: z.strictObject({ value: expression, heading: node }).optional(),
   }),
   z.strictObject({
     ...common, type: z.literal('gridRepeat'), items: expression, where: expression.optional(), limit: z.int().min(1).max(v2WidgetBudgets.maxRepeatItems),
@@ -314,7 +334,10 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type',
   }),
   z.strictObject({ ...common, type: z.literal('shape'), shape: z.enum(['rect', 'roundedSquare', 'circle', 'capsule', 'rule']), fill: color }),
   z.strictObject({ ...common, type: z.literal('ring'), value: expression, indeterminate: expression.optional(), color: color.optional() }),
-  z.strictObject({ ...common, type: z.literal('bar'), value: expression, axis: z.enum(['horizontal', 'vertical']).optional(), color: color.optional() }),
+  z.strictObject({
+    ...common, type: z.literal('bar'), value: expression, from: expression.optional(), min: expression.optional(), max: expression.optional(),
+    axis: z.enum(['horizontal', 'vertical']).optional(), color: color.optional(),
+  }),
   z.strictObject({ ...common, type: z.literal('sparkline'), points: items, limit: z.int().min(2).max(v2WidgetBudgets.maxRepeatItems), color: color.optional() }),
   z.strictObject({
     ...common, type: z.literal('chart'), kind: z.enum(['line', 'bar', 'heatmap']), series: items,
@@ -462,12 +485,21 @@ const layout = z.strictObject({
   slots: z.record(key, z.strictObject({ footprint: footprintKey })).refine(slots => Object.keys(slots).length <= 8, 'A Full Page layout declares at most 8 slots.').optional(),
 })
 
+/** Several resources on one input, merged by the server ('combine'). A per-resource mode ('each') is designed but not yet allowed. */
+export const v2MultipleInputSchema = z.strictObject({ max: z.int().min(2).max(8), mode: z.literal('combine') })
+export type V2MultipleInput = z.infer<typeof v2MultipleInputSchema>
+
 const structure = z.strictObject({
   formatVersion: z.literal(2),
   key: z.string().max(128).regex(/^[a-z0-9]+(?:[.-][a-z0-9]+)+$/),
   release: boundedText(64),
   title: boundedText(120),
-  inputs: z.record(key, z.strictObject({ capability: capabilityName })).refine(inputs => Object.keys(inputs).length <= 32, 'A widget declares at most 32 inputs.')
+  /**
+   * `multiple` lets the Owner bind several resources to one input, in order (multi-resource inputs). In `combine` mode the
+   * server merges their reports into one, by the capability's combine rule, so the layouts read a single report; only
+   * capabilities with such a rule (v2CombinableCapabilities) allow it.
+   */
+  inputs: z.record(key, z.strictObject({ capability: capabilityName, multiple: v2MultipleInputSchema.optional() })).refine(inputs => Object.keys(inputs).length <= 32, 'A widget declares at most 32 inputs.')
     .refine(inputs => !Object.hasOwn(inputs, 'status'), 'status is reserved for the widget\'s status; name the input something else.'),
   settings: z.record(key, v2SettingDeclaration).refine(settings => Object.keys(settings).length <= 32, 'A widget declares at most 32 settings.'),
   settingDefaults: z.never({ error: 'settingDefaults was replaced by settings (see ADR-035)' }).optional(),
@@ -535,6 +567,9 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
   const inputs = manifest.inputs
   for (const [name, input] of Object.entries(inputs)) {
     if (!allowUnknownCapabilities && !Object.hasOwn(capabilities, input.capability)) invalid(['inputs', name, 'capability'], `Unknown capability ${input.capability}.`)
+    if (input.multiple && !v2CombinableCapabilities.has(input.capability)) {
+      invalid(['inputs', name, 'multiple'], `${input.capability} reports can't be combined, so this input takes one resource.`)
+    }
   }
   // A choice source or offeredBy names a declared input and a field its capability reports as an array of strings.
   const checkSource = (source: { input: string; field: string }, at: (string | number)[]) => {
@@ -622,6 +657,11 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
 
   function checkColor(value: V2Color | undefined, path: (string | number)[], ctx: Ctx, minContrast: number | null) {
     if (value === undefined || typeof value === 'string') return
+    if ('series' in value) {
+      checkExpression(value.series, [...path, 'series'], ctx)
+      if (minContrast !== null && minContrast > 3) invalid(path, 'Series colours are for dots, bars and glyphs, not body text.')
+      return
+    }
     const name = 'palette' in value ? value.palette : typeof value.ramp === 'object' ? value.ramp.palette : null
     if (name !== null && !Object.hasOwn(palette, name)) {
       invalid(path, `Declare ${name} in the palette.`)
@@ -661,6 +701,11 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
         return schema
       }
       if (precision && !['default', 'match', 'scale', 'clamp'].includes(expr.op)) invalid(at, 'Digits must be a numeric expression.')
+      if (expr.op === 'min' || expr.op === 'max') {
+        const schema = visit(expr.list, [...at, 'list'])
+        if (expr.list === null || typeof expr.list !== 'object' || (schema !== undefined && schema.type !== 'array')) invalid([...at, 'list'], `${expr.op} needs a list.`)
+        return
+      }
       if (expr.op === 'includes') {
         const list = expr.list
         const schema = visit(list, [...at, 'list'])
@@ -678,7 +723,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
       }
       if (expr.op === 'not') visit(expr.arg, [...at, 'arg'])
       else if ('args' in expr) expr.args.forEach((arg, i) => visit(arg, [...at, 'args', i], precision && expr.op === 'default'))
-      else visit(expr.value, [...at, 'value'])
+      else if ('value' in expr) visit(expr.value, [...at, 'value'])
       if (expr.op === 'format' && expr.style === 'number' && expr.digits !== undefined) visit(expr.digits, [...at, 'digits'], true)
       if (expr.op === 'scale' && expr.domain[0] >= expr.domain[1]) invalid([...at, 'domain'], 'A scale domain runs from a lower to a higher number.')
       if (expr.op === 'clamp' && expr.min > expr.max) invalid([...at, 'min'], 'Clamp min must not exceed max.')
@@ -799,6 +844,10 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
     const { input, action } = item
     if (!Object.hasOwn(inputs, input)) {
       invalid([...path, 'input'], 'Declare the resource input in inputs.')
+      return
+    }
+    if (inputs[input]?.multiple) {
+      invalid([...path, 'input'], 'Controls act on one resource; this input combines several.')
       return
     }
     const capability = inputs[input]?.capability ?? ''
@@ -968,6 +1017,10 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
           const element = checkItems(item.items, [...at, 'items'], ctx)
           const inner: Ctx = { ...ctx, inRepeat: true, region: false, item: element, itemSource: itemSource(item.items) }
           if (item.where !== undefined) checkExpression(item.where, [...at, 'where'], inner)
+          if (item.groupBy) {
+            checkExpression(item.groupBy.value, [...at, 'groupBy', 'value'], inner)
+            visit(item.groupBy.heading, [...at, 'groupBy', 'heading'], depth + 1, inner, multiplier * item.limit)
+          }
           visit(item.template, [...at, 'template'], depth + 1, inner, multiplier * item.limit)
           return
         }
@@ -991,6 +1044,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
           checkIcon(item.icon, [...at, 'icon'], ctx)
           if (item.fill !== undefined) checkExpression(item.fill, [...at, 'fill'], ctx)
           if (item.label !== undefined) checkExpression(item.label, [...at, 'label'], ctx)
+          if (item.spin !== undefined) checkExpression(item.spin, [...at, 'spin'], ctx)
           checkColor(item.color, [...at, 'color'], ctx, 3)
           return
         case 'image':
@@ -1006,6 +1060,9 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
         case 'ring': case 'bar':
           checkExpression(item.value, [...at, 'value'], ctx)
           if (item.type === 'ring' && item.indeterminate !== undefined) checkExpression(item.indeterminate, [...at, 'indeterminate'], ctx)
+          if (item.type === 'bar') for (const field of ['from', 'min', 'max'] as const) {
+            if (item[field] !== undefined) checkExpression(item[field], [...at, field], ctx)
+          }
           checkColor(item.color, [...at, 'color'], ctx, null)
           return
         case 'progress':
