@@ -2,7 +2,7 @@
 -- Generated with node packages/sdk/builtins/seed-sql.ts --seed haku.media
 INSERT INTO haku_v1.widget_version_releases (definition_id, release) VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', '4.5.0');
 INSERT INTO haku_v1.widget_versions (definition_id, id, release, digest, artifact)
-VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', '470b2593-057a-4c4c-b479-e4be847e7939', '4.5.0', '96dd6f2e4aa09ea6fa9724890f53abdd02fc8e6450fbe72438cdcc4c3479bec1', $widget$
+VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', '8597c1fe-bbf3-4dac-94aa-8f77b349ccb7', '4.5.0', 'a25b99adf0e347bbf39e713362c2ad1a98df44bc66f52bc5ed358ab2e98b6a8a', $widget$
 {
   "formatVersion": 2,
   "key": "haku.media",
@@ -484,10 +484,6 @@ VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', '470b2593-057a-4c4c-b479-e4be847
                 },
                 "input": "media",
                 "action": "next"
-              },
-              {
-                "type": "more",
-                "id": "more"
               }
             ]
           }
@@ -2552,4 +2548,4 @@ VALUES ('b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73', '470b2593-057a-4c4c-b479-e4be847
   }
 }
 $widget$::jsonb);
-UPDATE haku_v1.widget_definitions SET previous_version_id = active_version_id, active_version_id = '470b2593-057a-4c4c-b479-e4be847e7939' WHERE id = 'b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73';
+UPDATE haku_v1.widget_definitions SET previous_version_id = active_version_id, active_version_id = '8597c1fe-bbf3-4dac-94aa-8f77b349ccb7' WHERE id = 'b7d4e2a9-3c61-4f5e-8a0d-6e2b9c4f1a73';
