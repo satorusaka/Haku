@@ -549,7 +549,7 @@
 /* In a top row that hangs from its top (no chip to centre on, as Media 4×2 beside its title), the glyph sits on the
    text's first line, half a glyph below the inset; it keeps the same distance from the trailing edge. */
 [data-haku-display-theme] .hd2-stack[data-axis="horizontal"][data-align="start"]:first-child > .hd2-button[data-more]:not([data-presentation]):has(> .hd2-icon:only-child):last-child {
-  margin-inline-end: calc((var(--hd2-icon) - 44px) / 2);
+  margin-inline-end: calc((var(--hd2-icon) - var(--hd2-chip) - var(--hd2-space)) / 2);
 }
 /* A target inside a nested row (play or pause in its own stack) reaches out only on the sides where that row meets
    its parent's edge, so it never overlaps its neighbours in the middle of a transport. */
