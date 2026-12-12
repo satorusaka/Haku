@@ -44,6 +44,36 @@ export function shaderFrame(background: ShaderBackground, elapsedMs: number, ani
   return stillFrame + Math.round((frames * 1000 * background.speed) / shaderFps)
 }
 
+/** WCAG relative luminance of #rrggbb. */
+function luminance(hex: string) {
+  const channel = (offset: number) => {
+    const c = parseInt(hex.slice(offset, offset + 2), 16) / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  }
+  return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5)
+}
+// Above this luminance black text has more contrast than white (where the two ratios meet).
+const lightAbove = 0.179
+
+/**
+ * What a bare tile's content sits on (ADR-032 amendment, bare tiles): light or dark, so its text can take the colours
+ * that read on it whatever the display appearance. A solid colour by its luminance, a shader by the average of its
+ * colours, an image by its average colour (`sampled`, once read) darkened by the page's dim, and no background by the
+ * canvas, which follows the appearance. An image not yet read counts as dark under a dim of 40% or more.
+ */
+export function backdropTone(background: V1Background | null | undefined, appearance: Appearance, keyHex: string, sampled?: string): Appearance {
+  if (!background) return appearance
+  if (background.type === 'solid') return luminance(background.color) > lightAbove ? 'light' : 'dark'
+  if (background.type === 'shader') {
+    const colors = shaderColors(background, keyHex, appearance)
+    return colors.reduce((sum, color) => sum + luminance(color), 0) / colors.length > lightAbove ? 'light' : 'dark'
+  }
+  if (!sampled || !/^#[0-9a-f]{6}$/i.test(sampled)) return background.dim >= 40 ? 'dark' : appearance
+  const keep = 1 - background.dim / 100
+  const dimmed = '#' + [1, 3, 5].map(offset => Math.round(parseInt(sampled.slice(offset, offset + 2), 16) * keep).toString(16).padStart(2, '0')).join('')
+  return luminance(dimmed) > lightAbove ? 'light' : 'dark'
+}
+
 /** A CSS gradient of the same colours, for displays without WebGL 2. */
 export function shaderFallback(colors: string[]) {
   return `linear-gradient(135deg, ${colors.join(', ')})`

@@ -240,7 +240,7 @@ function ReactDisplay() {
     // both, so a page without a background of its own never slides a canvas over a wallpaper fading in.
     const behind = !(shown.background && !blends(shown.background))
     return <Viewport profile={profile!} bounds={bounds} mismatch={mismatch}>
-          <DisplayGrid page={shown} layout={shownLayout} profile={pageProfile(config!, shown, orientation) ?? profile!} background={behind ? null : pageBackground(settings, shown)}
+          <DisplayGrid page={shown} layout={shownLayout} profile={pageProfile(config!, shown, orientation) ?? profile!} background={behind ? null : pageBackground(settings, shown)} backdrop={pageBackground(settings, shown)}
             transparent={behind} imageUrl={displayV1.imageUrl} backgroundPaused={!animated} renderWidget={(widget, rows, cols) => {
             const live = frames.get(widget.id)
             const data = live && !state.ready ? {

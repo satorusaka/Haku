@@ -71,7 +71,9 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
   const declaredInputs: Record<string, { capability: string; multiple?: V2MultipleInput }> = entry?.manifest.inputs ?? { light: { capability: "light.power.v1" } }
   const inputs = Object.entries(declaredInputs).map(([key, input]) => [key, input.capability] as const)
   const declared = entry?.manifest.settings ?? {}
-  const settings = Object.entries(declared).filter(([key]) => key !== "label")
+  // A background setting (ADR-032 amendment, bare tiles) is a switch under Size, with the tile's shape, not in Settings.
+  const settings = Object.entries(declared).filter(([key, declaration]) => key !== "label" && declaration.kind !== "background")
+  const background = Object.entries(declared).find(([, declaration]) => declaration.kind === "background")
   const iconSettings = new Set(settings.flatMap(([key, declaration]) => declaration.kind === "icon" ? [key] : []))
   // The bound resources' current reports, by input key: what list settings offer their choices from.
   const reports = inputs.flatMap(([key, capability]) => {
@@ -120,6 +122,9 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
       {entry && root?.type === "segmented" && <SegmentedSizeNote node={root} manifest={entry.manifest} profile={profile}
         cols={width} rows={height} widget={widget} reports={context.boundValues} />}
     </div>}
+    {background && <SettingField name={background[0]} declaration={background[1]} context={context}
+      value={widget.settings[background[0]] ?? background[1].default}
+      onChange={next => onEdit({ ...widget, settings: { ...widget.settings, [background[0]]: next } })} />}
     {inputs.length > 0 && <div className="grid grid-cols-1 gap-5">{inputs.map(([key, capability]) => {
       const items = resources.filter(item => item.capabilities.includes(capability) && item.availability !== "retired")
       const labelId = `editor-resource-${key}`

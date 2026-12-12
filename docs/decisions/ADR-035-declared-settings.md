@@ -73,3 +73,14 @@ Every declaration has a `kind`, a `label` of up to 64 characters and a `default`
 - **Studio** draws one icon picker per option the bound device reports, labelled by the option. An option with no pick shows the layout's own icon for it, dimmed, as the default ("Default", with the icon's name as the field's description), or "No icon". Clearing a pick returns to the default. A save keeps only picks for options the device reports now, so picks for options it dropped do not pile up toward the limit. Unbound, it asks for a resource first.
 - **SDK.** `optionIcons(label, fromInput(input, field))`. Mode 1.3.0 declares `icons: optionIcons("Icons", fromInput("control", "modes"))`, seeded by migration 0061.
 
+
+## Amendment, 11 December 2026: removable background
+
+**Status** · Proposed on 11 December 2026 and accepted by the project owner on 12 December 2026.
+
+Adds a kind, `background`: `{ kind: "background", label, default }`, where `default` and the value are booleans. Declaring it lets an Owner remove the tile's background ([ADR-032 amendment, bare tiles](ADR-032-surface-controls-and-widget-finish.md#amendment-11-december-2026-bare-tiles)); `v2ShowsBackground(manifest, settings)` says whether the tile draws its surface. It is a kind of its own, not a `toggle` read by an expression, so the system owns where the switch goes and what it does, and no author can tie a tile's surface to live data.
+
+- **Rules.** At most one per package, and only on a read-only face: the validator rejects it beside `container.lit`, `attention`, `litTint`, a non-system container or layout background, a surface control, or a drawer.
+- **Values.** Stored with the instance's other settings, so publications, the server's publish check and older revisions need no change. A layout may read it as `setting.<name>` (a boolean), though none needs to.
+- **Studio** draws it as a Switch, label on the left, directly under Size rather than among Settings, because it describes the tile as Size does.
+- **SDK.** `background(label, default)`. Clock 3.2.0 and Date 3.2.0 declare `background: background("Background", true)`, seeded by migration 0086.

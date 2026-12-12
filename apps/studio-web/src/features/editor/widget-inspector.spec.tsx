@@ -79,3 +79,30 @@ it("puts Size first and notes read-only control only when the integration blocks
   rerender(draw(false))
   expect(screen.getByText("Read-only. The integration doesn’t allow control.")).toBeInTheDocument()
 })
+
+it("offers a Background switch under Size for a widget that can drop its background, and not in Settings", () => {
+  const clock = builtins.clock.package
+  const instance = { id: "clock", definitionId: "clock-definition", settings: { label: "Clock" }, bindings: {} }
+  const onEdit = vi.fn<(next: DraftWidget) => void>()
+  const draw = (next: DraftWidget) => <WidgetInspector widget={next} page={{ ...page, widgets: [next] }}
+    placement={{ instanceId: next.id, col: 0, row: 0, cols: 2, rows: 2 }} profile={referenceProfile} resources={[]}
+    entry={{ id: next.definitionId, key: clock.key, title: clock.title, manifest: clock }}
+    selectedCount={1} onEdit={onEdit} onMove={() => {}} />
+  const { rerender } = render(draw(instance))
+  const toggle = screen.getByRole("switch", { name: "Background" })
+  expect(toggle).toHaveAttribute("aria-checked", "true")
+  const text = document.body.textContent ?? ""
+  expect(text.indexOf("Size")).toBeLessThan(text.indexOf("Background"))
+  expect(text.indexOf("Background")).toBeLessThan(text.indexOf("Settings"))
+  fireEvent.click(toggle)
+  expect(onEdit.mock.lastCall?.[0].settings).toEqual({ label: "Clock", background: false })
+  rerender(draw({ ...instance, settings: { label: "Clock", background: false } }))
+  expect(screen.getByRole("switch", { name: "Background" })).toHaveAttribute("aria-checked", "false")
+})
+
+it("shows no Background switch for a widget that keeps its background", () => {
+  render(<WidgetInspector widget={widget} page={page} placement={placement} profile={referenceProfile} resources={resources}
+    entry={{ id: widget.definitionId, key: manifest.key, title: manifest.title, manifest }}
+    selectedCount={1} onEdit={() => {}} onMove={() => {}} />)
+  expect(screen.queryByRole("switch", { name: "Background" })).not.toBeInTheDocument()
+})

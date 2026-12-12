@@ -12,6 +12,7 @@ import { MediaFixture } from './media-fixture.tsx'
 import { CalendarFixture } from './calendar-fixture.tsx'
 import { FansFixture } from './fans-fixture.tsx'
 import { WeatherFixture } from './weather-fixture.tsx'
+import { BareFixture } from './bare-fixture.tsx'
 import { DrawerFixture, type DrawerPage } from './drawer-fixture.tsx'
 import { PagingFixture } from './paging-fixture.tsx'
 import { SettingsFixture } from './settings-fixture.tsx'
@@ -35,6 +36,7 @@ const keyColor = params.get('key') ?? undefined
 // /display/fixture?fans&theme=solid-dark shows Fan at each size; long-press a 2×2 for its drawer.
 // /display/fixture?agenda&theme=solid-dark shows Calendar at each size over several calendars combined.
 // /display/fixture?weather&theme=solid-dark shows the weather widgets (Weather, Hourly, Daily, Forecast) at every size.
+// /display/fixture?bare&theme=solid-dark shows Clock with its background off on five page backgrounds; &lowPower for Low power.
 // /display/fixture?mediaOptions&theme=solid-dark shows Media at each size with shuffle, repeat and Playing from; &only=4x4 for one size.
 // /display/fixture?lights&theme=solid-dark shows Light and Warmth across the warmth range; long-press a Light for its drawer.
 // ?builtins, ?mediaOptions, ?covers and ?lights take &zoom=75 (or 125, 150, 200) for the display zoom setting.
@@ -47,6 +49,7 @@ createRoot(document.getElementById('app')!).render(params.has('settings') ? <Set
   : params.has('home') ? <HomeFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} keyColor={keyColor} lowPower={params.has('lowPower')} cornerScale={Number(params.get('corners') ?? 1)} />
   : params.has('climate') ? <HomeFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} keyColor={keyColor} tiles={climateTiles} />
   : params.has('weather') ? <WeatherFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} only={params.get('only') ?? undefined} placesShown={params.get('places') ?? undefined} />
+  : params.has('bare') ? <BareFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} lowPower={params.has('lowPower')} />
   : params.has('agenda') ? <CalendarFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} />
   : params.has('fans') ? <FansFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} />
   : params.has('mediaOptions') ? <MediaFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} only={params.get('only') ?? undefined} />
