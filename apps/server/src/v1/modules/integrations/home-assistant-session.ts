@@ -387,7 +387,7 @@ function dayIn(at: number, timeZone: string) {
 /**
  * A Home Assistant weather entity as weather.forecast.v1. The state is the condition now; hourly and daily come from
  * weather.get_forecasts (either may be missing when the integration doesn't offer it). High and low are today's, in the
- * household's time zone; hourly keeps the hours not yet over, at most 12; daily is today and up to 6 days after. location is the household's location name in
+ * household's time zone; hourly keeps the hours not yet over, at most 12; daily is today and up to 9 days after. location is the household's location name in
  * Home Assistant, when it has one.
  */
 const wetConditions = new Set(['rainy', 'pouring', 'lightning-rainy', 'snowy-rainy'])
@@ -408,7 +408,7 @@ export function weatherReport(value: HomeAssistantState, hourlyResult: unknown, 
     .map(entry => ({ ...entry, on: dayIn(Date.parse(entry.datetime), timeZone) }))
     .filter(entry => entry.on >= today && !seen.has(entry.on) && seen.add(entry.on))
     .sort((left, right) => left.on.localeCompare(right.on))
-    .slice(0, 7)
+    .slice(0, 10)
     .map(entry => ({
       time: new Date(midnight(entry.on, timeZone) + 12 * 60 * 60 * 1000).toISOString(), condition: weatherCondition(entry.condition),
       high: temperature(entry.temperature), low: temperature(entry.templow), precipitation: percent(entry.precipitation_probability),

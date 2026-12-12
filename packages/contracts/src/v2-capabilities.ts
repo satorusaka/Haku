@@ -646,7 +646,7 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
     // Temperatures are in unit. Conditions follow Home Assistant's, with partlycloudy written partly-cloudy and
     // windy-variant folded into windy. hourly times are ISO 8601 with an offset, earliest first. rainAt is the first hour
     // ahead when rain is likely (a wet condition or a 50% chance), null when it is raining now or none is forecast.
-    // location names the place the forecast is for, when the provider knows it. daily (optional) is today and up to 6 days
+    // location names the place the forecast is for, when the provider knows it. daily (optional) is today and up to 9 days
     // after, earliest first: each time falls within its day (midday where the forecast is), with its high, low and
     // chance of rain.
     name: 'weather.forecast.v1',
@@ -675,7 +675,7 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
           },
         },
         daily: {
-          type: 'array', maxItems: 7,
+          type: 'array', maxItems: 10,
           items: {
             type: 'object',
             properties: {

@@ -19,7 +19,7 @@ test('the built-in widgets are valid version 2 packages', () => {
   }
   assert.deepEqual(Object.values(builtins).map(widget => widget.package.key), ['haku.light', 'haku.clock', 'haku.date', 'haku.text', 'haku.media', 'haku.calendar', 'haku.climate', 'haku.weather',
     'haku.switch', 'haku.icon-switch', 'haku.slider', 'haku.stepper', 'haku.button', 'haku.mode', 'haku.readout', 'haku.status',
-    'haku.blind', 'haku.cover', 'haku.garage', 'haku.lamp', 'haku.warmth', 'haku.fan', 'haku.forecast'])
+    'haku.blind', 'haku.cover', 'haku.garage', 'haku.lamp', 'haku.warmth', 'haku.fan', 'haku.forecast', 'haku.hourly', 'haku.daily'])
 })
 
 test('builders compile to the package format and keep preview data out of it', () => {
@@ -202,7 +202,10 @@ test('every template fills its footprints with layouts that validate (ADR-032)',
     ['test.setpoint.v1', templates.Readout({ label, value: bind('x.target') }), ['2x1', '2x2']],
     ['media.playback.v1', templates.Media({ input: 'x' }), ['4x2']],
     ['climate.control.v1', templates.Climate({ input: 'x', name: label, modes: name('modes') }), ['2x1', '2x2', '4x2', '4x4']],
-    ['weather.forecast.v1', templates.Weather({ input: 'x', name: label }), ['2x2', '4x2']],
+    ['weather.forecast.v1', templates.WeatherNow({ input: 'x', name: label }), ['2x1', '4x1', '2x2']],
+    ['weather.forecast.v1', templates.HourlyForecast({ input: 'x', name: label }), ['2x2', '4x2', '2x4']],
+    ['weather.forecast.v1', templates.DailyForecast({ input: 'x', name: label }), ['2x2', '4x2', '2x4', '6x3']],
+    ['weather.forecast.v1', templates.Forecast({ input: 'x', name: label }), ['4x4', '4x6']],
   ]
   for (const [capability, layouts, footprints] of cases) {
     assert.deepEqual(Object.keys(layouts), footprints)
@@ -214,7 +217,8 @@ test('every template fills its footprints with layouts that validate (ADR-032)',
     assert.ok(result.success, `${capability} ${JSON.stringify(result.error?.issues)}`)
     // Controls one row or one column tall are capsules; everything else is a rounded rect.
     for (const footprint of footprints) {
-      const thin = footprint.split('x').includes('1') && capability !== 'test.mode.v1' && !(capability === 'test.setpoint.v1' && layouts[footprint].type === 'stack')
+      // Weather is information, not a control, so its one-row tiles stay standard.
+      const thin = footprint.split('x').includes('1') && capability !== 'test.mode.v1' && capability !== 'weather.forecast.v1' && !(capability === 'test.setpoint.v1' && layouts[footprint].type === 'stack')
       assert.equal(v2LayoutShape(pkg, footprint), thin ? 'capsule' : 'standard', `${capability} ${footprint}`)
     }
   }
@@ -224,7 +228,7 @@ test('every template fills its footprints with layouts that validate (ADR-032)',
 test('Weather and Media tiles are tinted by their data, with a fallback colour', () => {
   const weather = { formatVersion: 2, key: 'test.weather', release: '1.0.0', title: 'Weather', inputs: { x: { capability: 'weather.forecast.v1' } }, settings: {},
     palette: templates.weatherPalette, container: templates.weatherContainer('x'),
-    layouts: Object.entries(templates.Weather({ input: 'x', name: 'Home' })).map(([footprint, root]) => ({ footprint, root })) }
+    layouts: Object.entries(templates.WeatherNow({ input: 'x', name: 'Home' })).map(([footprint, root]) => ({ footprint, root })) }
   const parsed = schemaFor(standardCapabilities).safeParse(weather)
   assert.ok(parsed.success, JSON.stringify(parsed.error?.issues))
   assert.deepEqual(Object.keys(templates.weatherColors).sort(), [...v2WeatherConditions].sort(), 'every condition has a colour')
@@ -292,6 +296,8 @@ const builtInDefaults = {
   'haku.warmth': { label: 'Warmth', icon: 'sun' },
   'haku.fan': { label: 'Fan', icon: 'fan' },
   'haku.forecast': { label: 'Forecast' },
+  'haku.hourly': { label: 'Hourly forecast' },
+  'haku.daily': { label: 'Daily forecast' },
 }
 
 test('every built-in declares its settings', () => {
@@ -566,6 +572,74 @@ test('Light binds light.control.v1 and Warmth light.warmth.v1; Light tints the l
   assert.deepEqual(warmth.limits, { min: { bind: 'light.min' }, max: { bind: 'light.max' } })
   assert.deepEqual(DrawerLevel('Warmth', 'light', 'setWarmth', bind('light.warmth.kelvin'), { min: 1000, max: 12000, step: 50 }, { unit: ' K', gradient: 'warmth' }),
     { kind: 'level', label: 'Warmth', input: 'light', action: 'setWarmth', value: { bind: 'light.warmth.kelvin' }, min: 1000, max: 12000, step: 50, unit: ' K', gradient: 'warmth' })
+})
+
+// The weather widgets (Now, Hourly, Daily, Forecast) as approved in the December 2026 rework mocks.
+const weatherWidgets = { weather: 'haku.weather', hourly: 'haku.hourly', daily: 'haku.daily', forecast: 'haku.forecast' }
+const repeatsOver = (root, list) => findNodes(root, node => node.type === 'repeat' && JSON.stringify(node.items) === JSON.stringify({ bind: `weather.${list}` }))
+
+test('weather widgets have the approved sizes', () => {
+  const expected = { weather: ['2x1', '4x1', '2x2'], hourly: ['2x2', '4x2', '2x4'], daily: ['2x2', '4x2', '2x4', '6x3'], forecast: ['4x4', '4x6'] }
+  for (const [name, footprints] of Object.entries(expected)) {
+    const { package: pkg } = builtins[name]
+    assert.equal(pkg.key, weatherWidgets[name])
+    assert.deepEqual(pkg.layouts.map(layout => layout.footprint), footprints, pkg.key)
+    assert.deepEqual(Object.keys(pkg.inputs), ['weather'])
+    const parsed = schemaFor(standardCapabilities).safeParse(pkg)
+    assert.ok(parsed.success, `${pkg.key} ${JSON.stringify(parsed.error?.issues)}`)
+  }
+})
+
+test('day lists skip today', () => {
+  for (const name of ['daily', 'forecast']) for (const { footprint, root } of builtins[name].package.layouts) {
+    const repeats = repeatsOver(root, 'daily')
+    assert.ok(repeats.length > 0, `${name} ${footprint} lists days`)
+    for (const repeat of repeats) {
+      const where = JSON.stringify(repeat.where)
+      assert.ok(where?.includes('"dayOffset"') && where.includes('"gte"') && where.includes(',1]'), `${name} ${footprint}: ${where}`)
+    }
+  }
+})
+
+test('list glyphs are medium and filled, header glyphs regular and filled', () => {
+  for (const name of Object.keys(weatherWidgets)) for (const { footprint, root } of builtins[name].package.layouts) {
+    const listed = [...repeatsOver(root, 'hourly'), ...repeatsOver(root, 'daily')].flatMap(repeat => findNodes(repeat.template, node => node.type === 'icon'))
+    for (const icon of listed) assert.deepEqual([icon.size, icon.fill], ['medium', true], `${name} ${footprint}`)
+    const all = findNodes(root, node => node.type === 'icon')
+    for (const icon of all.filter(icon => !listed.includes(icon))) assert.deepEqual([icon.size, icon.fill], [undefined, true], `${name} ${footprint} header`)
+  }
+})
+
+test('weather numbers use tabular digits', () => {
+  for (const name of Object.keys(weatherWidgets)) for (const { footprint, root } of builtins[name].package.layouts) {
+    const numbers = findNodes(root, node => node.type === 'text' && /"style":"(number|percent|hour|hourOfDay)"/.test(JSON.stringify(node.text)))
+    for (const node of numbers) assert.equal(node.tabular, true, `${name} ${footprint} ${JSON.stringify(node.text)}`)
+  }
+})
+
+test('day and hour sections hide without days ahead or hours, and say so', () => {
+  for (const name of Object.keys(weatherWidgets)) for (const { footprint, root } of builtins[name].package.layouts) {
+    for (const repeat of repeatsOver(root, 'daily')) assert.match(JSON.stringify(repeat.when), /"op":"max".*"where"/, `${name} ${footprint} days`)
+    for (const repeat of repeatsOver(root, 'hourly')) assert.deepEqual(repeat.when, { bind: 'weather.hourly.0' }, `${name} ${footprint} hours`)
+    if (name === 'hourly') assert.ok(JSON.stringify(root).includes('No hourly forecast'), `${name} ${footprint}`)
+    if (name === 'daily') assert.ok(JSON.stringify(root).includes('No daily forecast'), `${name} ${footprint}`)
+  }
+})
+
+test('Forecast bars span the days shown', () => {
+  for (const { footprint, root } of builtins.forecast.package.layouts) {
+    const [days] = repeatsOver(root, 'daily')
+    for (const bar of findNodes(days.template, node => node.type === 'bar')) {
+      for (const end of ['min', 'max']) assert.equal(bar[end].limit, days.limit, `${footprint} ${end}`)
+      for (const end of ['min', 'max']) assert.deepEqual(bar[end].where, days.where, `${footprint} ${end}`)
+    }
+  }
+})
+
+test('horizontal hour and day rows run flush with the content edges', () => {
+  for (const name of Object.keys(weatherWidgets)) for (const { footprint, root } of builtins[name].package.layouts) {
+    for (const repeat of findNodes(root, node => node.type === 'repeat' && node.axis === 'horizontal')) assert.equal(repeat.justify, 'between', `${name} ${footprint}`)
+  }
 })
 
 test('background declares a removable tile background, and Clock and Date offer one (ADR-032 amendment, bare tiles)', async () => {

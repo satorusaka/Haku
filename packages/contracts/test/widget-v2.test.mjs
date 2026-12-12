@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { contrastRatio, v2LayoutShape, v2ListItemChoice, v2NodeBudget, v2RepeatItemSetting, v2SettingDefaults, v2SettingValueIssue, v2WidgetPackageSchema, v2WidgetPackageSchemaFor } from '@haku/contracts'
+import { contrastRatio, v2LayoutShape, v2ListItemChoice, v2NodeBudget, v2RepeatItemSetting, v2SettingDefaults, v2SettingValueIssue, v2WidgetPackageSchema, v2WidgetPackageSchemaFor , v2StandardCapabilities as v2StandardCapabilitiesForTest } from '@haku/contracts'
 
 const light = {
   formatVersion: 2, key: 'example.light', release: '2.0.0', title: 'Light',
@@ -989,6 +989,44 @@ test('multi-resource inputs combine only capabilities with a combine rule, and c
   const lights = v2WidgetPackageSchema.safeParse({ ...light, inputs: { light: { capability: 'light.power.v1', multiple: { max: 4, mode: 'combine' } } } })
   assert.ok(paths(lights).includes('inputs.light.multiple'))
   assert.ok(messages(lights).includes('Controls act on one resource; this input combines several.'))
+})
+
+// Weather widgets (Now, Hourly, Daily, Forecast): flush lists, medium list glyphs, tabular text, hour-of-day labels, digit pads.
+const weatherWith = root => ({ ...light, key: 'example.weather', inputs: { weather: { capability: 'weather.forecast.v1' } }, layouts: [{ footprint: '2x2', root }] })
+const hourRepeat = extra => ({ type: 'repeat', items: { bind: 'weather.hourly' }, limit: 6, axis: 'horizontal', template: { type: 'text', text: { op: 'format', value: { bind: 'item.time' }, style: 'hour' }, role: 'caption' }, ...extra })
+
+test('repeat takes justify', () => {
+  assert.equal(v2WidgetPackageSchema.safeParse(weatherWith(hourRepeat({ justify: 'between' }))).success, true)
+  for (const justify of ['start', 'center', 'end']) assert.equal(v2WidgetPackageSchema.safeParse(weatherWith(hourRepeat({ justify }))).success, true)
+  assert.deepEqual(paths(v2WidgetPackageSchema.safeParse(weatherWith(hourRepeat({ justify: 'around' })))), ['layouts.0.root.justify'])
+})
+
+test('icon size medium', () => {
+  assert.equal(v2WidgetPackageSchema.safeParse(weatherWith({ type: 'icon', icon: { name: 'sun' }, size: 'medium' })).success, true)
+  assert.equal(v2WidgetPackageSchema.safeParse(weatherWith({ type: 'icon', icon: { name: 'sun' }, size: 'large' })).success, false)
+})
+
+test('text tabular', () => {
+  assert.equal(v2WidgetPackageSchema.safeParse(weatherWith({ type: 'text', text: { bind: 'weather.temperature' }, role: 'label', tabular: true })).success, true)
+})
+
+test('format hourOfDay and pad', () => {
+  const text = value => ({ type: 'text', text: value, role: 'label' })
+  assert.equal(v2WidgetPackageSchema.safeParse(weatherWith(text({ op: 'format', value: { bind: 'weather.rainAt' }, style: 'hourOfDay', pad: 2 }))).success, true)
+  assert.equal(v2WidgetPackageSchema.safeParse(weatherWith(text({ op: 'format', value: { bind: 'weather.temperature' }, style: 'number', digits: 0, pad: 2 }))).success, true)
+  const percent = v2WidgetPackageSchema.safeParse(weatherWith(text({ op: 'format', value: { bind: 'weather.humidity' }, style: 'percent', pad: 2 })))
+  assert.equal(percent.success, false)
+  assert.ok(messages(percent).some(message => message.includes('pad')), messages(percent).join('; '))
+})
+
+test('min and max take where and limit over the list items', () => {
+  const ahead = { op: 'compare', cmp: 'gte', args: [{ op: 'format', value: { bind: 'item.time' }, style: 'dayOffset' }, 1] }
+  const bar = extra => ({ type: 'bar', value: 1, max: { op: 'max', list: { bind: 'weather.daily' }, field: 'high', ...extra } })
+  assert.equal(v2WidgetPackageSchemaFor({ 'weather.forecast.v1': v2StandardCapabilitiesForTest['weather.forecast.v1'] }).safeParse(weatherWith(bar({ where: ahead, limit: 4 }))).success, true)
+  const unknown = v2WidgetPackageSchemaFor({ 'weather.forecast.v1': v2StandardCapabilitiesForTest['weather.forecast.v1'] })
+    .safeParse(weatherWith(bar({ where: { op: 'compare', cmp: 'gte', args: [{ bind: 'item.nothing' }, 1] } })))
+  assert.equal(unknown.success, false)
+  assert.equal(v2WidgetPackageSchema.safeParse(weatherWith(bar({ limit: 0 }))).success, false)
 })
 
 // Bare tiles (ADR-032 amendment): a widget declares a background setting to let an Owner remove its surface.

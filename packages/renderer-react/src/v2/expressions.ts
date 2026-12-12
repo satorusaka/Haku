@@ -89,8 +89,11 @@ export function evaluate(expr: V2Expression | undefined, scope: Scope): Value {
     case 'join': return expr.args.map(arg => evaluate(arg, scope))
       .filter(value => value !== null && value !== '' && typeof value !== 'object').join(expr.separator)
     case 'min': case 'max': {
-      const list = evaluate(expr.list, scope)
-      if (!Array.isArray(list)) return null
+      const all = evaluate(expr.list, scope)
+      if (!Array.isArray(all)) return null
+      // where and limit keep part of the list first, as a repeat does: the days a list shows.
+      const kept = expr.where === undefined ? all : all.filter((entry, index) => truthy(evaluate(expr.where, { ...scope, item: entry, index })))
+      const list = expr.limit === undefined ? kept : kept.slice(0, expr.limit)
       const numbers = list.map(entry => expr.field ? (entry && typeof entry === 'object' ? (entry as Record<string, unknown>)[expr.field] : null) : entry)
         .filter(isNumber)
       return numbers.length ? (expr.op === 'min' ? Math.min(...numbers) : Math.max(...numbers)) : null
@@ -131,8 +134,11 @@ function format(value: Value, expr: Extract<V2Expression, { op: 'format' }>, sco
   // A bare degree sign or percent sign sits against the number (24.0°); other units take a space (21 km/h).
   const unit = expr.unit ? (expr.unit === '°' || expr.unit === '%' ? expr.unit : ` ${expr.unit}`) : ''
   switch (expr.style) {
-    case 'number':
-      return isNumber(value) ? new Intl.NumberFormat(locale, { maximumFractionDigits: digits ?? 1, minimumFractionDigits: digits ?? 0 }).format(value) + unit : null
+    case 'number': {
+      if (!isNumber(value)) return null
+      const text = new Intl.NumberFormat(locale, { maximumFractionDigits: digits ?? 1, minimumFractionDigits: digits ?? 0 }).format(value)
+      return padded(text, expr.pad) + unit
+    }
     // Percent values are 0–100, as capabilities report them (for example a light's level).
     case 'percent':
       return isNumber(value) ? `${new Intl.NumberFormat(locale, { maximumFractionDigits: digits ?? 0 }).format(value)}%` : null
@@ -144,7 +150,7 @@ function format(value: Value, expr: Extract<V2Expression, { op: 'format' }>, sco
       const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60
       return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`
     }
-    case 'date': case 'time': case 'hour': case 'relative': case 'minutes': case 'elapsed': case 'day': case 'weekday': case 'dayOffset': {
+    case 'date': case 'time': case 'hour': case 'hourOfDay': case 'relative': case 'minutes': case 'elapsed': case 'day': case 'weekday': case 'dayOffset': {
       const date = typeof value === 'string' || isNumber(value) ? new Date(value) : null
       if (!date || Number.isNaN(date.getTime())) return null
       if (expr.style === 'day' || expr.style === 'dayOffset') {
@@ -168,6 +174,12 @@ function format(value: Value, expr: Extract<V2Expression, { op: 'format' }>, sco
       if (expr.style === 'weekday') return new Intl.DateTimeFormat(locale, { weekday: 'short' }).format(date)
       if (expr.style === 'date') return new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' }).format(date)
       if (expr.style === 'time') return new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(date)
+      if (expr.style === 'hourOfDay') {
+        // The hour on the locale's clock: 8 AM on a 12-hour clock, 08:00 on a 24-hour one.
+        const clock = new Intl.DateTimeFormat(locale, { hour: 'numeric' })
+        if (!clock.resolvedOptions().hour12) return `${String(date.getHours()).padStart(2, '0')}:00`
+        return padded(clock.format(date), expr.pad)
+      }
       if (expr.style === 'hour') {
         // The hour as two digits, without a period, on the locale's clock: 08 or 20 on a 24-hour clock, 08 on a 12-hour one.
         const h12 = new Intl.DateTimeFormat(locale, { hour: 'numeric' }).resolvedOptions().hour12
@@ -180,6 +192,11 @@ function format(value: Value, expr: Extract<V2Expression, { op: 'format' }>, sco
       return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(Math.round(seconds / size), unitName)
     }
   }
+}
+
+/** pad: 2 puts a figure space before a one-digit number at the start of the text (7 → " 7", "8 AM" → " 8 AM"). */
+function padded(text: string, pad: 2 | undefined) {
+  return pad === 2 && /^\d(?!\d)/.test(text) ? `\u2007${text}` : text
 }
 
 /** Text for a value node or a text node: null and objects show as an em dash. */

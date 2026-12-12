@@ -287,3 +287,10 @@ test('a mode report may carry an icon and a name for an option, keyed by the opt
   assert.equal(valid.safeParse({ ...report, icons: { eco: 7 } }).success, false)
   assert.equal(valid.safeParse({ ...report, icons: [null, 'leaf', null] }).success, false, 'not a list in the order of modes')
 })
+
+test('weather.forecast.v1 carries today and up to 9 days after', () => {
+  const weather = v2ReportValidator(v2StandardCapabilities['weather.forecast.v1'])
+  const days = count => Array.from({ length: count }, (_, index) => ({ time: new Date(Date.UTC(2026, 11, 12 + index, 4)).toISOString(), high: 31, low: 25 }))
+  assert.equal(weather.safeParse({ unit: '°C', hourly: [], daily: days(10) }).success, true)
+  assert.equal(weather.safeParse({ unit: '°C', hourly: [], daily: days(11) }).success, false)
+})

@@ -430,34 +430,35 @@ describe('tinted weather (ADR-032)', async () => {
     condition, temperature: 25.4, unit: '°C', high: 32, low: 24, humidity: 78, rainAt,
     hourly: [8, 9, 10, 11, 12, 13, 14].map(hour => ({ time: `2026-12-01T${String(hour).padStart(2, '0')}:00:00`, condition: 'rainy', temperature: 20 + hour, precipitation: hour === 8 ? 40 : 0 })),
   })
-  const mountWeather = (value: unknown, cols = 4) => render(<WidgetV2 widget={{ ...widget, bindings: { weather: id(3) }, settings: { label: 'Singapore' } }} manifest={weather}
+  const mountWeather = (value: unknown, cols = 4, manifest = weather) => render(<WidgetV2 widget={{ ...widget, bindings: { weather: id(3) }, settings: { label: 'Singapore' } }} manifest={manifest}
     cols={cols} rows={2} capabilities={capabilities} locale="en-GB"
     state={{ instanceId: widget.id, availableActions: [], inputs: { weather: { availability: 'ready', receivedAt: new Date().toISOString(), value: value as never } } }} />)
   const tint = () => (document.querySelector('article.hd2') as HTMLElement).style.getPropertyValue('--hd2-custom')
 
-  it('takes its colour from the condition and shows the next six hours with the chance of rain as eight dots', () => {
-    mountWeather(report('rainy'))
+  it('takes its colour from the condition, and the Hourly forecast shows the next six hours', () => {
+    mountWeather(report('rainy'), 2)
     expect(document.querySelector('article.hd2')).toHaveAttribute('data-on', 'custom')
     const rainy = tint()
     expect(screen.getByText('25°')).toBeInTheDocument()
     expect(screen.getByText('Rain')).toBeInTheDocument()
+    document.body.innerHTML = ''
+    mountWeather(report('rainy'), 4, builtins.hourly.package)
+    expect(tint()).toBe(rainy)
     expect(screen.getByText('08')).toBeInTheDocument()
     expect(screen.getByText('13')).toBeInTheDocument()
     expect(screen.queryByText('14')).toBeNull()
-    // 40% lights four of 08's eight dots; 0% lights none of the other hours'.
-    expect(document.querySelectorAll('.hd2-well .hd2-shape').length).toBe(48)
-    expect([...document.querySelectorAll('.hd2-well .hd2-shape')].filter(dot => (dot as HTMLElement).style.background.includes('accent')).length).toBe(4)
     document.body.innerHTML = ''
     mountWeather(report('sunny'), 2)
     expect(tint()).not.toBe(rainy)
     expect(screen.getByText('Sunny')).toBeInTheDocument()
   })
 
-  it('says when rain is next likely in place of the condition', () => {
+  it('says when rain is next likely in place of the high and low', () => {
     mountWeather(report('cloudy', '2026-12-01T14:00:00'), 2)
     expect(screen.getByText('Rain at')).toBeInTheDocument()
     expect(screen.getByText('14:00')).toBeInTheDocument()
-    expect(screen.queryByText('Cloudy')).toBeNull()
+    expect(screen.getByText('Cloudy')).toBeInTheDocument()
+    expect(screen.queryByText(/^H 32°/)).toBeNull()
   })
 
   it('stays tinted with the slate when the condition is unknown', () => {

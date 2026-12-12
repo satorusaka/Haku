@@ -248,7 +248,9 @@
   font: var(--hd2-value-weight) var(--hd2-value-large)/1.1 "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   white-space: nowrap;
 }
-[data-haku-display-theme] .hd2-value[data-tabular="true"] { font-variant-numeric: tabular-nums; }
+[data-haku-display-theme] .hd2-value[data-tabular="true"], [data-haku-display-theme] .hd2-text[data-tabular="true"] { font-variant-numeric: tabular-nums; }
+/* A format's pad (a leading figure space) draws as a hidden digit: Geist has no figure space of its own. */
+[data-haku-display-theme] .hd2-pad { visibility: hidden; }
 /* A long number steps down so it stays inside its slot instead of running under the controls beside it. */
 [data-haku-display-theme] .hd2-value[data-chars="long"] { zoom: 0.8; }
 [data-haku-display-theme] .hd2-value[data-chars="longer"] { zoom: 0.64; }
@@ -810,6 +812,8 @@
 [data-haku-display-theme] .hd2-stack[data-align="center"] > .hd2-text { max-width: 100%; }
 [data-haku-display-theme] .hd2-text[data-case="original"] { text-transform: none; }
 [data-haku-display-theme] .hd2-icon[data-size="small"] { width: calc(var(--hd2-space) * 3.5); height: calc(var(--hd2-space) * 3.5); }
+/* Medium: list glyphs, such as the weather widgets' hours and days. */
+[data-haku-display-theme] .hd2-icon[data-size="medium"] { width: calc(var(--hd2-icon) * 0.75); height: calc(var(--hd2-icon) * 0.75); }
 /* A square image is the largest square its stack has room for, centred (a cover). */
 [data-haku-display-theme] .hd2-stack:has(> .hd2-image[data-aspect="square"], > .hd2-tr > .hd2-image[data-aspect="square"]) { container-type: size; align-items: center; justify-content: center; }
 [data-haku-display-theme] .hd2-stack > :is(.hd2-image[data-aspect="square"], .hd2-tr:has(> .hd2-image[data-aspect="square"])) {

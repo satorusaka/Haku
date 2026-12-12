@@ -1,23 +1,15 @@
 import { defineWidget, setting, templates, text } from '../src/index.ts'
+import { weatherPreview } from './weather-preview.ts'
 
-// Weather (ADR-032) for weather.forecast.v1, laid out as the Home board draws it and always tinted by the condition under
-// the satin finish: the place (the forecast's location, else the label), glyph, temperature and when rain is next likely; 4×2 adds a well of the next six hours
-// with the chance of rain as dots.
+// Weather, the Now widget (ADR-033 amendment, December 2026), for weather.forecast.v1: the weather where you are, tinted by
+// the condition. 2×1 the temperature and high and low, 4×1 everything on one line, 2×2 the place, temperature, condition
+// and when rain is next likely. Hourly, Daily and Forecast show what is coming.
 export default defineWidget({
-  key: 'haku.weather', release: '1.3.0', title: 'Weather',
+  key: 'haku.weather', release: '2.0.0', title: 'Weather',
   inputs: { weather: 'weather.forecast.v1' },
   settings: { label: text('Name', 'Weather') },
   palette: templates.weatherPalette,
   container: templates.weatherContainer('weather'),
-  layouts: templates.Weather({ input: 'weather', name: setting('label'), nameLines: 2 }),
-  preview: {
-    inputs: {
-      weather: {
-        location: 'Singapore', condition: 'cloudy', temperature: 24, unit: '°C', high: 32, low: 25, humidity: 78, rainAt: '2026-12-01T14:00:00+08:00',
-        hourly: [10, 11, 12, 13, 14, 15].map((hour, index) => ({
-          time: `2026-12-01T${hour}:00:00+08:00`, condition: 'cloudy', temperature: [24, 25, 26, 26, 25, 24][index], precipitation: [10, 25, 55, 75, 45, 25][index],
-        })),
-      },
-    },
-  },
+  layouts: templates.WeatherNow({ input: 'weather', name: setting('label') }),
+  preview: weatherPreview,
 })
