@@ -3,7 +3,7 @@
 import type { V1RuntimeWidgetState, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
 import { defaultDisplayStyle, StyledSurface, WidgetV2, type DisplayStyle, type DisplayWidget } from '@haku/renderer-react'
 import {
-  and, Bar, bind, lt, lte, Caption, defineWidget, fallback, format, gte, HStack, item, join, Label, match, max, min, not, Repeat, Shape, setting, Spacer,
+  and, Bar, bind, eq, lt, lte, or, Caption, defineWidget, fallback, format, gte, HStack, item, join, Label, match, max, min, not, Repeat, Shape, setting, Spacer,
   templates, text, Text, VStack,
 } from '@haku/sdk'
 import { forecast } from '@haku/sdk/builtins'
@@ -57,8 +57,8 @@ const header = HStack([
     { gap: 0.5, align: 'end' }),
 ], { gap: 2, align: 'start' })
 
-const hourCol = (chance: boolean) => VStack([
-  Caption(format.hour(item('time')), { lines: 1, color: 'secondary' }),
+const hourCol = (chance: boolean, clock: '24' | '12' = '24') => VStack([
+  Caption(clock === '24' ? join('', format.hour(item('time')), ':00') : ({ op: 'format', value: item('time'), style: 'hourPeriod' } as never), { lines: 1, color: 'secondary' }),
   ...wxIcon(item('condition'), 'medium'),
   ...(chance ? [
     Caption(format.percent(item('precipitation')), { lines: 1, color: 'accent', when: gte(item('precipitation'), 30) }),
@@ -66,7 +66,7 @@ const hourCol = (chance: boolean) => VStack([
   ] : []),
   Label(deg(item('temperature')), { lines: 1 }),
 ], { gap: chance ? 1 : 0.5, align: 'center' })
-const hours = (chance: boolean) => Repeat('weather.hourly', 6, hourCol(chance), { axis: 'horizontal', gap: 0, justify: 'between' } as never)
+const hours = (chance: boolean, clock: '24' | '12' = '24') => Repeat('weather.hourly', 6, hourCol(chance, clock), { axis: 'horizontal', gap: 0, justify: 'between' } as never)
 // The 4×2 header: one summary line on the right (rain hint, else condition), so the hours fit beneath.
 const summary = VStack([
   VStack([rainLine], { gap: 0, align: 'end', when: rainAt }),
@@ -219,6 +219,21 @@ const hourRowWide = HStack([
   ...wxIcon(item('condition'), 'medium'),
   HStack(padded(item('temperature'), deg(item('temperature'))), { gap: 0 }),
 ], { gap: 3 })
+// Round 14 (Jimmy): 24h shows 08:00, 12h shows 8 AM. The time is right-aligned inside a fixed slot (a one-digit hour gets a
+// leading figure space), so AM/PM line up while the column stays at the left. The glyph sits beside the time, as on the
+// day list.
+const h2 = format.hour(item('time'))
+const twoDigitHour12 = or(eq(h2, '10'), eq(h2, '11'), eq(h2, '12'))
+const period = { op: 'format', value: item('time'), style: 'hourPeriod' } as never
+const clockLabel = (clock: '24' | '12') => clock === '24'
+  ? [Label(join('', h2, ':00'), { lines: 1, color: 'secondary' })]
+  : [Label(join('', FS, period), { lines: 1, color: 'secondary', when: not(twoDigitHour12) }), Label(period, { lines: 1, color: 'secondary', when: twoDigitHour12 })]
+// The time slot has a fixed width (tabular digits, padded hour), so the glyph right after it lines up down the list.
+const hourListFinal = (clock: '24' | '12') => HStack([
+  ...clockLabel(clock),
+  ...wxIcon(item('condition'), 'medium'),
+  HStack(padded(item('temperature'), deg(item('temperature'))), { gap: 0, grow: true, justify: 'end' }),
+], { gap: 2.5 })
 const hourRowCentred = HStack([
   VStack([Label(format.hour(item('time')), { lines: 1, color: 'secondary' })], { gap: 0, grow: true, align: 'start' }),
   centred(HStack(wxIcon(item('condition'), 'medium'), { gap: 0 })),
@@ -271,17 +286,12 @@ const opts: Opt[] = [
   { group: 'Now', size: '4x1', option: 'A', note: 'Now in one line', layout: HStack([...glyphNow, tempTitle, VStack([hint], { gap: 0, grow: true }), hl], { gap: 2 }) },
   { group: 'Now', size: '2x2', option: 'A', note: 'Glyph top right', layout: small3 },
   // Hourly
-  { group: 'Hourly', size: '2x2', option: 'D', note: 'Now + next 4 hours', layout: VStack([HStack([tempTitle, Spacer(), ...glyphNow], { gap: 1 }), Spacer(), Repeat('weather.hourly', 4, hourRowCentred, { gap: 0.5 })], { gap: 1 }) },
-  { group: 'Hourly', size: '4x2', option: 'A', note: 'Header + 6 hours', layout: VStack([header42, Spacer(), hours(false)], { gap: 0 }) },
-  { group: 'Hourly', size: '2x4', option: 'B', note: 'Now + 6 hours as a list', layout: VStack([nowTall, rule, Repeat('weather.hourly', 6, hourRowCentred, { gap: 1.5 })], { gap: 3 }) },
-  { group: 'Hourly · time formats', size: '2x2', option: 'T1', note: '24h · 08 (current)', locale: 'en-GB', layout: VStack([HStack([tempTitle, Spacer(), ...glyphNow], { gap: 1 }), Spacer(), Repeat('weather.hourly', 4, hourRowWith('hour'), { gap: 0.5 })], { gap: 1 }) },
-  { group: 'Hourly · time formats', size: '2x4', option: 'T1', note: '24h · 08 (current)', locale: 'en-GB', layout: VStack([nowTall, rule, Repeat('weather.hourly', 6, hourRowWith('hour'), { gap: 1.5 })], { gap: 3 }) },
-  { group: 'Hourly · time formats', size: '2x2', option: 'T2', note: '24h · 08:00', locale: 'en-GB', layout: VStack([HStack([tempTitle, Spacer(), ...glyphNow], { gap: 1 }), Spacer(), Repeat('weather.hourly', 4, hourRowWith('hhmm' as TimeFormat), { gap: 0.5 })], { gap: 1 }) },
-  { group: 'Hourly · time formats', size: '2x4', option: 'T2', note: '24h · 08:00', locale: 'en-GB', layout: VStack([nowTall, rule, Repeat('weather.hourly', 6, hourRowWith('hhmm' as TimeFormat), { gap: 1.5 })], { gap: 3 }) },
-  { group: 'Hourly · time formats', size: '2x2', option: 'T3', note: '12h · 8 AM', locale: 'en-US', layout: VStack([HStack([tempTitle, Spacer(), ...glyphNow], { gap: 1 }), Spacer(), Repeat('weather.hourly', 4, hourRowWith('hourPeriod'), { gap: 0.5 })], { gap: 1 }) },
-  { group: 'Hourly · time formats', size: '2x4', option: 'T3', note: '12h · 8 AM', locale: 'en-US', layout: VStack([nowTall, rule, Repeat('weather.hourly', 6, hourRowWith('hourPeriod'), { gap: 1.5 })], { gap: 3 }) },
-  { group: 'Hourly · time formats', size: '2x2', option: 'T4', note: '12h · 8:00 AM', locale: 'en-US', layout: VStack([HStack([tempTitle, Spacer(), ...glyphNow], { gap: 1 }), Spacer(), Repeat('weather.hourly', 4, hourRowWide, { gap: 0.5 })], { gap: 1 }) },
-  { group: 'Hourly · time formats', size: '2x4', option: 'T4', note: '12h · 8:00 AM', locale: 'en-US', layout: VStack([nowTall, rule, Repeat('weather.hourly', 6, hourRowWide, { gap: 1.5 })], { gap: 3 }) },
+  { group: 'Hourly', size: '2x2', option: 'D', note: 'Now + next 4 hours · 24h', layout: VStack([HStack([tempTitle, Spacer(), ...glyphNow], { gap: 1 }), Spacer(), Repeat('weather.hourly', 4, hourListFinal('24'), { gap: 0.5 })], { gap: 1 }) },
+  { group: 'Hourly', size: '2x2', option: 'D 12h', note: 'Now + next 4 hours · 12h', locale: 'en-US', layout: VStack([HStack([tempTitle, Spacer(), ...glyphNow], { gap: 1 }), Spacer(), Repeat('weather.hourly', 4, hourListFinal('12'), { gap: 0.5 })], { gap: 1 }) },
+  { group: 'Hourly', size: '4x2', option: 'A', note: 'Header + 6 hours · 24h', layout: VStack([header42, Spacer(), hours(false)], { gap: 0 }) },
+  { group: 'Hourly', size: '4x2', option: 'A 12h', note: 'Header + 6 hours · 12h', locale: 'en-US', layout: VStack([header42, Spacer(), hours(false, '12')], { gap: 0 }) },
+  { group: 'Hourly', size: '2x4', option: 'B', note: 'Now + 6 hours · 24h', layout: VStack([nowTall, rule, Repeat('weather.hourly', 6, hourListFinal('24'), { gap: 1.5 })], { gap: 3 }) },
+  { group: 'Hourly', size: '2x4', option: 'B 12h', note: 'Now + 6 hours · 12h', locale: 'en-US', layout: VStack([nowTall, rule, Repeat('weather.hourly', 6, hourListFinal('12'), { gap: 1.5 })], { gap: 3 }) },
   // Daily
   { group: 'Daily', size: '2x2', option: 'C', note: 'Now + next 4 days', layout: VStack([HStack([tempTitle, Spacer(), ...glyphNow], { gap: 1 }), Spacer(), Repeat('weather.daily', 4, dayListRow, { gap: 0.5, where: ahead })], { gap: 1 }) },
   { group: 'Daily', size: '4x2', option: 'B', note: 'Now line + 5 day columns', layout: VStack([nowLine, Spacer(), Repeat('weather.daily', 5, dayCol, { axis: 'horizontal', gap: 0, justify: 'between', where: ahead } as never)], { gap: 1 }) },
@@ -292,7 +302,7 @@ const opts: Opt[] = [
   { group: 'Forecast', size: '4x6', option: 'D', note: 'Header, hours, 8 days', layout: VStack([header, rule, hours(true), rule, Repeat('weather.daily', 8, dayRow, { gap: 1.5, where: ahead, grow: true, justify: 'between' } as never)], { gap: 3.5 }) },
 ]
 const optPackage = (o: Opt): V2WidgetPackage => defineWidget({
-  key: 'haku.weather', release: `2.0.0-${o.size}-${o.option}`, title: 'Weather',
+  key: 'haku.weather', release: `2.0.0-${o.size}-${o.option.replace(' ', '')}`, title: 'Weather',
   inputs: { weather: 'weather.forecast.v1' }, settings: { label: text('Name', 'Weather') },
   palette: templates.weatherPalette, container: templates.weatherContainer('weather'),
   layouts: { [o.size]: o.size === 'full' ? { padding: 8, background: templates.weatherContainer('weather').background, root: o.layout } : o.layout } as never,
