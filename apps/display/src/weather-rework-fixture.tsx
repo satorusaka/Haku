@@ -241,13 +241,13 @@ const opts: Opt[] = [
   { group: 'Now', size: '4x1', option: 'A', note: 'Now in one line', layout: HStack([...glyphNow, tempTitle, VStack([hint], { gap: 0, grow: true }), hl], { gap: 2 }) },
   { group: 'Now', size: '2x2', option: 'A', note: 'Glyph top right', layout: small3 },
   // Hourly
-  { group: 'Hourly', size: '2x2', option: 'D', note: 'Now + next 3 hours', layout: VStack([HStack([tempTitle, Spacer(), ...glyphNow], { gap: 1 }), Spacer(), Repeat('weather.hourly', 3, hourListRow, { gap: 0.5 })], { gap: 1 }) },
+  { group: 'Hourly', size: '2x2', option: 'D', note: 'Now + next 4 hours', layout: VStack([HStack([tempTitle, Spacer(), ...glyphNow], { gap: 1 }), Spacer(), Repeat('weather.hourly', 4, hourRowCentred, { gap: 0.5 })], { gap: 1 }) },
   { group: 'Hourly', size: '4x2', option: 'A', note: 'Header + 6 hours', layout: VStack([header42, Spacer(), hours(false)], { gap: 0 }) },
   { group: 'Hourly', size: '2x4', option: 'B', note: 'Now + 6 hours as a list', layout: VStack([nowTall, rule, Repeat('weather.hourly', 6, hourRowCentred, { gap: 1.5 })], { gap: 3 }) },
   // Daily
-  { group: 'Daily', size: '2x2', option: 'C', note: 'Now + next 3 days', layout: VStack([HStack([tempTitle, Spacer(), ...glyphNow], { gap: 1 }), Spacer(), Repeat('weather.daily', 3, dayListRow, { gap: 0.5, where: ahead })], { gap: 1 }) },
+  { group: 'Daily', size: '2x2', option: 'C', note: 'Now + next 4 days', layout: VStack([HStack([tempTitle, Spacer(), ...glyphNow], { gap: 1 }), Spacer(), Repeat('weather.daily', 4, dayListRow, { gap: 0.5, where: ahead })], { gap: 1 }) },
   { group: 'Daily', size: '4x2', option: 'B', note: 'Now line + 5 day columns', layout: VStack([nowLine, Spacer(), Repeat('weather.daily', 5, dayCol, { axis: 'horizontal', gap: 0, justify: 'between', where: ahead } as never)], { gap: 1 }) },
-  { group: 'Daily', size: '2x4', option: 'A', note: 'Header (↑ ↓) + 6 days', layout: VStack([dailyHeader, Repeat('weather.daily', 6, dayListRow, { gap: 2, where: ahead })], { gap: 3, justify: 'between' }) },
+  { group: 'Daily', size: '2x4', option: 'A', note: 'Hourly 2×4 header + 6 days', layout: VStack([nowTall, rule, Repeat('weather.daily', 6, dayListRow, { gap: 1.5, where: ahead })], { gap: 3 }) },
   { group: 'Daily', size: '6x3', option: 'D', note: 'Header + 8 day columns', layout: VStack([header, rule, Repeat('weather.daily', 8, dayColChance, { axis: 'horizontal', gap: 0, justify: 'between', where: ahead } as never)], { gap: 3, justify: 'between' }) },
   // Forecast (combined)
   { group: 'Forecast', size: '4x4', option: 'A', note: 'Header, hours, 4 days', layout: VStack([header, rule, hours(true), rule, Repeat('weather.daily', 4, dayRow, { gap: 1.5, where: ahead })], { gap: 3.5, justify: 'between' }) },
