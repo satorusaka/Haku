@@ -89,8 +89,11 @@ export function evaluate(expr: V2Expression | undefined, scope: Scope): Value {
     case 'join': return expr.args.map(arg => evaluate(arg, scope))
       .filter(value => value !== null && value !== '' && typeof value !== 'object').join(expr.separator)
     case 'min': case 'max': {
-      const list = evaluate(expr.list, scope)
-      if (!Array.isArray(list)) return null
+      const all = evaluate(expr.list, scope)
+      if (!Array.isArray(all)) return null
+      // where and limit keep part of the list first, as a repeat does: the days a list shows.
+      const kept = expr.where === undefined ? all : all.filter((entry, index) => truthy(evaluate(expr.where, { ...scope, item: entry, index })))
+      const list = expr.limit === undefined ? kept : kept.slice(0, expr.limit)
       const numbers = list.map(entry => expr.field ? (entry && typeof entry === 'object' ? (entry as Record<string, unknown>)[expr.field] : null) : entry)
         .filter(isNumber)
       return numbers.length ? (expr.op === 'min' ? Math.min(...numbers) : Math.max(...numbers)) : null

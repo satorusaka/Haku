@@ -6,7 +6,7 @@
 // package.
 import type { V2Expression, V2IconName, V2WidgetNode } from '@haku/contracts'
 import {
-  Bar, bind, Caption, eq, fallback, format, gte, HStack, Icon, item, join, Label, match, max, min, not, or, Repeat, Shape, Spacer, Text, VStack,
+  Bar, bind, Caption, eq, fallback, format, gte, HStack, Icon, item, join, Label, match, max, min, ne, not, or, Repeat, Shape, Spacer, Text, VStack,
 } from './index.ts'
 
 type Expr = V2Expression
@@ -83,7 +83,9 @@ function parts({ input, name }: WeatherOptions) {
   ], { gap: 0, ...(align ? { align } : {}) })
   const rule = Shape('rule', 'fillStrong')
   const ahead = gte(format.dayOffset(item('time')), 1)
-  const hasDays = bind(`${daily}.0`)
+  // Days ahead to show: a daily forecast whose entries are all today or before shows none.
+  const hasDays = or(ne(max(bind(daily), 'high', { where: ahead }), null), ne(min(bind(daily), 'low', { where: ahead }), null))
+  const hasHours = bind(`${hourly}.0`)
   const dayName = format.weekday(item('time'))
   const chance = (always: boolean) => [
     Caption(format.percent(item('precipitation')), { lines: 1, tabular: true, color: 'accent', when: gte(item('precipitation'), 30) }),
@@ -121,7 +123,7 @@ function parts({ input, name }: WeatherOptions) {
     ...glyph(item('condition'), 'medium'),
     HStack([number(degrees(item('temperature'), 2))], { gap: 0, grow: true, justify: 'end' }),
   ], { gap: 2.5 })
-  const hourList = (count: number, gap: number) => Repeat(hourly, count, hourRow, { gap })
+  const hourList = (count: number, gap: number) => Repeat(hourly, count, hourRow, { gap, when: hasHours })
   /** A horizontal hour column: the bare hour (08), glyph, the chance of rain (Forecast), temperature. */
   const hourColumn = (withChance: boolean) => VStack([
     Caption(format.hour(item('time')), { lines: 1, tabular: true, color: 'secondary' }),
@@ -129,7 +131,8 @@ function parts({ input, name }: WeatherOptions) {
     ...(withChance ? chance(false) : []),
     number(degrees(item('temperature'))),
   ], { gap: withChance ? 1 : 0.5, align: 'center' })
-  const hours = (withChance: boolean) => Repeat(hourly, 6, hourColumn(withChance), { axis: 'horizontal', gap: 0, justify: 'between' })
+  const hours = (withChance: boolean) => Repeat(hourly, 6, hourColumn(withChance), { axis: 'horizontal', gap: 0, justify: 'between', when: hasHours })
+  const noHours = Label('No hourly forecast', { lines: 1, color: 'secondary', when: not(hasHours) })
 
   // Days.
   /** The glyph centred in its own column, so the space before and after it is even and the glyphs line up down the list. */
@@ -141,11 +144,13 @@ function parts({ input, name }: WeatherOptions) {
     dayLeft(false),
     HStack([number(bare(item('low')), { color: 'secondary' }), number(degrees(item('high'), 2))], { gap: 2, grow: true, justify: 'end' }),
   ], { gap: 1 })
-  /** A Forecast day row: day, glyph and chance of rain, low, a bar from low to high on the span's scale, high. */
-  const span = Bar(item('high'), { from: item('low'), min: min(bind(daily), 'low'), max: max(bind(daily), 'high') })
-  const dayRow = HStack([
+  /** A Forecast day row: day, glyph and chance of rain, low, a bar from low to high on the scale of the days shown, high. */
+  const span = (count: number) => Bar(item('high'), {
+    from: item('low'), min: min(bind(daily), 'low', { where: ahead, limit: count }), max: max(bind(daily), 'high', { where: ahead, limit: count }),
+  })
+  const dayRow = (count: number) => HStack([
     dayLeft(true),
-    HStack([number(degrees(item('low'), 2), { color: 'secondary' }), span, number(degrees(item('high'), 2))], { gap: 2, grow: true }),
+    HStack([number(degrees(item('low'), 2), { color: 'secondary' }), span(count), number(degrees(item('high'), 2))], { gap: 2, grow: true }),
   ], { gap: 3 })
   /** A day column (Daily 4×2, 6×3): day, glyph, the chance of rain (6×3), high, low. */
   const dayColumn = (withChance: boolean) => VStack([
@@ -162,7 +167,7 @@ function parts({ input, name }: WeatherOptions) {
 
   return {
     glyphNow, condition, big, title, highLow, rainLine, rainElse, rule, placeRow, nowTall, header, header42, titleRow, nowLine,
-    hourList, hours, dayList, dayColumns, dayRow, ahead, hasDays, noDays, daily,
+    hourList, hours, noHours, hasHours, dayList, dayColumns, dayRow, ahead, hasDays, noDays, daily,
   }
 }
 
@@ -180,9 +185,9 @@ export function WeatherNow(options: WeatherOptions): Layouts<'2x1' | '4x1' | '2x
 export function HourlyForecast(options: WeatherOptions): Layouts<'2x2' | '4x2' | '2x4'> {
   const p = parts(options)
   return {
-    '2x2': VStack([p.titleRow, Spacer(), p.hourList(4, 0.5)], { gap: 1 }),
-    '4x2': VStack([p.header42, Spacer(), p.hours(false)], { gap: 0 }),
-    '2x4': VStack([p.nowTall, p.rule, p.hourList(6, 1.5)], { gap: 3 }),
+    '2x2': VStack([p.titleRow, Spacer(), p.hourList(4, 0.5), p.noHours], { gap: 1 }),
+    '4x2': VStack([p.header42, Spacer(), p.hours(false), p.noHours], { gap: 0 }),
+    '2x4': VStack([p.nowTall, p.rule, p.hourList(6, 1.5), p.noHours], { gap: 3 }),
   }
 }
 
@@ -193,19 +198,20 @@ export function DailyForecast(options: WeatherOptions): Layouts<'2x2' | '4x2' | 
     '2x2': VStack([p.titleRow, Spacer(), p.dayList(4, 0.5), p.noDays], { gap: 1 }),
     '4x2': VStack([p.nowLine, Spacer(), p.dayColumns(5, false), p.noDays], { gap: 1 }),
     '2x4': VStack([p.nowTall, p.rule, p.dayList(6, 1.5), p.noDays], { gap: 3 }),
-    '6x3': VStack([p.header, p.rule, p.dayColumns(8, true), p.noDays], { gap: 3, justify: 'between' }),
+    '6x3': VStack([p.header, Shape('rule', 'fillStrong', { when: p.hasDays }), p.dayColumns(8, true), p.noDays], { gap: 3, justify: 'between' }),
   }
 }
 
 /** Forecast: now, the hours and the days. 4×4 four days, 4×6 eight days spread down the tile. */
 export function Forecast(options: WeatherOptions): Layouts<'4x4' | '4x6'> {
   const p = parts(options)
-  const days = (count: number, spread: boolean) => Repeat(p.daily, count, p.dayRow, {
+  const days = (count: number, spread: boolean) => Repeat(p.daily, count, p.dayRow(count), {
     gap: 1.5, where: p.ahead, when: p.hasDays, ...(spread ? { grow: true, justify: 'between' as const } : {}),
   })
   const daysRule = Shape('rule', 'fillStrong', { when: p.hasDays })
+  const hoursRule = Shape('rule', 'fillStrong', { when: p.hasHours })
   return {
-    '4x4': VStack([p.header, p.rule, p.hours(true), daysRule, days(4, false), p.noDays], { gap: 3.5, justify: 'between' }),
-    '4x6': VStack([p.header, p.rule, p.hours(true), daysRule, days(8, true), p.noDays], { gap: 3.5 }),
+    '4x4': VStack([p.header, hoursRule, p.hours(true), daysRule, days(4, false), p.noDays], { gap: 3.5, justify: 'between' }),
+    '4x6': VStack([p.header, hoursRule, p.hours(true), daysRule, days(8, true), p.noDays], { gap: 3.5 }),
   }
 }

@@ -38,3 +38,15 @@ test('the stylesheet draws medium icons, repeat justify, tabular text and hidden
   assert.match(css, /\.hd2-text\[data-tabular="true"\]\s*\{[^}]*tabular-nums/)
   assert.match(css, /\.hd2-pad\s*\{[^}]*visibility:\s*hidden/)
 })
+
+test('min and max keep the items where holds, up to limit', () => {
+  const days = [[0, 40, 10], [1, 31, 25], [2, 30, 24], [3, 33, 26], [4, 29, 20]].map(([offset, high, low]) => ({ time: new Date(2026, 11, 12 + offset, 12).toISOString(), high, low }))
+  const s = { ...scope('en-GB'), inputs: { weather: { availability: 'ready', value: { daily: days } } } }
+  const ahead = { op: 'compare', cmp: 'gte', args: [{ op: 'format', value: { bind: 'item.time' }, style: 'dayOffset' }, 1] }
+  const list = { bind: 'weather.daily' }
+  assert.equal(evaluate({ op: 'max', list, field: 'high' }, s), 40)
+  assert.equal(evaluate({ op: 'max', list, field: 'high', where: ahead }, s), 33)
+  assert.equal(evaluate({ op: 'max', list, field: 'high', where: ahead, limit: 2 }, s), 31)
+  assert.equal(evaluate({ op: 'min', list, field: 'low', where: ahead, limit: 3 }, s), 24)
+  assert.equal(evaluate({ op: 'min', list, field: 'low', where: { op: 'compare', cmp: 'gte', args: [{ op: 'format', value: { bind: 'item.time' }, style: 'dayOffset' }, 9] } }, s), null)
+})

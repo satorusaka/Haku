@@ -50,8 +50,10 @@ export const join = (separator: string, ...args: Expr[]): Expr => ({ op: 'join',
 /** True when the list holds the value: `includes(bind('climate.modes'), 'dry')`. */
 export const includes = (list: Expr, value: Expr): Expr => ({ op: 'includes', list, value })
 /** The smallest or largest number in a list, or in one field of its items. */
-export const min = (list: Expr, field?: string): Expr => ({ op: 'min', list, ...(field ? { field } : {}) })
-export const max = (list: Expr, field?: string): Expr => ({ op: 'max', list, ...(field ? { field } : {}) })
+/** The smallest number in a list, or in one field of its items; `where` and `limit` keep part of the list first, as a repeat does. */
+export const min = (list: Expr, field?: string, options: { where?: Expr; limit?: number } = {}): Expr => ({ op: 'min', list, ...(field ? { field } : {}), ...options })
+/** The largest number in a list, or in one field of its items; `where` and `limit` keep part of the list first, as a repeat does. */
+export const max = (list: Expr, field?: string, options: { where?: Expr; limit?: number } = {}): Expr => ({ op: 'max', list, ...(field ? { field } : {}), ...options })
 export const clamp = (value: Expr, min: number, max: number): Expr => ({ op: 'clamp', value, min, max })
 /** Which of `steps` equal bands of `domain` a value falls in, from 0. For ramps and heatmaps. */
 /** The case whose key equals the value, else `otherwise`: `match(bind('weather.condition'), { sunny: '#3f78b0' }, '#59647a')`. */

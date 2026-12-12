@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { contrastRatio, v2LayoutShape, v2ListItemChoice, v2NodeBudget, v2RepeatItemSetting, v2SettingDefaults, v2SettingValueIssue, v2WidgetPackageSchema, v2WidgetPackageSchemaFor } from '@haku/contracts'
+import { contrastRatio, v2LayoutShape, v2ListItemChoice, v2NodeBudget, v2RepeatItemSetting, v2SettingDefaults, v2SettingValueIssue, v2WidgetPackageSchema, v2WidgetPackageSchemaFor , v2StandardCapabilities as v2StandardCapabilitiesForTest } from '@haku/contracts'
 
 const light = {
   formatVersion: 2, key: 'example.light', release: '2.0.0', title: 'Light',
@@ -1017,4 +1017,14 @@ test('format hourOfDay and pad', () => {
   const percent = v2WidgetPackageSchema.safeParse(weatherWith(text({ op: 'format', value: { bind: 'weather.humidity' }, style: 'percent', pad: 2 })))
   assert.equal(percent.success, false)
   assert.ok(messages(percent).some(message => message.includes('pad')), messages(percent).join('; '))
+})
+
+test('min and max take where and limit over the list items', () => {
+  const ahead = { op: 'compare', cmp: 'gte', args: [{ op: 'format', value: { bind: 'item.time' }, style: 'dayOffset' }, 1] }
+  const bar = extra => ({ type: 'bar', value: 1, max: { op: 'max', list: { bind: 'weather.daily' }, field: 'high', ...extra } })
+  assert.equal(v2WidgetPackageSchemaFor({ 'weather.forecast.v1': v2StandardCapabilitiesForTest['weather.forecast.v1'] }).safeParse(weatherWith(bar({ where: ahead, limit: 4 }))).success, true)
+  const unknown = v2WidgetPackageSchemaFor({ 'weather.forecast.v1': v2StandardCapabilitiesForTest['weather.forecast.v1'] })
+    .safeParse(weatherWith(bar({ where: { op: 'compare', cmp: 'gte', args: [{ bind: 'item.nothing' }, 1] } })))
+  assert.equal(unknown.success, false)
+  assert.equal(v2WidgetPackageSchema.safeParse(weatherWith(bar({ limit: 0 }))).success, false)
 })

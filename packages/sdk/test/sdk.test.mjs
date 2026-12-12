@@ -617,9 +617,22 @@ test('weather numbers use tabular digits', () => {
   }
 })
 
-test('day sections hide without a daily forecast', () => {
-  for (const name of ['daily', 'forecast']) for (const { footprint, root } of builtins[name].package.layouts) {
-    for (const repeat of repeatsOver(root, 'daily')) assert.ok(JSON.stringify(root).includes('"when":{"bind":"weather.daily.0"}'), `${name} ${footprint}`)
+test('day and hour sections hide without days ahead or hours, and say so', () => {
+  for (const name of Object.keys(weatherWidgets)) for (const { footprint, root } of builtins[name].package.layouts) {
+    for (const repeat of repeatsOver(root, 'daily')) assert.match(JSON.stringify(repeat.when), /"op":"max".*"where"/, `${name} ${footprint} days`)
+    for (const repeat of repeatsOver(root, 'hourly')) assert.deepEqual(repeat.when, { bind: 'weather.hourly.0' }, `${name} ${footprint} hours`)
+    if (name === 'hourly') assert.ok(JSON.stringify(root).includes('No hourly forecast'), `${name} ${footprint}`)
+    if (name === 'daily') assert.ok(JSON.stringify(root).includes('No daily forecast'), `${name} ${footprint}`)
+  }
+})
+
+test('Forecast bars span the days shown', () => {
+  for (const { footprint, root } of builtins.forecast.package.layouts) {
+    const [days] = repeatsOver(root, 'daily')
+    for (const bar of findNodes(days.template, node => node.type === 'bar')) {
+      for (const end of ['min', 'max']) assert.equal(bar[end].limit, days.limit, `${footprint} ${end}`)
+      for (const end of ['min', 'max']) assert.deepEqual(bar[end].where, days.where, `${footprint} ${end}`)
+    }
   }
 })
 

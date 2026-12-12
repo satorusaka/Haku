@@ -6,7 +6,7 @@
 ALTER TABLE haku_v1.widget_definitions DROP CONSTRAINT builtin_widgets_are_active;
 INSERT INTO haku_v1.widget_version_releases (definition_id, release) VALUES ('a3f1c5e7-9b2d-4f6a-8c0e-2d4f6a8c0e31', '2.0.0');
 INSERT INTO haku_v1.widget_versions (definition_id, id, release, digest, artifact)
-VALUES ('a3f1c5e7-9b2d-4f6a-8c0e-2d4f6a8c0e31', 'f8832c6b-b3ca-4730-b52c-c2668dbec954', '2.0.0', '223276a0e72e12179344615a21236be186304797714cc376c61f2979348fbd3c', $widget$
+VALUES ('a3f1c5e7-9b2d-4f6a-8c0e-2d4f6a8c0e31', '108e7127-9167-4972-bd7e-1f482af50190', '2.0.0', '223276a0e72e12179344615a21236be186304797714cc376c61f2979348fbd3c', $widget$
 {
   "formatVersion": 2,
   "key": "haku.weather",
@@ -1169,10 +1169,10 @@ VALUES ('a3f1c5e7-9b2d-4f6a-8c0e-2d4f6a8c0e31', 'f8832c6b-b3ca-4730-b52c-c2668db
   ]
 }
 $widget$::jsonb);
-UPDATE haku_v1.widget_definitions SET previous_version_id = active_version_id, active_version_id = 'f8832c6b-b3ca-4730-b52c-c2668dbec954' WHERE id = 'a3f1c5e7-9b2d-4f6a-8c0e-2d4f6a8c0e31';
+UPDATE haku_v1.widget_definitions SET previous_version_id = active_version_id, active_version_id = '108e7127-9167-4972-bd7e-1f482af50190' WHERE id = 'a3f1c5e7-9b2d-4f6a-8c0e-2d4f6a8c0e31';
 INSERT INTO haku_v1.widget_version_releases (definition_id, release) VALUES ('a63f2338-b30a-4549-8a1d-2e31bf33541b', '2.0.0');
 INSERT INTO haku_v1.widget_versions (definition_id, id, release, digest, artifact)
-VALUES ('a63f2338-b30a-4549-8a1d-2e31bf33541b', 'd84fca58-0738-45cd-b673-741bcbd105ca', '2.0.0', '07aedf834881881c272d10627cd817fa8b754d95a42acecc1c09f8a844964a40', $widget$
+VALUES ('a63f2338-b30a-4549-8a1d-2e31bf33541b', '383a176b-6fff-4bea-b747-e15c5529657a', '2.0.0', 'bdd1d9dc9adf425233879b8ee7c7df4d8275fff3be39b446fdd9309ead6e79c1', $widget$
 {
   "formatVersion": 2,
   "key": "haku.forecast",
@@ -1661,6 +1661,9 @@ VALUES ('a63f2338-b30a-4549-8a1d-2e31bf33541b', 'd84fca58-0738-45cd-b673-741bcbd
           },
           {
             "type": "shape",
+            "when": {
+              "bind": "weather.hourly.0"
+            },
             "shape": "rule",
             "fill": "fillStrong"
           },
@@ -1669,6 +1672,9 @@ VALUES ('a63f2338-b30a-4549-8a1d-2e31bf33541b', 'd84fca58-0738-45cd-b673-741bcbd
             "axis": "horizontal",
             "gap": 0,
             "justify": "between",
+            "when": {
+              "bind": "weather.hourly.0"
+            },
             "items": {
               "bind": "weather.hourly"
             },
@@ -1984,7 +1990,65 @@ VALUES ('a63f2338-b30a-4549-8a1d-2e31bf33541b', 'd84fca58-0738-45cd-b673-741bcbd
           {
             "type": "shape",
             "when": {
-              "bind": "weather.daily.0"
+              "op": "or",
+              "args": [
+                {
+                  "op": "compare",
+                  "cmp": "ne",
+                  "args": [
+                    {
+                      "op": "max",
+                      "list": {
+                        "bind": "weather.daily"
+                      },
+                      "field": "high",
+                      "where": {
+                        "op": "compare",
+                        "cmp": "gte",
+                        "args": [
+                          {
+                            "op": "format",
+                            "value": {
+                              "bind": "item.time"
+                            },
+                            "style": "dayOffset"
+                          },
+                          1
+                        ]
+                      }
+                    },
+                    null
+                  ]
+                },
+                {
+                  "op": "compare",
+                  "cmp": "ne",
+                  "args": [
+                    {
+                      "op": "min",
+                      "list": {
+                        "bind": "weather.daily"
+                      },
+                      "field": "low",
+                      "where": {
+                        "op": "compare",
+                        "cmp": "gte",
+                        "args": [
+                          {
+                            "op": "format",
+                            "value": {
+                              "bind": "item.time"
+                            },
+                            "style": "dayOffset"
+                          },
+                          1
+                        ]
+                      }
+                    },
+                    null
+                  ]
+                }
+              ]
             },
             "shape": "rule",
             "fill": "fillStrong"
@@ -2007,7 +2071,65 @@ VALUES ('a63f2338-b30a-4549-8a1d-2e31bf33541b', 'd84fca58-0738-45cd-b673-741bcbd
               ]
             },
             "when": {
-              "bind": "weather.daily.0"
+              "op": "or",
+              "args": [
+                {
+                  "op": "compare",
+                  "cmp": "ne",
+                  "args": [
+                    {
+                      "op": "max",
+                      "list": {
+                        "bind": "weather.daily"
+                      },
+                      "field": "high",
+                      "where": {
+                        "op": "compare",
+                        "cmp": "gte",
+                        "args": [
+                          {
+                            "op": "format",
+                            "value": {
+                              "bind": "item.time"
+                            },
+                            "style": "dayOffset"
+                          },
+                          1
+                        ]
+                      }
+                    },
+                    null
+                  ]
+                },
+                {
+                  "op": "compare",
+                  "cmp": "ne",
+                  "args": [
+                    {
+                      "op": "min",
+                      "list": {
+                        "bind": "weather.daily"
+                      },
+                      "field": "low",
+                      "where": {
+                        "op": "compare",
+                        "cmp": "gte",
+                        "args": [
+                          {
+                            "op": "format",
+                            "value": {
+                              "bind": "item.time"
+                            },
+                            "style": "dayOffset"
+                          },
+                          1
+                        ]
+                      }
+                    },
+                    null
+                  ]
+                }
+              ]
             },
             "items": {
               "bind": "weather.daily"
@@ -2374,14 +2496,44 @@ VALUES ('a63f2338-b30a-4549-8a1d-2e31bf33541b', 'd84fca58-0738-45cd-b673-741bcbd
                         "list": {
                           "bind": "weather.daily"
                         },
-                        "field": "low"
+                        "field": "low",
+                        "where": {
+                          "op": "compare",
+                          "cmp": "gte",
+                          "args": [
+                            {
+                              "op": "format",
+                              "value": {
+                                "bind": "item.time"
+                              },
+                              "style": "dayOffset"
+                            },
+                            1
+                          ]
+                        },
+                        "limit": 4
                       },
                       "max": {
                         "op": "max",
                         "list": {
                           "bind": "weather.daily"
                         },
-                        "field": "high"
+                        "field": "high",
+                        "where": {
+                          "op": "compare",
+                          "cmp": "gte",
+                          "args": [
+                            {
+                              "op": "format",
+                              "value": {
+                                "bind": "item.time"
+                              },
+                              "style": "dayOffset"
+                            },
+                            1
+                          ]
+                        },
+                        "limit": 4
                       },
                       "value": {
                         "bind": "item.high"
@@ -2416,7 +2568,65 @@ VALUES ('a63f2338-b30a-4549-8a1d-2e31bf33541b', 'd84fca58-0738-45cd-b673-741bcbd
             "when": {
               "op": "not",
               "arg": {
-                "bind": "weather.daily.0"
+                "op": "or",
+                "args": [
+                  {
+                    "op": "compare",
+                    "cmp": "ne",
+                    "args": [
+                      {
+                        "op": "max",
+                        "list": {
+                          "bind": "weather.daily"
+                        },
+                        "field": "high",
+                        "where": {
+                          "op": "compare",
+                          "cmp": "gte",
+                          "args": [
+                            {
+                              "op": "format",
+                              "value": {
+                                "bind": "item.time"
+                              },
+                              "style": "dayOffset"
+                            },
+                            1
+                          ]
+                        }
+                      },
+                      null
+                    ]
+                  },
+                  {
+                    "op": "compare",
+                    "cmp": "ne",
+                    "args": [
+                      {
+                        "op": "min",
+                        "list": {
+                          "bind": "weather.daily"
+                        },
+                        "field": "low",
+                        "where": {
+                          "op": "compare",
+                          "cmp": "gte",
+                          "args": [
+                            {
+                              "op": "format",
+                              "value": {
+                                "bind": "item.time"
+                              },
+                              "style": "dayOffset"
+                            },
+                            1
+                          ]
+                        }
+                      },
+                      null
+                    ]
+                  }
+                ]
               }
             },
             "text": "No daily forecast"
@@ -2857,6 +3067,9 @@ VALUES ('a63f2338-b30a-4549-8a1d-2e31bf33541b', 'd84fca58-0738-45cd-b673-741bcbd
           },
           {
             "type": "shape",
+            "when": {
+              "bind": "weather.hourly.0"
+            },
             "shape": "rule",
             "fill": "fillStrong"
           },
@@ -2865,6 +3078,9 @@ VALUES ('a63f2338-b30a-4549-8a1d-2e31bf33541b', 'd84fca58-0738-45cd-b673-741bcbd
             "axis": "horizontal",
             "gap": 0,
             "justify": "between",
+            "when": {
+              "bind": "weather.hourly.0"
+            },
             "items": {
               "bind": "weather.hourly"
             },
@@ -3180,7 +3396,65 @@ VALUES ('a63f2338-b30a-4549-8a1d-2e31bf33541b', 'd84fca58-0738-45cd-b673-741bcbd
           {
             "type": "shape",
             "when": {
-              "bind": "weather.daily.0"
+              "op": "or",
+              "args": [
+                {
+                  "op": "compare",
+                  "cmp": "ne",
+                  "args": [
+                    {
+                      "op": "max",
+                      "list": {
+                        "bind": "weather.daily"
+                      },
+                      "field": "high",
+                      "where": {
+                        "op": "compare",
+                        "cmp": "gte",
+                        "args": [
+                          {
+                            "op": "format",
+                            "value": {
+                              "bind": "item.time"
+                            },
+                            "style": "dayOffset"
+                          },
+                          1
+                        ]
+                      }
+                    },
+                    null
+                  ]
+                },
+                {
+                  "op": "compare",
+                  "cmp": "ne",
+                  "args": [
+                    {
+                      "op": "min",
+                      "list": {
+                        "bind": "weather.daily"
+                      },
+                      "field": "low",
+                      "where": {
+                        "op": "compare",
+                        "cmp": "gte",
+                        "args": [
+                          {
+                            "op": "format",
+                            "value": {
+                              "bind": "item.time"
+                            },
+                            "style": "dayOffset"
+                          },
+                          1
+                        ]
+                      }
+                    },
+                    null
+                  ]
+                }
+              ]
             },
             "shape": "rule",
             "fill": "fillStrong"
@@ -3203,7 +3477,65 @@ VALUES ('a63f2338-b30a-4549-8a1d-2e31bf33541b', 'd84fca58-0738-45cd-b673-741bcbd
               ]
             },
             "when": {
-              "bind": "weather.daily.0"
+              "op": "or",
+              "args": [
+                {
+                  "op": "compare",
+                  "cmp": "ne",
+                  "args": [
+                    {
+                      "op": "max",
+                      "list": {
+                        "bind": "weather.daily"
+                      },
+                      "field": "high",
+                      "where": {
+                        "op": "compare",
+                        "cmp": "gte",
+                        "args": [
+                          {
+                            "op": "format",
+                            "value": {
+                              "bind": "item.time"
+                            },
+                            "style": "dayOffset"
+                          },
+                          1
+                        ]
+                      }
+                    },
+                    null
+                  ]
+                },
+                {
+                  "op": "compare",
+                  "cmp": "ne",
+                  "args": [
+                    {
+                      "op": "min",
+                      "list": {
+                        "bind": "weather.daily"
+                      },
+                      "field": "low",
+                      "where": {
+                        "op": "compare",
+                        "cmp": "gte",
+                        "args": [
+                          {
+                            "op": "format",
+                            "value": {
+                              "bind": "item.time"
+                            },
+                            "style": "dayOffset"
+                          },
+                          1
+                        ]
+                      }
+                    },
+                    null
+                  ]
+                }
+              ]
             },
             "grow": true,
             "justify": "between",
@@ -3572,14 +3904,44 @@ VALUES ('a63f2338-b30a-4549-8a1d-2e31bf33541b', 'd84fca58-0738-45cd-b673-741bcbd
                         "list": {
                           "bind": "weather.daily"
                         },
-                        "field": "low"
+                        "field": "low",
+                        "where": {
+                          "op": "compare",
+                          "cmp": "gte",
+                          "args": [
+                            {
+                              "op": "format",
+                              "value": {
+                                "bind": "item.time"
+                              },
+                              "style": "dayOffset"
+                            },
+                            1
+                          ]
+                        },
+                        "limit": 8
                       },
                       "max": {
                         "op": "max",
                         "list": {
                           "bind": "weather.daily"
                         },
-                        "field": "high"
+                        "field": "high",
+                        "where": {
+                          "op": "compare",
+                          "cmp": "gte",
+                          "args": [
+                            {
+                              "op": "format",
+                              "value": {
+                                "bind": "item.time"
+                              },
+                              "style": "dayOffset"
+                            },
+                            1
+                          ]
+                        },
+                        "limit": 8
                       },
                       "value": {
                         "bind": "item.high"
@@ -3614,7 +3976,65 @@ VALUES ('a63f2338-b30a-4549-8a1d-2e31bf33541b', 'd84fca58-0738-45cd-b673-741bcbd
             "when": {
               "op": "not",
               "arg": {
-                "bind": "weather.daily.0"
+                "op": "or",
+                "args": [
+                  {
+                    "op": "compare",
+                    "cmp": "ne",
+                    "args": [
+                      {
+                        "op": "max",
+                        "list": {
+                          "bind": "weather.daily"
+                        },
+                        "field": "high",
+                        "where": {
+                          "op": "compare",
+                          "cmp": "gte",
+                          "args": [
+                            {
+                              "op": "format",
+                              "value": {
+                                "bind": "item.time"
+                              },
+                              "style": "dayOffset"
+                            },
+                            1
+                          ]
+                        }
+                      },
+                      null
+                    ]
+                  },
+                  {
+                    "op": "compare",
+                    "cmp": "ne",
+                    "args": [
+                      {
+                        "op": "min",
+                        "list": {
+                          "bind": "weather.daily"
+                        },
+                        "field": "low",
+                        "where": {
+                          "op": "compare",
+                          "cmp": "gte",
+                          "args": [
+                            {
+                              "op": "format",
+                              "value": {
+                                "bind": "item.time"
+                              },
+                              "style": "dayOffset"
+                            },
+                            1
+                          ]
+                        }
+                      },
+                      null
+                    ]
+                  }
+                ]
               }
             },
             "text": "No daily forecast"
@@ -3625,11 +4045,11 @@ VALUES ('a63f2338-b30a-4549-8a1d-2e31bf33541b', 'd84fca58-0738-45cd-b673-741bcbd
   ]
 }
 $widget$::jsonb);
-UPDATE haku_v1.widget_definitions SET previous_version_id = active_version_id, active_version_id = 'd84fca58-0738-45cd-b673-741bcbd105ca' WHERE id = 'a63f2338-b30a-4549-8a1d-2e31bf33541b';
+UPDATE haku_v1.widget_definitions SET previous_version_id = active_version_id, active_version_id = '383a176b-6fff-4bea-b747-e15c5529657a' WHERE id = 'a63f2338-b30a-4549-8a1d-2e31bf33541b';
 INSERT INTO haku_v1.widget_definitions (id, key) VALUES ('f6cb564c-71a7-4d06-b410-ba72eb12d293', 'haku.hourly');
 INSERT INTO haku_v1.widget_version_releases (definition_id, release) VALUES ('f6cb564c-71a7-4d06-b410-ba72eb12d293', '1.0.0');
 INSERT INTO haku_v1.widget_versions (definition_id, id, release, digest, artifact)
-VALUES ('f6cb564c-71a7-4d06-b410-ba72eb12d293', 'ac185191-a5d3-4d45-9b7b-438c1bc1036e', '1.0.0', '2e5922722b67baeef34ce6bee3e8090bf9bbbbc4d0b30c1e0241b67cac61f65e', $widget$
+VALUES ('f6cb564c-71a7-4d06-b410-ba72eb12d293', '9d10c8a8-3cf5-4c67-8569-fab6d1ea773b', '1.0.0', '4e7752a7018dcb5bf98841f3d07d2ae04a4dc81d5f0ce876d14323c27284be3f', $widget$
 {
   "formatVersion": 2,
   "key": "haku.hourly",
@@ -3943,6 +4363,9 @@ VALUES ('f6cb564c-71a7-4d06-b410-ba72eb12d293', 'ac185191-a5d3-4d45-9b7b-438c1bc
           {
             "type": "repeat",
             "gap": 0.5,
+            "when": {
+              "bind": "weather.hourly.0"
+            },
             "items": {
               "bind": "weather.hourly"
             },
@@ -4221,6 +4644,19 @@ VALUES ('f6cb564c-71a7-4d06-b410-ba72eb12d293', 'ac185191-a5d3-4d45-9b7b-438c1bc
                 }
               ]
             }
+          },
+          {
+            "type": "text",
+            "role": "label",
+            "lines": 1,
+            "color": "secondary",
+            "when": {
+              "op": "not",
+              "arg": {
+                "bind": "weather.hourly.0"
+              }
+            },
+            "text": "No hourly forecast"
           }
         ]
       }
@@ -4609,6 +5045,9 @@ VALUES ('f6cb564c-71a7-4d06-b410-ba72eb12d293', 'ac185191-a5d3-4d45-9b7b-438c1bc
             "axis": "horizontal",
             "gap": 0,
             "justify": "between",
+            "when": {
+              "bind": "weather.hourly.0"
+            },
             "items": {
               "bind": "weather.hourly"
             },
@@ -4877,6 +5316,19 @@ VALUES ('f6cb564c-71a7-4d06-b410-ba72eb12d293', 'ac185191-a5d3-4d45-9b7b-438c1bc
                 }
               ]
             }
+          },
+          {
+            "type": "text",
+            "role": "label",
+            "lines": 1,
+            "color": "secondary",
+            "when": {
+              "op": "not",
+              "arg": {
+                "bind": "weather.hourly.0"
+              }
+            },
+            "text": "No hourly forecast"
           }
         ]
       }
@@ -5302,6 +5754,9 @@ VALUES ('f6cb564c-71a7-4d06-b410-ba72eb12d293', 'ac185191-a5d3-4d45-9b7b-438c1bc
           {
             "type": "repeat",
             "gap": 1.5,
+            "when": {
+              "bind": "weather.hourly.0"
+            },
             "items": {
               "bind": "weather.hourly"
             },
@@ -5580,6 +6035,19 @@ VALUES ('f6cb564c-71a7-4d06-b410-ba72eb12d293', 'ac185191-a5d3-4d45-9b7b-438c1bc
                 }
               ]
             }
+          },
+          {
+            "type": "text",
+            "role": "label",
+            "lines": 1,
+            "color": "secondary",
+            "when": {
+              "op": "not",
+              "arg": {
+                "bind": "weather.hourly.0"
+              }
+            },
+            "text": "No hourly forecast"
           }
         ]
       }
@@ -5587,11 +6055,11 @@ VALUES ('f6cb564c-71a7-4d06-b410-ba72eb12d293', 'ac185191-a5d3-4d45-9b7b-438c1bc
   ]
 }
 $widget$::jsonb);
-UPDATE haku_v1.widget_definitions SET previous_version_id = active_version_id, active_version_id = 'ac185191-a5d3-4d45-9b7b-438c1bc1036e' WHERE id = 'f6cb564c-71a7-4d06-b410-ba72eb12d293';
+UPDATE haku_v1.widget_definitions SET previous_version_id = active_version_id, active_version_id = '9d10c8a8-3cf5-4c67-8569-fab6d1ea773b' WHERE id = 'f6cb564c-71a7-4d06-b410-ba72eb12d293';
 INSERT INTO haku_v1.widget_definitions (id, key) VALUES ('f0c5db06-b110-420b-b593-dc15837f1cc4', 'haku.daily');
 INSERT INTO haku_v1.widget_version_releases (definition_id, release) VALUES ('f0c5db06-b110-420b-b593-dc15837f1cc4', '1.0.0');
 INSERT INTO haku_v1.widget_versions (definition_id, id, release, digest, artifact)
-VALUES ('f0c5db06-b110-420b-b593-dc15837f1cc4', '7798420f-9271-4008-b218-7b55f782c270', '1.0.0', 'a0f2e442ee0f5ad6fd9f1e4b3448bf049b890ab8ef1dac2fb3d8c9603a4ab866', $widget$
+VALUES ('f0c5db06-b110-420b-b593-dc15837f1cc4', 'f717ce6c-f25f-4868-ba73-11d9d1ee57fe', '1.0.0', 'd1b02089460bd22c165e40c05a1ca0e1bd188a55cde2da6d203af71ca94e9ed0', $widget$
 {
   "formatVersion": 2,
   "key": "haku.daily",
@@ -5920,7 +6388,65 @@ VALUES ('f0c5db06-b110-420b-b593-dc15837f1cc4', '7798420f-9271-4008-b218-7b55f78
               ]
             },
             "when": {
-              "bind": "weather.daily.0"
+              "op": "or",
+              "args": [
+                {
+                  "op": "compare",
+                  "cmp": "ne",
+                  "args": [
+                    {
+                      "op": "max",
+                      "list": {
+                        "bind": "weather.daily"
+                      },
+                      "field": "high",
+                      "where": {
+                        "op": "compare",
+                        "cmp": "gte",
+                        "args": [
+                          {
+                            "op": "format",
+                            "value": {
+                              "bind": "item.time"
+                            },
+                            "style": "dayOffset"
+                          },
+                          1
+                        ]
+                      }
+                    },
+                    null
+                  ]
+                },
+                {
+                  "op": "compare",
+                  "cmp": "ne",
+                  "args": [
+                    {
+                      "op": "min",
+                      "list": {
+                        "bind": "weather.daily"
+                      },
+                      "field": "low",
+                      "where": {
+                        "op": "compare",
+                        "cmp": "gte",
+                        "args": [
+                          {
+                            "op": "format",
+                            "value": {
+                              "bind": "item.time"
+                            },
+                            "style": "dayOffset"
+                          },
+                          1
+                        ]
+                      }
+                    },
+                    null
+                  ]
+                }
+              ]
             },
             "items": {
               "bind": "weather.daily"
@@ -6255,7 +6781,65 @@ VALUES ('f0c5db06-b110-420b-b593-dc15837f1cc4', '7798420f-9271-4008-b218-7b55f78
             "when": {
               "op": "not",
               "arg": {
-                "bind": "weather.daily.0"
+                "op": "or",
+                "args": [
+                  {
+                    "op": "compare",
+                    "cmp": "ne",
+                    "args": [
+                      {
+                        "op": "max",
+                        "list": {
+                          "bind": "weather.daily"
+                        },
+                        "field": "high",
+                        "where": {
+                          "op": "compare",
+                          "cmp": "gte",
+                          "args": [
+                            {
+                              "op": "format",
+                              "value": {
+                                "bind": "item.time"
+                              },
+                              "style": "dayOffset"
+                            },
+                            1
+                          ]
+                        }
+                      },
+                      null
+                    ]
+                  },
+                  {
+                    "op": "compare",
+                    "cmp": "ne",
+                    "args": [
+                      {
+                        "op": "min",
+                        "list": {
+                          "bind": "weather.daily"
+                        },
+                        "field": "low",
+                        "where": {
+                          "op": "compare",
+                          "cmp": "gte",
+                          "args": [
+                            {
+                              "op": "format",
+                              "value": {
+                                "bind": "item.time"
+                              },
+                              "style": "dayOffset"
+                            },
+                            1
+                          ]
+                        }
+                      },
+                      null
+                    ]
+                  }
+                ]
               }
             },
             "text": "No daily forecast"
@@ -6361,7 +6945,65 @@ VALUES ('f0c5db06-b110-420b-b593-dc15837f1cc4', '7798420f-9271-4008-b218-7b55f78
               ]
             },
             "when": {
-              "bind": "weather.daily.0"
+              "op": "or",
+              "args": [
+                {
+                  "op": "compare",
+                  "cmp": "ne",
+                  "args": [
+                    {
+                      "op": "max",
+                      "list": {
+                        "bind": "weather.daily"
+                      },
+                      "field": "high",
+                      "where": {
+                        "op": "compare",
+                        "cmp": "gte",
+                        "args": [
+                          {
+                            "op": "format",
+                            "value": {
+                              "bind": "item.time"
+                            },
+                            "style": "dayOffset"
+                          },
+                          1
+                        ]
+                      }
+                    },
+                    null
+                  ]
+                },
+                {
+                  "op": "compare",
+                  "cmp": "ne",
+                  "args": [
+                    {
+                      "op": "min",
+                      "list": {
+                        "bind": "weather.daily"
+                      },
+                      "field": "low",
+                      "where": {
+                        "op": "compare",
+                        "cmp": "gte",
+                        "args": [
+                          {
+                            "op": "format",
+                            "value": {
+                              "bind": "item.time"
+                            },
+                            "style": "dayOffset"
+                          },
+                          1
+                        ]
+                      }
+                    },
+                    null
+                  ]
+                }
+              ]
             },
             "items": {
               "bind": "weather.daily"
@@ -6655,7 +7297,65 @@ VALUES ('f0c5db06-b110-420b-b593-dc15837f1cc4', '7798420f-9271-4008-b218-7b55f78
             "when": {
               "op": "not",
               "arg": {
-                "bind": "weather.daily.0"
+                "op": "or",
+                "args": [
+                  {
+                    "op": "compare",
+                    "cmp": "ne",
+                    "args": [
+                      {
+                        "op": "max",
+                        "list": {
+                          "bind": "weather.daily"
+                        },
+                        "field": "high",
+                        "where": {
+                          "op": "compare",
+                          "cmp": "gte",
+                          "args": [
+                            {
+                              "op": "format",
+                              "value": {
+                                "bind": "item.time"
+                              },
+                              "style": "dayOffset"
+                            },
+                            1
+                          ]
+                        }
+                      },
+                      null
+                    ]
+                  },
+                  {
+                    "op": "compare",
+                    "cmp": "ne",
+                    "args": [
+                      {
+                        "op": "min",
+                        "list": {
+                          "bind": "weather.daily"
+                        },
+                        "field": "low",
+                        "where": {
+                          "op": "compare",
+                          "cmp": "gte",
+                          "args": [
+                            {
+                              "op": "format",
+                              "value": {
+                                "bind": "item.time"
+                              },
+                              "style": "dayOffset"
+                            },
+                            1
+                          ]
+                        }
+                      },
+                      null
+                    ]
+                  }
+                ]
               }
             },
             "text": "No daily forecast"
@@ -7099,7 +7799,65 @@ VALUES ('f0c5db06-b110-420b-b593-dc15837f1cc4', '7798420f-9271-4008-b218-7b55f78
               ]
             },
             "when": {
-              "bind": "weather.daily.0"
+              "op": "or",
+              "args": [
+                {
+                  "op": "compare",
+                  "cmp": "ne",
+                  "args": [
+                    {
+                      "op": "max",
+                      "list": {
+                        "bind": "weather.daily"
+                      },
+                      "field": "high",
+                      "where": {
+                        "op": "compare",
+                        "cmp": "gte",
+                        "args": [
+                          {
+                            "op": "format",
+                            "value": {
+                              "bind": "item.time"
+                            },
+                            "style": "dayOffset"
+                          },
+                          1
+                        ]
+                      }
+                    },
+                    null
+                  ]
+                },
+                {
+                  "op": "compare",
+                  "cmp": "ne",
+                  "args": [
+                    {
+                      "op": "min",
+                      "list": {
+                        "bind": "weather.daily"
+                      },
+                      "field": "low",
+                      "where": {
+                        "op": "compare",
+                        "cmp": "gte",
+                        "args": [
+                          {
+                            "op": "format",
+                            "value": {
+                              "bind": "item.time"
+                            },
+                            "style": "dayOffset"
+                          },
+                          1
+                        ]
+                      }
+                    },
+                    null
+                  ]
+                }
+              ]
             },
             "items": {
               "bind": "weather.daily"
@@ -7434,7 +8192,65 @@ VALUES ('f0c5db06-b110-420b-b593-dc15837f1cc4', '7798420f-9271-4008-b218-7b55f78
             "when": {
               "op": "not",
               "arg": {
-                "bind": "weather.daily.0"
+                "op": "or",
+                "args": [
+                  {
+                    "op": "compare",
+                    "cmp": "ne",
+                    "args": [
+                      {
+                        "op": "max",
+                        "list": {
+                          "bind": "weather.daily"
+                        },
+                        "field": "high",
+                        "where": {
+                          "op": "compare",
+                          "cmp": "gte",
+                          "args": [
+                            {
+                              "op": "format",
+                              "value": {
+                                "bind": "item.time"
+                              },
+                              "style": "dayOffset"
+                            },
+                            1
+                          ]
+                        }
+                      },
+                      null
+                    ]
+                  },
+                  {
+                    "op": "compare",
+                    "cmp": "ne",
+                    "args": [
+                      {
+                        "op": "min",
+                        "list": {
+                          "bind": "weather.daily"
+                        },
+                        "field": "low",
+                        "where": {
+                          "op": "compare",
+                          "cmp": "gte",
+                          "args": [
+                            {
+                              "op": "format",
+                              "value": {
+                                "bind": "item.time"
+                              },
+                              "style": "dayOffset"
+                            },
+                            1
+                          ]
+                        }
+                      },
+                      null
+                    ]
+                  }
+                ]
               }
             },
             "text": "No daily forecast"
@@ -7876,6 +8692,67 @@ VALUES ('f0c5db06-b110-420b-b593-dc15837f1cc4', '7798420f-9271-4008-b218-7b55f78
           },
           {
             "type": "shape",
+            "when": {
+              "op": "or",
+              "args": [
+                {
+                  "op": "compare",
+                  "cmp": "ne",
+                  "args": [
+                    {
+                      "op": "max",
+                      "list": {
+                        "bind": "weather.daily"
+                      },
+                      "field": "high",
+                      "where": {
+                        "op": "compare",
+                        "cmp": "gte",
+                        "args": [
+                          {
+                            "op": "format",
+                            "value": {
+                              "bind": "item.time"
+                            },
+                            "style": "dayOffset"
+                          },
+                          1
+                        ]
+                      }
+                    },
+                    null
+                  ]
+                },
+                {
+                  "op": "compare",
+                  "cmp": "ne",
+                  "args": [
+                    {
+                      "op": "min",
+                      "list": {
+                        "bind": "weather.daily"
+                      },
+                      "field": "low",
+                      "where": {
+                        "op": "compare",
+                        "cmp": "gte",
+                        "args": [
+                          {
+                            "op": "format",
+                            "value": {
+                              "bind": "item.time"
+                            },
+                            "style": "dayOffset"
+                          },
+                          1
+                        ]
+                      }
+                    },
+                    null
+                  ]
+                }
+              ]
+            },
             "shape": "rule",
             "fill": "fillStrong"
           },
@@ -7899,7 +8776,65 @@ VALUES ('f0c5db06-b110-420b-b593-dc15837f1cc4', '7798420f-9271-4008-b218-7b55f78
               ]
             },
             "when": {
-              "bind": "weather.daily.0"
+              "op": "or",
+              "args": [
+                {
+                  "op": "compare",
+                  "cmp": "ne",
+                  "args": [
+                    {
+                      "op": "max",
+                      "list": {
+                        "bind": "weather.daily"
+                      },
+                      "field": "high",
+                      "where": {
+                        "op": "compare",
+                        "cmp": "gte",
+                        "args": [
+                          {
+                            "op": "format",
+                            "value": {
+                              "bind": "item.time"
+                            },
+                            "style": "dayOffset"
+                          },
+                          1
+                        ]
+                      }
+                    },
+                    null
+                  ]
+                },
+                {
+                  "op": "compare",
+                  "cmp": "ne",
+                  "args": [
+                    {
+                      "op": "min",
+                      "list": {
+                        "bind": "weather.daily"
+                      },
+                      "field": "low",
+                      "where": {
+                        "op": "compare",
+                        "cmp": "gte",
+                        "args": [
+                          {
+                            "op": "format",
+                            "value": {
+                              "bind": "item.time"
+                            },
+                            "style": "dayOffset"
+                          },
+                          1
+                        ]
+                      }
+                    },
+                    null
+                  ]
+                }
+              ]
             },
             "items": {
               "bind": "weather.daily"
@@ -8236,7 +9171,65 @@ VALUES ('f0c5db06-b110-420b-b593-dc15837f1cc4', '7798420f-9271-4008-b218-7b55f78
             "when": {
               "op": "not",
               "arg": {
-                "bind": "weather.daily.0"
+                "op": "or",
+                "args": [
+                  {
+                    "op": "compare",
+                    "cmp": "ne",
+                    "args": [
+                      {
+                        "op": "max",
+                        "list": {
+                          "bind": "weather.daily"
+                        },
+                        "field": "high",
+                        "where": {
+                          "op": "compare",
+                          "cmp": "gte",
+                          "args": [
+                            {
+                              "op": "format",
+                              "value": {
+                                "bind": "item.time"
+                              },
+                              "style": "dayOffset"
+                            },
+                            1
+                          ]
+                        }
+                      },
+                      null
+                    ]
+                  },
+                  {
+                    "op": "compare",
+                    "cmp": "ne",
+                    "args": [
+                      {
+                        "op": "min",
+                        "list": {
+                          "bind": "weather.daily"
+                        },
+                        "field": "low",
+                        "where": {
+                          "op": "compare",
+                          "cmp": "gte",
+                          "args": [
+                            {
+                              "op": "format",
+                              "value": {
+                                "bind": "item.time"
+                              },
+                              "style": "dayOffset"
+                            },
+                            1
+                          ]
+                        }
+                      },
+                      null
+                    ]
+                  }
+                ]
               }
             },
             "text": "No daily forecast"
@@ -8247,7 +9240,7 @@ VALUES ('f0c5db06-b110-420b-b593-dc15837f1cc4', '7798420f-9271-4008-b218-7b55f78
   ]
 }
 $widget$::jsonb);
-UPDATE haku_v1.widget_definitions SET previous_version_id = active_version_id, active_version_id = '7798420f-9271-4008-b218-7b55f782c270' WHERE id = 'f0c5db06-b110-420b-b593-dc15837f1cc4';
+UPDATE haku_v1.widget_definitions SET previous_version_id = active_version_id, active_version_id = 'f717ce6c-f25f-4868-ba73-11d9d1ee57fe' WHERE id = 'f0c5db06-b110-420b-b593-dc15837f1cc4';
 ALTER TABLE haku_v1.widget_definitions ADD CONSTRAINT builtin_widgets_are_active
 CHECK (key NOT LIKE 'haku.%' OR (NOT retired AND active_version_id IS NOT NULL));
 

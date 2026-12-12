@@ -60,7 +60,7 @@ export type V2Expression =
   /** True when the list holds the value; a missing or non-list `list` is false. */
   | { op: 'includes'; list: V2Expression; value: V2Expression }
   /** The smallest or largest number in a list, or in a field of its items: a week's lowest low. Null when there is none. */
-  | { op: 'min' | 'max'; list: V2Expression; field?: string }
+  | { op: 'min' | 'max'; list: V2Expression; field?: string; where?: V2Expression; limit?: number }
   /**
    * `minutes` is whole minutes from now until a time, for countdowns such as "20 MIN TO GO"; `hour` is the hour alone, as an
    * hourly forecast labels its columns (08, or 8 AM); `elapsed` is how long ago a time was, short: 12 min, 3 hr, 2 days.
@@ -106,7 +106,8 @@ const expression: z.ZodType<V2Expression> = z.lazy(() => z.union([
   z.strictObject({ op: z.literal('default'), args: z.tuple([expression, expression]) }),
   z.strictObject({ op: z.literal('join'), args: z.array(expression).min(2).max(8), separator: z.string().max(16) }),
   z.strictObject({ op: z.literal('includes'), list: expression, value: expression }),
-  z.strictObject({ op: z.enum(['min', 'max']), list: expression, field: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/).optional() }),
+  // where (with item and index in scope) and limit keep part of the list first, as a repeat does: the days a list shows.
+  z.strictObject({ op: z.enum(['min', 'max']), list: expression, field: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/).optional(), where: expression.optional(), limit: z.int().min(1).max(v2WidgetBudgets.maxRepeatItems).optional() }),
   z.strictObject({
     op: z.literal('format'), value: expression, style: z.enum(['number', 'percent', 'date', 'time', 'hour', 'hourOfDay', 'duration', 'relative', 'minutes', 'elapsed', 'capitalize', 'day', 'weekday', 'dayOffset']),
     // pad: 2 left-pads a one-digit result with a figure space (U+2007), which renderers draw as a hidden digit, so a column
@@ -708,6 +709,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
       if (expr.op === 'min' || expr.op === 'max') {
         const schema = visit(expr.list, [...at, 'list'])
         if (expr.list === null || typeof expr.list !== 'object' || (schema !== undefined && schema.type !== 'array')) invalid([...at, 'list'], `${expr.op} needs a list.`)
+        if (expr.where !== undefined) checkExpression(expr.where, [...at, 'where'], { ...ctx, inRepeat: true, item: schema?.type === 'array' ? schema.items : undefined, itemSource: undefined })
         return
       }
       if (expr.op === 'includes') {

@@ -13,8 +13,8 @@ test.describe("Weather widgets", () => {
       await page.goto(`${display}?weather&theme=${theme}`)
       const board = page.locator(`[data-board="weather-${theme}"]`)
       const tile = (key: string, footprint: string, place: string) => board.locator(`[data-tile="haku.${key}:${footprint}:${place}"]`)
-      // 12 sizes across the four widgets, each for six places.
-      await expect(board.locator("[data-tile]")).toHaveCount(72)
+      // 12 sizes across the four widgets, each for seven places.
+      await expect(board.locator("[data-tile]")).toHaveCount(84)
       // Hours read 08:00 on a 24-hour clock and 8 AM on a 12-hour one in lists; bare hours in rows.
       await expect(tile("hourly", "2x2", "Singapore")).toContainText("08:00")
       await expect(tile("hourly", "2x2", "Singapore 12h")).toContainText(/8\sAM/)
@@ -27,6 +27,8 @@ test.describe("Weather widgets", () => {
       await expect(tile("forecast", "4x6", "Singapore").locator(".hd2-stack[data-repeat][data-axis='vertical'] > *")).toHaveCount(8)
       await expect(tile("daily", "4x2", "No daily")).toContainText("No daily forecast")
       await expect(tile("forecast", "4x4", "No daily")).toContainText("No daily forecast")
+      await expect(tile("hourly", "2x4", "No hourly")).toContainText("No hourly forecast")
+      await expect(tile("forecast", "4x4", "No hourly").locator(".hd2-shape")).toHaveCount(1)
       // A one-digit hour is padded with a hidden digit, so 8 AM and 10 AM are the same width.
       const hours = tile("hourly", "2x4", "Singapore 12h").locator(".hd2-text[data-tabular]").filter({ hasText: /AM/ })
       const widths = await hours.evaluateAll(nodes => nodes.map(node => Math.round(node.getBoundingClientRect().width)))

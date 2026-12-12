@@ -1,7 +1,7 @@
 // /display/fixture?weather&theme=solid-dark draws the four weather widgets (ADR-033 amendment, December 2026) at every size:
 // Weather (now), Hourly, Daily and Forecast. Singapore (rain later, °C), Phoenix (clear, °F, three-digit highs) and London
 // (one- and two-digit and negative numbers), each on a 24-hour clock; Singapore again on a 12-hour clock (&clock=12 shows
-// only that); and short data: three hours, four days ahead and no daily forecast.
+// only that); and short data: three hours, four days ahead, no daily forecast and no hourly forecast.
 // &only=Hourly,Daily limits the groups.
 import type { V1RuntimeWidgetState, V2WidgetPackage } from '@haku/contracts'
 import { defaultDisplayStyle, StyledSurface, WidgetV2, type DisplayStyle, type DisplayWidget } from '@haku/renderer-react'
@@ -40,11 +40,13 @@ const london = {
 // Short data: a late evening with three hours left and four days ahead; and a source with no daily forecast.
 const short = { ...singapore, location: 'Short data', rainAt: null, hourly: singapore.hourly.slice(0, 3), daily: singapore.daily.slice(0, 5) }
 const noDaily = { ...london, location: 'No daily', daily: undefined }
+// A daily-only source (some Home Assistant integrations give no hourly forecast).
+const noHourly = { ...singapore, location: 'No hourly', rainAt: null, hourly: [] }
 
 type Place = { name: string; value: object; locale?: string }
 const places: Place[] = [
   { name: 'Singapore', value: singapore }, { name: 'Singapore 12h', value: singapore, locale: 'en-US' },
-  { name: 'Phoenix', value: phoenix }, { name: 'London', value: london }, { name: 'Short', value: short }, { name: 'No daily', value: noDaily },
+  { name: 'Phoenix', value: phoenix }, { name: 'London', value: london }, { name: 'Short', value: short }, { name: 'No daily', value: noDaily }, { name: 'No hourly', value: noHourly },
 ]
 const groups: { name: string; pkg: V2WidgetPackage }[] = [
   { name: 'Weather', pkg: weather.package }, { name: 'Hourly', pkg: hourly.package }, { name: 'Daily', pkg: daily.package }, { name: 'Forecast', pkg: forecast.package },
