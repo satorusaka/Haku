@@ -79,7 +79,7 @@ export function SettingField({ name, declaration, value, onChange, context }: {
 }) {
   const labelId = `editor-setting-${name}`
   switch (declaration.kind) {
-    case "toggle": return <label className="flex min-h-8 items-center justify-between gap-3 wrap-anywhere">
+    case "toggle": case "background": return <label className="flex min-h-8 items-center justify-between gap-3 wrap-anywhere">
       {declaration.label}
       <Switch checked={value === true} onCheckedChange={checked => onChange(checked === true)} />
     </label>

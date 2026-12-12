@@ -324,3 +324,17 @@ test('a forecast reads the week\'s span with min and max, and names days by week
   assert.equal(evaluate({ op: 'min', list: { bind: 'weather.gone' } }, scope), null)
   assert.equal(evaluate({ op: 'format', value: new Date(2026, 11, 10, 12).toISOString(), style: 'weekday' }, scope), 'Thu')
 })
+
+test('a bare tile takes its text colours from the backdrop, not the appearance (ADR-032 amendment, bare tiles)', () => {
+  const dark = styleVariables({ ...defaultDisplayStyle, appearance: 'dark' })
+  assert.equal(dark['--hd2-bare-primary'], dark['--hd2-primary'])
+  const onLight = styleVariables({ ...defaultDisplayStyle, appearance: 'dark', backdrop: 'light' })
+  assert.equal(onLight['--hd2-bare-primary'], styleVariables({ ...defaultDisplayStyle, appearance: 'light' })['--hd2-primary'])
+  assert.match(onLight['--hd2-bare-halo'], /#ffffff/)
+  assert.equal(styleVariables({ ...defaultDisplayStyle, backdrop: 'dark', lowPower: true })['--hd2-bare-halo'].split(', ').length, 1)
+  const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8')
+  const rule = css.match(/\.hd2\[data-bare\] \{([^}]*)\}/)?.[1] ?? ''
+  for (const part of ['background: none', 'box-shadow: none', 'backdrop-filter: none', 'text-shadow: var(--hd2-bare-halo)']) assert.ok(rule.includes(part), part)
+  assert.ok(!/padding/.test(rule), 'a bare tile keeps its inset')
+  assert.match(css, /\.hd2\[data-bare\]::before \{ content: none; \}/)
+})

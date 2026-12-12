@@ -1,6 +1,8 @@
 import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import type { V1Background } from '@haku/contracts'
-import { renditionWidth, shaderAnimates, shaderColors, shaderFallback, type ShaderBackground } from './background.ts'
+import { backdropTone, renditionWidth, shaderAnimates, shaderColors, shaderFallback, type ShaderBackground } from './background.ts'
+import type { Appearance, DisplayStyle } from './style.ts'
+import { useImageColor } from './widget.tsx'
 import { useDisplayStyle } from './surface.tsx'
 
 /** Where the host loads an image rendition from: the runtime route on a display, the Studio route in Studio. */
@@ -22,6 +24,17 @@ export function DisplayBackground({ background, sizeCssPx, imageUrl, paused }: {
   if (background.type === 'solid') return <div className="hd-background" style={{ backgroundColor: background.color }} />
   if (background.type === 'image') return <ImageBackground background={background} sizeCssPx={sizeCssPx} imageUrl={imageUrl} />
   return <ShaderLayer background={background} paused={paused} />
+}
+
+/**
+ * Whether a page background is light or dark behind bare tiles (ADR-032 amendment, bare tiles). An image is read at the
+ * smallest rendition for its average colour (the same sampler as album artwork).
+ */
+export function useBackdropTone(background: V1Background | null | undefined, imageUrl: BackgroundImageUrl | undefined,
+  style: Pick<DisplayStyle, 'appearance' | 'keyColor'>): Appearance {
+  const src = background?.type === 'image' ? imageUrl?.(background.imageId, 640) : undefined
+  const sampled = useImageColor(src || undefined)
+  return backdropTone(background, style.appearance, style.keyColor, sampled)
 }
 
 function ImageBackground({ background, sizeCssPx, imageUrl }: {
