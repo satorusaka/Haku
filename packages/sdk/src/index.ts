@@ -59,12 +59,15 @@ export const match = (value: Expr, cases: Record<string, string | number | boole
   ({ op: 'match', value, cases, ...(otherwise === undefined ? {} : { otherwise }) })
 export const scale = (value: Expr, domain: [number, number], steps: number): Expr => ({ op: 'scale', value, domain, steps })
 export const format = {
-  number: (value: Expr, options: { digits?: Expr; unit?: string } = {}): Expr => ({ op: 'format', value, style: 'number', ...options }),
+  /** pad: 2 pads a one-digit result to the width of two digits, so a column lines up on the last digit. */
+  number: (value: Expr, options: { digits?: Expr; unit?: string; pad?: 2 } = {}): Expr => ({ op: 'format', value, style: 'number', ...options }),
   percent: (value: Expr, options: { digits?: number } = {}): Expr => ({ op: 'format', value, style: 'percent', ...options }),
   date: (value: Expr): Expr => ({ op: 'format', value, style: 'date' }),
   time: (value: Expr): Expr => ({ op: 'format', value, style: 'time' }),
   /** The hour alone as two digits, without AM or PM: 20 on a 24-hour clock, 08 on a 12-hour one. */
   hour: (value: Expr): Expr => ({ op: 'format', value, style: 'hour' }),
+  /** The hour on the locale's clock: 8 AM on a 12-hour clock, 08:00 on a 24-hour one. pad: 2 pads 8 AM to the width of 10 AM. */
+  hourOfDay: (value: Expr, options: { pad?: 2 } = {}): Expr => ({ op: 'format', value, style: 'hourOfDay', ...options }),
   duration: (value: Expr): Expr => ({ op: 'format', value, style: 'duration' }),
   relative: (value: Expr): Expr => ({ op: 'format', value, style: 'relative' }),
   /** Whole minutes from now until a time. */

@@ -990,3 +990,31 @@ test('multi-resource inputs combine only capabilities with a combine rule, and c
   assert.ok(paths(lights).includes('inputs.light.multiple'))
   assert.ok(messages(lights).includes('Controls act on one resource; this input combines several.'))
 })
+
+// Weather widgets (Now, Hourly, Daily, Forecast): flush lists, medium list glyphs, tabular text, hour-of-day labels, digit pads.
+const weatherWith = root => ({ ...light, key: 'example.weather', inputs: { weather: { capability: 'weather.forecast.v1' } }, layouts: [{ footprint: '2x2', root }] })
+const hourRepeat = extra => ({ type: 'repeat', items: { bind: 'weather.hourly' }, limit: 6, axis: 'horizontal', template: { type: 'text', text: { op: 'format', value: { bind: 'item.time' }, style: 'hour' }, role: 'caption' }, ...extra })
+
+test('repeat takes justify', () => {
+  assert.equal(v2WidgetPackageSchema.safeParse(weatherWith(hourRepeat({ justify: 'between' }))).success, true)
+  for (const justify of ['start', 'center', 'end']) assert.equal(v2WidgetPackageSchema.safeParse(weatherWith(hourRepeat({ justify }))).success, true)
+  assert.deepEqual(paths(v2WidgetPackageSchema.safeParse(weatherWith(hourRepeat({ justify: 'around' })))), ['layouts.0.root.justify'])
+})
+
+test('icon size medium', () => {
+  assert.equal(v2WidgetPackageSchema.safeParse(weatherWith({ type: 'icon', icon: { name: 'sun' }, size: 'medium' })).success, true)
+  assert.equal(v2WidgetPackageSchema.safeParse(weatherWith({ type: 'icon', icon: { name: 'sun' }, size: 'large' })).success, false)
+})
+
+test('text tabular', () => {
+  assert.equal(v2WidgetPackageSchema.safeParse(weatherWith({ type: 'text', text: { bind: 'weather.temperature' }, role: 'label', tabular: true })).success, true)
+})
+
+test('format hourOfDay and pad', () => {
+  const text = value => ({ type: 'text', text: value, role: 'label' })
+  assert.equal(v2WidgetPackageSchema.safeParse(weatherWith(text({ op: 'format', value: { bind: 'weather.rainAt' }, style: 'hourOfDay', pad: 2 }))).success, true)
+  assert.equal(v2WidgetPackageSchema.safeParse(weatherWith(text({ op: 'format', value: { bind: 'weather.temperature' }, style: 'number', digits: 0, pad: 2 }))).success, true)
+  const percent = v2WidgetPackageSchema.safeParse(weatherWith(text({ op: 'format', value: { bind: 'weather.humidity' }, style: 'percent', pad: 2 })))
+  assert.equal(percent.success, false)
+  assert.ok(messages(percent).some(message => message.includes('pad')), messages(percent).join('; '))
+})
