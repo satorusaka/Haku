@@ -9,9 +9,11 @@ import { bind, setting, templates } from '@haku/sdk'
 
 const { Button, IconSwitch, Media, Mode, only, Readout, Slider, Stepper, Switch } = templates
 
-/** A Weather package tinted by its condition, as the built-in is. */
+/** A weather package tinted by its condition, as the built-ins are: Weather (now) at 2×2, the Hourly forecast at 4×2. */
 const weatherPkg = (footprint: '2x2' | '4x2'): V2WidgetPackage => ({
-  ...pkg('weather', 'weather.forecast.v1', only(templates.Weather({ input: 'x', name: setting('label') }), footprint)),
+  ...pkg('weather', 'weather.forecast.v1', footprint === '2x2'
+    ? only(templates.WeatherNow({ input: 'x', name: setting('label') }), '2x2')
+    : only(templates.HourlyForecast({ input: 'x', name: setting('label') }), '4x2')),
   palette: templates.weatherPalette, container: templates.weatherContainer('x'),
 })
 /** A weather.forecast.v1 report with hours as [hour, temperature] in the display's local time. */
