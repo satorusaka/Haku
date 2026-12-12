@@ -3,7 +3,7 @@
 import type { V1RuntimeWidgetState, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
 import { defaultDisplayStyle, StyledSurface, WidgetV2, type DisplayStyle, type DisplayWidget } from '@haku/renderer-react'
 import {
-  and, Bar, bind, Caption, defineWidget, fallback, format, gte, HStack, item, join, Label, match, max, min, not, Repeat, Shape, setting, Spacer,
+  and, Bar, bind, lte, Caption, defineWidget, fallback, format, gte, HStack, item, join, Label, match, max, min, not, Repeat, Shape, setting, Spacer,
   templates, text, Text, VStack,
 } from '@haku/sdk'
 import { forecast } from '@haku/sdk/builtins'
@@ -20,7 +20,7 @@ const ahead = gte(format.dayOffset(item('time')), 1)
 // Round 5: ?filled swaps every weather glyph for the smaller filled variant.
 const filledParam = new URLSearchParams(globalThis.location?.search ?? '').get('filled')
 const wxIcon = (condition: Parameters<typeof templates.weatherIcon>[0]): V2WidgetNode[] => templates.weatherIcon(condition)
-  .map(node => filledParam === null ? node : { ...node, fill: true, ...(filledParam === 'regular' ? {} : { size: 'small' }) } as V2WidgetNode)
+  .map(node => filledParam === 'outline' ? node : { ...node, fill: true, ...(filledParam === 'small' ? { size: 'small' } : {}) } as V2WidgetNode)
 const f = (p: string) => bind(`weather.${p}`)
 const deg = (v: Parameters<typeof format.number>[0]) => format.number(v, { digits: 0, unit: '°' })
 const place = fallback(f('location'), setting('label'))
@@ -126,12 +126,13 @@ const days = (rows: [string, number, number, number][]) => rows.map(([condition,
 const singapore = {
   location: 'Singapore', condition: 'partly-cloudy', temperature: 26, unit: '°C', high: 32, low: 25, humidity: 78, rainAt: new Date(2026, 11, 12, 13).toISOString(),
   hourly: hourly(8, [['partly-cloudy', 27, 10], ['cloudy', 28, 20], ['partly-cloudy', 29, 20], ['partly-cloudy', 30, 30], ['rainy', 31, 60], ['rainy', 30, 70]]),
-  daily: days([['partly-cloudy', 32, 25, 30], ['rainy', 32, 26, 80], ['rainy', 31, 25, 70], ['lightning-rainy', 30, 24, 90], ['cloudy', 31, 25, 40], ['sunny', 33, 26, 10], ['partly-cloudy', 32, 25, 20]]),
+  daily: days([['partly-cloudy', 32, 25, 30], ['rainy', 32, 26, 80], ['rainy', 31, 25, 70], ['lightning-rainy', 30, 24, 90], ['cloudy', 31, 25, 40], ['sunny', 33, 26, 10], ['partly-cloudy', 32, 25, 20],
+    ['rainy', 31, 25, 60], ['partly-cloudy', 32, 26, 20], ['sunny', 33, 26, 10]]),
 }
 const phoenix = {
   location: 'Phoenix', condition: 'sunny', temperature: 58, unit: '°F', high: 71, low: 46, humidity: 20, rainAt: null,
   hourly: hourly(8, [['sunny', 52, 0], ['sunny', 56, 0], ['sunny', 60, 0], ['sunny', 63, 0], ['partly-cloudy', 66, 0], ['sunny', 69, 0]]),
-  daily: days([['sunny', 71, 46, 0], ['sunny', 74, 48, 0], ['partly-cloudy', 69, 45, 10], ['windy', 63, 41, 0], ['sunny', 66, 43, 0], ['clear-night', 70, 47, 0], ['sunny', 72, 48, 0]]),
+  daily: days([['sunny', 71, 46, 0], ['sunny', 74, 48, 0], ['partly-cloudy', 69, 45, 10], ['windy', 63, 41, 0], ['sunny', 66, 43, 0], ['clear-night', 70, 47, 0], ['sunny', 72, 48, 0], ['partly-cloudy', 68, 46, 10], ['sunny', 70, 45, 0], ['sunny', 73, 47, 0]]),
 }
 
 type Row = { label: string; pkg: V2WidgetPackage; footprints: string[] }
@@ -197,10 +198,11 @@ const hourRow = HStack([
   ...wxIcon(item('condition')),
   Label(deg(item('temperature')), { lines: 1, grow: true, align: 'end' } as never),
 ], { gap: 2 })
+// Equal halves, so the temperatures' width never moves the glyph column.
 const dayRowCompact = HStack([
   HStack([VStack([Label(dayName, { lines: 1 })], { gap: 0, grow: true, align: 'start' }), glyphColumn(false)], { gap: 0, grow: true }),
-  Label(deg(item('high')), { lines: 1 }), Label(deg(item('low')), { lines: 1, color: 'secondary' }),
-], { gap: 1.5 })
+  HStack([Label(deg(item('high')), { lines: 1 }), Label(deg(item('low')), { lines: 1, color: 'secondary' })], { gap: 1.5, grow: true, justify: 'end' }),
+], { gap: 1 })
 const dayColChance = VStack([
   Caption(dayName, { lines: 1, color: 'secondary' }),
   ...wxIcon(item('condition')),
@@ -231,11 +233,19 @@ const opts: Opt[] = [
   { size: '2x4', option: 'A', note: 'Now + 5 days (from tomorrow)', layout: VStack([nowTall, rule, Repeat('weather.daily', 5, dayRowCompact, { gap: 1.5, where: ahead })], { gap: 3 }) },
   { size: '2x4', option: 'B', note: 'Now + 6 hours, centred columns', layout: VStack([nowTall, rule, Repeat('weather.hourly', 6, hourRowCentred, { gap: 1.5 })], { gap: 3 }) },
   // 4×4 (round 1)
-  { size: '4x4', option: 'A', note: 'Header, hours, 5 days', layout: VStack([header, rule, hours(true), rule, Repeat('weather.daily', 5, dayRow, { gap: 1, where: ahead })], { gap: 3.5 }) },
+  { size: '4x4', option: 'A', note: 'Header, hours, 4 days', layout: VStack([header, rule, hours(true), rule, Repeat('weather.daily', 4, dayRow, { gap: 1.5, where: ahead })], { gap: 3.5, justify: 'between' }) },
   // 6×3
-  { size: '6x3', option: 'B', note: 'Header, then 6 day columns with rain', layout: VStack([header, rule, Repeat('weather.daily', 6, dayColChance, { axis: 'horizontal', gap: 0, justify: 'between', where: ahead } as never)], { gap: 3, justify: 'between' }) },
+  { size: '6x3', option: 'B', note: 'Header, 6 day columns', layout: VStack([header, rule, Repeat('weather.daily', 6, dayColChance, { axis: 'horizontal', gap: 0, justify: 'between', where: ahead } as never)], { gap: 3, justify: 'between' }) },
+  { size: '6x3', option: 'D', note: 'Header, 8 day columns', layout: VStack([header, rule, Repeat('weather.daily', 8, dayColChance, { axis: 'horizontal', gap: 0, justify: 'between', where: ahead } as never)], { gap: 3, justify: 'between' }) },
+  { size: '6x3', option: 'E', note: 'Header, 8 days as rows in two columns', layout: VStack([header, rule,
+    HStack([
+      Repeat('weather.daily', 4, dayRow, { gap: 1.5, grow: true, where: and(gte(format.dayOffset(item('time')), 1), lte(format.dayOffset(item('time')), 4)) } as never),
+      Repeat('weather.daily', 4, dayRow, { gap: 1.5, grow: true, where: gte(format.dayOffset(item('time')), 5) } as never),
+    ], { gap: 6, align: 'start' })], { gap: 3, justify: 'between' }) },
   // 4×6
   { size: '4x6', option: 'A', note: 'Header, hours, 6 days', layout: VStack([header, rule, hours(true), rule, Repeat('weather.daily', 6, dayRow, { gap: 2, where: ahead })], { gap: 3.5, justify: 'between' }) },
+  { size: '4x6', option: 'D', note: 'Header, hours, 8 days', layout: VStack([header, rule, hours(true), rule, Repeat('weather.daily', 8, dayRow, { gap: 1.5, where: ahead })], { gap: 3, justify: 'between' }) },
+  { size: '4x6', option: 'E', note: 'Header, hours, 9 days', layout: VStack([header, rule, hours(true), rule, Repeat('weather.daily', 9, dayRow, { gap: 1, where: ahead })], { gap: 3, justify: 'between' }) },
 ]
 const optPackage = (o: Opt): V2WidgetPackage => defineWidget({
   key: 'haku.weather', release: `2.0.0-${o.size}-${o.option}`, title: 'Weather',
