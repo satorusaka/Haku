@@ -60,12 +60,14 @@ test('the daily forecast is today and the days after, one a day, each timed at m
     { datetime: '2026-12-01T16:00:00+00:00', condition: 'partlycloudy', temperature: 33, templow: 26, precipitation_probability: 20.4 },
     { datetime: '2026-11-30T16:00:00+00:00', condition: 'rainy', temperature: 32, templow: 25, precipitation_probability: 80 },
     { datetime: '2026-12-01T04:00:00+00:00', condition: 'sunny', temperature: 40, templow: 30 }, // a second entry for 1 Dec
-    ...Array.from({ length: 8 }, (_, index) => ({
+    ...Array.from({ length: 12 }, (_, index) => ({
       datetime: new Date(Date.parse('2026-12-02T16:00:00Z') + index * 86400000).toISOString(), condition: 'cloudy', temperature: 31, templow: 25,
     })),
   ])
   const report = weatherReport(home('rainy'), null, daily, '°C', 'Asia/Singapore', now)
-  assert.equal(report.daily.length, 7)
+  // Today and up to 9 days after, so the 8-day lists fill without Today.
+  assert.equal(report.daily.length, 10)
+  assert.equal(report.daily.at(-1).time, '2026-12-10T04:00:00.000Z')
   assert.deepEqual(report.daily.slice(0, 3), [
     { time: '2026-12-01T04:00:00.000Z', condition: 'rainy', high: 32, low: 25, precipitation: 80 },
     { time: '2026-12-02T04:00:00.000Z', condition: 'partly-cloudy', high: 33, low: 26, precipitation: 20 },
