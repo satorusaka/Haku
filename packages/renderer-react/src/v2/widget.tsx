@@ -213,11 +213,14 @@ export function renderNode(node: V2WidgetNode, context: Context, path: string): 
       // A line showing the widget's status takes the status tone (a red dot for Rejected, amber for Stale).
       const tone = isStatusBind(node.text) && context.scope.status ? context.statusTone : undefined
       const lines = node.lines ?? (node.role === 'body' ? 6 : node.role === 'title' ? 2 : 1)
-      return <span key={path} {...common} className="hd2-text" data-role={node.role} data-status-tone={tone} data-overflow={node.overflow} data-case={node.case} title={text} style={{
+      // A format's pad (a leading figure space) draws as a hidden digit, so "8 AM" keeps the width of "10 AM".
+      const pad = text.startsWith('\u2007')
+      return <span key={path} {...common} className="hd2-text" data-role={node.role} data-status-tone={tone} data-overflow={node.overflow} data-case={node.case} data-tabular={node.tabular || undefined} title={pad ? text.slice(1) : text} style={{
         color: resolveColor(node.color, context, node.accent), fontWeight: node.weight === 'bold' ? 650 : node.weight === 'medium' ? 500 : role.weight,
         WebkitLineClamp: node.role === 'title' && node.lines === 2 ? 'var(--hd2-name-lines, 2)' : lines,
       }}>{node.overflow === 'marquee'
         ? <Marquee key={text} text={text} />
+        : pad ? <><span className="hd2-pad" aria-hidden="true">0</span>{text.slice(1)}</>
         : <Transition kind={node.transition} value={text}>{text}</Transition>}</span>
     }
     case 'value': {

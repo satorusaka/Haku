@@ -39,7 +39,7 @@ const holdGesture = { onPointerDown: (event: PointerEvent) => event.stopPropagat
 /**
  * A named 24-unit Material icon or a bundled SVG with its own viewBox.
  */
-export function Icon({ data, weight = 'regular', label, color, size, switchCue, viewBox }: { data: IconData | string | undefined; weight?: IconWeight; label?: string; color?: string; size?: 'small'; switchCue?: boolean; viewBox?: string }) {
+export function Icon({ data, weight = 'regular', label, color, size, switchCue, viewBox }: { data: IconData | string | undefined; weight?: IconWeight; label?: string; color?: string; size?: 'small' | 'medium'; switchCue?: boolean; viewBox?: string }) {
   if (!data) return null
   // Named Material glyphs leave a 1×1 switch's state to its surface or chip (ADR-037). Bundled assets
   // and the always-filled transport glyphs cannot change, so they keep the small on-state check.
@@ -184,7 +184,7 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
     }
     case 'repeat': {
       const entries = repeatEntries(node, context.manifest, context.scope)
-      return <div key={path} {...common} className="hd2-stack" data-axis={node.axis ?? 'vertical'} data-repeat="" style={gapStyle(node.gap, 1)}>
+      return <div key={path} {...common} className="hd2-stack" data-axis={node.axis ?? 'vertical'} data-repeat="" data-justify={node.justify} style={gapStyle(node.gap, 1)}>
         {entries.flatMap((entry, position) => {
           const scope = within(context, entry.item, entry.index, entry)
           const row = renderNode(node.template, scope, `${path}.${entry.index}`)
