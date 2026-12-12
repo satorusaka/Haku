@@ -1233,7 +1233,7 @@ test("Account Settings revokes browser sessions and manages password and OpenID 
     const changePassword = accountPage.getByRole("button", { name: "Change password…", exact: true })
     await expect(changePassword).toBeVisible()
     await expect(changePassword.locator("svg")).toHaveCount(0)
-    const currentSession = list.getByRole("listitem").filter({ hasText: "Current session" })
+    const currentSession = list.getByRole("listitem").filter({ hasText: "This browser" })
     await capture(accountPage, info, "account-actions-phone")
     await expect.poll(() => currentSession.evaluate(row => {
       const description = row.firstElementChild?.getBoundingClientRect()
@@ -1260,7 +1260,7 @@ test("Account Settings revokes browser sessions and manages password and OpenID 
     await expect(accountPage.getByRole("heading", { name: "Account settings", level: 1 })).toBeVisible()
 
     if (issuer) {
-      await accountPage.getByRole("button", { name: "Link OpenID Connect…", exact: true }).click()
+      await accountPage.getByRole("button", { name: "Link…", exact: true }).click()
       const link = accountPage.getByRole("dialog", { name: "Link OpenID Connect" })
       await link.getByLabel("Current password").fill(newPassword)
       await link.getByRole("button", { name: "Continue to provider" }).click()
@@ -1270,7 +1270,7 @@ test("Account Settings revokes browser sessions and manages password and OpenID 
       await accountPage.getByRole("button", { name: "Sign-in", exact: true }).click()
       await accountPage.getByRole("button", { name: "Continue", exact: true }).click()
       await expect(accountPage.getByText("OpenID Connect linked.", { exact: true })).toBeVisible()
-      const unlinkAction = accountPage.getByRole("button", { name: "Unlink OpenID Connect…", exact: true })
+      const unlinkAction = accountPage.getByRole("button", { name: "Unlink…", exact: true })
       await expect(unlinkAction).toBeVisible()
       expect(await unlinkAction.evaluate(button => {
         const column = button.closest("dd")
@@ -1287,7 +1287,7 @@ test("Account Settings revokes browser sessions and manages password and OpenID 
       await accountPage.getByLabel("Username").fill(credentials.username)
       await accountPage.getByLabel("Password", { exact: true }).fill(newPassword)
       await accountPage.getByRole("button", { name: "Sign in", exact: true }).click()
-      await expect(accountPage.getByRole("button", { name: "Link OpenID Connect…", exact: true })).toBeVisible()
+      await expect(accountPage.getByRole("button", { name: "Link…", exact: true })).toBeVisible()
     }
 
     await accountPage.getByRole("button", { name: "Sign out this session" }).click()

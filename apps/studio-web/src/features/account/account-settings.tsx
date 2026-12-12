@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ArrowRight02Icon, Logout01Icon, ReloadIcon } from "@hugeicons/core-free-icons"
+import { ArrowRight02Icon, ComputerIcon, FingerPrintIcon, LockPasswordIcon, ReloadIcon } from "@hugeicons/core-free-icons"
 import { useId, useRef, useState, type FormEvent } from "react"
-import { Link, useNavigate, useSearchParams } from "react-router"
+import { useNavigate, useSearchParams } from "react-router"
 import { studioApi } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { useAuthState } from "@/api/queries"
-import { DetailRow, DetailSection } from "@/components/haku/detail-section"
+import { SettingsRow, SettingsSection } from "@/components/haku/settings-card"
 import { StudioIcon } from "@/components/haku/icon"
 import { PageHeader } from "@/components/haku/page-header"
 import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
@@ -16,7 +16,6 @@ import { Input } from "@/components/ui/input"
 import { LiveShell } from "@/features/live-shell"
 import { lastSeenLabel } from "@/lib/display-profile"
 import { useSession } from "@/session/session"
-import { StatusBadge } from "@/shell/status-badge"
 import { useMediaQuery } from "@/shell/use-media-query"
 
 const sessionKey = ["account", "sessions"] as const
@@ -43,7 +42,6 @@ export default function AccountSettings() {
   const trigger = useRef<HTMLButtonElement | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const linked = auth.data?.account?.oidcLinked ?? false
-  const owner = account.role === "owner"
 
   function show(next: Action, button: HTMLButtonElement) {
     trigger.current = button
@@ -63,52 +61,42 @@ export default function AccountSettings() {
   }
   return <LiveShell title="Account settings" section="account">
     <PageHeader title="Account settings" description={`${account.username} · ${account.role === "owner" ? "Owner" : "Editor"}`} />
-    <div className="grid max-w-4xl gap-6 px-4 pb-8 sm:px-6 lg:px-10">
+    <div className="grid max-w-2xl gap-6 px-4 pb-8 text-sm sm:px-6 lg:px-10">
       {params.get("oidc") === "linked" && linked && <Alert variant="success" role="status">OpenID Connect linked.</Alert>}
       {params.get("oidc") === "failed" && <Alert variant="error">Haku couldn’t link OpenID Connect. Try again.</Alert>}
-      <DetailSection title="Sign-in methods" compact={phone}>
-        <dl>
-          <DetailRow label="Local password">
-            <Button variant="outline" size="sm" className="h-auto min-h-8 max-w-full whitespace-normal py-1 text-start sm:h-auto sm:min-h-7"
-              onClick={event => show({ kind: "password" }, event.currentTarget)}>Change password…</Button>
-          </DetailRow>
-          <DetailRow label="OpenID Connect">
-            <span className="me-2 text-sm">{linked ? "Linked" : auth.data?.oidcAvailable ? "Not linked" : "Unavailable"}</span>
-            {(linked || auth.data?.oidcAvailable) && <Button variant={linked ? "destructive-outline" : "outline"} size="sm"
-              className="h-auto min-h-8 max-w-full whitespace-normal py-1 text-start sm:h-auto sm:min-h-7"
-              onClick={event => show({ kind: linked ? "unlink" : "link" }, event.currentTarget)}>
-              {linked ? "Unlink OpenID Connect…" : "Link OpenID Connect…"}
-            </Button>}
-          </DetailRow>
-        </dl>
-      </DetailSection>
-      {owner && <p className="text-sm text-haku-secondary">
-        Household settings are in <Link to="/settings" className="text-haku-primary underline underline-offset-2">Settings</Link>.
-      </p>}
-      <section aria-labelledby="account-sessions">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-2">
-          <h2 id="account-sessions" ref={heading} tabIndex={-1} className="font-medium outline-none">Browser sessions</h2>
-          <Button variant="outline" size="sm" loading={sessions.isFetching}
-            onClick={() => void sessions.refetch()}><StudioIcon icon={ReloadIcon} />Refresh sessions</Button>
+      <SettingsSection title="Sign-in">
+        <SettingsRow icon={LockPasswordIcon} label="Password">
+          <Button variant="outline" size="sm" onClick={event => show({ kind: "password" }, event.currentTarget)}>Change password…</Button>
+        </SettingsRow>
+        <SettingsRow icon={FingerPrintIcon} label="OpenID Connect">
+          <span className="me-3 text-haku-secondary">{linked ? "Linked" : auth.data?.oidcAvailable ? "Not linked" : "Unavailable"}</span>
+          {(linked || auth.data?.oidcAvailable) && <Button variant={linked ? "destructive-outline" : "outline"} size="sm"
+            onClick={event => show({ kind: linked ? "unlink" : "link" }, event.currentTarget)}>
+            {linked ? "Unlink…" : "Link…"}
+          </Button>}
+        </SettingsRow>
+      </SettingsSection>
+      <section aria-labelledby="account-sessions" className="grid gap-2">
+        <div className="flex items-center justify-between gap-3 px-0.5">
+          <h2 id="account-sessions" ref={heading} tabIndex={-1} className="font-mono text-xs tracking-[0.1em] text-haku-tertiary uppercase outline-none">Browser sessions</h2>
+          <Button variant="ghost" size="icon-sm" aria-label="Refresh sessions" title="Refresh sessions" loading={sessions.isFetching}
+            onClick={() => void sessions.refetch()}><StudioIcon icon={ReloadIcon} /></Button>
         </div>
-        <p role="status" className={notice ? "pb-2 text-sm text-haku-secondary" : "sr-only"}>{notice}</p>
-        {sessions.isPending ? <p role="status" className="text-sm text-haku-secondary">Loading sessions…</p> :
+        <p role="status" className={notice ? "px-0.5 text-haku-secondary" : "sr-only"}>{notice}</p>
+        {sessions.isPending ? <p role="status" className="text-haku-secondary">Loading sessions…</p> :
           sessions.isError ? <Alert variant="error">{problemMessage(sessions.error)}</Alert> :
-          sessions.data.length ? <ul aria-label="Browser sessions" className="divide-y rounded-lg border border-haku-divider-subtle">
-            {sessions.data.map(session => <li key={session.id}
-              className="grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center justify-items-start gap-x-3 gap-y-2 px-3 py-2 text-sm sm:flex sm:flex-wrap sm:gap-3">
-              <div className="col-span-2 min-w-0 sm:flex-1">
-                <p>Signed in {lastSeenLabel(session.createdAt)}</p>
-                <p className="text-xs text-haku-secondary">Expires {lastSeenLabel(session.expiresAt)}</p>
-              </div>
-              {session.current && <StatusBadge tone="positive">Current session</StatusBadge>}
-              <Button variant="destructive-outline" size="sm" className="col-start-2 justify-self-end sm:ms-auto"
-                aria-label={session.current ? "Sign out this session" : `Revoke session ${session.id.slice(0, 8)}`}
-                onClick={event => show({ kind: "session", session }, event.currentTarget)}>
-                <StudioIcon icon={Logout01Icon} />{session.current ? "Sign out" : "Revoke"}
-              </Button>
+          sessions.data.length ? <ul aria-label="Browser sessions" className="divide-y divide-haku-divider-subtle rounded-xl border border-haku-divider-subtle bg-card">
+            {sessions.data.map(session => <li key={session.id}>
+              <SettingsRow icon={ComputerIcon} label={`Signed in ${lastSeenLabel(session.createdAt)}`}
+                note={session.current ? "This browser" : `Expires ${lastSeenLabel(session.expiresAt)}`}>
+                <Button variant="destructive-outline" size="sm"
+                  aria-label={session.current ? "Sign out this session" : `Revoke session ${session.id.slice(0, 8)}`}
+                  onClick={event => show({ kind: "session", session }, event.currentTarget)}>
+                  {session.current ? "Sign out" : "Revoke"}
+                </Button>
+              </SettingsRow>
             </li>)}
-          </ul> : <p className="text-sm text-haku-secondary">No active sessions found.</p>}
+          </ul> : <p className="text-haku-secondary">No active sessions.</p>}
       </section>
     </div>
     {action?.kind === "session" && <RevokeSession {...overlay} session={action.session}
