@@ -796,6 +796,7 @@
 [data-haku-display-theme] .hd2-stack[data-align="center"] > .hd2-text { max-width: 100%; }
 [data-haku-display-theme] .hd2-text[data-case="original"] { text-transform: none; }
 [data-haku-display-theme] .hd2-icon[data-size="small"] { width: calc(var(--hd2-space) * 3.5); height: calc(var(--hd2-space) * 3.5); }
+[data-haku-display-theme] .hd2-icon[data-size="medium"] { width: calc(var(--hd2-icon) * 0.75); height: calc(var(--hd2-icon) * 0.75); }
 /* A square image is the largest square its stack has room for, centred (a cover). */
 [data-haku-display-theme] .hd2-stack:has(> .hd2-image[data-aspect="square"], > .hd2-tr > .hd2-image[data-aspect="square"]) { container-type: size; align-items: center; justify-content: center; }
 [data-haku-display-theme] .hd2-stack > :is(.hd2-image[data-aspect="square"], .hd2-tr:has(> .hd2-image[data-aspect="square"])) {

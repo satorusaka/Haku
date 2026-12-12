@@ -19,8 +19,9 @@ const now = new Date(2026, 11, 12, 7, 40)
 const ahead = gte(format.dayOffset(item('time')), 1)
 // Round 5: ?filled swaps every weather glyph for the smaller filled variant.
 const filledParam = new URLSearchParams(globalThis.location?.search ?? '').get('filled')
-const wxIcon = (condition: Parameters<typeof templates.weatherIcon>[0]): V2WidgetNode[] => templates.weatherIcon(condition)
-  .map(node => filledParam === 'outline' ? node : { ...node, fill: true, ...(filledParam === 'small' ? { size: 'small' } : {}) } as V2WidgetNode)
+// Round 7: horizontal lists use a proposed in-between 'medium' glyph (18 px; regular is 24, small 14).
+const wxIcon = (condition: Parameters<typeof templates.weatherIcon>[0], size?: 'medium'): V2WidgetNode[] => templates.weatherIcon(condition)
+  .map(node => filledParam === 'outline' ? node : { ...node, fill: true, ...(size ? { size } : filledParam === 'small' ? { size: 'small' } : {}) } as V2WidgetNode)
 const f = (p: string) => bind(`weather.${p}`)
 const deg = (v: Parameters<typeof format.number>[0]) => format.number(v, { digits: 0, unit: '°' })
 const place = fallback(f('location'), setting('label'))
@@ -50,7 +51,7 @@ const header = HStack([
 
 const hourCol = (chance: boolean) => VStack([
   Caption(format.hour(item('time')), { lines: 1, color: 'secondary' }),
-  ...wxIcon(item('condition')),
+  ...wxIcon(item('condition'), 'medium'),
   ...(chance ? [
     Caption(format.percent(item('precipitation')), { lines: 1, color: 'accent', when: gte(item('precipitation'), 30) }),
     Caption('\u00a0', { lines: 1, when: not(gte(item('precipitation'), 30)) }),
@@ -88,7 +89,7 @@ const dayRow = HStack([
 ], { gap: 3 })
 const dayCol = VStack([
   Caption(dayName, { lines: 1, color: 'secondary' }),
-  ...wxIcon(item('condition')),
+  ...wxIcon(item('condition'), 'medium'),
   Label(deg(item('high')), { lines: 1 }),
   Caption(deg(item('low')), { lines: 1, color: 'secondary' }),
 ], { gap: 1, align: 'center' })
@@ -198,6 +199,20 @@ const hourRow = HStack([
   ...wxIcon(item('condition')),
   Label(deg(item('temperature')), { lines: 1, grow: true, align: 'end' } as never),
 ], { gap: 2 })
+// Round 7 day list (after Jimmy's reference): day, glyph in a centred column, then low (dim, no degree sign) and high.
+const lowBare = format.number(item('low'), { digits: 0 })
+const dayListRow = HStack([
+  HStack([VStack([Label(dayName, { lines: 1 })], { gap: 0, grow: true, align: 'start' }), glyphColumn(false)], { gap: 0, grow: true }),
+  HStack([Label(lowBare, { lines: 1, color: 'secondary' }), Label(deg(item('high')), { lines: 1 })], { gap: 2, grow: true, justify: 'end' }),
+], { gap: 1 })
+const upDown = VStack([
+  Label(join('', '↑', deg(f('high'))), { lines: 1, when: f('high') }),
+  Label(join('', '↓', deg(f('low'))), { lines: 1, color: 'secondary', when: f('low') }),
+], { gap: 0, align: 'end' })
+const dailyHeader = HStack([
+  VStack([Caption(place, { lines: 1 }), big], { gap: 0, grow: true, align: 'start' }),
+  VStack([...wxIcon(f('condition')), upDown], { gap: 0.5, align: 'end' }),
+], { gap: 2, align: 'start' })
 // Equal halves, so the temperatures' width never moves the glyph column.
 const dayRowCompact = HStack([
   HStack([VStack([Label(dayName, { lines: 1 })], { gap: 0, grow: true, align: 'start' }), glyphColumn(false)], { gap: 0, grow: true }),
@@ -205,7 +220,7 @@ const dayRowCompact = HStack([
 ], { gap: 1 })
 const dayColChance = VStack([
   Caption(dayName, { lines: 1, color: 'secondary' }),
-  ...wxIcon(item('condition')),
+  ...wxIcon(item('condition'), 'medium'),
   Caption(format.percent(item('precipitation')), { lines: 1, color: 'accent', when: gte(item('precipitation'), 30) }),
   Caption(' ', { lines: 1, when: not(gte(item('precipitation'), 30)) }),
   Label(deg(item('high')), { lines: 1 }),
@@ -214,38 +229,26 @@ const dayColChance = VStack([
 const hoursPlain = (n: number) => Repeat('weather.hourly', n, hourCol(false), { axis: 'horizontal', gap: 0 })
 const hourMini = VStack([Caption(format.hour(item('time')), { lines: 1, color: 'secondary' }), Label(deg(item('temperature')), { lines: 1 })], { gap: 0, align: 'center' })
 
-type Opt = { size: string; option: string; note: string; layout: V2WidgetNode }
+type Opt = { size: string; option: string; note: string; layout: V2WidgetNode; group?: string }
 const opts: Opt[] = [
-  // 2×1
-  { size: '2x1', option: 'A', note: 'Glyph + temperature, place under', layout: HStack([...glyphNow, VStack([tempTitle, Caption(place, { lines: 1 })], { gap: 0, grow: true })], { gap: 2 }) },
-  { size: '2x1', option: 'B', note: 'Temperature + high/low, glyph trailing', layout: HStack([VStack([tempTitle, hl], { gap: 0, grow: true }), ...glyphNow], { gap: 2 }) },
-  // 4×1
-  { size: '4x1', option: 'A', note: 'Now in one line', layout: HStack([...glyphNow, tempTitle, VStack([hint], { gap: 0, grow: true }), hl], { gap: 2 }) },
-  { size: '4x1', option: 'B', note: 'Now + next 4 hours', layout: HStack([...glyphNow, tempTitle, Repeat('weather.hourly', 4, hourMini, { axis: 'horizontal', gap: 0, grow: true, justify: 'between' } as never)], { gap: 4 }) },
-  { size: '4x1', option: 'C', note: 'Place + rain hint (glance)', layout: HStack([...glyphNow, VStack([Caption(place, { lines: 1 }), hint], { gap: 0, grow: true }), tempTitle], { gap: 2 }) },
-  // 2×2
-  { size: '2x2', option: 'A', note: 'Glyph top right', layout: small3 },
-  { size: '2x2', option: 'C', note: 'Now + next 3 days (from tomorrow)', layout: VStack([HStack([tempTitle, Spacer(), ...glyphNow], { gap: 1 }), Spacer(), Repeat('weather.daily', 3, dayRowCompact, { gap: 0.5, where: ahead })], { gap: 1 }) },
-  // 4×2 (round 1)
-  { size: '4x2', option: 'A', note: 'Round 1 · Show: Hours', layout: VStack([header42, Spacer(), hours(false)], { gap: 0 }) },
-  { size: '4x2', option: 'B', note: 'Round 1 · Show: Days', layout: VStack([nowLine, Spacer(), Repeat('weather.daily', 5, dayCol, { axis: 'horizontal', gap: 0, justify: 'between', where: ahead } as never)], { gap: 1 }) },
-  // 2×4
-  { size: '2x4', option: 'A', note: 'Now + 5 days (from tomorrow)', layout: VStack([nowTall, rule, Repeat('weather.daily', 5, dayRowCompact, { gap: 1.5, where: ahead })], { gap: 3 }) },
-  { size: '2x4', option: 'B', note: 'Now + 6 hours, centred columns', layout: VStack([nowTall, rule, Repeat('weather.hourly', 6, hourRowCentred, { gap: 1.5 })], { gap: 3 }) },
-  // 4×4 (round 1)
-  { size: '4x4', option: 'A', note: 'Header, hours, 4 days', layout: VStack([header, rule, hours(true), rule, Repeat('weather.daily', 4, dayRow, { gap: 1.5, where: ahead })], { gap: 3.5, justify: 'between' }) },
-  // 6×3
-  { size: '6x3', option: 'B', note: 'Header, 6 day columns', layout: VStack([header, rule, Repeat('weather.daily', 6, dayColChance, { axis: 'horizontal', gap: 0, justify: 'between', where: ahead } as never)], { gap: 3, justify: 'between' }) },
-  { size: '6x3', option: 'D', note: 'Header, 8 day columns', layout: VStack([header, rule, Repeat('weather.daily', 8, dayColChance, { axis: 'horizontal', gap: 0, justify: 'between', where: ahead } as never)], { gap: 3, justify: 'between' }) },
-  { size: '6x3', option: 'E', note: 'Header, 8 days as rows in two columns', layout: VStack([header, rule,
-    HStack([
-      Repeat('weather.daily', 4, dayRow, { gap: 1.5, grow: true, where: and(gte(format.dayOffset(item('time')), 1), lte(format.dayOffset(item('time')), 4)) } as never),
-      Repeat('weather.daily', 4, dayRow, { gap: 1.5, grow: true, where: gte(format.dayOffset(item('time')), 5) } as never),
-    ], { gap: 6, align: 'start' })], { gap: 3, justify: 'between' }) },
-  // 4×6
-  { size: '4x6', option: 'A', note: 'Header, hours, 6 days', layout: VStack([header, rule, hours(true), rule, Repeat('weather.daily', 6, dayRow, { gap: 2, where: ahead })], { gap: 3.5, justify: 'between' }) },
-  { size: '4x6', option: 'D', note: 'Header, hours, 8 days', layout: VStack([header, rule, hours(true), rule, Repeat('weather.daily', 8, dayRow, { gap: 1.5, where: ahead })], { gap: 3, justify: 'between' }) },
-  { size: '4x6', option: 'E', note: 'Header, hours, 9 days', layout: VStack([header, rule, hours(true), rule, Repeat('weather.daily', 9, dayRow, { gap: 1, where: ahead })], { gap: 3, justify: 'between' }) },
+  // Now
+  { group: 'Now', size: '2x1', option: 'A', note: 'Glyph + temperature, place under', layout: HStack([...glyphNow, VStack([tempTitle, Caption(place, { lines: 1 })], { gap: 0, grow: true })], { gap: 2 }) },
+  { group: 'Now', size: '2x1', option: 'B', note: 'Temperature + high/low, glyph trailing', layout: HStack([VStack([tempTitle, hl], { gap: 0, grow: true }), ...glyphNow], { gap: 2 }) },
+  { group: 'Now', size: '4x1', option: 'A', note: 'Now in one line', layout: HStack([...glyphNow, tempTitle, VStack([hint], { gap: 0, grow: true }), hl], { gap: 2 }) },
+  { group: 'Now', size: '4x1', option: 'C', note: 'Place + rain hint', layout: HStack([...glyphNow, VStack([Caption(place, { lines: 1 }), hint], { gap: 0, grow: true }), tempTitle], { gap: 2 }) },
+  { group: 'Now', size: '2x2', option: 'A', note: 'Glyph top right', layout: small3 },
+  // Hourly
+  { group: 'Hourly', size: '4x1', option: 'B', note: 'Now + next 4 hours', layout: HStack([...glyphNow, tempTitle, Repeat('weather.hourly', 4, hourMini, { axis: 'horizontal', gap: 0, grow: true, justify: 'between' } as never)], { gap: 4 }) },
+  { group: 'Hourly', size: '4x2', option: 'A', note: 'Header + 6 hours', layout: VStack([header42, Spacer(), hours(false)], { gap: 0 }) },
+  { group: 'Hourly', size: '2x4', option: 'B', note: 'Now + 6 hours as a list', layout: VStack([nowTall, rule, Repeat('weather.hourly', 6, hourRowCentred, { gap: 1.5 })], { gap: 3 }) },
+  // Daily
+  { group: 'Daily', size: '2x2', option: 'C', note: 'Now + next 3 days', layout: VStack([HStack([tempTitle, Spacer(), ...glyphNow], { gap: 1 }), Spacer(), Repeat('weather.daily', 3, dayListRow, { gap: 0.5, where: ahead })], { gap: 1 }) },
+  { group: 'Daily', size: '4x2', option: 'B', note: 'Now line + 5 day columns', layout: VStack([nowLine, Spacer(), Repeat('weather.daily', 5, dayCol, { axis: 'horizontal', gap: 0, justify: 'between', where: ahead } as never)], { gap: 1 }) },
+  { group: 'Daily', size: '2x4', option: 'A', note: 'Header (↑ ↓) + 6 days', layout: VStack([dailyHeader, Repeat('weather.daily', 6, dayListRow, { gap: 2, where: ahead })], { gap: 3, justify: 'between' }) },
+  { group: 'Daily', size: '6x3', option: 'D', note: 'Header + 8 day columns', layout: VStack([header, rule, Repeat('weather.daily', 8, dayColChance, { axis: 'horizontal', gap: 0, justify: 'between', where: ahead } as never)], { gap: 3, justify: 'between' }) },
+  // Forecast (combined)
+  { group: 'Forecast', size: '4x4', option: 'A', note: 'Header, hours, 4 days', layout: VStack([header, rule, hours(true), rule, Repeat('weather.daily', 4, dayRow, { gap: 1.5, where: ahead })], { gap: 3.5, justify: 'between' }) },
+  { group: 'Forecast', size: '4x6', option: 'D', note: 'Header, hours, 8 days', layout: VStack([header, rule, hours(true), rule, Repeat('weather.daily', 8, dayRow, { gap: 1.5, where: ahead })], { gap: 3, justify: 'between' }) },
 ]
 const optPackage = (o: Opt): V2WidgetPackage => defineWidget({
   key: 'haku.weather', release: `2.0.0-${o.size}-${o.option}`, title: 'Weather',
@@ -262,7 +265,7 @@ function SizeTile({ o, style, value, caption }: { o: Opt; style: DisplayStyle; v
   const widget: DisplayWidget = { id: ids(i), definitionId: ids(i + 500), settings: { label: 'Home' }, bindings: { weather: ids(i + 900) } }
   const state: V1RuntimeWidgetState = { instanceId: widget.id, availableActions: [], inputs: { weather: { availability: 'ready', receivedAt: now.toISOString(), value: value as never } } }
   return <figure style={{ margin: 0 }}>
-    <figcaption style={{ font: '11px ui-monospace, monospace', color: '#8a8f98', marginBottom: 4, maxWidth: o.size === 'full' ? 800 : size(cols, rows).width + 60 }}>{o.option} · {caption}</figcaption>
+    <figcaption style={{ font: '11px ui-monospace, monospace', color: '#8a8f98', marginBottom: 4, maxWidth: o.size === 'full' ? 800 : size(cols, rows).width + 60 }}>{caption}</figcaption>
     <div data-tile={`${o.size}:${o.option}`} style={{ position: 'relative', ...(o.size === 'full' ? fullSize : size(cols, rows)) }}>
       <WidgetV2 widget={widget} manifest={manifest} cols={cols} rows={rows} style={style} state={state} now={now} locale="en-GB"
         capabilities={fixtureCapabilities} onIntent={() => {}} />
@@ -273,15 +276,16 @@ function SizeTile({ o, style, value, caption }: { o: Opt; style: DisplayStyle; v
 export function WeatherSizesFixture({ theme = 'solid-dark', only }: { theme?: Theme; only?: string }) {
   const { style: partial, page } = pages[theme]
   const style: DisplayStyle = { ...defaultDisplayStyle, ...partial }
-  const sizes = [...new Set(opts.map(o => o.size))].filter(sz => !only || only.split(',').includes(sz))
+  const groups = [...new Set(opts.map(o => o.group ?? o.size))].filter(g => !only || only.split(',').includes(g))
+  const ink = theme.endsWith('light') ? '#333' : '#ddd'
   return <StyledSurface style={style}>
-    <div data-board="weather-sizes" style={{ display: 'grid', gap: 22, padding: 20, width: 1600, ...page }}>
-      {sizes.map(sz => <div key={sz}>
-        <div style={{ font: '600 13px ui-sans-serif, system-ui', color: theme.endsWith('light') ? '#333' : '#ddd', marginBottom: 8 }}>{sz === 'full' ? 'Full page' : sz.replace('x', '×')}</div>
+    <div data-board="weather-sizes" style={{ display: 'grid', gap: 26, padding: 20, width: 1600, ...page }}>
+      {groups.map(g => <div key={g}>
+        <div style={{ font: '600 15px ui-sans-serif, system-ui', color: ink, marginBottom: 10 }}>{g === 'Forecast' ? 'Forecast (now + hours + days)' : g}</div>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 16 }}>
-          {opts.filter(o => o.size === sz).flatMap(o => [
-            <SizeTile key={o.option} o={o} style={style} value={singapore} caption={o.note} />,
-            ...(['2x1', '4x1', '2x2', '4x2'].includes(sz) ? [<SizeTile key={o.option + 'p'} o={o} style={style} value={phoenix} caption={`${o.note} · Phoenix`} />] : []),
+          {opts.filter(o => (o.group ?? o.size) === g).flatMap(o => [
+            <SizeTile key={o.size + o.option} o={o} style={style} value={singapore} caption={`${o.size.replace('x', '×')} ${o.option} · ${o.note}`} />,
+            ...(['2x1', '4x1', '2x2'].includes(o.size) ? [<SizeTile key={o.size + o.option + 'p'} o={o} style={style} value={phoenix} caption={`${o.size.replace('x', '×')} ${o.option} · Phoenix`} />] : []),
           ])}
         </div>
       </div>)}
