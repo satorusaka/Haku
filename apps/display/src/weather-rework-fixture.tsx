@@ -204,6 +204,21 @@ const placeRow = HStack([Caption(place, { lines: 1, grow: true }), ...glyphNow],
 const nowTall = VStack([placeRow, big, condition, hint2], { gap: 0.5, align: 'stretch' })
 const small3 = VStack([placeRow, big, Spacer(), condition, hint2], { gap: 0.5, align: 'stretch' })
 const centred = (node: V2WidgetNode) => VStack([node], { gap: 0, grow: true, align: 'center' })
+// Round 13: time formats for the hourly lists. 'hour' = 08, 'time' = 08:00 / 8:00 AM, 'hourPeriod' = 8 AM (scratch format).
+type TimeFormat = 'hour' | 'time' | 'hourPeriod' | 'hhmm' | 'timeWide'
+const timeText = (fmt: TimeFormat) => fmt === 'hour' ? format.hour(item('time')) : fmt === 'time' ? format.time(item('time')) : (fmt as string) === 'hhmm' ? join('', format.hour(item('time')), ':00')
+  : ({ op: 'format', value: item('time'), style: 'hourPeriod' } as never)
+const hourRowWith = (fmt: TimeFormat) => HStack([
+  VStack([Label(timeText(fmt), { lines: 1, color: 'secondary' })], { gap: 0, grow: true, align: 'start' }),
+  centred(HStack(wxIcon(item('condition'), 'medium'), { gap: 0 })),
+  VStack([HStack(padded(item('temperature'), deg(item('temperature'))), { gap: 0 })], { gap: 0, grow: true, align: 'end' }),
+], { gap: 0 })
+// 12-hour 8:00 AM is too wide for a third of a 2-column tile: the time takes the spare width, glyph and temperature sit right.
+const hourRowWide = HStack([
+  Label(format.time(item('time')), { lines: 1, color: 'secondary', grow: true }),
+  ...wxIcon(item('condition'), 'medium'),
+  HStack(padded(item('temperature'), deg(item('temperature'))), { gap: 0 }),
+], { gap: 3 })
 const hourRowCentred = HStack([
   VStack([Label(format.hour(item('time')), { lines: 1, color: 'secondary' })], { gap: 0, grow: true, align: 'start' }),
   centred(HStack(wxIcon(item('condition'), 'medium'), { gap: 0 })),
@@ -249,7 +264,7 @@ const dayColChance = VStack([
 const hoursPlain = (n: number) => Repeat('weather.hourly', n, hourCol(false), { axis: 'horizontal', gap: 0 })
 const hourMini = VStack([Caption(format.hour(item('time')), { lines: 1, color: 'secondary' }), Label(deg(item('temperature')), { lines: 1 })], { gap: 0, align: 'center' })
 
-type Opt = { size: string; option: string; note: string; layout: V2WidgetNode; group?: string }
+type Opt = { size: string; option: string; note: string; layout: V2WidgetNode; group?: string; locale?: string }
 const opts: Opt[] = [
   // Now
   { group: 'Now', size: '2x1', option: 'B', note: 'Temperature + high/low, glyph trailing', layout: HStack([VStack([tempTitle, hl], { gap: 0, grow: true }), ...glyphNow], { gap: 2 }) },
@@ -259,6 +274,14 @@ const opts: Opt[] = [
   { group: 'Hourly', size: '2x2', option: 'D', note: 'Now + next 4 hours', layout: VStack([HStack([tempTitle, Spacer(), ...glyphNow], { gap: 1 }), Spacer(), Repeat('weather.hourly', 4, hourRowCentred, { gap: 0.5 })], { gap: 1 }) },
   { group: 'Hourly', size: '4x2', option: 'A', note: 'Header + 6 hours', layout: VStack([header42, Spacer(), hours(false)], { gap: 0 }) },
   { group: 'Hourly', size: '2x4', option: 'B', note: 'Now + 6 hours as a list', layout: VStack([nowTall, rule, Repeat('weather.hourly', 6, hourRowCentred, { gap: 1.5 })], { gap: 3 }) },
+  { group: 'Hourly · time formats', size: '2x2', option: 'T1', note: '24h · 08 (current)', locale: 'en-GB', layout: VStack([HStack([tempTitle, Spacer(), ...glyphNow], { gap: 1 }), Spacer(), Repeat('weather.hourly', 4, hourRowWith('hour'), { gap: 0.5 })], { gap: 1 }) },
+  { group: 'Hourly · time formats', size: '2x4', option: 'T1', note: '24h · 08 (current)', locale: 'en-GB', layout: VStack([nowTall, rule, Repeat('weather.hourly', 6, hourRowWith('hour'), { gap: 1.5 })], { gap: 3 }) },
+  { group: 'Hourly · time formats', size: '2x2', option: 'T2', note: '24h · 08:00', locale: 'en-GB', layout: VStack([HStack([tempTitle, Spacer(), ...glyphNow], { gap: 1 }), Spacer(), Repeat('weather.hourly', 4, hourRowWith('hhmm' as TimeFormat), { gap: 0.5 })], { gap: 1 }) },
+  { group: 'Hourly · time formats', size: '2x4', option: 'T2', note: '24h · 08:00', locale: 'en-GB', layout: VStack([nowTall, rule, Repeat('weather.hourly', 6, hourRowWith('hhmm' as TimeFormat), { gap: 1.5 })], { gap: 3 }) },
+  { group: 'Hourly · time formats', size: '2x2', option: 'T3', note: '12h · 8 AM', locale: 'en-US', layout: VStack([HStack([tempTitle, Spacer(), ...glyphNow], { gap: 1 }), Spacer(), Repeat('weather.hourly', 4, hourRowWith('hourPeriod'), { gap: 0.5 })], { gap: 1 }) },
+  { group: 'Hourly · time formats', size: '2x4', option: 'T3', note: '12h · 8 AM', locale: 'en-US', layout: VStack([nowTall, rule, Repeat('weather.hourly', 6, hourRowWith('hourPeriod'), { gap: 1.5 })], { gap: 3 }) },
+  { group: 'Hourly · time formats', size: '2x2', option: 'T4', note: '12h · 8:00 AM', locale: 'en-US', layout: VStack([HStack([tempTitle, Spacer(), ...glyphNow], { gap: 1 }), Spacer(), Repeat('weather.hourly', 4, hourRowWide, { gap: 0.5 })], { gap: 1 }) },
+  { group: 'Hourly · time formats', size: '2x4', option: 'T4', note: '12h · 8:00 AM', locale: 'en-US', layout: VStack([nowTall, rule, Repeat('weather.hourly', 6, hourRowWide, { gap: 1.5 })], { gap: 3 }) },
   // Daily
   { group: 'Daily', size: '2x2', option: 'C', note: 'Now + next 4 days', layout: VStack([HStack([tempTitle, Spacer(), ...glyphNow], { gap: 1 }), Spacer(), Repeat('weather.daily', 4, dayListRow, { gap: 0.5, where: ahead })], { gap: 1 }) },
   { group: 'Daily', size: '4x2', option: 'B', note: 'Now line + 5 day columns', layout: VStack([nowLine, Spacer(), Repeat('weather.daily', 5, dayCol, { axis: 'horizontal', gap: 0, justify: 'between', where: ahead } as never)], { gap: 1 }) },
@@ -285,7 +308,7 @@ function SizeTile({ o, style, value, caption }: { o: Opt; style: DisplayStyle; v
   return <figure style={{ margin: 0 }}>
     <figcaption style={{ font: '11px ui-monospace, monospace', color: '#8a8f98', marginBottom: 4, maxWidth: o.size === 'full' ? 800 : size(cols, rows).width + 60 }}>{caption}</figcaption>
     <div data-tile={`${o.size}:${o.option}`} style={{ position: 'relative', ...(o.size === 'full' ? fullSize : size(cols, rows)) }}>
-      <WidgetV2 widget={widget} manifest={manifest} cols={cols} rows={rows} style={style} state={state} now={now} locale="en-GB"
+      <WidgetV2 widget={widget} manifest={manifest} cols={cols} rows={rows} style={style} state={state} now={now} locale={o.locale ?? 'en-GB'}
         capabilities={fixtureCapabilities} onIntent={() => {}} />
     </div>
   </figure>
@@ -305,8 +328,8 @@ export function WeatherSizesFixture({ theme = 'solid-dark', only }: { theme?: Th
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 16 }}>
           {opts.filter(o => (o.group ?? o.size) === g).flatMap(o => [
             <SizeTile key={o.size + o.option} o={o} style={style} value={singapore} caption={`${o.size.replace('x', '×')} ${o.option} · ${o.note}`} />,
-            ...(['2x1', '4x1', '2x2'].includes(o.size) ? [<SizeTile key={o.size + o.option + 'p'} o={o} style={style} value={phoenix} caption={`${o.size.replace('x', '×')} ${o.option} · Phoenix`} />] : []),
-            ...(o.group !== 'Now' && ['2x2', '2x4', '4x4', '4x6'].includes(o.size) ? [<SizeTile key={o.size + o.option + 'l'} o={o} style={style} value={london} caption={`${o.size.replace('x', '×')} ${o.option} · London`} />] : []),
+            ...(!o.option.startsWith('T') && ['2x1', '4x1', '2x2'].includes(o.size) ? [<SizeTile key={o.size + o.option + 'p'} o={o} style={style} value={phoenix} caption={`${o.size.replace('x', '×')} ${o.option} · Phoenix`} />] : []),
+            ...(o.group !== 'Now' && !o.option.startsWith('T') && ['2x2', '2x4', '4x4', '4x6'].includes(o.size) ? [<SizeTile key={o.size + o.option + 'l'} o={o} style={style} value={london} caption={`${o.size.replace('x', '×')} ${o.option} · London`} />] : []),
           ])}
         </div>
       </div>)}
