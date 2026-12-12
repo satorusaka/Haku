@@ -5635,7 +5635,7 @@
     "/api/v1/household": {
       "get": {
         "operationId": "getHousehold",
-        "summary": "Read the household location and time zone used for sunrise and sunset (ADR-027)",
+        "summary": "Read the household location, time zone and formats (ADR-027, ADR-040)",
         "tags": [
           "household"
         ],
@@ -5765,6 +5765,137 @@
           },
           "403": {
             "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
+    "/api/v1/household/time-zone": {
+      "put": {
+        "operationId": "setHouseholdTimeZone",
+        "summary": "Set the household time zone, or null for the server's (ADR-040); a household with a location keeps one",
+        "tags": [
+          "household"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HouseholdTimeZone"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Household"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
+    "/api/v1/household/formats": {
+      "put": {
+        "operationId": "setHouseholdFormats",
+        "summary": "Set the household's region, time format and units (ADR-040)",
+        "tags": [
+          "household"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HouseholdFormats"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Household"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
           },
           "429": {
             "$ref": "#/components/responses/Problem429"
@@ -12826,6 +12957,58 @@
                 "$ref": "#/components/schemas/WidgetPackage"
               }
             }
+          },
+          "household": {
+            "type": "object",
+            "properties": {
+              "timeZone": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "formats": {
+                "type": "object",
+                "properties": {
+                  "locale": {
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 2,
+                        "maxLength": 35
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "hourCycle": {
+                    "default": "auto",
+                    "type": "string",
+                    "enum": [
+                      "auto",
+                      "h23",
+                      "h12"
+                    ]
+                  },
+                  "units": {
+                    "default": "auto",
+                    "type": "string",
+                    "enum": [
+                      "auto",
+                      "metric",
+                      "imperial"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "timeZone",
+              "formats"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -12981,12 +13164,54 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 64
+          },
+          "timeZoneSet": {
+            "type": "boolean"
+          },
+          "formats": {
+            "type": "object",
+            "properties": {
+              "locale": {
+                "default": null,
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 35
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "hourCycle": {
+                "default": "auto",
+                "type": "string",
+                "enum": [
+                  "auto",
+                  "h23",
+                  "h12"
+                ]
+              },
+              "units": {
+                "default": "auto",
+                "type": "string",
+                "enum": [
+                  "auto",
+                  "metric",
+                  "imperial"
+                ]
+              }
+            },
+            "additionalProperties": false
           }
         },
         "required": [
           "version",
           "location",
-          "timeZone"
+          "timeZone",
+          "timeZoneSet",
+          "formats"
         ],
         "additionalProperties": false
       },
@@ -13257,6 +13482,64 @@
             "description": "Placements that no longer fit and moved to Unplaced."
           }
         }
+      },
+      "HouseholdFormats": {
+        "type": "object",
+        "properties": {
+          "locale": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 2,
+                "maxLength": 35
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hourCycle": {
+            "default": "auto",
+            "type": "string",
+            "enum": [
+              "auto",
+              "h23",
+              "h12"
+            ]
+          },
+          "units": {
+            "default": "auto",
+            "type": "string",
+            "enum": [
+              "auto",
+              "metric",
+              "imperial"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "HouseholdTimeZone": {
+        "type": "object",
+        "properties": {
+          "timeZone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "timeZone"
+        ],
+        "additionalProperties": false
       }
     },
     "parameters": {
