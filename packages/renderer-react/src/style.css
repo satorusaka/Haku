@@ -212,12 +212,26 @@
   color: var(--hd2-secondary);
   overflow-wrap: anywhere;
 }
+/* A bare tile (ADR-032 amendment, 11 December 2026): an Owner turned off a widget's background, so the content sits on
+   the page with no fill, rim, blur or shadow, at the same inset as on a tile so nothing moves. Its text takes the colours
+   that read on the page behind it (--hd2-bare-*, from backdropTone in the grid), not the appearance's, with a soft halo
+   of the opposite tone for busy patches of an image. Only read-only faces may be bare (the package validator), so no lit,
+   custom or control states meet here. */
+[data-haku-display-theme] .hd2[data-bare] {
+  --hd2-primary: var(--hd2-bare-primary); --hd2-secondary: var(--hd2-bare-secondary); --hd2-tertiary: var(--hd2-bare-tertiary);
+  background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none;
+  text-shadow: var(--hd2-bare-halo);
+}
+[data-haku-display-theme] .hd2[data-bare]::before { content: none; }
+[data-haku-display-theme] .hd2[data-bare] .hd-light-status { filter: drop-shadow(0 0 2px var(--hd2-bare-halo-color)); }
 [data-haku-display-theme] .hd2-text[data-role="title"] { color: var(--hd2-primary); font-size: var(--hd2-type-title); line-height: 1.25; }
 [data-haku-display-theme] .hd2[data-thin] .hd2-text[data-role="title"] { font-size: var(--hd2-type-name-small); line-height: calc(18 / 14); }
 [data-haku-display-theme] .hd2-text[data-role="body"] { flex: 1; font-size: var(--hd2-type-body); line-height: 1.3; }
 [data-haku-display-theme] .hd2-text[data-role="label"] { font-size: var(--hd2-type-label); line-height: calc(16 / 13); }
 [data-haku-display-theme] .hd2-text[data-role="caption"] { font: 400 var(--hd2-type-caption)/calc(14 / 11) "Geist Mono Variable", ui-monospace, monospace; text-transform: uppercase; }
 [data-haku-display-theme] .hd2-text[data-role="display"] { color: var(--hd2-primary); font: var(--hd2-value-weight) var(--hd2-value-large)/1.1 "Geist Variable", ui-sans-serif, system-ui, sans-serif; }
+/* The day of the month never breaks between its digits: beside the weekday and month on a 2×1 Date, "12" wrapped to "1" over "2". */
+[data-haku-display-theme] .hd2-text[data-date="day"] { flex: none; white-space: nowrap; }
 /* Full Page layouts (screen saver, ambient faces) show the display role at three times its size. */
 [data-haku-display-theme] .hd2[data-footprint="full"] { background: none; box-shadow: none; }
 [data-haku-display-theme] .hd2[data-footprint="full"]::before { content: none; }

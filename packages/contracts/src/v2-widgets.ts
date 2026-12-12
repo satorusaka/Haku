@@ -653,6 +653,22 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
   if (manifest.container?.attention !== undefined) checkExpression(manifest.container.attention, ['container', 'attention'], { inRepeat: false })
   if (manifest.container?.litTint !== undefined) checkExpression(manifest.container.litTint, ['container', 'litTint'], { inRepeat: false })
   manifest.layouts.forEach((item, index) => { if (item.background) checkBackground(item.background, ['layouts', index, 'background']) })
+  // A removable background (ADR-032 amendment, bare tiles) is for read-only faces: lit, attention, a warmth tint, a
+  // widget background, a surface control and the More drawer all lean on the surface to say something.
+  const bareSettings = Object.entries(manifest.settings).filter(([, setting]) => setting.kind === 'background').map(([name]) => name)
+  if (bareSettings.length > 1) bareSettings.slice(1).forEach(name => invalid(['settings', name], 'A widget declares at most one background setting.'))
+  if (bareSettings.length) {
+    const at = ['settings', bareSettings[0] ?? '']
+    const leans = [
+      manifest.container?.lit !== undefined && 'container.lit', manifest.container?.attention !== undefined && 'container.attention',
+      manifest.container?.litTint !== undefined && 'container.litTint',
+      manifest.container?.background && manifest.container.background.kind !== 'system' && 'container.background',
+      manifest.layouts.some(item => item.background && item.background.kind !== 'system') && 'a layout background',
+      manifest.layouts.some(item => v2IsSurfaceControl(item.root) || v2IsSurfaceControl(item.interactive)) && 'a surface control',
+      manifest.drawer && 'a drawer',
+    ].filter((item): item is string => typeof item === 'string')
+    if (leans.length) invalid(at, `A removable background is for read-only faces; remove ${leans.join(', ')} or the background setting.`)
+  }
 
   function textBackground(appearance: 'light' | 'dark') {
     const bg = manifest.container?.background
@@ -772,7 +788,7 @@ function checkPackage(manifest: V2WidgetPackage, capabilities: V2CapabilityRegis
         return undefined
       }
       if (kind === 'list') return { type: 'array', items: { type: 'string', maxLength: 64 }, maxItems: 16 }
-      return kind === 'toggle' ? { type: 'boolean' } : kind === 'number' ? { type: 'number' } : { type: 'string', maxLength: 64, nullable: true }
+      return kind === 'toggle' || kind === 'background' ? { type: 'boolean' } : kind === 'number' ? { type: 'number' } : { type: 'string', maxLength: 64, nullable: true }
     }
     if (!Object.hasOwn(inputs, root)) {
       invalid(path, `Bind to a declared input, setting.<name>, or item inside a repeat; ${root} is not declared.`)
@@ -1252,6 +1268,18 @@ export function v2GridFootprints(manifest: V2WidgetPackage): { cols: number; row
 }
 
 export type V2Shape = 'standard' | 'capsule'
+
+/**
+ * Whether the tile draws its surface (ADR-032 amendment, bare tiles): false only when the widget declares a background
+ * setting and the instance turns it off. A Full Page layout never draws one either way.
+ */
+export function v2ShowsBackground(manifest: Pick<V2WidgetPackage, 'settings'>, settings: Record<string, unknown>): boolean {
+  const entry = Object.entries(manifest.settings).find(([, setting]) => setting.kind === 'background')
+  if (!entry) return true
+  const [name, declaration] = entry
+  const value = Object.hasOwn(settings, name) ? settings[name] : declaration.default
+  return typeof value === 'boolean' ? value : declaration.default !== false
+}
 const controlTypes = new Set(['toggle', 'button', 'slider', 'stepper'])
 
 /** Whether a layout's root is a surface control: a control that owns the whole tile (ADR-032). */

@@ -19,6 +19,11 @@ export type DisplayStyle = {
   lowPower: boolean
   /** Night dimming is on (ADR-030): the lit tint drops to a low-lightness version and glows turn off (ADR-032). */
   night?: boolean
+  /**
+   * Whether the page behind the widgets is light or dark (backdropTone), for bare tiles' text (ADR-032 amendment, bare
+   * tiles). Without it bare tiles follow the appearance.
+   */
+  backdrop?: Appearance
 }
 
 /** The reference profile's cell pitch (about 77.9 CSS px), so 100% zoom on 800 × 480 renders at scale 1. */
@@ -224,6 +229,7 @@ export function styleVariables(style: DisplayStyle): Record<string, string> {
     '--hd2-led-glow': !glows ? 'none' : `0 0 6px ${withAlpha(style.keyColor, 0.8)}`,
   }
   for (const [name, value] of Object.entries(tokens)) if (name !== 'chassis' && name !== 'well') vars[`--hd2-${kebab(name)}`] = value
+  Object.assign(vars, bareVariables(style.backdrop ?? style.appearance, style.lowPower))
   seriesColors[style.appearance].forEach((value, index) => { vars[`--hd2-series-${index}`] = value })
   for (const [name, value] of Object.entries(drawerParts[style.surface][style.appearance])) vars[`--hd2-drawer-${kebab(name)}`] = value
   for (const [role, spec] of Object.entries(typeRoles)) vars[`--hd2-type-${role}`] = px(spec.size)
@@ -277,6 +283,21 @@ export function warmthColor(kelvin: number) {
   const [k1, b] = warmthStops[upper]!
   const t = (k - k0) / (k1 - k0)
   return oklchToHex({ l: a.l + (b.l - a.l) * t, c: a.c + (b.c - a.c) * t, h: a.h + (b.h - a.h) * t })
+}
+
+/**
+ * A bare tile's text colours (ADR-032 amendment, bare tiles): the solid text colours of the backdrop's tone, and a soft
+ * halo of the opposite tone under the text for busy patches of an image. Low power keeps one layer of it.
+ */
+export function bareVariables(tone: Appearance, lowPower: boolean): Record<string, string> {
+  const text = solid[tone]
+  const halo = tone === 'dark'
+    ? (lowPower ? '0 1px 3px #00000080' : '0 1px 2px #00000066, 0 0 12px #00000059')
+    : (lowPower ? '0 1px 3px #ffffff99' : '0 1px 2px #ffffff80, 0 0 12px #ffffff73')
+  return {
+    '--hd2-bare-primary': text.primary, '--hd2-bare-secondary': text.secondary, '--hd2-bare-tertiary': text.tertiary,
+    '--hd2-bare-halo': halo, '--hd2-bare-halo-color': tone === 'dark' ? '#00000099' : '#ffffffb3',
+  }
 }
 
 /** A CSS gradient from `min` to `max` kelvin along `direction`, for a warmth track. */

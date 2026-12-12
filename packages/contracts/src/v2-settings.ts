@@ -30,6 +30,9 @@ const choice = z.strictObject({ kind: z.literal('choice'), label, choices, defau
 const icon = z.strictObject({ kind: z.literal('icon'), label, default: iconName })
 // auto follows the household's Time format (ADR-040).
 const hourCycle = z.strictObject({ kind: z.literal('hourCycle'), label, default: z.enum(['auto', 'h23', 'h12']) })
+// Whether the tile draws its surface (ADR-032 amendment, bare tiles; ADR-035): declaring it is how a widget lets an Owner
+// remove its background. Off leaves the content where it was with no fill, rim, blur or shadow behind it.
+const background = z.strictObject({ kind: z.literal('background'), label, default: z.boolean() })
 const list = z.strictObject({
   kind: z.literal('list'), label, of: z.strictObject({ choices }), max: z.int().min(1).max(16), min: z.int().min(0).optional(),
   default: z.array(z.string()).nullable(), offeredBy: inputField.optional(),
@@ -39,7 +42,7 @@ const optionIcons = z.strictObject({
   kind: z.literal('optionIcons'), label, of: z.strictObject({ choices: z.strictObject({ from: inputField }) }), default: z.record(z.string(), z.string()),
 })
 
-export const v2SettingDeclaration = z.discriminatedUnion('kind', [text, number, toggle, choice, icon, hourCycle, list, optionIcons]).superRefine((declaration, ctx) => {
+export const v2SettingDeclaration = z.discriminatedUnion('kind', [text, number, toggle, choice, icon, hourCycle, background, list, optionIcons]).superRefine((declaration, ctx) => {
   const invalid = (path: string[], message: string) => ctx.addIssue({ code: 'custom', path, message })
   if (declaration.kind === 'number' && declaration.min !== undefined && declaration.max !== undefined && declaration.min > declaration.max) invalid(['min'], 'min must not exceed max.')
   if (declaration.kind === 'list') {
@@ -75,7 +78,7 @@ export function v2SettingValueIssue(declaration: V2SettingDeclaration, value: un
       if (declaration.max !== undefined && value > declaration.max) return `Use a number of at most ${declaration.max}.`
       return null
     }
-    case 'toggle': return typeof value === 'boolean' ? null : 'Use on or off.'
+    case 'toggle': case 'background': return typeof value === 'boolean' ? null : 'Use on or off.'
     case 'hourCycle': return value === 'auto' || value === 'h23' || value === 'h12' ? null : 'Use auto, h23 or h12.'
     case 'icon': return typeof value === 'string' && (v2IconNames as readonly string[]).includes(value) ? null : 'Use a Haku icon name.'
     case 'choice': {

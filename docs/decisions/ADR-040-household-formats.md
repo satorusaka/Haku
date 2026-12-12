@@ -20,7 +20,7 @@ Displays receive the household's time zone and formats with their runtime settin
 
 ### Clock
 
-The `hourCycle` setting kind gains `auto`, and a `time` node with `auto` or no hour cycle shows the household's: the chosen Time format, else the Region's clock, else 24-hour. Clock 3.2.0 defaults to `auto` (shown as "Household" in the inspector). Migration 0088 moves Clocks on the old default (`h23`) to `auto` in drafts, published revisions and screen savers, keeps `h12`, and pins published Clocks to 3.2.0.
+The `hourCycle` setting kind gains `auto`, and a `time` node with `auto` or no hour cycle shows the household's: the chosen Time format, else the Region's clock, else 24-hour. Clock 3.3.0 defaults to `auto` (shown as "Household" in the inspector). Migration 0088 moves Clocks on the old default (`h23`) to `auto` in drafts, published revisions and screen savers, keeps `h12`, and pins published Clocks to 3.3.0.
 
 ### Units
 

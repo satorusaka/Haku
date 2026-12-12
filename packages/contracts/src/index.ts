@@ -13,7 +13,7 @@ export {
 } from './v1-adapter.ts'
 export type { AdapterV1FromAdapter, AdapterV1FromHaku, AdapterV1Invocation, AdapterV1Resource } from './v1-adapter.ts'
 export {
-  contrastRatio, isPaletteRef, v2Footprints, v2GridFootprints, v2IsSurfaceControl, v2LayoutShape, v2MultipleInputSchema, v2ListItemChoice, v2NodeBudget, v2RepeatItemSetting, v2StandardCapabilities, v2DrawerBudgets, v2WidgetBudgets, v2WidgetPackageMaxBytes, v2StoredWidgetPackageSchema, v2WidgetPackageSchema, v2WidgetPackageSchemaFor,
+  contrastRatio, isPaletteRef, v2Footprints, v2GridFootprints, v2IsSurfaceControl, v2LayoutShape, v2MultipleInputSchema, v2ShowsBackground, v2ListItemChoice, v2NodeBudget, v2RepeatItemSetting, v2StandardCapabilities, v2DrawerBudgets, v2WidgetBudgets, v2WidgetPackageMaxBytes, v2StoredWidgetPackageSchema, v2WidgetPackageSchema, v2WidgetPackageSchemaFor,
 } from './v2-widgets.ts'
 export { v2SettingDeclaration, v2SettingDefaults, v2SettingValueIssue } from './v2-settings.ts'
 export type { V2Choices, V2FixedChoice, V2SettingDeclaration, V2SettingValue } from './v2-settings.ts'

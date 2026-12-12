@@ -1028,3 +1028,32 @@ test('min and max take where and limit over the list items', () => {
   assert.equal(unknown.success, false)
   assert.equal(v2WidgetPackageSchema.safeParse(weatherWith(bar({ limit: 0 }))).success, false)
 })
+
+// Bare tiles (ADR-032 amendment): a widget declares a background setting to let an Owner remove its surface.
+const face = {
+  formatVersion: 2, key: 'example.face', release: '1.0.0', title: 'Face',
+  inputs: {},
+  settings: { label: { kind: 'text', label: 'Name', default: 'Face' }, background: { kind: 'background', label: 'Background', default: true } },
+  layouts: [{ footprint: '2x2', root: { type: 'stack', children: [{ type: 'text', text: { bind: 'setting.label' }, role: 'label' }] } }],
+}
+
+test('a read-only face may declare one background setting', async () => {
+  const { v2ShowsBackground } = await import('@haku/contracts')
+  assert.equal(v2WidgetPackageSchema.safeParse(face).success, true)
+  assert.equal(v2SettingValueIssue(face.settings.background, false), null)
+  assert.equal(v2SettingValueIssue(face.settings.background, 'off'), 'Use on or off.')
+  assert.equal(v2ShowsBackground(face, {}), true)
+  assert.equal(v2ShowsBackground(face, { background: false }), false)
+  assert.equal(v2ShowsBackground(light, { background: false }), true)
+  const twice = { ...face, settings: { ...face.settings, plain: { kind: 'background', label: 'Plain', default: true } } }
+  assert.deepEqual(messages(v2WidgetPackageSchema.safeParse(twice)), ['A widget declares at most one background setting.'])
+})
+
+test('a removable background is refused beside lit, controls, drawers and widget backgrounds', () => {
+  const lit = { ...face, container: { lit: { bind: 'setting.background' } } }
+  assert.match(messages(v2WidgetPackageSchema.safeParse(lit)).join(), /read-only faces; remove container\.lit/)
+  const tinted = { ...face, palette: { sky: { light: '#3366aa', dark: '#3366aa' } }, container: { background: { kind: 'color', color: { palette: 'sky' } } } }
+  assert.match(messages(v2WidgetPackageSchema.safeParse(tinted)).join(), /container\.background/)
+  const control = { ...light, settings: { ...light.settings, background: { kind: 'background', label: 'Background', default: true } } }
+  assert.match(messages(v2WidgetPackageSchema.safeParse(control)).join(), /a surface control/)
+})

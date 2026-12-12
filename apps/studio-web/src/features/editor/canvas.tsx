@@ -1,6 +1,6 @@
 import { ReactFlow, useReactFlow, useViewport, type Node, type NodeProps, type NodeChangeset, type OnNodeDrag, type Viewport } from "@xyflow/react"
-import { DisplayGrid, DisplaySurface, referenceCellPitch, squircleCornerBoost, supportsSquircleCorners, type DisplayStyle } from "@haku/renderer-react"
-import { gridPitch, gridRect, gridMetrics, pageProfile, v2LayoutShape, type GridProfile, type Orientation, type V1Background, type V1Configuration } from "@haku/contracts"
+import { defaultDisplayStyle, DisplayGrid, DisplaySurface, referenceCellPitch, useBackdropTone, squircleCornerBoost, supportsSquircleCorners, type DisplayStyle } from "@haku/renderer-react"
+import { gridPitch, gridRect, gridMetrics, pageProfile, v2LayoutShape, v2ShowsBackground, type GridProfile, type Orientation, type V1Background, type V1Configuration } from "@haku/contracts"
 import { cloneElement, Fragment, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react"
 import type React from "react"
 import type { IconSvgElement } from "@hugeicons/react"
@@ -233,6 +233,8 @@ type WidgetNode = Node<{
   /** Half the grid gap: the selection ring and resize arc run along the gutter centre this far outside the widget. */
   ringOffset?: number
   style?: DisplayStyle
+  /** The page background a placed widget is seen on, for a bare tile's text colours (ADR-032 amendment, bare tiles). */
+  backdrop?: V1Background | null
 }, "widget">
 type DropNode = Node<{ invalid: boolean; label?: string; issue?: string; corner: Corner }, "drop">
 type EditorNode = PageNode | WidgetNode | DropNode
@@ -302,6 +304,9 @@ function ResizeArc({ zoom, offset, corner: { radius: cornerSize, shape } }: { zo
 
 function WidgetFrame({ data, selected, width = 0, height = 0 }: NodeProps<WidgetNode>) {
   const corner = widgetCorner(data, width, height)
+  const tone = useBackdropTone(data.backdrop, backgroundImageUrl, data.style ?? defaultDisplayStyle)
+  const style = data.style && { ...data.style, backdrop: tone }
+  const bare = !!data.entry && !v2ShowsBackground(data.entry.manifest, data.widget.settings)
   const start = useRef<Point | null>(null)
   const { zoom } = useViewport()
   const resize = data.resize
@@ -318,9 +323,9 @@ function WidgetFrame({ data, selected, width = 0, height = 0 }: NodeProps<Widget
   }
 
   return <NodeMenu label={`Actions for ${widgetName(data.widget)}`} entries={data.ghost ? undefined : data.menu} onOpen={data.openMenu}
-    trigger={<div className="editor-widget" data-selected={showSelection} data-ghost={data.ghost} data-attention={data.attention && !data.ghost || undefined}
+    trigger={<div className="editor-widget" data-selected={showSelection} data-ghost={data.ghost} data-bare={bare || undefined} data-attention={data.attention && !data.ghost || undefined}
       style={{ "--editor-ring-offset": `${data.ringOffset ?? 4}px`, "--editor-widget-radius": `${corner.radius}px`, "--editor-corner-shape": corner.shape } as CSSProperties} />}>
-    <DisplaySurface style={data.style}><WidgetPreview widget={data.widget} entry={data.entry} rows={data.rows} cols={data.cols}
+    <DisplaySurface style={style}><WidgetPreview widget={data.widget} entry={data.entry} rows={data.rows} cols={data.cols}
       state={previewState(data.widget, data.entry, data.resources)} /></DisplaySurface>
     {resize && showSelection && <button type="button" className="editor-resize nodrag nopan" aria-label="Resize widget"
       onPointerDown={event => {
@@ -500,6 +505,7 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
           data: { widget, rows: size.rows, cols: size.cols,
             entry, resources, parked: !placement, dragging: Boolean(transient[widget.id]), attention: !readOnly && needsSetup(widget, entry, resources),
             menu: widgetMenu?.(widget.id), ringOffset: grid.gapCssPx / 2, style: styleFor(page),
+            backdrop: placement ? page.background ?? displayBackground : null,
             openMenu: () => { if (!selectedWidgets.includes(widget.id)) onSelectWidgets([widget.id]) } },
         }
         // An unplaced widget resizes in place: the outline follows the drag and the new size is kept on release.

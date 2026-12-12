@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { gridPitch, gridRect } from '@haku/contracts'
-import { DisplayBackground, type BackgroundImageUrl } from './v2/background.tsx'
+import { DisplayBackground, useBackdropTone, type BackgroundImageUrl } from './v2/background.tsx'
 import { StyleContext, StyledSurface, useDisplayStyle } from './v2/surface.tsx'
 import { defaultDisplayStyle, styleVariables, type DisplayStyle } from './v2/style.ts'
 import type { GridProfile, V1Background, V1CommandRequest, V1Configuration } from '@haku/contracts'
@@ -67,13 +67,18 @@ export function DisplaySurface({ theme, style, children }: { theme?: 'dark' | 'l
   return <StyledSurface style={resolved}>{children}</StyledSurface>
 }
 
-export function DisplayGrid({ page, layout, profile, renderWidget, background = page.background, imageUrl, transparent, backgroundPaused }: {
+export function DisplayGrid({ page, layout, profile, renderWidget, background = page.background, backdrop = background, imageUrl, transparent, backgroundPaused }: {
   page: Page
   layout: Layout | undefined
   profile: GridProfile
   renderWidget: (widget: DisplayWidget, rows: number, cols: number) => ReactNode
   /** The background to show: the page's, or the display default when the page has none. */
   background?: V1Background | null
+  /**
+   * The background the widgets are seen on, when it is drawn behind the grid instead (`transparent`): bare tiles take
+   * their text colours from it (ADR-032 amendment, bare tiles). The grid's own background by default.
+   */
+  backdrop?: V1Background | null
   /** Loads image backgrounds; without it they show the canvas colour. */
   imageUrl?: BackgroundImageUrl
   /** Leaves the canvas unpainted, for a background drawn behind the grid instead. */
@@ -85,7 +90,8 @@ export function DisplayGrid({ page, layout, profile, renderWidget, background = 
   const placements = [...(layout?.placements ?? [])].sort((a, b) => a.row - b.row || a.col - b.col)
   // The grid sets the cell pitch (ADR-028): type, spacing and touch targets scale with this profile's cells.
   const surface = useDisplayStyle()
-  const style = { ...surface, cellPitch: gridPitch(profile) }
+  const tone = useBackdropTone(backdrop, imageUrl, surface)
+  const style = { ...surface, cellPitch: gridPitch(profile), backdrop: tone }
   return <StyleContext.Provider value={style}><section className="hd-grid" aria-label={page.name} data-transparent={transparent || undefined} style={{
     ...styleVariables(style) as CSSProperties,
     width: profile.widthCssPx, height: profile.heightCssPx,
@@ -107,9 +113,9 @@ export { WidgetV2, resolveColor } from './v2/widget.tsx'
 export { clockTime, householdFormats, type DisplayFormats } from './v2/formats.ts'
 export type { WidgetIntent } from './v2/widget.tsx'
 export { StyledSurface, useDisplayStyle } from './v2/surface.tsx'
-export { DisplayBackground } from './v2/background.tsx'
+export { DisplayBackground, useBackdropTone } from './v2/background.tsx'
 export type { BackgroundImageUrl } from './v2/background.tsx'
-export { keyRamp, renditionWidth, shaderAnimates, shaderFallback, shaderFrame } from './v2/background.ts'
+export { backdropTone, keyRamp, renditionWidth, shaderAnimates, shaderFallback, shaderFrame } from './v2/background.ts'
 export { defaultDisplayStyle, referenceCellPitch, squircleCornerBoost, styleVariables, supportsSquircleCorners, tintColor, typeRoles } from './v2/style.ts'
 export type { Appearance, DisplayStyle, RenderingMode, Surface, TypeRole } from './v2/style.ts'
 export { evaluate } from './v2/expressions.ts'

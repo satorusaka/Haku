@@ -17,15 +17,15 @@ BEGIN
 END
 $grant$;
 
--- Clock 3.2.0 follows the household's Time format by default (hourCycle auto).
+-- Clock 3.3.0 (3.2.0 plus the bare-tiles background) follows the household's Time format by default (hourCycle auto).
 -- Generated with node packages/sdk/builtins/seed-sql.ts --seed haku.clock
-INSERT INTO haku_v1.widget_version_releases (definition_id, release) VALUES ('3c5bd1f0-4c37-4bd3-9a5e-2a1f0d0c6b11', '3.2.0');
+INSERT INTO haku_v1.widget_version_releases (definition_id, release) VALUES ('3c5bd1f0-4c37-4bd3-9a5e-2a1f0d0c6b11', '3.3.0');
 INSERT INTO haku_v1.widget_versions (definition_id, id, release, digest, artifact)
-VALUES ('3c5bd1f0-4c37-4bd3-9a5e-2a1f0d0c6b11', 'ac0c6525-72ff-43e8-8542-f58dd8d233ac', '3.2.0', 'f442d62b457ecb36ce7be659810d09a4836cac75bd27d1a5059f5aba3315507d', $widget$
+VALUES ('3c5bd1f0-4c37-4bd3-9a5e-2a1f0d0c6b11', '95464f57-40d5-4543-ba01-676c4ef9c45a', '3.3.0', '8546340d2e514daf5f13748021fd8929b83f267019a663f3f00dd40511b28c23', $widget$
 {
   "formatVersion": 2,
   "key": "haku.clock",
-  "release": "3.2.0",
+  "release": "3.3.0",
   "title": "Clock",
   "inputs": {},
   "settings": {
@@ -43,6 +43,11 @@ VALUES ('3c5bd1f0-4c37-4bd3-9a5e-2a1f0d0c6b11', 'ac0c6525-72ff-43e8-8542-f58dd8d
       "kind": "hourCycle",
       "label": "Clock",
       "default": "auto"
+    },
+    "background": {
+      "kind": "background",
+      "label": "Background",
+      "default": true
     }
   },
   "layouts": [
@@ -196,10 +201,10 @@ VALUES ('3c5bd1f0-4c37-4bd3-9a5e-2a1f0d0c6b11', 'ac0c6525-72ff-43e8-8542-f58dd8d
   ]
 }
 $widget$::jsonb);
-UPDATE haku_v1.widget_definitions SET previous_version_id = active_version_id, active_version_id = 'ac0c6525-72ff-43e8-8542-f58dd8d233ac' WHERE id = '3c5bd1f0-4c37-4bd3-9a5e-2a1f0d0c6b11';
+UPDATE haku_v1.widget_definitions SET previous_version_id = active_version_id, active_version_id = '95464f57-40d5-4543-ba01-676c4ef9c45a' WHERE id = '3c5bd1f0-4c37-4bd3-9a5e-2a1f0d0c6b11';
 
 -- Clocks on the old default, 24-hour, follow the household instead; a Clock set to 12-hour keeps it. Drafts, published
--- revisions and screen savers change alike, and published Clocks pin 3.2.0, so displays follow without republishing.
+-- revisions and screen savers change alike, and published Clocks pin 3.3.0, so displays follow without republishing.
 CREATE FUNCTION pg_temp.clock_follows(document jsonb) RETURNS jsonb LANGUAGE sql AS $fn$
   SELECT CASE WHEN jsonb_typeof(document -> 'pages') <> 'array' THEN document ELSE jsonb_set(document, '{pages}', COALESCE((
     SELECT jsonb_agg(CASE WHEN jsonb_typeof(page -> 'widgets') <> 'array' THEN page ELSE jsonb_set(page, '{widgets}', COALESCE((
