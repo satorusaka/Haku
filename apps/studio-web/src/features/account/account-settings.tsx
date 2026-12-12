@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ArrowRight02Icon, Logout01Icon, ReloadIcon } from "@hugeicons/core-free-icons"
 import { useId, useRef, useState, type FormEvent } from "react"
-import { useNavigate, useSearchParams } from "react-router"
+import { Link, useNavigate, useSearchParams } from "react-router"
 import { studioApi } from "@/api/client"
 import { problemMessage } from "@/api/errors"
-import { useAuthState, useHousehold } from "@/api/queries"
+import { useAuthState } from "@/api/queries"
 import { DetailRow, DetailSection } from "@/components/haku/detail-section"
 import { StudioIcon } from "@/components/haku/icon"
 import { PageHeader } from "@/components/haku/page-header"
@@ -13,7 +13,6 @@ import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { HouseholdDialog } from "@/features/displays/household-dialog"
 import { LiveShell } from "@/features/live-shell"
 import { lastSeenLabel } from "@/lib/display-profile"
 import { useSession } from "@/session/session"
@@ -45,8 +44,6 @@ export default function AccountSettings() {
   const heading = useRef<HTMLHeadingElement>(null)
   const linked = auth.data?.account?.oidcLinked ?? false
   const owner = account.role === "owner"
-  const household = useHousehold()
-  const [householdOpen, setHouseholdOpen] = useState(false)
 
   function show(next: Action, button: HTMLButtonElement) {
     trigger.current = button
@@ -85,18 +82,9 @@ export default function AccountSettings() {
           </DetailRow>
         </dl>
       </DetailSection>
-      {owner && <DetailSection title="Household" compact={phone}>
-        <dl>
-          <DetailRow label="Location">
-            <span className="me-2 text-sm">{household.data?.location?.label ?? "Not set"}</span>
-            <Button variant="outline" size="sm" disabled={!household.data} onClick={() => setHouseholdOpen(true)}>
-              {household.data?.location ? "Change…" : "Set location…"}
-            </Button>
-          </DetailRow>
-          <DetailRow label="Time zone" mono>{household.data?.timeZone ?? "—"}</DetailRow>
-        </dl>
-        <p className="px-4 py-3 text-xs text-haku-secondary">Displays set to Automatic turn light at sunrise and dark at sunset here.</p>
-      </DetailSection>}
+      {owner && <p className="text-sm text-haku-secondary">
+        Household location, time zone and formats are in <Link to="/settings" className="text-haku-primary underline underline-offset-2">Settings</Link>.
+      </p>}
       <section aria-labelledby="account-sessions">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-2">
           <h2 id="account-sessions" ref={heading} tabIndex={-1} className="font-medium outline-none">Browser sessions</h2>
@@ -128,7 +116,6 @@ export default function AccountSettings() {
         if (action.session.current) signedOut("You signed out of this browser.")
         else { setNotice("Browser session revoked."); setOpen(false) }
       }} />}
-    {owner && <HouseholdDialog household={household.data} open={householdOpen} onOpenChange={setHouseholdOpen} />}
     {action && action.kind !== "session" && <SecurityDialog {...overlay} action={action.kind} onSignOut={signedOut} />}
   </LiveShell>
 }

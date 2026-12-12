@@ -48,14 +48,17 @@ export function idleChoices(current: number) {
   return known ? [...idleReturnOptions] : [{ value: current, label: `After ${current} seconds` }, ...idleReturnOptions]
 }
 
-/** "Light 06:58 · Dark 19:12" for today, in the household time zone; null before the schedule loads or on a polar day. */
-export function todaySchedule(schedule: V1AppearanceSchedule, now = new Date()) {
+/**
+ * "Light 06:58 · Dark 19:12" for today, in the household time zone and on its clock (ADR-040); null before the schedule
+ * loads or on a polar day.
+ */
+export function todaySchedule(schedule: V1AppearanceSchedule, now = new Date(), hourCycle: "h23" | "h12" = "h23") {
   const date = new Intl.DateTimeFormat("en-CA", { timeZone: schedule.timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now)
   const day = schedule.days.find(item => item.date === date)
   if (!day) return null
   if (day.allDay) return day.allDay === "light" ? "Light all day" : "Dark all day"
   const time = (value: string | null) => value
-    ? new Intl.DateTimeFormat("en-GB", { timeZone: schedule.timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(value))
+    ? new Intl.DateTimeFormat(hourCycle === "h12" ? "en-US" : "en-GB", { timeZone: schedule.timeZone, hour: hourCycle === "h12" ? "numeric" : "2-digit", minute: "2-digit", hourCycle }).format(new Date(value))
     : "—"
   return `Light ${time(day.lightAt)} · Dark ${time(day.darkAt)}`
 }

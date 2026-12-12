@@ -274,7 +274,7 @@ test('defineWidget turns setting helpers into declarations', () => {
 
 const builtInDefaults = {
   'haku.light': { label: 'Light', showLevelMeter: true },
-  'haku.clock': { label: 'Clock', caption: '', hourCycle: 'h23' },
+  'haku.clock': { label: 'Clock', caption: '', hourCycle: 'auto' },
   'haku.date': { label: 'Date' },
   'haku.text': { label: 'Text', title: 'Note', body: 'A short message for everyone who uses this display.' },
   'haku.media': { label: 'Now playing', powerButton: false, sourceLabel: false },

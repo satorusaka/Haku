@@ -22,7 +22,7 @@ export const toggle = (label: string, fallback: boolean): V2SettingDeclaration =
 export const choice = (label: string, choices: V2Choices, fallback: string | null, options: { nullable?: boolean } = {}): V2SettingDeclaration =>
   ({ kind: 'choice', label, choices, default: fallback, ...options })
 export const icon = (label: string, fallback: V2IconName): V2SettingDeclaration => ({ kind: 'icon', label, default: fallback })
-export const hourCycle = (label: string, fallback: 'h23' | 'h12'): V2SettingDeclaration => ({ kind: 'hourCycle', label, default: fallback })
+export const hourCycle = (label: string, fallback: 'auto' | 'h23' | 'h12'): V2SettingDeclaration => ({ kind: 'hourCycle', label, default: fallback })
 export const list = (label: string, of: V2Choices, options: { max: number; min?: number; default: string[] | null; offeredBy?: { input: string; field: string } }): V2SettingDeclaration => {
   const { default: fallback, ...rest } = options
   return { kind: 'list', label, of: { choices: of }, ...rest, default: fallback }

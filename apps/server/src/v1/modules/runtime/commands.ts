@@ -6,6 +6,7 @@ import { confirmationFor, dispatchConfirmationFor } from '../displays/control-co
 import type { createIntegrationLifecycle } from '../integrations/lifecycle.ts'
 import type { CommandNotice } from './changes.ts'
 import { createCommandStore } from './command-store.ts'
+import { readHouseholdUnits, sourceArgs } from './units.ts'
 
 type Integrations = Pick<ReturnType<typeof createIntegrationLifecycle>, 'observations' | 'subscribe' | 'invoke' | 'markStale'>
 const pollIntervalMs = 250
@@ -78,12 +79,14 @@ export function createRuntimeCommands(pool: Pool, integrations: Integrations, re
     if (claim.notice) { notify(claim.notice); return }
     const { target } = claim
     const { integrationId, generation, resourceId, resourceKey, capability } = target
-    const { action, args } = command
+    const { action } = command
     const snapshot = observations.readFresh(integrationId, generation, resourceId, capability)
     if (life.signal.aborted || !snapshot || Date.now() >= command.expiresAt.getTime()) {
       notify(await store.finish(command.id, 'canceled'))
       return
     }
+    // A display sends a temperature in the household's Units; the device takes its own (ADR-040).
+    const args = sourceArgs(capability, action, command.args, snapshot.value, await readHouseholdUnits(pool))
     const confirm = confirmationFor(capability, action)
     if (confirm?.(args, snapshot.value)) {
       notify(await store.finish(command.id, 'confirmed'))

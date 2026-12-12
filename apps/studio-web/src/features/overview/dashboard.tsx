@@ -14,6 +14,7 @@ import { useState } from "react"
 import { Link } from "react-router"
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { studioApi, type Display, type Integration } from "@/api/client"
+import { useHouseholdFormats } from "@/api/queries"
 import { problemMessage } from "@/api/errors"
 import { StudioIcon } from "@/components/haku/icon"
 import { Alert } from "@/components/ui/alert"
@@ -350,6 +351,7 @@ function Miniature({ snapshot }: { snapshot: V1RuntimeSnapshot }) {
   const states = new Map(snapshot.widgets.map(widget => [widget.instanceId, widget]))
   const packages = new Map(snapshot.definitions.map(definition => [definition.definitionId, definition.package]))
   const [width, setWidth] = useState(0)
+  const formats = useHouseholdFormats()
   if (!profile || !page || !layout) return <div className="grid aspect-[5/3] place-items-center text-xs text-haku-secondary">No page for this orientation</div>
   const scale = width / profile.widthCssPx
   return <div ref={element => { if (element && element.clientWidth !== width) setWidth(element.clientWidth) }} aria-hidden
@@ -359,7 +361,7 @@ function Miniature({ snapshot }: { snapshot: V1RuntimeSnapshot }) {
       <DisplaySurface>
         <DisplayGrid page={page} layout={layout} profile={pageProfile(configuration, page, orientation) ?? profile} renderWidget={(widget, rows, cols) => {
           const manifest = packages.get(widget.definitionId)
-          return manifest ? <WidgetV2 widget={widget} manifest={manifest} cols={cols} rows={rows} state={states.get(widget.id)} /> : null
+          return manifest ? <WidgetV2 widget={widget} manifest={manifest} cols={cols} rows={rows} state={states.get(widget.id)} formats={formats} /> : null
         }} />
       </DisplaySurface>
     </div>}

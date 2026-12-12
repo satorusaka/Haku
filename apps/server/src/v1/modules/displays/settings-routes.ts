@@ -1,5 +1,5 @@
 import {
-  v1DisplaySettingsWriteSchema, v1HouseholdLocationSchema, v1LocalSettingsImportSchema, v1SettingsPinWriteSchema, v1ViewportSchema,
+  v1DisplaySettingsWriteSchema, v1HouseholdFormatsSchema, v1HouseholdLocationSchema, v1HouseholdTimeZoneWriteSchema, v1LocalSettingsImportSchema, v1SettingsPinWriteSchema, v1ViewportSchema,
 } from '@haku/contracts'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
@@ -13,7 +13,7 @@ import type { RuntimeChanges } from '../runtime/changes.ts'
 import { displayCookie, readDisplaySession } from './pairings.ts'
 import {
   importLocalSettings, readDisplaySettings, readHousehold, readRuntimeSettings, reportViewport, saveDisplaySettings,
-  saveHouseholdLocation, saveRuntimeSettings, setSettingsPin,
+  saveHouseholdFormats, saveHouseholdLocation, saveHouseholdTimeZone, saveRuntimeSettings, setSettingsPin,
 } from './settings.ts'
 
 const displayParams = z.strictObject({ displayId: z.uuid().toLowerCase() })
@@ -65,6 +65,24 @@ export function registerDisplaySettingsRoutes(app: FastifyInstance, pool: Pool, 
     const location = validate(v1HouseholdLocationSchema, request.body)
     const saved = await auditedChange(pool, humanAudit(owner, request.id), 'household.location.set', [],
       db => saveHouseholdLocation(db, location))
+    changes.emit('household', '')
+    return saved
+  })
+
+  app.put('/api/v1/household/time-zone', { bodyLimit: 1024 }, async request => {
+    const owner = await requireOwner(pool, request)
+    const { timeZone } = validate(v1HouseholdTimeZoneWriteSchema, request.body)
+    const saved = await auditedChange(pool, humanAudit(owner, request.id), 'household.timezone.set', [],
+      db => saveHouseholdTimeZone(db, timeZone))
+    changes.emit('household', '')
+    return saved
+  })
+
+  app.put('/api/v1/household/formats', { bodyLimit: 1024 }, async request => {
+    const owner = await requireOwner(pool, request)
+    const formats = validate(v1HouseholdFormatsSchema, request.body)
+    const saved = await auditedChange(pool, humanAudit(owner, request.id), 'household.formats.set', [],
+      db => saveHouseholdFormats(db, formats))
     changes.emit('household', '')
     return saved
   })

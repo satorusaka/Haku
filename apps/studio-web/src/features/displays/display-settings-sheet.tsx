@@ -8,7 +8,7 @@ import {
 import type { V1DisplaySettings } from "@haku/contracts"
 import { studioApi, type DisplaySettingsDocument } from "@/api/client"
 import { fieldIssues, problemMessage } from "@/api/errors"
-import { keys, useDisplaySettings, useHousehold } from "@/api/queries"
+import { keys, studioHourCycle, useDisplaySettings, useHousehold, useHouseholdFormats } from "@/api/queries"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -124,7 +124,8 @@ function SettingsForm({ displayId, document, onDialog }: {
   const issues = fieldIssues(save.error)
   const savers = screenSaverWidgets(catalog)
   const saver = settings.screenSaver
-  const today = todaySchedule(document.schedule)
+  const formats = useHouseholdFormats()
+  const today = todaySchedule(document.schedule, new Date(), studioHourCycle(formats))
   const location = household.data?.location
 
   return <div className="grid gap-6 pb-2 text-sm">

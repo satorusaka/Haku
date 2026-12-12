@@ -1,4 +1,6 @@
 import { useQueries, useQuery } from "@tanstack/react-query"
+import { useMemo } from "react"
+import { householdFormats, type DisplayFormats } from "@haku/renderer-react"
 
 import { serverReady, studioApi, type Display } from "@/api/client"
 
@@ -86,6 +88,18 @@ export const useDisplaySettings = (displayId: string, enabled = true) =>
   useQuery({ enabled, queryKey: keys.settings(displayId), queryFn: ({ signal }) => studioApi.displaySettings(displayId, signal) })
 
 export const useHousehold = () => useQuery({ queryKey: keys.household, queryFn: ({ signal }) => studioApi.household(signal), staleTime: 60_000 })
+
+/** The clock Studio writes its own times on: the household's Time format, else its Region's, else 24-hour. */
+export function studioHourCycle(formats: DisplayFormats): "h23" | "h12" {
+  if (formats.hourCycle) return formats.hourCycle
+  return formats.locale && new Intl.DateTimeFormat(formats.locale, { hour: "numeric" }).resolvedOptions().hour12 ? "h12" : "h23"
+}
+
+/** The household's language, clock and time zone, for widget previews and Studio's own times (ADR-040). */
+export function useHouseholdFormats(): DisplayFormats {
+  const household = useHousehold().data
+  return useMemo(() => householdFormats(household), [household])
+}
 
 export const useBackgroundImages = (enabled = true) =>
   useQuery({ enabled, queryKey: keys.backgroundImages, queryFn: ({ signal }) => studioApi.backgroundImages(signal) })

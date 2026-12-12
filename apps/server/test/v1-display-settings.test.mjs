@@ -234,6 +234,27 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   const local = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Singapore', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(sunrise)
   assert.match(local, /^0[67]:/)
 
+  // Household formats (ADR-040) are the Owner's, start on Automatic and reach displays with their settings.
+  assert.deepEqual(household.formats, { locale: null, hourCycle: 'auto', units: 'auto' })
+  assert.deepEqual(located.household, { timeZone: 'Asia/Singapore', formats: household.formats })
+  await call('PUT', '/household/formats', { locale: 'en-SG', hourCycle: 'h12', units: 'imperial' }, 403, editor)
+  assert.equal((await body('PUT', '/household/formats', { locale: 'not a tag!', hourCycle: 'h12', units: 'metric' }, 400)).code, 'INVALID_INPUT')
+  assert.equal((await body('PUT', '/household/formats', { locale: 'en-SG', hourCycle: 'h24', units: 'metric' }, 400)).code, 'INVALID_INPUT')
+  const formatted = await body('PUT', '/household/formats', { locale: 'en-sg', hourCycle: 'h12', units: 'imperial' })
+  assert.deepEqual(formatted.formats, { locale: 'en-SG', hourCycle: 'h12', units: 'imperial' })
+  assert.equal(formatted.version, household.version + 1)
+  assert.deepEqual((await body('GET', '/runtime/settings', undefined, 200, pairing)).household.formats, formatted.formats)
+  await body('PUT', '/household/formats', { locale: null, hourCycle: 'auto', units: 'auto' })
+
+  // A household with a location keeps a time zone; one without can go back to the server's.
+  assert.equal((await body('PUT', '/household/time-zone', { timeZone: null }, 409)).code, 'LOCATION_NEEDS_TIME_ZONE')
+  await call('PUT', '/household/time-zone', { timeZone: 'Europe/London' }, 403, editor)
+  const zoned = await body('PUT', '/household/time-zone', { timeZone: 'Europe/London' })
+  assert.deepEqual([zoned.timeZone, zoned.timeZoneSet, zoned.location.timeZone], ['Europe/London', true, 'Europe/London'])
+  await body('PUT', '/household/location', { label: 'Home', latitude: 1.35, longitude: 103.82, timeZone: 'Asia/Singapore' })
+  const relocated = await body('GET', '/household')
+  household.version = relocated.version
+
   // Settings frames go only to displays that offer the settings subprotocol, after the first sync.
   await app.listen({ port: 0, host: '127.0.0.1' })
   const address = app.server.address()
@@ -262,8 +283,11 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   assert.deepEqual(modernFrames.find(frame => frame.type === 'settings'), { v: 1, seq: 2, type: 'settings', version: 3, householdVersion: household.version })
   await body('PUT', path, { expectedVersion: 3, settings: { ...runtime.settings, brightness: 85 } }, 200, editor)
   await until(() => modernFrames.some(frame => frame.type === 'settings' && frame.version === 4), 'settings change frame')
-  await body('DELETE', '/household/location')
+  const unlocated = await body('DELETE', '/household/location')
   await until(() => modernFrames.some(frame => frame.type === 'settings' && frame.householdVersion === household.version + 1), 'household frame')
+  // Clearing the location keeps the time zone, which can then go back to the server's.
+  assert.deepEqual([unlocated.location, unlocated.timeZone, unlocated.timeZoneSet], [null, 'Asia/Singapore', true])
+  assert.equal((await body('PUT', '/household/time-zone', { timeZone: null })).timeZoneSet, false)
   assert.ok(legacyFrames.every(frame => frame.type !== 'settings'))
   modern.close()
   legacy.close()

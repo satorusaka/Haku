@@ -10,6 +10,7 @@ import {
   v1DisplaySettingsDocumentSchema,
   v1HouseholdSchema,
   type V1DisplaySettings,
+  type V1HouseholdFormats,
   type V1HouseholdLocation,
   v1InstalledWidgetPageSchema,
   v1WidgetVersionSchema,
@@ -155,6 +156,8 @@ export const studioApi = {
   /** Owner only. Sunrise and sunset for Automatic appearance come from this location (ADR-027). */
   setHouseholdLocation: (location: V1HouseholdLocation) => apiV1("/household/location", v1HouseholdSchema, { method: "PUT", body: location }),
   clearHouseholdLocation: () => apiV1("/household/location", v1HouseholdSchema, { method: "DELETE" }),
+  setHouseholdTimeZone: (timeZone: string | null) => apiV1("/household/time-zone", v1HouseholdSchema, { method: "PUT", body: { timeZone } }),
+  setHouseholdFormats: (formats: V1HouseholdFormats) => apiV1("/household/formats", v1HouseholdSchema, { method: "PUT", body: formats }),
 
   /** Uploaded background images, newest first (HAK-126). */
   backgroundImages: (signal?: AbortSignal) => all("/background-images", v1BackgroundImagePageSchema, signal),
