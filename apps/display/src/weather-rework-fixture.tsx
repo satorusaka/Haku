@@ -36,7 +36,7 @@ const place = fallback(f('location'), setting('label'))
 const rainAt = f('rainAt')
 const condition = Label(match(f('condition'), templates.weatherWords), { lines: 1, when: f('condition') })
 const highLow = Label(join('  ', join('', 'H ', deg(f('high'))), join('', 'L ', deg(f('low')))), { lines: 1, color: 'secondary', when: f('high') })
-const rainLine = HStack([Label('Rain at', { lines: 1 }), Label(format.time(rainAt), { lines: 1 })], { gap: 1, when: rainAt })
+const rainLine = HStack([Label('Rain at', { lines: 1 }), Label({ op: 'format', value: rainAt, style: 'hourPeriod' } as never, { lines: 1 })], { gap: 1, when: rainAt })
 const big = Text(deg(f('temperature')), { role: 'display', lines: 1, when: f('temperature') })
 
 // Small: place, big temperature, then glyph, condition and the rain hint or high/low at the foot.
@@ -58,7 +58,7 @@ const header = HStack([
 ], { gap: 2, align: 'start' })
 
 const hourCol = (chance: boolean, clock: '24' | '12' = '24') => VStack([
-  Caption(clock === '24' ? join('', format.hour(item('time')), ':00') : ({ op: 'format', value: item('time'), style: 'hourPeriod' } as never), { lines: 1, color: 'secondary' }),
+  Caption(format.hour(item('time')), { lines: 1, color: 'secondary' }),
   ...wxIcon(item('condition'), 'medium'),
   ...(chance ? [
     Caption(format.percent(item('precipitation')), { lines: 1, color: 'accent', when: gte(item('precipitation'), 30) }),
@@ -289,7 +289,7 @@ const opts: Opt[] = [
   { group: 'Hourly', size: '2x2', option: 'D', note: 'Now + next 4 hours · 24h', layout: VStack([HStack([tempTitle, Spacer(), ...glyphNow], { gap: 1 }), Spacer(), Repeat('weather.hourly', 4, hourListFinal('24'), { gap: 0.5 })], { gap: 1 }) },
   { group: 'Hourly', size: '2x2', option: 'D 12h', note: 'Now + next 4 hours · 12h', locale: 'en-US', layout: VStack([HStack([tempTitle, Spacer(), ...glyphNow], { gap: 1 }), Spacer(), Repeat('weather.hourly', 4, hourListFinal('12'), { gap: 0.5 })], { gap: 1 }) },
   { group: 'Hourly', size: '4x2', option: 'A', note: 'Header + 6 hours · 24h', layout: VStack([header42, Spacer(), hours(false)], { gap: 0 }) },
-  { group: 'Hourly', size: '4x2', option: 'A 12h', note: 'Header + 6 hours · 12h', locale: 'en-US', layout: VStack([header42, Spacer(), hours(false, '12')], { gap: 0 }) },
+  { group: 'Hourly', size: '4x2', option: 'A 12h', note: 'Header + 6 hours · 12h (Rain at)', locale: 'en-US', layout: VStack([header42, Spacer(), hours(false, '12')], { gap: 0 }) },
   { group: 'Hourly', size: '2x4', option: 'B', note: 'Now + 6 hours · 24h', layout: VStack([nowTall, rule, Repeat('weather.hourly', 6, hourListFinal('24'), { gap: 1.5 })], { gap: 3 }) },
   { group: 'Hourly', size: '2x4', option: 'B 12h', note: 'Now + 6 hours · 12h', locale: 'en-US', layout: VStack([nowTall, rule, Repeat('weather.hourly', 6, hourListFinal('12'), { gap: 1.5 })], { gap: 3 }) },
   // Daily
