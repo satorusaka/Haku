@@ -82,7 +82,7 @@ const chanceAlways = [
   Caption(format.percent(item('precipitation')), { lines: 1, color: 'accent', when: gte(item('precipitation'), 30) }),
   Caption(format.percent(item('precipitation')), { lines: 1, color: 'secondary', when: not(gte(item('precipitation'), 30)) }),
 ]
-const glyphColumn = (chance: boolean) => VStack([HStack([...wxIcon(item('condition')), ...(chance ? chanceAlways : [])], { gap: 1 })], { gap: 0, grow: true, align: 'center' })
+const glyphColumn = (chance: boolean) => VStack([HStack([...wxIcon(item('condition'), 'medium'), ...(chance ? chanceAlways : [])], { gap: 1 })], { gap: 0, grow: true, align: 'center' })
 const dayRow = HStack([
   HStack([VStack([Label(dayName, { lines: 1 })], { gap: 0, grow: true, align: 'start' }), glyphColumn(true)], { gap: 0, grow: true }),
   HStack([Label(deg(item('low')), { lines: 1, color: 'secondary' }), span, Label(deg(item('high')), { lines: 1 })], { gap: 2, grow: true }),
@@ -191,7 +191,7 @@ const small3 = VStack([placeRow, big, Spacer(), condition, hint2], { gap: 0.5, a
 const centred = (node: V2WidgetNode) => VStack([node], { gap: 0, grow: true, align: 'center' })
 const hourRowCentred = HStack([
   centred(Label(format.hour(item('time')), { lines: 1, color: 'secondary' })),
-  centred(HStack(wxIcon(item('condition')), { gap: 0 })),
+  centred(HStack(wxIcon(item('condition'), 'medium'), { gap: 0 })),
   centred(Label(deg(item('temperature')), { lines: 1 })),
 ], { gap: 0 })
 const hourRow = HStack([
@@ -213,6 +213,11 @@ const dailyHeader = HStack([
   VStack([Caption(place, { lines: 1 }), big], { gap: 0, grow: true, align: 'start' }),
   VStack([...wxIcon(f('condition')), upDown], { gap: 0.5, align: 'end' }),
 ], { gap: 2, align: 'start' })
+// Hourly 2×2: the day list's shape with the hour in place of the day.
+const hourListRow = HStack([
+  HStack([VStack([Label(format.hour(item('time')), { lines: 1, color: 'secondary' })], { gap: 0, grow: true, align: 'start' }), glyphColumn(false)], { gap: 0, grow: true }),
+  HStack([Label(deg(item('temperature')), { lines: 1 })], { gap: 0, grow: true, justify: 'end' }),
+], { gap: 1 })
 // Equal halves, so the temperatures' width never moves the glyph column.
 const dayRowCompact = HStack([
   HStack([VStack([Label(dayName, { lines: 1 })], { gap: 0, grow: true, align: 'start' }), glyphColumn(false)], { gap: 0, grow: true }),
@@ -232,13 +237,11 @@ const hourMini = VStack([Caption(format.hour(item('time')), { lines: 1, color: '
 type Opt = { size: string; option: string; note: string; layout: V2WidgetNode; group?: string }
 const opts: Opt[] = [
   // Now
-  { group: 'Now', size: '2x1', option: 'A', note: 'Glyph + temperature, place under', layout: HStack([...glyphNow, VStack([tempTitle, Caption(place, { lines: 1 })], { gap: 0, grow: true })], { gap: 2 }) },
   { group: 'Now', size: '2x1', option: 'B', note: 'Temperature + high/low, glyph trailing', layout: HStack([VStack([tempTitle, hl], { gap: 0, grow: true }), ...glyphNow], { gap: 2 }) },
   { group: 'Now', size: '4x1', option: 'A', note: 'Now in one line', layout: HStack([...glyphNow, tempTitle, VStack([hint], { gap: 0, grow: true }), hl], { gap: 2 }) },
-  { group: 'Now', size: '4x1', option: 'C', note: 'Place + rain hint', layout: HStack([...glyphNow, VStack([Caption(place, { lines: 1 }), hint], { gap: 0, grow: true }), tempTitle], { gap: 2 }) },
   { group: 'Now', size: '2x2', option: 'A', note: 'Glyph top right', layout: small3 },
   // Hourly
-  { group: 'Hourly', size: '4x1', option: 'B', note: 'Now + next 4 hours', layout: HStack([...glyphNow, tempTitle, Repeat('weather.hourly', 4, hourMini, { axis: 'horizontal', gap: 0, grow: true, justify: 'between' } as never)], { gap: 4 }) },
+  { group: 'Hourly', size: '2x2', option: 'D', note: 'Now + next 3 hours', layout: VStack([HStack([tempTitle, Spacer(), ...glyphNow], { gap: 1 }), Spacer(), Repeat('weather.hourly', 3, hourListRow, { gap: 0.5 })], { gap: 1 }) },
   { group: 'Hourly', size: '4x2', option: 'A', note: 'Header + 6 hours', layout: VStack([header42, Spacer(), hours(false)], { gap: 0 }) },
   { group: 'Hourly', size: '2x4', option: 'B', note: 'Now + 6 hours as a list', layout: VStack([nowTall, rule, Repeat('weather.hourly', 6, hourRowCentred, { gap: 1.5 })], { gap: 3 }) },
   // Daily
