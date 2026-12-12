@@ -205,7 +205,7 @@ const nowTall = VStack([placeRow, big, condition, hint2], { gap: 0.5, align: 'st
 const small3 = VStack([placeRow, big, Spacer(), condition, hint2], { gap: 0.5, align: 'stretch' })
 const centred = (node: V2WidgetNode) => VStack([node], { gap: 0, grow: true, align: 'center' })
 const hourRowCentred = HStack([
-  centred(Label(format.hour(item('time')), { lines: 1, color: 'secondary' })),
+  VStack([Label(format.hour(item('time')), { lines: 1, color: 'secondary' })], { gap: 0, grow: true, align: 'start' }),
   centred(HStack(wxIcon(item('condition'), 'medium'), { gap: 0 })),
   VStack([HStack(padded(item('temperature'), deg(item('temperature'))), { gap: 0 })], { gap: 0, grow: true, align: 'end' }),
 ], { gap: 0 })
