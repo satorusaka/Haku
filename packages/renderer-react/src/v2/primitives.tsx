@@ -184,7 +184,7 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
     }
     case 'repeat': {
       const entries = repeatEntries(node, context.manifest, context.scope)
-      return <div key={path} {...common} className="hd2-stack" data-axis={node.axis ?? 'vertical'} data-repeat="" style={gapStyle(node.gap, 1)}>
+      return <div key={path} {...common} className="hd2-stack" data-axis={node.axis ?? 'vertical'} data-repeat="" data-justify={(node as { justify?: string }).justify} style={gapStyle(node.gap, 1)}>
         {entries.flatMap((entry, position) => {
           const scope = within(context, entry.item, entry.index, entry)
           const row = renderNode(node.template, scope, `${path}.${entry.index}`)
