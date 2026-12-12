@@ -3,7 +3,7 @@
 import type { V1RuntimeWidgetState, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
 import { defaultDisplayStyle, StyledSurface, WidgetV2, type DisplayStyle, type DisplayWidget } from '@haku/renderer-react'
 import {
-  and, Bar, bind, lte, Caption, defineWidget, fallback, format, gte, HStack, item, join, Label, match, max, min, not, Repeat, Shape, setting, Spacer,
+  and, Bar, bind, lt, lte, Caption, defineWidget, fallback, format, gte, HStack, item, join, Label, match, max, min, not, Repeat, Shape, setting, Spacer,
   templates, text, Text, VStack,
 } from '@haku/sdk'
 import { forecast } from '@haku/sdk/builtins'
@@ -24,6 +24,14 @@ const wxIcon = (condition: Parameters<typeof templates.weatherIcon>[0], size?: '
   .map(node => filledParam === 'outline' ? node : { ...node, fill: true, ...(size ? { size } : filledParam === 'small' ? { size: 'small' } : {}) } as V2WidgetNode)
 const f = (p: string) => bind(`weather.${p}`)
 const deg = (v: Parameters<typeof format.number>[0]) => format.number(v, { digits: 0, unit: '°' })
+// Round 11: a one-digit number gets a leading figure space (as wide as a tabular digit), so columns of numbers keep
+// their width and line up on the last digit. In the build this is a format option (pad to 2 digits) or a fixed slot.
+const FS = '\u2007'
+const oneDigit = (v: Parameters<typeof format.number>[0]) => and(gte(v, 0), lt(v, 10))
+const padded = (v: Parameters<typeof format.number>[0], text: Parameters<typeof format.number>[0], options: Parameters<typeof Label>[1] = {}) => [
+  Label(join('', FS, text), { lines: 1, ...options, when: oneDigit(v) }),
+  Label(text, { lines: 1, ...options, when: not(oneDigit(v)) }),
+]
 const place = fallback(f('location'), setting('label'))
 const rainAt = f('rainAt')
 const condition = Label(match(f('condition'), templates.weatherWords), { lines: 1, when: f('condition') })
@@ -85,7 +93,7 @@ const chanceAlways = [
 const glyphColumn = (chance: boolean) => VStack([HStack([...wxIcon(item('condition'), 'medium'), ...(chance ? chanceAlways : [])], { gap: 1 })], { gap: 0, grow: true, align: 'center' })
 const dayRow = HStack([
   HStack([VStack([Label(dayName, { lines: 1 })], { gap: 0, grow: true, align: 'start' }), glyphColumn(true)], { gap: 0, grow: true }),
-  HStack([Label(deg(item('low')), { lines: 1, color: 'secondary' }), span, Label(deg(item('high')), { lines: 1 })], { gap: 2, grow: true }),
+  HStack([...padded(item('low'), deg(item('low')), { color: 'secondary' }), span, ...padded(item('high'), deg(item('high')))], { gap: 2, grow: true }),
 ], { gap: 3 })
 const dayCol = VStack([
   Caption(dayName, { lines: 1, color: 'secondary' }),
@@ -136,6 +144,13 @@ const phoenix = {
   daily: days([['sunny', 71, 46, 0], ['sunny', 74, 48, 0], ['partly-cloudy', 69, 45, 10], ['windy', 63, 41, 0], ['sunny', 66, 43, 0], ['clear-night', 70, 47, 0], ['sunny', 72, 48, 0], ['partly-cloudy', 68, 46, 10], ['sunny', 70, 45, 0], ['sunny', 73, 47, 0]]),
 }
 
+// Round 11: single- and double-digit numbers mixed, to show the tabular columns line up.
+const london = {
+  location: 'London', condition: 'cloudy', temperature: 1, unit: '°C', high: 11, low: 0, humidity: 88, rainAt: null,
+  hourly: hourly(8, [['cloudy', 1, 20], ['cloudy', 3, 30], ['rainy', 6, 60], ['rainy', 9, 70], ['cloudy', 11, 40], ['cloudy', 10, 20]]),
+  daily: days([['cloudy', 11, 0, 30], ['rainy', 11, 7, 70], ['cloudy', 13, 7, 20], ['rainy', 14, 10, 80], ['rainy', 12, 8, 60], ['snowy', 4, -1, 50], ['cloudy', 9, 1, 20],
+    ['sunny', 10, 2, 0], ['rainy', 8, 3, 70], ['cloudy', 7, 1, 30]]),
+}
 type Row = { label: string; pkg: V2WidgetPackage; footprints: string[] }
 const rows: Row[] = [
   { label: 'Weather · current', pkg: weather.package, footprints: ['2x2', '4x2'] },
@@ -192,7 +207,7 @@ const centred = (node: V2WidgetNode) => VStack([node], { gap: 0, grow: true, ali
 const hourRowCentred = HStack([
   centred(Label(format.hour(item('time')), { lines: 1, color: 'secondary' })),
   centred(HStack(wxIcon(item('condition'), 'medium'), { gap: 0 })),
-  centred(Label(deg(item('temperature')), { lines: 1 })),
+  VStack([HStack(padded(item('temperature'), deg(item('temperature'))), { gap: 0 })], { gap: 0, grow: true, align: 'end' }),
 ], { gap: 0 })
 const hourRow = HStack([
   Label(format.hour(item('time')), { lines: 1, color: 'secondary', grow: true }),
@@ -203,7 +218,7 @@ const hourRow = HStack([
 const lowBare = format.number(item('low'), { digits: 0 })
 const dayListRow = HStack([
   HStack([VStack([Label(dayName, { lines: 1 })], { gap: 0, grow: true, align: 'start' }), glyphColumn(false)], { gap: 0, grow: true }),
-  HStack([Label(lowBare, { lines: 1, color: 'secondary' }), Label(deg(item('high')), { lines: 1 })], { gap: 2, grow: true, justify: 'end' }),
+  HStack([...padded(item('low'), lowBare, { color: 'secondary' }), ...padded(item('high'), deg(item('high')))], { gap: 2, grow: true, justify: 'end' }),
 ], { gap: 1 })
 const upDown = VStack([
   Label(join('', '↑', deg(f('high'))), { lines: 1, when: f('high') }),
@@ -282,6 +297,8 @@ export function WeatherSizesFixture({ theme = 'solid-dark', only }: { theme?: Th
   const groups = [...new Set(opts.map(o => o.group ?? o.size))].filter(g => !only || only.split(',').includes(g))
   const ink = theme.endsWith('light') ? '#333' : '#ddd'
   return <StyledSurface style={style}>
+    {/* Round 11: every number uses Geist's tabular figures (proposed text option \`tabular\`). */}
+    <style>{'[data-board="weather-sizes"] .hd2-text { font-variant-numeric: tabular-nums; }'}</style>
     <div data-board="weather-sizes" style={{ display: 'grid', gap: 26, padding: 20, width: 1600, ...page }}>
       {groups.map(g => <div key={g}>
         <div style={{ font: '600 15px ui-sans-serif, system-ui', color: ink, marginBottom: 10 }}>{g === 'Forecast' ? 'Forecast (now + hours + days)' : g}</div>
@@ -289,6 +306,7 @@ export function WeatherSizesFixture({ theme = 'solid-dark', only }: { theme?: Th
           {opts.filter(o => (o.group ?? o.size) === g).flatMap(o => [
             <SizeTile key={o.size + o.option} o={o} style={style} value={singapore} caption={`${o.size.replace('x', '×')} ${o.option} · ${o.note}`} />,
             ...(['2x1', '4x1', '2x2'].includes(o.size) ? [<SizeTile key={o.size + o.option + 'p'} o={o} style={style} value={phoenix} caption={`${o.size.replace('x', '×')} ${o.option} · Phoenix`} />] : []),
+            ...(o.group !== 'Now' && ['2x2', '2x4', '4x4', '4x6'].includes(o.size) ? [<SizeTile key={o.size + o.option + 'l'} o={o} style={style} value={london} caption={`${o.size.replace('x', '×')} ${o.option} · London`} />] : []),
           ])}
         </div>
       </div>)}
