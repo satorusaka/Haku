@@ -205,7 +205,7 @@ export function Forecast(options: WeatherOptions): Layouts<'4x4' | '4x6'> {
   })
   const daysRule = Shape('rule', 'fillStrong', { when: p.hasDays })
   return {
-    '4x4': VStack([p.header, p.rule, p.hours(true), daysRule, days(4, false)], { gap: 3.5, justify: 'between' }),
-    '4x6': VStack([p.header, p.rule, p.hours(true), daysRule, days(8, true)], { gap: 3.5 }),
+    '4x4': VStack([p.header, p.rule, p.hours(true), daysRule, days(4, false), p.noDays], { gap: 3.5, justify: 'between' }),
+    '4x6': VStack([p.header, p.rule, p.hours(true), daysRule, days(8, true), p.noDays], { gap: 3.5 }),
   }
 }
