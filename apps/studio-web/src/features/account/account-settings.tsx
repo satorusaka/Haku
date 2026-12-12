@@ -83,7 +83,7 @@ export default function AccountSettings() {
         </dl>
       </DetailSection>
       {owner && <p className="text-sm text-haku-secondary">
-        Household location, time zone and formats are in <Link to="/settings" className="text-haku-primary underline underline-offset-2">Settings</Link>.
+        Household settings are in <Link to="/settings" className="text-haku-primary underline underline-offset-2">Settings</Link>.
       </p>}
       <section aria-labelledby="account-sessions">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-2">

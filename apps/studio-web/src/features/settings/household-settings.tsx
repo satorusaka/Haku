@@ -7,7 +7,7 @@ import { studioApi } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { keys, studioHourCycle, useHousehold } from "@/api/queries"
 import { PageHeader } from "@/components/haku/page-header"
-import { SettingsRow, SettingsSection, SettingsSubRow } from "@/components/haku/settings-card"
+import { SettingsRow, SettingsSection } from "@/components/haku/settings-card"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Radio } from "@base-ui/react/radio"
@@ -40,15 +40,11 @@ function regionName(tag: string) {
   } catch { return tag }
 }
 
-const browserRegion = () => {
-  try { return Intl.getCanonicalLocales(navigator.language)[0] ?? null } catch { return null }
-}
-
 export default function HouseholdSettings() {
   const household = useHousehold()
   const [locationOpen, setLocationOpen] = useState(false)
   return <LiveShell title="Settings" section="settings">
-    <PageHeader title="Settings" description="For the whole household: every display and Studio preview follows these." />
+    <PageHeader title="Settings" />
     <div className="grid max-w-2xl gap-6 px-4 pb-8 text-sm sm:px-6 lg:px-10">
       {household.isPending ? <p role="status" className="flex items-center gap-2 text-haku-secondary"><Spinner />Loading settings…</p>
         : household.isError ? <Alert variant="error">{problemMessage(household.error)}</Alert>
@@ -70,18 +66,17 @@ function SettingsForm({ household, onLocation }: { household: V1Household; onLoc
   const error = zone.error ?? formats.error
   const current = household.formats
   const change = (next: Partial<V1HouseholdFormats>) => formats.mutate({ ...current, ...next })
-  const suggested = current.locale === null ? browserRegion() : null
 
   const zones = useMemo(() => {
     const all = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : []
     return all.includes(household.timeZone) ? all : [household.timeZone, ...all]
   }, [household.timeZone])
   const zoneItems = [
-    ...(household.location ? [] : [{ value: automatic, label: `Server’s time zone${household.timeZoneSet ? "" : ` (${household.timeZone.replaceAll("_", " ")})`}` }]),
+    ...(household.location ? [] : [{ value: automatic, label: "Automatic" }]),
     ...zones.map(item => ({ value: item, label: item.replaceAll("_", " ") })),
   ]
   const regionItems = [
-    { value: automatic, label: "Each display’s browser" },
+    { value: automatic, label: "Automatic" },
     ...(current.locale && !regions.includes(current.locale) ? [current.locale] : []).concat(regions).map(tag => ({ value: tag, label: regionName(tag) })),
   ]
 
@@ -90,28 +85,25 @@ function SettingsForm({ household, onLocation }: { household: V1Household; onLoc
     {error && <Alert variant="error">{problemMessage(error)}</Alert>}
 
     <SettingsSection title="Location & time">
-      <SettingsRow className={row} icon={Location01Icon} label="Location" note={household.location ? "Displays set to Automatic turn light at sunrise and dark at sunset here." : "Set one so Automatic appearance follows sunrise and sunset."}>
+      <SettingsRow className={row} icon={Location01Icon} label="Location">
         <span className="me-3 text-haku-secondary">{household.location?.label ?? "Not set"}</span>
         <Button variant="outline" size="sm" onClick={onLocation}>{household.location ? "Change…" : "Set location…"}</Button>
       </SettingsRow>
-      <SettingsRow className={row} icon={Globe02Icon} label="Time zone" note="Clocks, calendars and forecasts on every display use this zone.">
+      <SettingsRow className={row} icon={Globe02Icon} label="Time zone">
         <Pick label="Time zone" value={household.timeZoneSet ? household.timeZone : automatic} items={zoneItems}
           onChange={value => zone.mutate(value === automatic ? null : value)} />
       </SettingsRow>
     </SettingsSection>
 
     <SettingsSection title="Formats" caption={preview(household)}>
-      <SettingsRow className={row} icon={TranslateIcon} label="Region" note="Day and month names, date order and number separators.">
+      <SettingsRow className={row} icon={TranslateIcon} label="Region">
         <Pick label="Region" value={current.locale ?? automatic} items={regionItems}
           onChange={value => change({ locale: value === automatic ? null : value })} />
       </SettingsRow>
-      {suggested && <SettingsSubRow label={`This browser uses ${regionName(suggested)}.`} className="min-h-0 pt-0 pb-2.5">
-        <Button variant="link" size="sm" className="h-auto p-0 text-xs font-normal" onClick={() => change({ locale: suggested })}>Use it for the household</Button>
-      </SettingsSubRow>}
-      <SettingsRow className={row} icon={Clock01Icon} label="Time format" note="Automatic follows the region. A Clock can still choose its own.">
+      <SettingsRow className={row} icon={Clock01Icon} label="Time format">
         <Choice label="Time format" value={current.hourCycle} options={hourCycles} onChange={hourCycle => change({ hourCycle })} />
       </SettingsRow>
-      <SettingsRow className={row} icon={RulerIcon} label="Units" note="Temperatures in °C or °F. Automatic shows each source’s own units.">
+      <SettingsRow className={row} icon={RulerIcon} label="Units">
         <Choice label="Units" value={current.units} options={unitChoices} onChange={units => change({ units })} />
       </SettingsRow>
     </SettingsSection>
