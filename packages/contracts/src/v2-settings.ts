@@ -28,7 +28,8 @@ const number = z.strictObject({
 const toggle = z.strictObject({ kind: z.literal('toggle'), label, default: z.boolean() })
 const choice = z.strictObject({ kind: z.literal('choice'), label, choices, default: z.string().nullable(), nullable: z.boolean().optional() })
 const icon = z.strictObject({ kind: z.literal('icon'), label, default: iconName })
-const hourCycle = z.strictObject({ kind: z.literal('hourCycle'), label, default: z.enum(['h23', 'h12']) })
+// auto follows the household's Time format (ADR-040).
+const hourCycle = z.strictObject({ kind: z.literal('hourCycle'), label, default: z.enum(['auto', 'h23', 'h12']) })
 // Whether the tile draws its surface (ADR-032 amendment, bare tiles; ADR-035): declaring it is how a widget lets an Owner
 // remove its background. Off leaves the content where it was with no fill, rim, blur or shadow behind it.
 const background = z.strictObject({ kind: z.literal('background'), label, default: z.boolean() })
@@ -78,7 +79,7 @@ export function v2SettingValueIssue(declaration: V2SettingDeclaration, value: un
       return null
     }
     case 'toggle': case 'background': return typeof value === 'boolean' ? null : 'Use on or off.'
-    case 'hourCycle': return value === 'h23' || value === 'h12' ? null : 'Use h23 or h12.'
+    case 'hourCycle': return value === 'auto' || value === 'h23' || value === 'h12' ? null : 'Use auto, h23 or h12.'
     case 'icon': return typeof value === 'string' && (v2IconNames as readonly string[]).includes(value) ? null : 'Use a Haku icon name.'
     case 'choice': {
       if (value === null) return nullable ? null : 'Pick one of the choices.'

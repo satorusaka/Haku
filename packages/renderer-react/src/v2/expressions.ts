@@ -1,5 +1,6 @@
 // Evaluates version 2 expressions (ADR-031) against live inputs, settings and repeat items.
 // The set is fixed and bounded by the validator; nothing here runs author code.
+import { calendarDays, dateFormat, wallClock } from './formats.ts'
 import { v2ListItemChoice, v2RepeatItemSetting, v2SettingDefaults, type V2Expression, type V2IconName, type V2WidgetPackage } from '@haku/contracts'
 
 export type InputState = { availability: 'ready' | 'stale' | 'unavailable'; value: unknown }
@@ -12,7 +13,12 @@ export type Scope = {
   itemIcon?: V2IconName
   index?: number
   now: Date
+  /** The household's language with its clock folded in (ADR-040); the browser's when absent. */
   locale?: string
+  /** The clock a Time shows when its widget leaves it to the household, when the household or its language says. */
+  hourCycle?: 'h23' | 'h12'
+  /** The household's time zone; the device's when absent. */
+  timeZone?: string
   /** The widget's status while it has one, such as Sending or Rejected. */
   status?: string
 }
@@ -129,6 +135,8 @@ export function truthy(value: Value) {
 function format(value: Value, expr: Extract<V2Expression, { op: 'format' }>, scope: Scope): string | number | null {
   if (value === null) return null
   const locale = scope.locale
+  const zone = scope.timeZone
+  const dates = (options: Intl.DateTimeFormatOptions) => dateFormat(locale, zone, options)
   const precision = expr.digits === undefined ? null : evaluate(expr.digits, scope)
   const digits = typeof precision === 'number' && Number.isInteger(precision) && precision >= 0 && precision <= 6 ? precision : undefined
   // A bare degree sign or percent sign sits against the number (24.0°); other units take a space (21 km/h).
@@ -154,15 +162,14 @@ function format(value: Value, expr: Extract<V2Expression, { op: 'format' }>, sco
       const date = typeof value === 'string' || isNumber(value) ? new Date(value) : null
       if (!date || Number.isNaN(date.getTime())) return null
       if (expr.style === 'day' || expr.style === 'dayOffset') {
-        // Calendar days on the display's clock, so a day runs midnight to midnight where the display is.
-        const offset = Math.round((Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
-          - Date.UTC(scope.now.getFullYear(), scope.now.getMonth(), scope.now.getDate())) / 86400000)
+        // Calendar days where the household is, so a day runs midnight to midnight in its time zone.
+        const offset = calendarDays(scope.now, date, zone)
         if (expr.style === 'dayOffset') return offset
         if (offset === 0 || offset === 1) {
           const word = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(offset, 'day')
           return word.charAt(0).toLocaleUpperCase(locale) + word.slice(1)
         }
-        return new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' }).format(date)
+        return dates({ weekday: 'short', day: 'numeric', month: 'short' }).format(date)
       }
       if (expr.style === 'minutes') return String(Math.max(0, Math.ceil((date.getTime() - scope.now.getTime()) / 60000)))
       if (expr.style === 'elapsed') {
@@ -171,19 +178,19 @@ function format(value: Value, expr: Extract<V2Expression, { op: 'format' }>, sco
         const [amount, unitName] = minutes < 60 ? [minutes, 'minute'] : minutes < 1440 ? [Math.floor(minutes / 60), 'hour'] : [Math.floor(minutes / 1440), 'day']
         return new Intl.NumberFormat(locale, { style: 'unit', unit: unitName, unitDisplay: unitName === 'day' ? 'long' : 'short' }).format(amount)
       }
-      if (expr.style === 'weekday') return new Intl.DateTimeFormat(locale, { weekday: 'short' }).format(date)
-      if (expr.style === 'date') return new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' }).format(date)
-      if (expr.style === 'time') return new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(date)
+      if (expr.style === 'weekday') return dates({ weekday: 'short' }).format(date)
+      if (expr.style === 'date') return dates({ weekday: 'short', day: 'numeric', month: 'short' }).format(date)
+      if (expr.style === 'time') return dates({ hour: 'numeric', minute: '2-digit' }).format(date)
       if (expr.style === 'hourOfDay') {
         // The hour on the locale's clock: 8 AM on a 12-hour clock, 08:00 on a 24-hour one.
-        const clock = new Intl.DateTimeFormat(locale, { hour: 'numeric' })
-        if (!clock.resolvedOptions().hour12) return `${String(date.getHours()).padStart(2, '0')}:00`
+        const clock = dates({ hour: 'numeric' })
+        if (!clock.resolvedOptions().hour12) return `${String(wallClock(date, zone).hour).padStart(2, '0')}:00`
         return padded(clock.format(date), expr.pad)
       }
       if (expr.style === 'hour') {
         // The hour as two digits, without a period, on the locale's clock: 08 or 20 on a 24-hour clock, 08 on a 12-hour one.
-        const h12 = new Intl.DateTimeFormat(locale, { hour: 'numeric' }).resolvedOptions().hour12
-        const hour = date.getHours()
+        const h12 = dates({ hour: 'numeric' }).resolvedOptions().hour12
+        const hour = wallClock(date, zone).hour
         return String(h12 ? hour % 12 || 12 : hour).padStart(2, '0')
       }
       const seconds = (date.getTime() - scope.now.getTime()) / 1000

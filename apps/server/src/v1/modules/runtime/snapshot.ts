@@ -12,6 +12,7 @@ import type { SmartRotate } from '../smart-rotate/engine.ts'
 import type { WidgetVersion } from '../widgets/catalog.ts'
 import { displayReport } from './artwork.ts'
 import { combineInputs } from './combine.ts'
+import { convertReport, readHouseholdUnits } from './units.ts'
 type Projection = {
   session: Awaited<ReturnType<typeof lockDisplaySession>>
   snapshot: V1RuntimeSnapshot | null
@@ -76,6 +77,10 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
   `, [displayId, revisionId])
   const byDefinition = new Map(packageVersions.map(version => [version.definitionId, version.package]))
   const bindings = await readAuthorizedBindings(db, displayId, revisionId)
+  // Reports reach the display in the household's Units (ADR-040).
+  const units = await readHouseholdUnits(db)
+  const inUnits = (capability: string, state: V1RuntimeInputState) => state.value === null ? state
+    : { ...state, value: convertReport(capability, state.value, units) } as V1RuntimeInputState
   const widgets: V1RuntimeWidgetState[] = []
   for (const page of configuration.pages) {
     for (const instance of page.widgets) {
@@ -95,7 +100,7 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
               ? observations.read(binding.integrationId, binding.generation, binding.resourceId, capability, binding.connected)
               : unavailableObservation,
           }))
-          inputs.push([inputKey, sources.length ? combineInputs(capability, sources) : unavailableObservation])
+          inputs.push([inputKey, sources.length ? inUnits(capability, combineInputs(capability, sources)) : unavailableObservation])
           continue
         }
         const binding = bound[0]
@@ -106,7 +111,7 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
           : undefined
         // Displays load media artwork from the server, never from the provider (HAK-132).
         const state = read?.value
-          ? { ...read, value: displayReport(capability, read.value, binding!.resourceId, binding!.kind === 'home-assistant') } as V1RuntimeInputState
+          ? inUnits(capability, { ...read, value: displayReport(capability, read.value, binding!.resourceId, binding!.kind === 'home-assistant') } as V1RuntimeInputState)
           : read
         inputs.push([inputKey, state ?? unavailableObservation])
         // Controls work only on a fresh report from a resource whose integration allows device control (ADR-025).

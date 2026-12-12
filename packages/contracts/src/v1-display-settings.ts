@@ -125,6 +125,8 @@ export const v1RuntimeSettingsSchema = z.strictObject({
   schedule: v1AppearanceScheduleSchema,
   /** The screen saver widget's active package, so the display can show it offline; null without one. */
   screenSaver: z.strictObject({ definitionId: id, package: v2WidgetPackageSchema }).nullable(),
+  /** Absent from settings a display cached before ADR-040; it then keeps its own zone and formats. */
+  household: z.lazy(() => v1RuntimeHouseholdSchema).optional(),
 })
 export type V1RuntimeSettings = z.infer<typeof v1RuntimeSettingsSchema>
 
@@ -144,17 +146,52 @@ export const v1HouseholdLocationSchema = z.strictObject({
   /** An IANA time zone, such as Asia/Singapore. */
   timeZone: z.string().min(1).max(64).refine(isTimeZone, 'Use an IANA time zone such as Asia/Singapore.'),
 })
+/**
+ * How every display and Studio preview writes times, dates and measurements (ADR-040). Each "auto" keeps what a display
+ * did before the household chose: the display browser's language and clock, and each source's own units.
+ */
+export const v1HouseholdFormatsSchema = z.strictObject({
+  /** A BCP 47 language tag, such as en-SG, or null for each display's own browser language. */
+  locale: z.string().min(2).max(35).refine(isLocale, 'Use a language tag such as en-SG.').nullable().default(null),
+  hourCycle: z.enum(['auto', 'h23', 'h12']).default('auto'),
+  /** Imperial is US customary, as in Home Assistant. Temperatures convert on the server (ADR-040). */
+  units: z.enum(['auto', 'metric', 'imperial']).default('auto'),
+})
+export type V1HouseholdFormats = z.infer<typeof v1HouseholdFormatsSchema>
+export const defaultHouseholdFormats: V1HouseholdFormats = v1HouseholdFormatsSchema.parse({})
+
 export const v1HouseholdSchema = z.strictObject({
   version,
   location: v1HouseholdLocationSchema.nullable(),
+  /** The household's time zone: the one chosen, else the server's own. */
   timeZone: z.string().min(1).max(64),
+  /** Whether the Owner chose the time zone (with the location or on its own), rather than it being the server's. */
+  timeZoneSet: z.boolean(),
+  formats: v1HouseholdFormatsSchema,
+})
+export const v1HouseholdTimeZoneWriteSchema = z.strictObject({
+  /** null goes back to the server's time zone. */
+  timeZone: z.string().min(1).max(64).refine(isTimeZone, 'Use an IANA time zone such as Asia/Singapore.').nullable(),
 })
 export type V1HouseholdLocation = z.infer<typeof v1HouseholdLocationSchema>
 export type V1Household = z.infer<typeof v1HouseholdSchema>
+
+/** What a display needs of the household to write times and dates: its zone and formats. */
+export const v1RuntimeHouseholdSchema = z.strictObject({
+  timeZone: z.string().min(1).max(64),
+  formats: v1HouseholdFormatsSchema,
+})
+export type V1RuntimeHousehold = z.infer<typeof v1RuntimeHouseholdSchema>
 
 export function isTimeZone(value: string) {
   try {
     new Intl.DateTimeFormat('en', { timeZone: value })
     return true
+  } catch { return false }
+}
+
+export function isLocale(value: string) {
+  try {
+    return Intl.getCanonicalLocales(value).length === 1
   } catch { return false }
 }

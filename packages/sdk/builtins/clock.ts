@@ -2,13 +2,14 @@ import { background, Caption, DateText, defineWidget, hourCycle, HStack, setting
 
 // Clock (ADR-032, HAK-140): the time in Geist Light on the surface, no well. A clock needs no name on the tile, so the
 // mono caption shows only when the optional `caption` setting has text (a place, such as Singapore); `label` names the
-// widget in Studio. `background` lets an Owner remove the tile's surface, leaving the time on the page (ADR-032, bare tiles).
+// widget in Studio. The time follows the household's Time format unless the Clock picks 24-hour or 12-hour (ADR-040).
+// `background` lets an Owner remove the tile's surface, leaving the time on the page (ADR-032, bare tiles).
 const time = Time({ hourCycle: setting('hourCycle') })
 const label = Caption(setting('caption'), { when: setting('caption') })
 
 export default defineWidget({
-  key: 'haku.clock', release: '3.2.0', title: 'Clock',
-  settings: { label: text('Name', 'Clock'), caption: text('Caption', ''), hourCycle: hourCycle('Clock', 'h23'),
+  key: 'haku.clock', release: '3.3.0', title: 'Clock',
+  settings: { label: text('Name', 'Clock'), caption: text('Caption', ''), hourCycle: hourCycle('Clock', 'auto'),
     background: background('Background', true) },
   layouts: {
     '2x2': VStack([label, Spacer(), VStack([time, DateText('long')], { gap: 1.5 })], { gap: 0 }),

@@ -10,7 +10,7 @@ import { useAccounts } from "./people/data"
 
 const sectionLabels = {
   displays: "Displays", integrations: "Integrations", spaces: "Spaces", people: "People", account: "Account settings",
-  activity: "Activity", diagnostics: "Diagnostics", extensions: "Extensions", overview: "Overview",
+  activity: "Activity", diagnostics: "Diagnostics", extensions: "Extensions", overview: "Overview", settings: "Settings",
 }
 const diagnostics: NavItem = { id: "diagnostics", label: "Diagnostics", to: "/diagnostics", icon: DiagnosticsIcon, ownerOnly: true, available: true }
 

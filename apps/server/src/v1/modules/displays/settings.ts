@@ -1,6 +1,6 @@
 import {
-  defaultDisplaySettings, v1DisplaySettingsSchema, v2SettingValueIssue, v2WidgetPackageSchema,
-  type V1DisplaySettings, type V1DisplaySettingsDocument, type V1HouseholdLocation, type V1RuntimeSettings,
+  defaultDisplaySettings, v1DisplaySettingsSchema, v1HouseholdFormatsSchema, v2SettingValueIssue, v2WidgetPackageSchema,
+  type V1DisplaySettings, type V1DisplaySettingsDocument, type V1Household, type V1HouseholdFormats, type V1HouseholdLocation, type V1RuntimeSettings,
 } from '@haku/contracts'
 import { pbkdf2, randomBytes, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
@@ -17,7 +17,10 @@ export const pinIterations = 100_000
 export const maximumSettingsVersion = 2_147_483_646
 
 type SettingsRow = { version: number; settings: unknown; pin_salt: Buffer | null; pin_hash: Buffer | null; pin_iterations: number | null }
-type HouseholdRow = { version: number; location_label: string | null; latitude: number | null; longitude: number | null; time_zone: string | null }
+type HouseholdRow = {
+  version: number; location_label: string | null; latitude: number | null; longitude: number | null; time_zone: string | null
+  locale: string | null; hour_cycle: string; units: string
+}
 
 /** The server's own time zone, used when the Owner hasn't set a household location. */
 export function serverTimeZone() {
@@ -39,17 +42,23 @@ async function readSettingsRow(db: PoolClient, displayId: string, lock = false) 
   }
 }
 
-export async function readHousehold(db: Pick<PoolClient, 'query'>) {
+export async function readHousehold(db: Pick<PoolClient, 'query'>): Promise<V1Household> {
   const { rows: [row] } = await db.query<HouseholdRow>(
-    'SELECT version, location_label, latitude, longitude, time_zone FROM haku_v1.household_settings WHERE singleton',
+    'SELECT version, location_label, latitude, longitude, time_zone, locale, hour_cycle, units FROM haku_v1.household_settings WHERE singleton',
   )
+  // The time zone can be set without a location (ADR-040); a location always has one.
   const location: V1HouseholdLocation | null = row?.location_label != null && row.latitude != null && row.longitude != null && row.time_zone
     ? { label: row.location_label, latitude: row.latitude, longitude: row.longitude, timeZone: row.time_zone }
     : null
-  return { version: row?.version ?? 0, location, timeZone: location?.timeZone ?? serverTimeZone() }
+  // A value an older or newer server wrote that this one doesn't know reads as its default.
+  const formats = v1HouseholdFormatsSchema.safeParse({ locale: row?.locale ?? null, hourCycle: row?.hour_cycle, units: row?.units })
+  return {
+    version: row?.version ?? 0, location, timeZone: row?.time_zone ?? serverTimeZone(), timeZoneSet: Boolean(row?.time_zone),
+    formats: formats.success ? formats.data : v1HouseholdFormatsSchema.parse({}),
+  }
 }
 
-function scheduleFor(household: Awaited<ReturnType<typeof readHousehold>>, settings: V1DisplaySettings, now: Date) {
+function scheduleFor(household: V1Household, settings: V1DisplaySettings, now: Date) {
   const { location } = household
   return location
     ? appearanceSchedule({ kind: 'location', latitude: location.latitude, longitude: location.longitude, timeZone: location.timeZone }, now)
@@ -172,6 +181,7 @@ export async function readRuntimeSettings(db: PoolClient, displayId: string): Pr
     version: row.version, householdVersion: household.version, settings: row.settings, pin: row.pin,
     schedule: scheduleFor(household, row.settings, new Date()),
     screenSaver: await screenSaverPackage(db, row.settings),
+    household: { timeZone: household.timeZone, formats: household.formats },
   }
 }
 
@@ -205,12 +215,31 @@ export async function reportViewport(db: PoolClient, displayId: string, viewport
   `, [displayId, viewport.widthCssPx, viewport.heightCssPx])
 }
 
+/** Setting a location sets the household time zone with it; clearing it keeps the time zone (ADR-040). */
 export async function saveHouseholdLocation(db: PoolClient, location: V1HouseholdLocation | null) {
   await db.query(`
     UPDATE haku_v1.household_settings SET version = version + 1,
-      location_label = $1, latitude = $2, longitude = $3, time_zone = $4
+      location_label = $1, latitude = $2, longitude = $3, time_zone = COALESCE($4, time_zone)
     WHERE singleton
   `, [location?.label ?? null, location?.latitude ?? null, location?.longitude ?? null, location?.timeZone ?? null])
+  return readHousehold(db)
+}
+
+/** A time zone on its own. null goes back to the server's zone, which a household with a location can't do. */
+export async function saveHouseholdTimeZone(db: PoolClient, timeZone: string | null) {
+  const { rowCount } = await db.query(`
+    UPDATE haku_v1.household_settings SET version = version + 1, time_zone = $1
+    WHERE singleton AND ($1::text IS NOT NULL OR location_label IS NULL)
+  `, [timeZone])
+  if (!rowCount) throw new V1Problem(409, 'LOCATION_NEEDS_TIME_ZONE', 'Conflict')
+  return readHousehold(db)
+}
+
+export async function saveHouseholdFormats(db: PoolClient, formats: V1HouseholdFormats) {
+  await db.query(`
+    UPDATE haku_v1.household_settings SET version = version + 1, locale = $1, hour_cycle = $2, units = $3
+    WHERE singleton
+  `, [formats.locale === null ? null : Intl.getCanonicalLocales(formats.locale)[0], formats.hourCycle, formats.units])
   return readHousehold(db)
 }
 

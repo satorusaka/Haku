@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { WidgetV2 } from '@haku/renderer-react'
+import { WidgetV2, type DisplayFormats } from '@haku/renderer-react'
 import type { V1RuntimeSettings, V2SettingValue } from '@haku/contracts'
 
 // The screen saver (ADR-030) shows a Full Page widget with no resource inputs after the idle time. The first touch
@@ -27,9 +27,10 @@ export function useScreenSaver(enabled: boolean, minutes: number) {
   return [active, () => setActive(false)] as const
 }
 
-export function ScreenSaver({ saver, settings, onWake }: {
+export function ScreenSaver({ saver, settings, formats, onWake }: {
   saver: NonNullable<V1RuntimeSettings['screenSaver']>
   settings: Record<string, V2SettingValue>
+  formats?: DisplayFormats
   onWake: () => void
 }) {
   const widget = { id: '00000000-0000-4000-8000-00000000ffff', definitionId: saver.definitionId, bindings: {}, settings }
@@ -40,6 +41,6 @@ export function ScreenSaver({ saver, settings, onWake }: {
   }
   return <div className="react-display-saver" role="presentation" onPointerDown={wake} onPointerUp={event => event.stopPropagation()}
     onKeyDown={wake} tabIndex={-1} ref={element => element?.focus()}>
-    <WidgetV2 widget={widget} manifest={saver.package} cols={0} rows={0} variant="ambient" />
+    <WidgetV2 widget={widget} manifest={saver.package} cols={0} rows={0} formats={formats} variant="ambient" />
   </div>
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { v1ShaderPresets, type GridProfile, type V1Background, type V1DisplaySettings, type V1RuntimeSettings } from '@haku/contracts'
-import { keyRamp, shaderFallback } from '@haku/renderer-react'
+import { clockTime, householdFormats, keyRamp, shaderFallback } from '@haku/renderer-react'
 import {
   ColorPickerIcon, ComputerIcon, ContrastIcon, FullScreenIcon, Home01Icon, Image02Icon, InformationCircleIcon, Layers01Icon, Leaf01Icon,
   LockPasswordIcon, Moon02Icon, PaintBoardIcon, PaintBrush01Icon, RefreshIcon, ScreenRotationIcon, ServerStack01Icon, Shield01Icon,
@@ -95,7 +95,9 @@ function SettingsList({ settings, runtime, save, saving, error, displayName, rev
   const idle = idleOptions.some(option => option.value === settings.idleReturnSeconds)
     ? idleOptions : [{ value: settings.idleReturnSeconds, label: `After ${settings.idleReturnSeconds} seconds` }, ...idleOptions]
   const appearance = settings.appearance
-  const schedule = runtime?.schedule.source === 'location' ? 'Sunrise and sunset' : `Light ${appearance.lightAt} · Dark ${appearance.darkAt}`
+  const formats = householdFormats(runtime?.household)
+  const schedule = runtime?.schedule.source === 'location' ? 'Sunrise and sunset'
+    : `Light ${clockTime(appearance.lightAt, formats)} · Dark ${clockTime(appearance.darkAt, formats)}`
 
   return <div className="mx-auto flex max-w-[866px] justify-center gap-9">
     <nav aria-label="Settings sections" className="sticky top-0 hidden w-[190px] shrink-0 gap-0.5 self-start pt-[100px] min-[960px]:grid">

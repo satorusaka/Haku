@@ -86,7 +86,7 @@ export function SettingField({ name, declaration, value, onChange, context }: {
     case "hourCycle": return <div className="grid gap-1">
       <span id={labelId} className={fieldLabel}>{declaration.label}</span>
       <SegmentedControl role="group" aria-labelledby={labelId} className="w-full">
-        {([["h23", "24-hour"], ["h12", "12-hour"]] as const).map(([cycle, label]) => <SegmentedControlItem key={cycle} className="flex-1"
+        {([["auto", "Household"], ["h23", "24-hour"], ["h12", "12-hour"]] as const).map(([cycle, label]) => <SegmentedControlItem key={cycle} className="flex-1"
           aria-pressed={value === cycle} data-pressed={value === cycle || undefined} onClick={() => onChange(cycle)}>{label}</SegmentedControlItem>)}
       </SegmentedControl>
     </div>

@@ -1,6 +1,6 @@
-import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
-import { DisplayBackground, DisplayGrid, DisplaySurface, HakuIcon, referenceCellPitch, renditionWidth, WidgetV2, type WidgetIntent } from '@haku/renderer-react'
+import { DisplayBackground, DisplayGrid, DisplaySurface, HakuIcon, householdFormats, referenceCellPitch, renditionWidth, WidgetV2, type WidgetIntent } from '@haku/renderer-react'
 import { displayV1 } from '@haku/browser/v1'
 import { generateGrid, pageProfile, type GridProfile, type V1AppearanceSchedule, type V1Calibration, type V1DisplaySettings } from '@haku/contracts'
 import '@haku/renderer-react/style.css'
@@ -26,6 +26,8 @@ function ReactDisplay() {
   const { settings, runtime, saving, error: settingsError } = useSyncExternalStore(store.subscribe, store.getSnapshot)
   const save = (change: Partial<V1DisplaySettings>) => void store.save(change)
   const night = useNight(runtime?.schedule, settings.appearance)
+  // Times, dates and the clock follow the household (ADR-040); settings cached before it keep the device's own.
+  const formats = useMemo(() => householdFormats(runtime?.household), [runtime?.household])
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const [bounds, setBounds] = useState({ width: window.innerWidth, height: window.innerHeight })
   const [banners, setBanners] = useState(false)
@@ -252,7 +254,7 @@ function ReactDisplay() {
             // Commands go through the server, which checks each action and its arguments against the capability.
             const onIntent = state.ready ? (intent: WidgetIntent) => { void controller.command(intent) } : undefined
             if (manifest) {
-              return <WidgetV2 widget={widget} manifest={manifest} cols={cols} rows={rows} state={data} capabilities={capabilities} variant={dimmed ? 'ambient' : undefined}
+              return <WidgetV2 widget={widget} manifest={manifest} cols={cols} rows={rows} state={data} capabilities={capabilities} formats={formats} variant={dimmed ? 'ambient' : undefined}
                 feedback={state.feedback.get(widget.id)} onIntent={onIntent} />
             }
             const title = widget.settings.label
@@ -304,7 +306,7 @@ function ReactDisplay() {
       {calibrating && <Calibration profile={profile} bounds={bounds}
         onClose={() => setCalibrating(false)} />}
       {saverOn && runtime?.screenSaver && <ScreenSaver saver={runtime.screenSaver}
-        settings={settings.screenSaver.widget?.settings ?? {}} onWake={wake} />}
+        settings={settings.screenSaver.widget?.settings ?? {}} formats={formats} onWake={wake} />}
     </main>
   </DisplaySurface>
 }

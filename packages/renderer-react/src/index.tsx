@@ -110,6 +110,7 @@ export function DisplayGrid({ page, layout, profile, renderWidget, background = 
 
 
 export { WidgetV2, resolveColor } from './v2/widget.tsx'
+export { clockTime, householdFormats, type DisplayFormats } from './v2/formats.ts'
 export type { WidgetIntent } from './v2/widget.tsx'
 export { StyledSurface, useDisplayStyle } from './v2/surface.tsx'
 export { DisplayBackground, useBackdropTone } from './v2/background.tsx'

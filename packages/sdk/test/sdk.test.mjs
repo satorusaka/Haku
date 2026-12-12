@@ -274,7 +274,7 @@ test('defineWidget turns setting helpers into declarations', () => {
 
 const builtInDefaults = {
   'haku.light': { label: 'Light', showLevelMeter: true },
-  'haku.clock': { label: 'Clock', caption: '', hourCycle: 'h23', background: true },
+  'haku.clock': { label: 'Clock', caption: '', hourCycle: 'auto', background: true },
   'haku.date': { label: 'Date', background: true },
   'haku.text': { label: 'Text', title: 'Note', body: 'A short message for everyone who uses this display.' },
   'haku.media': { label: 'Now playing', powerButton: false, sourceLabel: false },
@@ -646,7 +646,7 @@ test('background declares a removable tile background, and Clock and Date offer 
   const { background } = await import('@haku/sdk')
   assert.deepEqual(background('Background', true), { kind: 'background', label: 'Background', default: true })
   const clock = Object.values(builtins).find(widget => widget.package.key === 'haku.clock').package
-  assert.equal(clock.release, '3.2.0')
+  assert.equal(clock.release, '3.3.0')
   assert.deepEqual(clock.settings.background, { kind: 'background', label: 'Background', default: true })
   const date = Object.values(builtins).find(widget => widget.package.key === 'haku.date').package
   assert.equal(date.release, '3.2.0')

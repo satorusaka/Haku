@@ -35,7 +35,7 @@ async function mockStudio(page: Page) {
     if (path === "/accounts") return ok(list([owner]))
     if (path === `/spaces/${space.id}/displays`) return ok(list([display]))
     if (path === `/displays/${display.id}/settings`) return ok(document)
-    if (path === "/household") return ok({ version: 1, location: null, timeZone: "Asia/Singapore" })
+    if (path === "/household") return ok({ version: 1, location: null, timeZone: "Asia/Singapore", timeZoneSet: true, formats: { locale: null, hourCycle: "auto", units: "auto" } })
     return route.fulfill({
       status: 404, contentType: "application/problem+json",
       body: JSON.stringify({ type: "about:blank", title: "Not found", status: 404, code: "NOT_FOUND" }),

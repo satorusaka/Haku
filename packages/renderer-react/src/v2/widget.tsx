@@ -10,6 +10,7 @@ import { requestedFor, statusTone, type DisplayWidget, type LightFeedback, type 
 /** A control's request: an action its input's capability declares, with arguments the server checks against that action's schema. */
 export type WidgetIntent = Pick<V1CommandRequest, 'instanceId' | 'inputKey' | 'action' | 'args'>
 import { display, evaluate, settingValues, truthy, type Scope } from './expressions.ts'
+import { dateFormat, effectiveLocale, resolvedHourCycle, usableTimeZone, wallClock, type DisplayFormats } from './formats.ts'
 import { ArtworkImage, isMediaArtwork } from './artwork.tsx'
 import { renderPrimitive } from './primitives.tsx'
 import { SurfaceArticle } from './surface-control.tsx'
@@ -232,8 +233,10 @@ export function renderNode(node: V2WidgetNode, context: Context, path: string): 
       </div>
     }
     case 'time': {
-      const cycle = node.hourCycle === undefined ? 'h23' : evaluate(node.hourCycle, context.scope)
-      const parts = new Intl.DateTimeFormat(context.scope.locale, cycle === 'h12'
+      // auto, or no hourCycle, is the household's Time format (ADR-040), and 24-hour when nothing says otherwise.
+      const chosen = node.hourCycle === undefined ? 'auto' : evaluate(node.hourCycle, context.scope)
+      const cycle = chosen === 'h12' || chosen === 'h23' ? chosen : context.scope.hourCycle ?? 'h23'
+      const parts = dateFormat(context.scope.locale, context.scope.timeZone, cycle === 'h12'
         ? { hour: 'numeric', minute: '2-digit', hourCycle: 'h12' } : { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(context.scope.now)
       const time = parts.filter(part => part.type !== 'dayPeriod').map(part => part.value).join('').trim()
       const period = parts.find(part => part.type === 'dayPeriod')?.value
@@ -248,8 +251,8 @@ export function renderNode(node: V2WidgetNode, context: Context, path: string): 
         weekday: { weekday: 'long' }, day: { day: 'numeric' }, monthYear: { month: 'long', year: 'numeric' },
       }
       const roles = { long: 'label', short: 'title', weekday: 'caption', day: 'display', monthYear: 'label' } as const
-      const text = new Intl.DateTimeFormat(context.scope.locale, options[node.style]).format(context.scope.now)
-      return <time key={path} {...common} className="hd2-text" data-role={node.role ?? roles[node.style]} data-date={node.style} dateTime={context.scope.now.toISOString().slice(0, 10)}
+      const text = dateFormat(context.scope.locale, context.scope.timeZone, options[node.style]).format(context.scope.now)
+      return <time key={path} {...common} className="hd2-text" data-role={node.role ?? roles[node.style]} data-date={node.style} dateTime={isoDate(context.scope.now, context.scope.timeZone)}
         style={{ color: resolveColor(undefined, context, node.accent) }}>{node.transition ? <Transition kind={node.transition} value={text}>{text}</Transition> : text}</time>
     }
     case 'segmented':
@@ -371,12 +374,25 @@ function asked(input: V1RuntimeWidgetState['inputs'][string] | undefined, key: s
   return fields.length ? { ...input, value: { ...value, ...Object.fromEntries(fields) } } : input
 }
 
+function isoDate(date: Date, timeZone: string | undefined) {
+  const { year, month, day } = wallClock(date, timeZone)
+  return `${String(year).padStart(4, '0')}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+}
+
+/** The scope's language, clock and time zone from what the host passed. */
+function scopeFormats(formats: DisplayFormats): Pick<Scope, 'locale' | 'hourCycle' | 'timeZone'> {
+  const locale = effectiveLocale(formats)
+  const hourCycle = resolvedHourCycle(locale, formats.hourCycle)
+  const timeZone = usableTimeZone(formats.timeZone)
+  return { ...(locale ? { locale } : {}), ...(hourCycle ? { hourCycle } : {}), ...(timeZone ? { timeZone } : {}) }
+}
+
 /**
  * Renders a version 2 widget package with the display's style (ADR-031). The layout is chosen by
  * footprint, and the system owns the frame, type, spacing and motion; the package supplies structure,
  * palette and content.
  */
-export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOverride, state, feedback, onIntent, now, locale, assetUrl = path => path, slots, capabilities = v2StandardCapabilities }: {
+export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOverride, state, feedback, onIntent, now, locale, formats, assetUrl = path => path, slots, capabilities = v2StandardCapabilities }: {
   widget: DisplayWidget
   manifest: V2WidgetPackage
   cols: number
@@ -388,7 +404,10 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
   feedback?: LightFeedback
   onIntent?: (intent: WidgetIntent) => void
   now?: Date
+  /** A language for times and dates; formats.locale wins when both are given. */
   locale?: string
+  /** The household's language, clock and time zone (ADR-040). Without them the widget follows the browser and device. */
+  formats?: DisplayFormats
   assetUrl?: (path: string) => string
   /** Content for a Full Page layout's named slots, supplied by the page (complications). */
   slots?: Record<string, ReactNode>
@@ -404,7 +423,7 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
   const scope: Scope = {
     inputs: Object.fromEntries(Object.keys(manifest.inputs).map(key => [key, widget.bindings[key] ? asked(state?.inputs[key], key, feedback, manifest.inputs[key]?.capability) : undefined])),
     settings: settingValues(manifest, widget.settings),
-    now: clock, locale,
+    now: clock, ...scopeFormats({ ...formats, locale: formats?.locale ?? locale }),
   }
   const context: Context = { widget, manifest, style, state, feedback, onIntent, assetUrl, scope, slots, capabilities }
   // A layout may override the package's background for its footprint (full-bleed artwork on a large Media tile).

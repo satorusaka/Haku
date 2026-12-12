@@ -27,6 +27,7 @@ const ExtensionDetail = lazy(() => import("@/features/extensions/extension-detai
 const Spaces = lazy(() => import("@/features/spaces/spaces").then(module => ({ default: module.Spaces })))
 const SpaceDetail = lazy(() => import("@/features/spaces/spaces").then(module => ({ default: module.SpaceDetail })))
 const People = lazy(() => import("@/features/people/people"))
+const HouseholdSettings = lazy(() => import("@/features/settings/household-settings"))
 const JoinStudio = lazy(() => import("@/features/auth/join-studio"))
 const AccountSettings = lazy(() => import("@/features/account/account-settings"))
 const OwnerDiagnostics = lazy(() => import("@/features/operations/diagnostics"))
@@ -80,6 +81,7 @@ export function App() {
         <Route path="/spaces/:spaceId" element={<Suspense fallback={null}><SpaceDetail /></Suspense>} />
         <Route path="/people" element={<OwnerRoute screen={People} />} />
         <Route path="/account" element={<Suspense fallback={null}><AccountSettings /></Suspense>} />
+        <Route path="/settings" element={<OwnerRoute screen={HouseholdSettings} />} />
         <Route path="/diagnostics" element={<OwnerRoute screen={OwnerDiagnostics} />} />
         <Route path="/activity" element={<OwnerRoute screen={OwnerActivity} />} />
         <Route path="/integrations" element={<OwnerRoute screen={Integrations} />} />

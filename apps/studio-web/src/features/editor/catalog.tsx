@@ -1,6 +1,7 @@
 import "@haku/renderer-react/style.css"
 import { v1BoundResourceIds, v1CombineInputs, v2GridFootprints, v2SettingDefaults, v2StandardCapabilities, type V1RuntimeWidgetState, type V2SettingValue, type V2WidgetNode, type V2WidgetPackage } from "@haku/contracts"
 import { WidgetV2, type WidgetIntent } from "@haku/renderer-react"
+import { useHouseholdFormats } from "@/api/queries"
 import type { Orientation } from "@haku/contracts"
 import type { V1Configuration } from "@haku/contracts"
 import type { DraftWidget, EditorPage, ParkedPosition, Point } from "./model"
@@ -141,7 +142,9 @@ export function WidgetPreview({ widget, entry, rows, cols = 2, state, onIntent }
   widget: DraftWidget; entry?: CatalogEntry; rows: number; cols?: number; state?: V1RuntimeWidgetState
   onIntent?: (intent: WidgetIntent) => void
 }) {
-  if (entry) return <WidgetV2 widget={widget} manifest={entry.manifest} cols={cols} rows={rows} state={state} onIntent={onIntent} />
+  // Previews write times the way the household's displays do (ADR-040).
+  const formats = useHouseholdFormats()
+  if (entry) return <WidgetV2 widget={widget} manifest={entry.manifest} cols={cols} rows={rows} state={state} onIntent={onIntent} formats={formats} />
   return <div className="editor-unsupported">{widgetName(widget)}</div>
 }
 

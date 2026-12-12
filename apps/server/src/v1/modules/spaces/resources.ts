@@ -1,6 +1,8 @@
 import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import type { ObservationCache } from '../integrations/observations.ts'
+import { convertReport, readHouseholdUnits } from '../runtime/units.ts'
+import type { V1HouseholdFormats } from '@haku/contracts'
 import { requireSpaceAccess } from './store.ts'
 
 type ResourceSummary = {
@@ -34,7 +36,7 @@ const publishedWidgetCount = `(
   WHERE binding.resource_id = resource.id AND NOT display.archived
 ) AS "publishedWidgetCount"`
 
-function presentResource<Row extends ResourceRow>({ retired, enabled, resourceEnabled, connected, generation, partOf, ...resource }: Row, observations?: ObservationCache, withValues = false) {
+function presentResource<Row extends ResourceRow>({ retired, enabled, resourceEnabled, connected, generation, partOf, ...resource }: Row, observations?: ObservationCache, withValues = false, units: V1HouseholdFormats['units'] = 'auto') {
   let availability: ResourceSummary['availability'] = retired ? 'retired' : 'unavailable'
   const values: Record<string, unknown> = {}
   if (observations && enabled && resourceEnabled && !retired) {
@@ -42,7 +44,7 @@ function presentResource<Row extends ResourceRow>({ retired, enabled, resourceEn
       const value = observations.read(resource.integrationId, generation, resource.id, capability, connected)
       if (value.availability === 'ready') availability = 'ready'
       else if (value.availability === 'stale' && availability !== 'ready') availability = 'stale'
-      if (withValues && value.availability !== 'unavailable') values[capability] = studioValue(capability, value.value)
+      if (withValues && value.availability !== 'unavailable') values[capability] = studioValue(capability, convertReport(capability, value.value, units))
     }
   }
   // A part names its device's resource while the catalog lists the device (ADR-036).
@@ -92,7 +94,9 @@ export async function listSpaceResources(
       AND ($4::text IS NULL OR resource.label ILIKE $4 OR integration.name ILIKE $4)
     ORDER BY resource.id LIMIT $2
   `, [after, limit, filter.capability ?? null, filter.q ? likePattern(filter.q) : null])
-  return rows.map(row => presentResource(row, observations, filter.values))
+  // Studio's previews show values in the household's Units, as displays do (ADR-040).
+  const units = filter.values ? await readHouseholdUnits(db) : 'auto'
+  return rows.map(row => presentResource(row, observations, filter.values, units))
 }
 
 /** Enables or disables a resource for the whole server. Re-enabling issues a new enablement ID. */
