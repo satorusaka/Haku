@@ -640,6 +640,8 @@ test('horizontal hour and day rows run flush with the content edges', () => {
   for (const name of Object.keys(weatherWidgets)) for (const { footprint, root } of builtins[name].package.layouts) {
     for (const repeat of findNodes(root, node => node.type === 'repeat' && node.axis === 'horizontal')) assert.equal(repeat.justify, 'between', `${name} ${footprint}`)
   }
+})
+
 test('background declares a removable tile background, and Clock and Date offer one (ADR-032 amendment, bare tiles)', async () => {
   const { background } = await import('@haku/sdk')
   assert.deepEqual(background('Background', true), { kind: 'background', label: 'Background', default: true })

@@ -1027,6 +1027,8 @@ test('min and max take where and limit over the list items', () => {
     .safeParse(weatherWith(bar({ where: { op: 'compare', cmp: 'gte', args: [{ bind: 'item.nothing' }, 1] } })))
   assert.equal(unknown.success, false)
   assert.equal(v2WidgetPackageSchema.safeParse(weatherWith(bar({ limit: 0 }))).success, false)
+})
+
 // Bare tiles (ADR-032 amendment): a widget declares a background setting to let an Owner remove its surface.
 const face = {
   formatVersion: 2, key: 'example.face', release: '1.0.0', title: 'Face',
