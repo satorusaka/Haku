@@ -76,6 +76,8 @@ Every declaration has a `kind`, a `label` of up to 64 characters and a `default`
 
 ## Amendment, 11 December 2026: removable background
 
+**Status** · Proposed on 11 December 2026 and accepted by the project owner on 12 December 2026.
+
 Adds a kind, `background`: `{ kind: "background", label, default }`, where `default` and the value are booleans. Declaring it lets an Owner remove the tile's background ([ADR-032 amendment, bare tiles](ADR-032-surface-controls-and-widget-finish.md#amendment-11-december-2026-bare-tiles)); `v2ShowsBackground(manifest, settings)` says whether the tile draws its surface. It is a kind of its own, not a `toggle` read by an expression, so the system owns where the switch goes and what it does, and no author can tie a tile's surface to live data.
 
 - **Rules.** At most one per package, and only on a read-only face: the validator rejects it beside `container.lit`, `attention`, `litTint`, a non-system container or layout background, a surface control, or a drawer.

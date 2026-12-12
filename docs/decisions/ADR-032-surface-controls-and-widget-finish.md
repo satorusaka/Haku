@@ -216,7 +216,7 @@ Proposed on 6 December 2026 and accepted by the project owner on 7 December 2026
 
 ## Amendment, 11 December 2026: bare tiles
 
-**Status** · Proposed on 11 December 2026; the design was approved by the project owner that day. Plan: removable widget backgrounds (Clock first).
+**Status** · Proposed on 11 December 2026 and accepted by the project owner on 12 December 2026. Plan: removable widget backgrounds (Clock and Date first).
 
 - **What.** A widget may let an Owner remove its background. It declares a `background` setting ([ADR-035 amendment](ADR-035-declared-settings.md#amendment-11-december-2026-removable-background)); with it off the tile is **bare**: no satin fill, glass blur, rim or shadow, in Solid and Glass alike. Its content stays at the shape's inset (`--hd2-pad`, or `--hd2-pad-capsule`), so turning the background off moves nothing and it still lines up with the tiles beside it. A Full Page layout was already bare and is unchanged.
 - **Shapes.** A bare tile keeps its corner shape for focus and Studio outlines. A bare capsule skips the continuous capsule clip and its shadow element: there is nothing to clip, and the clip would cut the text halo at the ends.
