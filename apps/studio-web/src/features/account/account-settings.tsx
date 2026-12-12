@@ -69,7 +69,7 @@ export default function AccountSettings() {
           <Button variant="outline" size="sm" onClick={event => show({ kind: "password" }, event.currentTarget)}>Change password…</Button>
         </SettingsRow>
         <SettingsRow icon={FingerPrintIcon} label="OpenID Connect">
-          <span className="me-3 text-haku-secondary">{linked ? "Linked" : auth.data?.oidcAvailable ? "Not linked" : "Unavailable"}</span>
+          {!linked && !auth.data?.oidcAvailable && <span className="text-haku-secondary">Unavailable</span>}
           {(linked || auth.data?.oidcAvailable) && <Button variant={linked ? "destructive-outline" : "outline"} size="sm"
             onClick={event => show({ kind: linked ? "unlink" : "link" }, event.currentTarget)}>
             {linked ? "Unlink…" : "Link…"}
