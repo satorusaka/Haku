@@ -218,8 +218,6 @@ export function renderNode(node: V2WidgetNode, context: Context, path: string): 
         WebkitLineClamp: node.role === 'title' && node.lines === 2 ? 'var(--hd2-name-lines, 2)' : lines,
       }}>{node.overflow === 'marquee'
         ? <Marquee key={text} text={text} />
-        // SCRATCH (weather mockups): Geist has no figure space (U+2007), so a leading pad renders as a hidden tabular 0.
-        : text.startsWith('\u2007') ? <><span style={{ visibility: 'hidden' }}>0</span>{text.slice(1)}</>
         : <Transition kind={node.transition} value={text}>{text}</Transition>}</span>
     }
     case 'value': {

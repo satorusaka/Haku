@@ -144,7 +144,7 @@ function format(value: Value, expr: Extract<V2Expression, { op: 'format' }>, sco
       const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60
       return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`
     }
-    case 'date': case 'time': case 'hour': case 'relative': case 'minutes': case 'elapsed': case 'day': case 'weekday': case 'dayOffset': case 'hourPeriod' as never: {
+    case 'date': case 'time': case 'hour': case 'relative': case 'minutes': case 'elapsed': case 'day': case 'weekday': case 'dayOffset': {
       const date = typeof value === 'string' || isNumber(value) ? new Date(value) : null
       if (!date || Number.isNaN(date.getTime())) return null
       if (expr.style === 'day' || expr.style === 'dayOffset') {
@@ -168,12 +168,6 @@ function format(value: Value, expr: Extract<V2Expression, { op: 'format' }>, sco
       if (expr.style === 'weekday') return new Intl.DateTimeFormat(locale, { weekday: 'short' }).format(date)
       if (expr.style === 'date') return new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' }).format(date)
       if (expr.style === 'time') return new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(date)
-      // SCRATCH (weather mockups): the hour on the locale's clock without minutes: 8 AM, or 08 on a 24-hour clock.
-      // 12-hour clocks: 8 AM. 24-hour clocks: 08:00.
-      if ((expr.style as string) === 'hourPeriod') {
-        if (new Intl.DateTimeFormat(locale, { hour: 'numeric' }).resolvedOptions().hour12) return new Intl.DateTimeFormat(locale, { hour: 'numeric' }).format(date)
-        return `${String(date.getHours()).padStart(2, '0')}:00`
-      }
       if (expr.style === 'hour') {
         // The hour as two digits, without a period, on the locale's clock: 08 or 20 on a 24-hour clock, 08 on a 12-hour one.
         const h12 = new Intl.DateTimeFormat(locale, { hour: 'numeric' }).resolvedOptions().hour12

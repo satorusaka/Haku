@@ -12,7 +12,6 @@ import { MediaFixture } from './media-fixture.tsx'
 import { CalendarFixture } from './calendar-fixture.tsx'
 import { FansFixture } from './fans-fixture.tsx'
 import { ForecastFixture } from './forecast-fixture.tsx'
-import { WeatherReworkFixture, WeatherSizesFixture } from './weather-rework-fixture.tsx'
 import { DrawerFixture, type DrawerPage } from './drawer-fixture.tsx'
 import { PagingFixture } from './paging-fixture.tsx'
 import { SettingsFixture } from './settings-fixture.tsx'
@@ -47,8 +46,6 @@ createRoot(document.getElementById('app')!).render(params.has('settings') ? <Set
   : params.has('iconReview') ? <HomeFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} tiles={iconReviewTiles(!params.has('off'))} />
   : params.has('home') ? <HomeFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} keyColor={keyColor} lowPower={params.has('lowPower')} cornerScale={Number(params.get('corners') ?? 1)} />
   : params.has('climate') ? <HomeFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} keyColor={keyColor} tiles={climateTiles} />
-  : params.has('weatherSizes') ? <WeatherSizesFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} only={params.get('only') ?? undefined} />
-  : params.has('weatherRework') ? <WeatherReworkFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} only={params.get('only') ?? undefined} />
   : params.has('forecast') ? <ForecastFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} />
   : params.has('agenda') ? <CalendarFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} />
   : params.has('fans') ? <FansFixture theme={(params.get('theme') ?? 'solid-dark') as Theme} />
