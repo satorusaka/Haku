@@ -13,11 +13,12 @@ for (const theme of ["dark", "light"] as const) {
     await expect(tile("wifi").locator(".hd2-switch-mark")).toHaveCount(0)
     const wifi = await glyph("wifi").getAttribute("d")
     await expect(tile("bulb").locator(".hd2-switch-mark")).toHaveCount(0)
-    await expect(tile("Weather").locator("[data-weight='regular']")).toBeVisible()
+    // Weather glyphs are filled (ADR-033 weather widgets amendment); the large one is the same glyph at 48 px.
+    await expect(tile("Weather").locator("[data-weight='fill']").first()).toBeVisible()
     await expect(tile("Large weather").locator("[data-weight='fill']")).toHaveCSS("width", "48px")
     const on = await Promise.all(["bulb", "Front door", "Bedroom blinds"].map(name => glyph(name).getAttribute("d")))
     const largeCloud = await glyph("Large weather").getAttribute("d")
-    expect(largeCloud).not.toEqual(await glyph("Weather").getAttribute("d"))
+    expect(largeCloud).toEqual(await glyph("Weather").getAttribute("d"))
 
     await board.screenshot({ path: info.outputPath(`display-${theme}-on.png`), animations: "disabled" })
     await board.evaluate(element => { element.style.filter = "grayscale(1)" })

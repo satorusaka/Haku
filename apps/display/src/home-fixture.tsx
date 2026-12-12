@@ -30,7 +30,7 @@ export const weatherReport = (condition: string, temperature: number, high: numb
 export const homeTiles: Tile[] = [
   { name: 'Clock', col: 0, row: 0, cols: 2, rows: 2, pkg: builtin('clock'), settings: { caption: 'Singapore' } },
   { name: 'Date', col: 2, row: 0, cols: 2, rows: 2, pkg: builtin('date') },
-  { name: 'Weather', col: 4, row: 0, cols: 4, rows: 2, pkg: builtin('weather'), input: 'weather', label: 'Singapore', value: weatherReport('cloudy', 24, 32, 25, [[10, 24, 10], [11, 25, 25], [12, 26, 55], [13, 26, 75], [14, 25, 45], [15, 24, 25]], 14) },
+  { name: 'Weather', col: 4, row: 0, cols: 4, rows: 2, pkg: builtin('hourly'), input: 'weather', label: 'Singapore', value: weatherReport('cloudy', 24, 32, 25, [[10, 24, 10], [11, 25, 25], [12, 26, 55], [13, 26, 75], [14, 25, 45], [15, 24, 25]], 14) },
   { name: 'Front door', col: 8, row: 0, cols: 2, rows: 2, pkg: pkg('lock', 'fixture.lock.v1', only(IconSwitch({ input: 'x', action: 'setLocked', value: bind('x.locked'), name: setting('label'), icon: 'lock', state: { on: 'Locked', off: 'Unlocked' } }), '2x2')),
     value: { locked: true }, actions: ['setLocked'], label: 'Front door' },
   { name: 'Calendar', col: 0, row: 2, cols: 4, rows: 2, pkg: builtin('calendar'), input: 'calendar',
