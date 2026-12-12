@@ -251,7 +251,7 @@ const opts: Opt[] = [
   { group: 'Daily', size: '6x3', option: 'D', note: 'Header + 8 day columns', layout: VStack([header, rule, Repeat('weather.daily', 8, dayColChance, { axis: 'horizontal', gap: 0, justify: 'between', where: ahead } as never)], { gap: 3, justify: 'between' }) },
   // Forecast (combined)
   { group: 'Forecast', size: '4x4', option: 'A', note: 'Header, hours, 4 days', layout: VStack([header, rule, hours(true), rule, Repeat('weather.daily', 4, dayRow, { gap: 1.5, where: ahead })], { gap: 3.5, justify: 'between' }) },
-  { group: 'Forecast', size: '4x6', option: 'D', note: 'Header, hours, 8 days', layout: VStack([header, rule, hours(true), rule, Repeat('weather.daily', 8, dayRow, { gap: 1.5, where: ahead })], { gap: 3, justify: 'between' }) },
+  { group: 'Forecast', size: '4x6', option: 'D', note: 'Header, hours, 8 days', layout: VStack([header, rule, hours(true), rule, Repeat('weather.daily', 8, dayRow, { gap: 1.5, where: ahead, grow: true, justify: 'between' } as never)], { gap: 3.5 }) },
 ]
 const optPackage = (o: Opt): V2WidgetPackage => defineWidget({
   key: 'haku.weather', release: `2.0.0-${o.size}-${o.option}`, title: 'Weather',
