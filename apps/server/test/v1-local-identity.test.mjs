@@ -699,6 +699,20 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         assert.notEqual(competed.token, rotatedCredential)
         assert.equal((await owner('PUT', path, { ...config, name: 'Renamed sensor', credential: competed.token })).json().name, 'Renamed sensor')
         const renamed = await ready(competed.generation)
+        const connectionPath = path + '/connection'
+        assert.equal((await request('GET', connectionPath, { server, session: editorCookie })).statusCode, 403)
+        assert.deepEqual((await owner('GET', connectionPath)).json(), { id: integration.id, name: 'Renamed sensor', kind: 'external', endpoint })
+        const { credential: _kept, ...withoutCredential } = config
+        const nameOnly = await owner('PUT', path, { ...withoutCredential, name: 'Kitchen sensor' })
+        assert.equal(nameOnly.statusCode, 200, nameOnly.body)
+        assert.equal(nameOnly.json().name, 'Kitchen sensor')
+        // A rename keeps the stored credential and the live session.
+        assert.equal(active.get(integration.id).generation, renamed.generation)
+        assert.equal((await owner('GET', connectionPath)).json().name, 'Kitchen sensor')
+        const moved = await owner('PUT', path, { ...withoutCredential, name: 'Kitchen sensor', endpoint: 'ws://' + hostname + ':1/elsewhere' })
+        assert.equal(moved.statusCode, 409, moved.body)
+        assert.equal(moved.json().code, 'INTEGRATION_CREDENTIAL_REQUIRED')
+        assert.equal((await owner('GET', connectionPath)).json().endpoint, endpoint)
 
         announcedProviderId = replacementId
         assert.equal((await owner('POST', path + '/reconnect')).statusCode, 202)

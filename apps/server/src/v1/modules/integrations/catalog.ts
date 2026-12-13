@@ -26,9 +26,13 @@ export const integrationConfigurationSchema = z.strictObject({
   credential: integrationCredentialSchema,
 })
 
+/** An update may leave out the credential to keep the stored one, but only while the endpoint stays the same. */
+export const integrationUpdateSchema = integrationConfigurationSchema.extend({ credential: integrationCredentialSchema.optional() })
+
 type CredentialCipher = ReturnType<typeof integrationCredentialCipher>
 type Delta = z.infer<typeof deltaSchema>
 export type IntegrationConfiguration = z.infer<typeof integrationConfigurationSchema>
+export type IntegrationUpdate = z.infer<typeof integrationUpdateSchema>
 /** An external adapter may provide the capabilities of one installed extension (ADR-031). */
 export type ExternalEnrollment = IntegrationConfiguration & { extensionId?: string | null }
 type JsonIntegrationConfiguration = {

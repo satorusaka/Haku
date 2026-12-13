@@ -32,7 +32,9 @@ async function mockIntegrations(page: Page) {
     aircon,
     { ...aircon, id: "b4ffb968-75ff-40f1-ad0f-621984ef9012", label: "Bedroom AC · Target temperature", capabilities: ["control.number.v1"], partOf: aircon.id },
   ]
-  const state = { unavailable: false, testRequests: 0, addRequests: 0, parts: false }
+  const state = { unavailable: false, testRequests: 0, addRequests: 0, parts: false, updates: [] as Record<string, unknown>[] }
+  const endpoints: Record<string, string> = { [incumbent]: "http://192.168.1.20:8123", [cabin]: "https://cabin.example", [weather]: "wss://weather.example/haku",
+    [garage]: "wss://garage.example/haku" }
   const paged = (items: unknown[]) => ({ items, nextCursor: null })
   await page.route("**/health/ready", route => route.fulfill({ status: 200 }))
   await page.route("**/api/v1/**", async route => {
@@ -41,7 +43,7 @@ async function mockIntegrations(page: Page) {
     const ok = (json: unknown, status = 200) => route.fulfill({ json, status })
     const failure = (status: number, code: string) => route.fulfill({
       status, contentType: "application/problem+json",
-      body: JSON.stringify({ type: "about:blank", title: "Request failed", status, code }),
+      body: JSON.stringify({ type: "about:blank", title: "Request failed", status, code, requestId: "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e99" }),
     })
     if (path === "/auth/state") return ok({ bootstrapRequired: false, account: owner, oidcAvailable: false })
     if (path === "/spaces") return ok(paged([home]))
@@ -58,6 +60,18 @@ async function mockIntegrations(page: Page) {
     if (path === "/integrations") return state.unavailable ? failure(500, "INTERNAL") : ok(paged(list))
     const item = list.find(row => path.startsWith(`/integrations/${row.id}`))
     if (!item) return failure(404, "NOT_FOUND")
+    if (path.endsWith("/connection")) {
+      return item.kind === "http-json" ? failure(404, "NOT_FOUND") : ok({ id: item.id, name: item.name, kind: item.kind, endpoint: endpoints[item.id] })
+    }
+    if (path === `/integrations/${item.id}` && method === "PUT") {
+      const body = route.request().postDataJSON()
+      state.updates.push(body)
+      if (body.endpoint !== endpoints[item.id] && !body.credential) return failure(409, "INTEGRATION_CREDENTIAL_REQUIRED")
+      if (body.credential === "other-account-token") return failure(409, "PROVIDER_CHANGED")
+      item.name = body.name
+      endpoints[item.id] = body.endpoint
+      return ok({ ...item, status: body.credential ? "connecting" : item.status })
+    }
     if (path.endsWith("/resources")) return ok(paged(item.id === incumbent ? [power, porch, ...state.parts ? parts : []] : item.id === weather ? weatherResources : []))
     if (path.endsWith("/write-impact")) return ok(paged([{
       id: "67cadc45-e21b-4288-bec2-5b00b3a32d21", displayName: "Hallway clock", spaceName: "Home",
@@ -170,4 +184,43 @@ test("external adapter forms require a successful test of the current settings",
   await success.getByRole("button", { name: "Close", exact: true }).click()
   await expect(page.getByRole("button", { name: "Add External adapter" })).toBeFocused()
   expect(state.addRequests).toBe(1)
+})
+
+test("Home Assistant connections can be renamed and moved to a new address", async ({ page }) => {
+  const state = await mockIntegrations(page)
+  await page.goto(`integrations/${incumbent}`)
+  await expect(page.getByText("http://192.168.1.20:8123")).toBeVisible()
+  const edit = page.getByRole("button", { name: "Edit connection" })
+  await edit.click()
+  const dialog = page.getByRole("dialog", { name: "Edit connection" })
+  await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue("Home Assistant · Home")
+  await expect(dialog.getByLabel("Base URL")).toHaveValue("http://192.168.1.20:8123")
+
+  // A name-only change keeps the saved token.
+  await dialog.getByLabel("Name", { exact: true }).fill("Home Assistant · Flat")
+  await dialog.getByRole("button", { name: "Save", exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole("status").filter({ hasText: "Connection renamed." })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Home Assistant · Flat" })).toBeVisible()
+  expect(state.updates.at(-1)).toEqual({ kind: "home-assistant", name: "Home Assistant · Flat", endpoint: "http://192.168.1.20:8123" })
+  await expect(edit).toBeFocused()
+
+  // A new address needs the token again, and must reach the same Home Assistant.
+  await edit.click()
+  await dialog.getByLabel("Base URL").fill("https://ha.flat.example")
+  await expect(dialog.getByText("Haku never sends a saved token to a different address")).toBeVisible()
+  const save = dialog.getByRole("button", { name: "Test and save" })
+  await save.click()
+  await expect(dialog.getByText("Enter the token again to use a new address.")).toBeVisible()
+  expect(state.updates).toHaveLength(1)
+  await dialog.getByLabel("Long-lived access token").fill("other-account-token")
+  await save.click()
+  await expect(dialog.getByRole("alert")).toContainText("reaches a different account or server")
+  await dialog.getByLabel("Long-lived access token").fill("fixture-token")
+  await save.click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole("status").filter({ hasText: "Connection updated. Haku is reconnecting." })).toBeVisible()
+  expect(state.updates.at(-1)).toEqual({ kind: "home-assistant", name: "Home Assistant · Flat", endpoint: "https://ha.flat.example", credential: "fixture-token" })
+  await expect(page.getByText("https://ha.flat.example")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Rotate token" })).toBeVisible()
 })

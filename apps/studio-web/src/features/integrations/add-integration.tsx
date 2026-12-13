@@ -107,7 +107,7 @@ export default function AddIntegration() {
   </LiveShell>
 }
 
-function validEndpoint(endpoint: string, homeAssistant: boolean) {
+export function validEndpoint(endpoint: string, homeAssistant: boolean) {
   try {
     const url = new URL(endpoint)
     const protocols = homeAssistant ? ["http:", "https:"] : ["ws:", "wss:"]

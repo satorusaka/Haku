@@ -1,6 +1,6 @@
 import { RequestError } from "@haku/browser"
 
-export type ProblemContext = "sign-in" | "load" | "create-display" | "pairing-link" | "revoke-pairing" | "current-password"
+export type ProblemContext = "sign-in" | "load" | "create-display" | "pairing-link" | "revoke-pairing" | "current-password" | "edit-connection"
 
 /**
  * Studio copy for Server v1 Problem codes: what happened and how to fix it. The server's detail
@@ -61,7 +61,12 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
       return "This connection supplies read-only measurements."
     case "INTEGRATION_IN_USE":
       return "Remove this connection’s widgets from published displays before retiring it."
+    case "INTEGRATION_CREDENTIAL_REQUIRED":
+      return "Enter the token again to use a new address. Haku never sends a saved token to a different address."
+    case "INTEGRATION_CHANGED":
+      return "This connection changed while you were editing it. Close this and try again."
     case "PROVIDER_CHANGED":
+      if (context === "edit-connection") return "This address or token reaches a different account or server. Use the original one, or add a new connection."
       return "This token identifies a different provider. Use a token for the original connection."
     case "EXTENSION_CATALOG_UNAVAILABLE":
       return "Haku can’t reach GitHub right now. Installed extensions keep working; try again in a moment."

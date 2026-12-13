@@ -12,13 +12,13 @@ import { getExtension, getExtensionRelease, lockExtensions } from '../extensions
 import { AdapterProtocolError } from './adapter-ingress.ts'
 import { AdapterEndpointError } from './adapter-socket.ts'
 import { activeCatalogIdentities, applyResourceChanges, beginCatalogConnection, replaceResourceCatalog } from './catalog.ts'
-import type { ExternalEnrollment, IntegrationConfiguration } from './catalog.ts'
+import type { ExternalEnrollment, IntegrationConfiguration, IntegrationUpdate } from './catalog.ts'
 import { integrationCredentialCipher } from './credentials.ts'
 import { connectExternalAdapter } from './external-session.ts'
 import type { AdapterSessionUpdate } from './external-session.ts'
 import { connectHomeAssistant } from './home-assistant-session.ts'
 import {
-  createIntegration, readIntegrationConfiguration, recordIntegrationStatus, replaceIntegrationConfiguration,
+  createIntegration, readIntegration, readIntegrationConfiguration, recordIntegrationStatus, renameIntegration, replaceIntegrationConfiguration,
   requestIntegrationReconnect, resetIntegrations, retireIntegration, setIntegrationEnabled,
 } from './lifecycle-store.ts'
 import type { Status } from './lifecycle-store.ts'
@@ -408,8 +408,18 @@ export function createIntegrationLifecycle(
       wake(created.id)
       return created
     },
-    async update(id: string, input: IntegrationConfiguration, audit: AuditActor) {
-      return reconfigure(id, await readIntegrationConfiguration(pool, id), input, audit, 'integration.update')
+    async update(id: string, input: IntegrationUpdate, audit: AuditActor) {
+      const current = await readIntegrationConfiguration(pool, id)
+      const { credential } = input
+      if (credential !== undefined) return reconfigure(id, current, { ...input, credential }, audit, 'integration.update')
+      if (current.kind === 'http-json' || input.kind !== current.kind) throw new V1Problem(409, 'PROVIDER_CHANGED', 'Conflict')
+      // The stored credential is never sent to a new endpoint: a new address needs the credential again.
+      if (input.endpoint !== current.endpoint) throw new V1Problem(409, 'INTEGRATION_CREDENTIAL_REQUIRED', 'Conflict')
+      if (input.name === current.name) return readIntegration(pool, id)
+      // Only the name changes, so the live session and its catalog stay as they are.
+      const renamed = await auditedChange(pool, audit, 'integration.update', [id], db => renameIntegration(db, id, current.version, input.name))
+      changed(id)
+      return renamed
     },
     async rotate(id: string, credential: string, audit: AuditActor) {
       const current = await readIntegrationConfiguration(pool, id)
