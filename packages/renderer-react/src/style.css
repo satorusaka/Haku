@@ -115,7 +115,8 @@
 /* The glass blur is its own layer at the back of the tile, with circular corners at the unboosted radius, not on the tile.
    Safari (iPadOS 26) draws a backdrop blur clipped to a squircle a few pixels up and left of the tile, so the blur keeps
    round corners; under the tinted fill the two outlines differ by well under a pixel. It sits under the artwork backdrop
-   (z-index -1) so album art stays sharp. */
+   (z-index -1) so album art stays sharp. The prefixed property comes first: the other way round, the build's CSS minifier
+   keeps only -webkit-backdrop-filter, which Chromium ignores. */
 [data-haku-display-theme] .hd2::after {
   content: "";
   position: absolute;
@@ -123,8 +124,8 @@
   z-index: -2;
   border-radius: calc(var(--hd2-corner) / var(--hd2-corner-boost, 1));
   corner-shape: round;
-  backdrop-filter: var(--hd2-blur);
   -webkit-backdrop-filter: var(--hd2-blur);
+  backdrop-filter: var(--hd2-blur);
   pointer-events: none;
 }
 /* One-row and one-column controls are capsules (a circle at 1×1), with 16 px content insets. */
@@ -920,9 +921,14 @@
   position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: auto;
   box-sizing: border-box; display: flex; flex-direction: column; width: var(--hd2-drawer-width, 462px); max-height: calc(100vh - 80px);
   overflow: hidden; isolation: isolate; border-radius: var(--hd2-corner); corner-shape: squircle; color: var(--hd2-primary);
-  background: linear-gradient(var(--hd2-satin-top), var(--hd2-satin-bottom)); backdrop-filter: var(--hd2-blur);
+  background: linear-gradient(var(--hd2-satin-top), var(--hd2-satin-bottom));
   box-shadow: var(--hd2-shadow), inset 0 1px var(--hd2-highlight);
   font-family: "Geist Variable", ui-sans-serif, system-ui, sans-serif; outline: none;
+}
+/* The drawer's glass blur is a round-cornered layer at its back, as on tiles (.hd2::after): Safari offsets a blur clipped to a squircle. */
+[data-haku-display-theme] .hd2-drawer::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: calc(var(--hd2-corner) / var(--hd2-corner-boost, 1)); corner-shape: round;
+  -webkit-backdrop-filter: var(--hd2-blur); backdrop-filter: var(--hd2-blur); pointer-events: none;
 }
 [data-haku-display-theme] .hd2-drawer::before {
   content: ""; position: absolute; inset: 0; z-index: 2; box-sizing: border-box; border: var(--hd2-rim-width) solid transparent;
