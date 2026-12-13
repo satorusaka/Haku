@@ -4,7 +4,7 @@ import { DisplayBackground, DisplayGrid, DisplaySurface, HakuIcon, householdForm
 import { displayV1 } from '@haku/browser/v1'
 import { generateGrid, pageProfile, type GridProfile, type V1AppearanceSchedule, type V1Calibration, type V1DisplaySettings } from '@haku/contracts'
 import '@haku/renderer-react/style.css'
-import { displayStyle, isNight, pageBackground, screenBrightness } from './appearance.ts'
+import { displayStyle, isNight, nextChange, pageBackground, screenBrightness } from './appearance.ts'
 import { createV1DisplayController } from './v1-controller.ts'
 import { createV1SettingsStore } from './v1-settings.ts'
 import { clearV1Display } from './v1Cache.ts'
@@ -444,14 +444,41 @@ function useMediaQuery(query: string) {
   return matches
 }
 
-/** Whether it's night by the server's schedule, checked each minute. */
+/**
+ * Whether it's night by the server's schedule. Checked at the next sunrise or sunset, each minute, and whenever the
+ * page wakes: a browser can freeze or throttle a page whose screen is off or covered (a Raspberry Pi's blanked kiosk
+ * screen, a sleeping tablet), so a timer due at sunrise may not run until long after it.
+ */
 function useNight(schedule: V1AppearanceSchedule | undefined, appearance: V1DisplaySettings['appearance']) {
   const check = () => isNight(schedule, appearance, new Date())
   const [night, setNight] = useState(check)
   useEffect(() => {
-    setNight(check())
-    const timer = window.setInterval(() => setNight(check()), 60_000)
-    return () => window.clearInterval(timer)
+    let change: number | undefined
+    function update() {
+      const now = new Date()
+      setNight(isNight(schedule, appearance, now))
+      window.clearTimeout(change)
+      const next = nextChange(schedule, appearance, now)
+      // A little past the instant, so the check lands on the new side of it. Timers can't wait longer than ~24 days.
+      if (next) change = window.setTimeout(update, Math.min(next.getTime() - now.getTime() + 1000, 2 ** 31 - 1))
+    }
+    function wake() {
+      if (document.visibilityState === 'visible') update()
+    }
+    update()
+    const timer = window.setInterval(update, 60_000)
+    document.addEventListener('visibilitychange', wake)
+    document.addEventListener('resume', wake)
+    window.addEventListener('pageshow', wake)
+    window.addEventListener('focus', wake)
+    return () => {
+      window.clearInterval(timer)
+      window.clearTimeout(change)
+      document.removeEventListener('visibilitychange', wake)
+      document.removeEventListener('resume', wake)
+      window.removeEventListener('pageshow', wake)
+      window.removeEventListener('focus', wake)
+    }
   }, [schedule, appearance.lightAt, appearance.darkAt])
   return night
 }
