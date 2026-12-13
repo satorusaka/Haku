@@ -217,7 +217,9 @@ export function bindResource(widget: DraftWidget, entry: CatalogEntry | undefine
   const before = resources.find(item => item.id === widget.bindings[key])
   const after = resources.find(item => item.id === id)
   const label = widget.settings.label
-  const follows = single && after && (label === undefined || label === "" || label === defaults.label || label === entry?.title
+  // Only a widget that declares a label takes the resource's name: publish refuses a setting the widget doesn't declare.
+  const hasLabel = !entry || Object.hasOwn(entry.manifest.settings, "label")
+  const follows = single && after && hasLabel && (label === undefined || label === "" || label === defaults.label || label === entry?.title
     || before?.label === label)
   const icons = Object.fromEntries([...iconSettings].flatMap(setting => {
     const current = widget.settings[setting]
@@ -230,8 +232,10 @@ export function bindResource(widget: DraftWidget, entry: CatalogEntry | undefine
     changed && (declaration.kind === "list" || declaration.kind === "optionIcons") && !Array.isArray(declaration.of.choices)
       && declaration.of.choices.from.input === key && Object.hasOwn(widget.settings, name)
       ? [[name, declaration.default]] : []))
+  // An undeclared label an earlier Studio added is dropped, so binding again fixes the widget.
+  const { label: _undeclared, ...kept } = widget.settings
   return { ...widget, bindings: { ...widget.bindings, [key]: binding },
-    settings: { ...widget.settings, ...(follows ? { label: after.label } : {}), ...icons, ...fromThisInput } }
+    settings: { ...(hasLabel ? widget.settings : kept), ...(follows ? { label: after.label } : {}), ...icons, ...fromThisInput } }
 }
 
 /**

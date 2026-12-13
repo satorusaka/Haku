@@ -73,4 +73,12 @@ describe("bindResource on a multi-resource input", () => {
     expect(bound.settings.label).not.toBe("Work")
     expect(bindResource(bound, calendarEntry, [family, work], "calendar", null, new Set()).bindings.calendar).toBeNull()
   })
+
+  it("gives no label to a widget that doesn't declare one, and drops one an earlier Studio added", () => {
+    const { label: _label, ...settings } = builtins.switch.package.settings
+    const bare: CatalogEntry = { ...entry, manifest: { ...builtins.switch.package, settings } }
+    expect(bindResource(newWidget(bare), bare, resources, "control", lamp.id, icons).settings).not.toHaveProperty("label")
+    const stale = { ...newWidget(bare), settings: { ...newWidget(bare).settings, label: "Desk lamp" } }
+    expect(bindResource(stale, bare, resources, "control", fan.id, icons).settings).not.toHaveProperty("label")
+  })
 })
