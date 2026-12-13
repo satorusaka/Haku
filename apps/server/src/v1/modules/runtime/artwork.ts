@@ -13,17 +13,29 @@ const media = 'media.playback.v1'
 
 export const artworkVersion = (reference: string) => createHash('sha256').update(reference).digest('hex').slice(0, 16)
 
+/** Where a media resource's artwork is served from, given its version. */
+export type ArtworkRoute = (resourceId: string, version: string) => string
+
+/** The path a display loads a media resource's artwork from, with its pairing cookie. */
+export const displayArtworkRoute: ArtworkRoute = (resourceId, version) => `/api/v1/runtime/media-artwork/${resourceId}?v=${version}`
+/** The path Studio's editor preview loads artwork from, with a session that can edit the Space. */
+export const spaceArtworkRoute = (spaceId: string): ArtworkRoute => (resourceId, version) =>
+  `/api/v1/spaces/${spaceId}/media-artwork/${resourceId}?v=${version}`
+/** The path the Owner's Overview loads artwork from. */
+export const ownerArtworkRoute: ArtworkRoute = (resourceId, version) => `/api/v1/owner/media-artwork/${resourceId}?v=${version}`
+
 /** The path a display loads a media resource's artwork from. */
-export const artworkPath = (resourceId: string, reference: string) => `/api/v1/runtime/media-artwork/${resourceId}?v=${artworkVersion(reference)}`
+export const artworkPath = (resourceId: string, reference: string, route: ArtworkRoute = displayArtworkRoute) =>
+  route(resourceId, artworkVersion(reference))
 
 /**
- * A media report as a display sees it: artwork becomes the server path when the connection can serve it (Home
- * Assistant today), and null otherwise.
+ * A media report as a display (or Studio) sees it: artwork becomes a server path when the connection can serve it
+ * (Home Assistant today), and null otherwise. The route decides who may load it: a display, or a Studio session.
  */
-export function displayReport(capability: string, value: unknown, resourceId: string, servesArtwork: boolean) {
+export function displayReport(capability: string, value: unknown, resourceId: string, servesArtwork: boolean, route: ArtworkRoute = displayArtworkRoute) {
   if (capability !== media || typeof value !== 'object' || value === null || !('artwork' in value)) return value
   const reference = value.artwork
-  return { ...value, artwork: servesArtwork && typeof reference === 'string' && reference ? artworkPath(resourceId, reference) : null }
+  return { ...value, artwork: servesArtwork && typeof reference === 'string' && reference ? artworkPath(resourceId, reference, route) : null }
 }
 
 /** Decodes a provider picture and makes the WebP a display shows; undefined when it isn't a usable image. */

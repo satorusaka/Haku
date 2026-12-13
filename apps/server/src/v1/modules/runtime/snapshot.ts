@@ -10,7 +10,7 @@ import { unavailableObservation } from '../integrations/observations.ts'
 import type { ObservationCache } from '../integrations/observations.ts'
 import type { SmartRotate } from '../smart-rotate/engine.ts'
 import type { WidgetVersion } from '../widgets/catalog.ts'
-import { displayReport } from './artwork.ts'
+import { displayReport, ownerArtworkRoute, type ArtworkRoute } from './artwork.ts'
 import { combineInputs } from './combine.ts'
 import { convertReport, readHouseholdUnits } from './units.ts'
 type Projection = {
@@ -62,7 +62,7 @@ async function readAuthorizedBindings(db: PoolClient, displayId: string, revisio
 
 
 /** The published configuration, widget packages and live widget states of one display revision, with disabled resources reported as unavailable. */
-async function projectRevision(db: PoolClient, displayId: string, revisionId: string, observations?: ObservationCache) {
+async function projectRevision(db: PoolClient, displayId: string, revisionId: string, observations?: ObservationCache, artworkRoute?: ArtworkRoute) {
   const { rows: [revision] } = await db.query<{ document: unknown }>(
     'SELECT document FROM haku_v1.display_revisions WHERE display_id = $1 AND id = $2', [displayId, revisionId],
   )
@@ -109,9 +109,9 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
         const read = usable && binding.enabled
           ? observations?.read(binding.integrationId, binding.generation, binding.resourceId, capability, binding.connected)
           : undefined
-        // Displays load media artwork from the server, never from the provider (HAK-132).
+        // Displays load media artwork from the server, never from the provider (HAK-132). The Overview loads it with the Owner's session.
         const state = read?.value
-          ? inUnits(capability, { ...read, value: displayReport(capability, read.value, binding!.resourceId, binding!.kind === 'home-assistant') } as V1RuntimeInputState)
+          ? inUnits(capability, { ...read, value: displayReport(capability, read.value, binding!.resourceId, binding!.kind === 'home-assistant', artworkRoute) } as V1RuntimeInputState)
           : read
         inputs.push([inputKey, state ?? unavailableObservation])
         // Controls work only on a fresh report from a resource whose integration allows device control (ADR-025).
@@ -187,7 +187,7 @@ export async function readOwnerDisplaySnapshot(pool: Pool, displayId: string, ob
     )
     if (!display) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
     if (!display.revisionId) return null
-    const { configuration, packageVersions, widgets, capabilities } = await projectRevision(db, displayId, display.revisionId, observations)
+    const { configuration, packageVersions, widgets, capabilities } = await projectRevision(db, displayId, display.revisionId, observations, ownerArtworkRoute)
     return {
       // The Overview only looks: it offers no controls.
       revisionId: display.revisionId, projectionVersion: 0, configuration, navigation: null,

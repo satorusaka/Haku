@@ -162,7 +162,27 @@ test('built-in Media and Calendar widgets show Home Assistant players and calend
   assert.equal((await inject('GET', playing.artwork.replace(/v=.*/, 'v=0000000000000000'), undefined, device)).statusCode, 404)
   assert.equal((await inject('GET', `/api/v1/runtime/media-artwork/${family.id}?v=0000000000000000`, undefined, device)).statusCode, 404)
   assert.equal((await inject('GET', playing.artwork)).statusCode, 401)
-  assert.equal((await inject('GET', playing.artwork, undefined, ownerCookie)).statusCode, 401, 'only paired displays load artwork')
+  assert.equal((await inject('GET', playing.artwork, undefined, ownerCookie)).statusCode, 401, 'the display route is only for paired displays')
+
+  // Studio's editor preview gets the Space's artwork route, which a session that can edit the Space loads.
+  const preview = (await owner('GET', `/spaces/${space.id}/resources?values=true`)).items.find(item => item.id === player.id)
+  const editorArtwork = preview.values['media.playback.v1'].artwork
+  assert.equal(editorArtwork, `/api/v1/spaces/${space.id}/media-artwork/${player.id}?v=${playing.artwork.split('v=')[1]}`)
+  const editorPicture = await inject('GET', editorArtwork, undefined, ownerCookie)
+  assert.equal(editorPicture.statusCode, 200, editorPicture.body)
+  assert.equal(editorPicture.headers['content-type'], 'image/webp')
+  assert.equal(fixture.httpRequests.filter(item => item.path === picture).length, 1, 'Studio shares the display cache')
+  assert.equal((await inject('GET', editorArtwork)).statusCode, 401)
+  assert.equal((await inject('GET', editorArtwork, undefined, device)).statusCode, 401)
+  assert.equal((await inject('GET', editorArtwork.replace(/v=.*/, 'v=0000000000000000'), undefined, ownerCookie)).statusCode, 404)
+  assert.equal((await inject('GET', `/api/v1/spaces/${randomUUID()}/media-artwork/${player.id}?v=${playing.artwork.split('v=')[1]}`, undefined, ownerCookie)).statusCode, 404)
+
+  // The Overview's live display uses the Owner's route.
+  const live = (await owner('GET', `/owner/displays/${display.id}/live`)).snapshot
+  const overviewArtwork = live.widgets.find(widget => widget.instanceId === mediaId).inputs.media.value.artwork
+  assert.match(overviewArtwork, new RegExp(`^/api/v1/owner/media-artwork/${player.id}\\?v=[0-9a-f]{16}$`))
+  assert.equal((await inject('GET', overviewArtwork, undefined, ownerCookie)).statusCode, 200)
+  assert.equal((await inject('GET', overviewArtwork, undefined, device)).statusCode, 401)
 
   // Media controls run through Home Assistant.
   const commandId = randomUUID()
