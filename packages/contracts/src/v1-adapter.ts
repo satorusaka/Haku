@@ -27,6 +27,11 @@ export const adapterV1ResourceSchema = z.strictObject({
   icon: z.enum(v2IconNames).optional(),
   /** The device this resource is a part of, by the device's key: a climate unit's fan mode, a player's volume (ADR-036). */
   partOf: adapterV1ResourceKeySchema.optional(),
+  /**
+   * Where the resource sits in pickers, lowest first, when the adapter's order means something, such as bus stops
+   * nearest first. Resources without one follow, by label.
+   */
+  order: z.int().min(0).max(adapterV1MaxResources - 1).optional(),
 }).refine(resource => resource.partOf !== resource.key, { path: ['partOf'], message: 'A resource is not a part of itself.' })
 const resourceBatch = z.array(adapterV1ResourceSchema).max(adapterV1BatchSize)
 
@@ -74,8 +79,19 @@ export const adapterV1FromAdapterSchema = z.discriminatedUnion('type', [
   heartbeat,
 ])
 
+/** The household's location, sent to an adapter whose extension asks for it; null while the Owner hasn't set one. */
+export const adapterV1HouseholdSchema = z.strictObject({
+  latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180), timeZone: z.string().min(1).max(64),
+}).nullable()
 export const adapterV1FromHakuSchema = z.discriminatedUnion('type', [
-  frame.extend({ type: z.literal('hello'), integrationId: z.uuid(), supportedMajors: z.tuple([z.literal(1)]) }),
+  frame.extend({
+    type: z.literal('hello'), integrationId: z.uuid(), supportedMajors: z.tuple([z.literal(1)]),
+    /** Only for a connection linked to an extension whose manifest asks for the household location. */
+    household: adapterV1HouseholdSchema.optional(),
+    /** Only for a connection linked to an extension that declares adapter settings: the Owner's values, by key. */
+    settings: z.record(z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/), z.string().max(512))
+      .refine(values => Object.keys(values).length <= 8).optional(),
+  }),
   frame.extend({
     type: z.literal('invoke'), ...adapterV1InvocationSchema.shape,
   }),

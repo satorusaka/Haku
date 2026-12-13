@@ -7717,6 +7717,12 @@
             "type": "object",
             "description": "Only with values=true: the current report of each capability that has one, keyed by capability. Media artwork is null.",
             "additionalProperties": true
+          },
+          "order": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1999,
+            "description": "The resource's place in pickers when its adapter gives one, lowest first. Resources without one follow by label."
           }
         },
         "required": [
@@ -8585,6 +8591,18 @@
                   }
                 ],
                 "description": "Link the adapter to an installed extension so it can provide that extension's capabilities. Fixed for the connection's life."
+              },
+              "settings": {
+                "type": "object",
+                "maxProperties": 8,
+                "propertyNames": {
+                  "pattern": "^[a-z][A-Za-z0-9]{0,31}$"
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "maxLength": 512
+                },
+                "description": "Values for the adapter settings the linked extension declares in its manifest's adapter.settings, by key, such as a service's API key. Haku stores them encrypted and sends them to the adapter in hello. On update, a setting left out keeps its stored value while the endpoint stays the same."
               }
             },
             "required": [
@@ -10672,6 +10690,18 @@
                   }
                 ],
                 "description": "Link the adapter to an installed extension so it can provide that extension's capabilities. Fixed for the connection's life."
+              },
+              "settings": {
+                "type": "object",
+                "maxProperties": 8,
+                "propertyNames": {
+                  "pattern": "^[a-z][A-Za-z0-9]{0,31}$"
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "maxLength": 512
+                },
+                "description": "Values for the adapter settings the linked extension declares in its manifest's adapter.settings, by key, such as a service's API key. Haku stores them encrypted and sends them to the adapter in hello. On update, a setting left out keeps its stored value while the endpoint stays the same."
               }
             },
             "required": [
@@ -13798,6 +13828,18 @@
                 "minLength": 1,
                 "maxLength": 4096,
                 "description": "Leave out to keep the stored credential. Required when the endpoint changes."
+              },
+              "settings": {
+                "type": "object",
+                "maxProperties": 8,
+                "propertyNames": {
+                  "pattern": "^[a-z][A-Za-z0-9]{0,31}$"
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "maxLength": 512
+                },
+                "description": "Values for the adapter settings the linked extension declares in its manifest's adapter.settings, by key, such as a service's API key. Haku stores them encrypted and sends them to the adapter in hello. On update, a setting left out keeps its stored value while the endpoint stays the same."
               }
             },
             "required": [
@@ -13806,7 +13848,8 @@
               "endpoint"
             ]
           }
-        ]
+        ],
+        "properties": {}
       },
       "IntegrationConnection": {
         "type": "object",
@@ -13831,6 +13874,42 @@
             "type": "string",
             "format": "uri",
             "maxLength": 2048
+          },
+          "settings": {
+            "type": "object",
+            "description": "The linked extension's adapter settings: a plain setting's stored value, and only whether a secret one is set. Absent when the extension declares none.",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "set": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "set"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "value": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 512
+                    }
+                  },
+                  "required": [
+                    "value"
+                  ]
+                }
+              ]
+            }
           }
         },
         "required": [

@@ -9,7 +9,7 @@ export { v1BackgroundSchema, v1BoundResourceIds, v1ConfigurationSchema, v1DraftP
 export type { V1Background, V1Binding, V1Configuration, V1DraftParking } from './v1-publication.ts'
 export {
   adapterV1ArgumentsSchema, adapterV1BatchSize, adapterV1CapabilityNameSchema, adapterV1CapabilitySchema, adapterV1EventSchema, adapterV1FrameBytes, adapterV1FromAdapterSchema, adapterV1FromHakuSchema,
-  adapterV1InvocationSchema, adapterV1MaxResources, adapterV1ResourceKeySchema, adapterV1ResourceSchema, adapterV1Subprotocol,
+  adapterV1HouseholdSchema, adapterV1InvocationSchema, adapterV1MaxResources, adapterV1ResourceKeySchema, adapterV1ResourceSchema, adapterV1Subprotocol,
 } from './v1-adapter.ts'
 export type { AdapterV1FromAdapter, AdapterV1FromHaku, AdapterV1Invocation, AdapterV1Resource } from './v1-adapter.ts'
 export {
@@ -54,9 +54,9 @@ export const referenceProfile = { cols: 10, rows: 6, widthCssPx: 800, heightCssP
 
 export {
   extensionDigestSchema, extensionIdSchema, extensionLabelSchema, extensionRepositorySchema, extensionVersionSchema,
-  v1ExtensionCatalogSchema, v1ExtensionManifestSchema, v1JsonConnectorSchema,
+  v1ExtensionAdapterSettingValueSchema, v1ExtensionCatalogSchema, v1ExtensionManifestSchema, v1JsonConnectorSchema,
 } from './v1-extensions.ts'
-export type { V1ExtensionManifest, V1JsonConnector } from './v1-extensions.ts'
+export type { V1ExtensionAdapterSetting, V1ExtensionManifest, V1JsonConnector } from './v1-extensions.ts'
 
 export {
   availableZooms, generateGrid, gridCellLimits, gridFits, gridGapCssPx, gridMetrics, gridPaddingCssPx, gridPitch, gridRect, isGeneratedGrid, referencePitchCssPx,

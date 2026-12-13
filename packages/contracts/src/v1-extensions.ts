@@ -7,6 +7,20 @@ export const extensionVersionSchema = z.string().max(64)
 export const extensionDigestSchema = z.string().regex(/^[a-f0-9]{64}$/)
 export const extensionIdSchema = z.string().max(80).regex(/^[a-z0-9]+(?:[.-][a-z0-9]+)+$/)
 export const extensionLabelSchema = z.string().min(1).max(120).refine(text => !/[\p{Cc}\p{Cs}]/u.test(text))
+function v1ExtensionAdapterSettingSchema() {
+  return z.strictObject({
+    key: z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/),
+    label: extensionLabelSchema.max(64),
+    /** Stored encrypted and never returned: a password field in Studio. */
+    secret: z.boolean().default(false),
+    required: z.boolean().default(true),
+    maxLength: z.int().min(1).max(512).default(256),
+  })
+}
+const distinctKeys = (settings: { key: string }[]) => new Set(settings.map(setting => setting.key)).size === settings.length
+/** One value an Owner enters for a linked adapter, as the manifest's `adapter.settings` declares it. */
+export const v1ExtensionAdapterSettingValueSchema = z.string().max(512).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value))
+export type V1ExtensionAdapterSetting = z.infer<ReturnType<typeof v1ExtensionAdapterSettingSchema>>
 const artifact = z.strictObject({
   path: z.string().max(180).regex(/^(?:[a-z0-9][a-z0-9_-]*\/)*[a-z0-9][a-z0-9_.-]*\.json$/),
   sha256: extensionDigestSchema,
@@ -22,6 +36,15 @@ export const v1ExtensionManifestSchema = z.strictObject({
   /** Capability definitions (ADR-031) the extension adds; each name starts with the extension id. */
   capabilities: z.array(artifact).max(8).optional(),
   connector: artifact.optional(),
+  /**
+   * What an external adapter linked to this extension receives in `hello`: the household location, and the values of
+   * the settings the Owner fills in when adding the connection, such as a service's API key. Secret values are stored
+   * encrypted, like a connection's token, and never shown again.
+   */
+  adapter: z.strictObject({
+    household: z.boolean().optional(),
+    settings: z.array(v1ExtensionAdapterSettingSchema()).max(8).optional(),
+  }).refine(adapter => distinctKeys(adapter.settings ?? []), { path: ['settings'], message: 'Give each setting a distinct key.' }).optional(),
 })
 export const v1ExtensionCatalogSchema = z.strictObject({
   formatVersion: z.literal(1),

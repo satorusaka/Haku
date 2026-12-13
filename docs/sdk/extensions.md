@@ -22,6 +22,23 @@ A capability name belongs to the extension that first installs it and keeps the 
 
 To serve live data and actions for its capabilities, run an adapter that speaks the [Haku adapter protocol](../proposals/server-v1/realtime.md#extension-capabilities). Add it in Studio as an external adapter and choose the extension it provides. Only that connection's resources can be bound to inputs with the extension's capabilities. Haku checks each report against the capability's schema and drops one that doesn't match. The integration page shows how many it dropped.
 
+### Adapter settings and the household location
+
+An extension can ask Studio for what its adapter needs, so each household enters its own API key instead of baking one into the adapter. Add `adapter` to `haku-extension.json`:
+
+```json
+"adapter": {
+  "household": true,
+  "settings": [{ "key": "accountKey", "label": "LTA account key", "secret": true }]
+}
+```
+
+- `settings` lists up to 8 fields. Each has a `key` (a lowercase letter, then letters and digits, up to 32), a `label` (up to 64 characters), and optional `secret` (default false), `required` (default true) and `maxLength` (1 to 512, default 256). When the Owner adds an external adapter and links it to the extension, Studio shows each one, a secret one as a password field. Haku stores the values encrypted, like the connection's token, and returns only whether a secret one is set. An edit may leave a setting out to keep its stored value, but only at the same endpoint: a new address needs secrets again. Values that don't fit the declaration are refused with `INVALID_ADAPTER_SETTINGS` (422), whose `issues` name each setting.
+- `household: true` sends the household's location and time zone, as set in Studio's Settings page, or null while unset.
+- Haku sends both in `hello` ([adapter protocol](../proposals/server-v1/realtime.md#external-adapters)). An adapter whose extension asks for neither, or that isn't linked to one, gets neither. Haku reconnects linked adapters when the household location or time zone changes.
+
+An adapter may also give each resource an `order` so Studio's pickers list them in its order, such as bus stops nearest the household first.
+
 | Code | Meaning |
 | --- | --- |
 | `INVALID_EXTENSION_CAPABILITY` (422) | A capability file is invalid or misnamed. `issues` names the file and field. |
@@ -30,6 +47,7 @@ To serve live data and actions for its capabilities, run an adapter that speaks 
 | `EXTENSION_CAPABILITY_CHANGED` (409) | The release changes the schema of a capability Haku already has. |
 | `EXTENSION_CAPABILITY_IN_USE` (409) | The change would remove a capability that widgets or displays still use. |
 | `EXTENSION_LINK_UNSUPPORTED` (422) | Only an external adapter can be linked to an extension. |
+| `INVALID_ADAPTER_SETTINGS` (422) | A required adapter setting is missing, or a value is too long, unknown or not storable. `issues` names each setting. |
 
 ## Owner API
 

@@ -7,7 +7,8 @@ import { requireOwner } from '../identity/http.ts'
 import { auditedChange, humanAudit } from '../operations/audit.ts'
 import type { RuntimeChanges } from '../runtime/changes.ts'
 import { listIntegrationWriteImpact, setIntegrationWritePolicy } from './write-policy.ts'
-import { integrationConfigurationSchema, integrationCredentialSchema, integrationUpdateSchema } from './catalog.ts'
+import { adapterSettingsInputSchema, integrationConfigurationSchema, integrationCredentialSchema, integrationUpdateSchema } from './catalog.ts'
+import { readAdapterDeclaration } from './adapter-context.ts'
 import type { createIntegrationLifecycle } from './lifecycle.ts'
 import { listIntegrations, readIntegration, readIntegrationConfiguration, readIntegrationImpact } from './lifecycle-store.ts'
 
@@ -16,7 +17,9 @@ const writePolicyInput = z.strictObject({ allowDeviceControl: z.boolean() })
 const enabledInput = z.strictObject({ enabled: z.boolean() })
 const credentialInput = z.strictObject({ credential: integrationCredentialSchema })
 // An external adapter may provide the capabilities of one installed extension, fixed for the connection's life (ADR-031).
-const testInput = integrationConfigurationSchema.extend({ extensionId: z.uuid().toLowerCase().nullable().optional() })
+const testInput = integrationConfigurationSchema.extend({
+  extensionId: z.uuid().toLowerCase().nullable().optional(), settings: adapterSettingsInputSchema.optional(),
+})
 const createInput = testInput.extend({ allowDeviceControl: z.boolean().default(true) })
 
 export function registerIntegrationRoutes(app: FastifyInstance, pool: Pool, cursorKey: Buffer, lifecycle: ReturnType<typeof createIntegrationLifecycle>, changes: RuntimeChanges) {
@@ -63,7 +66,12 @@ export function registerIntegrationRoutes(app: FastifyInstance, pool: Pool, curs
     const { integrationId } = validate(params, request.params)
     const current = await readIntegrationConfiguration(pool, integrationId)
     if (current.kind === 'http-json') throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
-    return { id: integrationId, name: current.name, kind: current.kind, endpoint: current.endpoint }
+    // The linked extension's adapter settings: plain values to edit, and only whether each secret one is set.
+    const declared = (await readAdapterDeclaration(pool, current.extensionId))?.settings ?? []
+    const stored: Record<string, string> = current.settingsEnvelope ? lifecycle.openSettings(integrationId, current.settingsEnvelope) : {}
+    const settings = declared.length ? Object.fromEntries(declared.map(setting =>
+      [setting.key, setting.secret ? { set: Boolean(stored[setting.key]) } : { value: stored[setting.key] ?? null }])) : undefined
+    return { id: integrationId, name: current.name, kind: current.kind, endpoint: current.endpoint, ...(settings ? { settings } : {}) }
   })
 
   app.put('/api/v1/integrations/:integrationId/credential', { bodyLimit: 32768 }, async request => {

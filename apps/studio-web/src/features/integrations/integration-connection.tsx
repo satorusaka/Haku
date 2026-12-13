@@ -10,7 +10,9 @@ import { Alert, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { useInstalledExtensions } from "@/features/extensions/data"
 import { validEndpoint } from "./add-integration"
+import { AdapterSettingsFields, adapterSettingsInput, invalidAdapterSetting, savedAdapterValues } from "./adapter-settings"
 import { integrationKeys, refreshIntegrations } from "./data"
 
 type EditableKind = "home-assistant" | "external"
@@ -58,6 +60,12 @@ export function EditIntegrationConnection({ integration, endpoint, phone, open, 
   const pending = useRef(false)
   const [form, setForm] = useState({ name: integration.name, endpoint, token: "" })
   const [submitted, setSubmitted] = useState(false)
+  // The linked extension's adapter settings: plain ones start with their saved values, secrets start empty.
+  const saved = useIntegrationConnection(integration).data?.settings
+  const declared = (useInstalledExtensions().data ?? []).find(item => item.id === integration.extensionId)?.manifest.adapter?.settings ?? []
+  const [settings, setSettings] = useState<Record<string, string> | null>(null)
+  const values = settings ?? savedAdapterValues(saved)
+  const settingsChanged = settings !== null && declared.some(setting => (settings[setting.key] ?? "").trim() !== (savedAdapterValues(saved)[setting.key] ?? ""))
   const name = form.name.trim()
   const address = form.endpoint.trim()
   const token = form.token.trim()
@@ -65,11 +73,13 @@ export function EditIntegrationConnection({ integration, endpoint, phone, open, 
   const validName = Boolean(name) && !/[\p{Cc}\p{Cs}]/u.test(name)
   const validUrl = validEndpoint(address, homeAssistant)
   const validToken = token ? !/[\p{Cc}\p{Cs}]/u.test(token) : !moved
-  const unchanged = name === integration.name && !moved && !token
+  const unchanged = name === integration.name && !moved && !token && !settingsChanged
+  const reconnects = moved || Boolean(token) || settingsChanged
   const save = useMutation({
     gcTime: 0,
     mutationFn: () => studioApi.updateIntegration(integration.id, {
       kind: integration.kind, name, endpoint: address, ...(token ? { credential: token } : {}),
+      ...(declared.length && (settingsChanged || moved) ? { settings: adapterSettingsInput(declared, values) } : {}),
     }),
     onSuccess: async result => {
       await client.cancelQueries({ queryKey: integrationKeys.list })
@@ -79,7 +89,8 @@ export function EditIntegrationConnection({ integration, endpoint, phone, open, 
       void client.invalidateQueries({ queryKey: integrationKeys.detail(integration.id) })
       void refreshIntegrations(client)
       setForm(current => ({ ...current, token: "" }))
-      onDone(moved || token ? "Connection updated. Haku is reconnecting." : "Connection renamed.")
+      setSettings(null)
+      onDone(reconnects ? "Connection updated. Haku is reconnecting." : "Connection renamed.")
     },
   })
 
@@ -95,6 +106,8 @@ export function EditIntegrationConnection({ integration, endpoint, phone, open, 
     if (!validName) return nameInput.current?.focus()
     if (!validUrl) return endpointInput.current?.focus()
     if (!validToken) return tokenInput.current?.focus()
+    const unset = invalidAdapterSetting(declared, values, saved, moved)
+    if (unset) return document.querySelector<HTMLInputElement>(`[name="adapter-setting-${unset.key}"]`)?.focus()
     if (unchanged) return onOpenChange(false)
     pending.current = true
     try {
@@ -116,7 +129,7 @@ export function EditIntegrationConnection({ integration, endpoint, phone, open, 
       : "Point Haku at the same adapter at a new address. Its widgets keep their resources."}
     footer={<>
       <Button variant="ghost" disabled={save.isPending} onClick={() => onOpenChange(false)}>Cancel</Button>
-      <Button variant="jade" type="submit" form={formId} loading={save.isPending}>{moved || token ? "Test and save" : "Save"}</Button>
+      <Button variant="jade" type="submit" form={formId} loading={save.isPending}>{reconnects ? "Test and save" : "Save"}</Button>
     </>}>
     <form id={formId} noValidate onSubmit={event => void submit(event)} className="grid gap-4">
       <Field invalid={submitted && !validName}>
@@ -144,6 +157,8 @@ export function EditIntegrationConnection({ integration, endpoint, phone, open, 
             ? "Haku never sends a saved token to a different address, so enter it again."
             : "Leave this empty to keep the saved token, or enter a new one to replace it."}</FieldDescription>}
       </Field>
+      <AdapterSettingsFields declared={declared} values={values} saved={saved} moved={moved} submitted={submitted} disabled={save.isPending}
+        onChange={(key, value) => { setSettings({ ...values, [key]: value }); save.reset() }} />
       {save.isError && <Alert variant="error" role="alert">
         <StudioIcon icon={AlertCircleIcon} aria-hidden /><AlertTitle>{problemMessage(save.error, "edit-connection")}</AlertTitle>
       </Alert>}

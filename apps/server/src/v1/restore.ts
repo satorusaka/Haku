@@ -25,7 +25,7 @@ export async function invalidateV1RestoredAccess(client: Client) {
       UPDATE haku_v1.runtime_commands SET status = CASE status WHEN 'dispatching' THEN 'unknown' ELSE 'canceled' END
         WHERE status IN ('accepted', 'dispatching');
       UPDATE haku_v1.integrations SET enabled = false, write_policy_id = NULL, status = 'disabled', last_good_at = NULL,
-        connection_generation = NULL, catalog_sequence = 0, secret_envelope = NULL,
+        connection_generation = NULL, catalog_sequence = 0, secret_envelope = NULL, settings_envelope = NULL,
         configuration_version = configuration_version + 1
         WHERE retired_at IS NULL AND (secret_envelope IS NOT NULL OR write_policy_id IS NOT NULL);
     `)

@@ -27,6 +27,7 @@ import { useInstalledExtensions, type InstalledExtension } from "@/features/exte
 import { useMediaQuery } from "@/shell/use-media-query"
 import { StatusBadge } from "@/shell/status-badge"
 import { integrationKeys, refreshIntegrations } from "./data"
+import { AdapterSettingsFields, adapterSettingsInput, invalidAdapterSetting } from "./adapter-settings"
 import { ExtensionConnect } from "./extension-connect"
 
 const providers = [
@@ -137,6 +138,9 @@ function Connect({ kind, phone, open, onOpenChange, finalFocus, onDismissed }: {
   const pending = useRef(false)
   const [submitted, setSubmitted] = useState(false)
   const [config, setConfig] = useState<ConnectionConfig>({ kind, name: "", endpoint: "", credential: "" })
+  // The linked extension's adapter settings, such as a service's API key.
+  const [settings, setSettings] = useState<Record<string, string>>({})
+  const declared = providers.find(item => item.id === config.extensionId)?.manifest.adapter?.settings ?? []
   // ADR-025: writable connections start with device control on. The Owner can turn it off before saving.
   const [allowDeviceControl, setAllowDeviceControl] = useState(true)
   const client = useQueryClient()
@@ -148,9 +152,13 @@ function Connect({ kind, phone, open, onOpenChange, finalFocus, onDismissed }: {
       client.setQueryData(integrationKeys.detail(integration.id), integration)
       void refreshIntegrations(client)
       setConfig(current => ({ ...current, credential: "" }))
+      setSettings({})
     },
   })
-  const normalized = { ...config, name: config.name.trim(), endpoint: config.endpoint.trim(), extensionId: config.extensionId || undefined }
+  const normalized = {
+    ...config, name: config.name.trim(), endpoint: config.endpoint.trim(), extensionId: config.extensionId || undefined,
+    settings: adapterSettingsInput(declared, settings),
+  }
   const validName = Boolean(normalized.name) && !/[\p{Cc}\p{Cs}]/u.test(normalized.name)
   const validUrl = validEndpoint(normalized.endpoint, homeAssistant)
   const validCredential = Boolean(config.credential.trim()) && !/[\p{Cc}\p{Cs}]/u.test(config.credential)
@@ -179,6 +187,8 @@ function Connect({ kind, phone, open, onOpenChange, finalFocus, onDismissed }: {
     if (!validName) return name.current?.focus()
     if (!validUrl) return endpoint.current?.focus()
     if (!validCredential) return credential.current?.focus()
+    const unset = invalidAdapterSetting(declared, settings)
+    if (unset) return document.querySelector<HTMLInputElement>(`[name="adapter-setting-${unset.key}"]`)?.focus()
     pending.current = true
     try {
       if (verified) await create.mutateAsync()
@@ -234,6 +244,8 @@ function Connect({ kind, phone, open, onOpenChange, finalFocus, onDismissed }: {
         </Select>
         <FieldDescription>Choose the extension this adapter serves to use its capabilities. You can’t change this later.</FieldDescription>
       </Field>}
+      {!homeAssistant && <AdapterSettingsFields declared={declared} values={settings} submitted={submitted} disabled={busy}
+        onChange={(key, value) => { setSettings(current => ({ ...current, [key]: value })); test.reset(); create.reset() }} />}
       <Field>
         <FieldLabel className="flex justify-between gap-3">
           Allow device control

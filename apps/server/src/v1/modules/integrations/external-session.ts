@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { adapterV1FrameBytes, adapterV1FromHakuSchema } from '@haku/contracts'
-import type { AdapterV1FromHaku, AdapterV1Invocation, V2CapabilityRegistry } from '@haku/contracts'
+import type { AdapterV1FromHaku, AdapterV1Invocation, V2CapabilityRegistry, adapterV1HouseholdSchema } from '@haku/contracts'
+import type { z } from 'zod'
 import { WebSocket } from 'ws'
 import type { RawData } from 'ws'
 import { AdapterProtocolError, createAdapterIngress } from './adapter-ingress.ts'
@@ -19,6 +20,11 @@ type Incoming = NonNullable<ReturnType<ReturnType<typeof createAdapterIngress>['
 export type AdapterSessionUpdate = Exclude<Incoming, { type: 'ping' | 'pong' | 'resources.changed' }>
   | (Extract<Incoming, { type: 'resources.changed' }> & { sensorsOmitted?: number })
 type WireFields<T = AdapterV1FromHaku> = T extends AdapterV1FromHaku ? Omit<T, 'v' | 'generation' | 'seq'> : never
+/**
+ * What Haku sends an adapter in `hello` for the extension it is linked to (ADR-016 amendment, 14 December 2026): the
+ * household location when the extension asks for it, and the Owner's values for the adapter settings it declares.
+ */
+export type AdapterContext = { household?: z.infer<typeof adapterV1HouseholdSchema>; settings?: Record<string, string> }
 type Connection = {
   integrationId: string
   generation: string
@@ -28,6 +34,8 @@ type Connection = {
   capabilities?: V2CapabilityRegistry
   /** Counts reports and events dropped for not matching their capability's schema. */
   onRejected?: (count: number) => void
+  /** What the linked extension asks for in `hello`: the household location and the Owner's adapter settings. */
+  context?: AdapterContext
 }
 
 export async function connectExternalAdapter(
@@ -138,7 +146,7 @@ export async function connectExternalAdapter(
     close([401, 403].includes(response.statusCode ?? 0) ? 'invalidCredentials' : 'offline', 1011)
   })
   socket.once('open', () => {
-    if (!send({ type: 'hello', integrationId, supportedMajors: [1] })) {
+    if (!send({ type: 'hello', integrationId, supportedMajors: [1], ...connection.context })) {
       close('incompatible', 1008)
       return
     }

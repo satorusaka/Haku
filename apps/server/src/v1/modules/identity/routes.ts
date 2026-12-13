@@ -92,6 +92,8 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   const unsubscribeRotations = options.smartRotate?.subscribe(id => changes.emit('display', id))
   const unsubscribeTargets = changes.subscribe(change => {
     if (change.type === 'display' || change.type === 'space') options.smartRotate?.invalidate()
+    // Adapters whose extensions ask for the household location reconnect with the new one.
+    if (change.type === 'household') options.integrations?.householdChanged().catch(() => undefined)
   })
   app.addHook('onClose', async () => {
     unsubscribe?.()
