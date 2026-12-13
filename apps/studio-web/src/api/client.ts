@@ -97,6 +97,8 @@ export const studioApi = {
   signIn: (username: string, password: string) =>
     apiV1("/auth/session", v1AccountSchema, { method: "POST", body: { username, password } }),
   signOut: () => api<void>("/auth/session", { method: "DELETE" }),
+  bootstrapOwner: (code: string, username: string, password: string) =>
+    apiV1("/auth/bootstrap", v1AccountSchema, { method: "POST", body: { code, username, password } }),
   startOidc: () => apiV1("/auth/oidc/start", v1OidcRedirectSchema, { method: "POST", body: { intent: "sign-in" } }),
   linkOidc: (password: string) => apiV1("/auth/oidc/start", v1OidcRedirectSchema, { method: "POST", body: { intent: "link", password } }),
   unlinkOidc: (password: string) => apiNoContent("/auth/oidc/unlink", { method: "POST", body: { password } }),

@@ -47,6 +47,10 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
       return "This Space still has an active display. Retire its displays before archiving the Space."
     case "RESOURCE_RETIRED":
       return "This resource has been retired. Choose another resource."
+    case "INVALID_SETUP":
+      return "That setup code is wrong or has expired. Restart Haku to print a new one, then try again."
+    case "OWNER_EXISTS":
+      return "This Haku already has an Owner. Sign in instead."
     case "INVALID_INVITATION":
       return "This invitation is invalid or expired. Ask the Owner for a new invitation."
     case "INVITATION_LIMIT":

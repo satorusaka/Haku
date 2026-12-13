@@ -46,9 +46,7 @@ export function AuthGate() {
     <p>{problemMessage(auth.error)}</p>
     <Button variant="outline" onClick={() => void auth.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>
   </AuthMessage>
-  if (auth.data.bootstrapRequired) return <AuthMessage title="Haku needs its first Owner">
-    <p>Use the one-time code from the server console to set up the first Owner in the reference Studio.</p>
-  </AuthMessage>
+  if (auth.data.bootstrapRequired) return <Navigate to="/sign-in" replace />
   if (!auth.data.account) return <Navigate to="/sign-in" replace state={{ from: pathname + search }} />
 
   return (

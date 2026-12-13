@@ -22,6 +22,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { Spinner } from "@/components/ui/spinner"
 import { Brand } from "@/shell/app-shell"
 import { AuthMessage } from "./auth-gate"
+import { OwnerSetup } from "./owner-setup"
 
 export function SignInPage() {
   const auth = useAuthState()
@@ -65,9 +66,7 @@ export function SignInPage() {
     <p>{problemMessage(auth.error)}</p>
     <Button variant="outline" onClick={() => void auth.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>
   </AuthMessage>
-  if (auth.data.bootstrapRequired) return <AuthMessage title="Haku needs its first Owner">
-    <p>Use the one-time code from the server console to set up the first Owner in the reference Studio.</p>
-  </AuthMessage>
+  if (auth.data.bootstrapRequired) return <OwnerSetup oidcAvailable={auth.data.oidcAvailable} />
 
   const usernameError = !username.trim() && (submitted || touched.username)
   const passwordError = !password && (submitted || touched.password)
