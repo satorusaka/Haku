@@ -71,6 +71,10 @@ export const v1IntegrationSchema = z.object({
   sensorsOmitted: z.int().nonnegative().optional(),
 })
 export const v1IntegrationPageSchema = page(v1IntegrationSchema)
+/** The editable connection of a Home Assistant or external adapter integration. Summaries leave the endpoint out. */
+export const v1IntegrationConnectionSchema = z.object({
+  id, name, kind: z.enum(['home-assistant', 'external']), endpoint: z.string().min(1).max(2048),
+})
 export const v1OwnerDiagnosticsSchema = z.object({
   serverVersion: z.string().min(1).max(64), schemaVersion: z.int().nonnegative(), storageReady: z.boolean(),
   socketCount: z.int().nonnegative(), pendingCommands: z.int().nonnegative(), smartRotations: z.int().nonnegative(),

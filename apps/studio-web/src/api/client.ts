@@ -21,6 +21,7 @@ import {
   v1DisplaySummarySchema,
   v1IntegrationImpactSchema,
   v1IntegrationPageSchema,
+  v1IntegrationConnectionSchema,
   v1IntegrationSchema,
   v1IntegrationTestSchema,
   v1IntegrationWriteImpactPageSchema,
@@ -193,6 +194,11 @@ export const studioApi = {
   reconnectIntegration: (id: string) => apiNoContent(`${integrationPath(id)}/reconnect`, { method: "POST" }),
   setIntegrationEnabled: (id: string, enabled: boolean) =>
     apiV1(`${integrationPath(id)}/enabled`, v1IntegrationSchema, { method: "PUT", body: { enabled } }),
+  /** Owner only. The endpoint stays out of integration summaries, so the edit dialog reads it here. */
+  integrationConnection: (id: string, signal?: AbortSignal) => apiV1(`${integrationPath(id)}/connection`, v1IntegrationConnectionSchema, { signal }),
+  /** Leave out the credential to keep the stored one. A new endpoint needs it again; a name-only change keeps the live connection. */
+  updateIntegration: (id: string, body: { kind: ConnectionKind; name: string; endpoint: string; credential?: string }) =>
+    apiV1(integrationPath(id), v1IntegrationSchema, { method: "PUT", body }),
   rotateIntegrationCredential: (id: string, credential: string) =>
     apiV1(`${integrationPath(id)}/credential`, v1IntegrationSchema, { method: "PUT", body: { credential } }),
   integrationImpact: (id: string, signal?: AbortSignal) => apiV1(`${integrationPath(id)}/impact`, v1IntegrationImpactSchema, { signal }),

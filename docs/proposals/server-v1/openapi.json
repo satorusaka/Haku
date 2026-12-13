@@ -2429,7 +2429,7 @@
           }
         ],
         "x-authorization": "Owner",
-        "description": "Kind and provider identity must remain compatible. Use a new integration ID for a different provider instance.",
+        "description": "Kind and provider identity must remain compatible. Use a new integration ID for a different provider instance. Leave out the credential to keep the stored one; a name-only change keeps the live connection, and a new endpoint requires the credential again (409 INTEGRATION_CREDENTIAL_REQUIRED).",
         "parameters": [
           {
             "$ref": "#/components/parameters/PathIntegrationId"
@@ -2440,7 +2440,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/IntegrationConfig"
+                "$ref": "#/components/schemas/IntegrationUpdate"
               }
             }
           }
@@ -2588,6 +2588,60 @@
             "$ref": "#/components/responses/Problem503"
           }
         }
+      }
+    },
+    "/api/v1/integrations/{integrationId}/connection": {
+      "get": {
+        "operationId": "getIntegrationConnection",
+        "summary": "Read the editable connection details of a Home Assistant or external adapter integration",
+        "tags": [
+          "integrations"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PathIntegrationId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "description": "Returns the endpoint so the Owner can edit it. Integration summaries and diagnostics omit it. JSON connector integrations use the extension connection route instead."
       }
     },
     "/api/v1/integrations/{integrationId}/credential": {
@@ -13689,6 +13743,102 @@
           "timeZone"
         ],
         "additionalProperties": false
+      },
+      "IntegrationUpdate": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "kind": {
+                "const": "home-assistant"
+              },
+              "endpoint": {
+                "type": "string",
+                "format": "uri",
+                "maxLength": 2048
+              },
+              "credential": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096,
+                "description": "Leave out to keep the stored credential. Required when the endpoint changes."
+              }
+            },
+            "required": [
+              "name",
+              "kind",
+              "endpoint"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "kind": {
+                "const": "external"
+              },
+              "endpoint": {
+                "type": "string",
+                "format": "uri",
+                "maxLength": 2048
+              },
+              "credential": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096,
+                "description": "Leave out to keep the stored credential. Required when the endpoint changes."
+              }
+            },
+            "required": [
+              "name",
+              "kind",
+              "endpoint"
+            ]
+          }
+        ]
+      },
+      "IntegrationConnection": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "kind": {
+            "enum": [
+              "home-assistant",
+              "external"
+            ]
+          },
+          "endpoint": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2048
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "endpoint"
+        ]
       }
     },
     "parameters": {

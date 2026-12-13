@@ -33,6 +33,7 @@ import {
   columnLabel, ConnectionStatus, withParts, IntegrationToolbar, kindLabel, lastContact, resourceCount, ResourceStatus,
   tableBodyClasses, tableClasses, tableHeadClasses,
 } from "./integration-state"
+import { IntegrationAddressRow } from "./integration-connection"
 import { IntegrationLifecycle } from "./integration-lifecycle"
 
 export default function IntegrationDetail() {
@@ -117,6 +118,7 @@ function IntegrationContent({ integration, heading, error }: {
             <dl>
               <DetailRow label="Status"><ConnectionStatus status={integration.status} /></DetailRow>
               <DetailRow label="Last contact">{lastContact(integration.lastGoodAt)}</DetailRow>
+              <IntegrationAddressRow integration={integration} />
               <DetailRow label="Resources">{catalog.isError ? "Unavailable" : catalog.isPending ? "Loading…" : resourceCount(catalog.data)}</DetailRow>
               {integration.sensorsOmitted ? <DetailRow label="Sensors omitted">
                 {integration.sensorsOmitted} due to the 2,000-resource limit.

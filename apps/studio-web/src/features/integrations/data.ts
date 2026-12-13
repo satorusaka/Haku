@@ -6,6 +6,7 @@ export const integrationKeys = {
   detail: (id: string) => ["integrations", id] as const,
   resources: (id: string) => ["integrations", id, "resources"] as const,
   impact: (id: string) => ["integrations", id, "write-impact"] as const,
+  connection: (id: string) => ["integrations", id, "connection"] as const,
 }
 
 const integrationListQuery = {

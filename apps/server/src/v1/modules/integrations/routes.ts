@@ -2,13 +2,14 @@ import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import { z } from 'zod'
 import { createPaging, validate } from '../../http.ts'
+import { V1Problem } from '../../problem.ts'
 import { requireOwner } from '../identity/http.ts'
 import { auditedChange, humanAudit } from '../operations/audit.ts'
 import type { RuntimeChanges } from '../runtime/changes.ts'
 import { listIntegrationWriteImpact, setIntegrationWritePolicy } from './write-policy.ts'
-import { integrationConfigurationSchema, integrationCredentialSchema } from './catalog.ts'
+import { integrationConfigurationSchema, integrationCredentialSchema, integrationUpdateSchema } from './catalog.ts'
 import type { createIntegrationLifecycle } from './lifecycle.ts'
-import { listIntegrations, readIntegration, readIntegrationImpact } from './lifecycle-store.ts'
+import { listIntegrations, readIntegration, readIntegrationConfiguration, readIntegrationImpact } from './lifecycle-store.ts'
 
 const params = z.strictObject({ integrationId: z.uuid().toLowerCase() })
 const writePolicyInput = z.strictObject({ allowDeviceControl: z.boolean() })
@@ -53,7 +54,16 @@ export function registerIntegrationRoutes(app: FastifyInstance, pool: Pool, curs
   app.put('/api/v1/integrations/:integrationId', { bodyLimit: 32768 }, async request => {
     const owner = await requireOwner(pool, request)
     const { integrationId } = validate(params, request.params)
-    return lifecycle.update(integrationId, validate(integrationConfigurationSchema, request.body), humanAudit(owner, request.id))
+    return lifecycle.update(integrationId, validate(integrationUpdateSchema, request.body), humanAudit(owner, request.id))
+  })
+
+  // The endpoint stays out of integration summaries and diagnostics; the Owner reads it here to edit the connection.
+  app.get('/api/v1/integrations/:integrationId/connection', async request => {
+    await requireOwner(pool, request)
+    const { integrationId } = validate(params, request.params)
+    const current = await readIntegrationConfiguration(pool, integrationId)
+    if (current.kind === 'http-json') throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+    return { id: integrationId, name: current.name, kind: current.kind, endpoint: current.endpoint }
   })
 
   app.put('/api/v1/integrations/:integrationId/credential', { bodyLimit: 32768 }, async request => {
