@@ -2,6 +2,13 @@
 // one comes in. Every page the pager keeps (current, neighbours, the one sliding out, Home) is a pane keyed by its view
 // on one track that never changes shape, so widgets, loaded covers and their state survive a swipe. The track moves
 // imperatively, so a drag never re-renders the pages.
+//
+// A page change starts its slide before React re-renders for it: the track departs toward the next page in the window
+// it already has, and the new window is committed a frame later, while the compositor runs the slide. Re-rendering
+// every pane takes long enough on a tablet that starting the slide after it left the page standing still on release.
+// When the new window lands, the track's `translate` shifts by one page so nothing on screen moves, and both reset
+// together once the slide ends.
+import { flushSync } from 'react-dom'
 import { forwardRef, useCallback, useImperativeHandle, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { releaseTarget, releaseVelocity } from './pager-gesture.ts'
 import { paneWindow, type Outgoing, type PaneSlot } from './pager-layout.ts'
@@ -13,8 +20,13 @@ export type PagerHandle = {
   drag(px: number): void
   /** Eases back to rest. */
   snap(): void
-  /** Starts `fromPx` from rest (where the outgoing page left the new one) and slides to rest. */
-  arrive(fromPx: number): void
+  /**
+   * Starts `fromPx` from rest and slides one page toward `step` (+1 the next page), before the pager knows about the
+   * page change. `land` follows once the new window is rendered.
+   */
+  depart(step: -1 | 1, fromPx: number): void
+  /** The window moved `step` pages under a departing slide: shifts the track so the slide carries on unbroken. */
+  land(step: -1 | 1): void
   /** Rests at once. */
   jump(): void
   /** Stops a slide or snap where it is and returns how far from rest that is. */
@@ -44,7 +56,12 @@ export const Pager = forwardRef<PagerHandle, {
   // Where each page is on the track, for its background's fade.
   const slots = useRef(new Map<string, number | null>())
   slots.current = new Map(panes.map(pane => [pane.view, pane.slot]))
-  const offset = () => track.current ? new DOMMatrixReadOnly(getComputedStyle(track.current).transform).m41 : 0
+  // How far the track's `translate` shifts it while a departing slide lands, in px. The pager's offset from rest is the
+  // track's transform plus this.
+  const shift = useRef(0)
+  // A departing slide: `landed` once the new window is in place, `ended` if the slide finished before that.
+  const departure = useRef<{ landed: boolean; ended: boolean } | null>(null)
+  const offset = () => track.current ? new DOMMatrixReadOnly(getComputedStyle(track.current).transform).m41 + shift.current : 0
   const width = () => track.current?.getBoundingClientRect().width || window.innerWidth
   /** Puts each page background where the track at `px` puts it. */
   const follow = useRef((px: number) => {
@@ -80,25 +97,38 @@ export const Pager = forwardRef<PagerHandle, {
       const node = element()
       if (motion) node.dataset.motion = motion
       else delete node.dataset.motion
+      shift.current = 0
+      node.style.translate = ''
       node.style.transform = `translateX(${px}px)`
       follow.current(motion ? offset() : px)
       if (motion) ease()
     }
     return {
-      drag: px => place(px),
+      drag(px) { departure.current = null; place(px) },
       snap() {
+        departure.current = null
         if (Math.abs(offset()) < 0.5) { place(0); settled.current(); return }
         place(0, 'snap')
       },
-      arrive(fromPx) {
+      depart(step, fromPx) {
         place(fromPx)
-        if (Math.abs(fromPx) < 0.5) { settled.current(); return }
         void element().offsetWidth
-        place(0, 'slide')
+        departure.current = { landed: false, ended: false }
+        place(-step * width(), 'slide')
       },
-      jump() { place(0); settled.current() },
+      land(step) {
+        const leaving = departure.current
+        if (!leaving) return
+        if (leaving.ended) { departure.current = null; place(0); settled.current(); return }
+        leaving.landed = true
+        shift.current = step * width()
+        element().style.translate = `${shift.current}px`
+        follow.current(offset())
+      },
+      jump() { departure.current = null; place(0); settled.current() },
       grab() {
         const px = offset()
+        departure.current = null
         place(px)
         return px
       },
@@ -117,6 +147,16 @@ export const Pager = forwardRef<PagerHandle, {
     // one cancels the old one too, and that one will end on its own.
     if (event.type === 'transitioncancel' && getComputedStyle(node).transitionDuration.split(',').some(duration => parseFloat(duration) > 0)) return
     delete node.dataset.motion
+    // A slide that ends before its new window lands waits for it: the window hasn't moved yet.
+    const leaving = departure.current
+    if (leaving && !leaving.landed) { leaving.ended = true; return }
+    departure.current = null
+    // The track rests: the transform and translate that together put it there reset to zero, which doesn't move it.
+    if (shift.current) {
+      shift.current = 0
+      node.style.translate = ''
+      node.style.transform = 'translateX(0px)'
+    }
     follow.current(offset())
     settled.current()
   })
@@ -197,8 +237,10 @@ export function usePaging({ order, position, home, live, reducedMotion, navigate
   // True from the start of a drag or slide until the track rests: shaders hold their frame meanwhile.
   const [moving, setMoving] = useState(false)
   const [dragging, setDragging] = useState(false)
-  // The slide a page change from here asked for, started once the new page is in place.
-  const arrival = useRef<{ target: number; fromPx: number } | null>(null)
+  // A page change from here whose slide has departed: it lands once the new page is in place.
+  const arrival = useRef<{ target: number; step: -1 | 1 } | null>(null)
+  // State changes held back a frame so a slide or snap starts before React re-renders for them (see the top of file).
+  const pending = useRef<{ run(): void; cancel(): void } | null>(null)
   const shown = useRef(position)
   // A trackpad swipe under way: where the track was when it began (non-zero if it caught a page mid-slide).
   const wheelBase = useRef<number | null>(null)
@@ -209,8 +251,10 @@ export function usePaging({ order, position, home, live, reducedMotion, navigate
     shown.current = position
     const wanted = arrival.current
     arrival.current = null
-    if (wanted && wanted.target === position && !reducedMotion) { pager.current?.arrive(wanted.fromPx); return }
+    if (wanted && wanted.target === position && !reducedMotion) { pager.current?.land(wanted.step); return }
     // Moved from elsewhere: no slide, and a finger still down no longer drags.
+    pending.current?.cancel()
+    pending.current = null
     swipe.current = null
     wheelBase.current = null
     wheelPaging.current?.cancel()
@@ -218,18 +262,60 @@ export function usePaging({ order, position, home, live, reducedMotion, navigate
     pager.current?.jump()
   }, [position, reducedMotion])
 
-  function goTo(target: number, offsetPx = 0) {
+  useLayoutEffect(() => () => pending.current?.cancel(), [])
+
+  /**
+   * Runs `change` once the browser has drawn a frame, so a slide or snap just started is already running on the
+   * compositor when React re-renders every pane for it. A new gesture or page change runs it at once first.
+   */
+  function defer(change: () => void) {
+    pending.current?.run()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const frame = requestAnimationFrame(() => { timer = setTimeout(entry.run, 0) })
+    const entry = {
+      run() {
+        if (pending.current !== entry) return
+        entry.cancel()
+        change()
+      },
+      cancel() {
+        cancelAnimationFrame(frame)
+        clearTimeout(timer)
+        if (pending.current === entry) pending.current = null
+      },
+    }
+    pending.current = entry
+  }
+  /** Applies a held-back change now, before a new gesture reads the page or the track. True if there was one. */
+  function flush() {
+    const held = pending.current
+    if (!held) return false
+    flushSync(() => held.run())
+    return true
+  }
+
+  /** `after` runs with the page change, such as the end of the drag that asked for it. */
+  function goTo(target: number, offsetPx = 0, after?: () => void) {
+    // A page change still being applied has the page this was asked from out of date.
+    if (pending.current && !after) return false
     if (target < 0 || target >= order.length || target === position) return false
     const from = order[position]
     const step = target > position ? 1 : -1
-    if (from !== undefined && !reducedMotion) {
-      setOutgoing(leaving => [...leaving.map(page => ({ ...page, slot: page.slot - step })), { view: from, slot: -step }]
-        .filter(page => page.view !== order[target] && Math.abs(page.slot) <= 2))
-      setMoving(true)
-      // The new page starts where the outgoing one leaves it: one page over, plus where the finger let go.
-      arrival.current = { target, fromPx: step * (pager.current?.width() ?? window.innerWidth) + offsetPx }
+    const slides = from !== undefined && !reducedMotion && pager.current
+    const change = () => {
+      after?.()
+      if (slides) {
+        setOutgoing(leaving => [...leaving.map(page => ({ ...page, slot: page.slot - step })), { view: from, slot: -step }]
+          .filter(page => page.view !== order[target] && Math.abs(page.slot) <= 2))
+        setMoving(true)
+        arrival.current = { target, step }
+      }
+      navigate(target)
     }
-    navigate(target)
+    if (!slides) { change(); return true }
+    // The slide leaves from where the finger let go, toward the new page where it already is beside this one.
+    pager.current!.depart(step, offsetPx)
+    defer(change)
     return true
   }
 
@@ -243,7 +329,8 @@ export function usePaging({ order, position, home, live, reducedMotion, navigate
     if ((event.target as HTMLElement).closest('select, input, textarea, dialog, .react-display-toolbar, [data-slot="slider-control"], [role="slider"]')) return
     dragged.current = false
     // A swipe that starts while a page still slides carries on from where the page is.
-    const base = moving && pager.current ? pager.current.grab() : 0
+    const caught = flush() || moving
+    const base = caught && pager.current ? pager.current.grab() : 0
     swipe.current = { x: event.clientX, y: event.clientY, id: event.pointerId, base, samples: [{ x: event.clientX, t: event.timeStamp }] }
     if (base !== 0) { setMoving(true); setDragging(true) }
   }
@@ -279,7 +366,6 @@ export function usePaging({ order, position, home, live, reducedMotion, navigate
     const first = swipe.current
     if (!first || first.id !== event.pointerId || !isPagePointer(event)) return
     swipe.current = null
-    setDragging(false)
     // The click that follows this release is swallowed below; later clicks, such as from a key, are not.
     window.setTimeout(() => { dragged.current = false })
     const x = event.clientX - first.x
@@ -293,26 +379,30 @@ export function usePaging({ order, position, home, live, reducedMotion, navigate
     }
     const paging = first.horizontal || first.base !== 0
     if (!paging) {
+      setDragging(false)
       if (Math.hypot(x, y) < 10) onTap?.(event)
       return
     }
     release(first.base, first.horizontal ? x : 0, first.horizontal ? releaseVelocity(first.samples, event.timeStamp) : 0)
   }
-  /** Where the track lets go: the page the release rule picks, or back to rest. */
+  /** Where the track lets go: the page the release rule picks, or back to rest. The drag ends with it. */
   function release(base: number, fingerDx: number, velocity: number) {
     const total = resist(base + fingerDx)
+    const ended = () => setDragging(false)
     // From rest the release rule judges the finger's own distance; mid-slide, where the track is (never past a page).
     const target = releaseTarget({ position, total: base === 0 ? fingerDx : total, fingerDx, velocity, width: pager.current?.width() ?? window.innerWidth })
-    if (target !== position && goTo(target, total)) return
-    if (reducedMotion) pager.current?.jump()
-    else pager.current?.snap()
+    if (target !== position && goTo(target, total, ended)) return
+    if (reducedMotion) { pager.current?.jump(); ended(); return }
+    pager.current?.snap()
+    defer(ended)
   }
   // The trackpad callbacks run from timers and native listeners, so they reach this render's state through a ref.
   const wheelCallbacks = useRef({ drag(_px: number) {}, release(_dx: number, _velocity: number) {} })
   wheelCallbacks.current = {
     drag(px) {
       if (wheelBase.current === null) {
-        wheelBase.current = moving && pager.current ? pager.current.grab() : 0
+        const caught = flush() || moving
+        wheelBase.current = caught && pager.current ? pager.current.grab() : 0
         setMoving(true)
         setDragging(true)
       }
@@ -321,7 +411,6 @@ export function usePaging({ order, position, home, live, reducedMotion, navigate
     release(dx, velocity) {
       const base = wheelBase.current ?? 0
       wheelBase.current = null
-      setDragging(false)
       release(base, dx, velocity)
     },
   }
@@ -347,6 +436,7 @@ export function usePaging({ order, position, home, live, reducedMotion, navigate
 
   function cancel(event: PointerEvent<HTMLElement>) {
     if (!isPagePointer(event)) return
+    flush()
     swipe.current = null
     dragged.current = false
     setDragging(false)
