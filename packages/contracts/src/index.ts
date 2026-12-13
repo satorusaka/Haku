@@ -59,7 +59,7 @@ export {
 export type { V1ExtensionAdapterSetting, V1ExtensionManifest, V1JsonConnector } from './v1-extensions.ts'
 
 export {
-  availableZooms, generateGrid, gridCellLimits, gridFits, gridGapCssPx, gridMetrics, gridPaddingCssPx, gridPitch, gridRect, isGeneratedGrid, referencePitchCssPx,
+  availableZooms, generateGrid, gridCellLimits, gridFits, gridGapCssPx, gridMetrics, gridPaddingCssPx, gridPitch, gridPixelRect, gridRect, isGeneratedGrid, referencePitchCssPx,
 } from './grid-geometry.ts'
 export { remapPlacements, withProfile } from './recalibration.ts'
 export { pageProfile, pageZoomAvailable, remapPages, setPageZoom } from './page-grid.ts'

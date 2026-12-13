@@ -58,3 +58,22 @@ test('publishing rejects a grid that is not the generated one, but published rev
   assert.deepEqual(v1PublicationIssues(legacy), [])
   assert.deepEqual(v1PublicationIssues(config(generateGrid({ widthCssPx: 1920, heightCssPx: 1080 }, 150)), true), [])
 })
+
+test('tiles draw on whole pixels, edge to edge with the exact grid', async () => {
+  const { gridPixelRect } = await import('@haku/contracts')
+  const profile = generateGrid({ widthCssPx: 1366, heightCssPx: 990 }, 150)
+  for (let col = 0; col < profile.cols; col++) {
+    for (let row = 0; row < profile.rows; row++) {
+      const placement = { col, row, cols: Math.min(2, profile.cols - col), rows: Math.min(2, profile.rows - row) }
+      const exact = gridRect(profile, placement)
+      const snapped = gridPixelRect(profile, placement)
+      for (const value of Object.values(snapped)) assert.ok(Number.isInteger(value))
+      assert.ok(Math.abs(snapped.x - exact.x) <= 0.5 && Math.abs(snapped.y - exact.y) <= 0.5)
+      assert.ok(Math.abs(snapped.x + snapped.width - (exact.x + exact.width)) <= 0.5)
+      assert.ok(Math.abs(snapped.y + snapped.height - (exact.y + exact.height)) <= 0.5)
+    }
+  }
+  // The last column still ends one padding from the screen's edge.
+  const last = gridPixelRect(profile, { col: profile.cols - 1, row: 0, cols: 1, rows: 1 })
+  assert.equal(last.x + last.width, 1366 - 12)
+})
