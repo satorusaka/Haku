@@ -43,6 +43,25 @@ export function isNight(schedule: V1AppearanceSchedule | undefined, appearance: 
   return light <= dark ? clock.minutes < light || clock.minutes >= dark : clock.minutes >= dark && clock.minutes < light
 }
 
+/**
+ * The next instant after `now` when it may turn light or dark: the schedule's next sunrise or sunset, or the next custom
+ * light or dark time in the household time zone past the schedule. The display wakes at that instant, so the theme and
+ * night dimming change on time rather than up to a minute late.
+ */
+export function nextChange(schedule: V1AppearanceSchedule | undefined, appearance: V1DisplaySettings['appearance'], now: Date) {
+  const time = now.getTime()
+  const instants = (schedule?.days ?? []).flatMap(day => [day.lightAt, day.darkAt])
+    .filter((value): value is string => value !== null).map(value => Date.parse(value)).filter(value => value > time)
+  if (instants.length) return new Date(Math.min(...instants))
+  // Past the schedule: the next custom time, found a minute at a time over the next day.
+  const night = isNight(schedule, appearance, now)
+  const start = Math.floor(time / 60_000) * 60_000
+  for (let at = start + 60_000; at <= start + 86_400_000; at += 60_000) {
+    if (isNight(schedule, appearance, new Date(at)) !== night) return new Date(at)
+  }
+  return null
+}
+
 /** The display style for a page. The grid sets the cell pitch. Reduced motion turns Low power on too (HAK-127). */
 export function displayStyle(settings: V1DisplaySettings, night: boolean, page: Page | undefined, reducedMotion = false): Omit<DisplayStyle, 'cellPitch'> {
   const mode = settings.appearance.mode

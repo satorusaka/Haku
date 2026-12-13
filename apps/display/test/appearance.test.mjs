@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { defaultDisplaySettings } from '@haku/contracts'
-import { displayStyle, isNight, localClock, pageBackground, screenBrightness } from '../src/appearance.ts'
+import { displayStyle, isNight, localClock, nextChange, pageBackground, screenBrightness } from '../src/appearance.ts'
 
 const schedule = {
   source: 'location', timeZone: 'Asia/Singapore',
@@ -55,4 +55,14 @@ test('a page without a background shows the display default', () => {
   assert.equal(pageBackground({ background: solid }, { background: null }), solid)
   assert.equal(pageBackground({ background: solid }, { background: { type: 'solid', color: '#202020' } }).color, '#202020')
   assert.equal(pageBackground({}, { background: null }), null)
+})
+
+test('the next change is the schedule’s next sunrise or sunset, then the next custom time', () => {
+  assert.equal(nextChange(schedule, appearance, new Date('2026-11-29T20:00:00Z')).toISOString(), '2026-11-29T22:52:00.000Z')
+  assert.equal(nextChange(schedule, appearance, new Date('2026-11-29T22:52:00Z')).toISOString(), '2026-11-30T10:58:00.000Z')
+  // Past the schedule: 19:00 Singapore time.
+  assert.equal(nextChange(schedule, appearance, new Date('2026-11-30T11:30:00Z')).toISOString(), '2026-11-30T23:00:00.000Z')
+  assert.equal(nextChange(schedule, appearance, new Date('2026-12-05T04:00:30Z')).toISOString(), '2026-12-05T11:00:00.000Z')
+  const polar = { ...schedule, days: [{ date: '2026-11-30', lightAt: null, darkAt: null, allDay: 'dark' }] }
+  assert.equal(nextChange(polar, appearance, new Date('2026-11-30T04:00:00Z')).toISOString(), '2026-11-30T23:00:00.000Z')
 })
