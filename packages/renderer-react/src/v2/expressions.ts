@@ -173,7 +173,7 @@ function format(value: Value, expr: Extract<V2Expression, { op: 'format' }>, sco
       }
       if (expr.style === 'minutes') {
         const left = (date.getTime() - scope.now.getTime()) / 60000
-        return String(Math.max(0, expr.round === 'down' ? Math.floor(left) : Math.ceil(left)))
+        return padded(String(Math.max(0, expr.round === 'down' ? Math.floor(left) : Math.ceil(left))), expr.pad)
       }
       if (expr.style === 'elapsed') {
         // Whole minutes under an hour, whole hours under a day, then days, in the locale's short units: "Open · 12 min".

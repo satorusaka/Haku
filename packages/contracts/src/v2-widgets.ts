@@ -115,8 +115,8 @@ const expression: z.ZodType<V2Expression> = z.lazy(() => z.union([
     digits: expression.optional(), unit: boundedText(16).optional(), pad: z.literal(2).optional(),
     // round: 'down' counts whole minutes left, as transit boards do: 3:49 reads 3, and under a minute reads 0.
     round: z.literal('down').optional(),
-  }).refine(({ style, pad }) => pad === undefined || style === 'number' || style === 'hourOfDay', {
-    path: ['pad'], message: 'Only number and hourOfDay formatting take pad.',
+  }).refine(({ style, pad }) => pad === undefined || style === 'number' || style === 'hourOfDay' || style === 'minutes', {
+    path: ['pad'], message: 'Only number, hourOfDay and minutes formatting take pad.',
   }).refine(({ style, round }) => round === undefined || style === 'minutes', {
     path: ['round'], message: 'Only minutes formatting takes round.',
   }).refine(({ style, digits }) => style === 'number' || digits === undefined ||

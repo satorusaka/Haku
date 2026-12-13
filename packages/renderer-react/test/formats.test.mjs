@@ -54,4 +54,6 @@ test('minutes round up by default and down for transit boards', () => {
   assert.equal(minutes(229, 'down'), '3')
   assert.equal(minutes(59, 'down'), '0')
   assert.equal(minutes(-30, 'down'), '0')
+  assert.equal(evaluate({ op: 'format', value: new Date(now.getTime() + 229000).toISOString(), style: 'minutes', round: 'down', pad: 2 },
+    scope({ locale: 'en-SG', hourCycle: 'auto', timeZone: 'Asia/Singapore' }, now)), '\u20073')
 })
