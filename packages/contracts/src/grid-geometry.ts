@@ -80,15 +80,3 @@ export function gridFits(profile: GridProfile, placement: Omit<Placement, 'insta
   return [col, row, cols, rows].every(Number.isInteger) && col >= 0 && row >= 0 && cols > 0 && rows > 0
     && col + cols <= profile.cols && row + rows <= profile.rows
 }
-
-/**
- * A placement's rectangle on whole CSS pixels, for drawing. Each edge rounds on its own, so neighbours keep a gap that
- * differs by at most a pixel. On a 1366 px wide screen only 100% zoom puts columns on whole pixels; at other zooms, and
- * for rows at most zooms, tiles sat at fractional positions, and Safari drew some of them (and their glass blur) cut off
- * on the right and bottom. Studio's editor keeps the exact gridRect.
- */
-export function gridPixelRect(profile: GridProfile, placement: Omit<Placement, 'instanceId'>) {
-  const { x, y, width, height } = gridRect(profile, placement)
-  const left = Math.round(x), top = Math.round(y)
-  return { x: left, y: top, width: Math.round(x + width) - left, height: Math.round(y + height) - top }
-}

@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react'
-import { gridPitch, gridPixelRect } from '@haku/contracts'
+import { gridPitch, gridRect } from '@haku/contracts'
 import { DisplayBackground, useBackdropTone, type BackgroundImageUrl } from './v2/background.tsx'
 import { StyleContext, StyledSurface, useDisplayStyle } from './v2/surface.tsx'
 import { defaultDisplayStyle, styleVariables, type DisplayStyle } from './v2/style.ts'
@@ -100,7 +100,7 @@ export function DisplayGrid({ page, layout, profile, renderWidget, background = 
     {placements.map(placement => {
       const widget = widgets.get(placement.instanceId)
       if (!widget) return null
-      const { x, y, width, height } = gridPixelRect(profile, placement)
+      const { x, y, width, height } = gridRect(profile, placement)
       return <div key={widget.id} className="hd-placement" style={{ left: x, top: y, width, height }}>
         {renderWidget(widget, placement.rows, placement.cols)}
       </div>

@@ -338,9 +338,7 @@ function Viewport({ profile, bounds, mismatch, children }: {
   const scale = Math.min(1, fit)
   return <div className="react-display-viewport" data-mismatch={mismatch || undefined}
     style={{ width: profile.widthCssPx * scale, height: profile.heightCssPx * scale }}>
-    {/* A screen that fits the profile draws the grid untransformed: a transform, even scale(1), puts every tile under a
-        transformed ancestor, which Safari composites less reliably with tile blur and shadows. */}
-    <div style={scale < 1 ? { transformOrigin: 'top left', transform: `scale(${scale})` } : undefined}>{children}</div>
+    <div style={{ transformOrigin: 'top left', transform: `scale(${scale})` }}>{children}</div>
   </div>
 }
 
