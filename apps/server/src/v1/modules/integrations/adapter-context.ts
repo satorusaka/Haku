@@ -1,0 +1,63 @@
+import { v1ExtensionAdapterSettingValueSchema } from '@haku/contracts'
+import type { FieldIssue, V1ExtensionManifest } from '@haku/contracts'
+import type { Pool, PoolClient } from 'pg'
+import type { AdapterContext } from './external-session.ts'
+import { V1Problem } from '../../problem.ts'
+
+export type { AdapterContext }
+/** An extension's adapter declaration. An adapter without a linked extension, or whose extension asks for neither, gets neither. */
+export type AdapterDeclaration = NonNullable<V1ExtensionManifest['adapter']>
+
+/** The adapter declaration of an installed extension's active release, if any. */
+export async function readAdapterDeclaration(db: Pool | PoolClient, extensionId: string | null | undefined) {
+  if (!extensionId) return undefined
+  const { rows: [row] } = await db.query<{ manifest: V1ExtensionManifest }>(`
+    SELECT release.manifest FROM haku_v1.extensions AS extension
+    JOIN haku_v1.extension_releases AS release ON release.extension_id = extension.id AND release.version = extension.active_version
+    WHERE extension.id = $1
+  `, [extensionId])
+  return row?.manifest.adapter
+}
+
+/** The household's location for adapters, or null while the Owner hasn't set one. */
+export async function readHouseholdForAdapters(db: Pool | PoolClient) {
+  const { rows: [row] } = await db.query<{ latitude: number | null; longitude: number | null; time_zone: string | null }>(
+    'SELECT latitude, longitude, time_zone FROM haku_v1.household_settings WHERE singleton')
+  return row?.latitude != null && row.longitude != null && row.time_zone
+    ? { latitude: row.latitude, longitude: row.longitude, timeZone: row.time_zone } : null
+}
+
+/**
+ * Checks an Owner's adapter settings against the declaration. A setting left out keeps its stored value, so editing a
+ * connection needn't repeat a secret; a required setting with neither fails. Unknown keys and empty values fail too.
+ */
+export function resolveAdapterSettings(declaration: AdapterDeclaration | undefined, input: Record<string, string> | undefined, stored?: Record<string, string>) {
+  const declared = declaration?.settings ?? []
+  const values: Record<string, string> = {}
+  const issues: FieldIssue[] = []
+  for (const key of Object.keys(input ?? {})) {
+    if (!declared.some(setting => setting.key === key)) issues.push({ path: `/settings/${key}`, code: 'unrecognized_keys', message: 'The extension doesn’t declare this setting.' })
+  }
+  for (const setting of declared) {
+    const given = input?.[setting.key]?.trim()
+    const value = given || stored?.[setting.key]
+    if (!value) {
+      if (setting.required) issues.push({ path: `/settings/${setting.key}`, code: 'required', message: `Enter ${setting.label}.` })
+      continue
+    }
+    if (value.length > setting.maxLength || !v1ExtensionAdapterSettingValueSchema.safeParse(value).success) {
+      issues.push({ path: `/settings/${setting.key}`, code: 'invalid', message: `${setting.label} is too long or has characters Haku can’t store.` })
+      continue
+    }
+    values[setting.key] = value
+  }
+  if (issues.length) throw new V1Problem(422, 'INVALID_ADAPTER_SETTINGS', 'Unprocessable Content', undefined, { issues })
+  return values
+}
+
+export async function adapterContext(db: Pool | PoolClient, declaration: AdapterDeclaration | undefined, settings: Record<string, string> | undefined): Promise<AdapterContext> {
+  const context: AdapterContext = {}
+  if (declaration?.household) context.household = await readHouseholdForAdapters(db)
+  if (declaration?.settings?.length) context.settings = settings ?? {}
+  return context
+}

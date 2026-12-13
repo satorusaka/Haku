@@ -77,8 +77,8 @@ export const format = {
   hourOfDay: (value: Expr, options: { pad?: 2 } = {}): Expr => ({ op: 'format', value, style: 'hourOfDay', ...options }),
   duration: (value: Expr): Expr => ({ op: 'format', value, style: 'duration' }),
   relative: (value: Expr): Expr => ({ op: 'format', value, style: 'relative' }),
-  /** Whole minutes from now until a time. */
-  minutes: (value: Expr): Expr => ({ op: 'format', value, style: 'minutes' }),
+  /** Whole minutes from now until a time, rounded up; round: 'down' counts whole minutes left, as transit boards do. */
+  minutes: (value: Expr, options: { round?: 'down' } = {}): Expr => ({ op: 'format', value, style: 'minutes', ...options }),
   /** How long ago a time was, short: 12 min, 3 hr, 2 days. Under a minute reads as 0 min. */
   elapsed: (value: Expr): Expr => ({ op: 'format', value, style: 'elapsed' }),
   /** Upper-cases the first letter: quiet becomes Quiet. */

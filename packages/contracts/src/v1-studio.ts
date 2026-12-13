@@ -36,6 +36,8 @@ const resourceSummary = z.object({
   availability: z.enum(['ready', 'stale', 'unavailable', 'retired']),
   /** The device's resource when this one is a part of it (ADR-036). */
   partOf: id.optional(),
+  /** The resource's place in pickers when its adapter gives one, lowest first; others follow by label. */
+  order: z.int().min(0).max(1999).optional(),
 })
 // The Owner catalog reports enablement and usage. Older servers omit them; Studio treats a missing value as enabled.
 export const v1ResourcePageSchema = page(resourceSummary.extend({
@@ -74,6 +76,8 @@ export const v1IntegrationPageSchema = page(v1IntegrationSchema)
 /** The editable connection of a Home Assistant or external adapter integration. Summaries leave the endpoint out. */
 export const v1IntegrationConnectionSchema = z.object({
   id, name, kind: z.enum(['home-assistant', 'external']), endpoint: z.string().min(1).max(2048),
+  /** The linked extension's adapter settings: a plain one's value, and only whether a secret one is set. */
+  settings: z.record(z.string().max(32), z.union([z.object({ set: z.boolean() }), z.object({ value: z.string().max(512).nullable() })])).optional(),
 })
 export const v1OwnerDiagnosticsSchema = z.object({
   serverVersion: z.string().min(1).max(64), schemaVersion: z.int().nonnegative(), storageReady: z.boolean(),

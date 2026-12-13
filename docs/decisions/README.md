@@ -17,7 +17,7 @@
 | [ADR-013 · MVP widget format and identity](ADR-013-mvp-widget-format-and-identity.md) | Accepted. Widget format superseded by ADR-031. |
 | [ADR-014 · V1 modular server and deployment](ADR-014-v1-server-architecture.md) | Accepted |
 | [ADR-015 · Owner, Editor and device authority](ADR-015-v1-household-authority.md) | Accepted. Per-widget control grants superseded by ADR-018. Resource sharing superseded by ADR-025. Context rules superseded by ADR-026. |
-| [ADR-016 · External adapter and custom widget contracts](ADR-016-v1-extensions.md) | Accepted |
+| [ADR-016 · External adapter and custom widget contracts](ADR-016-v1-extensions.md) | Accepted. Amendment proposed on 14 December 2026 (adapter settings, household location, catalog order). |
 | [ADR-017 · Production frontend stack](ADR-017-production-frontend.md) | Accepted. Studio component and theme direction superseded by ADR-022. |
 | [ADR-018 · Integration-level write permission for published widgets](ADR-018-integration-write-policy.md) | Superseded by ADR-025. |
 | [ADR-019 · Display-level orientation](ADR-019-display-level-orientation.md) | Accepted on 23 November 2026. Implemented. |

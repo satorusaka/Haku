@@ -9,6 +9,8 @@ import { auditedChange, recordAudit } from '../operations/audit.ts'
 import type { AuditActor } from '../operations/audit.ts'
 import { connectionCapabilities } from '../extensions/capabilities.ts'
 import { getExtension, getExtensionRelease, lockExtensions } from '../extensions/store.ts'
+import { adapterContext, readAdapterDeclaration, readHouseholdForAdapters, resolveAdapterSettings } from './adapter-context.ts'
+import type { AdapterContext } from './external-session.ts'
 import { AdapterProtocolError } from './adapter-ingress.ts'
 import { AdapterEndpointError } from './adapter-socket.ts'
 import { activeCatalogIdentities, applyResourceChanges, beginCatalogConnection, replaceResourceCatalog } from './catalog.ts'
@@ -69,6 +71,8 @@ export function createIntegrationLifecycle(
   // Reports and events dropped for not matching their capability's schema, per connection, since the server started.
   const rejected = new Map<string, number>()
   const omittedSensors = new Map<string, number>()
+  // The household location adapters last heard about, to reconnect them only when it changes.
+  let lastHousehold: string | undefined
 
   function changed(id: string) {
     for (const listener of listeners) listener(id)
@@ -85,6 +89,8 @@ export function createIntegrationLifecycle(
     }
     observations.begin(id, generation)
     const capabilities = stored.kind === 'external' ? await connectionCapabilities(pool, stored.extensionId) : v2StandardCapabilities
+    const context = stored.kind === 'external'
+      ? await adapterContext(pool, await readAdapterDeclaration(pool, stored.extensionId), stored.settings) : undefined
     const onRejected = (count: number) => { rejected.set(id, Math.min((rejected.get(id) ?? 0) + count, Number.MAX_SAFE_INTEGER)) }
     let reachedBaseline = false
     let status: Status
@@ -133,7 +139,8 @@ export function createIntegrationLifecycle(
         session = json.connect({ endpoint: stored.endpoint, allowPrivateEndpoint: stored.allowPrivateEndpoint, token: token ?? undefined },
           stored.connector, providerInstanceId, generation, onUpdate)
       } else {
-        session = await adapterFor(stored.kind)({ integrationId: id, ...stored, capabilities, onRejected }, onUpdate, socketOptions)
+        const connection = { integrationId: id, ...stored, capabilities, onRejected, context }
+        session = await adapterFor(stored.kind)(connection, onUpdate, socketOptions)
       }
       connected.set(id, { generation, session, pending })
       if (signal.aborted) session.close()
@@ -192,7 +199,7 @@ export function createIntegrationLifecycle(
     })
   }
 
-  async function testConnection(input: IntegrationConfiguration, capabilities: V2CapabilityRegistry): Promise<Probe> {
+  async function testConnection(input: IntegrationConfiguration, capabilities: V2CapabilityRegistry, context?: AdapterContext): Promise<Probe> {
     const { kind, endpoint, credential } = input
     let capabilityIds: string[] = []
     let providerInstanceId: string | undefined
@@ -207,7 +214,8 @@ export function createIntegrationLifecycle(
     try {
       closing.signal.addEventListener('abort', stop, { once: true })
       timer = setTimeout(stop, probeDeadlineMs)
-      session = await adapterFor(kind)({ endpoint, credential, integrationId: randomUUID(), generation: randomUUID(), capabilities }, async update => {
+      const connection = { endpoint, credential, integrationId: randomUUID(), generation: randomUUID(), capabilities, context }
+      session = await adapterFor(kind)(connection, async update => {
         if (update.type === 'ready') {
           providerInstanceId = update.providerInstanceId
           capabilityIds = update.capabilities
@@ -245,34 +253,47 @@ export function createIntegrationLifecycle(
     return connectionCapabilities(pool, input.extensionId)
   }
 
-  async function probeCandidate(input: ExternalEnrollment) {
+  /** The linked extension's adapter settings with the Owner's values checked, stored ones filling in what's left out. */
+  async function enrollmentSettings(input: ExternalEnrollment, stored?: Record<string, string>) {
+    const declaration = input.kind === 'external' ? await readAdapterDeclaration(pool, input.extensionId) : undefined
+    if (!declaration?.settings?.length && !input.settings) return { declaration, settings: undefined }
+    return { declaration, settings: resolveAdapterSettings(declaration, input.settings, stored) }
+  }
+
+  async function probeCandidate(input: ExternalEnrollment, stored?: Record<string, string>) {
     if (closing.signal.aborted) throw new V1Problem(503, 'UNAVAILABLE', 'Service Unavailable')
     if (probes.size >= maximumProbes) throw new V1Problem(429, 'TRY_LATER', 'Too Many Requests', 1)
     const capabilities = await enrollmentCapabilities(input)
+    const { declaration, settings } = await enrollmentSettings(input, stored)
+    const context = await adapterContext(pool, declaration, settings)
     if (probes.size >= maximumProbes) throw new V1Problem(429, 'TRY_LATER', 'Too Many Requests', 1)
-    const probe = testConnection(input, capabilities).finally(() => { probes.delete(probe) })
+    const probe = testConnection(input, capabilities, context).finally(() => { probes.delete(probe) })
     probes.add(probe)
-    return probe
+    return { ...await probe, settings }
   }
 
-  async function requireTestedProvider(input: ExternalEnrollment) {
-    const probe = await probeCandidate(input)
+  async function requireTestedProvider(input: ExternalEnrollment, stored?: Record<string, string>) {
+    const probe = await probeCandidate(input, stored)
     if (closing.signal.aborted) throw new V1Problem(503, 'UNAVAILABLE', 'Service Unavailable')
     if (probe.result !== 'ready') throw new V1Problem(422, 'INTEGRATION_TEST_FAILED', 'Unprocessable Content')
-    return probe.providerInstanceId
+    return { providerInstanceId: probe.providerInstanceId, settings: probe.settings }
   }
 
   async function reconfigure(
-    id: string, current: Awaited<ReturnType<typeof readIntegrationConfiguration>>, input: IntegrationConfiguration,
+    id: string, current: Awaited<ReturnType<typeof readIntegrationConfiguration>>, input: IntegrationConfiguration & { settings?: Record<string, string> },
     audit: AuditActor, action: 'integration.update' | 'integration.credential',
   ) {
     if (!current.providerInstanceId || input.kind !== current.kind) throw new V1Problem(409, 'PROVIDER_CHANGED', 'Conflict')
+    // Stored adapter settings, secrets included, only go back to the same endpoint, like the stored credential.
+    const stored = current.settingsEnvelope && input.endpoint === current.endpoint
+      ? JSON.parse(cipher.open(id, current.settingsEnvelope, 'settings')) as Record<string, string> : undefined
     // The extension link is fixed for the connection's life.
-    const providerInstanceId = await requireTestedProvider({ ...input, extensionId: current.extensionId })
+    const { providerInstanceId, settings } = await requireTestedProvider({ ...input, extensionId: current.extensionId }, stored)
     if (providerInstanceId !== current.providerInstanceId) throw new V1Problem(409, 'PROVIDER_CHANGED', 'Conflict')
     const envelope = cipher.seal(id, input.credential)
+    const settingsEnvelope = settings && Object.keys(settings).length ? cipher.seal(id, JSON.stringify(settings), 'settings') : null
     const updated = await auditedChange(pool, audit, action, [id], db =>
-      replaceIntegrationConfiguration(db, id, current.version, providerInstanceId, input.name, input.endpoint, envelope))
+      replaceIntegrationConfiguration(db, id, current.version, providerInstanceId, input.name, input.endpoint, envelope, false, settingsEnvelope))
     changed(id)
     if (updated.enabled) wake(id)
     return updated
@@ -360,6 +381,7 @@ export function createIntegrationLifecycle(
       return () => { listeners.delete(listener) }
     },
     async start() {
+      lastHousehold = JSON.stringify(await readHouseholdForAdapters(pool))
       for (const id of await resetIntegrations(pool)) wake(id)
     },
     async close() {
@@ -379,6 +401,10 @@ export function createIntegrationLifecycle(
         wake(id)
       }
     },
+    /** A connection's stored adapter settings, for the Owner's edit form. */
+    openSettings(id: string, envelope: string) {
+      return JSON.parse(cipher.open(id, envelope, 'settings')) as Record<string, string>
+    },
     /** Dropped reports and events for a connection since the server started. */
     rejectedReports(id: string) {
       return rejected.get(id) ?? 0
@@ -390,15 +416,34 @@ export function createIntegrationLifecycle(
       const { result, capabilities } = await probeCandidate(input)
       return { result, capabilities }
     },
+    /**
+     * The household's location or time zone may have changed: reconnect the adapters whose extensions ask for it, so
+     * their next `hello` carries the new one. Other household changes, such as formats, leave them connected.
+     */
+    async householdChanged() {
+      const household = JSON.stringify(await readHouseholdForAdapters(pool))
+      if (household === lastHousehold) return
+      const first = lastHousehold === undefined
+      lastHousehold = household
+      if (first) return
+      const { rows } = await pool.query<{ id: string }>(`
+        SELECT integration.id FROM haku_v1.integrations AS integration
+        JOIN haku_v1.extensions AS extension ON extension.id = integration.extension_id
+        JOIN haku_v1.extension_releases AS release ON release.extension_id = extension.id AND release.version = extension.active_version
+        WHERE integration.kind = 'external' AND integration.enabled AND integration.retired_at IS NULL
+          AND (release.manifest -> 'adapter' ->> 'household')::boolean IS TRUE
+      `)
+      for (const { id } of rows) wake(id)
+    },
     /** Home Assistant and external adapters start with device control on (ADR-025) unless the Owner turns it off. */
     async create(input: ExternalEnrollment, audit: AuditActor, allowDeviceControl = true) {
-      const providerInstanceId = await requireTestedProvider(input)
+      const { providerInstanceId, settings } = await requireTestedProvider(input)
       const created = await inV1Transaction(pool, async db => {
         if (input.extensionId) {
           await lockExtensions(db)
           await getExtension(db, input.extensionId)
         }
-        const integration = await createIntegration(db, cipher, input, providerInstanceId)
+        const integration = await createIntegration(db, cipher, { ...input, settings }, providerInstanceId)
         await recordAudit(db, audit, 'integration.create', input.extensionId ? [integration.id, input.extensionId] : [integration.id])
         if (!allowDeviceControl) return integration
         const writable = await setIntegrationWritePolicy(db, integration.id, true)
@@ -415,6 +460,10 @@ export function createIntegrationLifecycle(
       if (current.kind === 'http-json' || input.kind !== current.kind) throw new V1Problem(409, 'PROVIDER_CHANGED', 'Conflict')
       // The stored credential is never sent to a new endpoint: a new address needs the credential again.
       if (input.endpoint !== current.endpoint) throw new V1Problem(409, 'INTEGRATION_CREDENTIAL_REQUIRED', 'Conflict')
+      // New adapter settings at the same endpoint reconnect with the stored credential.
+      if (input.settings && current.secretEnvelope) {
+        return reconfigure(id, current, { ...input, credential: cipher.open(id, current.secretEnvelope) }, audit, 'integration.update')
+      }
       if (input.name === current.name) return readIntegration(pool, id)
       // Only the name changes, so the live session and its catalog stay as they are.
       const renamed = await auditedChange(pool, audit, 'integration.update', [id], db => renameIntegration(db, id, current.version, input.name))

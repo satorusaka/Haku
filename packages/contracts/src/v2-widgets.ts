@@ -69,7 +69,7 @@ export type V2Expression =
    * the number of days from today to that day, 0 today and -1 yesterday, on the display's clock; it is a number, so it
    * compares (a calendar keeps the events of its next few days).
    */
-  | { op: 'format'; value: V2Expression; style: 'number' | 'percent' | 'date' | 'time' | 'hour' | 'hourOfDay' | 'duration' | 'relative' | 'minutes' | 'elapsed' | 'capitalize' | 'day' | 'weekday' | 'dayOffset'; digits?: V2Expression; unit?: string; pad?: 2 }
+  | { op: 'format'; value: V2Expression; style: 'number' | 'percent' | 'date' | 'time' | 'hour' | 'hourOfDay' | 'duration' | 'relative' | 'minutes' | 'elapsed' | 'capitalize' | 'day' | 'weekday' | 'dayOffset'; digits?: V2Expression; unit?: string; pad?: 2; round?: 'down' }
   | { op: 'scale'; value: V2Expression; domain: [number, number]; steps: number }
   | { op: 'clamp'; value: V2Expression; min: number; max: number }
   /** The case whose key equals the value (as text), else `otherwise`: a weather condition to its colour or its words. */
@@ -113,8 +113,12 @@ const expression: z.ZodType<V2Expression> = z.lazy(() => z.union([
     // pad: 2 left-pads a one-digit result with a figure space (U+2007), which renderers draw as a hidden digit, so a column
     // of numbers or hours keeps its width and lines up on the last digit.
     digits: expression.optional(), unit: boundedText(16).optional(), pad: z.literal(2).optional(),
+    // round: 'down' counts whole minutes left, as transit boards do: 3:49 reads 3, and under a minute reads 0.
+    round: z.literal('down').optional(),
   }).refine(({ style, pad }) => pad === undefined || style === 'number' || style === 'hourOfDay', {
     path: ['pad'], message: 'Only number and hourOfDay formatting take pad.',
+  }).refine(({ style, round }) => round === undefined || style === 'minutes', {
+    path: ['round'], message: 'Only minutes formatting takes round.',
   }).refine(({ style, digits }) => style === 'number' || digits === undefined ||
     (typeof digits === 'number' && Number.isInteger(digits) && digits >= 0 && digits <= 3), {
     path: ['digits'], message: 'Only number formatting supports a digits expression.',

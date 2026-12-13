@@ -16,7 +16,7 @@ type ResourceSummary = {
 }
 
 type ResourceRow = Omit<ResourceSummary, 'availability'> & {
-  kind: string; partOf: string | null; retired: boolean; enabled: boolean; resourceEnabled: boolean; connected: boolean; generation: string | null
+  kind: string; partOf: string | null; order: number | null; retired: boolean; enabled: boolean; resourceEnabled: boolean; connected: boolean; generation: string | null
 }
 type CatalogRow = ResourceRow & { disabledAt: Date | null; publishedWidgetCount: number }
 type AvailableRow = ResourceRow & { integrationName: string; icon: string | null }
@@ -27,7 +27,8 @@ const resourceSummary = `resource.id, resource.integration_id AS "integrationId"
   resource.retired_at IS NOT NULL AS retired, integration.enabled, resource.enablement_id IS NOT NULL AS "resourceEnabled",
   integration.status = 'ready' AS connected, integration.connection_generation AS generation,
   (SELECT device.id FROM haku_v1.resources AS device WHERE device.integration_id = resource.integration_id
-    AND device.external_key = resource.part_of AND device.retired_at IS NULL) AS "partOf"`
+    AND device.external_key = resource.part_of AND device.retired_at IS NULL) AS "partOf",
+  (to_jsonb(resource) ->> 'catalog_order')::integer AS "order"`
 
 /** Widgets on active, published revisions that bind the resource. */
 const publishedWidgetCount = `(
@@ -37,7 +38,7 @@ const publishedWidgetCount = `(
   WHERE binding.resource_id = resource.id AND NOT display.archived
 ) AS "publishedWidgetCount"`
 
-function presentResource<Row extends ResourceRow>({ retired, enabled, resourceEnabled, connected, generation, partOf, kind, ...resource }: Row, observations?: ObservationCache, withValues = false, units: V1HouseholdFormats['units'] = 'auto', artworkRoute?: ArtworkRoute) {
+function presentResource<Row extends ResourceRow>({ retired, enabled, resourceEnabled, connected, generation, partOf, order, kind, ...resource }: Row, observations?: ObservationCache, withValues = false, units: V1HouseholdFormats['units'] = 'auto', artworkRoute?: ArtworkRoute) {
   let availability: ResourceSummary['availability'] = retired ? 'retired' : 'unavailable'
   const values: Record<string, unknown> = {}
   if (observations && enabled && resourceEnabled && !retired) {
@@ -49,7 +50,7 @@ function presentResource<Row extends ResourceRow>({ retired, enabled, resourceEn
     }
   }
   // A part names its device's resource while the catalog lists the device (ADR-036).
-  return { ...resource, availability, ...(partOf ? { partOf } : {}), ...(withValues ? { values } : {}) }
+  return { ...resource, availability, ...(partOf ? { partOf } : {}), ...(order != null ? { order } : {}), ...(withValues ? { values } : {}) }
 }
 
 /**

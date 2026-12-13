@@ -45,3 +45,13 @@ test('wall-clock times follow the household clock', () => {
   assert.equal(clockTime('07:30', { locale: 'en-US' }), '7:30 AM')
   assert.equal(clockTime('19:00', { locale: 'en-US', hourCycle: 'h23' }), '19:00')
 })
+
+test('minutes round up by default and down for transit boards', () => {
+  const now = new Date('2026-12-14T06:00:00Z')
+  const minutes = (seconds, round) => evaluate({ op: 'format', value: new Date(now.getTime() + seconds * 1000).toISOString(), style: 'minutes', ...(round ? { round } : {}) },
+    scope({ locale: 'en-SG', hourCycle: 'auto', timeZone: 'Asia/Singapore' }, now))
+  assert.equal(minutes(229), '4')
+  assert.equal(minutes(229, 'down'), '3')
+  assert.equal(minutes(59, 'down'), '0')
+  assert.equal(minutes(-30, 'down'), '0')
+})

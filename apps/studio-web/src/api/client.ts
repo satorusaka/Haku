@@ -66,7 +66,11 @@ export type DisplaySettingsDocument = ReturnType<typeof v1DisplaySettingsDocumen
 export type Household = ReturnType<typeof v1HouseholdSchema.parse>
 export type ConnectionKind = "home-assistant" | "external"
 /** extensionId links an external adapter to the installed extension whose capabilities it provides (ADR-031). */
-export type ConnectionConfig = { kind: ConnectionKind; name: string; endpoint: string; credential: string; extensionId?: string | null }
+export type ConnectionConfig = {
+  kind: ConnectionKind; name: string; endpoint: string; credential: string; extensionId?: string | null
+  /** Values for the adapter settings the linked extension declares, such as a service's API key. */
+  settings?: Record<string, string>
+}
 
 type Page<T> = { items: T[]; nextCursor: string | null }
 
@@ -197,7 +201,7 @@ export const studioApi = {
   /** Owner only. The endpoint stays out of integration summaries, so the edit dialog reads it here. */
   integrationConnection: (id: string, signal?: AbortSignal) => apiV1(`${integrationPath(id)}/connection`, v1IntegrationConnectionSchema, { signal }),
   /** Leave out the credential to keep the stored one. A new endpoint needs it again; a name-only change keeps the live connection. */
-  updateIntegration: (id: string, body: { kind: ConnectionKind; name: string; endpoint: string; credential?: string }) =>
+  updateIntegration: (id: string, body: { kind: ConnectionKind; name: string; endpoint: string; credential?: string; settings?: Record<string, string> }) =>
     apiV1(integrationPath(id), v1IntegrationSchema, { method: "PUT", body }),
   rotateIntegrationCredential: (id: string, credential: string) =>
     apiV1(`${integrationPath(id)}/credential`, v1IntegrationSchema, { method: "PUT", body: { credential } }),

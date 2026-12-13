@@ -24,6 +24,8 @@ import {
 
 export type BindableLight = {
   id: string; label: string; availability: string; allowDeviceControl: boolean; capabilities: readonly string[]; integrationName?: string
+  /** Where the adapter places it, lowest first, such as bus stops nearest first. Unordered ones follow by label. */
+  order?: number
   /** The icon the integration suggests, from the Haku icon set. Icon settings start with it. */
   icon?: string | null
   /** The current report of each capability, when Studio asked for them (the live editor's preview). */
@@ -242,7 +244,7 @@ function ResourceList({ name, label, items, bound, max, onChange }: {
 }) {
   // Names repeat across integrations (two "Family" calendars), so each says where it is from when there are several.
   const several = new Set(items.map(item => item.integrationName)).size > 1
-  const choices = [...items].sort((a, b) => (a.integrationName ?? "").localeCompare(b.integrationName ?? "") || a.label.localeCompare(b.label))
+  const choices = [...items].sort((a, b) => (a.integrationName ?? "").localeCompare(b.integrationName ?? "") || byCatalogOrder(a, b))
     .map(item => ({ value: item.id, label: several && item.integrationName ? `${item.label} · ${item.integrationName}` : item.label }))
   const declaration: Extract<V2SettingDeclaration, { kind: "list" }> = { kind: "list", label, of: { choices }, max, default: [] }
   return <ListSetting name={`resources-${name}`} declaration={declaration} value={v1BoundResourceIds(bound)} context={{ boundValues: null }}
@@ -250,6 +252,10 @@ function ResourceList({ name, label, items, bound, max, onChange }: {
 }
 
 type ResourceGroup = { value: string; items: BindableLight[] }
+/** The adapter's order first, when it gives one, then by label. */
+function byCatalogOrder(a: BindableLight, b: BindableLight) {
+  return (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER) || a.label.localeCompare(b.label)
+}
 /** Rendering stays quick for large Home Assistant catalogs; typing narrows the rest. */
 const pickerLimit = 100
 
@@ -267,7 +273,7 @@ function ResourcePicker({ labelId, items, bound, placeholder, onChange }: {
     byIntegration.set(name, [...(byIntegration.get(name) ?? []), item])
   }
   const groups = [...byIntegration].sort(([first], [second]) => first.localeCompare(second))
-    .map(([value, members]): ResourceGroup => ({ value, items: members.sort((a, b) => a.label.localeCompare(b.label)) }))
+    .map(([value, members]): ResourceGroup => ({ value, items: members.sort(byCatalogOrder) }))
   // A binding the list no longer offers (disabled, retired or incompatible) stays visible until it is changed.
   const selected = bound ? items.find(item => item.id === bound)
     ?? { id: bound, label: "Unavailable resource", availability: "unavailable", allowDeviceControl: false, capabilities: [] } : null

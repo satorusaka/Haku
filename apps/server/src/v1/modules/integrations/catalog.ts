@@ -26,15 +26,23 @@ export const integrationConfigurationSchema = z.strictObject({
   credential: integrationCredentialSchema,
 })
 
-/** An update may leave out the credential to keep the stored one, but only while the endpoint stays the same. */
-export const integrationUpdateSchema = integrationConfigurationSchema.extend({ credential: integrationCredentialSchema.optional() })
+/** The Owner's values for the adapter settings a linked extension declares, by key (ADR-016 amendment, 14 December 2026). */
+export const adapterSettingsInputSchema = z.record(z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/), z.string().max(512))
+  .refine(values => Object.keys(values).length <= 8, 'An extension declares at most 8 adapter settings.')
+/**
+ * An update may leave out the credential to keep the stored one, but only while the endpoint stays the same. Adapter
+ * settings left out keep their stored values on the same terms.
+ */
+export const integrationUpdateSchema = integrationConfigurationSchema.extend({
+  credential: integrationCredentialSchema.optional(), settings: adapterSettingsInputSchema.optional(),
+})
 
 type CredentialCipher = ReturnType<typeof integrationCredentialCipher>
 type Delta = z.infer<typeof deltaSchema>
 export type IntegrationConfiguration = z.infer<typeof integrationConfigurationSchema>
 export type IntegrationUpdate = z.infer<typeof integrationUpdateSchema>
 /** An external adapter may provide the capabilities of one installed extension (ADR-031). */
-export type ExternalEnrollment = IntegrationConfiguration & { extensionId?: string | null }
+export type ExternalEnrollment = IntegrationConfiguration & { extensionId?: string | null; settings?: Record<string, string> }
 type JsonIntegrationConfiguration = {
   name: string; kind: 'http-json'; endpoint: string; credential: string; extensionId: string; allowPrivateEndpoint: boolean
 }
@@ -46,11 +54,14 @@ export async function registerIntegration(db: PoolClient, cipher: CredentialCiph
     ? input : integrationConfigurationSchema.parse({ name: input.name, kind: input.kind, endpoint: input.endpoint, credential: input.credential })
   const extensionId = input.kind === 'http-json' || input.kind === 'external' ? input.extensionId ?? null : null
   const id = randomUUID()
+  const settings = input.kind === 'external' && input.settings && Object.keys(input.settings).length
+    ? cipher.seal(id, JSON.stringify(input.settings), 'settings') : null
+  // The settings column is only named when there are settings, so older schemas in migration tests still take the rest.
   const { rows: [created] } = await db.query<{ id: string; name: string; kind: IntegrationKind; enabled: boolean }>(`
-    INSERT INTO haku_v1.integrations (id, name, kind, endpoint, secret_envelope, provider_instance_id, extension_id, allow_private_endpoint)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, name, kind, enabled
+    INSERT INTO haku_v1.integrations (id, name, kind, endpoint, secret_envelope, provider_instance_id, extension_id, allow_private_endpoint${settings ? ', settings_envelope' : ''})
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8${settings ? ', $9' : ''}) RETURNING id, name, kind, enabled
   `, [id, name, kind, endpoint, cipher.seal(id, credential), providerInstanceId,
-    extensionId, input.kind === 'http-json' && input.allowPrivateEndpoint])
+    extensionId, input.kind === 'http-json' && input.allowPrivateEndpoint, ...(settings ? [settings] : [])])
   return created
 }
 
@@ -58,10 +69,12 @@ export async function beginCatalogConnection(db: PoolClient, cipher: CredentialC
   const generation = randomUUID()
   const { rows: [connection] } = await db.query<{
     kind: IntegrationKind; endpoint: string; secret_envelope: string; provider_instance_id: string | null
-    extension_id: string | null; allow_private_endpoint: boolean
+    extension_id: string | null; allow_private_endpoint: boolean; settings_envelope: string | null
   }>(`
     UPDATE haku_v1.integrations SET connection_generation = $2, catalog_sequence = 0, status = 'connecting'
-    WHERE id = $1 AND enabled AND retired_at IS NULL RETURNING kind, endpoint, secret_envelope, provider_instance_id, extension_id, allow_private_endpoint
+    WHERE id = $1 AND enabled AND retired_at IS NULL
+    RETURNING kind, endpoint, secret_envelope, provider_instance_id, extension_id, allow_private_endpoint,
+      to_jsonb(integrations) ->> 'settings_envelope' AS settings_envelope
   `, [integrationId, generation])
   if (!connection) return null
   let connector: V1JsonConnector | undefined
@@ -80,6 +93,8 @@ export async function beginCatalogConnection(db: PoolClient, cipher: CredentialC
     endpoint: connection.endpoint,
     providerInstanceId: connection.provider_instance_id,
     credential: cipher.open(integrationId, connection.secret_envelope),
+    settings: connection.settings_envelope
+      ? JSON.parse(cipher.open(integrationId, connection.settings_envelope, 'settings')) as Record<string, string> : undefined,
   }
 }
 
@@ -96,12 +111,15 @@ function verifyDistinctKeys(keys: string[]) {
 }
 
 async function upsertResources(db: PoolClient, integrationId: string, resources: AdapterV1Resource[]) {
+  // The picker order (0089) is only written by adapters that send one, so catalogs without it work on any schema.
+  const ordered = resources.some(resource => resource.order !== undefined)
   await db.query(`
-    INSERT INTO haku_v1.resources (integration_id, external_key, label, capabilities, icon, part_of)
-    SELECT $1, item.key, item.label, item.capabilities, item.icon, item."partOf"
-    FROM jsonb_to_recordset($2::jsonb) AS item(key text, label text, capabilities text[], icon text, "partOf" text)
+    INSERT INTO haku_v1.resources (integration_id, external_key, label, capabilities, icon, part_of${ordered ? ', catalog_order' : ''})
+    SELECT $1, item.key, item.label, item.capabilities, item.icon, item."partOf"${ordered ? ', item.order' : ''}
+    FROM jsonb_to_recordset($2::jsonb) AS item(key text, label text, capabilities text[], icon text, "partOf" text, "order" integer)
     ON CONFLICT (integration_id, external_key) WHERE retired_at IS NULL
     DO UPDATE SET label = EXCLUDED.label, capabilities = EXCLUDED.capabilities, icon = EXCLUDED.icon, part_of = EXCLUDED.part_of
+      ${ordered ? ', catalog_order = EXCLUDED.catalog_order' : ''}
   `, [integrationId, JSON.stringify(resources)])
 }
 

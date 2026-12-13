@@ -1019,6 +1019,14 @@ test('format hourOfDay and pad', () => {
   assert.ok(messages(percent).some(message => message.includes('pad')), messages(percent).join('; '))
 })
 
+test('format minutes rounds down only for minutes', () => {
+  const text = value => ({ type: 'text', text: value, role: 'label' })
+  assert.equal(v2WidgetPackageSchema.safeParse(weatherWith(text({ op: 'format', value: { bind: 'weather.rainAt' }, style: 'minutes', round: 'down' }))).success, true)
+  const time = v2WidgetPackageSchema.safeParse(weatherWith(text({ op: 'format', value: { bind: 'weather.rainAt' }, style: 'time', round: 'down' })))
+  assert.equal(time.success, false)
+  assert.ok(messages(time).some(message => message.includes('round')), messages(time).join('; '))
+})
+
 test('min and max take where and limit over the list items', () => {
   const ahead = { op: 'compare', cmp: 'gte', args: [{ op: 'format', value: { bind: 'item.time' }, style: 'dayOffset' }, 1] }
   const bar = extra => ({ type: 'bar', value: 1, max: { op: 'max', list: { bind: 'weather.daily' }, field: 'high', ...extra } })
