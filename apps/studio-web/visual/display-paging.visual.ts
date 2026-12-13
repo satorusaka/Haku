@@ -159,6 +159,36 @@ test.describe("display paging", () => {
     expect(await shownPage(page)).toBe(2)
   })
 
+  test("a released swipe slides at once, before the new page renders, and lands without a jump", async ({ page }) => {
+    await open(page)
+    const { width, height } = page.viewportSize()!
+    const run = await page.locator("main.react-display").evaluate(async (main, at) => {
+      const track = document.querySelector<HTMLElement>(".react-display-track")!
+      const photo = () => document.querySelector('[data-page="photo"]')!.closest<HTMLElement>(".react-display-pane")!.getBoundingClientRect().left
+      const current = () => track.querySelector('.react-display-pane[data-slot="0"] [data-page]')?.getAttribute("data-page")
+      const init = { bubbles: true, pointerId: 9, pointerType: "touch", isPrimary: true, clientY: at.y }
+      main.dispatchEvent(new PointerEvent("pointerdown", { ...init, clientX: at.x }))
+      for (let step = 1; step <= 8; step++) main.dispatchEvent(new PointerEvent("pointermove", { ...init, clientX: at.x - step * 30 }))
+      main.dispatchEvent(new PointerEvent("pointerup", { ...init, clientX: at.x - 240 }))
+      // React has handled the release; the slide has started while Home is still the current page.
+      await Promise.resolve()
+      const released = { motion: track.dataset.motion, current: current() }
+      const lefts: number[] = []
+      const start = performance.now()
+      while (performance.now() - start < 600) {
+        lefts.push(photo())
+        await new Promise(resolve => requestAnimationFrame(resolve))
+      }
+      return { released, lefts, landed: current(), translate: track.style.translate }
+    }, { x: width / 2 + 120, y: height / 2 })
+    expect(run.released).toEqual({ motion: "slide", current: "home" })
+    // Photo moves left every frame until it rests, including the frame the new page lands in.
+    for (let frame = 1; frame < run.lefts.length; frame++) expect(run.lefts[frame]!).toBeLessThanOrEqual(run.lefts[frame - 1]! + 0.5)
+    expect(Math.abs(run.lefts.at(-1)!)).toBeLessThan(1)
+    expect(run.landed).toBe("photo")
+    expect(run.translate).toBe("")
+  })
+
   test("five fast flicks in a row page five times, as far as the last page", async ({ page }) => {
     await open(page)
     for (let flick = 0; flick < 2; flick++) await drag(page, -70, 30, 2)
