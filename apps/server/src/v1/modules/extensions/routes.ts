@@ -1,6 +1,6 @@
 import { extensionDigestSchema, extensionRepositorySchema, extensionVersionSchema } from '@haku/contracts'
 import type { FastifyInstance } from 'fastify'
-import type { Pool } from 'pg'
+import type { Pool, PoolClient } from 'pg'
 import { z } from 'zod'
 import { inV1Transaction } from '../../database.ts'
 import { validate } from '../../http.ts'
@@ -30,6 +30,8 @@ const releaseQuery = versionQuery.extend(repositoryQuery.shape)
 const approval = z.strictObject({
   version: extensionVersionSchema, manifestDigest: extensionDigestSchema,
   commit: z.string().regex(/^[a-f0-9]{40}$/), githubId: z.string().regex(/^[1-9][0-9]{0,15}$/),
+  /** The Owner allows the release's runtime module and its permissions (ADR-041). Required when the release has one. */
+  allowRuntime: z.literal(true).optional(),
 })
 const installRequest = approval.extend({ repository: extensionRepositorySchema })
 const expected = z.strictObject({ expectedVersion: extensionVersionSchema })
@@ -37,10 +39,11 @@ const updateRequest = approval.extend(expected.shape)
 
 export type ExtensionOptions = { curatedRepository?: string; githubRead?: GitHubReader }
 
-function presentRelease(staged: StagedExtension, curated: boolean) {
+function presentRelease(staged: StagedExtension, curated: boolean, codeNoticeSeen: boolean) {
   const { manifest, manifestDigest, commit, source, widgets, connector } = staged
   return {
     manifest, manifestDigest, commit, version: manifest.version, githubId: source.githubId, repository: source.repository, curated,
+    codeNoticeSeen,
     widgets: widgets.map(widget => ({ key: widget.key, title: widget.title, release: widget.release, package: widget })),
     hasConnector: Boolean(connector), connector: connector ?? null,
   }
@@ -70,6 +73,21 @@ export function registerExtensionRoutes(
   function verifyApproval(staged: StagedExtension, input: z.infer<typeof approval>) {
     if (input.githubId !== staged.source.githubId) throw conflict()
     if (input.commit !== staged.commit) throw new V1Problem(409, 'EXTENSION_RELEASE_CHANGED', 'Conflict')
+    if (staged.manifest.runtime && !input.allowRuntime) throw new V1Problem(422, 'RUNTIME_CONSENT_REQUIRED', 'Unprocessable Content')
+  }
+
+  /** Whether the Owner has seen the one-time notice about extensions that run code (HAK-203). */
+  async function codeNoticeSeen() {
+    const { rows: [row] } = await pool.query<{ seen: boolean }>(
+      'SELECT extension_code_notice_at IS NOT NULL AS seen FROM haku_v1.household_settings WHERE singleton')
+    return row?.seen ?? false
+  }
+
+  /** Allowing a runtime module also records that the Owner saw the notice. */
+  async function recordCodeNotice(db: PoolClient, staged: StagedExtension) {
+    if (staged.manifest.runtime) {
+      await db.query('UPDATE haku_v1.household_settings SET extension_code_notice_at = statement_timestamp() WHERE singleton AND extension_code_notice_at IS NULL')
+    }
   }
 
   function notify(result: Awaited<ReturnType<typeof updateExtension>>) {
@@ -119,7 +137,7 @@ export function registerExtensionRoutes(
     const resolvedVersion = version ?? (source.curated ? source.version : await github.latestVersion(repository))
     const staged = await github.stage(repository, resolvedVersion)
     if (!source.curated && source.githubId !== staged.source.githubId) throw conflict()
-    return presentRelease(staged, source.curated)
+    return presentRelease(staged, source.curated, await codeNoticeSeen())
   })
 
   app.get(base + '/releases', async request => {
@@ -144,6 +162,7 @@ export function registerExtensionRoutes(
     verifyApproval(staged, input)
     if (!source.curated && source.githubId !== staged.source.githubId) throw conflict()
     const result = await inV1Transaction(pool, async db => {
+      await recordCodeNotice(db, staged)
       const installed = await installExtension(db, staged, source.curated ? undefined : source.id)
       await recordAudit(db, humanAudit(owner, request.id), 'extension.install', [installed.extension.id])
       return installed
@@ -169,7 +188,7 @@ export function registerExtensionRoutes(
     const extension = await getExtension(pool, packageId)
     const staged = await github.stage(extension.repository, version ?? await github.latestVersion(extension.repository))
     if (staged.source.githubId !== extension.githubId || staged.manifest.id !== extension.packageKey) throw conflict()
-    return presentRelease(staged, extension.curated)
+    return presentRelease(staged, extension.curated, await codeNoticeSeen())
   })
 
   app.put(base + '/installed/:packageId/release', { bodyLimit: 4096 }, async request => {
@@ -181,7 +200,7 @@ export function registerExtensionRoutes(
     const staged = await github.stage(extension.repository, input.version, input.manifestDigest)
     verifyApproval(staged, input)
     return notify(await auditedChange(pool, humanAudit(owner, request.id), 'extension.update', [packageId],
-      db => updateExtension(db, packageId, input.expectedVersion, staged)))
+      async db => { await recordCodeNotice(db, staged); return updateExtension(db, packageId, input.expectedVersion, staged) }))
   })
 
   app.post(base + '/installed/:packageId/rollback', { bodyLimit: 4096 }, async request => {

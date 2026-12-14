@@ -15,6 +15,7 @@ import {
   releaseChanges, useExtensionImpact, useInstalledWidgets, useLatestRelease, useRemove, useRollback, useUpdate,
   type InstalledExtension,
 } from "./data"
+import { RuntimePermissions } from "./runtime-permissions"
 
 type Action = "update" | "rollback" | "remove"
 
@@ -96,7 +97,7 @@ function LifecycleDialog({ action, extension, open, onOpenChange, finalFocus, on
     update: {
       heading: `Update ${title} to ${target}?`,
       description: `Haku checks the new release first, then switches in one step. If anything fails, ${active} stays active.`,
-      confirm: `Update to ${target}`,
+      confirm: latest.data?.manifest.runtime ? "Update and allow" : `Update to ${target}`,
     },
     rollback: {
       heading: `Roll back ${title} to ${target}?`,
@@ -128,6 +129,7 @@ function LifecycleDialog({ action, extension, open, onOpenChange, finalFocus, on
       {action !== "remove" && <DetailRow label="Bindings" meta="Resource IDs don’t change">Kept</DetailRow>}
       {action === "update" && <DetailRow label="Rollback" meta="Roll back from Installed any time">{active} is kept</DetailRow>}
     </dl>
+    {action === "update" && latest.data && <RuntimePermissions manifest={latest.data.manifest} />}
     {blocked && <Alert variant="error" className="mt-4">
       <StudioIcon icon={Alert02Icon} aria-hidden />
       <AlertTitle>{displays.length ? "Can’t remove while a display uses it." : "Can’t remove while it has connections."}</AlertTitle>

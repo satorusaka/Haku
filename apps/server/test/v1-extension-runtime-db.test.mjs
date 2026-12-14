@@ -126,7 +126,15 @@ test(`a runtime module ${installed ? 'shipped in an installed release' : 'from t
   await owner('POST', '/extensions/sources', { url: 'https://github.com/' + repository }, 201)
   const preview = await owner('GET', '/extensions/catalog/release?repository=' + repository + '&version=1.0.0')
   const { version, manifestDigest, githubId, commit } = preview
-  const extension = (await owner('POST', '/extensions/installed', { repository, version, manifestDigest, githubId, commit }, 201)).extension
+  const approval = { repository, version, manifestDigest, githubId, commit }
+  if (installed) {
+    // A release that runs code installs only with the Owner's explicit allowance, which also marks the notice seen.
+    assert.equal(preview.codeNoticeSeen, false)
+    const refused = await inject('POST', '/extensions/installed', approval, ownerCookie)
+    assert.equal(refused.json().code, 'RUNTIME_CONSENT_REQUIRED', refused.body)
+  }
+  const extension = (await owner('POST', '/extensions/installed', installed ? { ...approval, allowRuntime: true } : approval, 201)).extension
+  if (installed) assert.equal((await owner('GET', '/extensions/catalog/release?repository=' + repository + '&version=1.0.0')).codeNoticeSeen, true)
   assert.equal(Boolean(preview.manifest.runtime), installed, 'the install preview shows what the module may do')
   const endpoint = installed ? 'haku-runtime://example.buses' : 'haku-runtime://buses'
   const config = { name: 'Buses', kind: 'external', endpoint, credential: randomUUID(), extensionId: extension.id,

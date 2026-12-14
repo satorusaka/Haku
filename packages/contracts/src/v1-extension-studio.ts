@@ -44,6 +44,8 @@ export const v1ExtensionPreviewSchema = releasePin.extend({
   })).max(8),
   hasConnector: z.boolean(),
   connector: v1JsonConnectorSchema.nullable(),
+  /** Whether the Owner has seen the one-time notice about extensions that run code. */
+  codeNoticeSeen: z.boolean().default(false),
 }).refine(release => release.version === release.manifest.version && release.repository === release.manifest.repository)
 
 const installation = releasePin.pick({ githubId: true }).extend({
