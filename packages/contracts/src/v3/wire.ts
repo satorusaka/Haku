@@ -88,6 +88,15 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
   z.strictObject({ ...control, ...buttonFace, type: z.literal('toggle') }),
   z.strictObject({ ...control, ...range, type: z.literal('range'), track:z.enum(['bar','none']).optional(), axis:z.enum(['horizontal','vertical']).optional(),drag:z.enum(['absolute','relative']).optional(),tapStyle:node.optional(), chip:node.optional(), travel:conditions.optional(), limits:z.strictObject({min:ref.optional(),max:ref.optional(),step:ref.optional()}).optional(), tap: z.strictObject({ action, arg: name, value: ref }).optional() }),
   z.strictObject({
+    ...common, type: z.literal('dateGrid'), source: ref, month: z.union([z.int().min(-12).max(12), ref]).optional(),
+    rows: z.enum(['fit','six']).optional(), header: z.boolean().optional(), outside: z.enum(['muted','hidden']).optional(),
+    marks: z.enum(['underline','none']).optional(), chip: node.optional(), slots: z.int().min(1).max(6).optional(),
+  }),
+  z.strictObject({
+    ...common, type: z.literal('dayColumns'), source: ref, days: z.union([z.literal(3), z.literal(7)]), header: z.boolean().optional(),
+    chip: node.optional(), slots: z.int().min(1).max(6).optional(), item: node.optional(), empty: node.optional(),
+  }).refine(n => !!n.chip || !!n.item, 'Draw events with a chip, an item or both.'),
+  z.strictObject({
     ...common, type: z.literal('fitList'), source: ref, limit: z.int().min(1).max(developmentEnvelope.items),
     row: node, groupBy: ref.optional(), where: ref.optional(), end: ref.optional(), heading: node.optional(), empty: node.optional(),
     sortBy:ref.optional(), leading:node.optional(), emptyDay:node.optional(), remainderBy:ref.optional(), remainderNoun:z.strictObject({one:title,other:title}).optional(),
@@ -99,6 +108,10 @@ const setting = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('text'), label: title, default: z.string() }),
   z.strictObject({ kind: z.literal('toggle'), label: title, default: z.boolean() }),
   z.strictObject({ kind: z.literal('number'), label: title, default: z.number(), ...range }),
+  z.strictObject({ kind: z.literal('choice'), label: title, default: z.union([z.string().max(64), z.number()]),
+    options: z.array(z.strictObject({ value: z.union([z.string().max(64), z.number()]), label: title })).min(2).max(12) })
+    .refine(s => new Set(s.options.map(o => typeof o.value)).size === 1 && new Set(s.options.map(o => o.value)).size === s.options.length,
+      'Use distinct option values of one type.'),
 ])
 export const manifestSchema: z.ZodType<V3Manifest> = z.strictObject({
   formatVersion: z.literal(3),

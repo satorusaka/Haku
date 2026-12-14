@@ -192,3 +192,23 @@ test('calendar range inputs must declare their dates', () => {
   const wrong = { ...manifest(), inputs: { t: { capability: 'sensor.number.v1', range: { span: 'week', maxItems: 5 } } } }
   assert.ok(validateManifest(wrong).some(d => d.code === 'CALENDAR_REQUEST'))
 })
+
+test('date grids and day columns read a calendar range of the right span', () => {
+  const chip = { type: 'text', text: { ref: '$item.title' } }
+  const manifest = (span, root, settings = {}) => ({ formatVersion: 3, key: 'demo.month', release: '1.0.0', title: 'Month', settings,
+    inputs: { cal: { capability: 'calendar.range.v1', range: { span, maxItems: 60 } }, temp: { capability: 'sensor.number.v1' } },
+    layouts: [{ footprint: '4x4', root }] })
+  const errors = raw => validateManifest(raw).filter(d => d.severity === 'error').map(d => d.code)
+  const grid = { type: 'dateGrid', source: { ref: 'cal.events' }, chip, slots: 2 }
+  assert.deepEqual(errors(manifest('month', grid)), [])
+  assert.deepEqual(errors(manifest('week', grid)), ['CALENDAR_SPAN'])
+  assert.deepEqual(errors(manifest('month', { ...grid, source: { ref: 'temp.value' } })), ['CALENDAR_SOURCE'])
+  assert.deepEqual(errors(manifest('month', { ...grid, chip: { type: 'text', text: { ref: '$item.nope' } } })), ['FIELD_MISSING'])
+  // A choice setting picks the month.
+  const month = { kind: 'choice', label: 'Show', default: 0, options: [{ value: -1, label: 'Previous' }, { value: 0, label: 'This' }, { value: 1, label: 'Next' }] }
+  assert.deepEqual(errors(manifest('month', { ...grid, month: { ref: '$settings.month' } }, { month })), [])
+  assert.deepEqual(errors(manifest('month', grid, { month: { ...month, default: 2 } })), ['INVALID_SETTING'])
+  const columns = { type: 'dayColumns', source: { ref: 'cal.events' }, days: 3, item: chip }
+  assert.deepEqual(errors(manifest('days3', columns)), [])
+  assert.ok(errors(manifest('days3', { type: 'dayColumns', source: { ref: 'cal.events' }, days: 3 })).length > 0)
+})

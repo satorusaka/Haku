@@ -20,6 +20,8 @@ export type V3Setting =
   | { kind: 'text'; default: string; label: string }
   | { kind: 'number'; default: number; label: string; min: number; max: number; step: number }
   | { kind: 'toggle'; default: boolean; label: string }
+  /** One of a fixed list, such as which month a calendar shows. Values are all strings or all numbers. */
+  | { kind: 'choice'; default: string | number; label: string; options: { value: string | number; label: string }[] }
 export type V3Track = { kind: 'fixed'; size: number } | { kind:'intrinsic' } | { kind:'flex'; weight:number }
 export type V3Cell = { row:number; column:number; rowSpan:number; columnSpan:number; child:V3Node }
 export type V3Modifier =
@@ -85,6 +87,10 @@ export type V3Node = V3Common & (
       chip?: V3Node;
       /** While every condition holds the device is travelling; when they stop holding, an outstanding target clears. */
       travel?: V3Predicate[]; tap?: { action: V3Action; arg: string; value: V3Ref } } & Control)
+  /** Month grid from a calendar range input (doc 25). Date cells are host-drawn; `chip` draws each event segment ($item). */
+  | { type: 'dateGrid'; source: V3Ref; month?: number | V3Ref; rows?: 'fit' | 'six'; header?: boolean; outside?: 'muted' | 'hidden'; marks?: 'underline' | 'none'; chip?: V3Node; slots?: number }
+  /** Consecutive day columns (3 days from today, or the week containing today) with all-day lanes on top and timed items below. */
+  | { type: 'dayColumns'; source: V3Ref; days: 3 | 7; header?: boolean; chip?: V3Node; slots?: number; item?: V3Node; empty?: V3Node }
   | { type: 'fitList'; source: V3Ref; limit: number; row: V3Node; groupBy?: V3Ref; heading?: V3Node; empty?: V3Node; where?: V3Ref; end?: V3Ref; sortBy?:V3Ref; leading?:V3Node; emptyDay?:V3Node; remainderBy?:V3Ref; remainderNoun?:{one:string; other:string} }
 )
 /** What a history input asks for. The server negotiates it against the source and the kind's cap (doc 16). */

@@ -21,6 +21,7 @@ function valid(s: V3Setting, value: unknown) {
     case 'text': return typeof value === 'string'
     case 'toggle': return typeof value === 'boolean'
     case 'number': return typeof value === 'number' && s.min <= value && value <= s.max && isStep(value, s.min, s.step)
+    case 'choice': return s.options.some(option => option.value === value)
   }
 }
 
@@ -41,6 +42,12 @@ function settingType(setting: V3Setting): Schema {
   if (setting.kind === 'number') return {
     type: Number.isInteger(setting.min) && Number.isInteger(setting.step) ? 'integer' : 'number',
     minimum: setting.min, maximum: setting.max,
+  }
+  if (setting.kind === 'choice') {
+    const values = setting.options.map(option => option.value)
+    return values.every(value => typeof value === 'number')
+      ? { type: values.every(Number.isInteger) ? 'integer' : 'number', minimum: Math.min(...values as number[]), maximum: Math.max(...values as number[]) }
+      : { type: 'string', maxLength: 64, enum: values as string[] }
   }
   return setting.kind === 'text' ? { type: 'string', maxLength: 4096 } : { type: 'boolean' }
 }
@@ -378,6 +385,29 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
             // The chip sits beside the drag surface, not inside it, so it is an ordinary top-level button.
             if (n.chip.type!=='button') fail('INVALID_SHAPE',path+'/chip','button',n.chip.type,'Use a button for the corner chip.')
             else visit(n.chip,path+'/chip',scope,copies,depth+1)
+          }
+          break
+        }
+        case 'dateGrid': case 'dayColumns': {
+          if (scope.control || scope.list || scope.decoration) fail('NESTED_LIST',path,'standalone calendar view',n.type,'Move the calendar view outside repeated or styled content.')
+          const [alias = '', field] = n.source.ref.split('.')
+          const input = own(manifest.inputs,alias)
+          if (!input || input.capability !== calendarRangeCapability || field !== 'events' || n.source.ref.split('.').length !== 2) {
+            fail('CALENDAR_SOURCE',path+'/source','<calendar range input>.events',n.source.ref,'Draw calendar views from the events of a calendar range input.')
+            break
+          }
+          const source = read(n.source,'source',['array'])
+          if (source?.type !== 'array') break
+          if (n.type === 'dateGrid' && input.range && !['month','twoMonths'].includes(input.range.span))
+            fail('CALENDAR_SPAN',path+'/source','month or twoMonths',input.range.span,'Request a month range for a month grid.')
+          if (n.type === 'dateGrid' && n.month !== undefined && typeof n.month !== 'number') read(n.month,'month',['integer'])
+          const inner = {...scope,list:true,item:source.items}
+          const cells = n.type === 'dateGrid' ? 42 : n.days
+          const slots = n.slots ?? (n.type === 'dateGrid' ? 2 : 3)
+          if (n.chip) visit(n.chip,path+'/chip',inner,copies * cells * slots,depth+1)
+          if (n.type === 'dayColumns') {
+            if (n.item) visit(n.item,path+'/item',inner,copies * Math.min(source.maxItems, n.days * 4),depth+1)
+            if (n.empty) visit(n.empty,path+'/empty',{...scope,list:true},copies * n.days,depth+1)
           }
           break
         }

@@ -112,6 +112,7 @@ It is a soft guideline: nothing here blocks validation or publishing.
 - [Bounded history reports](history.md)
 - [Charts](charts.md)
 - [Fitted lists and Up Next](fitted-lists.md)
+- [Calendar views: ranges, month grids and day columns](calendar.md)
 - [Climate and Media controls](controls-proof.md)
 
 - [SDK overview](../overview.md), [current getting started](../getting-started.md), [presentation](../presentation.md), [extension packaging](../extension-packaging.md), [actions](../actions-and-permissions.md) and [developer tooling](../developer-tooling.md)
