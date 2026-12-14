@@ -5,6 +5,7 @@ import { checkBindings } from './semantics.ts'
 
 export type * from './types.ts'
 export type * from './scene-types.ts'
+export { measureSceneCost, sceneWithinBudget, scenesIn, type SceneCost } from './scene-semantics.ts'
 export { evaluateSceneNumber, sceneCoordinateLimit, sceneDevelopmentEnvelope, sceneSystemPaints } from './scene-expression.ts'
 // Extend the isolated registry only. Old providers can omit location entirely.
 export const standardRegistry = structuredClone(v2StandardCapabilities)
