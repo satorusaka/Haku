@@ -1,0 +1,97 @@
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import type { V3Node } from '@haku/contracts/v3'
+import { entries, fitPrefix, localDay, read, type Scope, type V3Environment } from './model.ts'
+import { itemTone } from './tones.ts'
+
+type ListNode = Extract<V3Node,{type:'fitList'}>
+type Props = {
+  node:ListNode
+  scope:Scope
+  env:V3Environment
+  path:string
+  complete:boolean
+  render:(node:V3Node, scope:Scope, path:string)=>ReactNode
+}
+
+export function FittedList({node,scope,env,path,complete,render}:Props) {
+  const root = useRef<HTMLDivElement>(null)
+  const heading = useRef<HTMLDivElement>(null)
+  const footer = useRef<HTMLDivElement>(null)
+  const today = localDay(env.now,env)
+  const listScope = {...scope,$list:{today}}
+  const available = Array.isArray(read(node.source,scope))
+  const rows = entries(node,listScope,env)
+  const limit = Math.min(rows.length,node.limit)
+  const empty = complete && rows.length === 0
+  const [fit,setFit] = useState({count:limit,compact:false,remaining:null as number|null,overflow:false})
+  const {count,compact,remaining,overflow} = fit
+  const japanese = env.locale.startsWith('ja')
+  const more = remaining === null
+    ? (japanese ? '一部のみ表示' : rows.length > count ? 'More items' : 'Coverage incomplete')
+    : japanese ? 'ほか' + remaining + '件' : remaining + ' more' +
+      (node.remainderNoun ? ' ' + node.remainderNoun[remaining === 1 ? 'one' : 'other'] : '')
+  const tones = complete && node.remainderBy
+    ? [...new Set(rows.slice(count).map(({row})=>read(node.remainderBy,row)))]
+      .filter((value):value is number=>typeof value === 'number' && Number.isInteger(value)).slice(0,8)
+    : []
+  useLayoutEffect(() => {
+    const box = root.current
+    const foot = footer.current
+    if (!box || !foot) return
+    function measure() {
+      if (!box || !foot) return
+      const items = Array.from(box.querySelectorAll<HTMLElement>(':scope > .hv3-entry'))
+      for (const item of items) item.hidden = false
+      foot.hidden = false
+      const reserved = foot.getBoundingClientRect().height
+      const height = box.getBoundingClientRect().height - (heading.current?.getBoundingClientRect().height ?? 0)
+      const measureVariant = (compact:boolean) => {
+        box.dataset.compact = String(compact)
+        return {...fitPrefix(items.map(x=>x.getBoundingClientRect().height),
+          height,reserved,rows.length,complete),compact}
+      }
+      const rich = measureVariant(false)
+      const minimal = rich.count < limit ? measureVariant(true) : rich
+      const selected = minimal.count > rich.count ? minimal : rich
+      Object.assign(box.dataset,{
+        compact:String(selected.compact),available:String(height),
+        footer:String(reserved),richCount:String(rich.count),minimalCount:String(minimal.count),
+        remaining:String(selected.remaining ?? 'unknown'),
+      })
+      items.forEach((item,index)=>{item.hidden = index >= selected.count})
+      foot.hidden = selected.remaining === 0
+      setFit(old => old.count === selected.count && old.remaining === selected.remaining &&
+        old.compact === selected.compact && old.overflow === selected.overflow ? old : selected)
+    }
+    measure()
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : undefined
+    observer?.observe(box)
+    document.fonts?.addEventListener('loadingdone',measure)
+    return () => {observer?.disconnect(); document.fonts?.removeEventListener('loadingdone',measure)}
+  },[rows.length,complete,limit,render])
+  if (!available) return <span role="status">Unavailable</span>
+  return <div className="hv3-list" ref={root} data-path={path} data-visible={empty ? 0 : count} data-total={rows.length}
+    data-coverage={complete ? 'complete' : 'partial'} data-overflow={empty ? false : overflow} data-compact={compact}
+    data-list-leading={!!node.leading}>
+    {node.leading && <div className="hv3-list-leading" ref={heading}>
+      {render(node.leading,listScope,path+'/leading')}
+      {!!node.emptyDay && complete && !empty && !rows.some(row=>row.key === today) &&
+        render(node.emptyDay,listScope,path+'/emptyDay')}
+    </div>}
+    {empty ? <div className="hv3-list-empty">{node.empty && render(node.empty,listScope,path+'/empty')}</div> :
+      <>
+        {rows.slice(0,limit).map(({row,key,heading},i)=><div className="hv3-entry" key={i} hidden={i>=count}>
+          {heading && node.heading && (!node.leading || key !== today) && <div className="hv3-heading">
+            {render(node.heading,row,path+'/heading')}
+          </div>}
+          {render(node.row,row,path+'/row')}
+        </div>)}
+        <div className="hv3-footer" ref={footer} hidden={remaining === 0}>
+          {tones.length > 0 && <span className="hv3-more-tones" aria-hidden="true">
+            {tones.map(tone=><i key={tone} style={{background:itemTone(tone,env)}}/>)}
+          </span>}
+          {overflow ? 'Unavailable' : more}
+        </div>
+      </>}
+  </div>
+}

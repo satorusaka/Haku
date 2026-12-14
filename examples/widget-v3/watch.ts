@@ -1,0 +1,14 @@
+import { clock, hand, line, mul, repeat, rotate, scene, stack, text, widget } from '@haku/sdk/v3'
+
+const watchFace = scene([100,100], [
+  repeat(60, i => rotate(mul(i,6),50,50,line(50,5,50,9,1,'accent'))),
+  hand(clock.hourAngle,28,5,'primary'),
+  hand(clock.minuteAngle,14,2,'primary'),
+], {equivalent:clock.shortTime,cadence:'minute'})
+
+export default widget('demo.watch', '1.0.0', 'Watch', [], {
+  '4x4': {padding:10,root:stack({axis:'vertical',align:'center',justify:'between',fill:true},
+    watchFace,
+    text(clock.shortTime,'label',{family:'mono',size:14,weight:'medium'}),
+  )},
+})

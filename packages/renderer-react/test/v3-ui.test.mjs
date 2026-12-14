@@ -1,0 +1,107 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { environment, entries, fitPrefix, formatValue, read } from '../src/v3/model.ts'
+import { IntentStream, resolvePolicy } from '../src/v3/stream.ts'
+
+test('v3 list fit preserves complete groups and reserves measured footer (document 14)', () => {
+  for (const [height, one, four] of [[120,4,2],[90,2,1]]) {
+    for (const [rows,count] of [[[38,22,22,22],one],[[38,38,38,38],four]]) {
+      assert.deepEqual(fitPrefix(rows,height,16), { count,remaining:4-count,overflow:false })
+    }
+  }
+  assert.equal(fitPrefix([38,22],120,16,6).remaining,4)
+  assert.equal(fitPrefix([38,22],120,16,6,false).remaining,null)
+  assert.equal(fitPrefix([38],10,16).overflow,true)
+})
+
+const env = environment('4x2',{ timeZone:'Asia/Singapore', now:Date.parse('2026-12-12T16:00:00Z') })
+const ref = ref => ({ref})
+
+test('v3 grouped lists keep ongoing items and omit exclusive ends at local midnight', () => {
+  const items = [
+    { start:'2026-12-12T23:00:00+08:00', end:'2026-12-13T00:00:00+08:00' },
+    { start:'2026-12-14T00:00:00+08:00', end:'2026-12-15T00:00:00+08:00' },
+    { start:'2026-12-12T23:00:00+08:00', end:'2026-12-13T02:00:00+08:00' },
+    { start:'2026-12-14T09:00:00+08:00', end:'2026-12-14T10:00:00+08:00' },
+  ]
+  items.push({...items[3], title:'Same start'})
+  const filtered = entries({source:ref('items'),where:ref('$item.keep')},
+    {items:[{keep:false},{keep:true},{keep:false}]},env)
+  assert.deepEqual(filtered.map(item=>item.row.$index),[1])
+  const result = entries({ source:ref('items'),end:ref('$item.end'),groupBy:ref('$item.start') },{items},env)
+  assert.deepEqual(result.map(x=>x.heading),[true,true,false,false])
+  assert.deepEqual(result.map(x=>x.row.$item),[items[2],items[1],items[3],items[4]])
+  assert.equal(formatValue({format:'time',value:ref('$item.start'),allDay:true},result[1].row,env),'All day')
+  assert.match(formatValue({format:'time',value:ref('$item.start')},result[2].row,{...env,hourCycle:'h12',locale:'en-US'}),/9:00 AM/)
+})
+
+test('v3 expressions resolve own fields only, preserve zero and respect digits and locale', () => {
+  const node = { value:ref('sensor.value'), unit:ref('sensor.unit'), digits:ref('$settings.digits') }
+  assert.equal(read(ref('sensor.toString'),{sensor:{}}),undefined)
+  assert.equal(formatValue(node,{sensor:{value:0}},env),'0')
+  assert.equal(formatValue(node,{sensor:{value:-18.3,unit:'°C'},$settings:{digits:2}},env),'-18.30 °C')
+  assert.equal(formatValue(node,{sensor:null},env),'—')
+  assert.equal(formatValue(node,{sensor:{value:22.8}}, {...env,locale:'de-DE'}),'22,8')
+})
+
+test('v3 policies are independently selected per allowed pair and fail closed', () => {
+  for (const send of ['release','continuous']) for (const feedback of ['confirmed','optimistic']) {
+    const requested = { send, feedback }
+    assert.deepEqual(resolvePolicy(requested,[requested]),requested)
+    assert.equal(resolvePolicy(requested,[]),undefined)
+    assert.deepEqual(resolvePolicy(requested),{send:'release',feedback:'confirmed'})
+  }
+})
+
+test('v3 stream retains only latest pending intent and enforces interval after acknowledgement', async () => {
+  const sent = []
+  let resolve,now=50,pending
+  const stream = new IntentStream(value=>new Promise(r=>{sent.push(value); resolve=r}),assert.fail,150,()=>now,
+    (run,ms)=>{ pending={run,ms}; return ()=>{pending=null} })
+  stream.queue(40)
+  now = 100
+  stream.queue(50)
+  stream.queue(70)
+  assert.deepEqual(sent,[40])
+  resolve()
+  await Promise.resolve()
+  assert.equal(pending.ms,100)
+  now = 200
+  pending.run()
+  assert.deepEqual(sent,[40,70])
+  stream.queue(80)
+  stream.dispose()
+  resolve()
+  await Promise.resolve()
+  assert.deepEqual(sent,[40,70])
+})
+
+test('v3 rejection cancels queued requests, stale streams cannot dispatch or emit errors', async () => {
+  for (const disposed of [true,false]) {
+    const sent = []
+    let reject,errors=0
+    const stream = new IntentStream(value=>new Promise((_,r)=>{sent.push(value);reject=r}),()=>errors++,0)
+    stream.queue(90)
+    stream.queue(100)
+    if (disposed) stream.dispose()
+    reject()
+    await Promise.resolve()
+    assert.deepEqual(sent,[90])
+    assert.equal(errors,disposed?0:1)
+  }
+})
+
+test('date-only rows use local civil dates and relative clock labels survive DST', () => {
+  const zone = environment('4x2',{ timeZone:'America/New_York', now:Date.parse('2026-03-07T23:30:00-05:00') })
+  const expired = { start:'2026-03-06', end:'2026-03-07' }
+  const allDay = { start:'2026-03-08', end:'2026-03-09' }
+  const timed = { start:'2026-03-08T09:00:00-04:00', end:'2026-03-08T10:00:00-04:00' }
+  const result = entries({
+    source:ref('items'),end:ref('$item.end'),groupBy:ref('$item.start'),sortBy:ref('$item.start'),
+  },{items:[timed,expired,allDay]},zone)
+  assert.deepEqual(result.map(row=>row.key),['2026-03-08','2026-03-08'])
+  assert.deepEqual(result.map(row=>row.row.$item),[allDay,timed])
+  assert.match(formatValue({format:'day',value:ref('$group.key')},result[0].row,zone),/Sun 8 Mar/)
+  assert.equal(formatValue({format:'relativeDay',value:ref('$group.key')},result[0].row,zone),'tomorrow')
+  assert.equal(formatValue({format:'relativeTime',value:ref('$item.start')},result[1].row,zone),'Tomorrow 09:00')
+})

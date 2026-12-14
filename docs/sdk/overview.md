@@ -1,5 +1,7 @@
 # Haku SDK
 
+See the [v3 UI contract](v3/README.md) for the isolated SDK redesign.
+
 **Preferred direction.** First-party and community extensions share the public SDK, component contracts, primitives, validation, and state model. First-party widgets should exercise public capabilities instead of relying on private presentation features. Trust and deployment policy can differ for executable adapters. Core infrastructure such as display pairing and authorization remains internal.
 
 Ordinary component authors choose standard templates or compose approved primitives using TypeScript builders. The builders generate versioned, serializable documents for the trusted renderer. Integration authors implement provider contracts that supply typed resources, events, and actions. An extension using existing capabilities might consist entirely of presentation documents, configuration, and assets.

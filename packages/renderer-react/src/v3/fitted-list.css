@@ -1,0 +1,18 @@
+/* Fitted collections reserve headings and a footer independently of row content. */
+.hv3 .hv3-modifier[data-flex-content] { flex:1; flex-direction:column; min-height:0; align-self:stretch; align-items:stretch; }
+.hv3-list[data-list-leading="true"] .hv3-entry { padding-block-end:calc(2 * var(--u)); }
+.hv3-footer { white-space:nowrap; }
+.hv3 .hv3-list { display:flex; flex-direction:column; min-width:0; min-height:0; }
+.hv3-list > :is(.hv3-entry,.hv3-list-leading,.hv3-footer) { flex:none; }
+.hv3-list-leading { display:flex; flex-direction:column; align-items:start; gap:calc(2 * var(--u)); padding-bottom:calc(5 * var(--u)); }
+.hv3-list-empty { display:grid; place-items:center; flex:1; min-height:0; }
+.hv3-list[data-list-leading="true"] .hv3-footer { margin-block-start:auto; }
+.hv3-footer,.hv3-more-tones { display:flex; align-items:center; gap:calc(5 * var(--u)); }
+.hv3-more-tones { gap:calc(2 * var(--u)); }
+.hv3-more-tones > i { display:block; width:calc(3 * var(--u)); height:calc(10 * var(--u)); border-radius:2px; }
+.hv3 [data-op="tone"] [data-accent="true"] { color:var(--hv3-tone); }
+.hv3-entry > :is(.hv3-modifier,.hv3-row),
+.hv3-entry .hv3-modifier:not([data-op="frame"]) > :is(.hv3-modifier,.hv3-row) { width:100%; min-width:0; }
+.hv3-entry .hv3-modifier > .hv3-row > .hv3-column:last-child:not([data-fill]) { flex:0 0 auto; }
+.hv3-entry [data-arranged] > .hv3-value[data-sized="true"]:not([data-leading]) { line-height:inherit; }
+.hv3-entry .hv3-strip { margin-block:calc(1 * var(--u)); }

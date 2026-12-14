@@ -1,0 +1,143 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { startDatabase } from '../../../dev/v3/postgres.mjs'
+import { createServer } from '../dev/v3/api.mjs'
+import { fixtures } from '../dev/v3/fixtures.mjs'
+import readout from '../../../examples/widget-v3/readout.ts'
+import media from '../../../examples/widget-v3/media.ts'
+import climate from '../../../examples/widget-v3/climate.ts'
+import light from '../../../examples/widget-v3/light.ts'
+import calendar from '../../../examples/widget-v3/calendar.ts'
+import dimmer from '../../../examples/widget-v3/dimmer.ts'
+import tasks from '../../../examples/widget-v3/tasks.ts'
+
+const headers = { 'x-haku-format': '3', 'content-type': 'application/json' }
+const skip = process.env.V3_POSTGRES_TEST === '1' ? false : 'Set V3_POSTGRES_TEST=1 with local PostgreSQL binaries to run the private cluster.'
+
+test('development API rejects stale readers before touching PostgreSQL', async t => {
+  const app = createServer(null)
+  t.after(() => app.close())
+  for (const format of [undefined, '2', '4']) {
+    const response = await app.inject({ url: '/api/v3/revisions/active', headers: format ? { 'x-haku-format': format } : {} })
+    assert.equal(response.statusCode, 409)
+    assert.equal(response.json().code, 'CLIENT_UPDATE_REQUIRED')
+  }
+})
+
+test('isolated package import, development publication, grants and recovery', { skip }, async t => {
+  const db = startDatabase()
+  const catalog = structuredClone(fixtures)
+  let presentation = { issues: [], evidence: { inputDigest: "test" } }
+  let duringMeasurement
+  let app = createServer(db.pool, catalog, () => {
+    duringMeasurement?.()
+    return presentation
+  })
+  t.after(async () => { try { await app.close() } finally { await db.close() } })
+  const send = async (route, payload, status = 200) => {
+    const method = payload === undefined ? 'GET' : 'POST'
+    const result = await app.inject({ method, url: '/api/v3/' + route, headers, payload })
+    assert.equal(result.statusCode, status, route + ' ' + result.payload.slice(0, 400))
+    return result.json()
+  }
+  assert.deepEqual(await send('packages'), [])
+  const replica = startDatabase()
+  try {
+    assert.notEqual(replica.host, db.host)
+    await Promise.all([db, replica].map(async (cluster, index) => {
+      const { rows } = await cluster.pool.query("INSERT INTO demo.reports VALUES ('sentinel', jsonb_build_object('value',$1::int)) RETURNING report", [index])
+      assert.equal(rows[0].report.value, index)
+      assert.equal((await cluster.pool.query('SHOW listen_addresses')).rows[0].listen_addresses, '')
+    }))
+  } finally {
+    await replica.close()
+  }
+  assert.equal((await db.pool.query('SELECT current_user')).rows[0].current_user, 'haku_app')
+  await assert.rejects(db.pool.query('CREATE TABLE demo.forbidden (id int)'), /permission denied/)
+  await send('packages', { ...readout, formatVersion: 2 }, 422)
+  await send('packages', '{"formatVersion":3,"formatVersion":3}', 422)
+  const first = await send('packages', readout)
+  assert.deepEqual(await send('packages', readout), first)
+  await send('packages', { ...readout, title: 'Changed' }, 409)
+  for (const pkg of [light, dimmer, calendar, tasks, climate, media]) await send('packages', pkg)
+  const { registryDigest } = await send('handshake')
+  const packages = await send('packages')
+  await send('revisions', { key: readout.key, release: readout.release, footprint: '2x1', bindings: { sensor: 'temp' }, settings: {} }, 422)
+  const publish = (pkg, footprint, bindings, more = {}, status) => {
+    const { digest } = packages.find(item => item.manifest.key === pkg.key)
+    return send('revisions', { key: pkg.key, release: pkg.release, digest, registryDigest, footprint, bindings, settings: {}, ...more }, status)
+  }
+  const reading = await publish(readout, '2x1', { sensor: 'temp' })
+  assert.equal(reading.resources.sensor.report.value, 22.8)
+  presentation.issues = [{ severity: 'error', code: 'REQUIRED_OVERFLOW', hint: 'Choose a larger footprint.' }]
+  assert.equal((await publish(readout, '1x1', { sensor: 'temp' }, {}, 422)).code, 'REQUIRED_OVERFLOW')
+  presentation.issues = []
+  const accepted = presentation
+  presentation = null
+  await publish(readout, '2x1', { sensor: 'temp' }, {}, 503)
+  presentation = accepted
+  await publish(readout, '2x1', { sensor: 'temp' }, { evidence: { inputDigest: 'forged' } }, 422)
+  await publish(readout, '2x1', { sensor: 'temp' }, { digest: 'stale' }, 409)
+  await publish(readout, '2x1', { sensor: 'temp' }, { registryDigest: 'stale' }, 409)
+  await publish(readout, '2x1', { sensor: 'temp' }, { profile: 'production' }, 422)
+  await publish(readout, '2x1', { sensor: 'temp' }, { settings: { digits: 15 } }, 422)
+  await publish(readout, '4x4', { sensor: 'temp' }, {}, 422)
+  await publish(readout, '2x1', { sensor: 'power' }, {}, 422)
+  assert.deepEqual(await send('revisions/active'), reading)
+  const sensor = catalog.find(r=>r.id==='temp')
+  const valid = sensor.report
+  sensor.report = {...valid, value:'invalid'}
+  await publish(readout,'2x1',{sensor:'temp'},{},422)
+  sensor.report = valid
+  duringMeasurement = () => { sensor.report = {...valid,value:0} }
+  const drift = await publish(readout,'2x1',{sensor:'temp'},{},409)
+  assert.equal(drift.code,'STALE_MEASUREMENT')
+  duringMeasurement = undefined
+  sensor.report = valid
+  assert.deepEqual(await send('revisions/active'),reading)
+  const ac = await publish(climate,'4x4',{zone:'climate'})
+  const set = { revisionId:ac.revisionId,input:'zone',action:'setTarget' }
+  for (const target of [15,31,22.25]) await send('intents',{...set,args:{target}},422)
+  await send('intents',{...set,action:'setMode',args:{mode:'dry'}},422)
+  assert.equal((await send('intents',{...set,args:{target:22.5}})).resource.report.target,22.5)
+  const missing = await publish(climate,'4x2',{zone:'unset'})
+  await send('intents',{...set,revisionId:missing.revisionId,args:{target:20}},422)
+  const playing = await publish(media,'4x2',{player:'media'})
+  const player = {revisionId:playing.revisionId,input:'player'}
+  await send('intents',{...player,action:'play',args:{}},422)
+  assert.equal((await send('intents',{...player,action:'pause',args:{}})).resource.report.state,'paused')
+  assert.equal((await send('intents',{...player,action:'play',args:{}})).resource.report.state,'playing')
+  await send('intents',{...player,action:'seek',args:{position:249}},422)
+  assert.equal((await send('intents',{...player,action:'seek',args:{position:140}})).resource.report.position,140)
+  await send('intents',{...player,action:'setRepeat',args:{repeat:'one'}},422)
+  assert.equal((await send('intents',{...player,action:'setRepeat',args:{repeat:'all'}})).resource.report.repeat,'all')
+  const noSeek = await publish(media,'4x2',{player:'media-no-seek'})
+  await send('intents',{...player,revisionId:noSeek.revisionId,action:'seek',args:{position:120}},403)
+  const delayed = await publish(media,'4x2',{player:'media-delayed'})
+  await send('intents',{...player,revisionId:delayed.revisionId,action:'seek',args:{position:120}},422)
+  const powerOnly = await publish(light, '2x2', { device: 'power' })
+  const powerIntent = { revisionId: powerOnly.revisionId, input: 'device', action: 'setPower', args: { isOn: true } }
+  assert.deepEqual((await send('intents', powerIntent)).resource.report, { isOn: true })
+  await send('intents', { ...powerIntent, action: 'setLevel', args: { level: 40 } }, 403)
+  for (const pkg of [light, dimmer]) {
+    const id = pkg === light ? 'light' : 'dimmer'
+    const { revisionId } = await publish(pkg, '2x2', { device: id })
+    const intent = { revisionId, input: 'device', action: 'setLevel', args: { level: 0 } }
+    const result = await send('intents', intent)
+    assert.deepEqual(result.resource.report, { isOn: false, level: 0 })
+    await send('intents', { ...intent, args: { level: 101 } }, 422)
+    catalog.find(item => item.id === id).actions = []
+    await send('intents', intent, 403)
+    await publish(light, '1x1', { device: 'power' })
+    await send('intents', intent, 409)
+  }
+  const restricted = await publish(light, '1x1', { device: 'locked' })
+  catalog.find(item => item.id === 'locked').actions = ['setPower']
+  await send('intents', { revisionId: restricted.revisionId, input: 'device', action: 'setPower', args: { isOn: true } }, 403)
+  const partial = await publish(calendar, '4x2', { schedule: 'partial' })
+  assert.equal(partial.resources.schedule.complete, false)
+  const last = await publish(tasks, '4x2', { schedule: 'tasks' })
+  await app.close()
+  app = createServer(db.pool, catalog)
+  assert.deepEqual(await send('revisions/active'), last)
+})

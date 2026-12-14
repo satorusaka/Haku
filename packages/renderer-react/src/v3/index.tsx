@@ -1,0 +1,181 @@
+import { conditionMatches } from '@haku/contracts/v3'
+import { Grid, Modified, useFitting } from './layout-react.tsx'
+import { Component, useRef, type CSSProperties, type ReactNode } from 'react'
+import { typeAttributes } from './typography.ts'
+import type { V3Node } from '@haku/contracts/v3'
+import { standardRegistry } from '@haku/contracts/v3'
+import { namedIcons } from '../v2/icons.ts'
+import { NamedIconSvg } from '../v2/haku-icon.tsx'
+import { Disclosure } from './disclosure.tsx'
+import { Control } from './control.tsx'
+import { FittedList } from './fitted-list.tsx'
+import { itemTone } from './tones.ts'
+import { environment, formatValue, read, sceneClockCaption, sceneClockDemand, scenePaletteColors, type Scope, type V3Environment, type V3WidgetProps } from './model.ts'
+import { SceneRenderer } from './scene-renderer.tsx'
+import { deriveSceneClock } from './scene-time.ts'
+
+export type { V3Environment, V3Resource, V3Intent, V3WidgetProps } from './model.ts'
+export { sceneClockDemand } from './model.ts'
+
+type Context = V3WidgetProps & { env: V3Environment; hasClockCaption:boolean; scenePaints:Record<string,string> }
+
+class Boundary extends Component<{ children: ReactNode },{ failed:boolean }> {
+  state = { failed:false }
+  static getDerivedStateFromError() { return { failed:true } }
+  render() { return this.state.failed ? <span data-render-failed="true" role="status">Unavailable</span> : this.props.children }
+}
+
+function render(node: V3Node, scope: Scope, context: Context, key: number|string = 0, path = ''): ReactNode {
+  if (!conditionMatches(node.when,scope)) return null
+  const child = (n:V3Node,i:number,p:string) => render(n,scope,context,i,p)
+  if (node.modifiers?.length) return <Modified key={key} node={node} render={child} path={path} tone={index => itemTone(read(index,scope),context.env)}/>
+  const font = node.type === 'text' || node.type === 'value' ? node.typography : undefined
+  const common = {
+    'data-path':path, 'data-priority':node.priority, 'data-accent':node.accent,
+    ...typeAttributes(font),
+  }
+  switch (node.type) {
+    case 'more':
+      return <Disclosure key={key} label={node.label} active={!!context.env.active && context.variant!=='ambient'}>
+        {node.children.map((n,i)=>child(n,i,path+'/children/'+i))}
+      </Disclosure>
+    case 'disc':
+      return <span className="hv3-disc" key={key} {...common}>{child(node.content,0,path+'/content')}</span>
+    case 'rule':
+      return <span aria-hidden key={key} {...common} className="hv3-rule" data-axis={node.axis}/>
+    case 'progress': {
+      const value = read(node.value,scope), total = read(node.total,scope)
+      const at = read(node.at,scope)
+      const measured = typeof at === 'string' ? Date.parse(at) : NaN
+      const running = node.running === undefined || conditionMatches([node.running],scope)
+      const elapsed = running && Number.isFinite(measured) ? Math.max(0,(context.env.now-measured)/1000) : 0
+      const fraction = typeof value==='number' && typeof total==='number' && total>0 && value>=0
+        ? Math.min(1,(value+elapsed)/total) : undefined
+      return <div key={key} className="hv3-progress" {...common} role="progressbar" aria-label="Progress"
+        aria-valuenow={fraction===undefined ? undefined : Math.round(100*fraction)}>
+        <span style={{width:(fraction ?? 0)*100+'%'}}/>
+      </div>
+    }
+    case 'grid': return <Grid key={key} node={node} path={path} render={child} zoom={context.env.zoom}/>
+    case 'alternatives': return node.children.map((n,i)=>
+      <div key={path+'/'+i} className="hv3-choice" data-choice={i} hidden={i!==0}>{child(n,i,path+'/children/'+i)}</div>)
+    case 'row': case 'column':
+      return <div key={key} data-align={node.arrange?.align ?? node.align} data-justify={node.arrange?.justify}
+        data-fill={node.arrange?.fill} data-arranged={node.arrange ? true : undefined}
+        className={'hv3-'+node.type} {...common}
+        style={node.arrange?.gap===undefined ? undefined : {gap:'calc('+node.arrange.gap+' * var(--u))'}}>
+        {node.children.map((child,i) => render(child,scope,context,i,path+'/children/'+i))}
+      </div>
+    case 'image': {
+      const src = context.resolveAsset?.(read(node.source,scope))
+      return <div key={key} className="hv3-image" {...common}>
+        {src ? <img src={src} alt={node.label ?? ''}/> : child(node.fallback,0,path+'/fallback')}
+      </div>
+    }
+    case 'icon': {
+      const size = node.size===undefined ? '1.2em' : node.size*context.env.zoom/100
+      const paths = namedIcons[node.name]
+      return <NamedIconSvg key={key} {...common} label={node.label} width={size} height={size}
+        paths={read(node.filled,scope)===true ? paths.fill ?? paths.regular : paths.regular} />
+    }
+    case 'text': {
+      const value = read(node.text,scope)
+      return value == null ? null : <span key={key} className="hv3-text" data-role={node.role} data-lines={node.typography?.lines} {...common}
+        title={String(value)}>{String(value)}</span>
+    }
+    case 'value': {
+      const unit = node.unitStyle === 'compact' && read(node.unit,scope)
+      const actual = read(node.value,scope)
+      const smallUnit = typeof unit === 'string' && unit && typeof actual === 'number' && !(actual===0 && node.words?.zero!==undefined)
+      const formatted = formatValue(smallUnit ? {...node,unit:undefined} : node,scope,context.env)
+      const contentLength = formatted.length+(smallUnit ? unit.length : 0)
+      const compact = node.unitStyle==='compact'
+      return <span key={key} className="hv3-value" data-unit-style={node.unitStyle}
+        data-value-length={compact ? contentLength>=8 ? 'longer' : contentLength>=6 ? 'long' : undefined : undefined}
+        {...common}>
+        {compact ? <span className="hv3-number">{formatted}</span> : formatted}
+        {smallUnit && <small className="hv3-unit" {...typeAttributes(node.unitTypography)}>{unit}</small>}
+      </span>
+    }
+    case 'strip': {
+      const color = itemTone(read(node.index,scope),context.env)
+      return <span key={key} aria-hidden className="hv3-strip" style={{backgroundColor:color}}/>
+    }
+    case 'scene':
+      return <SceneRenderer key={key} scene={node} width={context.env.width} height={context.env.height}
+        paints={context.scenePaints} scope={scope} className="hv3-scene" decorative={'$control' in scope || (context.hasClockCaption &&
+          typeof node.equivalent==='object' && 'ref' in node.equivalent && node.equivalent.ref==='$clock.shortTime')}/>
+    case 'fitList': {
+      const resource = context.resources[node.source.ref.split('.')[0]!]
+      return <FittedList key={key} {...{node,scope,path}} env={context.env}
+        complete={resource?.availability === 'ready' && resource.complete}
+        render={(item,itemScope,itemPath)=>render(item,itemScope,context,itemPath,itemPath)}/>
+    }
+    case 'stepper': case 'button': case 'toggle': case 'range':
+      return <Control key={key} node={node} scope={scope} resource={context.resources[node.action.input]}
+        onIntent={context.env.active && context.variant !== 'ambient' ? context.onIntent : undefined}>
+        {(state,part) => part && node.type === 'stepper' && node[part]
+          ? render(node[part],{...scope,$control:state},context,0,path+'/'+part)
+          : part ? part === 'decrement' ? '−' : '+'
+          : node.type === 'range' && typeof state.value === 'boolean' && node.tapStyle
+          ? render(node.tapStyle,{...scope,$control:state},context,0,path+'/tapStyle')
+          : node.style && (node.type !== 'range' || typeof state.value !== 'boolean')
+          ? render(node.style,{...scope,$control:state},context,0,path+'/style')
+          : <span className="hv3-switch">{typeof state.value === 'boolean'
+            ? state.value ? 'On' : 'Off' : String(state.value ?? '—')}</span>}
+      </Control>
+    default: return <span key={key} role="status">Unavailable</span>
+  }
+}
+
+function Tree({root,scope,context}:{root:V3Node;scope:Scope;context:Context}) {
+  const index = context.manifest.layouts.findIndex(layout => layout.footprint === context.footprint)
+  const variant = context.variant ?? 'interactive'
+  const branch = context.manifest.layouts[index]?.[variant] ? variant : 'root'
+  return render(root,scope,context,0,'/layouts/'+index+'/'+branch)
+}
+
+/** The host has verified package digest, registry and validation before admission. */
+export function WidgetV3(props: V3WidgetProps) {
+  const article = useRef<HTMLElement>(null)
+  useFitting(article)
+  const { manifest, footprint, resources, variant, registry = standardRegistry } = props
+  const layout = manifest.layouts.find(x => x.footprint === footprint)
+  if (!layout) return <span role="status">Unsupported size</span>
+  const env = environment(footprint,props.env)
+  const needsSceneClock=sceneClockDemand(manifest,footprint,variant ?? 'interactive')!==undefined
+  const clock=needsSceneClock ? deriveSceneClock(env.sceneNow ?? env.now,env.timeZone,env.locale,env.hourCycle) : undefined
+  const hasClockCaption=sceneClockCaption(manifest,footprint,variant ?? 'interactive')
+  const scenePaints=scenePaletteColors(manifest.palette,env.theme,env.tinted,env.keyColor)
+  const scope: Scope = { $env: env, $clock:clock, $settings: Object.fromEntries(Object.entries(manifest.settings)
+    .map(([name,setting]) => [name,props.settings?.[name] ?? setting.default])) }
+  let stale = false
+  for (const [alias,input] of Object.entries(manifest.inputs)) {
+    const resource = resources[alias]
+    if (resource && (resource.capability !== input.capability || !Object.hasOwn(registry,input.capability))) {
+      return <span role="status">Incompatible binding</span>
+    }
+    stale ||= resource?.availability === 'stale'
+    scope[alias] = resource?.availability === 'unavailable' ? undefined : resource?.report
+  }
+  const accent = manifest.palette?.accent
+  const style = {
+    '--hv3-corner-scale': env.cornerScale ?? 1,
+    '--hv3-inset':layout.padding===undefined ? undefined : 'calc('+layout.padding+' * var(--hv3-unit))',
+    width: env.width, height: env.height, '--hv3-unit': env.zoom / 100 + 'px',
+    '--hv3-color': env.tinted && accent?.tinted === 'key' ? env.keyColor : accent?.[env.theme] ?? env.keyColor,
+    '--hv3-digits': Math.max(10, Math.min(24*env.zoom/100,env.width/5.1)) + 'px',
+  } as CSSProperties
+  const root = layout[variant ?? 'interactive'] ?? layout.root
+  return <article ref={article} className="hv3" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/'+(layout[variant ?? 'interactive'] ? variant ?? 'interactive' : 'root')} dir={env.direction} lang={env.locale} aria-label={manifest.title}
+    data-paint={layout.surface} data-surface={env.surface ?? 'solid'} data-shape={['toggle','range','button'].includes(root.type) && footprint.split('x').includes('1') ? 'capsule' : 'standard'}
+    style={style} data-theme={env.theme} data-font={env.font} data-tinted={env.tinted} data-footprint={footprint}
+    data-quiet={env.lowPower || env.reducedMotion} data-stale={stale}>
+    <Boundary key={[manifest.key,manifest.release,footprint,variant].join(':')}>
+      <Tree root={root} scope={scope} context={{...props,env,hasClockCaption,scenePaints}} />
+    </Boundary>
+    {stale && <span className="hv3-stale" role="status">Stale</span>}
+  </article>
+}
+export { inspectLayout } from './layout.ts'
+export { SceneRenderer, deriveSceneClock, type SceneRendererProps } from './scene-renderer.tsx'

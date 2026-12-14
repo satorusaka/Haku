@@ -1,0 +1,36 @@
+import { cell, flex, grid, icon, input, row, setting, stack, stepper, text, textSetting, value, when, widget } from '@haku/sdk/v3'
+import type { V3Action, V3Ref } from '@haku/sdk/v3'
+
+export const adjustmentSettings = { label: textSetting('Name','Living Room') }
+type AdjustmentInput = {
+  field: (name: 'target' | 'min' | 'max' | 'step' | 'unit') => V3Ref
+  action: (name: 'setTarget') => V3Action
+}
+
+export function numericAdjustment(zone: AdjustmentInput, unitLabel?: string, readoutSize = 32) {
+  const unit = zone.field('unit')
+  const typography = {size:readoutSize,weight:'thin'} as const
+  return stepper(zone.field('target'),zone.action('setTarget'),{
+    label:'Target',arg:'target',axis:'vertical',controls:'trailing',
+    domain:{min:zone.field('min'),max:zone.field('max'),step:zone.field('step')},
+    decrement:icon('minus',undefined,24),increment:icon('plus',undefined,24),
+    style:s=>stack({axis:'vertical',align:'start',justify:'center',gap:0},
+      text('Target','label',{size:13,weight:'regular'}),
+      ...(unitLabel === '°' ? [
+        when(value(s.value,{unit:'°',digits:1,typography}),{field:unit,equals:'°F',not:true}),
+        when(value(s.value,{unit:'°F',unitStyle:'compact',digits:1,typography}),{field:unit,equals:'°F'}),
+      ] : [value(s.value,{unit,typography})]),
+    ),
+  })
+}
+
+export function capacity() {
+  const zone = input('zone','demo.capacity.v1')
+  const target = numericAdjustment(zone,undefined,26)
+  const settings = {label:textSetting('Name','Storage')}
+  return widget('demo.storage','1.0.0','Storage',[zone],{
+    '4x2':grid([flex(),flex()],[flex()],[cell(1,1,row(
+      text(setting(settings,'label'),'title'), value(zone.field('current'),{unit:zone.field('unit')}),
+    )),cell(1,2,target)]),
+  },settings)
+}

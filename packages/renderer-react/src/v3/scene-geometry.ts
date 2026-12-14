@@ -1,0 +1,72 @@
+import { evaluateSceneNumber, sceneCoordinateLimit, type V3SceneCommand, type V3SceneNumber, type V3ScenePoint, type V3SceneTransform } from '@haku/contracts/v3'
+
+export type SceneResolver = (ref: string) => unknown
+
+/** Evaluate a bounded scene expression. Missing or invalid operands suppress geometry. */
+export function sceneNumber(value: V3SceneNumber, resolve: SceneResolver): number | undefined {
+  const result=evaluateSceneNumber(value,resolve)
+  return result===undefined||Math.abs(result)>sceneCoordinateLimit ? undefined : result
+}
+
+export function point(values: V3ScenePoint, resolve: SceneResolver): [number,number] | undefined {
+  const x=sceneNumber(values[0],resolve), y=sceneNumber(values[1],resolve)
+  return x===undefined || y===undefined ? undefined : [x,y]
+}
+
+function n(value:number) { return Number(value.toFixed(4)).toString() }
+function matrixNumber(value:number) { return Number(value.toFixed(10)).toString() }
+export function pathData(commands: V3SceneCommand[], resolve: SceneResolver): string | undefined {
+  const parts:string[]=[]
+  for (const command of commands) {
+    const op=command[0]
+    if (op==='Z') { parts.push('Z'); continue }
+    const values=command.slice(1).map(v=>sceneNumber(v as V3SceneNumber,resolve))
+    if (values.some(v=>v===undefined)) return undefined
+    parts.push(op+' '+(values as number[]).map(n).join(' '))
+  }
+  return parts.join(' ')
+}
+
+export function arcPath(cx:number,cy:number,r:number,start:number,sweep:number):string | undefined {
+  if (![cx,cy,r,start,sweep].every(Number.isFinite) || r<=0 || Math.abs(sweep)>360) return undefined
+  if (sweep===0) return ''
+  const rad=(angle:number)=>angle*Math.PI/180
+  const xy=(angle:number):[number,number]=>[cx+r*Math.cos(rad(angle)),cy+r*Math.sin(rad(angle))]
+  const [x1,y1]=xy(start)
+  const large=Math.abs(sweep)>180 ? 1 : 0
+  const dir=sweep>0 ? 1 : 0
+  if (Math.abs(sweep)===360) {
+    const [xm,ym]=xy(start+sweep/2)
+    return `M ${n(x1)} ${n(y1)} A ${n(r)} ${n(r)} 0 1 ${dir} ${n(xm)} ${n(ym)} A ${n(r)} ${n(r)} 0 1 ${dir} ${n(x1)} ${n(y1)}`
+  }
+  const [x2,y2]=xy(start+sweep)
+  return `M ${n(x1)} ${n(y1)} A ${n(r)} ${n(r)} 0 ${large} ${dir} ${n(x2)} ${n(y2)}`
+}
+
+type Matrix=[number,number,number,number,number,number]
+const IDENTITY:Matrix=[1,0,0,1,0,0]
+function multiply(a:Matrix,b:Matrix):Matrix {
+  return [a[0]*b[0]+a[2]*b[1],a[1]*b[0]+a[3]*b[1],a[0]*b[2]+a[2]*b[3],a[1]*b[2]+a[3]*b[3],a[0]*b[4]+a[2]*b[5]+a[4],a[1]*b[4]+a[3]*b[5]+a[5]]
+}
+export function transformMatrix(transforms:V3SceneTransform[],resolve:SceneResolver):string | undefined {
+  let matrix=IDENTITY
+  for (const transform of transforms) {
+    let next:Matrix
+    if (transform[0]==='translate') {
+      const x=sceneNumber(transform[1],resolve),y=sceneNumber(transform[2],resolve)
+      if (x===undefined||y===undefined) return undefined
+      next=[1,0,0,1,x,y]
+    } else if (transform[0]==='scale') {
+      const scale=sceneNumber(transform[1],resolve)
+      if (scale===undefined||scale<1/sceneCoordinateLimit) return undefined
+      next=[scale,0,0,scale,0,0]
+    } else {
+      const angle=sceneNumber(transform[1],resolve),x=sceneNumber(transform[2],resolve),y=sceneNumber(transform[3],resolve)
+      if (angle===undefined||x===undefined||y===undefined) return undefined
+      const c=Math.cos(angle*Math.PI/180),s=Math.sin(angle*Math.PI/180)
+      next=[c,s,-s,c,x-c*x+s*y,y-s*x-c*y]
+    }
+    matrix=multiply(next,matrix)
+  }
+  return `matrix(${matrix.map(matrixNumber).join(' ')})`
+}

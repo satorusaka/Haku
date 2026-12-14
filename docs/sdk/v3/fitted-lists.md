@@ -1,0 +1,27 @@
+# Fitted lists and Up Next
+
+[Visual baseline](https://linear.app/haku-displays/document/20-widget-visual-baselines-v2-parity-calendar-round-3-and-v3-tint-65287a89068b) · [Shared layout contract](README.md#layout-and-environment)
+
+The public SDK composes [Up Next and Deadlines](../../../examples/widget-v3/upcoming.ts) from the same event card. The row uses a stack, a categorical strip, title and optional location, and localized times. `modify` applies padding before the translucent accent background and clip. `tone(item.calendarIndex)` supplies one curated categorical paint to the clipped card and its accent text. The renderer uses the v3 key in tinted appearance. The type hierarchy and written content remain visible when colours converge.
+
+```ts
+fitList(source.field('events'), {
+  limit: 12,
+  end: item => item.end,
+  sortBy: item => item.start,
+  groupBy: item => item.start,
+  heading: day => value(day, { format: 'relativeDay' }),
+  leading: today => value(today, { format: 'day', accent: true }),
+  emptyDay: label('No more events'),
+  empty: label('No upcoming events'),
+  row: item => eventCard(item, false),
+  remainderBy: item => item.calendarIndex,
+  remainderNoun: { one: 'event', other: 'events' },
+})
+```
+
+The current-day heading uses the host’s civil date. When the list has a leading heading, ongoing intervals with an earlier start can appear under it and no duplicate day heading is shown. An empty-day label requires complete coverage and future rows. A complete empty feed keeps its date and centres its empty message. Date-only endpoints are interpreted as civil dates with an exclusive end. Timed endpoints use their instants. Day grouping and relative labels use the selected timezone. Time labels follow the host’s hour cycle. Stable equal-start order preserves the original report order.
+
+Fitting measures the header, whole rows, each row’s first group heading and the footer. If hiding optional locations allows another whole row, the list uses the compact version. A known, complete report shows the count of hidden rows and may show categorical ticks gathered from those rows. The SDK only knows the rows supplied by the current feed. Exact totals across overlapping sources need upstream deduplication by stable occurrence ID. Partial or stale coverage uses a qualitative footer. Tick colours are decorative and omitted from accessibility output.
+
+The browser proofs cover 2×2, 4×2, 4×4 and 4×6 using synthetic Round 3 reports at both zooms. The explicit states cover complete empty, long title and location, partial coverage and 12-hour formatting. Run `node packages/renderer-react/visual/v3-up-next.mjs` and find the generated captures in `examples/widget-v3/dist/evidence/calendar/`. Month, Two Months, Up Next + Month, Three Days and Week require date grids, event lanes and bounded range data. They remain outside this Up Next implementation.
