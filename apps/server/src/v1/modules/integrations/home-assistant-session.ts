@@ -6,6 +6,7 @@ import { HaRejected, HaSocket } from '../../../platform/home-assistant-socket.ts
 import { AdapterProtocolError } from './adapter-ingress.ts'
 import { dialAdapterSocket, resolveHomeAssistantHttp } from './adapter-socket.ts'
 import { readHttpImage } from './bounded-http.ts'
+import { HomeAssistantSignInRejected, homeAssistantAccessTokens, keepAliveMs } from './home-assistant-oauth.ts'
 import { controlAvailable, controlCapabilities, controlDomains, controlIcon, controlLevel, controlMode, controlNumber, controlPower, controlPress, controlReport, controlService, groupMembers } from './home-assistant-controls.ts'
 import type { AdapterSessionOutcome, AdapterSessionUpdate } from './external-session.ts'
 import { coverActs, coverPosition as cover, coverReport, coverService } from './home-assistant-covers.ts'
@@ -551,8 +552,18 @@ export async function connectHomeAssistant(
   socketOptions?: Parameters<typeof dialAdapterSocket>[3],
 ) {
   const { endpoint, credential, generation } = connection
-  const channel = new HaSocket(await dialAdapterSocket('home-assistant', endpoint, credential, socketOptions), credential)
+  // A sign-in's refresh token becomes an access token first, at this address only. A refused one throws
+  // HomeAssistantSignInRejected, which the caller reports as invalid credentials.
+  const tokens = homeAssistantAccessTokens(endpoint, credential, socketOptions)
+  const accessToken = await tokens.current(undefined, true)
+  const channel = new HaSocket(await dialAdapterSocket('home-assistant', endpoint, accessToken, socketOptions), accessToken)
   const lifetime = new AbortController()
+  // Home Assistant drops a refresh token unused for 90 days, and the WebSocket doesn't count as use, so a session that
+  // stays up renews now and then. A revoked sign-in ends the session as invalid credentials.
+  const keepAlive = tokens.signIn ? setInterval(() => {
+    tokens.current(lifetime.signal, true).catch(error => { if (error instanceof HomeAssistantSignInRejected) close('invalidCredentials') })
+  }, keepAliveMs) : undefined
+  keepAlive?.unref()
   const known = new Map<string, HomeAssistantResource>()
   const readable = new Set<string>()
   const pending = new Map<string, QueuedState>()
@@ -628,6 +639,7 @@ export async function connectHomeAssistant(
     stateTransitions.length = 0
     pendingEvents.length = 0
     clearTimeout(startupTimer)
+    clearInterval(keepAlive)
     clearInterval(refreshTimer)
     clearInterval(calendarTimer)
     clearTimeout(numericTimer)
@@ -1291,7 +1303,7 @@ export async function connectHomeAssistant(
     const match = /^\/api\/media_player_proxy\/([a-z0-9_]+\.[a-z0-9_]+)\?(cache=[A-Za-z0-9_-]{1,64})$/.exec(reference)
     if (!match || match[1] !== entity || mediaReport(resource.state).artwork !== reference) return undefined
     const { url, lookup } = await resolveHomeAssistantHttp(endpoint, '/api/media_player_proxy/' + entity, '?' + match[2], socketOptions)
-    return readHttpImage(url, { limit: artworkLimitBytes, lookup, headers: { Authorization: 'Bearer ' + credential }, signal: AbortSignal.any([signal, lifetime.signal]) })
+    return readHttpImage(url, { limit: artworkLimitBytes, lookup, headers: { Authorization: 'Bearer ' + await tokens.current(signal) }, signal: AbortSignal.any([signal, lifetime.signal]) })
   }
 
   void initialize()

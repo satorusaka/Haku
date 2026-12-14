@@ -3,6 +3,7 @@ import {
   Add01Icon,
   AlertCircleIcon as CircleAlertIcon,
   ArrowRight02Icon,
+  ArrowUpRight01Icon,
   Home01Icon as HomeIcon,
   InformationCircleIcon,
   PuzzleIcon as PackageIcon,
@@ -29,6 +30,10 @@ import { useMediaQuery } from "@/shell/use-media-query"
 import { StatusBadge } from "@/shell/status-badge"
 import { integrationKeys, refreshIntegrations } from "./data"
 import { AdapterSettingsFields, adapterSettingsInput, invalidAdapterSetting, TestableAddress } from "./adapter-settings"
+import {
+  clearHomeAssistantSignInDraft, homeAssistantSignInOutcome, readHomeAssistantSignInDraft, useHomeAssistantSignIn, withoutSignInOutcome,
+  type HomeAssistantSignInDraft,
+} from "./home-assistant-sign-in"
 
 const providers = [
   { kind: "home-assistant", title: "Home Assistant", detail: "Connect lights from a Home Assistant server.", icon: HomeIcon },
@@ -46,6 +51,18 @@ export default function AddIntegration() {
   const requestedRuntime = runtimes.find(extension => extension.id === params.get("extension"))
   const trigger = useRef<HTMLElement | null>(null)
   const phone = useMediaQuery("(width < 768px)")
+  // Back from Home Assistant without a connection: reopen its form as the Owner left it, saying what went wrong.
+  const [returned, setReturned] = useState(() => {
+    const outcome = homeAssistantSignInOutcome(params)
+    const draft = readHomeAssistantSignInDraft()
+    return outcome && !outcome.ok ? { outcome: outcome.text, draft: draft?.integrationId ? null : draft } : null
+  })
+  useEffect(() => {
+    if (!params.has("homeAssistant")) return
+    if (returned) { setKind("home-assistant"); setOpen(true) }
+    clearHomeAssistantSignInDraft()
+    setParams(withoutSignInOutcome(params), { replace: true })
+  }, [params, returned, setParams])
 
   // Set up connection on an extension's page (K9) lands here with that extension's form open.
   useEffect(() => {
@@ -99,9 +116,11 @@ export default function AddIntegration() {
       </Alert>
     </div>
     {kind && <Connect key={runtime?.id ?? kind} kind={kind} runtime={runtime ?? undefined} phone={phone} open={open} onOpenChange={setOpen}
+      returned={kind === "home-assistant" ? returned ?? undefined : undefined}
       finalFocus={() => trigger.current as HTMLButtonElement | null} onDismissed={() => {
         setKind(null)
         setRuntime(null)
+        setReturned(null)
         if (params.has("extension")) setParams({}, { replace: true })
       }} />}
   </LiveShell>
@@ -120,10 +139,12 @@ export function validEndpoint(endpoint: string, homeAssistant: boolean) {
 /** The address that runs an installed extension's code on this server (ADR-041). */
 export const runtimeAddress = (extension: InstalledExtension) => `haku-runtime://${extension.manifest.id}`
 
-function Connect({ kind, runtime, phone, open, onOpenChange, finalFocus, onDismissed }: {
+function Connect({ kind, runtime, returned, phone, open, onOpenChange, finalFocus, onDismissed }: {
   kind: ConnectionKind
   /** An installed extension whose code runs on the server: no address, token or extension to choose. */
   runtime?: InstalledExtension
+  /** Home Assistant's form, back from a sign-in that didn't add the connection. */
+  returned?: { outcome: string; draft: HomeAssistantSignInDraft | null }
   phone: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -144,7 +165,12 @@ function Connect({ kind, runtime, phone, open, onOpenChange, finalFocus, onDismi
   // The name may stay empty: Haku names the connection after its provider, such as Home Assistant's location.
   const [config, setConfig] = useState<ConnectionConfig>(runtime
     ? { kind, name: "", endpoint: runtimeAddress(runtime), extensionId: runtime.id }
-    : { kind, name: "", endpoint: "", credential: "" })
+    : { kind, name: returned?.draft?.name ?? "", endpoint: returned?.draft?.endpoint ?? "", credential: "" })
+  // Home Assistant signs in on its own login page by default; a long-lived access token is the fallback.
+  const [method, setMethod] = useState<"sign-in" | "token">("sign-in")
+  const signingIn = homeAssistant && method === "sign-in"
+  const signIn = useHomeAssistantSignIn()
+  const [returnedOutcome, setReturnedOutcome] = useState(returned?.outcome)
   // The linked extension's adapter settings, such as a service's API key.
   const [settings, setSettings] = useState<Record<string, string>>({})
   const linked = runtime ?? providers.find(item => item.id === config.extensionId)
@@ -152,7 +178,7 @@ function Connect({ kind, runtime, phone, open, onOpenChange, finalFocus, onDismi
   // ADR-025: writable connections start with device control on. The Owner can turn it off before saving.
   // A module that declares no actions has no controls, so its connection starts with device control off and doesn't ask.
   const controls = !runtime || runtime.manifest.runtime?.actions !== false
-  const [allowDeviceControl, setAllowDeviceControl] = useState(controls)
+  const [allowDeviceControl, setAllowDeviceControl] = useState(returned?.draft?.allowDeviceControl ?? controls)
   const client = useQueryClient()
   const create = useMutation({
     gcTime: 0,
@@ -170,10 +196,11 @@ function Connect({ kind, runtime, phone, open, onOpenChange, finalFocus, onDismi
   }
   const validName = !/[\p{Cc}\p{Cs}]/u.test(config.name)
   const validUrl = Boolean(runtime) || validEndpoint(normalized.endpoint, homeAssistant)
-  const validCredential = Boolean(runtime) || (Boolean(config.credential?.trim()) && !/[\p{Cc}\p{Cs}]/u.test(config.credential ?? ""))
-  const busy = create.isPending
+  const validCredential = Boolean(runtime) || signingIn || (Boolean(config.credential?.trim()) && !/[\p{Cc}\p{Cs}]/u.test(config.credential ?? ""))
+  // Leaving for Home Assistant's login page keeps the form busy until the browser goes.
+  const busy = create.isPending || signIn.isPending || signIn.isSuccess
   const added = create.data
-  const failure = create.error
+  const failure = create.error ?? signIn.error
   // Adding tests the connection first; only a failed test stops it, and says what to fix.
   const testResult = failure instanceof RequestError && failure.problem.code === "INTEGRATION_TEST_FAILED" ? failure.problem.testResult : undefined
   const testFailure = testResult ? {
@@ -188,6 +215,8 @@ function Connect({ kind, runtime, phone, open, onOpenChange, finalFocus, onDismi
   function change(field: "name" | "endpoint" | "credential" | "extensionId", value: string) {
     setConfig(current => ({ ...current, [field]: value }))
     create.reset()
+    signIn.reset()
+    setReturnedOutcome(undefined)
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -200,8 +229,10 @@ function Connect({ kind, runtime, phone, open, onOpenChange, finalFocus, onDismi
     const unset = invalidAdapterSetting(declared, settings)
     if (unset) return document.querySelector<HTMLInputElement>(`[name="adapter-setting-${unset.key}"]`)?.focus()
     pending.current = true
+    setReturnedOutcome(undefined)
     try {
-      await create.mutateAsync()
+      if (signingIn) await signIn.mutateAsync({ endpoint: normalized.endpoint, name: config.name, allowDeviceControl })
+      else await create.mutateAsync()
     } catch {
       // The mutation renders its Problem Details.
     } finally {
@@ -221,7 +252,9 @@ function Connect({ kind, runtime, phone, open, onOpenChange, finalFocus, onDismi
       <Button variant="jade" render={<Link to={`/integrations/${added.id}`} />}>Open integration<StudioIcon icon={ArrowRight02Icon} /></Button>
     </> : <>
       <Button variant="ghost" disabled={busy} onClick={() => onOpenChange(false)}>Cancel</Button>
-      <Button variant="jade" type="submit" form={formId} loading={busy}>{busy ? "Testing…" : "Add integration"}</Button>
+      {signingIn
+        ? <Button variant="jade" type="submit" form={formId} loading={busy}>Sign in with Home Assistant<StudioIcon icon={ArrowUpRight01Icon} /></Button>
+        : <Button variant="jade" type="submit" form={formId} loading={busy}>{busy ? "Testing…" : "Add integration"}</Button>}
     </>}>
     {!added && <form id={formId} onSubmit={event => void submit(event)} className="grid gap-4" noValidate>
       <Field invalid={submitted && !validName}>
@@ -244,13 +277,22 @@ function Connect({ kind, runtime, phone, open, onOpenChange, finalFocus, onDismi
         {submitted && !validUrl ? <FieldError match>{homeAssistant ? "Enter an HTTP or HTTPS base URL." : "Enter a WS or WSS endpoint."}</FieldError>
           : <FieldDescription>{homeAssistant ? "Plain HTTP is allowed only on your private network." : "Use WSS unless the server allows this private adapter host."}</FieldDescription>}
       </Field>
-      <Field invalid={submitted && !validCredential}>
+      {signingIn ? <Field>
+        <FieldLabel>Sign-in</FieldLabel>
+        <FieldDescription>You’ll sign in on your Home Assistant, then come back here. This browser needs to reach the address above. Haku keeps the sign-in encrypted until you revoke it in your Home Assistant profile.</FieldDescription>
+        <Button type="button" variant="link" size="sm" className="h-auto justify-self-start px-0" disabled={busy}
+          onClick={() => { setMethod("token"); signIn.reset(); setReturnedOutcome(undefined) }}>Use a long-lived access token instead</Button>
+      </Field> : <Field invalid={submitted && !validCredential}>
         <FieldLabel>{homeAssistant ? "Long-lived access token" : "Adapter token"}</FieldLabel>
         <Input ref={credential} type="password" value={config.credential ?? ""} onChange={event => change("credential", event.target.value)}
           autoComplete="off" maxLength={4096} disabled={busy} required />
         {submitted && !validCredential ? <FieldError match>Enter a valid token.</FieldError>
-          : <FieldDescription>Haku stores this token encrypted on the server.</FieldDescription>}
-      </Field>
+          : <FieldDescription>{homeAssistant
+            ? "Create one under Security in your Home Assistant profile. Haku stores it encrypted on the server."
+            : "Haku stores this token encrypted on the server."}</FieldDescription>}
+        {homeAssistant && <Button type="button" variant="link" size="sm" className="h-auto justify-self-start px-0" disabled={busy}
+          onClick={() => { setMethod("sign-in"); create.reset() }}>Sign in with Home Assistant instead</Button>}
+      </Field>}
       {!homeAssistant && providers.length > 0 && <Field>
         <FieldLabel id={extensionLabel}>Extension</FieldLabel>
         <Select items={[{ value: "", label: "None" }, ...providers.map(item => ({ value: item.id, label: item.manifest.title }))]}
@@ -275,8 +317,8 @@ function Connect({ kind, runtime, phone, open, onOpenChange, finalFocus, onDismi
           ? "Anyone using a paired display can operate the controls published for this connection. You can turn this off later."
           : "Published widgets show state only. You can turn device control on later from the integration page."}</FieldDescription>
       </Field>}
-      {(failure || testFailure) && <Alert variant="error" role="alert">
-        <StudioIcon icon={CircleAlertIcon} aria-hidden /><AlertTitle>{testFailure ?? problemMessage(failure)}</AlertTitle>
+      {(failure || testFailure || returnedOutcome) && <Alert variant="error" role="alert">
+        <StudioIcon icon={CircleAlertIcon} aria-hidden /><AlertTitle>{testFailure ?? (failure ? problemMessage(failure) : returnedOutcome)}</AlertTitle>
       </Alert>}
     </form>}
   </ResponsiveOverlay>

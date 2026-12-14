@@ -1,4 +1,4 @@
-import { AlertCircleIcon } from "@hugeicons/core-free-icons"
+import { AlertCircleIcon, ArrowUpRight01Icon } from "@hugeicons/core-free-icons"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useId, useRef, useState, type FormEvent } from "react"
 import { studioApi, type Integration } from "@/api/client"
@@ -14,10 +14,11 @@ import { useInstalledExtensions } from "@/features/extensions/data"
 import { validEndpoint } from "./add-integration"
 import { AdapterSettingsFields, adapterSettingsInput, invalidAdapterSetting, savedAdapterValues, TestableAddress } from "./adapter-settings"
 import { integrationKeys, refreshIntegrations } from "./data"
+import { useHomeAssistantSignIn } from "./home-assistant-sign-in"
 
 type EditableKind = "home-assistant" | "external"
 
-/** Home Assistant and external adapter connections can be renamed and moved; JSON connectors edit through their extension. */
+/** Home Assistant and external adapter connections can be renamed and moved. */
 export const editableConnection = (integration: Integration): integration is Integration & { kind: EditableKind } =>
   integration.kind === "home-assistant" || integration.kind === "external"
 
@@ -31,9 +32,14 @@ export const useIntegrationConnection = (integration: Integration) => useQuery({
 export function IntegrationAddressRow({ integration }: { integration: Integration }) {
   const connection = useIntegrationConnection(integration)
   if (!editableConnection(integration) || connection.data?.endpoint.startsWith("haku-runtime://")) return null
-  return <DetailRow label={integration.kind === "home-assistant" ? "Base URL" : "Adapter endpoint"} mono>
-    {connection.data?.endpoint ?? (connection.isError ? "Unavailable" : "Loading…")}
-  </DetailRow>
+  return <>
+    <DetailRow label={integration.kind === "home-assistant" ? "Base URL" : "Adapter endpoint"} mono>
+      {connection.data?.endpoint ?? (connection.isError ? "Unavailable" : "Loading…")}
+    </DetailRow>
+    {connection.data?.signedIn !== undefined && <DetailRow label="Sign-in">
+      {connection.data.signedIn ? "Signed in with Home Assistant" : "Long-lived access token"}
+    </DetailRow>}
+  </>
 }
 
 /**
@@ -63,7 +69,13 @@ export function EditIntegrationConnection({ integration, endpoint, phone, open, 
   const [form, setForm] = useState({ name: integration.name, endpoint, token: "" })
   const [submitted, setSubmitted] = useState(false)
   // The linked extension's adapter settings: plain ones start with their saved values, secrets start empty.
-  const saved = useIntegrationConnection(integration).data?.settings
+  const current = useIntegrationConnection(integration).data
+  const saved = current?.settings
+  // Home Assistant: Sign in with Home Assistant, or a long-lived access token, starting with the one it uses now.
+  const signedIn = homeAssistant && current?.signedIn === true
+  const [method, setMethod] = useState<"sign-in" | "token">(signedIn ? "sign-in" : "token")
+  const signingIn = homeAssistant && method === "sign-in"
+  const signIn = useHomeAssistantSignIn()
   const linked = (useInstalledExtensions().data ?? []).find(item => item.id === integration.extensionId)
   const declared = linked?.manifest.adapter?.settings ?? []
   const [settings, setSettings] = useState<Record<string, string> | null>(null)
@@ -75,13 +87,17 @@ export function EditIntegrationConnection({ integration, endpoint, phone, open, 
   const moved = address !== endpoint
   const validName = Boolean(name) && !/[\p{Cc}\p{Cs}]/u.test(name)
   const validUrl = runtime || validEndpoint(address, homeAssistant)
-  const validToken = token ? !/[\p{Cc}\p{Cs}]/u.test(token) : !moved
-  const unchanged = name === integration.name && !moved && !token && !settingsChanged
+  // Leaving a sign-in for a token needs the token.
+  const tokenRequired = moved || signedIn
+  const validToken = signingIn || (token ? !/[\p{Cc}\p{Cs}]/u.test(token) : !tokenRequired)
+  // A new address, or a switch from a token, signs in on Home Assistant's own page; a rename alone saves here.
+  const needsSignIn = signingIn && (moved || !signedIn)
+  const unchanged = name === integration.name && !moved && !(token && !signingIn) && !settingsChanged
   const reconnects = moved || Boolean(token) || settingsChanged
   const save = useMutation({
     gcTime: 0,
     mutationFn: () => studioApi.updateIntegration(integration.id, {
-      kind: integration.kind, name, endpoint: address, ...(token ? { credential: token } : {}),
+      kind: integration.kind, name, endpoint: address, ...(token && !signingIn ? { credential: token } : {}),
       ...(declared.length && (settingsChanged || moved) ? { settings: adapterSettingsInput(declared, values) } : {}),
     }),
     onSuccess: async result => {
@@ -100,6 +116,7 @@ export function EditIntegrationConnection({ integration, endpoint, phone, open, 
   function change(field: keyof typeof form, value: string) {
     setForm(current => ({ ...current, [field]: value }))
     save.reset()
+    signIn.reset()
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -111,10 +128,12 @@ export function EditIntegrationConnection({ integration, endpoint, phone, open, 
     if (!validToken) return tokenInput.current?.focus()
     const unset = invalidAdapterSetting(declared, values, saved, moved)
     if (unset) return document.querySelector<HTMLInputElement>(`[name="adapter-setting-${unset.key}"]`)?.focus()
-    if (unchanged) return onOpenChange(false)
+    if (unchanged && !needsSignIn) return onOpenChange(false)
     pending.current = true
     try {
-      await save.mutateAsync()
+      if (needsSignIn) {
+        await signIn.mutateAsync({ endpoint: address, name, integrationId: integration.id, allowDeviceControl: integration.allowDeviceControl })
+      } else await save.mutateAsync()
     } catch {
       // The dialog renders the server error so the Owner can retry.
     } finally {
@@ -122,6 +141,7 @@ export function EditIntegrationConnection({ integration, endpoint, phone, open, 
     }
   }
 
+  const busy = save.isPending || signIn.isPending || signIn.isSuccess
   const tokenLabel = homeAssistant ? "Long-lived access token" : "Adapter token"
   return <ResponsiveOverlay phone={phone} open={open} onOpenChange={next => { if (!pending.current) onOpenChange(next) }}
     onOpenChangeComplete={next => { if (!next) onDismissed() }} finalFocus={finalFocus}
@@ -131,44 +151,56 @@ export function EditIntegrationConnection({ integration, endpoint, phone, open, 
       ? "Point Haku at the same Home Assistant server at a new address. Its widgets keep their devices."
       : "Point Haku at the same adapter at a new address. Its widgets keep their resources."}
     footer={<>
-      <Button variant="ghost" disabled={save.isPending} onClick={() => onOpenChange(false)}>Cancel</Button>
-      <Button variant="jade" type="submit" form={formId} loading={save.isPending}>{reconnects ? "Test and save" : "Save"}</Button>
+      <Button variant="ghost" disabled={busy} onClick={() => onOpenChange(false)}>Cancel</Button>
+      {needsSignIn
+        ? <Button variant="jade" type="submit" form={formId} loading={busy}>Sign in with Home Assistant<StudioIcon icon={ArrowUpRight01Icon} /></Button>
+        : <Button variant="jade" type="submit" form={formId} loading={busy}>{reconnects ? "Test and save" : "Save"}</Button>}
     </>}>
     <form id={formId} noValidate onSubmit={event => void submit(event)} className="grid gap-4">
       <Field invalid={submitted && !validName}>
         <FieldLabel>Name</FieldLabel>
         <Input ref={nameInput} value={form.name} onChange={event => change("name", event.target.value)} maxLength={120}
-          disabled={save.isPending} required />
+          disabled={busy} required />
         {submitted && !validName && <FieldError match>Enter a connection name.</FieldError>}
       </Field>
       {!runtime && <>
       <Field invalid={submitted && !validUrl}>
         <FieldLabel>{homeAssistant ? "Base URL" : "Adapter endpoint"}</FieldLabel>
-        <TestableAddress label={homeAssistant ? "Base URL" : "Adapter endpoint"} value={form.endpoint} disabled={save.isPending}
+        <TestableAddress label={homeAssistant ? "Base URL" : "Adapter endpoint"} value={form.endpoint} disabled={busy}
           run={typed => studioApi.testIntegrationAddress({ kind: homeAssistant ? "home-assistant" : "external", endpoint: typed })}>
           <Input ref={endpointInput} type="url" value={form.endpoint} onChange={event => change("endpoint", event.target.value)}
             placeholder={homeAssistant ? "https://home-assistant.example" : "wss://adapter.example/haku"}
-            maxLength={2048} spellCheck={false} autoCapitalize="off" disabled={save.isPending} required />
+            maxLength={2048} spellCheck={false} autoCapitalize="off" disabled={busy} required />
         </TestableAddress>
         {submitted && !validUrl ? <FieldError match>{homeAssistant ? "Enter an HTTP or HTTPS base URL." : "Enter a WS or WSS endpoint."}</FieldError>
           : <FieldDescription>{homeAssistant
             ? "Use HTTPS, or plain HTTP with an IP address on your private network such as http://192.168.1.20:8123."
             : "Use WSS unless the server allows this private adapter host."}</FieldDescription>}
       </Field>
-      <Field invalid={submitted && !validToken}>
-        <FieldLabel>{tokenLabel}{!moved && <span className="text-haku-secondary"> (optional)</span>}</FieldLabel>
+      {signingIn ? <Field>
+        <FieldLabel>Sign-in</FieldLabel>
+        <FieldDescription>{!needsSignIn
+          ? "Signed in with Home Assistant. A new address signs in again there, because Haku never sends a saved sign-in to a different address."
+          : "You’ll sign in on your Home Assistant at this address, then come back here. This browser needs to reach it."}</FieldDescription>
+        <Button type="button" variant="link" size="sm" className="h-auto justify-self-start px-0" disabled={busy}
+          onClick={() => { setMethod("token"); signIn.reset() }}>Use a long-lived access token instead</Button>
+      </Field> : <Field invalid={submitted && !validToken}>
+        <FieldLabel>{tokenLabel}{!tokenRequired && <span className="text-haku-secondary"> (optional)</span>}</FieldLabel>
         <Input ref={tokenInput} type="password" value={form.token} onChange={event => change("token", event.target.value)}
-          autoComplete="off" maxLength={4096} disabled={save.isPending} required={moved} />
-        {submitted && !validToken ? <FieldError match>{moved ? "Enter the token again to use a new address." : "Enter a valid token."}</FieldError>
+          autoComplete="off" maxLength={4096} disabled={busy} required={tokenRequired} />
+        {submitted && !validToken ? <FieldError match>{moved ? "Enter the token again to use a new address." : signedIn && !token ? "Enter a token to use instead of the sign-in." : "Enter a valid token."}</FieldError>
           : <FieldDescription>{moved
             ? "Haku never sends a saved token to a different address, so enter it again."
+            : signedIn ? "Enter a token to use it instead of the Home Assistant sign-in, which Haku then ends."
             : "Leave this empty to keep the saved token, or enter a new one to replace it."}</FieldDescription>}
-      </Field>
+        {homeAssistant && <Button type="button" variant="link" size="sm" className="h-auto justify-self-start px-0" disabled={busy}
+          onClick={() => { setMethod("sign-in"); save.reset() }}>Sign in with Home Assistant instead</Button>}
+      </Field>}
       </>}
-      <AdapterSettingsFields declared={declared} values={values} saved={saved} moved={moved} submitted={submitted} disabled={save.isPending} extension={linked}
+      <AdapterSettingsFields declared={declared} values={values} saved={saved} moved={moved} submitted={submitted} disabled={busy} extension={linked}
         onChange={(key, value) => { setSettings({ ...values, [key]: value }); save.reset() }} />
-      {save.isError && <Alert variant="error" role="alert">
-        <StudioIcon icon={AlertCircleIcon} aria-hidden /><AlertTitle>{problemMessage(save.error, "edit-connection")}</AlertTitle>
+      {(save.isError || signIn.isError) && <Alert variant="error" role="alert">
+        <StudioIcon icon={AlertCircleIcon} aria-hidden /><AlertTitle>{problemMessage(save.error ?? signIn.error, "edit-connection")}</AlertTitle>
       </Alert>}
     </form>
   </ResponsiveOverlay>

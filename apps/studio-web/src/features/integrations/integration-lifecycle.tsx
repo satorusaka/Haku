@@ -13,12 +13,13 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input"
 import { integrationKeys, refreshIntegrations } from "./data"
 import { EditIntegrationConnection, editableConnection, useIntegrationConnection } from "./integration-connection"
+import { useHomeAssistantSignIn } from "./home-assistant-sign-in"
 
 const actions = {
   enable: { label: "Enable connection", description: "Haku reconnects to the provider. Its resources are available again when fresh data arrives." },
   disable: { label: "Disable connection", description: "Haku pauses the connection. Its resources are unavailable until it is enabled and reports fresh data." },
   rotate: { label: "Rotate token", description: "Haku verifies the new token with the original provider before saving it." },
-  retire: { label: "Retire connection", description: "Haku removes this connection, its saved token, and its resources. Adding the provider again creates a new connection." },
+  retire: { label: "Retire connection", description: "Haku removes this connection, its saved token or sign-in, and its resources. Adding the provider again creates a new connection." },
 } as const
 
 type Action = keyof typeof actions
@@ -37,6 +38,9 @@ export function IntegrationLifecycle({ integration, phone, fallbackFocus }: {
   const trigger = useRef<HTMLButtonElement | null>(null)
   const navigate = useNavigate()
   const client = useQueryClient()
+  // A Home Assistant connection that signed in signs in again on Home Assistant's page, rather than rotating a token.
+  const signIn = useHomeAssistantSignIn()
+  const signedIn = integration.kind === "home-assistant" && connection.data?.signedIn === true
 
   function show(next: Action, button: HTMLButtonElement) {
     if (next === "retire") void client.invalidateQueries({ queryKey: keys.spaces })
@@ -59,12 +63,18 @@ export function IntegrationLifecycle({ integration, phone, fallbackFocus }: {
     <Button variant="outline" onClick={event => show(toggle, event.currentTarget)}>
       <StudioIcon icon={PowerIcon} />{actions[toggle].label}
     </Button>
-    {!connection.data?.endpoint.startsWith("haku-runtime://") && <Button variant="outline" onClick={event => show("rotate", event.currentTarget)}>
+    {signedIn && connection.data && <Button variant="outline" loading={signIn.isPending || signIn.isSuccess} onClick={() => signIn.mutate({
+      endpoint: connection.data.endpoint, name: integration.name, integrationId: integration.id, allowDeviceControl: integration.allowDeviceControl,
+    })}>
+      <StudioIcon icon={Key01Icon} />Sign in again
+    </Button>}
+    {!signedIn && !connection.data?.endpoint.startsWith("haku-runtime://") && <Button variant="outline" onClick={event => show("rotate", event.currentTarget)}>
       <StudioIcon icon={Key01Icon} />Rotate token
     </Button>}
     <Button variant="destructive-outline" onClick={event => show("retire", event.currentTarget)}>
       <StudioIcon icon={Delete02Icon} />Retire connection
     </Button>
+    {signIn.isError && <p role="alert" className="w-full text-sm text-destructive-foreground">{problemMessage(signIn.error)}</p>}
     <p role="status" className={notice ? "w-full text-sm text-haku-secondary" : "sr-only"}>{notice}</p>
     {action && <ActionDialog key={action} action={action} integration={integration} phone={phone} open={open}
       onOpenChange={setOpen} onDone={message => {

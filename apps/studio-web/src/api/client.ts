@@ -217,6 +217,9 @@ export const studioApi = {
   setIntegrationRuntimeCertificate: (id: string, origin: string, fingerprint: string | null) =>
     apiV1(`${integrationPath(id)}/runtime/certificates`, v1IntegrationRuntimeCertificatePageSchema, { method: "PUT", body: { origin, fingerprint } }),
   /** Starts an OAuth sign-in for extension code (HAK-212): the provider URL to send the Owner to. */
+  /** Sign in with Home Assistant: the login page on the Owner's Home Assistant, for a new connection or one to sign in again. */
+  startHomeAssistantSignIn: (body: { endpoint: string; name?: string; integrationId?: string; allowDeviceControl?: boolean }) =>
+    apiV1("/integrations/home-assistant/sign-in", v1IntegrationRuntimeOAuthStartSchema, { method: "POST", body }),
   startIntegrationRuntimeOAuth: (id: string) =>
     apiV1(`${integrationPath(id)}/runtime/oauth`, v1IntegrationRuntimeOAuthStartSchema, { method: "POST" }),
   signOutIntegrationRuntimeOAuth: (id: string) => apiNoContent(`${integrationPath(id)}/runtime/oauth`, { method: "DELETE" }),

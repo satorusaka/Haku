@@ -12,7 +12,7 @@ export const kindLabel: Record<Integration["kind"], string> = {
   external: "External adapter",
 }
 
-/** An external adapter linked to an installed extension that runs on the server reads as that extension, like a JSON connector. */
+/** An external adapter linked to an installed extension that runs on the server reads as that extension. */
 export function useKindLabel() {
   const installed = useInstalledExtensions().data
   return (integration: Pick<Integration, "kind"> & { extensionId?: string | null }) =>

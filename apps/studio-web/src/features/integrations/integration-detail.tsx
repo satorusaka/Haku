@@ -35,6 +35,7 @@ import {
 import { IntegrationAddressRow } from "./integration-connection"
 import { IntegrationLifecycle } from "./integration-lifecycle"
 import { RuntimeStatusSection } from "./runtime-status"
+import { clearHomeAssistantSignInDraft, homeAssistantSignInOutcome, withoutSignInOutcome } from "./home-assistant-sign-in"
 
 export default function IntegrationDetail() {
   const { integrationId = "" } = useParams()
@@ -80,6 +81,13 @@ function IntegrationContent({ integration, heading, error }: {
   const policyButton = useRef<HTMLButtonElement>(null)
   const reconnect = useReconnectIntegration(integration.id)
   const active = params.get("tab") === "resources" ? "resources" : "overview"
+  // Back from Sign in with Home Assistant: say how it went once, then drop it from the address.
+  const [signInOutcome] = useState(() => homeAssistantSignInOutcome(params))
+  useEffect(() => {
+    if (!params.has("homeAssistant")) return
+    clearHomeAssistantSignInDraft()
+    setParams(withoutSignInOutcome(params), { replace: true })
+  }, [params, setParams])
   const cap = [...new Set(catalog.data?.filter(resource => resource.availability !== "retired").flatMap(resource => resource.capabilities) ?? [])]
   const policyAction = integration.allowDeviceControl ? "Turn off device control" : "Review device controls"
   const canChangePolicy = integration.allowDeviceControl || integration.kind === "home-assistant" ||
@@ -101,6 +109,7 @@ function IntegrationContent({ integration, heading, error }: {
           </MenuItem>
         </ActionMenu>}
       </div>
+      {signInOutcome && <Alert variant={signInOutcome.ok ? "success" : "error"} className="mt-3" role={signInOutcome.ok ? "status" : "alert"}>{signInOutcome.text}</Alert>}
       {error && <Alert variant="error" className="mt-3">Couldn’t refresh connection status.</Alert>}
       {reconnect.isError && <Alert variant="error" className="mt-3">{problemMessage(reconnect.error)}</Alert>}
       {reconnect.isSuccess && <p className="mt-2 text-sm text-haku-secondary" role="status">Reconnect requested. Status updates when the provider responds.</p>}
