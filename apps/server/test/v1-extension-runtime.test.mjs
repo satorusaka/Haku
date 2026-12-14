@@ -49,6 +49,7 @@ async function serve(tls, handler) {
 }
 
 let api, nas, apiTls, nasTls
+const cover = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')
 before(async () => {
   if (!hasOpenssl) return
   apiTls = certificate('api.example.com')
@@ -57,6 +58,11 @@ before(async () => {
     const json = value => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(value))
     if (req.url.startsWith('/stats')) json({ value: 42 })
     else if (req.url === '/echo') json({ received: JSON.parse(body) })
+    else if (req.url.startsWith('/cover.png')) {
+      // Cover art that needs the API key, like Jellyfin or Plex.
+      const authorized = new URL(req.url, 'https://x').searchParams.get('key') === sentinel
+      res.writeHead(authorized ? 200 : 401, { 'content-type': authorized ? 'image/png' : 'text/plain' }).end(authorized ? cover : 'no')
+    }
     else if (req.url.startsWith('/redirect')) res.writeHead(302, { location: 'https://elsewhere.example.com/' }).end()
     else if (req.url === '/token') {
       // An OAuth provider that rotates refresh tokens and refuses revoked ones.
@@ -244,6 +250,18 @@ test('a module reads a number setting as a number and a toggle as a boolean', as
   })
   try { assert.deepEqual((await runner.call('settings', [])).value, { every: 2.5, history: false, name: '7', unset: null }) }
   finally { runner.stop() }
+})
+
+test('a media report’s artwork is fetched under the module’s rules, and only an image is kept (HAK-210)', { skip: !hasOpenssl }, async () => {
+  const net = broker()
+  const signal = AbortSignal.timeout(5000)
+  assert.deepEqual(await net.image(`https://api.example.com/cover.png?key=${handle('apiKey')}`, signal), cover, 'a secret handle in the URL is filled in')
+  assert.equal(await net.image('https://api.example.com/cover.png?key=wrong', signal), undefined, 'a refused picture is no picture')
+  assert.equal(await net.image('https://api.example.com/info', signal), undefined, 'JSON is not a picture')
+  const refused = net.stats.refused
+  assert.equal(await net.image('https://elsewhere.example.com/cover.png', signal), undefined)
+  assert.equal(await net.image(`https://other.example.com/cover.png?key=${handle('apiKey')}`, signal), undefined, 'the key goes only where it may')
+  assert.equal(net.stats.refused, refused + 2)
 })
 
 test('the request checker limits rates and requests in flight', { skip: !hasOpenssl }, async () => {

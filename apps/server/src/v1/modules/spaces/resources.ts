@@ -16,13 +16,14 @@ type ResourceSummary = {
 }
 
 type ResourceRow = Omit<ResourceSummary, 'availability'> & {
-  kind: string; partOf: string | null; order: number | null; retired: boolean; enabled: boolean; resourceEnabled: boolean; connected: boolean; generation: string | null
+  servesArtwork: boolean; partOf: string | null; order: number | null; retired: boolean; enabled: boolean; resourceEnabled: boolean; connected: boolean; generation: string | null
 }
 type CatalogRow = ResourceRow & { disabledAt: Date | null; publishedWidgetCount: number }
 type AvailableRow = ResourceRow & { integrationName: string; icon: string | null }
 export type ResourceFilter = { q?: string; capability?: string; values?: boolean }
 
-const resourceSummary = `resource.id, resource.integration_id AS "integrationId", integration.kind, resource.label, resource.capabilities,
+const resourceSummary = `resource.id, resource.integration_id AS "integrationId",
+  (integration.kind = 'home-assistant' OR integration.endpoint LIKE 'haku-runtime://%') AS "servesArtwork", resource.label, resource.capabilities,
   integration.write_policy_id IS NOT NULL AS "allowDeviceControl",
   resource.retired_at IS NOT NULL AS retired, integration.enabled, resource.enablement_id IS NOT NULL AS "resourceEnabled",
   integration.status = 'ready' AS connected, integration.connection_generation AS generation,
@@ -38,7 +39,7 @@ const publishedWidgetCount = `(
   WHERE binding.resource_id = resource.id AND NOT display.archived
 ) AS "publishedWidgetCount"`
 
-function presentResource<Row extends ResourceRow>({ retired, enabled, resourceEnabled, connected, generation, partOf, order, kind, ...resource }: Row, observations?: ObservationCache, withValues = false, units: V1HouseholdFormats['units'] = 'auto', artworkRoute?: ArtworkRoute) {
+function presentResource<Row extends ResourceRow>({ retired, enabled, resourceEnabled, connected, generation, partOf, order, servesArtwork, ...resource }: Row, observations?: ObservationCache, withValues = false, units: V1HouseholdFormats['units'] = 'auto', artworkRoute?: ArtworkRoute) {
   let availability: ResourceSummary['availability'] = retired ? 'retired' : 'unavailable'
   const values: Record<string, unknown> = {}
   if (observations && enabled && resourceEnabled && !retired) {
@@ -46,7 +47,7 @@ function presentResource<Row extends ResourceRow>({ retired, enabled, resourceEn
       const value = observations.read(resource.integrationId, generation, resource.id, capability, connected)
       if (value.availability === 'ready') availability = 'ready'
       else if (value.availability === 'stale' && availability !== 'ready') availability = 'stale'
-      if (withValues && value.availability !== 'unavailable') values[capability] = studioValue(capability, convertReport(capability, value.value, units), resource.id, kind, artworkRoute)
+      if (withValues && value.availability !== 'unavailable') values[capability] = studioValue(capability, convertReport(capability, value.value, units), resource.id, servesArtwork, artworkRoute)
     }
   }
   // A part names its device's resource while the catalog lists the device (ADR-036).
@@ -57,8 +58,8 @@ function presentResource<Row extends ResourceRow>({ retired, enabled, resourceEn
  * A report as Studio's editor preview shows it. Media artwork is the provider's own reference, so the preview gets
  * the Space's artwork route instead, which the server resolves through the connection as it does for displays.
  */
-function studioValue(capability: string, value: unknown, resourceId: string, kind: string, artworkRoute?: ArtworkRoute) {
-  return displayReport(capability, value, resourceId, kind === 'home-assistant' && artworkRoute !== undefined, artworkRoute)
+function studioValue(capability: string, value: unknown, resourceId: string, servesArtwork: boolean, artworkRoute?: ArtworkRoute) {
+  return displayReport(capability, value, resourceId, servesArtwork && artworkRoute !== undefined, artworkRoute)
 }
 
 function likePattern(text: string) {

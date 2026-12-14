@@ -34,7 +34,8 @@ type Binding = {
   capability: string | null
   actions: string[]
   allowsControl: boolean
-  kind: string
+  /** Home Assistant and extension code fetch media artwork for displays; other adapters can't (HAK-132, HAK-210). */
+  servesArtwork: boolean
 }
 
 async function readAuthorizedBindings(db: PoolClient, displayId: string, revisionId: string) {
@@ -44,7 +45,8 @@ async function readAuthorizedBindings(db: PoolClient, displayId: string, revisio
       integration.id AS "integrationId", resource.capabilities,
       (integration.enabled AND resource.enablement_id IS NOT NULL) AS enabled,
       integration.status = 'ready' AS connected, integration.connection_generation AS generation,
-      binding.capability, binding.actions, integration.write_policy_id IS NOT NULL AS "allowsControl", integration.kind
+      binding.capability, binding.actions, integration.write_policy_id IS NOT NULL AS "allowsControl",
+      (integration.kind = 'home-assistant' OR integration.endpoint LIKE 'haku-runtime://%') AS "servesArtwork"
     FROM haku_v1.display_revision_bindings AS binding
     JOIN haku_v1.resources AS resource ON resource.id = binding.resource_id AND resource.retired_at IS NULL
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id AND integration.retired_at IS NULL
@@ -111,7 +113,7 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
           : undefined
         // Displays load media artwork from the server, never from the provider (HAK-132). The Overview loads it with the Owner's session.
         const state = read?.value
-          ? inUnits(capability, { ...read, value: displayReport(capability, read.value, binding!.resourceId, binding!.kind === 'home-assistant', artworkRoute) } as V1RuntimeInputState)
+          ? inUnits(capability, { ...read, value: displayReport(capability, read.value, binding!.resourceId, binding!.servesArtwork, artworkRoute) } as V1RuntimeInputState)
           : read
         inputs.push([inputKey, state ?? unavailableObservation])
         // Controls work only on a fresh report from a resource whose integration allows device control (ADR-025).
