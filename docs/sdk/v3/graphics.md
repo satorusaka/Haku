@@ -38,8 +38,14 @@ Either way, `sceneSize.width` and `sceneSize.height` (`$scene.width`, `$scene.he
 ```ts
 const pitch = mul(8, sceneSize.unit)
 repeat({ count: add(div(sceneSize.height, pitch), 1), max: 120 },
-  i => rect(0, mul(i, pitch), sceneSize.width, mul(6, sceneSize.unit), 'accent'))
+  i => rect(0, mul(i, pitch), sceneSize.width, mul(6, sceneSize.unit), 'levelStrong'))
 ```
+
+### Dashes and control paints
+
+Lines, arcs and stroked paths accept `dash`: up to eight alternating drawn and gap lengths, each a scene number, so `[mul(4, sceneSize.unit), mul(4, sceneSize.unit)]` stays true at every zoom. A missing or negative length draws the stroke solid.
+
+System paints include `level`, `levelStrong` and `levelFaint`: the lit edge and the strong and faint tints of a filled amount, matching v2 level controls in dark, light and tinted modes. Use them for drawn controls instead of `accent` with opacity.
 
 ## Serialized shape
 
@@ -67,7 +73,7 @@ The [Blind example](../../../examples/widget-v3/blind.ts) uses a scene inside a 
 - `mapClamp(coalesce(control.draft, control.target), 0, 100, height, 0)` places the intention line. With 30% actual and 80% draft, the clip covers 70% of the drawing and the line is 20% of the way down. The line is omitted when both draft and target are missing.
 - Stop is a sibling button in the header, shown when the report advertises Stop support and says Opening or Closing. A Stop activation has its own authorization and command.
 
-The matched-pitch review renders both footprints at 75% and 100%. The candidate reserves header space even while the blind is stationary, so the drawing and position targets begin below the title. Both footprints share one fill scene, so the drawing follows the pointer coordinates of the tile it is in. The v2 reference draws uniformly spaced slats from the top of both tiles and uses a dashed line after release. Slats keep v2's 8-unit pitch, so the taller tile shows more of them. Both target states use a solid line. A small surface behind the readout keeps the positions legible when an edge crosses the numbers. See the [example verification guide](../../../examples/widget-v3/README.md#verify-the-examples) for the comparison boards.
+The matched-pitch review renders both footprints at 75% and 100%. The candidate reserves header space even while the blind is stationary, so the drawing and position targets begin below the title. Both footprints share one fill scene, so the drawing follows the pointer coordinates of the tile it is in. The v2 reference draws uniformly spaced slats from the top of both tiles Slats keep v2's 8-unit pitch, so the taller tile shows more of them. After release the target is a dashed, dimmer line; under the finger it is solid. Slats use the level paints. A small surface behind the readout keeps the positions legible when an edge crosses the numbers. See the [example verification guide](../../../examples/widget-v3/README.md#verify-the-examples) for the comparison boards.
 
 ## Current slice and limits
 

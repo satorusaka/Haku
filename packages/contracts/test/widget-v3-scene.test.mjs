@@ -161,3 +161,15 @@ test('expression repeat counts are bounded by a literal max and charged at it', 
   assert.equal(produce(nested)?.code,'COST_LIMIT')
   assert.equal(produce({...pitch,count:op('div',ref('$scene.depth'),8)})?.code,'FIELD_MISSING')
 })
+
+test('dashed strokes and level paints validate', () => {
+  const dashed = {...line,paint:'level',dash:[4,op('mul',2,ref('$scene.unit'))]}
+  assert.deepEqual(validateManifest(manifest(oneMark(dashed))),[])
+  assert.deepEqual(validateManifest(manifest(oneMark({type:'rect',x:0,y:0,width:10,height:10,fill:'levelStrong'}))),[])
+  const produce = mark => validateManifest(manifest(oneMark(mark)))[0]
+  assert.equal(produce({...dashed,dash:[]})?.code,'INVALID_SHAPE')
+  assert.equal(produce({...dashed,dash:[1,2,3,4,5,6,7,8,9]})?.code,'INVALID_SHAPE')
+  assert.deepEqual([produce({...dashed,dash:[-1]})?.code,produce({...dashed,dash:[-1]})?.path],['DOMAIN_MISMATCH',rootPath+'/marks/0/dash/0'])
+  assert.equal(produce({type:'rect',x:0,y:0,width:10,height:10,fill:'accent',dash:[2]})?.code,'UNKNOWN_FIELD')
+  assert.equal(produce({type:'path',commands:[['M',0,0],['L',5,5]],fill:'accent',dash:[2]})?.code,'INVALID_PAINT')
+})

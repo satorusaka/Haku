@@ -54,10 +54,12 @@ export function scene(size:readonly [number,number] | 'fill', marks:V3SceneMark[
     ...(options.unit ? {unit:options.unit}:{}), ...(options.cadence ? {cadence:options.cadence}:{}),
     ...(options.paints ? {paints:options.paints}:{}), ...(options.clips ? {clips:options.clips}:{})}) as Scene
 }
-export const line = (x1:V3SceneNumber,y1:V3SceneNumber,x2:V3SceneNumber,y2:V3SceneNumber,stroke:V3SceneNumber=1,paint='primary'):V3SceneMark =>
-  record({type:'line',from:[x1,y1],to:[x2,y2],stroke,paint}) as V3SceneMark
-export const arc = (center:Point,radius:V3SceneNumber,start:V3SceneNumber,sweep:V3SceneNumber,paint='primary',stroke:V3SceneNumber=1):V3SceneMark =>
-  record({type:'arc',center:[...center],radius,start,sweep,paint,stroke}) as V3SceneMark
+export type StrokeStyle = { cap?: 'round' | 'butt' | 'square'; dash?: V3SceneNumber[] }
+const strokeStyle = (style:StrokeStyle={}) => ({...(style.cap ? {cap:style.cap}:{}), ...(style.dash ? {dash:[...style.dash]}:{})})
+export const line = (x1:V3SceneNumber,y1:V3SceneNumber,x2:V3SceneNumber,y2:V3SceneNumber,stroke:V3SceneNumber=1,paint='primary',style?:StrokeStyle):V3SceneMark =>
+  record({type:'line',from:[x1,y1],to:[x2,y2],stroke,paint,...strokeStyle(style)}) as V3SceneMark
+export const arc = (center:Point,radius:V3SceneNumber,start:V3SceneNumber,sweep:V3SceneNumber,paint='primary',stroke:V3SceneNumber=1,style?:StrokeStyle):V3SceneMark =>
+  record({type:'arc',center:[...center],radius,start,sweep,paint,stroke,...strokeStyle(style)}) as V3SceneMark
 export const rect = (x:V3SceneNumber,y:V3SceneNumber,width:V3SceneNumber,height:V3SceneNumber,fill:string,radius?:V3SceneNumber):V3SceneMark =>
   record({type:'rect',x,y,width,height,fill,...(radius===undefined?{}:{radius})}) as V3SceneMark
 export const circle = (center:Point,radius:V3SceneNumber,fill:string):V3SceneMark =>

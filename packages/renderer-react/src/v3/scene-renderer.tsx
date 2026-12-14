@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { sceneSystemPaints, type V3Scene, type V3SceneClip, type V3SceneMark, type V3ScenePaint, type V3SceneTransform } from '@haku/contracts/v3'
-import { arcPath, pathData, point, repeatCount, sceneNumber, sceneViewport, transformMatrix, type SceneResolver } from './scene-geometry.ts'
+import { arcPath, dashArray, pathData, point, repeatCount, sceneNumber, sceneViewport, transformMatrix, type SceneResolver } from './scene-geometry.ts'
 export { sceneViewport } from './scene-geometry.ts'
 export { deriveSceneClock } from './scene-time.ts'
 
@@ -16,7 +16,7 @@ export type SceneRendererProps = {
   unit?: number
 }
 
-const defaultPaints:Record<string,string>={primary:'var(--hv3-color, currentColor)',secondary:'var(--hv3-secondary, var(--hv3-color, currentColor))',accent:'var(--hv3-color, currentColor)',track:'var(--hv3-track, currentColor)',surface:'var(--hv3-surface, transparent)',accentWash:'var(--hv3-accent-wash, var(--hv3-color, currentColor))'}
+const defaultPaints:Record<string,string>={primary:'var(--hv3-color, currentColor)',secondary:'var(--hv3-secondary, var(--hv3-color, currentColor))',accent:'var(--hv3-color, currentColor)',track:'var(--hv3-track, currentColor)',surface:'var(--hv3-surface, transparent)',accentWash:'var(--hv3-accent-wash, var(--hv3-color, currentColor))',level:'var(--hv3-color, currentColor)',levelStrong:'var(--hv3-level-strong, currentColor)',levelFaint:'var(--hv3-level-faint, transparent)'}
 function resolvedPaint(name:string,paints:Record<string,string>) { return paints[name] ?? ((sceneSystemPaints as readonly string[]).includes(name) ? defaultPaints[name] ?? 'currentColor' : 'none') }
 function idPart(value:string) { return value.replace(/[^a-zA-Z0-9_-]/g,'_') }
 
@@ -57,13 +57,13 @@ function SceneMarkView({mark,resolve,paints,clipIds,path}: {mark:V3SceneMark;res
   if (mark.type==='line') {
     const stroke=sceneNumber(mark.stroke,resolve)
     const from=point(mark.from,resolve),to=point(mark.to,resolve)
-    return !from||!to||stroke===undefined||stroke<=0?null:<line x1={from[0]} y1={from[1]} x2={to[0]} y2={to[1]} stroke={paint(mark.paint)} strokeWidth={stroke} strokeLinecap={mark.cap ?? 'round'} fill="none"/>
+    return !from||!to||stroke===undefined||stroke<=0?null:<line x1={from[0]} y1={from[1]} x2={to[0]} y2={to[1]} stroke={paint(mark.paint)} strokeWidth={stroke} strokeLinecap={mark.cap ?? 'round'} strokeDasharray={dashArray(mark.dash,resolve)} fill="none"/>
   }
   if (mark.type==='arc') {
     const stroke=sceneNumber(mark.stroke,resolve)
     const [cx,cy]=point(mark.center,resolve) ?? [],r=sceneNumber(mark.radius,resolve),start=sceneNumber(mark.start,resolve),sweep=sceneNumber(mark.sweep,resolve)
     const d=cx===undefined||cy===undefined||r===undefined||start===undefined||sweep===undefined?undefined:arcPath(cx,cy,r,start,sweep)
-    return !d||stroke===undefined||stroke<=0?null:<path d={d} stroke={paint(mark.paint)} strokeWidth={stroke} strokeLinecap={mark.cap ?? 'round'} fill="none"/>
+    return !d||stroke===undefined||stroke<=0?null:<path d={d} stroke={paint(mark.paint)} strokeWidth={stroke} strokeLinecap={mark.cap ?? 'round'} strokeDasharray={dashArray(mark.dash,resolve)} fill="none"/>
   }
   if (mark.type==='rect') {
     const x=sceneNumber(mark.x,resolve),y=sceneNumber(mark.y,resolve),width=sceneNumber(mark.width,resolve),height=sceneNumber(mark.height,resolve),radius=mark.radius===undefined?0:sceneNumber(mark.radius,resolve)
@@ -77,7 +77,7 @@ function SceneMarkView({mark,resolve,paints,clipIds,path}: {mark:V3SceneMark;res
   if (d===undefined) return null
   const stroke=mark.stroke===undefined?undefined:sceneNumber(mark.stroke,resolve)
   if (mark.stroke!==undefined&&(stroke===undefined||stroke<=0)) return null
-  return <path d={d} fill={mark.fill?paint(mark.fill):'none'} stroke={mark.stroke===undefined?undefined:paint(mark.paint!)} strokeWidth={stroke} strokeLinecap={mark.cap} strokeLinejoin={mark.join} fillRule={mark.fillRule}/>
+  return <path d={d} fill={mark.fill?paint(mark.fill):'none'} stroke={mark.stroke===undefined?undefined:paint(mark.paint!)} strokeWidth={stroke} strokeLinecap={mark.cap} strokeDasharray={dashArray(mark.dash,resolve)} strokeLinejoin={mark.join} fillRule={mark.fillRule}/>
 }
 
 function paintDefinition(paint:V3ScenePaint,id:string,paints:Record<string,string>) {

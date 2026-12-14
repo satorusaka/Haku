@@ -29,7 +29,8 @@ type Rect = {
 }
 type Circle = { type: 'circle'; center: V3ScenePoint; radius: V3SceneNumber }
 type Path = { type: 'path'; commands: V3SceneCommand[]; fillRule?: 'nonzero' | 'evenodd' }
-type Stroke = { stroke: V3SceneNumber; paint: string; cap?: 'round' | 'butt' | 'square' }
+/** `dash` alternates drawn and gap lengths in scene coordinates (up to 8 entries). */
+type Stroke = { stroke: V3SceneNumber; paint: string; cap?: 'round' | 'butt' | 'square'; dash?: V3SceneNumber[] }
 export type V3SceneClip = Rect | Circle | Path
 export type V3SceneMark =
   | ({ type: 'line'; from: V3ScenePoint; to: V3ScenePoint } & Stroke)

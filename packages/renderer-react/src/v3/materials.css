@@ -16,6 +16,9 @@
   --hv3-ink: white;
   --hv3-surface: var(--hv3-satin);
   --hv3-glow: 0 0 8px color-mix(in srgb, var(--hv3-color) 55%, transparent);
+  /* Level controls (v2 parity): the lit edge, and the strong and faint tints of the filled amount. */
+  --hv3-level-strong: color-mix(in srgb, var(--hv3-color) 18%, transparent);
+  --hv3-level-faint: color-mix(in srgb, var(--hv3-color) 4%, transparent);
   --hv3-blur: none;
   color-scheme: dark;
   color: var(--hv3-primary);
@@ -36,6 +39,8 @@
 }
 .hv3:where([data-theme="light"]) {
   color-scheme: light;
+  --hv3-level-strong: color-mix(in srgb, var(--hv3-color) 24%, transparent);
+  --hv3-level-faint: color-mix(in srgb, var(--hv3-color) 7%, transparent);
   --hv3-primary: #101214;
   --hv3-secondary: #44464e;
   --hv3-satin: linear-gradient(#f3f3f1, #e2e2df);

@@ -1,5 +1,5 @@
 import {
-  add, background, button, cell, clip, coalesce, disc, div, fixed, flex, grid, group, icon, input, line, mapClamp,
+  add, background, button, cell, clip, disc, div, fixed, flex, grid, group, icon, input, line, mapClamp,
   modify, mul, overlay, padding, range, rect, repeat, scene, sceneSize, setting, stack, sub, text, textSetting, value, when, widget,
 } from '@haku/sdk/v3'
 
@@ -32,15 +32,20 @@ const blindTrack = (() => {
     axis: 'vertical', drag: 'absolute', track: 'none',
     style: control => {
       const closedHeight = mapClamp(control.actual, 0, 100, height, 0)
-      const targetY = mapClamp(coalesce(control.draft, control.target), 0, 100, height, 0)
+      const targetY = mapClamp(control.target, 0, 100, height, 0)
+      const aimY = mapClamp(control.draft, 0, 100, height, 0)
+      const unit = sceneSize.unit
       const drawing = scene('fill', [
         group([
-          // Slats keep v2's 8-unit pitch (6 slat, 2 gap), so a taller tile shows more of them.
-          group([repeat({ count: add(div(height, pitch), 1), max: 120 },
-            i => rect(0, mul(i, pitch), sceneSize.width, mul(6, sceneSize.unit), 'accent'))], { opacity: .24 }),
-          rect(0, sub(closedHeight, 1.3), sceneSize.width, 1.3, 'accent'),
+          // v2 slats: a faint closed area with strong slats at an 8-unit pitch (6 slat, 2 gap).
+          rect(0, 0, sceneSize.width, height, 'levelFaint'),
+          repeat({ count: add(div(height, pitch), 1), max: 120 },
+            i => rect(0, mul(i, pitch), sceneSize.width, mul(6, unit), 'levelStrong')),
+          rect(0, sub(closedHeight, mul(2, unit)), sceneSize.width, mul(2, unit), 'level', unit),
         ], { clip: 'closed' }),
-        line(0, targetY, sceneSize.width, targetY, 1.5, 'accent'),
+        // Where the blind is headed after release: dashed and dimmer. Under the finger: solid and bright.
+        group([line(0, targetY, sceneSize.width, targetY, mul(2, unit), 'level', { cap: 'butt', dash: [mul(4, unit), mul(4, unit)] })], { opacity: .6 }),
+        line(0, aimY, sceneSize.width, aimY, mul(2, unit), 'level', { cap: 'butt' }),
       ], {
         equivalent: control.actual, unit: '%', fallback: 'Position unavailable',
         clips: { closed: { type: 'rect', x: 0, y: 0, width: sceneSize.width, height: closedHeight } },
@@ -65,7 +70,7 @@ const layout = {
   root: grid([flex()], [fixed(60), flex()], [cell(1, 1, header), cell(2, 1, blindTrack)]),
 }
 
-export default widget('demo.blind', '1.2.0', 'Blind', [cover], {
+export default widget('demo.blind', '1.3.0', 'Blind', [cover], {
   '2x2': layout,
   '2x4': layout,
 }, settings)
