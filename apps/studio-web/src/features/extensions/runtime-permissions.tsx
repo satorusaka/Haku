@@ -7,16 +7,19 @@ const protocolNames: Record<string, string> = {
   http: "HTTP", https: "HTTPS", ws: "WebSocket", wss: "WebSocket", mqtt: "MQTT", mqtts: "MQTT", tcp: "TCP", udp: "UDP",
 }
 
-/** The access labels for an extension that runs code (HAK-203): every one that applies, widest last. */
+/**
+ * The access labels for an extension that runs code (HAK-203): every one that applies, widest last. Each stands for a
+ * line below it, so leaving one out (Internet beside Location, say) would read as the module not doing it.
+ */
 export function accessRating(manifest: Manifest) {
   const runtime = manifest.runtime
   if (!runtime) return []
   const labels: string[] = []
-  if (runtime.network.length && runtime.location?.precision !== "precise" && !runtime.local.length) labels.push("Internet")
-  if (runtime.location?.precision === "precise") labels.push("Location")
+  if (runtime.network.length) labels.push("Internet")
+  if (runtime.location) labels.push(runtime.location.precision === "precise" ? "Exact location" : "Approximate location")
   if (runtime.local.length) labels.push("Home network")
   if (runtime.actions) labels.push("Controls devices")
-  return labels.length ? labels : ["Internet"]
+  return labels
 }
 
 export function AccessRating({ manifest }: { manifest: Manifest }) {
