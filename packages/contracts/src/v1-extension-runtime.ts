@@ -29,6 +29,63 @@ export const runtimeLocalSchema = z.array(z.strictObject({
 export const runtimeRefreshSecondsSchema = z.int().min(15).max(86_400)
 export const runtimeStorageBytesSchema = z.int().min(0).max(16 * 1024 * 1024)
 
+/** An https URL on a plain host name: no port, credentials or fragment. */
+const oauthUrlSchema = z.string().max(500).refine(value => {
+  const url = URL.parse(value)
+  return url?.protocol === 'https:' && !url.port && !url.username && !url.password && !url.hash && runtimeHostSchema.safeParse(url.hostname).success
+}, 'Use an https URL on a host name, without a port.')
+/** Authorize parameters Haku sets itself. */
+export const runtimeOAuthReservedParams = ['response_type', 'client_id', 'redirect_uri', 'scope', 'state', 'code_challenge', 'code_challenge_method'] as const
+/**
+ * OAuth 2 sign-in (HAK-212): Haku runs the authorization code flow with PKCE in Studio, keeps the refresh token, and
+ * puts a current access token in place of `ctx.secret('oauth')` on requests to `sendTo` hosts. The module never sees
+ * either token. The client ID and secret are settings, because each household registers its own app with the provider.
+ */
+export const runtimeOAuthSchema = z.strictObject({
+  /** Who the Owner signs in with, as Studio names it: "Spotify". */
+  provider: z.string().min(1).max(40),
+  authorizeUrl: oauthUrlSchema,
+  /** Haku itself calls this, so its host must be a declared `network` host. */
+  tokenUrl: oauthUrlSchema,
+  scopes: z.array(z.string().min(1).max(200).regex(/^[\x21\x23-\x5B\x5D-\x7E]+$/)).max(32).default([]),
+  /** The non-secret setting with the client ID. */
+  clientId: runtimeSettingKeySchema,
+  /** The secret setting with the client secret, for providers that need one. Haku sends it only to the token URL. */
+  clientSecret: runtimeSettingKeySchema.optional(),
+  /** How the client authenticates at the token URL: HTTP Basic, or in the form body. */
+  clientAuth: z.enum(['basic', 'body']).default('basic'),
+  /** Extra authorize parameters, such as Google's access_type=offline. */
+  authorizeParams: z.record(z.string().regex(/^[a-z][a-z_]{0,39}$/), z.string().max(200)).default({})
+    .refine(params => Object.keys(params).length <= 8 && !Object.keys(params).some(key => (runtimeOAuthReservedParams as readonly string[]).includes(key)),
+      'At most 8, and none Haku sets itself.'),
+  /** Declared `network` hosts that may receive the access token. */
+  sendTo: z.array(runtimeHostSchema).min(1).max(8),
+  purpose,
+})
+export type RuntimeOAuth = z.infer<typeof runtimeOAuthSchema>
+
+/** The checks both shapes share for sign-in: hosts are declared, and the client settings exist and are the right kind. */
+export function runtimeOAuthIssues(oauth: RuntimeOAuth | undefined, network: { host: string }[], settings: { key: string; secret?: boolean; sendTo?: string[] }[]) {
+  const issues: Issue[] = []
+  const hosts = new Set(network.map(entry => entry.host))
+  if (settings.some(setting => setting.key === 'oauth')) issues.push({ path: ['oauth'], message: 'The oauth key is reserved for the sign-in token; rename the setting.' })
+  if (!oauth) return issues
+  const tokenHost = URL.parse(oauth.tokenUrl)?.hostname ?? ''
+  if (!hosts.has(tokenHost)) issues.push({ path: ['oauth', 'tokenUrl'], message: `Declare ${tokenHost} in network: Haku calls it for tokens.` })
+  oauth.sendTo.forEach((host, index) => {
+    if (!hosts.has(host)) issues.push({ path: ['oauth', 'sendTo', index], message: `${host} is not a declared host.` })
+  })
+  const byKey = new Map(settings.map(setting => [setting.key, setting]))
+  const clientId = byKey.get(oauth.clientId)
+  if (!clientId || clientId.secret) issues.push({ path: ['oauth', 'clientId'], message: `Declare ${oauth.clientId} as a setting that isn't secret.` })
+  if (oauth.clientSecret) {
+    const secret = byKey.get(oauth.clientSecret)
+    if (!secret?.secret) issues.push({ path: ['oauth', 'clientSecret'], message: `Declare ${oauth.clientSecret} as a secret setting.` })
+    else if (secret.sendTo?.length) issues.push({ path: ['oauth', 'clientSecret'], message: 'Haku sends the client secret only to the token URL, so give it no sendTo.' })
+  }
+  return issues
+}
+
 type Issue = { path: (string | number)[]; message: string }
 /** The checks both shapes share: MQTT topics, and secrets sent only to declared destinations. */
 export function runtimeIssues(
@@ -68,11 +125,12 @@ export const v1ExtensionRuntimeSchema = z.strictObject({
   sendTo: z.record(runtimeSettingKeySchema, z.array(z.string().min(1).max(253)).max(8)).default({}),
   storageBytes: runtimeStorageBytesSchema.default(1024 * 1024),
   actions: z.boolean().default(false),
+  oauth: runtimeOAuthSchema.optional(),
 })
 export type V1ExtensionRuntime = z.infer<typeof v1ExtensionRuntimeSchema>
 
 /** One permission a release adds over the one installed (HAK-213), worded for the Owner. */
-export type V1RuntimeWidening = { kind: 'code' | 'host' | 'device' | 'location' | 'secret' | 'actions' | 'storage'; text: string }
+export type V1RuntimeWidening = { kind: 'code' | 'host' | 'device' | 'location' | 'secret' | 'actions' | 'storage' | 'signin'; text: string }
 
 /**
  * What a new release's runtime may do that the installed one may not. Empty means the update keeps or narrows
@@ -107,6 +165,19 @@ export function runtimeWidening(
   for (const [key, destinations] of Object.entries(after.sendTo)) {
     const added = destinations.filter(destination => !(before.sendTo[key] ?? []).includes(destination))
     if (added.length) out.push({ kind: 'secret', text: `Sends your ${named(key)} to ${added.map(item => item.startsWith('local:') ? `your ${named(item.slice(6))} device` : item).join(', ')}` })
+  }
+  if (after.oauth) {
+    const host = URL.parse(after.oauth.authorizeUrl)?.hostname ?? after.oauth.provider
+    if (!before.oauth) out.push({ kind: 'signin', text: `Signs in to your ${after.oauth.provider} account (${host})` })
+    else {
+      const scopes = after.oauth.scopes.filter(scope => !before.oauth!.scopes.includes(scope))
+      if (scopes.length) out.push({ kind: 'signin', text: `Asks ${after.oauth.provider} for more access: ${scopes.join(', ')}` })
+      const sendTo = after.oauth.sendTo.filter(item => !before.oauth!.sendTo.includes(item))
+      if (sendTo.length) out.push({ kind: 'signin', text: `Uses your ${after.oauth.provider} sign-in with ${sendTo.join(', ')}` })
+      if (after.oauth.authorizeUrl !== before.oauth.authorizeUrl || after.oauth.tokenUrl !== before.oauth.tokenUrl) {
+        out.push({ kind: 'signin', text: `Signs in to ${after.oauth.provider} at ${host}` })
+      }
+    }
   }
   if (after.actions && !before.actions) out.push({ kind: 'actions', text: 'Responds when someone uses its widgets’ controls, such as play or a switch' })
   if (after.storageBytes > before.storageBytes) out.push({ kind: 'storage', text: `Stores up to ${Math.ceil(after.storageBytes / 1024)} KB` })

@@ -24,6 +24,7 @@ import {
   v1IntegrationConnectionSchema,
   v1IntegrationRuntimeSchema,
   v1IntegrationRuntimeLocationSchema,
+  v1IntegrationRuntimeOAuthStartSchema,
   v1IntegrationRuntimeCertificatePageSchema,
   v1IntegrationSchema,
   v1IntegrationTestSchema,
@@ -211,6 +212,10 @@ export const studioApi = {
   /** Owner only. Trusts a local device's certificate for this connection, or forgets it with a null fingerprint; it restarts. */
   setIntegrationRuntimeCertificate: (id: string, origin: string, fingerprint: string | null) =>
     apiV1(`${integrationPath(id)}/runtime/certificates`, v1IntegrationRuntimeCertificatePageSchema, { method: "PUT", body: { origin, fingerprint } }),
+  /** Starts an OAuth sign-in for extension code (HAK-212): the provider URL to send the Owner to. */
+  startIntegrationRuntimeOAuth: (id: string) =>
+    apiV1(`${integrationPath(id)}/runtime/oauth`, v1IntegrationRuntimeOAuthStartSchema, { method: "POST" }),
+  signOutIntegrationRuntimeOAuth: (id: string) => apiNoContent(`${integrationPath(id)}/runtime/oauth`, { method: "DELETE" }),
   setIntegrationRuntimeLocation: (id: string, approximate: boolean) =>
     apiV1(`${integrationPath(id)}/runtime/location`, v1IntegrationRuntimeLocationSchema, { method: "PUT", body: { approximate } }),
   /** Leave out the credential to keep the stored one. A new endpoint needs it again; a name-only change keeps the live connection. */

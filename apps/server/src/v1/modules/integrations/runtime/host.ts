@@ -41,6 +41,8 @@ export async function startRunner(options: {
   onLog?: (level: string, message: string) => void
   /** Receives what happens on the module's WebSocket and MQTT connections. */
   onConnectionEvent?: (event: ConnectionEvent) => void
+  /** The connection's OAuth sign-in, when the module declares one (HAK-212). */
+  oauth?: BrokerOptions['oauth']
   /** Tests only. */
   resolve?: BrokerOptions['resolve']
   ca?: string[]
@@ -50,7 +52,7 @@ export async function startRunner(options: {
   const nonce = randomBytes(12).toString('hex')
   const broker = createBroker({
     runtime: options.runtime, values: options.values, trustedCertificates: options.trustedCertificates, nonce, limits,
-    reservedHosts: options.reservedHosts, resolve: options.resolve, ca: options.ca, route: options.route,
+    reservedHosts: options.reservedHosts, resolve: options.resolve, ca: options.ca, route: options.route, oauth: options.oauth,
   })
   const connections = createConnections(broker, limits, event => options.onConnectionEvent?.(event))
   const store = options.store ?? new Map()
@@ -128,7 +130,8 @@ export async function startRunner(options: {
       const id = `c${nextCall++}`
       const cpuMs = handler === 'catalog' ? limits.catalogCpuMs : limits.callCpuMs
       const done = new Promise<CallResult>(resolve => pending.set(id, resolve))
-      send({ type: 'call', id, handler, args, data: { settings, household }, cpuMs })
+      const signIn = broker.oauth()
+      send({ type: 'call', id, handler, args, data: { settings, household, oauth: signIn ? { signedIn: signIn.signedIn } : null }, cpuMs })
       return done
     },
     async memory() {

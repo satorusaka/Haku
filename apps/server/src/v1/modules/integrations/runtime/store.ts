@@ -2,6 +2,7 @@
 // for this purpose, bound to the connection and the entry's key, so one entry can't stand in for another.
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto'
 import type { Pool } from 'pg'
+import type { OAuthState } from './broker.ts'
 
 const purpose = 'haku:v1:runtime-module-store'
 
@@ -51,6 +52,23 @@ export function createRuntimeStore(pool: Pool, primaryKey: Buffer) {
         INSERT INTO haku_v1.runtime_module_store (integration_id, key, envelope, bytes) VALUES ($1, $2, $3, $4)
         ON CONFLICT (integration_id, key) DO UPDATE SET envelope = excluded.envelope, bytes = excluded.bytes, updated_at = statement_timestamp()
       `, [integrationId, entry, seal(integrationId, entry, value), Buffer.byteLength(value)])
+    },
+    /**
+     * The connection's OAuth tokens (HAK-212), sealed in integrations.runtime_oauth under an entry name a module can't
+     * use. Null when not signed in, or when the envelope no longer opens.
+     */
+    async loadOAuth(integrationId: string): Promise<OAuthState | null> {
+      // Read through to_jsonb so an app running on a schema before migration 0095 still works.
+      const { rows: [row] } = await pool.query<{ envelope: string | null }>(
+        `SELECT to_jsonb(integrations) ->> 'runtime_oauth' AS envelope FROM haku_v1.integrations WHERE id = $1`, [integrationId])
+      if (!row?.envelope) return null
+      try { return JSON.parse(open(integrationId, '#oauth', row.envelope)) as OAuthState }
+      catch { return null }
+    },
+    /** Saves the tokens, or forgets them when `state` is null. */
+    async saveOAuth(integrationId: string, state: OAuthState | null) {
+      await pool.query('UPDATE haku_v1.integrations SET runtime_oauth = $2 WHERE id = $1',
+        [integrationId, state ? seal(integrationId, '#oauth', JSON.stringify(state)) : null])
     },
   }
 }

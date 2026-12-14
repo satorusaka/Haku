@@ -25,6 +25,12 @@ const runtimeCertificateInput = z.strictObject({
   }),
   fingerprint: z.string().regex(/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/).nullable(),
 })
+// Providers add their own parameters to the callback, such as Google's scope and authuser, so unknown ones are ignored.
+const oauthCallbackQuery = z.object({
+  state: z.string().min(1).max(200),
+  code: z.string().min(1).max(4096).optional(),
+  error: z.string().max(200).optional(),
+})
 const credentialInput = z.strictObject({ credential: integrationCredentialSchema })
 // An external adapter may provide the capabilities of one installed extension, fixed for the connection's life (ADR-031).
 const testInput = integrationConfigurationSchema.extend({
@@ -39,7 +45,9 @@ function withRuntimeCredential(body: unknown) {
   return typeof endpoint === 'string' && credential === undefined && isRuntimeEndpoint(endpoint) ? { ...body, credential: runtimeCredential } : body
 }
 
-export function registerIntegrationRoutes(app: FastifyInstance, pool: Pool, cursorKey: Buffer, lifecycle: ReturnType<typeof createIntegrationLifecycle>, changes: RuntimeChanges) {
+export function registerIntegrationRoutes(
+  app: FastifyInstance, pool: Pool, cursorKey: Buffer, lifecycle: ReturnType<typeof createIntegrationLifecycle>, changes: RuntimeChanges, origin: string,
+) {
   const { readPage, pageOf } = createPaging(cursorKey)
 
   app.post('/api/v1/integrations/test', { bodyLimit: 32768 }, async request => {
@@ -99,8 +107,42 @@ export function registerIntegrationRoutes(app: FastifyInstance, pool: Pool, curs
     if (current.kind === 'http-json' || !current.endpoint?.startsWith('haku-runtime://')) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
     const [status, location] = await Promise.all([lifecycle.runtimeStatus(integrationId), lifecycle.runtimeLocation(integrationId)])
     if (!location) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
-    const trusted = Object.entries(await lifecycle.runtimeCertificates(integrationId)).map(([origin, fingerprint]) => ({ origin, fingerprint }))
-    return status ? { running: true, ...status, location, trustedCertificates: trusted } : { running: false, location, trustedCertificates: trusted }
+    const trusted = Object.entries(await lifecycle.runtimeCertificates(integrationId)).map(([at, fingerprint]) => ({ origin: at, fingerprint }))
+    const declared = await lifecycle.runtimeOAuth(integrationId, origin)
+    // The running module knows whether the provider ended the sign-in; the database knows when it isn't running.
+    const oauth = declared ? { ...declared, signedIn: status?.oauth?.signedIn ?? declared.signedIn, problem: status?.oauth?.problem ?? null } : null
+    return status
+      ? { running: true, ...status, location, trustedCertificates: trusted, oauth }
+      : { running: false, location, trustedCertificates: trusted, oauth }
+  })
+
+  // OAuth sign-in for extension code (HAK-212). Studio asks for the provider's URL and sends the Owner there; the
+  // provider sends them back to the callback, which saves the tokens and returns them to the connection's page.
+  app.post('/api/v1/integrations/:integrationId/runtime/oauth', async request => {
+    const owner = await requireOwner(pool, request)
+    const { integrationId } = validate(params, request.params)
+    return lifecycle.startRuntimeOAuth(integrationId, owner.id, origin)
+  })
+  app.delete('/api/v1/integrations/:integrationId/runtime/oauth', async (request, reply) => {
+    const owner = await requireOwner(pool, request)
+    const { integrationId } = validate(params, request.params)
+    await lifecycle.signOutRuntimeOAuth(integrationId, humanAudit(owner, request.id))
+    return reply.code(204).send()
+  })
+  app.get('/api/v1/integrations/runtime/oauth/callback', async (request, reply) => {
+    const query = validate(oauthCallbackQuery, request.query)
+    let owner
+    try { owner = await requireOwner(pool, request) }
+    catch { return reply.redirect('/studio/?oauth=signed-out', 303) }
+    try {
+      const id = await lifecycle.finishRuntimeOAuth(query.state, query.code ?? null, query.error ?? null, owner.id, humanAudit(owner, request.id))
+      return reply.redirect(`/studio/integrations/${id}?oauth=signed-in`, 303)
+    } catch (error) {
+      if (!(error instanceof V1Problem)) throw error
+      const { integrationId: id, providerError } = error as { integrationId?: string; providerError?: string }
+      const query = new URLSearchParams({ oauth: error.code, ...(providerError ? { providerError } : {}) })
+      return reply.redirect(id ? `/studio/integrations/${id}?${query}` : `/studio/integrations?${query}`, 303)
+    }
   })
 
   // Trust, or forget, a local device's self-signed certificate for a connection that runs extension code (HAK-207).

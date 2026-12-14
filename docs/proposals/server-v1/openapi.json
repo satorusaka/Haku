@@ -7198,6 +7198,191 @@
           }
         }
       }
+    },
+    "/api/v1/integrations/{integrationId}/runtime/oauth": {
+      "post": {
+        "operationId": "startIntegrationRuntimeOAuth",
+        "summary": "Start an OAuth sign-in for an integration that runs extension code",
+        "tags": [
+          "integrations"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PathIntegrationId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "authorizeUrl"
+                  ],
+                  "properties": {
+                    "authorizeUrl": {
+                      "type": "string",
+                      "format": "uri",
+                      "maxLength": 4000
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          }
+        },
+        "description": "Owner only. Returns the provider's authorize URL with PKCE (S256), a single-use state that expires in 10 minutes, the declared scopes and the connection's client ID. Studio sends the Owner there. 404 for connections whose module declares no sign-in; 409 OAUTH_CLIENT_REQUIRED until the client ID setting is filled in."
+      },
+      "delete": {
+        "operationId": "signOutIntegrationRuntimeOAuth",
+        "summary": "Forget an integration's OAuth sign-in",
+        "tags": [
+          "integrations"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PathIntegrationId"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Signed out"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "description": "Owner only. Deletes the connection's tokens and restarts its module signed out. 404 for connections whose module declares no sign-in."
+      }
+    },
+    "/api/v1/integrations/runtime/oauth/callback": {
+      "get": {
+        "operationId": "completeIntegrationRuntimeOAuth",
+        "summary": "Complete an OAuth sign-in for extension code",
+        "tags": [
+          "integrations"
+        ],
+        "security": [],
+        "x-authorization": "Public",
+        "description": "Where the provider sends the Owner back (HAK-212). Public, because the provider redirects the browser here, but it acts only for the Owner's session that started the sign-in and only with the single-use state Haku issued to them. Haku trades the code for tokens at the module's declared token URL, through the same request checks as the module's own requests, seals them, and restarts the module. Redirects to /studio/integrations/{id}?oauth=signed-in, or with oauth set to OAUTH_STATE_INVALID, OAUTH_DENIED or OAUTH_EXCHANGE_FAILED and providerError set to the provider's error code; without a session, to /studio/?oauth=signed-out. Other query parameters are ignored.",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "description": "OAuth callback code"
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "description": "OAuth callback state"
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "description": "OAuth callback error"
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Redirect",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -14206,7 +14391,8 @@
             "required": [
               "running",
               "location",
-              "trustedCertificates"
+              "trustedCertificates",
+              "oauth"
             ],
             "properties": {
               "running": {
@@ -14221,6 +14407,9 @@
                 "items": {
                   "$ref": "#/components/schemas/IntegrationRuntimeCertificate"
                 }
+              },
+              "oauth": {
+                "$ref": "#/components/schemas/IntegrationRuntimeOAuth"
               }
             }
           },
@@ -14245,7 +14434,8 @@
               "logs",
               "location",
               "trustedCertificates",
-              "untrustedCertificates"
+              "untrustedCertificates",
+              "oauth"
             ],
             "properties": {
               "running": {
@@ -14422,8 +14612,68 @@
                     }
                   }
                 }
+              },
+              "oauth": {
+                "$ref": "#/components/schemas/IntegrationRuntimeOAuth"
               }
             }
+          }
+        ]
+      },
+      "IntegrationRuntimeOAuth": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "provider",
+              "host",
+              "scopes",
+              "redirectUri",
+              "signedIn",
+              "problem"
+            ],
+            "properties": {
+              "provider": {
+                "type": "string",
+                "maxLength": 40
+              },
+              "host": {
+                "type": "string",
+                "maxLength": 253
+              },
+              "scopes": {
+                "type": "array",
+                "maxItems": 32,
+                "items": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              },
+              "redirectUri": {
+                "type": "string",
+                "format": "uri",
+                "maxLength": 500
+              },
+              "signedIn": {
+                "type": "boolean"
+              },
+              "problem": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "description": "The OAuth 2 sign-in the connection's module declares (HAK-212). redirectUri is what the Owner registers with the provider. Tokens never appear here."
+          },
+          {
+            "type": "null"
           }
         ]
       }

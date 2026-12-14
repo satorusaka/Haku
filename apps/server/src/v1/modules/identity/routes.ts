@@ -358,7 +358,7 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
     () => options.smartRotate?.rotating ?? 0)
   registerOwnerOverview(app, pool, options.integrations?.observations)
   startOverviewSampler(app, pool, options.integrations?.observations, options.overviewSampleMs)
-  if (options.integrations) registerIntegrationRoutes(app, pool, cursorKey, options.integrations, changes)
+  if (options.integrations) registerIntegrationRoutes(app, pool, cursorKey, options.integrations, changes, origin)
 
   registerOidcRoutes(app, {
     pool, origin, provider: options.oidc, providerFetch: options.oidcFetch, sessionCookie,

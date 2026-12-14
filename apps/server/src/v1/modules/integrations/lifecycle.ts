@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { v2StandardCapabilities } from '@haku/contracts'
 import type { AdapterV1Invocation, V2CapabilityRegistry } from '@haku/contracts'
@@ -24,6 +24,8 @@ import { isRuntimeEndpoint } from './runtime/registry.ts'
 import { connectRuntimeModule } from './runtime/session.ts'
 import type { RuntimeOptions, RuntimeStatus } from './runtime/session.ts'
 import { createRuntimeStore } from './runtime/store.ts'
+import { createBroker } from './runtime/broker.ts'
+import { defaultRunnerLimits } from './runtime/protocol.ts'
 import {
   createIntegration, readIntegration, readIntegrationConfiguration, recordIntegrationStatus, renameIntegration, replaceIntegrationConfiguration,
   requestIntegrationReconnect, resetIntegrations, retireIntegration, setIntegrationEnabled,
@@ -90,6 +92,35 @@ export function createIntegrationLifecycle(
   const omittedSensors = new Map<string, number>()
   // The household location adapters last heard about, to reconnect them only when it changes.
   let lastHousehold: string | undefined
+  // OAuth sign-ins started in Studio and not yet finished, by state (HAK-212). In memory: a restart just means signing in again.
+  const signIns = new Map<string, { integrationId: string; ownerId: string; verifier: string; redirectUri: string; expiresAt: number }>()
+  const signInMs = 10 * 60_000
+
+  /** A runtime connection's module definition and the Owner's settings for it, or undefined for any other connection. */
+  async function runtimeConnection(id: string) {
+    const { rows: [row] } = await pool.query<{ endpoint: string; extensionId: string | null; settingsEnvelope: string | null; certificates: Record<string, string> | null }>(`
+      SELECT endpoint, extension_id AS "extensionId", settings_envelope AS "settingsEnvelope", to_jsonb(integrations) -> 'runtime_certificates' AS certificates
+      FROM haku_v1.integrations WHERE id = $1 AND kind = 'external' AND retired_at IS NULL
+    `, [id])
+    if (!row || !isRuntimeEndpoint(row.endpoint)) return undefined
+    const name = URL.parse(row.endpoint)?.hostname ?? ''
+    const definition = await readRuntimeModule(pool, row.endpoint, row.extensionId) ?? socketOptions?.runtimeModules?.get(name)
+    if (!definition) return undefined
+    const values = row.settingsEnvelope ? JSON.parse(cipher.open(id, row.settingsEnvelope, 'settings')) as Record<string, string> : {}
+    return { definition, values, certificates: row.certificates ?? {} }
+  }
+
+  const oauthRedirectUri = (origin: string) => new URL('/api/v1/integrations/runtime/oauth/callback', origin).href
+
+  /** Restarts a connection so its module runs again with what just changed. */
+  async function restart(id: string) {
+    await pool.query(`
+      UPDATE haku_v1.integrations SET status = CASE WHEN enabled THEN 'connecting' ELSE status END, connection_generation = NULL, catalog_sequence = 0
+      WHERE id = $1
+    `, [id])
+    changed(id)
+    wake(id)
+  }
 
   function changed(id: string) {
     for (const listener of listeners) listener(id)
@@ -427,6 +458,85 @@ export function createIntegrationLifecycle(
       }
     },
     /** Lowers, or restores, the location a runtime connection's module gets, and restarts it so the change applies. */
+    /** Where the provider sends the Owner back to after signing in. The Owner registers it with their app. */
+    oauthRedirectUri,
+    /** The sign-in a runtime connection's module declares, for Studio, or undefined when it has none (HAK-212). */
+    async runtimeOAuth(id: string, origin: string) {
+      const found = await runtimeConnection(id)
+      const oauth = found?.definition.runtime.oauth
+      if (!oauth) return undefined
+      return {
+        provider: oauth.provider, host: URL.parse(oauth.authorizeUrl)?.hostname ?? '', scopes: oauth.scopes,
+        redirectUri: oauthRedirectUri(origin), signedIn: (await runtimeStore.loadOAuth(id)) !== null,
+      }
+    },
+    /** Starts an OAuth sign-in: the URL the Owner's browser goes to, with PKCE and a single-use state. */
+    async startRuntimeOAuth(id: string, ownerId: string, origin: string) {
+      const found = await runtimeConnection(id)
+      const oauth = found?.definition.runtime.oauth
+      if (!found || !oauth) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+      const clientId = found.values[oauth.clientId]
+      if (!clientId) throw new V1Problem(409, 'OAUTH_CLIENT_REQUIRED', 'Conflict')
+      const now = Date.now()
+      for (const [key, pending] of signIns) if (pending.expiresAt < now) signIns.delete(key)
+      if (signIns.size >= 32) throw new V1Problem(429, 'TOO_MANY_SIGN_INS', 'Too Many Requests')
+      const state = randomBytes(32).toString('base64url')
+      const verifier = randomBytes(48).toString('base64url')
+      const redirectUri = oauthRedirectUri(origin)
+      signIns.set(state, { integrationId: id, ownerId, verifier, redirectUri, expiresAt: now + signInMs })
+      const url = new URL(oauth.authorizeUrl)
+      for (const [name, value] of Object.entries(oauth.authorizeParams)) url.searchParams.set(name, value)
+      url.searchParams.set('response_type', 'code')
+      url.searchParams.set('client_id', clientId)
+      url.searchParams.set('redirect_uri', redirectUri)
+      if (oauth.scopes.length) url.searchParams.set('scope', oauth.scopes.join(' '))
+      url.searchParams.set('state', state)
+      url.searchParams.set('code_challenge', createHash('sha256').update(verifier).digest('base64url'))
+      url.searchParams.set('code_challenge_method', 'S256')
+      return { authorizeUrl: url.href }
+    },
+    /**
+     * Finishes a sign-in when the provider sends the Owner back: trades the code for tokens through the same request
+     * checker the module uses, saves them sealed, and restarts the module. Returns the connection's id.
+     */
+    async finishRuntimeOAuth(state: string, code: string | null, providerError: string | null, ownerId: string, audit: AuditActor) {
+      const pending = signIns.get(state)
+      if (!pending || pending.expiresAt < Date.now() || pending.ownerId !== ownerId) {
+        throw new V1Problem(400, 'OAUTH_STATE_INVALID', 'Bad Request')
+      }
+      signIns.delete(state)
+      const id = pending.integrationId
+      if (providerError || !code) {
+        throw Object.assign(new V1Problem(400, 'OAUTH_DENIED', 'Bad Request'), { integrationId: id, providerError: providerError && /^[\w.-]{1,64}$/.test(providerError) ? providerError : undefined })
+      }
+      const found = await runtimeConnection(id)
+      if (!found?.definition.runtime.oauth) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+      const broker = createBroker({
+        runtime: found.definition.runtime, values: found.values, trustedCertificates: { ...found.definition.trustedCertificates, ...found.certificates },
+        nonce: randomBytes(12).toString('hex'), limits: socketOptions?.runtimeTesting?.limits ?? defaultRunnerLimits,
+        reservedHosts: socketOptions?.runtimeReservedHosts, resolve: socketOptions?.runtimeTesting?.resolve,
+        ca: socketOptions?.runtimeTesting?.ca, route: socketOptions?.runtimeTesting?.route,
+      })
+      let tokens
+      try { tokens = await broker.exchangeCode(code, pending.verifier, pending.redirectUri) }
+      catch (error) {
+        // The provider's own error code, such as invalid_client or redirect_uri_mismatch, tells the Owner what to fix.
+        const providerCode = (error as { oauthError?: string }).oauthError
+        throw Object.assign(new V1Problem(502, 'OAUTH_EXCHANGE_FAILED', 'Bad Gateway'), { integrationId: id, providerError: providerCode && /^[\w.-]{1,64}$/.test(providerCode) ? providerCode : undefined })
+      }
+      await runtimeStore.saveOAuth(id, tokens)
+      await inV1Transaction(pool, db => recordAudit(db, audit, 'integration.oauth-sign-in', [id]))
+      await restart(id)
+      return id
+    },
+    /** Forgets a connection's sign-in and restarts its module, signed out. */
+    async signOutRuntimeOAuth(id: string, audit: AuditActor) {
+      const found = await runtimeConnection(id)
+      if (!found?.definition.runtime.oauth) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+      await runtimeStore.saveOAuth(id, null)
+      await inV1Transaction(pool, db => recordAudit(db, audit, 'integration.oauth-sign-out', [id]))
+      await restart(id)
+    },
     async setRuntimeLocation(id: string, approximate: boolean, audit: AuditActor) {
       const changed_ = await inV1Transaction(pool, async db => {
         const { rows: [row] } = await db.query<{ location: 'coarse' | null }>(`

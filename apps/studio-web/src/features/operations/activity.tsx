@@ -68,6 +68,8 @@ export const actionLabels: Record<string, string> = {
   "integration.runtime-location": "Extension location changed",
   "integration.certificate-trust": "Device certificate trusted",
   "integration.certificate-forget": "Device certificate removed",
+  "integration.oauth-sign-in": "Extension account signed in",
+  "integration.oauth-sign-out": "Extension account signed out",
   "integration.reconnect": "Integration reconnect requested",
   "integration.retire": "Integration retired",
   "integration.write.enable": "Device control enabled",

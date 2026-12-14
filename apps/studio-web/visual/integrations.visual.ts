@@ -38,7 +38,7 @@ async function mockIntegrations(page: Page) {
   ]
   // A module running on the Haku server (HAK-207): counters, refusals by host and its recent log lines.
   const runtime = {
-    running: true, location: { asked: "precise", approximate: false }, module: "satorusaka.sgbus",
+    running: true, location: { asked: "precise", approximate: false }, module: "satorusaka.sgbus", oauth: null as Record<string, unknown> | null,
     trustedCertificates: [] as { origin: string; fingerprint: string }[],
     untrustedCertificates: [{ origin: "https://192.168.1.40:5001", fingerprint: nasFingerprint, at: "2026-12-15T00:40:02Z" }], startedAt: "2026-12-15T00:05:12Z", lastRefreshAt: "2026-12-15T00:41:30Z",
     calls: { catalog: 1, refresh: 146, invoke: 0, message: 0 }, failedCalls: 2, budgetHits: 0, requests: 149, refused: 3,
@@ -104,6 +104,13 @@ async function mockIntegrations(page: Page) {
       const trusted = current.trustedCertificates.filter(entry => entry.origin !== origin).concat(fingerprint ? [{ origin, fingerprint }] : [])
       state.runtime = { ...current, trustedCertificates: trusted, untrustedCertificates: current.untrustedCertificates.filter(entry => entry.origin !== origin) }
       return ok({ items: trusted })
+    }
+    if (path.endsWith("/runtime/oauth")) {
+      if (route.request().method() === "DELETE") {
+        state.runtime = { ...state.runtime, oauth: { ...(state.runtime.oauth as object), signedIn: false } }
+        return route.fulfill({ status: 204 })
+      }
+      return ok({ authorizeUrl: "https://provider.invalid/authorize?response_type=code&client_id=client-one&state=s" })
     }
     if (path.endsWith("/runtime/location")) {
       const location = { asked: "precise", approximate: route.request().postDataJSON().approximate }
@@ -307,7 +314,7 @@ test("a connection that runs extension code shows its status and recent log (HAK
   await expect(section.getByText("Device certificates")).toHaveCount(0)
 
   // Not running: the connection is offline or the runtime is turned off.
-  state.runtime = { running: false, location: { asked: "coarse", approximate: false }, trustedCertificates: [] }
+  state.runtime = { running: false, location: { asked: "coarse", approximate: false }, trustedCertificates: [], oauth: null }
   await page.reload()
   await expect(section.getByText("Not running", { exact: true })).toBeVisible()
   await expect(section.getByRole("list", { name: "Recent log, newest first" })).toHaveCount(0)
@@ -335,6 +342,40 @@ const busExtension = {
     },
   },
 }
+
+test("an extension that uses an account signs in with OAuth on its connection page (HAK-212)", async ({ page }, info) => {
+  const state = await mockIntegrations(page)
+  const oauth = {
+    provider: "Spotify", host: "accounts.spotify.com", scopes: ["user-read-playback-state", "user-read-currently-playing"],
+    redirectUri: "https://haku.local.example/api/v1/integrations/runtime/oauth/callback", signedIn: false, problem: null,
+  }
+  state.runtime = { ...state.runtime, oauth, untrustedCertificates: [] }
+  await page.goto(`integrations/${buses}`)
+  const section = page.locator("section").filter({ has: page.getByRole("heading", { name: "Extension code" }) })
+  await expect(section.getByText("Not signed in", { exact: true })).toBeVisible()
+  await expect(section.getByRole("textbox", { name: "Redirect URI" })).toHaveValue(oauth.redirectUri)
+  await capture(page, info, "K11a-oauth-signed-out")
+
+  // Sign in sends the Owner to the provider; Haku has the sign-in when they come back.
+  await page.route("https://provider.invalid/**", route => route.fulfill({ status: 200, contentType: "text/html", body: "<title>Spotify</title>" }))
+  await section.getByRole("button", { name: "Sign in to Spotify" }).click()
+  await expect(page).toHaveURL(/^https:\/\/provider\.invalid\/authorize\?/)
+  await page.goBack()
+
+  // The provider refused: the page says what to check, and the query is cleared.
+  await page.goto(`integrations/${buses}?oauth=OAUTH_EXCHANGE_FAILED&providerError=invalid_client`)
+  await expect(section.getByRole("alert")).toContainText("Spotify refused the sign-in (invalid_client). Check the client ID and secret")
+  await expect(page).not.toHaveURL(/oauth=/)
+  await capture(page, info, "K11b-oauth-refused")
+
+  state.runtime = { ...state.runtime, oauth: { ...oauth, signedIn: true } }
+  await page.goto(`integrations/${buses}?oauth=signed-in`)
+  await expect(section.getByText("Signed in", { exact: true })).toBeVisible()
+  await expect(section.getByRole("status").filter({ hasText: "Signed in to Spotify" })).toBeVisible()
+  await capture(page, info, "K11c-oauth-signed-in")
+  await section.getByRole("button", { name: "Sign out" }).click()
+  await expect(section.getByText("Not signed in", { exact: true })).toBeVisible()
+})
 
 test("an extension that runs on the server is added from Add integration, with no address or token", async ({ page }, info) => {
   const state = await mockIntegrations(page)

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { runtimeIssues, v1ExtensionRuntimeSchema } from './v1-extension-runtime.ts'
+import { runtimeIssues, runtimeOAuthIssues, v1ExtensionRuntimeSchema } from './v1-extension-runtime.ts'
 
 export const extensionRepositorySchema = z.string().max(140)
   .regex(/^[a-z0-9](?:[a-z0-9-]{0,38})\/[a-z0-9][a-z0-9_.-]{0,99}$/)
@@ -65,6 +65,8 @@ export const v1ExtensionManifestSchema = z.strictObject({
   if (!runtime.location && manifest.adapter?.household) issue(['location'], 'Say how precise the household location must be, and why.')
   const sendTo = Object.entries(runtime.sendTo).map(([key, list]) => [key, list, ['sendTo', key]] as [string, string[], (string | number)[]])
   for (const found of runtimeIssues(runtime.network, runtime.local, sendTo)) issue(found.path, found.message)
+  const declared = (manifest.adapter?.settings ?? []).map(setting => ({ key: setting.key, secret: setting.secret, sendTo: runtime.sendTo[setting.key] }))
+  for (const found of runtimeOAuthIssues(runtime.oauth, runtime.network, declared)) issue(found.path, found.message)
 })
 export const v1ExtensionCatalogSchema = z.strictObject({
   formatVersion: z.literal(1),
