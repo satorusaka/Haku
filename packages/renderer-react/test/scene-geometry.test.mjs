@@ -40,3 +40,12 @@ test('manifest palette names resolve by theme and tinted key without replacing s
   assert.deepEqual(scenePaletteColors(palette,'light',false,'#43d5c6'),{paper:'#f6f0df',ink:'#202733',hub:'#2563eb'})
   assert.deepEqual(scenePaletteColors(palette,'dark',true,'#43d5c6'),{paper:'#25282e',ink:'#f4f1e9',hub:'#43d5c6'})
 })
+
+test('scene viewports contain fixed sizes and fill measured boxes', async ()=>{
+  const { sceneViewport }=await import('../src/v3/scene-geometry.ts')
+  assert.deepEqual(sceneViewport([100,100],undefined),{width:100,height:100,preserve:'xMidYMid meet'})
+  assert.deepEqual(sceneViewport([100,100],{width:40,height:300}),{width:100,height:100,preserve:'xMidYMid meet'})
+  assert.equal(sceneViewport('fill',undefined),undefined)
+  assert.equal(sceneViewport('fill',{width:0,height:20}),undefined)
+  assert.deepEqual(sceneViewport('fill',{width:151.996,height:88.004}),{width:152,height:88,preserve:'none'})
+})

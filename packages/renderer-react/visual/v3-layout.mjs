@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { build } from 'vite'
 import { widget, baseline, grid, fixed, flex, cell, frame, padding, clip, background,
-  modify, overlay, label, value, optional, preferred, row, alternatives } from '@haku/sdk/v3'
+  modify, overlay, label, value, optional, preferred, row, alternatives, scene, sceneSize, rect, line, sub } from '@haku/sdk/v3'
 
 const entry = 'packages/renderer-react/visual/v3-layout-entry.mjs'
 const result = await build({
@@ -77,6 +77,18 @@ try {
     await buttons.last().evaluate(el=>{el.style.transform='translateX(-'+(el.offsetLeft-el.parentElement.firstElementChild.offsetLeft)+'px)'})
     assert.equal(await page.evaluate(()=>window.report().status),'REQUIRED_OVERFLOW')
     await buttons.last().evaluate(el=>{el.style.transform=''})
+  }
+  // Fill scenes draw in the pixels they receive: one declaration reaches every edge, and $scene reads the real size.
+  for (const [width,height] of [[316,148],[148,316]]) {
+    const filled = scene('fill',[rect(0,sub(sceneSize.height,2),sceneSize.width,2,'accent'),
+      line(0,0,sceneSize.width,sceneSize.height,1,'accent')],{equivalent:'Fill proof'})
+    await mount(modify(filled,frame({width,height})),{width:316,height:316})
+    const svg = page.locator('svg[data-fit="fill"]')
+    assert.deepEqual(await svg.evaluate(e=>[e.viewBox.baseVal.width,e.viewBox.baseVal.height,e.getAttribute('preserveAspectRatio')]),[width,height,'none'])
+    assert.deepEqual(await svg.locator('g rect').evaluate(e=>[+e.getAttribute('y'),+e.getAttribute('width')]),[height-2,width])
+    // A fixed-size scene keeps its logical coordinates and letterboxes.
+    await mount(modify(scene([100,100],[line(0,0,sceneSize.width,sceneSize.height,1,'accent')],{equivalent:'Contain proof'}),frame({width,height})),{width:316,height:316})
+    assert.deepEqual(await page.locator('svg[data-scene]').evaluate(e=>[e.viewBox.baseVal.width,e.getAttribute('preserveAspectRatio'),+e.querySelector('line').getAttribute('x2')]),[100,'xMidYMid meet',100])
   }
   console.log('v3 browser layout proofs passed')
 } finally { await browser.close() }

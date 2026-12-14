@@ -1,6 +1,6 @@
 import {
   background, button, cell, clip, coalesce, disc, fixed, flex, grid, group, icon, input, line, mapClamp,
-  modify, mul, overlay, padding, range, rect, repeat, scene, setting, stack, sub, text, textSetting, value, when, widget,
+  modify, mul, overlay, padding, range, rect, repeat, scene, sceneSize, setting, stack, sub, text, textSetting, value, when, widget,
 } from '@haku/sdk/v3'
 
 const cover = input('cover', 'cover.position.v1')
@@ -24,22 +24,23 @@ const header = stack({ axis: 'horizontal', justify: 'between', align: 'center', 
   stop,
 )
 
-function blindTrack(height: number) {
+const blindTrack = (() => {
+  const height = sceneSize.height
   return range(position, cover.action('setPosition'), {
     label: 'Open percentage', arg: 'position', min: 0, max: 100, step: 1,
     axis: 'vertical', drag: 'absolute', track: 'none',
     style: control => {
       const closedHeight = mapClamp(control.actual, 0, 100, height, 0)
       const targetY = mapClamp(coalesce(control.draft, control.target), 0, 100, height, 0)
-      const drawing = scene([100, height], [
+      const drawing = scene('fill', [
         group([
-          group([repeat(10, i => rect(0, mul(i, height / 10), 100, height * .08, 'accent'))], { opacity: .24 }),
-          rect(0, sub(closedHeight, 1.3), 100, 1.3, 'accent'),
+          group([repeat(10, i => rect(0, mul(i, mul(height, .1)), sceneSize.width, mul(height, .08), 'accent'))], { opacity: .24 }),
+          rect(0, sub(closedHeight, 1.3), sceneSize.width, 1.3, 'accent'),
         ], { clip: 'closed' }),
-        line(0, targetY, 100, targetY, 1.5, 'accent'),
+        line(0, targetY, sceneSize.width, targetY, 1.5, 'accent'),
       ], {
         equivalent: control.actual, unit: '%', fallback: 'Position unavailable',
-        clips: { closed: { type: 'rect', x: 0, y: 0, width: 100, height: closedHeight } },
+        clips: { closed: { type: 'rect', x: 0, y: 0, width: sceneSize.width, height: closedHeight } },
       })
       const readout = stack({ axis: 'vertical', align: 'start', gap: 0 },
         value(control.actual, { unit: '%', digits: 0, fallback: '—', typography: { size: 40, weight: 'thin' } }),
@@ -53,15 +54,15 @@ function blindTrack(height: number) {
       return modify(drawing, overlay(modify(readout, padding(2), background('surface'), clip(4)), 'bottomStart', 12))
     },
   })
+})()
+
+// One declaration for both footprints: the fill scene draws in the pixels it receives below the Stop header.
+const layout = {
+  padding: 0,
+  root: grid([flex()], [fixed(60), flex()], [cell(1, 1, header), cell(2, 1, blindTrack)]),
 }
 
-// Logical heights follow the reference pitch below the separate Stop header.
-const layout = (height: number) => ({
-  padding: 0,
-  root: grid([flex()], [fixed(60), flex()], [cell(1, 1, header), cell(2, 1, blindTrack(height))]),
-})
-
-export default widget('demo.blind', '1.0.0', 'Blind', [cover], {
-  '2x2': layout(58),
-  '2x4': layout(162),
+export default widget('demo.blind', '1.1.0', 'Blind', [cover], {
+  '2x2': layout,
+  '2x4': layout,
 }, settings)

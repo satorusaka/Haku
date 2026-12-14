@@ -59,7 +59,7 @@ const paint = z.discriminatedUnion('type', [
 const label = z.string().max(256).refine(value => value.trim().length > 0)
 const equivalent: z.ZodType<V3SceneEquivalent> = z.union([label,numberValue])
 export const sceneSchema = z.strictObject({
-  type:z.literal('scene'),size:z.tuple([boundedSize,boundedSize]),marks:z.array(mark).min(1),equivalent,
+  type:z.literal('scene'),size:z.union([z.tuple([boundedSize,boundedSize]),z.literal('fill')]),marks:z.array(mark).min(1),equivalent,
   fallback:label.optional(),unit:z.string().max(32).optional(),cadence:z.literal('minute').optional(),
   paints:z.record(name,paint).optional(),clips:z.record(name,clip).optional(),
 })

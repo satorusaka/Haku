@@ -23,6 +23,14 @@ export default widget('demo.watch','1.0.0','Watch',[],{'4x4':{
 
 The equivalent and visible caption both use host-localized `$clock.shortTime`, while hour and minute angles use the same host civil-time snapshot. Root text can read this one clock value in the Watch scope. Minute cadence asks the host scheduler for updates at minute boundaries; callbacks are not used to advance time. `fallback` supplies a readable equivalent when the host value is unavailable.
 
+## Scene size
+
+`scene([width, height], ...)` draws in logical coordinates that the host scales to fit, keeping the aspect ratio (contain). Use it for dials and faces with a fixed shape, such as the Watch.
+
+`scene('fill', ...)` draws in the CSS pixels the scene receives, with no letterboxing, so one declaration reaches every edge at every footprint and zoom. The host measures the layout box (ignoring CSS transforms, so Studio's canvas scale does not change it), rounds it to hundredths and draws nothing until it is known.
+
+Either way, `sceneSize.width` and `sceneSize.height` (`$scene.width`, `$scene.height` on the wire) read the scene's resolved coordinate size: the logical size of a fixed scene, or the measured pixels of a fill scene. Place marks against them, for example a lit edge at `sub(sceneSize.height, 1.3)` across `sceneSize.width`. Validation cannot know a fill scene's size, so expressions that read it are checked for type and bounded work, and the renderer suppresses geometry that resolves outside the coordinate domain.
+
 ## Serialized shape
 
 The CLI lowers the example to ordinary versioned JSON. Its scene portion is equivalent to:
@@ -49,7 +57,7 @@ The [Blind example](../../../examples/widget-v3/blind.ts) uses a scene inside a 
 - `mapClamp(coalesce(control.draft, control.target), 0, 100, height, 0)` places the intention line. With 30% actual and 80% draft, the clip covers 70% of the drawing and the line is 20% of the way down. The line is omitted when both draft and target are missing.
 - Stop is a sibling button in the header, shown when the report advertises Stop support and says Opening or Closing. A Stop activation has its own authorization and command.
 
-The matched-pitch review renders both footprints at 75% and 100%. The candidate reserves header space even while the blind is stationary, so the drawing and position targets begin below the title. The 2×2 and 2×4 scenes use different logical heights to keep the drawing close to the pointer coordinates under contain fit. The v2 reference draws uniformly spaced slats from the top of both tiles and uses a dashed line after release. The candidate has ten slats across each footprint, giving the taller tile thicker bands. Both target states use a solid line. A small surface behind the readout keeps the positions legible when an edge crosses the numbers. See the [example verification guide](../../../examples/widget-v3/README.md#verify-the-examples) for the comparison boards.
+The matched-pitch review renders both footprints at 75% and 100%. The candidate reserves header space even while the blind is stationary, so the drawing and position targets begin below the title. Both footprints share one fill scene, so the drawing follows the pointer coordinates of the tile it is in. The v2 reference draws uniformly spaced slats from the top of both tiles and uses a dashed line after release. The candidate has ten slats across each footprint, giving the taller tile thicker bands. Both target states use a solid line. A small surface behind the readout keeps the positions legible when an edge crosses the numbers. See the [example verification guide](../../../examples/widget-v3/README.md#verify-the-examples) for the comparison boards.
 
 ## Current slice and limits
 

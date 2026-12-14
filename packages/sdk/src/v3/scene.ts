@@ -22,6 +22,11 @@ export const clock = Object.freeze({
   hourAngle: ref('$clock.hourAngle'), minuteAngle: ref('$clock.minuteAngle'),
   secondAngle: ref('$clock.secondAngle'), shortTime: ref('$clock.shortTime'),
 })
+/**
+ * The scene's resolved coordinate size: the logical size of a fixed scene, or the CSS pixels a 'fill' scene receives.
+ * Use it to place marks against the real edges, for example a line at `sub(sceneSize.height, 1)`.
+ */
+export const sceneSize = Object.freeze({ width: ref('$scene.width'), height: ref('$scene.height') })
 /** Repeat body lexical index, available only within repeat(). */
 export const index: V3Ref = ref('$index')
 
@@ -40,8 +45,9 @@ export const sinDeg = (angle:V3SceneNumber) => operation('sinDeg',[angle])
 export const cosDeg = (angle:V3SceneNumber) => operation('cosDeg',[angle])
 const num=(n:V3SceneNumber):V3SceneNumber => n
 
-export function scene(size:readonly [number,number], marks:V3SceneMark[], options:SceneOptions):Scene {
-  return record({type:'scene',size:[...size],equivalent:options.equivalent,marks:[...marks],
+/** `size` is a logical [width, height] scaled to fit, or 'fill' to draw in the pixels the scene receives. */
+export function scene(size:readonly [number,number] | 'fill', marks:V3SceneMark[], options:SceneOptions):Scene {
+  return record({type:'scene',size:size==='fill' ? 'fill' : [...size],equivalent:options.equivalent,marks:[...marks],
     ...(options.fallback ? {fallback:options.fallback}:{}),
     ...(options.unit ? {unit:options.unit}:{}), ...(options.cadence ? {cadence:options.cadence}:{}),
     ...(options.paints ? {paints:options.paints}:{}), ...(options.clips ? {clips:options.clips}:{})}) as Scene
