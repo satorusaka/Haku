@@ -27,8 +27,10 @@ export const extensionsV1 = {
     apiV1(base + '/releases?' + new URLSearchParams({ repository }), v1ExtensionReleaseListSchema, { signal }),
   install(preview: V1ExtensionPreview, signal?: AbortSignal) {
     const { repository, version, githubId, commit, manifestDigest } = preview
+    // The install preview's "Install and allow" is the Owner's consent to a runtime module's permissions.
+    const allow = preview.manifest.runtime ? { allowRuntime: true as const } : {}
     return apiV1(base + '/installed', v1ExtensionActivationSchema, {
-      method: 'POST', body: { repository, version, githubId, commit, manifestDigest }, signal,
+      method: 'POST', body: { repository, version, githubId, commit, manifestDigest, ...allow }, signal,
     })
   },
   installed: (signal?: AbortSignal) => apiV1(base + '/installed', v1ExtensionInstalledListSchema, { signal }),
@@ -51,7 +53,7 @@ export const extensionsV1 = {
   update(packageId: string, preview: V1ExtensionPreview, expectedVersion: string, signal?: AbortSignal) {
     const { version, githubId, commit, manifestDigest } = preview
     return apiV1(installedPath(packageId) + '/release', v1ExtensionActivationSchema, {
-      method: 'PUT', body: { version, githubId, commit, manifestDigest, expectedVersion }, signal,
+      method: 'PUT', body: { version, githubId, commit, manifestDigest, expectedVersion, ...(preview.manifest.runtime ? { allowRuntime: true as const } : {}) }, signal,
     })
   },
   rollback: (packageId: string, expectedVersion: string, signal?: AbortSignal) =>

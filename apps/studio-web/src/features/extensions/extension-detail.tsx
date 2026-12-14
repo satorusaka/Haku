@@ -1,5 +1,5 @@
 import { RequestError } from "@haku/browser"
-import type { V1JsonConnector, V2WidgetPackage } from "@haku/contracts"
+import type { V1ExtensionManifest, V1JsonConnector, V2WidgetPackage } from "@haku/contracts"
 import {
   Add01Icon,
   AlertCircleIcon,
@@ -29,6 +29,7 @@ import {
   useReleases, type ExtensionPreview, type ReleaseSummary,
 } from "./data"
 import { ExtensionActions } from "./lifecycle"
+import { AccessRating, CodeNotice, RuntimePermissions } from "./runtime-permissions"
 
 /** What the page shows about one release, whether it comes from GitHub (a preview) or from this server (installed). */
 type ReleaseView = {
@@ -40,6 +41,7 @@ type ReleaseView = {
   connector: V1JsonConnector | null
   widgets: V2WidgetPackage[] | undefined
   widgetCount: number
+  manifest: V1ExtensionManifest
 }
 
 const capabilityLabel: Record<string, string> = { "sensor.number.v1": "numeric readings", "sensor.state.v1": "sensor states", "cover.position.v1": "covers", "light.power.v1": "light power", "media.playback.v1": "media playback", "calendar.events.v1": "calendar events", "climate.control.v1": "climate control", "weather.forecast.v1": "weather" }
@@ -53,6 +55,7 @@ function fromPreview(preview: ExtensionPreview): ReleaseView {
     title: preview.manifest.title, version: preview.version, curated: preview.curated, digest: preview.manifestDigest,
     commit: preview.commit, connector: preview.connector, widgets: preview.widgets.map(widget => widget.package),
     widgetCount: preview.widgets.length,
+    manifest: preview.manifest,
   }
 }
 
@@ -118,6 +121,7 @@ export default function ExtensionDetail() {
     title: installed.manifest.title, version: installed.activeVersion, curated: installed.curated, digest: detail.data.release.manifestDigest,
     commit: detail.data.release.commit, connector: detail.data.release.connector, widgets: installedWidgets,
     widgetCount: installed.manifest.widgets.length,
+    manifest: installed.manifest,
   } : undefined
   // A release checked from Releases replaces the installed one only when its checks pass.
   const view = wantsPreview && preview.data ? fromPreview(preview.data) : installedView
@@ -236,11 +240,20 @@ function Overview({ view, repository }: { view: ReleaseView; repository: string 
     <div className="grid gap-6">
       <DetailSection title="What it can do">
         <dl>
-          <DetailRow label="Reads">{view.connector
-            ? `A service you connect, over HTTP · ${capabilityLabel[view.connector.capability] ?? view.connector.capability}`
-            : "Only resources you share with a Space"}</DetailRow>
-          <DetailRow label="Writes">Nothing · read-only</DetailRow>
-          <DetailRow label="Runs code">No · Haku runs it declaratively</DetailRow>
+          {view.manifest.runtime ? <>
+            <DetailRow label="Runs code" meta="In Haku’s sandbox, on this server"><AccessRating manifest={view.manifest} /></DetailRow>
+            <DetailRow label="Reaches">{[
+              ...view.manifest.runtime.network.map(entry => entry.host),
+              ...view.manifest.runtime.local.map(() => "a device you enter"),
+            ].join(", ") || "Nothing outside Haku"}</DetailRow>
+            <DetailRow label="Writes">{view.manifest.runtime.actions ? "Can control devices from its widgets" : "Nothing · read-only"}</DetailRow>
+          </> : <>
+            <DetailRow label="Reads">{view.connector
+              ? `A service you connect, over HTTP · ${capabilityLabel[view.connector.capability] ?? view.connector.capability}`
+              : "Only resources you share with a Space"}</DetailRow>
+            <DetailRow label="Writes">Nothing · read-only</DetailRow>
+            <DetailRow label="Runs code">No · Haku runs it declaratively</DetailRow>
+          </>}
         </dl>
       </DetailSection>
       {view.widgetCount > 0 && <DetailSection title="Widgets">
@@ -373,25 +386,41 @@ function InstallDialog({ preview, open, onOpenChange, onInstalled, finalFocus }:
 }) {
   const phone = useMediaQuery("(width < 768px)")
   const install = useInstall()
+  const runsCode = Boolean(preview.manifest.runtime)
+  // The first extension that runs code shows the one-time notice before its permissions (HAK-203).
+  const [noticeAccepted, setNoticeAccepted] = useState(false)
+  const notice = runsCode && !preview.codeNoticeSeen && !noticeAccepted
   const widgets = preview.widgets.map(widget => widget.title).join(", ")
   return <ResponsiveOverlay phone={phone} open={open} onOpenChange={next => { if (!install.isPending) onOpenChange(next) }}
-    onOpenChangeComplete={next => { if (!next) install.reset() }} finalFocus={finalFocus}
-    title={`Install ${preview.manifest.title} ${preview.version}?`}
-    description="Haku checked this release. Installing adds its contents to this server; nothing changes on displays until someone publishes them."
-    footer={<>
+    onOpenChangeComplete={next => { if (!next) { install.reset(); setNoticeAccepted(false) } }} finalFocus={finalFocus}
+    title={notice ? "Extensions can run code on your Haku server" : `Install ${preview.manifest.title} ${preview.version}?`}
+    description={notice ? `${preview.manifest.title} includes a program that runs on this server.` : runsCode
+      ? "Haku checked this release. It runs a program on this server with the access below; nothing changes on displays until someone publishes its widgets."
+      : "Haku checked this release. Installing adds its contents to this server; nothing changes on displays until someone publishes them."}
+    footer={notice ? <>
+      <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
+      <Button variant="jade" onClick={() => setNoticeAccepted(true)}>Continue</Button>
+    </> : <>
       <Button variant="ghost" disabled={install.isPending} onClick={() => onOpenChange(false)}>Cancel</Button>
       {/* mutateAsync resolves even if the dialog unmounts first, so the page always learns of the install. */}
       <Button variant="jade" loading={install.isPending} onClick={() => void install.mutateAsync(preview).then(() => {
         onInstalled()
         onOpenChange(false)
-      }, () => {})}>Install</Button>
+      }, () => {})}>{runsCode ? "Install and allow" : "Install"}</Button>
     </>}>
+    {notice ? <CodeNotice /> : <>
     <dl className="-mx-4">
       <DetailRow label="Adds" meta={widgets || undefined}>{contentsLabel(preview.widgets.length, preview.hasConnector)}</DetailRow>
       <DetailRow label="Source" meta={preview.curated ? "Curated" : "Custom"} mono>{preview.repository}</DetailRow>
       <DetailRow label="Digest" meta="Matches the release manifest" mono>{shortDigest(preview.manifestDigest)}</DetailRow>
-      <DetailRow label="Access" meta="No code runs on the server">Read-only</DetailRow>
+      {!runsCode && <DetailRow label="Access" meta="No code runs on the server">Read-only</DetailRow>}
     </dl>
+    <RuntimePermissions manifest={preview.manifest} />
+    {runsCode && <Alert variant="info" className="mt-4">
+      <StudioIcon icon={InformationCircleIcon} aria-hidden />
+      <AlertTitle>Next, add a connection.</AlertTitle>
+      <AlertDescription>In Integrations, add an external adapter at <code className="font-mono whitespace-nowrap">haku-runtime://{preview.manifest.id}</code> and link it to this extension.</AlertDescription>
+    </Alert>}
     {preview.hasConnector && <Alert variant="info" className="mt-4">
       <StudioIcon icon={InformationCircleIcon} aria-hidden />
       <AlertTitle>Next, set up a connection.</AlertTitle>
@@ -400,5 +429,6 @@ function InstallDialog({ preview, open, onOpenChange, onInstalled, finalFocus }:
     {install.isError && <Alert variant="error" role="alert" className="mt-4">
       <StudioIcon icon={AlertCircleIcon} aria-hidden /><AlertTitle>{problemMessage(install.error)}</AlertTitle>
     </Alert>}
+    </>}
   </ResponsiveOverlay>
 }

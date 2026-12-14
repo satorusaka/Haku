@@ -49,6 +49,7 @@ An adapter may also give each resource an `order` so Studio's pickers list them 
 | `EXTENSION_CAPABILITY_CHANGED` (409) | The release changes the schema of a capability Haku already has. |
 | `EXTENSION_CAPABILITY_IN_USE` (409) | The change would remove a capability that widgets or displays still use. |
 | `EXTENSION_LINK_UNSUPPORTED` (422) | Only an external adapter can be linked to an extension. |
+| `RUNTIME_CONSENT_REQUIRED` (422) | The release runs code on the server, and the install or update didn't allow it. |
 | `INVALID_ADAPTER_SETTINGS` (422) | A required adapter setting is missing, or a value is too long, unknown or not storable. `issues` names each setting. |
 
 ## Owner API

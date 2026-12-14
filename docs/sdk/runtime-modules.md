@@ -1,6 +1,6 @@
 # Runtime modules
 
-**Status** · Preview of [ADR-041](../decisions/ADR-041-sandboxed-extension-code.md): the sandbox (HAK-205), the request checker (HAK-206), connections (HAK-208, HAK-209), the store (HAK-211) and the manifest's `runtime` block (HAK-204). Studio doesn't yet show the install consent screen or a status page (HAK-207), so install only extensions you trust.
+**Status** · Preview of [ADR-041](../decisions/ADR-041-sandboxed-extension-code.md): the sandbox (HAK-205), the request checker (HAK-206), connections (HAK-208, HAK-209), the store (HAK-211) and the manifest's `runtime` block (HAK-204). Studio shows what a module can reach before install and asks the Owner to **Install and allow** (HAK-207). A status page, the location downgrade and trusting a device certificate from Studio are still to come.
 
 A runtime module is a small JavaScript file that does an external adapter's job inside Haku. Haku runs it in QuickJS compiled to WebAssembly, in its own child process with Node's permission model and an empty environment. The module asks Haku for every request, and Haku checks each one against what the module declared.
 
@@ -32,7 +32,7 @@ Haku checks the block when it reads the release, and reports problems as issues 
 - `location` is required when `adapter.household` is set, and not allowed otherwise. It says `coarse` (rounded to about 1 km) or `precise`, and why.
 - The module is at most 1 MiB of UTF-8 JavaScript, and its digest must match. An extension has a runtime module or a JSON connector, not both.
 
-Haku keeps the module with the release, so a connection always runs the module of the release the Owner installed. To use it, add an external adapter connection in Studio with the address `haku-runtime://<extension id>`, such as `haku-runtime://example.nas`, link it to the extension, and fill in its settings. Studio asks for a token because external adapters need one; a runtime module ignores it. `HAKU_V1_EXTENSION_RUNTIME=off` turns every module off.
+Installing or updating to a release with a module needs `allowRuntime: true` in the request, which Studio sends from **Install and allow** or **Update and allow**; without it Haku answers `RUNTIME_CONSENT_REQUIRED` (422). The first time, Studio shows a one-time notice that extensions can run code. Haku keeps the module with the release, so a connection always runs the module of the release the Owner installed. To use it, add an external adapter connection in Studio with the address `haku-runtime://<extension id>`, such as `haku-runtime://example.nas`, link it to the extension, and fill in its settings. Studio asks for a token because external adapters need one; a runtime module ignores it. `HAKU_V1_EXTENSION_RUNTIME=off` turns every module off.
 
 ## Try a module without a release
 

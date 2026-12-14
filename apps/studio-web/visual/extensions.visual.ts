@@ -35,7 +35,25 @@ const display = { id: uuid("21"), spaceId: uuid("11"), name: "Climate panel", ar
   activeRevisionId: uuid("22"), publishedAt: date, publishedControlCount: 0,
   profile: { cols: 10, rows: 6, widthCssPx: 800, heightCssPx: 480, paddingCssPx: 12, gapCssPx: 8 } }
 
-async function mockExtensions(page: Page, { installed: isInstalled = false, curatedStatus = "ready" } = {}) {
+// A bus arrivals extension that ships a runtime module (ADR-041, HAK-207).
+const busRepository = "example-public/haku-bus-arrivals"
+const busManifest = (version: string) => ({
+  formatVersion: 1, id: "example.bus", title: "Bus arrivals", repository: busRepository, version, compatibility: { serverMajor: 1 },
+  widgets: [{ path: "arrivals.widget.json", sha256: "c".repeat(64) }],
+  adapter: { household: true, settings: [{ key: "accountKey", label: "LTA account key", secret: true, required: true, maxLength: 256 }] },
+  runtime: {
+    module: { path: "runtime/module.js", sha256: "e".repeat(64) }, refreshSeconds: 30,
+    network: [{ host: "datamall2.mytransport.sg", purpose: "Bus arrival times, stops and routes" }], local: [],
+    location: { precision: "precise", purpose: "To list the bus stops near you" },
+    sendTo: { accountKey: ["datamall2.mytransport.sg"] }, storageBytes: 4 * 1024 * 1024, actions: false,
+  },
+})
+const busPreview = (version: string, codeNoticeSeen: boolean) => ({
+  ...pin, version, repository: busRepository, curated: false, manifest: busManifest(version), hasConnector: false, connector: null, codeNoticeSeen,
+  widgets: [{ key: "example.bus.arrivals", title: "Bus arrivals", release: version, package: { ...widget, key: "example.bus.arrivals", title: "Bus arrivals", release: version } }],
+})
+
+async function mockExtensions(page: Page, { installed: isInstalled = false, curatedStatus = "ready", codeNoticeSeen = false } = {}) {
   const list = (items: unknown[]) => ({ items, nextCursor: null })
   await page.route("**/health/ready", route => route.fulfill({ status: 200 }))
   await page.route("**/api/v1/**", route => {
@@ -50,6 +68,9 @@ async function mockExtensions(page: Page, { installed: isInstalled = false, cura
       { repository: "kai-lab/haku-extras", curated: false, title: "kai-lab/haku-extras", version: null },
     ] } })
     if (path === "/extensions/sources") return route.fulfill({ json: list([{ id: uuid("71"), repository: "kai-lab/haku-extras", githubId: "9001" }]) })
+    if (path === "/extensions/catalog/release" && url.searchParams.get("repository") === busRepository) {
+      return route.fulfill({ json: busPreview(url.searchParams.get("version") ?? "1.1.0", codeNoticeSeen) })
+    }
     if (path === "/extensions/catalog/release") {
       const version = url.searchParams.get("version")
       const problem = (code: string, details = {}) => route.fulfill({ status: 422, contentType: "application/problem+json",
@@ -104,6 +125,14 @@ async function mockExtensions(page: Page, { installed: isInstalled = false, cura
 async function shot(page: Page, info: TestInfo, name: string) {
   // The screens are reviewed at desktop width; the other projects still run every assertion.
   if (info.project.name === "desktop-1440") await expect(page).toHaveScreenshot(name, { scale: "css" })
+}
+
+/** Review screenshots for the owner, outside the baselines, when HAKU_REVIEW_SHOTS names a folder. */
+async function capture(page: Page, info: TestInfo, name: string) {
+  const folder = process.env.HAKU_REVIEW_SHOTS
+  if (!folder) return
+  await page.waitForTimeout(600) // let a phone drawer finish sliding in
+  await page.screenshot({ path: `${folder}/${name}-${info.project.name}.png` })
 }
 
 test.use({ locale: "en-GB", timezoneId: "Asia/Singapore" })
@@ -209,4 +238,32 @@ test("an extension connection shows its source, address and polling", async ({ p
   const edit = page.getByRole("dialog", { name: "Edit connection" })
   await expect(edit.getByText("Leave this empty to keep the stored token, or enter a new one to replace it.")).toBeVisible()
   await shot(page, info, "K16-edit-connection.png")
+})
+
+test("an extension that runs code shows the one-time notice, then what it can reach, and asks to install and allow", async ({ page }, info) => {
+  await mockExtensions(page)
+  await page.goto(`extensions/${busRepository}`)
+  await expect(page.getByText("In Haku’s sandbox, on this server")).toBeVisible()
+  await capture(page, info, "K7a-runtime-extension-detail")
+  await page.getByRole("button", { name: /^Install 1\.1\.0$/ }).click()
+  const notice = page.getByRole("dialog", { name: "Extensions can run code on your Haku server" })
+  await expect(notice).toContainText("Haku doesn’t review extensions")
+  await capture(page, info, "K8a-code-notice")
+  await notice.getByRole("button", { name: "Continue" }).click()
+  const dialog = page.getByRole("dialog", { name: "Install Bus arrivals 1.1.0?" })
+  const permissions = dialog.getByRole("region", { name: "Runs on your Haku server" })
+  await expect(permissions).toContainText("Contacts datamall2.mytransport.sg")
+  await expect(permissions).toContainText("Uses your exact location")
+  await expect(permissions).toContainText("Sends your LTA account key only to datamall2.mytransport.sg")
+  await expect(permissions).toContainText("stores up to 4 MB on this server")
+  await expect(permissions).toContainText("Location")
+  await expect(dialog.getByRole("button", { name: "Install and allow" })).toBeVisible()
+  await capture(page, info, "K8b-runtime-install-preview")
+})
+
+test("once the notice was seen, an extension that runs code goes straight to its permissions", async ({ page }) => {
+  await mockExtensions(page, { codeNoticeSeen: true })
+  await page.goto(`extensions/${busRepository}`)
+  await page.getByRole("button", { name: /^Install 1\.1\.0$/ }).click()
+  await expect(page.getByRole("dialog", { name: "Install Bus arrivals 1.1.0?" }).getByRole("button", { name: "Install and allow" })).toBeVisible()
 })
