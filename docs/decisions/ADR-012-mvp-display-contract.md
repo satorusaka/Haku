@@ -1,6 +1,6 @@
 # ADR-012 · MVP display revision, recovery, and control feedback
 
-**Status:** Accepted
+**Status:** Accepted. For widget format 3, revision support checks and widget artifact validation are amended by [ADR-042](ADR-042-widget-sdk-v3.md).
 
 ## Context
 

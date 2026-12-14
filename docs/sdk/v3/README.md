@@ -1,0 +1,98 @@
+# Widget SDK v3 · UI Foundations
+
+**Contract** · Accepted in [ADR-042](../../decisions/ADR-042-widget-sdk-v3.md). The tables pair normative requirements with observable conformance vectors. These describe the intended system, not shipped capabilities. TypeScript spelling is illustrative. JSON is the interchange boundary. Vectors apply to authors, Studio and Display unless the gate specifies a narrower audience.
+
+| Contract | Implementation checks |
+| --- | --- |
+| [Package and expressions](#package-and-expressions) | HAK-187, HAK-188, HAK-192 |
+| [Layout and environment](#layout-and-environment) | HAK-189, HAK-191, HAK-194, HAK-195 |
+| [Semantic controls](#semantic-controls) | HAK-193, HAK-182, HAK-197 |
+| [Validation and publication](#validation-and-publication) | HAK-188, HAK-190, HAK-196, HAK-198 |
+
+## Package and expressions
+
+### P1 · Readout wire fixture
+
+```json
+{"formatVersion":3,"key":"demo.readout-fixture","release":"1.0.0","title":"Readout","inputs":{"sensor":{"capability":"sensor.number.v1"}},"settings":{"label":{"kind":"text","label":"Label","default":"Room"},"digits":{"kind":"number","label":"Decimals","default":1,"min":0,"max":6,"step":1}},"layouts":[{"footprint":"1x1","root":{"type":"value","value":{"ref":"sensor.value"},"unit":{"ref":"sensor.unit"},"digits":{"ref":"sensor.digits"},"fallback":"—"}},{"footprint":"2x1","root":{"type":"row","children":[{"type":"text","text":{"ref":"$settings.label"},"role":"label"},{"type":"value","value":{"ref":"sensor.value"},"unit":{"ref":"sensor.unit"},"digits":{"ref":"$settings.digits"},"fallback":"—"}]}}]}
+```
+
+The package under examples/widget-v3/readout.ts demonstrates visual parity. This smaller package is an independent wire fixture for [HAK-187](https://linear.app/haku-displays/issue/HAK-187) and [HAK-192](https://linear.app/haku-displays/issue/HAK-192).
+
+```ts
+import { type V3Ref, input, label, numberSetting, row, setting, textSetting, value, widget } from '@haku/sdk/v3'
+
+const sensor = input('sensor', 'sensor.number.v1')
+const settings = {
+  label: textSetting('Label', 'Room'),
+  digits: numberSetting('Decimals', 1, 0, 6),
+}
+const reading = (digits: V3Ref) =>
+  value(sensor.field('value'), { unit: sensor.field('unit'), digits, fallback: '—' })
+
+export default widget('demo.readout-fixture', '1.0.0', 'Readout', [sensor], {
+  '1x1': reading(sensor.field('digits')),
+  '2x1': row(label(setting(settings, 'label')), reading(setting(settings, 'digits'))),
+}, settings)
+```
+
+| ID | Requirement | Conformance vector |
+| --- | --- | --- |
+| P1 | Builders execute only during authoring. Emit deterministic JSON and keep the source map separate. A template expands to ordinary nodes. | Build twice from a clean consumer. Compare bytes and digest, then normalize the hand-authored fixture and compare trees. Renaming the key has no visual effect. No private SDK imports, runtime functions or template IDs. |
+| P2 | Require the seven root fields above in normalized output. Key is namespaced, release is immutable SemVer per key. An input is required unless marked `optional: true`. Empty inputs and settings use objects. Optional asset and palette collections default empty. | Reimport identical bytes idempotently. Reject changed bytes at the same key and release. Reject a missing required resource at binding. An absent optional input yields unavailable state. |
+| P3 | Layouts are nonempty with unique explicit grid footprints. Resolve exact footprint and active variant. Missing `ambient` or `interactive` tree falls back to `root`. | P1 renders root in ambient. Duplicate 2x1 and placement at 4x4 fail. The declared 1x1 succeeds. |
+| P4 | Settings declare kind, label and typed default. Apply validated instance overrides only. References use `$settings.name`, input alias plus report path, or reserved lexical scope. | Declare a text label with default Room. Override to Hall and check Hall in both hosts. Reject boolean override or unknown key. |
+| P5 | Values are literals, `{ref}` paths or closed `{op,args}` expressions. Resolve the innermost item and index in bounded collection bodies, group key in headings, remaining count in list footer, control state in styles and read-only environment values in their supported scope. Reject shadowed reserved aliases and out-of-scope references. | A row may read `$item.title`. At root it fails with SCOPE_INVALID. Reading `$control.actual` outside a style fails. Missing required scalar needs a guard, fallback or a defined unavailable state. |
+| P6 | Closed `type` dispatch starts with `row` and `column` containing ordered children, `text` reading a string and optional semantic role, and `value` formatting a typed scalar with optional unit and fallback. Expand the accepted set only when every gate supports it. | Render P1 with 22.8 °C, zero and a negative value. Absent unit omits the suffix. Missing report uses the fallback. An invalid report with null required value is quarantined, distinct from a valid zero. |
+| P7 | UI extensions include `grid`, `fitList`, `disc`, `rule`, `progress`, `more`, `button`, `toggle`, `range` and `stepper`. Use ordered modifier records with an `op` discriminator. Controls use an action object with `input` alias and `name`. A numeric control identifies its value argument through `arg`. | A range for `{ "input": "light", "name": "setLevel" }` maps `arg: "level"` to the declared integer. Reject an unrecognized node or action argument even when its branch is currently hidden. |
+
+## Layout and environment
+
+| ID | Requirement | Conformance vector |
+| --- | --- | --- |
+| L1 | The host resolves usable bounds, pitch, zoom, orientation, direction, appearance, key colour, curated font assets, locale, zone, first weekday, hour cycle, units, time, activity, power and motion. Both hosts plan from equivalent snapshots and invalidate affected measurements on changes. | Pin time, fonts, report and registry. Compare Studio and Display at 75% and 100%, English and Japanese, light, dark and tinted. Changing zone updates local day. Hidden consumers release clock subscriptions. |
+| L2 | Use semantic type defaults with author choice of curated family and bounded weight, tracking and line height. Measure after font resolution. Preserve brand paints in full colour and substitute marked roles with key-colour tones in tinted mode. Keep state cues independent of colour. | Test two families and two key colours. Switching back restores original palette. Reject external fonts. Focus and errors stay distinguishable in reduced mode. |
+| L3 | Modifiers wrap in chain order. Offer constraints from outside in, measure inside out. Background and clip leave size unchanged. Decorations inherit base bounds, never resize the base or add controls. | Padding 6 around 80×20 paints 92×32 when background follows padding and 80×20 when it precedes padding. Width 100 followed by padding yields 112, reversed yields 100. A 16-square badge inset 4 in a 96-square base starts at (76,4) in LTR. A final clip includes it. |
+| L4 | Align first baselines using maximum ascent and descent. Allocate fixed and intrinsic tracks before distributing flexible remainder by weight, respecting minima. Resolve ordered span deficits before final allocation. Reject overlaps, cyclic sizing and impossible constraints. | In 300 with two 6 gaps, fixed 40 and intrinsic 68, remaining flexible width is 180. Last two tracks span 254. Compare fractional placements at narrow zoom. |
+| L5 | Try ordered alternatives. Remove optional groups before preferred ones, reverse source order by default. Keep required semantic roles and actions. Bound retries and preserve readable values. | With a long subtitle and required value, drop the subtitle first. Exhausted attempts give FIT_BUDGET. Definite required overflow blocks known targets. Unexpected runtime overflow gives a labelled safe fallback. |
+| L6 | Filter, deduplicate and stable-sort before grouping. Fit a prefix of complete rows, keeping heading and first row together. Reserve measured footer when needed. Only display an exact hidden count for a complete matching source. | At 120 usable pixels, four 22-pixel events with 16-pixel headings and a 16-pixel footer show four events with one heading or two with four headings. At 90 pixels show two or one respectively. Unknown coverage never produces a fabricated total. Test a second non-calendar list. |
+
+## Semantic controls
+
+| ID | Requirement | Conformance vector |
+| --- | --- | --- |
+| C1 | The server validates registered delivery and feedback pairs against grants and provider constraints. Default to release plus confirmed when safe. Disclose fallback and disable when no safe pair exists. The style cannot change the pair. | Test release and continuous against both confirmed and optimistic feedback under two capability names. Identical policy gives identical intent logs. Reject author-controlled rate or policy in style. |
+| C2 | Expose read-only actual, target, draft, effective value, pending, disabled and error. Actual comes exclusively from authoritative reports. Acknowledgement alone cannot create an actual value. | During 20→40→70 dimming show draft 70. A confirmed report at 40 followed by rejection restores 40. Ignore obsolete acknowledgements. Reconnect at 55 without resending. |
+| C3 | Rate-limit and coalesce to one in-flight request and one latest pending value per action stream. Flush final distinct permitted value on release. Discard unsent work on cancel, stale state, revocation, navigation or disconnect. Server checks every command. | Simulate rapid drags, tap versus drag and level zero. Revoke before release and verify no send. Studio has simulated intents only. No physical device commands in development. |
+| C4 | All semantic controls permit bounded visual content. The host owns focus, accessible names and values, keyboard, gestures, repeat and feedback. Preserve 44 CSS px touch expansion independently of scaled layout. A `more` disclosure may contain secondary controls and cannot nest in another disclosure or a control style. | At 75% zoom check an independent five-target row. Open and close Media's More dialog with the keyboard and check focus restoration. Exercise the Climate stepper at limits and reuse its visual content for another numeric control. Reject an interactive child inside a style. |
+
+## Validation and publication
+
+| ID | Requirement | Conformance vector |
+| --- | --- | --- |
+| V1 | Check format independently from release, transport API and capability identifiers. Verify mutual feature support before payload delivery. | P1 accepts a v1 capability. Format 2 fails with WIDGET_FORMAT_UNSUPPORTED at `/formatVersion`. Missing handshake or incompatible renderer gives CLIENT_UPDATE_REQUIRED before delivery. |
+| V2 | Bound bytes before decoding and expansion. Reject duplicate keys, unknown fields, unsafe assets, nonfinite input, unsupported operators and unbounded nested work. Check arithmetic for overflow. | Add an extra property to P1 and expect UNKNOWN_FIELD. Try nested repeat products beyond the configured profile. Reject before allocation with COST_LIMIT and the contributing path. |
+| V3 | Infer scalar and list element kinds, units, nullability and action argument domains against the installed registry. Check static declarations at authoring and import, then effective mappings and supported actions at binding and publication. | Reject `sensor.missing` with FIELD_MISSING. A typed consumer requiring instants and numeric values rejects calendar titles with FIELD_TYPE. Distinguish LIST_REQUIRED, UNIT_MISMATCH, NULL_POLICY_REQUIRED and ACTION_ARGUMENT. A typed empty list remains valid. |
+| V4 | Every gate returns stable phase, code, severity, footprint where applicable, JSON pointer and remedy. Include expected and actual for semantic failures. Keep source locations separate. | CLI, Studio and server given identical inputs and gate agree on the failure at `/layouts/1/root/children/1/value` when P1 reads an undeclared field. |
+| V5 | Validate all known orientations, variants and zooms with trusted measurements tied to package, registry, settings, target, fonts and tokens. Recheck grants and aggregate page costs. Reject stale evidence. | REQUIRED_OVERFLOW prevents activation. A forged client fit flag cannot bypass it. Missing evidence leaves the target preview-only. PROFILE_UNCALIBRATED excludes production admission. Explicitly isolated development revisions stay labelled. |
+| V6 | Pin validated versions, settings and bindings in one atomic revision. Stage dependencies before swapping. Leave last valid same-format revision active on failure and never replay cached commands. | Simulate failed import, registry drift, interrupted publication, offline reload and reconnect. Verify the old revision survives failure and no stale writes occur. |
+| V7 | Keep physical limits under [HAK-106](https://linear.app/haku-displays/issue/HAK-106). Reject unsupported scene, chart, history, motion and Full Page slot declarations in M1. Future support requires validation and both clients. | A literal chart currently gives UNSUPPORTED_FEATURE. V3 above tests field inference without adding a chart renderer. No placeholder blank output or silent downgrade. |
+
+## Related references
+
+- [Material and surface behaviour](materials.md)
+- [Fitted lists and Up Next](fitted-lists.md)
+- [Climate and Media controls](controls-proof.md)
+
+- [SDK overview](../overview.md), [current getting started](../getting-started.md), [presentation](../presentation.md), [extension packaging](../extension-packaging.md), [actions](../actions-and-permissions.md) and [developer tooling](../developer-tooling.md)
+- [Component framework](../../architecture/component-framework.md) and [MCP authoring](../../architecture/mcp-authoring.md)
+- Linear planning evidence · [Package](https://linear.app/haku-displays/document/12-sdk-v3-architecture-package-and-cutover-0262159aca60), [controls](https://linear.app/haku-displays/document/13-trusted-controls-and-binding-validation-d320fcc00281), [layout](https://linear.app/haku-displays/document/14-layout-adaptive-fitting-and-calendar-proofs-ab37ed83dff7) and [execution plan](https://linear.app/haku-displays/document/19-milestone-1-ui-foundations-implementation-plan-8430cf7e5fb7)
+- [Milestone 1 visual parity inventory](parity.md)
+
+### Visual parity composition
+
+The reference Readout, Light, Climate and Media packages are ordinary JSON artifacts built through the public SDK. `stack({axis, align, justify, gap, fill}, ...children)` emits a row or column with explicit arrangement. Layout `padding` is in reference units. Named icon size, uppercase typography, font weight and numeric unit hierarchy are curated presentation choices. Sized values preserve complete line boxes in browser layout. Compact units follow the number baseline and can condense long readings.
+
+Range `axis` controls the visual fill and the pointer coordinate. With `drag: 'relative'`, the value at pointer down plus the fraction of the target traversed determines the snapped value. Vertical movement upwards increases the value. Horizontal movement follows the writing direction. The whole control remains reachable for tap, drag and keyboard. `tapStyle` authors the switch face for a bound resource which only reports power. Its style receives boolean control state and cannot contain another action.
+
+`progress(value, total, {at, running})` draws a read-only bar for numeric bindings. For elapsed time in seconds, pass a timestamp string binding as `at` and an equality condition as `running`. The renderer adds elapsed seconds between that timestamp and the host's render time while the condition holds, and caps progress at the total. Without valid timing data, the track remains empty; without a valid timestamp, the bar shows the reported value.
