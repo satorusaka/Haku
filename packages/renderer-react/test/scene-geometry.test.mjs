@@ -49,3 +49,15 @@ test('scene viewports contain fixed sizes and fill measured boxes', async ()=>{
   assert.equal(sceneViewport('fill',{width:0,height:20}),undefined)
   assert.deepEqual(sceneViewport('fill',{width:151.996,height:88.004}),{width:152,height:88,preserve:'none'})
 })
+
+test('expression repeat counts floor, clamp to max and suppress invalid input', async ()=>{
+  const { repeatCount }=await import('../src/v3/scene-geometry.ts')
+  const size=ref=>({'$scene.height':88,'$scene.width':152})[ref]
+  const pitch={count:{op:'div',args:[{ref:'$scene.height'},8]},max:60}
+  assert.equal(repeatCount({count:10},size),10)
+  assert.equal(repeatCount(pitch,size),11)
+  assert.equal(repeatCount(pitch,ref=>ref==='$scene.height'?2000:undefined),60)
+  assert.equal(repeatCount(pitch,()=>undefined),undefined)
+  assert.equal(repeatCount({count:{op:'sub',args:[0,5]},max:4},size),0)
+  assert.equal(repeatCount({count:{ref:'$scene.height'}},size),undefined)
+})

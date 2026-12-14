@@ -144,3 +144,20 @@ test('fill scenes take the space they receive and read their resolved size', () 
   assert.equal(unknown?.code,'FIELD_MISSING')
   assert.equal(unknown?.path,rootPath+'/marks/0/to/1')
 })
+
+test('expression repeat counts are bounded by a literal max and charged at it', () => {
+  const pitch = {type:'repeat',count:op('div',ref('$scene.height'),8),max:60,body:{type:'rect',x:0,y:op('mul',ref('$index'),8),width:ref('$scene.width'),height:6,fill:'accent'}}
+  const fill = {...watch,size:'fill',equivalent:'Slats',marks:[pitch]}
+  delete fill.cadence
+  assert.deepEqual(validateManifest(manifest(fill)),[])
+  const produce = mark => validateManifest(manifest({...fill,marks:[mark]}))[0]
+  const {max:_,...unbounded} = pitch
+  assert.deepEqual([produce(unbounded)?.code,produce(unbounded)?.path],['INVALID_SHAPE',rootPath+'/marks/0/max'])
+  assert.equal(produce({...pitch,count:4,max:8})?.code,'INVALID_SHAPE')
+  assert.equal(produce({...pitch,count:0.5})?.code,'INVALID_SHAPE')
+  assert.equal(produce({...pitch,max:sceneDevelopmentEnvelope.repeat+1})?.path,rootPath+'/marks/0/max')
+  // Cost uses the maximum: max × nested body work exceeds the mark budget even if the size would draw few.
+  const nested = {...pitch,max:sceneDevelopmentEnvelope.repeat,body:{type:'repeat',count:sceneDevelopmentEnvelope.repeat,body:pitch.body}}
+  assert.equal(produce(nested)?.code,'COST_LIMIT')
+  assert.equal(produce({...pitch,count:op('div',ref('$scene.depth'),8)})?.code,'FIELD_MISSING')
+})

@@ -56,7 +56,7 @@ export function checkScene(
     switch (ref.ref) {
       case '$clock.shortTime': kind = 'string'; break
       case '$clock.hourAngle': case '$clock.minuteAngle': kind = 'number'; break
-      case '$scene.width': case '$scene.height': kind = 'number'; break
+      case '$scene.width': case '$scene.height': case '$scene.unit': kind = 'number'; break
       case '$index': kind = 'integer'; break
     }
     if (!kind) fail('FIELD_MISSING',at,expected.join(' or '),ref.ref,'Select a supported minute clock, scene size or repeat binding.')
@@ -199,12 +199,24 @@ export function checkScene(
     if (exceeded) return
     if (mark.type === 'group') mark.children.forEach((child,i) => visit(child,at+'/children/'+i,times,depth+1,indexed))
     if (mark.type === 'repeat') {
-      if (mark.count > envelope.repeat) {
-        costFailure('COST_LIMIT',at+'/count',`repeat count ≤ ${envelope.repeat}`,String(mark.count),'Reduce the repeat count.')
+      const literal = typeof mark.count === 'number'
+      // An expression count is charged at its literal maximum before any expansion.
+      const bound = literal ? mark.count as number : mark.max
+      if (literal && mark.max !== undefined) {
+        fail('INVALID_SHAPE',at+'/max','max only with an expression count',String(mark.max),'Remove max from a literal count.')
+        return
+      }
+      if (bound === undefined) {
+        fail('INVALID_SHAPE',at+'/max','literal maximum','missing','Bound an expression count with max.')
+        return
+      }
+      if (bound > envelope.repeat) {
+        costFailure('COST_LIMIT',at+(literal ? '/count' : '/max'),`repeat count ≤ ${envelope.repeat}`,String(bound),'Reduce the repeat count.')
         exceeded = true
         return
       }
-      visit(mark.body,at+'/body',times * mark.count,depth+1,true)
+      if (!literal) number(mark.count,at+'/count',times,indexed)
+      visit(mark.body,at+'/body',times * bound,depth+1,true)
     }
   }
 

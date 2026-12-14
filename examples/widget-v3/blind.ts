@@ -1,5 +1,5 @@
 import {
-  background, button, cell, clip, coalesce, disc, fixed, flex, grid, group, icon, input, line, mapClamp,
+  add, background, button, cell, clip, coalesce, disc, div, fixed, flex, grid, group, icon, input, line, mapClamp,
   modify, mul, overlay, padding, range, rect, repeat, scene, sceneSize, setting, stack, sub, text, textSetting, value, when, widget,
 } from '@haku/sdk/v3'
 
@@ -26,6 +26,7 @@ const header = stack({ axis: 'horizontal', justify: 'between', align: 'center', 
 
 const blindTrack = (() => {
   const height = sceneSize.height
+  const pitch = mul(8, sceneSize.unit)
   return range(position, cover.action('setPosition'), {
     label: 'Open percentage', arg: 'position', min: 0, max: 100, step: 1,
     axis: 'vertical', drag: 'absolute', track: 'none',
@@ -34,7 +35,9 @@ const blindTrack = (() => {
       const targetY = mapClamp(coalesce(control.draft, control.target), 0, 100, height, 0)
       const drawing = scene('fill', [
         group([
-          group([repeat(10, i => rect(0, mul(i, mul(height, .1)), sceneSize.width, mul(height, .08), 'accent'))], { opacity: .24 }),
+          // Slats keep v2's 8-unit pitch (6 slat, 2 gap), so a taller tile shows more of them.
+          group([repeat({ count: add(div(height, pitch), 1), max: 120 },
+            i => rect(0, mul(i, pitch), sceneSize.width, mul(6, sceneSize.unit), 'accent'))], { opacity: .24 }),
           rect(0, sub(closedHeight, 1.3), sceneSize.width, 1.3, 'accent'),
         ], { clip: 'closed' }),
         line(0, targetY, sceneSize.width, targetY, 1.5, 'accent'),
@@ -62,7 +65,7 @@ const layout = {
   root: grid([flex()], [fixed(60), flex()], [cell(1, 1, header), cell(2, 1, blindTrack)]),
 }
 
-export default widget('demo.blind', '1.1.0', 'Blind', [cover], {
+export default widget('demo.blind', '1.2.0', 'Blind', [cover], {
   '2x2': layout,
   '2x4': layout,
 }, settings)

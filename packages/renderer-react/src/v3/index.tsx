@@ -102,7 +102,7 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       return <span key={key} aria-hidden className="hv3-strip" style={{backgroundColor:color}}/>
     }
     case 'scene':
-      return <SceneRenderer key={key} scene={node} width={context.env.width} height={context.env.height}
+      return <SceneRenderer key={key} scene={node} width={context.env.width} height={context.env.height} unit={context.env.zoom/100}
         paints={context.scenePaints} scope={scope} className="hv3-scene" decorative={'$control' in scope || (context.hasClockCaption &&
           typeof node.equivalent==='object' && 'ref' in node.equivalent && node.equivalent.ref==='$clock.shortTime')}/>
     case 'fitList': {

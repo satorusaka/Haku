@@ -31,6 +31,16 @@ The equivalent and visible caption both use host-localized `$clock.shortTime`, w
 
 Either way, `sceneSize.width` and `sceneSize.height` (`$scene.width`, `$scene.height` on the wire) read the scene's resolved coordinate size: the logical size of a fixed scene, or the measured pixels of a fill scene. Place marks against them, for example a lit edge at `sub(sceneSize.height, 1.3)` across `sceneSize.width`. Validation cannot know a fill scene's size, so expressions that read it are checked for type and bounded work, and the renderer suppresses geometry that resolves outside the coordinate domain.
 
+### Repeats that follow the size
+
+`repeat(count, body)` takes a literal count. `repeat({ count, max }, body)` takes an expression count, floored and clamped to 0…max, where `max` is a literal that validation charges against the cost budget before anything expands. `sceneSize.unit` is the CSS pixels per layout unit of a fill scene (zoom ÷ 100; 1 in a fixed scene), so a fixed pitch stays true at every zoom. The Blind's slats keep v2's 8-unit pitch this way:
+
+```ts
+const pitch = mul(8, sceneSize.unit)
+repeat({ count: add(div(sceneSize.height, pitch), 1), max: 120 },
+  i => rect(0, mul(i, pitch), sceneSize.width, mul(6, sceneSize.unit), 'accent'))
+```
+
 ## Serialized shape
 
 The CLI lowers the example to ordinary versioned JSON. Its scene portion is equivalent to:
@@ -57,7 +67,7 @@ The [Blind example](../../../examples/widget-v3/blind.ts) uses a scene inside a 
 - `mapClamp(coalesce(control.draft, control.target), 0, 100, height, 0)` places the intention line. With 30% actual and 80% draft, the clip covers 70% of the drawing and the line is 20% of the way down. The line is omitted when both draft and target are missing.
 - Stop is a sibling button in the header, shown when the report advertises Stop support and says Opening or Closing. A Stop activation has its own authorization and command.
 
-The matched-pitch review renders both footprints at 75% and 100%. The candidate reserves header space even while the blind is stationary, so the drawing and position targets begin below the title. Both footprints share one fill scene, so the drawing follows the pointer coordinates of the tile it is in. The v2 reference draws uniformly spaced slats from the top of both tiles and uses a dashed line after release. The candidate has ten slats across each footprint, giving the taller tile thicker bands. Both target states use a solid line. A small surface behind the readout keeps the positions legible when an edge crosses the numbers. See the [example verification guide](../../../examples/widget-v3/README.md#verify-the-examples) for the comparison boards.
+The matched-pitch review renders both footprints at 75% and 100%. The candidate reserves header space even while the blind is stationary, so the drawing and position targets begin below the title. Both footprints share one fill scene, so the drawing follows the pointer coordinates of the tile it is in. The v2 reference draws uniformly spaced slats from the top of both tiles and uses a dashed line after release. Slats keep v2's 8-unit pitch, so the taller tile shows more of them. Both target states use a solid line. A small surface behind the readout keeps the positions legible when an edge crosses the numbers. See the [example verification guide](../../../examples/widget-v3/README.md#verify-the-examples) for the comparison boards.
 
 ## Current slice and limits
 

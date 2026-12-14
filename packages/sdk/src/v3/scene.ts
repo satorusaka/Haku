@@ -26,7 +26,9 @@ export const clock = Object.freeze({
  * The scene's resolved coordinate size: the logical size of a fixed scene, or the CSS pixels a 'fill' scene receives.
  * Use it to place marks against the real edges, for example a line at `sub(sceneSize.height, 1)`.
  */
-export const sceneSize = Object.freeze({ width: ref('$scene.width'), height: ref('$scene.height') })
+export const sceneSize = Object.freeze({ width: ref('$scene.width'), height: ref('$scene.height'),
+  /** CSS pixels per layout unit in a fill scene (zoom / 100), 1 in a fixed scene. Multiply by it for zoom-true sizes. */
+  unit: ref('$scene.unit') })
 /** Repeat body lexical index, available only within repeat(). */
 export const index: V3Ref = ref('$index')
 
@@ -69,7 +71,14 @@ export const rotate = (angle:V3SceneNumber,cx:V3SceneNumber,cy:V3SceneNumber,...
 export const transform = (kind:'translate',x:V3SceneNumber,y:V3SceneNumber):V3SceneTransform => ['translate',x,y]
 export const rotation = (angle:V3SceneNumber,x:V3SceneNumber,y:V3SceneNumber):V3SceneTransform => ['rotate',num(angle),x,y] as V3SceneTransform
 export const scale = (factor:number):V3SceneTransform => ['scale',factor] as V3SceneTransform
-export const repeat = (count:number,body:(i:V3Ref)=>V3SceneMark):V3SceneMark =>
-  record({type:'repeat',count,body:body(index)}) as V3SceneMark
+/**
+ * Repeat a body with `$index`. Pass a literal count, or `{ count, max }` where count is an expression (for example
+ * `div(sceneSize.height, 8)` for a fixed pitch) and max is the literal bound charged against the budget.
+ */
+export function repeat(count:number | {count:V3SceneNumber;max:number},body:(i:V3Ref)=>V3SceneMark):V3SceneMark {
+  return typeof count==='number'
+    ? record({type:'repeat',count,body:body(index)}) as V3SceneMark
+    : record({type:'repeat',count:count.count,max:count.max,body:body(index)}) as V3SceneMark
+}
 export const hand = (angle:V3SceneNumber,endpointY:V3SceneNumber,stroke:V3SceneNumber,paint='primary'):V3SceneMark =>
   rotate(angle,50,50,line(50,50,50,endpointY,stroke,paint))
