@@ -206,3 +206,12 @@ test('a range corner chip is an ordinary button beside the drag surface', async 
   // A chip is a separate control: a control inside its style is still nested.
   assert.equal(validateManifest(withRoot(blind,{...root,chip:{...chip,style:chip}}))[0]?.code,'NESTED_CONTROL')
 })
+
+test('range travel conditions are checked like when conditions', async () => {
+  const { default: blind } = await import('../../../examples/widget-v3/blind.ts')
+  const root = blind.layouts[0].root
+  assert.equal(root.travel.length,3)
+  const [issue] = validateManifest(withRoot(blind,{...root,travel:[{field:ref('cover.speed'),present:true}]}))
+  assert.equal(issue?.path,'/layouts/0/root/travel/0/field')
+  assert.equal(validateManifest(withRoot(blind,{...root,travel:[{field:ref('cover.state'),equals:3}]}))[0]?.path,'/layouts/0/root/travel/0/field')
+})

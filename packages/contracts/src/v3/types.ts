@@ -75,7 +75,9 @@ export type V3Node = V3Common & (
   | ({ type: 'toggle'; plain?:boolean; emphasis?:'accent'|'muted'|'subdued' } & Control)
   | ({ type: 'range'; track?:'bar'|'none'; limits?:{min?:V3Ref;max?:V3Ref;step?:V3Ref}; min: number; max: number; step: number; axis?: 'horizontal'|'vertical'; drag?: 'absolute'|'relative'; tapStyle?: V3Node;
       /** A button the host places in the control's top-trailing corner, outside the drag surface. */
-      chip?: V3Node; tap?: { action: V3Action; arg: string; value: V3Ref } } & Control)
+      chip?: V3Node;
+      /** While every condition holds the device is travelling; when they stop holding, an outstanding target clears. */
+      travel?: V3Predicate[]; tap?: { action: V3Action; arg: string; value: V3Ref } } & Control)
   | { type: 'fitList'; source: V3Ref; limit: number; row: V3Node; groupBy?: V3Ref; heading?: V3Node; empty?: V3Node; where?: V3Ref; end?: V3Ref; sortBy?:V3Ref; leading?:V3Node; emptyDay?:V3Node; remainderBy?:V3Ref; remainderNoun?:{one:string; other:string} }
 )
 export type V3Layout = { footprint: string; surface?:'brand'; padding?:number; root: V3Node; ambient?: V3Node; interactive?: V3Node }

@@ -78,6 +78,10 @@ export const fixtures = [
   })),
   sensor('temp', 'Room temperature', { value: 22.8, digits: 1, unit: '°C' }),
   sensor('zero', 'Freezing', { value: 0, unit: '°C' }),
+  // Daily goals (activity rings): one short of, one past and one at its default goal.
+  sensor('steps', 'Steps today', { value: 6240, digits: 0, unit: 'steps' }),
+  sensor('active', 'Active minutes', { value: 41, digits: 0, unit: 'min' }),
+  sensor('water', 'Water', { value: 3, digits: 0, unit: 'glasses' }),
   sensor('negative', 'Freezer', { value: -18.3, unit: '°C' }),
   sensor('stale', 'Stale temperature', { value: 20.5, unit: '°C' }, 'stale'),
   sensor('missing', 'Disconnected sensor', null, 'unavailable'),

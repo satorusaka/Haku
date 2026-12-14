@@ -11,13 +11,18 @@ const status = [
   ['opening', 'Opening'], ['closing', 'Closing'], ['open', 'Open'], ['closed', 'Closed'],
 ] as const
 
-const stop = when(modify(button(undefined, cover.action('stop'), {
-  label: 'Stop', emphasis: 'accent', style: () => disc(icon('stop', undefined, 20, true)),
-}), padding(10)),
-  { field: cover.field('supports.stop'), equals: true },
+// The cover is travelling while it reports a state other than open or closed.
+const travelling = [
   { field: state, present: true },
   { field: state, equals: 'open', not: true },
   { field: state, equals: 'closed', not: true },
+] as const
+// v2's Stop chip: a 40-unit lit disc, 14 units in from the top-trailing corner, only while the cover travels.
+const stop = when(modify(button(undefined, cover.action('stop'), {
+  label: 'Stop', emphasis: 'accent', style: () => disc(icon('stop', undefined, 20, true)),
+}), padding(14)),
+  { field: cover.field('supports.stop'), equals: true },
+  ...travelling,
 )
 const title = text(setting(settings, 'label'), 'title', { size: 16, weight: 'medium' })
 
@@ -60,13 +65,15 @@ const blindTrack = (() => {
       return modify(drawing, overlay(title, 'topStart', 14), overlay(readout, 'bottomStart', 14))
     },
     chip: stop,
+    // Stopping (here or at the wall switch) drops the dashed target, as in v2.
+    travel: [...travelling],
   })
 })()
 
 // One declaration for both footprints: the control is the whole tile and the fill scene draws in every pixel of it.
 const layout = { padding: 0, root: blindTrack }
 
-export default widget('demo.blind', '1.4.0', 'Blind', [cover], {
+export default widget('demo.blind', '1.5.0', 'Blind', [cover], {
   '2x2': layout,
   '2x4': layout,
 }, settings)

@@ -1,5 +1,5 @@
 import { v2ValueValidator, type V2ValueSchema as Schema } from '../v2-capabilities.ts'
-import type { V3Action, V3Diagnostic, V3Expr, V3Manifest, V3Node, V3Ref, V3Registry, V3Setting } from './types.ts'
+import type { V3Action, V3Diagnostic, V3Expr, V3Manifest, V3Node, V3Predicate, V3Ref, V3Registry, V3Setting } from './types.ts'
 import { checkScene, sceneCost } from './scene-semantics.ts'
 import { developmentEnvelope, error, pointerPart } from './wire.ts'
 
@@ -175,8 +175,8 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
         if (m.op === 'tone') resolve(m.index,path+'/modifiers/'+i+'/index',scope,['integer'])
         if (m.op === 'overlay') visit(m.content,path+'/modifiers/'+i+'/content',{...scope,decoration:true},copies,depth+1)
       })
-      for (const [index, condition] of (n.when ?? []).entries()) {
-        const at = path+'/when/'+index+'/field'
+      const conditions = (list: V3Predicate[] | undefined, key: string) => { for (const [index, condition] of (list ?? []).entries()) {
+        const at = path+'/'+key+'/'+index+'/field'
         if ('includes' in condition) {
           const list = resolve(condition.field,at,scope,['array'])
           const type = typeof condition.includes
@@ -186,7 +186,9 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           const type = typeof condition.equals
           resolve(condition.field,at,scope,type === 'number' ? numeric : [type])
         } else resolve(condition.field,at,scope,[...scalar,'array','object','map'])
-      }
+      } }
+      conditions(n.when,'when')
+      if (n.type === 'range') conditions(n.travel,'travel')
       switch (n.type) {
         case 'scene':
           checkScene(n,path,copies,graphicsCost,palette,fail,(code,at,expected,actual,hint) => {

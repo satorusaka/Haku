@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
-import { rangeLimits, stepDomain, type V3Node } from '@haku/contracts/v3'
+import { conditionMatches, rangeLimits, stepDomain, type V3Node } from '@haku/contracts/v3'
 import { read, type Scope, type V3Intent, type V3Resource } from './model.ts'
 import { IntentStream, resolvePolicy } from './stream.ts'
 
@@ -63,6 +63,13 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
     const reported = typeof target === 'boolean' && node.type === 'range' ? read(node.tap?.value,scope) : actual
     if (reported === target) setTarget(undefined)
   },[actual,target,node,scope])
+  // A travelling device (a moving cover) that stops, from Stop or anywhere else, drops the target it was heading for.
+  const travelling = node.type === 'range' && !!node.travel?.length && conditionMatches(node.travel,scope)
+  const wasTravelling = useRef(travelling)
+  useLayoutEffect(() => {
+    if (wasTravelling.current && !travelling) setTarget(undefined)
+    wasTravelling.current = travelling
+  },[travelling])
   const send = (value:number|boolean|string, control:Pick<ControlNode,'action'|'arg'> = node) => {
     if (!control.arg || !ready || !resource?.actions.includes(control.action.name)) return
     setError(undefined)
