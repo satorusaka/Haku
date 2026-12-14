@@ -331,7 +331,8 @@ test('the runner process cannot read files, start processes or see the environme
 
 test('a runtime module becomes a connection: catalog, reports, actions and the stable provider identity', { skip: !hasOpenssl }, async () => {
   const code = `globalThis.__module = {
-    catalog: async ctx => { await ctx.store.set('seen', true); return [{ key: 'nas', label: 'NAS', capabilities: ['sensor.number.v1'] }, { key: 'bad', label: 'Bad', capabilities: ['sensor.number.v1'] }] },
+    catalog: async ctx => { await ctx.store.set('seen', true); return [{ key: 'nas', label: 'NAS', capabilities: ['sensor.number.v1'], icon: 'chart' }, { key: 'bad', label: 'Bad', capabilities: ['sensor.number.v1'] },
+      { key: 'nas-disk', label: 'Disk', capabilities: ['sensor.number.v1'], partOf: 'nas' }] },
     refresh: async (ctx, keys) => {
       const address = ctx.settings.address
       await ctx.fetch(address + '/login', { method: 'POST', body: JSON.stringify({ password: ctx.secret('password') }) })
@@ -366,7 +367,10 @@ test('a runtime module becomes a connection: catalog, reports, actions and the s
   const ready = updates.find(update => update.type === 'ready')
   assert.equal(ready.providerInstanceId, providerInstanceFor('nas'))
   assert.equal(providerInstanceFor('nas'), providerInstanceFor('nas'))
-  assert.deepEqual(updates.find(update => update.type === 'catalog.complete').resources.map(resource => resource.key), ['nas', 'bad'])
+  const catalog = updates.find(update => update.type === 'catalog.complete').resources
+  assert.deepEqual(catalog.map(resource => resource.key), ['nas', 'bad', 'nas-disk'])
+  assert.equal(catalog.find(resource => resource.key === 'nas-disk').partOf, 'nas', 'a module groups parts under their device, as adapters do (ADR-036, HAK-234)')
+  assert.equal(catalog.find(resource => resource.key === 'nas').icon, 'chart')
   const first = updates.find(update => update.type === 'observations')
   assert.deepEqual(first.observations.map(item => [item.key, item.value]), [['nas', { value: 12.5, unit: '%' }]])
   assert.ok(rejected >= 1, 'a report that breaks its capability schema is dropped and counted')

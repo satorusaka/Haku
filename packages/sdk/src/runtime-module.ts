@@ -57,3 +57,83 @@ export function runtimeModuleBuildOptions(entryPoint: string, outfile: string) {
     logLevel: 'warning' as const,
   }
 }
+
+// Types for the module API (HAK-214). The sandbox passes `ctx` to every handler; these describe it for TypeScript
+// authors, so a module checks against what Haku gives it. They add nothing at run time.
+
+/** A resource the module reports, as an adapter's catalog does (ADR-016, ADR-036). */
+export type RuntimeResource = {
+  key: string
+  label: string
+  capabilities: string[]
+  /** From the Haku icon set. */
+  icon?: string
+  /** Where it sits in pickers, lowest first. */
+  order?: number
+  /** The key of the device this resource is a part of. */
+  partOf?: string
+}
+/** One report: a capability's value for a resource, or null when it is unavailable. */
+export type RuntimeReport = { key: string; capability: string; value: unknown }
+export type RuntimeResponse = {
+  status: number
+  ok: boolean
+  headers: Record<string, string>
+  text(): Promise<string>
+  json<T = unknown>(): Promise<T>
+}
+export type RuntimeConnectionEvent = {
+  connection: string
+  type: 'open' | 'message' | 'close' | 'error'
+  topic?: string
+  reason?: string
+  dropped?: number
+  data?: string | Uint8Array
+}
+/** A setting's value: text, a number for a `number` setting, a boolean for a `toggle`, or null when unset. Secrets are absent. */
+export type RuntimeSettingValue = string | number | boolean | null
+
+export type RuntimeContext<Settings extends Record<string, RuntimeSettingValue> = Record<string, RuntimeSettingValue>> = {
+  /** Requests a declared host or local device. Redirects come back to the module; they are never followed. */
+  fetch(url: string | URL, init?: { method?: string; headers?: Record<string, string>; body?: string }): Promise<RuntimeResponse>
+  /** A handle for a secret setting, or `oauth` for the sign-in's access token. Haku puts the value in only where it may go. */
+  secret(key: string): string
+  readonly settings: Settings
+  /** The household location, rounded when the Owner chose approximate, or null without one. */
+  readonly household: { latitude: number; longitude: number; timeZone: string } | null
+  readonly oauth: { signedIn: boolean } | null
+  store: {
+    get<T = unknown>(key: string): Promise<T | undefined>
+    set(key: string, value: unknown): Promise<void>
+    delete(key: string): Promise<void>
+  }
+  connections: {
+    open(name: string, url: string, options?: { headers?: Record<string, string>; protocols?: string[]; subscribe?: string[]; username?: string; password?: string }): Promise<unknown>
+    send(name: string, data: string | Uint8Array | ArrayBuffer): Promise<unknown>
+    publish(name: string, topic: string, data: string | Uint8Array | ArrayBuffer, options?: { retain?: boolean }): Promise<unknown>
+    subscribe(name: string, topics: string | string[]): Promise<unknown>
+    close(name: string): Promise<unknown>
+  }
+  /** One request and answer over raw TCP or UDP to a local device. */
+  exchange(url: string, data: string | Uint8Array | ArrayBuffer, options?: { until?: string; maxBytes?: number; timeoutMs?: number; binary?: boolean }): Promise<{ data: string | Uint8Array; complete: boolean }>
+  log(level: 'debug' | 'info' | 'warn' | 'error', message: string): void
+  /** The time, to the second. */
+  now(): number
+}
+
+/** The handlers a module's entry exports. `invoke` needs `actions: true`; `message` hears its connections. */
+export type RuntimeModule<Settings extends Record<string, RuntimeSettingValue> = Record<string, RuntimeSettingValue>> = {
+  catalog(ctx: RuntimeContext<Settings>): RuntimeResource[] | Promise<RuntimeResource[]>
+  refresh(ctx: RuntimeContext<Settings>, keys: string[]): RuntimeReport[] | Promise<RuntimeReport[]>
+  invoke?(ctx: RuntimeContext<Settings>, request: { key: string; capability: string; action: string; args: Record<string, unknown> }): 'accepted' | 'declined' | Promise<'accepted' | 'declined'>
+  message?(ctx: RuntimeContext<Settings>, events: RuntimeConnectionEvent[]): RuntimeReport[] | Promise<RuntimeReport[]>
+}
+
+/**
+ * Checks a module's handlers against the API and returns them unchanged. Export them from the entry:
+ *
+ *   export const { catalog, refresh } = defineRuntimeModule({ async catalog(ctx) { … }, async refresh(ctx, keys) { … } })
+ */
+export function defineRuntimeModule<Settings extends Record<string, RuntimeSettingValue> = Record<string, RuntimeSettingValue>>(module: RuntimeModule<Settings>): RuntimeModule<Settings> {
+  return module
+}
