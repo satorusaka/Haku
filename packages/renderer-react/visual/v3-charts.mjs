@@ -23,7 +23,7 @@ const charts = {
     plot.line('inside', 'at', 'value', { paint: 'accent', gaps: 'break' }),
     plot.line('outside', 'at', 'value', { paint: 'secondary', pattern: 'dash', gaps: 'break' }))],
   energy: ['4x2', [meter], chart({ sources: { e: meter.series }, scales: { x: windowTime(), y: zeroBased('kWh') }, axes: ['x'], summary: 'sum' },
-    plot.bar('e', { x: 'start', x2: 'end', y: 'delta', baseline: 0, paint: 'secondary', currentPaint: 'accent' }))],
+    plot.bar('e', { x: 'start', x2: 'end', y: 'delta', baseline: 0, paint: 'secondary', opacity: 0.4, currentPaint: 'accent' }))],
   door: ['4x1', [door], chart({ sources: { d: door.series }, scales: { x: windowTime() }, summary: 'transitions' },
     plot.interval('d', { x: 'start', x2: 'end', where: { field: 'state', equals: 'open' }, openEnd: 'asOf', paint: 'accent' }))],
 }
