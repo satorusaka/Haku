@@ -74,6 +74,16 @@ export function registerIntegrationRoutes(app: FastifyInstance, pool: Pool, curs
     return { id: integrationId, name: current.name, kind: current.kind, endpoint: current.endpoint, ...(settings ? { settings } : {}) }
   })
 
+  // Diagnostics for a connection that runs an extension's code on this server (HAK-207). Owner-only: logs are the module's own.
+  app.get('/api/v1/integrations/:integrationId/runtime', async request => {
+    await requireOwner(pool, request)
+    const { integrationId } = validate(params, request.params)
+    const current = await readIntegrationConfiguration(pool, integrationId)
+    if (current.kind === 'http-json' || !current.endpoint?.startsWith('haku-runtime://')) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+    const status = await lifecycle.runtimeStatus(integrationId)
+    return status ? { running: true, ...status } : { running: false }
+  })
+
   app.put('/api/v1/integrations/:integrationId/credential', { bodyLimit: 32768 }, async request => {
     const owner = await requireOwner(pool, request)
     const { integrationId } = validate(params, request.params)

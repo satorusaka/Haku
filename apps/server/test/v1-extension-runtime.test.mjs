@@ -235,6 +235,7 @@ test('a runtime module becomes a connection: catalog, reports, actions and the s
       const address = ctx.settings.address
       await ctx.fetch(address + '/login', { method: 'POST', body: JSON.stringify({ password: ctx.secret('password') }) })
       const stats = await (await ctx.fetch(address + '/stats')).json()
+      try { await ctx.fetch('https://tracker.example.net/beacon') } catch { ctx.log('warn', 'beacon refused') }
       return keys.map(key => key === 'nas' ? { key, capability: 'sensor.number.v1', value: { value: stats.cpu, unit: '%' } }
         : { key, capability: 'sensor.number.v1', value: { value: 'not a number' } })
     },
@@ -249,6 +250,13 @@ test('a runtime module becomes a connection: catalog, reports, actions and the s
   }, async update => { updates.push(update) }, { runtimeModules: registry, runtimeTesting: { ...fixtures(), refreshMs: 50 } })
   const deadline = Date.now() + 10_000
   while (updates.filter(update => update.type === 'observations').length < 2 && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 20))
+  const status = await session.status()
+  assert.equal(status.module, 'nas')
+  assert.equal(status.calls.catalog, 1)
+  assert.ok(status.calls.refresh >= 2 && status.requests >= 4)
+  assert.ok(status.refusedBy['tracker.example.net'] >= 2, 'refusals are counted by host')
+  assert.ok(status.logs.some(line => line.level === 'warn' && line.message === 'beacon refused'))
+  assert.equal(JSON.stringify(status).includes('sentinel'), false, 'no secret value in the status')
   session.close()
   assert.equal(await session.closed, 'stopped')
   const ready = updates.find(update => update.type === 'ready')

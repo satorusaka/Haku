@@ -309,7 +309,7 @@ export function createConnections(broker: Broker, limits: RunnerLimits, onEvent:
         if (stopped) throw new Refused('The extension is stopping.')
         return JSON.stringify(await operate(JSON.parse(raw) as Record<string, unknown>))
       } catch (error) {
-        if (error instanceof Refused) broker.stats.refused++
+        if (error instanceof Refused) broker.refuse(raw)
         return JSON.stringify({ error: broker.redact(error instanceof Error ? error.message : 'The connection failed.') })
       }
     },

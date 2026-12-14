@@ -1,6 +1,6 @@
 # Runtime modules
 
-**Status** · Preview of [ADR-041](../decisions/ADR-041-sandboxed-extension-code.md): the sandbox (HAK-205), the request checker (HAK-206), connections (HAK-208, HAK-209), the store (HAK-211) and the manifest's `runtime` block (HAK-204). Studio shows what a module can reach before install and asks the Owner to **Install and allow** (HAK-207). A status page, the location downgrade and trusting a device certificate from Studio are still to come.
+**Status** · Preview of [ADR-041](../decisions/ADR-041-sandboxed-extension-code.md): the sandbox (HAK-205), the request checker (HAK-206), connections (HAK-208, HAK-209), the store (HAK-211) and the manifest's `runtime` block (HAK-204). Studio shows what a module can reach before install and asks the Owner to **Install and allow** (HAK-207). The connection's page in Studio shows an **Extension code** section with the module's state, calls, requests, hosts it was refused, memory and its recent log. The location downgrade and trusting a device certificate from Studio are still to come.
 
 A runtime module is a small JavaScript file that does an external adapter's job inside Haku. Haku runs it in QuickJS compiled to WebAssembly, in its own child process with Node's permission model and an empty environment. The module asks Haku for every request, and Haku checks each one against what the module declared.
 
@@ -116,6 +116,10 @@ For devices that push updates or speak their own protocol (HAK-208, HAK-209), Ha
 Data is a string or bytes (`Uint8Array`). Secret handles are replaced in text data, headers, and MQTT usernames and passwords, under the same `sendTo` rules; put a secret in text, because Haku can't rewrite a binary message without breaking its lengths. Each open, send, publish and exchange counts against the request rate. Messages from a device are at most 256 KiB, and arrive at `message(ctx, events)` as `{ connection, type, topic?, data?, reason? }` with `type` one of `open`, `message`, `closed` (with the reason; Haku is reconnecting) or `dropped` (how many messages Haku dropped because the module fell behind; it keeps up to 500). A `wss` or `mqtts` device with a self-signed certificate needs its fingerprint trusted, and Haku checks it before sending anything, the same as for `https`.
 
 Limits per call: 2 s of CPU for `catalog`, 250 ms for `refresh`, `invoke` and `message`, 15 s of wall time, and a 256 KiB result. The engine has a 48 MB memory cap and a 192 KB stack. Results become adapter frames and pass the same checks as an external adapter's: catalog limits, capability report schemas, and staleness. After 5 failed refreshes in a row, the connection goes offline and Haku retries it with backoff.
+
+## Logs and status
+
+`ctx.log(level, message)` writes a line (`debug`, `info`, `warn` or `error`, up to 500 characters). Haku keeps the last 50 lines in memory, with its own errors from failed calls, and shows them to the Owner on the connection's page. The page also counts calls, failures, calls that hit a time or size limit, requests, refused requests by host, bytes received, open connections, dropped messages and the runner's memory. The Owner-only `GET /api/v1/integrations/{id}/runtime` returns the same, or `{ "running": false }` when the module isn't running. Secrets never appear in it: the module only ever holds handles.
 
 ## Web-standard globals
 

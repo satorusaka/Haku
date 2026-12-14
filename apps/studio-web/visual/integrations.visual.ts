@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type Page, type TestInfo } from "@playwright/test"
 
 const owner = { id: "00000000-0000-4000-8000-00000000000a", username: "kai", role: "owner", active: true, oidcLinked: false }
 const home = { id: "5b0c6a8e-1f2d-4c3b-9a7e-000000000001", name: "Home", archived: false }
@@ -8,6 +8,7 @@ const weather = "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e11"
 const cabin = "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e12"
 const garage = "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e13"
 const storage = "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e14"
+const buses = "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e16"
 const resourceId = "b4ffb968-75ff-40f1-ad0f-621984ef9001"
 
 async function mockIntegrations(page: Page) {
@@ -19,6 +20,8 @@ async function mockIntegrations(page: Page) {
     { ...active, id: garage, name: "Garage sensors", kind: "external", status: "incompatible" },
     { ...active, id: storage, name: "Storage metrics", kind: "http-json", enabled: false, status: "disabled" },
   ]
+  // Reachable by its address only, so the list baselines stay as they are.
+  const hidden = [{ ...active, id: buses, name: "Bus arrivals", kind: "external" }]
   const power = { id: resourceId, integrationId: incumbent, label: "Front light", capabilities: ["light.power.v1"], availability: "ready", allowDeviceControl: false,
     enabled: true, disabledAt: null, publishedWidgetCount: 1 }
   const porch = { ...power, id: "b4ffb968-75ff-40f1-ad0f-621984ef9003", label: "Porch light", enabled: false,
@@ -32,9 +35,24 @@ async function mockIntegrations(page: Page) {
     aircon,
     { ...aircon, id: "b4ffb968-75ff-40f1-ad0f-621984ef9012", label: "Bedroom AC · Target temperature", capabilities: ["control.number.v1"], partOf: aircon.id },
   ]
-  const state = { unavailable: false, testRequests: 0, addRequests: 0, parts: false, updates: [] as Record<string, unknown>[] }
+  // A module running on the Haku server (HAK-207): counters, refusals by host and its recent log lines.
+  const runtime = {
+    running: true, module: "satorusaka.sgbus", startedAt: "2026-12-15T00:05:12Z", lastRefreshAt: "2026-12-15T00:41:30Z",
+    calls: { catalog: 1, refresh: 146, invoke: 0, message: 0 }, failedCalls: 2, budgetHits: 0, requests: 149, refused: 3,
+    refusedBy: { "tracker.example.net": 3 }, bytesIn: 1_843_200, openConnections: 0, droppedMessages: 0,
+    memory: { rss: 61_865_984, engineBytes: 4_194_304 },
+    logs: [
+      { at: "2026-12-15T00:05:13Z", level: "info", message: "Listed 20 stops near home" },
+      { at: "2026-12-15T00:21:04Z", level: "warn", message: "Analytics beacon refused: tracker.example.net is not a declared host" },
+      { at: "2026-12-15T00:33:47Z", level: "error", message: "refresh: DataMall answered 503 Service Unavailable" },
+      { at: "2026-12-15T00:34:02Z", level: "error", message: "refresh: DataMall answered 503 Service Unavailable" },
+      { at: "2026-12-15T00:41:30Z", level: "info", message: "Stop 59009: 6 services" },
+    ],
+  }
+  const state = { unavailable: false, runtime: runtime as Record<string, unknown>, testRequests: 0, addRequests: 0, parts: false, updates: [] as Record<string, unknown>[] }
   const endpoints: Record<string, string> = { [incumbent]: "http://192.168.1.20:8123", [cabin]: "https://cabin.example", [weather]: "wss://weather.example/haku",
-    [garage]: "wss://garage.example/haku" }
+    [garage]: "wss://garage.example/haku",
+    [buses]: "haku-runtime://satorusaka.sgbus" }
   const paged = (items: unknown[]) => ({ items, nextCursor: null })
   await page.route("**/health/ready", route => route.fulfill({ status: 200 }))
   await page.route("**/api/v1/**", async route => {
@@ -58,7 +76,7 @@ async function mockIntegrations(page: Page) {
       return ok(added, 201)
     }
     if (path === "/integrations") return state.unavailable ? failure(500, "INTERNAL") : ok(paged(list))
-    const item = list.find(row => path.startsWith(`/integrations/${row.id}`))
+    const item = [...list, ...hidden].find(row => path.startsWith(`/integrations/${row.id}`))
     if (!item) return failure(404, "NOT_FOUND")
     if (path.endsWith("/connection")) {
       return item.kind === "http-json" ? failure(404, "NOT_FOUND") : ok({ id: item.id, name: item.name, kind: item.kind, endpoint: endpoints[item.id] })
@@ -72,6 +90,7 @@ async function mockIntegrations(page: Page) {
       endpoints[item.id] = body.endpoint
       return ok({ ...item, status: body.credential ? "connecting" : item.status })
     }
+    if (path.endsWith("/runtime")) return endpoints[item.id]?.startsWith("haku-runtime://") ? ok(state.runtime) : failure(404, "NOT_FOUND")
     if (path.endsWith("/resources")) return ok(paged(item.id === incumbent ? [power, porch, ...state.parts ? parts : []] : item.id === weather ? weatherResources : []))
     if (path.endsWith("/write-impact")) return ok(paged([{
       id: "67cadc45-e21b-4288-bec2-5b00b3a32d21", displayName: "Hallway clock", spaceName: "Home",
@@ -223,4 +242,36 @@ test("Home Assistant connections can be renamed and moved to a new address", asy
   expect(state.updates.at(-1)).toEqual({ kind: "home-assistant", name: "Home Assistant · Flat", endpoint: "https://ha.flat.example", credential: "fixture-token" })
   await expect(page.getByText("https://ha.flat.example")).toBeVisible()
   await expect(page.getByRole("button", { name: "Rotate token" })).toBeVisible()
+})
+
+/** Review screenshots for the owner, outside the baselines, when HAKU_REVIEW_SHOTS names a folder. */
+async function capture(page: Page, info: TestInfo, name: string) {
+  const folder = process.env.HAKU_REVIEW_SHOTS
+  if (!folder) return
+  await page.screenshot({ path: `${folder}/${name}-${info.project.name}.png`, fullPage: true })
+}
+
+test("a connection that runs extension code shows its status and recent log (HAK-207)", async ({ page }, info) => {
+  const state = await mockIntegrations(page)
+  await page.goto(`integrations/${buses}`)
+  const section = page.getByRole("region", { name: "Extension code" }).or(page.locator("section").filter({ has: page.getByRole("heading", { name: "Extension code" }) }))
+  await expect(section.getByText("Running", { exact: true })).toBeVisible()
+  await expect(section.getByText("147 · 2 failed calls", { exact: true })).toBeVisible()
+  await expect(section.getByText("tracker.example.net (3)")).toBeVisible()
+  await expect(section.getByText("59 MB")).toBeVisible()
+  const log = section.getByRole("list", { name: "Recent log, newest first" })
+  await expect(log.getByRole("listitem")).toHaveCount(5)
+  await expect(log.getByRole("listitem").first()).toContainText("Stop 59009: 6 services")
+  await capture(page, info, "K9a-runtime-status")
+
+  // Not running: the connection is offline or the runtime is turned off.
+  state.runtime = { running: false }
+  await page.reload()
+  await expect(section.getByText("Not running", { exact: true })).toBeVisible()
+  await expect(section.getByRole("list", { name: "Recent log, newest first" })).toHaveCount(0)
+
+  // Connections that don't run code here have no such section.
+  await page.goto(`integrations/${weather}`)
+  await expect(page.getByText("wss://weather.example/haku")).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Extension code" })).toHaveCount(0)
 })

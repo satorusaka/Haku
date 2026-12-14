@@ -30,7 +30,7 @@ export function createBroker(options: BrokerOptions) {
   let inFlight = 0
   let tokens = limits.burst
   let refilled = Date.now()
-  const stats = { requests: 0, refused: 0, bytesIn: 0 }
+  const stats = { requests: 0, refused: 0, bytesIn: 0, refusedBy: Object.create(null) as Record<string, number> }
 
   /** Puts secret values in place of handles, refusing any handle this destination may not receive. */
   function substitute(text: string, destination: string, inUrl = false) {
@@ -130,6 +130,14 @@ export function createBroker(options: BrokerOptions) {
     })
   }
 
+  /** Counts a refusal against the host the module asked for, so the status page can say where it tried to go. */
+  function refuse(raw: string) {
+    stats.refused++
+    let host = 'unknown'
+    try { host = URL.parse(String((JSON.parse(raw) as { url?: unknown }).url))?.host || 'unknown' } catch { /* not JSON */ }
+    if (Object.hasOwn(stats.refusedBy, host) || Object.keys(stats.refusedBy).length < 32) stats.refusedBy[host] = (stats.refusedBy[host] ?? 0) + 1
+  }
+
   /** Removes secret values from a message the module will read. */
   function redact(message: string) {
     for (const { value } of secrets.values()) if (value) message = message.split(value).join('…')
@@ -142,11 +150,12 @@ export function createBroker(options: BrokerOptions) {
     take,
     substitute,
     redact,
+    refuse,
     /** Answers a module's request as JSON: the response, or `{ error }`. Never echoes a secret value back. */
     async fetch(raw: string) {
       try { return JSON.stringify(await fetchFor(raw)) }
       catch (error) {
-        if (error instanceof Refused) stats.refused++
+        if (error instanceof Refused) refuse(raw)
         return JSON.stringify({ error: redact(error instanceof Error ? error.message : 'The request failed.') })
       }
     },

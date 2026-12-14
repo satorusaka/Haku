@@ -8,6 +8,7 @@ import { v1RuntimeSnapshotSchema } from './v1-runtime.ts'
 
 const id = z.uuid()
 const date = z.iso.datetime()
+const count = z.int().nonnegative()
 const name = z.string().min(1).max(120)
 
 function page<T>(item: z.ZodType<T>) {
@@ -79,6 +80,18 @@ export const v1IntegrationConnectionSchema = z.object({
   /** The linked extension's adapter settings: a plain one's value, and only whether a secret one is set. */
   settings: z.record(z.string().max(32), z.union([z.object({ set: z.boolean() }), z.object({ value: z.string().max(512).nullable() })])).optional(),
 })
+/** Owner-only diagnostics for a connection that runs an extension's code on the Haku server (HAK-207). */
+export const v1IntegrationRuntimeSchema = z.union([
+  z.object({ running: z.literal(false) }),
+  z.object({
+    running: z.literal(true), module: z.string().max(256), startedAt: date, lastRefreshAt: date.nullable(),
+    calls: z.object({ catalog: count, refresh: count, invoke: count, message: count }),
+    failedCalls: count, budgetHits: count, requests: count, refused: count,
+    refusedBy: z.record(z.string().max(253), count), bytesIn: count, openConnections: count, droppedMessages: count,
+    memory: z.object({ rss: count, engineBytes: count }).nullable(),
+    logs: z.array(z.object({ at: date, level: z.string().max(16), message: z.string().max(600) })).max(50),
+  }),
+])
 export const v1OwnerDiagnosticsSchema = z.object({
   serverVersion: z.string().min(1).max(64), schemaVersion: z.int().nonnegative(), storageReady: z.boolean(),
   socketCount: z.int().nonnegative(), pendingCommands: z.int().nonnegative(), smartRotations: z.int().nonnegative(),
@@ -94,7 +107,6 @@ export const v1IntegrationTestSchema = z.object({
   capabilities: z.array(z.string().min(1).max(100)).max(64),
 })
 
-const count = z.int().nonnegative()
 const level = z.number().nonnegative()
 /** The Owner Overview: fleet health now, sampled history for the range, 30 days of activity and 24 hours of commands. */
 export const v1OwnerOverviewSchema = z.object({

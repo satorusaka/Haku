@@ -2644,6 +2644,60 @@
         "description": "Returns the endpoint so the Owner can edit it. Integration summaries and diagnostics omit it. JSON connector integrations use the extension connection route instead."
       }
     },
+    "/api/v1/integrations/{integrationId}/runtime": {
+      "get": {
+        "operationId": "getIntegrationRuntime",
+        "summary": "Read the live status of an integration that runs extension code on the server",
+        "tags": [
+          "integrations"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PathIntegrationId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationRuntime"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "description": "Owner-only diagnostics for a haku-runtime:// connection (ADR-041, HAK-207): call counts, failures, budget hits, requests, refusals by host, bytes received, open connections, dropped messages, the runner's memory and the last 50 log lines. Returns running false when the module is not running. 404 for connections that do not run extension code."
+      }
+    },
     "/api/v1/integrations/{integrationId}/credential": {
       "put": {
         "operationId": "rotateIntegrationCredential",
@@ -13917,6 +13971,183 @@
           "name",
           "kind",
           "endpoint"
+        ]
+      },
+      "IntegrationRuntime": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "running"
+            ],
+            "properties": {
+              "running": {
+                "const": false
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "running",
+              "module",
+              "startedAt",
+              "lastRefreshAt",
+              "calls",
+              "failedCalls",
+              "budgetHits",
+              "requests",
+              "refused",
+              "refusedBy",
+              "bytesIn",
+              "openConnections",
+              "droppedMessages",
+              "memory",
+              "logs"
+            ],
+            "properties": {
+              "running": {
+                "const": true
+              },
+              "module": {
+                "type": "string",
+                "maxLength": 256
+              },
+              "startedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "lastRefreshAt": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "calls": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "catalog",
+                  "refresh",
+                  "invoke",
+                  "message"
+                ],
+                "properties": {
+                  "catalog": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "refresh": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "invoke": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "message": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              },
+              "failedCalls": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "budgetHits": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "requests": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "refused": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "refusedBy": {
+                "type": "object",
+                "maxProperties": 32,
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "bytesIn": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "openConnections": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "droppedMessages": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "memory": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "rss",
+                      "engineBytes"
+                    ],
+                    "properties": {
+                      "rss": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "engineBytes": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "logs": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "at",
+                    "level",
+                    "message"
+                  ],
+                  "properties": {
+                    "at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "level": {
+                      "type": "string",
+                      "maxLength": 16
+                    },
+                    "message": {
+                      "type": "string",
+                      "maxLength": 600
+                    }
+                  }
+                }
+              }
+            }
+          }
         ]
       }
     },

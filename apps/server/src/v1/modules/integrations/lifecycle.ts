@@ -22,7 +22,7 @@ import type { AdapterSessionUpdate } from './external-session.ts'
 import { connectHomeAssistant } from './home-assistant-session.ts'
 import { isRuntimeEndpoint } from './runtime/registry.ts'
 import { connectRuntimeModule } from './runtime/session.ts'
-import type { RuntimeOptions } from './runtime/session.ts'
+import type { RuntimeOptions, RuntimeStatus } from './runtime/session.ts'
 import { createRuntimeStore } from './runtime/store.ts'
 import {
   createIntegration, readIntegration, readIntegrationConfiguration, recordIntegrationStatus, renameIntegration, replaceIntegrationConfiguration,
@@ -39,6 +39,8 @@ type SocketOptions = Parameters<typeof connectExternalAdapter>[2] & RuntimeOptio
 /** A connection's session. Home Assistant also fetches media artwork (HAK-132). */
 type Session = Awaited<ReturnType<typeof connectExternalAdapter>> & {
   fetchArtwork?: (key: string, reference: string, signal: AbortSignal) => Promise<Buffer | undefined>
+  /** Live diagnostics for an extension runtime module (HAK-207). */
+  status?: () => Promise<RuntimeStatus>
 }
 type InvocationOutcome = Extract<AdapterSessionUpdate, { type: 'result' }>['outcome'] | 'unavailable'
 type Connected = {
@@ -373,6 +375,10 @@ export function createIntegrationLifecycle(
       const connection = connected.get(id)
       if (!connection || connection.generation !== generation || closing.signal.aborted) return undefined
       return connection.session.fetchArtwork?.(key, reference, AbortSignal.any([signal, closing.signal]))
+    },
+    /** The running module's diagnostics, or undefined when the connection has no live runtime session. */
+    async runtimeStatus(id: string): Promise<RuntimeStatus | undefined> {
+      return connected.get(id)?.session.status?.()
     },
     invoke(id: string, generation: string, invocation: AdapterV1Invocation, signal: AbortSignal): Promise<InvocationOutcome> {
       const connection = connected.get(id)

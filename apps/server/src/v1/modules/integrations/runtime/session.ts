@@ -46,6 +46,25 @@ type Connection = {
   /** A saved connection, as opposed to a test of one: only it keeps its module's store. */
   persistent?: boolean
 }
+/** What the status page shows for a runtime connection (HAK-207). Counts are since the module last started. */
+export type RuntimeStatus = {
+  module: string
+  startedAt: string
+  lastRefreshAt: string | null
+  calls: Record<'catalog' | 'refresh' | 'invoke' | 'message', number>
+  failedCalls: number
+  budgetHits: number
+  requests: number
+  refused: number
+  refusedBy: Record<string, number>
+  bytesIn: number
+  openConnections: number
+  droppedMessages: number
+  memory: { rss: number; engineBytes: number } | null
+  logs: { at: string; level: string; message: string }[]
+}
+const logLines = 50
+
 type Observation = Extract<AdapterV1FromAdapter, { type: 'observations' }>['observations'][number]
 
 
@@ -79,6 +98,29 @@ export async function connectRuntimeModule(
   let dropped = 0
   let delivering = false
   let emitting: Promise<unknown> = Promise.resolve()
+  const startedAt = new Date().toISOString()
+  let lastRefreshAt: string | null = null
+  const calls = { catalog: 0, refresh: 0, invoke: 0, message: 0 }
+  let failedCalls = 0
+  let budgetHits = 0
+  let droppedTotal = 0
+  const logs: RuntimeStatus['logs'] = []
+  function log(level: string, message: string) {
+    logs.push({ at: new Date().toISOString(), level, message })
+    if (logs.length > logLines) logs.shift()
+  }
+
+  /** Calls a handler, counting it, its failures and its budget hits for the status page. */
+  async function call(handler: keyof typeof calls, args: unknown[]) {
+    calls[handler]++
+    const result = await runner!.call(handler, args)
+    if (result.error) {
+      failedCalls++
+      if (/CPU budget|No answer within|Result over/.test(result.error)) budgetHits++
+      log('error', `${handler}: ${result.error}`)
+    }
+    return result
+  }
 
   /** Frames go to the ingress one at a time, in order, whichever handler produced them. */
   function emit(frame: Record<string, unknown>) {
@@ -107,6 +149,7 @@ export async function connectRuntimeModule(
       const at = events.findIndex(entry => entry.type === 'message')
       events.splice(at < 0 ? 0 : at, 1)
       dropped++
+      droppedTotal++
     }
     void deliver()
   }
@@ -122,7 +165,7 @@ export async function connectRuntimeModule(
           batch.unshift({ connection: '*', type: 'dropped', dropped })
           dropped = 0
         }
-        const result = await runner!.call('message', [batch])
+        const result = await call('message', [batch])
         // A bad answer to one batch is the module's problem, not the connection's: count it and go on.
         if (!result.error) await report(result.value).catch(error => {
           if (!(error instanceof RuntimeModuleError)) throw error
@@ -152,13 +195,14 @@ export async function connectRuntimeModule(
   async function refresh(keys: string[]) {
     let failed = false
     for (let start = 0; start < keys.length && !signal.aborted; start += keysPerCall) {
-      const result = await runner!.call('refresh', [keys.slice(start, start + keysPerCall)])
+      const result = await call('refresh', [keys.slice(start, start + keysPerCall)])
       if (result.error) {
         failed = true
         continue
       }
       await report(result.value)
     }
+    if (!failed) lastRefreshAt = new Date().toISOString()
     return !failed
   }
 
@@ -169,10 +213,10 @@ export async function connectRuntimeModule(
       runner = await startRunner({
         code: definition.code, runtime: definition.runtime, values: connection.context?.settings ?? {},
         household: connection.context?.household ?? null, trustedCertificates: definition.trustedCertificates,
-        reservedHosts: options.runtimeReservedHosts, store, persist, onConnectionEvent: queue, ...options.runtimeTesting,
+        reservedHosts: options.runtimeReservedHosts, store, persist, onConnectionEvent: queue, onLog: log, ...options.runtimeTesting,
       })
       signal.throwIfAborted()
-      const listed = await runner.call('catalog', [])
+      const listed = await call('catalog', [])
       if (listed.error || !Array.isArray(listed.value)) throw new RuntimeModuleError(listed.error ?? 'catalog must return a list.')
       const resources = listed.value as { key: string; capabilities?: unknown }[]
       const capabilities = [...new Set(resources.flatMap(resource => Array.isArray(resource?.capabilities) ? resource.capabilities : []))]
@@ -215,12 +259,22 @@ export async function connectRuntimeModule(
     invoke(invocation: AdapterV1Invocation) {
       if (!baseline || signal.aborted || !definition.runtime.actions || Date.parse(invocation.expiresAt) <= Date.now()) return false
       void (async () => {
-        const result = await runner!.call('invoke', [{ key: invocation.key, capability: invocation.capability, action: invocation.action, args: invocation.args }])
+        const result = await call('invoke', [{ key: invocation.key, capability: invocation.capability, action: invocation.action, args: invocation.args }])
         const outcome = result.error ? 'unknown' : result.value === 'accepted' || result.value === 'declined' ? result.value : 'unknown'
         if (!signal.aborted) await emit({ type: 'result', invocationId: invocation.invocationId, outcome }).catch(() => lifetime.abort())
       })()
       return true
     },
     close: () => lifetime.abort(),
+    /** The module's status for the Owner's status page. Messages are the module's own log lines and Haku's errors. */
+    async status(): Promise<RuntimeStatus> {
+      const stats = runner?.broker.stats
+      const memory = runner && !runner.exited ? await Promise.race([runner.memory(), sleep(1000).then(() => undefined)]) : undefined
+      return {
+        module: definition.name, startedAt, lastRefreshAt, calls: { ...calls }, failedCalls, budgetHits,
+        requests: stats?.requests ?? 0, refused: stats?.refused ?? 0, refusedBy: { ...stats?.refusedBy }, bytesIn: stats?.bytesIn ?? 0,
+        openConnections: runner?.connections.open ?? 0, droppedMessages: droppedTotal, memory: memory ?? null, logs: [...logs],
+      }
+    },
   }
 }

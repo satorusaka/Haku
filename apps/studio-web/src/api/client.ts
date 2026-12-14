@@ -22,6 +22,7 @@ import {
   v1IntegrationImpactSchema,
   v1IntegrationPageSchema,
   v1IntegrationConnectionSchema,
+  v1IntegrationRuntimeSchema,
   v1IntegrationSchema,
   v1IntegrationTestSchema,
   v1IntegrationWriteImpactPageSchema,
@@ -58,6 +59,7 @@ export type Pairing = ReturnType<typeof v1PairingPageSchema.parse>["items"][numb
 export type PairLink = ReturnType<typeof v1PairLinkSchema.parse>
 export type Configuration = Draft["configuration"]
 export type Integration = ReturnType<typeof v1IntegrationSchema.parse>
+export type IntegrationRuntime = ReturnType<typeof v1IntegrationRuntimeSchema.parse>
 export type IntegrationResource = ReturnType<typeof v1ResourcePageSchema.parse>["items"][number]
 export type SpaceResource = ReturnType<typeof v1SpaceResourcePageSchema.parse>["items"][number]
 export type BackgroundImage = ReturnType<typeof v1BackgroundImageSchema.parse>
@@ -200,6 +202,8 @@ export const studioApi = {
     apiV1(`${integrationPath(id)}/enabled`, v1IntegrationSchema, { method: "PUT", body: { enabled } }),
   /** Owner only. The endpoint stays out of integration summaries, so the edit dialog reads it here. */
   integrationConnection: (id: string, signal?: AbortSignal) => apiV1(`${integrationPath(id)}/connection`, v1IntegrationConnectionSchema, { signal }),
+  /** Owner only. A runtime module's live counters and recent log lines; 404 for other connections. */
+  integrationRuntime: (id: string, signal?: AbortSignal) => apiV1(`${integrationPath(id)}/runtime`, v1IntegrationRuntimeSchema, { signal }),
   /** Leave out the credential to keep the stored one. A new endpoint needs it again; a name-only change keeps the live connection. */
   updateIntegration: (id: string, body: { kind: ConnectionKind; name: string; endpoint: string; credential?: string; settings?: Record<string, string> }) =>
     apiV1(integrationPath(id), v1IntegrationSchema, { method: "PUT", body }),

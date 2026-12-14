@@ -35,6 +35,7 @@ import {
 } from "./integration-state"
 import { IntegrationAddressRow } from "./integration-connection"
 import { IntegrationLifecycle } from "./integration-lifecycle"
+import { RuntimeStatusSection } from "./runtime-status"
 
 export default function IntegrationDetail() {
   const { integrationId = "" } = useParams()
@@ -150,6 +151,7 @@ function IntegrationContent({ integration, heading, error }: {
               : "Device control is available when a compatible resource is reported."}</p>
           </DetailSection>
             {integration.kind === "http-json" && <ExtensionConnectionSection integration={integration} compact={phone} />}
+            {integration.kind === "external" && <RuntimeStatusSection integration={integration} compact={phone} />}
           </div>
         </div>
       </TabsPanel>
