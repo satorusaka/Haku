@@ -11,6 +11,10 @@ export type ChartShape =
   | { kind: 'rect'; mark: number; x: number; y: number; width: number; height: number; paint: string; current?: boolean; partial?: boolean; openEnd?: boolean }
   | { kind: 'rule'; mark: number; y: number; paint: string; label?: string; offScale?: 'above' | 'below' }
   | { kind: 'label'; mark: number; at: Point; text: number; paint: string }
+  /** Time the report could not observe: drawn behind the marks so a blank never reads as a known value. */
+  | { kind: 'unknown'; mark: -1; x: number; width: number }
+  /** The full lane under a state timeline, so known closed time differs from unknown time. */
+  | { kind: 'track'; mark: number; x: number; width: number; height: number }
 export type ChartGeometry = { shapes: ChartShape[]; y?: { domain: [number, number]; step?: number }; clipped: number; empty: boolean }
 
 // ---- Scales ----
@@ -148,6 +152,13 @@ export function chartGeometry(chart: V3Chart, sources: Record<string, ChartSourc
   }
   const y = (v: number) => yScale!(inDomain(v))
 
+  // Unknown time is shaded only when one report owns the time axis: with several series, one series' outage is not the
+  // others', so their own line breaks and the description carry it instead.
+  const reports = Object.values(sources).filter(source => source.report)
+  const unknown = chart.scales.x?.kind === 'time' && reports.length === 1 && windowed
+    ? windowed.gaps.map(gap => [x(Math.max(historyTime(gap.start)!, start)), x(Math.min(historyTime(gap.end)!, end))] as const).filter(([a, b]) => b > a) : []
+  for (const [from, to] of unknown) shapes.push({ kind: 'unknown', mark: -1, x: from, width: to - from })
+
   chart.marks.forEach((mark: V3ChartMark, index) => {
     switch (mark.type) {
       case 'line': case 'area': case 'point': {
@@ -192,6 +203,13 @@ export function chartGeometry(chart: V3Chart, sources: Record<string, ChartSourc
         const source = sources[mark.source]
         if (!source) return
         const asOf = source.report ? historyTime(source.report.asOf)! : end
+        // The lane covers known time only: it runs to the cutoff and leaves unknown spans to their hatching.
+        let cursor = 0
+        for (const [from, to] of [...unknown, [x(Math.min(asOf, now, end)), Infinity] as const]) {
+          const stop = Math.min(from, x(Math.min(asOf, now, end)))
+          if (stop > cursor) shapes.push({ kind: 'track', mark: index, x: cursor, width: stop - cursor, height: H })
+          cursor = Math.max(cursor, to)
+        }
         for (const item of source.items) {
           if (mark.where && read(item, mark.where.field) !== mark.where.equals) continue
           const from = time(read(item, mark.x))

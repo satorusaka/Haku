@@ -19,10 +19,10 @@ const charts = {
     plot.area('a', 'at', 'value', { paint: 'wash', baseline: 'plotMin', gaps: 'break' }),
     plot.line('a', 'at', 'value', { paint: 'accent', gaps: 'break' }), plot.rule(24, 'secondary', '24 °C'))],
   comparison: ['4x2', [indoor, outdoor], chart({ sources: { inside: indoor.series, outside: outdoor.series }, scales: { x: windowTime(), y: fit('°C') },
-    legend: 'latest', summary: 'compare' },
+    axes: ['x', 'y'], legend: 'latest', summary: 'compare' },
     plot.line('inside', 'at', 'value', { paint: 'accent', gaps: 'break' }),
     plot.line('outside', 'at', 'value', { paint: 'secondary', pattern: 'dash', gaps: 'break' }))],
-  energy: ['4x2', [meter], chart({ sources: { e: meter.series }, scales: { x: windowTime(), y: zeroBased('kWh') }, summary: 'sum' },
+  energy: ['4x2', [meter], chart({ sources: { e: meter.series }, scales: { x: windowTime(), y: zeroBased('kWh') }, axes: ['x'], summary: 'sum' },
     plot.bar('e', { x: 'start', x2: 'end', y: 'delta', baseline: 0, paint: 'secondary', currentPaint: 'accent' }))],
   door: ['4x1', [door], chart({ sources: { d: door.series }, scales: { x: windowTime() }, summary: 'transitions' },
     plot.interval('d', { x: 'start', x2: 'end', where: { field: 'state', equals: 'open' }, openEnd: 'asOf', paint: 'accent' }))],
@@ -47,7 +47,7 @@ try {
   const size = { '2x2': [316, 316], '4x2': [648, 316], '4x1': [648, 150] }
   const mount = (key, resources, zoom = 100) => {
     const [footprint, inputs, root] = charts[key]
-    const manifest = widget('proof.' + key, '1.0.0', key, inputs, { [footprint]: { padding: 0, root } })
+    const manifest = widget('proof.' + key, '1.0.0', key, inputs, { [footprint]: root })
     assert.deepEqual(validateManifest(manifest), [], key)
     const [width, height] = size[footprint]
     return page.evaluate(json => window.mountChart(json), JSON.stringify({ manifest, footprint, resources,
@@ -59,6 +59,16 @@ try {
     assert.equal(out.report?.status, 'ok', key + ' ' + JSON.stringify(out.report))
     assert.equal(out.nonFinite, false, key)
     assert.ok(out.box[0] > 100 && out.box[1] > 40, key + ' fills its tile ' + out.box)
+    // Axis labels never collide or leave the tile, at either zoom; required text fits.
+    assert.equal(out.overflow, false, key + ' overflow at ' + zoom)
+    for (const axis of ['x', 'y']) {
+      const ticks = out.ticks[axis]
+      ticks.forEach((tick, i) => {
+        if (i && axis === 'x') assert.ok(tick.left >= ticks[i - 1].right, `${key} ${zoom}% x labels collide: ${ticks[i - 1].text} / ${tick.text}`)
+        if (i && axis === 'y') assert.ok(tick.bottom <= ticks[i - 1].top + 0.5, `${key} ${zoom}% y labels collide`)
+      })
+    }
+    assert.ok(out.description && /last (6|24) hours/.test(out.description), key + ' ' + out.description)
     if (zoom === 100) drawn[key] = out
   }
   // Temperature: the area and line each split at the 40-minute outage; the 24 °C rule is in view; domain fits 20.4–24.1.
@@ -68,19 +78,33 @@ try {
   assert.deepEqual(temperature.shapes.filter(s => s.mark === 0).map(s => s.tag), ['path', 'path'])
   assert.match(temperature.shapes[0].fill, /^url\(#/)
   assert.equal(temperature.shapes.find(s => s.kind === 'rule').offScale, null)
+  // Words: the description is outside the SVG; the legend and threshold keep their text.
+  assert.equal(drawn.temperature.description, 'Living room, last 6 hours, latest 22.8°C, low 20.4°C, high 24.1°C, 40 minutes unknown.')
+  assert.equal(drawn.door.description, 'Front door, last 6 hours, 2 confirmed openings, still open at 10:09, one hour unknown.')
+  assert.match(drawn.energy.description, /^Energy, last 24 hours, 16\.7 kWh known, current period partial, one hour unknown\.$/)
+  assert.deepEqual(drawn.comparison.legend, ['Inside 22.8 °C', 'Outside 26.5 °C'])
+  assert.deepEqual(drawn.temperature.ruleLabels, ['24 °C'])
+  assert.ok(drawn.comparison.ticks.x.length >= 3 && drawn.comparison.ticks.y.at(-1).text.endsWith('°C'))
+  assert.ok(drawn.comparison.ticks.x.every(t => /^\d\d:\d\d$|^\w{3} \d+$/.test(t.text)), drawn.comparison.ticks.x.map(t => t.text).join(' '))
   // Comparison: one shared domain; the dashed outside line stops an hour early instead of running to now.
   assert.equal(drawn.comparison.shapes.filter(s => s.mark === 1)[0].dash, '6 4')
   const outsideEnd = Number(drawn.comparison.shapes.filter(s => s.mark === 1).at(-1).d.match(/-?[\d.]+/g).at(-2))
-  assert.ok(outsideEnd < drawn.comparison.box[0] * 5 / 6 + 1, 'outside history ends at its last reading ' + outsideEnd)
+  assert.ok(outsideEnd < drawn.comparison.plot[2] * 5 / 6 + 1, 'outside history ends at its last reading ' + outsideEnd)
   // Energy: 24 hourly bars less the reset hour, only the last one marked current.
-  assert.equal(drawn.energy.shapes.length, 24)
-  assert.deepEqual(drawn.energy.shapes.map(s => s.current).lastIndexOf(true), 23)
-  assert.equal(drawn.energy.shapes.filter(s => s.current).length, 1)
+  const bars = drawn.energy.shapes.filter(s => s.kind === 'rect')
+  assert.equal(bars.length, 24)
+  assert.equal(bars.map(s => s.current).lastIndexOf(true), 23)
+  assert.equal(bars.filter(s => s.current).length, 1)
+  assert.equal(drawn.energy.shapes.filter(s => s.kind === 'unknown').length, 1, 'the reset hour is drawn as unknown')
   // Door: two openings and the open-ended one, which reaches the right edge at the cutoff.
-  assert.equal(drawn.door.shapes.length, 3)
-  assert.equal(drawn.door.shapes.filter(s => s.openEnd).length, 1)
-  const last = drawn.door.shapes.at(-1)
-  assert.ok(Math.abs(last.x + last.width - drawn.door.box[0]) < 1)
+  const spans = drawn.door.shapes.filter(s => s.kind === 'rect')
+  assert.equal(spans.length, 3)
+  assert.equal(spans.filter(s => s.openEnd).length, 1)
+  assert.equal(drawn.door.shapes[0].kind, 'unknown')
+  assert.ok(drawn.door.shapes.filter(s => s.kind === 'track').length >= 2, 'the lane steps around the unknown hour')
+  assert.equal(drawn.comparison.shapes.filter(s => s.kind === 'unknown').length, 0, 'overlaid series do not shade one series\' outage')
+  const last = spans.at(-1)
+  assert.ok(Math.abs(last.x + last.width - drawn.door.plot[2]) < 1, 'the open span reaches the cutoff at the plot edge')
 
   // States: an empty complete window draws nothing but stays healthy; an unavailable source says so; a malformed report
   // or a report in another unit fails this tile only.
@@ -94,6 +118,15 @@ try {
   assert.equal(broken.report.status, 'RENDER_FAILED')
   const kelvin = await mount('temperature', { indoor: { ...byId['indoor-history'], id: 'indoor', report: { ...byId['indoor-history'].report, unit: 'K' } } })
   assert.equal(kelvin.failed, 'UNIT_MISMATCH')
+  // CHART_SHOTS=dir saves each reference chart at 100% for review.
+  if (process.env.CHART_SHOTS) for (const key of Object.keys(charts)) {
+    const [footprint, inputs, root] = charts[key]
+    const manifest = widget('proof.' + key, '1.0.0', key, inputs, { [footprint]: root })
+    const [width, height] = size[footprint]
+    await page.evaluate(([json]) => window.mountChart(json, true), [JSON.stringify({ manifest, footprint, resources: bind(inputs, bindings[key]),
+      env: { width, height, zoom: 100, theme: 'dark', now, timeZone: 'Asia/Singapore' } })])
+    await page.locator('main').screenshot({ path: `${process.env.CHART_SHOTS}/chart-${key}.png` })
+  }
   assert.deepEqual(errors, [])
   for (const [key, out] of Object.entries(drawn)) console.log(key.padEnd(12), out.box.join('×'), 'domain', out.domain ?? '—', 'shapes', out.shapes.length)
 } finally {

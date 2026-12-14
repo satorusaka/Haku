@@ -17,6 +17,17 @@ function report(kind, metric, unit, clock, hours, fields) {
   return checked
 }
 
+// A night that cools to 20.4 at sample 20, warms to 24.1 at sample 52 and eases to 22.8, with a little sensor jitter that
+// never passes the extremes.
+const knots = [[0, 22.2], [20, 20.4], [52, 24.1], [71, 22.8]]
+function indoorCurve(i) {
+  const k = knots.findIndex(([at]) => at >= i)
+  if (knots[k][0] === i) return knots[k][1]
+  const [[a, va], [b, vb]] = [knots[k - 1], knots[k]]
+  const eased = va + (vb - va) * (1 - Math.cos(Math.PI * (i - a) / (b - a))) / 2
+  return Math.round(Math.min(24.0, Math.max(20.5, eased + 0.12 * Math.sin(i * 1.7))) * 10) / 10
+}
+
 // Indoor temperature, 6 hours every 5 minutes, with a 40-minute outage. Latest 22.8, extrema 20.4 and 24.1 (doc 17).
 function indoor(clock) {
   return report('sample', 'indoor', '°C', clock, 6, (start, end) => {
@@ -25,9 +36,7 @@ function indoor(clock) {
     for (let t = start; t < end; t += 5 * minute) {
       if (t > outage[0] && t < outage[1]) continue
       const i = (t - start) / (5 * minute)
-      const value = t === outage[0] ? null
-        : i === 20 ? 20.4 : i === 52 ? 24.1
-        : Math.round((22.2 + 1.4 * Math.sin(i / 9) + 0.25 * Math.sin(i * 1.7)) * 10) / 10
+      const value = t === outage[0] ? null : indoorCurve(i)
       samples.push({ at: iso(t), value })
     }
     samples.at(-1).value = 22.8
@@ -106,12 +115,12 @@ export function historyFixtures(clock) {
     resolution: 'raw', maxItems: 72, samples: [], coverage: [{ start: iso(start), end: iso(end) }], gaps: [],
   }))
   return [
-    resource('indoor-history', 'Living room, 6 hours', 'history.sample.v1', indoor(clock)),
-    resource('outdoor-history', 'Outside, 6 hours', 'history.sample.v1', outdoor(clock)),
-    resource('energy-history', 'Energy, 24 hours', 'history.delta.v1', energy(clock)),
-    resource('door-history', 'Front door, 6 hours', 'history.state.v1', door(clock)),
-    resource('stale-history', 'Living room, stale', 'history.sample.v1', stale, 'stale'),
-    resource('empty-history', 'Living room, no readings', 'history.sample.v1', empty),
+    resource('indoor-history', 'Living room', 'history.sample.v1', indoor(clock)),
+    resource('outdoor-history', 'Outside', 'history.sample.v1', outdoor(clock)),
+    resource('energy-history', 'Energy', 'history.delta.v1', energy(clock)),
+    resource('door-history', 'Front door', 'history.state.v1', door(clock)),
+    resource('stale-history', 'Living room (stale)', 'history.sample.v1', stale, 'stale'),
+    resource('empty-history', 'Living room (no readings)', 'history.sample.v1', empty),
     resource('missing-history', 'History unavailable', 'history.sample.v1', null, 'unavailable'),
   ]
 }

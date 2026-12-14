@@ -1,7 +1,6 @@
 # Charts
 
-Status: lab contract, SDK and plot drawing (HAK-228, HAK-229). Axes, the legend, value labels and the accessible
-description arrive with HAK-230; until then a label mark draws only its dot. The design is Widget Framework doc 17.
+Status: lab contract, SDK, drawing, axes and descriptions (HAK-228 to HAK-230). The design is Widget Framework doc 17.
 
 A chart is one leaf. It binds bounded lists as `sources`, declares the `scales` every mark shares, and lists `marks` in
 paint order. There is no second grammar: `sparkline` and `lineChart` expand into the same JSON.
@@ -83,3 +82,26 @@ The chart fills its box and draws once the box is measured (`packages/renderer-r
 - A fixed domain clips values and counts them (`data-clipped`). A rule outside it sits on the edge with an off-scale cue.
 - A malformed history report, or one whose unit differs from the y scale's, fails the chart's tile only. An unavailable
   source draws an Unavailable chart; an empty complete window draws an empty plot.
+
+## Axes, legend and words
+
+The host reserves the legend first, then the value axis, then the time axis, and gives the plot what is left. Text is
+measured in the chart's own font (the label size, tabular figures).
+
+- Time ticks come from a ladder of 15 and 30 minutes, 1, 2, 3, 6 and 12 hours, 1 and 2 days and weeks (Mondays), on
+  the household zone's wall clock, so half-hour offsets and DST days land on local hours. The densest ladder whose
+  labels do not collide wins; then just the window's two ends; then none. A repeated local time on a fall-back night
+  carries its offset (`01:00 GMT-5`).
+- Value ticks start at the fit step and coarsen by 2, 5 and 10 until labels clear each other. The top label carries the
+  unit. Faint grid lines sit behind the marks.
+- `legend: 'latest'` names each line series with its latest value and its pattern swatch, wrapping if needed.
+- Rule labels sit above their line at the trailing edge, with an arrow when the rule is off scale. Label marks show
+  their value.
+- Unknown time is hatched when one report owns the time axis. A state timeline draws a lane for known time, so closed
+  time differs from unknown time, and an open span ends with a cutoff line.
+- If the legend or a rule label cannot fit, the tile reports overflow. Axes only coarsen; they never overflow.
+
+The description sits outside the SVG as the chart's accessible name, built from what the reports prove, for example
+"Front door, last 6 hours, 2 confirmed openings, still open at 10:09, one hour unknown." It covers the source, range,
+latest value and extrema (`extrema`), each series' latest (`compare`), the known subtotal and a partial period (`sum`),
+confirmed openings and an ongoing state (`transitions`), unknown time, and staleness.
