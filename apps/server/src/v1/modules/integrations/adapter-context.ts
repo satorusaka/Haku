@@ -3,6 +3,8 @@ import type { FieldIssue, V1ExtensionManifest } from '@haku/contracts'
 import type { Pool, PoolClient } from 'pg'
 import type { AdapterContext } from './external-session.ts'
 import { V1Problem } from '../../problem.ts'
+import { isRuntimeEndpoint, runtimeDeclarationFromManifest } from './runtime/registry.ts'
+import type { RuntimeModuleDefinition } from './runtime/registry.ts'
 
 export type { AdapterContext }
 /** An extension's adapter declaration. An adapter without a linked extension, or whose extension asks for neither, gets neither. */
@@ -17,6 +19,22 @@ export async function readAdapterDeclaration(db: Pool | PoolClient, extensionId:
     WHERE extension.id = $1
   `, [extensionId])
   return row?.manifest.adapter
+}
+
+/**
+ * The runtime module an installed extension's active release ships (ADR-041), for a connection whose endpoint is
+ * `haku-runtime://<extension id>`, such as `haku-runtime://example.buses`, and that is linked to that extension. Anything else gets none.
+ */
+export async function readRuntimeModule(db: Pool | PoolClient, endpoint: string, extensionId: string | null | undefined): Promise<RuntimeModuleDefinition | undefined> {
+  if (!extensionId || !isRuntimeEndpoint(endpoint)) return undefined
+  const { rows: [row] } = await db.query<{ manifest: V1ExtensionManifest; code: string | null; key: string }>(`
+    SELECT release.manifest, release.runtime_module AS code, extension.package_key AS key FROM haku_v1.extensions AS extension
+    JOIN haku_v1.extension_releases AS release ON release.extension_id = extension.id AND release.version = extension.active_version
+    WHERE extension.id = $1
+  `, [extensionId])
+  if (!row?.code || URL.parse(endpoint)?.hostname !== row.key) return undefined
+  const runtime = runtimeDeclarationFromManifest(row.manifest)
+  return runtime && { name: row.key, code: row.code, runtime, trustedCertificates: {} }
 }
 
 /** The household's location for adapters, or null while the Owner hasn't set one. */

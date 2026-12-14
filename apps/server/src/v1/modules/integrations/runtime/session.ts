@@ -10,7 +10,7 @@ import type { AdapterContext, AdapterSessionOutcome, AdapterSessionUpdate } from
 import { startRunner } from './host.ts'
 import type { Runner } from './host.ts'
 import type { ConnectionEvent } from './connections.ts'
-import type { RuntimeModuleRegistry } from './registry.ts'
+import type { RuntimeModuleDefinition, RuntimeModuleRegistry } from './registry.ts'
 import type { RuntimeStore } from './store.ts'
 
 /** Consecutive failed refreshes before the connection goes offline and the lifecycle backs off. */
@@ -23,6 +23,9 @@ const eventQueue = 500
 const frameKinds = new Set(['catalog', 'observations', 'baseline.end', 'result', 'ready'])
 
 export type RuntimeOptions = {
+  /** The kill switch: HAKU_V1_EXTENSION_RUNTIME=off refuses every module, installed or registered. */
+  runtimeDisabled?: boolean
+  /** Development registry modules, by name. Installed extensions bring their own module with the connection. */
   runtimeModules?: RuntimeModuleRegistry
   /** Host names and addresses a module may never use as a local device, such as Haku's database. */
   runtimeReservedHosts?: ReadonlySet<string>
@@ -38,6 +41,8 @@ type Connection = {
   capabilities?: V2CapabilityRegistry
   onRejected?: (count: number) => void
   context?: AdapterContext
+  /** The linked extension's installed module, when the endpoint names that extension. */
+  runtimeModule?: RuntimeModuleDefinition
   /** A saved connection, as opposed to a test of one: only it keeps its module's store. */
   persistent?: boolean
 }
@@ -58,7 +63,8 @@ export async function connectRuntimeModule(
   options: RuntimeOptions = {},
 ) {
   const name = URL.parse(connection.endpoint)?.hostname ?? ''
-  const definition = options.runtimeModules?.get(name)
+  const definition = options.runtimeDisabled ? undefined
+    : connection.runtimeModule?.name === name ? connection.runtimeModule : options.runtimeModules?.get(name)
   // Off, or not registered: the connection can't work until the Owner fixes it, so don't retry quickly.
   if (!definition) throw new AdapterEndpointError('restrictedEndpoint')
   const { generation } = connection

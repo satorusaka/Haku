@@ -170,9 +170,9 @@ async function knownOrStageRelease(db: PoolClient, extension: Installed, staged:
   }
   await registerCapabilities(db, id, staged.capabilities)
   await db.query(`
-    INSERT INTO haku_v1.extension_releases (extension_id, version, commit_sha, manifest_digest, manifest, capabilities, connector)
-    VALUES ($1, $2, $3, $4, $5, $6, $7)
-  `, [id, version, staged.commit, staged.manifestDigest, staged.manifest, JSON.stringify(staged.capabilities), staged.connector ?? null])
+    INSERT INTO haku_v1.extension_releases (extension_id, version, commit_sha, manifest_digest, manifest, capabilities, connector, runtime_module)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+  `, [id, version, staged.commit, staged.manifestDigest, staged.manifest, JSON.stringify(staged.capabilities), staged.connector ?? null, staged.runtimeModule ?? null])
   for (const widget of staged.widgets.slice().sort((a, b) => a.key.localeCompare(b.key))) {
     const stored = await stageWidgetVersion(db, widget, id)
     await db.query(`

@@ -26,26 +26,6 @@ const arrivals = {
   actions: {},
 }
 
-function githubFixture(repository) {
-  const sha = randomBytes(20).toString('hex')
-  const files = new Map()
-  const bytes = jsonBytes(arrivals)
-  const manifest = {
-    formatVersion: 1, id: 'example.buses', title: 'Buses', repository, version: '1.0.0', compatibility: { serverMajor: 1 },
-    widgets: [], capabilities: [{ path: 'capabilities/0.json', sha256: sha256(bytes) }],
-    adapter: { household: true, settings: [{ key: 'accountKey', label: 'Account key', secret: true }] },
-  }
-  files.set(`/repos/${repository}/contents/capabilities/0.json?ref=${sha}`, fromFile(bytes))
-  files.set(`/repos/${repository}/contents/haku-extension.json?ref=${sha}`, fromFile(jsonBytes(manifest)))
-  files.set(`/repos/${repository}/git/ref/tags/v1.0.0`, { ref: 'refs/tags/v1.0.0', object: { type: 'commit', sha } })
-  files.set(`/repos/${repository}`, { id: 303, full_name: repository, private: false, default_branch: 'main' })
-  files.set(`/repos/${repository}/releases?per_page=10`, [])
-  return async path => {
-    if (!files.has(path)) throw new HttpReadError('httpStatus', 404)
-    return files.get(path)
-  }
-}
-
 // Counts its starts in the store, so a restart shows whether the store survived.
 const code = `globalThis.__module = {
   catalog: async ctx => {
@@ -60,7 +40,35 @@ const code = `globalThis.__module = {
   },
 }`
 
-test('a runtime module runs as a saved connection and keeps its store across restarts', { skip: !database, timeout: 60000 }, async t => {
+function githubFixture(repository, installed) {
+  const sha = randomBytes(20).toString('hex')
+  const files = new Map()
+  const bytes = jsonBytes(arrivals)
+  const moduleBytes = Buffer.from(code)
+  const manifest = {
+    formatVersion: 1, id: 'example.buses', title: 'Buses', repository, version: '1.0.0', compatibility: { serverMajor: 1 },
+    widgets: [], capabilities: [{ path: 'capabilities/0.json', sha256: sha256(bytes) }],
+    adapter: { household: true, settings: [{ key: 'accountKey', label: 'Account key', secret: true }] },
+    ...(installed ? { runtime: {
+      module: { path: 'runtime/module.js', sha256: sha256(moduleBytes) }, refreshSeconds: 15,
+      location: { precision: 'coarse', purpose: 'Finds the bus stops near home.' },
+    } } : {}),
+  }
+  if (installed) files.set(`/repos/${repository}/contents/runtime/module.js?ref=${sha}`, fromFile(moduleBytes))
+  files.set(`/repos/${repository}/contents/capabilities/0.json?ref=${sha}`, fromFile(bytes))
+  files.set(`/repos/${repository}/contents/haku-extension.json?ref=${sha}`, fromFile(jsonBytes(manifest)))
+  files.set(`/repos/${repository}/git/ref/tags/v1.0.0`, { ref: 'refs/tags/v1.0.0', object: { type: 'commit', sha } })
+  files.set(`/repos/${repository}`, { id: 303, full_name: repository, private: false, default_branch: 'main' })
+  files.set(`/repos/${repository}/releases?per_page=10`, [])
+  return async path => {
+    if (!files.has(path)) throw new HttpReadError('httpStatus', 404)
+    return files.get(path)
+  }
+}
+
+
+for (const installed of [false, true]) {
+test(`a runtime module ${installed ? 'shipped in an installed release' : 'from the development registry'} runs as a saved connection and keeps its store across restarts`, { skip: !database, timeout: 60000 }, async t => {
   const suffix = randomBytes(8).toString('hex')
   const name = 'haku_runtime_store_' + suffix
   const role = 'haku_runtime_store_' + suffix
@@ -86,7 +94,7 @@ test('a runtime module runs as a saved connection and keeps its store across res
   pool = new pg.Pool({ connectionString: url.href })
 
   const key = randomBytes(32)
-  const runtimeModules = new Map([['buses', { name: 'buses', code, trustedCertificates: {}, runtime: runtimeDeclarationSchema.parse({
+  const runtimeModules = installed ? undefined : new Map([['buses', { name: 'buses', code, trustedCertificates: {}, runtime: runtimeDeclarationSchema.parse({
     household: 'coarse', settings: [{ key: 'accountKey', secret: true }], refreshSeconds: 15,
   }) }]])
   const options = { runtimeModules }
@@ -95,7 +103,7 @@ test('a runtime module runs as a saved connection and keeps its store across res
   const setupCode = opaqueToken()
   app = createV1App(() => true, false, {
     pool, origin, cursorKey: randomBytes(32), integrations: lifecycle,
-    setup: { digest: digestToken(setupCode), expiresAt: Date.now() + 600_000 }, extensions: { githubRead: githubFixture(repository) },
+    setup: { digest: digestToken(setupCode), expiresAt: Date.now() + 600_000 }, extensions: { githubRead: githubFixture(repository, installed) },
   })
   await lifecycle.start()
   const inject = (method, path, payload, cookie) => app.inject({ method, url: '/api/v1' + path, payload, headers: { origin, ...(cookie ? { cookie } : {}) } })
@@ -119,12 +127,23 @@ test('a runtime module runs as a saved connection and keeps its store across res
   const preview = await owner('GET', '/extensions/catalog/release?repository=' + repository + '&version=1.0.0')
   const { version, manifestDigest, githubId, commit } = preview
   const extension = (await owner('POST', '/extensions/installed', { repository, version, manifestDigest, githubId, commit }, 201)).extension
-  const config = { name: 'Buses', kind: 'external', endpoint: 'haku-runtime://buses', credential: randomUUID(), extensionId: extension.id,
+  assert.equal(Boolean(preview.manifest.runtime), installed, 'the install preview shows what the module may do')
+  const endpoint = installed ? 'haku-runtime://example.buses' : 'haku-runtime://buses'
+  const config = { name: 'Buses', kind: 'external', endpoint, credential: randomUUID(), extensionId: extension.id,
     settings: { accountKey: 'k1' } }
 
   // An unregistered module fails its test; a registered one passes without keeping anything.
   assert.notEqual((await owner('POST', '/integrations/test', { ...config, endpoint: 'haku-runtime://missing' })).result, 'ready')
   assert.equal((await owner('POST', '/integrations/test', config)).result, 'ready')
+  if (installed) {
+    // The kill switch refuses installed modules too.
+    const off = createIntegrationLifecycle(pool, key, { runtimeDisabled: true })
+    const appOff = createV1App(() => true, false, { pool, origin, cursorKey: randomBytes(32), integrations: off, extensions: { githubRead: githubFixture(repository, installed) } })
+    const probe = await appOff.inject({ method: 'POST', url: '/api/v1/integrations/test', payload: config, headers: { origin, cookie: ownerCookie } })
+    assert.notEqual(probe.json().result, 'ready', probe.body)
+    await off.close()
+    await appOff.close()
+  }
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM haku_v1.runtime_module_store')).rows[0].n, 0, 'a test keeps no store')
 
   const created = await owner('POST', '/integrations', config, 201)
@@ -156,3 +175,4 @@ test('a runtime module runs as a saved connection and keeps its store across res
   await owner('DELETE', `/integrations/${created.id}`, undefined, 204)
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM haku_v1.runtime_module_store')).rows[0].n, 0)
 })
+}
