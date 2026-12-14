@@ -83,10 +83,17 @@ export const v1IntegrationConnectionSchema = z.object({
 /** Owner-only diagnostics for a connection that runs an extension's code on the Haku server (HAK-207). */
 /** What location a runtime module asks for, and whether the Owner lowered it to approximate (about 1 km). */
 export const v1IntegrationRuntimeLocationSchema = z.object({ asked: z.enum(['none', 'coarse', 'precise']), approximate: z.boolean() })
+const fingerprint = z.string().regex(/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/)
+/** A local device's certificate the Owner trusted for this connection, SHA-256 by origin such as https://192.168.1.20:5001. */
+export const v1IntegrationRuntimeCertificateSchema = z.object({ origin: z.string().max(300), fingerprint })
+const trustedCertificates = z.array(v1IntegrationRuntimeCertificateSchema).max(16)
+export const v1IntegrationRuntimeCertificatePageSchema = z.object({ items: trustedCertificates })
 export const v1IntegrationRuntimeSchema = z.union([
-  z.object({ running: z.literal(false), location: v1IntegrationRuntimeLocationSchema }),
+  z.object({ running: z.literal(false), location: v1IntegrationRuntimeLocationSchema, trustedCertificates }),
   z.object({
-    running: z.literal(true), location: v1IntegrationRuntimeLocationSchema, module: z.string().max(256), startedAt: date, lastRefreshAt: date.nullable(),
+    running: z.literal(true), location: v1IntegrationRuntimeLocationSchema, trustedCertificates,
+    /** Certificates devices presented that Haku refused because the Owner hasn't trusted them. */
+    untrustedCertificates: z.array(v1IntegrationRuntimeCertificateSchema.extend({ at: date })).max(8), module: z.string().max(256), startedAt: date, lastRefreshAt: date.nullable(),
     calls: z.object({ catalog: count, refresh: count, invoke: count, message: count }),
     failedCalls: count, budgetHits: count, requests: count, refused: count,
     refusedBy: z.record(z.string().max(253), count), bytesIn: count, openConnections: count, droppedMessages: count,

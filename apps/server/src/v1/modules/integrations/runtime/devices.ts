@@ -94,6 +94,8 @@ export function createDevices(options: DeviceOptions) {
     const url = URL.parse(origin)
     return url ? [{ hostname: bare(url.hostname), port: portOf(url), fingerprint }] : []
   })
+  // Certificates a device presented that the Owner hasn't trusted yet, by origin, so Studio can offer to trust them.
+  const untrusted = new Map<string, { fingerprint: string; at: string }>()
 
   /** The Owner's device this URL points at: same host, a declared protocol, and the typed port or a declared one. */
   function deviceFor(url: URL) {
@@ -172,6 +174,10 @@ export function createDevices(options: DeviceOptions) {
             const fingerprint = tls.getPeerX509Certificate()?.fingerprint256
             const pin = pins.find(entry => entry.hostname === to.hostname && entry.port === to.port)?.fingerprint
             if (!fingerprint || fingerprint !== pin) {
+              if (fingerprint) {
+                const origin = `https://${to.hostname.includes(':') ? `[${to.hostname}]` : to.hostname}${to.port === 443 ? '' : `:${to.port}`}`
+                if (untrusted.has(origin) || untrusted.size < 8) untrusted.set(origin, { fingerprint, at: new Date().toISOString() })
+              }
               tls.destroy()
               reject(new Refused(`The certificate of ${to.hostname}:${to.port} isn't trusted (SHA-256 ${fingerprint ?? 'unknown'}).`))
               return
@@ -184,7 +190,7 @@ export function createDevices(options: DeviceOptions) {
     })
   }
 
-  return { devices, deviceFor, check, open, addressOf }
+  return { devices, deviceFor, check, open, addressOf, untrusted }
 }
 export type Devices = ReturnType<typeof createDevices>
 

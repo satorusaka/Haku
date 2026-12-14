@@ -2698,6 +2698,114 @@
         "description": "Owner-only diagnostics for a haku-runtime:// connection (ADR-041, HAK-207): call counts, failures, budget hits, requests, refusals by host, bytes received, open connections, dropped messages, the runner's memory and the last 50 log lines. Returns running false when the module is not running. 404 for connections that do not run extension code."
       }
     },
+    "/api/v1/integrations/{integrationId}/runtime/certificates": {
+      "put": {
+        "operationId": "setIntegrationRuntimeCertificate",
+        "summary": "Trust or forget a local device's certificate for an integration's extension code",
+        "tags": [
+          "integrations"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PathIntegrationId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "maxItems": 16,
+                      "items": {
+                        "$ref": "#/components/schemas/IntegrationRuntimeCertificate"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "description": "Owner only. Pins a self-signed certificate's SHA-256 fingerprint for an origin (https://host or https://host:port) that the module reaches as a local device, or removes the pin with a null fingerprint. At most 16 per connection (409 TOO_MANY_CERTIFICATES). The module restarts. 404 for connections that do not run extension code.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "origin",
+                  "fingerprint"
+                ],
+                "properties": {
+                  "origin": {
+                    "type": "string",
+                    "maxLength": 300
+                  },
+                  "fingerprint": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([0-9A-F]{2}:){31}[0-9A-F]{2}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/integrations/{integrationId}/runtime/location": {
       "put": {
         "operationId": "setIntegrationRuntimeLocation",
@@ -14072,6 +14180,24 @@
           }
         }
       },
+      "IntegrationRuntimeCertificate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "origin",
+          "fingerprint"
+        ],
+        "properties": {
+          "origin": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "fingerprint": {
+            "type": "string",
+            "pattern": "^([0-9A-F]{2}:){31}[0-9A-F]{2}$"
+          }
+        }
+      },
       "IntegrationRuntime": {
         "oneOf": [
           {
@@ -14079,7 +14205,8 @@
             "additionalProperties": false,
             "required": [
               "running",
-              "location"
+              "location",
+              "trustedCertificates"
             ],
             "properties": {
               "running": {
@@ -14087,6 +14214,13 @@
               },
               "location": {
                 "$ref": "#/components/schemas/IntegrationRuntimeLocation"
+              },
+              "trustedCertificates": {
+                "type": "array",
+                "maxItems": 16,
+                "items": {
+                  "$ref": "#/components/schemas/IntegrationRuntimeCertificate"
+                }
               }
             }
           },
@@ -14109,7 +14243,9 @@
               "droppedMessages",
               "memory",
               "logs",
-              "location"
+              "location",
+              "trustedCertificates",
+              "untrustedCertificates"
             ],
             "properties": {
               "running": {
@@ -14252,6 +14388,40 @@
               },
               "location": {
                 "$ref": "#/components/schemas/IntegrationRuntimeLocation"
+              },
+              "trustedCertificates": {
+                "type": "array",
+                "maxItems": 16,
+                "items": {
+                  "$ref": "#/components/schemas/IntegrationRuntimeCertificate"
+                }
+              },
+              "untrustedCertificates": {
+                "type": "array",
+                "maxItems": 8,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "origin",
+                    "fingerprint",
+                    "at"
+                  ],
+                  "properties": {
+                    "origin": {
+                      "type": "string",
+                      "maxLength": 300
+                    },
+                    "fingerprint": {
+                      "type": "string",
+                      "pattern": "^([0-9A-F]{2}:){31}[0-9A-F]{2}$"
+                    },
+                    "at": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
               }
             }
           }
