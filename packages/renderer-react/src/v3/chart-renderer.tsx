@@ -1,6 +1,6 @@
 // Draws a chart leaf (HAK-229). The SVG fills its box; geometry comes from chart-geometry.ts once the box is measured,
 // so marks are never placed against a guessed size. Axes, legend and the full description arrive with HAK-230.
-import { useId, useMemo, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import { checkHistory, historyKinds, historyTime, summarizeHistory, type HistoryReport, type V3Chart } from '@haku/contracts/v3'
 import { chartGeometry, type ChartGeometry, type ChartSourceData } from './chart-geometry.ts'
 import { chooseTimeTicks, chooseValueTicks, describeChart, formatNumber, type Measure, type TextEnv, type TickLabel } from './chart-text.ts'
@@ -112,6 +112,16 @@ function layoutChart(chart: V3Chart, sources: Record<string, ChartSourceData>, w
 export function ChartRenderer({ chart, resources, now, env, paints: provided = {}, path }: Props) {
   const id = 'hv3-chart-' + useId().replace(/[^a-zA-Z0-9_-]/g, '_')
   const [ref, size] = useLayoutSize(true)
+  // Axis widths depend on glyph metrics, so lay out again once the curated fonts finish loading.
+  const [fontGeneration, setFontGeneration] = useState(0)
+  useEffect(() => {
+    const fonts = typeof document === 'undefined' ? undefined : document.fonts
+    if (!fonts) return
+    const bump = () => setFontGeneration(n => n + 1)
+    fonts.addEventListener('loadingdone', bump)
+    void fonts.ready.then(bump)
+    return () => fonts.removeEventListener('loadingdone', bump)
+  }, [])
   const resolved = useMemo(() => chartSources(chart, resources), [chart, resources])
   const description = useMemo(() => describeChart(chart, Object.fromEntries(Object.entries(chart.sources).map(([name, { ref: source }]) => {
     const resource = resources[source.split('.')[0]!]
@@ -120,7 +130,7 @@ export function ChartRenderer({ chart, resources, now, env, paints: provided = {
   const fontSize = ref.current ? parseFloat(getComputedStyle(ref.current).fontSize) || 12 : 12
   const chrome = useMemo(() => size && size.width > 0 && size.height > 0 && !resolved.failed && !resolved.unavailable
     ? layoutChart(chart, resolved.sources, size.width, size.height, now, measurer(ref.current, fontSize), fontSize, env)
-    : undefined, [chart, resolved, size, now, env, fontSize, ref])
+    : undefined, [chart, resolved, size, now, env, fontSize, ref, fontGeneration])
   if (resolved.failed) return <span data-render-failed="true" data-reason={resolved.failed} data-path={path} hidden/>
   const svg = { ref, width: '100%', height: '100%', 'data-chart': 'true', 'data-fit': 'fill', 'aria-hidden': true }
   const wrap = (content: ReactNode, extra: Record<string, unknown> = {}) =>
@@ -170,10 +180,12 @@ export function ChartRenderer({ chart, resources, now, env, paints: provided = {
             case 'track': return <rect key={i} {...data} x={shape.x} y={0} width={shape.width} height={shape.height} fill={paint('track')}/>
             case 'rect': {
               // Bars keep their true edges in the data and a hairline gap on screen, so neighbours stay distinct.
-              const bar = geometry.y && chart.marks[shape.mark]?.type === 'bar'
-              const inset = bar ? Math.min(1, shape.width * 0.15) : 0
+              const type = chart.marks[shape.mark]?.type
+              const inset = type === 'bar' && geometry.y ? Math.min(1, shape.width * 0.15)
+                : type === 'rect' ? (shape.width >= 4 ? Math.min(1, shape.width * 0.12) : 0) : 0
               return <g key={i}>
-                <rect {...data} x={shape.x + inset} y={shape.y} width={Math.max(0, shape.width - inset * 2)} height={shape.height} fill={paint(shape.paint)}
+                <rect {...data} x={shape.x + inset} y={shape.y + (type === 'rect' ? inset : 0)} width={Math.max(0, shape.width - inset * 2)}
+                  height={Math.max(0, shape.height - (type === 'rect' ? inset * 2 : 0))} rx={type === 'rect' && shape.width >= 8 ? 1 : undefined} fill={paint(shape.paint)}
                   data-current={shape.current || undefined} data-partial={shape.partial || undefined} data-open-end={shape.openEnd || undefined}
                   opacity={shape.partial ? 0.7 : undefined}/>
                 {shape.openEnd && <line className="hv3-chart-cutoff" x1={shape.x + shape.width} x2={shape.x + shape.width} y1={0} y2={shape.height}

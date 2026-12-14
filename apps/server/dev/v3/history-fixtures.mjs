@@ -107,6 +107,20 @@ function door(clock) {
   })
 }
 
+// 53 Sunday-first weeks ending with the clock's day. Counts are deterministic: quiet weekends, busier midweeks, zeros kept.
+function contributions(clock) {
+  const today = Date.parse(clock.slice(0, 10) + 'T00:00:00Z')
+  const day = 86_400_000
+  const first = today - (new Date(today).getUTCDay() + 52 * 7) * day
+  const days = []
+  for (let t = first, i = 0; t <= today; t += day, i++) {
+    const weekday = new Date(t).getUTCDay()
+    const wave = Math.sin(i / 23) + Math.sin(i * 0.61) * 0.8 + (weekday === 0 || weekday === 6 ? -1.4 : 0.6)
+    days.push({ date: new Date(t).toISOString().slice(0, 10), weekIndex: Math.floor(i / 7), weekday, count: Math.max(0, Math.round(wave * 5)) })
+  }
+  return { days }
+}
+
 export function historyFixtures(clock) {
   const resource = (id, label, capability, value, availability = 'ready') =>
     ({ id, label, capability, availability, report: value, actions: [], policies: {}, complete: true })
@@ -122,5 +136,6 @@ export function historyFixtures(clock) {
     resource('stale-history', 'Living room (stale)', 'history.sample.v1', stale, 'stale'),
     resource('empty-history', 'Living room (no readings)', 'history.sample.v1', empty),
     resource('missing-history', 'History unavailable', 'history.sample.v1', null, 'unavailable'),
+    resource('contributions', 'Contributions', 'demo.contributions.v1', contributions(clock)),
   ]
 }

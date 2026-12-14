@@ -34,6 +34,16 @@ Run `node dev/v3/build-examples.mjs` to compile the examples and write `dist/reg
 - [Blind](blind.ts) matches v2 at 2×2 and 2×4 from one declaration: the range is the whole tile, slats hang from the top at v2's pitch with a lit edge at the closed amount, the title and reading sit over the drawing, and the target is dashed after release and solid under the finger. Stop is the range's corner chip while the cover travels, and stopping clears the target.
 - [Daily goals](activity.ts) draws three concentric goal rings from arcs at 2×2, with readings beside them at 4×2. Each ring closes at a goal set in the widget's settings. Its fixtures are **Steps today**, **Active minutes** and **Water**.
 
+## Chart examples
+
+These five draw bounded history (see [Charts](../../docs/sdk/v3/charts.md) and [History](../../docs/sdk/v3/history.md)). Each binds a history resource in Studio; the window and item cap come from the input's history declaration.
+
+- [Temperature trend](trend.ts) fills six hours of readings with a 24 °C threshold: a sparkline at 2×2 and measured axes at 4×2. Bind **Living room** to see the 40-minute outage hatched, or **Living room (stale)** and **Living room (no readings)** for the other cases.
+- [Inside and outside](compare.ts) shares one time axis and one value domain between two inputs, with a latest-value legend. Bind **Living room** and **Outside**; outside history stops an hour early.
+- [Energy today](energy.ts) draws 24 hourly buckets at their real edges. The bucket across a meter reset is unknown, and only the current partial hour takes the accent.
+- [Door activity](door.ts) is a 4×1 state lane: known time is the lane, unknown time is hatched, openings are the accent, and the ongoing one ends at the report's cutoff.
+- [Contributions](contributions.ts) colours a year of days as square cells in 53 Sunday-first weeks, from the synthetic `demo.contributions.v1` capability. Include `--registry examples/widget-v3/dist/registry.json` when checking it.
+
 ## Controls and layout
 
 ```ts

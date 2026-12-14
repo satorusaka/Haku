@@ -163,3 +163,14 @@ test('unknown time is shaded for one series and the state lane steps around it; 
     marks: [{ ...line, source: 'a' }, { ...line, source: 'b' }], summary: 'compare' }
   assert.equal(chartGeometry(two, { a: { items: a.samples, report: a }, b: { items: b.samples, report: b } }, { width: 360, height: 100 }, now).shapes.filter(s => s.kind === 'unknown').length, 0)
 })
+
+test('band grids use square whole-pixel cells centred in the plot, with inclusive lower color bins', () => {
+  const chart = { type: 'chart', sources: { d: { ref: 'g.days' } }, summary: 'sum',
+    scales: { x: { kind: 'band', field: 'weekIndex', count: 53 }, y: { kind: 'band', field: 'weekday', count: 7 },
+      color: { kind: 'steps', field: 'count', thresholds: [1, 4], paints: ['track', 'level', 'accent'] } },
+    marks: [{ type: 'rect', source: 'd', x: 'weekIndex', y: 'weekday', color: 'count' }] }
+  const days = [{ weekIndex: 0, weekday: 0, count: 0 }, { weekIndex: 52, weekday: 6, count: 4 }, { weekIndex: 1, weekday: 3, count: 1 }, { weekIndex: 53, weekday: 0, count: 2 }]
+  const { shapes, clipped } = chartGeometry(chart, { d: { items: days } }, { width: 360, height: 100 }, now)
+  assert.deepEqual(shapes.map(s => [s.x, s.y, s.width, s.height, s.paint]), [[21, 29, 6, 6, 'track'], [333, 65, 6, 6, 'accent'], [27, 47, 6, 6, 'level']])
+  assert.equal(clipped, 1)
+})
