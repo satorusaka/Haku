@@ -1,0 +1,102 @@
+// Chart geometry proof in Chrome (HAK-229). The doc 17 reference charts render against the lab history fixtures: every
+// shape is finite, lines break at the outage, unknown energy leaves a gap, the open door ends at the cutoff, and bad or
+// mismatched reports fail their own tile.
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright'
+import { build } from 'vite'
+import { validateManifest } from '@haku/contracts/v3'
+import { chart, fit, historyInput, plot, verticalFade, widget, windowTime, zeroBased } from '@haku/sdk/v3'
+import { clock, fixtures } from '../../../apps/server/dev/v3/history-fixtures-bridge.mjs'
+
+const six = { window: '6h', resolution: 'raw', maxItems: 72 }
+const indoor = historyInput('indoor', 'history.sample.v1', six)
+const outdoor = historyInput('outdoor', 'history.sample.v1', { ...six, maxItems: 40 })
+const meter = historyInput('meter', 'history.delta.v1', { window: '24h', resolution: 'hour', maxItems: 26 })
+const door = historyInput('door', 'history.state.v1', { window: '6h', resolution: 'raw', maxItems: 12 })
+const charts = {
+  temperature: ['2x2', [indoor], chart({ sources: { a: indoor.series }, scales: { x: windowTime(), y: fit('°C') },
+    paints: { wash: verticalFade('accent', 0.5, 0) }, summary: 'extrema' },
+    plot.area('a', 'at', 'value', { paint: 'wash', baseline: 'plotMin', gaps: 'break' }),
+    plot.line('a', 'at', 'value', { paint: 'accent', gaps: 'break' }), plot.rule(24, 'secondary', '24 °C'))],
+  comparison: ['4x2', [indoor, outdoor], chart({ sources: { inside: indoor.series, outside: outdoor.series }, scales: { x: windowTime(), y: fit('°C') },
+    legend: 'latest', summary: 'compare' },
+    plot.line('inside', 'at', 'value', { paint: 'accent', gaps: 'break' }),
+    plot.line('outside', 'at', 'value', { paint: 'secondary', pattern: 'dash', gaps: 'break' }))],
+  energy: ['4x2', [meter], chart({ sources: { e: meter.series }, scales: { x: windowTime(), y: zeroBased('kWh') }, summary: 'sum' },
+    plot.bar('e', { x: 'start', x2: 'end', y: 'delta', baseline: 0, paint: 'secondary', currentPaint: 'accent' }))],
+  door: ['4x1', [door], chart({ sources: { d: door.series }, scales: { x: windowTime() }, summary: 'transitions' },
+    plot.interval('d', { x: 'start', x2: 'end', where: { field: 'state', equals: 'open' }, openEnd: 'asOf', paint: 'accent' }))],
+}
+const byId = Object.fromEntries(fixtures.map(f => [f.id, f]))
+const bind = (inputs, ids) => Object.fromEntries(inputs.map((input, i) => [input.alias, { ...byId[ids[i]], id: input.alias }]))
+const bindings = { temperature: ['indoor-history'], comparison: ['indoor-history', 'outdoor-history'], energy: ['energy-history'], door: ['door-history'] }
+
+const entry = 'packages/renderer-react/visual/v3-chart-entry.mjs'
+const result = await build({ configFile: false, envFile: false, logLevel: 'error', define: { 'process.env.NODE_ENV': '"production"' },
+  build: { write: false, lib: { entry, name: 'ChartProof', formats: ['iife'] } } })
+const files = [result].flat().flatMap(item => item.output)
+const browser = await chromium.launch({ channel: 'chrome' })
+try {
+  const page = await browser.newPage({ serviceWorkers: 'block', deviceScaleFactor: 1 })
+  const errors = []
+  page.on('pageerror', error => errors.push(String(error)))
+  await page.route('**/*', route => route.abort())
+  await page.addStyleTag({ content: files.find(x => x.fileName.endsWith('.css')).source })
+  await page.addScriptTag({ content: files.find(x => x.type === 'chunk').code })
+  const now = Date.parse(clock)
+  const size = { '2x2': [316, 316], '4x2': [648, 316], '4x1': [648, 150] }
+  const mount = (key, resources, zoom = 100) => {
+    const [footprint, inputs, root] = charts[key]
+    const manifest = widget('proof.' + key, '1.0.0', key, inputs, { [footprint]: { padding: 0, root } })
+    assert.deepEqual(validateManifest(manifest), [], key)
+    const [width, height] = size[footprint]
+    return page.evaluate(json => window.mountChart(json), JSON.stringify({ manifest, footprint, resources,
+      env: { width: width * zoom / 100, height: height * zoom / 100, zoom, theme: 'dark', now, timeZone: 'Asia/Singapore' } }))
+  }
+  const drawn = {}
+  for (const zoom of [100, 75]) for (const key of Object.keys(charts)) {
+    const out = await mount(key, bind(charts[key][1], bindings[key]), zoom)
+    assert.equal(out.report?.status, 'ok', key + ' ' + JSON.stringify(out.report))
+    assert.equal(out.nonFinite, false, key)
+    assert.ok(out.box[0] > 100 && out.box[1] > 40, key + ' fills its tile ' + out.box)
+    if (zoom === 100) drawn[key] = out
+  }
+  // Temperature: the area and line each split at the 40-minute outage; the 24 °C rule is in view; domain fits 20.4–24.1.
+  const temperature = drawn.temperature
+  assert.equal(temperature.domain, '20 25')
+  assert.deepEqual(temperature.shapes.filter(s => s.mark === 1).map(s => s.kind), ['path', 'path'])
+  assert.deepEqual(temperature.shapes.filter(s => s.mark === 0).map(s => s.tag), ['path', 'path'])
+  assert.match(temperature.shapes[0].fill, /^url\(#/)
+  assert.equal(temperature.shapes.find(s => s.kind === 'rule').offScale, null)
+  // Comparison: one shared domain; the dashed outside line stops an hour early instead of running to now.
+  assert.equal(drawn.comparison.shapes.filter(s => s.mark === 1)[0].dash, '6 4')
+  const outsideEnd = Number(drawn.comparison.shapes.filter(s => s.mark === 1).at(-1).d.match(/-?[\d.]+/g).at(-2))
+  assert.ok(outsideEnd < drawn.comparison.box[0] * 5 / 6 + 1, 'outside history ends at its last reading ' + outsideEnd)
+  // Energy: 24 hourly bars less the reset hour, only the last one marked current.
+  assert.equal(drawn.energy.shapes.length, 24)
+  assert.deepEqual(drawn.energy.shapes.map(s => s.current).lastIndexOf(true), 23)
+  assert.equal(drawn.energy.shapes.filter(s => s.current).length, 1)
+  // Door: two openings and the open-ended one, which reaches the right edge at the cutoff.
+  assert.equal(drawn.door.shapes.length, 3)
+  assert.equal(drawn.door.shapes.filter(s => s.openEnd).length, 1)
+  const last = drawn.door.shapes.at(-1)
+  assert.ok(Math.abs(last.x + last.width - drawn.door.box[0]) < 1)
+
+  // States: an empty complete window draws nothing but stays healthy; an unavailable source says so; a malformed report
+  // or a report in another unit fails this tile only.
+  const empty = await mount('temperature', bind([indoor], ['empty-history']))
+  assert.equal(empty.empty, true)
+  assert.equal(empty.shapes.filter(s => s.kind !== 'rule').length, 0)
+  const missing = await mount('temperature', bind([indoor], ['missing-history']))
+  assert.equal(missing.unavailable, true)
+  const broken = await mount('temperature', { indoor: { ...byId['indoor-history'], id: 'indoor', report: { ...byId['indoor-history'].report, window: { start: clock, end: clock } } } })
+  assert.equal(broken.failed, 'HISTORY_SPAN')
+  assert.equal(broken.report.status, 'RENDER_FAILED')
+  const kelvin = await mount('temperature', { indoor: { ...byId['indoor-history'], id: 'indoor', report: { ...byId['indoor-history'].report, unit: 'K' } } })
+  assert.equal(kelvin.failed, 'UNIT_MISMATCH')
+  assert.deepEqual(errors, [])
+  for (const [key, out] of Object.entries(drawn)) console.log(key.padEnd(12), out.box.join('×'), 'domain', out.domain ?? '—', 'shapes', out.shapes.length)
+} finally {
+  await browser.close()
+}
+console.log('v3 chart geometry proof passed')

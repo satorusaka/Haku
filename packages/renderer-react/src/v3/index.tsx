@@ -1,3 +1,4 @@
+import { ChartRenderer } from './chart-renderer.tsx'
 import { conditionMatches } from '@haku/contracts/v3'
 import { Grid, Modified, useFitting } from './layout-react.tsx'
 import { Component, useRef, type CSSProperties, type ReactNode } from 'react'
@@ -105,6 +106,8 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       return <SceneRenderer key={key} scene={node} width={context.env.width} height={context.env.height} unit={context.env.zoom/100} path={path}
         paints={context.scenePaints} scope={scope} className="hv3-scene" decorative={'$control' in scope || (context.hasClockCaption &&
           typeof node.equivalent==='object' && 'ref' in node.equivalent && node.equivalent.ref==='$clock.shortTime')}/>
+    case 'chart':
+      return <ChartRenderer key={key} chart={node} resources={context.resources} now={context.env.now} paints={context.scenePaints} path={path}/>
     case 'fitList': {
       const resource = context.resources[node.source.ref.split('.')[0]!]
       return <FittedList key={key} {...{node,scope,path}} env={context.env}

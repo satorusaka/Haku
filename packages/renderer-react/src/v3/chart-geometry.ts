@@ -1,0 +1,243 @@
+// Chart scales and geometry (HAK-229, Widget Framework doc 17). Pure arithmetic: given a chart, its checked reports and
+// a plot size, return plain shapes in plot pixels. No React, no DOM, no measurement. Axes and labels are HAK-230.
+import { historyTime, type HistoryReport, type V3Chart, type V3ChartLinear, type V3ChartMark } from '@haku/contracts/v3'
+
+export type Plot = { width: number; height: number }
+export type ChartSourceData = { items: Record<string, unknown>[]; report?: HistoryReport }
+export type Point = [number, number]
+export type ChartShape =
+  | { kind: 'path'; mark: number; d: string; paint: string; fill: boolean; stroke?: number; pattern?: 'solid' | 'dash' | 'dot' }
+  | { kind: 'dot'; mark: number; at: Point; radius: number; paint: string }
+  | { kind: 'rect'; mark: number; x: number; y: number; width: number; height: number; paint: string; current?: boolean; partial?: boolean; openEnd?: boolean }
+  | { kind: 'rule'; mark: number; y: number; paint: string; label?: string; offScale?: 'above' | 'below' }
+  | { kind: 'label'; mark: number; at: Point; text: number; paint: string }
+export type ChartGeometry = { shapes: ChartShape[]; y?: { domain: [number, number]; step?: number }; clipped: number; empty: boolean }
+
+// ---- Scales ----
+/** x = W × (t − start) / (end − start), on instants, never on item index. */
+export const timeScale = (start: number, end: number, width: number) => (t: number) => width * (t - start) / (end - start)
+/** y = H × (max − v) / (max − min): larger values sit higher. */
+export const linearScale = ([min, max]: [number, number], height: number) => (v: number) => height * (max - v) / (max - min)
+/** Band edges are shared and snapped to whole pixels, so neighbouring cells never overlap or leave hairlines. */
+export const bandEdge = (index: number, count: number, size: number) => Math.round(size * index / count)
+
+/** The smallest 1, 2 or 5 × 10^k at least span / intervals, and never finer than the declared resolution. */
+export function niceStep(span: number, intervals: number, resolution = 0) {
+  const raw = Math.max(span / Math.max(1, intervals), resolution, Number.EPSILON)
+  const power = 10 ** Math.floor(Math.log10(raw))
+  for (const factor of [1, 2, 5, 10]) {
+    const step = factor * power
+    if (step >= raw * (1 - 1e-12)) return Number(step.toPrecision(12))
+  }
+  return 10 * power
+}
+const snap = (value: number) => Number(value.toPrecision(12))
+
+/**
+ * A linear domain. fit: observed values and rules, with edges moved out to the next step multiple (a value already on
+ * one moves a whole step), so no line touches the plot edge. A constant c spans c ± resolution (1 when undeclared).
+ * includeZero: the same fit, stretched to reach zero. Temperature never gets an implicit zero.
+ */
+export function linearDomain(scale: V3ChartLinear, values: number[], intervals = 4): { domain: [number, number]; step?: number } {
+  if (Array.isArray(scale.domain)) return { domain: [scale.domain[0], scale.domain[1]] }
+  const finite = values.filter(Number.isFinite)
+  const zero = scale.domain === 'includeZero'
+  if (zero) finite.push(0)
+  if (!finite.length) return { domain: zero ? [0, 1] : [0, 1] }
+  let min = Math.min(...finite), max = Math.max(...finite)
+  if (min === max) {
+    const resolution = scale.resolution ?? 1
+    return { domain: [snap(min - resolution), snap(max + resolution)], step: resolution }
+  }
+  const step = niceStep(max - min, intervals, scale.resolution)
+  if (scale.padding === 'none') return { domain: [min, max], step }
+  const lower = Math.floor(min / step) * step, upper = Math.ceil(max / step) * step
+  min = zero && min === 0 ? 0 : lower === min ? lower - step : lower
+  max = zero && max === 0 ? 0 : upper === max ? upper + step : upper
+  return { domain: [snap(min), snap(max)], step }
+}
+
+// ---- Reading items ----
+function read(item: Record<string, unknown>, field: string): unknown {
+  let value: unknown = item
+  for (const part of field.split('.')) value = value && typeof value === 'object' ? (value as Record<string, unknown>)[part] : undefined
+  return value
+}
+const num = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : undefined
+const time = (value: unknown) => historyTime(value)
+
+/** Runs of plottable points, broken at nulls and at any gap span between two neighbours. A run of one is a point. */
+function runs(source: ChartSourceData, x: (item: Record<string, unknown>) => number | undefined, y: (item: Record<string, unknown>) => number | undefined, xField: string) {
+  const gaps = (source.report?.gaps ?? []).map(gap => [historyTime(gap.start)!, historyTime(gap.end)!] as const)
+  const out: { t: number; v: number }[][] = []
+  let run: { t: number; v: number }[] = []
+  for (const item of source.items) {
+    const t = time(read(item, xField)), v = y(item)
+    if (t === undefined || x(item) === undefined || v === undefined) {
+      if (run.length) out.push(run)
+      run = []
+      continue
+    }
+    const previous = run.at(-1)
+    if (previous && gaps.some(([start, end]) => start < t && end > previous.t)) {
+      out.push(run)
+      run = []
+    }
+    run.push({ t, v })
+  }
+  if (run.length) out.push(run)
+  return out
+}
+
+const fixed = (value: number) => Math.round(value * 100) / 100
+const pathOf = (points: Point[]) => points.map(([x, y], i) => (i ? 'L' : 'M') + fixed(x) + ' ' + fixed(y)).join(' ')
+function stepped(points: Point[]): Point[] {
+  const out: Point[] = []
+  points.forEach((point, i) => {
+    if (i) out.push([point[0], points[i - 1]![1]])
+    out.push(point)
+  })
+  return out
+}
+
+function statOf(items: Record<string, unknown>[], field: string, stat: 'min' | 'max' | 'latest', xField?: string) {
+  let best: { item: Record<string, unknown>; value: number } | undefined
+  for (const item of items) {
+    const value = num(read(item, field))
+    if (value === undefined) continue
+    if (!best || stat === 'latest' || (stat === 'max' ? value > best.value : value < best.value)) best = { item, value }
+  }
+  return best && { ...best, t: xField ? time(read(best.item, xField)) : undefined }
+}
+
+/**
+ * Geometry for every mark in paint order. `now` is the host's server-derived time: an open interval ends at
+ * min(asOf, now, window end), and the current bar is the partial bucket or the one containing now.
+ */
+export function chartGeometry(chart: V3Chart, sources: Record<string, ChartSourceData>, plot: Plot, now: number): ChartGeometry {
+  const { width: W, height: H } = plot
+  const shapes: ChartShape[] = []
+  let clipped = 0
+
+  // The shared time domain is the requested window; every series bound to it asked for the same one.
+  const windowed = Object.values(sources).find(source => source.report)?.report
+  const start = windowed ? historyTime(windowed.window.start)! : 0
+  const end = windowed ? historyTime(windowed.window.end)! : 1
+  const x = timeScale(start, end, W)
+  const xAt = (item: Record<string, unknown>, field: string) => { const t = time(read(item, field)); return t === undefined ? undefined : x(t) }
+
+  // The y domain covers every series and rule on it, so overlaid series are comparable.
+  let yScale: ((v: number) => number) | undefined
+  let yInfo: ChartGeometry['y']
+  if (chart.scales.y?.kind === 'linear') {
+    const values: number[] = []
+    for (const mark of chart.marks) {
+      if ('y' in mark && 'source' in mark && mark.type !== 'rect') for (const item of sources[mark.source]?.items ?? []) {
+        const v = num(read(item, mark.y)); if (v !== undefined) values.push(v)
+      }
+      if (mark.type === 'bar' || (mark.type === 'area' && typeof mark.baseline === 'number')) values.push(mark.type === 'bar' ? mark.baseline : mark.baseline as number)
+      if (mark.type === 'rule' && typeof mark.value === 'number' && !Array.isArray(chart.scales.y.domain)) values.push(mark.value)
+    }
+    yInfo = linearDomain(chart.scales.y, values)
+    yScale = linearScale(yInfo.domain, H)
+  }
+  const [low, high] = yInfo?.domain ?? [0, 1]
+  const inDomain = (v: number) => {
+    if (v < low || v > high) { clipped++; return Math.min(high, Math.max(low, v)) }
+    return v
+  }
+  const y = (v: number) => yScale!(inDomain(v))
+
+  chart.marks.forEach((mark: V3ChartMark, index) => {
+    switch (mark.type) {
+      case 'line': case 'area': case 'point': {
+        const source = sources[mark.source]
+        if (!source || !yScale) return
+        const value = (item: Record<string, unknown>) => num(read(item, mark.y))
+        for (const run of runs(source, item => xAt(item, mark.x), value, mark.x)) {
+          const points = run.map(({ t, v }) => [x(t), y(v)] as Point)
+          if (mark.type === 'point' || points.length === 1) {
+            // A lone sample has no extent: it is a dot, and an area of one point draws nothing.
+            if (mark.type !== 'area') for (const at of points) shapes.push({ kind: 'dot', mark: index, at, radius: mark.type === 'point' ? mark.radius ?? 2 : (mark.stroke ?? 2) * 1.25, paint: mark.paint })
+            continue
+          }
+          const drawn = mark.curve === 'stepAfter' ? stepped(points) : points
+          if (mark.type === 'line') shapes.push({ kind: 'path', mark: index, d: pathOf(drawn), paint: mark.paint, fill: false, stroke: mark.stroke ?? 2, pattern: mark.pattern ?? 'solid' })
+          else {
+            const base = mark.baseline === undefined || mark.baseline === 'plotMin' ? H : y(mark.baseline)
+            const closed: Point[] = [...drawn, [drawn.at(-1)![0], base], [drawn[0]![0], base]]
+            shapes.push({ kind: 'path', mark: index, d: pathOf(closed) + ' Z', paint: mark.paint, fill: true })
+          }
+        }
+        return
+      }
+      case 'bar': {
+        const source = sources[mark.source]
+        if (!source || !yScale) return
+        const base = y(mark.baseline)
+        const items = source.items
+        items.forEach((item, i) => {
+          const from = time(read(item, mark.x)), to = time(read(item, mark.x2)), v = num(read(item, mark.y))
+          if (from === undefined || to === undefined || v === undefined) return // Unknown leaves a gap.
+          const left = x(Math.max(from, start)), right = x(Math.min(to, end))
+          const top = y(v)
+          const partial = item.partial === true
+          const current = !!mark.currentPaint && (partial || (from <= now && now < to)) && i === items.length - 1
+          shapes.push({ kind: 'rect', mark: index, x: left, y: Math.min(top, base), width: Math.max(0, right - left), height: Math.abs(base - top),
+            paint: current ? mark.currentPaint! : mark.paint, ...(current ? { current } : {}), ...(partial ? { partial } : {}) })
+        })
+        return
+      }
+      case 'interval': {
+        const source = sources[mark.source]
+        if (!source) return
+        const asOf = source.report ? historyTime(source.report.asOf)! : end
+        for (const item of source.items) {
+          if (mark.where && read(item, mark.where.field) !== mark.where.equals) continue
+          const from = time(read(item, mark.x))
+          const rawEnd = read(item, mark.x2)
+          const open = rawEnd === null && mark.openEnd === 'asOf'
+          const to = open ? Math.min(asOf, now, end) : time(rawEnd)
+          if (from === undefined || to === undefined || to <= from) continue
+          const left = x(Math.max(from, start)), right = x(Math.min(to, end))
+          // Short spans keep their true width; the description, not the drawing, carries their count.
+          shapes.push({ kind: 'rect', mark: index, x: left, y: 0, width: Math.max(0, right - left), height: H, paint: mark.paint, ...(open ? { openEnd: true } : {}) })
+        }
+        return
+      }
+      case 'rect': {
+        const source = sources[mark.source]
+        const { x: bx, y: by, color } = chart.scales
+        if (!source || bx?.kind !== 'band' || by?.kind !== 'band' || color?.kind !== 'steps') return
+        for (const item of source.items) {
+          const column = num(read(item, mark.x)), row = num(read(item, mark.y)), value = num(read(item, mark.color))
+          if (column === undefined || row === undefined || value === undefined) continue
+          if (!Number.isInteger(column) || !Number.isInteger(row) || column < 0 || row < 0 || column >= bx.count || row >= by.count) { clipped++; continue }
+          const bin = color.thresholds.filter(threshold => value >= threshold).length
+          const left = bandEdge(column, bx.count, W), top = bandEdge(row, by.count, H)
+          shapes.push({ kind: 'rect', mark: index, x: left, y: top, width: bandEdge(column + 1, bx.count, W) - left, height: bandEdge(row + 1, by.count, H) - top, paint: color.paints[bin]! })
+        }
+        return
+      }
+      case 'rule': {
+        if (!yScale) return
+        const value = typeof mark.value === 'number' ? mark.value : statOf(sources[mark.value.source]?.items ?? [], mark.value.field, mark.value.stat)?.value
+        if (value === undefined) return
+        // A threshold outside a fixed domain is never hidden: it sits on the edge with an off-scale cue.
+        const offScale = value > high ? 'above' : value < low ? 'below' : undefined
+        shapes.push({ kind: 'rule', mark: index, y: yScale(Math.min(high, Math.max(low, value))), paint: mark.paint, ...(mark.label ? { label: mark.label } : {}), ...(offScale ? { offScale } : {}) })
+        return
+      }
+      case 'label': {
+        const source = sources[mark.source]
+        const xField = chart.marks.find((other): other is Extract<V3ChartMark, { x: string }> => 'x' in other && 'source' in other && other.source === mark.source)?.x
+        const best = source && statOf(source.items, mark.field, mark.stat, xField)
+        if (!best || !yScale || best.t === undefined) return
+        shapes.push({ kind: 'label', mark: index, at: [x(best.t), y(best.value)], text: best.value, paint: mark.paint ?? 'primary' })
+        return
+      }
+    }
+  })
+  const empty = !Object.values(sources).some(source => source.items.length)
+  return { shapes, ...(yInfo ? { y: yInfo } : {}), clipped, empty }
+}
