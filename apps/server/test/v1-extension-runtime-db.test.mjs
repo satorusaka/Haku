@@ -32,6 +32,7 @@ const code = `globalThis.__module = {
     const starts = ((await ctx.store.get('starts')) ?? 0) + 1;
     await ctx.store.set('starts', starts);
     await ctx.store.set('token', 'cached-session-token');
+    ctx.log('info', 'listed 1 stop');
     return [{ key: '59009', label: 'Stop next door', capabilities: ['example.buses.arrivals.v1'], order: 0 }];
   },
   refresh: async (ctx, keys) => {
@@ -166,6 +167,16 @@ test(`a runtime module ${installed ? 'shipped in an installed release' : 'from t
     return lifecycle.observations.read(created.id, row.generation, row.resource, arrivals.name, true)
   }
   assert.deepEqual((await waitFor(async () => { const state = await report(); return state.value && state })).value, { stop: '59009', starts: 1 })
+
+  // The Owner's status page reads the live module's counters and its own log lines.
+  const status = await owner('GET', `/integrations/${created.id}/runtime`)
+  assert.equal(status.running, true)
+  assert.equal(status.calls.catalog, 1)
+  assert.ok(status.calls.refresh >= 1)
+  assert.equal(status.failedCalls, 0)
+  assert.ok(status.lastRefreshAt)
+  assert.deepEqual(status.logs.map(line => [line.level, line.message]), [['info', 'listed 1 stop']])
+  assert.ok(status.memory === null || status.memory.rss > 0)
 
   // Values are sealed at rest.
   const { rows: stored } = await pool.query('SELECT key, envelope, bytes FROM haku_v1.runtime_module_store WHERE integration_id = $1 ORDER BY key', [created.id])
