@@ -1,6 +1,6 @@
 # ADR-041 · Sandboxed extension code
 
-**Status** · Proposed on 14 December 2026. Future work, not scheduled. Amends the "no third-party server code" rule of [ADR-016](ADR-016-v1-extensions.md) for one bounded case and adds a code-runner process to [ADR-014](ADR-014-v1-server-architecture.md). Keeps the adapter protocol and the widget formats, including the planned widget SDK v3.
+**Status** · Proposed on 14 December 2026, revised the same day after the owner's decisions and the milestone 0 spike. Future work, not scheduled. Planned in the Linear project "Haku Extension Runtime" (docs 00 to 10, milestones 0 to 5). Amends the "no third-party server code" rule of [ADR-016](ADR-016-v1-extensions.md) for one bounded case and adds a code-runner process to [ADR-014](ADR-014-v1-server-architecture.md). Keeps the adapter protocol and the widget formats, including the planned widget SDK v3.
 
 ## Context
 
@@ -13,11 +13,11 @@ The Singapore bus arrivals extension ([satorusaka/haku-sg-bus-arrivals](https://
 - joins stops, routes and services, then picks the 20 stops nearest the household,
 - maps each stop's arrivals into a rich capability report (`satorusaka.sgbus.arrivals.v1`), polling every 30 seconds.
 
-Most useful third-party integrations look like this: a small amount of glue between one or two public HTTPS APIs and a capability. Making each one a container shuts out most households.
+Most useful third-party integrations look like this: a small amount of glue between a public API or a self-hosted service on the home network and a capability. The owner's list of 45 integration ideas (Linear doc 10) is mostly homelab and media services on the LAN. Making each one a container shuts out most households.
 
 ## Decision
 
-Let an extension release ship one small **runtime module**: a single bundled JavaScript file that Haku runs in a sandbox it controls. The module behaves as an in-process adapter. It can reach only the HTTPS hosts its manifest declares, sees secrets only as opaque handles, gets the household location only if the Owner allowed it, and runs under hard CPU, memory, storage and rate limits. The Owner consents to those permissions on install and again whenever an update widens them. External adapters stay the answer for anything that needs the LAN, a long-lived socket, or more than the sandbox gives.
+Let an extension release ship one small **runtime module**: a single bundled JavaScript file that Haku runs in a sandbox it controls, with declared permissions. Any GitHub repository the Owner adds may ship one, and there is no cap on how many run per server. The module behaves as an in-process adapter. It can reach only the public HTTPS hosts its manifest declares and the home-network devices whose address the Owner typed, sees secrets only as opaque handles, gets the household location only at the precision the Owner allowed, and runs under hard CPU, memory, storage and rate limits. The Owner acknowledges a one-time third-party code notice, consents to each extension's permissions on install, and consents again whenever an update widens them. External adapters stay supported and remain the answer for what no sandbox should allow: the Docker socket, VPN tunnels, and anything needing host privileges.
 
 ### Threat model
 
@@ -26,14 +26,14 @@ The runtime module is untrusted. Treat every release as if its author, or whoeve
 | Threat | Mitigation |
 | --- | --- |
 | Reading the database, the master key, other integrations' credentials or files | The module runs in a separate runner process that holds no database credentials, no key file and no file system access beyond its own read-only code. Inside it, the module runs in a WebAssembly JavaScript engine with no host APIs except the ones below. |
-| Reaching Home Assistant, Postgres, the Docker network, the router or cloud metadata (SSRF) | The module has no sockets. Every request goes through a fetch broker in the server that allows only `https://` to a declared host on port 443, resolves DNS itself, refuses private, loopback, link-local and metadata addresses, pins the checked address, validates TLS and refuses redirects to undeclared hosts. The same policy as the HTTP JSON connector, minus LAN targets. |
-| Leaking the household's API key to another host | Secrets never enter the sandbox. The module asks for `secret("accountKey")` and gets a handle; the broker substitutes the value only into a header or query parameter of a request to a host the manifest pairs with that setting. |
-| Leaking the household's location | Location is a separate permission, `coarse` (rounded to 0.01°, about 1 km) or `precise`, shown at consent. It can still reach the declared hosts, and consent says so. |
+| Reaching Home Assistant, Postgres, the Docker network, the router or cloud metadata (SSRF) | The module has no sockets. Every connection goes through a broker in the server. Public hosts: `https://` on port 443 only, DNS resolved by the broker, private, loopback, link-local and metadata answers refused, the checked address pinned, redirects returned to the module rather than followed. Local devices: only the exact address and protocols in a setting the Owner filled in; `http://` is allowed there, and a self-signed certificate is trusted only by the fingerprint the Owner accepted. Loopback and Haku's own services (database, API) are refused even if typed. |
+| Leaking the household's API key to another host | Secrets never enter the sandbox. The module asks for `secret("accountKey")` and gets a handle; the broker substitutes the value anywhere in a request (header, query or body) but only to a host or local device listed in that setting's `sendTo`, and refuses forged or leftover handles. Session cookies live in a per-origin jar in the broker; OAuth 2 tokens are held by a host-run helper. |
+| Leaking the household's location | Location is a separate permission. The manifest asks for `coarse` (about 1 km) or `precise` with a reason; the Owner sees both at install and can downgrade. It can still reach the declared hosts, and consent says so. |
 | Infinite loops, memory bombs, huge responses, request storms | Per-call CPU and wall-clock deadlines, a fixed heap, response and storage caps, per-extension request rate limits, and a breaker that pauses the module after repeated failures. |
 | Bad or oversized reports | Output goes through the same path as adapter frames: catalog limits, capability schema validation, the 64 KB report cap, `rejectedReports`. |
 | A sandbox escape | Defence in depth: an escape from the engine lands in a runner process with no secrets, no database and no network except the broker channel, which checks the extension identity the server assigned to that process. One runner process per extension, so an escape can't act as another extension. |
 | Spectre-style timing attacks | No `SharedArrayBuffer`, no threads, coarse `Date.now()` and no `performance.now()`. The runner holds no secrets to read. |
-| Supply chain inside the bundle | Out of scope for Haku to verify. The consent screen names the repository and commit; an optional catalog "reviewed" badge can come later. |
+| Supply chain inside the bundle | Out of scope for Haku to verify. The consent screen names the repository and commit, and the one-time notice says Haku doesn't review extensions. An optional catalog "reviewed" badge can come later. |
 
 Out of scope, as today: a compromised host, reverse proxy or Haku image, and anything an external adapter does with what its operator gives it.
 
@@ -41,7 +41,7 @@ Out of scope, as today: a compromised host, reverse proxy or Haku image, and any
 
 **Choice: QuickJS compiled to WebAssembly, one runner child process per enabled extension.**
 
-The server starts each runner with Node's permission model (`--permission`, no file system writes, no child processes, no workers, no native addons) and talks to it over an IPC channel. Inside the runner, the module runs in a QuickJS WebAssembly instance ([quickjs-emscripten](https://github.com/justjake/quickjs-emscripten)) with a memory limit and an interrupt handler for the CPU budget. Starting numbers to validate in the spike: 32 MiB heap, 250 ms CPU and 15 s wall time per call, about 30 to 40 MiB per runner process, at most 8 runtime extensions per server.
+The server starts each runner with Node's permission model (`--permission`, no file system writes, no child processes, no workers, no native addons) and talks to it over an IPC channel. Inside the runner, the module runs in a QuickJS WebAssembly instance ([quickjs-emscripten](https://github.com/justjake/quickjs-emscripten)) with a memory limit and an interrupt handler for the CPU budget. The milestone 0 spike (HAK-87, `spikes/extension-runtime` on the proposal branch) set the limits. QuickJS's own memory limit did not hold against a memory bomb, so the runner caps the WebAssembly memory itself at 48 MB. Stack 192 KB, CPU 2 s for `catalog` and 250 ms for `refresh` and `invoke`, 15 s wall time, 256 KiB result. Measured on a 4-core container with Node 22: startup about 50 ms, 55 to 85 MB per runner (mostly Node itself), the real bus code 240 ms for a cold catalog with 72 requests and 5 to 21 ms per refresh. Every attack test passed: undeclared and private hosts, rebinding, redirects, secrets to the wrong host, forged handles, untrusted certificates, loops, memory and stack bombs, hangs, oversized results, and file, network and child-process access from the runner. The owner's server (i5-12500T, 16 GB) fits many runners, so there is no per-server cap; each integration page shows its memory and CPU.
 
 | Option | For | Against |
 | --- | --- | --- |
@@ -72,12 +72,15 @@ export default defineRuntime({
 
 `ctx` holds the whole host surface:
 
-- `ctx.fetch(url, init)`: the broker. Methods GET, POST, PUT, PATCH, DELETE. Up to 4 in flight, a per-extension rate (start at 60 a minute), 2 MiB per response, 10 s each. Header values may contain secret handles.
-- `ctx.secret(key)`: a handle for a secret setting, usable only in `fetch` headers or query to that setting's declared hosts. `ctx.settings` holds the non-secret settings as plain values.
+- `ctx.fetch(url, init)`: the broker. Methods GET, POST, PUT, PATCH, DELETE. Up to 4 in flight, 600 a minute with a burst of 300 (the bus timetable load needs about 70), 2 MiB per response, 10 s each.
+- `ctx.secret(key)`: a handle for a secret setting, usable anywhere in a request to that setting's `sendTo` hosts or devices.
+- Host-managed connections (milestone 2): WebSocket and MQTT clients and raw TCP or UDP to a local device's address, with the broker owning the socket. `ctx.settings` holds the non-secret settings as plain values.
 - `ctx.household`: `{ latitude, longitude, timeZone }` at the granted precision, or null.
 - `ctx.store`: a small key-value store (`get`, `set`, `delete`) in the database, with a quota from the manifest (default 1 MiB, at most 16 MiB). For caches like the day's bus stop list. Cleared on uninstall.
 - `ctx.log(level, message)`: bounded, redacted, shown on the integration page.
 - `ctx.now()`: the time, rounded to the second.
+
+A compatibility layer (HAK-217, milestone 1) wraps these as web-standard globals (`fetch`, `Request`, `Response`, `Headers`, `URL`, `TextEncoder`, `crypto.subtle` run by the host, bounded `setTimeout`) with a bundler preset, so ordinary npm clients run unchanged. The globals add no new path out: they call the same broker.
 
 Haku turns the results into adapter frames inside the server: a catalog snapshot, observations, results. From that point everything is the existing adapter path. Resource IDs, Space shares, publishing, staleness after 60 s without a report, command settlement and schema checks don't change. `refresh` runs only for bound keys, so a household that shows one bus stop polls one stop.
 
@@ -97,23 +100,28 @@ A `runtime` block in `haku-extension.json` declares the module and every permiss
   "settings": [
     { "key": "accountKey", "label": "LTA account key", "secret": true, "sendTo": ["datamall2.mytransport.sg"] }
   ],
+  "local": [
+    { "setting": "hubAddress", "protocols": ["https"], "purpose": "Server stats from your Beszel hub" }
+  ],
   "storageBytes": 4194304,
   "actions": false
 }
 ```
 
-- `network` lists at most 4 exact host names (no wildcards, no IP literals, no ports), each with a purpose shown at consent.
-- `settings` follows the adapter settings rules; a secret setting must name `sendTo` hosts from `network`.
-- `household` is `none`, `coarse` or `precise`.
+- `network` lists exact public host names (no wildcards, no IP literals, no ports), each with a purpose shown at consent.
+- `local` lists home-network devices. Each names the setting where the Owner types the address and the protocols allowed to it, from `http`, `https`, `websocket`, `mqtt`, `tcp`, `udp`.
+- `oauth` (optional) gives a provider's authorize and token URLs and scopes; Haku runs the sign-in in Studio and keeps the refresh token as a secret.
+- `settings` follows the adapter settings rules; a secret setting must name `sendTo` hosts from `network` or devices from `local`.
+- `household` is `none`, `coarse` or `precise`, with a reason.
 - `refreshSeconds` is at least 15. The Owner can make it slower, not faster.
 - `actions: true` is needed before Haku calls `invoke`, and the capability must define actions. The existing integration write policy still applies.
 - The module is at most 1 MiB. Haku checks its digest like any artifact.
 
-A permission is any of: a host, a secret's destination, the location precision, the storage quota, actions. An update that adds or widens one needs the Owner to consent again before it activates; until then the old release keeps running. Narrowing applies without asking.
+A permission is any of: a host, a local device or protocol, a secret's destination, the location precision, the storage quota, actions. An update that adds or widens one needs the Owner to consent again before it activates; until then the old release keeps running. Narrowing applies without asking.
 
 ### Secrets and the household location
 
-Settings are stored as ADR-016's adapter settings are: sealed with the connection-credential cipher, returned to Studio only as "set". The difference is where they're used. For an external adapter, Haku sends values in `hello`. For a runtime module, values stay in the server; the runner holds handles. The broker refuses a request that puts a handle anywhere but a header or query parameter, or sends it to a host outside its `sendTo`. Request and response logs never include header values or query strings.
+Settings are stored as ADR-016's adapter settings are: sealed with the connection-credential cipher, returned to Studio only as "set". The difference is where they're used. For an external adapter, Haku sends values in `hello`. For a runtime module, values stay in the server; the runner holds handles. The broker substitutes a handle anywhere in a request but refuses one bound for a destination outside its `sendTo`. No module gets a plain secret in the first version; that becomes an explicit permission only if a real extension needs it. Request and response logs never include header values, bodies or query strings.
 
 Location follows the same rule as `adapter.household`: sent only when granted, and a change restarts the module so `catalog` runs again.
 
@@ -126,6 +134,7 @@ Location follows the same rule as `adapter.household`: sent only when granted, a
 
 ### Studio
 
+- **One-time notice.** Before the first extension with code, the Extensions page shows "Extensions can run code on your Haku server": it runs in a sandbox, reaches only what it lists, never sees entered keys, and Haku doesn't review extensions. Wording and access labels (Internet, Location, Home network, Controls devices) are in HAK-203.
 - **Install preview.** A "Runs on your Haku server" section under the widgets and capabilities: each host and its purpose, "Uses your household's location (precise)", each setting and where it is sent, storage, refresh interval, and whether it can control devices. The confirm button reads "Install and allow". The repository, tag and commit stay visible, as today.
 - **Update preview.** Shows only what changed, with widened permissions first ("Now also contacts api.example.com"). A widened update needs "Update and allow"; the current release keeps running until then.
 - **Integration page.** Status (running, paused, failing), last refresh, calls and fetches in the last hour, budget hits, refused requests by host, recent log lines, and the settings form. A Pause switch stops the runner without uninstalling.
@@ -133,18 +142,21 @@ Location follows the same rule as `adapter.household`: sent only when granted, a
 
 ## Milestones
 
-1. **Spike** (about a week). QuickJS WebAssembly in a permissioned child process, a broker, and a port of the bus adapter's `lta.mjs` and `board.mjs`. Measure startup, memory per runner and CPU per refresh on the reference host and a Raspberry Pi class machine. Decide the async bridge and the budgets. Exit: the bus board refreshes for one stop inside the budgets.
-2. **Read-only runtime.** `runtime` manifest validation, runner lifecycle, `catalog` and `refresh`, fetch broker with hosts and secret handles, household permission, schema checks, rate limits and the breaker, integration page status, the kill switch. Owner consent in the install preview.
-3. **Storage and update consent.** `ctx.store` with quotas, the permission diff on update, re-consent before activation, Pause.
-4. **Actions.** `invoke` with the integration write policy and command settlement.
-5. **Author tooling.** `haku runtime dev`, SDK types, a template repository, docs in `docs/sdk`. Port `haku-sg-bus-arrivals` to a runtime module, keep its container as an option.
-6. **Later, if needed.** WebAssembly components as a second module format; an opt-in runner container or workerd for heavier extensions; a catalog review badge.
+Tracked in Linear project "Haku Extension Runtime".
 
-Milestones 2 to 5 should follow widget SDK v3 Milestone 1, so the manifest change lands in the v3 extension format. The spike can run any time.
+0. **Decisions and spike** (done). Engine, limits and memory per runner measured; notice wording agreed.
+1. **Core runtime.** `runtime` manifest validation, runner lifecycle, `catalog`, `refresh` and `invoke`, the broker (public hosts, local devices, certificate trust, secret handles, cookie jar), household permission, limits, status page, kill switch, install consent and the one-time notice, the compatibility layer.
+2. **Connections.** Host-managed WebSocket and MQTT, raw TCP and UDP to the Owner's address. Prove TrueNAS, Uptime Kuma, MQTT and NUT.
+3. **Media, history and storage.** Images through the broker, provider history reports, store quotas. Prove Immich, Jellyfin and Prometheus.
+4. **Sign-in and updates.** OAuth 2 helper, permission diff and re-consent on update, Pause. Prove Spotify and Google Calendar.
+5. **Author tooling and reference ports.** `haku runtime dev`, SDK types, template repository, docs. Port `haku-sg-bus-arrivals` and keep its container as an option.
+
+Milestone 1 follows widget SDK v3 Milestone 1, so `runtime` lands in the v3 extension manifest.
 
 ## Alternatives
 
-- **Keep external adapters only.** Rejected as the only path: it is the right boundary for LAN and heavy integrations, but a container per extension keeps most households out. It stays supported.
+- **Keep external adapters only.** Rejected as the only path: it is the right boundary for the Docker socket, VPN tunnels and heavy integrations, but a container per extension keeps most households out. It stays supported.
+- **Full access, as Home Assistant custom integrations and Homebridge plugins have.** Rejected by the owner: Haku holds every household's tokens, and the owner's integration ideas fit the sandbox once LAN access, connections, OAuth, images and history are host features.
 - **A richer declarative connector.** Rejected as the main path (see the table above). Adding custom headers and paging to the HTTP JSON connector is still useful on its own.
 - **Run modules in the server process.** Rejected: any engine bug would expose the database and the master key.
 - **Let widgets fetch from the display.** Rejected, as in ADR-016: it bypasses the typed catalog, puts keys on every display and multiplies requests.
@@ -153,13 +165,12 @@ Milestones 2 to 5 should follow widget SDK v3 Milestone 1, so the manifest chang
 
 - Haku runs third-party code for the first time. Its security now depends on QuickJS, the WebAssembly sandbox and the broker. Each needs fuzzing of the host API, a sentinel-secret test across every error path, and SSRF tests against private, IPv6, DNS-rebinding and redirect cases before release.
 - Haku ships and patches a JavaScript engine. QuickJS updates join the dependency update routine.
-- Each running module costs a process. The per-server cap (start at 8) is a real product limit.
-- Extension authors get a smaller, slower JavaScript than Node: no npm packages that need Node APIs, no sockets, no long-lived connections. Streaming APIs (MQTT, WebSockets) still need an external adapter.
+- Each running module costs a process, about 55 to 85 MB. There is no cap; the integration page shows each one's cost.
+- Extension authors get a smaller, slower JavaScript than Node: no npm packages that need Node built-ins, and sockets only through host-managed connections. The compatibility layer covers the web-standard APIs most clients use.
+- Data an extension legitimately receives can still go to its declared hosts. Consent shows where it goes; no sandbox can stop that.
+- An outside security review of the broker and runner is recommended before release.
 - The security model in [security.md](../proposals/server-v1/security.md) gains a runtime-module row, and ADR-016's rationale gets a pointer here when this is accepted.
 
 ## Open questions for the owner
 
-1. Is one process per extension worth its memory, or is one runner with a worker per extension enough for a home server?
-2. Should location default to coarse, with precise needing the author to justify it in the manifest?
-3. Should runtime extensions be limited to curated catalog entries at first, or open to any repository the Owner adds?
-4. Is the cap of 8 runtime extensions per server right?
+Answered on 14 December 2026: one process per extension; location asked by the manifest with a reason and downgradable by the Owner; any repository the Owner adds; no per-server cap; home network access required; sandbox with permissions rather than full access. Remaining: none for this ADR. Engine and budgets are settled by the spike; the manifest lands in the v3 extension format.
