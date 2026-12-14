@@ -60,7 +60,9 @@ export function RuntimePermissions({ manifest }: { manifest: Manifest }) {
         {list([...new Set(device.protocols.map(protocol => protocolNames[protocol] ?? protocol))])}
         {device.ports.length ? `, ports ${device.ports.join(", ")}` : ""}
       </Line>)}
-      {runtime.location && <Line detail={runtime.location.purpose}>
+      {runtime.location && <Line detail={runtime.location.precision === "precise"
+        ? `${runtime.location.purpose}. You can give it an approximate location instead on its connection page.`.replace(/\.\. /, ". ")
+        : runtime.location.purpose}>
         Uses your <strong>{runtime.location.precision === "precise" ? "exact location" : "approximate location"}</strong>
         {runtime.location.precision === "coarse" ? " (to about 1 km)" : ""}
       </Line>}

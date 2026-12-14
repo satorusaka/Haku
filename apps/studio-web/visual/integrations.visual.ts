@@ -37,7 +37,7 @@ async function mockIntegrations(page: Page) {
   ]
   // A module running on the Haku server (HAK-207): counters, refusals by host and its recent log lines.
   const runtime = {
-    running: true, module: "satorusaka.sgbus", startedAt: "2026-12-15T00:05:12Z", lastRefreshAt: "2026-12-15T00:41:30Z",
+    running: true, location: { asked: "precise", approximate: false }, module: "satorusaka.sgbus", startedAt: "2026-12-15T00:05:12Z", lastRefreshAt: "2026-12-15T00:41:30Z",
     calls: { catalog: 1, refresh: 146, invoke: 0, message: 0 }, failedCalls: 2, budgetHits: 0, requests: 149, refused: 3,
     refusedBy: { "tracker.example.net": 3 }, bytesIn: 1_843_200, openConnections: 0, droppedMessages: 0,
     memory: { rss: 61_865_984, engineBytes: 4_194_304 },
@@ -94,6 +94,11 @@ async function mockIntegrations(page: Page) {
       item.name = body.name
       endpoints[item.id] = body.endpoint
       return ok({ ...item, status: body.credential ? "connecting" : item.status })
+    }
+    if (path.endsWith("/runtime/location")) {
+      const location = { asked: "precise", approximate: route.request().postDataJSON().approximate }
+      state.runtime = { ...state.runtime, location }
+      return ok(location)
     }
     if (path.endsWith("/runtime")) return endpoints[item.id]?.startsWith("haku-runtime://") ? ok(state.runtime) : failure(404, "NOT_FOUND")
     if (path.endsWith("/resources")) return ok(paged(item.id === incumbent ? [power, porch, ...state.parts ? parts : []] : item.id === weather ? weatherResources : []))
@@ -253,6 +258,8 @@ test("Home Assistant connections can be renamed and moved to a new address", asy
 async function capture(page: Page, info: TestInfo, name: string) {
   const folder = process.env.HAKU_REVIEW_SHOTS
   if (!folder) return
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await page.waitForTimeout(400) // let switches and drawers finish moving
   await page.screenshot({ path: `${folder}/${name}-${info.project.name}.png`, fullPage: true })
 }
 
@@ -269,8 +276,15 @@ test("a connection that runs extension code shows its status and recent log (HAK
   await expect(log.getByRole("listitem").first()).toContainText("Stop 59009: 6 services")
   await capture(page, info, "K9a-runtime-status")
 
+  // The module asked for the exact location; the Owner gives it an approximate one instead.
+  await expect(section.getByText("Precise", { exact: true })).toBeVisible()
+  await section.getByRole("switch", { name: "Use approximate location" }).click()
+  await expect(section.getByText("Approximate, about 1 km", { exact: true })).toBeVisible()
+  await expect(section.getByRole("switch", { name: "Use approximate location" })).toBeChecked()
+  await capture(page, info, "K9b-runtime-approximate-location")
+
   // Not running: the connection is offline or the runtime is turned off.
-  state.runtime = { running: false }
+  state.runtime = { running: false, location: { asked: "coarse", approximate: false } }
   await page.reload()
   await expect(section.getByText("Not running", { exact: true })).toBeVisible()
   await expect(section.getByRole("list", { name: "Recent log, newest first" })).toHaveCount(0)

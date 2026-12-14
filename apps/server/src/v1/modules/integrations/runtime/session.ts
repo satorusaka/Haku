@@ -45,6 +45,8 @@ type Connection = {
   runtimeModule?: RuntimeModuleDefinition
   /** A saved connection, as opposed to a test of one: only it keeps its module's store. */
   persistent?: boolean
+  /** The Owner chose approximate location for this connection, whatever the module asks for (HAK-207). */
+  runtimeLocation?: 'coarse'
 }
 /** What the status page shows for a runtime connection (HAK-207). Counts are since the module last started. */
 export type RuntimeStatus = {
@@ -69,6 +71,11 @@ type Observation = Extract<AdapterV1FromAdapter, { type: 'observations' }>['obse
 
 
 export class RuntimeModuleError extends Error {}
+
+/** The Owner may lower a module's location precision to approximate, never raise it. */
+export function grantedRuntime(runtime: RuntimeModuleDefinition['runtime'], location: 'coarse' | undefined) {
+  return location === 'coarse' && runtime.household === 'precise' ? { ...runtime, household: 'coarse' as const } : runtime
+}
 
 /** A stable provider identity per module, so the connection's test and its later sessions agree. */
 export function providerInstanceFor(name: string) {
@@ -211,7 +218,7 @@ export async function connectRuntimeModule(
       const store = saved ? await saved.load(connection.integrationId) : new Map<string, string>()
       const persist = saved ? (key: string, value: string | null) => saved.write(connection.integrationId, key, value) : undefined
       runner = await startRunner({
-        code: definition.code, runtime: definition.runtime, values: connection.context?.settings ?? {},
+        code: definition.code, runtime: grantedRuntime(definition.runtime, connection.runtimeLocation), values: connection.context?.settings ?? {},
         household: connection.context?.household ?? null, trustedCertificates: definition.trustedCertificates,
         reservedHosts: options.runtimeReservedHosts, store, persist, onConnectionEvent: queue, onLog: log, ...options.runtimeTesting,
       })

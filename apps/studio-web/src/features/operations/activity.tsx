@@ -65,6 +65,7 @@ export const actionLabels: Record<string, string> = {
   "integration.credential": "Integration credential rotated",
   "integration.enable": "Integration enabled",
   "integration.disable": "Integration disabled",
+  "integration.runtime-location": "Extension location changed",
   "integration.reconnect": "Integration reconnect requested",
   "integration.retire": "Integration retired",
   "integration.write.enable": "Device control enabled",

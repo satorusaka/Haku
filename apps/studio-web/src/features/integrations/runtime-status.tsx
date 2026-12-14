@@ -1,5 +1,8 @@
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import type { ReactNode } from "react"
 import { studioApi, type Integration, type IntegrationRuntime } from "@/api/client"
+import { problemMessage } from "@/api/errors"
+import { Switch } from "@/components/ui/switch"
 import { DetailRow, DetailSection } from "@/components/haku/detail-section"
 import { bytes } from "@/features/extensions/runtime-permissions"
 import { StatusBadge } from "@/shell/status-badge"
@@ -29,18 +32,19 @@ export function RuntimeStatusSection({ integration, compact }: { integration: In
   })
   if (!runtime) return null
   return <DetailSection title="Extension code" compact={compact}>
-    {status.data ? <RuntimeRows status={status.data} enabled={integration.enabled} />
-      : <dl><DetailRow label="State">{status.isError ? "Unavailable" : "Loading…"}</DetailRow></dl>}
+    {status.data ? <RuntimeRows status={status.data} enabled={integration.enabled}
+      location={<LocationRow integration={integration} location={status.data.location} />} /> : <dl><DetailRow label="State">{status.isError ? "Unavailable" : "Loading…"}</DetailRow></dl>}
     <p className="px-4 py-3 text-sm text-haku-secondary">
       This connection runs its extension’s code on your Haku server, inside a sandbox. To stop it, disable the connection.
     </p>
   </DetailSection>
 }
 
-function RuntimeRows({ status, enabled }: { status: IntegrationRuntime; enabled: boolean }) {
-  if (!status.running) return <dl>
-    <DetailRow label="State"><StatusBadge>{enabled ? "Not running" : "Stopped"}</StatusBadge></DetailRow>
-  </dl>
+function RuntimeRows({ status, enabled, location }: { status: IntegrationRuntime; enabled: boolean; location: ReactNode }) {
+  if (!status.running) return <>
+    <dl><DetailRow label="State"><StatusBadge>{enabled ? "Not running" : "Stopped"}</StatusBadge></DetailRow></dl>
+    {location}
+  </>
   const calls = status.calls.catalog + status.calls.refresh + status.calls.invoke + status.calls.message
   const refused = Object.entries(status.refusedBy).sort((first, second) => second[1] - first[1])
   const problems = [
@@ -65,6 +69,7 @@ function RuntimeRows({ status, enabled }: { status: IntegrationRuntime; enabled:
       {status.openConnections > 0 && <DetailRow label="Live connections">{status.openConnections}</DetailRow>}
       <DetailRow label="Memory">{status.memory ? bytes(status.memory.rss) : "Unavailable"}</DetailRow>
     </dl>
+    {location}
     <div className="border-t border-haku-divider-subtle px-4 pt-3">
       <h3 className="text-sm text-haku-primary">Recent log</h3>
       {logs.length ? <ol aria-label="Recent log, newest first" className="mt-2 max-h-64 overflow-y-auto font-mono text-xs leading-5">
@@ -76,4 +81,34 @@ function RuntimeRows({ status, enabled }: { status: IntegrationRuntime; enabled:
       </ol> : <p className="mt-1 text-sm text-haku-secondary">Nothing logged since it started.</p>}
     </div>
   </>
+}
+
+/**
+ * A module that asks for the precise household location can be given an approximate one, about 1 km, instead
+ * (ADR-041). It restarts so the change applies. Modules that ask for less have nothing to lower.
+ */
+function LocationRow({ integration, location }: { integration: Integration; location: IntegrationRuntime["location"] }) {
+  const client = useQueryClient()
+  const change = useMutation({
+    mutationFn: (approximate: boolean) => studioApi.setIntegrationRuntimeLocation(integration.id, approximate),
+    onSuccess: next => {
+      client.setQueryData<IntegrationRuntime>(integrationKeys.runtime(integration.id), current => current && { ...current, location: next })
+      void client.invalidateQueries({ queryKey: integrationKeys.runtime(integration.id) })
+      void client.invalidateQueries({ queryKey: integrationKeys.detail(integration.id) })
+    },
+  })
+  const label = { none: "Not used", coarse: "Approximate, about 1 km", precise: location.approximate ? "Approximate, about 1 km" : "Precise" }[location.asked]
+  return <div className="border-t border-haku-divider-subtle">
+    <dl className="[&>div]:border-b-0"><DetailRow label="Location">{label}</DetailRow></dl>
+    {location.asked === "precise" && <div className="px-4 py-3">
+      <label className="flex items-center justify-between gap-3 text-sm text-haku-primary">
+        Use approximate location
+        <Switch checked={location.approximate} disabled={change.isPending} onCheckedChange={checked => change.mutate(checked)} />
+      </label>
+      <p className="mt-1 text-sm text-haku-secondary">{location.approximate
+        ? "The extension gets your home’s location rounded to about 1 km. Turn this off to give it the exact location it asks for."
+        : "The extension asked for your home’s exact location. Turn this on to give it one rounded to about 1 km. It restarts to apply the change."}</p>
+      {change.isError && <p role="alert" className="mt-1 text-sm text-destructive-foreground">{problemMessage(change.error)}</p>}
+    </div>}
+  </div>
 }

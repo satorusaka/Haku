@@ -376,6 +376,41 @@ export function createIntegrationLifecycle(
       if (!connection || connection.generation !== generation || closing.signal.aborted) return undefined
       return connection.session.fetchArtwork?.(key, reference, AbortSignal.any([signal, closing.signal]))
     },
+    /**
+     * The location a runtime connection's module asks for and whether the Owner lowered it to approximate (HAK-207).
+     * Undefined for a connection that doesn't run extension code.
+     */
+    async runtimeLocation(id: string) {
+      const { rows: [row] } = await pool.query<{ endpoint: string; extensionId: string | null; location: 'coarse' | null }>(`
+        SELECT endpoint, extension_id AS "extensionId", runtime_location AS location
+        FROM haku_v1.integrations WHERE id = $1 AND kind = 'external' AND retired_at IS NULL
+      `, [id])
+      if (!row || !isRuntimeEndpoint(row.endpoint)) return undefined
+      const name = URL.parse(row.endpoint)?.hostname ?? ''
+      const definition = await readRuntimeModule(pool, row.endpoint, row.extensionId) ?? socketOptions?.runtimeModules?.get(name)
+      return { asked: definition?.runtime.household ?? 'none', approximate: row.location === 'coarse' }
+    },
+    /** Lowers, or restores, the location a runtime connection's module gets, and restarts it so the change applies. */
+    async setRuntimeLocation(id: string, approximate: boolean, audit: AuditActor) {
+      const changed_ = await inV1Transaction(pool, async db => {
+        const { rows: [row] } = await db.query<{ location: 'coarse' | null }>(`
+          SELECT runtime_location AS location FROM haku_v1.integrations WHERE id = $1 AND retired_at IS NULL FOR UPDATE
+        `, [id])
+        if (!row) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+        if ((row.location === 'coarse') === approximate) return false
+        await db.query(`
+          UPDATE haku_v1.integrations SET runtime_location = $2,
+            status = CASE WHEN enabled THEN 'connecting' ELSE status END, connection_generation = NULL, catalog_sequence = 0
+          WHERE id = $1
+        `, [id, approximate ? 'coarse' : null])
+        await recordAudit(db, audit, 'integration.runtime-location', [id])
+        return true
+      })
+      if (changed_) {
+        changed(id)
+        wake(id)
+      }
+    },
     /** The running module's diagnostics, or undefined when the connection has no live runtime session. */
     async runtimeStatus(id: string): Promise<RuntimeStatus | undefined> {
       return connected.get(id)?.session.status?.()
