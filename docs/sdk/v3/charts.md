@@ -1,7 +1,7 @@
 # Charts
 
-Status: lab contract and SDK (HAK-228). The host does not draw charts yet; scales and geometry are HAK-229, axes and
-descriptions HAK-230. Until then a chart renders as Unavailable. The design is Widget Framework doc 17.
+Status: lab contract, SDK and plot drawing (HAK-228, HAK-229). Axes, the legend, value labels and the accessible
+description arrive with HAK-230; until then a label mark draws only its dot. The design is Widget Framework doc 17.
 
 A chart is one leaf. It binds bounded lists as `sources`, declares the `scales` every mark shares, and lists `marks` in
 paint order. There is no second grammar: `sparkline` and `lineChart` expand into the same JSON.
@@ -64,3 +64,22 @@ stepped, plus one per item for an area's closing), while points, bars, intervals
 
 `summary` names the generic formatter that will state the chart in words: `latest`, `extrema`, `compare`, `sum` or
 `transitions`.
+
+## How the host draws
+
+The chart fills its box and draws once the box is measured (`packages/renderer-react/src/v3/chart-geometry.ts`).
+
+- Time: `x = W × (t − start) / (end − start)` on instants across the requested window, never on item index.
+- Linear: `y = H × (max − v) / (max − min)`. `fit` takes every series and numeric rule on the axis, picks the smallest
+  1, 2 or 5 × 10^k step of at least span / 4 (never finer than `resolution`) and moves each edge out to the next step
+  multiple; an edge already on a step moves out a whole step. A constant `c` spans `c ± resolution` (1 when undeclared).
+  An all-null series keeps a finite empty domain.
+- Lines and areas break at nulls and at any gap span between neighbours. A lone sample is a dot; a single-point area
+  draws nothing. `stepAfter` holds each value until the next instant. Each area run closes to its own baseline.
+- Bars use their real bucket edges clipped to the window; an unknown delta leaves a gap. Only the last bucket, when it
+  is partial or contains now, takes `currentPaint`.
+- Intervals keep their true widths. An open last interval ends at `min(asOf, now, window end)`.
+- Band cells share snapped edges. Color bins use inclusive lower edges.
+- A fixed domain clips values and counts them (`data-clipped`). A rule outside it sits on the edge with an off-scale cue.
+- A malformed history report, or one whose unit differs from the y scale's, fails the chart's tile only. An unavailable
+  source draws an Unavailable chart; an empty complete window draws an empty plot.

@@ -18,8 +18,8 @@ export type SceneRendererProps = {
   path?: string
 }
 
-const defaultPaints:Record<string,string>={primary:'var(--hv3-color, currentColor)',secondary:'var(--hv3-secondary, var(--hv3-color, currentColor))',accent:'var(--hv3-color, currentColor)',track:'var(--hv3-track, currentColor)',surface:'var(--hv3-surface, transparent)',accentWash:'var(--hv3-accent-wash, var(--hv3-color, currentColor))',level:'var(--hv3-color, currentColor)',levelStrong:'var(--hv3-level-strong, currentColor)',levelFaint:'var(--hv3-level-faint, transparent)'}
-function resolvedPaint(name:string,paints:Record<string,string>) { return paints[name] ?? ((sceneSystemPaints as readonly string[]).includes(name) ? defaultPaints[name] ?? 'currentColor' : 'none') }
+export const defaultPaints:Record<string,string>={primary:'var(--hv3-color, currentColor)',secondary:'var(--hv3-secondary, var(--hv3-color, currentColor))',accent:'var(--hv3-color, currentColor)',track:'var(--hv3-track, currentColor)',surface:'var(--hv3-surface, transparent)',accentWash:'var(--hv3-accent-wash, var(--hv3-color, currentColor))',level:'var(--hv3-color, currentColor)',levelStrong:'var(--hv3-level-strong, currentColor)',levelFaint:'var(--hv3-level-faint, transparent)'}
+export function resolvedPaint(name:string,paints:Record<string,string>) { return paints[name] ?? ((sceneSystemPaints as readonly string[]).includes(name) ? defaultPaints[name] ?? 'currentColor' : 'none') }
 function idPart(value:string) { return value.replace(/[^a-zA-Z0-9_-]/g,'_') }
 
 function clipMarkup(clip:V3SceneClip,resolve:SceneResolver):ReactNode {
@@ -89,7 +89,7 @@ function paintDefinition(paint:V3ScenePaint,id:string,paints:Record<string,strin
 }
 
 /** Layout size of an element, unaffected by CSS transforms such as Studio's canvas scale. */
-function useLayoutSize(enabled:boolean) {
+export function useLayoutSize(enabled:boolean) {
   const ref=useRef<SVGSVGElement>(null)
   const [size,setSize]=useState<{width:number;height:number}>()
   useLayoutEffect(() => {

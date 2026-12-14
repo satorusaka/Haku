@@ -17,6 +17,9 @@ const node = process.execPath
 run('npm', ['run', 'typecheck'])
 run(node, ['--test',
   'packages/contracts/test/widget-v3.test.mjs',
+  'packages/contracts/test/widget-v3-history.test.mjs',
+  'packages/contracts/test/widget-v3-chart.test.mjs',
+  'packages/renderer-react/test/chart-geometry.test.mjs',
   'packages/sdk/test/v3.test.mjs',
   'packages/renderer-react/test/v3-layout.test.mjs',
   'packages/renderer-react/test/v3-ui.test.mjs',
@@ -29,6 +32,7 @@ run(node, ['--test', 'apps/server/test/v3-development.test.mjs'], { ...process.e
 run(node, ['packages/renderer-react/visual/v3-materials.mjs'])
 run(node, ['packages/renderer-react/visual/v3-layout.mjs'])
 run(node, ['packages/renderer-react/visual/v3-scene-stress.mjs'])
+run(node, ['packages/renderer-react/visual/v3-charts.mjs'])
 run(node, ['packages/renderer-react/visual/v3-up-next.mjs'])
 run(node, ['dev/v3/e2e.mjs'])
 run(node, ['dev/v3/review.mjs'])
