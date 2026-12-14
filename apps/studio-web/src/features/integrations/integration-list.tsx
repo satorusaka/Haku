@@ -26,7 +26,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { LiveShell } from "@/features/live-shell"
 import { resourcesQuery, supportsControl, useIntegrations, useReconnectIntegration } from "./data"
 import {
-  columnLabel, ConnectionStatus, IntegrationToolbar, kindLabel, lastContact, resourceCount, statusLabel,
+  columnLabel, ConnectionStatus, IntegrationToolbar, lastContact, useKindLabel, resourceCount, statusLabel,
   tableBodyClasses, tableClasses, tableHeadClasses,
 } from "./integration-state"
 
@@ -41,6 +41,7 @@ function controlLabel(integration: Integration, resources: IntegrationResource[]
 }
 
 export default function IntegrationList() {
+  const kindOf = useKindLabel()
   const integrations = useIntegrations()
   const [params, setParams] = useSearchParams()
   const [sort, setSort] = useState<"ascending" | "descending">("ascending")
@@ -56,7 +57,7 @@ export default function IntegrationList() {
   const status = params.get("status") ?? ""
   const activeStatus = Object.hasOwn(statusLabel, status) ? status : ""
   const visible = rows.filter(({ item }) => (!activeStatus || activeStatus === item.status)
-    && `${item.name} ${kindLabel[item.kind]}`.toLowerCase().includes(search.trim().toLowerCase()))
+    && `${item.name} ${kindOf(item)}`.toLowerCase().includes(search.trim().toLowerCase()))
     .sort((first, second) => (sort === "ascending" ? 1 : -1) * first.item.name.localeCompare(second.item.name))
   const peek = rows.find(row => row.item.id === peekId)
 
@@ -123,7 +124,7 @@ export default function IntegrationList() {
               <TableCell className="ps-6 whitespace-normal lg:ps-10">
                 <Link className="block wrap-anywhere hover:underline" to={detailPath(item.id)}>{item.name}</Link>
               </TableCell>
-              <TableCell className="text-haku-secondary">{kindLabel[item.kind]}</TableCell>
+              <TableCell className="text-haku-secondary">{kindOf(item)}</TableCell>
               <TableCell className="text-haku-secondary">{resourceCount(catalog.data)}</TableCell>
               <TableCell className="hidden text-haku-secondary lg:table-cell">{controlLabel(item, catalog.data)}</TableCell>
               <TableCell className="pe-6 lg:pe-10"><ConnectionStatus status={item.status} /></TableCell>
@@ -137,7 +138,7 @@ export default function IntegrationList() {
               onClick={event => { trigger.current = event.currentTarget; openDetails.current = false; setPeekId(item.id); setPeekOpen(true) }}>
               <span className="min-w-0">
                 <span className="block wrap-anywhere">{item.name}</span>
-                <span className="block text-xs text-haku-secondary">{kindLabel[item.kind]}{catalog.data ? ` · ${resourceCount(catalog.data)}` : ""}</span>
+                <span className="block text-xs text-haku-secondary">{kindOf(item)}{catalog.data ? ` · ${resourceCount(catalog.data)}` : ""}</span>
               </span>
               <span className="flex shrink-0 items-center gap-2">
                 <ConnectionStatus status={item.status} /><StudioIcon icon={ArrowRight01Icon} />
@@ -165,10 +166,11 @@ function IntegrationSheet({ integration, resources, open, onOpenChange, afterClo
   finalFocus: () => HTMLButtonElement | false | null
   onDetails: () => void
 }) {
+  const kindOf = useKindLabel()
   const reconnect = useReconnectIntegration(integration.id)
   return <ResponsiveOverlay phone open={open} onOpenChange={onOpenChange}
     onOpenChangeComplete={next => { if (!next) afterClose() }} finalFocus={finalFocus}
-    title={integration.name} description={kindLabel[integration.kind]}
+    title={integration.name} description={kindOf(integration)}
     footer={<>
       {integration.enabled && <Button variant="jade" loading={reconnect.isPending} onClick={() => reconnect.mutate()}>
         <StudioIcon icon={ReloadIcon} />Reconnect

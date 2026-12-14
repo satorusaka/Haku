@@ -8632,7 +8632,8 @@
               "credential": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 4096
+                "maxLength": 4096,
+                "description": "The adapter token. Leave it out for a haku-runtime:// endpoint, which runs an installed extension's code on the server and has no token (ADR-041)."
               },
               "extensionId": {
                 "anyOf": [
@@ -8662,8 +8663,7 @@
             "required": [
               "name",
               "kind",
-              "endpoint",
-              "credential"
+              "endpoint"
             ]
           }
         ]
@@ -10726,7 +10726,8 @@
               "credential": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 4096
+                "maxLength": 4096,
+                "description": "The adapter token. Leave it out for a haku-runtime:// endpoint, which runs an installed extension's code on the server and has no token (ADR-041)."
               },
               "allowDeviceControl": {
                 "type": "boolean",
@@ -10761,8 +10762,7 @@
             "required": [
               "name",
               "kind",
-              "endpoint",
-              "credential"
+              "endpoint"
             ]
           }
         ]

@@ -41,7 +41,11 @@ export default function AddIntegration() {
   const [params, setParams] = useSearchParams()
   const installed = useInstalledExtensions()
   const connectors = (installed.data ?? []).filter(extension => extension.manifest.connector)
+  // Extensions that run their own code on this server (ADR-041) connect without an address or token.
+  const runtimes = (installed.data ?? []).filter(extension => extension.manifest.runtime && !extension.manifest.connector)
+  const [runtime, setRuntime] = useState<InstalledExtension | null>(null)
   const requested = connectors.find(extension => extension.id === params.get("extension"))
+  const requestedRuntime = runtimes.find(extension => extension.id === params.get("extension"))
   const [extension, setExtension] = useState<InstalledExtension | null>(null)
   const [extensionOpen, setExtensionOpen] = useState(false)
   const trigger = useRef<HTMLElement | null>(null)
@@ -50,7 +54,8 @@ export default function AddIntegration() {
   // Set up connection on an extension's page (K9) lands here with that extension's connector open.
   useEffect(() => {
     if (requested && !extension) { setExtension(requested); setExtensionOpen(true) }
-  }, [requested, extension])
+    if (requestedRuntime && !runtime) { setRuntime(requestedRuntime); setKind("external"); setOpen(true) }
+  }, [requested, extension, requestedRuntime, runtime])
 
   return <LiveShell section="integrations" title="Add integration" detail>
     <PageHeader title="Add integration" description={<p>Built-in integrations ship with Haku. Installed extensions add more. Each connection is its own integration.</p>}>
@@ -68,7 +73,7 @@ export default function AddIntegration() {
         </CardHeader>
         <CardFooter className="mt-auto justify-end">
           <Button variant="outline" aria-label={`Add ${provider.title}`}
-            onClick={event => { trigger.current = event.currentTarget; setKind(provider.kind); setOpen(true) }}>
+            onClick={event => { trigger.current = event.currentTarget; setRuntime(null); setKind(provider.kind); setOpen(true) }}>
             <StudioIcon icon={Add01Icon} />Add
           </Button>
         </CardFooter>
@@ -89,6 +94,22 @@ export default function AddIntegration() {
           </Button>
         </CardFooter>
       </Card></li>)}
+      {runtimes.map(item => <li key={item.id}><Card className="h-full">
+        <CardHeader>
+          <div className="mb-2 flex items-start justify-between gap-2">
+            <StudioIcon icon={PackageIcon} aria-hidden className="size-5 text-haku-secondary" />
+            <StatusBadge tone="info">Extension</StatusBadge>
+          </div>
+          <CardTitle render={<h2 />}>{item.manifest.title}</CardTitle>
+          <CardDescription>From the {item.manifest.title} extension, {item.activeVersion}. Runs on your Haku server.</CardDescription>
+        </CardHeader>
+        <CardFooter className="mt-auto justify-end">
+          <Button variant="outline" aria-label={`Add ${item.manifest.title}`}
+            onClick={event => { trigger.current = event.currentTarget; setRuntime(item); setKind("external"); setOpen(true) }}>
+            <StudioIcon icon={Add01Icon} />Add
+          </Button>
+        </CardFooter>
+      </Card></li>)}
     </ul>
     <div className="max-w-[1080px] px-4 pb-8 sm:px-6 lg:px-10">
       <Alert variant="info">
@@ -98,8 +119,12 @@ export default function AddIntegration() {
         <AlertAction><Button variant="outline" size="sm" render={<Link to="/extensions" />}>Browse extensions</Button></AlertAction>
       </Alert>
     </div>
-    {kind && <Connect key={kind} kind={kind} phone={phone} open={open} onOpenChange={setOpen}
-      finalFocus={() => trigger.current as HTMLButtonElement | null} onDismissed={() => setKind(null)} />}
+    {kind && <Connect key={runtime?.id ?? kind} kind={kind} runtime={runtime ?? undefined} phone={phone} open={open} onOpenChange={setOpen}
+      finalFocus={() => trigger.current as HTMLButtonElement | null} onDismissed={() => {
+        setKind(null)
+        setRuntime(null)
+        if (params.has("extension")) setParams({}, { replace: true })
+      }} />}
     {extension && <ExtensionConnect key={extension.id} extension={extension} phone={phone} open={extensionOpen} onOpenChange={setExtensionOpen}
       finalFocus={() => trigger.current} onDismissed={() => {
         setExtension(null)
@@ -118,8 +143,13 @@ export function validEndpoint(endpoint: string, homeAssistant: boolean) {
   }
 }
 
-function Connect({ kind, phone, open, onOpenChange, finalFocus, onDismissed }: {
+/** The address that runs an installed extension's code on this server (ADR-041). */
+export const runtimeAddress = (extension: InstalledExtension) => `haku-runtime://${extension.manifest.id}`
+
+function Connect({ kind, runtime, phone, open, onOpenChange, finalFocus, onDismissed }: {
   kind: ConnectionKind
+  /** An installed extension whose code runs on the server: no address, token or extension to choose. */
+  runtime?: InstalledExtension
   phone: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -137,12 +167,16 @@ function Connect({ kind, phone, open, onOpenChange, finalFocus, onDismissed }: {
   const close = useRef<HTMLButtonElement>(null)
   const pending = useRef(false)
   const [submitted, setSubmitted] = useState(false)
-  const [config, setConfig] = useState<ConnectionConfig>({ kind, name: "", endpoint: "", credential: "" })
+  const [config, setConfig] = useState<ConnectionConfig>(runtime
+    ? { kind, name: runtime.manifest.title, endpoint: runtimeAddress(runtime), extensionId: runtime.id }
+    : { kind, name: "", endpoint: "", credential: "" })
   // The linked extension's adapter settings, such as a service's API key.
   const [settings, setSettings] = useState<Record<string, string>>({})
-  const declared = providers.find(item => item.id === config.extensionId)?.manifest.adapter?.settings ?? []
+  const declared = (runtime ?? providers.find(item => item.id === config.extensionId))?.manifest.adapter?.settings ?? []
   // ADR-025: writable connections start with device control on. The Owner can turn it off before saving.
-  const [allowDeviceControl, setAllowDeviceControl] = useState(true)
+  // A module that declares no actions has no controls, so its connection starts with device control off and doesn't ask.
+  const controls = !runtime || runtime.manifest.runtime?.actions !== false
+  const [allowDeviceControl, setAllowDeviceControl] = useState(controls)
   const client = useQueryClient()
   const test = useMutation({ gcTime: 0, mutationFn: () => studioApi.testIntegration(normalized) })
   const create = useMutation({
@@ -151,7 +185,7 @@ function Connect({ kind, phone, open, onOpenChange, finalFocus, onDismissed }: {
     onSuccess: integration => {
       client.setQueryData(integrationKeys.detail(integration.id), integration)
       void refreshIntegrations(client)
-      setConfig(current => ({ ...current, credential: "" }))
+      setConfig(current => runtime ? current : { ...current, credential: "" })
       setSettings({})
     },
   })
@@ -160,14 +194,14 @@ function Connect({ kind, phone, open, onOpenChange, finalFocus, onDismissed }: {
     settings: adapterSettingsInput(declared, settings),
   }
   const validName = Boolean(normalized.name) && !/[\p{Cc}\p{Cs}]/u.test(normalized.name)
-  const validUrl = validEndpoint(normalized.endpoint, homeAssistant)
-  const validCredential = Boolean(config.credential.trim()) && !/[\p{Cc}\p{Cs}]/u.test(config.credential)
+  const validUrl = Boolean(runtime) || validEndpoint(normalized.endpoint, homeAssistant)
+  const validCredential = Boolean(runtime) || (Boolean(config.credential?.trim()) && !/[\p{Cc}\p{Cs}]/u.test(config.credential ?? ""))
   const busy = test.isPending || create.isPending
   const added = create.data
   const verified = test.data?.result === "ready"
   const failure = test.error ?? create.error
   const testFailure = test.data && test.data.result !== "ready" ? {
-    unreachable: "Couldn’t reach the provider. Check its address and availability.",
+    unreachable: runtime ? "The extension’s code didn’t start. Check its settings, or its status in Extensions." : "Couldn’t reach the provider. Check its address and availability.",
     invalidCredentials: "The provider rejected the token. Check it and try again.",
     incompatible: "The provider is incompatible with this version of Haku.",
   }[test.data.result] : null
@@ -200,11 +234,12 @@ function Connect({ kind, phone, open, onOpenChange, finalFocus, onDismissed }: {
     }
   }
 
-  const title = homeAssistant ? "Connect Home Assistant" : "Connect external adapter"
+  const title = runtime ? `Connect ${runtime.manifest.title}` : homeAssistant ? "Connect Home Assistant" : "Connect external adapter"
   return <ResponsiveOverlay phone={phone} open={open} onOpenChange={next => { if (!pending.current) onOpenChange(next) }}
     onOpenChangeComplete={next => { if (!next) onDismissed() }} title={added ? "Integration added" : title}
     description={added ? `${added.name} is available in Integrations.` :
-      homeAssistant ? "Each Home Assistant server is its own integration." : "Haku connects to your adapter and reads the resources it reports."}
+      runtime ? `Haku runs the ${runtime.manifest.title} extension on your server and reads the resources it reports.`
+      : homeAssistant ? "Each Home Assistant server is its own integration." : "Haku connects to your adapter and reads the resources it reports."}
     initialFocus={phone ? undefined : name} finalFocus={finalFocus} showCloseButton={!added}
     footer={added ? <Button ref={close} variant="jade" onClick={() => onOpenChange(false)}>Close</Button> : <>
       <Button variant="ghost" disabled={busy} onClick={() => onOpenChange(false)}>Cancel</Button>
@@ -217,6 +252,7 @@ function Connect({ kind, phone, open, onOpenChange, finalFocus, onDismissed }: {
           maxLength={120} placeholder={homeAssistant ? "Home Assistant · Home" : "Weather station"} disabled={busy} required />
         {submitted && !validName && <FieldError match>Enter a connection name.</FieldError>}
       </Field>
+      {!runtime && <>
       <Field invalid={submitted && !validUrl}>
         <FieldLabel>{homeAssistant ? "Base URL" : "Adapter endpoint"}</FieldLabel>
         <Input ref={endpoint} type="url" value={config.endpoint} onChange={event => change("endpoint", event.target.value)}
@@ -227,7 +263,7 @@ function Connect({ kind, phone, open, onOpenChange, finalFocus, onDismissed }: {
       </Field>
       <Field invalid={submitted && !validCredential}>
         <FieldLabel>{homeAssistant ? "Long-lived access token" : "Adapter token"}</FieldLabel>
-        <Input ref={credential} type="password" value={config.credential} onChange={event => change("credential", event.target.value)}
+        <Input ref={credential} type="password" value={config.credential ?? ""} onChange={event => change("credential", event.target.value)}
           autoComplete="off" maxLength={4096} disabled={busy} required />
         {submitted && !validCredential ? <FieldError match>Enter a valid token.</FieldError>
           : <FieldDescription>Haku stores this token encrypted on the server.</FieldDescription>}
@@ -244,9 +280,10 @@ function Connect({ kind, phone, open, onOpenChange, finalFocus, onDismissed }: {
         </Select>
         <FieldDescription>Choose the extension this adapter serves to use its capabilities. You can’t change this later.</FieldDescription>
       </Field>}
+      </>}
       {!homeAssistant && <AdapterSettingsFields declared={declared} values={settings} submitted={submitted} disabled={busy}
         onChange={(key, value) => { setSettings(current => ({ ...current, [key]: value })); test.reset(); create.reset() }} />}
-      <Field>
+      {controls && <Field>
         <FieldLabel className="flex justify-between gap-3">
           Allow device control
           <Switch checked={allowDeviceControl} onCheckedChange={setAllowDeviceControl} disabled={busy} />
@@ -254,7 +291,7 @@ function Connect({ kind, phone, open, onOpenChange, finalFocus, onDismissed }: {
         <FieldDescription>{allowDeviceControl
           ? "Anyone using a paired display can operate the controls published for this connection. You can turn this off later."
           : "Published widgets show state only. You can turn device control on later from the integration page."}</FieldDescription>
-      </Field>
+      </Field>}
       {(failure || testFailure) && <Alert variant="error" role="alert">
         <StudioIcon icon={CircleAlertIcon} aria-hidden /><AlertTitle>{testFailure ?? problemMessage(failure)}</AlertTitle>
       </Alert>}

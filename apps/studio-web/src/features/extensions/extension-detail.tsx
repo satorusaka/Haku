@@ -160,7 +160,7 @@ export default function ExtensionDetail() {
             View on GitHub<StudioIcon icon={ArrowUpRightIcon} />
           </Button>
           {installed ? <>
-            {installed.manifest.connector && <Button variant="jade" render={<Link to={`/integrations/new?extension=${installed.id}`} />}>
+            {(installed.manifest.connector || installed.manifest.runtime) && <Button variant="jade" render={<Link to={`/integrations/new?extension=${installed.id}`} />}>
               <StudioIcon icon={Add01Icon} />Set up connection
             </Button>}
             <ExtensionActions extension={installed} onDone={message => {

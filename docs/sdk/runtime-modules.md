@@ -32,7 +32,7 @@ Haku checks the block when it reads the release, and reports problems as issues 
 - `location` is required when `adapter.household` is set, and not allowed otherwise. It says `coarse` (rounded to about 1 km) or `precise`, and why.
 - The module is at most 1 MiB of UTF-8 JavaScript, and its digest must match. An extension has a runtime module or a JSON connector, not both.
 
-Installing or updating to a release with a module needs `allowRuntime: true` in the request, which Studio sends from **Install and allow** or **Update and allow**; without it Haku answers `RUNTIME_CONSENT_REQUIRED` (422). The first time, Studio shows a one-time notice that extensions can run code. Haku keeps the module with the release, so a connection always runs the module of the release the Owner installed. To use it, add an external adapter connection in Studio with the address `haku-runtime://<extension id>`, such as `haku-runtime://example.nas`, link it to the extension, and fill in its settings. Studio asks for a token because external adapters need one; a runtime module ignores it. `HAKU_V1_EXTENSION_RUNTIME=off` turns every module off.
+Installing or updating to a release with a module needs `allowRuntime: true` in the request, which Studio sends from **Install and allow** or **Update and allow**; without it Haku answers `RUNTIME_CONSENT_REQUIRED` (422). The first time, Studio shows a one-time notice that extensions can run code. Haku keeps the module with the release, so a connection always runs the module of the release the Owner installed. To use it, open **Add integration** in Studio: each installed extension with a module has its own card beside the built-in integrations, and its form asks only for a name and the extension's settings. Under the hood the connection is an external adapter at `haku-runtime://<extension id>`, such as `haku-runtime://example.nas`, linked to the extension. It has no token: the API takes `credential` left out for a `haku-runtime://` address. Studio shows the connection as an Extension and lets the Owner rename it or change its settings, not its address. `HAKU_V1_EXTENSION_RUNTIME=off` turns every module off.
 
 ## Try a module without a release
 
@@ -58,7 +58,7 @@ A server operator can also run modules from a development registry, by name, whi
    ```
 
 2. Start Haku with `HAKU_V1_EXTENSION_RUNTIME_DEV` set to the registry file's path. In Compose, mount the folder into the `haku` service and set the variable there. `HAKU_V1_EXTENSION_RUNTIME=off` turns every module off, whatever the registry says.
-3. In Studio, add an external adapter connection with the address `haku-runtime://sgbus`, link it to the extension, and fill in its settings. Studio asks for a token because external adapters need one; a runtime module ignores it.
+3. In Studio, add an external adapter connection with the address `haku-runtime://sgbus`, link it to the extension, and fill in its settings. Studio asks for a token because external adapters need one; a development module ignores it. (Installed extensions get their own card in Add integration instead.)
 
 The registry's `runtime` block is the server's own shape: `household` holds the precision and `settings` lists each setting with its `sendTo`. The connection gives the module the Owner's adapter settings and the household location, which the linked extension must declare as it does for an external adapter.
 

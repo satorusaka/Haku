@@ -49,7 +49,7 @@ async function mockIntegrations(page: Page) {
       { at: "2026-12-15T00:41:30Z", level: "info", message: "Stop 59009: 6 services" },
     ],
   }
-  const state = { unavailable: false, runtime: runtime as Record<string, unknown>, testRequests: 0, addRequests: 0, parts: false, updates: [] as Record<string, unknown>[] }
+  const state = { unavailable: false, runtime: runtime as Record<string, unknown>, installed: [] as unknown[], tests: [] as Record<string, unknown>[], testRequests: 0, addRequests: 0, parts: false, updates: [] as Record<string, unknown>[] }
   const endpoints: Record<string, string> = { [incumbent]: "http://192.168.1.20:8123", [cabin]: "https://cabin.example", [weather]: "wss://weather.example/haku",
     [garage]: "wss://garage.example/haku",
     [buses]: "haku-runtime://satorusaka.sgbus" }
@@ -65,13 +65,18 @@ async function mockIntegrations(page: Page) {
     })
     if (path === "/auth/state") return ok({ bootstrapRequired: false, account: owner, oidcAvailable: false })
     if (path === "/spaces") return ok(paged([home]))
+    if (path === "/extensions/installed") return ok(paged(state.installed))
     if (path === "/integrations/test") {
+      state.tests.push(route.request().postDataJSON())
+      if (String(state.tests.at(-1)?.endpoint).startsWith("haku-runtime://")) return ok({ result: "ready", capabilities: ["example.bus.arrivals.v1"] })
       state.testRequests++
       return ok({ result: state.testRequests === 1 ? "unreachable" : "ready", capabilities: ["sensor.number.v1"] })
     }
     if (path === "/integrations" && method === "POST") {
       state.addRequests++
-      const added = { ...active, id: "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e15", name: route.request().postDataJSON().name, kind: "external" }
+      const body = route.request().postDataJSON()
+      state.tests.push(body)
+      const added = { ...active, id: "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e15", name: body.name, kind: "external" }
       list.push(added)
       return ok(added, 201)
     }
@@ -274,4 +279,65 @@ test("a connection that runs extension code shows its status and recent log (HAK
   await page.goto(`integrations/${weather}`)
   await expect(page.getByText("wss://weather.example/haku")).toBeVisible()
   await expect(page.getByRole("heading", { name: "Extension code" })).toHaveCount(0)
+})
+
+// An installed extension that runs its code on the server (ADR-041) is listed beside the built-ins.
+const busExtension = {
+  id: "61e0b3a2-5c1d-4f7e-8a90-000000000061", packageKey: "example.bus", repository: "example-public/haku-bus-arrivals", curated: false,
+  githubId: "9002", activeVersion: "1.0.1", previousVersion: null, commit: "a".repeat(40), manifestDigest: "9".repeat(64),
+  manifest: {
+    formatVersion: 1, id: "example.bus", title: "Bus arrivals", repository: "example-public/haku-bus-arrivals", version: "1.0.1",
+    compatibility: { serverMajor: 1 }, widgets: [{ path: "arrivals.widget.json", sha256: "c".repeat(64) }],
+    capabilities: [{ path: "capabilities/0.json", sha256: "b".repeat(64) }],
+    adapter: { household: true, settings: [{ key: "accountKey", label: "LTA account key", secret: true, required: true, maxLength: 256 }] },
+    runtime: {
+      module: { path: "runtime/module.js", sha256: "e".repeat(64) }, refreshSeconds: 30,
+      network: [{ host: "datamall2.mytransport.sg", purpose: "Bus arrival times" }], local: [],
+      location: { precision: "precise", purpose: "To list the bus stops near you" },
+      sendTo: { accountKey: ["datamall2.mytransport.sg"] }, storageBytes: 4 * 1024 * 1024, actions: false,
+    },
+  },
+}
+
+test("an extension that runs on the server is added from Add integration, with no address or token", async ({ page }, info) => {
+  const state = await mockIntegrations(page)
+  state.installed = [busExtension]
+  await page.goto("integrations/new")
+  const kinds = page.getByRole("list", { name: "Integration kinds" })
+  await expect(kinds.getByText("From the Bus arrivals extension, 1.0.1. Runs on your Haku server.")).toBeVisible()
+  await capture(page, info, "K10a-add-integration-list")
+  await kinds.getByRole("button", { name: "Add Bus arrivals" }).click()
+  const dialog = page.getByRole("dialog", { name: "Connect Bus arrivals" })
+  await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue("Bus arrivals")
+  await expect(dialog.getByLabel("Adapter endpoint")).toHaveCount(0)
+  await expect(dialog.getByLabel("Adapter token")).toHaveCount(0)
+  await expect(dialog.getByText("Allow device control")).toHaveCount(0)
+  await dialog.getByLabel("LTA account key").fill("fixture-account-key")
+  await capture(page, info, "K10b-connect-runtime-extension")
+  await dialog.getByRole("button", { name: "Test connection" }).click()
+  await expect(dialog.getByText("Connection is ready.")).toBeVisible()
+  expect(state.tests.at(-1)).toEqual({ kind: "external", name: "Bus arrivals", endpoint: "haku-runtime://example.bus",
+    extensionId: busExtension.id, settings: { accountKey: "fixture-account-key" } })
+  await dialog.getByRole("button", { name: "Add integration" }).click()
+  await expect(page.getByRole("dialog", { name: "Integration added" })).toBeVisible()
+  expect(state.tests.at(-1)).toMatchObject({ endpoint: "haku-runtime://example.bus", allowDeviceControl: false })
+  expect(state.tests.at(-1)).not.toHaveProperty("credential")
+})
+
+test("a runtime connection reads as its extension and edits only its name and settings", async ({ page }) => {
+  const state = await mockIntegrations(page)
+  state.installed = [busExtension]
+  await page.route(`**/api/v1/integrations/${buses}`, route => route.request().method() === "GET"
+    ? route.fulfill({ json: { id: buses, name: "Bus arrivals", kind: "external", enabled: true, status: "ready", allowDeviceControl: false,
+      lastGoodAt, extensionId: busExtension.id } }) : route.fallback())
+  await page.goto(`integrations/${buses}`)
+  await expect(page.getByRole("heading", { name: "Bus arrivals", level: 1 })).toBeVisible()
+  await expect(page.locator("header").getByText("Extension", { exact: true })).toBeVisible()
+  await expect(page.getByText("haku-runtime://")).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Rotate token" })).toHaveCount(0)
+  await page.getByRole("button", { name: "Edit connection" }).click()
+  const dialog = page.getByRole("dialog", { name: "Edit connection" })
+  await expect(dialog.getByText("Rename this connection or change the extension’s settings.")).toBeVisible()
+  await expect(dialog.getByLabel("Adapter endpoint")).toHaveCount(0)
+  await expect(dialog.getByLabel(/Adapter token/)).toHaveCount(0)
 })
