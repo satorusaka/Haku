@@ -101,7 +101,7 @@ globalThis.__module = {
 
 - `ctx.fetch(url, { method, headers, body })` returns `{ status, ok, headers, text(), json() }`. Redirects come back as responses; Haku doesn't follow them. Cookies are kept per origin inside Haku. Up to 4 requests in flight, 600 a minute with bursts of 300, 2 MiB and 10 s each.
 - `ctx.secret(key)` returns a handle. Put it anywhere in a request, and Haku substitutes the value only for that setting's `sendTo` destinations.
-- `ctx.settings`, `ctx.household`, `ctx.oauth` (`{ signedIn }`, or null without a sign-in), `ctx.store` (`get`, `set`, `delete`), `ctx.log(level, message)` and `ctx.now()`.
+- `ctx.settings` (a `number` setting as a number, a `toggle` as a boolean, the rest as text), `ctx.household`, `ctx.oauth` (`{ signedIn }`, or null without a sign-in), `ctx.store` (`get`, `set`, `delete`), `ctx.log(level, message)` and `ctx.now()`.
 
 `ctx.store` keeps JSON values under keys of 1 to 128 characters. For a saved connection, Haku encrypts each value (AES-256-GCM, with a key derived from the server's primary key) and saves it in the database before the write resolves, so it survives restarts and reconnects. It is deleted when the connection is deleted. A connection test gets an empty store that is thrown away afterwards. Use it for session tokens, cursors and caches, not for history.
 

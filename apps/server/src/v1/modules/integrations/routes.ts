@@ -31,6 +31,11 @@ const oauthCallbackQuery = z.object({
   code: z.string().min(1).max(4096).optional(),
   error: z.string().max(200).optional(),
 })
+const addressTestInput = z.strictObject({
+  extensionId: z.uuid().toLowerCase(),
+  key: z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/),
+  value: z.string().min(1).max(512),
+})
 const credentialInput = z.strictObject({ credential: integrationCredentialSchema })
 // An external adapter may provide the capabilities of one installed extension, fixed for the connection's life (ADR-031).
 const testInput = integrationConfigurationSchema.extend({
@@ -53,6 +58,12 @@ export function registerIntegrationRoutes(
   app.post('/api/v1/integrations/test', { bodyLimit: 32768 }, async request => {
     await requireOwner(pool, request)
     return lifecycle.test(validate(testInput, withRuntimeCredential(request.body)))
+  })
+
+  app.post('/api/v1/integrations/address-test', { bodyLimit: 4096 }, async request => {
+    await requireOwner(pool, request)
+    const input = validate(addressTestInput, request.body)
+    return lifecycle.testAddress(input.extensionId, input.key, input.value)
   })
 
   app.get('/api/v1/integrations', async request => {

@@ -172,7 +172,8 @@ function Connect({ kind, runtime, phone, open, onOpenChange, finalFocus, onDismi
     : { kind, name: "", endpoint: "", credential: "" })
   // The linked extension's adapter settings, such as a service's API key.
   const [settings, setSettings] = useState<Record<string, string>>({})
-  const declared = (runtime ?? providers.find(item => item.id === config.extensionId))?.manifest.adapter?.settings ?? []
+  const linked = runtime ?? providers.find(item => item.id === config.extensionId)
+  const declared = linked?.manifest.adapter?.settings ?? []
   // ADR-025: writable connections start with device control on. The Owner can turn it off before saving.
   // A module that declares no actions has no controls, so its connection starts with device control off and doesn't ask.
   const controls = !runtime || runtime.manifest.runtime?.actions !== false
@@ -281,7 +282,7 @@ function Connect({ kind, runtime, phone, open, onOpenChange, finalFocus, onDismi
         <FieldDescription>Choose the extension this adapter serves to use its capabilities. You can’t change this later.</FieldDescription>
       </Field>}
       </>}
-      {!homeAssistant && <AdapterSettingsFields declared={declared} values={settings} submitted={submitted} disabled={busy}
+      {!homeAssistant && <AdapterSettingsFields declared={declared} values={settings} submitted={submitted} disabled={busy} extension={linked}
         onChange={(key, value) => { setSettings(current => ({ ...current, [key]: value })); test.reset(); create.reset() }} />}
       {controls && <Field>
         <FieldLabel className="flex justify-between gap-3">

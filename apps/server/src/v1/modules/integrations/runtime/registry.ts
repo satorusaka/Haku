@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import {
-  runtimeIssues, runtimeLocalSchema, runtimeOAuthIssues, runtimeOAuthSchema, runtimeNetworkSchema, runtimeRefreshSecondsSchema, runtimeSettingKeySchema, runtimeStorageBytesSchema,
+  runtimeIssues, runtimeLocalSchema, v1ExtensionAdapterSettingTypes, runtimeOAuthIssues, runtimeOAuthSchema, runtimeNetworkSchema, runtimeRefreshSecondsSchema, runtimeSettingKeySchema, runtimeStorageBytesSchema,
 } from '@haku/contracts'
 import type { V1ExtensionManifest } from '@haku/contracts'
 import { z } from 'zod'
@@ -17,6 +17,8 @@ export const runtimeDeclarationSchema = z.strictObject({
   household: z.enum(['none', 'coarse', 'precise']).default('none'),
   settings: z.array(z.strictObject({
     key: runtimeSettingKeySchema,
+    /** A number reaches the module as a number, a toggle as a boolean, everything else as text (HAK-233). */
+    type: z.enum(v1ExtensionAdapterSettingTypes).default('text'),
     secret: z.boolean().default(false),
     /** Public hosts from `network`, or `local:<setting>` for a local device, that may receive this secret. */
     sendTo: z.array(z.string().min(1).max(253)).max(8).default([]),
@@ -55,7 +57,7 @@ export function runtimeDeclarationFromManifest(manifest: V1ExtensionManifest): R
   return runtimeDeclarationSchema.parse({
     refreshSeconds: runtime.refreshSeconds, network: runtime.network, local: runtime.local,
     household: runtime.location?.precision ?? 'none',
-    settings: (manifest.adapter?.settings ?? []).map(setting => ({ key: setting.key, secret: setting.secret, sendTo: runtime.sendTo[setting.key] ?? [] })),
+    settings: (manifest.adapter?.settings ?? []).map(setting => ({ key: setting.key, type: setting.type ?? 'text', secret: setting.secret, sendTo: runtime.sendTo[setting.key] ?? [] })),
     storageBytes: runtime.storageBytes, actions: runtime.actions, oauth: runtime.oauth,
   })
 }

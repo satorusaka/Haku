@@ -9,7 +9,7 @@ import { auditedChange, recordAudit } from '../operations/audit.ts'
 import type { AuditActor } from '../operations/audit.ts'
 import { connectionCapabilities } from '../extensions/capabilities.ts'
 import { getExtension, getExtensionRelease, lockExtensions } from '../extensions/store.ts'
-import { adapterContext, readAdapterDeclaration, readHouseholdForAdapters, readRuntimeModule, resolveAdapterSettings } from './adapter-context.ts'
+import { adapterContext, readActiveManifest, readAdapterDeclaration, readHouseholdForAdapters, readRuntimeModule, resolveAdapterSettings } from './adapter-context.ts'
 import type { AdapterContext } from './external-session.ts'
 import { AdapterProtocolError } from './adapter-ingress.ts'
 import { AdapterEndpointError } from './adapter-socket.ts'
@@ -25,6 +25,7 @@ import { connectRuntimeModule } from './runtime/session.ts'
 import type { RuntimeOptions, RuntimeStatus } from './runtime/session.ts'
 import { createRuntimeStore } from './runtime/store.ts'
 import { createBroker } from './runtime/broker.ts'
+import { testDeviceAddress } from './runtime/address-test.ts'
 import { defaultRunnerLimits } from './runtime/protocol.ts'
 import {
   createIntegration, readIntegration, readIntegrationConfiguration, recordIntegrationStatus, renameIntegration, replaceIntegrationConfiguration,
@@ -86,6 +87,7 @@ export function createIntegrationLifecycle(
   const workers = new Map<string, Worker>()
   const connected = new Map<string, Connected>()
   const probes = new Set<Promise<Probe>>()
+  let addressTests = 0
   const closing = new AbortController()
   // Reports and events dropped for not matching their capability's schema, per connection, since the server started.
   const rejected = new Map<string, number>()
@@ -617,6 +619,19 @@ export function createIntegrationLifecycle(
     },
     sensorsOmitted(id: string) {
       return omittedSensors.get(id)
+    },
+    /** Tests an address the Owner typed for an extension's local device, before saving it (HAK-233). */
+    async testAddress(extensionId: string, key: string, value: string) {
+      if (addressTests >= maximumProbes) throw new V1Problem(429, 'TRY_LATER', 'Too Many Requests', 1)
+      const manifest = await readActiveManifest(pool, extensionId)
+      if (!manifest) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+      addressTests += 1
+      try {
+        return await testDeviceAddress(manifest, key, value, {
+          reservedHosts: socketOptions?.runtimeReservedHosts, resolve: socketOptions?.runtimeTesting?.resolve,
+          ca: socketOptions?.runtimeTesting?.ca, route: socketOptions?.runtimeTesting?.route,
+        })
+      } finally { addressTests -= 1 }
     },
     async test(input: ExternalEnrollment) {
       const { result, capabilities } = await probeCandidate(input)

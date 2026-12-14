@@ -93,6 +93,14 @@ export const v1IntegrationRuntimeOAuthSchema = z.object({
   provider: z.string().max(40), host: z.string().max(253), scopes: z.array(z.string().max(200)).max(32),
   redirectUri: z.string().max(500), signedIn: z.boolean(), problem: z.string().max(200).nullable(),
 }).nullable()
+/** What the Test button beside an address setting found (HAK-233). */
+export const v1IntegrationAddressTestSchema = z.discriminatedUnion('result', [
+  z.object({ result: z.literal('reachable'), address: z.string() }),
+  z.object({ result: z.literal('allowed'), address: z.string() }),
+  z.object({ result: z.enum(['refused', 'unreachable']), message: z.string() }),
+  z.object({ result: z.literal('untrustedCertificate'), address: z.string(), fingerprint: z.string() }),
+])
+export type V1IntegrationAddressTest = z.infer<typeof v1IntegrationAddressTestSchema>
 export const v1IntegrationRuntimeOAuthStartSchema = z.object({ authorizeUrl: z.string().max(4000) })
 export const v1IntegrationRuntimeSchema = z.union([
   z.object({ running: z.literal(false), location: v1IntegrationRuntimeLocationSchema, trustedCertificates, oauth: v1IntegrationRuntimeOAuthSchema }),

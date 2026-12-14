@@ -1,5 +1,6 @@
 import { api, apiNoContent, apiV1, RequestError } from "@haku/browser"
 import {
+  v1IntegrationAddressTestSchema,
   v1AccountSchema,
   v1AccountPageSchema,
   v1AuthStateSchema,
@@ -198,6 +199,9 @@ export const studioApi = {
   /** Owner only. A disabled resource leaves every picker and shows as unavailable wherever it is published. */
   setResourceEnabled: (integrationId: string, resourceId: string, enabled: boolean) =>
     apiV1(`${integrationPath(integrationId)}/resources/${path(resourceId)}/enabled`, v1ResourceEnablementSchema, { method: "PUT", body: { enabled } }),
+  /** Tests an address typed for an extension's device setting, without saving it (HAK-233). */
+  testIntegrationAddress: (body: { extensionId: string; key: string; value: string }) =>
+    apiV1("/integrations/address-test", v1IntegrationAddressTestSchema, { method: "POST", body }),
   testIntegration: (body: ConnectionConfig) => apiV1("/integrations/test", v1IntegrationTestSchema, { method: "POST", body }),
   /** Home Assistant and external adapters start with device control on unless allowDeviceControl is false. */
   createIntegration: (body: ConnectionConfig & { allowDeviceControl: boolean }) => apiV1("/integrations", v1IntegrationSchema, { method: "POST", body }),

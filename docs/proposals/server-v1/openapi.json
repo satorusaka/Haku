@@ -2297,6 +2297,96 @@
         }
       }
     },
+    "/api/v1/integrations/address-test": {
+      "post": {
+        "operationId": "testIntegrationAddress",
+        "summary": "Test an address for an extension’s device setting",
+        "tags": [
+          "integrations"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationAddressTest"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          }
+        },
+        "description": "Owner only. Checks an address typed for an address setting that the extension’s runtime module reaches as a local device, under the same rules as the module’s requests, then opens a connection to it. Nothing is saved. 404 when the extension is not installed; 422 ADDRESS_NOT_TESTABLE when the setting is not a local device of a runtime module.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "extensionId",
+                  "key",
+                  "value"
+                ],
+                "properties": {
+                  "extensionId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "key": {
+                    "type": "string",
+                    "pattern": "^[a-z][A-Za-z0-9]{0,31}$"
+                  },
+                  "value": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/integrations": {
       "get": {
         "operationId": "listIntegrations",
@@ -14674,6 +14764,65 @@
           },
           {
             "type": "null"
+          }
+        ]
+      },
+      "IntegrationAddressTest": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "result",
+              "address"
+            ],
+            "properties": {
+              "result": {
+                "enum": [
+                  "reachable",
+                  "allowed"
+                ]
+              },
+              "address": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "result",
+              "message"
+            ],
+            "properties": {
+              "result": {
+                "enum": [
+                  "refused",
+                  "unreachable"
+                ]
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "result",
+              "address",
+              "fingerprint"
+            ],
+            "properties": {
+              "result": {
+                "const": "untrustedCertificate"
+              },
+              "address": {
+                "type": "string"
+              },
+              "fingerprint": {
+                "type": "string"
+              }
+            }
           }
         ]
       }

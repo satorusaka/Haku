@@ -34,6 +34,17 @@ An extension can ask Studio for what its adapter needs, so each household enters
 ```
 
 - `settings` lists up to 8 fields. Each has a `key` (a lowercase letter, then letters and digits, up to 32), a `label` (up to 64 characters), and optional `secret` (default false), `required` (default true) and `maxLength` (1 to 512, default 256). When the Owner adds an external adapter and links it to the extension, Studio shows each one, a secret one as a password field. Haku stores the values encrypted, like the connection's token, and returns only whether a secret one is set. An edit may leave a setting out to keep its stored value, but only at the same endpoint: a new address needs secrets again. Values that don't fit the declaration are refused with `INVALID_ADAPTER_SETTINGS` (422), whose `issues` name each setting.
+- A setting's `type` (HAK-233) decides how Studio asks for it and how the server checks it. Every type can have a `help` line shown under the field.
+
+  | `type` | Studio shows | Extra fields | Value sent |
+  |---|---|---|---|
+  | `text` (default) | a text field, a password field when `secret` | `maxLength` | the text |
+  | `choice` | a menu | `options` (2 to 32 of `{ value, label }`), `default` (an option's value) | the option's `value` |
+  | `number` | a number field with its `unit` | `min`, `max`, `step`, `unit` (up to 16 characters), `default` (a number) | decimal digits, such as `2.5` |
+  | `toggle` | a switch | `default` (true or false; off without one) | `true` or `false` |
+  | `address` | a text field for a URL or `host:port`, with a Test button when the runtime module reaches it as a `local` device | none | the address |
+
+  Only `text` can be `secret`. A choice, number or toggle the Owner leaves alone takes its `default`. A runtime module reads a `number` as a number and a `toggle` as a boolean in `ctx.settings`; an external adapter gets every value as text in `hello`. A `local` device in the `runtime` block must name a `text` or `address` setting. The Test button calls `POST /api/v1/integrations/address-test`, which checks the address under the same rules as the module's requests, then opens a connection to it, without saving anything.
 - `household: true` sends the household's location and time zone, as set in Studio's Settings page, or null while unset.
 - Haku sends both in `hello` ([adapter protocol](../proposals/server-v1/realtime.md#external-adapters)). An adapter whose extension asks for neither, or that isn't linked to one, gets neither. Haku reconnects linked adapters when the household location or time zone changes.
 

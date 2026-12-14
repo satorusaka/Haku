@@ -1,4 +1,4 @@
-import { v1ExtensionAdapterSettingValueSchema } from '@haku/contracts'
+import { adapterSettingDefault, adapterSettingType, adapterSettingValueIssue } from '@haku/contracts'
 import type { FieldIssue, V1ExtensionManifest } from '@haku/contracts'
 import type { Pool, PoolClient } from 'pg'
 import type { AdapterContext } from './external-session.ts'
@@ -9,6 +9,16 @@ import type { RuntimeModuleDefinition } from './runtime/registry.ts'
 export type { AdapterContext }
 /** An extension's adapter declaration. An adapter without a linked extension, or whose extension asks for neither, gets neither. */
 export type AdapterDeclaration = NonNullable<V1ExtensionManifest['adapter']>
+
+/** The manifest of an installed extension's active release, if any. */
+export async function readActiveManifest(db: Pool | PoolClient, extensionId: string) {
+  const { rows: [row] } = await db.query<{ manifest: V1ExtensionManifest }>(`
+    SELECT release.manifest FROM haku_v1.extensions AS extension
+    JOIN haku_v1.extension_releases AS release ON release.extension_id = extension.id AND release.version = extension.active_version
+    WHERE extension.id = $1
+  `, [extensionId])
+  return row?.manifest
+}
 
 /** The adapter declaration of an installed extension's active release, if any. */
 export async function readAdapterDeclaration(db: Pool | PoolClient, extensionId: string | null | undefined) {
@@ -58,16 +68,18 @@ export function resolveAdapterSettings(declaration: AdapterDeclaration | undefin
   }
   for (const setting of declared) {
     const given = input?.[setting.key]?.trim()
-    const value = given || stored?.[setting.key]
+    // A choice, number or toggle the Owner never set takes the manifest's default; a toggle is off without one.
+    const value = given || stored?.[setting.key] || (adapterSettingType(setting) === 'text' || adapterSettingType(setting) === 'address' ? '' : adapterSettingDefault(setting))
     if (!value) {
       if (setting.required) issues.push({ path: `/settings/${setting.key}`, code: 'required', message: `Enter ${setting.label}.` })
       continue
     }
-    if (value.length > setting.maxLength || !v1ExtensionAdapterSettingValueSchema.safeParse(value).success) {
-      issues.push({ path: `/settings/${setting.key}`, code: 'invalid', message: `${setting.label} is too long or has characters Haku can’t store.` })
+    const problem = adapterSettingValueIssue(setting, value)
+    if (problem) {
+      issues.push({ path: `/settings/${setting.key}`, code: 'invalid', message: problem })
       continue
     }
-    values[setting.key] = value
+    values[setting.key] = adapterSettingType(setting) === 'number' ? String(Number(value)) : value
   }
   if (issues.length) throw new V1Problem(422, 'INVALID_ADAPTER_SETTINGS', 'Unprocessable Content', undefined, { issues })
   return values

@@ -3,6 +3,7 @@ import { fork } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { parseAdapterSettingValue } from '@haku/contracts'
 import { createBroker } from './broker.ts'
 import { createConnections } from './connections.ts'
 import type { ConnectionEvent } from './connections.ts'
@@ -56,7 +57,10 @@ export async function startRunner(options: {
   })
   const connections = createConnections(broker, limits, event => options.onConnectionEvent?.(event))
   const store = options.store ?? new Map()
-  const settings = Object.fromEntries(options.runtime.settings.filter(setting => !setting.secret).map(setting => [setting.key, options.values[setting.key] ?? null]))
+  const settings = Object.fromEntries(options.runtime.settings.filter(setting => !setting.secret).map(setting => {
+    const value = options.values[setting.key]
+    return [setting.key, value === undefined ? null : parseAdapterSettingValue(setting, value)]
+  }))
   const household = grantedHousehold(options.runtime.household, options.household)
   const child = fork(`${here}/runner.ts`, [], {
     execArgv: ['--permission', ...readable.map(path => `--allow-fs-read=${path}`), '--max-old-space-size=64', '--disable-wasm-trap-handler'],

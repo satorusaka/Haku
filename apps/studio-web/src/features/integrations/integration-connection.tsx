@@ -64,7 +64,8 @@ export function EditIntegrationConnection({ integration, endpoint, phone, open, 
   const [submitted, setSubmitted] = useState(false)
   // The linked extension's adapter settings: plain ones start with their saved values, secrets start empty.
   const saved = useIntegrationConnection(integration).data?.settings
-  const declared = (useInstalledExtensions().data ?? []).find(item => item.id === integration.extensionId)?.manifest.adapter?.settings ?? []
+  const linked = (useInstalledExtensions().data ?? []).find(item => item.id === integration.extensionId)
+  const declared = linked?.manifest.adapter?.settings ?? []
   const [settings, setSettings] = useState<Record<string, string> | null>(null)
   const values = settings ?? savedAdapterValues(saved)
   const settingsChanged = settings !== null && declared.some(setting => (settings[setting.key] ?? "").trim() !== (savedAdapterValues(saved)[setting.key] ?? ""))
@@ -161,7 +162,7 @@ export function EditIntegrationConnection({ integration, endpoint, phone, open, 
             : "Leave this empty to keep the saved token, or enter a new one to replace it."}</FieldDescription>}
       </Field>
       </>}
-      <AdapterSettingsFields declared={declared} values={values} saved={saved} moved={moved} submitted={submitted} disabled={save.isPending}
+      <AdapterSettingsFields declared={declared} values={values} saved={saved} moved={moved} submitted={submitted} disabled={save.isPending} extension={linked}
         onChange={(key, value) => { setSettings({ ...values, [key]: value }); save.reset() }} />
       {save.isError && <Alert variant="error" role="alert">
         <StudioIcon icon={AlertCircleIcon} aria-hidden /><AlertTitle>{problemMessage(save.error, "edit-connection")}</AlertTitle>
