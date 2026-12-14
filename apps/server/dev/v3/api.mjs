@@ -1,0 +1,222 @@
+// This API accepts development revisions only. Nothing here registers production routes or device transports.
+import { createHash, randomUUID } from 'node:crypto'
+import Fastify from 'fastify'
+import { z } from 'zod'
+import { v2ReportValidator, v2ValueValidator } from '@haku/contracts'
+import { conditionMatches, rangeLimits, readBinding, stepDomain, canonicalJson, parseManifest, validateManifest, validateSettings } from '@haku/contracts/v3'
+import { measure } from './measurement.mjs'
+import { clock, fixtures, registry, zone } from './fixtures.mjs'
+
+const digestOf = data => createHash('sha256').update(canonicalJson(data)).digest('hex')
+const profile = 'development'
+const environment = z.strictObject({
+  locale: z.enum(['en-GB','ja-JP']).default('en-GB'),
+  theme: z.enum(['dark','light']).default('dark'), tinted: z.boolean().default(false),
+  keyColor: z.enum(['#28C697','#C8A2FF']).default('#28C697'),
+  font: z.enum(['sans','mono']).default('sans'), hourCycle: z.enum(['h12','h23']).default('h23'),
+  lowPower: z.boolean().default(false), reducedMotion: z.boolean().default(false),
+})
+const placement = z.strictObject({
+  key: z.string(), release: z.string(), footprint: z.string(),
+  bindings: z.record(z.string(), z.string()), settings: z.record(z.string(), z.unknown()),
+  environment: environment.prefault({}), profile: z.literal(profile).optional(), digest: z.string(), registryDigest: z.string(),
+})
+const command = z.strictObject({
+  revisionId: z.uuid(), input: z.string(), action: z.string(), args: z.record(z.string(), z.unknown()),
+})
+
+class Problem extends Error {
+  constructor(status, code, message, issues) {
+    super(message)
+    this.status = status
+    this.body = { code, message, issues }
+  }
+}
+function validate(issues) {
+  const errors = issues.filter(item => item.severity === 'error')
+  if (errors.length) throw new Problem(422, errors[0].code, errors[0].hint, errors)
+}
+function parse(schema, body) {
+  const result = schema.safeParse(body)
+  if (!result.success) throw new Problem(422, 'INVALID_REQUEST', 'Check the development request fields.', result.error.issues)
+  return result.data
+}
+
+async function transaction(pool, action) {
+  const db = await pool.connect()
+  try {
+    await db.query('BEGIN')
+    const result = await action(db)
+    await db.query('COMMIT')
+    return result
+  } catch (error) {
+    await db.query('ROLLBACK')
+    throw error
+  } finally {
+    db.release()
+  }
+}
+
+async function resources(db, catalog) {
+  const { rows } = await db.query('SELECT id, report FROM demo.reports')
+  const state = new Map(rows.map(row => [row.id, row.report]))
+  return catalog.map(resource => {
+    const report = state.get(resource.id) ?? resource.report
+    if (report !== null) parse(v2ReportValidator(registry[resource.capability]), report)
+    return { complete: true, ...resource, report }
+  })
+}
+
+// Only semantic actions declared in the placed layout are eligible for the simulated device.
+function actionsOf(node, scope) {
+  if (scope && !conditionMatches(node.when,scope)) return []
+  if (node.type === 'grid') return node.cells.flatMap(cell=>actionsOf(cell.child,scope))
+  if (['button','stepper','toggle','range'].includes(node.type)) return [node, ...(node.tap ? [node.tap] : [])]
+  return node.children?.flatMap(child=>actionsOf(child,scope)) ?? []
+}
+
+function resolve(instance, artifact, catalog, registryDigest) {
+  const { digest, manifest } = artifact
+  if (digest !== digestOf(manifest) || instance.digest !== digest)
+    throw new Problem(409, 'PACKAGE_CHANGED', 'Reload the package before publishing.')
+  if (instance.registryDigest !== registryDigest)
+    throw new Problem(409, 'REGISTRY_CHANGED', 'Refresh the registry and republish.')
+  validate(validateManifest(manifest, registry))
+  validate(validateSettings(manifest, instance.settings))
+  const layout = manifest.layouts.find(layout => layout.footprint === instance.footprint)
+  if (!layout) throw new Problem(422, 'UNSUPPORTED_LAYOUT', 'Choose a declared footprint.')
+  for (const input of Object.keys(instance.bindings)) {
+    if (!Object.hasOwn(manifest.inputs, input)) throw new Problem(422, 'UNKNOWN_INPUT', 'Remove undeclared bindings.')
+  }
+  const bound = Object.create(null)
+  const controls = actionsOf(layout.interactive ?? layout.root)
+  for (const [alias, input] of Object.entries(manifest.inputs)) {
+    const id = instance.bindings[alias]
+    if (id === undefined && input.optional) continue
+    const resource = catalog.find(item => item.id === id)
+    if (!resource || resource.capability !== input.capability)
+      throw new Problem(422, 'INVALID_BINDING', 'Bind ' + alias + ' to an available ' + input.capability + ' resource.')
+    const actions = resource.actions.filter(name => controls.some(c => c.action.input === alias && c.action.name === name))
+    bound[alias] = { ...resource, actions }
+  }
+  return { ...instance, digest, manifest, registryDigest, resources: bound, profile }
+}
+
+export function createServer(pool, catalog = fixtures, checkPresentation = measure) {
+  const app = Fastify()
+  const registryDigest = digestOf(registry)
+  app.setErrorHandler((error, request, reply) => {
+    if (error instanceof Problem) return reply.code(error.status).send(error.body)
+    if (error.statusCode === 413) return reply.code(413).send({ code: 'TOO_LARGE', message: 'Request exceeds server ingress limit.' })
+    return reply.code(500).send({ code: 'SERVER_ERROR', message: 'The development request failed.' })
+  })
+  app.addHook('onRequest', async (request, reply) => {
+    reply.header('cache-control', 'no-store')
+    if (request.url !== '/api/v3/handshake' && request.headers['x-haku-format'] !== '3')
+      throw new Problem(409, 'CLIENT_UPDATE_REQUIRED', 'Reload a development client supporting widget format 3.')
+  })
+  // Keep JSON source intact until duplicate package members have been checked by the shared parser.
+  app.removeContentTypeParser('application/json')
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (request, source, done) => {
+    if (request.routeOptions.url === '/api/v3/packages') return done(null, source)
+    try { done(null, JSON.parse(source)) }
+    catch { done(new Problem(400, 'INVALID_JSON', 'Send valid JSON.')) }
+  })
+  app.get('/api/v3/handshake', async () => ({ formatVersion: 3, profile, clock, zone, registryDigest }))
+  app.get('/api/v3/registry', async () => registry)
+  app.get('/api/v3/resources', () => resources(pool, catalog))
+  app.get('/api/v3/packages', async () => (await pool.query('SELECT manifest,digest FROM demo.packages ORDER BY key,release')).rows)
+  app.post('/api/v3/packages', async request => {
+    const { manifest, diagnostics } = parseManifest(request.body, registry)
+    validate(diagnostics)
+    const digest = digestOf(manifest)
+    const { key, release } = manifest
+    return transaction(pool, async db => {
+      await db.query('INSERT INTO demo.packages VALUES ($1,$2,$3,$4) ON CONFLICT (key,release) DO NOTHING', [key, release, digest, manifest])
+      const { rows: [saved] } = await db.query('SELECT digest,manifest FROM demo.packages WHERE key=$1 AND release=$2', [key, release])
+      if (saved.digest !== digest) throw new Problem(409, 'IMMUTABLE_RELEASE', 'Choose a new release for changed package content.')
+      return saved
+    })
+  })
+
+  app.post('/api/v3/revisions', async request => {
+    const body = parse(placement, request.body)
+    return transaction(pool, async db => {
+      const { rows: [artifact] } = await db.query('SELECT digest,manifest FROM demo.packages WHERE key=$1 AND release=$2', [body.key, body.release])
+      if (!artifact) throw new Problem(404, 'MISSING_PACKAGE', 'Import this package first.')
+      const revision = resolve(body, artifact, await resources(db, catalog), registryDigest)
+      const revisionId = randomUUID()
+      let measurement
+      try {
+        measurement = await checkPresentation(revision)
+        if (!measurement?.evidence?.inputDigest) throw Error('Missing measurement evidence')
+      } catch (error) {
+        app.log.warn(error)
+        throw new Problem(503, 'MEASUREMENT_UNAVAILABLE', 'Preview only. Check the trusted Chrome worker and curated font assets.')
+      }
+      validate(measurement.issues)
+      // While measurement was in progress, a simulated grant or report may have changed.
+      await db.query('SELECT revision FROM demo.active FOR UPDATE')
+      const refreshed = resolve(body, artifact, await resources(db, catalog), registryDigest)
+      if (digestOf(refreshed) !== digestOf(revision)) throw new Problem(409, 'STALE_MEASUREMENT', 'Resource changed. Refresh and republish.')
+      revision.evidence = measurement.evidence
+      const grants = Object.fromEntries(Object.entries(revision.resources).map(([alias, resource]) => [alias, resource.actions]))
+      await db.query('INSERT INTO demo.revisions VALUES ($1,$2,$3,$4)', [revisionId, artifact.digest, registryDigest, { ...body, grants, evidence: revision.evidence }])
+      await db.query('INSERT INTO demo.active VALUES (true,$1) ON CONFLICT (singleton) DO UPDATE SET revision=excluded.revision', [revisionId])
+      return { ...revision, revisionId }
+    })
+  })
+
+  async function active(db) {
+    const { rows: [row] } = await db.query(`
+      SELECT r.id, r.instance, r.registry_digest, p.digest, p.manifest
+      FROM demo.active a JOIN demo.revisions r ON a.revision = r.id JOIN demo.packages p ON r.digest = p.digest
+      FOR UPDATE OF a`)
+    if (!row) throw new Problem(404, 'NO_REVISION', 'Publish a development revision first.')
+    const { grants, ...instance } = row.instance
+    const result = resolve({ ...instance, registryDigest: row.registry_digest }, row, await resources(db, catalog), registryDigest)
+    for (const [alias, item] of Object.entries(result.resources)) item.actions = item.actions.filter(action => grants[alias].includes(action))
+    return { ...result, revisionId: row.id }
+  }
+  app.get('/api/v3/revisions/active', () => transaction(pool, active))
+  app.post('/api/v3/intents', async request => {
+    const body = parse(command, request.body)
+    return transaction(pool, async db => {
+      const current = await active(db)
+      if (current.revisionId !== body.revisionId) throw new Problem(409, 'STALE_REVISION', 'Reload the active revision.')
+      const resource = current.resources[body.input]
+      if (resource?.availability !== 'ready' || !resource.actions.includes(body.action))
+        throw new Problem(403, 'ACTION_DENIED', 'This action is unavailable or no longer authorised.')
+      const schema = registry[resource.capability].actions[body.action].args
+      const args = parse(v2ValueValidator(schema), body.args)
+      const layout = current.manifest.layouts.find(layout => layout.footprint === current.footprint)
+      const scope = Object.fromEntries(Object.entries(current.resources).map(([key,resource])=>[key,resource.report]))
+      scope.$settings = {...Object.fromEntries(Object.entries(current.manifest.settings).map(([key,setting])=>[key,setting.default])),...current.settings}
+      const allowed = actionsOf(layout.interactive ?? layout.root,scope).some(control => {
+        if (control.action.input !== body.input || control.action.name !== body.action) return false
+        if (control.type==='button') return canonicalJson(args) === canonicalJson(
+          control.sendValue !== undefined ? {[control.arg]:control.sendValue} : control.args ?? {})
+        if (Object.keys(args).length!==1 || !Object.hasOwn(args,control.arg)) return false
+        const value = args[control.arg]
+        if (control.type==='stepper') {
+          const domain = stepDomain(control,resource.report)
+          const actual = resource.report?.[control.value.ref.split('.')[1]]
+          return domain && domain.index(actual)>=0 && domain.index(value)>=0
+        }
+        if (control.type !== 'range') return true
+        const limits = rangeLimits(control,scope)
+        const actual = readBinding(control.value,scope)
+        return limits && typeof actual === 'number' && value >= limits.min && value <= limits.max &&
+          (value === limits.max || Math.abs((value - limits.min) / limits.step - Math.round((value - limits.min) / limits.step)) < 1e-8)
+      })
+      if (!allowed) throw new Problem(422, 'INVALID_ARGUMENT', 'Choose a value within the declared control range and step.')
+      // The simulated dimmer provider handles both aliases identically. No device adapter is configured.
+      const report = { ...resource.report, ...args, ...resource.simulatedEffects?.[body.action] }
+      if (Object.hasOwn(args, 'level')) report.isOn = args.level !== 0
+      parse(v2ReportValidator(registry[resource.capability]), report)
+      await db.query('INSERT INTO demo.reports VALUES ($1,$2) ON CONFLICT (id) DO UPDATE SET report=excluded.report', [resource.id, report])
+      return { ...body, resource: { ...resource, report } }
+    })
+  })
+  return app
+}
