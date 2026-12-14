@@ -95,7 +95,7 @@ export const v1IntegrationRuntimeOAuthSchema = z.object({
 }).nullable()
 /** What the Test button beside an address setting found (HAK-233). */
 export const v1IntegrationAddressTestSchema = z.discriminatedUnion('result', [
-  z.object({ result: z.literal('reachable'), address: z.string() }),
+  z.object({ result: z.literal('reachable'), address: z.string(), detail: z.string().optional() }),
   z.object({ result: z.literal('allowed'), address: z.string() }),
   z.object({ result: z.enum(['refused', 'unreachable']), message: z.string() }),
   z.object({ result: z.literal('untrustedCertificate'), address: z.string(), fingerprint: z.string() }),

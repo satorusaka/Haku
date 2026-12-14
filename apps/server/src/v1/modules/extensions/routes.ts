@@ -248,7 +248,9 @@ export function registerExtensionRoutes(
   app.post(base + '/installed/:packageId/connections', { bodyLimit: 8192 }, async (request, reply) => {
     const owner = await requireOwner(pool, request)
     const { packageId } = validate(packageParams, request.params)
-    const result = await connectorService().configureJson(packageId, validate(jsonConnectionInput, request.body), humanAudit(owner, request.id))
+    // A connection added without a name is named after what the connector reads.
+    const input = validate(jsonConnectionInput.extend({ name: jsonConnectionInput.shape.name.optional() }), request.body)
+    const result = await connectorService().configureJson(packageId, { ...input, name: input.name ?? '' }, humanAudit(owner, request.id))
     return reply.code(201).send(result)
   })
 

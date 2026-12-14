@@ -12,7 +12,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input"
 import { useInstalledExtensions } from "@/features/extensions/data"
 import { validEndpoint } from "./add-integration"
-import { AdapterSettingsFields, adapterSettingsInput, invalidAdapterSetting, savedAdapterValues } from "./adapter-settings"
+import { AdapterSettingsFields, adapterSettingsInput, invalidAdapterSetting, savedAdapterValues, TestableAddress } from "./adapter-settings"
 import { integrationKeys, refreshIntegrations } from "./data"
 
 type EditableKind = "home-assistant" | "external"
@@ -144,9 +144,12 @@ export function EditIntegrationConnection({ integration, endpoint, phone, open, 
       {!runtime && <>
       <Field invalid={submitted && !validUrl}>
         <FieldLabel>{homeAssistant ? "Base URL" : "Adapter endpoint"}</FieldLabel>
-        <Input ref={endpointInput} type="url" value={form.endpoint} onChange={event => change("endpoint", event.target.value)}
-          placeholder={homeAssistant ? "https://home-assistant.example" : "wss://adapter.example/haku"}
-          maxLength={2048} spellCheck={false} autoCapitalize="off" disabled={save.isPending} required />
+        <TestableAddress label={homeAssistant ? "Base URL" : "Adapter endpoint"} value={form.endpoint} disabled={save.isPending}
+          run={typed => studioApi.testIntegrationAddress({ kind: homeAssistant ? "home-assistant" : "external", endpoint: typed })}>
+          <Input ref={endpointInput} type="url" value={form.endpoint} onChange={event => change("endpoint", event.target.value)}
+            placeholder={homeAssistant ? "https://home-assistant.example" : "wss://adapter.example/haku"}
+            maxLength={2048} spellCheck={false} autoCapitalize="off" disabled={save.isPending} required />
+        </TestableAddress>
         {submitted && !validUrl ? <FieldError match>{homeAssistant ? "Enter an HTTP or HTTPS base URL." : "Enter a WS or WSS endpoint."}</FieldError>
           : <FieldDescription>{homeAssistant
             ? "Use HTTPS, or plain HTTP with an IP address on your private network such as http://192.168.1.20:8123."

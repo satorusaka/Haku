@@ -67,6 +67,8 @@ export const adapterV1FromAdapterSchema = z.discriminatedUnion('type', [
     type: z.literal('ready'), major: z.literal(1), adapterName: text(120), adapterVersion: text(64),
     providerInstanceId: z.uuid().toLowerCase(),
     capabilities: z.array(capabilityId).max(64).refine(distinct),
+    /** What the provider calls itself, such as a Home Assistant location's name. Studio names a new connection after it. */
+    providerName: text(80).optional(),
   }),
   frame.extend({ type: z.literal('catalog'), snapshotId: z.uuid(), batch: z.int().nonnegative(), final: z.boolean(), resources: resourceBatch }),
   frame.extend({

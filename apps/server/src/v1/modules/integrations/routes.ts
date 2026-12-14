@@ -31,17 +31,21 @@ const oauthCallbackQuery = z.object({
   code: z.string().min(1).max(4096).optional(),
   error: z.string().max(200).optional(),
 })
-const addressTestInput = z.strictObject({
-  extensionId: z.uuid().toLowerCase(),
-  key: z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/),
-  value: z.string().min(1).max(512),
-})
+const addressTestInput = z.union([
+  z.strictObject({
+    extensionId: z.uuid().toLowerCase(),
+    key: z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/),
+    value: z.string().min(1).max(512),
+  }),
+  z.strictObject({ kind: z.enum(['home-assistant', 'external']), endpoint: z.string().min(1).max(2048) }),
+])
 const credentialInput = z.strictObject({ credential: integrationCredentialSchema })
 // An external adapter may provide the capabilities of one installed extension, fixed for the connection's life (ADR-031).
 const testInput = integrationConfigurationSchema.extend({
   extensionId: z.uuid().toLowerCase().nullable().optional(), settings: adapterSettingsInputSchema.optional(),
 })
-const createInput = testInput.extend({ allowDeviceControl: z.boolean().default(true) })
+// A connection added without a name is named after its provider (see defaultConnectionName).
+const createInput = testInput.extend({ name: testInput.shape.name.optional(), allowDeviceControl: z.boolean().default(true) })
 // Extension code runs on this server, so its connection has no token to enter. The stored placeholder is never sent anywhere.
 const runtimeCredential = 'haku-runtime'
 function withRuntimeCredential(body: unknown) {
@@ -63,7 +67,7 @@ export function registerIntegrationRoutes(
   app.post('/api/v1/integrations/address-test', { bodyLimit: 4096 }, async request => {
     await requireOwner(pool, request)
     const input = validate(addressTestInput, request.body)
-    return lifecycle.testAddress(input.extensionId, input.key, input.value)
+    return 'kind' in input ? lifecycle.testEndpoint(input.kind, input.endpoint) : lifecycle.testAddress(input.extensionId, input.key, input.value)
   })
 
   app.get('/api/v1/integrations', async request => {

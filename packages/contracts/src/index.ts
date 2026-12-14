@@ -48,7 +48,7 @@ export {
   v1BackgroundImagePageSchema, v1BackgroundImageSchema, v1BackgroundImageUsageSchema,
   v1OwnerAuditPageSchema, v1OwnerDiagnosticsSchema, v1SpaceResourcePageSchema, v1ResourceEnablementSchema, v1OwnerOverviewSchema, v1OwnerDisplayLiveSchema,
 } from './v1-studio.ts'
-export type { V1OwnerOverview } from './v1-studio.ts'
+export type { V1OwnerOverview, V1IntegrationAddressTest } from './v1-studio.ts'
 
 export const referenceProfile = { cols: 10, rows: 6, widthCssPx: 800, heightCssPx: 480, paddingCssPx: 12, gapCssPx: 8, zoom: 100 as const }
 

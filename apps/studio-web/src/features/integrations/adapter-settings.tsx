@@ -1,7 +1,7 @@
 import { useMutation } from "@tanstack/react-query"
 import { useId } from "react"
 import { adapterSettingDefault, adapterSettingType, adapterSettingValueIssue } from "@haku/contracts"
-import type { V1ExtensionAdapterSetting, V1ExtensionAdapterSettingType, V1ExtensionManifest } from "@haku/contracts"
+import type { V1ExtensionAdapterSetting, V1ExtensionAdapterSettingType, V1ExtensionManifest, V1IntegrationAddressTest } from "@haku/contracts"
 import { studioApi } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { Button } from "@/components/ui/button"
@@ -157,17 +157,40 @@ function AddressTest({ extensionId, settingKey, label, value, disabled, children
   disabled: boolean
   children: React.ReactNode
 }) {
-  const test = useMutation({ gcTime: 0, mutationFn: (typed: string) => studioApi.testIntegrationAddress({ extensionId, key: settingKey, value: typed }) })
-  // A result is about the address it tested; once the Owner edits the field it no longer applies.
-  const result = test.variables === value.trim() ? test.data : undefined
-  const failure = test.variables === value.trim() ? test.error : undefined
-  const outcome = result && ({
-    reachable: { ok: true, text: `Haku reached ${"address" in result ? result.address : ""}.` },
-    allowed: { ok: true, text: "Haku can use this address. UDP can’t be tested before you save." },
-    untrustedCertificate: { ok: true, text: "Haku reached it. Its certificate isn’t from a public authority: you can trust it on the connection page after adding." },
-    refused: { ok: false, text: "message" in result ? result.message : "" },
-    unreachable: { ok: false, text: "message" in result ? result.message : "" },
-  })[result.result]
+  return <TestableAddress label={label} value={value} disabled={disabled}
+    run={typed => studioApi.testIntegrationAddress({ extensionId, key: settingKey, value: typed })}>{children}</TestableAddress>
+}
+
+/** What a Test button found, as one line under the address. */
+export type AddressOutcome = { ok: boolean; text: string }
+
+export function addressOutcome(result: V1IntegrationAddressTest): AddressOutcome {
+  switch (result.result) {
+    case "reachable": return { ok: true, text: result.detail ? `Haku reached ${result.detail} at ${result.address}.` : `Haku reached ${result.address}.` }
+    case "allowed": return { ok: true, text: "Haku can use this address. UDP can’t be tested before you save." }
+    case "untrustedCertificate": return { ok: true, text: "Haku reached it. Its certificate isn’t from a public authority: you can trust it on the connection page after adding." }
+    default: return { ok: false, text: result.message }
+  }
+}
+
+/**
+ * Any connection address with a Test button beside it (HAK-233): the Owner learns the address works before entering
+ * the rest. `run` asks the server; a result only shows while the field still holds the address it tested.
+ */
+export function TestableAddress({ label, value, disabled, run, children }: {
+  label: string
+  value: string
+  disabled: boolean
+  run: (value: string) => Promise<AddressOutcome | V1IntegrationAddressTest>
+  children: React.ReactNode
+}) {
+  const test = useMutation({ gcTime: 0, mutationFn: async (typed: string) => {
+    const found = await run(typed)
+    return "result" in found ? addressOutcome(found) : found
+  } })
+  const current = test.variables === value.trim()
+  const outcome = current ? test.data : undefined
+  const failure = current ? test.error : undefined
   return <>
     <div className="flex w-full gap-2">
       <div className="min-w-0 flex-1 *:w-full">{children}</div>

@@ -38,7 +38,8 @@ export const extensionsV1 = {
   impact: (packageId: string, signal?: AbortSignal) => apiV1(installedPath(packageId) + '/impact', v1ExtensionImpactSchema, { signal }),
   testConnection: (packageId: string, connection: ExtensionConnection, signal?: AbortSignal) =>
     apiV1(installedPath(packageId) + '/connections/test', v1ExtensionConnectionTestSchema, { method: 'POST', body: connection, signal }),
-  connect: (packageId: string, connection: ExtensionConnection, signal?: AbortSignal) =>
+  /** Tests, then adds. Left out, the name is what the connector reads, such as "Media disk". */
+  connect: (packageId: string, connection: Omit<ExtensionConnection, 'name'> & { name?: string }, signal?: AbortSignal) =>
     apiV1(installedPath(packageId) + '/connections', v1IntegrationSchema, { method: 'POST', body: connection, signal }),
   connection: (packageId: string, integrationId: string, signal?: AbortSignal) =>
     apiV1(installedPath(packageId) + '/connections/' + encodeURIComponent(integrationId), v1ExtensionConnectionSchema, { signal }),

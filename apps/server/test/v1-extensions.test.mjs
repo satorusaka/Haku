@@ -295,7 +295,14 @@ test('extensions verify GitHub releases and retain published bindings through up
   // Editing without a token keeps the stored one: the fixture rejects requests without it, so the save-time test proves it.
   const { token: _token, ...withoutToken } = config
   assert.equal((await body('PUT', configured, { ...withoutToken, name: 'Storage fixture renamed' })).name, 'Storage fixture renamed')
-  assert.equal((await body('PUT', configured, { ...config, token: 'wrong' }, 422)).code, 'CONNECTOR_TEST_FAILED')
+  const refused = await body('PUT', configured, { ...config, token: 'wrong' }, 422)
+  assert.deepEqual([refused.code, refused.testResult], ['CONNECTOR_TEST_FAILED', 'invalidCredentials'])
+  // Adding without a name names the connection after what the connector reads; a failed test says why.
+  const { name: _name, ...unnamed } = config
+  assert.equal((await body('POST', path + '/connections', { ...unnamed, token: 'wrong' }, 422)).testResult, 'invalidCredentials')
+  const named = await body('POST', path + '/connections', unnamed, 201)
+  assert.equal(named.name, 'Storage')
+  await call('DELETE', '/integrations/' + named.id, undefined, 204)
   assert.equal((await body('PUT', configured, { ...withoutToken, name: 'Storage fixture' })).name, 'Storage fixture')
   assert.equal((await body('PUT', provider + '/write-policy', { allowDeviceControl: true }, 409)).code, 'INTEGRATION_READ_ONLY')
   const resources = () => body('GET', provider + '/resources')
