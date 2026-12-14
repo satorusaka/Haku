@@ -1,12 +1,12 @@
 import { extensionsV1 } from "@haku/browser/v1"
-import { AlertCircleIcon, ArrowRight02Icon, CheckmarkCircle02Icon as CircleCheckIcon } from "@hugeicons/core-free-icons"
+import { AlertCircleIcon, ArrowRight02Icon } from "@hugeicons/core-free-icons"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useId, useRef, useState, type FormEvent } from "react"
 import { Link } from "react-router"
 import { problemMessage } from "@/api/errors"
 import { StudioIcon } from "@/components/haku/icon"
 import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Alert, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
@@ -18,6 +18,8 @@ import {
 } from "@/features/extensions/data"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { integrationKeys, refreshIntegrations } from "./data"
+import { TestableAddress, type AddressOutcome } from "./adapter-settings"
+import { RequestError } from "@haku/browser"
 
 function validEndpoint(endpoint: string) {
   try {
@@ -35,6 +37,16 @@ function previewValue({ label, value, unit }: { label: string; value: number | n
   if (value === null) return `${label} no value yet`
   const amount = numberFormat.format(value)
   return `${label} ${unit ? (unit === "%" ? amount + unit : `${amount} ${unit}`) : amount}`
+}
+
+/** What the Test button beside the address found: the first values when it worked, or what to fix. */
+function testOutcome(test: Awaited<ReturnType<typeof extensionsV1.testConnection>>): AddressOutcome {
+  if (test.result === "ready") {
+    const values = (test.preview ?? []).map(previewValue)
+    return { ok: true, text: `Haku read ${test.resourceCount} ${test.resourceCount === 1 ? "value" : "values"}${values.length ? `: ${values.join(" · ")}` : ""}.` }
+  }
+  if (test.result === "invalidCredentials") return { ok: true, text: "Haku reached it. It asks for a token: enter it below." }
+  return { ok: false, text: testFailures[test.result].message }
 }
 
 const testFailures = {
@@ -65,10 +77,9 @@ export function ExtensionConnect({ extension, phone, open, onOpenChange, finalFo
   const [form, setForm] = useState({ name: "", endpoint: "", token: "", allowPrivateEndpoint: false })
   const client = useQueryClient()
   const connection = {
-    name: form.name.trim(), endpoint: form.endpoint.trim(), allowPrivateEndpoint: form.allowPrivateEndpoint,
+    ...(form.name.trim() ? { name: form.name.trim() } : {}), endpoint: form.endpoint.trim(), allowPrivateEndpoint: form.allowPrivateEndpoint,
     ...(form.token.trim() ? { token: form.token.trim() } : {}),
   }
-  const test = useMutation({ gcTime: 0, mutationFn: () => extensionsV1.testConnection(extension.id, connection) })
   const create = useMutation({
     gcTime: 0,
     mutationFn: () => extensionsV1.connect(extension.id, connection),
@@ -78,18 +89,18 @@ export function ExtensionConnect({ extension, phone, open, onOpenChange, finalFo
       setForm(current => ({ ...current, token: "" }))
     },
   })
-  const validName = Boolean(connection.name) && !/[\p{Cc}\p{Cs}]/u.test(connection.name)
+  const validName = !/[\p{Cc}\p{Cs}]/u.test(form.name)
   const validUrl = validEndpoint(connection.endpoint)
-  const busy = test.isPending || create.isPending
+  const busy = create.isPending
   const added = create.data
-  const verified = test.data?.result === "ready"
-  const failure = test.data && test.data.result !== "ready" ? testFailures[test.data.result] : null
-  const requestError = test.error ?? create.error
+  // Adding tests the connection first; only a failed test stops it, and says which field to fix.
+  const testResult = create.error instanceof RequestError && create.error.problem.code === "CONNECTOR_TEST_FAILED" ? create.error.problem.testResult : undefined
+  const failure = testResult ? testFailures[testResult] : null
+  const requestError = failure ? null : create.error
   const label = connector?.mapping.label ?? extension.manifest.title
 
   function change<K extends keyof typeof form>(field: K, value: typeof form[K]) {
     setForm(current => ({ ...current, [field]: value }))
-    test.reset()
     create.reset()
   }
 
@@ -99,8 +110,7 @@ export function ExtensionConnect({ extension, phone, open, onOpenChange, finalFo
     setSubmitted(true)
     if (!validName) return name.current?.focus()
     if (!validUrl) return endpoint.current?.focus()
-    if (verified) create.mutate()
-    else test.mutate()
+    create.mutate()
   }
 
   return <ResponsiveOverlay phone={phone} open={open} onOpenChange={next => { if (!busy) onOpenChange(next) }}
@@ -109,23 +119,30 @@ export function ExtensionConnect({ extension, phone, open, onOpenChange, finalFo
     description={added ? `${added.name} is connected. Editors can bind its resources on displays in their Spaces.`
       : `Haku reads this service${connector ? ` every ${connector.pollSeconds} seconds` : ""}. It only reads; nothing is changed there.`}
     initialFocus={phone ? undefined : name} finalFocus={finalFocus} showCloseButton={!added}
-    footer={added ? <Button variant="jade" render={<Link to={`/integrations/${added.id}`} />}>
-      Open integration<StudioIcon icon={ArrowRight02Icon} />
-    </Button> : <>
+    footer={added ? <>
+      <Button variant="ghost" onClick={() => onOpenChange(false)}>Close</Button>
+      <Button variant="jade" render={<Link to={`/integrations/${added.id}`} />}>Open integration<StudioIcon icon={ArrowRight02Icon} /></Button>
+    </> : <>
       <Button variant="ghost" disabled={busy} onClick={() => onOpenChange(false)}>Cancel</Button>
-      <Button variant="jade" type="submit" form={formId} loading={busy}>{verified ? "Add integration" : "Test connection"}</Button>
+      <Button variant="jade" type="submit" form={formId} loading={busy}>Add integration</Button>
     </>}>
     {!added && <form id={formId} onSubmit={submit} className="grid gap-4" noValidate>
       <Field invalid={submitted && !validName}>
-        <FieldLabel>Name</FieldLabel>
+        <FieldLabel>Name <span className="text-haku-secondary">(optional)</span></FieldLabel>
         <Input ref={name} value={form.name} onChange={event => change("name", event.target.value)} maxLength={120}
-          placeholder={label} disabled={busy} required />
-        {submitted && !validName && <FieldError match>Enter a connection name.</FieldError>}
+          placeholder={label} disabled={busy} />
+        {submitted && !validName ? <FieldError match>Use a name without control characters.</FieldError>
+          : <FieldDescription>Leave this empty to call it {label}.</FieldDescription>}
       </Field>
       <Field invalid={(submitted && !validUrl) || failure?.field === "endpoint"}>
         <FieldLabel>Address</FieldLabel>
-        <Input ref={endpoint} type="url" value={form.endpoint} onChange={event => change("endpoint", event.target.value)}
-          placeholder="https://service.example/data.json" maxLength={2048} spellCheck={false} autoCapitalize="off" disabled={busy} required />
+        <TestableAddress label="Address" value={form.endpoint} disabled={busy}
+          run={async typed => testOutcome(await extensionsV1.testConnection(extension.id, {
+            name: label, endpoint: typed, allowPrivateEndpoint: form.allowPrivateEndpoint, ...(form.token.trim() ? { token: form.token.trim() } : {}),
+          }))}>
+          <Input ref={endpoint} type="url" value={form.endpoint} onChange={event => change("endpoint", event.target.value)}
+            placeholder="https://service.example/data.json" maxLength={2048} spellCheck={false} autoCapitalize="off" disabled={busy} required />
+        </TestableAddress>
         {submitted && !validUrl ? <FieldError match>Enter an HTTP or HTTPS address without a query string.</FieldError>
           : failure?.field === "endpoint" ? <FieldError match>{failure.message}</FieldError>
           : <FieldDescription>The JSON endpoint this extension reads.</FieldDescription>}
@@ -145,15 +162,7 @@ export function ExtensionConnect({ extension, phone, open, onOpenChange, finalFo
         <StudioIcon icon={AlertCircleIcon} aria-hidden /><AlertTitle>{problemMessage(requestError)}</AlertTitle>
       </Alert>}
       {failure && <Alert variant="error" role="alert">
-        <StudioIcon icon={AlertCircleIcon} aria-hidden /><AlertTitle>The test didn’t pass. Nothing was saved.</AlertTitle>
-      </Alert>}
-      {verified && !requestError && <Alert variant="success" role="status">
-        <StudioIcon icon={CircleCheckIcon} aria-hidden />
-        <AlertTitle>Connected · {test.data!.resourceCount} {test.data!.resourceCount === 1 ? "resource" : "resources"}.</AlertTitle>
-        <AlertDescription className="wrap-anywhere">
-          {[...(test.data!.preview ?? []).map(previewValue), connector ? `values arrive every ${connector.pollSeconds} s` : null]
-            .filter(Boolean).join(" · ")}{test.data!.preview?.length || connector ? ". " : ""}Add the integration to start reading values.
-        </AlertDescription>
+        <StudioIcon icon={AlertCircleIcon} aria-hidden /><AlertTitle>Haku tested the connection and it didn’t pass. Nothing was saved.</AlertTitle>
       </Alert>}
     </form>}
   </ResponsiveOverlay>

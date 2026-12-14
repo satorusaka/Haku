@@ -26,6 +26,7 @@ import type { RuntimeOptions, RuntimeStatus } from './runtime/session.ts'
 import { createRuntimeStore } from './runtime/store.ts'
 import { createBroker } from './runtime/broker.ts'
 import { testDeviceAddress } from './runtime/address-test.ts'
+import { testEndpoint } from './endpoint-test.ts'
 import { defaultRunnerLimits } from './runtime/protocol.ts'
 import {
   createIntegration, readIntegration, readIntegrationConfiguration, recordIntegrationStatus, renameIntegration, replaceIntegrationConfiguration,
@@ -53,7 +54,7 @@ type Connected = {
 }
 type Worker = { interrupted: boolean; wake?: AbortController; done?: Promise<void> }
 type Probe = { capabilities: string[] } & (
-  { result: 'ready'; providerInstanceId: string }
+  { result: 'ready'; providerInstanceId: string; providerName?: string }
   | { result: 'unreachable' | 'invalidCredentials' | 'incompatible' }
 )
 const maximumProbes = 2
@@ -256,6 +257,7 @@ export function createIntegrationLifecycle(
     const { kind, endpoint, credential } = input
     let capabilityIds: string[] = []
     let providerInstanceId: string | undefined
+    let providerName: string | undefined
     let session: Session | undefined
     let timer: NodeJS.Timeout | undefined
     let resolveBaseline!: (probe: Probe) => void
@@ -271,11 +273,12 @@ export function createIntegrationLifecycle(
       session = await adapterFor(kind)(connection, async update => {
         if (update.type === 'ready') {
           providerInstanceId = update.providerInstanceId
+          providerName = update.providerName
           capabilityIds = update.capabilities
         }
         if (update.type === 'baseline.end') {
           resolveBaseline(providerInstanceId && capabilityIds.length
-            ? { result: 'ready', providerInstanceId, capabilities: capabilityIds }
+            ? { result: 'ready', providerInstanceId, providerName, capabilities: capabilityIds }
             : { result: 'incompatible', capabilities: [] })
         }
       }, socketOptions)
@@ -313,6 +316,18 @@ export function createIntegrationLifecycle(
     return { declaration, settings: resolveAdapterSettings(declaration, input.settings, stored) }
   }
 
+  /**
+   * A name for a new connection the Owner left unnamed: what the provider calls itself, such as "Home Assistant · Home",
+   * else the linked extension's title, else the kind of provider and its host.
+   */
+  async function defaultConnectionName(input: { kind: string; endpoint: string; extensionId?: string | null }, providerName?: string) {
+    if (input.kind === 'home-assistant') return providerName ? `Home Assistant · ${providerName}` : 'Home Assistant'
+    if (providerName) return providerName
+    const manifest = input.extensionId ? await readActiveManifest(pool, input.extensionId) : undefined
+    if (manifest) return manifest.title.slice(0, 120)
+    return `Adapter · ${URL.parse(input.endpoint)?.hostname ?? 'unknown'}`.slice(0, 120)
+  }
+
   async function probeCandidate(input: ExternalEnrollment, stored?: Record<string, string>) {
     if (closing.signal.aborted) throw new V1Problem(503, 'UNAVAILABLE', 'Service Unavailable')
     if (probes.size >= maximumProbes) throw new V1Problem(429, 'TRY_LATER', 'Too Many Requests', 1)
@@ -329,8 +344,9 @@ export function createIntegrationLifecycle(
   async function requireTestedProvider(input: ExternalEnrollment, stored?: Record<string, string>) {
     const probe = await probeCandidate(input, stored)
     if (closing.signal.aborted) throw new V1Problem(503, 'UNAVAILABLE', 'Service Unavailable')
-    if (probe.result !== 'ready') throw new V1Problem(422, 'INTEGRATION_TEST_FAILED', 'Unprocessable Content')
-    return { providerInstanceId: probe.providerInstanceId, settings: probe.settings }
+    // The reason lets Studio say what to fix: the address, the token, or the provider's version.
+    if (probe.result !== 'ready') throw new V1Problem(422, 'INTEGRATION_TEST_FAILED', 'Unprocessable Content', undefined, { testResult: probe.result })
+    return { providerInstanceId: probe.providerInstanceId, providerName: probe.providerName, settings: probe.settings }
   }
 
   async function reconfigure(
@@ -376,8 +392,8 @@ export function createIntegrationLifecycle(
     const input = current && integrationId && request.token === undefined && current.secretEnvelope
       ? { ...request, token: (JSON.parse(cipher.open(integrationId, current.secretEnvelope)) as string | null) ?? undefined }
       : request
-    const { version, result } = await probeJson(packageId, input)
-    if (result.result !== 'ready') throw new V1Problem(422, 'CONNECTOR_TEST_FAILED', 'Unprocessable Content')
+    const { version, connector, result } = await probeJson(packageId, input)
+    if (result.result !== 'ready') throw new V1Problem(422, 'CONNECTOR_TEST_FAILED', 'Unprocessable Content', undefined, { testResult: result.result })
     const credential = JSON.stringify(input.token ?? null)
     const integration = await inV1Transaction(pool, async db => {
       await lockExtensions(db)
@@ -388,7 +404,7 @@ export function createIntegrationLifecycle(
         await recordAudit(db, audit, 'integration.update', [integrationId, packageId])
         return updated
       }
-      const created = await createIntegration(db, cipher, { kind: 'http-json', name: input.name, endpoint: input.endpoint,
+      const created = await createIntegration(db, cipher, { kind: 'http-json', name: input.name || connector.mapping.label, endpoint: input.endpoint,
         credential, extensionId: packageId, allowPrivateEndpoint: input.allowPrivateEndpoint }, randomUUID())
       await recordAudit(db, audit, 'integration.create', [created.id, packageId])
       return created
@@ -633,6 +649,13 @@ export function createIntegrationLifecycle(
         })
       } finally { addressTests -= 1 }
     },
+    /** Tests a Home Assistant or external adapter address before the Owner enters its token. */
+    async testEndpoint(kind: 'home-assistant' | 'external', endpoint: string) {
+      if (addressTests >= maximumProbes) throw new V1Problem(429, 'TRY_LATER', 'Too Many Requests', 1)
+      addressTests += 1
+      try { return await testEndpoint(kind, endpoint, socketOptions) }
+      finally { addressTests -= 1 }
+    },
     async test(input: ExternalEnrollment) {
       const { result, capabilities } = await probeCandidate(input)
       return { result, capabilities }
@@ -657,14 +680,15 @@ export function createIntegrationLifecycle(
       for (const { id } of rows) wake(id)
     },
     /** Home Assistant and external adapters start with device control on (ADR-025) unless the Owner turns it off. */
-    async create(input: ExternalEnrollment, audit: AuditActor, allowDeviceControl = true) {
-      const { providerInstanceId, settings } = await requireTestedProvider(input)
+    async create(input: Omit<ExternalEnrollment, 'name'> & { name?: string }, audit: AuditActor, allowDeviceControl = true) {
+      const { providerInstanceId, providerName, settings } = await requireTestedProvider({ ...input, name: input.name ?? '' })
+      const name = input.name || await defaultConnectionName(input, providerName)
       const created = await inV1Transaction(pool, async db => {
         if (input.extensionId) {
           await lockExtensions(db)
           await getExtension(db, input.extensionId)
         }
-        const integration = await createIntegration(db, cipher, { ...input, settings }, providerInstanceId)
+        const integration = await createIntegration(db, cipher, { ...input, name, settings }, providerInstanceId)
         await recordAudit(db, audit, 'integration.create', input.extensionId ? [integration.id, input.extensionId] : [integration.id])
         if (!allowDeviceControl) return integration
         const writable = await setIntegrationWritePolicy(db, integration.id, true)

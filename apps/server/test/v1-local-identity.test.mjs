@@ -798,8 +798,14 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         const configuration = { name: 'Fixture HA', kind: 'home-assistant', endpoint: fixture.origin, credential: fixture.credential }
         const denied = await owner('POST', '/integrations/test', { ...configuration, credential: 'bad fixture key' })
         assert.deepEqual(denied.json(), { result: 'invalidCredentials', capabilities: [] })
-        const enrolled = await owner('POST', '/integrations', configuration)
+        // Adding tests first and says why it failed; left unnamed, the connection takes Home Assistant's location name.
+        const refused = await owner('POST', '/integrations', { ...configuration, credential: 'bad fixture key' })
+        assert.deepEqual([refused.statusCode, refused.json().code, refused.json().testResult], [422, 'INTEGRATION_TEST_FAILED', 'invalidCredentials'])
+        fixture.locationName = 'Fixture Home'
+        const { name: _name, ...unnamed } = configuration
+        const enrolled = await owner('POST', '/integrations', unnamed)
         assert.equal(enrolled.statusCode, 201, enrolled.body)
+        assert.equal(enrolled.json().name, 'Home Assistant · Fixture Home')
         const path = '/integrations/' + enrolled.json().id
         const available = async state => waitFor(async () => (await owner('GET', path)).json().status === state)
         await available('ready')

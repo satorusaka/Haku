@@ -200,11 +200,11 @@ export const studioApi = {
   setResourceEnabled: (integrationId: string, resourceId: string, enabled: boolean) =>
     apiV1(`${integrationPath(integrationId)}/resources/${path(resourceId)}/enabled`, v1ResourceEnablementSchema, { method: "PUT", body: { enabled } }),
   /** Tests an address typed for an extension's device setting, without saving it (HAK-233). */
-  testIntegrationAddress: (body: { extensionId: string; key: string; value: string }) =>
+  testIntegrationAddress: (body: { extensionId: string; key: string; value: string } | { kind: ConnectionKind; endpoint: string }) =>
     apiV1("/integrations/address-test", v1IntegrationAddressTestSchema, { method: "POST", body }),
   testIntegration: (body: ConnectionConfig) => apiV1("/integrations/test", v1IntegrationTestSchema, { method: "POST", body }),
   /** Home Assistant and external adapters start with device control on unless allowDeviceControl is false. */
-  createIntegration: (body: ConnectionConfig & { allowDeviceControl: boolean }) => apiV1("/integrations", v1IntegrationSchema, { method: "POST", body }),
+  createIntegration: (body: Omit<ConnectionConfig, "name"> & { name?: string; allowDeviceControl: boolean }) => apiV1("/integrations", v1IntegrationSchema, { method: "POST", body }),
   reconnectIntegration: (id: string) => apiNoContent(`${integrationPath(id)}/reconnect`, { method: "POST" }),
   setIntegrationEnabled: (id: string, enabled: boolean) =>
     apiV1(`${integrationPath(id)}/enabled`, v1IntegrationSchema, { method: "PUT", body: { enabled } }),

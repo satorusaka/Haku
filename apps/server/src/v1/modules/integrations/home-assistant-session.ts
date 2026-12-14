@@ -1020,26 +1020,30 @@ export async function connectHomeAssistant(
     catch (error) { close(error instanceof HaRejected ? 'invalidCredentials' : 'offline'); return }
 
     try {
-      const account = providerUser.parse(await channel.request({ type: 'auth/current_user' }))
+      // The configuration is read before ready, so the location's name can name a new connection.
+      const [userResult, configResult] = await Promise.all([
+        channel.request({ type: 'auth/current_user' }),
+        channel.request({ type: 'get_config' }),
+      ])
+      const account = providerUser.parse(userResult)
+      const place = z.object({ location_name: z.string().trim().min(1).max(80) }).safeParse(configResult)
+      locationName = place.success ? place.data.location_name : null
       await emit({
         ...envelope(), type: 'ready', major: 1, adapterName: 'Home Assistant', adapterVersion: '1',
-        providerInstanceId: account.id,
+        providerInstanceId: account.id, ...locationName ? { providerName: locationName } : {},
         capabilities: [light, lightControl, lightWarmth, fanControl, media, calendar, climate, weather, cover, controlPower, controlLevel, controlNumber, controlPress, controlMode, sensorNumber, sensorState],
       })
       if (status) return
       await channel.request({ type: 'subscribe_events', event_type: 'state_changed' })
-      const [stateResult, registryResult, configResult] = await Promise.all([
+      const [stateResult, registryResult] = await Promise.all([
         channel.request({ type: 'get_states' }),
         channel.request({ type: 'config/entity_registry/list' }),
-        channel.request({ type: 'get_config' }),
       ])
       const zone = z.object({ time_zone: z.string().max(64) }).safeParse(configResult)
       try { if (zone.success) timeZone = new Intl.DateTimeFormat('en-US', { timeZone: zone.data.time_zone }).resolvedOptions().timeZone }
       catch { timeZone = 'UTC' }
       const units = z.object({ unit_system: z.object({ temperature: z.enum(['°C', '°F']) }) }).safeParse(configResult)
       if (units.success) temperatureUnit = units.data.unit_system.temperature
-      const place = z.object({ location_name: z.string().trim().min(1).max(80) }).safeParse(configResult)
-      locationName = place.success ? place.data.location_name : null
       const registry = new Map(registrySchema.parse(registryResult).map(entry => [entry.entity_id, entry]))
       const reports: Observation[] = []
       const resourceKeys = new Set<string>()

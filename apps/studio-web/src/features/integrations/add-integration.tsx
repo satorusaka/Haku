@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import {
   Add01Icon,
   AlertCircleIcon as CircleAlertIcon,
-  CheckmarkCircle02Icon as CircleCheckIcon,
+  ArrowRight02Icon,
   Home01Icon as HomeIcon,
   InformationCircleIcon,
   PuzzleIcon as PackageIcon,
@@ -11,6 +11,7 @@ import {
 import { StudioIcon } from "@/components/haku/icon"
 import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import { Link, useSearchParams } from "react-router"
+import { RequestError } from "@haku/browser"
 import { studioApi, type ConnectionConfig, type ConnectionKind } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { PageHeader } from "@/components/haku/page-header"
@@ -27,7 +28,7 @@ import { useInstalledExtensions, type InstalledExtension } from "@/features/exte
 import { useMediaQuery } from "@/shell/use-media-query"
 import { StatusBadge } from "@/shell/status-badge"
 import { integrationKeys, refreshIntegrations } from "./data"
-import { AdapterSettingsFields, adapterSettingsInput, invalidAdapterSetting } from "./adapter-settings"
+import { AdapterSettingsFields, adapterSettingsInput, invalidAdapterSetting, TestableAddress } from "./adapter-settings"
 import { ExtensionConnect } from "./extension-connect"
 
 const providers = [
@@ -167,8 +168,9 @@ function Connect({ kind, runtime, phone, open, onOpenChange, finalFocus, onDismi
   const close = useRef<HTMLButtonElement>(null)
   const pending = useRef(false)
   const [submitted, setSubmitted] = useState(false)
+  // The name may stay empty: Haku names the connection after its provider, such as Home Assistant's location.
   const [config, setConfig] = useState<ConnectionConfig>(runtime
-    ? { kind, name: runtime.manifest.title, endpoint: runtimeAddress(runtime), extensionId: runtime.id }
+    ? { kind, name: "", endpoint: runtimeAddress(runtime), extensionId: runtime.id }
     : { kind, name: "", endpoint: "", credential: "" })
   // The linked extension's adapter settings, such as a service's API key.
   const [settings, setSettings] = useState<Record<string, string>>({})
@@ -179,7 +181,6 @@ function Connect({ kind, runtime, phone, open, onOpenChange, finalFocus, onDismi
   const controls = !runtime || runtime.manifest.runtime?.actions !== false
   const [allowDeviceControl, setAllowDeviceControl] = useState(controls)
   const client = useQueryClient()
-  const test = useMutation({ gcTime: 0, mutationFn: () => studioApi.testIntegration(normalized) })
   const create = useMutation({
     gcTime: 0,
     mutationFn: () => studioApi.createIntegration({ ...normalized, allowDeviceControl }),
@@ -191,27 +192,28 @@ function Connect({ kind, runtime, phone, open, onOpenChange, finalFocus, onDismi
     },
   })
   const normalized = {
-    ...config, name: config.name.trim(), endpoint: config.endpoint.trim(), extensionId: config.extensionId || undefined,
+    ...config, name: config.name.trim() || undefined, endpoint: config.endpoint.trim(), extensionId: config.extensionId || undefined,
     settings: adapterSettingsInput(declared, settings),
   }
-  const validName = Boolean(normalized.name) && !/[\p{Cc}\p{Cs}]/u.test(normalized.name)
+  const validName = !/[\p{Cc}\p{Cs}]/u.test(config.name)
   const validUrl = Boolean(runtime) || validEndpoint(normalized.endpoint, homeAssistant)
   const validCredential = Boolean(runtime) || (Boolean(config.credential?.trim()) && !/[\p{Cc}\p{Cs}]/u.test(config.credential ?? ""))
-  const busy = test.isPending || create.isPending
+  const busy = create.isPending
   const added = create.data
-  const verified = test.data?.result === "ready"
-  const failure = test.error ?? create.error
-  const testFailure = test.data && test.data.result !== "ready" ? {
+  const failure = create.error
+  // Adding tests the connection first; only a failed test stops it, and says what to fix.
+  const testResult = failure instanceof RequestError && failure.problem.code === "INTEGRATION_TEST_FAILED" ? failure.problem.testResult : undefined
+  const testFailure = testResult ? {
     unreachable: runtime ? "The extension’s code didn’t start. Check its settings, or its status in Extensions." : "Couldn’t reach the provider. Check its address and availability.",
     invalidCredentials: "The provider rejected the token. Check it and try again.",
     incompatible: "The provider is incompatible with this version of Haku.",
-  }[test.data.result] : null
+    restrictedEndpoint: "Haku can’t use this address.",
+  }[testResult] : null
 
   useEffect(() => { if (added) close.current?.focus() }, [added])
 
   function change(field: "name" | "endpoint" | "credential" | "extensionId", value: string) {
     setConfig(current => ({ ...current, [field]: value }))
-    test.reset()
     create.reset()
   }
 
@@ -226,8 +228,7 @@ function Connect({ kind, runtime, phone, open, onOpenChange, finalFocus, onDismi
     if (unset) return document.querySelector<HTMLInputElement>(`[name="adapter-setting-${unset.key}"]`)?.focus()
     pending.current = true
     try {
-      if (verified) await create.mutateAsync()
-      else await test.mutateAsync()
+      await create.mutateAsync()
     } catch {
       // The mutation renders its Problem Details.
     } finally {
@@ -242,23 +243,31 @@ function Connect({ kind, runtime, phone, open, onOpenChange, finalFocus, onDismi
       runtime ? `Haku runs the ${runtime.manifest.title} extension on your server and reads the resources it reports.`
       : homeAssistant ? "Each Home Assistant server is its own integration." : "Haku connects to your adapter and reads the resources it reports."}
     initialFocus={phone ? undefined : name} finalFocus={finalFocus} showCloseButton={!added}
-    footer={added ? <Button ref={close} variant="jade" onClick={() => onOpenChange(false)}>Close</Button> : <>
+    footer={added ? <>
+      <Button ref={close} variant="ghost" onClick={() => onOpenChange(false)}>Close</Button>
+      <Button variant="jade" render={<Link to={`/integrations/${added.id}`} />}>Open integration<StudioIcon icon={ArrowRight02Icon} /></Button>
+    </> : <>
       <Button variant="ghost" disabled={busy} onClick={() => onOpenChange(false)}>Cancel</Button>
-      <Button variant="jade" type="submit" form={formId} loading={busy}>{verified ? "Add integration" : "Test connection"}</Button>
+      <Button variant="jade" type="submit" form={formId} loading={busy}>{busy ? "Testing…" : "Add integration"}</Button>
     </>}>
     {!added && <form id={formId} onSubmit={event => void submit(event)} className="grid gap-4" noValidate>
       <Field invalid={submitted && !validName}>
-        <FieldLabel>Name</FieldLabel>
+        <FieldLabel>Name <span className="text-haku-secondary">(optional)</span></FieldLabel>
         <Input ref={name} value={config.name} onChange={event => change("name", event.target.value)}
-          maxLength={120} placeholder={homeAssistant ? "Home Assistant · Home" : "Weather station"} disabled={busy} required />
-        {submitted && !validName && <FieldError match>Enter a connection name.</FieldError>}
+          maxLength={120} placeholder={runtime ? runtime.manifest.title : homeAssistant ? "Home Assistant · Home" : "Weather station"} disabled={busy} />
+        {submitted && !validName ? <FieldError match>Use a name without control characters.</FieldError>
+          : <FieldDescription>{runtime ? `Leave this empty to call it ${runtime.manifest.title}.`
+            : homeAssistant ? "Leave this empty to use your Home Assistant’s location name." : "Leave this empty to use the name the adapter gives."}</FieldDescription>}
       </Field>
       {!runtime && <>
       <Field invalid={submitted && !validUrl}>
         <FieldLabel>{homeAssistant ? "Base URL" : "Adapter endpoint"}</FieldLabel>
-        <Input ref={endpoint} type="url" value={config.endpoint} onChange={event => change("endpoint", event.target.value)}
-          placeholder={homeAssistant ? "https://home-assistant.example" : "wss://adapter.example/haku"}
-          maxLength={2048} spellCheck={false} autoCapitalize="off" disabled={busy} required />
+        <TestableAddress label={homeAssistant ? "Base URL" : "Adapter endpoint"} value={config.endpoint} disabled={busy}
+          run={typed => studioApi.testIntegrationAddress({ kind: homeAssistant ? "home-assistant" : "external", endpoint: typed })}>
+          <Input ref={endpoint} type="url" value={config.endpoint} onChange={event => change("endpoint", event.target.value)}
+            placeholder={homeAssistant ? "https://home-assistant.example" : "wss://adapter.example/haku"}
+            maxLength={2048} spellCheck={false} autoCapitalize="off" disabled={busy} required />
+        </TestableAddress>
         {submitted && !validUrl ? <FieldError match>{homeAssistant ? "Enter an HTTP or HTTPS base URL." : "Enter a WS or WSS endpoint."}</FieldError>
           : <FieldDescription>{homeAssistant ? "Plain HTTP is allowed only on your private network." : "Use WSS unless the server allows this private adapter host."}</FieldDescription>}
       </Field>
@@ -283,7 +292,7 @@ function Connect({ kind, runtime, phone, open, onOpenChange, finalFocus, onDismi
       </Field>}
       </>}
       {!homeAssistant && <AdapterSettingsFields declared={declared} values={settings} submitted={submitted} disabled={busy} extension={linked}
-        onChange={(key, value) => { setSettings(current => ({ ...current, [key]: value })); test.reset(); create.reset() }} />}
+        onChange={(key, value) => { setSettings(current => ({ ...current, [key]: value })); create.reset() }} />}
       {controls && <Field>
         <FieldLabel className="flex justify-between gap-3">
           Allow device control
@@ -295,10 +304,6 @@ function Connect({ kind, runtime, phone, open, onOpenChange, finalFocus, onDismi
       </Field>}
       {(failure || testFailure) && <Alert variant="error" role="alert">
         <StudioIcon icon={CircleAlertIcon} aria-hidden /><AlertTitle>{testFailure ?? problemMessage(failure)}</AlertTitle>
-      </Alert>}
-      {verified && !failure && <Alert variant="success" role="status">
-        <StudioIcon icon={CircleCheckIcon} aria-hidden /><AlertTitle>Connection is ready.</AlertTitle>
-        {test.data?.capabilities.length ? <AlertDescription>{test.data.capabilities.join(", ")}</AlertDescription> : null}
       </Alert>}
     </form>}
   </ResponsiveOverlay>

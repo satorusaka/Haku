@@ -11,6 +11,7 @@ type Problem = {
   affectedDisplayIds?: string[]
   affectedRuleIds?: string[]
   artifact?: { path: string; expectedSha256: string; receivedSha256: string }
+  testResult?: 'unreachable' | 'invalidCredentials' | 'incompatible' | 'restrictedEndpoint'
 }
 export type RequestOptions = { method?: string; body?: unknown; signal?: AbortSignal; /** Sent as is, such as an uploaded image. */ file?: Blob }
 
@@ -37,9 +38,9 @@ async function request(path: string, options: RequestOptions) {
     if (contentType === 'application/problem+json') {
       const parsed = v1HttpProblemSchema.safeParse(failed)
       if (parsed.success && parsed.data.status === response.status) {
-        const { title, detail, code, issues, currentRevisionId, requestId, affectedDisplayIds, affectedRuleIds, artifact } = parsed.data
+        const { title, detail, code, issues, currentRevisionId, requestId, affectedDisplayIds, affectedRuleIds, artifact, testResult } = parsed.data
         throw new RequestError(response.status, {
-          code, message: detail ?? title, issues, currentRevisionId, requestId, affectedDisplayIds, affectedRuleIds, artifact,
+          code, message: detail ?? title, issues, currentRevisionId, requestId, affectedDisplayIds, affectedRuleIds, artifact, testResult,
         })
       }
     } else if (failed && typeof failed === 'object' && 'error' in failed) {

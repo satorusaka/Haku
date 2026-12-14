@@ -2300,7 +2300,7 @@
     "/api/v1/integrations/address-test": {
       "post": {
         "operationId": "testIntegrationAddress",
-        "summary": "Test an address for an extension’s device setting",
+        "summary": "Test a connection address before saving it",
         "tags": [
           "integrations"
         ],
@@ -2353,34 +2353,59 @@
             "$ref": "#/components/responses/Problem422"
           }
         },
-        "description": "Owner only. Checks an address typed for an address setting that the extension’s runtime module reaches as a local device, under the same rules as the module’s requests, then opens a connection to it. Nothing is saved. 404 when the extension is not installed; 422 ADDRESS_NOT_TESTABLE when the setting is not a local device of a runtime module.",
+        "description": "Owner only. Nothing is saved. With extensionId, key and value: checks an address typed for an address setting that the extension’s runtime module reaches as a local device, under the same rules as the module’s requests, then opens a connection to it (422 ADDRESS_NOT_TESTABLE for any other setting). With kind and endpoint: checks a Home Assistant or external adapter address under the connection policy and opens its WebSocket without a token; Home Assistant reports its version in detail.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "additionalProperties": false,
-                "required": [
-                  "extensionId",
-                  "key",
-                  "value"
-                ],
-                "properties": {
-                  "extensionId": {
-                    "type": "string",
-                    "format": "uuid"
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "extensionId",
+                      "key",
+                      "value"
+                    ],
+                    "properties": {
+                      "extensionId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "key": {
+                        "type": "string",
+                        "pattern": "^[a-z][A-Za-z0-9]{0,31}$"
+                      },
+                      "value": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 512
+                      }
+                    }
                   },
-                  "key": {
-                    "type": "string",
-                    "pattern": "^[a-z][A-Za-z0-9]{0,31}$"
-                  },
-                  "value": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 512
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "kind",
+                      "endpoint"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "home-assistant",
+                          "external"
+                        ]
+                      },
+                      "endpoint": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2048
+                      }
+                    }
                   }
-                }
+                ]
               }
             }
           }
@@ -5553,7 +5578,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/JsonConnectorConfig"
+                "$ref": "#/components/schemas/JsonConnectorCreate"
               }
             }
           }
@@ -7596,6 +7621,15 @@
               "receivedSha256"
             ],
             "additionalProperties": false
+          },
+          "testResult": {
+            "description": "With INTEGRATION_TEST_FAILED or CONNECTOR_TEST_FAILED: why the connection couldn’t be verified.",
+            "enum": [
+              "unreachable",
+              "invalidCredentials",
+              "incompatible",
+              "restrictedEndpoint"
+            ]
           }
         },
         "required": [
@@ -11140,7 +11174,8 @@
               "name": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 120
+                "maxLength": 120,
+                "description": "Optional. Left out, the connection is named after its provider: \"Home Assistant · <location name>\", the adapter’s providerName, or the linked extension’s title."
               },
               "kind": {
                 "const": "home-assistant"
@@ -11162,7 +11197,6 @@
               }
             },
             "required": [
-              "name",
               "kind",
               "endpoint",
               "credential"
@@ -11175,7 +11209,8 @@
               "name": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 120
+                "maxLength": 120,
+                "description": "Optional. Left out, the connection is named after its provider: \"Home Assistant · <location name>\", the adapter’s providerName, or the linked extension’s title."
               },
               "kind": {
                 "const": "external"
@@ -11222,7 +11257,6 @@
               }
             },
             "required": [
-              "name",
               "kind",
               "endpoint"
             ]
@@ -14784,6 +14818,9 @@
               },
               "address": {
                 "type": "string"
+              },
+              "detail": {
+                "type": "string"
               }
             }
           },
@@ -14825,6 +14862,35 @@
             }
           }
         ]
+      },
+      "JsonConnectorCreate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Optional. Left out, the connection is named after what the connector reads."
+          },
+          "endpoint": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2048
+          },
+          "allowPrivateEndpoint": {
+            "type": "boolean",
+            "default": false
+          },
+          "token": {
+            "type": "string",
+            "maxLength": 2048,
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "endpoint"
+        ],
+        "additionalProperties": false
       }
     },
     "parameters": {

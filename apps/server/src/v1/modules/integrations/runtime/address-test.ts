@@ -8,7 +8,8 @@ import type { DeviceOptions } from './devices.ts'
 import { runtimeDeclarationFromManifest } from './registry.ts'
 
 export type AddressTestResult =
-  | { result: 'reachable'; address: string }
+  /** `detail` says what answered, such as Home Assistant's version. */
+  | { result: 'reachable'; address: string; detail?: string }
   /** UDP has no handshake, so Haku only checks that the module may use the address. */
   | { result: 'allowed'; address: string }
   | { result: 'refused' | 'unreachable'; message: string }

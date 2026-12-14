@@ -121,6 +121,13 @@ async function mockExtensions(page: Page, { installed: isInstalled = false, cura
     if (path === `/extensions/installed/${installed.id}/connections/${integration.id}`) {
       return route.fulfill({ json: { id: integration.id, name: integration.name, endpoint: "http://192.168.1.20:8781/temperature", allowPrivateEndpoint: true } })
     }
+    if (path === `/extensions/installed/${installed.id}/connections` && method === "POST") {
+      // Adding tests first: without a token the service rejects it.
+      const body = route.request().postDataJSON() as { token?: string; name?: string }
+      if (!body.token) return route.fulfill({ status: 422, contentType: "application/problem+json", body: JSON.stringify({ type: "about:blank",
+        title: "Unprocessable Content", status: 422, code: "CONNECTOR_TEST_FAILED", testResult: "invalidCredentials", requestId: uuid("99") }) })
+      return route.fulfill({ status: 201, json: { ...integration, name: body.name ?? "Living room temperature" } })
+    }
     if (path === `/extensions/installed/${installed.id}/connections/test` && method === "POST") {
       // A token passes the test and shows the first values read (K13); without one the service rejects it (K14).
       const tested = route.request().postDataJSON() as { token?: string }
@@ -231,17 +238,20 @@ test("Add integration offers extension connectors and a rejected token shows on 
   await mockExtensions(page, { installed: true })
   await page.goto(`integrations/new?extension=${installed.id}`)
   const connect = page.getByRole("dialog", { name: "Connect Living room temperature" })
-  await connect.getByRole("textbox", { name: "Name", exact: true }).fill("Living room thermometer")
   await connect.getByRole("textbox", { name: "Address", exact: true }).fill("http://192.168.1.20:8781/temperature")
-  await connect.getByRole("button", { name: "Test connection" }).click()
+  await connect.getByRole("button", { name: "Test Address" }).click()
+  await expect(connect.getByText("Haku reached it. It asks for a token: enter it below.")).toBeVisible()
+  await connect.getByRole("button", { name: "Add integration" }).click()
   await expect(connect.getByText("The service rejected the token. Check it and try again.")).toBeVisible()
   await shot(page, info, "K14-connect-token-rejected.png")
   await connect.getByLabel("Token").fill("fixture-token")
-  await connect.getByRole("button", { name: "Test connection" }).click()
-  await expect(connect.getByText("Connected · 1 resource.")).toBeVisible()
-  await expect(connect.getByText("Living room temperature 21.5 °C · values arrive every 5 s.", { exact: false })).toBeVisible()
+  await connect.getByRole("button", { name: "Test Address" }).click()
+  await expect(connect.getByText("Haku read 1 value: Living room temperature 21.5 °C.")).toBeVisible()
   await shot(page, info, "K13-connect-first-values.png")
-  await connect.getByRole("button", { name: "Cancel" }).click()
+  await connect.getByRole("button", { name: "Add integration" }).click()
+  const added = page.getByRole("dialog", { name: "Integration added" })
+  await expect(added.getByRole("link", { name: "Open integration" })).toBeVisible()
+  await added.getByRole("button", { name: "Close", exact: true }).click()
   await expect(page.getByRole("list", { name: "Integration kinds" }).getByRole("button", { name: "Add Sample temperature readout" })).toBeVisible()
   await shot(page, info, "I2-add-integration.png")
 })
