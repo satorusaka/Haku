@@ -52,7 +52,12 @@ function OidcFailure() {
   return <Navigate to={auth.data?.account ? "/account?oidc=failed" : "/sign-in?oidc=failed"} replace />
 }
 
+const WidgetLab = import.meta.env.DEV && import.meta.env.MODE === "v3"
+  ? lazy(() => import("@/features/editor/widget-lab"))
+  : null
+
 export function App() {
+  if (WidgetLab) return <Suspense fallback={null}><WidgetLab /></Suspense>
   return (
     <Routes>
       {Kit ? (
