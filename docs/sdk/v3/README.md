@@ -56,6 +56,33 @@ export default widget('demo.readout-fixture', '1.0.0', 'Readout', [sensor], {
 | L4 | Align first baselines using maximum ascent and descent. Allocate fixed and intrinsic tracks before distributing flexible remainder by weight, respecting minima. Resolve ordered span deficits before final allocation. Reject overlaps, cyclic sizing and impossible constraints. | In 300 with two 6 gaps, fixed 40 and intrinsic 68, remaining flexible width is 180. Last two tracks span 254. Compare fractional placements at narrow zoom. |
 | L5 | Try ordered alternatives. Remove optional groups before preferred ones, reverse source order by default. Keep required semantic roles and actions. Bound retries and preserve readable values. | With a long subtitle and required value, drop the subtitle first. Exhausted attempts give FIT_BUDGET. Definite required overflow blocks known targets. Unexpected runtime overflow gives a labelled safe fallback. |
 | L6 | Filter, deduplicate and stable-sort before grouping. Fit a prefix of complete rows, keeping heading and first row together. Reserve measured footer when needed. Only display an exact hidden count for a complete matching source. | At 120 usable pixels, four 22-pixel events with 16-pixel headings and a 16-pixel footer show four events with one heading or two with four headings. At 90 pixels show two or one respectively. Unknown coverage never produces a fabricated total. Test a second non-calendar list. |
+| L7 | Tiles default to the regular 14 px inset; `tight` (8) and `loose` (20) are chosen on purpose, and capsules add 2. A `bleed` modifier lets one child reach the tile edge on chosen sides while its siblings keep the inset; the tile still clips to its shape. A layout `backdrop` fills the whole tile under the content. Default type roles follow the v2 ramp. Off-guideline values publish, with hints. See [Spacing and type](#spacing-and-type). | Grid of 40, 68 and flex with 6 gaps in a 316 tile spans 242. A full-tile bled range starts at (0,0) and keeps its corner chip 14 in. A bled chart keeps axis and status text at the inset. |
+
+## Spacing and type
+
+This implements [doc 24 · Widget spacing and type guideline](https://linear.app/haku-displays/document/24-widget-spacing-and-type-guideline-e43bda0dda94).
+It is a soft guideline: nothing here blocks validation or publishing.
+
+| Inset | Tile | Capsule | Use for |
+| --- | --- | --- | --- |
+| `tight` | 8 | 10 | Dense or very small faces, such as a 1×1 reading |
+| `regular` (default) | 14 | 16 | Everything else |
+| `loose` | 20 | 22 | Calm faces such as a large clock |
+
+- Set a layout's `padding` to a name. A number still works, and the hint `GUIDE_INSET` names the nearest inset.
+- `modify(node, bleed(sides))` takes `all`, `horizontal`, `vertical`, `top`, `bottom`, `leading` or `trailing`. Chain two
+  bleeds for two sides, for example `bleed('horizontal'), bleed('bottom')` for a trend along the bottom. A bled chart
+  keeps its legend, axis labels and status text at the inset; only the plot reaches the edge. Bleed is for graphics, media
+  and controls. Text that bleeds gets `GUIDE_TEXT_BLEED`, and `padding: 0` gets `GUIDE_EDGE`.
+- A layout's `backdrop` is any node drawn under the content across the whole tile, for artwork, a gradient or a full-tile
+  chart. It takes no input and is checked like decoration.
+- Type roles fill in what an author leaves out: text is `body` (Geist 13) unless given a role; `caption` is Geist Mono 11
+  uppercase in the secondary colour (10 in dense list rows); `name` (also `title`) is Geist 14 Medium on one-row or
+  one-column tiles and 16 Medium elsewhere; `label` is Geist 13 secondary. A value's `scale` of `s`, `m` or `l` is Geist
+  Light 24, 32 or 40. An author's own size, weight or family always wins. A size within 2 px of the ramp but not on it gets
+  `GUIDE_TYPE_SIZE`.
+- `guidelineHints(manifest)` in `@haku/contracts/v3` returns these hints as warnings. The CLI prints them to stderr, the
+  development server returns them with a successful import, and the Studio widget lab lists them beside Publish.
 
 ## Semantic controls
 

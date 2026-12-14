@@ -1,4 +1,4 @@
-import { chart, fit, historyInput, modify, overlay, padding, plot, stack, text, value, verticalFade, widget, windowTime } from '@haku/sdk/v3'
+import { bleed, caption, chart, fit, historyInput, modify, overlay, plot, stack, value, verticalFade, widget, windowTime } from '@haku/sdk/v3'
 
 // One history input as a glance: the latest reading large, the trend underneath edge to edge, and the low and high in
 // the corners. The numbers are the host's summary of the same report the chart draws, so they always agree with it.
@@ -13,11 +13,13 @@ const trend = chart({
    plot.line('a', 'at', 'value', { paint: 'accent', gaps: 'break' }))
 
 export default widget('examples.glance', '1.0.0', 'Indoor glance', [room], {
-  '2x2': { padding: 0, root: stack({ axis: 'vertical', align: 'stretch', gap: 0, fill: true },
-    modify(stack({ axis: 'vertical', align: 'start', gap: 2 },
-      text('Indoor · 6 h', 'label', { family: 'mono', size: 12, weight: 'regular', transform: 'uppercase' }),
-      value(room.summary.latest, { unit, unitStyle: 'compact', digits: 1, fallback: '—', typography: { family: 'sans', weight: 'thin', size: 40 } }),
-    ), padding(14)),
-    modify(trend, overlay(corner('min'), 'bottomStart', 14), overlay(corner('max'), 'bottomEnd', 14)),
-  ) },
+  // Text sits at the regular inset; only the trend bleeds, to the sides and the bottom. The corner values are overlays on
+  // the bled trend, 14 px in, so they line up with the heading above.
+  '2x2': stack({ axis: 'vertical', align: 'stretch', gap: 0, fill: true },
+    stack({ axis: 'vertical', align: 'start', gap: 2 },
+      caption('Indoor · 6 h'),
+      value(room.summary.latest, { scale: 'l', unit, unitStyle: 'compact', digits: 1, fallback: '—', typography: { weight: 'thin' } }),
+    ),
+    modify(trend, overlay(corner('min'), 'bottomStart', 14), overlay(corner('max'), 'bottomEnd', 14), bleed('horizontal'), bleed('bottom')),
+  ),
 })

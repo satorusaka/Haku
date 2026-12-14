@@ -26,14 +26,13 @@ const rings = scene([100, 100], goals.map(({ source, goal, radius, opacity }) =>
 })
 
 const reading = (label: string, reported: V3Ref) => stack({ axis: 'vertical', align: 'start', gap: 0 },
-  text(label, 'label', { size: 12, weight: 'regular' }),
+  text(label, 'label', { size: 11, weight: 'regular' }),
   value(reported, { digits: 0, fallback: '—', typography: { size: 20, weight: 'light' } }),
 )
 
 export default widget('demo.activity', '1.0.0', 'Daily goals', [steps, active, water], {
-  '2x2': { padding: 14, root: rings },
+  '2x2': rings,
   '4x2': {
-    padding: 14,
     root: stack({ axis: 'horizontal', align: 'center', justify: 'between', gap: 16, fill: true },
       rings,
       stack({ axis: 'vertical', align: 'start', justify: 'center', gap: 6 },

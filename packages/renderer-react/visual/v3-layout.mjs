@@ -6,7 +6,7 @@ import blind from '../../../examples/widget-v3/blind.ts'
 import activity from '../../../examples/widget-v3/activity.ts'
 import { build } from 'vite'
 import { widget, baseline, grid, fixed, flex, cell, frame, padding, clip, background,
-  modify, overlay, label, value, optional, preferred, row, alternatives, scene, sceneSize, rect, line, sub, repeat, div, mul } from '@haku/sdk/v3'
+  modify, overlay, label, value, optional, preferred, row, stack, bleed, alternatives, scene, sceneSize, rect, line, sub, repeat, div, mul } from '@haku/sdk/v3'
 
 const entry = 'packages/renderer-react/visual/v3-layout-entry.mjs'
 const result = await build({
@@ -47,7 +47,26 @@ try {
   await mount(baseline(label('X'),value(5)))
   assert.equal(await page.locator('.hv3-row').evaluate(e=>getComputedStyle(e).alignItems),'baseline')
   await mount(grid([fixed(40),fixed(68),flex()],[flex()],[cell(1,1,label('A')),cell(1,2,label('B'),1,2)],6),{width:316})
-  assert.equal(await page.locator('.hv3-cell').last().evaluate(e=>e.offsetWidth),254)
+  // 316 minus the regular 14 px inset on each side leaves 288: 40 + 6 + 68 + 6 + flex 168, so the spanning cell is 68 + 6 + 168.
+  assert.equal(await page.locator('.hv3-cell').last().evaluate(e=>e.offsetWidth),242)
+  // Doc 24: regular is the default inset, tight and loose are chosen by name, and both scale with zoom.
+  for (const [padding,zoom,inset] of [[undefined,100,14],['tight',100,8],['loose',100,20],[undefined,75,10.5],[6,100,6]]) {
+    await mount(padding===undefined ? label('X') : {padding,root:label('X')},{zoom})
+    assert.equal(await page.locator('.hv3').evaluate(e=>parseFloat(getComputedStyle(e).paddingLeft)),inset,`${padding ?? 'regular'} at ${zoom}%`)
+  }
+  // A backdrop fills the whole tile under the content; a bled child reaches the edges it names while siblings keep the inset.
+  const fill = scene('fill',[rect(0,0,sceneSize.width,sceneSize.height,'accent')],{equivalent:'Fill'})
+  await mount({backdrop:fill,root:stack({axis:'vertical',align:'stretch',fill:true},label('Title'),modify(fill,bleed('horizontal'),bleed('bottom')))},{width:316,height:316})
+  const edges = await page.evaluate(()=>{
+    const tile = document.querySelector('.hv3').getBoundingClientRect()
+    const box = e => { const r = e.getBoundingClientRect(); return [r.left-tile.left,r.top-tile.top,tile.right-r.right,tile.bottom-r.bottom].map(Math.round) }
+    return {backdrop:box(document.querySelector('.hv3-backdrop svg')),bled:box(document.querySelector('.hv3-column svg')),
+      title:box(document.querySelector('.hv3-text'))}
+  })
+  assert.deepEqual(edges.backdrop,[0,0,0,0])
+  assert.deepEqual([edges.bled[0],edges.bled[2],edges.bled[3]],[0,0,0])
+  assert.ok(edges.bled[1]>14)
+  assert.deepEqual(edges.title.slice(0,2),[14,14])
   const wide = modify(value(15),frame({width:500}))
   assert.equal((await mount(wide)).status,'REQUIRED_OVERFLOW')
   const fallback = await mount(alternatives(wide,value(15)))

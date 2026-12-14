@@ -47,7 +47,7 @@ const header = stack({axis:'horizontal', align:'center', justify:'between', gap:
 const status = progress(position, duration, {at:player.field('positionAt'), running:playing})
 
 const layout = (detailsWidth:number, transportGap:number) => grid(
-  [flex(), fixed(14), fixed(detailsWidth - 2), fixed(2)], [fixed(36), fixed(3), flex(), fixed(4)], [
+  [flex(), fixed(14), fixed(detailsWidth - 2), fixed(2)], [fixed(36), fixed(12), flex(), fixed(4)], [
     cell(1, 1, cover, 4),
     cell(1, 3, header),
     cell(3, 3, stack({axis:'horizontal', align:'center', justify:'center', gap:transportGap},
@@ -59,5 +59,6 @@ const layout = (detailsWidth:number, transportGap:number) => grid(
 
 // The compact fit trades cover width for three distinct 44 CSS-pixel transport targets.
 export default widget('demo.media', '1.0.0', 'Media', [player], {
-  '4x2':{padding:12, surface:'brand', root:alternatives(layout(145, 3), layout(164, 15))},
+  // At the regular inset the transport row sits 12 units under the header, so the More target and Next target stay apart at 75%.
+  '4x2':{surface:'brand', root:alternatives(layout(145, 3), layout(164, 15))},
 }, {}, {accent:{light:'#3f4b58', dark:'#3f4b58', tinted:'key'}})

@@ -1,0 +1,59 @@
+import type { V3Diagnostic, V3Manifest } from './types.ts'
+
+/** Named tile insets in reference px (doc 24). Capsules add 2. */
+export const namedInsets = { tight: 8, regular: 14, loose: 20 } as const
+/** The default type ramp (ADR-032, doc 24): size → role. */
+export const typeRamp: readonly (readonly [number, string])[] = [
+  [10, 'dense caption'], [11, 'caption'], [13, 'body'], [14, 'name'], [16, 'large name'], [24, 'value S'], [32, 'value M'], [40, 'value L'],
+]
+
+function hint(code: string, path: string, footprint: string, expected: string, actual: string, text: string): V3Diagnostic {
+  return { phase: 'presentation', severity: 'warning', code, path, footprint, expected, actual, hint: text }
+}
+const nearest = <T extends readonly [number, string]>(size: number, options: readonly T[]) =>
+  options.reduce((best, option) => Math.abs(option[0] - size) < Math.abs(best[0] - size) ? option : best)
+
+/**
+ * Hints for the spacing and type guideline. They are warnings only: an off-guideline widget still validates and publishes.
+ * CLI, Studio and the development server all use this one function, so the codes match everywhere.
+ */
+export function guidelineHints(manifest: V3Manifest): V3Diagnostic[] {
+  const hints: V3Diagnostic[] = []
+  manifest.layouts.forEach((layout, index) => {
+    const base = '/layouts/' + index
+    const { footprint } = layout
+    const padding = layout.padding
+    if (padding === 0) {
+      hints.push(hint('GUIDE_EDGE', base + '/padding', footprint, 'a named inset with bleed or a backdrop', '0',
+        'Content touches the tile edge. Keep the inset, and give only what should reach the edge a bleed, or put it in the backdrop.'))
+    } else if (typeof padding === 'number' && !Object.values(namedInsets).includes(padding as never)) {
+      const [size, name] = nearest(padding, Object.entries(namedInsets).map(([name, size]) => [size, name] as const))
+      hints.push(hint('GUIDE_INSET', base + '/padding', footprint, 'tight, regular or loose', String(padding),
+        `${padding} px is close to ${name} (${size}). Use a named inset unless the difference is intentional.`))
+    }
+    const walk = (value: unknown, path: string): void => {
+      if (Array.isArray(value)) { value.forEach((item, i) => walk(item, path + '/' + i)); return }
+      if (!value || typeof value !== 'object') return
+      const node = value as Record<string, unknown>
+      if (typeof node.type === 'string') {
+        const modifiers = Array.isArray(node.modifiers) ? node.modifiers as { op: string }[] : []
+        if ((node.type === 'text' || node.type === 'value') && modifiers.some(m => m.op === 'bleed')) {
+          const at = modifiers.findIndex(m => m.op === 'bleed')
+          hints.push(hint('GUIDE_TEXT_BLEED', path + '/modifiers/' + at, footprint, 'text at the inset', node.type,
+            'Text should stay at the tile inset. Bleed is for graphics, media and controls.'))
+        }
+        const size = (node.typography as { size?: number } | undefined)?.size
+        if ((node.type === 'text' || node.type === 'value') && typeof size === 'number' && !typeRamp.some(([s]) => s === size)) {
+          const [near, role] = nearest(size, typeRamp)
+          if (Math.abs(near - size) <= 2) hints.push(hint('GUIDE_TYPE_SIZE', path + '/typography/size', footprint, 'a size on the type ramp',
+            String(size), `${size} px is close to ${role} (${near}). Use the ramp size unless the difference is intentional.`))
+        }
+        // Scenes and charts draw their own text at their own scale: the ramp does not apply inside them.
+        if (node.type === 'scene' || node.type === 'chart') { walk(node.modifiers, path + '/modifiers'); return }
+      }
+      for (const [key, child] of Object.entries(node)) if (child && typeof child === 'object') walk(child, path + '/' + key)
+    }
+    for (const variant of ['backdrop', 'root', 'ambient', 'interactive'] as const) walk(layout[variant], base + '/' + variant)
+  })
+  return hints
+}

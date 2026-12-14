@@ -217,3 +217,28 @@ test('range travel conditions are checked like when conditions', async () => {
   assert.equal(issue?.path,'/layouts/0/root/travel/0/field')
   assert.equal(validateManifest(withRoot(blind,{...root,travel:[{field:ref('cover.state'),equals:3}]}))[0]?.path,'/layouts/0/root/travel/0/field')
 })
+
+test('spacing and type guideline: named insets, bleed and backdrop validate; off-guideline values only hint', async () => {
+  const { guidelineHints } = await import('@haku/contracts/v3')
+  const sdk = await import('@haku/sdk/v3')
+  const { widget, text, value, stack, modify, bleed, scene, rect, caption } = sdk
+  const art = scene('fill', [rect(0, 0, 10, 10, 'accent')], { equivalent: 'Art' })
+  const good = widget('demo.guide', '1.0.0', 'Guide', [], {
+    '2x2': { padding: 'loose', backdrop: art, root: stack({ axis: 'vertical' }, caption('Hall'), value(21, { scale: 'm' }), modify(art, bleed('horizontal'), bleed('bottom'))) },
+  })
+  assert.deepEqual(validateManifest(good), [])
+  assert.deepEqual(guidelineHints(good), [])
+  const off = widget('demo.guide', '1.0.0', 'Guide', [], {
+    '2x2': { padding: 12, root: stack({ axis: 'vertical' }, text('Hall', 'name', { size: 15 }), modify(text('Edge'), bleed('top'))) },
+    '4x2': { padding: 0, root: text('Edge', 'body', { size: 19 }) },
+  })
+  assert.deepEqual(validateManifest(off), [])
+  const hints = guidelineHints(off)
+  assert.ok(hints.every(h => h.severity === 'warning' && h.phase === 'presentation'))
+  assert.deepEqual(hints.map(h => [h.code, h.footprint, h.actual]), [
+    ['GUIDE_INSET', '2x2', '12'], ['GUIDE_TYPE_SIZE', '2x2', '15'], ['GUIDE_TEXT_BLEED', '2x2', 'text'], ['GUIDE_EDGE', '4x2', '0'],
+  ])
+  assert.match(hints[0].hint, /close to regular \(14\)/)
+  assert.match(hints[1].hint, /close to name \(14\)/)
+  assert.equal(validateManifest({ ...off, layouts: [{ ...off.layouts[0], padding: 'roomy' }] })[0]?.phase, 'structural')
+})

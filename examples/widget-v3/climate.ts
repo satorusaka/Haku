@@ -1,4 +1,4 @@
-import { button, cell, disc, environment, fixed, flex, grid, icon, input, modify, more, padding, preferred, rule, setting, stack, stepper, text, toggle, value, when, widget } from '@haku/sdk/v3'
+import { bleed, button, cell, disc, environment, fixed, flex, grid, icon, input, modify, more, padding, preferred, rule, setting, stack, stepper, text, toggle, value, when, widget } from '@haku/sdk/v3'
 import { adjustmentSettings as settings, numericAdjustment } from './adjustment.ts'
 
 const zone = input('zone','climate.control.v1')
@@ -108,13 +108,14 @@ const upper = stack({axis:'vertical',fill:true,align:'stretch',justify:'between'
 )
 
 export default widget('demo.climate','1.0.0','Climate',[zone],{
-  '4x2':{padding:0,root:grid([fixed(14),fixed(125),fixed(14),flex()],[fixed(14),flex(),fixed(14)],[
-    cell(2,2,left),cell(1,4,target,3),
-  ])},
-  '4x4':{padding:0,root:grid([fixed(14),flex(),flex(),fixed(14)],[fixed(14),fixed(132),fixed(10),fixed(1.34),flex()],[
-    cell(2,2,upper,1,2),cell(4,1,rule('horizontal'),1,4),
-    cell(5,1,fan,1,2),cell(5,3,target,1,2),
-  ])},
+  // The control regions bleed to the tile edges they touch (doc 24); everything else sits at the regular inset.
+  '4x2':grid([fixed(125),fixed(14),flex()],[flex()],[
+    cell(1,1,left),cell(1,3,modify(target,bleed('vertical'),bleed('trailing'))),
+  ]),
+  '4x4':grid([flex(),flex()],[fixed(132),fixed(10),fixed(1.34),flex()],[
+    cell(1,1,upper,1,2),cell(3,1,modify(rule('horizontal'),bleed('horizontal')),1,2),
+    cell(4,1,modify(fan,bleed('leading'),bleed('bottom'))),cell(4,2,modify(target,bleed('trailing'),bleed('bottom'))),
+  ]),
   '2x1':compact,
-  '2x2':{padding:14,root:left},
+  '2x2':left,
 },settings)

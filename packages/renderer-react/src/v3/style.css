@@ -12,11 +12,14 @@
   --u: var(--hv3-unit);
   -webkit-font-smoothing: antialiased;
   --hv3-font: 'Geist Variable', sans-serif;
-  --hv3-inset: calc(8 * var(--u));
+  /* Named insets (doc 24): regular 14 by default, tight 8, loose 20; capsules add 2 so content clears the round ends. */
+  --hv3-inset-base: 14;
+  --hv3-inset: calc((var(--hv3-inset-base) + var(--hv3-inset-capsule, 0)) * var(--u));
   display: flex; flex-direction: column; align-items: stretch; justify-content: center;
   position: relative; overflow: hidden; isolation: isolate;
   padding: var(--hv3-inset); text-align: start;
-  font: 500 max(12px, calc(15 * var(--u)))/1.2 var(--hv3-font);
+  /* Body is the default role (doc 24): Geist 13. Roles below are :where() rules, so an author's own size, weight or family wins. */
+  font: 400 max(11px, calc(13 * var(--u)))/1.2 var(--hv3-font);
 }
 .hv3[data-font="mono"] { --hv3-font: 'Geist Mono Variable', monospace; }
 .hv3-row, .hv3-column { display: flex; align-items: center; justify-content: space-between; gap: calc(5 * var(--u)); min-width: 0; }
@@ -24,7 +27,19 @@
 .hv3-row > :is(.hv3-column,.hv3-row) { flex: 1; }
 .hv3-text { min-width: 0; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; max-width: 100%; }
 .hv3-text[data-role="label"], .hv3-heading, .hv3-footer { color: var(--hv3-secondary); }
-.hv3-text[data-role="label"]:not([data-sized]), .hv3-heading, .hv3-footer { font-size: max(11px, calc(12 * var(--u))); }
+.hv3-text[data-role="label"]:not([data-sized]) { font-size: max(11px, calc(13 * var(--u))); }
+.hv3-heading, .hv3-footer { font-size: max(10px, calc(11 * var(--u))); }
+/* The type ramp from ADR-032: caption Geist Mono 11 uppercase (10 in dense repeats), name Geist 14 or 16 Medium, values Light 24/32/40. */
+.hv3 :where(.hv3-text[data-role="caption"]) { font-family: 'Geist Mono Variable', ui-monospace, monospace; font-size: max(10px, calc(11 * var(--u))); line-height: calc(14 / 11); text-transform: uppercase; color: var(--hv3-secondary); }
+.hv3 :where(.hv3-list, [data-repeat]) :where(.hv3-row) :where(.hv3-text[data-role="caption"]) { font-size: max(9px, calc(10 * var(--u))); }
+.hv3 :where(.hv3-text:is([data-role="name"], [data-role="title"])) { font-weight: 500; font-size: calc(16 * var(--u)); }
+.hv3:is([data-footprint^="1x"], [data-footprint$="x1"]) :where(.hv3-text:is([data-role="name"], [data-role="title"])) { font-size: calc(14 * var(--u)); }
+/* A value scale beats structural defaults (such as the root digit size) but not the author's own size or weight. */
+.hv3 .hv3-value[data-scale]:not([data-weight]) { font-weight: 300; }
+.hv3 .hv3-value[data-scale]:not([data-sized]) { line-height: 1.25; }
+.hv3 .hv3-value[data-scale="s"]:not([data-sized]) { font-size: calc(24 * var(--u)); }
+.hv3 .hv3-value[data-scale="m"]:not([data-sized]) { font-size: calc(32 * var(--u)); }
+.hv3 .hv3-value[data-scale="l"]:not([data-sized]) { font-size: calc(40 * var(--u)); }
 .hv3-value { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .hv3 > .hv3-value, .hv3 > .hv3-row > .hv3-value, .hv3-control .hv3-value { font-size: var(--hv3-digits); text-align: center; }
 .hv3-list { flex: 1; min-height: 0; }
@@ -153,3 +168,10 @@
 .hv3 .hv3-chart .hv3-chart-legend text, .hv3 .hv3-chart .hv3-chart-annotation { fill: var(--hv3-color, currentColor); }
 .hv3 .hv3-chart .hv3-chart-grid { opacity: 0.6; }
 .hv3 .hv3-chart .hv3-chart-status { position: absolute; inset: 0; display: grid; place-items: center; color: var(--hv3-secondary, currentColor); }
+
+.hv3[data-inset="tight"] { --hv3-inset-base: 8; }
+.hv3[data-inset="loose"] { --hv3-inset-base: 20; }
+.hv3[data-shape="capsule"] { --hv3-inset-capsule: 2; }
+/* The backdrop fills the whole tile under the content and ignores the inset. */
+.hv3 > .hv3-backdrop { position: absolute; inset: 0; z-index: -1; display: flex; flex-direction: column; align-items: stretch; pointer-events: none; }
+.hv3 > .hv3-backdrop > * { flex: 1 1 0; min-width: 0; min-height: 0; align-self: stretch; }

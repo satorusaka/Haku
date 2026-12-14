@@ -29,6 +29,11 @@ export type V3Modifier =
   | { op:'background'; paint:'primary' | 'surface' | 'accent' | 'accentWash' }
   | { op:'tone'; index:V3Expr }
   | { op:'overlay'; content:V3Node; anchor:'topStart'|'topEnd'|'bottomStart'|'bottomEnd'; inset:number }
+  /** Reach past the tile inset to the tile edge on these sides (doc 24). The tile still clips to its shape. */
+  | { op:'bleed'; sides:V3BleedSides }
+export type V3BleedSides = 'all'|'horizontal'|'vertical'|'top'|'bottom'|'leading'|'trailing'
+/** Named tile insets in reference px: tight 8, regular 14 (the default), loose 20; capsules add 2. */
+export type V3Inset = 'tight'|'regular'|'loose'
 export type V3Scalar = string | number | boolean
 export type V3Predicate = { field:V3Ref } & ({ equals:V3Scalar; not?:boolean } | { includes:V3Scalar } | { present:boolean })
 export type V3Common = {
@@ -68,8 +73,8 @@ export type V3Node = V3Common & (
   | { type:'grid'; columns:V3Track[]; rows:V3Track[]; gap:number; cells:V3Cell[] }
   | { type:'alternatives'; children:V3Node[] }
   | { type: 'icon'; name: V2IconName; label?: string; size?: number; filled?: V3Expr }
-  | { type: 'text'; typography?: V3Typography & { lines?: 1 | 2 }; text: V3Expr; role?: 'label' | 'title' | 'body' }
-  | { type: 'value'; typography?: V3Typography; value: V3Expr; unit?: V3Expr; unitStyle?: 'compact'; unitTypography?: V3Typography; fallback?: string; digits?: V3Expr; fallbackDigits?: V3Expr; words?: { on?:string; off?:string; zero?:string }; format?: 'time' | 'day' | 'relativeDay' | 'relativeTime' | 'number'; allDay?: V3Expr }
+  | { type: 'text'; typography?: V3Typography & { lines?: 1 | 2 }; text: V3Expr; role?: 'label' | 'title' | 'body' | 'caption' | 'name' }
+  | { type: 'value'; typography?: V3Typography; /** Value ramp: Geist Light 24, 32 or 40. */ scale?: 's' | 'm' | 'l'; value: V3Expr; unit?: V3Expr; unitStyle?: 'compact'; unitTypography?: V3Typography; fallback?: string; digits?: V3Expr; fallbackDigits?: V3Expr; words?: { on?:string; off?:string; zero?:string }; format?: 'time' | 'day' | 'relativeDay' | 'relativeTime' | 'number'; allDay?: V3Expr }
   | { type: 'strip'; index: V3Expr }
   | ({ type: 'button'; args?: Record<string,V3Scalar>; value?: V3Ref; arg?: string; sendValue?: boolean; plain?: boolean; emphasis?:'accent'|'muted'|'subdued' } & Omit<Control,'value'|'arg'>)
   | { type:'image'; source:V3Ref; fallback:V3Node; label?:string }
@@ -84,7 +89,7 @@ export type V3Node = V3Common & (
 )
 /** What a history input asks for. The server negotiates it against the source and the kind's cap (doc 16). */
 export type V3HistoryRequest = { window: '6h' | '24h' | '7d' | 'localDay'; resolution: 'raw' | 'minute' | 'hour' | 'day'; maxItems: number }
-export type V3Layout = { footprint: string; surface?:'brand'; padding?:number; root: V3Node; ambient?: V3Node; interactive?: V3Node }
+export type V3Layout = { footprint: string; surface?:'brand'; padding?:number | V3Inset; /** Fills the whole tile under the content, ignoring the inset. */ backdrop?: V3Node; root: V3Node; ambient?: V3Node; interactive?: V3Node }
 export type V3Manifest = {
   formatVersion: 3
   key: string

@@ -65,6 +65,8 @@ export const icon = (name: NodeOf<'icon'>['name'], label?: string, size?: number
 export const text = (text: V3Expr, role: NodeOf<'text'>['role'] = 'body', typography?: NodeOf<'text'>['typography']): V3Node =>
   record({ type: 'text', text, role, ...(typography ? { typography } : {}) })
 export const label = (expr: V3Expr) => text(expr, 'label')
+/** Geist Mono 11 uppercase, secondary: a tile heading such as "INDOOR · 24 H". */
+export const caption = (expr: V3Expr) => text(expr, 'caption')
 export const value = (value: V3Expr, options: Omit<NodeOf<'value'>, 'type' | 'value'> = {}): V3Node =>
   record({ type: 'value', value, ...options })
 export const strip = (index: V3Expr): V3Node => record({ type: 'strip', index })
