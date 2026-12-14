@@ -9,6 +9,7 @@ const cabin = "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e12"
 const garage = "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e13"
 const storage = "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e14"
 const buses = "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e16"
+const nasFingerprint = Array.from({ length: 32 }, (_, index) => (index * 7 % 256).toString(16).toUpperCase().padStart(2, "0")).join(":")
 const resourceId = "b4ffb968-75ff-40f1-ad0f-621984ef9001"
 
 async function mockIntegrations(page: Page) {
@@ -37,7 +38,9 @@ async function mockIntegrations(page: Page) {
   ]
   // A module running on the Haku server (HAK-207): counters, refusals by host and its recent log lines.
   const runtime = {
-    running: true, location: { asked: "precise", approximate: false }, module: "satorusaka.sgbus", startedAt: "2026-12-15T00:05:12Z", lastRefreshAt: "2026-12-15T00:41:30Z",
+    running: true, location: { asked: "precise", approximate: false }, module: "satorusaka.sgbus",
+    trustedCertificates: [] as { origin: string; fingerprint: string }[],
+    untrustedCertificates: [{ origin: "https://192.168.1.40:5001", fingerprint: nasFingerprint, at: "2026-12-15T00:40:02Z" }], startedAt: "2026-12-15T00:05:12Z", lastRefreshAt: "2026-12-15T00:41:30Z",
     calls: { catalog: 1, refresh: 146, invoke: 0, message: 0 }, failedCalls: 2, budgetHits: 0, requests: 149, refused: 3,
     refusedBy: { "tracker.example.net": 3 }, bytesIn: 1_843_200, openConnections: 0, droppedMessages: 0,
     memory: { rss: 61_865_984, engineBytes: 4_194_304 },
@@ -94,6 +97,13 @@ async function mockIntegrations(page: Page) {
       item.name = body.name
       endpoints[item.id] = body.endpoint
       return ok({ ...item, status: body.credential ? "connecting" : item.status })
+    }
+    if (path.endsWith("/runtime/certificates")) {
+      const { origin, fingerprint } = route.request().postDataJSON()
+      const current = state.runtime as typeof runtime
+      const trusted = current.trustedCertificates.filter(entry => entry.origin !== origin).concat(fingerprint ? [{ origin, fingerprint }] : [])
+      state.runtime = { ...current, trustedCertificates: trusted, untrustedCertificates: current.untrustedCertificates.filter(entry => entry.origin !== origin) }
+      return ok({ items: trusted })
     }
     if (path.endsWith("/runtime/location")) {
       const location = { asked: "precise", approximate: route.request().postDataJSON().approximate }
@@ -283,8 +293,21 @@ test("a connection that runs extension code shows its status and recent log (HAK
   await expect(section.getByRole("switch", { name: "Use approximate location" })).toBeChecked()
   await capture(page, info, "K9b-runtime-approximate-location")
 
+  // A NAS on the home network uses a self-signed certificate: the Owner checks its fingerprint and trusts it.
+  await expect(section.getByText("uses a certificate Haku can’t verify", { exact: false })).toBeVisible()
+  await section.getByRole("button", { name: "Review certificate" }).click()
+  const trust = page.getByRole("dialog", { name: "Trust 192.168.1.40:5001?" })
+  await expect(trust.getByText(nasFingerprint)).toBeVisible()
+  await capture(page, info, "K9c-trust-device-certificate")
+  await trust.getByRole("button", { name: "Trust certificate" }).click()
+  await expect(trust).toHaveCount(0)
+  await expect(section.getByText(/^Trusted · SHA-256/)).toBeVisible()
+  await expect(section.getByRole("button", { name: "Review certificate" })).toHaveCount(0)
+  await section.getByRole("button", { name: "Remove trusted certificate for 192.168.1.40:5001" }).click()
+  await expect(section.getByText("Device certificates")).toHaveCount(0)
+
   // Not running: the connection is offline or the runtime is turned off.
-  state.runtime = { running: false, location: { asked: "coarse", approximate: false } }
+  state.runtime = { running: false, location: { asked: "coarse", approximate: false }, trustedCertificates: [] }
   await page.reload()
   await expect(section.getByText("Not running", { exact: true })).toBeVisible()
   await expect(section.getByRole("list", { name: "Recent log, newest first" })).toHaveCount(0)

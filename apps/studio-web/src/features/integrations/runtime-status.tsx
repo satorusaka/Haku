@@ -1,8 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import type { ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
 import { studioApi, type Integration, type IntegrationRuntime } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { Switch } from "@/components/ui/switch"
+import { Button } from "@/components/ui/button"
+import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
+import { useMediaQuery } from "@/shell/use-media-query"
 import { DetailRow, DetailSection } from "@/components/haku/detail-section"
 import { bytes } from "@/features/extensions/runtime-permissions"
 import { StatusBadge } from "@/shell/status-badge"
@@ -33,7 +36,10 @@ export function RuntimeStatusSection({ integration, compact }: { integration: In
   if (!runtime) return null
   return <DetailSection title="Extension code" compact={compact}>
     {status.data ? <RuntimeRows status={status.data} enabled={integration.enabled}
-      location={<LocationRow integration={integration} location={status.data.location} />} /> : <dl><DetailRow label="State">{status.isError ? "Unavailable" : "Loading…"}</DetailRow></dl>}
+      location={<>
+        <LocationRow integration={integration} location={status.data.location} />
+        <CertificateRows integration={integration} status={status.data} />
+      </>} /> : <dl><DetailRow label="State">{status.isError ? "Unavailable" : "Loading…"}</DetailRow></dl>}
     <p className="px-4 py-3 text-sm text-haku-secondary">
       This connection runs its extension’s code on your Haku server, inside a sandbox. To stop it, disable the connection.
     </p>
@@ -110,5 +116,68 @@ function LocationRow({ integration, location }: { integration: Integration; loca
         : "The extension asked for your home’s exact location. Turn this on to give it one rounded to about 1 km. It restarts to apply the change."}</p>
       {change.isError && <p role="alert" className="mt-1 text-sm text-destructive-foreground">{problemMessage(change.error)}</p>}
     </div>}
+  </div>
+}
+
+const shortFingerprint = (fingerprint: string) => `${fingerprint.slice(0, 11)}…${fingerprint.slice(-11)}`
+const hostOf = (origin: string) => origin.replace(/^https:\/\//, "")
+
+/**
+ * Local devices with self-signed certificates (ADR-041, HAK-207). Haku refuses a certificate it can't verify and lists
+ * it here; the Owner checks the fingerprint against the device and trusts it for this connection. The module only ever
+ * reaches devices at the address the Owner typed, so trusting one can't open anything else.
+ */
+function CertificateRows({ integration, status }: { integration: Integration; status: IntegrationRuntime }) {
+  const client = useQueryClient()
+  const phone = useMediaQuery("(width < 768px)")
+  const [confirming, setConfirming] = useState<{ origin: string; fingerprint: string } | null>(null)
+  const [open, setOpen] = useState(false)
+  const trigger = useRef<HTMLButtonElement | null>(null)
+  const change = useMutation({
+    mutationFn: ({ origin, fingerprint }: { origin: string; fingerprint: string | null }) =>
+      studioApi.setIntegrationRuntimeCertificate(integration.id, origin, fingerprint),
+    onSuccess: () => {
+      setOpen(false)
+      void client.invalidateQueries({ queryKey: integrationKeys.runtime(integration.id) })
+      void client.invalidateQueries({ queryKey: integrationKeys.detail(integration.id) })
+    },
+  })
+  const untrusted = status.running ? status.untrustedCertificates : []
+  if (!untrusted.length && !status.trustedCertificates.length) return null
+  return <div className="border-t border-haku-divider-subtle px-4 py-3">
+    <h3 className="text-sm text-haku-primary">Device certificates</h3>
+    <ul className="mt-2 grid gap-3">
+      {untrusted.map(entry => <li key={entry.origin} className="grid gap-1">
+        <p className="text-sm text-haku-secondary"><span className="font-mono text-haku-primary">{hostOf(entry.origin)}</span> uses a certificate Haku can’t verify, so the extension can’t reach it.</p>
+        <p className="font-mono text-xs text-haku-tertiary">SHA-256 {shortFingerprint(entry.fingerprint)}</p>
+        <div><Button variant="outline" size="sm" onClick={event => { trigger.current = event.currentTarget; setConfirming(entry); setOpen(true) }}>
+          Review certificate
+        </Button></div>
+      </li>)}
+      {status.trustedCertificates.map(entry => <li key={entry.origin} className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="font-mono text-sm wrap-anywhere text-haku-primary">{hostOf(entry.origin)}</p>
+          <p className="font-mono text-xs text-haku-tertiary">Trusted · SHA-256 {shortFingerprint(entry.fingerprint)}</p>
+        </div>
+        <Button variant="ghost" size="sm" disabled={change.isPending} aria-label={`Remove trusted certificate for ${hostOf(entry.origin)}`}
+          onClick={() => change.mutate({ origin: entry.origin, fingerprint: null })}>Remove</Button>
+      </li>)}
+    </ul>
+    {change.isError && !open && <p role="alert" className="mt-2 text-sm text-destructive-foreground">{problemMessage(change.error)}</p>}
+    {confirming && <ResponsiveOverlay phone={phone} open={open} onOpenChange={next => { if (!change.isPending) setOpen(next) }}
+      onOpenChangeComplete={next => { if (!next) { setConfirming(null); change.reset() } }} finalFocus={() => trigger.current}
+      title={`Trust ${hostOf(confirming.origin)}?`}
+      description="Only trust this certificate if it’s your device’s own. Compare the fingerprint with the one in the device’s settings or its certificate page."
+      footer={<>
+        <Button variant="ghost" disabled={change.isPending} onClick={() => setOpen(false)}>Cancel</Button>
+        <Button variant="jade" loading={change.isPending} onClick={() => change.mutate(confirming)}>Trust certificate</Button>
+      </>}>
+      <dl className="grid gap-1">
+        <dt className="text-sm text-haku-secondary">SHA-256 fingerprint</dt>
+        <dd className="font-mono text-sm leading-6 wrap-anywhere text-haku-primary">{confirming.fingerprint}</dd>
+      </dl>
+      <p className="mt-3 text-sm text-haku-secondary">The extension restarts and connects to this device. If the device’s certificate changes later, Haku refuses it again until you trust the new one.</p>
+      {change.isError && <p role="alert" className="mt-2 text-sm text-destructive-foreground">{problemMessage(change.error)}</p>}
+    </ResponsiveOverlay>}
   </div>
 }

@@ -47,6 +47,8 @@ type Connection = {
   persistent?: boolean
   /** The Owner chose approximate location for this connection, whatever the module asks for (HAK-207). */
   runtimeLocation?: 'coarse'
+  /** Device certificates the Owner trusted for this connection, SHA-256 by origin such as https://192.168.1.20:5001. */
+  runtimeCertificates?: Record<string, string>
 }
 /** What the status page shows for a runtime connection (HAK-207). Counts are since the module last started. */
 export type RuntimeStatus = {
@@ -62,6 +64,8 @@ export type RuntimeStatus = {
   bytesIn: number
   openConnections: number
   droppedMessages: number
+  /** Device certificates refused because the Owner hasn't trusted them, newest per origin. */
+  untrustedCertificates: { origin: string; fingerprint: string; at: string }[]
   memory: { rss: number; engineBytes: number } | null
   logs: { at: string; level: string; message: string }[]
 }
@@ -219,7 +223,7 @@ export async function connectRuntimeModule(
       const persist = saved ? (key: string, value: string | null) => saved.write(connection.integrationId, key, value) : undefined
       runner = await startRunner({
         code: definition.code, runtime: grantedRuntime(definition.runtime, connection.runtimeLocation), values: connection.context?.settings ?? {},
-        household: connection.context?.household ?? null, trustedCertificates: definition.trustedCertificates,
+        household: connection.context?.household ?? null, trustedCertificates: { ...definition.trustedCertificates, ...connection.runtimeCertificates },
         reservedHosts: options.runtimeReservedHosts, store, persist, onConnectionEvent: queue, onLog: log, ...options.runtimeTesting,
       })
       signal.throwIfAborted()
@@ -280,7 +284,9 @@ export async function connectRuntimeModule(
       return {
         module: definition.name, startedAt, lastRefreshAt, calls: { ...calls }, failedCalls, budgetHits,
         requests: stats?.requests ?? 0, refused: stats?.refused ?? 0, refusedBy: { ...stats?.refusedBy }, bytesIn: stats?.bytesIn ?? 0,
-        openConnections: runner?.connections.open ?? 0, droppedMessages: droppedTotal, memory: memory ?? null, logs: [...logs],
+        openConnections: runner?.connections.open ?? 0, droppedMessages: droppedTotal,
+        untrustedCertificates: [...runner?.broker.devices.untrusted ?? []].map(([origin, seen]) => ({ origin, ...seen }))
+          .filter(entry => connection.runtimeCertificates?.[entry.origin] !== entry.fingerprint), memory: memory ?? null, logs: [...logs],
       }
     },
   }

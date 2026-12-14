@@ -24,6 +24,7 @@ import {
   v1IntegrationConnectionSchema,
   v1IntegrationRuntimeSchema,
   v1IntegrationRuntimeLocationSchema,
+  v1IntegrationRuntimeCertificatePageSchema,
   v1IntegrationSchema,
   v1IntegrationTestSchema,
   v1IntegrationWriteImpactPageSchema,
@@ -207,6 +208,9 @@ export const studioApi = {
   /** Owner only. A runtime module's live counters and recent log lines; 404 for other connections. */
   integrationRuntime: (id: string, signal?: AbortSignal) => apiV1(`${integrationPath(id)}/runtime`, v1IntegrationRuntimeSchema, { signal }),
   /** Owner only. Gives the module an approximate location (about 1 km) when it asks for a precise one; it restarts. */
+  /** Owner only. Trusts a local device's certificate for this connection, or forgets it with a null fingerprint; it restarts. */
+  setIntegrationRuntimeCertificate: (id: string, origin: string, fingerprint: string | null) =>
+    apiV1(`${integrationPath(id)}/runtime/certificates`, v1IntegrationRuntimeCertificatePageSchema, { method: "PUT", body: { origin, fingerprint } }),
   setIntegrationRuntimeLocation: (id: string, approximate: boolean) =>
     apiV1(`${integrationPath(id)}/runtime/location`, v1IntegrationRuntimeLocationSchema, { method: "PUT", body: { approximate } }),
   /** Leave out the credential to keep the stored one. A new endpoint needs it again; a name-only change keeps the live connection. */

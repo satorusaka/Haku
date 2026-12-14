@@ -154,7 +154,9 @@ test('local devices: the typed address only, a trusted certificate, secrets in t
   assert.equal((await ask(net, { url: `${origin}/stats` })).status, 200, 'the session cookie goes back to the device')
   assert.match((await ask(net, { url: `${origin}/login`, method: 'POST', body: handle('apiKey') })).error, /can't be sent/)
   assert.match((await ask(net, { url: `https://nas.lan:${nas.port + 1}/` })).error, /not allowed/, 'another port is another origin')
-  assert.match((await ask(broker({ trustedCertificates: {} }), { url: `${origin}/stats` })).error, /isn't trusted \(SHA-256/)
+  const untrusting = broker({ trustedCertificates: {} })
+  assert.match((await ask(untrusting, { url: `${origin}/stats` })).error, /isn't trusted \(SHA-256/)
+  assert.equal(untrusting.devices.untrusted.get(origin)?.fingerprint, fingerprint(), 'Studio can offer to trust the refused certificate')
   const reserved = broker({ reservedHosts: new Set(['nas.lan']) })
   assert.match((await ask(reserved, { url: `${origin}/stats` })).error, /reserved for Haku/)
   const plainHttp = runtimeDeclarationSchema.parse({ local: [{ setting: 'address', protocols: ['http'], purpose: 'x' }], settings: [{ key: 'address' }] })
@@ -241,12 +243,14 @@ test('a runtime module becomes a connection: catalog, reports, actions and the s
     },
     invoke: async (ctx, request) => request.action === 'press' ? 'accepted' : 'declined',
   }`
-  const registry = new Map([['nas', { name: 'nas', code, runtime: runtime(), trustedCertificates: { [`https://nas.lan:${nas.port}`]: fingerprint() } }]])
+  // The Owner trusted the device's certificate on this connection, not in the registry.
+  const registry = new Map([['nas', { name: 'nas', code, runtime: runtime(), trustedCertificates: {} }]])
   const updates = []
   let rejected = 0
   const session = await connectRuntimeModule({
     integrationId: randomUUID(), generation: randomUUID(), endpoint: 'haku-runtime://nas', capabilities: v2StandardCapabilities,
     onRejected: count => { rejected += count }, context: { settings: values() },
+    runtimeCertificates: { [`https://nas.lan:${nas.port}`]: fingerprint() },
   }, async update => { updates.push(update) }, { runtimeModules: registry, runtimeTesting: { ...fixtures(), refreshMs: 50 } })
   const deadline = Date.now() + 10_000
   while (updates.filter(update => update.type === 'observations').length < 2 && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 20))
@@ -257,6 +261,7 @@ test('a runtime module becomes a connection: catalog, reports, actions and the s
   assert.ok(status.refusedBy['tracker.example.net'] >= 2, 'refusals are counted by host')
   assert.ok(status.logs.some(line => line.level === 'warn' && line.message === 'beacon refused'))
   assert.equal(JSON.stringify(status).includes('sentinel'), false, 'no secret value in the status')
+  assert.deepEqual(status.untrustedCertificates, [], 'a trusted certificate is not offered again')
   session.close()
   assert.equal(await session.closed, 'stopped')
   const ready = updates.find(update => update.type === 'ready')

@@ -382,13 +382,49 @@ export function createIntegrationLifecycle(
      */
     async runtimeLocation(id: string) {
       const { rows: [row] } = await pool.query<{ endpoint: string; extensionId: string | null; location: 'coarse' | null }>(`
-        SELECT endpoint, extension_id AS "extensionId", runtime_location AS location
+        SELECT endpoint, extension_id AS "extensionId", to_jsonb(integrations) ->> 'runtime_location' AS location
         FROM haku_v1.integrations WHERE id = $1 AND kind = 'external' AND retired_at IS NULL
       `, [id])
       if (!row || !isRuntimeEndpoint(row.endpoint)) return undefined
       const name = URL.parse(row.endpoint)?.hostname ?? ''
       const definition = await readRuntimeModule(pool, row.endpoint, row.extensionId) ?? socketOptions?.runtimeModules?.get(name)
       return { asked: definition?.runtime.household ?? 'none', approximate: row.location === 'coarse' }
+    },
+    /** Device certificates the Owner trusted for a runtime connection, by origin. */
+    async runtimeCertificates(id: string): Promise<Record<string, string>> {
+      const { rows: [row] } = await pool.query<{ certificates: Record<string, string> | null }>(`
+        SELECT to_jsonb(integrations) -> 'runtime_certificates' AS certificates FROM haku_v1.integrations WHERE id = $1 AND retired_at IS NULL
+      `, [id])
+      return row?.certificates ?? {}
+    },
+    /**
+     * Trusts a local device's certificate for a runtime connection, or forgets it when fingerprint is null, and restarts
+     * the module. Haku only reaches devices at the address the Owner typed; this lets a self-signed one's handshake pass.
+     */
+    async setRuntimeCertificate(id: string, origin: string, fingerprint: string | null, audit: AuditActor) {
+      const changed_ = await inV1Transaction(pool, async db => {
+        const { rows: [row] } = await db.query<{ certificates: Record<string, string> | null }>(`
+          SELECT to_jsonb(integrations) -> 'runtime_certificates' AS certificates FROM haku_v1.integrations
+          WHERE id = $1 AND retired_at IS NULL FOR UPDATE
+        `, [id])
+        if (!row) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+        const certificates = { ...row.certificates }
+        if ((certificates[origin] ?? null) === fingerprint) return false
+        if (fingerprint) certificates[origin] = fingerprint
+        else delete certificates[origin]
+        if (Object.keys(certificates).length > 16) throw new V1Problem(409, 'TOO_MANY_CERTIFICATES', 'Conflict')
+        await db.query(`
+          UPDATE haku_v1.integrations SET runtime_certificates = $2,
+            status = CASE WHEN enabled THEN 'connecting' ELSE status END, connection_generation = NULL, catalog_sequence = 0
+          WHERE id = $1
+        `, [id, Object.keys(certificates).length ? JSON.stringify(certificates) : null])
+        await recordAudit(db, audit, fingerprint ? 'integration.certificate-trust' : 'integration.certificate-forget', [id])
+        return true
+      })
+      if (changed_) {
+        changed(id)
+        wake(id)
+      }
     },
     /** Lowers, or restores, the location a runtime connection's module gets, and restarts it so the change applies. */
     async setRuntimeLocation(id: string, approximate: boolean, audit: AuditActor) {

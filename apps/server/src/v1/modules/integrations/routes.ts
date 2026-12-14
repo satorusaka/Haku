@@ -17,6 +17,14 @@ const params = z.strictObject({ integrationId: z.uuid().toLowerCase() })
 const writePolicyInput = z.strictObject({ allowDeviceControl: z.boolean() })
 const enabledInput = z.strictObject({ enabled: z.boolean() })
 const runtimeLocationInput = z.strictObject({ approximate: z.boolean() })
+// An origin is https://host:port exactly, as Studio shows it for a refused certificate.
+const runtimeCertificateInput = z.strictObject({
+  origin: z.string().max(300).refine(value => {
+    const url = URL.parse(value)
+    return url?.protocol === 'https:' && `${url.protocol}//${url.host}` === value
+  }),
+  fingerprint: z.string().regex(/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/).nullable(),
+})
 const credentialInput = z.strictObject({ credential: integrationCredentialSchema })
 // An external adapter may provide the capabilities of one installed extension, fixed for the connection's life (ADR-031).
 const testInput = integrationConfigurationSchema.extend({
@@ -91,7 +99,18 @@ export function registerIntegrationRoutes(app: FastifyInstance, pool: Pool, curs
     if (current.kind === 'http-json' || !current.endpoint?.startsWith('haku-runtime://')) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
     const [status, location] = await Promise.all([lifecycle.runtimeStatus(integrationId), lifecycle.runtimeLocation(integrationId)])
     if (!location) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
-    return status ? { running: true, ...status, location } : { running: false, location }
+    const trusted = Object.entries(await lifecycle.runtimeCertificates(integrationId)).map(([origin, fingerprint]) => ({ origin, fingerprint }))
+    return status ? { running: true, ...status, location, trustedCertificates: trusted } : { running: false, location, trustedCertificates: trusted }
+  })
+
+  // Trust, or forget, a local device's self-signed certificate for a connection that runs extension code (HAK-207).
+  app.put('/api/v1/integrations/:integrationId/runtime/certificates', { bodyLimit: 4096 }, async request => {
+    const owner = await requireOwner(pool, request)
+    const { integrationId } = validate(params, request.params)
+    const { origin, fingerprint } = validate(runtimeCertificateInput, request.body)
+    if (!await lifecycle.runtimeLocation(integrationId)) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+    await lifecycle.setRuntimeCertificate(integrationId, origin, fingerprint, humanAudit(owner, request.id))
+    return { items: Object.entries(await lifecycle.runtimeCertificates(integrationId)).map(([key, value]) => ({ origin: key, fingerprint: value })) }
   })
 
   // The Owner may give a module that asks for a precise location only an approximate one (about 1 km) (ADR-041, HAK-207).

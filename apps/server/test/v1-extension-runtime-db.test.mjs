@@ -185,6 +185,20 @@ test(`a runtime module ${installed ? 'shipped in an installed release' : 'from t
   assert.deepEqual((await waitFor(async () => { const state = await report(); return state.value?.lat === 1.35 && state })).value, { stop: '59009', starts: 2, lat: 1.35 })
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM haku_v1.audit_history WHERE action = 'integration.runtime-location'")).rows[0].n, 1)
 
+  // The Owner can trust a local device's self-signed certificate for this connection, and forget it again.
+  const pin = Array.from({ length: 32 }, () => 'AB').join(':')
+  assert.deepEqual(status.trustedCertificates, [])
+  assert.deepEqual(status.untrustedCertificates, [])
+  await owner('PUT', `/integrations/${created.id}/runtime/certificates`, { origin: 'https://192.168.1.40:5001/', fingerprint: pin }, 400)
+  await owner('PUT', `/integrations/${created.id}/runtime/certificates`, { origin: 'http://192.168.1.40:5001', fingerprint: pin }, 400)
+  assert.deepEqual(await owner('PUT', `/integrations/${created.id}/runtime/certificates`, { origin: 'https://192.168.1.40:5001', fingerprint: pin }),
+    { items: [{ origin: 'https://192.168.1.40:5001', fingerprint: pin }] })
+  assert.deepEqual((await owner('GET', `/integrations/${created.id}/runtime`)).trustedCertificates, [{ origin: 'https://192.168.1.40:5001', fingerprint: pin }])
+  assert.deepEqual(await owner('PUT', `/integrations/${created.id}/runtime/certificates`, { origin: 'https://192.168.1.40:5001', fingerprint: null }), { items: [] })
+  assert.equal((await pool.query("SELECT runtime_certificates FROM haku_v1.integrations WHERE id = $1", [created.id])).rows[0].runtime_certificates, null)
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM haku_v1.audit_history WHERE action LIKE 'integration.certificate-%'")).rows[0].n, 2)
+  await waitFor(async () => (await owner('GET', `/integrations/${created.id}`)).status === 'ready')
+
   // Values are sealed at rest.
   const { rows: stored } = await pool.query('SELECT key, envelope, bytes FROM haku_v1.runtime_module_store WHERE integration_id = $1 ORDER BY key', [created.id])
   assert.deepEqual(stored.map(row => row.key), ['starts', 'token'])
@@ -192,10 +206,11 @@ test(`a runtime module ${installed ? 'shipped in an installed release' : 'from t
   assert.equal(stored.some(row => row.envelope.includes('cached-session-token')), false)
 
   // A server restart keeps the store.
+  const before = (await waitFor(async () => { const state = await report(); return state.value?.starts && state })).value.starts
   await lifecycle.close()
   lifecycle = createIntegrationLifecycle(pool, key, options)
   await lifecycle.start()
-  assert.deepEqual((await waitFor(async () => { const state = await report(); return state.value?.starts === 3 && state })).value, { stop: '59009', starts: 3, lat: 1.35 })
+  assert.deepEqual((await waitFor(async () => { const state = await report(); return state.value?.starts === before + 1 && state })).value, { stop: '59009', starts: before + 1, lat: 1.35 })
 
   // Retiring the connection deletes its store.
   await owner('DELETE', `/integrations/${created.id}`, undefined, 204)
