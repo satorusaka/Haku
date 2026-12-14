@@ -16,6 +16,7 @@ import { listIntegrations, readIntegration, readIntegrationConfiguration, readIn
 const params = z.strictObject({ integrationId: z.uuid().toLowerCase() })
 const writePolicyInput = z.strictObject({ allowDeviceControl: z.boolean() })
 const enabledInput = z.strictObject({ enabled: z.boolean() })
+const runtimeLocationInput = z.strictObject({ approximate: z.boolean() })
 const credentialInput = z.strictObject({ credential: integrationCredentialSchema })
 // An external adapter may provide the capabilities of one installed extension, fixed for the connection's life (ADR-031).
 const testInput = integrationConfigurationSchema.extend({
@@ -88,8 +89,19 @@ export function registerIntegrationRoutes(app: FastifyInstance, pool: Pool, curs
     const { integrationId } = validate(params, request.params)
     const current = await readIntegrationConfiguration(pool, integrationId)
     if (current.kind === 'http-json' || !current.endpoint?.startsWith('haku-runtime://')) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
-    const status = await lifecycle.runtimeStatus(integrationId)
-    return status ? { running: true, ...status } : { running: false }
+    const [status, location] = await Promise.all([lifecycle.runtimeStatus(integrationId), lifecycle.runtimeLocation(integrationId)])
+    if (!location) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+    return status ? { running: true, ...status, location } : { running: false, location }
+  })
+
+  // The Owner may give a module that asks for a precise location only an approximate one (about 1 km) (ADR-041, HAK-207).
+  app.put('/api/v1/integrations/:integrationId/runtime/location', { bodyLimit: 4096 }, async request => {
+    const owner = await requireOwner(pool, request)
+    const { integrationId } = validate(params, request.params)
+    const { approximate } = validate(runtimeLocationInput, request.body)
+    if (!await lifecycle.runtimeLocation(integrationId)) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+    await lifecycle.setRuntimeLocation(integrationId, approximate, humanAudit(owner, request.id))
+    return lifecycle.runtimeLocation(integrationId)
   })
 
   app.put('/api/v1/integrations/:integrationId/credential', { bodyLimit: 32768 }, async request => {

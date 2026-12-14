@@ -23,6 +23,7 @@ import {
   v1IntegrationPageSchema,
   v1IntegrationConnectionSchema,
   v1IntegrationRuntimeSchema,
+  v1IntegrationRuntimeLocationSchema,
   v1IntegrationSchema,
   v1IntegrationTestSchema,
   v1IntegrationWriteImpactPageSchema,
@@ -205,6 +206,9 @@ export const studioApi = {
   integrationConnection: (id: string, signal?: AbortSignal) => apiV1(`${integrationPath(id)}/connection`, v1IntegrationConnectionSchema, { signal }),
   /** Owner only. A runtime module's live counters and recent log lines; 404 for other connections. */
   integrationRuntime: (id: string, signal?: AbortSignal) => apiV1(`${integrationPath(id)}/runtime`, v1IntegrationRuntimeSchema, { signal }),
+  /** Owner only. Gives the module an approximate location (about 1 km) when it asks for a precise one; it restarts. */
+  setIntegrationRuntimeLocation: (id: string, approximate: boolean) =>
+    apiV1(`${integrationPath(id)}/runtime/location`, v1IntegrationRuntimeLocationSchema, { method: "PUT", body: { approximate } }),
   /** Leave out the credential to keep the stored one. A new endpoint needs it again; a name-only change keeps the live connection. */
   updateIntegration: (id: string, body: { kind: ConnectionKind; name: string; endpoint: string; credential?: string; settings?: Record<string, string> }) =>
     apiV1(integrationPath(id), v1IntegrationSchema, { method: "PUT", body }),

@@ -70,12 +70,12 @@ export async function beginCatalogConnection(db: PoolClient, cipher: CredentialC
   const generation = randomUUID()
   const { rows: [connection] } = await db.query<{
     kind: IntegrationKind; endpoint: string; secret_envelope: string; provider_instance_id: string | null
-    extension_id: string | null; allow_private_endpoint: boolean; settings_envelope: string | null
+    extension_id: string | null; allow_private_endpoint: boolean; settings_envelope: string | null; runtime_location: 'coarse' | null
   }>(`
     UPDATE haku_v1.integrations SET connection_generation = $2, catalog_sequence = 0, status = 'connecting'
     WHERE id = $1 AND enabled AND retired_at IS NULL
     RETURNING kind, endpoint, secret_envelope, provider_instance_id, extension_id, allow_private_endpoint,
-      to_jsonb(integrations) ->> 'settings_envelope' AS settings_envelope
+      to_jsonb(integrations) ->> 'settings_envelope' AS settings_envelope, to_jsonb(integrations) ->> 'runtime_location' AS runtime_location
   `, [integrationId, generation])
   if (!connection) return null
   let connector: V1JsonConnector | undefined
@@ -93,6 +93,7 @@ export async function beginCatalogConnection(db: PoolClient, cipher: CredentialC
     kind: connection.kind,
     endpoint: connection.endpoint,
     providerInstanceId: connection.provider_instance_id,
+    runtimeLocation: connection.runtime_location ?? undefined,
     credential: cipher.open(integrationId, connection.secret_envelope),
     settings: connection.settings_envelope
       ? JSON.parse(cipher.open(integrationId, connection.settings_envelope, 'settings')) as Record<string, string> : undefined,

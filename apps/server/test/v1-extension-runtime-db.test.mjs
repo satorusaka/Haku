@@ -22,7 +22,7 @@ const jsonBytes = value => Buffer.from(JSON.stringify(value))
 const fromFile = bytes => ({ type: 'file', size: bytes.length, encoding: 'base64', content: bytes.toString('base64') })
 const arrivals = {
   name: 'example.buses.arrivals.v1',
-  report: { type: 'object', required: ['stop', 'starts'], properties: { stop: { type: 'string', maxLength: 64 }, starts: { type: 'number' } } },
+  report: { type: 'object', required: ['stop', 'starts'], properties: { stop: { type: 'string', maxLength: 64 }, starts: { type: 'number' }, lat: { type: 'number' } } },
   actions: {},
 }
 
@@ -37,7 +37,7 @@ const code = `globalThis.__module = {
   },
   refresh: async (ctx, keys) => {
     const starts = await ctx.store.get('starts');
-    return keys.map(key => ({ key, capability: 'example.buses.arrivals.v1', value: { stop: key, starts } }));
+    return keys.map(key => ({ key, capability: 'example.buses.arrivals.v1', value: { stop: key, starts, lat: ctx.household?.latitude ?? 0 } }));
   },
 }`
 
@@ -52,7 +52,7 @@ function githubFixture(repository, installed) {
     adapter: { household: true, settings: [{ key: 'accountKey', label: 'Account key', secret: true }] },
     ...(installed ? { runtime: {
       module: { path: 'runtime/module.js', sha256: sha256(moduleBytes) }, refreshSeconds: 15,
-      location: { precision: 'coarse', purpose: 'Finds the bus stops near home.' },
+      location: { precision: 'precise', purpose: 'Finds the bus stops near home.' },
     } } : {}),
   }
   if (installed) files.set(`/repos/${repository}/contents/runtime/module.js?ref=${sha}`, fromFile(moduleBytes))
@@ -96,7 +96,7 @@ test(`a runtime module ${installed ? 'shipped in an installed release' : 'from t
 
   const key = randomBytes(32)
   const runtimeModules = installed ? undefined : new Map([['buses', { name: 'buses', code, trustedCertificates: {}, runtime: runtimeDeclarationSchema.parse({
-    household: 'coarse', settings: [{ key: 'accountKey', secret: true }], refreshSeconds: 15,
+    household: 'precise', settings: [{ key: 'accountKey', secret: true }], refreshSeconds: 15,
   }) }]])
   const options = { runtimeModules }
   lifecycle = createIntegrationLifecycle(pool, key, options)
@@ -155,6 +155,7 @@ test(`a runtime module ${installed ? 'shipped in an installed release' : 'from t
   }
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM haku_v1.runtime_module_store')).rows[0].n, 0, 'a test keeps no store')
 
+  await owner('PUT', '/household/location', { label: 'Home', latitude: 1.35214, longitude: 103.81987, timeZone: 'Asia/Singapore' })
   const created = await owner('POST', '/integrations', config, 201)
   await waitFor(async () => (await owner('GET', `/integrations/${created.id}`)).status === 'ready')
   const resources = await owner('GET', `/integrations/${created.id}/resources`)
@@ -166,7 +167,7 @@ test(`a runtime module ${installed ? 'shipped in an installed release' : 'from t
       JOIN haku_v1.resources AS resource ON resource.integration_id = integration.id WHERE integration.id = $1`, [created.id])
     return lifecycle.observations.read(created.id, row.generation, row.resource, arrivals.name, true)
   }
-  assert.deepEqual((await waitFor(async () => { const state = await report(); return state.value && state })).value, { stop: '59009', starts: 1 })
+  assert.deepEqual((await waitFor(async () => { const state = await report(); return state.value && state })).value, { stop: '59009', starts: 1, lat: 1.35214 })
 
   // The Owner's status page reads the live module's counters and its own log lines.
   const status = await owner('GET', `/integrations/${created.id}/runtime`)
@@ -178,6 +179,12 @@ test(`a runtime module ${installed ? 'shipped in an installed release' : 'from t
   assert.deepEqual(status.logs.map(line => [line.level, line.message]), [['info', 'listed 1 stop']])
   assert.ok(status.memory === null || status.memory.rss > 0)
 
+  // The Owner can give a module that asks for a precise location an approximate one; it restarts with it.
+  assert.deepEqual(status.location, { asked: 'precise', approximate: false })
+  assert.deepEqual(await owner('PUT', `/integrations/${created.id}/runtime/location`, { approximate: true }), { asked: 'precise', approximate: true })
+  assert.deepEqual((await waitFor(async () => { const state = await report(); return state.value?.lat === 1.35 && state })).value, { stop: '59009', starts: 2, lat: 1.35 })
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM haku_v1.audit_history WHERE action = 'integration.runtime-location'")).rows[0].n, 1)
+
   // Values are sealed at rest.
   const { rows: stored } = await pool.query('SELECT key, envelope, bytes FROM haku_v1.runtime_module_store WHERE integration_id = $1 ORDER BY key', [created.id])
   assert.deepEqual(stored.map(row => row.key), ['starts', 'token'])
@@ -188,7 +195,7 @@ test(`a runtime module ${installed ? 'shipped in an installed release' : 'from t
   await lifecycle.close()
   lifecycle = createIntegrationLifecycle(pool, key, options)
   await lifecycle.start()
-  assert.deepEqual((await waitFor(async () => { const state = await report(); return state.value?.starts === 2 && state })).value, { stop: '59009', starts: 2 })
+  assert.deepEqual((await waitFor(async () => { const state = await report(); return state.value?.starts === 3 && state })).value, { stop: '59009', starts: 3, lat: 1.35 })
 
   // Retiring the connection deletes its store.
   await owner('DELETE', `/integrations/${created.id}`, undefined, 204)

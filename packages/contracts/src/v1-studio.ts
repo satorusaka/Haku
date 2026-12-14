@@ -81,10 +81,12 @@ export const v1IntegrationConnectionSchema = z.object({
   settings: z.record(z.string().max(32), z.union([z.object({ set: z.boolean() }), z.object({ value: z.string().max(512).nullable() })])).optional(),
 })
 /** Owner-only diagnostics for a connection that runs an extension's code on the Haku server (HAK-207). */
+/** What location a runtime module asks for, and whether the Owner lowered it to approximate (about 1 km). */
+export const v1IntegrationRuntimeLocationSchema = z.object({ asked: z.enum(['none', 'coarse', 'precise']), approximate: z.boolean() })
 export const v1IntegrationRuntimeSchema = z.union([
-  z.object({ running: z.literal(false) }),
+  z.object({ running: z.literal(false), location: v1IntegrationRuntimeLocationSchema }),
   z.object({
-    running: z.literal(true), module: z.string().max(256), startedAt: date, lastRefreshAt: date.nullable(),
+    running: z.literal(true), location: v1IntegrationRuntimeLocationSchema, module: z.string().max(256), startedAt: date, lastRefreshAt: date.nullable(),
     calls: z.object({ catalog: count, refresh: count, invoke: count, message: count }),
     failedCalls: count, budgetHits: count, requests: count, refused: count,
     refusedBy: z.record(z.string().max(253), count), bytesIn: count, openConnections: count, droppedMessages: count,
