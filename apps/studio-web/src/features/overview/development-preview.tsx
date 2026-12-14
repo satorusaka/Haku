@@ -1,4 +1,4 @@
-import { assetSource } from '../../../../../dev/v3/assets.ts'
+import { assetSource } from '@haku/browser/v3'
 import { useEffect, useState } from "react"
 import { type Connection, fixtureEnvironment, type Revision } from "@haku/browser/v3"
 import { WidgetV3 } from "@haku/renderer-react/v3"

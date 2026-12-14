@@ -1,4 +1,4 @@
-import { assetSource } from '../../../dev/v3/assets.ts'
+import { assetSource } from '@haku/browser/v3'
 // Only imported in the isolated v3 development mode. No pairing or live device adapter.
 import { useEffect, useState, useRef, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'

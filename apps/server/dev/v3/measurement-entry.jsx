@@ -1,4 +1,4 @@
-import { assetSource } from '../../../../dev/v3/assets.ts'
+import { assetSource } from '../../../../packages/browser/src/v3/dev-assets.ts'
 // Bundled from trusted source into the local measurement worker. No author code is evaluated.
 import React from 'react'
 import { createRoot } from 'react-dom/client'

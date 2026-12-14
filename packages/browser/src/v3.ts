@@ -131,3 +131,4 @@ export async function offlineSnapshot() {
   const session = await createSession(hello, registry)
   return { session, revision: await session.checkRevision(revision) }
 }
+export { assetSource } from './v3/dev-assets.ts'

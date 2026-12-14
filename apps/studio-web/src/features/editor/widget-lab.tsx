@@ -1,4 +1,4 @@
-import { assetSource } from '../../../../../dev/v3/assets.ts'
+import { assetSource } from '@haku/browser/v3'
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { connect, fixtureEnvironment, documentMinuteClock, type Artifact, type Connection, type Resource } from "@haku/browser/v3"
 import { WidgetV3, sceneClockDemand } from "@haku/renderer-react/v3"
