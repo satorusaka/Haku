@@ -1,0 +1,67 @@
+// Chart builders (HAK-228, Widget Framework doc 17). They only construct JSON; scales, layout and drawing belong to the
+// host. Marks live under `plot` so they never clash with scene marks such as line or rect.
+import type {
+  V3Chart, V3ChartLinear, V3ChartMark, V3ChartScales, V3ChartStat, V3HistoryRequest, V3Node, V3Ref, V3ScenePaint,
+} from '@haku/contracts/v3'
+import { record } from './sources.ts'
+
+export type { V3Chart, V3ChartMark, V3ChartScales, V3HistoryRequest }
+type HistoryCapability = 'history.sample.v1' | 'history.envelope.v1' | 'history.delta.v1' | 'history.state.v1'
+const lists = { 'history.sample.v1': 'samples', 'history.envelope.v1': 'buckets', 'history.delta.v1': 'buckets', 'history.state.v1': 'intervals' } as const
+
+/**
+ * A history input: the capability says which kind of evidence it is, the request says which window, resolution and how
+ * many items the widget needs. `series` is the bound list to hand to a chart.
+ */
+export function historyInput<const Alias extends string, const C extends HistoryCapability>(alias: Alias, capability: C, history: V3HistoryRequest) {
+  return { alias, capability, optional: false as const, history, series: record({ ref: `${alias}.${lists[capability]}` }) as V3Ref }
+}
+
+// ---- Scales ----
+/** Elapsed time across the requested window. Every series on it must request the same window. */
+export const windowTime = (): NonNullable<V3ChartScales['x']> => record({ kind: 'time', domain: 'window' })
+/** Fit observed values and rules, padded outward to a 1, 2 or 5 step. No implicit zero. */
+export const fit = (unit?: string, options: Pick<V3ChartLinear, 'resolution' | 'padding'> = {}): V3ChartLinear =>
+  record({ kind: 'linear', domain: 'fit', ...(unit ? { unit } : {}), padding: 'auto', ...options })
+/** Fit that always reaches zero, for bars and signed values. */
+export const zeroBased = (unit?: string): V3ChartLinear => record({ kind: 'linear', domain: 'includeZero', ...(unit ? { unit } : {}) })
+export const fixedDomain = (min: number, max: number, unit?: string): V3ChartLinear => record({ kind: 'linear', domain: [min, max], ...(unit ? { unit } : {}) })
+export const band = (field: string, count: number) => record({ kind: 'band' as const, field, count })
+/** Color bins with inclusive lower edges: values below thresholds[0] take paints[0]. */
+export const steps = (field: string, thresholds: number[], paints: string[]): NonNullable<V3ChartScales['color']> =>
+  record({ kind: 'steps', field, thresholds, paints })
+/** A vertical gradient across the plot, from `top` opacity to `bottom` opacity of one paint. */
+export const verticalFade = (paint: string, top: number, bottom: number): V3ScenePaint =>
+  record({ type: 'linear', from: [0, 0], to: [0, 1], stops: [[0, paint, top], [1, paint, bottom]] })
+
+// ---- Marks ----
+type Of<T extends V3ChartMark['type']> = Extract<V3ChartMark, { type: T }>
+type Options<T extends V3ChartMark['type'], K extends string> = Omit<Of<T>, 'type' | 'source' | K>
+export const plot = Object.freeze({
+  line: (source: string, x: string, y: string, options: Options<'line', 'x' | 'y'>): V3ChartMark => record({ type: 'line', source, x, y, ...options }),
+  area: (source: string, x: string, y: string, options: Options<'area', 'x' | 'y'>): V3ChartMark => record({ type: 'area', source, x, y, ...options }),
+  point: (source: string, x: string, y: string, options: Options<'point', 'x' | 'y'>): V3ChartMark => record({ type: 'point', source, x, y, ...options }),
+  bar: (source: string, options: Options<'bar', never>): V3ChartMark => record({ type: 'bar', source, ...options }),
+  interval: (source: string, options: Options<'interval', never>): V3ChartMark => record({ type: 'interval', source, ...options }),
+  rect: (source: string, options: Options<'rect', never>): V3ChartMark => record({ type: 'rect', source, ...options }),
+  rule: (value: number | V3ChartStat, paint: string, label?: string): V3ChartMark => record({ type: 'rule', axis: 'y', value, paint, ...(label ? { label } : {}) }),
+  label: (source: string, stat: Of<'label'>['stat'], field: string, paint?: string): V3ChartMark =>
+    record({ type: 'label', source, stat, field, ...(paint ? { paint } : {}) }),
+  max: (source: string, field: string): V3ChartStat => record({ stat: 'max', source, field }),
+  min: (source: string, field: string): V3ChartStat => record({ stat: 'min', source, field }),
+})
+
+// ---- Charts ----
+export type ChartOptions = Omit<V3Chart, 'type' | 'marks' | 'sources'> & { sources: Record<string, V3Ref> }
+export function chart({ sources, ...options }: ChartOptions, ...marks: V3ChartMark[]): V3Node {
+  return record({ type: 'chart', sources: Object.fromEntries(Object.entries(sources).map(([key, { ref }]) => [key, { ref }])), ...options, marks })
+}
+type Shorthand = { x: string; y: string; unit?: string; domain?: [number, number]; curve?: 'linear' | 'stepAfter'; paint?: string }
+const shorthand = (series: V3Ref, { x, y, unit, domain, curve, paint = 'accent' }: Shorthand, axes: ('x' | 'y')[]) => chart({
+  sources: { a: series }, scales: { x: windowTime(), y: domain ? fixedDomain(domain[0], domain[1], unit) : fit(unit) },
+  ...(axes.length ? { axes } : {}), summary: 'extrema',
+}, plot.line('a', x, y, { paint, gaps: 'break', ...(curve ? { curve } : {}) }))
+/** One series as a line with no visible axes. The summary still states latest and extrema. */
+export const sparkline = (series: V3Ref, options: Shorthand) => shorthand(series, options, [])
+/** One series as a line with measured time and value axes. */
+export const lineChart = (series: V3Ref, options: Shorthand) => shorthand(series, options, ['x', 'y'])

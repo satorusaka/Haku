@@ -3,6 +3,7 @@ import type { V2CapabilityRegistry } from '../v2-capabilities.ts'
 
 import type { V2IconName } from '../v2-icons.ts'
 import type { V3Scene } from './scene-types.ts'
+import type { V3Chart } from './chart-types.ts'
 export type V3Typography = {
   family?: 'mono' | 'sans'
   weight?: 'thin' | 'light' | 'regular' | 'medium' | 'bold'
@@ -58,6 +59,7 @@ export type V3Stack = {
 }
 export type V3Node = V3Common & (
   | V3Scene
+  | V3Chart
   | ({ type: 'row' | 'column'; children: V3Node[]; align?:'baseline' } & V3Stack)
   | { type:'more'; label:string; children:V3Node[] }
   | { type:'disc'; content:V3Node }
@@ -80,13 +82,15 @@ export type V3Node = V3Common & (
       travel?: V3Predicate[]; tap?: { action: V3Action; arg: string; value: V3Ref } } & Control)
   | { type: 'fitList'; source: V3Ref; limit: number; row: V3Node; groupBy?: V3Ref; heading?: V3Node; empty?: V3Node; where?: V3Ref; end?: V3Ref; sortBy?:V3Ref; leading?:V3Node; emptyDay?:V3Node; remainderBy?:V3Ref; remainderNoun?:{one:string; other:string} }
 )
+/** What a history input asks for. The server negotiates it against the source and the kind's cap (doc 16). */
+export type V3HistoryRequest = { window: '6h' | '24h' | '7d' | 'localDay'; resolution: 'raw' | 'minute' | 'hour' | 'day'; maxItems: number }
 export type V3Layout = { footprint: string; surface?:'brand'; padding?:number; root: V3Node; ambient?: V3Node; interactive?: V3Node }
 export type V3Manifest = {
   formatVersion: 3
   key: string
   release: string
   title: string
-  inputs: Record<string, { capability: string; optional?: boolean }>
+  inputs: Record<string, { capability: string; optional?: boolean; history?: V3HistoryRequest }>
   settings: Record<string, V3Setting>
   layouts: V3Layout[]
   palette?: Record<string, { light: string; dark: string; tinted?: 'key' }>

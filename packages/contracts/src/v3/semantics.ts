@@ -1,6 +1,8 @@
 import { v2ValueValidator, type V2ValueSchema as Schema } from '../v2-capabilities.ts'
 import type { V3Action, V3Diagnostic, V3Expr, V3Manifest, V3Node, V3Predicate, V3Ref, V3Registry, V3Setting } from './types.ts'
 import { checkScene, sceneCost } from './scene-semantics.ts'
+import { checkChart, isHistoryCapability } from './chart-semantics.ts'
+import { historyCapabilityKind, historyCaps } from './history.ts'
 import { developmentEnvelope, error, pointerPart } from './wire.ts'
 
 function own<T>(record: Readonly<Record<string, T>>, key: string): T | undefined {
@@ -81,6 +83,12 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
   }
   for (const [alias,input] of Object.entries(manifest.inputs)) {
     if (!capability(alias)) issues.push(issue('UNKNOWN_CAPABILITY', '/inputs/' + alias + '/capability','registered capability',input.capability,'Install the capability or select an available one.'))
+    if (input.history && !isHistoryCapability(input.capability))
+      issues.push(issue('HISTORY_REQUEST','/inputs/' + alias + '/history','history capability',input.capability,'Request a window only from a history input.'))
+    else if (input.history) {
+      const cap = historyCaps[historyCapabilityKind[input.capability as keyof typeof historyCapabilityKind]]
+      if (input.history.maxItems > cap) issues.push(issue('HISTORY_CAP','/inputs/' + alias + '/history/maxItems','≤ ' + cap,String(input.history.maxItems),'Request fewer items or a coarser resolution.'))
+    }
   }
   for (const [name, setting] of Object.entries(manifest.settings)) {
     if (!valid(setting, setting.default)) issues.push(issue('INVALID_SETTING', '/settings/' + name + '/default',setting.kind,'invalid default','Use a default within the declared domain.'))
@@ -195,6 +203,19 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
             issues.push({...error(code,at,expected,actual,hint),phase:'presentation',footprint})
           }, (ref,at,expected) => resolve(ref,at,scope,expected))
           break
+        case 'chart':
+          checkChart(n,path,copies,graphicsCost,palette,fail,(code,at,expected,actual,hint) => {
+            issues.push({...error(code,at,expected,actual,hint),phase:'presentation',footprint})
+          }, (ref,at) => {
+            const list = resolve(ref,at,scope,['array'])
+            if (!list) return
+            const alias = ref.ref.split('.')[0]!
+            const input = own(manifest.inputs,alias)
+            const history = input && isHistoryCapability(input.capability)
+              ? { kind: historyCapabilityKind[input.capability], request: input.history } : undefined
+            return { list, history }
+          })
+          break
         case 'more':
           if (scope.dialog || scope.control || scope.item || scope.group || scope.list || scope.decoration) {
             fail('NESTED_CONTROL',path,'top-level control',n.type,'Keep disclosures outside other interactive or repeated content.')
@@ -243,6 +264,7 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
               else if (item.priority && item.priority !== 'required') return
               else if (item.type === 'value') keys.push(JSON.stringify([item.value,item.format]))
               else if (item.type === 'scene') keys.push(JSON.stringify([item.equivalent,item.unit]))
+              else if (item.type === 'chart') keys.push(JSON.stringify(['chart',item.summary,Object.values(item.sources).map(s => s.ref).sort()]))
               else if (item.type === 'text') keys.push(item.role ?? 'body')
               else if ('children' in item) item.children.forEach(walk)
               else if (item.type === 'grid') item.cells.forEach(cell => walk(cell.child))

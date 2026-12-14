@@ -2,6 +2,7 @@ import { v2IconNames } from '../v2-icons.ts'
 import { z } from 'zod'
 import { v2CapabilityNameSchema, v2ActionNameSchema } from '../v2-capabilities.ts'
 import { sceneSchema } from './scene-wire.ts'
+import { chartSchema } from './chart-wire.ts'
 import type { V3Diagnostic, V3Manifest, V3Node } from './types.ts'
 
 // Defensive parser envelopes inherited from the existing local import path. These
@@ -55,6 +56,7 @@ const control = {
 }
 const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
   sceneSchema.extend(common),
+  chartSchema.extend(common),
   z.strictObject({ ...common, type: z.enum(['row','column']), children: z.array(node).min(1), align:z.literal('baseline').optional(),
     arrange:z.strictObject({align:z.enum(['start','center','end','stretch','baseline']).optional(),
       justify:z.enum(['start','center','end','between']).optional(),gap:length.optional(),fill:z.boolean().optional()}).optional() }),
@@ -101,7 +103,9 @@ export const manifestSchema: z.ZodType<V3Manifest> = z.strictObject({
   formatVersion: z.literal(3),
   key: z.string().max(128).regex(/^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/),
   release: z.string().max(64).regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?$/),
-  title, inputs: z.record(name, z.strictObject({ capability: v2CapabilityNameSchema, optional: z.boolean().optional() })),
+  title, inputs: z.record(name, z.strictObject({ capability: v2CapabilityNameSchema, optional: z.boolean().optional(),
+    history: z.strictObject({ window: z.enum(['6h','24h','7d','localDay']), resolution: z.enum(['raw','minute','hour','day']),
+      maxItems: z.int().min(1).max(developmentEnvelope.items) }).optional() })),
   settings: z.record(name, setting), palette: z.record(name, token).optional(),
   layouts: z.array(z.strictObject({
     footprint: z.string().regex(/^(?:[1-9]|[1-3]\d|40)x(?:[1-9]|[1-3]\d|40)$/),

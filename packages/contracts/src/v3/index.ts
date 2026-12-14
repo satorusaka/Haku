@@ -6,6 +6,8 @@ import { historyCapabilities } from './history.ts'
 
 export type * from './types.ts'
 export type * from './scene-types.ts'
+export type * from './chart-types.ts'
+export { chartDevelopmentEnvelope } from './chart-wire.ts'
 export { measureSceneCost, sceneWithinBudget, scenesIn, type SceneCost } from './scene-semantics.ts'
 export * from './history.ts'
 export { evaluateSceneNumber, sceneCoordinateLimit, sceneDevelopmentEnvelope, sceneSystemPaints } from './scene-expression.ts'

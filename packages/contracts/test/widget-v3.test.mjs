@@ -42,9 +42,11 @@ test('v3 checks format and raw JSON before any expansion', () => {
 })
 
 test('closed structure and every variant are checked before rendering', () => {
-  for (const type of ['chart','slot','repeat']) {
+  for (const type of ['slot','repeat']) {
     assert.equal(validateManifest(withRoot(readout,{type}))[0].code,'UNSUPPORTED_FEATURE')
   }
+  // Charts are a supported node since HAK-228, so an empty one is a shape error, not an unknown feature.
+  assert.equal(validateManifest(withRoot(readout,{type:'chart'}))[0].code,'INVALID_SHAPE')
   for (const bad of [
     {...readout,assets:{remote:'https://example.invalid/icon'}},
     {...readout,layouts:[{...readout.layouts[0],footprint:'0x1'}]},

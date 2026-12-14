@@ -52,7 +52,7 @@ const boundedSize = z.number().min(1 / sceneCoordinateLimit).max(sceneCoordinate
 const stop = z.union([z.tuple([ratio,name]),z.tuple([ratio,name,ratio])])
 const stops = z.array(stop).min(2).max(sceneDevelopmentEnvelope.gradientStops)
 const literalPoint = z.tuple([literal,literal])
-const paint = z.discriminatedUnion('type', [
+export const scenePaintSchema = z.discriminatedUnion('type', [
   z.strictObject({type:z.literal('linear'),from:literalPoint,to:literalPoint,stops}),
   z.strictObject({type:z.literal('radial'),center:literalPoint,radius:boundedSize,stops}),
 ])
@@ -61,5 +61,5 @@ const equivalent: z.ZodType<V3SceneEquivalent> = z.union([label,numberValue])
 export const sceneSchema = z.strictObject({
   type:z.literal('scene'),size:z.union([z.tuple([boundedSize,boundedSize]),z.literal('fill')]),marks:z.array(mark).min(1),equivalent,
   fallback:label.optional(),unit:z.string().max(32).optional(),cadence:z.literal('minute').optional(),
-  paints:z.record(name,paint).optional(),clips:z.record(name,clip).optional(),
+  paints:z.record(name,scenePaintSchema).optional(),clips:z.record(name,clip).optional(),
 })
