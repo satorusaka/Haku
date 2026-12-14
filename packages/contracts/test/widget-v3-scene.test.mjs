@@ -1,0 +1,128 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import {
+  canonicalJson, evaluateSceneNumber, parseManifest, sceneDevelopmentEnvelope, validateManifest,
+} from '@haku/contracts/v3'
+
+const ref = ref => ({ref})
+const op = (op, ...args) => ({op,args})
+const line = {type:'line',from:[50,5],to:[50,9],stroke:1,paint:'accent'}
+const watch = {
+  type:'scene',
+  size:[100,100],
+  equivalent:ref('$clock.shortTime'),
+  cadence:'minute',
+  marks:[
+    {type:'repeat',count:60,body:{type:'group',rotate:[op('mul',ref('$index'),6),50,50],children:[line]}},
+    ...['hourAngle','minuteAngle'].map(name => ({
+      type:'group',rotate:[ref('$clock.'+name),50,50],children:[{...line,from:[50,50],paint:'primary'}],
+    })),
+  ],
+}
+const manifest = root => ({
+  formatVersion:3,key:'test.scene',release:'1.0.0',title:'Scene',inputs:{},settings:{},
+  layouts:[{footprint:'4x4',root}],
+})
+const rootPath = '/layouts/0/root'
+const oneMark = mark => ({...watch,marks:[mark]})
+
+test('watch round-trips through the same deterministic wire validation', () => {
+  const first = canonicalJson(manifest(watch))
+  assert.deepEqual(validateManifest(manifest(watch)),[])
+  const parsed = parseManifest(first)
+  assert.deepEqual(parsed.diagnostics,[])
+  assert.equal(canonicalJson(parsed.manifest),first)
+})
+
+test('scene validation reports stable paths for invalid geometry and expressions', () => {
+  const cases = [
+    [{...watch,size:[0,100]},'/size/0','INVALID_SHAPE'],
+    [{...watch,cadence:'second'},'/cadence','INVALID_SHAPE'],
+    [oneMark({...line,stroke:Infinity}),'/marks/0/stroke','INVALID_JSON'],
+    [oneMark({...line,stroke:op('div',ref('$clock.hourAngle'),0)}),'/marks/0/stroke/args/1','EXPRESSION_DOMAIN'],
+    [oneMark({...line,stroke:op('mapClamp',ref('$clock.hourAngle'),20,10,0,10)}),'/marks/0/stroke/args/2','EXPRESSION_DOMAIN'],
+    [oneMark({...line,stroke:op('sub',3,3)}),'/marks/0/stroke','DOMAIN_MISMATCH'],
+    [oneMark({...line,stroke:ref('$clock.shortTime')}),'/marks/0/stroke','FIELD_TYPE'],
+    [oneMark({...line,stroke:ref('$clock.secondAngle')}),'/marks/0/stroke','FIELD_MISSING'],
+    [oneMark({...line,stroke:ref('$index')}),'/marks/0/stroke','SCOPE_INVALID'],
+    [oneMark({type:'repeat',count:2,body:{...line,stroke:ref('$index.extra')}}),'/marks/0/body/stroke','FIELD_MISSING'],
+    [oneMark({type:'path',commands:[['M',0],['Z']],fill:'accent'}),'/marks/0/commands/0','INVALID_SHAPE'],
+    [oneMark({type:'path',commands:[['L',0,0],['Z']],fill:'accent'}),'/marks/0/commands/0','INVALID_PATH'],
+    [oneMark({type:'arc',center:[50,50],radius:40,start:0,sweep:-361,stroke:2,paint:'accent'}),'/marks/0/sweep','DOMAIN_MISMATCH'],
+    [oneMark({...line,paint:'url(https://example.invalid)'}),'/marks/0/paint','INVALID_SHAPE'],
+  ]
+  for (const [scene,path,code] of cases) {
+    const input = manifest(scene)
+    const diagnostic = validateManifest(input)[0]
+    assert.equal(diagnostic?.code,code,JSON.stringify(scene))
+    assert.equal(diagnostic?.path,rootPath+path)
+    if (code !== 'INVALID_JSON') {
+      assert.equal(diagnostic?.footprint,'4x4')
+      assert.deepEqual(parseManifest(canonicalJson(input)).diagnostics,validateManifest(input))
+    }
+  }
+})
+
+test('ordinary text can display the host minute label', () => {
+  const text = {type:'text',text:ref('$clock.shortTime')}
+  const root = {type:'column',children:[watch,text]}
+  assert.deepEqual(parseManifest(canonicalJson(manifest(root))).diagnostics,[])
+  for (const misplaced of [
+    {type:'value',value:ref('$clock.shortTime')},
+    {...text,text:ref('$clock.hourAngle')},
+    {...text,when:[{field:ref('$clock.shortTime'),present:true}]},
+  ]) assert.equal(validateManifest(manifest(misplaced))[0].code,'SCOPE_INVALID')
+})
+
+test('scene paint and clip definitions are local and closed', () => {
+  const scene = oneMark({type:'group',clip:'dial',children:[{...line,paint:'shine'}]})
+  scene.clips = {dial:{type:'circle',center:[50,50],radius:40}}
+  scene.paints = {shine:{type:'radial',center:[50,50],radius:40,stops:[[0,'accent'],[1,'caseColor',0.2]]}}
+  const input = {...manifest(scene),palette:{caseColor:{light:'#000000',dark:'#FFFFFF',tinted:'key'}}}
+  assert.deepEqual(validateManifest(input),[])
+  const produce = changes => validateManifest({...input,layouts:[{footprint:'4x4',root:{...scene,...changes}}]})[0]
+  assert.equal(produce({clips:{}})?.path,rootPath+'/marks/0/clip')
+  assert.equal(produce({paints:{}})?.path,rootPath+'/marks/0/children/0/paint')
+  assert.equal(produce({clips:{dial:{type:'path',commands:[['M',0,0],['L',2,0]]}}})?.code,'INVALID_PATH')
+  const cyclic = {...scene.paints.shine,stops:[[0,'b'],[1,'accent']]}
+  const indirect = {...scene.paints.shine,stops:[[0,'shine'],[1,'accent']]}
+  assert.equal(produce({paints:{shine:cyclic,b:indirect}})?.code,'INVALID_PAINT')
+  assert.equal(produce({paints:{...scene.paints,primary:scene.paints.shine}})?.code,'RESERVED_PAINT')
+})
+
+test('repeats and scene copies consume independent variant budgets before expansion', () => {
+  const {repeat} = sceneDevelopmentEnvelope
+  const repeated = body => ({type:'repeat',count:repeat,body})
+  const oversize = validateManifest(manifest(oneMark({...repeated(line),count:repeat+1})))[0]
+  assert.equal(oversize.code,'COST_LIMIT')
+  assert.equal(oversize.path,rootPath+'/marks/0/count')
+
+  const root = oneMark(repeated(repeated(line)))
+  const [issue] = validateManifest(manifest(root))
+  assert.equal(issue.code,'COST_LIMIT')
+  assert.equal(issue.phase,'presentation')
+  assert.equal(issue.path,rootPath+'/marks/0/body/body')
+
+  const densePath = {type:'path',fill:'primary',commands:[['M',0,0],...Array.from({length:50},(_,i)=>['L',i,i])]}
+  const [segments] = validateManifest(manifest(oneMark(repeated(densePath))))
+  assert.equal(segments.path,rootPath+'/marks/0/body/commands')
+  assert.match(segments.expected,/expandedSegments/)
+
+  const packed = {...watch,marks:[repeated(line),repeated(line)]}
+  const layouts = [{footprint:'4x4',root:packed,ambient:packed}]
+  assert.deepEqual(validateManifest({...manifest(packed),layouts}),[])
+  const overlap = validateManifest(manifest({type:'row',children:[packed,packed]}))[0]
+  assert.equal(overlap.path,rootPath+'/children/1/marks/1/body')
+  assert.match(overlap.expected,/expandedMarks/)
+})
+
+test('expression evaluator handles typed scope, guarding and unavailable values', () => {
+  const read = key => ({temperature:23,zero:0,on:true})[key]
+  assert.equal(evaluateSceneNumber(op('mapClamp',ref('temperature'),16,30,270,0),read),135)
+  assert.equal(evaluateSceneNumber(op('select',op('gte',ref('temperature'),22),1,0),read),1)
+  assert.equal(evaluateSceneNumber(op('select',ref('on'),1,0),read),1)
+  assert.equal(evaluateSceneNumber(op('coalesce',ref('absent'),ref('zero')),read),0)
+  assert.equal(evaluateSceneNumber(op('div',1,ref('zero')),read),undefined)
+  assert.equal(evaluateSceneNumber(op('mul',ref('absent'),2),read),undefined)
+  assert.equal(evaluateSceneNumber(op('mapClamp',1,-Number.MAX_VALUE,Number.MAX_VALUE,0,1),read),undefined)
+})

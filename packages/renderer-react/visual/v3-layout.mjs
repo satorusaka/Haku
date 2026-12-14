@@ -1,0 +1,82 @@
+// Run from the repository root with node packages/renderer-react/visual/v3-layout.mjs.
+// Exercise the same browser-facing renderer and font assets used for trusted publication.
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright'
+import { build } from 'vite'
+import { widget, baseline, grid, fixed, flex, cell, frame, padding, clip, background,
+  modify, overlay, label, value, optional, preferred, row, alternatives } from '@haku/sdk/v3'
+
+const entry = 'packages/renderer-react/visual/v3-layout-entry.mjs'
+const result = await build({
+  configFile:false,envFile:false,logLevel:'error',
+  define:{'process.env.NODE_ENV':'"production"'},
+  build:{write:false,lib:{entry,name:'LayoutProof',formats:['iife']}},
+})
+const files = [result].flat().flatMap(item=>item.output)
+const browser = await chromium.launch({channel:'chrome'})
+try {
+  const page = await browser.newPage({serviceWorkers:'block'})
+  await page.route('**/*', route=>route.abort())
+  await page.addStyleTag({content:files.find(x=>x.fileName.endsWith('.css')).source})
+  await page.addScriptTag({content:files.find(x=>x.type==='chunk').code})
+  const mount = async (root,env={}) => page.evaluate(async props=>{
+    window.mount(props)
+    await document.fonts.ready
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+    return window.report()
+  },{manifest:widget('demo.layout','1.0.0','Layout',[],{'4x2':root}),resources:{},footprint:'4x2',env})
+  const size = async op => page.locator('[data-op="'+op+'"]').first().evaluate(e=>[e.offsetWidth,e.offsetHeight])
+  const base = frame({width:80,height:20})
+  await mount(modify(label('X'),base,padding(6),background('accent'),clip(4)))
+  assert.deepEqual(await size('background'),[92,32])
+  await mount(modify(label('X'),base,background('accent'),padding(6)))
+  assert.deepEqual(await size('background'),[80,20])
+  await mount(modify(label('X'),frame({width:100}),padding(6)))
+  assert.equal((await size('padding'))[0],112)
+  await mount(modify(label('X'),padding(6),frame({width:100})))
+  assert.equal((await size('frame'))[0],100)
+  for(const direction of ['ltr','rtl']) {
+    await mount(modify(label('X'),frame({width:96,height:96}),
+      overlay(modify(label('Y'),frame({width:16,height:16})),'topEnd',4)),{direction})
+    const badge = await page.locator('.hv3-decoration').evaluate(e=>[e.offsetLeft,e.offsetTop])
+    assert.deepEqual(badge,[direction==='ltr'?76:4,4])
+    assert.deepEqual(await size('overlay'),[96,96])
+  }
+  await mount(baseline(label('X'),value(5)))
+  assert.equal(await page.locator('.hv3-row').evaluate(e=>getComputedStyle(e).alignItems),'baseline')
+  await mount(grid([fixed(40),fixed(68),flex()],[flex()],[cell(1,1,label('A')),cell(1,2,label('B'),1,2)],6),{width:316})
+  assert.equal(await page.locator('.hv3-cell').last().evaluate(e=>e.offsetWidth),254)
+  const wide = modify(value(15),frame({width:500}))
+  assert.equal((await mount(wide)).status,'REQUIRED_OVERFLOW')
+  const fallback = await mount(alternatives(wide,value(15)))
+  assert.equal(fallback.status,'ok')
+  assert.equal(fallback.alternative,1)
+  const ordered = await mount(row(preferred(value(33)),optional(wide),value(19)))
+  assert.deepEqual(ordered.removed,['/layouts/0/root/children/1/modifiers/0'])
+  assert.equal((await mount(row(value(4),value(5)))).status,'ok')
+  for (const zoom of [75,100]) {
+    const control = {type:'stepper',label:'Room',arg:'target',value:{ref:'room.target'},
+      action:{input:'room',name:'setTarget'},domain:{min:16,max:30,step:1}}
+    const report = await page.evaluate(async props=>{
+      window.mount(props)
+      await document.fonts.ready
+      return window.report()
+    },{manifest:widget('demo.climate','1.0.0','Climate',[{alias:'room',capability:'climate.control.v1'}],{'4x2':control}),
+       footprint:'4x2',env:{zoom},resources:{room:{capability:'climate.control.v1',report:{target:23},availability:'ready',actions:['setTarget']}}})
+    assert.equal(report.status,'ok')
+    const buttons = page.locator('.hv3-stepper button')
+    assert.equal(await buttons.count(),2)
+    for (const button of await buttons.all()) {
+      const bounds = await button.boundingBox()
+      assert.ok(bounds.width>=44 && bounds.height===44*zoom/100)
+      assert.ok(await button.evaluate(el=>{
+        const r=el.getBoundingClientRect()
+        return [-21,21].every(offset=>el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2+offset)))
+      }))
+    }
+    await buttons.last().evaluate(el=>{el.style.transform='translateX(-'+(el.offsetLeft-el.parentElement.firstElementChild.offsetLeft)+'px)'})
+    assert.equal(await page.evaluate(()=>window.report().status),'REQUIRED_OVERFLOW')
+    await buttons.last().evaluate(el=>{el.style.transform=''})
+  }
+  console.log('v3 browser layout proofs passed')
+} finally { await browser.close() }

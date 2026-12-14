@@ -1,0 +1,58 @@
+# Build a widget with SDK v3
+
+Use a separate development checkout with the workspace dependencies available. This folder is an independent TypeScript consumer. It imports only `@haku/sdk/v3`. No kiosk, paired browser or real provider is required. Run commands from the repository root.
+
+## From Readout source to Display
+
+1. Open [readout.ts](readout.ts). The sensor alias resolves fields of `sensor.number.v1`. Readout supports 1×1, 2×1 and 2×2. Its named sizes place the mono heading and icon above a compact baseline-aligned unit and a light-weight reading. Decimals uses the report's precision when set to −1 and accepts explicit 0–2 precision. The local reading helper expands at build time.
+2. Type-check and build the example with the workspace tools.
+
+   ```sh
+   node_modules/.bin/tsc -p examples/widget-v3
+   node packages/sdk/src/v3/cli.ts build examples/widget-v3/readout.ts --out examples/widget-v3/dist/readout.json
+   node packages/sdk/src/v3/cli.ts check examples/widget-v3/dist/readout.json
+   ```
+
+   The CLI executes trusted local TypeScript at build time and writes canonical JSON with `.sha256` and `.map.json` sidecars. Compare the package with [the expected JSON](../../packages/sdk/test/v3-readout.json).
+3. Follow the [lab prerequisites](../../dev/v3/README.md). Run `node dev/v3/server.mjs` and `node dev/v3/clients.mjs` in separate terminals. Open [Studio](http://127.0.0.1:46331/studio/) in a new profile. Import only `examples/widget-v3/dist/readout.json`. Choose **Room temperature**, **2 × 1**, label **Hall** and one decimal. Preview should show Hall and 22.8 °C. Switch to Freezing to verify zero. Restore Room temperature.
+4. Choose **Publish to development**, then **Open Display**. Reload Display. Check the same text and dimensions. The lab has one active placement. A new server starts empty. Stop both commands with Ctrl-C.
+5. To exercise diagnostics, change the first value reference in a JSON copy to `sensor.wrong`. Run the check command on that copy or import it in Studio. Follow FIELD_MISSING at `/layouts/0/root/value` and restore `sensor.value`. For an intentional package change increment the release or use a new namespaced key. The same identity cannot be overwritten.
+
+## Milestone 1 examples
+
+Run `node dev/v3/build-examples.mjs` to compile the examples and write `dist/registry.json`. Include `--registry examples/widget-v3/dist/registry.json` when checking Panel, Deadlines or Storage, which use synthetic extension capabilities. Import the compiled widget package in Studio. Any source change requires rebuilding and importing a new package release.
+
+- [Readout](readout.ts) demonstrates compact units and precision with zero, negative and unavailable sensor values.
+- [Light](light.ts) and [Panel](dimmer.ts) share a [semantic range and custom visual tree](dimmable.ts). Try **Desk light**, **Power only**, **Read only** and **Panel brightness** to see how the available actions change.
+- [Up Next](calendar.ts) covers the Round 3 list at 2×2, 4×2, 4×4 and 4×6. It shares [measured rows and headings](upcoming.ts) with [Deadlines](tasks.ts). Compare **Calendar Round 3**, **Calendar long title** and **Incomplete coverage**. Exact remainder counts require an explicitly complete source window. See [fitted lists](../../docs/sdk/v3/fitted-lists.md).
+- [Climate](climate.ts) and [Storage](capacity.ts) share a [numeric adjustment](adjustment.ts) against two capabilities. Climate uses split steppers, mode chips in the large tile and More for available modes. Try **At maximum** and **Missing target** to exercise limits and missing data.
+- [Media](media.ts) demonstrates a 4×2 composition with cover art or a fallback, three transport controls and a read-only elapsed progress bar. Open More for seek, shuffle and repeat. At 75%, the cover gives up space to preserve the transport hit areas. Compare **Media playing**, **Media artwork**, **Media delayed timing** and **Media without seek**.
+
+## Graphics examples
+
+- [Watch](watch.ts) uses sixty declarative ticks, host-derived hour and minute hands, and a localized digital caption in the approved 4×4 layout. See [Graphics authoring](../../docs/sdk/v3/graphics.md) for the builder API and emitted JSON.
+- [Blind](blind.ts) puts the reported position in a ten-slat clip and draws a separate line for the pending position. Its 2×2 and 2×4 layouts reserve a header for Stop, which is a separate trusted button while the cover reports movement and Stop support. The vertical range below the header handles tap, drag and keyboard input.
+
+## Controls and layout
+
+```ts
+import { input, stepper, text, value } from '@haku/sdk/v3'
+
+const room = input('zone', 'climate.control.v1')
+const adjust = stepper(room.field('target'), room.action('setTarget'), {
+  label: 'Target', arg: 'target',
+  domain: { min: room.field('min'), max: room.field('max'), step: room.field('step') },
+  decrement: text('−'), increment: text('+'),
+  style: state => value(state.value, { unit: room.field('unit'), fallback: '—' }),
+})
+```
+
+For a list stepper use `domain: { choices: room.field('modes') }` with the current mode and registered mode action. Use `controls: 'leading'` or `'trailing'` to place split stepper buttons beside the readout. The separate boolean button takes an explicit `sendValue`. Use a toggle for inversion. The host owns pointer capture, repeat, keyboard activation, permissions and the accessible control name. Release delivery commits the last held draft. A cancelled gesture drops the unsent draft. Only the synthetic adapter changes a report. No style tree can contain another action. Use `more('More', ...controls)` for secondary actions in a renderer-owned dialog.
+
+Use `grid` with one-based `cell` coordinates, fixed, intrinsic or flexible tracks. Modifiers in `modify` wrap from first to last. For example, `modify(label('Room'), frame({width:80,height:20}), padding(6), background('surface'))` paints 92 × 32 reference units. Moving the background before padding paints 80 × 20. A variant supports one ordered alternatives group. Optional then preferred removal is bounded. The retry guard is a development safety bound without kiosk calibration.
+
+## Verify the examples
+
+With the manual lab stopped, run `node dev/v3/verify.mjs` for the clean consumer build, browser journey and visual checks. Inspect paired screenshots and `dist/evidence/results.json` for digests, dimensions, fit decisions and simulated intents. The offline journey exercises an unreachable API while the development shell remains available in the same tab.
+
+Run `node dev/v3/review.mjs` after building the examples to regenerate the side-by-side boards independently. The review uses the same fixture reports, clock and dimensions. It saves paired Climate, Media and Blind crops as `dist/evidence/parity-<theme>-<zoom>.png` with pixel and geometry measurements in `dist/evidence/review.json`. Calendar uses the Round 3 reference. The browser journey includes an independent five-target row at 75% zoom. [Verification prerequisites and evidence](../../dev/v3/README.md#milestone-1-verification) · [Materials](../../docs/sdk/v3/materials.md)

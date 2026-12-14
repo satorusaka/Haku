@@ -1,0 +1,215 @@
+import { sceneSystemPaints, type V3Expr, type V3Manifest, type V3Node, type V3Policy, type V3Registry } from '@haku/contracts/v3'
+
+export interface V3Environment {
+  surface?: 'solid' | 'glass'
+  cornerScale?: number
+  pitch: number
+  orientation: 'portrait' | 'landscape'
+  width: number
+  height: number
+  /** Percentage of reference pitch. Width and height are already zoomed. */
+  zoom: number
+  locale: string
+  timeZone: string
+  hourCycle: 'h12' | 'h23'
+  now: number
+  /** Optional host-scheduled scene time. `now` stays pinned for ordinary display formatting. */
+  sceneNow?: number
+  theme: 'light' | 'dark'
+  tinted: boolean
+  keyColor: string
+  font: 'sans' | 'mono'
+  lowPower: boolean
+  reducedMotion: boolean
+  direction: 'ltr' | 'rtl'
+  firstWeekday: number
+  units: 'auto' | 'metric' | 'imperial'
+  active: boolean
+}
+
+export interface V3Resource {
+  id: string
+  label: string
+  capability: string
+  report: Record<string, unknown> | null
+  actions: string[]
+  availability: 'ready' | 'stale' | 'unavailable'
+  complete: boolean
+  policies?: Record<string, V3Policy[]>
+  minIntervalMs?: number
+}
+
+export interface V3Intent { input: string; action: string; args: Record<string, number | boolean | string> }
+export interface V3WidgetProps {
+  resolveAsset?: (id:unknown)=>string | undefined
+  manifest: V3Manifest
+  footprint: string
+  resources: Record<string, V3Resource>
+  registry?: V3Registry
+  settings?: Record<string, unknown>
+  env?: Partial<V3Environment>
+  variant?: 'ambient' | 'interactive'
+  onIntent?: (intent: V3Intent) => Promise<void>
+}
+
+export function environment(footprint: string, supplied?: Partial<V3Environment>): V3Environment {
+  const [cols = 1, rows = 1] = footprint.split('x').map(Number)
+  const pitch = 80 * (supplied?.zoom ?? 100) / 100
+  return Object.freeze({
+    pitch, orientation:'landscape' as const,
+    width: cols * pitch, height: rows * pitch, zoom: 100,
+    locale: 'en-GB', timeZone: 'UTC', hourCycle: 'h23', now: Date.now(),
+    theme: 'dark', tinted: false, keyColor: '#58dec8', font: 'sans',
+    lowPower: false, reducedMotion: false, direction: 'ltr', firstWeekday: 1, units: 'auto',
+    active: true, ...supplied,
+  } as V3Environment)
+}
+
+/** Resolve named manifest palette paints for scene marks without changing semantic system paints. */
+export function scenePaletteColors(palette:V3Manifest['palette'],theme:'light'|'dark',tinted:boolean,keyColor:string):Record<string,string> {
+  const system=new Set<string>(sceneSystemPaints)
+  return Object.fromEntries(Object.entries(palette??{})
+    .filter(([name])=>!system.has(name))
+    .map(([name,colors])=>[name,tinted&&colors.tinted==='key'?keyColor:colors[theme]]))
+}
+
+export type Scope = Record<string, unknown>
+
+function scanSceneClock(value:unknown):{demand:boolean;caption:boolean} {
+  if (!value||typeof value!=='object') return {demand:false,caption:false}
+  if (Array.isArray(value)) {
+    let demand=false,caption=false
+    for (const item of value) { const found=scanSceneClock(item); demand ||= found.demand; caption ||= found.caption; if(demand&&caption) break }
+    return {demand,caption}
+  }
+  const record=value as Record<string,unknown>
+  let demand=record.type==='scene'&&record.cadence==='minute'
+  const caption=record.type==='text'&&!!record.text&&typeof record.text==='object'&&(record.text as {ref?:unknown}).ref==='$clock.shortTime'
+  demand ||= typeof record.ref==='string'&&record.ref.startsWith('$clock.')
+  let foundCaption=caption
+  for (const child of Object.values(record)) {
+    const found=scanSceneClock(child)
+    demand ||= found.demand
+    foundCaption ||= found.caption
+    if(demand&&foundCaption) break
+  }
+  return {demand,caption:foundCaption}
+}
+
+/** Demand signal for host clock scheduling. Uses only the selected layout/variant. */
+export function sceneClockDemand(manifest:V3Manifest,footprint:string,variant:'ambient'|'interactive'='interactive'):'minute'|undefined {
+  const layout=manifest.layouts.find(item=>item.footprint===footprint)
+  const root=layout?.[variant]??layout?.root
+  if (!root) return
+  return scanSceneClock(root).demand?'minute':undefined
+}
+
+export function sceneClockCaption(manifest:V3Manifest,footprint:string,variant:'ambient'|'interactive'='interactive'):boolean {
+  const layout=manifest.layouts.find(item=>item.footprint===footprint)
+  const root=layout?.[variant]??layout?.root
+  return root ? scanSceneClock(root).caption : false
+}
+export function read(expr: V3Expr | undefined, scope: Scope): unknown {
+  if (typeof expr !== 'object') return expr
+  let value: unknown = scope
+  for (const key of expr.ref.split('.')) {
+    if (!value || typeof value !== 'object' || !Object.hasOwn(value, key)) return undefined
+    value = (value as Scope)[key]
+  }
+  return value
+}
+
+const civilDate = /^\d{4}-\d{2}-\d{2}$/
+export function localDay(value:number|string, env:V3Environment): string | undefined {
+  if (typeof value === 'string' && civilDate.test(value)) return value
+  const time = typeof value === 'number' ? value : Date.parse(value)
+  if (!Number.isFinite(time)) return
+  return new Intl.DateTimeFormat('en-CA',{timeZone:env.timeZone}).format(time)
+}
+
+function relativeDay(value:string, env:V3Environment) {
+  const date = localDay(value,env)
+  const today = localDay(env.now,env)
+  if (!date || !today) return
+  // Compare civil dates in UTC to keep labels correct across offset changes.
+  const difference = (Date.parse(date)-Date.parse(today))/86400000
+  return difference >= -1 && difference <= 1
+    ? new Intl.RelativeTimeFormat(env.locale,{numeric:'auto'}).format(difference,'day')
+    : new Intl.DateTimeFormat(env.locale,{timeZone:'UTC',weekday:'short',month:'short',day:'numeric'}).format(Date.parse(date))
+}
+
+export function formatValue(node: Extract<V3Node,{ type:'value' }>, scope: Scope, env: V3Environment) {
+  const value = read(node.value, scope)
+  const fallback = node.fallback ?? '—'
+  if (value == null) return fallback
+  if (typeof value==='boolean') return (value ? node.words?.on : node.words?.off) ?? String(value)
+  if (value===0 && node.words?.zero!==undefined) return node.words.zero
+  if (node.format === 'day' || node.format === 'relativeDay' || node.format === 'time' || node.format === 'relativeTime') {
+    const stamp = String(value)
+    if (node.format === 'relativeDay') return relativeDay(stamp,env) ?? fallback
+    const instant = Date.parse(stamp)
+    if (!Number.isFinite(instant)) return fallback
+    if (node.format === 'day') {
+      return new Intl.DateTimeFormat(env.locale,{timeZone:civilDate.test(stamp) ? 'UTC' : env.timeZone,
+        weekday:'short',month:'short',day:'numeric'}).format(instant)
+    }
+    const allDay = read(node.allDay,scope)
+    const clock = allDay ? (env.locale.startsWith('ja') ? '終日' : 'All day')
+      : new Intl.DateTimeFormat(env.locale,{timeZone:env.timeZone,hour:env.hourCycle==='h23' ? '2-digit' : 'numeric',minute:'2-digit',hourCycle:env.hourCycle}).format(instant)
+    if (node.format === 'time') return clock
+    const relative = relativeDay(stamp,env)
+    return relative ? relative[0]!.toLocaleUpperCase(env.locale)+relative.slice(1)+' '+clock : fallback
+  }
+  const requested = read(node.digits, scope)
+  const precision = read(node.fallbackDigits, scope)
+  const digits = requested === -1 ? precision ?? 1 : requested ?? precision
+  const format = typeof digits === 'number' && Number.isInteger(digits) && digits >= 0 && digits <= 20
+    ? { minimumFractionDigits: digits, maximumFractionDigits: digits } : {}
+  const text = typeof value === 'number' ? new Intl.NumberFormat(env.locale, format).format(value) : String(value)
+  const unit = read(node.unit, scope)
+  return typeof unit === 'string' && unit ? text + (unit === '%' || unit === '°' ? '' : ' ') + unit : text
+}
+
+/** Heights include their internal spacing. A group starts with its first row. */
+export function fitPrefix(heights: number[], available: number, footer: number, total = heights.length, complete = true) {
+  const sums = [0]
+  for (const height of heights) sums.push(sums[sums.length - 1]! + height)
+  for (let count = heights.length; count >= 0; count--) {
+    const more = total > count || !complete
+    if (sums[count]! + (more ? footer : 0) <= available) {
+      return { count, remaining: complete ? total - count : null, overflow: false }
+    }
+  }
+  return { count: 0, remaining: null, overflow: true }
+}
+
+export function entries(node: Extract<V3Node,{type:'fitList'}>, scope: Scope, env: V3Environment) {
+  const values = read(node.source, scope)
+  if (!Array.isArray(values)) return []
+  const today = localDay(env.now,env)!
+  const rows = values.map(($item, $index) => ({ ...scope, $item, $index }))
+    .filter(row => !node.where || read(node.where, row) === true)
+    .filter(row => {
+      if (!node.end) return true
+      const end = String(read(node.end,row))
+      return civilDate.test(end) ? end>today : Date.parse(end)>env.now
+    })
+    .map(row => {
+      const group = read(node.groupBy,row)
+      const stamp = read(node.sortBy ?? node.groupBy,row)
+      const day = typeof group === 'string' ? localDay(group,env) : undefined
+      const key = day && node.leading && node.end && day<today ? today : day ?? group
+      return {
+        row:{...row,$group:{key}},
+        key,
+        sortDay:typeof stamp === 'string' ? localDay(stamp,env) : undefined,
+        time:typeof stamp === 'string' ? Date.parse(stamp) : NaN,
+      }
+    })
+  if (rows.every(item => Number.isFinite(item.time))) {
+    rows.sort((a,b)=>(a.sortDay ?? '').localeCompare(b.sortDay ?? '') || a.time-b.time)
+  }
+  return rows.map(({row,key},i)=>({
+    row,key,heading:node.groupBy !== undefined && (i===0 || rows[i-1]?.key!==key),
+  }))
+}

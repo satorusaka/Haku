@@ -1,0 +1,119 @@
+import { useId, type ReactNode } from 'react'
+import { sceneDevelopmentEnvelope, sceneSystemPaints, type V3Scene, type V3SceneClip, type V3SceneMark, type V3ScenePaint, type V3SceneTransform } from '@haku/contracts/v3'
+import { arcPath, pathData, point, sceneNumber, transformMatrix, type SceneResolver } from './scene-geometry.ts'
+export { deriveSceneClock } from './scene-time.ts'
+
+export type SceneRendererProps = {
+  scene: V3Scene
+  width: number
+  height: number
+  scope?: Record<string,unknown>
+  paints?: Record<string,string>
+  className?: string
+  decorative?: boolean
+}
+
+const defaultPaints:Record<string,string>={primary:'var(--hv3-color, currentColor)',secondary:'var(--hv3-secondary, var(--hv3-color, currentColor))',accent:'var(--hv3-color, currentColor)',track:'var(--hv3-track, currentColor)',surface:'var(--hv3-surface, transparent)',accentWash:'var(--hv3-accent-wash, var(--hv3-color, currentColor))'}
+function resolvedPaint(name:string,paints:Record<string,string>) { return paints[name] ?? ((sceneSystemPaints as readonly string[]).includes(name) ? defaultPaints[name] ?? 'currentColor' : 'none') }
+function idPart(value:string) { return value.replace(/[^a-zA-Z0-9_-]/g,'_') }
+
+function clipMarkup(clip:V3SceneClip,resolve:SceneResolver):ReactNode {
+  if (clip.type==='rect') {
+    const x=sceneNumber(clip.x,resolve),y=sceneNumber(clip.y,resolve),width=sceneNumber(clip.width,resolve),height=sceneNumber(clip.height,resolve),radius=clip.radius===undefined?0:sceneNumber(clip.radius,resolve)
+    if ([x,y,width,height,radius].some(v=>v===undefined) || width!<0 || height!<0 || radius!<0) return null
+    return <rect x={x} y={y} width={width} height={height} rx={radius}/>
+  }
+  if (clip.type==='circle') {
+    const [cx,cy]=point(clip.center,resolve) ?? [],r=sceneNumber(clip.radius,resolve)
+    return cx===undefined||cy===undefined||r===undefined||r<0 ? null : <circle cx={cx} cy={cy} r={r}/>
+  }
+  const d=pathData(clip.commands,resolve)
+  return d===undefined ? null : <path d={d} fillRule={clip.fillRule} clipRule={clip.fillRule}/>
+}
+
+function SceneMarkView({mark,resolve,paints,clipIds,path}: {mark:V3SceneMark;resolve:SceneResolver;paints:Record<string,string>;clipIds:Record<string,string>;path:string}):ReactNode {
+  const paint=(name:string)=>resolvedPaint(name,paints)
+  if (mark.type==='repeat') {
+    if (!Number.isSafeInteger(mark.count)||mark.count<0||mark.count>sceneDevelopmentEnvelope.repeat) return null
+    const nodes:ReactNode[]=[]
+    for (let i=0;i<mark.count;i++) nodes.push(<SceneMarkView key={i} mark={mark.body} resolve={ref=>ref==='$index'?i:resolve(ref)} paints={paints} clipIds={clipIds} path={`${path}.${i}`}/> )
+    return nodes
+  }
+  if (mark.type==='group') {
+    const transforms:V3SceneTransform[]=mark.transforms ?? (mark.rotate ? [['rotate',...mark.rotate]] : [])
+    const transform=transformMatrix(transforms,resolve)
+    const opacity=mark.opacity===undefined?1:sceneNumber(mark.opacity,resolve)
+    if (transform===undefined||opacity===undefined||opacity<0||opacity>1) return null
+    const id=mark.clip ? clipIds[mark.clip] : undefined
+    if (mark.clip&&!id) return null
+    return <g transform={transform} opacity={opacity} clipPath={id?`url(#${id})`:undefined}>
+      {mark.children.map((child,index)=><SceneMarkView key={index} mark={child} resolve={resolve} paints={paints} clipIds={clipIds} path={`${path}.${index}`}/>) }
+    </g>
+  }
+  if (mark.type==='line') {
+    const stroke=sceneNumber(mark.stroke,resolve)
+    const from=point(mark.from,resolve),to=point(mark.to,resolve)
+    return !from||!to||stroke===undefined||stroke<=0?null:<line x1={from[0]} y1={from[1]} x2={to[0]} y2={to[1]} stroke={paint(mark.paint)} strokeWidth={stroke} strokeLinecap={mark.cap ?? 'round'} fill="none"/>
+  }
+  if (mark.type==='arc') {
+    const stroke=sceneNumber(mark.stroke,resolve)
+    const [cx,cy]=point(mark.center,resolve) ?? [],r=sceneNumber(mark.radius,resolve),start=sceneNumber(mark.start,resolve),sweep=sceneNumber(mark.sweep,resolve)
+    const d=cx===undefined||cy===undefined||r===undefined||start===undefined||sweep===undefined?undefined:arcPath(cx,cy,r,start,sweep)
+    return !d||stroke===undefined||stroke<=0?null:<path d={d} stroke={paint(mark.paint)} strokeWidth={stroke} strokeLinecap={mark.cap ?? 'round'} fill="none"/>
+  }
+  if (mark.type==='rect') {
+    const x=sceneNumber(mark.x,resolve),y=sceneNumber(mark.y,resolve),width=sceneNumber(mark.width,resolve),height=sceneNumber(mark.height,resolve),radius=mark.radius===undefined?0:sceneNumber(mark.radius,resolve)
+    return [x,y,width,height,radius].some(v=>v===undefined)||width!<0||height!<0||radius!<0?null:<rect x={x} y={y} width={width} height={height} rx={radius} fill={paint(mark.fill)}/>
+  }
+  if (mark.type==='circle') {
+    const [cx,cy]=point(mark.center,resolve) ?? [],r=sceneNumber(mark.radius,resolve)
+    return cx===undefined||cy===undefined||r===undefined||r<0?null:<circle cx={cx} cy={cy} r={r} fill={paint(mark.fill)}/>
+  }
+  const d=pathData(mark.commands,resolve)
+  if (d===undefined) return null
+  const stroke=mark.stroke===undefined?undefined:sceneNumber(mark.stroke,resolve)
+  if (mark.stroke!==undefined&&(stroke===undefined||stroke<=0)) return null
+  return <path d={d} fill={mark.fill?paint(mark.fill):'none'} stroke={mark.stroke===undefined?undefined:paint(mark.paint!)} strokeWidth={stroke} strokeLinecap={mark.cap} strokeLinejoin={mark.join} fillRule={mark.fillRule}/>
+}
+
+function paintDefinition(paint:V3ScenePaint,id:string,paints:Record<string,string>) {
+  const stops=paint.stops.map(([offset,color,opacity],index)=><stop key={index} offset={offset} stopColor={resolvedPaint(color,paints)} stopOpacity={opacity}/>)
+  if (paint.type==='linear') return <linearGradient id={id} gradientUnits="userSpaceOnUse" x1={paint.from[0]} y1={paint.from[1]} x2={paint.to[0]} y2={paint.to[1]}>{stops}</linearGradient>
+  return <radialGradient id={id} gradientUnits="userSpaceOnUse" cx={paint.center[0]} cy={paint.center[1]} r={paint.radius}>{stops}</radialGradient>
+}
+
+/** Declarative SVG backend. Clock refs are values in scope, normally derived by the host from its pinned env.now. */
+export function SceneRenderer({scene,width,height,scope={},paints:providedPaints={},className,decorative=true}:SceneRendererProps) {
+  const reactId=useId()
+  const prefix=`hv3-scene-${idPart(reactId)}`
+  if (![width,height,...scene.size].every(Number.isFinite)||width<=0||height<=0||scene.size.some(value=>value<=0)) return null
+  const [logicalWidth,logicalHeight]=scene.size
+  const paintIds=Object.fromEntries(Object.keys(scene.paints??{}).map((name,index)=>[name,`${prefix}-paint-${index}`]))
+  const clipIds=Object.fromEntries(Object.keys(scene.clips??{}).map((name,index)=>[name,`${prefix}-clip-${index}`]))
+  const viewportId=`${prefix}-viewport`
+  const paints={...defaultPaints,...providedPaints,...Object.fromEntries(Object.entries(paintIds).map(([name,id])=>[name,`url(#${id})`]))}
+  const resolver:SceneResolver=(ref)=> {
+    let value:unknown=scope
+    for (const key of ref.split('.')) {
+      if (!value||typeof value!=='object'||!Object.hasOwn(value,key)) return undefined
+      value=(value as Record<string,unknown>)[key]
+    }
+    return value
+  }
+  const labelValue=typeof scene.equivalent==='string' ? scene.equivalent
+    : typeof scene.equivalent==='number' ? scene.equivalent
+    : 'ref' in scene.equivalent ? resolver(scene.equivalent.ref)
+    : sceneNumber(scene.equivalent,resolver)
+  const label=labelValue===undefined||labelValue===null ? scene.fallback ?? 'Unavailable' : String(labelValue)+(scene.unit??'')
+  const defs=<defs>
+    {Object.entries(scene.paints??{}).map(([name,paint])=>paintDefinition(paint,paintIds[name]!,providedPaints))}
+    {Object.entries(scene.clips??{}).map(([name,clip])=><clipPath key={name} id={clipIds[name]}>{clipMarkup(clip,resolver)}</clipPath>)}
+    <clipPath id={viewportId}><rect width={logicalWidth} height={logicalHeight}/></clipPath>
+  </defs>
+  return <svg className={className} width="100%" height="100%" viewBox={`0 0 ${logicalWidth} ${logicalHeight}`} preserveAspectRatio="xMidYMid meet" aria-hidden={decorative||undefined} role={decorative?undefined:'img'} aria-label={decorative?undefined:label} data-scene="true">
+    {defs}
+    <g clipPath={`url(#${viewportId})`}>
+      {scene.marks.map((mark,index)=><SceneMarkView key={index} mark={mark} resolve={resolver} paints={paints} clipIds={clipIds} path={String(index)}/>) }
+    </g>
+  </svg>
+}

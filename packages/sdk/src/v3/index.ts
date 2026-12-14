@@ -1,0 +1,132 @@
+// The author surface emits data. The Node CLI and the shared renderer stay outside this graph.
+import type {
+  V3Action, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Ref, V3Setting,
+} from '@haku/contracts/v3'
+import { record } from './sources.ts'
+export type { V3Action, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Ref, V3Setting }
+
+// Known field names catch author typos. Validate extension names against the installed registry at build time.
+type Standard = {
+  'media.playback.v1': { fields:'state'|'title'|'artist'|'artwork'|'position'|'duration'|'positionAt'|'shuffle'|'repeat'|'supports.seek'; actions:'play'|'pause'|'previous'|'next'|'setShuffle'|'setRepeat'|'seek' }
+  'climate.control.v1': { fields: 'isOn'|'unit'|'current'|'target'|'min'|'max'|'step'|'mode'|'modes'|'action'|'fanMode'|'fanModes'|'swing'|'swingModes'|'swingHorizontal'|'swingHorizontalModes'; actions: 'setTarget'|'setMode'|'setPower'|'setFanMode'|'setSwing'|'setSwingHorizontal' }
+  'sensor.number.v1': { fields: 'value' | 'digits' | 'unit' | 'deviceClass'; actions: never }
+  'light.power.v1': { fields: 'isOn' | 'level'; actions: 'setPower' | 'setLevel' }
+  'calendar.events.v1': { fields: 'events' | 'calendars'; actions: never }
+}
+type Names<C extends string, K extends 'fields' | 'actions'> = C extends keyof Standard ? Standard[C][K] : string
+const reference = <T extends string>(ref: T) => record({ ref })
+export function input<const Alias extends string, const C extends string>(alias: Alias, capability: C, optional = false) {
+  return {
+    alias, capability, optional,
+    field: <K extends Names<C, 'fields'>>(name: K) => reference(`${alias}.${name}` as const),
+    action: (name: Names<C, 'actions'>) => record({ input: alias, name }),
+  }
+}
+
+export const environment = (key:'zoom'):V3Ref => reference(`$env.${key}`)
+
+export const textSetting = (label: string, initial: string) => record({ kind: 'text' as const, label, default: initial })
+export const numberSetting = (label: string, initial: number, min: number, max: number, step = 1) =>
+  record({ kind: 'number' as const, label, default: initial, min, max, step })
+export const toggleSetting = (label: string, initial: boolean) => record({ kind: 'toggle' as const, label, default: initial })
+export function setting<S extends V3Manifest['settings']>(_settings: S, key: keyof S & string) {
+  return reference(`$settings.${key}`)
+}
+
+type Variant = Omit<V3Layout, 'footprint'>
+type Footprint = `${number}x${number}`
+export function widget(
+  key: string, release: string, title: string,
+  inputs: readonly Pick<ReturnType<typeof input>, 'alias' | 'capability' | 'optional'>[],
+  layouts: Record<Footprint, V3Node | Variant>,
+  settings: V3Manifest['settings'] = {}, palette?: V3Manifest['palette'],
+): V3Manifest {
+  const declarations = Object.fromEntries(inputs.map(({ alias, capability, optional }) =>
+    [alias, optional ? { capability, optional } : { capability }]))
+  if (Object.keys(declarations).length !== inputs.length) throw new Error('Duplicate input alias')
+  return record({
+    formatVersion: 3 as const, key, release, title, inputs: declarations, settings,
+    layouts: Object.entries(layouts).map(([footprint, entry]) =>
+      'type' in entry ? { footprint, root: entry } : { ...entry, footprint }),
+    ...(palette ? { palette } : {}),
+  })
+}
+
+type NodeOf<T extends V3Node['type']> = Extract<V3Node, { type: T }>
+export const more = (label:string,...children:V3Node[]):V3Node => record({type:'more',label,children})
+export const rule = (axis:'horizontal'|'vertical'='horizontal'):V3Node => record({type:'rule',axis})
+export const disc = (content:V3Node):V3Node => record({type:'disc',content})
+export const progress = (value:V3Ref,total:V3Ref,options:Pick<NodeOf<'progress'>,'at'|'running'> = {}):V3Node =>
+  record({type:'progress',value,total,...options})
+export const row = (...children: V3Node[]): V3Node => record({ type: 'row', children })
+export const column = (...children: V3Node[]): V3Node => record({ type: 'column', children })
+export const icon = (name: NodeOf<'icon'>['name'], label?: string, size?: number, filled?: V3Expr): V3Node =>
+  record({ type: 'icon', name, ...(label ? { label } : {}), ...(size !== undefined ? { size } : {}), ...(filled !== undefined ? { filled } : {}) })
+export const text = (text: V3Expr, role: NodeOf<'text'>['role'] = 'body', typography?: NodeOf<'text'>['typography']): V3Node =>
+  record({ type: 'text', text, role, ...(typography ? { typography } : {}) })
+export const label = (expr: V3Expr) => text(expr, 'label')
+export const value = (value: V3Expr, options: Omit<NodeOf<'value'>, 'type' | 'value'> = {}): V3Node =>
+  record({ type: 'value', value, ...options })
+export const strip = (index: V3Expr): V3Node => record({ type: 'strip', index })
+export const when = (node:V3Node,...conditions:NonNullable<V3Node['when']>):V3Node =>
+  record({...node,when:[...(node.when ?? []),...conditions]})
+export const image = (source:V3Ref,fallback:V3Node,label?:string):V3Node =>
+  record({type:'image',source,fallback,...(label ? {label} : {})})
+export const optional = (node: V3Node): V3Node => record({ ...node, priority: 'optional' })
+
+type ControlScope = Readonly<Record<'value' | 'actual' | 'target' | 'draft' | 'pending' | 'disabled' | 'error', V3Ref>>
+const scope: ControlScope = Object.freeze({
+  value: reference('$control.value'), actual: reference('$control.actual'),
+  target: reference('$control.target'), draft: reference('$control.draft'),
+  pending: reference('$control.pending'), disabled: reference('$control.disabled'), error: reference('$control.error'),
+})
+type ControlOptions<T extends 'range' | 'toggle' | 'button' | 'stepper'> = Omit<NodeOf<T>, 'type' | 'value' | 'action' | 'style'> &
+  { style?: (state: ControlScope) => V3Node }
+type RangeOptions = Omit<ControlOptions<'range'>,'tapStyle'> & { tapStyle?: (state: ControlScope) => V3Node }
+export function range(value: V3Ref, action: V3Action, { style, tapStyle, ...options }: RangeOptions): V3Node {
+  return record({ type: 'range', value, action, ...options,
+    ...(style ? { style: style(scope) } : {}), ...(tapStyle ? { tapStyle:tapStyle(scope) } : {}) })
+}
+export function button(value: V3Ref | undefined, action: V3Action, { style, ...options }: ControlOptions<'button'>): V3Node {
+  return record({ type:'button', ...(value ? {value} : {}), action, ...options, ...(style ? { style:style(scope) } : {}) })
+}
+export function stepper(value: V3Ref, action: V3Action, { style, ...options }: ControlOptions<'stepper'>): V3Node {
+  return record({ type:'stepper', value, action, ...options, ...(style ? { style:style(scope) } : {}) })
+}
+export function toggle(value: V3Ref, action: V3Action, { style, ...options }: ControlOptions<'toggle'>): V3Node {
+  return record({ type: 'toggle', value, action, ...options, ...(style ? { style: style(scope) } : {}) })
+}
+
+type Fields = Readonly<Record<string, V3Ref>>
+type Select = (item: Fields) => V3Ref
+export function fitList(source: V3Ref, options: {
+  limit: number
+  row: (item: Fields) => V3Node
+  where?: Select
+  end?: Select
+  groupBy?: Select
+  sortBy?: Select
+  remainderBy?: Select
+  remainderNoun?: NodeOf<'fitList'>['remainderNoun']
+  leading?: (today:V3Ref) => V3Node
+  emptyDay?: V3Node
+  heading?: (key: V3Ref) => V3Node
+  empty?: V3Node
+}): V3Node {
+  const item = new Proxy<Fields>({}, { get: (_, name) => reference(`$item.${String(name)}`) })
+  return record({
+    type: 'fitList', source, limit: options.limit, row: options.row(item),
+    ...(options.end ? { end: options.end(item) } : {}),
+    ...(options.where ? { where: options.where(item) } : {}),
+    ...(options.sortBy ? { sortBy: options.sortBy(item) } : {}),
+    ...(options.remainderNoun ? { remainderNoun:options.remainderNoun } : {}),
+    ...(options.remainderBy ? { remainderBy: options.remainderBy(item) } : {}),
+    ...(options.leading ? { leading: options.leading(reference('$list.today')) } : {}),
+    ...(options.emptyDay ? { emptyDay:options.emptyDay } : {}),
+    ...(options.groupBy ? { groupBy: options.groupBy(item) } : {}),
+    ...(options.heading ? { heading: options.heading(reference('$group.key')) } : {}),
+    ...(options.empty ? { empty: options.empty } : {}),
+  })
+}
+export * from './layout.ts'
+export * from './scene.ts'

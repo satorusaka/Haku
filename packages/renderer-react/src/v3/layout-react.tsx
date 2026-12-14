@@ -1,0 +1,106 @@
+import { useLayoutEffect, useRef, type CSSProperties, type ReactNode, type RefObject } from 'react'
+import type { V3Expr, V3Modifier, V3Node, V3Track } from '@haku/contracts/v3'
+import { allocateTracks, fitContents, snapEdges } from './layout.ts'
+
+type Render = (node:V3Node,index:number,path:string)=>ReactNode
+type GridNode = Extract<V3Node,{type:'grid'}>
+const units = (n:number) => `calc(${n} * var(--u))`
+
+/** Apply the same constraint ordering to both hosts, using the mounted font and locale. */
+function placeGrid(box:HTMLElement, node:GridNode, zoom:number) {
+  const elements = Array.from(box.children) as HTMLElement[]
+  const gap = node.gap*zoom
+  let feasible = true
+  for (const [axis,tracks] of [['column',node.columns],['row',node.rows]] as const) {
+    const available = axis === 'column' ? box.clientWidth : box.clientHeight
+    const scaled = tracks.map((t):V3Track=> t.kind === 'fixed' ? {...t,size:t.size*zoom} : t)
+    const needs = node.cells.map((c,i)=>{
+      const element = elements[i]!
+      const width = axis === 'column'
+      const property = width ? 'width' : 'height'
+      element.style[property] = 'min-content'
+      const minimum = width ? element.offsetWidth : element.offsetHeight
+      element.style[property] = 'max-content'
+      const preferred = width ? element.offsetWidth : element.offsetHeight
+      element.style[property] = ''
+      return {
+        start:c[axis]-1, span:width ? c.columnSpan : c.rowSpan, minimum, preferred,
+      }
+    })
+    const result = allocateTracks(scaled,needs,available,gap)
+    feasible &&= result.feasible
+    const template = snapEdges(result.sizes,gap,window.devicePixelRatio || 1).map(n=>n+'px').join(' ')
+    if (axis === 'column') box.style.gridTemplateColumns = template
+    else box.style.gridTemplateRows = template
+  }
+  box.dataset.impossible = String(!feasible)
+}
+
+export function Grid({node,render,path,zoom}:{node:GridNode; render:Render; path:string;zoom:number}) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(()=>{
+    const box = ref.current!
+    const update = () => placeGrid(box,node,zoom/100)
+    update()
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : undefined
+    observer?.observe(box)
+    document.fonts?.addEventListener('loadingdone',update)
+    return ()=> {observer?.disconnect(); document.fonts?.removeEventListener('loadingdone',update)}
+  })
+  return <div className="hv3-grid" ref={ref} style={{gap:units(node.gap)}} data-path={path} data-priority={node.priority}>
+    {node.cells.map((c,i)=><div key={i} className="hv3-cell" style={{
+      gridColumn:c.column+' / span '+c.columnSpan, gridRow:c.row+' / span '+c.rowSpan,
+    }}>{render(c.child,i,path+'/cells/'+i+'/child')}</div>)}
+  </div>
+}
+
+function appearance(m:V3Modifier,tone:(index:V3Expr)=>string):CSSProperties {
+  switch(m.op) {
+    case 'padding': return {padding:units(m.all)}
+    case 'clip': return {borderRadius:units(m.radius),overflow:'hidden'}
+    case 'background': return {background:m.paint==='accent' ? 'var(--hv3-color)' :
+      m.paint==='accentWash' ? 'color-mix(in srgb, var(--hv3-tone, var(--hv3-color)) 17%, transparent)' :
+      'var(--hv3-'+m.paint+')'}
+    case 'tone': return {'--hv3-tone':tone(m.index)} as CSSProperties
+    case 'frame': return {
+      width:m.width === undefined ? 'auto' : units(m.width),
+      height:m.height === undefined ? 'auto' : units(m.height),
+    }
+    case 'overlay': return {}
+  }
+}
+
+export function Modified({node,path,render,tone}:{node:V3Node;path:string;render:Render;tone:(index:V3Expr)=>string}) {
+  const {modifiers,priority,...base} = node
+  let output = render(base,0,path)
+  modifiers?.forEach((m,i)=>{
+    const pointer = path+'/modifiers/'+i
+    output = <div className="hv3-modifier" data-image={node.type === 'image' || undefined} data-flex-content={node.type === 'fitList' || undefined} data-op={m.op} data-path={pointer} style={appearance(m,tone)}
+        data-priority={i===modifiers.length-1 ? priority : undefined}>
+      {output}
+      {m.op==='overlay' && <div className="hv3-decoration" aria-hidden style={{
+        [m.anchor.endsWith('End') ? 'insetInlineEnd' : 'insetInlineStart']: units(m.inset),
+        [m.anchor.startsWith('top') ? 'top' : 'bottom']: units(m.inset),
+      }}>{render(m.content,i,pointer+'/content')}</div>}
+    </div>
+  })
+  return output
+}
+
+/** No cached result survives a changed environment, tree, data, font load or resize. */
+export function useFitting(ref:RefObject<HTMLElement|null>) {
+  useLayoutEffect(()=>{
+    const root = ref.current
+    if (!root) return
+    delete root.dataset.fitBudget
+    delete root.dataset.attempts
+    for (const el of Array.from(root.querySelectorAll<HTMLElement>('[data-fit-removed]'))) delete el.dataset.fitRemoved
+    if (!root.querySelector('[data-choice], [data-priority]')) return
+    const update = () => fitContents(root,256)
+    update()
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : undefined
+    observer?.observe(root)
+    document.fonts?.addEventListener('loadingdone',update)
+    return ()=> {observer?.disconnect(); document.fonts?.removeEventListener('loadingdone',update)}
+  })
+}
