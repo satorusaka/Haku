@@ -61,3 +61,12 @@ test('expression repeat counts floor, clamp to max and suppress invalid input', 
   assert.equal(repeatCount({count:{op:'sub',args:[0,5]},max:4},size),0)
   assert.equal(repeatCount({count:{ref:'$scene.height'}},size),undefined)
 })
+
+test('dash patterns resolve expressions and fall back to solid on invalid lengths', async ()=>{
+  const { dashArray }=await import('../src/v3/scene-geometry.ts')
+  const unit=ref=>ref==='$scene.unit'?0.75:undefined
+  assert.equal(dashArray(undefined,unit),undefined)
+  assert.equal(dashArray([4,{op:'mul',args:[4,{ref:'$scene.unit'}]}],unit),'4 3')
+  assert.equal(dashArray([{ref:'$missing.value'}],unit),undefined)
+  assert.equal(dashArray([{op:'sub',args:[0,2]}],unit),undefined)
+})

@@ -2,7 +2,7 @@ import type { V3Ref } from './types.ts'
 import type { V3SceneComparison, V3SceneNumber, V3SceneOperation } from './scene-types.ts'
 
 export const sceneCoordinateLimit = 65535
-export const sceneSystemPaints = ['primary','secondary','accent','track','surface','accentWash'] as const
+export const sceneSystemPaints = ['primary','secondary','accent','track','surface','accentWash','level','levelStrong','levelFaint'] as const
 
 // Parser and renderer work guardrails for the isolated development path. Kiosk
 // performance profiles need independent calibration before production admission.

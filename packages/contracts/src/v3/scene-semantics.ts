@@ -119,6 +119,12 @@ export function checkScene(
     const strokePaint = 'paint' in shape ? shape.paint : undefined
     if (fill) paint(fill,'fill')
     if (stroke !== undefined) field(stroke,'stroke',Number.MIN_VALUE)
+    const dash = 'dash' in shape ? shape.dash : undefined
+    if (dash) {
+      if (stroke === undefined) fail('INVALID_PAINT',at+'/dash','stroked mark','fill only','Dash a stroke, not a fill.')
+      if (!charge('expandedSegments',dash.length,times,at+'/dash')) return
+      dash.forEach((length,i) => field(length,'dash/'+i,0))
+    }
     if (strokePaint) paint(strokePaint,'paint')
     switch (shape.type) {
       case 'line':
@@ -148,7 +154,7 @@ export function checkScene(
         break
       case 'path': {
         if (!charge('expandedSegments',shape.commands.length,times,at+'/commands')) return
-        const strokeStyle = 'cap' in shape || 'join' in shape
+        const strokeStyle = 'cap' in shape || 'join' in shape || 'dash' in shape
         if (!closed && (!fill && stroke === undefined || (stroke === undefined) !== (strokePaint === undefined) ||
           (stroke === undefined && strokeStyle))) {
           fail('INVALID_PAINT',at,'fill or complete stroke','incomplete path paint','Declare a fill or supply stroke width and paint together.')

@@ -92,3 +92,10 @@ export function repeatCount(mark:{count:number|V3SceneNumber;max?:number},resolv
   const value=sceneNumber(mark.count,resolve)
   return value===undefined ? undefined : Math.min(limit,Math.max(0,Math.floor(value+1e-9)))
 }
+
+/** SVG dash pattern, or none when absent or any length is missing or negative (the stroke then draws solid). */
+export function dashArray(dash:V3SceneNumber[]|undefined,resolve:SceneResolver):string|undefined {
+  if (!dash?.length) return undefined
+  const lengths=dash.map(v=>sceneNumber(v,resolve))
+  return lengths.some(v=>v===undefined||v<0) ? undefined : (lengths as number[]).map(n).join(' ')
+}
