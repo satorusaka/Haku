@@ -70,3 +70,45 @@ export const v1ExtensionRuntimeSchema = z.strictObject({
   actions: z.boolean().default(false),
 })
 export type V1ExtensionRuntime = z.infer<typeof v1ExtensionRuntimeSchema>
+
+/** One permission a release adds over the one installed (HAK-213), worded for the Owner. */
+export type V1RuntimeWidening = { kind: 'code' | 'host' | 'device' | 'location' | 'secret' | 'actions' | 'storage'; text: string }
+
+/**
+ * What a new release's runtime may do that the installed one may not. Empty means the update keeps or narrows
+ * permissions, so it applies without asking; anything here needs the Owner's "Update and allow" first (ADR-041).
+ * A different module alone doesn't widen anything: the sandbox and the declared permissions are what bound it.
+ */
+export function runtimeWidening(
+  before: V1ExtensionRuntime | undefined, after: V1ExtensionRuntime | undefined, labels: Record<string, string> = {},
+): V1RuntimeWidening[] {
+  const named = (key: string) => labels[key] ?? key
+  if (!after) return []
+  if (!before) return [{ kind: 'code', text: 'Runs code on your Haku server' }]
+  const out: V1RuntimeWidening[] = []
+  const hosts = new Set(before.network.map(entry => entry.host))
+  for (const entry of after.network) if (!hosts.has(entry.host)) out.push({ kind: 'host', text: `Connects to ${entry.host}` })
+  for (const device of after.local) {
+    const old = before.local.find(item => item.setting === device.setting)
+    const protocols = device.protocols.filter(protocol => !old?.protocols.includes(protocol))
+    const ports = device.ports.filter(port => !old?.ports.includes(port))
+    const topics = device.topics.filter(topic => !old?.topics.includes(topic))
+    if (!old) out.push({ kind: 'device', text: `Connects to a device on your network (${device.protocols.join(', ')})` })
+    else {
+      if (protocols.length) out.push({ kind: 'device', text: `Uses ${protocols.join(', ')} with your ${named(device.setting)} device` })
+      if (ports.length) out.push({ kind: 'device', text: `Uses port${ports.length === 1 ? '' : 's'} ${ports.join(', ')} on your ${named(device.setting)} device` })
+      if (topics.length) out.push({ kind: 'device', text: `Uses MQTT topic${topics.length === 1 ? '' : 's'} ${topics.join(', ')}` })
+    }
+  }
+  const rank = { none: 0, coarse: 1, precise: 2 } as const
+  if (rank[after.location?.precision ?? 'none'] > rank[before.location?.precision ?? 'none']) {
+    out.push({ kind: 'location', text: after.location!.precision === 'precise' ? 'Uses your exact location' : 'Uses your approximate location' })
+  }
+  for (const [key, destinations] of Object.entries(after.sendTo)) {
+    const added = destinations.filter(destination => !(before.sendTo[key] ?? []).includes(destination))
+    if (added.length) out.push({ kind: 'secret', text: `Sends your ${named(key)} to ${added.map(item => item.startsWith('local:') ? `your ${named(item.slice(6))} device` : item).join(', ')}` })
+  }
+  if (after.actions && !before.actions) out.push({ kind: 'actions', text: 'Responds when someone uses its widgets’ controls, such as play or a switch' })
+  if (after.storageBytes > before.storageBytes) out.push({ kind: 'storage', text: `Stores up to ${Math.ceil(after.storageBytes / 1024)} KB` })
+  return out
+}

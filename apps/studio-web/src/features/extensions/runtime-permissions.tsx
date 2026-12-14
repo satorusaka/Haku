@@ -7,16 +7,19 @@ const protocolNames: Record<string, string> = {
   http: "HTTP", https: "HTTPS", ws: "WebSocket", wss: "WebSocket", mqtt: "MQTT", mqtts: "MQTT", tcp: "TCP", udp: "UDP",
 }
 
-/** The access labels for an extension that runs code (HAK-203): every one that applies, widest last. */
+/**
+ * The access labels for an extension that runs code (HAK-203): every one that applies, widest last. Each stands for a
+ * line below it, so leaving one out (Internet beside Location, say) would read as the module not doing it.
+ */
 export function accessRating(manifest: Manifest) {
   const runtime = manifest.runtime
   if (!runtime) return []
   const labels: string[] = []
-  if (runtime.network.length && runtime.location?.precision !== "precise" && !runtime.local.length) labels.push("Internet")
-  if (runtime.location?.precision === "precise") labels.push("Location")
+  if (runtime.network.length) labels.push("Internet")
+  if (runtime.location) labels.push(runtime.location.precision === "precise" ? "Exact location" : "Approximate location")
   if (runtime.local.length) labels.push("Home network")
-  if (runtime.actions) labels.push("Controls devices")
-  return labels.length ? labels : ["Internet"]
+  if (runtime.actions) labels.push("Widget actions")
+  return labels
 }
 
 export function AccessRating({ manifest }: { manifest: Manifest }) {
@@ -69,7 +72,7 @@ export function RuntimePermissions({ manifest }: { manifest: Manifest }) {
       {Object.entries(runtime.sendTo).map(([key, targets]) => <Line key={key}>
         Sends your <strong>{settings.get(key) ?? key}</strong> only to {list(targets.map(destination))}
       </Line>)}
-      {runtime.actions && <Line>Can <strong>control devices</strong> when someone uses its widgets</Line>}
+      {runtime.actions && <Line>Responds when someone uses its <strong>widgets’ controls</strong>, such as play or a switch</Line>}
       <Line>Checks for new data every {runtime.refreshSeconds} seconds and stores up to <strong>{bytes(runtime.storageBytes)}</strong> on this server</Line>
     </ul>
     <p className="mt-2 text-sm text-haku-secondary">Haku runs it in a sandbox and refuses anything not listed here.</p>

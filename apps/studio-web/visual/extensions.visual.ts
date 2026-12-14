@@ -53,7 +53,15 @@ const busPreview = (version: string, codeNoticeSeen: boolean) => ({
   widgets: [{ key: "example.bus.arrivals", title: "Bus arrivals", release: version, package: { ...widget, key: "example.bus.arrivals", title: "Bus arrivals", release: version } }],
 })
 
-async function mockExtensions(page: Page, { installed: isInstalled = false, curatedStatus = "ready", codeNoticeSeen = false } = {}) {
+// The bus extension installed at 1.0.0, offered 1.1.0; widening is what 1.1.0 adds (HAK-213).
+const busInstalled = {
+  id: uuid("62"), packageKey: "example.bus", repository: busRepository, curated: false, githubId: pin.githubId,
+  activeVersion: "1.0.0", previousVersion: null, manifest: busManifest("1.0.0"), commit: pin.commit, manifestDigest: pin.manifestDigest,
+}
+type Widening = { kind: string; text: string }[]
+
+async function mockExtensions(page: Page, { installed: isInstalled = false, curatedStatus = "ready", codeNoticeSeen = false,
+  busWidening = undefined as Widening | undefined } = {}) {
   const list = (items: unknown[]) => ({ items, nextCursor: null })
   await page.route("**/health/ready", route => route.fulfill({ status: 200 }))
   await page.route("**/api/v1/**", route => {
@@ -90,7 +98,18 @@ async function mockExtensions(page: Page, { installed: isInstalled = false, cura
         release("1.1.0", 18), release("1.0.1", 12), release("1.0.0", 10),
       ] } })
     }
-    if (path === "/extensions/installed") return route.fulfill({ json: list(isInstalled ? [installed] : []) })
+    if (path === "/extensions/installed") return route.fulfill({ json: list(busWidening ? [busInstalled] : isInstalled ? [installed] : []) })
+    if (busWidening && path === `/extensions/installed/${busInstalled.id}`) {
+      const { githubId: _, ...release } = { ...pin, version: "1.0.0", manifest: busManifest("1.0.0"), connector: null }
+      return route.fulfill({ json: { extension: busInstalled, release, rollback: null } })
+    }
+    if (busWidening && path === `/extensions/installed/${busInstalled.id}/release`) {
+      const next = busPreview("1.1.0", true)
+      const runtime = busWidening.length ? { ...next.manifest.runtime, actions: true,
+        network: [...next.manifest.runtime.network, { host: "api.example-transit.net", purpose: "Service alerts" }] } : next.manifest.runtime
+      return route.fulfill({ json: { ...next, manifest: { ...next.manifest, runtime }, runtimeWidening: busWidening } })
+    }
+    if (busWidening && path === `/extensions/installed/${busInstalled.id}/impact`) return route.fulfill({ json: { connections: [], displayIds: [] } })
     if (path === `/extensions/installed/${installed.id}`) {
       const { githubId: _, ...release } = { ...pin, version: "1.0.0", manifest: manifest("1.0.0"), connector }
       return route.fulfill({ json: { extension: installed, release, rollback: null } })
@@ -256,7 +275,8 @@ test("an extension that runs code shows the one-time notice, then what it can re
   await expect(permissions).toContainText("Uses your exact location")
   await expect(permissions).toContainText("Sends your LTA account key only to datamall2.mytransport.sg")
   await expect(permissions).toContainText("stores up to 4 MB on this server")
-  await expect(permissions).toContainText("Location")
+  await expect(permissions.getByText("Internet", { exact: true })).toBeVisible()
+  await expect(permissions.getByText("Exact location", { exact: true })).toBeVisible()
   await expect(dialog.getByRole("button", { name: "Install and allow" })).toBeVisible()
   await capture(page, info, "K8b-runtime-install-preview")
 })
@@ -266,4 +286,31 @@ test("once the notice was seen, an extension that runs code goes straight to its
   await page.goto(`extensions/${busRepository}`)
   await page.getByRole("button", { name: /^Install 1\.1\.0$/ }).click()
   await expect(page.getByRole("dialog", { name: "Install Bus arrivals 1.1.0?" }).getByRole("button", { name: "Install and allow" })).toBeVisible()
+})
+
+test("an update asks again only when it adds permissions (HAK-213)", async ({ page }, info) => {
+  await mockExtensions(page, { busWidening: [
+    { kind: "host", text: "Connects to api.example-transit.net" },
+    { kind: "actions", text: "Responds when someone uses its widgets’ controls, such as play or a switch" },
+  ] })
+  await page.goto("extensions?tab=installed")
+  const table = page.getByRole("table", { name: "Installed extensions" })
+  await table.getByRole("button", { name: "Bus arrivals actions" }).click()
+  await page.getByRole("menuitem", { name: "Update to 1.1.0" }).click()
+  const update = page.getByRole("dialog", { name: "Update Bus arrivals to 1.1.0?" })
+  const added = update.getByRole("region", { name: "New in 1.1.0" })
+  await expect(added.getByRole("listitem")).toHaveText(["Connects to api.example-transit.net", "Responds when someone uses its widgets’ controls, such as play or a switch"])
+  await expect(update.getByRole("button", { name: "Update and allow" })).toBeVisible()
+  await capture(page, info, "K8c-runtime-update-widened")
+})
+
+test("an update that asks for nothing new applies without asking again", async ({ page }) => {
+  await mockExtensions(page, { busWidening: [] })
+  await page.goto("extensions?tab=installed")
+  await page.getByRole("table", { name: "Installed extensions" }).getByRole("button", { name: "Bus arrivals actions" }).click()
+  await page.getByRole("menuitem", { name: "Update to 1.1.0" }).click()
+  const update = page.getByRole("dialog", { name: "Update Bus arrivals to 1.1.0?" })
+  await expect(update.getByText("This update asks for nothing new.")).toBeVisible()
+  await expect(update.getByRole("button", { name: "Update to 1.1.0" })).toBeVisible()
+  await expect(update.getByRole("button", { name: "Update and allow" })).toHaveCount(0)
 })

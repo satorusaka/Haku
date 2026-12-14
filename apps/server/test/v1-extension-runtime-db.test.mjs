@@ -42,23 +42,30 @@ const code = `globalThis.__module = {
 }`
 
 function githubFixture(repository, installed) {
-  const sha = randomBytes(20).toString('hex')
   const files = new Map()
   const bytes = jsonBytes(arrivals)
   const moduleBytes = Buffer.from(code)
-  const manifest = {
-    formatVersion: 1, id: 'example.buses', title: 'Buses', repository, version: '1.0.0', compatibility: { serverMajor: 1 },
-    widgets: [], capabilities: [{ path: 'capabilities/0.json', sha256: sha256(bytes) }],
-    adapter: { household: true, settings: [{ key: 'accountKey', label: 'Account key', secret: true }] },
-    ...(installed ? { runtime: {
-      module: { path: 'runtime/module.js', sha256: sha256(moduleBytes) }, refreshSeconds: 15,
-      location: { precision: 'precise', purpose: 'Finds the bus stops near home.' },
-    } } : {}),
+  // 1.0.1 asks for nothing new; 1.1.0 adds a host and device control, so updating to it asks again (HAK-213).
+  const runtimes = {
+    '1.0.0': {}, '1.0.1': {},
+    '1.1.0': { network: [{ host: 'api.example-transit.net', purpose: 'Service alerts' }], actions: true },
   }
-  if (installed) files.set(`/repos/${repository}/contents/runtime/module.js?ref=${sha}`, fromFile(moduleBytes))
-  files.set(`/repos/${repository}/contents/capabilities/0.json?ref=${sha}`, fromFile(bytes))
-  files.set(`/repos/${repository}/contents/haku-extension.json?ref=${sha}`, fromFile(jsonBytes(manifest)))
-  files.set(`/repos/${repository}/git/ref/tags/v1.0.0`, { ref: 'refs/tags/v1.0.0', object: { type: 'commit', sha } })
+  for (const [version, extra] of Object.entries(installed ? runtimes : { '1.0.0': {} })) {
+    const sha = randomBytes(20).toString('hex')
+    const manifest = {
+      formatVersion: 1, id: 'example.buses', title: 'Buses', repository, version, compatibility: { serverMajor: 1 },
+      widgets: [], capabilities: [{ path: 'capabilities/0.json', sha256: sha256(bytes) }],
+      adapter: { household: true, settings: [{ key: 'accountKey', label: 'Account key', secret: true }] },
+      ...(installed ? { runtime: {
+        module: { path: 'runtime/module.js', sha256: sha256(moduleBytes) }, refreshSeconds: 15,
+        location: { precision: 'precise', purpose: 'Finds the bus stops near home.' }, ...extra,
+      } } : {}),
+    }
+    if (installed) files.set(`/repos/${repository}/contents/runtime/module.js?ref=${sha}`, fromFile(moduleBytes))
+    files.set(`/repos/${repository}/contents/capabilities/0.json?ref=${sha}`, fromFile(bytes))
+    files.set(`/repos/${repository}/contents/haku-extension.json?ref=${sha}`, fromFile(jsonBytes(manifest)))
+    files.set(`/repos/${repository}/git/ref/tags/v${version}`, { ref: `refs/tags/v${version}`, object: { type: 'commit', sha } })
+  }
   files.set(`/repos/${repository}`, { id: 303, full_name: repository, private: false, default_branch: 'main' })
   files.set(`/repos/${repository}/releases?per_page=10`, [])
   return async path => {
@@ -211,6 +218,23 @@ test(`a runtime module ${installed ? 'shipped in an installed release' : 'from t
   lifecycle = createIntegrationLifecycle(pool, key, options)
   await lifecycle.start()
   assert.deepEqual((await waitFor(async () => { const state = await report(); return state.value?.starts === before + 1 && state })).value, { stop: '59009', starts: before + 1, lat: 1.35 })
+
+  if (installed) {
+    // An update that asks for nothing new applies without asking again (HAK-213).
+    const same = await owner('GET', `/extensions/installed/${extension.id}/release?version=1.0.1`)
+    assert.deepEqual(same.runtimeWidening, [])
+    const pinOf = release => ({ version: release.version, manifestDigest: release.manifestDigest, githubId: release.githubId, commit: release.commit })
+    await owner('PUT', `/extensions/installed/${extension.id}/release`, { ...pinOf(same), expectedVersion: '1.0.0' })
+    // One that widens lists what's new and needs the Owner's allowance; until then 1.0.1 keeps running.
+    const wider = await owner('GET', `/extensions/installed/${extension.id}/release?version=1.1.0`)
+    assert.deepEqual(wider.runtimeWidening.map(item => item.kind), ['host', 'actions'])
+    assert.equal(wider.runtimeWidening[0].text, 'Connects to api.example-transit.net')
+    const asked = await inject('PUT', `/extensions/installed/${extension.id}/release`, { ...pinOf(wider), expectedVersion: '1.0.1' }, ownerCookie)
+    assert.equal(asked.json().code, 'RUNTIME_CONSENT_REQUIRED', asked.body)
+    assert.equal((await owner('GET', `/extensions/installed/${extension.id}`)).extension.activeVersion, '1.0.1')
+    await owner('PUT', `/extensions/installed/${extension.id}/release`, { ...pinOf(wider), expectedVersion: '1.0.1', allowRuntime: true })
+    assert.equal((await owner('GET', `/extensions/installed/${extension.id}`)).extension.activeVersion, '1.1.0')
+  }
 
   // Retiring the connection deletes its store.
   await owner('DELETE', `/integrations/${created.id}`, undefined, 204)

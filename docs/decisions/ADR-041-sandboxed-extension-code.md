@@ -135,7 +135,7 @@ Location follows the same rule as `adapter.household`: sent only when granted, a
 
 ### Studio
 
-- **One-time notice.** Before the first extension with code, the Extensions page shows "Extensions can run code on your Haku server": it runs in a sandbox, reaches only what it lists, never sees entered keys, and Haku doesn't review extensions. Wording and access labels (Internet, Location, Home network, Controls devices) are in HAK-203.
+- **One-time notice.** Before the first extension with code, the Extensions page shows "Extensions can run code on your Haku server": it runs in a sandbox, reaches only what it lists, never sees entered keys, and Haku doesn't review extensions. Wording and access labels (Internet, Exact or Approximate location, Home network, Widget actions) are in HAK-203; Widget actions was "Controls devices" until 15 December 2026, renamed because it read as if the module could control any device.
 - **Install preview.** A "Runs on your Haku server" section under the widgets and capabilities: each host and its purpose, "Uses your household's location (precise)", each setting and where it is sent, storage, refresh interval, and whether it can control devices. The confirm button reads "Install and allow". The repository, tag and commit stay visible, as today.
 - **Update preview.** Shows only what changed, with widened permissions first ("Now also contacts api.example.com"). A widened update needs "Update and allow"; the current release keeps running until then.
 - **Integration page.** Status (running, paused, failing), last refresh, calls and fetches in the last hour, budget hits, refused requests by host, recent log lines, and the settings form. A Pause switch stops the runner without uninstalling.
