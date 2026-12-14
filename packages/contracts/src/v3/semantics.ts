@@ -340,6 +340,11 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
             visit(n.tapStyle,path+'/tapStyle',{...scope,control:boolean},copies,depth+1)
           }
           if (n.style) visit(n.style,path+'/style',{...scope,control:field ?? boolean},copies,depth+1)
+          if (n.type==='range' && n.chip) {
+            // The chip sits beside the drag surface, not inside it, so it is an ordinary top-level button.
+            if (n.chip.type!=='button') fail('INVALID_SHAPE',path+'/chip','button',n.chip.type,'Use a button for the corner chip.')
+            else visit(n.chip,path+'/chip',scope,copies,depth+1)
+          }
           break
         }
         case 'fitList': {

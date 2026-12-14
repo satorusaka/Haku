@@ -2,6 +2,7 @@
 // Exercise the same browser-facing renderer and font assets used for trusted publication.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
+import blind from '../../../examples/widget-v3/blind.ts'
 import { build } from 'vite'
 import { widget, baseline, grid, fixed, flex, cell, frame, padding, clip, background,
   modify, overlay, label, value, optional, preferred, row, alternatives, scene, sceneSize, rect, line, sub, repeat, div, mul } from '@haku/sdk/v3'
@@ -96,6 +97,26 @@ try {
     const slats = scene('fill',[repeat({count:div(sceneSize.height,pitch),max:60},i=>rect(0,mul(i,pitch),sceneSize.width,mul(6,sceneSize.unit),'accent'))],{equivalent:'Slats'})
     await mount(modify(slats,frame({width:100,height})),{width:316,height:316,zoom})
     assert.equal(await page.locator('svg[data-fit="fill"] g rect').count(),expected,`slats at ${height}px, ${zoom}%`)
+  }
+  // A full-tile range with a corner chip: the chip sits top-trailing over the drawing, fits at 75% and keeps its own target.
+  const cover = {id:'c',label:'Blind',capability:'cover.position.v1',report:{state:'opening',position:30,supports:{stop:true,position:true}},
+    actions:['setPosition','stop'],availability:'ready',complete:true}
+  for (const zoom of [100,75]) {
+    const side = 152*zoom/100
+    const placed = await page.evaluate(async props=>{
+      window.mount({...props,onIntent:async()=>{}})
+      await document.fonts.ready
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+      const tile = document.querySelector('.hv3').getBoundingClientRect()
+      const box = e => { const r = e.getBoundingClientRect(); return [r.left-tile.left,r.top-tile.top,tile.right-r.right,r.width] }
+      const slider = document.querySelector('[role=slider]'), stop = document.querySelector('.hv3-chip button')
+      return {report:window.report(),slider:box(slider),stop:box(stop),enabled:!stop.disabled,
+        topmost:document.elementFromPoint(stop.getBoundingClientRect().x+4,stop.getBoundingClientRect().y+4)?.closest('button')===stop}
+    },{manifest:blind,resources:{cover},footprint:'2x2',env:{width:side,height:side,zoom,active:true}})
+    assert.equal(placed.report.status,'ok',JSON.stringify(placed.report))
+    assert.deepEqual(placed.slider.slice(0,3),[0,0,0])
+    assert.ok(placed.enabled && placed.topmost)
+    assert.ok(Math.abs(placed.stop[2]-10*zoom/100)<1 && Math.abs(placed.stop[1]-10*zoom/100)<1, JSON.stringify(placed.stop))
   }
   console.log('v3 browser layout proofs passed')
 } finally { await browser.close() }

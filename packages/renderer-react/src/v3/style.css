@@ -55,7 +55,7 @@
 .hv3-control[aria-disabled="true"], .hv3-control:disabled { border: 1px dashed currentColor; }
 
 .hv3 .hv3-stepper { display:grid; grid-template-columns: minmax(44px,1fr) auto minmax(44px,1fr); align-items:center; gap:4px; width:100%; }
-.hv3-stepper button, .hv3 :where(.hv3-column,.hv3-row,.hv3-grid) .hv3-control {
+.hv3-stepper button, .hv3 :where(.hv3-column,.hv3-row,.hv3-grid,.hv3-chip) .hv3-control {
   position:relative; inset:auto; min-width:calc(44 * var(--u)); min-height:calc(44 * var(--u)); border:none; color:inherit; font:inherit;
   background:color-mix(in srgb,var(--hv3-color) 14%,transparent); border-radius:14px; touch-action:none; user-select:none;
 }
@@ -64,7 +64,7 @@
 .hv3-stepper output { display:flex; align-items:center; justify-content:center; min-width:0; }
 .hv3-stepper[data-pending=true] output { text-decoration:underline dotted; }
 /* Center the trusted hit surface without changing measured track sizes. */
-.hv3-stepper button::before, .hv3 :is(.hv3-column,.hv3-row,.hv3-grid) .hv3-control::before {
+.hv3-stepper button::before, .hv3 :is(.hv3-column,.hv3-row,.hv3-grid,.hv3-chip) .hv3-control::before {
   content:""; position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
   width:max(100%,44px); height:max(100%,44px); touch-action:none;
 }

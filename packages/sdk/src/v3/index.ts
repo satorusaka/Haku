@@ -82,7 +82,11 @@ const scope: ControlScope = Object.freeze({
 })
 type ControlOptions<T extends 'range' | 'toggle' | 'button' | 'stepper'> = Omit<NodeOf<T>, 'type' | 'value' | 'action' | 'style'> &
   { style?: (state: ControlScope) => V3Node }
-type RangeOptions = Omit<ControlOptions<'range'>,'tapStyle'> & { tapStyle?: (state: ControlScope) => V3Node }
+type RangeOptions = Omit<ControlOptions<'range'>,'tapStyle'|'chip'> & {
+  tapStyle?: (state: ControlScope) => V3Node
+  /** A button placed top-trailing over the control, such as Stop. It is not part of the drag surface. */
+  chip?: V3Node
+}
 export function range(value: V3Ref, action: V3Action, { style, tapStyle, ...options }: RangeOptions): V3Node {
   return record({ type: 'range', value, action, ...options,
     ...(style ? { style: style(scope) } : {}), ...(tapStyle ? { tapStyle:tapStyle(scope) } : {}) })

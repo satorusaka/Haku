@@ -1,5 +1,5 @@
 import {
-  add, background, button, cell, clip, disc, div, fixed, flex, grid, group, icon, input, line, mapClamp,
+  add, button, disc, div, group, icon, input, line, mapClamp,
   modify, mul, overlay, padding, range, rect, repeat, scene, sceneSize, setting, stack, sub, text, textSetting, value, when, widget,
 } from '@haku/sdk/v3'
 
@@ -19,10 +19,7 @@ const stop = when(modify(button(undefined, cover.action('stop'), {
   { field: state, equals: 'open', not: true },
   { field: state, equals: 'closed', not: true },
 )
-const header = stack({ axis: 'horizontal', justify: 'between', align: 'center', gap: 0 },
-  modify(text(setting(settings, 'label'), 'title', { size: 16, weight: 'medium' }), padding(14)),
-  stop,
-)
+const title = text(setting(settings, 'label'), 'title', { size: 16, weight: 'medium' })
 
 const blindTrack = (() => {
   const height = sceneSize.height
@@ -59,18 +56,17 @@ const blindTrack = (() => {
           { field: control.actual, present: false },
         ),
       )
-      return modify(drawing, overlay(modify(readout, padding(2), background('surface'), clip(4)), 'bottomStart', 12))
+      // v2 layout: slats hang from the tile top under the title; the readout sits bottom-leading.
+      return modify(drawing, overlay(title, 'topStart', 14), overlay(readout, 'bottomStart', 14))
     },
+    chip: stop,
   })
 })()
 
-// One declaration for both footprints: the fill scene draws in the pixels it receives below the Stop header.
-const layout = {
-  padding: 0,
-  root: grid([flex()], [fixed(60), flex()], [cell(1, 1, header), cell(2, 1, blindTrack)]),
-}
+// One declaration for both footprints: the control is the whole tile and the fill scene draws in every pixel of it.
+const layout = { padding: 0, root: blindTrack }
 
-export default widget('demo.blind', '1.3.0', 'Blind', [cover], {
+export default widget('demo.blind', '1.4.0', 'Blind', [cover], {
   '2x2': layout,
   '2x4': layout,
 }, settings)

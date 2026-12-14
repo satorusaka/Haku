@@ -71,7 +71,8 @@ async function resources(db, catalog) {
 function actionsOf(node, scope) {
   if (scope && !conditionMatches(node.when,scope)) return []
   if (node.type === 'grid') return node.cells.flatMap(cell=>actionsOf(cell.child,scope))
-  if (['button','stepper','toggle','range'].includes(node.type)) return [node, ...(node.tap ? [node.tap] : [])]
+  if (['button','stepper','toggle','range'].includes(node.type))
+    return [node, ...(node.tap ? [node.tap] : []), ...(node.chip ? actionsOf(node.chip,scope) : [])]
   return node.children?.flatMap(child=>actionsOf(child,scope)) ?? []
 }
 

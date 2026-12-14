@@ -65,6 +65,8 @@ function unreachable(el:HTMLElement, box:DOMRect) {
   if (!root) return true
   return tileElements(root,'.hv3-control,.hv3-stepper button').some(other=>{
     if (!(el.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING) || !visible(other)) return false
+    // A range's corner chip sits above its own drag surface by design; the rest of the surface stays reachable.
+    if (other.closest('.hv3-chip')?.parentElement === el.parentElement && el.parentElement?.classList.contains('hv3-control-frame')) return false
     const next = hitBounds(other)
     const overlapX = Math.min(r.right,next.right)-Math.max(r.left,next.left)
     const overlapY = Math.min(r.bottom,next.bottom)-Math.max(r.top,next.top)
