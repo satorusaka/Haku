@@ -1,0 +1,56 @@
+import type { V3Common, V3Ref } from './types.ts'
+
+export type V3SceneComparison = {
+  op: 'eq' | 'lt' | 'lte' | 'gt' | 'gte'
+  args: [V3SceneNumber, V3SceneNumber]
+}
+export type V3SceneOperation =
+  | { op: 'add' | 'sub' | 'mul' | 'div' | 'min' | 'max' | 'coalesce'; args: [V3SceneNumber, V3SceneNumber] }
+  | { op: 'sinDeg' | 'cosDeg'; args: [V3SceneNumber] }
+  | { op: 'clamp'; args: [V3SceneNumber, V3SceneNumber, V3SceneNumber] }
+  | { op: 'mapClamp'; args: [V3SceneNumber, V3SceneNumber, V3SceneNumber, V3SceneNumber, V3SceneNumber] }
+  | { op: 'select'; args: [boolean | V3Ref | V3SceneComparison, V3SceneNumber, V3SceneNumber] }
+export type V3SceneNumber = number | V3Ref | V3SceneOperation
+export type V3SceneEquivalent = string | V3SceneNumber
+export type V3ScenePoint = [V3SceneNumber, V3SceneNumber]
+export type V3SceneCommand =
+  | ['M' | 'L', V3SceneNumber, V3SceneNumber]
+  | ['Q', V3SceneNumber, V3SceneNumber, V3SceneNumber, V3SceneNumber]
+  | ['C', V3SceneNumber, V3SceneNumber, V3SceneNumber, V3SceneNumber, V3SceneNumber, V3SceneNumber]
+  | ['Z']
+export type V3SceneTransform =
+  | ['translate', V3SceneNumber, V3SceneNumber]
+  | ['rotate', V3SceneNumber, V3SceneNumber, V3SceneNumber]
+  | ['scale', V3SceneNumber]
+
+type Rect = {
+  type: 'rect'; x: V3SceneNumber; y: V3SceneNumber; width: V3SceneNumber; height: V3SceneNumber
+  radius?: V3SceneNumber
+}
+type Circle = { type: 'circle'; center: V3ScenePoint; radius: V3SceneNumber }
+type Path = { type: 'path'; commands: V3SceneCommand[]; fillRule?: 'nonzero' | 'evenodd' }
+type Stroke = { stroke: V3SceneNumber; paint: string; cap?: 'round' | 'butt' | 'square' }
+export type V3SceneClip = Rect | Circle | Path
+export type V3SceneMark =
+  | ({ type: 'line'; from: V3ScenePoint; to: V3ScenePoint } & Stroke)
+  | ({ type: 'arc'; center: V3ScenePoint; radius: V3SceneNumber; start: V3SceneNumber; sweep: V3SceneNumber } & Stroke)
+  | ((Rect | Circle) & { fill: string })
+  | (Path & Partial<Stroke> & { fill?: string; join?: 'round' | 'bevel' })
+  | { type: 'group'; children: V3SceneMark[]; transforms?: V3SceneTransform[]; rotate?: [V3SceneNumber,V3SceneNumber,V3SceneNumber]; clip?: string; opacity?: V3SceneNumber }
+  | { type: 'repeat'; count: number; body: V3SceneMark }
+export type V3ScenePaintStop = [number, string, number?]
+export type V3ScenePaint = (
+  | { type: 'linear'; from: [number,number]; to: [number,number] }
+  | { type: 'radial'; center: [number,number]; radius: number }
+) & { stops: V3ScenePaintStop[] }
+export type V3Scene = V3Common & {
+  type: 'scene'
+  size: [number, number]
+  marks: V3SceneMark[]
+  equivalent: V3SceneEquivalent
+  fallback?: string
+  unit?: string
+  cadence?: 'minute'
+  paints?: Record<string,V3ScenePaint>
+  clips?: Record<string,V3SceneClip>
+}

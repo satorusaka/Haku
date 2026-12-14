@@ -1,0 +1,90 @@
+import type { V3Ref } from './types.ts'
+import type { V3SceneComparison, V3SceneNumber, V3SceneOperation } from './scene-types.ts'
+
+export const sceneCoordinateLimit = 65535
+export const sceneSystemPaints = ['primary','secondary','accent','track','surface','accentWash'] as const
+
+// Parser and renderer work guardrails for the isolated development path. Kiosk
+// performance profiles need independent calibration before production admission.
+export const sceneDevelopmentEnvelope = {
+  depth: 12,
+  repeat: 400,
+  transforms: 12,
+  pathCommands: 400,
+  gradientStops: 16,
+  expandedMarks: 1600,
+  expandedSegments: 6400,
+  expressionSteps: 12800,
+  expandedTransforms: 3200,
+  expandedClipUses: 1600,
+  definitions: 64,
+} as const
+
+type ReadReference = (ref: string) => unknown
+type Condition = boolean | V3Ref | V3SceneComparison
+
+export function sceneCondition(op: V3SceneComparison['op'], a: number, b: number): boolean {
+  switch (op) {
+    case 'eq': return a === b
+    case 'lt': return a < b
+    case 'lte': return a <= b
+    case 'gt': return a > b
+    case 'gte': return a >= b
+  }
+}
+
+export function invalidSceneArguments(op: V3SceneOperation['op'], args: readonly unknown[]): number | undefined {
+  if (op === 'div' && args[1] === 0) return 1
+  const [,low,high] = args
+  if (typeof low === 'number' && typeof high === 'number' &&
+      ((op === 'mapClamp' && low >= high) || (op === 'clamp' && low > high))) return 2
+}
+
+export function sceneOperation(op: Exclude<V3SceneOperation['op'],'select'|'coalesce'>, args: number[]): number | undefined {
+  if (invalidSceneArguments(op,args) !== undefined) return
+  const [a,b,c,d,e] = args as [number,number,number,number,number]
+  switch (op) {
+    case 'add': return a + b
+    case 'sub': return a - b
+    case 'mul': return a * b
+    case 'div': return a / b
+    case 'min': return Math.min(a,b)
+    case 'max': return Math.max(a,b)
+    case 'clamp': return Math.max(b,Math.min(a,c))
+    case 'mapClamp': {
+      const span = c - b
+      if (!Number.isFinite(span)) return
+      const fraction = (Math.max(b,Math.min(a,c)) - b) / span
+      return (1 - fraction) * d + fraction * e
+    }
+    case 'sinDeg': return Math.sin((a % 360) * Math.PI / 180)
+    case 'cosDeg': return Math.cos((a % 360) * Math.PI / 180)
+  }
+}
+
+function condition(value: Condition, read: ReadReference): boolean | undefined {
+  if (typeof value === 'boolean') return value
+  if ('ref' in value) {
+    const result = read(value.ref)
+    return typeof result === 'boolean' ? result : undefined
+  }
+  const a = evaluateSceneNumber(value.args[0],read)
+  const b = evaluateSceneNumber(value.args[1],read)
+  if (a !== undefined && b !== undefined) return sceneCondition(value.op,a,b)
+}
+
+export function evaluateSceneNumber(value: V3SceneNumber, read: ReadReference): number | undefined {
+  let result: unknown
+  if (typeof value === 'number') result = value
+  else if ('ref' in value) result = read(value.ref)
+  else if (value.op === 'select') {
+    const selected = condition(value.args[0],read)
+    if (selected !== undefined) return evaluateSceneNumber(value.args[selected ? 1 : 2],read)
+  } else if (value.op === 'coalesce') {
+    return evaluateSceneNumber(value.args[0],read) ?? evaluateSceneNumber(value.args[1],read)
+  } else {
+    const args = value.args.map(arg => evaluateSceneNumber(arg,read))
+    if (args.every(arg => arg !== undefined)) result = sceneOperation(value.op,args)
+  }
+  return typeof result === 'number' && Number.isFinite(result) ? result : undefined
+}

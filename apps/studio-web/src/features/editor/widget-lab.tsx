@@ -1,0 +1,185 @@
+import { assetSource } from '@haku/browser/v3'
+import { useEffect, useRef, useState, useSyncExternalStore } from "react"
+import { connect, fixtureEnvironment, documentMinuteClock, type Artifact, type Connection, type Resource } from "@haku/browser/v3"
+import { WidgetV3, sceneClockDemand } from "@haku/renderer-react/v3"
+import "@haku/renderer-react/v3.css"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { DevelopmentPreview } from "@/features/overview/development-preview"
+import { FitInspector } from "./fit-inspector"
+import mark from "@/shell/haku-mark.svg"
+
+type Option = { value: string; label: string }
+function Choice({ name, options, value, change }: {
+  name: string; options: Option[]; value?: string; change: (value: string) => void
+}) {
+  return <Select items={options} value={value ?? null} onValueChange={next => { if (next) change(next) }}>
+    <SelectTrigger aria-label={name}><SelectValue placeholder="Select…" /></SelectTrigger>
+    <SelectPopup alignItemWithTrigger={false}>{options.map(o =>
+      <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}</SelectPopup>
+  </Select>
+}
+
+type Lab = { session: Connection; catalog: Artifact[]; resources: Resource[] }
+export default function WidgetLab() {
+  const dashboard = new URLSearchParams(location.search).has("dashboard")
+  const [lab, setLab] = useState<Lab>()
+  const [problem, setProblem] = useState("")
+  const [selected, setSelected] = useState("")
+  const [busy, setBusy] = useState(false)
+  const file = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    let live = true
+    void connect().then(async session => {
+      const [catalog, resources] = await Promise.all([session.packages(), session.resources()])
+      if (live) setLab({ session, catalog, resources })
+    }).catch(e => { if (live) setProblem(String(e)) })
+    return () => { live = false }
+  }, [])
+
+  async function install(source: File) {
+    if (!lab) return
+    setBusy(true)
+    setProblem("")
+    try {
+      const artifact = await lab.session.install(await source.text())
+      setLab({ ...lab, catalog: await lab.session.packages(), resources: await lab.session.resources() })
+      setSelected(artifact.digest)
+    } catch (e) { setProblem(String(e)) }
+    finally { setBusy(false) }
+  }
+
+  const artifact = lab?.catalog.find(p => p.digest === selected) ?? lab?.catalog[0]
+  return <main className="min-h-dvh bg-background text-foreground text-sm">
+    <header className="flex items-center gap-3 border-b px-6 py-4">
+      <img width="24" height="24" src={mark} alt="Haku" />
+      <h1 className="font-medium">Studio <span className="mx-2 text-muted-foreground">/</span> Widget lab</h1>
+      <span className="hidden text-muted-foreground sm:inline">Development · Uncalibrated</span>
+      <a className="ml-auto text-xs underline" href={dashboard ? "?" : "?dashboard"}>{dashboard ? "Editor" : "Overview"}</a>
+      <input hidden type="file" accept=".json" aria-label="Package file" ref={file} onChange={e => {
+        const source = e.target.files?.[0]
+        if (source) void install(source)
+        e.target.value = ""
+      }} />
+      <Button className="ml-auto" variant="outline" disabled={!lab} loading={busy}
+        onClick={() => file.current?.click()}>Import JSON</Button>
+    </header>
+    {problem && <p role="alert" className="break-words border-b p-4 text-destructive">{problem}</p>}
+    {lab && dashboard ? <DevelopmentPreview session={lab.session} /> : lab && artifact ? <div className="grid min-h-[75dvh] md:grid-cols-[13rem_1fr]">
+      <nav className="space-y-1 border-r p-3" aria-label="Widget packages">
+        <h2 className="mb-4 px-3 pt-2 text-xs text-muted-foreground">Packages</h2>
+        {lab.catalog.map(p => <Button key={p.digest} variant={artifact.digest === p.digest ? "secondary" : "ghost"}
+          className="w-full justify-start text-left sm:h-14 h-14" aria-pressed={artifact.digest === p.digest}
+          onClick={() => setSelected(p.digest)}>
+          <span className="min-w-0 truncate">{p.manifest.title}
+            <span className="block truncate font-mono text-xs text-muted-foreground">{p.manifest.key} · {p.manifest.release}</span>
+          </span></Button>)}
+      </nav>
+      <PlacementEditor key={artifact.digest} artifact={artifact} lab={lab} />
+    </div> : !problem && <div className="grid min-h-[65dvh] place-content-center gap-2 px-8 text-center">
+      <h2 className="text-xl font-medium">{lab ? "Import your first widget" : "Connecting to the development server…"}</h2>
+      {lab && <p className="text-muted-foreground">Choose a compiled v3 JSON package to preview it with simulated data.</p>}
+    </div>}
+  </main>
+}
+
+function PlacementEditor({ artifact, lab }: { artifact: Artifact; lab: Lab }) {
+  const { manifest, digest } = artifact
+  const { session } = lab
+  const [footprint, setFootprint] = useState(manifest.layouts[0]!.footprint)
+  const [options, setOptions] = useState(() => new URLSearchParams(location.search))
+  const [bindings, setBindings] = useState<Record<string, string>>({})
+  const [settings, setSettings] = useState<Record<string, unknown>>({})
+  const [simulated, setSimulated] = useState<Record<string, Resource>>({})
+  const [trace, setTrace] = useState("")
+  const [error, setError] = useState("")
+  const [published, setPublished] = useState("")
+  const [busy, setBusy] = useState(false)
+  const resources = Object.fromEntries(lab.resources.flatMap(r =>
+    Object.keys(bindings).filter(k => bindings[k] === r.id).map(k => [k, simulated[k] ?? r] as const)))
+  const ready = Object.entries(manifest.inputs).every(([key, input]) => input.optional || resources[key])
+  const clock = documentMinuteClock(document, ready && options.get("clock") === "live" && sceneClockDemand(manifest, footprint) === "minute")
+  const sceneNow = useSyncExternalStore(clock.subscribe,clock.getSnapshot)
+  const env = { ...fixtureEnvironment(session, footprint, options), sceneNow }
+  const host = useRef<HTMLDivElement>(null)
+  const { locale, theme, tinted, keyColor, font, hourCycle, lowPower, reducedMotion } = env
+  const placement = { footprint, bindings, settings, environment: { locale, theme, tinted, keyColor, font, hourCycle, lowPower, reducedMotion } }
+  const stamp = JSON.stringify(placement)
+
+  async function publish() {
+    setBusy(true)
+    setError("")
+    try {
+      const revision = await session.publish(manifest, placement)
+      if (revision.digest !== digest) throw Error("Published artifact changed. Reload the catalog.")
+      setSimulated(revision.resources)
+      setTrace("")
+      setPublished(stamp)
+    } catch (e) { setError(String(e)) }
+    finally { setBusy(false) }
+  }
+
+  return <div className="grid min-w-0 lg:grid-cols-[minmax(0,1fr)_19rem]">
+    <section className="flex min-w-0 flex-col gap-5 p-6">
+      <div className="flex flex-wrap items-center gap-2 [&>button]:w-auto [&>button]:min-w-24">
+        <h2 className="mr-auto text-lg font-medium">{manifest.title}</h2>
+        {Object.entries({ zoom: ["100","75"], theme: ["dark","light","tinted"], key: ["jade","iris"], power: ["normal","low"], locale: ["en-GB","ja-JP"], orientation: ["landscape","portrait"], font: ["sans","mono"] }).map(([name, items]) =>
+          <Choice key={name} name={name} options={items.map(value => ({ value, label: name === "zoom" ? value + "%" : value }))}
+            value={options.get(name) ?? items[0]} change={value => {
+              const next = new URLSearchParams(options)
+              next.set(name, value)
+              history.replaceState(history.state, "", "?" + next)
+              setOptions(next)
+            }} />)}
+      </div>
+      <div className="grid min-h-80 flex-1 place-items-center overflow-auto rounded-xl border bg-muted/25"
+        style={{ backgroundImage: "radial-gradient(var(--border) 1px, transparent 1px)", backgroundSize: "16px 16px" }}>
+        {ready ? <div ref={host} data-artifact={digest} style={{ width: env.width, height: env.height }}>
+          <WidgetV3 resolveAsset={assetSource} key={stamp} {...{ manifest, settings, footprint, env, resources }} registry={session.registry}
+            onIntent={async intent => {
+              const current = resources[intent.input]
+              if (!current || !current.actions.includes(intent.action)) throw Error("Unavailable action")
+              setTrace(JSON.stringify(intent))
+              setSimulated(prev => ({ ...prev, [intent.input]: { ...current, report: { ...current.report, ...intent.args, ...current.simulatedEffects?.[intent.action] } } }))
+            }} />
+        </div> : <p className="rounded-lg bg-background px-4 py-2 text-muted-foreground">Bind a resource to preview</p>}
+      </div>
+      <div className="flex justify-between gap-2 font-mono text-xs text-muted-foreground">
+        <span>{env.width} × {env.height} px</span><span title={digest}>SHA-256 · {digest.slice(0, 12)}</span>
+      </div>
+      {ready && <FitInspector host={host} stamp={stamp + options.toString()} />}
+      <output className="break-all text-xs text-muted-foreground">{trace ? "Simulated intent · " + trace : "Preview actions stay in Studio."}</output>
+    </section>
+    <aside className="space-y-5 border-l p-6">
+      <h2 className="font-medium">Placement</h2>
+      <div className="flex flex-col gap-2">Footprint
+        <Choice name="Footprint" value={footprint} change={value => { setFootprint(value); setSimulated({}); setTrace("") }}
+          options={manifest.layouts.map(l => ({ value: l.footprint, label: l.footprint.replace("x"," × ") }))} />
+      </div>
+      {Object.entries(manifest.inputs).map(([key, input]) =>
+        <div key={key} className="flex flex-col gap-2">
+          <span className="break-all font-mono text-xs">{input.capability}</span>
+          <Choice name={key} value={bindings[key]} options={lab.resources.filter(r => r.capability === input.capability)
+            .map(r => ({ value: r.id, label: r.label }))} change={id => {
+              setSimulated({})
+              setBindings({ ...bindings, [key]: id })
+              setTrace("")
+            }} />
+        </div>)}
+      {Object.entries(manifest.settings).map(([key, spec]) =>
+        <div key={key} className="flex flex-col gap-2">{spec.label}
+          {spec.kind === "toggle" ? <Choice name={spec.label} options={[{ value:"true", label:"On" },{ value:"false", label:"Off" }]}
+            value={String(settings[key] ?? spec.default)} change={v => setSettings({ ...settings, [key]: v === "true" })} />
+            : <Input aria-label={spec.label} value={String(settings[key] ?? spec.default)}
+              {...(spec.kind === "number" ? { type:"number", min:spec.min, max:spec.max, step:spec.step } : {})}
+              onChange={e => setSettings({ ...settings, [key]: spec.kind === "number" ? Number(e.target.value) : e.target.value })} />}
+        </div>)}
+      <Button variant="jade" className="w-full" disabled={!ready} loading={busy} onClick={publish}>Publish to development</Button>
+      {error && <p role="alert" className="break-words text-destructive">{error}</p>}
+      {published === stamp && <a className="block text-center underline" href={"http://127.0.0.1:46332/?" + options}
+        target="_blank" rel="noopener noreferrer">Open Display</a>}
+    </aside>
+  </div>
+}

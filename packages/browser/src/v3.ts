@@ -1,0 +1,134 @@
+// Transport for the loopback development hosts. Never fall through to the live API.
+import { canonicalJson, validateManifest, type V3Manifest, type V3Registry, type V3Policy } from '@haku/contracts/v3'
+
+export { documentMinuteClock } from './v3/minute-clock.ts'
+
+export type Artifact = { manifest: V3Manifest; digest: string }
+export type Resource = {
+  id: string
+  label: string
+  capability: string
+  report: Record<string, unknown> | null
+  availability: 'ready' | 'stale' | 'unavailable'
+  actions: string[]
+  policies: Record<string, V3Policy[]>
+  complete: boolean
+  simulatedEffects?: Record<string,Record<string,unknown>>
+  minIntervalMs?: number
+}
+export type TargetEnvironment = {
+  locale: string; theme: 'light' | 'dark'; tinted: boolean; keyColor: string; font: 'sans' | 'mono'
+  hourCycle: 'h12' | 'h23'; lowPower: boolean; reducedMotion: boolean
+}
+export type Placement = {
+  environment?: TargetEnvironment
+  footprint: string
+  settings: Record<string, unknown>
+  bindings: Record<string, string>
+}
+export type Revision = Artifact & Placement & {
+  revisionId: string
+  profile: 'development'
+  registryDigest: string
+  evidence: { inputDigest: string; rendererDigest: string; browser: string; targets: unknown[] }
+  resources: Record<string, Resource>
+}
+type Handshake = { formatVersion: number; profile: string; registryDigest: string; clock: string; zone: string }
+type Problem = { code?: string; message?: string; issues?: { path: string; hint?: string; message?: string }[] }
+
+async function request<T>(path: string, body?: string): Promise<T> {
+  const response = await fetch('/api/v3/' + path, {
+    method: body === undefined ? 'GET' : 'POST',
+    credentials: 'omit', redirect: 'error', cache: 'no-store',
+    headers: { 'x-haku-format': '3', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+    body,
+  })
+  if (!response.ok) {
+    const p: Problem = await response.json().catch(() => ({}))
+    const detail = p.issues?.map(issue => [issue.path, issue.hint ?? issue.message].join(' ')).join(' · ')
+    throw new Error([p.code ?? response.status, p.message, detail].filter(Boolean).join(' — '))
+  }
+  return response.json()
+}
+
+async function digest(data: unknown) {
+  const bytes = new TextEncoder().encode(canonicalJson(data))
+  const hash = await crypto.subtle.digest('SHA-256', bytes)
+  return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('')
+}
+
+export async function connect() {
+  const hello = await request<Handshake>('handshake')
+  if (hello.profile !== 'development' || hello.formatVersion !== 3) throw new Error('Expected the isolated v3 server.')
+  const registry = await request<V3Registry>('registry')
+  return createSession(hello, registry)
+}
+
+async function createSession(hello: Handshake, registry: V3Registry) {
+  if (hello.formatVersion !== 3 || hello.profile !== 'development') throw new Error('Unsupported offline format.')
+  if (await digest(registry) !== hello.registryDigest) throw new Error('Registry changed. Reconnect before previewing.')
+
+  async function verify<T extends Artifact>(artifact: T) {
+    const failures = validateManifest(artifact.manifest, registry).filter(x => x.severity === 'error')
+    if (failures.length) throw new Error(failures.map(x => x.path + ' ' + x.hint).join(' · '))
+    if (artifact.digest !== await digest(artifact.manifest)) throw new Error('Package digest mismatch.')
+    return artifact
+  }
+
+  async function checkRevision(revision: Revision) {
+    if (!revision.evidence?.inputDigest || revision.profile !== 'development' || revision.registryDigest !== hello.registryDigest ||
+        !revision.manifest.layouts.some(l => l.footprint === revision.footprint)) {
+      throw new Error('Incompatible development revision. Reconnect and republish.')
+    }
+    return verify(revision)
+  }
+  return {
+    hello, registry, checkRevision,
+    packages: async () => Promise.all((await request<Artifact[]>('packages')).map(verify)),
+    resources: () => request<Resource[]>('resources'),
+    // Send the original bytes so duplicate members are still detectable at ingress.
+    install: (json: string) => request<Artifact>('packages', json).then(verify),
+    publish: async (manifest: V3Manifest, placement: Placement) =>
+      request<Revision>('revisions', JSON.stringify({ key: manifest.key, release: manifest.release, digest: await digest(manifest), registryDigest: hello.registryDigest, ...placement })).then(checkRevision),
+    active: () => request<Revision>('revisions/active').then(checkRevision),
+    send: (revisionId: string, intent: { input: string; action: string; args: Record<string, unknown> }) =>
+      request<{ resource: Resource }>('intents', JSON.stringify({ revisionId, ...intent })),
+  }
+}
+export type Connection = Awaited<ReturnType<typeof connect>>
+
+export function fixtureEnvironment(connection: Connection, footprint: string, search: URLSearchParams) {
+  const [columns = 1, rows = 1] = footprint.split('x').map(Number)
+  const zoom = search.get('zoom') === '75' ? 75 : 100
+  const pitch = 80 * zoom / 100
+  return {
+    width: columns * pitch - 8, height: rows * pitch - 8, zoom, pitch,
+    orientation: search.get('orientation') === 'portrait' ? 'portrait' as const : 'landscape' as const,
+    locale: search.get('locale') === 'ja-JP' ? 'ja-JP' : 'en-GB',
+    timeZone: connection.hello.zone, now: Date.parse(connection.hello.clock),
+    theme: search.get('theme') === 'light' ? 'light' as const : 'dark' as const,
+    tinted: search.get('theme') === 'tinted', keyColor: search.get('key') === 'iris' ? '#C8A2FF' : '#28C697',
+    font: search.get('font') === 'mono' ? 'mono' as const : 'sans' as const,
+    hourCycle: search.get('hours') === '12' ? 'h12' as const : 'h23' as const,
+    lowPower: search.get('power') === 'low',
+    reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  }
+}
+
+// Only synthetic lab data is stored, scoped to the development Display tab.
+// Restore on network loss only. A rejected handshake or revoked revision must never fall back.
+const snapshotKey = 'haku.v3.lab.last-good'
+export function remember(session: Connection, revision: Revision) {
+  try {
+    sessionStorage.setItem(snapshotKey, JSON.stringify({ hello: session.hello, registry: session.registry, revision }))
+  } catch { /* A quota or storage restriction cannot prevent a live render. */ }
+}
+
+export async function offlineSnapshot() {
+  const saved = sessionStorage.getItem(snapshotKey)
+  if (!saved) return
+  const { hello, registry, revision } = JSON.parse(saved)
+  const session = await createSession(hello, registry)
+  return { session, revision: await session.checkRevision(revision) }
+}
+export { assetSource } from './v3/dev-assets.ts'

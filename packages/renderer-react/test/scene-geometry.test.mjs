@@ -1,0 +1,42 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { arcPath, pathData, sceneNumber, transformMatrix } from '../src/v3/scene-geometry.ts'
+import { deriveSceneClock } from '../src/v3/scene-time.ts'
+import { scenePaletteColors } from '../src/v3/model.ts'
+
+const scope={ '$clock':{hourAngle:304.5,minuteAngle:54,shortTime:'10:09'}, '$index':0 }
+const resolve=ref=>ref.split('.').reduce((value,key)=>value?.[key],scope)
+
+test('private scene expressions resolve host clock and repeat values deterministically',()=>{
+  assert.equal(sceneNumber({op:'mul',args:[{ref:'$index'},6]},resolve),0)
+  assert.equal(sceneNumber({ref:'$clock.hourAngle'},resolve),304.5)
+  assert.equal(sceneNumber({op:'div',args:[1,0]},resolve),undefined)
+  assert.equal(sceneNumber({op:'mapClamp',args:[50,0,100,0,360]},resolve),180)
+})
+
+test('private SVG geometry preserves signed and complete sweeps',()=>{
+  assert.match(arcPath(50,50,40,-90,360),/ A 40 40 0 1 1 /)
+  assert.match(arcPath(50,50,40,-90,-90),/ 0 0 0 /)
+  assert.equal(arcPath(0,0,1,0,0),'')
+  assert.equal(arcPath(0,0,1,0,361),undefined)
+  assert.equal(pathData([['M',1,2],['Q',3,4,5,6],['Z']],resolve),'M 1 2 Q 3 4 5 6 Z')
+})
+
+test('ordered group transforms use logical degrees and explicit pivots',()=>{
+  const matrix=transformMatrix([['translate',2,0],['rotate',90,0,0]],resolve)
+  assert.equal(matrix,'matrix(0 1 -1 0 0 2)')
+})
+
+test('host clock derivation follows pinned instant, timezone and locale',()=>{
+  const clock=deriveSceneClock(Date.parse('2026-12-14T02:09:00Z'),'Asia/Singapore','en-GB','h23')
+  assert.equal(clock.hourAngle,304.5)
+  assert.equal(clock.minuteAngle,54)
+  assert.equal(clock.shortTime,'10:09')
+  assert.equal(deriveSceneClock(NaN,'UTC'),undefined)
+})
+
+test('manifest palette names resolve by theme and tinted key without replacing system paints',()=>{
+  const palette={paper:{light:'#f6f0df',dark:'#25282e'},ink:{light:'#202733',dark:'#f4f1e9'},hub:{light:'#2563eb',dark:'#5ca8ff',tinted:'key'},primary:{light:'#111111',dark:'#eeeeee'}}
+  assert.deepEqual(scenePaletteColors(palette,'light',false,'#43d5c6'),{paper:'#f6f0df',ink:'#202733',hub:'#2563eb'})
+  assert.deepEqual(scenePaletteColors(palette,'dark',true,'#43d5c6'),{paper:'#25282e',ink:'#f4f1e9',hub:'#43d5c6'})
+})

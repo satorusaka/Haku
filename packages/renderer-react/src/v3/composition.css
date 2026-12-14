@@ -1,0 +1,75 @@
+.hv3 :is(.hv3-text,.hv3-value)[data-sized="true"] { font-size: calc(var(--hv3-type-size) * var(--u)); }
+.hv3 .hv3-text[data-lines="2"] { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; white-space:normal; overflow-wrap:anywhere; }
+.hv3 :is(.hv3-text,.hv3-value)[data-leading="normal"] { line-height:1.25; }
+.hv3 [data-weight="thin"] { font-weight: 100; }
+.hv3 [data-weight="light"] { font-weight: 300; }
+.hv3 [data-case="uppercase"] { text-transform: uppercase; }
+.hv3 .hv3-value[data-sized="true"] { line-height:1.25; }
+.hv3 .hv3-value[data-unit-style="compact"] { display:flex; align-items:baseline; gap:calc(3 * var(--u)); }
+.hv3 > .hv3-value[data-unit-style="compact"] { justify-content:center; }
+.hv3 .hv3-value[data-value-length="long"] { zoom:.8; }
+.hv3 .hv3-value[data-value-length="longer"] { zoom:.64; }
+.hv3 .hv3-unit { line-height:1; color: var(--hv3-secondary); font-size: calc(13 * var(--u)); font-weight: 400; }
+.hv3 .hv3-unit[data-sized="true"] { font-size: calc(var(--hv3-type-size) * var(--u)); }
+
+.hv3 [data-arranged] { line-height: 1.1; }
+.hv3 [data-arranged] > :is(.hv3-column,.hv3-row) { flex: none; }
+.hv3 [data-align="start"] { align-items: flex-start; }
+.hv3 [data-align="end"] { align-items: flex-end; }
+.hv3 [data-align="center"] { align-items: center; }
+.hv3 [data-align="stretch"] { align-items: stretch; }
+.hv3 [data-align="baseline"] { align-items: baseline; }
+.hv3 [data-justify="start"] { justify-content: flex-start; }
+.hv3 [data-justify="center"] { justify-content: center; }
+.hv3 [data-justify="end"] { justify-content: flex-end; }
+.hv3 [data-justify="between"] { justify-content: space-between; }
+.hv3 [data-fill="true"] { flex: 1; align-self: stretch; min-height: 0; }
+.hv3 [data-arranged] > [data-fill="true"] { flex: 1; }
+.hv3 [data-arranged] svg { flex: none; }
+.hv3 [data-arranged] > .hv3-scene { flex:1 1 0; align-self:stretch; min-width:0; min-height:0; max-width:100%; }
+.hv3 [data-arranged]:is([data-justify="between"],[data-align="stretch"]) > .hv3-row { align-self: stretch; }
+
+/* An arranged style receives the standard tile inset. The outer control still
+   owns its full gesture surface. Data and targets remain independent. */
+.hv3 > .hv3-control > [data-arranged] {
+  margin: calc(14 * var(--u));
+  pointer-events: none;
+}
+.hv3[data-shape="capsule"] > .hv3-control > [data-arranged] {
+  margin: calc(16 * var(--u));
+}
+.hv3[data-shape="capsule"] > .hv3-control > [data-arranged]:has(> .hv3-disc) {
+  margin-block:0;
+  margin-inline-start:calc(15 * var(--u));
+}
+
+.hv3 .hv3-control[data-axis="vertical"] > .hv3-fill {
+  inset: auto 0 0;
+  background: linear-gradient(var(--hv3-track-strong),var(--hv3-track-faint));
+}
+.hv3 .hv3-control[data-axis="vertical"] > .hv3-fill[data-positive="true"]::after {
+  inset: 0 0 auto;
+  width: auto;
+  height: 2px;
+  mask-image: none;
+}
+.hv3 .hv3-control {
+  --hv3-track-strong: color-mix(in srgb,var(--hv3-color) 22%,transparent);
+  --hv3-track-faint: color-mix(in srgb,var(--hv3-color) 9%,transparent);
+}
+.hv3 .hv3-control[data-axis="horizontal"][data-drag-mode="relative"] > .hv3-fill {
+  inset-inline: 0 auto;
+  background: linear-gradient(to right,var(--hv3-track-faint),var(--hv3-track-strong));
+}
+.hv3[dir="rtl"] .hv3-control[data-axis="horizontal"] > .hv3-fill {
+  inset-inline: 0 auto;
+  background: linear-gradient(to left,var(--hv3-track-faint),var(--hv3-track-strong));
+}
+.hv3[dir="rtl"] .hv3-control[data-axis="horizontal"] > .hv3-fill::after { inset-inline: auto 0; }
+
+/* A preferred line in a filled column can ellipsize to its allocated width.
+   Its unbroken string must not force a wider minimum track. */
+.hv3-column[data-fill="true"] > .hv3-text[data-priority="preferred"] {
+  contain: inline-size;
+  width: 100%;
+}
