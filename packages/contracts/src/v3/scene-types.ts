@@ -45,7 +45,8 @@ export type V3ScenePaint = (
 ) & { stops: V3ScenePaintStop[] }
 export type V3Scene = V3Common & {
   type: 'scene'
-  size: [number, number]
+  /** Logical coordinates scaled to fit, or 'fill': CSS pixels of the space the scene receives. */
+  size: [number, number] | 'fill'
   marks: V3SceneMark[]
   equivalent: V3SceneEquivalent
   fallback?: string

@@ -44,7 +44,7 @@ export function checkScene(
   const paletteNames = new Set(palette)
   function read(ref: V3Ref, at: string, expected: string[], indexed: boolean) {
     const [scope] = ref.ref.split('.')
-    if (scope !== '$clock' && scope !== '$index') {
+    if (scope !== '$clock' && scope !== '$index' && scope !== '$scene') {
       readField(ref,at,expected)
       return
     }
@@ -56,9 +56,10 @@ export function checkScene(
     switch (ref.ref) {
       case '$clock.shortTime': kind = 'string'; break
       case '$clock.hourAngle': case '$clock.minuteAngle': kind = 'number'; break
+      case '$scene.width': case '$scene.height': kind = 'number'; break
       case '$index': kind = 'integer'; break
     }
-    if (!kind) fail('FIELD_MISSING',at,expected.join(' or '),ref.ref,'Select a supported minute clock or repeat binding.')
+    if (!kind) fail('FIELD_MISSING',at,expected.join(' or '),ref.ref,'Select a supported minute clock, scene size or repeat binding.')
     else if (!expected.includes(kind)) fail('FIELD_TYPE',at,expected.join(' or '),kind,'Select a compatible scene binding.')
   }
 

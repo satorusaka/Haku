@@ -126,3 +126,21 @@ test('expression evaluator handles typed scope, guarding and unavailable values'
   assert.equal(evaluateSceneNumber(op('mul',ref('absent'),2),read),undefined)
   assert.equal(evaluateSceneNumber(op('mapClamp',1,-Number.MAX_VALUE,Number.MAX_VALUE,0,1),read),undefined)
 })
+
+test('fill scenes take the space they receive and read their resolved size', () => {
+  const height = ref('$scene.height'), width = ref('$scene.width')
+  const fill = {...watch, size:'fill', cadence:undefined, equivalent:'Slats', marks:[
+    {type:'rect',x:0,y:op('sub',height,1),width,height:1,fill:'accent'},
+    {type:'line',from:[0,op('mul',height,.5)],to:[width,op('mul',height,.5)],stroke:1,paint:'accent'},
+  ]}
+  delete fill.cadence
+  assert.deepEqual(validateManifest(manifest(fill)),[])
+  // Fixed scenes can read their logical size too.
+  assert.deepEqual(validateManifest(manifest(oneMark({...line,to:[50,op('sub',height,9)]}))),[])
+  const produce = changes => validateManifest(manifest({...fill,...changes}))[0]
+  assert.equal(produce({size:'stretch'})?.code,'INVALID_SHAPE')
+  assert.equal(produce({size:[0,10]})?.code,'INVALID_SHAPE')
+  const unknown = produce({marks:[{...line,to:[50,ref('$scene.depth')]}]})
+  assert.equal(unknown?.code,'FIELD_MISSING')
+  assert.equal(unknown?.path,rootPath+'/marks/0/to/1')
+})
