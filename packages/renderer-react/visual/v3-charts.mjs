@@ -111,8 +111,18 @@ try {
   const empty = await mount('temperature', bind([indoor], ['empty-history']))
   assert.equal(empty.empty, true)
   assert.equal(empty.shapes.filter(s => s.kind !== 'rule').length, 0)
+  assert.equal(empty.state, 'empty')
+  assert.equal(empty.status, 'No readings')
   const missing = await mount('temperature', bind([indoor], ['missing-history']))
   assert.equal(missing.unavailable, true)
+  assert.equal(missing.state, 'unavailable')
+  assert.equal(missing.status, 'Unavailable')
+  const stale = await mount('temperature', bind([indoor], ['stale-history']))
+  assert.equal(stale.state, 'stale')
+  assert.match(stale.status, /^Updated \d{2}:\d{2}$/)
+  assert.match(stale.description, /, stale\.$/)
+  assert.equal(drawn.temperature.state, 'ok')
+  assert.equal(drawn.temperature.status, null)
   const broken = await mount('temperature', { indoor: { ...byId['indoor-history'], id: 'indoor', report: { ...byId['indoor-history'].report, window: { start: clock, end: clock } } } })
   assert.equal(broken.failed, 'HISTORY_SPAN')
   assert.equal(broken.report.status, 'RENDER_FAILED')
@@ -126,6 +136,14 @@ try {
     await page.evaluate(([json]) => window.mountChart(json, true), [JSON.stringify({ manifest, footprint, resources: bind(inputs, bindings[key]),
       env: { width, height, zoom: 100, theme: 'dark', now, timeZone: 'Asia/Singapore' } })])
     await page.locator('main').screenshot({ path: `${process.env.CHART_SHOTS}/chart-${key}.png` })
+  }
+  if (process.env.CHART_SHOTS) for (const state of ['stale', 'empty', 'missing']) {
+    const [footprint, inputs, root] = charts.temperature
+    const manifest = widget('proof.' + state, '1.0.0', state, inputs, { [footprint]: root })
+    const [width, height] = size[footprint]
+    await page.evaluate(([json]) => window.mountChart(json, true), [JSON.stringify({ manifest, footprint, resources: bind(inputs, [state + '-history']),
+      env: { width, height, zoom: 100, theme: 'dark', now, timeZone: 'Asia/Singapore' } })])
+    await page.locator('main').screenshot({ path: `${process.env.CHART_SHOTS}/chart-state-${state}.png` })
   }
   assert.deepEqual(errors, [])
   for (const [key, out] of Object.entries(drawn)) console.log(key.padEnd(12), out.box.join('×'), 'domain', out.domain ?? '—', 'shapes', out.shapes.length)

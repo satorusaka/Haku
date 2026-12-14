@@ -9,6 +9,13 @@ export const registry = {
   'demo.capacity.v1': standardRegistry['climate.control.v1'],
   'demo.dimmer.v1': standardRegistry['light.power.v1'],
   'demo.tasks.v1': standardRegistry['calendar.events.v1'],
+  // A year of daily counts, as a provider would project it onto a Sunday-first grid (doc 17, plot 5).
+  'demo.contributions.v1': { actions: {}, report: { type: 'object', required: ['days'], properties: { days: { type: 'array', maxItems: 371, items: {
+    type: 'object', required: ['date', 'weekIndex', 'weekday', 'count'], properties: {
+      date: { type: 'string', maxLength: 10 }, weekIndex: { type: 'integer', minimum: 0, maximum: 52 },
+      weekday: { type: 'integer', minimum: 0, maximum: 6 }, count: { type: 'integer', minimum: 0, maximum: 999 },
+    },
+  } } } } },
 }
 
 const policies = ['continuous', 'release'].flatMap(send =>

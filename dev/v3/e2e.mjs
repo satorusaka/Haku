@@ -68,7 +68,8 @@ try {
     assert.ok(imported.ok(), name+' '+(await imported.text()).slice(0,500))
     await studio.getByRole('button',{name:new RegExp(artifact.key),pressed:true}).waitFor()
     await choose('Footprint',size)
-    if (alias) await choose(alias,resource)
+    if (Array.isArray(alias)) for (const [name,option] of alias) await choose(name,option)
+    else if (alias) await choose(alias,resource)
     await widget(studio).waitFor()
     if (name === 'longname') await studio.getByLabel('Name',{exact:true}).fill('North conservatory upstairs bedroom')
     if (name === 'readout') await studio.getByLabel('Label',{exact:true}).fill('Hall')
@@ -423,6 +424,19 @@ try {
       ['climate','zone','Climate reference','4 × 2'],
       ['media','player','Media playing','4 × 2'],
     ]
+  // The five reference charts (Widget Framework doc 17) against lab history, with what each must say.
+  const charts = [
+    ['trend','room','Living room','4 × 2',/24 °C/,'Living room, last 6 hours, latest 22.8°C, low 20.4°C, high 24.1°C, 40 minutes unknown.'],
+    ['trend','room','Living room','2 × 2',/24 °C/,'Living room, last 6 hours, latest 22.8°C, low 20.4°C, high 24.1°C, 40 minutes unknown.'],
+    ['compare',[['inside','Living room'],['outside','Outside']],'','4 × 2',/Inside 22\.8 °C/,'Living room, last 6 hours, Inside latest 22.8°C (40 minutes unknown), Outside latest 26.5°C (one hour unknown).'],
+    ['energy','meter','Energy','4 × 2',/kWh/,/^Energy, last 24 hours, 16\.7 kWh known, current period partial, one hour unknown\.$/],
+    ['door','door','Front door','4 × 1',/:/,'Front door, last 6 hours, 2 confirmed openings, still open at 10:09, one hour unknown.'],
+    ['contributions','git','Contributions','4 × 2',/.*/,/^Contributions, /],
+  ]
+  const chartFacts = async (page) => widget(page).locator('.hv3-chart').evaluate(el=>({
+    description:el.getAttribute('aria-label'), overflow:el.dataset.overflow ?? null, rects:el.querySelectorAll('rect').length,
+    paths:[...el.querySelectorAll('path')].map(p=>p.getAttribute('d')).join(' '),
+  }))
   for (const theme of ['dark','light','tinted']) for (const zoom of [100,75]) {
     await choose('theme',theme)
     await choose('orientation',zoom===75?'portrait':'landscape')
@@ -431,6 +445,16 @@ try {
     for (const [kind,alias,resource,size] of representatives) {
       const id = kind+theme+zoom
       await check(id,alias,resource,size,/./,{...read(kind),key:'review.'+id})
+    }
+    for (const [kind,alias,resource,size,text,description] of charts) {
+      const id = kind+size[0]+theme+zoom
+      await check(id,alias,resource,size,text,{...read(kind),key:'review.'+id})
+      const facts = await chartFacts(display)
+      assert.deepEqual(await chartFacts(studio),facts,id+' draws the same chart in Studio and Display')
+      assert.equal(facts.overflow,null,id+' fits')
+      assert.doesNotMatch(facts.paths,/NaN|Infinity/)
+      if (typeof description === 'string') assert.equal(facts.description,description,id)
+      else assert.match(facts.description,description,id)
     }
   }
   await choose('font','mono')

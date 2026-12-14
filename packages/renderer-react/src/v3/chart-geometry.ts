@@ -227,13 +227,16 @@ export function chartGeometry(chart: V3Chart, sources: Record<string, ChartSourc
         const source = sources[mark.source]
         const { x: bx, y: by, color } = chart.scales
         if (!source || bx?.kind !== 'band' || by?.kind !== 'band' || color?.kind !== 'steps') return
+        // Cells are square: one whole-pixel pitch from the tighter axis, the grid centred in the plot on whole pixels.
+        const fitted = Math.min(W / bx.count, H / by.count)
+        const pitch = fitted >= 2 ? Math.floor(fitted) : fitted
+        const ox = Math.round((W - pitch * bx.count) / 2), oy = Math.round((H - pitch * by.count) / 2)
         for (const item of source.items) {
           const column = num(read(item, mark.x)), row = num(read(item, mark.y)), value = num(read(item, mark.color))
           if (column === undefined || row === undefined || value === undefined) continue
           if (!Number.isInteger(column) || !Number.isInteger(row) || column < 0 || row < 0 || column >= bx.count || row >= by.count) { clipped++; continue }
           const bin = color.thresholds.filter(threshold => value >= threshold).length
-          const left = bandEdge(column, bx.count, W), top = bandEdge(row, by.count, H)
-          shapes.push({ kind: 'rect', mark: index, x: left, y: top, width: bandEdge(column + 1, bx.count, W) - left, height: bandEdge(row + 1, by.count, H) - top, paint: color.paints[bin]! })
+          shapes.push({ kind: 'rect', mark: index, x: ox + column * pitch, y: oy + row * pitch, width: pitch, height: pitch, paint: color.paints[bin]! })
         }
         return
       }
