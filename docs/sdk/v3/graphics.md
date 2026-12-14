@@ -77,6 +77,8 @@ The [Blind example](../../../examples/widget-v3/blind.ts) makes a vertical absol
 
 `range(value, action, { chip })` takes one `button` (it may carry `when` conditions and modifiers). The chip is validated as an ordinary top-level button, so a control inside its style is still nested and rejected. Use it for a secondary action that belongs to a full-tile control, such as Stop on a moving cover.
 
+`travel` takes the same conditions as `when`. While they all hold, the device is travelling; when they stop holding (after Stop, at the wall switch or on arrival short of the target), the range drops the target it sent, so the Blind's dashed line goes as in v2.
+
 The matched-pitch review renders both footprints at 75% and 100% next to v2. See the [example verification guide](../../../examples/widget-v3/README.md#verify-the-examples) for the comparison boards.
 
 ## Current slice and limits

@@ -31,7 +31,8 @@ Run `node dev/v3/build-examples.mjs` to compile the examples and write `dist/reg
 ## Graphics examples
 
 - [Watch](watch.ts) uses sixty declarative ticks, host-derived hour and minute hands, and a localized digital caption in the approved 4×4 layout. See [Graphics authoring](../../docs/sdk/v3/graphics.md) for the builder API and emitted JSON.
-- [Blind](blind.ts) puts the reported position in a ten-slat clip and draws a separate line for the pending position. Its 2×2 and 2×4 layouts reserve a header for Stop, which is a separate trusted button while the cover reports movement and Stop support. The vertical range below the header handles tap, drag and keyboard input.
+- [Blind](blind.ts) matches v2 at 2×2 and 2×4 from one declaration: the range is the whole tile, slats hang from the top at v2's pitch with a lit edge at the closed amount, the title and reading sit over the drawing, and the target is dashed after release and solid under the finger. Stop is the range's corner chip while the cover travels, and stopping clears the target.
+- [Daily goals](activity.ts) draws three concentric goal rings from arcs at 2×2, with readings beside them at 4×2. Each ring closes at a goal set in the widget's settings. Its fixtures are **Steps today**, **Active minutes** and **Water**.
 
 ## Controls and layout
 

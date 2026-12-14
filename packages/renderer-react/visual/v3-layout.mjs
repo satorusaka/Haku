@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import blind from '../../../examples/widget-v3/blind.ts'
+import activity from '../../../examples/widget-v3/activity.ts'
 import { build } from 'vite'
 import { widget, baseline, grid, fixed, flex, cell, frame, padding, clip, background,
   modify, overlay, label, value, optional, preferred, row, alternatives, scene, sceneSize, rect, line, sub, repeat, div, mul } from '@haku/sdk/v3'
@@ -116,7 +117,25 @@ try {
     assert.equal(placed.report.status,'ok',JSON.stringify(placed.report))
     assert.deepEqual(placed.slider.slice(0,3),[0,0,0])
     assert.ok(placed.enabled && placed.topmost)
-    assert.ok(Math.abs(placed.stop[2]-10*zoom/100)<1 && Math.abs(placed.stop[1]-10*zoom/100)<1, JSON.stringify(placed.stop))
+    assert.ok(Math.abs(placed.stop[2]-14*zoom/100)<1 && Math.abs(placed.stop[1]-14*zoom/100)<1, JSON.stringify(placed.stop))
+  }
+  // Activity rings: a progress arc per goal with round caps, clamped at the goal, beside readings at 4x2; fits at 75%.
+  const sensor = value => ({id:'s'+value,label:'S',capability:'sensor.number.v1',report:{value,digits:0},actions:[],availability:'ready',complete:true})
+  for (const [footprint,zoom,width,height] of [['2x2',100,152,152],['4x2',75,228,114]]) {
+    const rings = await page.evaluate(async props=>{
+      window.mount(props)
+      await document.fonts.ready
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+      const arcs = [...document.querySelectorAll('svg[data-scene=true] path')]
+      return {report:window.report(),caps:arcs.map(a=>a.getAttribute('stroke-linecap')),
+        drawn:arcs.map(a=>a.getAttribute('d')?.match(/ A /g)?.length ?? 0),text:document.querySelector('.hv3').innerText}
+    },{manifest:activity,resources:{steps:sensor(6000),active:sensor(45),water:sensor(0)},footprint,
+      env:{width:width,height:height,zoom}})
+    assert.equal(rings.report.status,'ok',footprint+' '+JSON.stringify(rings.report))
+    // Tracks are full circles (two arc segments). Steps 6000/8000 draws one arc, Active 45/30 a full circle, Water 0 nothing.
+    assert.deepEqual(rings.drawn,[2,1,2,2,2],JSON.stringify(rings))
+    assert.ok(rings.caps.every(c=>c==='round'))
+    if (footprint==='4x2') assert.match(rings.text,/6,?000[\s\S]*45[\s\S]*0/)
   }
   console.log('v3 browser layout proofs passed')
 } finally { await browser.close() }

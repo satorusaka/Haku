@@ -595,6 +595,9 @@ try {
   assert.equal(intents.at(-1).action,'stop')
   await display.getByText(/^Open$/).waitFor()
   await stopButton.waitFor({state:'hidden'})
+  // Stopping ends the travel, so the dashed target the tile sent goes with it (v2 parity).
+  await display.waitForFunction(() => !document.querySelector('[data-artifact] svg[data-scene=true] line'))
+  assert.equal(await display.locator('[role=slider][aria-label="Open percentage"]').getAttribute('data-pending'),'false')
   await check('blind-no-stop','cover','Blind stop grant absent','2 × 2',/30%/,{...read('blind'),key:'examples.blind-no-stop'})
   assert.equal(await display.getByRole('button',{name:'Stop',exact:true}).isDisabled(),true)
   for (const [key,resource,expected] of [

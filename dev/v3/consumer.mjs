@@ -20,9 +20,9 @@ for (const f of readdirSync(source).filter(name=>/\.ts$|^(tsconfig|package)\.jso
 }
 execFileSync(resolve('node_modules/.bin/tsc'),['-p',fresh],{cwd:fresh,stdio:'inherit'})
 buildExamples()
-for(const name of ['readout','light','calendar','climate','capacity','media','dimmer','tasks','watch','blind']) {
+for(const name of ['readout','light','calendar','climate','capacity','media','dimmer','tasks','watch','blind','activity']) {
   const out = name+'.json'
   execFileSync(process.execPath,[bin,'build',name+'.ts','--registry',join(source,'dist/registry.json'),'--out',out],{cwd:fresh})
   assert.deepEqual(readFileSync(join(source,'dist',out)),readFileSync(join(fresh,out)),name)
 }
-console.log('Ten public-consumer artifacts match the workspace builds.')
+console.log('Eleven public-consumer artifacts match the workspace builds.')
