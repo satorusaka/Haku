@@ -3,6 +3,7 @@ import type { V3Action, V3Diagnostic, V3Expr, V3Manifest, V3Node, V3Predicate, V
 import { checkScene, sceneCost } from './scene-semantics.ts'
 import { checkChart, isHistoryCapability } from './chart-semantics.ts'
 import { historyCapabilityKind, historyCaps } from './history.ts'
+import { calendarCaps, calendarRangeCapability } from './calendar-range.ts'
 import { developmentEnvelope, error, pointerPart } from './wire.ts'
 
 function own<T>(record: Readonly<Record<string, T>>, key: string): T | undefined {
@@ -89,6 +90,15 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
       const cap = historyCaps[historyCapabilityKind[input.capability as keyof typeof historyCapabilityKind]]
       if (input.history.maxItems > cap) issues.push(issue('HISTORY_CAP','/inputs/' + alias + '/history/maxItems','≤ ' + cap,String(input.history.maxItems),'Request fewer items or a coarser resolution.'))
     }
+  }
+  for (const [alias,input] of Object.entries(manifest.inputs)) {
+    const path = '/inputs/' + alias + '/range'
+    if (input.range && input.capability !== calendarRangeCapability)
+      issues.push(issue('CALENDAR_REQUEST',path,calendarRangeCapability,input.capability,'Request a date range only from a calendar range input.'))
+    else if (!input.range && input.capability === calendarRangeCapability)
+      issues.push(issue('CALENDAR_REQUEST',path,'span and maxItems','none','Declare which dates the widget shows and how many events it can take.'))
+    else if (input.range && input.range.maxItems > calendarCaps.events)
+      issues.push(issue('CALENDAR_CAP',path + '/maxItems','≤ ' + calendarCaps.events,String(input.range.maxItems),'Request fewer events.'))
   }
   for (const [name, setting] of Object.entries(manifest.settings)) {
     if (!valid(setting, setting.default)) issues.push(issue('INVALID_SETTING', '/settings/' + name + '/default',setting.kind,'invalid default','Use a default within the declared domain.'))

@@ -12,6 +12,7 @@ type Standard = {
   'sensor.number.v1': { fields: 'value' | 'digits' | 'unit' | 'deviceClass'; actions: never }
   'light.power.v1': { fields: 'isOn' | 'level'; actions: 'setPower' | 'setLevel' }
   'calendar.events.v1': { fields: 'events' | 'calendars'; actions: never }
+  'calendar.range.v1': { fields: 'events' | 'calendars' | 'range' | 'coverage' | 'truncated' | 'zone'; actions: never }
 }
 type Names<C extends string, K extends 'fields' | 'actions'> = C extends keyof Standard ? Standard[C][K] : string
 const reference = <T extends string>(ref: T) => record({ ref })
@@ -37,12 +38,12 @@ type Variant = Omit<V3Layout, 'footprint'>
 type Footprint = `${number}x${number}`
 export function widget(
   key: string, release: string, title: string,
-  inputs: readonly (Pick<ReturnType<typeof input>, 'alias' | 'capability' | 'optional'> & { history?: V3Manifest['inputs'][string]['history'] })[],
+  inputs: readonly (Pick<ReturnType<typeof input>, 'alias' | 'capability' | 'optional'> & { history?: V3Manifest['inputs'][string]['history']; range?: V3Manifest['inputs'][string]['range'] })[],
   layouts: Record<Footprint, V3Node | Variant>,
   settings: V3Manifest['settings'] = {}, palette?: V3Manifest['palette'],
 ): V3Manifest {
-  const declarations = Object.fromEntries(inputs.map(({ alias, capability, optional, history }) =>
-    [alias, { capability, ...(optional ? { optional } : {}), ...(history ? { history } : {}) }]))
+  const declarations = Object.fromEntries(inputs.map(({ alias, capability, optional, history, range }) =>
+    [alias, { capability, ...(optional ? { optional } : {}), ...(history ? { history } : {}), ...(range ? { range } : {}) }]))
   if (Object.keys(declarations).length !== inputs.length) throw new Error('Duplicate input alias')
   return record({
     formatVersion: 3 as const, key, release, title, inputs: declarations, settings,
@@ -137,3 +138,4 @@ export function fitList(source: V3Ref, options: {
 export * from './layout.ts'
 export * from './scene.ts'
 export * from './chart.ts'
+export * from './calendar.ts'

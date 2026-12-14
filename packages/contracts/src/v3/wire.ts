@@ -106,6 +106,8 @@ export const manifestSchema: z.ZodType<V3Manifest> = z.strictObject({
   release: z.string().max(64).regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?$/),
   title, inputs: z.record(name, z.strictObject({ capability: v2CapabilityNameSchema, optional: z.boolean().optional(),
     history: z.strictObject({ window: z.enum(['6h','24h','7d','localDay']), resolution: z.enum(['raw','minute','hour','day']),
+      maxItems: z.int().min(1).max(developmentEnvelope.items) }).optional(),
+    range: z.strictObject({ span: z.enum(['upcoming','days3','week','month','twoMonths']),
       maxItems: z.int().min(1).max(developmentEnvelope.items) }).optional() })),
   settings: z.record(name, setting), palette: z.record(name, token).optional(),
   layouts: z.array(z.strictObject({

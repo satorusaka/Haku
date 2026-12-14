@@ -1,6 +1,7 @@
 // Synthetic reports only. There is deliberately no provider transport in this process.
 import { standardRegistry } from '@haku/contracts/v3'
 import { historyFixtures } from './history-fixtures.mjs'
+import { calendarFixtures } from './calendar-fixtures.mjs'
 
 export const clock = '2026-12-12T02:09:30Z'
 export const zone = 'Asia/Singapore'
@@ -145,4 +146,5 @@ export const fixtures = [
     ...item, title: ['Submit invoices', 'Send proposal', 'Review translations', 'Collect supplies'][i],
   })), true, 'demo.tasks.v1'),
   ...historyFixtures(clock),
+  ...calendarFixtures(),
 ].map(resource => ({ policies: {}, complete: true, ...resource }))

@@ -1,0 +1,180 @@
+// Calendar range reports (HAK-238, Widget Framework docs 14 and 25). A widget asks for the civil dates it shows; the
+// report says which dates it covers, whether the provider cut it short, and gives each event a stable ID. That lets a
+// month grid tell "no events" from "no data" and give exact "+N" counts. Pure checks shared by the dev server,
+// validation and the renderer.
+import type { V2CapabilityContract, V2ValueSchema } from '../v2-capabilities.ts'
+import { daysBetween, eventDays, isCivilDate, overlaps, type CalendarSpan, type CivilDate, type CivilRange } from './calendar.ts'
+
+export const calendarSpans = ['upcoming', 'days3', 'week', 'month', 'twoMonths'] as const satisfies readonly CalendarSpan[]
+/** Events and calendars a report may carry, within the 64 KiB worst-case report limit. */
+export const calendarCaps = { events: 80, calendars: 8, coverage: 8, days: 160 } as const
+export const calendarRangeCapability = 'calendar.range.v1'
+
+export type CalendarRangeEvent = {
+  id: string
+  title: string
+  /** RFC 3339 instant with an offset, or a civil date for an all-day event. */
+  start: string
+  /** Exclusive. For an all-day event, the civil date after its last day. */
+  end: string
+  allDay: boolean
+  location?: string | null
+  calendarIndex: number
+}
+export type CalendarRangeReport = {
+  zone: string
+  /** The civil dates this report answers for, half-open. */
+  range: CivilRange
+  /** Civil spans within range that the provider fully knows. Days outside are unknown, never empty. */
+  coverage: CivilRange[]
+  /** The provider hit maxItems: totals and remainders are unknown even inside coverage. */
+  truncated: boolean
+  maxItems: number
+  asOf: string
+  calendars: { name: string; holiday?: boolean }[]
+  events: CalendarRangeEvent[]
+}
+export type CalendarIssue = { code: string; path: string; message: string }
+
+const civil: V2ValueSchema = { type: 'string', maxLength: 10 }
+const civilSpan: V2ValueSchema = { type: 'object', properties: { start: civil, end: civil }, required: ['start', 'end'] }
+export const calendarRangeContract: V2CapabilityContract = {
+  report: {
+    type: 'object',
+    properties: {
+      zone: { type: 'string', maxLength: 64 },
+      range: civilSpan,
+      coverage: { type: 'array', maxItems: calendarCaps.coverage, items: civilSpan },
+      truncated: { type: 'boolean' },
+      maxItems: { type: 'integer', minimum: 1, maximum: calendarCaps.events },
+      asOf: { type: 'string', maxLength: 32 },
+      calendars: { type: 'array', maxItems: calendarCaps.calendars, items: { type: 'object', properties: {
+        name: { type: 'string', maxLength: 64 }, holiday: { type: 'boolean' },
+      }, required: ['name'] } },
+      events: { type: 'array', maxItems: calendarCaps.events, items: { type: 'object', properties: {
+        id: { type: 'string', maxLength: 32 },
+        title: { type: 'string', maxLength: 80 },
+        start: { type: 'string', maxLength: 32 },
+        end: { type: 'string', maxLength: 32 },
+        allDay: { type: 'boolean' },
+        location: { type: 'string', maxLength: 48, nullable: true },
+        calendarIndex: { type: 'integer', minimum: 0, maximum: calendarCaps.calendars - 1 },
+      }, required: ['id', 'title', 'start', 'end', 'allDay', 'calendarIndex'] } },
+    },
+    required: ['zone', 'range', 'coverage', 'truncated', 'maxItems', 'asOf', 'calendars', 'events'],
+  },
+  actions: {},
+}
+
+// ---- Request negotiation ----
+export type CalendarRangeRequest = { span: CalendarSpan; maxItems: number }
+export type CalendarRangeOffer = { spans: readonly string[]; maxItems: number }
+/** The effective request: a span the provider can answer, and no more items than it sends. Never a silent downgrade. */
+export function negotiateCalendarRange(request: CalendarRangeRequest, offer: CalendarRangeOffer): { profile?: CalendarRangeRequest; issue?: CalendarIssue } {
+  if (!offer.spans.includes(request.span)) return { issue: { code: 'CALENDAR_SPAN', path: '/span', message: `The source cannot cover a ${request.span} range.` } }
+  if (!Number.isSafeInteger(request.maxItems) || request.maxItems < 1) return { issue: { code: 'CALENDAR_CAP', path: '/maxItems', message: 'Request at least one event.' } }
+  const cap = Math.min(offer.maxItems, calendarCaps.events)
+  if (cap < request.maxItems) return { issue: { code: 'CALENDAR_CAP', path: '/maxItems', message: `The source sends at most ${cap} events; the widget needs ${request.maxItems}.` } }
+  return { profile: { ...request } }
+}
+
+// ---- Report check and normalisation ----
+const offsetInstant = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/
+const instantOf = (value: unknown) => typeof value === 'string' && offsetInstant.test(value) ? Date.parse(value) : NaN
+const validZone = (zone: string) => {
+  try { new Intl.DateTimeFormat('en', { timeZone: zone }); return true } catch { return false }
+}
+const validSpan = (span: CivilRange | undefined) => !!span && isCivilDate(span.start) && isCivilDate(span.end) && span.start < span.end
+
+function coalesce(spans: CivilRange[]): CivilRange[] {
+  const out: CivilRange[] = []
+  for (const span of [...spans].sort((a, b) => a.start < b.start ? -1 : a.start > b.start ? 1 : 0)) {
+    const last = out.at(-1)
+    if (last && span.start <= last.end) out[out.length - 1] = { start: last.start, end: span.end > last.end ? span.end : last.end }
+    else out.push({ ...span })
+  }
+  return out
+}
+
+/**
+ * Check a report and return it normalised: coverage coalesced, exact duplicate events collapsed, events sorted by
+ * first day, start instant, end and ID. Anything that would need guessing is an issue, never repaired: bad dates,
+ * reversed spans, coverage outside the range, an all-day event with instants, conflicting duplicate IDs, events that
+ * miss the range, an unknown calendar, or more events than maxItems.
+ */
+export function checkCalendarRange(raw: CalendarRangeReport): { report?: CalendarRangeReport; issues: CalendarIssue[] } {
+  const issues: CalendarIssue[] = []
+  const fail = (code: string, path: string, message: string) => { issues.push({ code, path, message }) }
+  if (!raw || typeof raw !== 'object') return { issues: [{ code: 'CALENDAR_REPORT', path: '', message: 'Send a calendar range report.' }] }
+  if (typeof raw.zone !== 'string' || !validZone(raw.zone)) fail('CALENDAR_ZONE', '/zone', 'Use an IANA time zone.')
+  if (!validSpan(raw.range)) fail('CALENDAR_RANGE', '/range', 'Send a range of civil dates with start before end.')
+  else if (daysBetween(raw.range.start, raw.range.end) > calendarCaps.days) fail('CALENDAR_RANGE', '/range', `Cover at most ${calendarCaps.days} days.`)
+  if (!Number.isFinite(instantOf(raw.asOf))) fail('CALENDAR_INSTANT', '/asOf', 'Send asOf as an RFC 3339 instant with an offset.')
+  if (!Number.isSafeInteger(raw.maxItems) || raw.maxItems < 1 || raw.maxItems > calendarCaps.events) fail('CALENDAR_CAP', '/maxItems', `Use 1 to ${calendarCaps.events}.`)
+  if (issues.length) return { issues }
+  const range = raw.range
+  ;(raw.coverage ?? []).forEach((span, i) => {
+    if (!validSpan(span)) fail('CALENDAR_COVERAGE', `/coverage/${i}`, 'Send coverage as civil dates with start before end.')
+    else if (span.start < range.start || span.end > range.end) fail('CALENDAR_COVERAGE', `/coverage/${i}`, 'Keep coverage inside the range.')
+  })
+  const calendars = raw.calendars ?? []
+  const byId = new Map<string, { event: CalendarRangeEvent; key: string; days: CivilRange; at: number }>()
+  ;(raw.events ?? []).forEach((event, i) => {
+    const path = `/events/${i}`
+    if (typeof event?.id !== 'string' || event.id.length === 0) return fail('CALENDAR_EVENT', path + '/id', 'Give every event a stable ID.')
+    if (!Number.isInteger(event.calendarIndex) || event.calendarIndex < 0 || event.calendarIndex >= calendars.length)
+      return fail('CALENDAR_EVENT', path + '/calendarIndex', 'Point at one of the report\'s calendars.')
+    let days: CivilRange
+    let at: number
+    if (event.allDay) {
+      if (!isCivilDate(event.start) || !isCivilDate(event.end)) return fail('CALENDAR_ALL_DAY', path, 'Send an all-day event as civil dates.')
+      if (event.end <= event.start) return fail('CALENDAR_REVERSED', path, 'End an all-day event after it starts (the end is exclusive).')
+      days = { start: event.start, end: event.end }
+      at = Date.parse(event.start + 'T00:00:00Z')
+    } else {
+      const from = instantOf(event.start), to = instantOf(event.end)
+      if (!Number.isFinite(from) || !Number.isFinite(to)) return fail('CALENDAR_INSTANT', path, 'Send timed events as RFC 3339 instants with an offset.')
+      if (to < from) return fail('CALENDAR_REVERSED', path, 'End an event at or after its start.')
+      days = eventDays(event, raw.zone)
+      at = from
+    }
+    if (!overlaps(days, range)) return fail('CALENDAR_OUT_OF_RANGE', path, 'Send only events that touch the range.')
+    const key = JSON.stringify([event.title, event.start, event.end, event.allDay, event.location ?? null, event.calendarIndex])
+    const seen = byId.get(event.id)
+    if (seen && seen.key !== key) return fail('CALENDAR_DUPLICATE', path + '/id', `Event ID ${event.id} is sent twice with different details.`)
+    if (!seen) byId.set(event.id, { event, key, days, at })
+  })
+  if (byId.size > raw.maxItems) fail('CALENDAR_CAP', '/events', `${byId.size} events exceed maxItems ${raw.maxItems}; renegotiate rather than slicing.`)
+  if (issues.length) return { issues }
+  const events = [...byId.values()].sort((a, b) =>
+    a.days.start < b.days.start ? -1 : a.days.start > b.days.start ? 1
+      : a.event.allDay !== b.event.allDay ? (a.event.allDay ? -1 : 1)
+      : a.at - b.at || (a.days.end < b.days.end ? -1 : a.days.end > b.days.end ? 1 : 0) || (a.event.id < b.event.id ? -1 : 1))
+    .map(entry => entry.event)
+  return { report: { ...raw, coverage: coalesce(raw.coverage ?? []), calendars, events }, issues }
+}
+
+/**
+ * How much of `needed` a checked report covers. `exact` means counts and remainders inside `needed` are known: every
+ * day is covered and the provider did not truncate.
+ */
+export function rangeCoverage(report: CalendarRangeReport, needed: CivilRange): { state: 'complete' | 'partial' | 'none'; exact: boolean; unknown: CivilRange[] } {
+  const unknown: CivilRange[] = []
+  let cursor: CivilDate = needed.start
+  for (const span of report.coverage) {
+    if (span.end <= cursor) continue
+    if (span.start >= needed.end) break
+    if (span.start > cursor) unknown.push({ start: cursor, end: span.start < needed.end ? span.start : needed.end })
+    if (span.end > cursor) cursor = span.end
+  }
+  if (cursor < needed.end) unknown.push({ start: cursor, end: needed.end })
+  const missing = unknown.reduce((days, span) => days + daysBetween(span.start, span.end), 0)
+  const state = missing === 0 ? 'complete' : missing >= daysBetween(needed.start, needed.end) ? 'none' : 'partial'
+  return { state, exact: state === 'complete' && !report.truncated, unknown }
+}
+
+/** True when `date` lies in one of the spans. */
+export function inSpans(date: CivilDate, spans: readonly CivilRange[]): boolean {
+  return spans.some(span => date >= span.start && date < span.end)
+}
+

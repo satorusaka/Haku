@@ -89,13 +89,15 @@ export type V3Node = V3Common & (
 )
 /** What a history input asks for. The server negotiates it against the source and the kind's cap (doc 16). */
 export type V3HistoryRequest = { window: '6h' | '24h' | '7d' | 'localDay'; resolution: 'raw' | 'minute' | 'hour' | 'day'; maxItems: number }
+/** What a calendar range input asks for: the dates it shows and how many events it can take (doc 25). */
+export type V3CalendarRangeRequest = { span: 'upcoming' | 'days3' | 'week' | 'month' | 'twoMonths'; maxItems: number }
 export type V3Layout = { footprint: string; surface?:'brand'; padding?:number | V3Inset; /** Fills the whole tile under the content, ignoring the inset. */ backdrop?: V3Node; root: V3Node; ambient?: V3Node; interactive?: V3Node }
 export type V3Manifest = {
   formatVersion: 3
   key: string
   release: string
   title: string
-  inputs: Record<string, { capability: string; optional?: boolean; history?: V3HistoryRequest }>
+  inputs: Record<string, { capability: string; optional?: boolean; history?: V3HistoryRequest; range?: V3CalendarRangeRequest }>
   settings: Record<string, V3Setting>
   layouts: V3Layout[]
   palette?: Record<string, { light: string; dark: string; tinted?: 'key' }>
