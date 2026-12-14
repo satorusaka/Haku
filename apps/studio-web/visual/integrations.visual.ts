@@ -336,7 +336,7 @@ test("Home Assistant signs in on its own login page by default, with a long-live
   await dialog.getByRole("button", { name: "Sign in with Home Assistant" }).click()
   await page.waitForURL(/homeassistant\.local:8123\/auth\/authorize/)
   expect(state.signIns.at(-1)).toEqual({ endpoint: "https://homeassistant.local:8123", name: "Home Assistant · Loft", allowDeviceControl: true })
-  expect(new URL(logins[0]).searchParams.get("client_id")).toBe("https://haku.example/")
+  expect(new URL(logins[0] ?? "").searchParams.get("client_id")).toBe("https://haku.example/")
 
   // Back without a connection: the form reopens as it was, saying what happened.
   await page.goto("integrations/new?homeAssistant=OAUTH_DENIED&providerError=access_denied")
