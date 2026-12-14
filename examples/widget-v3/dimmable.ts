@@ -1,0 +1,54 @@
+import { column, icon, input, range, setting, stack, text, textSetting, toggle, value, widget } from '@haku/sdk/v3'
+import type { V3Node, V3Ref } from '@haku/sdk/v3'
+
+// The storage-neutral control can be reused independently of the device capability.
+export function dimmable(key: string, title: string, capability: 'light.power.v1' | 'demo.dimmer.v1', color: string, referenceFaces = false) {
+  const source = input('device', capability)
+  const power = source.field('isOn')
+  const switchPower = source.action('setPower')
+  const settings = {label:textSetting('Label',title)}
+  const name = setting(settings,'label')
+  const glyph = (state?:V3Ref) => icon('bulb',undefined,24,state)
+  const labels = (size:number) => text(name,'title',{size,weight:'medium'})
+  const switchFace = (state:V3Ref) => stack({axis:'horizontal',align:'center',justify:'start',gap:12,fill:true},
+    glyph(state),
+    stack({axis:'vertical',align:'start',justify:'center',gap:1},
+      labels(14),
+      value(state,{words:{on:'On',off:'Off'},typography:{size:13,weight:'regular'}}),
+    ),
+  )
+  const switchNode = (compact:boolean) => toggle(power,switchPower,{
+    label:title,arg:'isOn',style:s => compact ? glyph(s.value) : switchFace(s.value),
+  })
+  const level = (shown:V3Ref,size:number,unit?:string) => value(shown,{
+    ...(unit ? {unit} : {}), words:{zero:'Off'}, typography:{size,weight:'thin'},
+  })
+  const adjust = (footprint:'1x2'|'2x2'|'4x1'|'4x2') => range(source.field('level'),source.action('setLevel'),{
+    label:title,arg:'level',min:0,max:100,step:1,
+    tap:{action:switchPower,arg:'isOn',value:power},
+    policy:{send:'continuous',feedback:'optimistic'},
+    axis:footprint==='1x2' || footprint==='2x2' ? 'vertical' : 'horizontal',
+    drag:'relative',
+    tapStyle:s => footprint==='1x2' ? glyph(s.value) : switchFace(s.value),
+    style:s => {
+      if (footprint==='4x1') return stack({axis:'horizontal',align:'center',justify:'between',fill:true},
+        stack({axis:'horizontal',align:'center',gap:12},glyph(power),labels(14)),level(s.value,24,'%'))
+      return stack({axis:'vertical',align:footprint==='1x2' ? 'center' : 'start',justify:'between',fill:true},
+        footprint==='1x2' ? glyph(power) : labels(16),
+        level(s.value,footprint==='1x2' ? 24 : 40,footprint==='1x2' ? undefined : '%'))
+    },
+  })
+  const layouts: Record<`${number}x${number}`, V3Node> = !referenceFaces ? {
+    '1x1': toggle(power,switchPower,{label:title,arg:'isOn'}),
+    '2x2':range(source.field('level'),source.action('setLevel'),{
+      label:title,arg:'level',min:0,max:100,step:1,
+      tap:{action:switchPower,arg:'isOn',value:power},
+      policy:{send:'continuous',feedback:'optimistic'},
+      style:s=>column(icon('bulb'),text(title,'label'),value(s.value,{unit:'%'})),
+    }),
+  } : {
+    '1x1':switchNode(true),'2x2':adjust('2x2'),'2x1':switchNode(false),
+    '1x2':adjust('1x2'),'4x1':adjust('4x1'),'4x2':adjust('4x2'),
+  }
+  return widget(key,'1.0.0',title,[source],layouts,settings,{accent:{light:color,dark:color,tinted:'key'}})
+}

@@ -1,0 +1,238 @@
+import {
+  invalidSceneArguments, sceneCondition, sceneCoordinateLimit as limit, sceneDevelopmentEnvelope as envelope,
+  sceneOperation, sceneSystemPaints,
+} from './scene-expression.ts'
+import type { V3Ref } from './types.ts'
+import type { V3Scene, V3SceneClip, V3SceneComparison, V3SceneMark, V3SceneNumber, V3ScenePoint } from './scene-types.ts'
+
+const budget = {
+  expandedMarks: envelope.expandedMarks,
+  expandedSegments: envelope.expandedSegments,
+  expressionSteps: envelope.expressionSteps,
+  expandedTransforms: envelope.expandedTransforms,
+  expandedClipUses: envelope.expandedClipUses,
+  definitions: envelope.definitions,
+}
+export type SceneCost = Record<keyof typeof budget, number>
+export function sceneCost(): SceneCost {
+  return {expandedMarks:0,expandedSegments:0,expressionSteps:0,expandedTransforms:0,expandedClipUses:0,definitions:0}
+}
+
+type ReportIssue = (code: string, path: string, expected: string, actual: string, hint: string) => void
+type ReadField = (ref: V3Ref, path: string, expected: string[]) => void
+const numbers = ['number','integer']
+const systemPaints = new Set<string>(sceneSystemPaints)
+
+export function checkScene(
+  scene: V3Scene, path: string, copies: number, cost: SceneCost, palette: readonly string[],
+  fail: ReportIssue, costFailure: ReportIssue, readField: ReadField,
+): void {
+  let exceeded = false
+  function charge(dimension: keyof SceneCost, units: number, times: number, at: string) {
+    if (exceeded) return false
+    const next = cost[dimension] + units * times
+    if (!Number.isSafeInteger(next) || next > budget[dimension]) {
+      costFailure('COST_LIMIT',at,`≤ ${budget[dimension]} ${dimension}`,String(next),'Reduce scene geometry or repeated work.')
+      exceeded = true
+      return false
+    }
+    cost[dimension] = next
+    return true
+  }
+  const paints = scene.paints ?? {}
+  const clips = scene.clips ?? {}
+  const paletteNames = new Set(palette)
+  function read(ref: V3Ref, at: string, expected: string[], indexed: boolean) {
+    const [scope] = ref.ref.split('.')
+    if (scope !== '$clock' && scope !== '$index') {
+      readField(ref,at,expected)
+      return
+    }
+    if (scope === '$index' && !indexed) {
+      fail('SCOPE_INVALID',at,'repeat body',ref.ref,'Use the zero-based index inside a repeat body.')
+      return
+    }
+    let kind: string | undefined
+    switch (ref.ref) {
+      case '$clock.shortTime': kind = 'string'; break
+      case '$clock.hourAngle': case '$clock.minuteAngle': kind = 'number'; break
+      case '$index': kind = 'integer'; break
+    }
+    if (!kind) fail('FIELD_MISSING',at,expected.join(' or '),ref.ref,'Select a supported minute clock or repeat binding.')
+    else if (!expected.includes(kind)) fail('FIELD_TYPE',at,expected.join(' or '),kind,'Select a compatible scene binding.')
+  }
+
+  function compare(value: V3SceneComparison, at: string, times: number, indexed: boolean) {
+    if (!charge('expressionSteps',1,times,at)) return
+    const [a,b] = value.args.map((arg,i) => number(arg,at+'/args/'+i,times,indexed))
+    if (a !== undefined && b !== undefined) return sceneCondition(value.op,a,b)
+  }
+  // Resolve bindings and check provable invalid math over the authored expression
+  // tree. A multiply charged body is never materialized or iterated here.
+  function number(value: V3SceneNumber, at: string, times: number, indexed: boolean): number | undefined {
+    if (!charge('expressionSteps',1,times,at)) return
+    if (typeof value === 'number') return value
+    if ('ref' in value) {
+      read(value,at,numbers,indexed)
+      return
+    }
+    const argsPath = at+'/args'
+    if (value.op === 'select') {
+      const [condition,yes,no] = value.args
+      let test: boolean | undefined
+      if (typeof condition === 'boolean') test = condition
+      else if ('ref' in condition) read(condition,argsPath+'/0',['boolean'],indexed)
+      else test = compare(condition,argsPath+'/0',times,indexed)
+      const a = number(yes,argsPath+'/1',times,indexed)
+      const b = number(no,argsPath+'/2',times,indexed)
+      return test === undefined ? undefined : test ? a : b
+    }
+    const args = value.args.map((arg,i) => number(arg,argsPath+'/'+i,times,indexed))
+    if (exceeded) return
+    if (value.op === 'coalesce') return args[0]
+    const invalid = invalidSceneArguments(value.op,args)
+    if (invalid !== undefined) {
+      fail('EXPRESSION_DOMAIN',argsPath+'/'+invalid,'valid operator domain',String(args[invalid]),'Use a nonzero divisor and ordered bounds.')
+      return
+    }
+    if (args.every(arg => arg !== undefined)) {
+      const result = sceneOperation(value.op,args)
+      if (result !== undefined && Number.isFinite(result)) return result
+      fail('EXPRESSION_DOMAIN',at,'finite result','nonfinite','Reduce numeric operands.')
+    }
+  }
+
+  function checkShape(shape: V3SceneMark | V3SceneClip, at: string, times: number, indexed: boolean, closed: boolean) {
+    if (exceeded) return
+    const field = (value: V3SceneNumber, suffix: string, min = -limit, max = limit) => {
+      const fixed = number(value,at+'/'+suffix,times,indexed)
+      if (fixed !== undefined && (fixed < min || fixed > max)) fail('DOMAIN_MISMATCH',at+'/'+suffix,`${min}–${max}`,String(fixed),'Use geometry within the scene coordinate domain.')
+    }
+    const point = (value: V3ScenePoint, suffix: string) => value.forEach((v,i) => field(v,suffix+'/'+i))
+    function paint(name: string, suffix: string) {
+      if (!systemPaints.has(name) && !paletteNames.has(name) && !Object.hasOwn(paints,name))
+        fail('DEFINITION_MISSING',at+'/'+suffix,'declared paint',name,'Use a system paint, palette color or local gradient.')
+    }
+    const fill = 'fill' in shape ? shape.fill : undefined
+    const stroke = 'stroke' in shape ? shape.stroke : undefined
+    const strokePaint = 'paint' in shape ? shape.paint : undefined
+    if (fill) paint(fill,'fill')
+    if (stroke !== undefined) field(stroke,'stroke',Number.MIN_VALUE)
+    if (strokePaint) paint(strokePaint,'paint')
+    switch (shape.type) {
+      case 'line':
+        if (!charge('expandedSegments',1,times,at)) return
+        point(shape.from,'from')
+        point(shape.to,'to')
+        break
+      case 'arc':
+        if (!charge('expandedSegments',2,times,at)) return
+        point(shape.center,'center')
+        field(shape.radius,'radius',Number.MIN_VALUE)
+        field(shape.start,'start')
+        field(shape.sweep,'sweep',-360,360)
+        break
+      case 'rect':
+        if (!charge('expandedSegments',shape.radius === undefined ? 4 : 8,times,at)) return
+        field(shape.x,'x')
+        field(shape.y,'y')
+        field(shape.width,'width',0)
+        field(shape.height,'height',0)
+        if (shape.radius !== undefined) field(shape.radius,'radius',0)
+        break
+      case 'circle':
+        if (!charge('expandedSegments',2,times,at)) return
+        point(shape.center,'center')
+        field(shape.radius,'radius',0)
+        break
+      case 'path': {
+        if (!charge('expandedSegments',shape.commands.length,times,at+'/commands')) return
+        const strokeStyle = 'cap' in shape || 'join' in shape
+        if (!closed && (!fill && stroke === undefined || (stroke === undefined) !== (strokePaint === undefined) ||
+          (stroke === undefined && strokeStyle))) {
+          fail('INVALID_PAINT',at,'fill or complete stroke','incomplete path paint','Declare a fill or supply stroke width and paint together.')
+        }
+        let open = false
+        for (const [i,command] of shape.commands.entries()) {
+          const key = 'commands/'+i
+          const [op,...operands] = command
+          if (op === 'M') {
+            if (closed && open) fail('INVALID_PATH',at+'/'+key,'closed subpath','open subpath','Close each clip subpath with Z.')
+            open = true
+          } else if (!open) {
+            fail('INVALID_PATH',at+'/'+key,'move command (M)',op,'Begin each subpath with M.')
+            break
+          } else if (op === 'Z') open = false
+          operands.forEach((arg,j) => field(arg,key+'/'+(j+1)))
+        }
+        if (closed && open) fail('INVALID_PATH',at+'/commands','closed subpath','open subpath','Close each clip subpath with Z.')
+        break
+      }
+      case 'group': {
+        if (shape.rotate && shape.transforms) fail('INVALID_TRANSFORM',at+'/rotate','one transform representation','rotate and transforms','Use rotate or an ordered transform list.')
+        const length = shape.rotate ? 1 : shape.transforms?.length ?? 0
+        if (!charge('expandedTransforms',length,times,at)) return
+        shape.rotate?.forEach((arg,i) => field(arg,'rotate/'+i))
+        shape.transforms?.forEach(([op,...args],i) => args.forEach((arg,j) =>
+          field(arg,`transforms/${i}/${j+1}`,op === 'scale' ? 1 / limit : -limit)))
+        if (shape.opacity !== undefined) field(shape.opacity,'opacity',0,1)
+        if (shape.clip) {
+          if (!Object.hasOwn(clips,shape.clip))
+            fail('DEFINITION_MISSING',at+'/clip','declared local clip',shape.clip,'Define the clip under scene clips.')
+          if (!charge('expandedClipUses',1,times,at+'/clip')) return
+        }
+        break
+      }
+    }
+  }
+
+  function visit(mark: V3SceneMark, at: string, times: number, depth: number, indexed: boolean) {
+    if (exceeded) return
+    if (depth > envelope.depth) {
+      costFailure('COST_LIMIT',at,`scene depth ≤ ${envelope.depth}`,String(depth),'Flatten group or repeat nesting.')
+      exceeded = true
+      return
+    }
+    if (!charge('expandedMarks',1,times,at)) return
+    checkShape(mark,at,times,indexed,false)
+    if (exceeded) return
+    if (mark.type === 'group') mark.children.forEach((child,i) => visit(child,at+'/children/'+i,times,depth+1,indexed))
+    if (mark.type === 'repeat') {
+      if (mark.count > envelope.repeat) {
+        costFailure('COST_LIMIT',at+'/count',`repeat count ≤ ${envelope.repeat}`,String(mark.count),'Reduce the repeat count.')
+        exceeded = true
+        return
+      }
+      visit(mark.body,at+'/body',times * mark.count,depth+1,true)
+    }
+  }
+
+  if (typeof scene.equivalent === 'object') {
+    if ('ref' in scene.equivalent) {
+      if (!charge('expressionSteps',1,copies,path+'/equivalent')) return
+      read(scene.equivalent,path+'/equivalent',['string',...numbers],false)
+    } else number(scene.equivalent,path+'/equivalent',copies,false)
+  }
+  for (const [name,clip] of Object.entries(clips)) {
+    const at = path+'/clips/'+name
+    if (!charge('definitions',1,copies,at)) return
+    checkShape(clip,at,copies,false,true)
+  }
+  for (const [name,paint] of Object.entries(paints)) {
+    const at = path+'/paints/'+name
+    if (!charge('definitions',1+paint.stops.length,copies,at)) return
+    if (systemPaints.has(name) || paletteNames.has(name))
+      fail('RESERVED_PAINT',at,'unique local name',name,'Choose a name distinct from system and palette paints.')
+    let last = 0
+    for (const [i,[offset,color]] of paint.stops.entries()) {
+      const stop = at+'/stops/'+i
+      if (offset < last) fail('INVALID_PAINT',stop+'/0','nondecreasing stop offsets',String(offset),'Order the paint stops.')
+      last = offset
+      if (Object.hasOwn(paints,color))
+        fail('INVALID_PAINT',stop+'/1','solid system or palette paint',color,'Use solid stop colors so gradient dependencies cannot cycle.')
+      else if (!systemPaints.has(color) && !paletteNames.has(color))
+        fail('DEFINITION_MISSING',stop+'/1','declared paint',color,'Use a system paint or palette color.')
+    }
+  }
+  scene.marks.forEach((mark,i) => visit(mark,path+'/marks/'+i,copies,1,false))
+}

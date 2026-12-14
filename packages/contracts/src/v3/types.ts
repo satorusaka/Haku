@@ -1,0 +1,99 @@
+// Capability wire contracts and widget package formats version independently.
+import type { V2CapabilityRegistry } from '../v2-capabilities.ts'
+
+import type { V2IconName } from '../v2-icons.ts'
+import type { V3Scene } from './scene-types.ts'
+export type V3Typography = {
+  family?: 'mono' | 'sans'
+  weight?: 'thin' | 'light' | 'regular' | 'medium' | 'bold'
+  size?: number
+  transform?: 'uppercase'
+  tracking?: 'normal' | 'wide'
+  leading?: 'normal' | 'relaxed'
+}
+export type V3Registry = V2CapabilityRegistry
+export type V3Ref = { ref: string }
+export type V3Expr = string | number | boolean | V3Ref
+export type V3Action = { input: string; name: string }
+export type V3Setting =
+  | { kind: 'text'; default: string; label: string }
+  | { kind: 'number'; default: number; label: string; min: number; max: number; step: number }
+  | { kind: 'toggle'; default: boolean; label: string }
+export type V3Track = { kind: 'fixed'; size: number } | { kind:'intrinsic' } | { kind:'flex'; weight:number }
+export type V3Cell = { row:number; column:number; rowSpan:number; columnSpan:number; child:V3Node }
+export type V3Modifier =
+  | { op:'padding'; all:number }
+  | { op:'frame'; width?:number; height?:number }
+  | { op:'clip'; radius:number }
+  | { op:'background'; paint:'primary' | 'surface' | 'accent' | 'accentWash' }
+  | { op:'tone'; index:V3Expr }
+  | { op:'overlay'; content:V3Node; anchor:'topStart'|'topEnd'|'bottomStart'|'bottomEnd'; inset:number }
+export type V3Scalar = string | number | boolean
+export type V3Predicate = { field:V3Ref } & ({ equals:V3Scalar; not?:boolean } | { includes:V3Scalar } | { present:boolean })
+export type V3Common = {
+  when?: V3Predicate[]
+  modifiers?: V3Modifier[]
+  priority?: 'required' | 'preferred' | 'optional'
+  accent?: boolean
+}
+export type V3Policy = {
+  send: 'continuous' | 'release'
+  feedback: 'optimistic' | 'confirmed'
+}
+type Control = {
+  value: V3Ref
+  action: V3Action
+  arg: string
+  label: string
+  style?: V3Node
+  policy?: V3Policy
+}
+export type V3Stack = {
+  arrange?: {
+    align?: 'start' | 'center' | 'end' | 'stretch' | 'baseline'
+    justify?: 'start' | 'center' | 'end' | 'between'
+    gap?: number
+    fill?: boolean
+  }
+}
+export type V3Node = V3Common & (
+  | V3Scene
+  | ({ type: 'row' | 'column'; children: V3Node[]; align?:'baseline' } & V3Stack)
+  | { type:'more'; label:string; children:V3Node[] }
+  | { type:'disc'; content:V3Node }
+  | { type:'rule'; axis:'horizontal'|'vertical' }
+  | { type:'progress'; value:V3Ref; total:V3Ref; at?:V3Ref; running?:Extract<V3Predicate,{equals:V3Scalar}> }
+  | { type:'grid'; columns:V3Track[]; rows:V3Track[]; gap:number; cells:V3Cell[] }
+  | { type:'alternatives'; children:V3Node[] }
+  | { type: 'icon'; name: V2IconName; label?: string; size?: number; filled?: V3Expr }
+  | { type: 'text'; typography?: V3Typography & { lines?: 1 | 2 }; text: V3Expr; role?: 'label' | 'title' | 'body' }
+  | { type: 'value'; typography?: V3Typography; value: V3Expr; unit?: V3Expr; unitStyle?: 'compact'; unitTypography?: V3Typography; fallback?: string; digits?: V3Expr; fallbackDigits?: V3Expr; words?: { on?:string; off?:string; zero?:string }; format?: 'time' | 'day' | 'relativeDay' | 'relativeTime' | 'number'; allDay?: V3Expr }
+  | { type: 'strip'; index: V3Expr }
+  | ({ type: 'button'; args?: Record<string,V3Scalar>; value?: V3Ref; arg?: string; sendValue?: boolean; plain?: boolean; emphasis?:'accent'|'muted'|'subdued' } & Omit<Control,'value'|'arg'>)
+  | { type:'image'; source:V3Ref; fallback:V3Node; label?:string }
+  | ({ type: 'stepper'; controls?:'leading'|'trailing'; axis?:'horizontal'|'vertical'; domain: { min: number | V3Ref; max: number | V3Ref; step: number | V3Ref } | { choices: V3Ref }; decrement?: V3Node; increment?: V3Node } & Control)
+  | ({ type: 'toggle'; plain?:boolean; emphasis?:'accent'|'muted'|'subdued' } & Control)
+  | ({ type: 'range'; track?:'bar'|'none'; limits?:{min?:V3Ref;max?:V3Ref;step?:V3Ref}; min: number; max: number; step: number; axis?: 'horizontal'|'vertical'; drag?: 'absolute'|'relative'; tapStyle?: V3Node; tap?: { action: V3Action; arg: string; value: V3Ref } } & Control)
+  | { type: 'fitList'; source: V3Ref; limit: number; row: V3Node; groupBy?: V3Ref; heading?: V3Node; empty?: V3Node; where?: V3Ref; end?: V3Ref; sortBy?:V3Ref; leading?:V3Node; emptyDay?:V3Node; remainderBy?:V3Ref; remainderNoun?:{one:string; other:string} }
+)
+export type V3Layout = { footprint: string; surface?:'brand'; padding?:number; root: V3Node; ambient?: V3Node; interactive?: V3Node }
+export type V3Manifest = {
+  formatVersion: 3
+  key: string
+  release: string
+  title: string
+  inputs: Record<string, { capability: string; optional?: boolean }>
+  settings: Record<string, V3Setting>
+  layouts: V3Layout[]
+  palette?: Record<string, { light: string; dark: string; tinted?: 'key' }>
+}
+export type V3Diagnostic = {
+  phase: 'structural' | 'semantic' | 'presentation'
+  severity: 'error' | 'warning'
+  code: string
+  path: string
+  footprint?: string
+  expected: string
+  actual: string
+  hint: string
+}

@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./v3": "./src/v3/index.ts",
     ".": "./src/index.ts",
     "./builtins": "./builtins/index.ts"
   },
