@@ -10,6 +10,7 @@ import { hashPassword, requireArgon2 } from './modules/identity/password.ts'
 import { recoverOwnerPassword, recoveryPasswordFromStdin } from './modules/identity/recovery.ts'
 import { bootstrapRequired, digestToken, opaqueToken } from './modules/identity/sessions.ts'
 import { createIntegrationLifecycle } from './modules/integrations/lifecycle.ts'
+import { loadRuntimeModuleRegistry } from './modules/integrations/runtime/registry.ts'
 import { createRuntimeCommands } from './modules/runtime/commands.ts'
 import { pruneExpiredAudit } from './modules/operations/audit.ts'
 import { pruneUnusedImages } from './modules/backgrounds/images.ts'
@@ -122,7 +123,7 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
     pool = new pg.Pool({ ...config, max: 8, connectionTimeoutMillis: 5000, statement_timeout: 4000 })
     pool.on('error', () => app?.log.warn('An idle Haku v1 database connection closed'))
     const privateDockerHosts = new Set(env.HAKU_V1_PRIVATE_ADAPTER_HOSTS?.split(',').map(name => name.trim().toLowerCase()).filter(Boolean))
-    integrations = createIntegrationLifecycle(pool, secret, { privateDockerHosts },
+    integrations = createIntegrationLifecycle(pool, secret, { privateDockerHosts, ...runtimeOptions(env, connection, origin) },
       () => app?.log.warn('An integration worker could not update its state'))
     smartRotate = createSmartRotate(pool, integrations.observations, {
       reportFailure: () => app?.log.warn('Smart rotate could not read the displays it moves'),
@@ -150,4 +151,20 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
     await closing
     throw error
   }
+}
+
+/**
+ * Runtime modules (ADR-041). Until the v3 extension manifest declares them, they come only from a development registry
+ * named by HAKU_V1_EXTENSION_RUNTIME_DEV, and HAKU_V1_EXTENSION_RUNTIME=off turns them all off.
+ */
+function runtimeOptions(env: NodeJS.ProcessEnv, connection: ReturnType<typeof databaseConnection>, origin: string) {
+  const path = env.HAKU_V1_EXTENSION_RUNTIME_DEV
+  if (!path || env.HAKU_V1_EXTENSION_RUNTIME === 'off') return {}
+  let runtimeModules
+  try { runtimeModules = loadRuntimeModuleRegistry(path) }
+  catch (error) { throw new V1StartupError(error instanceof Error ? error.message : 'HAKU_V1_EXTENSION_RUNTIME_DEV is invalid.') }
+  // A module may never use Haku's own database or server as a local device.
+  const databaseHost = typeof connection === 'string' ? URL.parse(connection)?.hostname : connection.host
+  const runtimeReservedHosts = new Set([databaseHost, new URL(origin).hostname].filter((name): name is string => Boolean(name)))
+  return { runtimeModules, runtimeReservedHosts }
 }

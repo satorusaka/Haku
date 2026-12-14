@@ -1,0 +1,279 @@
+// The extension runtime (ADR-041, HAK-205 and HAK-206): the sandbox, the request checker and the connection.
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { randomUUID, X509Certificate } from 'node:crypto'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer as createHttpsServer } from 'node:https'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, before, test } from 'node:test'
+import { v2StandardCapabilities } from '@haku/contracts'
+import { createBroker } from '../src/v1/modules/integrations/runtime/broker.ts'
+import { startRunner } from '../src/v1/modules/integrations/runtime/host.ts'
+import { defaultRunnerLimits } from '../src/v1/modules/integrations/runtime/protocol.ts'
+import { loadRuntimeModuleRegistry, runtimeDeclarationSchema } from '../src/v1/modules/integrations/runtime/registry.ts'
+import { connectRuntimeModule, providerInstanceFor } from '../src/v1/modules/integrations/runtime/session.ts'
+
+const sentinel = 'sentinel-secret-7d1f'
+const directory = mkdtempSync(join(tmpdir(), 'haku-runtime-'))
+const servers = []
+let hasOpenssl = true
+try { execFileSync('openssl', ['version'], { stdio: 'ignore' }) } catch { hasOpenssl = false }
+
+function certificate(name) {
+  const key = join(directory, `${name}.key`)
+  const cert = join(directory, `${name}.pem`)
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '2',
+    '-subj', `/CN=${name}`, '-addext', `subjectAltName=DNS:${name}`], { stdio: 'ignore' })
+  return { key: readFileSync(key, 'utf8'), cert: readFileSync(cert, 'utf8') }
+}
+
+/** A fixture HTTPS server that records what reached it. */
+async function serve(tls, handler) {
+  const seen = []
+  const server = createHttpsServer(tls, (req, res) => {
+    let body = ''
+    req.on('data', chunk => { body += chunk })
+    req.on('end', () => {
+      seen.push({ method: req.method, url: req.url, headers: req.headers, body })
+      handler(req, res, body)
+    })
+  })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  servers.push(server)
+  return { port: server.address().port, seen }
+}
+
+let api, nas, apiTls, nasTls
+before(async () => {
+  if (!hasOpenssl) return
+  apiTls = certificate('api.example.com')
+  nasTls = certificate('nas.lan')
+  api = await serve(apiTls, (req, res) => {
+    if (req.url.startsWith('/redirect')) res.writeHead(302, { location: 'https://elsewhere.example.com/' }).end()
+    else res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true }))
+  })
+  nas = await serve(nasTls, (req, res, body) => {
+    if (req.url === '/login') {
+      const { password } = JSON.parse(body || '{}')
+      if (password !== sentinel) return res.writeHead(401).end('{}')
+      return res.writeHead(200, { 'set-cookie': 'session=abc; HttpOnly', 'content-type': 'application/json' }).end('{"ok":true}')
+    }
+    if (req.headers.cookie !== 'session=abc') return res.writeHead(401).end('{}')
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ cpu: 12.5, memory: 40 }))
+  })
+})
+after(() => {
+  for (const server of servers) server.close()
+  rmSync(directory, { recursive: true, force: true })
+})
+
+const runtime = () => runtimeDeclarationSchema.parse({
+  network: [{ host: 'api.example.com', purpose: 'Data' }, { host: 'other.example.com', purpose: 'Other data' }],
+  local: [{ setting: 'address', protocols: ['https'], purpose: 'Your NAS' }],
+  household: 'coarse',
+  settings: [
+    { key: 'address' },
+    { key: 'apiKey', secret: true, sendTo: ['api.example.com'] },
+    { key: 'password', secret: true, sendTo: ['local:address'] },
+  ],
+  storageBytes: 4096,
+  actions: true,
+})
+const names = { 'api.example.com': ['93.184.216.34'], 'other.example.com': ['93.184.216.35'], 'nas.lan': ['192.168.1.20'],
+  'rebind.example.com': ['10.0.0.5'], 'db.lan': ['192.168.1.30'] }
+const fixtures = () => ({
+  resolve: async hostname => names[hostname] ?? [],
+  ca: [apiTls.cert],
+  route: hostname => hostname === 'api.example.com' ? { address: '127.0.0.1', port: api.port }
+    : hostname === 'nas.lan' || hostname === 'db.lan' ? { address: '127.0.0.1', port: nas.port } : undefined,
+})
+const values = () => ({ address: `https://nas.lan:${nas.port}`, apiKey: sentinel, password: sentinel })
+const fingerprint = () => new X509Certificate(nasTls.cert).fingerprint256
+
+function broker(overrides = {}) {
+  return createBroker({
+    runtime: runtime(), values: values(), nonce: 'n'.repeat(24), limits: defaultRunnerLimits,
+    trustedCertificates: { [`https://nas.lan:${nas.port}`]: fingerprint() }, ...fixtures(), ...overrides,
+  })
+}
+const handle = key => `⁣haku-secret:${'n'.repeat(24)}:${key}⁣`
+const ask = async (net, request) => JSON.parse(await net.fetch(JSON.stringify(request)))
+
+test('the request checker allows declared hosts and puts secrets only where they may go', { skip: !hasOpenssl }, async () => {
+  const net = broker()
+  const ok = await ask(net, { url: `https://api.example.com/v1?key=${handle('apiKey')}`, headers: { 'x-key': handle('apiKey') } })
+  assert.equal(ok.status, 200)
+  const reached = api.seen.at(-1)
+  assert.equal(reached.headers['x-key'], sentinel)
+  assert.equal(new URL(reached.url, 'https://x').searchParams.get('key'), sentinel)
+  assert.doesNotMatch(JSON.stringify(ok), new RegExp(sentinel), 'the module never sees the value')
+
+  const refusals = {
+    undeclared: { url: 'https://evil.example.com/' },
+    secretToOtherHost: { url: `https://other.example.com/?k=${handle('apiKey')}` },
+    secretInBodyToOtherHost: { url: 'https://other.example.com/', method: 'POST', body: handle('apiKey') },
+    forgedHandle: { url: 'https://api.example.com/', headers: { a: '⁣haku-secret:000000000000000000000000:apiKey⁣' } },
+    plainHttpPublic: { url: 'http://api.example.com/' },
+    otherPort: { url: 'https://api.example.com:8443/' },
+    ipLiteral: { url: 'https://93.184.216.34/' },
+    metadata: { url: 'http://169.254.169.254/latest/meta-data/' },
+    loopback: { url: 'https://127.0.0.1/' },
+    ipv6Loopback: { url: 'https://[::1]/' },
+    fileUrl: { url: 'file:///etc/passwd' },
+    userinfo: { url: 'https://user:pass@api.example.com/' },
+    method: { url: 'https://api.example.com/', method: 'CONNECT' },
+    headerInjection: { url: 'https://api.example.com/', headers: { a: 'x\r\nb: y' } },
+  }
+  for (const [name, request] of Object.entries(refusals)) {
+    const answer = await ask(net, request)
+    assert.ok(answer.error, `${name} is refused`)
+    assert.doesNotMatch(answer.error, new RegExp(sentinel), `${name} doesn't echo the secret`)
+  }
+  const rebinding = createBroker({ ...fixtures(), runtime: runtimeDeclarationSchema.parse({ network: [{ host: 'rebind.example.com', purpose: 'x' }] }),
+    values: {}, nonce: 'n'.repeat(24), limits: defaultRunnerLimits })
+  assert.match((await ask(rebinding, { url: 'https://rebind.example.com/' })).error, /private or reserved/)
+
+  const redirect = await ask(net, { url: 'https://api.example.com/redirect' })
+  assert.equal(redirect.status, 302, 'a redirect is returned, not followed')
+  assert.equal(api.seen.filter(entry => entry.url.startsWith('/redirect')).length, 1)
+})
+
+test('local devices: the typed address only, a trusted certificate, secrets in the body and a cookie jar', { skip: !hasOpenssl }, async () => {
+  const origin = `https://nas.lan:${nas.port}`
+  const net = broker()
+  const login = await ask(net, { url: `${origin}/login`, method: 'POST', body: JSON.stringify({ password: handle('password') }) })
+  assert.equal(login.status, 200)
+  assert.equal(nas.seen.at(-1).body, JSON.stringify({ password: sentinel }))
+  assert.equal((await ask(net, { url: `${origin}/stats` })).status, 200, 'the session cookie goes back to the device')
+  assert.match((await ask(net, { url: `${origin}/login`, method: 'POST', body: handle('apiKey') })).error, /can't be sent/)
+  assert.match((await ask(net, { url: `https://nas.lan:${nas.port + 1}/` })).error, /not allowed/, 'another port is another origin')
+  assert.match((await ask(broker({ trustedCertificates: {} }), { url: `${origin}/stats` })).error, /isn't trusted \(SHA-256/)
+  const reserved = broker({ reservedHosts: new Set(['nas.lan']) })
+  assert.match((await ask(reserved, { url: `${origin}/stats` })).error, /reserved for Haku/)
+  const plainHttp = runtimeDeclarationSchema.parse({ local: [{ setting: 'address', protocols: ['http'], purpose: 'x' }], settings: [{ key: 'address' }] })
+  const loopback = createBroker({ runtime: plainHttp, values: { ...values(), address: 'http://localhost:5432' }, nonce: 'n'.repeat(24),
+    limits: defaultRunnerLimits, resolve: async () => ['127.0.0.1'] })
+  assert.match((await ask(loopback, { url: 'http://localhost:5432/' })).error, /reserved for Haku/)
+})
+
+test('the request checker limits rates and requests in flight', { skip: !hasOpenssl }, async () => {
+  const net = broker({ limits: { ...defaultRunnerLimits, burst: 3, perMinute: 1 } })
+  const answers = await Promise.all(Array.from({ length: 5 }, () => ask(net, { url: 'https://api.example.com/' })))
+  assert.equal(answers.filter(answer => answer.status === 200).length, 3)
+  assert.equal(answers.filter(answer => /rate limit/.test(answer.error ?? '')).length, 2)
+  const busy = broker({ limits: { ...defaultRunnerLimits, inFlight: 1 } })
+  const both = await Promise.all([ask(busy, { url: 'https://api.example.com/' }), ask(busy, { url: 'https://api.example.com/' })])
+  assert.equal(both.filter(answer => /in flight/.test(answer.error ?? '')).length, 1)
+})
+
+const hostile = `globalThis.__module = {
+  catalog: async () => [],
+  loop: () => { for (;;) {} },
+  globals: () => ({ process: typeof process, require: typeof require, fetch: typeof fetch, SharedArrayBuffer: typeof SharedArrayBuffer,
+    Atomics: typeof Atomics, WebAssembly: typeof WebAssembly, host: typeof __host, std: typeof std }),
+  secret: ctx => ctx.secret('apiKey'),
+  household: ctx => ctx.household,
+  quota: async ctx => { try { await ctx.store.set('big', 'x'.repeat(8192)); return 'stored' } catch (e) { return e.message } },
+}`
+const sandboxCases = `Object.assign(globalThis.__module, {
+  bomb: () => { const a = []; for (;;) a.push('x'.repeat(65536) + a.length) },
+  recurse: () => { const f = n => f(n + 1) + 1; return f(0) },
+  hang: () => new Promise(() => {}),
+  big: () => 'x'.repeat(1024 * 1024),
+})`
+
+test('the sandbox stops loops, memory bombs, deep recursion, hangs and big results, and stays usable', async () => {
+  const runner = await startRunner({
+    code: hostile + ';' + sandboxCases, runtime: runtime(), values: { apiKey: sentinel }, household: { latitude: 1.30456, longitude: 103.83312, timeZone: 'Asia/Singapore' },
+    limits: { ...defaultRunnerLimits, wallMs: 2000 },
+  })
+  try {
+    const call = name => runner.call(name, [])
+    assert.match((await call('loop')).error, /interrupted|CPU budget/i)
+    assert.ok((await call('bomb')).error, 'a memory bomb fails')
+    assert.ok((await call('recurse')).error, 'deep recursion fails')
+    assert.match((await call('hang')).error, /No answer within/)
+    assert.match((await call('big')).error, /Result over/)
+    const globals = (await call('globals')).value
+    assert.deepEqual(globals, { process: 'undefined', require: 'undefined', fetch: 'undefined', SharedArrayBuffer: 'undefined',
+      Atomics: 'undefined', WebAssembly: 'undefined', host: 'undefined', std: 'undefined' })
+    const handleText = (await call('secret')).value
+    assert.match(handleText, /^⁣haku-secret:[0-9a-f]{24}:apiKey⁣$/)
+    assert.deepEqual((await call('household')).value, { latitude: 1.3, longitude: 103.83, timeZone: 'Asia/Singapore' }, 'coarse is rounded')
+    assert.match((await call('quota')).value, /storage is full/)
+    const memory = await runner.memory()
+    assert.ok(memory.rss < 256 * 1024 * 1024, `runner memory stays bounded (${memory.rss})`)
+  } finally { runner.stop() }
+})
+
+test('the runner process cannot read files, start processes or see the environment', async () => {
+  const probe = `globalThis.__module = { catalog: async () => [] }`
+  const runner = await startRunner({ code: probe, runtime: runtime(), values: {}, household: null })
+  try {
+    // The module can't reach Node at all; check the process boundary itself through Node's permission model.
+    const { execFileSync: run } = await import('node:child_process')
+    const flags = run('ps', ['-o', 'args=', '-p', String(runner.pid)], { encoding: 'utf8' })
+    assert.match(flags, /--permission/)
+    assert.doesNotMatch(flags, /--allow-(child-process|worker|addons|wasi)|--allow-fs-write/)
+    const environment = readFileSync(`/proc/${runner.pid}/environ`, 'utf8').split('\0').filter(Boolean)
+      .filter(entry => !entry.startsWith('NODE_CHANNEL_'))
+    assert.deepEqual(environment, [])
+  } finally { runner.stop() }
+})
+
+test('a runtime module becomes a connection: catalog, reports, actions and the stable provider identity', { skip: !hasOpenssl }, async () => {
+  const code = `globalThis.__module = {
+    catalog: async ctx => { await ctx.store.set('seen', true); return [{ key: 'nas', label: 'NAS', capabilities: ['sensor.number.v1'] }, { key: 'bad', label: 'Bad', capabilities: ['sensor.number.v1'] }] },
+    refresh: async (ctx, keys) => {
+      const address = ctx.settings.address
+      await ctx.fetch(address + '/login', { method: 'POST', body: JSON.stringify({ password: ctx.secret('password') }) })
+      const stats = await (await ctx.fetch(address + '/stats')).json()
+      return keys.map(key => key === 'nas' ? { key, capability: 'sensor.number.v1', value: { value: stats.cpu, unit: '%' } }
+        : { key, capability: 'sensor.number.v1', value: { value: 'not a number' } })
+    },
+    invoke: async (ctx, request) => request.action === 'press' ? 'accepted' : 'declined',
+  }`
+  const registry = new Map([['nas', { name: 'nas', code, runtime: runtime(), trustedCertificates: { [`https://nas.lan:${nas.port}`]: fingerprint() } }]])
+  const updates = []
+  let rejected = 0
+  const session = await connectRuntimeModule({
+    integrationId: randomUUID(), generation: randomUUID(), endpoint: 'haku-runtime://nas', capabilities: v2StandardCapabilities,
+    onRejected: count => { rejected += count }, context: { settings: values() },
+  }, async update => { updates.push(update) }, { runtimeModules: registry, runtimeTesting: { ...fixtures(), refreshMs: 50 } })
+  const deadline = Date.now() + 10_000
+  while (updates.filter(update => update.type === 'observations').length < 2 && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 20))
+  session.close()
+  assert.equal(await session.closed, 'stopped')
+  const ready = updates.find(update => update.type === 'ready')
+  assert.equal(ready.providerInstanceId, providerInstanceFor('nas'))
+  assert.equal(providerInstanceFor('nas'), providerInstanceFor('nas'))
+  assert.deepEqual(updates.find(update => update.type === 'catalog.complete').resources.map(resource => resource.key), ['nas', 'bad'])
+  const first = updates.find(update => update.type === 'observations')
+  assert.deepEqual(first.observations.map(item => [item.key, item.value]), [['nas', { value: 12.5, unit: '%' }]])
+  assert.ok(rejected >= 1, 'a report that breaks its capability schema is dropped and counted')
+  assert.ok(updates.some(update => update.type === 'baseline.end'))
+})
+
+test('an unregistered module, or the runtime turned off, is refused before anything starts', async () => {
+  const connect = options => connectRuntimeModule({ integrationId: randomUUID(), generation: randomUUID(), endpoint: 'haku-runtime://missing' },
+    async () => {}, options)
+  await assert.rejects(connect({ runtimeModules: new Map() }), { reason: 'restrictedEndpoint' })
+  await assert.rejects(connect({}), { reason: 'restrictedEndpoint' })
+})
+
+test('the development registry checks what each module declares', () => {
+  const file = join(directory, 'registry.json')
+  writeFileSync(join(directory, 'module.js'), 'globalThis.__module = {}')
+  const write = modules => writeFileSync(file, JSON.stringify({ modules }))
+  write({ bus: { module: 'module.js', runtime: { network: [{ host: 'datamall2.mytransport.sg', purpose: 'Bus times' }],
+    settings: [{ key: 'accountKey', secret: true, sendTo: ['datamall2.mytransport.sg'] }], household: 'precise' } } })
+  const registry = loadRuntimeModuleRegistry(file)
+  assert.equal(registry.get('bus').runtime.refreshSeconds, 30)
+  write({ bus: { module: 'module.js', runtime: { settings: [{ key: 'accountKey', secret: true, sendTo: ['evil.example.com'] }] } } })
+  assert.throws(() => loadRuntimeModuleRegistry(file), /not a declared host/)
+  write({ bus: { module: 'module.js', runtime: { network: [{ host: '10.0.0.1', purpose: 'x' }] } } })
+  assert.throws(() => loadRuntimeModuleRegistry(file))
+  write({ bus: { module: 'module.js', runtime: { refreshSeconds: 5 } } })
+  assert.throws(() => loadRuntimeModuleRegistry(file))
+})

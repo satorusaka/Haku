@@ -1,0 +1,43 @@
+/** Limits the server enforces on a runtime module (ADR-041). Values from the HAK-87 spike. */
+export type RunnerLimits = {
+  /** QuickJS heap limit. Kept below `wasmBytes`, which is the hard cap. */
+  heapBytes: number
+  /** The WebAssembly memory the engine may address. The spike showed this, not the heap limit, stops a memory bomb. */
+  wasmBytes: number
+  stackBytes: number
+  /** CPU time for loading the module, `catalog`, and `refresh` or `invoke`. */
+  loadCpuMs: number
+  catalogCpuMs: number
+  callCpuMs: number
+  /** Wall-clock time for one call, including waits on the network. */
+  wallMs: number
+  resultBytes: number
+  responseBytes: number
+  requestMs: number
+  inFlight: number
+  burst: number
+  perMinute: number
+}
+
+export const defaultRunnerLimits: RunnerLimits = {
+  heapBytes: 32 * 1024 * 1024, wasmBytes: 48 * 1024 * 1024, stackBytes: 192 * 1024,
+  loadCpuMs: 1000, catalogCpuMs: 2000, callCpuMs: 250, wallMs: 15_000, resultBytes: 256 * 1024,
+  responseBytes: 2 * 1024 * 1024, requestMs: 10_000, inFlight: 4, burst: 300, perMinute: 600,
+}
+
+/** Messages from the server to a runner. */
+export type RunnerRequest =
+  | { type: 'load'; code: string; limits: RunnerLimits; nonce: string }
+  | { type: 'call'; id: string; handler: 'catalog' | 'refresh' | 'invoke'; args: unknown[]; data: unknown; cpuMs: number }
+  | { type: 'reply'; id: number; payload: string }
+  | { type: 'memory' }
+
+/** Messages from a runner to the server. */
+export type RunnerReply =
+  | { type: 'started' }
+  | { type: 'loaded' }
+  | { type: 'fatal'; message: string }
+  | { type: 'log'; level: 'debug' | 'info' | 'warn' | 'error'; message: string }
+  | { type: 'fetch' | 'store'; id: number; payload: string }
+  | { type: 'result'; id: string; cpuMs: number; wallMs: number; value?: unknown; error?: string }
+  | { type: 'memory'; rss: number; engineBytes: number }

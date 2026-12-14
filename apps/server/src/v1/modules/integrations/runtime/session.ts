@@ -1,0 +1,165 @@
+// A runtime module as a connection (ADR-041, HAK-205). It produces the same adapter frames an external adapter sends
+// and passes them through the same ingress, so catalog limits, capability checks and report schemas apply unchanged.
+import { createHash, randomUUID } from 'node:crypto'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { adapterV1BatchSize } from '@haku/contracts'
+import type { AdapterV1FromAdapter, AdapterV1Invocation, V2CapabilityRegistry } from '@haku/contracts'
+import { AdapterProtocolError, createAdapterIngress } from '../adapter-ingress.ts'
+import { AdapterEndpointError } from '../adapter-socket.ts'
+import type { AdapterContext, AdapterSessionOutcome, AdapterSessionUpdate } from '../external-session.ts'
+import { startRunner } from './host.ts'
+import type { Runner, RunnerStore } from './host.ts'
+import type { RuntimeModuleRegistry } from './registry.ts'
+
+/** Consecutive failed refreshes before the connection goes offline and the lifecycle backs off. */
+const breakerFailures = 5
+/** Keys per `refresh` call, so one call stays inside its CPU budget. */
+const keysPerCall = 20
+const frameKinds = new Set(['catalog', 'observations', 'baseline.end', 'result', 'ready'])
+
+export type RuntimeOptions = {
+  runtimeModules?: RuntimeModuleRegistry
+  /** Host names and addresses a module may never use as a local device, such as Haku's database. */
+  runtimeReservedHosts?: ReadonlySet<string>
+  /** Tests only. */
+  runtimeTesting?: Pick<Parameters<typeof startRunner>[0], 'resolve' | 'ca' | 'route' | 'limits'> & { refreshMs?: number }
+}
+type Connection = {
+  integrationId: string
+  generation: string
+  endpoint: string
+  capabilities?: V2CapabilityRegistry
+  onRejected?: (count: number) => void
+  context?: AdapterContext
+}
+type Observation = Extract<AdapterV1FromAdapter, { type: 'observations' }>['observations'][number]
+
+// A module's store survives its runner restarting, for as long as the server runs. Kept in memory until HAK-211.
+const stores = new Map<string, RunnerStore>()
+
+export class RuntimeModuleError extends Error {}
+
+/** A stable provider identity per module, so the connection's test and its later sessions agree. */
+export function providerInstanceFor(name: string) {
+  const hex = createHash('sha256').update(`haku-runtime:${name}`).digest('hex')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-${(8 + (parseInt(hex[16], 16) & 3)).toString(16)}${hex.slice(17, 20)}-${hex.slice(20, 32)}`
+}
+
+export async function connectRuntimeModule(
+  connection: Connection,
+  onUpdate: (update: AdapterSessionUpdate, signal: AbortSignal) => Promise<void>,
+  options: RuntimeOptions = {},
+) {
+  const name = URL.parse(connection.endpoint)?.hostname ?? ''
+  const definition = options.runtimeModules?.get(name)
+  // Off, or not registered: the connection can't work until the Owner fixes it, so don't retry quickly.
+  if (!definition) throw new AdapterEndpointError('restrictedEndpoint')
+  const { generation } = connection
+  const ingress = createAdapterIngress(generation, connection.capabilities, connection.onRejected)
+  const lifetime = new AbortController()
+  const signal = lifetime.signal
+  let seq = 0
+  let baseline = false
+  let runner: Runner | undefined
+  const store = stores.get(definition.name) ?? new Map<string, string>()
+  stores.set(definition.name, store)
+
+  async function emit(frame: Record<string, unknown>) {
+    signal.throwIfAborted()
+    if (!frameKinds.has(String(frame.type))) throw new AdapterProtocolError('Unknown frame.')
+    const update = ingress.accept(Buffer.from(JSON.stringify({ v: 1, generation, seq: ++seq, ...frame })))
+    if (update && update.type !== 'ping' && update.type !== 'pong') await onUpdate(update as AdapterSessionUpdate, signal)
+  }
+
+  function observations(value: unknown): Observation[] {
+    if (!Array.isArray(value)) throw new RuntimeModuleError('refresh must return a list.')
+    const reportedAt = new Date().toISOString()
+    const out: Observation[] = []
+    let dropped = 0
+    for (const item of value) {
+      const { key, capability, value: report } = (item ?? {}) as { key?: unknown; capability?: unknown; value?: unknown }
+      if (typeof key !== 'string' || typeof capability !== 'string' || (report !== null && (typeof report !== 'object' || Array.isArray(report)))) {
+        dropped++
+        continue
+      }
+      out.push({ key, capability, reportedAt, availability: report === null ? 'unavailable' : 'ready', value: report as Observation['value'] })
+    }
+    if (dropped) connection.onRejected?.(dropped)
+    return out
+  }
+
+  async function refresh(keys: string[]) {
+    let failed = false
+    for (let start = 0; start < keys.length && !signal.aborted; start += keysPerCall) {
+      const result = await runner!.call('refresh', [keys.slice(start, start + keysPerCall)])
+      if (result.error) {
+        failed = true
+        continue
+      }
+      const items = observations(result.value)
+      for (let index = 0; index < items.length; index += adapterV1BatchSize) {
+        await emit({ type: 'observations', observations: items.slice(index, index + adapterV1BatchSize) })
+      }
+    }
+    return !failed
+  }
+
+  const closed = (async (): Promise<AdapterSessionOutcome> => {
+    try {
+      runner = await startRunner({
+        code: definition.code, runtime: definition.runtime, values: connection.context?.settings ?? {},
+        household: connection.context?.household ?? null, trustedCertificates: definition.trustedCertificates,
+        reservedHosts: options.runtimeReservedHosts, store, ...options.runtimeTesting,
+      })
+      signal.throwIfAborted()
+      const listed = await runner.call('catalog', [])
+      if (listed.error || !Array.isArray(listed.value)) throw new RuntimeModuleError(listed.error ?? 'catalog must return a list.')
+      const resources = listed.value as { key: string; capabilities?: unknown }[]
+      const capabilities = [...new Set(resources.flatMap(resource => Array.isArray(resource?.capabilities) ? resource.capabilities : []))]
+      await emit({
+        type: 'ready', major: 1, adapterName: `Haku runtime · ${definition.name}`, adapterVersion: '1',
+        providerInstanceId: providerInstanceFor(definition.name), capabilities: capabilities.slice(0, 64),
+      })
+      const snapshotId = randomUUID()
+      for (let batch = 0; batch === 0 || batch * adapterV1BatchSize < resources.length; batch++) {
+        const slice = resources.slice(batch * adapterV1BatchSize, (batch + 1) * adapterV1BatchSize)
+        await emit({ type: 'catalog', snapshotId, batch, final: (batch + 1) * adapterV1BatchSize >= resources.length, resources: slice })
+      }
+      const keys = resources.map(resource => resource.key)
+      await refresh(keys)
+      await emit({ type: 'baseline.end', snapshotId })
+      baseline = true
+      let failures = 0
+      const intervalMs = options.runtimeTesting?.refreshMs ?? definition.runtime.refreshSeconds * 1000
+      const exited = runner.stopped.then(() => { throw new RuntimeModuleError('The runner stopped.') })
+      exited.catch(() => {})
+      while (!signal.aborted) {
+        await Promise.race([sleep(intervalMs, undefined, { signal }), exited])
+        failures = (await Promise.race([refresh(keys), exited])) ? 0 : failures + 1
+        if (failures >= breakerFailures) return 'offline'
+      }
+      return 'stopped'
+    } catch (error) {
+      if (signal.aborted) return 'stopped'
+      if (error instanceof AdapterProtocolError) return 'incompatible'
+      return 'offline'
+    } finally {
+      lifetime.abort()
+      runner?.stop()
+    }
+  })()
+
+  return {
+    closed,
+    invoke(invocation: AdapterV1Invocation) {
+      if (!baseline || signal.aborted || !definition.runtime.actions || Date.parse(invocation.expiresAt) <= Date.now()) return false
+      void (async () => {
+        const result = await runner!.call('invoke', [{ key: invocation.key, capability: invocation.capability, action: invocation.action, args: invocation.args }])
+        const outcome = result.error ? 'unknown' : result.value === 'accepted' || result.value === 'declined' ? result.value : 'unknown'
+        if (!signal.aborted) await emit({ type: 'result', invocationId: invocation.invocationId, outcome }).catch(() => lifetime.abort())
+      })()
+      return true
+    },
+    close: () => lifetime.abort(),
+  }
+}

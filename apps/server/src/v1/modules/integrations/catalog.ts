@@ -20,7 +20,8 @@ export const integrationConfigurationSchema = z.strictObject({
   kind: z.enum(['home-assistant', 'external']),
   endpoint: z.string().max(2048).pipe(z.url()).refine(value => {
     const url = new URL(value)
-    return ['http:', 'https:', 'ws:', 'wss:'].includes(url.protocol)
+    // haku-runtime://<name> runs a registered runtime module instead of dialing an adapter (ADR-041, development only).
+    return ['http:', 'https:', 'ws:', 'wss:', 'haku-runtime:'].includes(url.protocol)
       && !url.username && !url.password && !url.search && !url.hash
   }),
   credential: integrationCredentialSchema,

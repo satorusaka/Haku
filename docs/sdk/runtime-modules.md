@@ -1,0 +1,66 @@
+# Runtime modules (development preview)
+
+**Status** · Development preview of [ADR-041](../decisions/ADR-041-sandboxed-extension-code.md). Built ahead of widget SDK v3: the sandbox (HAK-205) and the request checker (HAK-206). Extensions can't declare a runtime module yet. That arrives with the `runtime` block in the v3 extension manifest (HAK-204), along with the Studio consent screen (HAK-207). Until then, a server operator registers modules in a development registry, and nothing runs unless they do.
+
+A runtime module is a small JavaScript file that does an external adapter's job inside Haku. Haku runs it in QuickJS compiled to WebAssembly, in its own child process with Node's permission model and an empty environment. The module asks Haku for every request, and Haku checks each one against what the module declared.
+
+## Try a module
+
+1. Write a registry file and put the module next to it:
+
+   ```json
+   {
+     "modules": {
+       "sgbus": {
+         "module": "sgbus-runtime.js",
+         "runtime": {
+           "refreshSeconds": 30,
+           "network": [{ "host": "datamall2.mytransport.sg", "purpose": "Bus arrival times, stops and routes" }],
+           "household": "precise",
+           "settings": [{ "key": "accountKey", "secret": true, "sendTo": ["datamall2.mytransport.sg"] }],
+           "storageBytes": 8388608
+         }
+       }
+     }
+   }
+   ```
+
+2. Start Haku with `HAKU_V1_EXTENSION_RUNTIME_DEV` set to the registry file's path. In Compose, mount the folder into the `haku` service and set the variable there. `HAKU_V1_EXTENSION_RUNTIME=off` turns every module off, whatever the registry says.
+3. In Studio, add an external adapter connection with the address `haku-runtime://sgbus`, link it to the extension, and fill in its settings. Studio asks for a token because external adapters need one; a runtime module ignores it.
+
+The registry's `runtime` block has the planned manifest shape. The connection gives the module the Owner's adapter settings and the household location, which the linked extension must declare as it does for an external adapter.
+
+| Field | Meaning |
+| --- | --- |
+| `network` | Public host names the module may reach, over HTTPS on port 443 only. DNS answers in private or reserved ranges are refused, and the checked address is the one Haku connects to. |
+| `local` | Home-network devices: `{ "setting", "protocols", "purpose" }`. The Owner types the device's address in that setting. Haku allows only that origin, over `http` or `https`. Loopback, link-local and Haku's own database and origin are refused, whatever the Owner types. |
+| `household` | `none`, `coarse` (rounded to about 1 km) or `precise`. |
+| `settings` | The extension's adapter settings the module receives. A `secret` setting reaches the module only as a handle, and `sendTo` lists the hosts, or `local:<setting>` devices, that may receive its value. |
+| `storageBytes` | The quota for `ctx.store`, at most 16 MiB. Kept in memory for now (HAK-211). |
+| `actions` | Whether Haku calls `invoke` for display commands. |
+| `trustedCertificates` | Registry only: SHA-256 fingerprints of self-signed device certificates, by origin. A refused request names the fingerprint it saw. |
+
+## The module
+
+The file is a script that sets `globalThis.__module`, such as an esbuild bundle built with `--format=iife --global-name=__module`. It exports handlers, and Haku calls them:
+
+```js
+globalThis.__module = {
+  // At start. Returns the resources, as an adapter's catalog does.
+  async catalog(ctx) { return [{ key: '83139', label: 'Opp Blk 3', capabilities: ['satorusaka.sgbus.arrivals.v1'], order: 0 }] },
+  // Every refreshSeconds, with up to 20 keys a call. A null value marks the resource unavailable.
+  async refresh(ctx, keys) { return keys.map(key => ({ key, capability: 'satorusaka.sgbus.arrivals.v1', value: { /* report */ } })) },
+  // Optional, with actions: true. Returns 'accepted' or 'declined'.
+  async invoke(ctx, { key, capability, action, args }) { return 'accepted' },
+}
+```
+
+`ctx` is the module's only way out:
+
+- `ctx.fetch(url, { method, headers, body })` returns `{ status, ok, headers, text(), json() }`. Redirects come back as responses; Haku doesn't follow them. Cookies are kept per origin inside Haku. Up to 4 requests in flight, 600 a minute with bursts of 300, 2 MiB and 10 s each.
+- `ctx.secret(key)` returns a handle. Put it anywhere in a request, and Haku substitutes the value only for that setting's `sendTo` destinations.
+- `ctx.settings`, `ctx.household`, `ctx.store` (`get`, `set`, `delete`), `ctx.log(level, message)` and `ctx.now()`.
+
+Limits per call: 2 s of CPU for `catalog`, 250 ms for `refresh` and `invoke`, 15 s of wall time, and a 256 KiB result. The engine has a 48 MB memory cap and a 192 KB stack. Results become adapter frames and pass the same checks as an external adapter's: catalog limits, capability report schemas, and staleness. After 5 failed refreshes in a row, the connection goes offline and Haku retries it with backoff.
+
+Web-standard globals such as `fetch` and `URL` arrive with HAK-217. Until then, use `ctx`.

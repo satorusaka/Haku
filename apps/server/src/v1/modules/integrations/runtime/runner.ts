@@ -1,0 +1,221 @@
+// The sandbox runner (ADR-041, HAK-205). The server starts one of these child processes per runtime module, under
+// Node's permission model with an empty environment. It runs the module in QuickJS compiled to WebAssembly and talks
+// to the server over IPC. It holds no secret values, sockets or database access: every request is a message to the
+// server's broker, which decides.
+import variant from '@jitl/quickjs-wasmfile-release-sync'
+import { newQuickJSWASMModuleFromVariant, newVariant } from 'quickjs-emscripten-core'
+import type { QuickJSContext, QuickJSDeferredPromise, QuickJSHandle, QuickJSRuntime } from 'quickjs-emscripten-core'
+import type { RunnerLimits, RunnerReply, RunnerRequest } from './protocol.ts'
+
+const send = (message: RunnerReply) => { process.send?.(message) }
+let vm: QuickJSContext
+let runtime: QuickJSRuntime
+let limits: RunnerLimits
+let nonce = ''
+let nextRequest = 1
+const pendingHost = new Map<number, { deferred: QuickJSDeferredPromise; callId: string }>()
+const calls = new Map<string, { cpuMs: number; budgetMs: number }>()
+let current: string | null = null
+let sliceStart = 0
+
+function enter(callId: string) {
+  current = callId
+  sliceStart = performance.now()
+}
+
+function leave() {
+  const call = current === null ? undefined : calls.get(current)
+  if (call) call.cpuMs += performance.now() - sliceStart
+  current = null
+}
+
+function describe(error: unknown) {
+  if (error && typeof error === 'object') {
+    const { name, message } = error as { name?: unknown; message?: unknown }
+    return `${typeof name === 'string' ? name : 'Error'}: ${typeof message === 'string' ? message : JSON.stringify(error)}`.slice(0, 500)
+  }
+  return String(error).slice(0, 500)
+}
+
+function log(level: string, message: string) {
+  send({ type: 'log', level: ['debug', 'info', 'warn', 'error'].includes(level) ? level as 'info' : 'info', message: message.slice(0, 500) })
+}
+
+/** Runs queued promise reactions as part of a call, counting their time against that call's budget. */
+function pump(callId: string) {
+  enter(callId)
+  try {
+    const result = runtime.executePendingJobs()
+    if (result.error) {
+      log('error', `Unhandled: ${describe(vm.dump(result.error))}`)
+      result.error.dispose()
+    }
+  } finally { leave() }
+}
+
+// Runs before the module. Takes the host functions away from the global object and exposes only a frozen `ctx`.
+const prelude = `
+'use strict';
+const host = globalThis.__host; delete globalThis.__host;
+delete globalThis.SharedArrayBuffer; delete globalThis.Atomics;
+let callData = null;
+function response(raw) {
+  const r = JSON.parse(raw);
+  if (r.error) throw new Error(r.error);
+  return Object.freeze({ status: r.status, ok: r.status >= 200 && r.status < 300, headers: r.headers,
+    text: async () => r.body, json: async () => JSON.parse(r.body) });
+}
+const ctx = {
+  fetch: async (url, init = {}) => response(await host.fetch(JSON.stringify({ url: String(url), method: String(init.method || 'GET'),
+    headers: init.headers || {}, body: init.body == null ? null : String(init.body) }))),
+  secret: key => host.secret(String(key)),
+  get settings() { return callData.settings },
+  get household() { return callData.household },
+  store: Object.freeze({
+    get: async key => { const v = await host.store(JSON.stringify({ op: 'get', key: String(key) })); return v === '' ? undefined : JSON.parse(v) },
+    set: async (key, value) => { const r = await host.store(JSON.stringify({ op: 'set', key: String(key), value: JSON.stringify(value) })); if (r) throw new Error(JSON.parse(r).error) },
+    delete: async key => { await host.store(JSON.stringify({ op: 'delete', key: String(key) })) },
+  }),
+  log: (level, message) => host.log(String(level), String(message)),
+  now: () => Math.floor(Date.now() / 1000) * 1000,
+};
+Object.freeze(ctx);
+globalThis.__call = async (name, args, data) => {
+  callData = JSON.parse(data);
+  const module = globalThis.__module;
+  const handler = module && module[name];
+  if (typeof handler !== 'function') throw new Error('The module has no ' + name + ' handler');
+  const value = await handler(ctx, ...JSON.parse(args));
+  return value === undefined ? 'null' : JSON.stringify(value);
+};
+`
+
+function installHost() {
+  const host = vm.newObject()
+  const define = (name: string, impl: (...args: QuickJSHandle[]) => QuickJSHandle | void) => {
+    const fn = vm.newFunction(name, impl)
+    vm.setProp(host, name, fn)
+    fn.dispose()
+  }
+  // Async host calls hand back a QuickJS promise, resolved when the server answers.
+  const asyncCall = (kind: 'fetch' | 'store') => (payload: QuickJSHandle) => {
+    const callId = current
+    if (callId === null) throw new Error('Host calls are only allowed during a call.')
+    const id = nextRequest++
+    const deferred = vm.newPromise()
+    pendingHost.set(id, { deferred, callId })
+    void deferred.settled.then(() => { if (calls.has(callId)) pump(callId) })
+    send({ type: kind, id, payload: vm.getString(payload) })
+    return deferred.handle
+  }
+  define('fetch', asyncCall('fetch'))
+  define('store', asyncCall('store'))
+  define('secret', key => vm.newString(`⁣haku-secret:${nonce}:${vm.getString(key).slice(0, 32)}⁣`))
+  define('log', (level, message) => { log(vm.getString(level), vm.getString(message)) })
+  vm.setProp(vm.global, '__host', host)
+  host.dispose()
+}
+
+async function load(code: string, given: RunnerLimits, givenNonce: string) {
+  limits = given
+  nonce = givenNonce
+  // QuickJS's own allocation limit did not hold against a memory bomb in the HAK-87 spike, so cap the WebAssembly
+  // memory itself: the engine can never address more than this, whatever it allocates.
+  const pages = Math.ceil(limits.wasmBytes / 65536)
+  const wasmMemory = new WebAssembly.Memory({ initial: Math.min(pages, 256), maximum: pages })
+  const quickjs = await newQuickJSWASMModuleFromVariant(newVariant(variant, { wasmMemory }))
+  runtime = quickjs.newRuntime()
+  runtime.setMemoryLimit(limits.heapBytes)
+  runtime.setMaxStackSize(limits.stackBytes)
+  runtime.setInterruptHandler(() => {
+    const call = current === null ? undefined : calls.get(current)
+    return call ? call.cpuMs + (performance.now() - sliceStart) > call.budgetMs : false
+  })
+  vm = runtime.newContext()
+  installHost()
+  calls.set('load', { cpuMs: 0, budgetMs: limits.loadCpuMs })
+  try {
+    for (const [source, name] of [[prelude, 'prelude.js'], [code, 'module.js']] as const) {
+      enter('load')
+      const result = vm.evalCode(source, name)
+      leave()
+      if (result.error) {
+        const error = describe(vm.dump(result.error))
+        result.error.dispose()
+        throw new Error(`${name}: ${error}`)
+      }
+      result.value.dispose()
+    }
+  } finally { calls.delete('load') }
+}
+
+async function call(id: string, handler: string, args: unknown[], data: unknown, budgetMs: number): Promise<RunnerReply> {
+  const record = { cpuMs: 0, budgetMs }
+  calls.set(id, record)
+  const started = performance.now()
+  const finish = (fields: { value?: unknown; error?: string }): RunnerReply => {
+    calls.delete(id)
+    return { type: 'result', id, cpuMs: record.cpuMs, wallMs: performance.now() - started, ...fields }
+  }
+  enter(id)
+  const fn = vm.getProp(vm.global, '__call')
+  const result = vm.callFunction(fn, vm.undefined, vm.newString(handler), vm.newString(JSON.stringify(args)), vm.newString(JSON.stringify(data)))
+  fn.dispose()
+  leave()
+  if (result.error) {
+    const error = describe(vm.dump(result.error))
+    result.error.dispose()
+    return finish({ error })
+  }
+  const settled = vm.resolvePromise(result.value)
+  result.value.dispose()
+  pump(id)
+  let timer: NodeJS.Timeout | undefined
+  const outcome = await Promise.race([settled, new Promise<'timeout'>(resolve => { timer = setTimeout(resolve, limits.wallMs, 'timeout') })])
+  clearTimeout(timer)
+  if (outcome === 'timeout') return finish({ error: `No answer within ${limits.wallMs} ms` })
+  if (outcome.error) {
+    const error = describe(vm.dump(outcome.error))
+    outcome.error.dispose()
+    return finish({ error: record.cpuMs > budgetMs ? `Over the ${budgetMs} ms CPU budget` : error })
+  }
+  const text = vm.getString(outcome.value)
+  outcome.value.dispose()
+  if (text.length > limits.resultBytes) return finish({ error: `Result over ${limits.resultBytes} bytes` })
+  return finish({ value: JSON.parse(text) })
+}
+
+function memory(): RunnerReply {
+  const handle = runtime.computeMemoryUsage()
+  const usage = vm.dump(handle) as { memory_used_size: number }
+  handle.dispose()
+  return { type: 'memory', rss: process.memoryUsage().rss, engineBytes: usage.memory_used_size }
+}
+
+process.on('message', (message: RunnerRequest) => {
+  void (async () => {
+    try {
+      if (message.type === 'load') {
+        await load(message.code, message.limits, message.nonce)
+        send({ type: 'loaded' })
+      } else if (message.type === 'call') {
+        send(await call(message.id, message.handler, message.args, message.data, message.cpuMs))
+      } else if (message.type === 'reply') {
+        const waiting = pendingHost.get(message.id)
+        if (!waiting) return
+        pendingHost.delete(message.id)
+        // A late answer for a call that already ended is dropped.
+        if (!calls.has(waiting.callId)) {
+          waiting.deferred.dispose()
+          return
+        }
+        const value = vm.newString(message.payload)
+        waiting.deferred.resolve(value)
+        value.dispose()
+      } else if (message.type === 'memory') send(memory())
+    } catch (error) {
+      send({ type: 'fatal', message: error instanceof Error ? error.message.slice(0, 500) : 'Runner error' })
+    }
+  })()
+})
+send({ type: 'started' })
