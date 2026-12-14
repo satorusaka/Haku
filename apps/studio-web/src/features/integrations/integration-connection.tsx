@@ -18,7 +18,7 @@ import { useHomeAssistantSignIn } from "./home-assistant-sign-in"
 
 type EditableKind = "home-assistant" | "external"
 
-/** Home Assistant and external adapter connections can be renamed and moved; JSON connectors edit through their extension. */
+/** Home Assistant and external adapter connections can be renamed and moved. */
 export const editableConnection = (integration: Integration): integration is Integration & { kind: EditableKind } =>
   integration.kind === "home-assistant" || integration.kind === "external"
 

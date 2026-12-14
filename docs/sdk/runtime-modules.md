@@ -30,9 +30,34 @@ Haku checks the block when it reads the release, and reports problems as issues 
 - A `local` device's `setting` is a non-secret adapter setting, where the Owner types the address.
 - `sendTo` keys are secret adapter settings, and each destination is a declared `network` host or `local:<setting>`.
 - `location` is required when `adapter.household` is set, and not allowed otherwise. It says `coarse` (rounded to about 1 km) or `precise`, and why.
-- The module is at most 1 MiB of UTF-8 JavaScript, and its digest must match. An extension has a runtime module or a JSON connector, not both.
+- The module is at most 1 MiB of UTF-8 JavaScript, and its digest must match. JSON connectors were retired (HAK-235), so a manifest with `connector` is invalid.
 
 Installing a release with a module needs `allowRuntime: true` in the request, which Studio sends from **Install and allow**; without it Haku answers `RUNTIME_CONSENT_REQUIRED` (422). An update asks again only when it widens what the module may do: a new host, device, protocol, port or MQTT topic, more precise location, a secret sent somewhere new, device control, or more storage. The release preview lists those under `runtimeWidening`, and Studio shows them as **New in** that version with **Update and allow**; until then the installed release keeps running. An update that keeps or narrows its permissions, or only changes the code, applies without asking. The first time, Studio shows a one-time notice that extensions can run code. Haku keeps the module with the release, so a connection always runs the module of the release the Owner installed. To use it, open **Add integration** in Studio: each installed extension with a module has its own card beside the built-in integrations, and its form asks only for a name and the extension's settings. Under the hood the connection is an external adapter at `haku-runtime://<extension id>`, such as `haku-runtime://example.nas`, linked to the extension. It has no token: the API takes `credential` left out for a `haku-runtime://` address. Studio shows the connection as an Extension and lets the Owner rename it or change its settings, not its address. `HAKU_V1_EXTENSION_RUNTIME=off` turns every module off.
+
+## Run a module on your machine
+
+From a Haku checkout, `npm run runtime:dev -- <extension folder>` runs the module in the same sandbox, with the same request checker and limits, as Haku does (HAK-214). The folder holds `haku-extension.json`, the built module and the capability files it names. Nothing is installed and no server is needed.
+
+```sh
+npm run runtime:dev -- ../haku-sg-bus-arrivals --settings settings.json --household 1.2857,103.8269,Asia/Singapore --refreshes 2
+```
+
+- `--settings` is a JSON file of the values an Owner would type, secrets included. It stays on your machine. Values are checked against their setting types, and defaults fill the rest.
+- `--household` gives the location the module asks for.
+- `--refreshes` calls refresh up to 10 times. `--key` limits it to the resources you name.
+
+It prints the catalog and each report, with ✓ or ✗ by what Haku would accept, then the requests it refused by host and the module's log. It exits 1 when anything would be dropped. It also warns when the module no longer matches the sha256 in the manifest.
+
+For type checking, `@haku/sdk/runtime` exports `RuntimeModule`, `RuntimeContext` and `defineRuntimeModule`:
+
+```ts
+import { defineRuntimeModule } from '@haku/sdk/runtime'
+
+export const { catalog, refresh } = defineRuntimeModule<{ address: string; every: number }>({
+  async catalog(ctx) { return [{ key: 'nas', label: 'NAS', capabilities: ['sensor.number.v1'] }] },
+  async refresh(ctx, keys) { return keys.map(key => ({ key, capability: 'sensor.number.v1', value: { value: 12, unit: '%' } })) },
+})
+```
 
 ## Try a module without a release
 
@@ -97,6 +122,8 @@ globalThis.__module = {
 }
 ```
 
+A catalog resource takes the same fields as an adapter's: `key`, `label`, `capabilities`, and optionally `icon` (from the Haku icon set), `order` (for pickers) and `partOf`. `partOf` names the key of the device the resource belongs to, such as a NAS's disks or a player's volume, so pickers list parts under their device as they do for Home Assistant (ADR-036, HAK-234).
+
 `ctx` is the module's only way out:
 
 - `ctx.fetch(url, { method, headers, body })` returns `{ status, ok, headers, text(), json() }`. Redirects come back as responses; Haku doesn't follow them. Cookies are kept per origin inside Haku. Up to 4 requests in flight, 600 a minute with bursts of 300, 2 MiB and 10 s each.
@@ -142,6 +169,10 @@ For a service that signs people in with OAuth 2, such as Spotify or Google Calen
 - In the module, `ctx.oauth.signedIn` says whether there is a sign-in. Until there is, return an empty catalog: the connection still saves, and the module restarts once the Owner signs in. Put `ctx.secret('oauth')` where the token goes, usually `Authorization: 'Bearer ' + ctx.secret('oauth')`. Haku puts a current access token there, refreshing it shortly before it expires and keeping a rotated refresh token, but only on requests to `oauth.sendTo` hosts.
 - If the provider revokes the sign-in (`invalid_grant`), Haku forgets it and the connection's page asks the Owner to sign in again. Google keeps refresh tokens for apps in Testing for only 7 days, so publish the Google app for a sign-in that lasts.
 - An update that adds a sign-in, more scopes, a new `sendTo` host or a different authorize or token URL asks the Owner again.
+
+### Cover art and other pictures
+
+A `media.playback.v1` report's `artwork` is a URL the module chooses, such as an album cover on Jellyfin or Plex (HAK-210). Displays never load it: they get a path on the Haku server, and Haku fetches the picture itself when a display asks, under the same rules as the module's own requests. The host must be a declared `network` host or a `local` device, and a secret handle in the URL, such as `?api_key=${ctx.secret('apiKey')}`, is filled in only where that setting may go. The fetch counts against the module's rate limit. Haku keeps the picture only when it answers 200 with an `image/` type, re-encodes it as a 512-pixel WebP, and caches it for an hour. Report a new URL when the picture changes. The bytes never pass through the sandbox.
 
 ### Connections and exchanges
 

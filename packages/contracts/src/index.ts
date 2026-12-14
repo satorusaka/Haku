@@ -54,10 +54,10 @@ export const referenceProfile = { cols: 10, rows: 6, widthCssPx: 800, heightCssP
 
 export {
   extensionDigestSchema, extensionIdSchema, extensionLabelSchema, extensionRepositorySchema, extensionVersionSchema,
-  v1ExtensionAdapterSettingValueSchema, v1ExtensionCatalogSchema, v1ExtensionManifestSchema, v1JsonConnectorSchema,
+  v1ExtensionAdapterSettingValueSchema, v1ExtensionCatalogSchema, v1ExtensionManifestSchema,
   v1ExtensionAdapterSettingTypes, adapterSettingType, adapterSettingDefault, adapterSettingValueIssue, parseAdapterSettingValue, readSettingAddress,
 } from './v1-extensions.ts'
-export type { V1ExtensionAdapterSetting, V1ExtensionAdapterSettingType, V1ExtensionManifest, V1JsonConnector } from './v1-extensions.ts'
+export type { V1ExtensionAdapterSetting, V1ExtensionAdapterSettingType, V1ExtensionManifest } from './v1-extensions.ts'
 export {
   runtimeHostSchema, runtimeIssues, runtimeLocalSchema, runtimeNetworkSchema, runtimeProtocols, runtimeRefreshSecondsSchema,
   runtimeOAuthIssues, runtimeOAuthReservedParams, runtimeOAuthSchema, runtimeSettingKeySchema, runtimeStorageBytesSchema, runtimeWidening,
@@ -73,7 +73,6 @@ export { pageProfile, pageZoomAvailable, remapPages, setPageZoom } from './page-
 export {
   v1ExtensionActivationSchema, v1ExtensionBrowseSchema, v1ExtensionInstalledListSchema, v1ExtensionPreviewSchema, v1ExtensionReleaseListSchema,
   v1ExtensionSourceListSchema, v1ExtensionSourceSchema, v1ExtensionDetailSchema, v1ExtensionImpactSchema,
-  v1ExtensionConnectionTestSchema, v1ExtensionConnectionSchema,
 } from './v1-extension-studio.ts'
 export type { V1ExtensionPreview, V1ExtensionReleaseList } from './v1-extension-studio.ts'
 

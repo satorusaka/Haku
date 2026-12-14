@@ -25,7 +25,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 import { LiveShell } from "@/features/live-shell"
 import { useInstalledExtensions } from "@/features/extensions/data"
-import { ExtensionConnectionSection } from "./extension-connect"
 import { StatusBadge } from "@/shell/status-badge"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { integrationKeys, refreshIntegrations, supportsControl, useIntegration, useIntegrationResources, useReconnectIntegration, useSetResourceEnabled } from "./data"
@@ -155,12 +154,9 @@ function IntegrationContent({ integration, heading, error }: {
                 <StatusBadge tone={integration.allowDeviceControl ? "positive" : "neutral"}>{integration.allowDeviceControl ? "On" : "Off"}</StatusBadge>
               </DetailRow>
             </dl>
-            <p className="px-4 py-3 text-sm text-haku-secondary">{integration.kind === "http-json"
-              ? "This connection supplies read-only measurements."
-              : canChangePolicy ? "Resources can show state with device control off. Turning it on lets people use eligible controls on paired displays as soon as their resources report fresh state."
+            <p className="px-4 py-3 text-sm text-haku-secondary">{canChangePolicy ? "Resources can show state with device control off. Turning it on lets people use eligible controls on paired displays as soon as their resources report fresh state."
               : "Device control is available when a compatible resource is reported."}</p>
           </DetailSection>
-            {integration.kind === "http-json" && <ExtensionConnectionSection integration={integration} compact={phone} />}
             {integration.kind === "external" && <RuntimeStatusSection integration={integration} compact={phone} />}
           </div>
         </div>

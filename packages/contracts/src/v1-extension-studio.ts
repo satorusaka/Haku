@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import {
   extensionDigestSchema, extensionIdSchema, extensionLabelSchema, extensionRepositorySchema,
-  extensionVersionSchema, v1ExtensionManifestSchema, v1JsonConnectorSchema,
+  extensionVersionSchema, v1ExtensionManifestSchema,
 } from './v1-extensions.ts'
 import { v2StoredWidgetPackageSchema } from './v2-widgets.ts'
 
@@ -42,8 +42,6 @@ export const v1ExtensionPreviewSchema = releasePin.extend({
   widgets: z.array(z.object({
     key: z.string().min(1).max(128), title: extensionLabelSchema, release: z.string().min(1).max(64), package: v2StoredWidgetPackageSchema,
   })).max(8),
-  hasConnector: z.boolean(),
-  connector: v1JsonConnectorSchema.nullable(),
   /** Whether the Owner has seen the one-time notice about extensions that run code. */
   codeNoticeSeen: z.boolean().default(false),
   /**
@@ -60,7 +58,7 @@ const installation = releasePin.pick({ githubId: true }).extend({
   activeVersion: version, previousVersion: version.nullable(),
 })
 const storedRelease = releasePin.omit({ githubId: true }).extend({
-  manifest: v1ExtensionManifestSchema, connector: v1JsonConnectorSchema.nullable(),
+  manifest: v1ExtensionManifestSchema,
 })
 
 export const v1ExtensionInstalledListSchema = z.object({
@@ -79,20 +77,6 @@ export const v1ExtensionDetailSchema = z.object({
 export const v1ExtensionImpactSchema = z.object({
   connections: z.array(z.object({ id: z.uuid(), name: extensionLabelSchema })).max(16),
   displayIds: z.array(z.uuid()).max(500),
-})
-
-export const v1ExtensionConnectionTestSchema = z.object({
-  result: z.enum(['ready', 'unreachable', 'invalidCredentials', 'incompatible', 'restrictedEndpoint']),
-  resourceCount: z.int().nonnegative(),
-  /** The first values read during the test (K13), in the order the service lists them. Older servers omit it. */
-  preview: z.array(z.object({
-    key: z.string().min(1).max(128), label: z.string().min(1).max(120),
-    value: z.number().nullable(), unit: z.string().max(32).optional(),
-  })).max(5).optional(),
-})
-
-export const v1ExtensionConnectionSchema = z.object({
-  id: z.uuid(), name: extensionLabelSchema, endpoint: z.string().max(2048), allowPrivateEndpoint: z.boolean(),
 })
 
 export type V1ExtensionPreview = z.infer<typeof v1ExtensionPreviewSchema>

@@ -112,7 +112,6 @@ export function registerIntegrationRoutes(
     await requireOwner(pool, request)
     const { integrationId } = validate(params, request.params)
     const current = await readIntegrationConfiguration(pool, integrationId)
-    if (current.kind === 'http-json') throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
     // The linked extension's adapter settings: plain values to edit, and only whether each secret one is set.
     const declared = (await readAdapterDeclaration(pool, current.extensionId))?.settings ?? []
     const stored: Record<string, string> = current.settingsEnvelope ? lifecycle.openSettings(integrationId, current.settingsEnvelope) : {}
@@ -128,7 +127,7 @@ export function registerIntegrationRoutes(
     await requireOwner(pool, request)
     const { integrationId } = validate(params, request.params)
     const current = await readIntegrationConfiguration(pool, integrationId)
-    if (current.kind === 'http-json' || !current.endpoint?.startsWith('haku-runtime://')) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+    if (!current.endpoint?.startsWith('haku-runtime://')) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
     const [status, location] = await Promise.all([lifecycle.runtimeStatus(integrationId), lifecycle.runtimeLocation(integrationId)])
     if (!location) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
     const trusted = Object.entries(await lifecycle.runtimeCertificates(integrationId)).map(([at, fingerprint]) => ({ origin: at, fingerprint }))

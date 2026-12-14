@@ -30,7 +30,6 @@ import { useMediaQuery } from "@/shell/use-media-query"
 import { StatusBadge } from "@/shell/status-badge"
 import { integrationKeys, refreshIntegrations } from "./data"
 import { AdapterSettingsFields, adapterSettingsInput, invalidAdapterSetting, TestableAddress } from "./adapter-settings"
-import { ExtensionConnect } from "./extension-connect"
 import {
   clearHomeAssistantSignInDraft, homeAssistantSignInOutcome, readHomeAssistantSignInDraft, useHomeAssistantSignIn, withoutSignInOutcome,
   type HomeAssistantSignInDraft,
@@ -46,14 +45,10 @@ export default function AddIntegration() {
   const [open, setOpen] = useState(false)
   const [params, setParams] = useSearchParams()
   const installed = useInstalledExtensions()
-  const connectors = (installed.data ?? []).filter(extension => extension.manifest.connector)
   // Extensions that run their own code on this server (ADR-041) connect without an address or token.
-  const runtimes = (installed.data ?? []).filter(extension => extension.manifest.runtime && !extension.manifest.connector)
+  const runtimes = (installed.data ?? []).filter(extension => extension.manifest.runtime)
   const [runtime, setRuntime] = useState<InstalledExtension | null>(null)
-  const requested = connectors.find(extension => extension.id === params.get("extension"))
   const requestedRuntime = runtimes.find(extension => extension.id === params.get("extension"))
-  const [extension, setExtension] = useState<InstalledExtension | null>(null)
-  const [extensionOpen, setExtensionOpen] = useState(false)
   const trigger = useRef<HTMLElement | null>(null)
   const phone = useMediaQuery("(width < 768px)")
   // Back from Home Assistant without a connection: reopen its form as the Owner left it, saying what went wrong.
@@ -69,11 +64,10 @@ export default function AddIntegration() {
     setParams(withoutSignInOutcome(params), { replace: true })
   }, [params, returned, setParams])
 
-  // Set up connection on an extension's page (K9) lands here with that extension's connector open.
+  // Set up connection on an extension's page (K9) lands here with that extension's form open.
   useEffect(() => {
-    if (requested && !extension) { setExtension(requested); setExtensionOpen(true) }
     if (requestedRuntime && !runtime) { setRuntime(requestedRuntime); setKind("external"); setOpen(true) }
-  }, [requested, extension, requestedRuntime, runtime])
+  }, [requestedRuntime, runtime])
 
   return <LiveShell section="integrations" title="Add integration" detail>
     <PageHeader title="Add integration" description={<p>Built-in integrations ship with Haku. Installed extensions add more. Each connection is its own integration.</p>}>
@@ -92,22 +86,6 @@ export default function AddIntegration() {
         <CardFooter className="mt-auto justify-end">
           <Button variant="outline" aria-label={`Add ${provider.title}`}
             onClick={event => { trigger.current = event.currentTarget; setRuntime(null); setKind(provider.kind); setOpen(true) }}>
-            <StudioIcon icon={Add01Icon} />Add
-          </Button>
-        </CardFooter>
-      </Card></li>)}
-      {connectors.map(item => <li key={item.id}><Card className="h-full">
-        <CardHeader>
-          <div className="mb-2 flex items-start justify-between gap-2">
-            <StudioIcon icon={PackageIcon} aria-hidden className="size-5 text-haku-secondary" />
-            <StatusBadge tone="info">Extension</StatusBadge>
-          </div>
-          <CardTitle render={<h2 />}>{item.manifest.title}</CardTitle>
-          <CardDescription>From the {item.manifest.title} extension, {item.activeVersion}. Read-only.</CardDescription>
-        </CardHeader>
-        <CardFooter className="mt-auto justify-end">
-          <Button variant="outline" aria-label={`Add ${item.manifest.title}`}
-            onClick={event => { trigger.current = event.currentTarget; setExtension(item); setExtensionOpen(true) }}>
             <StudioIcon icon={Add01Icon} />Add
           </Button>
         </CardFooter>
@@ -143,11 +121,6 @@ export default function AddIntegration() {
         setKind(null)
         setRuntime(null)
         setReturned(null)
-        if (params.has("extension")) setParams({}, { replace: true })
-      }} />}
-    {extension && <ExtensionConnect key={extension.id} extension={extension} phone={phone} open={extensionOpen} onOpenChange={setExtensionOpen}
-      finalFocus={() => trigger.current} onDismissed={() => {
-        setExtension(null)
         if (params.has("extension")) setParams({}, { replace: true })
       }} />}
   </LiveShell>

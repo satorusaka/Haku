@@ -64,7 +64,7 @@ export const v1IntegrationImpactSchema = z.object({
   displayIds: z.array(id).max(500), resourceCount: z.int().nonnegative(),
 })
 export const v1IntegrationSchema = z.object({
-  id, name, kind: z.enum(['home-assistant', 'external', 'http-json']), enabled: z.boolean(), allowDeviceControl: z.boolean(), lastGoodAt: date.nullable(),
+  id, name, kind: z.enum(['home-assistant', 'external']), enabled: z.boolean(), allowDeviceControl: z.boolean(), lastGoodAt: date.nullable(),
   status: z.enum(['connecting', 'ready', 'offline', 'invalidCredentials', 'incompatible', 'disabled']),
   /** The installed extension whose capabilities the connection provides (ADR-031). Older servers omit it. */
   extensionId: id.nullable().optional(),

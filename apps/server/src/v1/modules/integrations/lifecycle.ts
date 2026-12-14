@@ -37,8 +37,6 @@ import {
   requestIntegrationReconnect, resetIntegrations, retireIntegration, setIntegrationEnabled,
 } from './lifecycle-store.ts'
 import type { Status } from './lifecycle-store.ts'
-import { createJsonConnectorTransport } from './json-connector.ts'
-import type { JsonConnectionInput } from './json-connector.ts'
 import { createObservationCache } from './observations.ts'
 import { setIntegrationWritePolicy } from './write-policy.ts'
 import type { CatalogResourceIdentity } from './observations.ts'
@@ -98,7 +96,6 @@ export function createIntegrationLifecycle(
   const cipher = integrationCredentialCipher(key)
   const runtimeStore = createRuntimeStore(pool, key)
   const observations = createObservationCache()
-  const json = createJsonConnectorTransport(socketOptions)
   const listeners = new Set<(integrationId: string) => void>()
   const workers = new Map<string, Worker>()
   const connected = new Map<string, Connected>()
@@ -209,16 +206,8 @@ export function createIntegrationLifecycle(
           changed(id)
         }
       }
-      let session: Session
-      if (stored.kind === 'http-json') {
-        if (!stored.connector) throw new AdapterProtocolError('The installed connector is unavailable.')
-        const token: string | null = JSON.parse(stored.credential)
-        session = json.connect({ endpoint: stored.endpoint, allowPrivateEndpoint: stored.allowPrivateEndpoint, token: token ?? undefined },
-          stored.connector, providerInstanceId, generation, onUpdate)
-      } else {
-        const connection = { integrationId: id, ...stored, capabilities, onRejected, context, runtimeModule, persistent: true }
-        session = await adapterFor(stored.kind)(connection, onUpdate, { ...socketOptions, runtimeStore })
-      }
+      const connection = { integrationId: id, ...stored, capabilities, onRejected, context, runtimeModule, persistent: true }
+      const session: Session = await adapterFor(stored.kind)(connection, onUpdate, { ...socketOptions, runtimeStore })
       connected.set(id, { generation, session, pending })
       if (signal.aborted) session.close()
       else signal.addEventListener('abort', session.close, { once: true })
@@ -389,7 +378,7 @@ export function createIntegrationLifecycle(
     const envelope = cipher.seal(id, input.credential)
     const settingsEnvelope = settings && Object.keys(settings).length ? cipher.seal(id, JSON.stringify(settings), 'settings') : null
     const updated = await auditedChange(pool, audit, action, [id], db =>
-      replaceIntegrationConfiguration(db, id, current.version, providerInstanceId, input.name, input.endpoint, envelope, false, settingsEnvelope))
+      replaceIntegrationConfiguration(db, id, current.version, providerInstanceId, input.name, input.endpoint, envelope, settingsEnvelope))
     if (current.secretEnvelope && cipher.open(id, current.secretEnvelope) !== input.credential) {
       revokeReplaced(current.kind, id, current.endpoint, current.secretEnvelope)
     }
@@ -416,51 +405,6 @@ export function createIntegrationLifecycle(
     })
     wake(created.id)
     return created
-  }
-
-  async function installedConnector(packageId: string) {
-    const extension = await getExtension(pool, packageId)
-    const release = await getExtensionRelease(pool, packageId, extension.activeVersion)
-    if (!release?.connector) throw new V1Problem(422, 'EXTENSION_HAS_NO_CONNECTOR', 'Unprocessable Content')
-    return { version: release.version, connector: release.connector }
-  }
-
-  async function probeJson(packageId: string, input: JsonConnectionInput) {
-    const installed = await installedConnector(packageId)
-    const result = await json.probe(input, installed.connector, closing.signal)
-    return { ...installed, result }
-  }
-
-  async function saveJson(packageId: string, request: JsonConnectionInput, audit: AuditActor, integrationId?: string) {
-    const current = integrationId ? await readIntegrationConfiguration(pool, integrationId) : undefined
-    if (current && (current.kind !== 'http-json' || !current.providerInstanceId || current.extensionId !== packageId
-      || current.endpoint !== request.endpoint || current.allowPrivateEndpoint !== request.allowPrivateEndpoint)) {
-      throw new V1Problem(409, 'PROVIDER_CHANGED', 'Conflict')
-    }
-    // Editing without a token keeps the stored one. It is only reused for the same endpoint, which the check above enforces.
-    const input = current && integrationId && request.token === undefined && current.secretEnvelope
-      ? { ...request, token: (JSON.parse(cipher.open(integrationId, current.secretEnvelope)) as string | null) ?? undefined }
-      : request
-    const { version, connector, result } = await probeJson(packageId, input)
-    if (result.result !== 'ready') throw new V1Problem(422, 'CONNECTOR_TEST_FAILED', 'Unprocessable Content', undefined, { testResult: result.result })
-    const credential = JSON.stringify(input.token ?? null)
-    const integration = await inV1Transaction(pool, async db => {
-      await lockExtensions(db)
-      if ((await getExtension(db, packageId)).activeVersion !== version) throw new V1Problem(409, 'EXTENSION_VERSION_CHANGED', 'Conflict')
-      if (current && integrationId && current.providerInstanceId) {
-        const updated = await replaceIntegrationConfiguration(db, integrationId, current.version, current.providerInstanceId,
-          input.name, input.endpoint, cipher.seal(integrationId, credential), input.allowPrivateEndpoint)
-        await recordAudit(db, audit, 'integration.update', [integrationId, packageId])
-        return updated
-      }
-      const created = await createIntegration(db, cipher, { kind: 'http-json', name: input.name || connector.mapping.label, endpoint: input.endpoint,
-        credential, extensionId: packageId, allowPrivateEndpoint: input.allowPrivateEndpoint }, randomUUID())
-      await recordAudit(db, audit, 'integration.create', [created.id, packageId])
-      return created
-    })
-    changed(integration.id)
-    if (integration.enabled) wake(integration.id)
-    return integration
   }
 
   return {
@@ -742,12 +686,6 @@ export function createIntegrationLifecycle(
       for (const worker of workers.values()) worker.wake?.abort()
       await Promise.all([...probes, ...[...workers.values()].map(worker => worker.done)])
     },
-    async testJson(packageId: string, input: JsonConnectionInput) {
-      return (await probeJson(packageId, input)).result
-    },
-    async configureJson(packageId: string, input: JsonConnectionInput, audit: AuditActor, integrationId?: string) {
-      return saveJson(packageId, input, audit, integrationId)
-    },
     refreshExtension(integrationIds: string[]) {
       for (const id of integrationIds) {
         changed(id)
@@ -818,12 +756,16 @@ export function createIntegrationLifecycle(
       const { credential } = input
       if (credential !== undefined) typedCredential(input.kind, credential)
       if (credential !== undefined) return reconfigure(id, current, { ...input, credential }, audit, 'integration.update')
-      if (current.kind === 'http-json' || input.kind !== current.kind) throw new V1Problem(409, 'PROVIDER_CHANGED', 'Conflict')
+      if (input.kind !== current.kind) throw new V1Problem(409, 'PROVIDER_CHANGED', 'Conflict')
       // The stored credential is never sent to a new endpoint: a new address needs the credential again.
       if (input.endpoint !== current.endpoint) throw new V1Problem(409, 'INTEGRATION_CREDENTIAL_REQUIRED', 'Conflict')
       // New adapter settings at the same endpoint reconnect with the stored credential.
       if (input.settings && current.secretEnvelope) {
         return reconfigure(id, current, { ...input, credential: cipher.open(id, current.secretEnvelope) }, audit, 'integration.update')
+      }
+      // Extension code has no token, so after a restore cleared the stored placeholder, entering its settings again is enough.
+      if (input.settings && isRuntimeEndpoint(current.endpoint)) {
+        return reconfigure(id, current, { ...input, credential: 'haku-runtime' }, audit, 'integration.update')
       }
       if (input.name === current.name) return readIntegration(pool, id)
       // Only the name changes, so the live session and its catalog stay as they are.
@@ -833,7 +775,6 @@ export function createIntegrationLifecycle(
     },
     async rotate(id: string, credential: string, audit: AuditActor) {
       const current = await readIntegrationConfiguration(pool, id)
-      if (current.kind === 'http-json') throw new V1Problem(409, 'CONNECTOR_CONFIGURATION_REQUIRED', 'Conflict')
       typedCredential(current.kind, credential)
       return reconfigure(id, current, { name: current.name, endpoint: current.endpoint, kind: current.kind, credential },
         audit, 'integration.credential')

@@ -10,10 +10,9 @@ import { StatusBadge } from "@/shell/status-badge"
 export const kindLabel: Record<Integration["kind"], string> = {
   "home-assistant": "Built-in",
   external: "External adapter",
-  "http-json": "Extension",
 }
 
-/** An external adapter linked to an installed extension that runs on the server reads as that extension, like a JSON connector. */
+/** An external adapter linked to an installed extension that runs on the server reads as that extension. */
 export function useKindLabel() {
   const installed = useInstalledExtensions().data
   return (integration: Pick<Integration, "kind"> & { extensionId?: string | null }) =>

@@ -2756,7 +2756,7 @@
             "$ref": "#/components/responses/Problem503"
           }
         },
-        "description": "Returns the endpoint so the Owner can edit it. Integration summaries and diagnostics omit it. JSON connector integrations use the extension connection route instead."
+        "description": "Returns the endpoint so the Owner can edit it. Integration summaries and diagnostics omit it."
       }
     },
     "/api/v1/integrations/{integrationId}/runtime": {
@@ -3314,7 +3314,7 @@
       "put": {
         "operationId": "setIntegrationWritePolicy",
         "summary": "Set Allow device control for an integration",
-        "description": "Owner-only. Turning writes off blocks new commands and cancels submissions that have yet to dispatch. Changing policy refreshes paired displays without a new publication. Read-only JSON connectors return INTEGRATION_READ_ONLY when writes are requested.",
+        "description": "Owner-only. Turning writes off blocks new commands and cancels submissions that have yet to dispatch. Changing policy refreshes paired displays without a new publication.",
         "tags": [
           "integrations"
         ],
@@ -5471,322 +5471,6 @@
         }
       }
     },
-    "/api/v1/extensions/installed/{packageId}/connections/test": {
-      "post": {
-        "operationId": "testExtensionConnection",
-        "summary": "Test a read-only JSON connector without persisting input",
-        "tags": [
-          "Extensions"
-        ],
-        "security": [
-          {
-            "humanSession": []
-          }
-        ],
-        "x-authorization": "Owner",
-        "parameters": [
-          {
-            "name": "packageId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/JsonConnectorConfig"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JsonConnectorTest"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Problem400"
-          },
-          "401": {
-            "$ref": "#/components/responses/Problem401"
-          },
-          "403": {
-            "$ref": "#/components/responses/Problem403"
-          },
-          "404": {
-            "$ref": "#/components/responses/Problem404"
-          },
-          "413": {
-            "$ref": "#/components/responses/Problem413"
-          },
-          "415": {
-            "$ref": "#/components/responses/Problem415"
-          },
-          "422": {
-            "$ref": "#/components/responses/Problem422"
-          },
-          "429": {
-            "$ref": "#/components/responses/Problem429"
-          },
-          "500": {
-            "$ref": "#/components/responses/Problem500"
-          },
-          "503": {
-            "$ref": "#/components/responses/Problem503"
-          }
-        }
-      }
-    },
-    "/api/v1/extensions/installed/{packageId}/connections": {
-      "post": {
-        "operationId": "createExtensionConnection",
-        "summary": "Configure and start a read-only JSON connector",
-        "tags": [
-          "Extensions"
-        ],
-        "security": [
-          {
-            "humanSession": []
-          }
-        ],
-        "x-authorization": "Owner",
-        "parameters": [
-          {
-            "name": "packageId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/JsonConnectorCreate"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Integration"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Problem400"
-          },
-          "401": {
-            "$ref": "#/components/responses/Problem401"
-          },
-          "403": {
-            "$ref": "#/components/responses/Problem403"
-          },
-          "404": {
-            "$ref": "#/components/responses/Problem404"
-          },
-          "409": {
-            "$ref": "#/components/responses/Problem409"
-          },
-          "413": {
-            "$ref": "#/components/responses/Problem413"
-          },
-          "415": {
-            "$ref": "#/components/responses/Problem415"
-          },
-          "422": {
-            "$ref": "#/components/responses/Problem422"
-          },
-          "429": {
-            "$ref": "#/components/responses/Problem429"
-          },
-          "500": {
-            "$ref": "#/components/responses/Problem500"
-          },
-          "503": {
-            "$ref": "#/components/responses/Problem503"
-          }
-        }
-      }
-    },
-    "/api/v1/extensions/installed/{packageId}/connections/{integrationId}": {
-      "get": {
-        "operationId": "getExtensionConnection",
-        "summary": "Read redacted connector configuration",
-        "tags": [
-          "Extensions"
-        ],
-        "security": [
-          {
-            "humanSession": []
-          }
-        ],
-        "x-authorization": "Owner",
-        "parameters": [
-          {
-            "name": "packageId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "integrationId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JsonConnectorConnection"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Problem400"
-          },
-          "401": {
-            "$ref": "#/components/responses/Problem401"
-          },
-          "403": {
-            "$ref": "#/components/responses/Problem403"
-          },
-          "404": {
-            "$ref": "#/components/responses/Problem404"
-          },
-          "429": {
-            "$ref": "#/components/responses/Problem429"
-          },
-          "500": {
-            "$ref": "#/components/responses/Problem500"
-          },
-          "503": {
-            "$ref": "#/components/responses/Problem503"
-          }
-        }
-      },
-      "put": {
-        "operationId": "updateExtensionConnection",
-        "summary": "Replace connector credentials at the same destination",
-        "description": "Tests the connection before saving. The endpoint and private-network setting cannot change. Omit `token` to keep the stored token.",
-        "tags": [
-          "Extensions"
-        ],
-        "security": [
-          {
-            "humanSession": []
-          }
-        ],
-        "x-authorization": "Owner",
-        "parameters": [
-          {
-            "name": "packageId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "integrationId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/JsonConnectorConfig"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Integration"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Problem400"
-          },
-          "401": {
-            "$ref": "#/components/responses/Problem401"
-          },
-          "403": {
-            "$ref": "#/components/responses/Problem403"
-          },
-          "404": {
-            "$ref": "#/components/responses/Problem404"
-          },
-          "409": {
-            "$ref": "#/components/responses/Problem409"
-          },
-          "413": {
-            "$ref": "#/components/responses/Problem413"
-          },
-          "415": {
-            "$ref": "#/components/responses/Problem415"
-          },
-          "422": {
-            "$ref": "#/components/responses/Problem422"
-          },
-          "429": {
-            "$ref": "#/components/responses/Problem429"
-          },
-          "500": {
-            "$ref": "#/components/responses/Problem500"
-          },
-          "503": {
-            "$ref": "#/components/responses/Problem503"
-          }
-        }
-      }
-    },
     "/api/v1/displays/{displayId}/settings": {
       "get": {
         "operationId": "getDisplaySettings",
@@ -7800,7 +7484,7 @@
             "additionalProperties": false
           },
           "testResult": {
-            "description": "With INTEGRATION_TEST_FAILED or CONNECTOR_TEST_FAILED: why the connection couldn’t be verified.",
+            "description": "With INTEGRATION_TEST_FAILED: why the connection couldn’t be verified.",
             "enum": [
               "unreachable",
               "invalidCredentials",
@@ -8397,7 +8081,7 @@
           },
           "allowDeviceControl": {
             "type": "boolean",
-            "description": "The Owner has allowed device control for this integration. On by default for new Home Assistant and external adapter connections; off for read-only connectors and after restore."
+            "description": "The Owner has allowed device control for this integration. On by default for new Home Assistant and external adapter connections; off after restore."
           },
           "integrationName": {
             "type": "string",
@@ -9422,8 +9106,7 @@
             "type": "string",
             "enum": [
               "home-assistant",
-              "external",
-              "http-json"
+              "external"
             ]
           },
           "enabled": {
@@ -11643,25 +11326,6 @@
               ],
               "additionalProperties": false
             }
-          },
-          "connector": {
-            "type": "object",
-            "properties": {
-              "path": {
-                "type": "string",
-                "maxLength": 180,
-                "pattern": "^(?:[a-z0-9][a-z0-9_-]*\\/)*[a-z0-9][a-z0-9_.-]*\\.json$"
-              },
-              "sha256": {
-                "type": "string",
-                "pattern": "^[a-f0-9]{64}$"
-              }
-            },
-            "required": [
-              "path",
-              "sha256"
-            ],
-            "additionalProperties": false
           }
         },
         "required": [
@@ -11672,208 +11336,6 @@
           "version",
           "compatibility",
           "widgets"
-        ],
-        "additionalProperties": false
-      },
-      "ExtensionJsonConnector": {
-        "type": "object",
-        "properties": {
-          "formatVersion": {
-            "type": "number",
-            "const": 1
-          },
-          "kind": {
-            "type": "string",
-            "const": "http-json"
-          },
-          "capability": {
-            "type": "string",
-            "const": "sensor.number.v1"
-          },
-          "pollSeconds": {
-            "type": "integer",
-            "minimum": 5,
-            "maximum": 30
-          },
-          "mapping": {
-            "oneOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "type": {
-                    "type": "string",
-                    "const": "single"
-                  },
-                  "key": {
-                    "type": "string",
-                    "maxLength": 80,
-                    "pattern": "^[a-z0-9]+(?:[.-][a-z0-9]+)+$"
-                  },
-                  "label": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 120
-                  },
-                  "value": {
-                    "maxItems": 12,
-                    "type": "array",
-                    "items": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 80
-                        },
-                        {
-                          "type": "integer",
-                          "minimum": 0,
-                          "maximum": 100
-                        }
-                      ]
-                    }
-                  },
-                  "unit": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 32
-                  },
-                  "conversion": {
-                    "default": "identity",
-                    "type": "string",
-                    "enum": [
-                      "identity",
-                      "bytesToGiB",
-                      "millisecondsToSeconds"
-                    ]
-                  }
-                },
-                "required": [
-                  "type",
-                  "key",
-                  "label",
-                  "value"
-                ],
-                "additionalProperties": false
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "type": {
-                    "type": "string",
-                    "const": "list"
-                  },
-                  "list": {
-                    "maxItems": 12,
-                    "type": "array",
-                    "items": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 80
-                        },
-                        {
-                          "type": "integer",
-                          "minimum": 0,
-                          "maximum": 100
-                        }
-                      ]
-                    }
-                  },
-                  "key": {
-                    "minItems": 1,
-                    "maxItems": 12,
-                    "type": "array",
-                    "items": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 80
-                        },
-                        {
-                          "type": "integer",
-                          "minimum": 0,
-                          "maximum": 100
-                        }
-                      ]
-                    }
-                  },
-                  "labelField": {
-                    "minItems": 1,
-                    "maxItems": 12,
-                    "type": "array",
-                    "items": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 80
-                        },
-                        {
-                          "type": "integer",
-                          "minimum": 0,
-                          "maximum": 100
-                        }
-                      ]
-                    }
-                  },
-                  "label": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 120
-                  },
-                  "value": {
-                    "maxItems": 12,
-                    "type": "array",
-                    "items": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 80
-                        },
-                        {
-                          "type": "integer",
-                          "minimum": 0,
-                          "maximum": 100
-                        }
-                      ]
-                    }
-                  },
-                  "unit": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 32
-                  },
-                  "conversion": {
-                    "default": "identity",
-                    "type": "string",
-                    "enum": [
-                      "identity",
-                      "bytesToGiB",
-                      "millisecondsToSeconds"
-                    ]
-                  }
-                },
-                "required": [
-                  "type",
-                  "list",
-                  "key",
-                  "label",
-                  "value"
-                ],
-                "additionalProperties": false
-              }
-            ]
-          }
-        },
-        "required": [
-          "formatVersion",
-          "kind",
-          "capability",
-          "pollSeconds",
-          "mapping"
         ],
         "additionalProperties": false
       },
@@ -12202,19 +11664,6 @@
               "additionalProperties": false
             },
             "maxItems": 8
-          },
-          "hasConnector": {
-            "type": "boolean"
-          },
-          "connector": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ExtensionJsonConnector"
-              },
-              {
-                "type": "null"
-              }
-            ]
           }
         },
         "required": [
@@ -12225,9 +11674,7 @@
           "repository",
           "curated",
           "manifest",
-          "widgets",
-          "hasConnector",
-          "connector"
+          "widgets"
         ],
         "additionalProperties": false
       },
@@ -12300,16 +11747,6 @@
           "manifest": {
             "$ref": "#/components/schemas/ExtensionManifest"
           },
-          "connector": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ExtensionJsonConnector"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "commit": {
             "type": "string",
             "pattern": "^[a-f0-9]{40}$"
@@ -12322,7 +11759,6 @@
         "required": [
           "version",
           "manifest",
-          "connector",
           "commit",
           "manifestDigest"
         ],
@@ -12511,125 +11947,6 @@
         "required": [
           "connections",
           "displayIds"
-        ],
-        "additionalProperties": false
-      },
-      "JsonConnectorConfig": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 120
-          },
-          "endpoint": {
-            "type": "string",
-            "format": "uri",
-            "maxLength": 2048
-          },
-          "allowPrivateEndpoint": {
-            "type": "boolean",
-            "default": false
-          },
-          "token": {
-            "type": "string",
-            "maxLength": 2048,
-            "writeOnly": true
-          }
-        },
-        "required": [
-          "name",
-          "endpoint"
-        ],
-        "additionalProperties": false
-      },
-      "JsonConnectorConnection": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 120
-          },
-          "endpoint": {
-            "type": "string",
-            "format": "uri"
-          },
-          "allowPrivateEndpoint": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "endpoint",
-          "allowPrivateEndpoint"
-        ],
-        "additionalProperties": false
-      },
-      "JsonConnectorTest": {
-        "type": "object",
-        "properties": {
-          "result": {
-            "type": "string",
-            "enum": [
-              "ready",
-              "invalidCredentials",
-              "incompatible",
-              "restrictedEndpoint",
-              "unreachable"
-            ]
-          },
-          "resourceCount": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 100
-          },
-          "preview": {
-            "type": "array",
-            "description": "Up to five of the values read during the test, in the order the service lists them. Empty when the test fails.",
-            "maxItems": 5,
-            "items": {
-              "type": "object",
-              "properties": {
-                "key": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 128
-                },
-                "label": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 120
-                },
-                "value": {
-                  "type": [
-                    "number",
-                    "null"
-                  ]
-                },
-                "unit": {
-                  "type": "string",
-                  "maxLength": 32
-                }
-              },
-              "required": [
-                "key",
-                "label",
-                "value"
-              ],
-              "additionalProperties": false
-            }
-          }
-        },
-        "required": [
-          "result",
-          "resourceCount",
-          "preview"
         ],
         "additionalProperties": false
       },
@@ -15043,35 +14360,6 @@
             }
           }
         ]
-      },
-      "JsonConnectorCreate": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 120,
-            "description": "Optional. Left out, the connection is named after what the connector reads."
-          },
-          "endpoint": {
-            "type": "string",
-            "format": "uri",
-            "maxLength": 2048
-          },
-          "allowPrivateEndpoint": {
-            "type": "boolean",
-            "default": false
-          },
-          "token": {
-            "type": "string",
-            "maxLength": 2048,
-            "writeOnly": true
-          }
-        },
-        "required": [
-          "endpoint"
-        ],
-        "additionalProperties": false
       }
     },
     "parameters": {

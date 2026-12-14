@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { after, before, test } from 'node:test'
 import { build } from 'esbuild'
 import { runtimeModuleBuildOptions } from '@haku/sdk/runtime'
-import { v1ExtensionManifestSchema, v2StandardCapabilities } from '@haku/contracts'
+import { adapterV1MaxResources, v1ExtensionManifestSchema, v2StandardCapabilities } from '@haku/contracts'
 import { testDeviceAddress } from '../src/v1/modules/integrations/runtime/address-test.ts'
 import { createBroker } from '../src/v1/modules/integrations/runtime/broker.ts'
 import { startRunner } from '../src/v1/modules/integrations/runtime/host.ts'
@@ -49,6 +49,7 @@ async function serve(tls, handler) {
 }
 
 let api, nas, apiTls, nasTls
+const cover = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')
 before(async () => {
   if (!hasOpenssl) return
   apiTls = certificate('api.example.com')
@@ -57,6 +58,11 @@ before(async () => {
     const json = value => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(value))
     if (req.url.startsWith('/stats')) json({ value: 42 })
     else if (req.url === '/echo') json({ received: JSON.parse(body) })
+    else if (req.url.startsWith('/cover.png')) {
+      // Cover art that needs the API key, like Jellyfin or Plex.
+      const authorized = new URL(req.url, 'https://x').searchParams.get('key') === sentinel
+      res.writeHead(authorized ? 200 : 401, { 'content-type': authorized ? 'image/png' : 'text/plain' }).end(authorized ? cover : 'no')
+    }
     else if (req.url.startsWith('/redirect')) res.writeHead(302, { location: 'https://elsewhere.example.com/' }).end()
     else if (req.url === '/token') {
       // An OAuth provider that rotates refresh tokens and refuses revoked ones.
@@ -246,6 +252,18 @@ test('a module reads a number setting as a number and a toggle as a boolean', as
   finally { runner.stop() }
 })
 
+test('a media report’s artwork is fetched under the module’s rules, and only an image is kept (HAK-210)', { skip: !hasOpenssl }, async () => {
+  const net = broker()
+  const signal = AbortSignal.timeout(5000)
+  assert.deepEqual(await net.image(`https://api.example.com/cover.png?key=${handle('apiKey')}`, signal), cover, 'a secret handle in the URL is filled in')
+  assert.equal(await net.image('https://api.example.com/cover.png?key=wrong', signal), undefined, 'a refused picture is no picture')
+  assert.equal(await net.image('https://api.example.com/info', signal), undefined, 'JSON is not a picture')
+  const refused = net.stats.refused
+  assert.equal(await net.image('https://elsewhere.example.com/cover.png', signal), undefined)
+  assert.equal(await net.image(`https://other.example.com/cover.png?key=${handle('apiKey')}`, signal), undefined, 'the key goes only where it may')
+  assert.equal(net.stats.refused, refused + 2)
+})
+
 test('the request checker limits rates and requests in flight', { skip: !hasOpenssl }, async () => {
   const net = broker({ limits: { ...defaultRunnerLimits, burst: 3, perMinute: 1 } })
   const answers = await Promise.all(Array.from({ length: 5 }, () => ask(net, { url: 'https://api.example.com/' })))
@@ -313,7 +331,8 @@ test('the runner process cannot read files, start processes or see the environme
 
 test('a runtime module becomes a connection: catalog, reports, actions and the stable provider identity', { skip: !hasOpenssl }, async () => {
   const code = `globalThis.__module = {
-    catalog: async ctx => { await ctx.store.set('seen', true); return [{ key: 'nas', label: 'NAS', capabilities: ['sensor.number.v1'] }, { key: 'bad', label: 'Bad', capabilities: ['sensor.number.v1'] }] },
+    catalog: async ctx => { await ctx.store.set('seen', true); return [{ key: 'nas', label: 'NAS', capabilities: ['sensor.number.v1'], icon: 'chart' }, { key: 'bad', label: 'Bad', capabilities: ['sensor.number.v1'] },
+      { key: 'nas-disk', label: 'Disk', capabilities: ['sensor.number.v1'], partOf: 'nas' }] },
     refresh: async (ctx, keys) => {
       const address = ctx.settings.address
       await ctx.fetch(address + '/login', { method: 'POST', body: JSON.stringify({ password: ctx.secret('password') }) })
@@ -348,11 +367,46 @@ test('a runtime module becomes a connection: catalog, reports, actions and the s
   const ready = updates.find(update => update.type === 'ready')
   assert.equal(ready.providerInstanceId, providerInstanceFor('nas'))
   assert.equal(providerInstanceFor('nas'), providerInstanceFor('nas'))
-  assert.deepEqual(updates.find(update => update.type === 'catalog.complete').resources.map(resource => resource.key), ['nas', 'bad'])
+  const catalog = updates.find(update => update.type === 'catalog.complete').resources
+  assert.deepEqual(catalog.map(resource => resource.key), ['nas', 'bad', 'nas-disk'])
+  assert.equal(catalog.find(resource => resource.key === 'nas-disk').partOf, 'nas', 'a module groups parts under their device, as adapters do (ADR-036, HAK-234)')
+  assert.equal(catalog.find(resource => resource.key === 'nas').icon, 'chart')
   const first = updates.find(update => update.type === 'observations')
   assert.deepEqual(first.observations.map(item => [item.key, item.value]), [['nas', { value: 12.5, unit: '%' }]])
   assert.ok(rejected >= 1, 'a report that breaks its capability schema is dropped and counted')
   assert.ok(updates.some(update => update.type === 'baseline.end'))
+})
+
+test('a large module lists the most resources a connection may have and reports them all inside its budgets (HAK-235)', async () => {
+  // The scale an HTTP JSON connector capped at 100 values, now from extension code: 2,000 resources, each refreshed.
+  const count = adapterV1MaxResources
+  const code = `globalThis.__module = {
+    catalog: async () => Array.from({ length: ${count} }, (_, index) => ({
+      key: 'sensor-' + index, label: 'Sensor ' + index, capabilities: ['sensor.number.v1'], order: index,
+    })),
+    refresh: async (ctx, keys) => keys.map(key => ({ key, capability: 'sensor.number.v1', value: { value: Number(key.slice(7)) / 10, unit: '°C' } })),
+  }`
+  const registry = new Map([['many', { name: 'many', code, runtime: runtimeDeclarationSchema.parse({}), trustedCertificates: {} }]])
+  const updates = []
+  const started = performance.now()
+  const session = await connectRuntimeModule({
+    integrationId: randomUUID(), generation: randomUUID(), endpoint: 'haku-runtime://many', capabilities: v2StandardCapabilities, context: { settings: {} },
+  }, async update => { updates.push(update) }, { runtimeModules: registry, runtimeTesting: { refreshMs: 60_000 } })
+  const reported = () => new Set(updates.filter(update => update.type === 'observations').flatMap(update => update.observations.map(item => item.key)))
+  const deadline = Date.now() + 30_000
+  while (!updates.some(update => update.type === 'baseline.end') && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 20))
+  const baselineMs = performance.now() - started
+  const status = await session.status()
+  session.close()
+  assert.equal(await session.closed, 'stopped')
+  assert.equal(updates.find(update => update.type === 'catalog.complete').resources.length, count)
+  assert.equal(reported().size, count, 'every resource has a report after the first refresh')
+  // 100 refresh calls of 20 keys each, none over the 250 ms CPU budget, and the baseline well inside a refresh interval.
+  assert.equal(status.calls.refresh, count / 20)
+  assert.equal(status.failedCalls, 0)
+  assert.equal(status.budgetHits, 0)
+  assert.ok(baselineMs < 15_000, `the baseline took ${Math.round(baselineMs)} ms`)
+  if (status.memory) assert.ok(status.memory.rss < 256 * 2 ** 20, `the runner used ${status.memory.rss} bytes`)
 })
 
 test('an unregistered module, or the runtime turned off, is refused before anything starts', async () => {

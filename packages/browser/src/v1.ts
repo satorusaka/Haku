@@ -53,4 +53,3 @@ export const displayV1 = {
 }
 
 export { extensionsV1 } from './extensions-v1.ts'
-export type { ExtensionConnection } from './extensions-v1.ts'

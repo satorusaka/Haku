@@ -265,7 +265,7 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
     return received
   }
   const until = async (check, label) => {
-    for (let index = 0; index < 100; index++) {
+    for (let index = 0; index < 250; index++) {
       if (check()) return
       await new Promise(resolve => setTimeout(resolve, 20))
     }

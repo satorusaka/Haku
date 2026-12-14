@@ -8,14 +8,9 @@ const pin = { version: '1.1.0', githubId: '1001', commit: 'a'.repeat(40), manife
 const manifest = {
   formatVersion: 1, id: 'example.metrics', title: 'Sample storage metrics', repository, version: pin.version,
   compatibility: { serverMajor: 1 }, widgets: [{ path: 'storage.widget.json', sha256: 'c'.repeat(64) }],
-  connector: { path: 'metrics.connector.json', sha256: 'd'.repeat(64) },
-}
-const connector = {
-  formatVersion: 1, kind: 'http-json', capability: 'sensor.number.v1', pollSeconds: 5,
-  mapping: { type: 'single', key: 'fixture.storage', label: 'Storage', value: ['availableBytes'], conversion: 'bytesToGiB' },
 }
 const preview = {
-  ...pin, repository, curated: true, manifest, hasConnector: true, connector,
+  ...pin, repository, curated: true, manifest,
   widgets: [{
     key: 'example.metrics.storage', title: 'Available storage', release: pin.version,
     package: {
@@ -54,7 +49,7 @@ test('the Extensions browser client discovers and installs only the inspected re
     if (options.method === 'POST') {
       writes.push(JSON.parse(options.body))
       const { githubId: _, ...release } = pin
-      return response({ extension: installed, release: { ...release, manifest, connector }, affectedDisplayIds: [], integrationIds: [] }, 201)
+      return response({ extension: installed, release: { ...release, manifest }, affectedDisplayIds: [], integrationIds: [] }, 201)
     }
     return response({ items: [{ ...installed, manifest, commit: pin.commit, manifestDigest: pin.manifestDigest }] })
   })
@@ -63,7 +58,7 @@ test('the Extensions browser client discovers and installs only the inspected re
   const inspected = await extensionsV1.preview(found.repository, found.version, signal)
   const activation = await extensionsV1.install(inspected, signal)
   assert.deepEqual(writes, [{ repository, ...pin }])
-  assert.equal(activation.release.connector.capability, 'sensor.number.v1')
+  assert.equal(activation.release.manifest.id, manifest.id)
   assert.equal(activation.extension.activeVersion, pin.version)
   assert.equal((await extensionsV1.installed(signal)).items[0].id, installed.id)
   assert.deepEqual(reads, ['/api/v1/extensions/catalog', '/api/v1/extensions/catalog/release', '/api/v1/extensions/installed'])
