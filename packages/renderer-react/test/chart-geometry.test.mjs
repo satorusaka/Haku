@@ -55,7 +55,9 @@ test('lines break at nulls and gaps, and a lone sample becomes a dot', () => {
   const data = report('sample', 'samples', samples, 360, {
     coverage: [{ start: iso(0), end: iso(240) }, { start: iso(270), end: iso(360) }], gaps: [{ start: iso(240), end: iso(270), reason: 'outage' }],
   })
-  const { shapes, y } = chartGeometry(sampleChart([line]), { a: { items: data.samples, report: data } }, { width: 360, height: 100 }, now)
+  const all = chartGeometry(sampleChart([line]), { a: { items: data.samples, report: data } }, { width: 360, height: 100 }, now)
+  assert.deepEqual(all.shapes[0], { kind: 'unknown', mark: -1, x: 240, width: 30 }, 'the outage is drawn as unknown, behind the marks')
+  const shapes = all.shapes.slice(1), y = all.y
   assert.deepEqual(shapes.map(shape => shape.kind), ['path', 'dot', 'path'], 'null and the outage both break; 21 alone is a dot')
   assert.deepEqual(y.domain, [19, 25])
   assert.equal(shapes[0].d, 'M0 83.33 L60 50')
@@ -96,7 +98,9 @@ test('bars use real bucket edges, leave unknown buckets empty and mark only the 
     { resolution: 'hour', coverage: [{ start: iso(0), end: iso(120) }, { start: iso(180), end: iso(210) }], gaps: [{ start: iso(120), end: iso(180), reason: 'reset' }] })
   const chart = { type: 'chart', sources: { e: { ref: 'e.buckets' } }, scales: { x: { kind: 'time', domain: 'window' }, y: { kind: 'linear', domain: 'includeZero' } },
     marks: [{ type: 'bar', source: 'e', x: 'start', x2: 'end', y: 'delta', baseline: 0, paint: 'secondary', currentPaint: 'accent' }], summary: 'sum' }
-  const { shapes, y } = chartGeometry(chart, { e: { items: data.buckets, report: data } }, { width: 210, height: 100 }, Date.parse(iso(205)))
+  const drawn = chartGeometry(chart, { e: { items: data.buckets, report: data } }, { width: 210, height: 100 }, Date.parse(iso(205)))
+  const y = drawn.y, shapes = drawn.shapes.filter(s => s.kind === 'rect')
+  assert.deepEqual(drawn.shapes[0], { kind: 'unknown', mark: -1, x: 120, width: 60 })
   assert.deepEqual(y.domain, [0, 2.5], 'span 2 over 4 intervals steps by 0.5; the max sits on a step, so it moves out one')
   assert.deepEqual(shapes.map(s => [s.x, s.width, Math.round(s.height * 100) / 100, s.paint]), [
     [0, 60, 40, 'secondary'], [60, 60, 80, 'secondary'], [180, 30, 20, 'accent'],
@@ -114,7 +118,10 @@ test('intervals clip to the window, keep true widths and end an open span at min
   ], 360, { asOf: iso(350), coverage: [{ start: iso(0), end: iso(350) }] })
   const chart = { type: 'chart', sources: { d: { ref: 'd.intervals' } }, scales: { x: { kind: 'time', domain: 'window' } },
     marks: [{ type: 'interval', source: 'd', x: 'start', x2: 'end', where: { field: 'state', equals: 'open' }, openEnd: 'asOf', paint: 'accent' }], summary: 'transitions' }
-  const { shapes } = chartGeometry(chart, { d: { items: data.intervals, report: data } }, { width: 360, height: 40 }, now)
+  const drawn = chartGeometry(chart, { d: { items: data.intervals, report: data } }, { width: 360, height: 40 }, now)
+  assert.deepEqual(drawn.shapes.map(s => s.kind), ['track', 'rect', 'rect', 'rect'], 'covered through asOf, so nothing unknown')
+  assert.equal(drawn.shapes[0].width, 350, 'the lane stops at asOf; later time is unobserved, not closed')
+  const shapes = drawn.shapes.filter(s => s.kind === 'rect')
   assert.deepEqual(shapes.map(s => [s.x, s.width, s.height, !!s.openEnd]), [[0, 4, 40, false], [200, 1, 40, false], [330, 20, 40, true]])
 })
 
@@ -138,4 +145,21 @@ test('hostile items never produce NaN', () => {
   const { shapes, y } = chartGeometry(sampleChart([line, { ...line, type: 'point' }, { type: 'label', source: 'a', stat: 'max', field: 'value' }]), { a: data }, { width: 100, height: 100 }, now)
   assert.deepEqual(shapes, [])
   assert.ok(y.domain.every(Number.isFinite))
+})
+
+test('unknown time is shaded for one series and the state lane steps around it; overlaid series shade nothing', () => {
+  const door = report('state', 'intervals', [
+    { start: iso(0), end: iso(120), state: 'closed', carryIn: true },
+    { start: iso(120), end: iso(180), state: 'unknown', carryIn: false },
+    { start: iso(180), end: null, state: 'open', carryIn: false },
+  ], 360, { coverage: [{ start: iso(0), end: iso(120) }, { start: iso(180), end: iso(360) }], gaps: [{ start: iso(120), end: iso(180), reason: 'unknown' }] })
+  const chart = { type: 'chart', sources: { d: { ref: 'd.intervals' } }, scales: { x: { kind: 'time', domain: 'window' } },
+    marks: [{ type: 'interval', source: 'd', x: 'start', x2: 'end', where: { field: 'state', equals: 'open' }, openEnd: 'asOf', paint: 'accent' }], summary: 'transitions' }
+  const { shapes } = chartGeometry(chart, { d: { items: door.intervals, report: door } }, { width: 360, height: 40 }, now)
+  assert.deepEqual(shapes.map(s => [s.kind, s.x, s.width]), [['unknown', 120, 60], ['track', 0, 120], ['track', 180, 180], ['rect', 180, 180]])
+  const a = report('sample', 'samples', [{ at: iso(0), value: 1 }, { at: iso(300), value: 2 }], 360, { coverage: [{ start: iso(0), end: iso(300) }] })
+  const b = report('sample', 'samples', [{ at: iso(0), value: 1 }, { at: iso(300), value: 2 }], 360)
+  const two = { type: 'chart', sources: { a: { ref: 'a.samples' }, b: { ref: 'b.samples' } }, scales: { x: { kind: 'time', domain: 'window' }, y: { kind: 'linear', domain: 'fit' } },
+    marks: [{ ...line, source: 'a' }, { ...line, source: 'b' }], summary: 'compare' }
+  assert.equal(chartGeometry(two, { a: { items: a.samples, report: a }, b: { items: b.samples, report: b } }, { width: 360, height: 100 }, now).shapes.filter(s => s.kind === 'unknown').length, 0)
 })
