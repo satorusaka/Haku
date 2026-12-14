@@ -1,10 +1,42 @@
-# Runtime modules (development preview)
+# Runtime modules
 
-**Status** · Development preview of [ADR-041](../decisions/ADR-041-sandboxed-extension-code.md). Built ahead of widget SDK v3: the sandbox (HAK-205) and the request checker (HAK-206). Extensions can't declare a runtime module yet. That arrives with the `runtime` block in the v3 extension manifest (HAK-204), along with the Studio consent screen (HAK-207). Until then, a server operator registers modules in a development registry, and nothing runs unless they do.
+**Status** · Preview of [ADR-041](../decisions/ADR-041-sandboxed-extension-code.md): the sandbox (HAK-205), the request checker (HAK-206), connections (HAK-208, HAK-209), the store (HAK-211) and the manifest's `runtime` block (HAK-204). Studio doesn't yet show the install consent screen or a status page (HAK-207), so install only extensions you trust.
 
 A runtime module is a small JavaScript file that does an external adapter's job inside Haku. Haku runs it in QuickJS compiled to WebAssembly, in its own child process with Node's permission model and an empty environment. The module asks Haku for every request, and Haku checks each one against what the module declared.
 
-## Try a module
+## Ship a module in an extension
+
+Add the module to the release and a `runtime` block to `haku-extension.json`. Its settings are the extension's `adapter.settings`:
+
+```json
+"adapter": {
+  "household": true,
+  "settings": [{ "key": "address", "label": "NAS address" }, { "key": "apiKey", "label": "API key", "secret": true }]
+},
+"runtime": {
+  "module": { "path": "runtime/module.js", "sha256": "<sha-256 of the file>" },
+  "refreshSeconds": 30,
+  "network": [{ "host": "api.example.com", "purpose": "Weather for your area" }],
+  "local": [{ "setting": "address", "protocols": ["https", "wss"], "purpose": "Reads your NAS's status" }],
+  "location": { "precision": "coarse", "purpose": "Weather for your area" },
+  "sendTo": { "apiKey": ["local:address"] },
+  "storageBytes": 1048576,
+  "actions": false
+}
+```
+
+Haku checks the block when it reads the release, and reports problems as issues on `haku-extension.json`:
+
+- A `local` device's `setting` is a non-secret adapter setting, where the Owner types the address.
+- `sendTo` keys are secret adapter settings, and each destination is a declared `network` host or `local:<setting>`.
+- `location` is required when `adapter.household` is set, and not allowed otherwise. It says `coarse` (rounded to about 1 km) or `precise`, and why.
+- The module is at most 1 MiB of UTF-8 JavaScript, and its digest must match. An extension has a runtime module or a JSON connector, not both.
+
+Haku keeps the module with the release, so a connection always runs the module of the release the Owner installed. To use it, add an external adapter connection in Studio with the address `haku-runtime://<extension id>`, such as `haku-runtime://example.nas`, link it to the extension, and fill in its settings. Studio asks for a token because external adapters need one; a runtime module ignores it. `HAKU_V1_EXTENSION_RUNTIME=off` turns every module off.
+
+## Try a module without a release
+
+A server operator can also run modules from a development registry, by name, while writing them:
 
 1. Write a registry file and put the module next to it:
 
@@ -28,7 +60,7 @@ A runtime module is a small JavaScript file that does an external adapter's job 
 2. Start Haku with `HAKU_V1_EXTENSION_RUNTIME_DEV` set to the registry file's path. In Compose, mount the folder into the `haku` service and set the variable there. `HAKU_V1_EXTENSION_RUNTIME=off` turns every module off, whatever the registry says.
 3. In Studio, add an external adapter connection with the address `haku-runtime://sgbus`, link it to the extension, and fill in its settings. Studio asks for a token because external adapters need one; a runtime module ignores it.
 
-The registry's `runtime` block has the planned manifest shape. The connection gives the module the Owner's adapter settings and the household location, which the linked extension must declare as it does for an external adapter.
+The registry's `runtime` block is the server's own shape: `household` holds the precision and `settings` lists each setting with its `sendTo`. The connection gives the module the Owner's adapter settings and the household location, which the linked extension must declare as it does for an external adapter.
 
 | Field | Meaning |
 | --- | --- |

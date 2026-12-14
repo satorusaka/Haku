@@ -9,7 +9,7 @@ import { auditedChange, recordAudit } from '../operations/audit.ts'
 import type { AuditActor } from '../operations/audit.ts'
 import { connectionCapabilities } from '../extensions/capabilities.ts'
 import { getExtension, getExtensionRelease, lockExtensions } from '../extensions/store.ts'
-import { adapterContext, readAdapterDeclaration, readHouseholdForAdapters, resolveAdapterSettings } from './adapter-context.ts'
+import { adapterContext, readAdapterDeclaration, readHouseholdForAdapters, readRuntimeModule, resolveAdapterSettings } from './adapter-context.ts'
 import type { AdapterContext } from './external-session.ts'
 import { AdapterProtocolError } from './adapter-ingress.ts'
 import { AdapterEndpointError } from './adapter-socket.ts'
@@ -17,6 +17,7 @@ import { activeCatalogIdentities, applyResourceChanges, beginCatalogConnection, 
 import type { ExternalEnrollment, IntegrationConfiguration, IntegrationUpdate } from './catalog.ts'
 import { integrationCredentialCipher } from './credentials.ts'
 import { connectExternalAdapter } from './external-session.ts'
+import type { RuntimeModuleDefinition } from './runtime/registry.ts'
 import type { AdapterSessionUpdate } from './external-session.ts'
 import { connectHomeAssistant } from './home-assistant-session.ts'
 import { isRuntimeEndpoint } from './runtime/registry.ts'
@@ -105,6 +106,7 @@ export function createIntegrationLifecycle(
     const capabilities = stored.kind === 'external' ? await connectionCapabilities(pool, stored.extensionId) : v2StandardCapabilities
     const context = stored.kind === 'external'
       ? await adapterContext(pool, await readAdapterDeclaration(pool, stored.extensionId), stored.settings) : undefined
+    const runtimeModule = stored.kind === 'external' ? await readRuntimeModule(pool, stored.endpoint, stored.extensionId) : undefined
     const onRejected = (count: number) => { rejected.set(id, Math.min((rejected.get(id) ?? 0) + count, Number.MAX_SAFE_INTEGER)) }
     let reachedBaseline = false
     let status: Status
@@ -153,7 +155,7 @@ export function createIntegrationLifecycle(
         session = json.connect({ endpoint: stored.endpoint, allowPrivateEndpoint: stored.allowPrivateEndpoint, token: token ?? undefined },
           stored.connector, providerInstanceId, generation, onUpdate)
       } else {
-        const connection = { integrationId: id, ...stored, capabilities, onRejected, context, persistent: true }
+        const connection = { integrationId: id, ...stored, capabilities, onRejected, context, runtimeModule, persistent: true }
         session = await adapterFor(stored.kind)(connection, onUpdate, { ...socketOptions, runtimeStore })
       }
       connected.set(id, { generation, session, pending })
@@ -213,7 +215,9 @@ export function createIntegrationLifecycle(
     })
   }
 
-  async function testConnection(input: IntegrationConfiguration, capabilities: V2CapabilityRegistry, context?: AdapterContext): Promise<Probe> {
+  async function testConnection(
+    input: IntegrationConfiguration, capabilities: V2CapabilityRegistry, context?: AdapterContext, runtimeModule?: RuntimeModuleDefinition,
+  ): Promise<Probe> {
     const { kind, endpoint, credential } = input
     let capabilityIds: string[] = []
     let providerInstanceId: string | undefined
@@ -228,7 +232,7 @@ export function createIntegrationLifecycle(
     try {
       closing.signal.addEventListener('abort', stop, { once: true })
       timer = setTimeout(stop, probeDeadlineMs)
-      const connection = { endpoint, credential, integrationId: randomUUID(), generation: randomUUID(), capabilities, context }
+      const connection = { endpoint, credential, integrationId: randomUUID(), generation: randomUUID(), capabilities, context, runtimeModule }
       session = await adapterFor(kind)(connection, async update => {
         if (update.type === 'ready') {
           providerInstanceId = update.providerInstanceId
@@ -280,8 +284,9 @@ export function createIntegrationLifecycle(
     const capabilities = await enrollmentCapabilities(input)
     const { declaration, settings } = await enrollmentSettings(input, stored)
     const context = await adapterContext(pool, declaration, settings)
+    const runtimeModule = input.kind === 'external' ? await readRuntimeModule(pool, input.endpoint, input.extensionId) : undefined
     if (probes.size >= maximumProbes) throw new V1Problem(429, 'TRY_LATER', 'Too Many Requests', 1)
-    const probe = testConnection(input, capabilities, context).finally(() => { probes.delete(probe) })
+    const probe = testConnection(input, capabilities, context, runtimeModule).finally(() => { probes.delete(probe) })
     probes.add(probe)
     return { ...await probe, settings }
   }

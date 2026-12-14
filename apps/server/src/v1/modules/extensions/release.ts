@@ -9,6 +9,8 @@ export const manifestPath = 'haku-extension.json'
 export const manifestMaxBytes = 32 * 1024
 export const connectorMaxBytes = 16 * 1024
 export const capabilityMaxBytes = 64 * 1024
+/** The largest runtime module a release may ship (ADR-041). */
+export const runtimeModuleMaxBytes = 1024 * 1024
 
 type ReleaseErrorCode = 'INVALID_EXTENSION_MANIFEST' | 'INCOMPATIBLE_EXTENSION' | 'EXTENSION_SOURCE_MISMATCH'
   | 'EXTENSION_ARTIFACT_MISMATCH' | 'INVALID_EXTENSION_ARTIFACT' | 'INVALID_EXTENSION_CAPABILITY'
@@ -59,12 +61,12 @@ function readManifest(bytes: Uint8Array, repository: string, version: string) {
     throw new ExtensionReleaseError('INCOMPATIBLE_EXTENSION')
   }
   const parsed = v1ExtensionManifestSchema.safeParse(input)
-  if (!parsed.success) throw new ExtensionReleaseError('INVALID_EXTENSION_MANIFEST')
+  if (!parsed.success) throw new ExtensionReleaseError('INVALID_EXTENSION_MANIFEST', undefined, fileIssues(manifestPath, fieldIssues(parsed.error)))
   const manifest = parsed.data
   if (manifest.repository !== repository || manifest.version !== version) throw new ExtensionReleaseError('EXTENSION_SOURCE_MISMATCH')
   const paths = [
     ...manifest.widgets.map(widget => widget.path), ...(manifest.capabilities ?? []).map(capability => capability.path),
-    ...(manifest.connector ? [manifest.connector.path] : []),
+    ...(manifest.connector ? [manifest.connector.path] : []), ...(manifest.runtime ? [manifest.runtime.module.path] : []),
   ]
   if (!paths.length || new Set(paths).size !== paths.length || paths.includes(manifestPath) || /^haku[.-]/.test(manifest.id)) {
     throw new ExtensionReleaseError('INVALID_EXTENSION_MANIFEST')
@@ -127,10 +129,22 @@ export async function validateExtensionRelease(
     widgets.push(widget.data)
   }
   let connector: V1JsonConnector | undefined
+  let runtimeModule: string | undefined
+  if (manifest.runtime) {
+    const ref = manifest.runtime.module
+    const data = await read(ref.path, runtimeModuleMaxBytes)
+    const received = sha256(data)
+    if (data.length > runtimeModuleMaxBytes || received !== ref.sha256) {
+      throw new ExtensionReleaseError('EXTENSION_ARTIFACT_MISMATCH', { path: ref.path, expectedSha256: ref.sha256, receivedSha256: received })
+    }
+    try { runtimeModule = new TextDecoder('utf-8', { fatal: true }).decode(data) }
+    catch { throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT', undefined, fileIssue(ref.path, 'The module is not UTF-8 text.')) }
+    if (manifest.connector) throw new ExtensionReleaseError('INVALID_EXTENSION_MANIFEST', undefined, fileIssue(manifestPath, 'An extension has a runtime module or a connector, not both.'))
+  }
   if (manifest.connector) {
     const result = v1JsonConnectorSchema.safeParse(await checked(manifest.connector, connectorMaxBytes))
     if (!result.success) throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT')
     connector = result.data
   }
-  return { manifest, widgets, capabilities, connector, manifestDigest: sha256(bytes) }
+  return { manifest, widgets, capabilities, connector, runtimeModule, manifestDigest: sha256(bytes) }
 }

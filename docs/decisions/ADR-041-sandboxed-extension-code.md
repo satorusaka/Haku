@@ -1,6 +1,6 @@
 # ADR-041 · Sandboxed extension code
 
-**Status** · Accepted by the project owner on 14 December 2026, after the owner's decisions and the milestone 0 spike. Future work, not scheduled; parked until widget SDK v3 Milestone 1. Planned in the Linear project "Haku Extension Runtime" (docs 00 to 10, milestones 0 to 5). Amends the "no third-party server code" rule of [ADR-016](ADR-016-v1-extensions.md) for one bounded case and adds a code-runner process to [ADR-014](ADR-014-v1-server-architecture.md). Keeps the adapter protocol and the widget formats, including the planned widget SDK v3.
+**Status** · Accepted by the project owner on 14 December 2026, after the owner's decisions and the milestone 0 spike. Amended 14 December 2026: the owner chose to declare `runtime` in today's `haku-extension.json` (format 1), because widget SDK v3 Milestone 1 changed widget packages but not the extension manifest ([HAK-204](https://linear.app/haku-displays/issue/HAK-204)). Planned in the Linear project "Haku Extension Runtime" (docs 00 to 10, milestones 0 to 5). Amends the "no third-party server code" rule of [ADR-016](ADR-016-v1-extensions.md) for one bounded case and adds a code-runner process to [ADR-014](ADR-014-v1-server-architecture.md). Keeps the adapter protocol and the widget formats, including the planned widget SDK v3.
 
 ## Context
 
@@ -89,17 +89,18 @@ Haku turns the results into adapter frames inside the server: a catalog snapshot
 A `runtime` block in `haku-extension.json` declares the module and every permission. It replaces `adapter` for runtime extensions; an extension can still declare `adapter` too, for operators who prefer their own container.
 
 ```json
+"adapter": {
+  "household": true,
+  "settings": [{ "key": "accountKey", "label": "LTA account key", "secret": true }, { "key": "hubAddress", "label": "Beszel hub address" }]
+},
 "runtime": {
-  "api": 1,
   "module": { "path": "release/runtime.js", "sha256": "…" },
   "refreshSeconds": 30,
   "network": [
     { "host": "datamall2.mytransport.sg", "purpose": "Bus arrival times, stops and routes" }
   ],
-  "household": "precise",
-  "settings": [
-    { "key": "accountKey", "label": "LTA account key", "secret": true, "sendTo": ["datamall2.mytransport.sg"] }
-  ],
+  "location": { "precision": "precise", "purpose": "Finds the bus stops nearest home" },
+  "sendTo": { "accountKey": ["datamall2.mytransport.sg"] },
   "local": [
     { "setting": "hubAddress", "protocols": ["https"], "purpose": "Server stats from your Beszel hub" }
   ],
@@ -109,10 +110,10 @@ A `runtime` block in `haku-extension.json` declares the module and every permiss
 ```
 
 - `network` lists exact public host names (no wildcards, no IP literals, no ports), each with a purpose shown at consent.
-- `local` lists home-network devices. Each names the setting where the Owner types the address and the protocols allowed to it, from `http`, `https`, `websocket`, `mqtt`, `tcp`, `udp`.
-- `oauth` (optional) gives a provider's authorize and token URLs and scopes; Haku runs the sign-in in Studio and keeps the refresh token as a secret.
-- `settings` follows the adapter settings rules; a secret setting must name `sendTo` hosts from `network` or devices from `local`.
-- `household` is `none`, `coarse` or `precise`, with a reason.
+- `local` lists home-network devices. Each names the non-secret adapter setting where the Owner types the address, the protocols allowed to it (`http`, `https`, `ws`, `wss`, `mqtt`, `mqtts`, `tcp`, `udp`), any extra `ports` on that host, and for MQTT the `topics` it may use.
+- `oauth` (optional, later) gives a provider's authorize and token URLs and scopes; Haku runs the sign-in in Studio and keeps the refresh token as a secret.
+- Settings are the extension's `adapter.settings`. `sendTo` names, for each secret setting, the hosts from `network` or `local:<setting>` devices that may receive it.
+- `location` is `coarse` or `precise` with a reason, and goes with `adapter.household`.
 - `refreshSeconds` is at least 15. The Owner can make it slower, not faster.
 - `actions: true` is needed before Haku calls `invoke`, and the capability must define actions. The existing integration write policy still applies.
 - The module is at most 1 MiB. Haku checks its digest like any artifact.
@@ -129,7 +130,7 @@ Location follows the same rule as `adapter.household`: sent only when granted, a
 
 - **Adapter protocol.** Unchanged. A runtime module is a third connection kind beside Home Assistant and external adapters, with the same internal interface. A connection is created for the extension when the Owner enables its runtime; there is no endpoint or token.
 - **Capabilities.** Unchanged. A module may report only the standard capabilities and its own extension's, as a linked external adapter can.
-- **Widget SDK v3** (Linear project "Haku Widget Framework"). Widgets stay declarative; a module never draws anything and never ships UI. It produces capability reports, which v3 widgets bind like any other. Bounded history (doc 16) and render budgets (doc 18) apply to its reports as they do to adapters. Validation passes (doc 13) gain a manifest check for `runtime` with the same diagnostic codes in CLI, Studio and server. Because v3 is a clean break (doc 12), `runtime` should land in the v3 extension manifest only, with no format 1 reader.
+- **Widget SDK v3** (Linear project "Haku Widget Framework"). Widgets stay declarative; a module never draws anything and never ships UI. It produces capability reports, which v3 widgets bind like any other. Bounded history (doc 16) and render budgets (doc 18) apply to its reports as they do to adapters. Validation passes (doc 13) gain a manifest check for `runtime` with the same diagnostic codes in CLI, Studio and server. Milestone 1 of v3 left the extension manifest unchanged, so `runtime` is part of format 1 `haku-extension.json` (amendment above) and moves with the rest of the manifest if a later extension format replaces it.
 - **Tooling.** The SDK CLI gets `haku runtime dev`: the same QuickJS sandbox and broker locally, with recorded fixtures, so authors see budget hits and refused hosts before publishing. CI uses the same runner.
 
 ### Studio
@@ -151,7 +152,7 @@ Tracked in Linear project "Haku Extension Runtime".
 4. **Sign-in and updates.** OAuth 2 helper, permission diff and re-consent on update, Pause. Prove Spotify and Google Calendar.
 5. **Author tooling and reference ports.** `haku runtime dev`, SDK types, template repository, docs. Port `haku-sg-bus-arrivals` and keep its container as an option.
 
-Milestone 1 follows widget SDK v3 Milestone 1, so `runtime` lands in the v3 extension manifest.
+Milestone 1 followed widget SDK v3 Milestone 1; `runtime` is declared in `haku-extension.json`.
 
 ## Alternatives
 
@@ -173,4 +174,4 @@ Milestone 1 follows widget SDK v3 Milestone 1, so `runtime` lands in the v3 exte
 
 ## Open questions for the owner
 
-Answered on 14 December 2026: one process per extension; location asked by the manifest with a reason and downgradable by the Owner; any repository the Owner adds; no per-server cap; home network access required; sandbox with permissions rather than full access. Remaining: none for this ADR. Engine and budgets are settled by the spike; the manifest lands in the v3 extension format.
+Answered on 14 December 2026: one process per extension; location asked by the manifest with a reason and downgradable by the Owner; any repository the Owner adds; no per-server cap; home network access required; sandbox with permissions rather than full access. Remaining: none for this ADR. Engine and budgets are settled by the spike; the manifest block is in `haku-extension.json` (amended 14 December 2026).

@@ -37,6 +37,8 @@ An extension can ask Studio for what its adapter needs, so each household enters
 - `household: true` sends the household's location and time zone, as set in Studio's Settings page, or null while unset.
 - Haku sends both in `hello` ([adapter protocol](../proposals/server-v1/realtime.md#external-adapters)). An adapter whose extension asks for neither, or that isn't linked to one, gets neither. Haku reconnects linked adapters when the household location or time zone changes.
 
+Instead of running its own adapter, an extension can ship a module that Haku runs in its sandbox: see [Runtime modules](runtime-modules.md).
+
 An adapter may also give each resource an `order` so Studio's pickers list them in its order, such as bus stops nearest the household first.
 
 | Code | Meaning |

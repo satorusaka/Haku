@@ -154,15 +154,17 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
 }
 
 /**
- * Runtime modules (ADR-041). Until the v3 extension manifest declares them, they come only from a development registry
- * named by HAKU_V1_EXTENSION_RUNTIME_DEV, and HAKU_V1_EXTENSION_RUNTIME=off turns them all off.
+ * Runtime modules (ADR-041). Installed extensions ship them in a release; a development registry named by
+ * HAKU_V1_EXTENSION_RUNTIME_DEV can add more by name. HAKU_V1_EXTENSION_RUNTIME=off turns them all off.
  */
 function runtimeOptions(env: NodeJS.ProcessEnv, connection: ReturnType<typeof databaseConnection>, origin: string) {
+  if (env.HAKU_V1_EXTENSION_RUNTIME === 'off') return { runtimeDisabled: true }
   const path = env.HAKU_V1_EXTENSION_RUNTIME_DEV
-  if (!path || env.HAKU_V1_EXTENSION_RUNTIME === 'off') return {}
   let runtimeModules
-  try { runtimeModules = loadRuntimeModuleRegistry(path) }
-  catch (error) { throw new V1StartupError(error instanceof Error ? error.message : 'HAKU_V1_EXTENSION_RUNTIME_DEV is invalid.') }
+  if (path) {
+    try { runtimeModules = loadRuntimeModuleRegistry(path) }
+    catch (error) { throw new V1StartupError(error instanceof Error ? error.message : 'HAKU_V1_EXTENSION_RUNTIME_DEV is invalid.') }
+  }
   // A module may never use Haku's own database or server as a local device.
   const databaseHost = typeof connection === 'string' ? URL.parse(connection)?.hostname : connection.host
   const runtimeReservedHosts = new Set([databaseHost, new URL(origin).hostname].filter((name): name is string => Boolean(name)))

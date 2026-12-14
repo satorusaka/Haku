@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { runtimeIssues, v1ExtensionRuntimeSchema } from './v1-extension-runtime.ts'
 
 export const extensionRepositorySchema = z.string().max(140)
   .regex(/^[a-z0-9](?:[a-z0-9-]{0,38})\/[a-z0-9][a-z0-9_.-]{0,99}$/)
@@ -45,6 +46,25 @@ export const v1ExtensionManifestSchema = z.strictObject({
     household: z.boolean().optional(),
     settings: z.array(v1ExtensionAdapterSettingSchema()).max(8).optional(),
   }).refine(adapter => distinctKeys(adapter.settings ?? []), { path: ['settings'], message: 'Give each setting a distinct key.' }).optional(),
+  /** A module Haku runs in its sandbox (ADR-041) instead of an external adapter, and what it may reach. */
+  runtime: v1ExtensionRuntimeSchema.optional(),
+}).superRefine((manifest, context) => {
+  const { runtime } = manifest
+  if (!runtime) return
+  const settings = new Map((manifest.adapter?.settings ?? []).map(setting => [setting.key, setting]))
+  const issue = (path: (string | number)[], message: string) => context.addIssue({ code: 'custom', path: ['runtime', ...path], message })
+  runtime.local.forEach((device, index) => {
+    const setting = settings.get(device.setting)
+    if (!setting) issue(['local', index, 'setting'], `Declare ${device.setting} in adapter.settings, where the Owner types the address.`)
+    else if (setting.secret) issue(['local', index, 'setting'], `${device.setting} holds an address, so it can't be secret.`)
+  })
+  for (const key of Object.keys(runtime.sendTo)) {
+    if (!settings.get(key)?.secret) issue(['sendTo', key], `${key} is not a secret setting in adapter.settings.`)
+  }
+  if (runtime.location && !manifest.adapter?.household) issue(['location'], 'Set adapter.household to ask for the household location.')
+  if (!runtime.location && manifest.adapter?.household) issue(['location'], 'Say how precise the household location must be, and why.')
+  const sendTo = Object.entries(runtime.sendTo).map(([key, list]) => [key, list, ['sendTo', key]] as [string, string[], (string | number)[]])
+  for (const found of runtimeIssues(runtime.network, runtime.local, sendTo)) issue(found.path, found.message)
 })
 export const v1ExtensionCatalogSchema = z.strictObject({
   formatVersion: z.literal(1),
