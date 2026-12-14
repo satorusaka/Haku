@@ -44,12 +44,13 @@ const round3Events = () => [
   timed('Book club', '2027-01-20', '20:00', '21:30', 0),
 ]
 
-function report(id, label, fields, { availability = 'ready' } = {}) {
+export function rangeFixture(id, label, fields, { availability = 'ready' } = {}) {
   const raw = {
     zone: sg, range: wide, coverage: [wide], truncated: false, maxItems: 80, asOf: '2026-12-12T02:09:30Z',
     calendars, events: [], ...fields,
   }
-  const { report: checked, issues } = checkCalendarRange(raw)
+  if (availability === 'unavailable') return { id, label, capability: 'calendar.range.v1', availability, report: null, actions: [], complete: false }
+  const { report: checked, issues } = checkCalendarRange({ ...raw, events: raw.events.map(event => ({ id: `e${++serial}`, calendarIndex: 0, ...event })) })
   if (issues.length) throw new Error(`${id} calendar fixture: ${JSON.stringify(issues)}`)
   return { id, label, capability: 'calendar.range.v1', availability, report: checked, actions: [], complete: true }
 }
@@ -58,23 +59,23 @@ export function calendarFixtures() {
   serial = 0
   const round3 = round3Events()
   return [
-    report('range-round3', 'Round 3 range', { events: round3 }),
-    report('range-long-title', 'Long title range', { events: [
+    rangeFixture('round3', 'Calendar Round 3', { events: round3 }),
+    rangeFixture('long-title', 'Calendar long title', { events: [
       timed('Planning workshop with the neighbourhood arts and community group', '2026-12-22', '09:00', '09:30', 1,
         'Community centre at the far end, west entrance'),
       timed('Design review', '2026-12-24', '11:00', '12:00', 0),
       timed('Lunch', '2026-12-26', '12:00', '13:00', 2),
       timed('Badminton', '2026-12-28', '19:00', '21:00', 2),
     ] }),
-    report('range-empty', 'Empty range', { events: [] }),
+    rangeFixture('empty', 'Empty calendar', { events: [] }),
     // Known only up to Sat 19 Dec: days after are unknown, never empty.
-    report('range-partial', 'Range known to 19 Dec', { coverage: [{ start: wide.start, end: '2026-12-20' }],
+    rangeFixture('partial', 'Incomplete coverage', { coverage: [{ start: wide.start, end: '2026-12-20' }],
       events: round3.filter(event => event.start < '2026-12-20') }),
     // The provider hit its cap: remainders are unknown even inside coverage.
-    report('range-truncated', 'Truncated range', { truncated: true, maxItems: 12, events: round3.slice(0, 12) }),
-    report('range-stale', 'Stale range', { events: round3 }, { availability: 'stale' }),
+    rangeFixture('truncated', 'Truncated calendar', { truncated: true, maxItems: 12, events: round3.slice(0, 12) }),
+    rangeFixture('stale-events', 'Stale events', { events: round3 }, { availability: 'stale' }),
     // A busy month for lanes and "+N": overlapping multi-day spans across week edges (doc 14) and a crowded day.
-    report('range-busy', 'Busy month range', { events: [
+    rangeFixture('busy', 'Busy month', { events: [
       allDay('Conference', '2026-12-08', '2026-12-12', 2),
       allDay('Visitors', '2026-12-09', '2026-12-11', 1),
       allDay('Road trip', '2026-12-11', '2026-12-14', 0),
