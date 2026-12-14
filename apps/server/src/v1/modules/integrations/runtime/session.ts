@@ -293,6 +293,14 @@ export async function connectRuntimeModule(
       return true
     },
     close: () => lifetime.abort(),
+    /**
+     * The cover art a media report names (HAK-210). The artwork route only asks for the reference the resource reports
+     * now, so the module chose this URL; Haku fetches it under the module's own network rules.
+     */
+    async fetchArtwork(_key: string, reference: string, artworkSignal: AbortSignal) {
+      if (!baseline || signal.aborted || !runner || runner.exited) return undefined
+      return runner.broker.image(reference, AbortSignal.any([artworkSignal, signal]))
+    },
     /** The module's status for the Owner's status page. Messages are the module's own log lines and Haku's errors. */
     async status(): Promise<RuntimeStatus> {
       const stats = runner?.broker.stats

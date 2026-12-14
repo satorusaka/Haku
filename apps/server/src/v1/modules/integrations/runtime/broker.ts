@@ -14,6 +14,7 @@ const methods = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'])
 export { Refused }
 
 export type BrokerResponse = { status: number; headers: Record<string, string>; body: string }
+export type RawResponse = { status: number; headers: Record<string, string>; body: Buffer }
 /** A connection's OAuth tokens (HAK-212). Kept sealed in the database; the module never sees them. */
 export type OAuthState = { refreshToken: string; accessToken?: string; expiresAt?: number; scope?: string; signedInAt: string }
 export type BrokerOptions = DeviceOptions & {
@@ -70,6 +71,11 @@ export function createBroker(options: BrokerOptions) {
   }
 
   async function fetchFor(raw: string): Promise<BrokerResponse> {
+    const response = await requestFor(raw)
+    return { ...response, body: response.body.toString('utf8') }
+  }
+
+  async function requestFor(raw: string): Promise<RawResponse> {
     const request = JSON.parse(raw) as { url?: unknown; method?: unknown; headers?: unknown; body?: unknown }
     stats.requests++
     const url = typeof request.url === 'string' ? URL.parse(request.url) : null
@@ -101,11 +107,11 @@ export function createBroker(options: BrokerOptions) {
     } finally { inFlight-- }
   }
 
-  async function send(url: URL, to: Destination, method: string, path: string, headers: Record<string, string>, body?: string) {
+  async function send(url: URL, to: Destination, method: string, path: string, headers: Record<string, string>, body?: string): Promise<RawResponse> {
     const secure = url.protocol === 'https:'
     // The socket goes to the checked address, and for TLS the certificate is verified before the request is written.
     const socket = await devices.open(to, secure, limits.requestMs)
-    return new Promise<BrokerResponse>((resolve, reject) => {
+    return new Promise<RawResponse>((resolve, reject) => {
       const requestOptions: RequestOptions = {
         // No agent: with createConnection, Node uses this socket and does no lookup of its own.
         createConnection: () => socket,
@@ -137,7 +143,7 @@ export function createBroker(options: BrokerOptions) {
           const responseHeaders: Record<string, string> = {}
           for (const [name, value] of Object.entries(res.headers)) if (name !== 'set-cookie' && value !== undefined) responseHeaders[name] = String(value)
           // Redirects are returned to the module, never followed.
-          resolve({ status: res.statusCode ?? 0, headers: responseHeaders, body: Buffer.concat(chunks).toString('utf8') })
+          resolve({ status: res.statusCode ?? 0, headers: responseHeaders, body: Buffer.concat(chunks) })
         })
       })
       req.on('timeout', () => req.destroy(new Refused(`No answer from ${url.host} within ${limits.requestMs} ms.`)))
@@ -165,7 +171,7 @@ export function createBroker(options: BrokerOptions) {
     const to = await devices.check(url)
     const response = await send(url, to, 'POST', url.pathname + url.search, headers, new URLSearchParams(fields).toString())
     let body: Record<string, unknown> = {}
-    try { body = JSON.parse(response.body) as Record<string, unknown> } catch { /* reported below */ }
+    try { body = JSON.parse(response.body.toString('utf8')) as Record<string, unknown> } catch { /* reported below */ }
     if (response.status < 200 || response.status >= 300 || typeof body.access_token !== 'string') {
       const error = typeof body.error === 'string' ? body.error.slice(0, 64) : `status ${response.status}`
       throw Object.assign(new Refused(`${signIn.provider} refused the sign-in (${error}).`), { oauthError: error })
@@ -231,6 +237,21 @@ export function createBroker(options: BrokerOptions) {
     },
     take,
     substitute,
+    /**
+     * Fetches the picture a media report's `artwork` names (HAK-210): a URL under the same rules as the module's own
+     * requests, secret handles included, from the module's rate budget. Undefined unless it answers 200 with an image.
+     * The bytes never pass through the sandbox.
+     */
+    async image(reference: string, signal: AbortSignal) {
+      if (signal.aborted) return undefined
+      try {
+        const response = await requestFor(JSON.stringify({ url: reference }))
+        return response.status === 200 && /^image\//i.test(response.headers['content-type'] ?? '') ? response.body : undefined
+      } catch (error) {
+        if (error instanceof Refused) refuse(JSON.stringify({ url: reference }))
+        return undefined
+      }
+    },
     redact,
     refuse,
     /** Answers a module's request as JSON: the response, or `{ error }`. Never echoes a secret value back. */

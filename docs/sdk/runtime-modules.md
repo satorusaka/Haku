@@ -143,6 +143,10 @@ For a service that signs people in with OAuth 2, such as Spotify or Google Calen
 - If the provider revokes the sign-in (`invalid_grant`), Haku forgets it and the connection's page asks the Owner to sign in again. Google keeps refresh tokens for apps in Testing for only 7 days, so publish the Google app for a sign-in that lasts.
 - An update that adds a sign-in, more scopes, a new `sendTo` host or a different authorize or token URL asks the Owner again.
 
+### Cover art and other pictures
+
+A `media.playback.v1` report's `artwork` is a URL the module chooses, such as an album cover on Jellyfin or Plex (HAK-210). Displays never load it: they get a path on the Haku server, and Haku fetches the picture itself when a display asks, under the same rules as the module's own requests. The host must be a declared `network` host or a `local` device, and a secret handle in the URL, such as `?api_key=${ctx.secret('apiKey')}`, is filled in only where that setting may go. The fetch counts against the module's rate limit. Haku keeps the picture only when it answers 200 with an `image/` type, re-encodes it as a 512-pixel WebP, and caches it for an hour. Report a new URL when the picture changes. The bytes never pass through the sandbox.
+
 ### Connections and exchanges
 
 For devices that push updates or speak their own protocol (HAK-208, HAK-209), Haku holds the socket and the module sees messages:
