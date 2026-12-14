@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
-import { canonicalJson } from '@haku/contracts/v3'
+import { canonicalJson, measureSceneCost, scenesIn } from '@haku/contracts/v3'
 import { clock, zone, registry } from './fixtures.mjs'
 
 const digest = value => createHash('sha256').update(canonicalJson(value)).digest('hex')
@@ -43,7 +43,18 @@ export function targetsFor(revision) {
   return targets
 }
 
-export function evaluateEvidence(revision, targets, reports, rendererDigest, browser) {
+/** Declared cost of every scene the placed footprint can show, per scene and summed (HAK-225). */
+export function declaredGraphics(revision) {
+  const index = revision.manifest?.layouts?.findIndex(layout => layout.footprint === revision.footprint) ?? -1
+  const layout = revision.manifest?.layouts?.[index]
+  if (!layout) return { scenes: [], total: null }
+  const scenes = ['root', 'ambient', 'interactive'].flatMap(key => layout[key] ? scenesIn(layout[key], '/layouts/' + index + '/' + key) : [])
+    .map(({ path, scene }) => ({ path, cost: measureSceneCost(scene) }))
+  const total = scenes.reduce((sum, { cost }) => Object.fromEntries(Object.entries(cost).map(([k, v]) => [k, (sum?.[k] ?? 0) + v])), null)
+  return { scenes, total }
+}
+
+export function evaluateEvidence(revision, targets, reports, rendererDigest, browser, rendered) {
   if (targets.length === 0 || reports.length !== targets.length) throw Error('Incomplete measurements')
   const issues = []
   for (const [index, report] of reports.entries()) {
@@ -66,6 +77,8 @@ export function evaluateEvidence(revision, targets, reports, rendererDigest, bro
     evidence: {
       inputDigest: digest({ inputs, targets, rendererDigest, browser }),
       rendererDigest, browser, targets, reports,
+      // Not part of the input digest: render timing varies run to run. Element counts come from each target's SVG.
+      graphics: { ...declaredGraphics(revision), rendered: rendered ?? null },
     },
   }
 }
@@ -84,10 +97,10 @@ export async function measure(revision, testBrowser) {
     await page.addScriptTag({ content: js })
     const targets = targetsFor(revision)
     const { manifest, footprint, settings, resources } = revision
-    const reports = await page.evaluate(input => window.measureDevelopmentTargets(input), {
+    const { reports, scenes, renderMs } = await page.evaluate(input => window.measureDevelopmentTargets(input), {
       props: { manifest, footprint, settings, resources, registry }, targets,
     })
-    return evaluateEvidence(revision, targets, reports, rendererDigest, browser.version())
+    return evaluateEvidence(revision, targets, reports, rendererDigest, browser.version(), { scenes, renderMs })
   } finally {
     if (testBrowser) await page?.close()
     else await browser.close()

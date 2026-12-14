@@ -9,16 +9,21 @@ import '@haku/renderer-react/v3.css'
 const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
 window.measureDevelopmentTargets = async ({ props, targets }) => {
   const root = createRoot(document.body.appendChild(document.createElement('main')))
+  const started = performance.now()
   flushSync(() => root.render(targets.map(({ variant, env }, index) =>
     <section key={index}>
       <WidgetV3 resolveAsset={assetSource} {...props} variant={variant} env={env} onIntent={async () => { throw Error('Measurement is read-only') }} />
     </section>)))
+  const renderMs = Math.round((performance.now() - started) * 10) / 10
   await frame()
   await document.fonts.ready
   await frame()
   await frame()
   if (Array.from(document.fonts).some(font => font.status === 'error')) throw Error('Font unavailable')
   const reports = Array.from(document.querySelectorAll('section > .hv3'), element => inspectLayout(element))
+  // Per target, the SVG elements each scene actually drew (a fill scene draws nothing until measured).
+  const scenes = Array.from(document.querySelectorAll('section > .hv3'), element =>
+    Array.from(element.querySelectorAll('svg[data-scene=true]'), svg => ({ path: svg.dataset.path ?? '', elements: svg.querySelectorAll('*').length })))
   root.unmount()
-  return reports
+  return { reports, scenes, renderMs }
 }

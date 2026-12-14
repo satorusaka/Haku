@@ -1,5 +1,5 @@
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { sceneSystemPaints, type V3Scene, type V3SceneClip, type V3SceneMark, type V3ScenePaint, type V3SceneTransform } from '@haku/contracts/v3'
+import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { sceneSystemPaints, sceneWithinBudget, type V3Scene, type V3SceneClip, type V3SceneMark, type V3ScenePaint, type V3SceneTransform } from '@haku/contracts/v3'
 import { arcPath, dashArray, pathData, point, repeatCount, sceneNumber, sceneViewport, transformMatrix, type SceneResolver } from './scene-geometry.ts'
 export { sceneViewport } from './scene-geometry.ts'
 export { deriveSceneClock } from './scene-time.ts'
@@ -14,6 +14,8 @@ export type SceneRendererProps = {
   decorative?: boolean
   /** CSS pixels per layout unit (zoom / 100). Fill scenes expose it as `$scene.unit`. */
   unit?: number
+  /** The scene's JSON pointer in its manifest, exposed as data-path for measurement. */
+  path?: string
 }
 
 const defaultPaints:Record<string,string>={primary:'var(--hv3-color, currentColor)',secondary:'var(--hv3-secondary, var(--hv3-color, currentColor))',accent:'var(--hv3-color, currentColor)',track:'var(--hv3-track, currentColor)',surface:'var(--hv3-surface, transparent)',accentWash:'var(--hv3-accent-wash, var(--hv3-color, currentColor))',level:'var(--hv3-color, currentColor)',levelStrong:'var(--hv3-level-strong, currentColor)',levelFaint:'var(--hv3-level-faint, transparent)'}
@@ -105,15 +107,18 @@ function useLayoutSize(enabled:boolean) {
 }
 
 /** Declarative SVG backend. Clock refs are values in scope, normally derived by the host from its pinned env.now. */
-export function SceneRenderer({scene,width,height,scope={},paints:providedPaints={},className,decorative=true,unit=1}:SceneRendererProps) {
+export function SceneRenderer({scene,width,height,scope={},paints:providedPaints={},className,decorative=true,unit=1,path}:SceneRendererProps) {
   const reactId=useId()
   const fill=scene.size==='fill'
   const [svgRef,measured]=useLayoutSize(fill)
   const prefix=`hv3-scene-${idPart(reactId)}`
+  // Judge the declaration before drawing: an over-budget scene marks the tile failed instead of expanding.
+  const affordable=useMemo(()=>sceneWithinBudget(scene),[scene])
+  if (!affordable) return <span data-render-failed="true" data-path={path} hidden/>
   if (![width,height].every(Number.isFinite)||width<=0||height<=0) return null
   const viewport=sceneViewport(scene.size,measured)
   // A fill scene draws nothing until its box is measured, so marks never resolve against a guessed size.
-  if (!viewport) return fill ? <svg ref={svgRef} className={className} width="100%" height="100%" aria-hidden data-scene="true" data-fit="fill"/> : null
+  if (!viewport) return fill ? <svg ref={svgRef} className={className} width="100%" height="100%" aria-hidden data-scene="true" data-path={path} data-fit="fill"/> : null
   const {width:logicalWidth,height:logicalHeight}=viewport
   const paintIds=Object.fromEntries(Object.keys(scene.paints??{}).map((name,index)=>[name,`${prefix}-paint-${index}`]))
   const clipIds=Object.fromEntries(Object.keys(scene.clips??{}).map((name,index)=>[name,`${prefix}-clip-${index}`]))
@@ -138,7 +143,7 @@ export function SceneRenderer({scene,width,height,scope={},paints:providedPaints
     {Object.entries(scene.clips??{}).map(([name,clip])=><clipPath key={name} id={clipIds[name]}>{clipMarkup(clip,resolver)}</clipPath>)}
     <clipPath id={viewportId}><rect width={logicalWidth} height={logicalHeight}/></clipPath>
   </defs>
-  return <svg ref={svgRef} className={className} width="100%" height="100%" viewBox={`0 0 ${logicalWidth} ${logicalHeight}`} preserveAspectRatio={viewport.preserve} data-fit={fill?'fill':undefined} aria-hidden={decorative||undefined} role={decorative?undefined:'img'} aria-label={decorative?undefined:label} data-scene="true">
+  return <svg ref={svgRef} className={className} width="100%" height="100%" viewBox={`0 0 ${logicalWidth} ${logicalHeight}`} preserveAspectRatio={viewport.preserve} data-fit={fill?'fill':undefined} aria-hidden={decorative||undefined} role={decorative?undefined:'img'} aria-label={decorative?undefined:label} data-scene="true" data-path={path}>
     {defs}
     <g clipPath={`url(#${viewportId})`}>
       {scene.marks.map((mark,index)=><SceneMarkView key={index} mark={mark} resolve={resolver} paints={paints} clipIds={clipIds} path={String(index)}/>) }

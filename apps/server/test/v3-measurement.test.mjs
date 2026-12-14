@@ -36,3 +36,18 @@ test('trusted measurement requires the entire known target set and pins all layo
   reports.pop()
   assert.throws(check, /Incomplete measurements/)
 })
+
+test('measurement evidence carries per-scene and aggregate declared scene cost', async () => {
+  const { default: activity } = await import('../../../examples/widget-v3/activity.ts')
+  const { default: blind } = await import('../../../examples/widget-v3/blind.ts')
+  const { declaredGraphics } = await import('../dev/v3/measurement.mjs')
+  const wide = declaredGraphics({ manifest: activity, footprint: '4x2' })
+  assert.deepEqual(wide.scenes.map(scene => scene.path), ['/layouts/1/root/children/0'])
+  assert.equal(wide.scenes[0].cost.expandedMarks, 9)
+  assert.deepEqual(wide.total, wide.scenes[0].cost)
+  // The Blind's slats are charged at their literal maximum, not at what one tile happens to draw.
+  const tile = declaredGraphics({ manifest: blind, footprint: '2x2' })
+  assert.equal(tile.scenes[0].path, '/layouts/0/root/style')
+  assert.ok(tile.total.expandedMarks >= 120)
+  assert.deepEqual(declaredGraphics({ manifest: blind, footprint: '9x9' }), { scenes: [], total: null })
+})

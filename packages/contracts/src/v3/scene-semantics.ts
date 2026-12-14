@@ -255,3 +255,36 @@ export function checkScene(
   }
   scene.marks.forEach((mark,i) => visit(mark,path+'/marks/'+i,copies,1,false))
 }
+
+/** Declared cost of one scene, counted the way validation charges it (repeats at their literal maximum). */
+export function measureSceneCost(scene: V3Scene): SceneCost {
+  const cost = sceneCost()
+  const ignore = () => {}
+  checkScene(scene,'',1,cost,Object.keys(scene.paints ?? {}),ignore,ignore,ignore)
+  return cost
+}
+
+/**
+ * Whether a scene fits the cost budget, judged from its declaration without expanding it. Renderers call this before
+ * drawing so an artifact that skipped validation cannot expand without bound; anything that cannot be judged fails.
+ */
+export function sceneWithinBudget(scene: V3Scene): boolean {
+  let within = true
+  const ignore = () => {}
+  try {
+    checkScene(scene,'',1,sceneCost(),Object.keys(scene.paints ?? {}),ignore,() => { within = false },ignore)
+  } catch { return false }
+  return within
+}
+
+/** Every scene in a layout tree with its JSON pointer, found by walking all nested nodes (styles, chips, overlays). */
+export function scenesIn(root: unknown, base: string): { path: string; scene: V3Scene }[] {
+  const found: { path: string; scene: V3Scene }[] = []
+  const walk = (value: unknown, path: string) => {
+    if (!value || typeof value !== 'object') return
+    if ((value as { type?: unknown }).type === 'scene') { found.push({ path, scene: value as V3Scene }); return }
+    for (const [key, child] of Object.entries(value)) walk(child, path + '/' + key)
+  }
+  walk(root, base)
+  return found
+}
