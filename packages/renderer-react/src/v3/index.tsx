@@ -1,5 +1,5 @@
 import { ChartRenderer } from './chart-renderer.tsx'
-import { conditionMatches } from '@haku/contracts/v3'
+import { checkHistory, conditionMatches, historyCapabilityKind, historyDerived } from '@haku/contracts/v3'
 import { Grid, Modified, useFitting } from './layout-react.tsx'
 import { Component, useRef, type CSSProperties, type ReactNode } from 'react'
 import { typeAttributes } from './typography.ts'
@@ -167,6 +167,11 @@ export function WidgetV3(props: V3WidgetProps) {
     }
     stale ||= resource?.availability === 'stale'
     scope[alias] = resource?.availability === 'unavailable' ? undefined : resource?.report
+    // History inputs also offer their latest, low, high and known total to text, from the checked report.
+    if (scope[alias] && Object.hasOwn(historyCapabilityKind,input.capability)) {
+      const checked = checkHistory(scope[alias] as never)
+      scope[alias] = checked.report ? {...checked.report, summary: historyDerived(checked.report, env.now)} : undefined
+    }
   }
   const accent = manifest.palette?.accent
   const style = {

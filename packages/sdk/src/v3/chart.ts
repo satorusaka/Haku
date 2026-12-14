@@ -14,7 +14,14 @@ const lists = { 'history.sample.v1': 'samples', 'history.envelope.v1': 'buckets'
  * many items the widget needs. `series` is the bound list to hand to a chart.
  */
 export function historyInput<const Alias extends string, const C extends HistoryCapability>(alias: Alias, capability: C, history: V3HistoryRequest) {
-  return { alias, capability, optional: false as const, history, series: record({ ref: `${alias}.${lists[capability]}` }) as V3Ref }
+  const ref = (path: string) => record({ ref: `${alias}.${path}` }) as V3Ref
+  return {
+    alias, capability, optional: false as const, history, series: ref(lists[capability]),
+    /** Report fields such as `unit` or `metric`. */
+    field: (name: 'unit' | 'metric' | 'asOf') => ref(name),
+    /** The host's summary of the checked report: latest reading, low, high and known total, each null where absent. */
+    summary: { latest: ref('summary.latest'), min: ref('summary.min'), max: ref('summary.max'), total: ref('summary.total') },
+  }
 }
 
 // ---- Scales ----

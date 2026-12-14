@@ -150,3 +150,17 @@ test('negotiation never switches kind and never exceeds any cap', () => {
   assert.equal(negotiateHistory({ ...request, maxItems: 300 }, { ...offer, maxItems: 1000 }).profile.maxItems, 300)
   assert.equal(negotiateHistory({ ...request, maxItems: 500 }, { ...offer, maxItems: 1000 }).issue.code, 'HISTORY_CAP', 'the kind cap still holds')
 })
+
+test('history inputs offer latest, low, high and known total to text, null where the kind has none', async () => {
+  const { historyDerived, validateManifest } = await import('@haku/contracts/v3')
+  const { fixtures, clock } = await import('../../../apps/server/dev/v3/history-fixtures-bridge.mjs')
+  const report = id => fixtures.find(f => f.id === id).report
+  const now = Date.parse(clock)
+  assert.deepEqual(historyDerived(report('indoor-history'), now), { latest: 22.8, min: 20.4, max: 24.1, total: null })
+  assert.equal(historyDerived(report('energy-history'), now).total, 16.7)
+  assert.deepEqual(historyDerived(report('empty-history'), now), { latest: null, min: null, max: null, total: null })
+  const { default: glance } = await import('../../../examples/widget-v3/glance.ts')
+  assert.deepEqual(validateManifest(glance), [])
+  const typo = JSON.parse(JSON.stringify(glance).replace('summary.latest', 'summary.lates'))
+  assert.equal(validateManifest(typo)[0]?.code, 'FIELD_MISSING')
+})

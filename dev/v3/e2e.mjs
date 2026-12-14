@@ -432,6 +432,7 @@ try {
     ['energy','meter','Energy','4 × 2',/kWh/,/^Energy, last 24 hours, 16\.7 kWh known, current period partial, one hour unknown\.$/],
     ['door','door','Front door','4 × 1',/:/,'Front door, last 6 hours, 2 confirmed openings, still open at 10:09, one hour unknown.'],
     ['contributions','git','Contributions','4 × 2',/.*/,/^Contributions, /],
+    ['glance','room','Living room','2 × 2',/22\.8[\s\S]*20\.4[\s\S]*24\.1/,'Living room, last 6 hours, latest 22.8°C, low 20.4°C, high 24.1°C, 40 minutes unknown.'],
   ]
   const chartFacts = async (page) => widget(page).locator('.hv3-chart').evaluate(el=>({
     description:el.getAttribute('aria-label'), overflow:el.dataset.overflow ?? null, rects:el.querySelectorAll('rect').length,
