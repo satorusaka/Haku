@@ -1,6 +1,6 @@
 # Getting started with @haku/sdk
 
-For **SDK v3** follow the [isolated Readout walkthrough](../../examples/widget-v3/README.md) and [proposed v3 UI contract](v3/README.md).
+For **SDK v3** follow the [isolated Readout walkthrough](../../examples/widget-v3/README.md) and [v3 UI contract](v3/README.md).
 
 ## Existing format 2
 

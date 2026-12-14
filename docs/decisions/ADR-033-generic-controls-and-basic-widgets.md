@@ -1,6 +1,6 @@
 # ADR-033 · Generic controls and basic widgets
 
-**Status** · Accepted by the project owner on 1 December 2026 (clean-up pass, option "New generic capabilities"). Amends [ADR-031](ADR-031-widget-sdk-and-style-system.md) (standard capabilities, icon references) and [ADR-032](ADR-032-surface-controls-and-widget-finish.md) (the templates become built-in widgets). Retires the built-in Light widget.
+**Status** · Accepted by the project owner on 1 December 2026 (clean-up pass, option "New generic capabilities"). Amends [ADR-031](ADR-031-widget-sdk-and-style-system.md) (standard capabilities, icon references) and [ADR-032](ADR-032-surface-controls-and-widget-finish.md) (the templates become built-in widgets). Retires the built-in Light widget. For widget format 3, capability-name dispatch is replaced by registered action policy by [ADR-042](ADR-042-widget-sdk-v3.md).
 
 ## Context
 
