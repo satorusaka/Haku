@@ -7498,6 +7498,183 @@
           }
         }
       }
+    },
+    "/api/v1/integrations/home-assistant/oauth/callback": {
+      "get": {
+        "operationId": "completeHomeAssistantSignIn",
+        "summary": "Complete Sign in with Home Assistant",
+        "tags": [
+          "integrations"
+        ],
+        "security": [],
+        "x-authorization": "Public",
+        "description": "Where Home Assistant sends the Owner back after Sign in with Home Assistant. Public, because Home Assistant redirects the browser here, but it acts only for the Owner's session that started the sign-in and only with the single-use state Haku issued to them. Haku trades the code (with its PKCE verifier and Haku's origin as client ID) for a refresh token at the address the sign-in started on, seals it as the connection's credential, tests the connection, and adds it, or replaces the credential of the connection being signed in again after checking it reaches the same Home Assistant user. A replaced sign-in is revoked in Home Assistant. Redirects to /studio/integrations/{id}?homeAssistant=signed-in, or with homeAssistant set to OAUTH_STATE_INVALID, OAUTH_DENIED, OAUTH_EXCHANGE_FAILED, INTEGRATION_TEST_FAILED or PROVIDER_CHANGED, with providerError (Home Assistant's error code, or unreachable) and testResult where they apply, to the connection's page or /studio/integrations/new; without a session, to /studio/?oauth=signed-out. Other query parameters are ignored.",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "description": "OAuth callback code"
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "description": "OAuth callback state"
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "description": "OAuth callback error"
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Redirect",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
+    "/api/v1/integrations/home-assistant/sign-in": {
+      "post": {
+        "operationId": "startHomeAssistantSignIn",
+        "summary": "Start Sign in with Home Assistant",
+        "tags": [
+          "integrations"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "authorizeUrl"
+                  ],
+                  "properties": {
+                    "authorizeUrl": {
+                      "type": "string",
+                      "format": "uri",
+                      "maxLength": 4000
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          }
+        },
+        "description": "Owner only. Checks the address against the Home Assistant connection policy (422 INTEGRATION_TEST_FAILED with testResult otherwise) and returns Home Assistant's login page on that address: client_id is Haku's origin, redirect_uri is the callback on the same origin, so nothing is registered in Home Assistant, with PKCE (S256) and a single-use state that expires in 10 minutes. Studio sends the Owner's browser there, so the browser must reach the address too. 409 PROVIDER_CHANGED when integrationId isn't a Home Assistant connection; 429 TOO_MANY_SIGN_INS.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "endpoint"
+                ],
+                "properties": {
+                  "endpoint": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048,
+                    "description": "The Home Assistant base URL, as for a Home Assistant integration."
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120,
+                    "description": "A name for a new connection. Left out, it is named after Home Assistant's location."
+                  },
+                  "integrationId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "A Home Assistant connection to sign in again, at this address."
+                  },
+                  "allowDeviceControl": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "For a new connection, as when adding one with a token."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -14460,6 +14637,10 @@
                 }
               ]
             }
+          },
+          "signedIn": {
+            "type": "boolean",
+            "description": "Home Assistant connections only: true when it uses Sign in with Home Assistant, false for a long-lived access token."
           }
         },
         "required": [

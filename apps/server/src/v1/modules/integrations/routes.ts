@@ -39,6 +39,13 @@ const addressTestInput = z.union([
   }),
   z.strictObject({ kind: z.enum(['home-assistant', 'external']), endpoint: z.string().min(1).max(2048) }),
 ])
+// Sign in with Home Assistant: a new connection at this address, or a connection to sign in again (at a new address too).
+const homeAssistantSignInInput = z.strictObject({
+  endpoint: z.string().min(1).max(2048),
+  name: integrationConfigurationSchema.shape.name.optional(),
+  integrationId: z.uuid().toLowerCase().optional(),
+  allowDeviceControl: z.boolean().default(true),
+})
 const credentialInput = z.strictObject({ credential: integrationCredentialSchema })
 // An external adapter may provide the capabilities of one installed extension, fixed for the connection's life (ADR-031).
 const testInput = integrationConfigurationSchema.extend({
@@ -111,7 +118,9 @@ export function registerIntegrationRoutes(
     const stored: Record<string, string> = current.settingsEnvelope ? lifecycle.openSettings(integrationId, current.settingsEnvelope) : {}
     const settings = declared.length ? Object.fromEntries(declared.map(setting =>
       [setting.key, setting.secret ? { set: Boolean(stored[setting.key]) } : { value: stored[setting.key] ?? null }])) : undefined
-    return { id: integrationId, name: current.name, kind: current.kind, endpoint: current.endpoint, ...(settings ? { settings } : {}) }
+    // A Home Assistant connection says whether it signed in or uses a long-lived token, never the credential itself.
+    const signIn = current.kind === 'home-assistant' ? { signedIn: lifecycle.homeAssistantSignedIn(integrationId, current.secretEnvelope) } : {}
+    return { id: integrationId, name: current.name, kind: current.kind, endpoint: current.endpoint, ...signIn, ...(settings ? { settings } : {}) }
   })
 
   // Diagnostics for a connection that runs an extension's code on this server (HAK-207). Owner-only: logs are the module's own.
@@ -157,6 +166,30 @@ export function registerIntegrationRoutes(
       const { integrationId: id, providerError } = error as { integrationId?: string; providerError?: string }
       const query = new URLSearchParams({ oauth: error.code, ...(providerError ? { providerError } : {}) })
       return reply.redirect(id ? `/studio/integrations/${id}?${query}` : `/studio/integrations?${query}`, 303)
+    }
+  })
+
+  // Sign in with Home Assistant. Studio asks for the login page on the Owner's Home Assistant and sends them there; Home
+  // Assistant sends them back to the callback, which keeps the sign-in and returns them to the connection's page.
+  app.post('/api/v1/integrations/home-assistant/sign-in', { bodyLimit: 8192 }, async request => {
+    const owner = await requireOwner(pool, request)
+    const input = validate(homeAssistantSignInInput, request.body)
+    return lifecycle.startHomeAssistantSignIn({ ...input, endpoint: input.endpoint.trim() }, owner.id, origin)
+  })
+  app.get('/api/v1/integrations/home-assistant/oauth/callback', async (request, reply) => {
+    const query = validate(oauthCallbackQuery, request.query)
+    let owner
+    try { owner = await requireOwner(pool, request) }
+    catch { return reply.redirect('/studio/?oauth=signed-out', 303) }
+    try {
+      const id = await lifecycle.finishHomeAssistantSignIn(query.state, query.code ?? null, query.error ?? null, owner.id, origin, humanAudit(owner, request.id))
+      return reply.redirect(`/studio/integrations/${id}?homeAssistant=signed-in`, 303)
+    } catch (error) {
+      if (!(error instanceof V1Problem)) throw error
+      const { integrationId: id, providerError } = error as { integrationId?: string; providerError?: string }
+      const testResult = error.details?.testResult
+      const outcome = new URLSearchParams({ homeAssistant: error.code, ...providerError ? { providerError } : {}, ...testResult ? { testResult } : {} })
+      return reply.redirect(id ? `/studio/integrations/${id}?${outcome}` : `/studio/integrations/new?${outcome}`, 303)
     }
   })
 

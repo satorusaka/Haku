@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { WebSocketServer } from 'ws'
@@ -7,6 +7,12 @@ import { WebSocketServer } from 'ws'
 export async function fakeHomeAssistant(t, address) {
   const http = createServer((request, response) => {
     const url = new URL(request.url, 'http://fake')
+    if (request.method === 'POST' && (url.pathname === '/auth/token' || url.pathname === '/auth/revoke')) {
+      let body = ''
+      request.on('data', chunk => { body += chunk })
+      request.on('end', () => oauthRequest(url.pathname, Object.fromEntries(new URLSearchParams(body)), response))
+      return
+    }
     fixture.httpRequests.push({ path: url.pathname + url.search, authorization: request.headers.authorization })
     const image = fixture.images.get(url.pathname + url.search)
     if (!image || request.headers.authorization !== 'Bearer ' + fixture.credential) return response.writeHead(image ? 401 : 404).end()
@@ -44,6 +50,40 @@ export async function fakeHomeAssistant(t, address) {
     bulkRegistry: true,
     beforeRegistryReply: async () => {},
     serviceReply: () => ({ success: true, result: {} }),
+  }
+  // Home Assistant's own sign-in (auth API): codes from /auth/authorize, refresh tokens traded for access tokens that
+  // the WebSocket accepts, and revocation. A code is single-use and checked against its client ID and PKCE challenge.
+  fixture.oauth = { codes: new Map(), refreshTokens: new Map(), requests: [], revoked: [], refreshes: 0 }
+  fixture.issueCode = (clientId, challenge) => {
+    const code = randomUUID().replaceAll('-', '')
+    fixture.oauth.codes.set(code, { clientId, challenge })
+    return code
+  }
+  function oauthRequest(path, form, response) {
+    fixture.oauth.requests.push({ path, form })
+    const json = (status, value) => response.writeHead(status, { 'content-type': 'application/json' }).end(value === undefined ? '' : JSON.stringify(value))
+    if (path === '/auth/revoke') {
+      fixture.oauth.revoked.push(form.token)
+      fixture.oauth.refreshTokens.delete(form.token)
+      return json(200)
+    }
+    if (form.grant_type === 'authorization_code') {
+      const issued = fixture.oauth.codes.get(form.code)
+      fixture.oauth.codes.delete(form.code)
+      if (!issued || issued.clientId !== form.client_id
+        || (issued.challenge && createHash('sha256').update(form.code_verifier ?? '').digest('base64url') !== issued.challenge)) {
+        return json(400, { error: 'invalid_request', error_description: 'Invalid code' })
+      }
+      const refreshToken = randomUUID().replaceAll('-', '') + randomUUID().replaceAll('-', '')
+      fixture.oauth.refreshTokens.set(refreshToken, form.client_id)
+      return json(200, { access_token: fixture.credential, expires_in: 1800, refresh_token: refreshToken, token_type: 'Bearer', ha_auth_provider: 'homeassistant' })
+    }
+    if (form.grant_type === 'refresh_token') {
+      if (fixture.oauth.refreshTokens.get(form.refresh_token) !== form.client_id) return json(400, { error: 'invalid_grant' })
+      fixture.oauth.refreshes += 1
+      return json(200, { access_token: fixture.credential, expires_in: 1800, token_type: 'Bearer' })
+    }
+    json(400, { error: 'unsupported_grant_type' })
   }
   const subscribers = new Map()
   server.on('connection', (socket, request) => {

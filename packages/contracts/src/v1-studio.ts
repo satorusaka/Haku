@@ -79,6 +79,8 @@ export const v1IntegrationConnectionSchema = z.object({
   id, name, kind: z.enum(['home-assistant', 'external']), endpoint: z.string().min(1).max(2048),
   /** The linked extension's adapter settings: a plain one's value, and only whether a secret one is set. */
   settings: z.record(z.string().max(32), z.union([z.object({ set: z.boolean() }), z.object({ value: z.string().max(512).nullable() })])).optional(),
+  /** Home Assistant only: whether it uses Sign in with Home Assistant rather than a long-lived access token. */
+  signedIn: z.boolean().optional(),
 })
 /** Owner-only diagnostics for a connection that runs an extension's code on the Haku server (HAK-207). */
 /** What location a runtime module asks for, and whether the Owner lowered it to approximate (about 1 km). */

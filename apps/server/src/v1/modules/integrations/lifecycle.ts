@@ -12,7 +12,7 @@ import { getExtension, getExtensionRelease, lockExtensions } from '../extensions
 import { adapterContext, readActiveManifest, readAdapterDeclaration, readHouseholdForAdapters, readRuntimeModule, resolveAdapterSettings } from './adapter-context.ts'
 import type { AdapterContext } from './external-session.ts'
 import { AdapterProtocolError } from './adapter-ingress.ts'
-import { AdapterEndpointError } from './adapter-socket.ts'
+import { AdapterEndpointError, resolveAdapterEndpoint } from './adapter-socket.ts'
 import { activeCatalogIdentities, applyResourceChanges, beginCatalogConnection, replaceResourceCatalog } from './catalog.ts'
 import type { ExternalEnrollment, IntegrationConfiguration, IntegrationUpdate } from './catalog.ts'
 import { integrationCredentialCipher } from './credentials.ts'
@@ -20,6 +20,10 @@ import { connectExternalAdapter } from './external-session.ts'
 import type { RuntimeModuleDefinition } from './runtime/registry.ts'
 import type { AdapterSessionUpdate } from './external-session.ts'
 import { connectHomeAssistant } from './home-assistant-session.ts'
+import {
+  HomeAssistantSignInRejected, homeAssistantAuthorizeUrl, homeAssistantClientId, homeAssistantOAuthCredential, homeAssistantRedirectUri,
+  readHomeAssistantCredential, requestHomeAssistantTokens, revokeHomeAssistantSignIn,
+} from './home-assistant-oauth.ts'
 import { isRuntimeEndpoint } from './runtime/registry.ts'
 import { connectRuntimeModule } from './runtime/session.ts'
 import type { RuntimeOptions, RuntimeStatus } from './runtime/session.ts'
@@ -58,9 +62,20 @@ type Probe = { capabilities: string[] } & (
   | { result: 'unreachable' | 'invalidCredentials' | 'incompatible' }
 )
 const maximumProbes = 2
+/** A Sign in with Home Assistant waiting for the Owner to come back: a new connection, or one to sign in again. */
+export type HomeAssistantSignIn = { endpoint: string; name?: string; integrationId?: string; allowDeviceControl: boolean }
+/** A token the Owner typed can't pass for a stored sign-in. */
+function typedCredential(kind: string, credential: string) {
+  if (kind === 'home-assistant' && readHomeAssistantCredential(credential).type !== 'token') {
+    throw new V1Problem(400, 'INVALID_INPUT', 'Bad Request')
+  }
+  return credential
+}
 const probeDeadlineMs = 8000
 
-function failure(error: unknown): 'offline' | 'incompatible' {
+function failure(error: unknown): 'offline' | 'incompatible' | 'invalidCredentials' {
+  // A Home Assistant sign-in that was revoked or expired needs the Owner to sign in again.
+  if (error instanceof HomeAssistantSignInRejected) return 'invalidCredentials'
   return error instanceof AdapterEndpointError && error.reason !== 'unreachable' ? 'incompatible' : 'offline'
 }
 
@@ -98,6 +113,8 @@ export function createIntegrationLifecycle(
   // OAuth sign-ins started in Studio and not yet finished, by state (HAK-212). In memory: a restart just means signing in again.
   const signIns = new Map<string, { integrationId: string; ownerId: string; verifier: string; redirectUri: string; expiresAt: number }>()
   const signInMs = 10 * 60_000
+  // Sign in with Home Assistant, started in Studio and not yet back: the address and what to do with the sign-in.
+  const homeAssistantSignIns = new Map<string, HomeAssistantSignIn & { ownerId: string; verifier: string; expiresAt: number }>()
 
   /** A runtime connection's module definition and the Owner's settings for it, or undefined for any other connection. */
   async function runtimeConnection(id: string) {
@@ -123,6 +140,14 @@ export function createIntegrationLifecycle(
     `, [id])
     changed(id)
     wake(id)
+  }
+
+  /** Ends a replaced or retired Home Assistant sign-in at the address it was made for. Best effort, in the background. */
+  function revokeReplaced(kind: string, id: string, endpoint: string, envelope: string | null) {
+    if (kind !== 'home-assistant' || !envelope) return
+    let credential
+    try { credential = cipher.open(id, envelope) } catch { return }
+    void revokeHomeAssistantSignIn(endpoint, credential, socketOptions)
   }
 
   function changed(id: string) {
@@ -290,7 +315,8 @@ export function createIntegrationLifecycle(
         })),
       ])
     } catch (error) {
-      return { result: failure(error) === 'incompatible' ? 'incompatible' : 'unreachable', capabilities: [] }
+      const reason = failure(error)
+      return { result: reason === 'offline' ? 'unreachable' : reason, capabilities: [] }
     } finally {
       clearTimeout(timer)
       closing.signal.removeEventListener('abort', stop)
@@ -364,9 +390,32 @@ export function createIntegrationLifecycle(
     const settingsEnvelope = settings && Object.keys(settings).length ? cipher.seal(id, JSON.stringify(settings), 'settings') : null
     const updated = await auditedChange(pool, audit, action, [id], db =>
       replaceIntegrationConfiguration(db, id, current.version, providerInstanceId, input.name, input.endpoint, envelope, false, settingsEnvelope))
+    if (current.secretEnvelope && cipher.open(id, current.secretEnvelope) !== input.credential) {
+      revokeReplaced(current.kind, id, current.endpoint, current.secretEnvelope)
+    }
     changed(id)
     if (updated.enabled) wake(id)
     return updated
+  }
+
+  /** Home Assistant and external adapters start with device control on (ADR-025) unless the Owner turns it off. */
+  async function createConnection(input: Omit<ExternalEnrollment, 'name'> & { name?: string }, audit: AuditActor, allowDeviceControl = true) {
+    const { providerInstanceId, providerName, settings } = await requireTestedProvider({ ...input, name: input.name ?? '' })
+    const name = input.name || await defaultConnectionName(input, providerName)
+    const created = await inV1Transaction(pool, async db => {
+      if (input.extensionId) {
+        await lockExtensions(db)
+        await getExtension(db, input.extensionId)
+      }
+      const integration = await createIntegration(db, cipher, { ...input, name, settings }, providerInstanceId)
+      await recordAudit(db, audit, 'integration.create', input.extensionId ? [integration.id, input.extensionId] : [integration.id])
+      if (!allowDeviceControl) return integration
+      const writable = await setIntegrationWritePolicy(db, integration.id, true)
+      await recordAudit(db, audit, 'integration.write.enable', [integration.id])
+      return writable
+    })
+    wake(created.id)
+    return created
   }
 
   async function installedConnector(packageId: string) {
@@ -555,6 +604,86 @@ export function createIntegrationLifecycle(
       await inV1Transaction(pool, db => recordAudit(db, audit, 'integration.oauth-sign-out', [id]))
       await restart(id)
     },
+    /**
+     * Starts Sign in with Home Assistant: checks the address against the connection policy and returns Home Assistant's
+     * login page, where the Owner's browser goes. Haku's origin is the client ID, so nothing is registered there.
+     */
+    async startHomeAssistantSignIn(input: HomeAssistantSignIn, ownerId: string, origin: string) {
+      try { await resolveAdapterEndpoint('home-assistant', input.endpoint, socketOptions) }
+      catch (error) {
+        const testResult = error instanceof AdapterEndpointError && error.reason !== 'unreachable' ? 'restrictedEndpoint' : 'unreachable'
+        throw new V1Problem(422, 'INTEGRATION_TEST_FAILED', 'Unprocessable Content', undefined, { testResult })
+      }
+      if (input.integrationId) {
+        const current = await readIntegrationConfiguration(pool, input.integrationId)
+        if (current.kind !== 'home-assistant' || !current.providerInstanceId) throw new V1Problem(409, 'PROVIDER_CHANGED', 'Conflict')
+      }
+      const now = Date.now()
+      for (const [key, pending] of homeAssistantSignIns) if (pending.expiresAt < now) homeAssistantSignIns.delete(key)
+      if (homeAssistantSignIns.size >= 32) throw new V1Problem(429, 'TOO_MANY_SIGN_INS', 'Too Many Requests')
+      const state = randomBytes(32).toString('base64url')
+      const verifier = randomBytes(48).toString('base64url')
+      homeAssistantSignIns.set(state, { ...input, ownerId, verifier, expiresAt: now + signInMs })
+      return {
+        authorizeUrl: homeAssistantAuthorizeUrl(input.endpoint, {
+          response_type: 'code', client_id: homeAssistantClientId(origin), redirect_uri: homeAssistantRedirectUri(origin), state,
+          code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256',
+        }),
+      }
+    },
+    /**
+     * Finishes Sign in with Home Assistant when it sends the Owner back: trades the code for a refresh token at the
+     * address the sign-in started on, then adds the connection, or replaces a connection's credential after checking
+     * it reaches the same Home Assistant user. Returns the connection's id.
+     */
+    async finishHomeAssistantSignIn(state: string, code: string | null, providerError: string | null, ownerId: string, origin: string, audit: AuditActor) {
+      const pending = homeAssistantSignIns.get(state)
+      if (!pending || pending.expiresAt < Date.now() || pending.ownerId !== ownerId) throw new V1Problem(400, 'OAUTH_STATE_INVALID', 'Bad Request')
+      homeAssistantSignIns.delete(state)
+      const context = { integrationId: pending.integrationId }
+      const providerCode = (value: string | null | undefined) => value && /^[\w.-]{1,64}$/.test(value) ? value : undefined
+      if (providerError || !code) {
+        throw Object.assign(new V1Problem(400, 'OAUTH_DENIED', 'Bad Request'), { ...context, providerError: providerCode(providerError) })
+      }
+      const clientId = homeAssistantClientId(origin)
+      let tokens
+      try {
+        tokens = await requestHomeAssistantTokens(pending.endpoint, {
+          grant_type: 'authorization_code', code, client_id: clientId, code_verifier: pending.verifier,
+        }, socketOptions, closing.signal)
+      } catch (error) {
+        const rejected = error instanceof HomeAssistantSignInRejected
+        throw Object.assign(new V1Problem(502, 'OAUTH_EXCHANGE_FAILED', 'Bad Gateway'), {
+          ...context, providerError: rejected ? providerCode(error.oauthError) : 'unreachable',
+        })
+      }
+      if (!tokens.refreshToken) throw Object.assign(new V1Problem(502, 'OAUTH_EXCHANGE_FAILED', 'Bad Gateway'), context)
+      const credential = homeAssistantOAuthCredential(clientId, tokens.refreshToken)
+      try {
+        let id: string
+        if (pending.integrationId) {
+          const current = await readIntegrationConfiguration(pool, pending.integrationId)
+          id = (await reconfigure(pending.integrationId, current, {
+            kind: 'home-assistant', name: pending.name || current.name, endpoint: pending.endpoint, credential,
+          }, audit, 'integration.credential')).id
+        } else {
+          id = (await createConnection({ kind: 'home-assistant', endpoint: pending.endpoint, credential, name: pending.name },
+            audit, pending.allowDeviceControl)).id
+        }
+        await inV1Transaction(pool, db => recordAudit(db, audit, 'integration.oauth-sign-in', [id]))
+        return id
+      } catch (error) {
+        // The sign-in isn't kept, so it shouldn't stay in the Home Assistant user's profile either.
+        void revokeHomeAssistantSignIn(pending.endpoint, credential, socketOptions)
+        if (error instanceof V1Problem) Object.assign(error, context)
+        throw error
+      }
+    },
+    /** Whether a Home Assistant connection signed in, rather than using a long-lived token. */
+    homeAssistantSignedIn(id: string, envelope: string | null) {
+      if (!envelope) return false
+      try { return readHomeAssistantCredential(cipher.open(id, envelope)).type === 'oauth' } catch { return false }
+    },
     async setRuntimeLocation(id: string, approximate: boolean, audit: AuditActor) {
       const changed_ = await inV1Transaction(pool, async db => {
         const { rows: [row] } = await db.query<{ location: 'coarse' | null }>(`
@@ -681,26 +810,13 @@ export function createIntegrationLifecycle(
     },
     /** Home Assistant and external adapters start with device control on (ADR-025) unless the Owner turns it off. */
     async create(input: Omit<ExternalEnrollment, 'name'> & { name?: string }, audit: AuditActor, allowDeviceControl = true) {
-      const { providerInstanceId, providerName, settings } = await requireTestedProvider({ ...input, name: input.name ?? '' })
-      const name = input.name || await defaultConnectionName(input, providerName)
-      const created = await inV1Transaction(pool, async db => {
-        if (input.extensionId) {
-          await lockExtensions(db)
-          await getExtension(db, input.extensionId)
-        }
-        const integration = await createIntegration(db, cipher, { ...input, name, settings }, providerInstanceId)
-        await recordAudit(db, audit, 'integration.create', input.extensionId ? [integration.id, input.extensionId] : [integration.id])
-        if (!allowDeviceControl) return integration
-        const writable = await setIntegrationWritePolicy(db, integration.id, true)
-        await recordAudit(db, audit, 'integration.write.enable', [integration.id])
-        return writable
-      })
-      wake(created.id)
-      return created
+      typedCredential(input.kind, input.credential)
+      return createConnection(input, audit, allowDeviceControl)
     },
     async update(id: string, input: IntegrationUpdate, audit: AuditActor) {
       const current = await readIntegrationConfiguration(pool, id)
       const { credential } = input
+      if (credential !== undefined) typedCredential(input.kind, credential)
       if (credential !== undefined) return reconfigure(id, current, { ...input, credential }, audit, 'integration.update')
       if (current.kind === 'http-json' || input.kind !== current.kind) throw new V1Problem(409, 'PROVIDER_CHANGED', 'Conflict')
       // The stored credential is never sent to a new endpoint: a new address needs the credential again.
@@ -718,6 +834,7 @@ export function createIntegrationLifecycle(
     async rotate(id: string, credential: string, audit: AuditActor) {
       const current = await readIntegrationConfiguration(pool, id)
       if (current.kind === 'http-json') throw new V1Problem(409, 'CONNECTOR_CONFIGURATION_REQUIRED', 'Conflict')
+      typedCredential(current.kind, credential)
       return reconfigure(id, current, { name: current.name, endpoint: current.endpoint, kind: current.kind, credential },
         audit, 'integration.credential')
     },
@@ -727,10 +844,12 @@ export function createIntegrationLifecycle(
       wake(id)
     },
     async retire(id: string, audit: AuditActor) {
+      const current = await readIntegrationConfiguration(pool, id).catch(() => undefined)
       await auditedChange(pool, audit, 'integration.retire', [id], db => retireIntegration(db, id))
       observations.forget(id)
       rejected.delete(id)
       omittedSensors.delete(id)
+      if (current) revokeReplaced(current.kind, id, current.endpoint, current.secretEnvelope)
       changed(id)
       wake(id)
     },

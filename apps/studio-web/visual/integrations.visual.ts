@@ -52,7 +52,9 @@ async function mockIntegrations(page: Page) {
       { at: "2026-12-15T00:41:30Z", level: "info", message: "Stop 59009: 6 services" },
     ],
   }
-  const state = { unavailable: false, runtime: runtime as Record<string, unknown>, installed: [] as unknown[], tests: [] as Record<string, unknown>[], addressTests: [] as Record<string, unknown>[], testRequests: 0, addRequests: 0, parts: false, updates: [] as Record<string, unknown>[] }
+  const state = { unavailable: false, runtime: runtime as Record<string, unknown>, installed: [] as unknown[], tests: [] as Record<string, unknown>[], addressTests: [] as Record<string, unknown>[], testRequests: 0, addRequests: 0, parts: false, updates: [] as Record<string, unknown>[], signIns: [] as Record<string, unknown>[] }
+  // Cabin signed in with Home Assistant; Home uses a long-lived access token.
+  const signedIn: Record<string, boolean> = { [incumbent]: false, [cabin]: true }
   const endpoints: Record<string, string> = { [incumbent]: "http://192.168.1.20:8123", [cabin]: "https://cabin.example", [weather]: "wss://weather.example/haku",
     [garage]: "wss://garage.example/haku",
     [buses]: "haku-runtime://satorusaka.sgbus" }
@@ -82,6 +84,13 @@ async function mockIntegrations(page: Page) {
         : body.kind === "home-assistant" ? { result: "reachable", address: new URL(body.endpoint).host, detail: "Home Assistant 2026.12.1" }
           : { result: "reachable", address: new URL(body.endpoint).host })
     }
+    if (path === "/integrations/home-assistant/sign-in") {
+      const body = route.request().postDataJSON()
+      state.signIns.push(body)
+      const login = new URL("/auth/authorize", body.endpoint)
+      login.search = new URLSearchParams({ response_type: "code", client_id: "https://haku.example/", redirect_uri: "https://haku.example/api/v1/integrations/home-assistant/oauth/callback", state: "s" }).toString()
+      return ok({ authorizeUrl: login.href })
+    }
     if (path === "/integrations" && method === "POST") {
       const body = route.request().postDataJSON()
       state.tests.push(body)
@@ -98,7 +107,8 @@ async function mockIntegrations(page: Page) {
     const item = [...list, ...hidden].find(row => path.startsWith(`/integrations/${row.id}`))
     if (!item) return failure(404, "NOT_FOUND")
     if (path.endsWith("/connection")) {
-      return item.kind === "http-json" ? failure(404, "NOT_FOUND") : ok({ id: item.id, name: item.name, kind: item.kind, endpoint: endpoints[item.id] })
+      return item.kind === "http-json" ? failure(404, "NOT_FOUND") : ok({ id: item.id, name: item.name, kind: item.kind, endpoint: endpoints[item.id],
+        ...item.kind === "home-assistant" ? { signedIn: signedIn[item.id] ?? false } : {} })
     }
     if (path === `/integrations/${item.id}` && method === "PUT") {
       const body = route.request().postDataJSON()
@@ -295,6 +305,73 @@ test("Home Assistant connections can be renamed and moved to a new address", asy
   expect(state.updates.at(-1)).toEqual({ kind: "home-assistant", name: "Home Assistant · Flat", endpoint: "https://ha.flat.example", credential: "fixture-token" })
   await expect(page.getByText("https://ha.flat.example")).toBeVisible()
   await expect(page.getByRole("button", { name: "Rotate token" })).toBeVisible()
+})
+
+test("Home Assistant signs in on its own login page by default, with a long-lived token as the fallback", async ({ page }, info) => {
+  const state = await mockIntegrations(page)
+  // Plays the Owner's Home Assistant: the browser leaves Studio for its login page.
+  const logins: string[] = []
+  await page.route("https://homeassistant.local:8123/**", route => {
+    logins.push(route.request().url())
+    return route.fulfill({ status: 200, contentType: "text/html", body: "<title>Login</title><p>Login</p>" })
+  })
+  await page.goto("integrations/new")
+  await page.getByRole("button", { name: "Add Home Assistant" }).click()
+  const dialog = page.getByRole("dialog", { name: "Connect Home Assistant" })
+  await expect(dialog.getByLabel("Long-lived access token")).toHaveCount(0)
+  await expect(dialog.getByText("You’ll sign in on your Home Assistant, then come back here.")).toBeVisible()
+  await dialog.getByRole("textbox", { name: "Base URL" }).fill("https://homeassistant.local:8123")
+  await dialog.getByRole("button", { name: "Test Base URL" }).click()
+  await expect(dialog.getByText("Haku reached Home Assistant 2026.12.1 at homeassistant.local:8123.")).toBeVisible()
+  await capture(page, info, "K15a-home-assistant-sign-in")
+
+  // The token stays one click away.
+  await dialog.getByRole("button", { name: "Use a long-lived access token instead" }).click()
+  await expect(dialog.getByLabel("Long-lived access token")).toBeVisible()
+  await expect(dialog.getByRole("button", { name: "Add integration" })).toBeVisible()
+  await capture(page, info, "K15b-home-assistant-token-fallback")
+  await dialog.getByRole("button", { name: "Sign in with Home Assistant instead" }).click()
+
+  await dialog.getByRole("textbox", { name: /^Name/ }).fill("Home Assistant · Loft")
+  await dialog.getByRole("button", { name: "Sign in with Home Assistant" }).click()
+  await page.waitForURL(/homeassistant\.local:8123\/auth\/authorize/)
+  expect(state.signIns.at(-1)).toEqual({ endpoint: "https://homeassistant.local:8123", name: "Home Assistant · Loft", allowDeviceControl: true })
+  expect(new URL(logins[0]).searchParams.get("client_id")).toBe("https://haku.example/")
+
+  // Back without a connection: the form reopens as it was, saying what happened.
+  await page.goto("integrations/new?homeAssistant=OAUTH_DENIED&providerError=access_denied")
+  const back = page.getByRole("dialog", { name: "Connect Home Assistant" })
+  await expect(back.getByRole("alert")).toContainText("Home Assistant didn’t sign you in (access_denied). Try again.")
+  await expect(back.getByRole("textbox", { name: "Base URL" })).toHaveValue("https://homeassistant.local:8123")
+  await expect(back.getByRole("textbox", { name: /^Name/ })).toHaveValue("Home Assistant · Loft")
+  await expect(page).toHaveURL(/integrations\/new$/)
+  await capture(page, info, "K15c-home-assistant-sign-in-denied")
+})
+
+test("a signed-in Home Assistant connection says so, and signs in again instead of rotating a token", async ({ page }, info) => {
+  const state = await mockIntegrations(page)
+  await page.route(/^https:\/\/cabin\.example(:8123)?\/auth\//, route => route.fulfill({ status: 200, contentType: "text/html", body: "<title>Login</title>" }))
+  await page.goto(`integrations/${cabin}?homeAssistant=signed-in`)
+  await expect(page.getByText("Signed in with Home Assistant. Haku keeps the sign-in until you revoke it in your Home Assistant profile.")).toBeVisible()
+  await expect(page.getByText("Signed in with Home Assistant", { exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Rotate token" })).toHaveCount(0)
+  await capture(page, info, "K15d-home-assistant-signed-in")
+
+  // Editing keeps the sign-in for a rename; a new address signs in again there.
+  await page.getByRole("button", { name: "Edit connection" }).click()
+  const dialog = page.getByRole("dialog", { name: "Edit connection" })
+  await expect(dialog.getByLabel("Long-lived access token")).toHaveCount(0)
+  await dialog.getByRole("textbox", { name: "Base URL" }).fill("https://cabin.example:8123")
+  await expect(dialog.getByRole("button", { name: "Sign in with Home Assistant" })).toBeVisible()
+  await capture(page, info, "K15e-home-assistant-edit-sign-in")
+  await dialog.getByRole("button", { name: "Sign in with Home Assistant" }).click()
+  await page.waitForURL(/cabin\.example:8123\/auth\/authorize/)
+  expect(state.signIns.at(-1)).toEqual({ endpoint: "https://cabin.example:8123", name: "Home Assistant · Cabin", integrationId: cabin, allowDeviceControl: false })
+
+  await page.goto(`integrations/${cabin}`)
+  await page.getByRole("button", { name: "Sign in again" }).click()
+  await page.waitForURL(/cabin\.example\/auth\/authorize/)
+  expect(state.signIns.at(-1)).toEqual({ endpoint: "https://cabin.example", name: "Home Assistant · Cabin", integrationId: cabin, allowDeviceControl: false })
 })
 
 /** Review screenshots for the owner, outside the baselines, when HAKU_REVIEW_SHOTS names a folder. */
