@@ -71,6 +71,19 @@ function response(raw) {
   return Object.freeze({ status: r.status, ok: r.status >= 200 && r.status < 300, headers: r.headers,
     text: async () => r.body, json: async () => JSON.parse(r.body) });
 }
+function encode(data) {
+  if (data == null) return {};
+  if (typeof data === 'string') return { text: data };
+  if (data instanceof ArrayBuffer) data = new Uint8Array(data);
+  if (ArrayBuffer.isView(data)) return { bytes: Array.from(new Uint8Array(data.buffer, data.byteOffset, data.byteLength)) };
+  return { text: String(data) };
+}
+const decode = r => r.bytes ? new Uint8Array(r.bytes) : r.text;
+async function connection(request) {
+  const r = JSON.parse(await host.connection(JSON.stringify(request)));
+  if (r.error) throw new Error(r.error);
+  return r;
+}
 const ctx = {
   fetch: async (url, init = {}) => response(await host.fetch(JSON.stringify({ url: String(url), method: String(init.method || 'GET'),
     headers: init.headers || {}, body: init.body == null ? null : String(init.body) }))),
@@ -82,6 +95,20 @@ const ctx = {
     set: async (key, value) => { const r = await host.store(JSON.stringify({ op: 'set', key: String(key), value: JSON.stringify(value) })); if (r) throw new Error(JSON.parse(r).error) },
     delete: async key => { await host.store(JSON.stringify({ op: 'delete', key: String(key) })) },
   }),
+  connections: Object.freeze({
+    open: (name, url, options = {}) => connection({ op: 'open', name: String(name), url: String(url), headers: options.headers || {},
+      protocols: options.protocols || [], subscribe: options.subscribe || [],
+      username: options.username == null ? undefined : String(options.username), password: options.password == null ? undefined : String(options.password) }),
+    send: (name, data) => connection({ op: 'send', name: String(name), ...encode(data) }),
+    publish: (name, topic, data, options = {}) => connection({ op: 'publish', name: String(name), topic: String(topic), ...encode(data), retain: options.retain === true }),
+    subscribe: (name, topics) => connection({ op: 'subscribe', name: String(name), topics: [].concat(topics).map(String) }),
+    close: name => connection({ op: 'close', name: String(name) }),
+  }),
+  exchange: async (url, data, options = {}) => {
+    const r = await connection({ op: 'exchange', url: String(url), ...encode(data), until: options.until == null ? undefined : String(options.until),
+      maxBytes: options.maxBytes, timeoutMs: options.timeoutMs, binary: options.binary === true });
+    return Object.freeze({ data: decode(r), complete: r.complete });
+  },
   log: (level, message) => host.log(String(level), String(message)),
   now: () => Math.floor(Date.now() / 1000) * 1000,
 };
@@ -92,7 +119,16 @@ globalThis.__call = async (name, args, data) => {
   const module = globalThis.__module;
   const handler = module && module[name];
   if (typeof handler !== 'function') throw new Error('The module has no ' + name + ' handler');
-  const value = await handler(ctx, ...JSON.parse(args));
+  let parsed = JSON.parse(args);
+  if (name === 'message') parsed = [parsed[0].map(event => {
+    const out = { connection: event.connection, type: event.type };
+    if (event.topic !== undefined) out.topic = event.topic;
+    if (event.reason !== undefined) out.reason = event.reason;
+    if (event.dropped !== undefined) out.dropped = event.dropped;
+    if (event.text !== undefined || event.bytes !== undefined) out.data = decode(event);
+    return Object.freeze(out);
+  })];
+  const value = await handler(ctx, ...parsed);
   return value === undefined ? 'null' : JSON.stringify(value);
 };
 `
@@ -105,7 +141,7 @@ function installHost() {
     fn.dispose()
   }
   // Async host calls hand back a QuickJS promise, resolved when the server answers.
-  const asyncCall = (kind: 'fetch' | 'store') => (payload: QuickJSHandle) => {
+  const asyncCall = (kind: 'fetch' | 'store' | 'connection') => (payload: QuickJSHandle) => {
     const callId = current
     if (callId === null) throw new Error('Host calls are only allowed during a call.')
     const id = nextRequest++
@@ -117,6 +153,7 @@ function installHost() {
   }
   define('fetch', asyncCall('fetch'))
   define('store', asyncCall('store'))
+  define('connection', asyncCall('connection'))
   define('secret', key => vm.newString(`⁣haku-secret:${nonce}:${vm.getString(key).slice(0, 32)}⁣`))
   define('log', (level, message) => { log(vm.getString(level), vm.getString(message)) })
   vm.setProp(vm.global, '__host', host)

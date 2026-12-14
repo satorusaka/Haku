@@ -25,10 +25,12 @@ export const defaultRunnerLimits: RunnerLimits = {
   responseBytes: 2 * 1024 * 1024, requestMs: 10_000, inFlight: 4, burst: 300, perMinute: 600,
 }
 
+export type RunnerHandler = 'catalog' | 'refresh' | 'invoke' | 'message'
+
 /** Messages from the server to a runner. */
 export type RunnerRequest =
   | { type: 'load'; code: string; limits: RunnerLimits; nonce: string }
-  | { type: 'call'; id: string; handler: 'catalog' | 'refresh' | 'invoke'; args: unknown[]; data: unknown; cpuMs: number }
+  | { type: 'call'; id: string; handler: RunnerHandler; args: unknown[]; data: unknown; cpuMs: number }
   | { type: 'reply'; id: number; payload: string }
   | { type: 'memory' }
 
@@ -38,6 +40,6 @@ export type RunnerReply =
   | { type: 'loaded' }
   | { type: 'fatal'; message: string }
   | { type: 'log'; level: 'debug' | 'info' | 'warn' | 'error'; message: string }
-  | { type: 'fetch' | 'store'; id: number; payload: string }
+  | { type: 'fetch' | 'store' | 'connection'; id: number; payload: string }
   | { type: 'result'; id: string; cpuMs: number; wallMs: number; value?: unknown; error?: string }
   | { type: 'memory'; rss: number; engineBytes: number }

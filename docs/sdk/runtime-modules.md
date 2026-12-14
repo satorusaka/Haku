@@ -33,7 +33,7 @@ The registry's `runtime` block has the planned manifest shape. The connection gi
 | Field | Meaning |
 | --- | --- |
 | `network` | Public host names the module may reach, over HTTPS on port 443 only. DNS answers in private or reserved ranges are refused, and the checked address is the one Haku connects to. |
-| `local` | Home-network devices: `{ "setting", "protocols", "purpose" }`. The Owner types the device's address in that setting. Haku allows only that origin, over `http` or `https`. Loopback, link-local and Haku's own database and origin are refused, whatever the Owner types. |
+| `local` | Home-network devices: `{ "setting", "protocols", "ports", "topics", "purpose" }`. The Owner types the device's address in that setting, as a URL (`https://nas.lan`) or a bare `host[:port]`, which takes the first protocol. Haku allows only that host, on the protocols listed (`http`, `https`, `ws`, `wss`, `mqtt`, `mqtts`, `tcp`, `udp`) and on the port typed or one in `ports`. An MQTT device lists the topic filters it may subscribe and publish to in `topics`. Loopback, link-local and Haku's own database and origin are refused, whatever the Owner types. |
 | `household` | `none`, `coarse` (rounded to about 1 km) or `precise`. |
 | `settings` | The extension's adapter settings the module receives. A `secret` setting reaches the module only as a handle, and `sendTo` lists the hosts, or `local:<setting>` devices, that may receive its value. |
 | `storageBytes` | The quota for `ctx.store` in bytes of JSON, at most 16 MiB (default 1 MiB). |
@@ -60,6 +60,8 @@ globalThis.__module = {
   async refresh(ctx, keys) { return keys.map(key => ({ key, capability: 'satorusaka.sgbus.arrivals.v1', value: { /* report */ } })) },
   // Optional, with actions: true. Returns 'accepted' or 'declined'.
   async invoke(ctx, { key, capability, action, args }) { return 'accepted' },
+  // Optional. What happened on the module's connections, in order, up to 50 events a call. Returns reports, as refresh does.
+  async message(ctx, events) { return [] },
 }
 ```
 
@@ -71,7 +73,17 @@ globalThis.__module = {
 
 `ctx.store` keeps JSON values under keys of 1 to 128 characters. For a saved connection, Haku encrypts each value (AES-256-GCM, with a key derived from the server's primary key) and saves it in the database before the write resolves, so it survives restarts and reconnects. It is deleted when the connection is deleted. A connection test gets an empty store that is thrown away afterwards. Use it for session tokens, cursors and caches, not for history.
 
-Limits per call: 2 s of CPU for `catalog`, 250 ms for `refresh` and `invoke`, 15 s of wall time, and a 256 KiB result. The engine has a 48 MB memory cap and a 192 KB stack. Results become adapter frames and pass the same checks as an external adapter's: catalog limits, capability report schemas, and staleness. After 5 failed refreshes in a row, the connection goes offline and Haku retries it with backoff.
+### Connections and exchanges
+
+For devices that push updates or speak their own protocol (HAK-208, HAK-209), Haku holds the socket and the module sees messages:
+
+- `ctx.connections.open(name, url, { headers, protocols, subscribe, username, password })` opens a `ws`, `wss`, `mqtt` or `mqtts` connection to a declared device. Haku keeps it open and reconnects with backoff (1 s to 60 s), resubscribing MQTT topics. Up to 4 connections a module.
+- `ctx.connections.send(name, data)` sends a WebSocket message. `ctx.connections.publish(name, topic, data, { retain })` publishes at QoS 0 on a declared topic, and `ctx.connections.subscribe(name, topics)` adds declared topic filters. `ctx.connections.close(name)` closes one.
+- `ctx.exchange(url, data, { until, maxBytes, timeoutMs, binary })` sends to a `tcp://` or `udp://` device and returns `{ data, complete }`. TCP reads until the `until` text, the device closes, `maxBytes` (64 KiB by default, at most 1 MiB) or the time limit; UDP returns the first datagram. This covers NUT on port 3493 or an SNMP read on port 161.
+
+Data is a string or bytes (`Uint8Array`). Secret handles are replaced in text data, headers, and MQTT usernames and passwords, under the same `sendTo` rules; put a secret in text, because Haku can't rewrite a binary message without breaking its lengths. Each open, send, publish and exchange counts against the request rate. Messages from a device are at most 256 KiB, and arrive at `message(ctx, events)` as `{ connection, type, topic?, data?, reason? }` with `type` one of `open`, `message`, `closed` (with the reason; Haku is reconnecting) or `dropped` (how many messages Haku dropped because the module fell behind; it keeps up to 500). A `wss` or `mqtts` device with a self-signed certificate needs its fingerprint trusted, and Haku checks it before sending anything, the same as for `https`.
+
+Limits per call: 2 s of CPU for `catalog`, 250 ms for `refresh`, `invoke` and `message`, 15 s of wall time, and a 256 KiB result. The engine has a 48 MB memory cap and a 192 KB stack. Results become adapter frames and pass the same checks as an external adapter's: catalog limits, capability report schemas, and staleness. After 5 failed refreshes in a row, the connection goes offline and Haku retries it with backoff.
 
 ## Web-standard globals
 

@@ -9,6 +9,7 @@ import { AdapterEndpointError } from '../adapter-socket.ts'
 import type { AdapterContext, AdapterSessionOutcome, AdapterSessionUpdate } from '../external-session.ts'
 import { startRunner } from './host.ts'
 import type { Runner } from './host.ts'
+import type { ConnectionEvent } from './connections.ts'
 import type { RuntimeModuleRegistry } from './registry.ts'
 import type { RuntimeStore } from './store.ts'
 
@@ -16,6 +17,9 @@ import type { RuntimeStore } from './store.ts'
 const breakerFailures = 5
 /** Keys per `refresh` call, so one call stays inside its CPU budget. */
 const keysPerCall = 20
+/** Connection events per `message` call, and the most Haku queues while the module catches up. */
+const eventsPerCall = 50
+const eventQueue = 500
 const frameKinds = new Set(['catalog', 'observations', 'baseline.end', 'result', 'ready'])
 
 export type RuntimeOptions = {
@@ -65,12 +69,61 @@ export async function connectRuntimeModule(
   let baseline = false
   let runner: Runner | undefined
   const saved = connection.persistent ? options.runtimeStore : undefined
+  const events: ConnectionEvent[] = []
+  let dropped = 0
+  let delivering = false
+  let emitting: Promise<unknown> = Promise.resolve()
 
-  async function emit(frame: Record<string, unknown>) {
-    signal.throwIfAborted()
-    if (!frameKinds.has(String(frame.type))) throw new AdapterProtocolError('Unknown frame.')
-    const update = ingress.accept(Buffer.from(JSON.stringify({ v: 1, generation, seq: ++seq, ...frame })))
-    if (update && update.type !== 'ping' && update.type !== 'pong') await onUpdate(update as AdapterSessionUpdate, signal)
+  /** Frames go to the ingress one at a time, in order, whichever handler produced them. */
+  function emit(frame: Record<string, unknown>) {
+    const next = emitting.then(async () => {
+      signal.throwIfAborted()
+      if (!frameKinds.has(String(frame.type))) throw new AdapterProtocolError('Unknown frame.')
+      const update = ingress.accept(Buffer.from(JSON.stringify({ v: 1, generation, seq: ++seq, ...frame })))
+      if (update && update.type !== 'ping' && update.type !== 'pong') await onUpdate(update as AdapterSessionUpdate, signal)
+    })
+    emitting = next.catch(() => {})
+    return next
+  }
+
+  async function report(value: unknown) {
+    if (value == null) return
+    const items = observations(value)
+    for (let index = 0; index < items.length; index += adapterV1BatchSize) {
+      await emit({ type: 'observations', observations: items.slice(index, index + adapterV1BatchSize) })
+    }
+  }
+
+  /** Queues what happened on a connection. The oldest messages give way when the module falls behind. */
+  function queue(event: ConnectionEvent) {
+    events.push(event)
+    while (events.length > eventQueue) {
+      const at = events.findIndex(entry => entry.type === 'message')
+      events.splice(at < 0 ? 0 : at, 1)
+      dropped++
+    }
+    void deliver()
+  }
+
+  /** Hands queued events to the module's `message` handler in batches, one call at a time, after the baseline. */
+  async function deliver() {
+    if (delivering || !baseline) return
+    delivering = true
+    try {
+      while (events.length && !signal.aborted) {
+        const batch = events.splice(0, eventsPerCall)
+        if (dropped) {
+          batch.unshift({ connection: '*', type: 'dropped', dropped })
+          dropped = 0
+        }
+        const result = await runner!.call('message', [batch])
+        // A bad answer to one batch is the module's problem, not the connection's: count it and go on.
+        if (!result.error) await report(result.value).catch(error => {
+          if (!(error instanceof RuntimeModuleError)) throw error
+          connection.onRejected?.(1)
+        })
+      }
+    } catch { lifetime.abort() } finally { delivering = false }
   }
 
   function observations(value: unknown): Observation[] {
@@ -98,10 +151,7 @@ export async function connectRuntimeModule(
         failed = true
         continue
       }
-      const items = observations(result.value)
-      for (let index = 0; index < items.length; index += adapterV1BatchSize) {
-        await emit({ type: 'observations', observations: items.slice(index, index + adapterV1BatchSize) })
-      }
+      await report(result.value)
     }
     return !failed
   }
@@ -113,7 +163,7 @@ export async function connectRuntimeModule(
       runner = await startRunner({
         code: definition.code, runtime: definition.runtime, values: connection.context?.settings ?? {},
         household: connection.context?.household ?? null, trustedCertificates: definition.trustedCertificates,
-        reservedHosts: options.runtimeReservedHosts, store, persist, ...options.runtimeTesting,
+        reservedHosts: options.runtimeReservedHosts, store, persist, onConnectionEvent: queue, ...options.runtimeTesting,
       })
       signal.throwIfAborted()
       const listed = await runner.call('catalog', [])
@@ -133,6 +183,7 @@ export async function connectRuntimeModule(
       await refresh(keys)
       await emit({ type: 'baseline.end', snapshotId })
       baseline = true
+      void deliver()
       let failures = 0
       const intervalMs = options.runtimeTesting?.refreshMs ?? definition.runtime.refreshSeconds * 1000
       const exited = runner.stopped.then(() => { throw new RuntimeModuleError('The runner stopped.') })
