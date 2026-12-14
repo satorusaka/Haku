@@ -31,8 +31,10 @@ export async function startRunner(options: {
   household: { latitude: number; longitude: number; timeZone: string } | null
   trustedCertificates?: Record<string, string>
   reservedHosts?: ReadonlySet<string>
-  /** Kept by the caller so the module's cache survives a restart of its runner. */
+  /** The module's stored entries, kept by the caller so they survive a restart of its runner. */
   store?: RunnerStore
+  /** Saves an entry, or deletes it when the value is null, before the module hears it succeeded. */
+  persist?: (key: string, value: string | null) => Promise<void>
   limits?: RunnerLimits
   onLog?: (level: string, message: string) => void
   /** Tests only. */
@@ -74,7 +76,7 @@ export async function startRunner(options: {
   child.on('message', (message: RunnerReply) => {
     void (async () => {
       if (message.type === 'fetch') send({ type: 'reply', id: message.id, payload: await broker.fetch(message.payload) })
-      else if (message.type === 'store') send({ type: 'reply', id: message.id, payload: storeOperation(store, message.payload, options.runtime.storageBytes) })
+      else if (message.type === 'store') send({ type: 'reply', id: message.id, payload: await storeOperation(store, message.payload, options.runtime.storageBytes, options.persist) })
       else if (message.type === 'log') options.onLog?.(message.level, message.message)
       else if (message.type === 'result') {
         pending.get(message.id)?.(message)
@@ -137,18 +139,27 @@ function grantedHousehold(precision: RuntimeDeclaration['household'], place: { l
   return { latitude: Math.round(place.latitude * 100) / 100, longitude: Math.round(place.longitude * 100) / 100, timeZone: place.timeZone }
 }
 
-function storeOperation(store: RunnerStore, payload: string, quota: number) {
+const entryBytes = (key: string, value: string) => Buffer.byteLength(key) + Buffer.byteLength(value)
+
+async function storeOperation(store: RunnerStore, payload: string, quota: number, persist?: (key: string, value: string | null) => Promise<void>) {
   const operation = JSON.parse(payload) as { op: string; key: string; value?: string }
-  const key = String(operation.key).slice(0, 128)
+  const key = String(operation.key)
+  if (!key || key.length > 128) return operation.op === 'get' ? '' : JSON.stringify({ error: 'A store key is 1 to 128 characters.' })
   if (operation.op === 'get') return store.get(key) ?? ''
-  if (operation.op === 'delete') {
-    store.delete(key)
+  try {
+    if (operation.op === 'delete') {
+      if (store.has(key)) await persist?.(key, null)
+      store.delete(key)
+      return ''
+    }
+    if (operation.op !== 'set' || typeof operation.value !== 'string') return JSON.stringify({ error: 'Unknown store operation.' })
+    let used = 0
+    for (const [name, value] of store) if (name !== key) used += entryBytes(name, value)
+    if (used + entryBytes(key, operation.value) > quota) return JSON.stringify({ error: `The extension's storage is full (${quota} bytes).` })
+    await persist?.(key, operation.value)
+    store.set(key, operation.value)
     return ''
+  } catch {
+    return JSON.stringify({ error: 'Haku could not save to the extension\'s storage.' })
   }
-  if (operation.op !== 'set' || typeof operation.value !== 'string') return JSON.stringify({ error: 'Unknown store operation.' })
-  let used = 0
-  for (const [name, value] of store) if (name !== key) used += name.length + value.length
-  if (used + key.length + operation.value.length > quota) return JSON.stringify({ error: `The extension's storage is full (${quota} bytes).` })
-  store.set(key, operation.value)
-  return ''
 }

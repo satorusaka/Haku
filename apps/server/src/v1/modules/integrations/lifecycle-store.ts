@@ -152,4 +152,6 @@ export async function retireIntegration(db: PoolClient, id: string) {
   await db.query(`
     UPDATE haku_v1.resources SET retired_at = statement_timestamp() WHERE integration_id = $1 AND retired_at IS NULL
   `, [id])
+  // A runtime module's store goes with its connection (ADR-041).
+  await db.query('DELETE FROM haku_v1.runtime_module_store WHERE integration_id = $1', [id])
 }
