@@ -4,9 +4,11 @@ import { randomBytes } from 'node:crypto'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createBroker } from './broker.ts'
+import { createConnections } from './connections.ts'
+import type { ConnectionEvent } from './connections.ts'
 import type { BrokerOptions } from './broker.ts'
 import { defaultRunnerLimits } from './protocol.ts'
-import type { RunnerLimits, RunnerReply, RunnerRequest } from './protocol.ts'
+import type { RunnerHandler, RunnerLimits, RunnerReply, RunnerRequest } from './protocol.ts'
 import type { RuntimeDeclaration } from './registry.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -37,6 +39,8 @@ export async function startRunner(options: {
   persist?: (key: string, value: string | null) => Promise<void>
   limits?: RunnerLimits
   onLog?: (level: string, message: string) => void
+  /** Receives what happens on the module's WebSocket and MQTT connections. */
+  onConnectionEvent?: (event: ConnectionEvent) => void
   /** Tests only. */
   resolve?: BrokerOptions['resolve']
   ca?: string[]
@@ -48,6 +52,7 @@ export async function startRunner(options: {
     runtime: options.runtime, values: options.values, trustedCertificates: options.trustedCertificates, nonce, limits,
     reservedHosts: options.reservedHosts, resolve: options.resolve, ca: options.ca, route: options.route,
   })
+  const connections = createConnections(broker, limits, event => options.onConnectionEvent?.(event))
   const store = options.store ?? new Map()
   const settings = Object.fromEntries(options.runtime.settings.filter(setting => !setting.secret).map(setting => [setting.key, options.values[setting.key] ?? null]))
   const household = grantedHousehold(options.runtime.household, options.household)
@@ -67,6 +72,7 @@ export async function startRunner(options: {
   }
   child.on('exit', (code, signal) => {
     exited = true
+    connections.closeAll()
     failAll(`The runner stopped (${signal ?? code}).`)
     for (const resolve of waiting.values()) resolve({ type: 'fatal', message: 'The runner stopped.' })
     waiting.clear()
@@ -76,6 +82,7 @@ export async function startRunner(options: {
   child.on('message', (message: RunnerReply) => {
     void (async () => {
       if (message.type === 'fetch') send({ type: 'reply', id: message.id, payload: await broker.fetch(message.payload) })
+      else if (message.type === 'connection') send({ type: 'reply', id: message.id, payload: await connections.handle(message.payload) })
       else if (message.type === 'store') send({ type: 'reply', id: message.id, payload: await storeOperation(store, message.payload, options.runtime.storageBytes, options.persist) })
       else if (message.type === 'log') options.onLog?.(message.level, message.message)
       else if (message.type === 'result') {
@@ -105,16 +112,18 @@ export async function startRunner(options: {
     if (reply.type !== 'loaded') throw new Error(reply.type === 'fatal' ? reply.message : 'The module did not load.')
   } catch (error) {
     child.kill('SIGKILL')
+    connections.closeAll()
     throw error
   } finally { clearTimeout(deadline) }
 
   return {
     broker,
+    connections,
     pid: child.pid,
     get exited() { return exited },
     /** Resolves when the runner process ends for any reason. */
     stopped: new Promise<void>(resolve => { if (exited) resolve(); else onExit = resolve }),
-    call(handler: 'catalog' | 'refresh' | 'invoke', args: unknown[]): Promise<CallResult> {
+    call(handler: RunnerHandler, args: unknown[]): Promise<CallResult> {
       if (exited) return Promise.resolve({ error: 'The runner stopped.', cpuMs: 0, wallMs: 0 })
       const id = `c${nextCall++}`
       const cpuMs = handler === 'catalog' ? limits.catalogCpuMs : limits.callCpuMs
@@ -128,7 +137,10 @@ export async function startRunner(options: {
       const message = await reply
       return message.type === 'memory' ? { rss: message.rss, engineBytes: message.engineBytes } : undefined
     },
-    stop() { child.kill('SIGKILL') },
+    stop() {
+      connections.closeAll()
+      child.kill('SIGKILL')
+    },
   }
 }
 

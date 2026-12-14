@@ -3,6 +3,11 @@ import { dirname, resolve } from 'node:path'
 import { z } from 'zod'
 
 const host = z.string().min(1).max(253).regex(/^(?=.*[a-z])[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/)
+/** An MQTT topic filter: `+` fills one whole level, `#` only the last. */
+export function validTopicFilter(filter: string) {
+  const levels = filter.split('/')
+  return levels.every((level, index) => level === '#' ? index === levels.length - 1 : level === '+' || !/[+#]/.test(level))
+}
 const settingKey = z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/)
 
 /**
@@ -14,7 +19,11 @@ export const runtimeDeclarationSchema = z.strictObject({
   network: z.array(z.strictObject({ host, purpose: z.string().min(1).max(200) })).max(32).default([]),
   local: z.array(z.strictObject({
     setting: settingKey,
-    protocols: z.array(z.enum(['http', 'https'])).min(1),
+    protocols: z.array(z.enum(['http', 'https', 'ws', 'wss', 'mqtt', 'mqtts', 'tcp', 'udp'])).min(1),
+    /** Ports the module may use on the device besides the one the Owner typed, such as 3493 for NUT or 161 for SNMP. */
+    ports: z.array(z.int().min(1).max(65_535)).max(8).default([]),
+    /** MQTT topic filters the module may subscribe and publish to. */
+    topics: z.array(z.string().min(1).max(256).regex(/^[^\u0000]+$/)).max(32).default([]),
     purpose: z.string().min(1).max(200),
   })).max(8).default([]),
   household: z.enum(['none', 'coarse', 'precise']).default('none'),
@@ -27,6 +36,14 @@ export const runtimeDeclarationSchema = z.strictObject({
   storageBytes: z.int().min(0).max(16 * 1024 * 1024).default(1024 * 1024),
   actions: z.boolean().default(false),
 }).superRefine((runtime, context) => {
+  runtime.local.forEach((device, index) => {
+    const mqtt = device.protocols.some(protocol => protocol === 'mqtt' || protocol === 'mqtts')
+    if (device.topics.length && !mqtt) context.addIssue({ code: 'custom', path: ['local', index, 'topics'], message: 'Only an mqtt device has topics.' })
+    if (mqtt && !device.topics.length) context.addIssue({ code: 'custom', path: ['local', index, 'topics'], message: 'An mqtt device declares its topics.' })
+    device.topics.forEach((topic, at) => {
+      if (!validTopicFilter(topic)) context.addIssue({ code: 'custom', path: ['local', index, 'topics', at], message: `${topic} is not a valid topic filter.` })
+    })
+  })
   const destinations = new Set([...runtime.network.map(entry => entry.host), ...runtime.local.map(device => `local:${device.setting}`)])
   runtime.settings.forEach((setting, index) => {
     if (!setting.secret && setting.sendTo.length) context.addIssue({ code: 'custom', path: ['settings', index, 'sendTo'], message: 'Only a secret setting has sendTo.' })
