@@ -18,7 +18,7 @@ export function accessRating(manifest: Manifest) {
   if (runtime.network.length) labels.push("Internet")
   if (runtime.location) labels.push(runtime.location.precision === "precise" ? "Exact location" : "Approximate location")
   if (runtime.local.length) labels.push("Home network")
-  if (runtime.actions) labels.push("Controls devices")
+  if (runtime.actions) labels.push("Widget actions")
   return labels
 }
 
@@ -72,7 +72,7 @@ export function RuntimePermissions({ manifest }: { manifest: Manifest }) {
       {Object.entries(runtime.sendTo).map(([key, targets]) => <Line key={key}>
         Sends your <strong>{settings.get(key) ?? key}</strong> only to {list(targets.map(destination))}
       </Line>)}
-      {runtime.actions && <Line>Can <strong>control devices</strong> when someone uses its widgets</Line>}
+      {runtime.actions && <Line>Responds when someone uses its <strong>widgets’ controls</strong>, such as play or a switch</Line>}
       <Line>Checks for new data every {runtime.refreshSeconds} seconds and stores up to <strong>{bytes(runtime.storageBytes)}</strong> on this server</Line>
     </ul>
     <p className="mt-2 text-sm text-haku-secondary">Haku runs it in a sandbox and refuses anything not listed here.</p>

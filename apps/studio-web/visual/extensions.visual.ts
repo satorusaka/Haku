@@ -291,7 +291,7 @@ test("once the notice was seen, an extension that runs code goes straight to its
 test("an update asks again only when it adds permissions (HAK-213)", async ({ page }, info) => {
   await mockExtensions(page, { busWidening: [
     { kind: "host", text: "Connects to api.example-transit.net" },
-    { kind: "actions", text: "Controls devices when someone uses its widgets" },
+    { kind: "actions", text: "Responds when someone uses its widgets’ controls, such as play or a switch" },
   ] })
   await page.goto("extensions?tab=installed")
   const table = page.getByRole("table", { name: "Installed extensions" })
@@ -299,7 +299,7 @@ test("an update asks again only when it adds permissions (HAK-213)", async ({ pa
   await page.getByRole("menuitem", { name: "Update to 1.1.0" }).click()
   const update = page.getByRole("dialog", { name: "Update Bus arrivals to 1.1.0?" })
   const added = update.getByRole("region", { name: "New in 1.1.0" })
-  await expect(added.getByRole("listitem")).toHaveText(["Connects to api.example-transit.net", "Controls devices when someone uses its widgets"])
+  await expect(added.getByRole("listitem")).toHaveText(["Connects to api.example-transit.net", "Responds when someone uses its widgets’ controls, such as play or a switch"])
   await expect(update.getByRole("button", { name: "Update and allow" })).toBeVisible()
   await capture(page, info, "K8c-runtime-update-widened")
 })

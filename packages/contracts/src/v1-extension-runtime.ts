@@ -108,7 +108,7 @@ export function runtimeWidening(
     const added = destinations.filter(destination => !(before.sendTo[key] ?? []).includes(destination))
     if (added.length) out.push({ kind: 'secret', text: `Sends your ${named(key)} to ${added.map(item => item.startsWith('local:') ? `your ${named(item.slice(6))} device` : item).join(', ')}` })
   }
-  if (after.actions && !before.actions) out.push({ kind: 'actions', text: 'Controls devices when someone uses its widgets' })
+  if (after.actions && !before.actions) out.push({ kind: 'actions', text: 'Responds when someone uses its widgets’ controls, such as play or a switch' })
   if (after.storageBytes > before.storageBytes) out.push({ kind: 'storage', text: `Stores up to ${Math.ceil(after.storageBytes / 1024)} KB` })
   return out
 }

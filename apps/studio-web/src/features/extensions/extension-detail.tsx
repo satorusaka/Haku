@@ -246,7 +246,7 @@ function Overview({ view, repository }: { view: ReleaseView; repository: string 
               ...view.manifest.runtime.network.map(entry => entry.host),
               ...view.manifest.runtime.local.map(() => "a device you enter"),
             ].join(", ") || "Nothing outside Haku"}</DetailRow>
-            <DetailRow label="Writes">{view.manifest.runtime.actions ? "Can control devices from its widgets" : "Nothing · read-only"}</DetailRow>
+            <DetailRow label="Writes">{view.manifest.runtime.actions ? "Responds to its widgets’ controls" : "Nothing · read-only"}</DetailRow>
           </> : <>
             <DetailRow label="Reads">{view.connector
               ? `A service you connect, over HTTP · ${capabilityLabel[view.connector.capability] ?? view.connector.capability}`

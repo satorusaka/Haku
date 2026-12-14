@@ -69,7 +69,7 @@ test('an update asks again only for what it adds (HAK-213)', () => {
     'Uses port 8443 on your NAS address device',
     'Uses your exact location',
     'Sends your API key to your NAS address device',
-    'Controls devices when someone uses its widgets',
+    'Responds when someone uses its widgets’ controls, such as play or a switch',
     'Stores up to 2048 KB',
   ])
 })
