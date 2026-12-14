@@ -2,11 +2,15 @@
 // Node's permission model with an empty environment. It runs the module in QuickJS compiled to WebAssembly and talks
 // to the server over IPC. It holds no secret values, sockets or database access: every request is a message to the
 // server's broker, which decides.
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import variant from '@jitl/quickjs-wasmfile-release-sync'
 import { newQuickJSWASMModuleFromVariant, newVariant } from 'quickjs-emscripten-core'
 import type { QuickJSContext, QuickJSDeferredPromise, QuickJSHandle, QuickJSRuntime } from 'quickjs-emscripten-core'
 import type { RunnerLimits, RunnerReply, RunnerRequest } from './protocol.ts'
 
+// Web-standard globals over ctx (HAK-217), run after the prelude and before the module.
+const globalsSource = readFileSync(new URL('./sandbox-globals.js', import.meta.url), 'utf8')
 const send = (message: RunnerReply) => { process.send?.(message) }
 let vm: QuickJSContext
 let runtime: QuickJSRuntime
@@ -14,8 +18,10 @@ let limits: RunnerLimits
 let nonce = ''
 let nextRequest = 1
 const pendingHost = new Map<number, { deferred: QuickJSDeferredPromise; callId: string }>()
-const calls = new Map<string, { cpuMs: number; budgetMs: number }>()
+const calls = new Map<string, { cpuMs: number; budgetMs: number; started: number }>()
 let current: string | null = null
+/** Promises that can never settle, released when their call ends. */
+let unresolved: { callId: string; deferred: QuickJSDeferredPromise }[] = []
 let sliceStart = 0
 
 function enter(callId: string) {
@@ -80,6 +86,7 @@ const ctx = {
   now: () => Math.floor(Date.now() / 1000) * 1000,
 };
 Object.freeze(ctx);
+globalThis.__ctx = ctx;
 globalThis.__call = async (name, args, data) => {
   callData = JSON.parse(data);
   const module = globalThis.__module;
@@ -114,6 +121,79 @@ function installHost() {
   define('log', (level, message) => { log(vm.getString(level), vm.getString(message)) })
   vm.setProp(vm.global, '__host', host)
   host.dispose()
+  installHelpers()
+}
+
+const urlFields = ['href', 'origin', 'protocol', 'username', 'password', 'host', 'hostname', 'port', 'pathname', 'search', 'hash'] as const
+const hashes: Record<string, string> = { 'SHA-1': 'sha1', 'SHA-256': 'sha256', 'SHA-384': 'sha384', 'SHA-512': 'sha512' }
+const urlJson = (url: URL) => JSON.stringify(Object.fromEntries(urlFields.map(field => [field, url[field]])))
+const byteList = (text: string) => {
+  const list = JSON.parse(text) as unknown
+  if (!Array.isArray(list) || list.length > 4 * 1024 * 1024 || list.some(value => !Number.isInteger(value) || value < 0 || value > 255)) {
+    throw new Error('Expected a list of bytes.')
+  }
+  return Buffer.from(list as number[])
+}
+
+/** Synchronous helpers for the web-standard globals. They compute; none of them reaches outside the runner. */
+function installHelpers() {
+  const helpers = vm.newObject()
+  const define = (name: string, impl: (...args: QuickJSHandle[]) => QuickJSHandle) => {
+    const fn = vm.newFunction(name, impl)
+    vm.setProp(helpers, name, fn)
+    fn.dispose()
+  }
+  define('parseUrl', (input, base, hasBase) => {
+    const url = vm.dump(hasBase) ? URL.parse(vm.getString(input), vm.getString(base)) : URL.parse(vm.getString(input))
+    return vm.newString(url ? urlJson(url) : JSON.stringify({ error: `Invalid URL: ${vm.getString(input).slice(0, 200)}` }))
+  })
+  define('setUrl', (href, field, value) => {
+    const url = URL.parse(vm.getString(href))
+    const name = vm.getString(field)
+    if (!url || !urlFields.includes(name as typeof urlFields[number]) || name === 'origin') return vm.newString(JSON.stringify({ error: 'Invalid URL' }))
+    if (name === 'href') {
+      const next = URL.parse(vm.getString(value))
+      return vm.newString(next ? urlJson(next) : JSON.stringify({ error: 'Invalid URL' }))
+    }
+    ;(url as unknown as Record<string, string>)[name] = vm.getString(value)
+    return vm.newString(urlJson(url))
+  })
+  define('digest', (algorithm, data) => {
+    const name = hashes[vm.getString(algorithm)]
+    if (!name) throw new Error('Unsupported digest.')
+    return vm.newString(JSON.stringify([...createHash(name).update(byteList(vm.getString(data))).digest()]))
+  })
+  define('hmac', (algorithm, key, data) => {
+    const name = hashes[vm.getString(algorithm)]
+    if (!name) throw new Error('Unsupported HMAC hash.')
+    return vm.newString(JSON.stringify([...createHmac(name, byteList(vm.getString(key))).update(byteList(vm.getString(data))).digest()]))
+  })
+  define('randomUUID', () => vm.newString(randomUUID()))
+  define('randomBytes', count => vm.newString(JSON.stringify([...randomBytes(Math.min(65536, Math.max(0, Number(vm.dump(count)) | 0)))])))
+  // A timer belongs to the call that set it, and never outlives that call's wall-clock budget.
+  define('sleep', ms => {
+    const callId = current
+    if (callId === null) throw new Error('Timers are only allowed during a call.')
+    const deferred = vm.newPromise()
+    const delay = Math.max(0, Number(vm.dump(ms)) || 0)
+    // A timer due after the call's deadline would never matter: the call ends first and drops it.
+    if (delay >= limits.wallMs - (performance.now() - calls.get(callId)!.started)) {
+      unresolved.push({ callId, deferred })
+      return deferred.handle
+    }
+    const timer = setTimeout(() => {
+      if (!calls.has(callId)) {
+        deferred.dispose()
+        return
+      }
+      deferred.resolve(vm.undefined)
+      pump(callId)
+    }, delay)
+    timer.unref()
+    return deferred.handle
+  })
+  vm.setProp(vm.global, '__helpers', helpers)
+  helpers.dispose()
 }
 
 async function load(code: string, given: RunnerLimits, givenNonce: string) {
@@ -133,9 +213,9 @@ async function load(code: string, given: RunnerLimits, givenNonce: string) {
   })
   vm = runtime.newContext()
   installHost()
-  calls.set('load', { cpuMs: 0, budgetMs: limits.loadCpuMs })
+  calls.set('load', { cpuMs: 0, budgetMs: limits.loadCpuMs, started: performance.now() })
   try {
-    for (const [source, name] of [[prelude, 'prelude.js'], [code, 'module.js']] as const) {
+    for (const [source, name] of [[prelude, 'prelude.js'], [globalsSource, 'globals.js'], [code, 'module.js']] as const) {
       enter('load')
       const result = vm.evalCode(source, name)
       leave()
@@ -150,11 +230,13 @@ async function load(code: string, given: RunnerLimits, givenNonce: string) {
 }
 
 async function call(id: string, handler: string, args: unknown[], data: unknown, budgetMs: number): Promise<RunnerReply> {
-  const record = { cpuMs: 0, budgetMs }
-  calls.set(id, record)
   const started = performance.now()
+  const record = { cpuMs: 0, budgetMs, started }
+  calls.set(id, record)
   const finish = (fields: { value?: unknown; error?: string }): RunnerReply => {
     calls.delete(id)
+    for (const entry of unresolved) if (entry.callId === id) entry.deferred.dispose()
+    unresolved = unresolved.filter(entry => entry.callId !== id)
     return { type: 'result', id, cpuMs: record.cpuMs, wallMs: performance.now() - started, ...fields }
   }
   enter(id)
