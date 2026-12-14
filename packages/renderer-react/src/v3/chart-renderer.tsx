@@ -42,6 +42,7 @@ export function chartSources(chart: V3Chart, resources: Record<string, V3Resourc
   return { sources }
 }
 
+let chartInstances = 0
 const dashes = { solid: undefined, dash: '6 4', dot: '0.5 4' } as const
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
@@ -115,7 +116,9 @@ function layoutChart(chart: V3Chart, sources: Record<string, ChartSourceData>, w
 }
 
 export function ChartRenderer({ chart, resources, now, env, paints: provided = {}, path, limits }: Props) {
-  const id = 'hv3-chart-' + useId().replace(/[^a-zA-Z0-9_-]/g, '_')
+  // useId repeats across separate React roots on one page, so a per-instance number keeps gradient and clip ids unique.
+  const [instance] = useState(() => ++chartInstances)
+  const id = 'hv3-chart-' + instance + '-' + useId().replace(/[^a-zA-Z0-9_-]/g, '_')
   const [ref, size] = useLayoutSize(true)
   // Axis widths depend on glyph metrics, so lay out again once the curated fonts finish loading.
   const [fontGeneration, setFontGeneration] = useState(0)
@@ -226,7 +229,7 @@ export function ChartRenderer({ chart, resources, now, env, paints: provided = {
       })}
       {geometry.empty && <text data-status="empty" x={plot.width / 2} textAnchor="middle" dominantBaseline="middle"
         y={plot.height / 2 + (geometry.shapes.some(s => s.kind === 'rule' && Math.abs(s.y - plot.height / 2) < chrome.lineHeight) ? chrome.lineHeight * 1.2 : 0)}>No readings</text>}
-      {stale && !geometry.empty && <text className="hv3-chart-annotation" data-status="stale" x={0} y={baseline}>Updated {stale}</text>}
+      {stale && !geometry.empty && <text className="hv3-chart-annotation" data-status="stale" x={chrome.yTicks.length ? 0 : chrome.lineHeight * 0.6} y={baseline}>Updated {stale}</text>}
     </g>
   </svg>, { 'data-overflow': chrome.overflow || undefined, 'data-state': state })
 }

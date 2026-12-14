@@ -83,6 +83,14 @@ The chart fills its box and draws once the box is measured (`packages/renderer-r
 - A malformed history report, or one whose unit differs from the y scale's, fails the chart's tile only. An unavailable
   source draws an Unavailable chart; an empty complete window draws an empty plot.
 
+## Text beside a chart
+
+A chart is ordinary content: put it in a stack with text, and give it overlays for corner labels. With layout padding 0 the
+plot runs edge to edge, while padded groups keep their inset. A history input also offers the host's summary of the checked
+report to text: `room.summary.latest`, `room.summary.min`, `room.summary.max` (samples) and `room.summary.total` (the known
+delta subtotal), each null where the kind has none, plus report fields such as `room.field('unit')`. The numbers always
+agree with what the chart draws. See [Indoor glance](../../../examples/widget-v3/glance.ts).
+
 ## Axes, legend and words
 
 The host reserves the legend first, then the value axis, then the time axis, and gives the plot what is left. Text is

@@ -42,6 +42,7 @@ These five draw bounded history (see [Charts](../../docs/sdk/v3/charts.md) and [
 - [Inside and outside](compare.ts) shares one time axis and one value domain between two inputs, with a latest-value legend. Bind **Living room** and **Outside**; outside history stops an hour early.
 - [Energy today](energy.ts) draws 24 hourly buckets at their real edges. The bucket across a meter reset is unknown, and only the current partial hour takes the accent.
 - [Door activity](door.ts) is a 4×1 state lane: known time is the lane, unknown time is hatched, openings are the accent, and the ongoing one ends at the report's cutoff.
+- [Indoor glance](glance.ts) composes a chart with text at 2×2: the latest reading large, the trend edge to edge below it, and the low and high as corner overlays. The three numbers come from the history input's host summary (`room.summary.latest`, `.min`, `.max`), so they always match what the chart draws.
 - [Contributions](contributions.ts) colours a year of days as square cells in 53 Sunday-first weeks, from the synthetic `demo.contributions.v1` capability. Include `--registry examples/widget-v3/dist/registry.json` when checking it.
 
 ## Controls and layout

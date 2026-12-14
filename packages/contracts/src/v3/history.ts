@@ -48,7 +48,11 @@ const common = (kind: HistoryKind): V2ObjectSchema['properties'] => ({
   coverage: { type: 'array', maxItems: historyCaps.spans, items: span() },
   gaps: { type: 'array', maxItems: historyCaps.spans, items: span({ reason: { type: 'string', maxLength: 10, enum: ['outage', 'truncated', 'unknown', 'reset'] } }) },
   asOf: instant, generatedAt: instant, freshUntil: instant, revision: { type: 'string', maxLength: 32 },
+  // Filled in by the host from the checked report (historyDerived), so text can show them; a provider never sends them.
+  summary: { type: 'object', properties: { latest: derivedNumber, min: derivedNumber, max: derivedNumber, total: derivedNumber },
+    required: ['latest', 'min', 'max', 'total'] },
 })
+const derivedNumber: V2ValueSchema = { type: 'number', nullable: true }
 const required = ['kind', 'metric', 'unit', 'zone', 'window', 'resolution', 'maxItems', 'coverage', 'gaps', 'asOf', 'generatedAt', 'freshUntil', 'revision']
 const contract = (kind: HistoryKind, list: string, item: V2ObjectSchema): V2CapabilityContract => ({
   report: { type: 'object', properties: { ...common(kind), [list]: { type: 'array', maxItems: historyCaps[kind], items: item } }, required: [...required, list] },
@@ -259,3 +263,12 @@ export function summarizeHistory(report: HistoryReport, now: number): HistorySum
 
 /** Fresh while the server-derived now is before freshUntil. A cached report does not become fresher by being loaded. */
 export const historyFresh = (report: HistoryReport, now: number) => now < historyTime(report.freshUntil)!
+
+/**
+ * Values a widget's text may show from a history input, derived by the host from the checked report: the latest
+ * reading, the low and high (sample and envelope), and the known subtotal (delta). Null where the kind has none.
+ */
+export function historyDerived(report: HistoryReport, now: number) {
+  const summary = summarizeHistory(report, now)
+  return { latest: summary.latest?.value ?? null, min: summary.min?.value ?? null, max: summary.max?.value ?? null, total: summary.knownTotal ?? null }
+}
