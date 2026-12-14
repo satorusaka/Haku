@@ -51,3 +51,18 @@ test('measurement evidence carries per-scene and aggregate declared scene cost',
   assert.ok(tile.total.expandedMarks >= 120)
   assert.deepEqual(declaredGraphics({ manifest: blind, footprint: '9x9' }), { scenes: [], total: null })
 })
+
+test('measurement evidence charges each chart at its negotiated items plus the host chrome limits', async () => {
+  const { declaredGraphics } = await import('../dev/v3/measurement.mjs')
+  const marks = {}
+  for (const [name, footprint] of [['trend', '4x2'], ['trend', '2x2'], ['compare', '4x2'], ['energy', '4x2'], ['door', '4x1'], ['contributions', '4x2']]) {
+    const { default: manifest } = await import(`../../../examples/widget-v3/${name}.ts`)
+    const { scenes: [chart], total } = declaredGraphics({ manifest, footprint })
+    assert.equal(chart.chart, true)
+    assert.deepEqual(total, chart.cost)
+    marks[name + footprint] = [chart.cost.expandedMarks, chart.cost.expandedSegments]
+  }
+  // Trend: area and line at 72 items (the area closes each run, so 144 segments), a labelled rule (2), 48 unknown spans,
+  // and 48 axis marks at 4x2. Door: 12 intervals, 50 lane and cutoff marks, 48 unknown spans and 16 time labels.
+  assert.deepEqual(marks, { trend4x2: [100, 216], trend2x2: [52, 216], compare4x2: [102, 144], energy4x2: [122, 0], door4x1: [126, 0], contributions4x2: [371, 0] })
+})

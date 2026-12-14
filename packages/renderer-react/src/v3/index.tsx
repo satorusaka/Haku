@@ -107,7 +107,8 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
         paints={context.scenePaints} scope={scope} className="hv3-scene" decorative={'$control' in scope || (context.hasClockCaption &&
           typeof node.equivalent==='object' && 'ref' in node.equivalent && node.equivalent.ref==='$clock.shortTime')}/>
     case 'chart':
-      return <ChartRenderer key={key} chart={node} resources={context.resources} now={context.env.now} env={context.env} paints={context.scenePaints} path={path}/>
+      return <ChartRenderer key={key} chart={node} resources={context.resources} now={context.env.now} env={context.env} paints={context.scenePaints} path={path}
+        limits={Object.fromEntries(Object.entries(context.manifest.inputs).flatMap(([alias, input]) => input.history ? [[alias, input.history.maxItems]] : []))}/>
     case 'fitList': {
       const resource = context.resources[node.source.ref.split('.')[0]!]
       return <FittedList key={key} {...{node,scope,path}} env={context.env}

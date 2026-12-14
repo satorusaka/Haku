@@ -1,19 +1,19 @@
 // Draws a chart leaf (HAK-229). The SVG fills its box; geometry comes from chart-geometry.ts once the box is measured,
 // so marks are never placed against a guessed size. Axes, legend and the full description arrive with HAK-230.
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
-import { checkHistory, historyFresh, historyKinds, historyTime, summarizeHistory, type HistoryReport, type V3Chart } from '@haku/contracts/v3'
+import { checkHistory, historyCapabilityKind, historyFresh, historyKinds, historyTime, summarizeHistory, type HistoryReport, type V3Chart } from '@haku/contracts/v3'
 import { chartGeometry, type ChartGeometry, type ChartSourceData } from './chart-geometry.ts'
 import { chooseTimeTicks, chooseValueTicks, clockText, describeChart, formatNumber, type Measure, type TextEnv, type TickLabel } from './chart-text.ts'
 import type { V3Resource } from './model.ts'
 import { defaultPaints, resolvedPaint, useLayoutSize } from './scene-renderer.tsx'
 
-type Props = { chart: V3Chart; resources: Record<string, V3Resource>; now: number; env: TextEnv; paints?: Record<string, string>; path?: string }
+type Props = { chart: V3Chart; resources: Record<string, V3Resource>; now: number; env: TextEnv; paints?: Record<string, string>; path?: string; limits?: Record<string, number> }
 type Resolved = { sources: Record<string, ChartSourceData>; failed?: string; unavailable?: boolean }
 
 const isHistory = (report: Record<string, unknown>) => historyKinds.includes(report.kind as never) && typeof report.window === 'object'
 
 /** Bind each source to its report's list. A malformed history report, or one in another unit, fails this tile only. */
-export function chartSources(chart: V3Chart, resources: Record<string, V3Resource>): Resolved {
+export function chartSources(chart: V3Chart, resources: Record<string, V3Resource>, limits: Record<string, number> = {}): Resolved {
   const sources: Record<string, ChartSourceData> = {}
   for (const [name, { ref }] of Object.entries(chart.sources)) {
     const [alias = '', ...parts] = ref.split('.')
@@ -24,6 +24,9 @@ export function chartSources(chart: V3Chart, resources: Record<string, V3Resourc
     if (isHistory(resource.report)) {
       const checked = checkHistory(resource.report as unknown as HistoryReport)
       if (!checked.report) return { sources, failed: checked.issues[0]?.code ?? 'HISTORY_SHAPE' }
+      // A report of another kind than the bound capability promises is not drawn as if it were.
+      const promised = historyCapabilityKind[(resource as { capability?: string }).capability as keyof typeof historyCapabilityKind]
+      if (promised && checked.report.kind !== promised) return { sources, failed: 'HISTORY_KIND' }
       report = checked.report
       root = report as unknown as Record<string, unknown>
       const unit = chart.scales.y?.kind === 'linear' ? chart.scales.y.unit : undefined
@@ -32,6 +35,8 @@ export function chartSources(chart: V3Chart, resources: Record<string, V3Resourc
     let list: unknown = root
     for (const part of parts) list = list && typeof list === 'object' ? (list as Record<string, unknown>)[part] : undefined
     if (!Array.isArray(list)) return { sources, failed: 'LIST_REQUIRED' }
+    // A report is drawn only within what the widget negotiated, so its declared cost holds; more items fail the tile.
+    if (limits[alias] !== undefined && list.length > limits[alias]) return { sources, failed: 'HISTORY_CAP' }
     sources[name] = { items: list.filter(item => item && typeof item === 'object'), ...(report ? { report } : {}) }
   }
   return { sources }
@@ -109,7 +114,7 @@ function layoutChart(chart: V3Chart, sources: Record<string, ChartSourceData>, w
   return { plot, geometry, xLabels, yTicks, legend, overflow, lineHeight, measure }
 }
 
-export function ChartRenderer({ chart, resources, now, env, paints: provided = {}, path }: Props) {
+export function ChartRenderer({ chart, resources, now, env, paints: provided = {}, path, limits }: Props) {
   const id = 'hv3-chart-' + useId().replace(/[^a-zA-Z0-9_-]/g, '_')
   const [ref, size] = useLayoutSize(true)
   // Axis widths depend on glyph metrics, so lay out again once the curated fonts finish loading.
@@ -122,7 +127,8 @@ export function ChartRenderer({ chart, resources, now, env, paints: provided = {
     void fonts.ready.then(bump)
     return () => fonts.removeEventListener('loadingdone', bump)
   }, [])
-  const resolved = useMemo(() => chartSources(chart, resources), [chart, resources])
+  const limitKey = JSON.stringify(limits ?? {})
+  const resolved = useMemo(() => chartSources(chart, resources, JSON.parse(limitKey)), [chart, resources, limitKey])
   const description = useMemo(() => describeChart(chart, Object.fromEntries(Object.entries(chart.sources).map(([name, { ref: source }]) => {
     const resource = resources[source.split('.')[0]!]
     return [name, { label: resource?.label ?? capital(name), report: resolved.sources[name]?.report }]
