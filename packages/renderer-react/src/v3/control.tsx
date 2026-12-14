@@ -1,0 +1,236 @@
+import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { rangeLimits, stepDomain, type V3Node } from '@haku/contracts/v3'
+import { read, type Scope, type V3Intent, type V3Resource } from './model.ts'
+import { IntentStream, resolvePolicy } from './stream.ts'
+
+type ControlNode = Extract<V3Node,{type:'toggle'|'range'|'stepper'|'button'}>
+type Props = {
+  node: ControlNode
+  scope: Scope
+  resource?: V3Resource
+  onIntent?: (request: V3Intent) => Promise<void>
+  children: (state: Scope, part?:'increment'|'decrement') => ReactNode
+}
+
+export function Control(props: Props) {
+  const { node, resource, scope, onIntent } = props
+  const policy = resolvePolicy(node.policy, resource?.policies?.[node.action.name])
+  const value = read(node.value, scope)
+  const range = node.type === 'range' && (!node.tap || typeof value === 'number' || !!resource?.actions.includes(node.action.name))
+  const limits = node.type==='range' ? rangeLimits(node,scope) : undefined
+  const action = node.type==='range' && !range ? node.tap : node
+  const actual = read(action?.value, scope)
+  const ready = !!(resource?.availability === 'ready' && onIntent && action &&
+    (node.type==='stepper' ? policy && (stepDomain(node,resource.report)?.index(actual) ?? -1)>=0 :
+      node.type === 'button' ? true : range ? limits && policy && typeof actual === 'number' : typeof actual === 'boolean') && resource.actions.includes(action.action.name))
+  // Invalidate both the command stream and all local state when binding or authority changes.
+  return <Surface {...props} key={JSON.stringify([resource?.id,resource?.actions,resource?.minIntervalMs,node.action,policy,range,ready,limits,node.type==='stepper' ? Object.values(node.domain).map(v=>read(v,scope)) : null])}
+    actual={actual} ready={ready} range={range} />
+}
+
+function Surface({node, resource, onIntent, scope, children, actual, ready, range}: Props & {
+  actual:unknown; ready:boolean; range:boolean
+}) {
+  const policy = resolvePolicy(node.policy,resource?.policies?.[node.action.name])
+  const [target,setTarget] = useState<number|boolean|string>()
+  const [commandPending,setCommandPending] = useState(false)
+  const sending = useRef(false)
+  const [draft,setDraft] = useState<number>()
+  const [error,setError] = useState<string>()
+  const drag = useRef<{id:number; start:number; x:number; y:number; initial:number; moved:boolean; sent?:number} | undefined>(undefined)
+  const sink = useRef(onIntent)
+  const stream = useRef<IntentStream | undefined>(undefined)
+  useLayoutEffect(() => { sink.current = onIntent },[onIntent])
+  useLayoutEffect(() => {
+    const queue = new IntentStream(async request => {
+      try { await sink.current!(request) }
+      finally {
+        if (node.type === 'button') {
+          sending.current = false
+          setCommandPending(false)
+        }
+      }
+    }, () => {
+      setTarget(undefined)
+      setDraft(undefined)
+      drag.current = undefined
+      setError('rejected')
+    }, Math.max(0,resource?.minIntervalMs ?? 500))
+    stream.current = queue
+    return () => queue.dispose()
+  }, [resource?.minIntervalMs,node.type])
+  useLayoutEffect(() => {
+    const reported = typeof target === 'boolean' && node.type === 'range' ? read(node.tap?.value,scope) : actual
+    if (reported === target) setTarget(undefined)
+  },[actual,target,node,scope])
+  const send = (value:number|boolean|string, control:Pick<ControlNode,'action'|'arg'> = node) => {
+    if (!control.arg || !ready || !resource?.actions.includes(control.action.name)) return
+    setError(undefined)
+    setTarget(value)
+    stream.current?.queue({input:control.action.input,action:control.action.name,args:{[control.arg]:value}})
+  }
+  const shown = draft ?? (policy?.feedback === 'optimistic' && typeof target === typeof actual ? target : actual)
+  const value = shown ?? null
+  const state = {actual:actual ?? null, target:target ?? null, value, draft:draft ?? null, disabled:!ready, pending:target !== undefined || commandPending, error:error ?? null}
+  const content = <>
+    {children(state)}
+    {error && <span role="status">Rejected</span>}
+  </>
+  if (node.type==='stepper') {
+    return <Stepper node={node} domain={stepDomain(node,resource?.report ?? null)}
+      state={state} send={send} delivery={policy?.send} visuals={children}>{content}</Stepper>
+  }
+  if (node.type==='button') return <button type="button" className="hv3-control" aria-label={node.label}
+    data-plain={node.plain} data-emphasis={node.emphasis} disabled={!ready} aria-busy={commandPending} data-pending={commandPending}
+    onClick={() => {
+      if (!ready || !onIntent || !stream.current || sending.current) return
+      const args = node.sendValue !== undefined ? {[node.arg!]:node.sendValue} : node.args ?? {}
+      sending.current = true
+      setCommandPending(true)
+      setError(undefined)
+      stream.current.queue({input:node.action.input,action:node.action.name,args})
+    }}>{content}</button>
+  if (node.type === 'toggle' || !range) {
+    const action = node.type === 'toggle' ? node : node.tap
+    return <button className="hv3-control" type="button" role="switch" aria-label={node.label}
+      data-plain={node.type==='toggle' ? node.plain : undefined}
+      data-emphasis={node.type==='toggle' ? node.emphasis : undefined}
+      aria-checked={!!shown} disabled={!ready} data-pending={target !== undefined} onClick={() => action && send(!shown,action)}>{content}</button>
+  }
+  const { tap } = node
+  const { min,max,step } = rangeLimits(node,scope) ?? node
+  const relative = node.drag==='relative'
+  const vertical = node.axis==='vertical'
+  const coordinate = (event:PointerEvent<HTMLDivElement>) => vertical ? event.clientY : event.clientX
+  const clamp = (x:number) => Math.min(max,Math.max(min,min + Math.round((x-min)/step)*step))
+  function pointerValue(event:PointerEvent<HTMLDivElement>, gesture:NonNullable<typeof drag.current>) {
+    const rect = event.currentTarget.getBoundingClientRect()
+    const reversed = vertical || getComputedStyle(event.currentTarget).direction==='rtl'
+    const length = vertical ? rect.height : rect.width
+    if (!length) return gesture.initial
+    const ratio = relative
+      ? (coordinate(event)-gesture.start)/length
+      : (coordinate(event)-(vertical ? rect.top : rect.left))/length
+    const signed = reversed ? -ratio : ratio
+    const next = relative
+      ? gesture.initial+signed*(max-min)
+      : min+(signed+(reversed ? 1 : 0))*(max-min)
+    return clamp(next)
+  }
+  function cancel() {
+    if (!drag.current) return
+    drag.current = undefined
+    setDraft(undefined)
+    stream.current?.cancelQueued()
+    setTarget(undefined)
+  }
+  function toggle() {
+    const power = read(tap?.value,scope)
+    if (tap && typeof power === 'boolean') send(!power,tap)
+  }
+  return <div className="hv3-control" data-track={node.track} data-pending={target !== undefined} tabIndex={ready ? 0 : -1} role="slider" aria-label={node.label} aria-orientation={vertical ? 'vertical' : 'horizontal'}
+    data-axis={vertical ? 'vertical' : 'horizontal'} data-drag-mode={node.drag ?? 'absolute'}
+    aria-disabled={!ready} aria-valuemin={min} aria-valuemax={max} aria-valuenow={typeof value === "number" && rangeLimits(node,scope) ? Math.min(max,Math.max(min,value)) : undefined}
+    onKeyDown={e => {
+      if (!ready) return
+      const keys:Record<string,number> = { Home:min, End:max, ArrowUp:Number(value)+step,
+        ArrowRight:Number(value)+step, ArrowDown:Number(value)-step, ArrowLeft:Number(value)-step }
+      if (Object.hasOwn(keys,e.key)) { e.preventDefault(); send(clamp(keys[e.key]!)) }
+      if (tap && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); if (!e.repeat) toggle() }
+    }}
+    onPointerDown={e => {
+      if (!ready || !e.isPrimary || e.button !== 0) return
+      drag.current = { id:e.pointerId,start:coordinate(e),x:e.clientX,y:e.clientY,initial:typeof value==='number' ? value : min,moved:false }
+      e.currentTarget.setPointerCapture(e.pointerId)
+    }}
+    onPointerMove={e => {
+      const d = drag.current
+      if (!d || d.id !== e.pointerId || (!d.moved && Math.abs(coordinate(e)-d.start) < 4)) return
+      d.moved = true
+      const next = pointerValue(e,d)
+      setDraft(next)
+      if (policy?.send === 'continuous' && d.sent !== next) { d.sent = next; send(next) }
+    }}
+    onPointerUp={e => {
+      const d = drag.current
+      if (!d || d.id !== e.pointerId) return
+      drag.current = undefined
+      setDraft(undefined)
+      if (!d.moved && tap) {
+        if (Math.hypot(e.clientX-d.x,e.clientY-d.y) < 4) toggle()
+      } else {
+        const next = pointerValue(e,d)
+        if (d.sent !== next) send(next)
+      }
+    }}
+    onPointerCancel={cancel} onLostPointerCapture={cancel}>
+    <span className="hv3-fill" aria-hidden data-positive={typeof value==='number' && value>min && (node.drag!=='relative' || value<max)}
+      style={{[vertical ? 'height' : 'width']: (typeof value==='number' ? (clamp(value)-min)/(max-min)*100 : 0)+'%'}} />
+    {content}
+  </div>
+}
+
+function Stepper({node,domain,state,send,delivery,visuals,children}:{
+  node:Extract<ControlNode,{type:'stepper'}>
+  domain:ReturnType<typeof stepDomain>
+  state:Scope
+  send:(v:number|string)=>void
+  delivery?:'continuous'|'release'
+  visuals:Props['children']
+  children:ReactNode
+}) {
+  const [held,setHeld] = useState<string|number>()
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const pointer = useRef<number | undefined>(undefined)
+  const last = useRef<string|number|undefined>(undefined)
+  const clear = () => {
+    clearTimeout(timer.current)
+    pointer.current = undefined
+    last.current = undefined
+    setHeld(undefined)
+  }
+  useLayoutEffect(()=>{
+    window.addEventListener('blur',clear)
+    return ()=>{clearTimeout(timer.current);window.removeEventListener('blur',clear)}
+  },[node])
+  useLayoutEffect(()=>{ if (state.error || state.disabled) clear() },[state.error,state.disabled])
+  const current = held ?? state.target ?? state.actual
+  const index = domain?.index(current) ?? -1
+  function part(dir:-1|1) {
+    const name = dir<0?'decrement':'increment'
+    const next = index < 0 ? undefined : domain?.at(index+dir)
+    const disabled = !!state.disabled || next===undefined
+    function repeat() {
+      if (!domain || pointer.current===undefined) return
+      const value = domain.at(domain.index(last.current ?? current)+dir)
+      if (value===undefined) return
+      last.current = value
+      setHeld(value)
+      if (delivery==='continuous') send(value)
+      timer.current = setTimeout(repeat,160)
+    }
+    return <button type="button" aria-label={(dir<0?'Decrease ':'Increase ')+node.label}
+      data-step={name} data-bound={next===undefined && !state.disabled || undefined} aria-disabled={disabled} tabIndex={disabled?-1:0}
+      onPointerDown={e=>{
+        if (disabled || !e.isPrimary || e.button!==0 || pointer.current!==undefined) return
+        pointer.current = e.pointerId
+        e.currentTarget.setPointerCapture(e.pointerId)
+        timer.current = setTimeout(repeat,450)
+      }}
+      onPointerUp={e=>{
+        if (e.pointerId!==pointer.current) return
+        const final = last.current ?? next
+        if (final!==undefined && (delivery!=='continuous'||last.current===undefined)) send(final)
+        clear()
+      }}
+      onPointerCancel={clear} onLostPointerCapture={clear}
+      onClick={e=>{ if (!disabled && e.detail===0 && next!==undefined) send(next) }}>
+      {visuals({...state,disabled},name)}
+    </button>
+  }
+  return <div role="group" aria-label={node.label} className="hv3-stepper" data-axis={node.axis} data-controls={node.controls} data-pending={!!state.pending}>
+    {part(-1)}
+    <output aria-live="polite">{held===undefined ? children : visuals({...state,value:held,draft:held})}</output>
+    {part(1)}
+  </div>
+}

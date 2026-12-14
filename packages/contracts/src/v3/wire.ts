@@ -1,0 +1,174 @@
+import { v2IconNames } from '../v2-icons.ts'
+import { z } from 'zod'
+import { v2CapabilityNameSchema, v2ActionNameSchema } from '../v2-capabilities.ts'
+import { sceneSchema } from './scene-wire.ts'
+import type { V3Diagnostic, V3Manifest, V3Node } from './types.ts'
+
+// Defensive parser envelopes inherited from the existing local import path. These
+// are not performance measurements or production admission profiles (HAK-106).
+export const developmentEnvelope = { bytes: 256 * 1024, depth: 12, expanded: 1600, items: 400 } as const
+const name = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/).refine(key => !Object.hasOwn(Object.prototype, key))
+const ref = z.strictObject({ ref: z.string().max(512).regex(/^\$?[A-Za-z]\w*(?:\.[A-Za-z]\w*)+$/) })
+const expr = z.union([z.string(), z.boolean(), z.number(), ref])
+const action = z.strictObject({ input: name, name: v2ActionNameSchema })
+const title = z.string().max(120).refine(value => value.trim().length > 0)
+// Curated resources resolve by stable ID only. No URL or CSS input.
+const typography = z.strictObject({
+  family: z.enum(['sans','mono']).optional(),
+  weight: z.enum(['thin','light','regular','medium','bold']).optional(),
+  size: z.number().min(8).max(96).optional(),
+  transform:z.literal('uppercase').optional(),
+  tracking: z.enum(['normal','wide']).optional(),
+  leading: z.enum(['normal','relaxed']).optional(),
+})
+const length = z.number().min(0).max(65535)
+const track = z.discriminatedUnion('kind', [
+  z.strictObject({kind:z.literal('fixed'),size:length}),
+  z.strictObject({kind:z.literal('intrinsic')}),
+  z.strictObject({kind:z.literal('flex'),weight:z.int().positive().max(65535)}),
+])
+const tracks = z.array(track).min(1).max(40)
+const coordinate = z.int().positive().max(40)
+const modifiers = z.array(z.discriminatedUnion('op',[
+  z.strictObject({op:z.literal('padding'),all:length}),
+  z.strictObject({op:z.literal('frame'),width:length.optional(),height:length.optional()}).refine(x => x.width !== undefined || x.height !== undefined),
+  z.strictObject({op:z.literal('clip'),radius:length}),
+  z.strictObject({op:z.literal('background'),paint:z.enum(['primary','surface','accent','accentWash'])}),
+  z.strictObject({op:z.literal('tone'),index:expr}),
+  z.strictObject({op:z.literal('overlay'),content:z.lazy((): z.ZodType<V3Node> => node),
+    anchor:z.enum(['topStart','topEnd','bottomStart','bottomEnd']),inset:length}),
+])).max(developmentEnvelope.depth)
+const scalar = z.union([z.string().max(256),z.boolean(),z.number()])
+const equals = z.strictObject({field:ref,equals:scalar,not:z.boolean().optional()})
+const conditions = z.array(z.union([
+  equals,
+  z.strictObject({field:ref,includes:scalar}),
+  z.strictObject({field:ref,present:z.boolean()}),
+])).max(8)
+const common = { when:conditions.optional(), modifiers:modifiers.optional(), priority: z.enum(['required', 'preferred', 'optional']).optional(), accent: z.boolean().optional() }
+const range = { min: z.number(), max: z.number(), step: z.number().positive() }
+const buttonFace = {plain:z.boolean().optional(), emphasis:z.enum(['accent','muted','subdued']).optional()}
+const control = {
+  ...common, value: ref, action, arg: name, label: title,
+  policy: z.strictObject({ send: z.enum(['continuous', 'release']), feedback: z.enum(['confirmed', 'optimistic']) }).optional(),
+  get style() { return node.optional() },
+}
+const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
+  sceneSchema.extend(common),
+  z.strictObject({ ...common, type: z.enum(['row','column']), children: z.array(node).min(1), align:z.literal('baseline').optional(),
+    arrange:z.strictObject({align:z.enum(['start','center','end','stretch','baseline']).optional(),
+      justify:z.enum(['start','center','end','between']).optional(),gap:length.optional(),fill:z.boolean().optional()}).optional() }),
+  z.strictObject({ ...common, type:z.literal('alternatives'), children:z.array(node).min(2).max(developmentEnvelope.depth) }),
+  z.strictObject({ ...common, type:z.literal('more'), label:title, children:z.array(node).min(1) }),
+  z.strictObject({ ...common, type:z.literal('disc'), content:node }),
+  z.strictObject({ ...common, type:z.literal('rule'), axis:z.enum(['horizontal','vertical']) }),
+  z.strictObject({ ...common, type:z.literal('progress'), value:ref, total:ref, at:ref.optional(), running:equals.optional() }),
+  z.strictObject({ ...common, type:z.literal('grid'), columns:tracks, rows:tracks, gap:length,
+    cells:z.array(z.strictObject({row:coordinate,column:coordinate,rowSpan:coordinate,columnSpan:coordinate,child:node})).min(1) }),
+  z.strictObject({ ...common, type: z.literal('icon'), name: z.enum(v2IconNames), label: title.optional(), size:z.number().min(8).max(96).optional(), filled:expr.optional() }),
+  z.strictObject({ ...common, typography: typography.extend({lines:z.union([z.literal(1),z.literal(2)]).optional()}).optional(), type: z.literal('text'), text: expr, role: z.enum(['body','title','label']).optional() }),
+  z.strictObject({ ...common, type: z.literal('strip'), index: expr }),
+  z.strictObject({
+    ...common, typography:typography.optional(), type: z.literal('value'), value: expr, fallback: z.string().optional(), digits: expr.optional(),
+    unitStyle:z.literal('compact').optional(),unitTypography:typography.optional(), fallbackDigits:expr.optional(),
+    words:z.strictObject({on:z.string().optional(),off:z.string().optional(),zero:z.string().optional()}).optional(),
+    format: z.enum(['number','day','time','relativeDay','relativeTime']).optional(), allDay: expr.optional(), unit: expr.optional(),
+  }),
+  z.strictObject({ ...control, type: z.literal('button'), value:ref.optional(), arg:name.optional(), sendValue:z.boolean().optional(),
+    args:z.record(name,scalar).optional(), ...buttonFace,
+  }).refine(n => n.sendValue === undefined ? n.arg === undefined : n.args === undefined && !!n.arg && !!n.value),
+  z.strictObject({ ...common, type:z.literal('image'), source:ref, label:title.optional(), fallback:node }),
+  z.strictObject({ ...control, type: z.literal('stepper'), controls:z.enum(['leading','trailing']).optional(), axis:z.enum(['horizontal','vertical']).optional(), decrement:node.optional(), increment:node.optional(),
+    domain:z.union([z.strictObject({choices:ref}),z.strictObject({
+      min:z.union([z.number(),ref]),max:z.union([z.number(),ref]),step:z.union([z.number().positive(),ref]),
+    })]) }),
+  z.strictObject({ ...control, ...buttonFace, type: z.literal('toggle') }),
+  z.strictObject({ ...control, ...range, type: z.literal('range'), track:z.enum(['bar','none']).optional(), axis:z.enum(['horizontal','vertical']).optional(),drag:z.enum(['absolute','relative']).optional(),tapStyle:node.optional(), limits:z.strictObject({min:ref.optional(),max:ref.optional(),step:ref.optional()}).optional(), tap: z.strictObject({ action, arg: name, value: ref }).optional() }),
+  z.strictObject({
+    ...common, type: z.literal('fitList'), source: ref, limit: z.int().min(1).max(developmentEnvelope.items),
+    row: node, groupBy: ref.optional(), where: ref.optional(), end: ref.optional(), heading: node.optional(), empty: node.optional(),
+    sortBy:ref.optional(), leading:node.optional(), emptyDay:node.optional(), remainderBy:ref.optional(), remainderNoun:z.strictObject({one:title,other:title}).optional(),
+  }),
+]))
+const color = z.string().regex(/^#[a-fA-F0-9]{6}$/)
+const token = z.strictObject({ light: color, dark: color, tinted: z.literal('key').optional() })
+const setting = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('text'), label: title, default: z.string() }),
+  z.strictObject({ kind: z.literal('toggle'), label: title, default: z.boolean() }),
+  z.strictObject({ kind: z.literal('number'), label: title, default: z.number(), ...range }),
+])
+export const manifestSchema: z.ZodType<V3Manifest> = z.strictObject({
+  formatVersion: z.literal(3),
+  key: z.string().max(128).regex(/^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/),
+  release: z.string().max(64).regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?$/),
+  title, inputs: z.record(name, z.strictObject({ capability: v2CapabilityNameSchema, optional: z.boolean().optional() })),
+  settings: z.record(name, setting), palette: z.record(name, token).optional(),
+  layouts: z.array(z.strictObject({
+    footprint: z.string().regex(/^(?:[1-9]|[1-3]\d|40)x(?:[1-9]|[1-3]\d|40)$/),
+    surface:z.literal('brand').optional(), padding:length.optional(), root: node, ambient: node.optional(), interactive: node.optional(),
+  })).min(1),
+})
+
+export const pointerPart = (key: PropertyKey) => String(key).replaceAll('~','~0').replaceAll('/','~1')
+export function error(code: string, path: string, expected: string, actual: string, hint: string): V3Diagnostic {
+  return { phase: 'structural', severity: 'error', code, path, expected, actual, hint }
+}
+
+export const byteLimit = () => error('COST_LIMIT', '', `≤ ${developmentEnvelope.bytes} bytes`, 'oversize', 'Reduce package size.')
+export const bytes = (text: string) => new TextEncoder().encode(text).byteLength
+
+// JSON.parse loses duplicate keys. After syntax validation, inspect the original
+// quoted key tokens (including escaped spellings) once, before schema validation.
+export function duplicateKey(json: string): V3Diagnostic | undefined {
+  const keys: Set<string>[] = []
+  for (const match of json.matchAll(/"(?:[^"\\]|\\.)*"\s*:?|[{}]/g)) {
+    const token = match[0]
+    if (token === '{') keys.push(new Set())
+    else if (token === '}') keys.pop()
+    else if (token.endsWith(':')) {
+      const key = JSON.parse(token.slice(0,-1)) as string
+      const seen = keys[keys.length - 1]!
+      if (seen.has(key)) return error('DUPLICATE_KEY', '', 'unique object keys', key, `Remove repeated key at offset ${match.index}.`)
+      seen.add(key)
+    }
+  }
+}
+
+// Validate plain data before traversing a recursive schema. Count shared author
+// objects at every use so a small DAG cannot expand into an unbounded wire tree.
+export function guardData(value: unknown): V3Diagnostic | undefined {
+  const stack = new Set<object>()
+  let remaining = developmentEnvelope.bytes as number
+  function visit(item: unknown, path: string): V3Diagnostic | undefined {
+    if (--remaining < 0) return byteLimit()
+    if (item === null || typeof item === 'boolean') return
+    if (typeof item === 'string') {
+      remaining -= item.length
+      return remaining < 0 ? byteLimit() : undefined
+    }
+    if (typeof item === 'number' && Number.isFinite(item)) return
+    if (typeof item !== 'object' || stack.has(item) ||
+        (!Array.isArray(item) && ![Object.prototype,null].includes(Object.getPrototypeOf(item)))) {
+      return error('INVALID_JSON', path, 'finite JSON data', typeof item, 'Use literals and acyclic plain records.')
+    }
+    if (stack.size >= developmentEnvelope.depth * 2 + 4) {
+      return error('COST_LIMIT', path, 'bounded JSON depth', String(stack.size), 'Flatten nested structures.')
+    }
+    stack.add(item)
+    if (Array.isArray(item) && item.length > remaining) return byteLimit()
+    for (const key of Object.keys(item)) {
+      remaining -= key.length
+      const issue = visit((item as Record<string, unknown>)[key], path + '/' + pointerPart(key))
+      if (issue) return issue
+    }
+    stack.delete(item)
+  }
+  return visit(value, '')
+}
+
+export function canonicalJson(value: unknown): string {
+  return JSON.stringify(value, (_, item) =>
+    item && typeof item === 'object' && !Array.isArray(item)
+      ? Object.fromEntries(Object.keys(item).sort().map(k => [k, item[k]]))
+      : item)
+}

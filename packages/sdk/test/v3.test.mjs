@@ -1,0 +1,62 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { spawnSync } from 'node:child_process'
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { canonicalJson, validateManifest } from '@haku/contracts/v3'
+import { input, label, numberSetting, row, setting, textSetting, value, widget } from '@haku/sdk/v3'
+import readout from '../../../examples/widget-v3/readout.ts'
+
+test('the published SDK surface emits the same JSON as P1 without any author functions', () => {
+  const spec = readFileSync(new URL('../../../docs/sdk/v3/README.md',import.meta.url),'utf8')
+  const fixture = JSON.parse(spec.split('### P1')[1].split('```json')[1].split('```')[0])
+  const sensor = input('sensor','sensor.number.v1')
+  const settings = {label:textSetting('Label','Room'),digits:numberSetting('Decimals',1,0,6)}
+  const simple = widget('demo.readout-fixture','1.0.0','Readout',[sensor],{
+    '1x1':value(sensor.field('value'),{unit:sensor.field('unit'),digits:sensor.field('digits'),fallback:'—'}),
+    '2x1':row(label(setting(settings,'label')),value(sensor.field('value'),{unit:sensor.field('unit'),digits:setting(settings,'digits'),fallback:'—'})),
+  },settings)
+  assert.equal(canonicalJson(simple),canonicalJson(fixture))
+  const built = widget('demo.simple','1.0.0','Readout',[sensor],{
+    '2x1': row(label('Room'), value(sensor.field('value'), {unit:sensor.field('unit'),fallback:'—'})),
+  })
+  const authored = {
+    formatVersion:3, key:'demo.simple', release:'1.0.0', title:'Readout',
+    inputs:{sensor:{capability:'sensor.number.v1'}}, settings:{},
+    layouts:[{footprint:'2x1',root:{type:'row',children:[
+      {type:'text',text:'Room',role:'label'},
+      {type:'value',value:{ref:'sensor.value'},unit:{ref:'sensor.unit'},fallback:'—'},
+    ]}}],
+  }
+  assert.equal(canonicalJson(built),canonicalJson(authored))
+  assert.deepEqual(built,JSON.parse(canonicalJson(built)))
+  assert.throws(() => widget('demo.test','1.0.0','Test',[sensor,sensor],{}),/alias/)
+})
+
+test('CLI emits stable canonical bytes, digest and a separate pointer map and shares the diagnostic contract', t => {
+  const dir = mkdtempSync(join(tmpdir(),'haku-sdk-test-'))
+  t.after(() => rmSync(dir,{recursive:true,force:true}))
+  const cli = fileURLToPath(new URL('../src/v3/cli.ts',import.meta.url))
+  const source = fileURLToPath(new URL('../../../examples/widget-v3/readout.ts',import.meta.url))
+  const run = (...args) => spawnSync(process.execPath,[cli,...args],{encoding:'utf8'})
+  const expected = readFileSync(new URL('./v3-readout.json',import.meta.url),'utf8')
+  for (const name of ['first','second']) {
+    const out = join(dir,name+'.json')
+    const build = run('build',source,'--out',out)
+    assert.equal(build.status,0,build.stderr)
+    assert.equal(readFileSync(out,'utf8'),expected)
+    assert.equal(readFileSync(out+'.sha256','utf8').trim(),createHash('sha256').update(expected).digest('hex'))
+    assert.match(JSON.parse(readFileSync(out+'.map.json','utf8'))['/layouts/0/root/value'],/readout.ts:\d+:/)
+    assert.equal(run('check',out).status,0)
+  }
+  const bad = structuredClone(readout)
+  bad.layouts[1].root.children[1].value.ref = 'sensor.bad'
+  const file = join(dir,'invalid.json')
+  writeFileSync(file,JSON.stringify(bad))
+  const check = run('check',file)
+  assert.equal(check.status,1)
+  assert.deepEqual(JSON.parse(check.stderr).diagnostics,validateManifest(bad))
+})

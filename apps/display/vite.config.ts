@@ -4,7 +4,8 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
-export default defineConfig(({ command }) => ({
+export default defineConfig(({ command, mode }) => ({
+  server: mode === 'v3' ? { proxy: { '/api/v3/': 'http://127.0.0.1:46330' } } : {},
   base: command === 'build' ? '/display/' : '/',
   plugins: [react(), tailwindcss(), {
     name: 'haku-offline-display', apply: 'build', enforce: 'post',

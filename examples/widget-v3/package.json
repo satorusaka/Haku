@@ -1,0 +1,7 @@
+{
+  "name": "haku-example-widgets",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@haku/sdk": "file:../../packages/sdk" },
+  "scripts": { "typecheck": "tsc --noEmit -p ." }
+}

@@ -1,0 +1,167 @@
+/* Shared display surface, ADR-032. Host input is limited to resolved colour,
+   shape, scale, appearance and power. None of these paints take layout space. */
+.hv3 {
+  --hv3-boost: 1;
+  --hv3-corner-shape: round;
+  --hv3-radius-unit: calc(var(--hv3-unit) * var(--hv3-corner-scale, 1) * var(--hv3-boost));
+  --hv3-corner: calc(16 * var(--hv3-radius-unit));
+  --hv3-concentric: max(calc(4 * var(--hv3-radius-unit)), calc(var(--hv3-corner) - var(--hv3-inset)));
+  --hv3-primary: #fafafc;
+  --hv3-secondary: #bac0c9;
+  --hv3-satin: linear-gradient(#242529, #18191c);
+  --hv3-rim: linear-gradient(to bottom right, #ffffff2e, #ffffff08 45%, #ffffff14);
+  --hv3-highlight: #ffffff1f;
+  --hv3-shadow: 0 3px 8px #00000099;
+  --hv3-scrim: #141518e0;
+  --hv3-ink: white;
+  --hv3-surface: var(--hv3-satin);
+  --hv3-glow: 0 0 8px color-mix(in srgb, var(--hv3-color) 55%, transparent);
+  --hv3-blur: none;
+  color-scheme: dark;
+  color: var(--hv3-primary);
+  background: var(--hv3-surface);
+  border-radius: var(--hv3-corner);
+  corner-shape: var(--hv3-corner-shape);
+  box-shadow: var(--hv3-shadow), inset 0 1px var(--hv3-highlight);
+  -webkit-backdrop-filter: var(--hv3-blur);
+  backdrop-filter: var(--hv3-blur);
+}
+
+@supports (corner-shape: squircle) {
+  .hv3 { --hv3-boost: 1.75; --hv3-corner-shape: squircle; }
+}
+.hv3[data-shape="capsule"] {
+  --hv3-corner-shape: round;
+  --hv3-corner: 9999px;
+}
+.hv3:where([data-theme="light"]) {
+  color-scheme: light;
+  --hv3-primary: #101214;
+  --hv3-secondary: #44464e;
+  --hv3-satin: linear-gradient(#f3f3f1, #e2e2df);
+  --hv3-rim: linear-gradient(to bottom right, white, #ffffff40 45%, #ffffffb3);
+  --hv3-highlight: #ffffffe6;
+  --hv3-shadow: 0 6px 14px -2px #0000001f, 0 1px 2px #00000014;
+  --hv3-scrim: #f4f4f2eb;
+  --hv3-ink: black;
+}
+
+/* The dense scrim is also the fallback when the host lacks backdrop blur. */
+.hv3:where([data-surface="glass"]) { --hv3-satin: var(--hv3-scrim); }
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .hv3:where([data-surface="glass"]) {
+    --hv3-satin: #141518d9;
+    --hv3-rim: linear-gradient(to bottom right, #ffffff40, #ffffff0a 45%, #ffffff1f);
+    --hv3-highlight: #ffffff14;
+    --hv3-shadow: 0 4px 12px #00000059;
+    --hv3-blur: blur(calc(20 * var(--hv3-unit))) saturate(1.4);
+  }
+  .hv3:where([data-surface="glass"][data-theme="light"]) {
+    --hv3-satin: #ffffffd9;
+    --hv3-rim: linear-gradient(to bottom right, white, #ffffff80 45%, #ffffffe6);
+    --hv3-shadow: 0 6px 14px -2px #0000001a;
+    --hv3-highlight: #ffffff80;
+  }
+}
+
+/* Tinted follows the host's key. Full colour keeps the resolved palette.
+   Mix the accent towards the foreground for readable small labels. */
+.hv3[data-tinted="true"] {
+  --hv3-wash: color-mix(in srgb, var(--hv3-color) 6%, transparent);
+  --hv3-surface: linear-gradient(var(--hv3-wash), var(--hv3-wash)), var(--hv3-satin);
+}
+.hv3 [data-accent="true"] { color: color-mix(in srgb, var(--hv3-color) 35%, var(--hv3-ink)); }
+
+/* A physical transparent border keeps both edges even at fractional device
+   coordinates. Without mask compositing keep a plain, transparent hairline. */
+.hv3::before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  border: 1.5px solid var(--hv3-highlight);
+  border-radius: inherit;
+  corner-shape: inherit;
+}
+@supports (mask-composite: exclude) {
+  .hv3::before {
+    border-color: transparent;
+    background: var(--hv3-rim) border-box;
+    mask: linear-gradient(black 0 0) padding-box exclude, linear-gradient(black 0 0) border-box;
+  }
+}
+
+/* Controls remain operable at the full host bounds. The topmost rim and
+   pointer feedback are passive. Smaller controls retain local focus cues. */
+.hv3 > .hv3-control {
+  border-radius: inherit;
+  corner-shape: inherit;
+}
+.hv3 > .hv3-control[aria-checked="true"]:not([data-plain="true"]) {
+  --hv3-secondary: #252832;
+  --hv3-ink: black;
+  color: #101214;
+  background: linear-gradient(
+    color-mix(in srgb, var(--hv3-color) 48%, white),
+    color-mix(in srgb, var(--hv3-color) 38%, #ecedef)
+  );
+  box-shadow: inset 0 1px #ffffffb3;
+}
+@supports selector(:has(*)) {
+  .hv3:has(> .hv3-control[aria-checked="true"]:not([data-plain="true"])) {
+    --hv3-rim: linear-gradient(to bottom right, white, #ffffff59 45%, #ffffffb3);
+    box-shadow: var(--hv3-shadow), var(--hv3-glow);
+  }
+}
+.hv3 > .hv3-control:active:not(:disabled, [aria-disabled="true"])::before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background-color: #00000018;
+  border-radius: inherit;
+  corner-shape: inherit;
+  z-index: -1;
+}
+.hv3 .hv3-fill {
+  background: linear-gradient(to right,
+    color-mix(in srgb, var(--hv3-color) 4%, transparent),
+    color-mix(in srgb, var(--hv3-color) 18%, transparent));
+  pointer-events: none;
+}
+.hv3 .hv3-fill[data-positive="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 2px;
+  background: var(--hv3-color);
+  box-shadow: var(--hv3-glow);
+  mask-image: linear-gradient(black 8%, #0002 30% 70%, black 92%);
+}
+.hv3-entry > .hv3-row {
+  background: color-mix(in srgb, var(--hv3-color) 10%, transparent);
+  border-radius: min(var(--hv3-concentric), calc(8 * var(--hv3-radius-unit)));
+  corner-shape: var(--hv3-corner-shape);
+}
+
+/* Keep surface geometry independent from the power setting. */
+.hv3[data-quiet="true"] {
+  --hv3-blur: none;
+  --hv3-glow: 0 0 0 transparent;
+  --hv3-shadow: 0 2px 4px #00000029;
+}
+.hv3[data-quiet="true"][data-surface="glass"] { --hv3-satin: var(--hv3-scrim); }
+@media (prefers-reduced-motion: reduce) {
+  .hv3 {
+    --hv3-blur: none;
+    --hv3-glow: 0 0 0 transparent;
+    --hv3-shadow: 0 2px 4px #00000029;
+  }
+  .hv3:where([data-surface="glass"]) { --hv3-satin: var(--hv3-scrim); }
+}
+@media (forced-colors: active) {
+  .hv3::before { background: none; mask: none; border-color: CanvasText; }
+  .hv3 .hv3-fill { border-color: Highlight; }
+}

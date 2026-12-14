@@ -1,6 +1,6 @@
 # ADR-030 · Display settings live on the server
 
-**Status** · Accepted by the project owner on 29 November 2026. Server storage implemented in [HAK-125](https://linear.app/haku-displays/issue/HAK-125); the display and Studio in HAK-127 and HAK-128 ([HAK-110](https://linear.app/haku-displays/issue/HAK-110)). Answers the open device settings question in the [display system](../architecture/display-system.md#page-ownership-and-device-settings).
+**Status** · Accepted by the project owner on 29 November 2026. Server storage implemented in [HAK-125](https://linear.app/haku-displays/issue/HAK-125); the display and Studio in HAK-127 and HAK-128 ([HAK-110](https://linear.app/haku-displays/issue/HAK-110)). Answers the open device settings question in the [display system](../architecture/display-system.md#page-ownership-and-device-settings). For widget format 3, saver artifact compatibility is amended by [ADR-042](ADR-042-widget-sdk-v3.md).
 
 ## Context
 
