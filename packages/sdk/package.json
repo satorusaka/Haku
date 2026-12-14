@@ -5,7 +5,8 @@
   "exports": {
     "./v3": "./src/v3/index.ts",
     ".": "./src/index.ts",
-    "./builtins": "./builtins/index.ts"
+    "./builtins": "./builtins/index.ts",
+    "./runtime": "./src/runtime-module.ts"
   },
   "bin": { "haku-widget": "./src/cli.ts" },
   "scripts": {
@@ -17,6 +18,7 @@
   },
   "devDependencies": {
     "@vitejs/plugin-react": "6.3.0",
+    "esbuild": "0.28.2",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "vite": "8.3.8"

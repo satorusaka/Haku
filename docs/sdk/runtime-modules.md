@@ -42,7 +42,15 @@ The registry's `runtime` block has the planned manifest shape. The connection gi
 
 ## The module
 
-The file is a script that sets `globalThis.__module`, such as an esbuild bundle built with `--format=iife --global-name=__module`. It exports handlers, and Haku calls them:
+The file is a script that sets `globalThis.__module`. Build it with esbuild and the SDK's preset, which bundles the entry's exports the way Haku loads them and stops at any Node-only import:
+
+```js
+import { build } from 'esbuild'
+import { runtimeModuleBuildOptions } from '@haku/sdk/runtime'
+await build(runtimeModuleBuildOptions('src/runtime.ts', 'release/runtime.js'))
+```
+
+The entry exports handlers, and Haku calls them:
 
 ```js
 globalThis.__module = {
@@ -63,4 +71,13 @@ globalThis.__module = {
 
 Limits per call: 2 s of CPU for `catalog`, 250 ms for `refresh` and `invoke`, 15 s of wall time, and a 256 KiB result. The engine has a 48 MB memory cap and a 192 KB stack. Results become adapter frames and pass the same checks as an external adapter's: catalog limits, capability report schemas, and staleness. After 5 failed refreshes in a row, the connection goes offline and Haku retries it with backoff.
 
-Web-standard globals such as `fetch` and `URL` arrive with HAK-217. Until then, use `ctx`.
+## Web-standard globals
+
+So ordinary npm clients and copied snippets run unchanged, the sandbox also has these globals (HAK-217). They are plain JavaScript over `ctx` and open no other way out: `fetch` goes through the same request checker, so a secret handle in its URL, headers or body follows the same `sendTo` rules.
+
+- `fetch`, `Request`, `Response`, `Headers`, `AbortController`, `AbortSignal`. Bodies are text, JSON, `URLSearchParams` or bytes. Streams, `Blob` bodies and `FormData` bodies are refused.
+- `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder` (UTF-8), `atob`, `btoa`, `structuredClone`, `queueMicrotask`.
+- `crypto.randomUUID`, `crypto.getRandomValues`, and `crypto.subtle` `digest` (SHA-1 and SHA-2) and HMAC `importKey`, `sign` and `verify`.
+- `setTimeout` and `clearTimeout`. A timer belongs to the call that set it and is dropped when the call ends, so it can't outlive the 15 s wall-clock budget. There is no `setInterval`: Haku decides when the module runs.
+
+`WebSocket` and an MQTT client come with host-managed connections (HAK-208).
