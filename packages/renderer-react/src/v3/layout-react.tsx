@@ -91,7 +91,7 @@ export function Modified({node,path,render,tone}:{node:V3Node;path:string;render
   let output = render(base,0,path)
   modifiers?.forEach((m,i)=>{
     const pointer = path+'/modifiers/'+i
-    output = <div className="hv3-modifier" data-image={node.type === 'image' || undefined} data-flex-content={node.type === 'fitList' || undefined}
+    output = <div className="hv3-modifier" data-image={node.type === 'image' || undefined} data-flex-content={['fitList','dateGrid','dayColumns'].includes(node.type) || undefined}
         data-graphic={node.type === 'scene' || node.type === 'chart' || undefined} data-op={m.op} data-path={pointer} style={appearance(m,tone)}
         data-priority={i===modifiers.length-1 ? priority : undefined}>
       {output}

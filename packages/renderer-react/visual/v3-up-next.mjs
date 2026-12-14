@@ -42,12 +42,13 @@ try {
   for(const zoom of [75,100]) for(const footprint of ['2x2','4x2','4x4','4x6']){
     const list = await mount(footprint,'round3',{zoom})
     const time = await list.locator('.hv3-entry:visible').first().innerText()
-    assert.match(time,/New event/)
+    assert.match(time,/New Event/)
     assert.match(time,/09:00|9:00/)
     assert.match(await list.locator('.hv3-list-leading').innerText(),/12 DEC/i)
     const visible = await list.locator('.hv3-entry:visible').count()
-    if (visible < 7) {
-      assert.match(await list.locator('.hv3-footer').innerText(),new RegExp((7-visible)+' more event'))
+    // Ten events from now until the month ahead ends (12 Jan): the rest are outside the list's range.
+    if (visible < 10) {
+      assert.match(await list.locator('.hv3-footer').innerText(),new RegExp((10-visible)+' more event'))
       assert.ok(await list.locator('.hv3-more-tones i').count()>0)
     }
     if (footprint==='2x2') assert.match(time,/Tomorrow/)
