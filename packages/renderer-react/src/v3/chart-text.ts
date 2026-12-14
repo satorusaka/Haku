@@ -68,10 +68,12 @@ function place(items: { x: number; text: string }[], width: number, measure: Mea
  * The densest time ladder whose labels do not collide at this width. Repeated local times (a DST fall-back) carry their
  * offset. If no ladder fits, the window's two ends; if even they collide, none, and the description carries the range.
  */
+/** Each axis shows at most this many labels; validation charges chart chrome at the same limit. */
+export const maxTicks = 16
 export function chooseTimeTicks(start: number, end: number, width: number, measure: Measure, env: TextEnv, gap: number) {
   for (const interval of timeLadder) {
     const ticks = timeTicks(start, end, interval, env)
-    if (ticks.length < 2 || ticks.length > width / 8) continue
+    if (ticks.length < 2 || ticks.length > Math.min(maxTicks, width / 8)) continue
     const seen = new Set<string>()
     const items = ticks.map(({ t, local: at }) => {
       let text = timeText(t, interval, at, env)
@@ -102,7 +104,7 @@ export function chooseValueTicks(domain: [number, number], step: number | undefi
   const base = step ?? span / 4
   for (const factor of [1, 2, 5, 10, 20, 50]) {
     const tick = base * factor
-    if (height * tick / span < lineHeight * 1.3) continue
+    if (height * tick / span < lineHeight * 1.3 || span / tick + 1 > maxTicks) continue
     const values: number[] = []
     for (let v = Math.ceil(domain[0] / tick - 1e-9) * tick; v <= domain[1] + tick * 1e-9; v += tick) values.push(Number(v.toPrecision(12)))
     if (values.length < 2) break

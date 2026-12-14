@@ -139,3 +139,40 @@ export function historyFixtures(clock) {
     resource('contributions', 'Contributions', 'demo.contributions.v1', contributions(clock)),
   ]
 }
+
+/**
+ * Worst-case reports at the kind caps (HAK-232): every item the cap allows, 47 gaps so coverage uses all 48 spans, and
+ * breaks throughout. They feed the chart stress proof, not the lab catalog.
+ */
+export function worstCaseHistory(clock) {
+  const spans = (start, end, holes) => {
+    const coverage = [], gaps = []
+    let cursor = start
+    for (const [from, to] of holes) { coverage.push({ start: iso(cursor), end: iso(from) }); gaps.push({ start: iso(from), end: iso(to), reason: 'unknown' }); cursor = to }
+    coverage.push({ start: iso(cursor), end: iso(end) })
+    return { coverage, gaps }
+  }
+  const sample = report('sample', 'stress', '°C', clock, 24, (start, end) => {
+    const step = (end - start) / 400
+    const samples = Array.from({ length: 400 }, (_, i) => ({ at: iso(start + i * step), value: i % 9 === 4 ? null : Math.round((20 + 4 * Math.sin(i / 7) + (i % 3) * 0.3) * 10) / 10 }))
+    // A one-step hole between samples 8j+5 and 8j+6, clear of every sample instant.
+    const holes = Array.from({ length: 47 }, (_, j) => [start + (8 * j + 5) * step + step / 4, start + (8 * j + 5) * step + step * 3 / 4])
+    return { resolution: 'raw', maxItems: 400, samples, ...spans(start, end, holes) }
+  })
+  const delta = report('delta', 'stress', 'kWh', clock, 168, (start, end) => {
+    const hour = 60 * minute, first = Math.ceil(start / hour) * hour
+    const edges = [start, ...Array.from({ length: 167 }, (_, i) => first + i * hour).filter(t => t > start && t < end), end].slice(0, 169)
+    const resets = new Set(Array.from({ length: 47 }, (_, j) => 3 + j * 3))
+    const buckets = edges.slice(0, -1).map((from, i) => ({ start: iso(from), end: iso(edges[i + 1]),
+      delta: resets.has(i) ? null : Math.round((0.2 + (i % 24) / 20) * 100) / 100, partial: i === edges.length - 2, reset: resets.has(i) }))
+    return { resolution: 'hour', maxItems: 168, buckets, ...spans(start, end, [...resets].map(i => [edges[i], edges[i + 1]])) }
+  })
+  const state = report('state', 'stress', 'state', clock, 24, (start, end) => {
+    const step = (end - start) / 200
+    const unknown = new Set(Array.from({ length: 47 }, (_, j) => 2 + j * 4))
+    const intervals = Array.from({ length: 200 }, (_, i) => ({ start: iso(start + i * step), end: i === 199 ? null : iso(start + (i + 1) * step),
+      state: unknown.has(i) ? 'unknown' : i % 2 ? 'closed' : 'open', carryIn: i === 0 }))
+    return { resolution: 'raw', maxItems: 200, intervals, ...spans(start, end, [...unknown].map(i => [start + i * step, start + (i + 1) * step])) }
+  })
+  return { sample, delta, state }
+}

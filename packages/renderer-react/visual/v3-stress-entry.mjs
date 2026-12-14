@@ -15,12 +15,20 @@ window.mountMany = async json => {
   flushSync(() => list.forEach((props, i) => roots[i].render(createElement(WidgetV3, props))))
   const renderMs = performance.now() - started
   await frame(); await frame()
+  // Charts draw after their box is measured, so the settled time covers layout, text measurement and the drawing pass.
+  const settledMs = performance.now() - started
   const tiles = [...host.querySelectorAll('section')].map(section => {
-    const tile = section.querySelector('.hv3'), svg = section.querySelector('svg[data-scene=true]')
+    const tile = section.querySelector('.hv3'), chart = section.querySelector('.hv3-chart')
+    const svg = section.querySelector('svg[data-scene=true]') ?? chart?.querySelector('svg')
     const values = svg ? [...svg.querySelectorAll('*')].flatMap(n => [...n.attributes].map(a => a.value)).join(' ') : ''
     return { report: tile ? inspectLayout(tile) : null, elements: svg ? svg.querySelectorAll('*').length : 0,
-      nonFinite: /NaN|Infinity/.test(values), text: section.innerText }
+      nonFinite: /NaN|Infinity/.test(values), text: section.innerText,
+      chart: chart ? { state: chart.dataset.state ?? null, labels: chart.querySelectorAll('text').length,
+        // Every drawn mark other than a path is one mark; paths are charged by their segments.
+        marks: chart.querySelectorAll('[data-mark]:not(path)').length,
+        segments: [...chart.querySelectorAll('path[data-mark]')].reduce((n, p) => n + (p.getAttribute('d')?.match(/[ML]/g)?.length ?? 0), 0),
+      } : null, failed: section.querySelector('[data-render-failed]')?.dataset.reason ?? null }
   })
   roots.forEach(root => root.unmount())
-  return { renderMs, tiles }
+  return { renderMs, settledMs, tiles }
 }

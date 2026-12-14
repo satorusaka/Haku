@@ -2,9 +2,9 @@
 // empty, so a typo or a meter bound as a series fails at build time rather than drawing nothing.
 import type { V2ValueSchema as Schema } from '../v2-capabilities.ts'
 import type { V3Chart, V3ChartMark } from './chart-types.ts'
-import { historyCapabilityKind, type HistoryKind } from './history.ts'
+import { historyCapabilityKind, historyCaps, type HistoryKind } from './history.ts'
 import { sceneSystemPaints, sceneDevelopmentEnvelope as envelope } from './scene-expression.ts'
-import type { SceneCost } from './scene-semantics.ts'
+import { sceneCost, type SceneCost } from './scene-semantics.ts'
 import type { V3HistoryRequest, V3Ref } from './types.ts'
 
 type ReportIssue = (code: string, path: string, expected: string, actual: string, hint: string) => void
@@ -211,5 +211,45 @@ export function checkChart(
   }
   if (sources.size && !chart.marks.some(mark => 'source' in mark))
     fail('SOURCE_UNUSED', path + '/marks', 'a mark that draws a source', 'none', 'Draw at least one bound series.')
+
+  // The host's own drawing is charged too, at its limits, so declared cost bounds everything the tile can draw.
+  const history = [...sources.values()].some(source => source.history)
+  if (history && chart.scales.x?.kind === 'time') charge('expandedMarks', historyCaps.spans, path + '/scales/x')
+  chart.marks.forEach((mark, index) => {
+    if (mark.type === 'interval') charge('expandedMarks', historyCaps.spans + 2, path + '/marks/' + index)
+  })
+  if (chart.axes?.includes('y')) charge('expandedMarks', chartChrome.ticks * 2, path + '/axes')
+  if (chart.axes?.includes('x')) charge('expandedMarks', chartChrome.ticks, path + '/axes')
+  if (chart.legend) charge('expandedMarks', 2 * chart.marks.filter(mark => mark.type === 'line').length, path + '/legend')
 }
 
+/** Host-drawn chrome limits: unknown spans and state lanes follow the history span cap; each axis shows at most 16 ticks. */
+export const chartChrome = { ticks: 16 } as const
+
+
+/** Charts anywhere in a presentation tree, with their JSON paths. */
+export function chartsIn(root: unknown, base: string): { path: string; chart: V3Chart }[] {
+  const found: { path: string; chart: V3Chart }[] = []
+  const walk = (value: unknown, path: string) => {
+    if (!value || typeof value !== 'object') return
+    if ((value as { type?: unknown }).type === 'chart') { found.push({ path, chart: value as V3Chart }); return }
+    for (const [key, child] of Object.entries(value)) walk(child, path + '/' + key)
+  }
+  walk(root, base)
+  return found
+}
+
+/**
+ * Declared drawing cost of one chart (HAK-232): the same charges validation makes, given how many items each source
+ * may carry (its negotiated maxItems, or the list's schema bound). Field checks are skipped; only counts are kept.
+ */
+export function measureChartCost(chart: V3Chart, sourceOf: (ref: string) => { items: number; history?: HistoryKind }): SceneCost {
+  const cost = sceneCost()
+  const ignore = () => {}
+  checkChart(chart, '', 1, cost, [], ignore, ignore, ({ ref }) => {
+    const { items, history } = sourceOf(ref)
+    return { list: { type: 'array', maxItems: items, items: { type: 'object', properties: {}, required: [] } } as unknown as Schema,
+      ...(history ? { history: { kind: history } } : {}) }
+  })
+  return cost
+}

@@ -23,7 +23,11 @@ window.measureDevelopmentTargets = async ({ props, targets }) => {
   const reports = Array.from(document.querySelectorAll('section > .hv3'), element => inspectLayout(element))
   // Per target, the SVG elements each scene actually drew (a fill scene draws nothing until measured).
   const scenes = Array.from(document.querySelectorAll('section > .hv3'), element =>
-    Array.from(element.querySelectorAll('svg[data-scene=true]'), svg => ({ path: svg.dataset.path ?? '', elements: svg.querySelectorAll('*').length })))
+    [...Array.from(element.querySelectorAll('svg[data-scene=true]'), svg => ({ path: svg.dataset.path ?? '', elements: svg.querySelectorAll('*').length })),
+      // Charts also report how many text labels they measured and placed (ticks, legend, annotations).
+      ...Array.from(element.querySelectorAll('.hv3-chart'), chart => ({ path: chart.dataset.path ?? '', chart: true,
+        elements: chart.querySelectorAll('svg *').length, labels: chart.querySelectorAll('text').length,
+        marks: chart.querySelectorAll('[data-mark]').length, state: chart.dataset.state ?? null }))])
   root.unmount()
   return { reports, scenes, renderMs }
 }

@@ -4,8 +4,12 @@ import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 import { build } from 'vite'
-import { measureSceneCost, sceneDevelopmentEnvelope as envelope, validateManifest } from '@haku/contracts/v3'
-import { add, circle, div, group, line, mul, path, rect, repeat, rotate, scene, sceneSize, widget } from '@haku/sdk/v3'
+import { historyCapabilityKind, measureChartCost, measureSceneCost, sceneDevelopmentEnvelope as envelope, validateManifest } from '@haku/contracts/v3'
+import { add, chart, circle, div, fit, group, historyInput, line, mul, path, plot, rect, repeat, rotate, scene, sceneSize, verticalFade, widget, windowTime, zeroBased } from '@haku/sdk/v3'
+import { clock, fixtures } from '../../../apps/server/dev/v3/history-fixtures-bridge.mjs'
+import { worstCaseHistory } from '../../../apps/server/dev/v3/history-fixtures.mjs'
+import { registry } from '../../../apps/server/dev/v3/fixtures.mjs'
+import contributions from '../../../examples/widget-v3/contributions.ts'
 
 const tile = (key, drawing) => widget('stress.' + key, '1.0.0', key, [], { '4x4': { padding: 0, root: drawing } })
 const equivalent = 'Stress'
@@ -42,6 +46,34 @@ const hostile = {
   // Wrongly typed values cannot be judged, so the tile fails closed.
   wrongTypes: raw('wrongTypes', [{ type: 'rect', x: 'abc', y: 0, width: 10, height: 10, fill: 'accent' }]),
   unknownMark: raw('unknownMark', [{ type: 'teapot' }, { type: 'group' }]),
+}
+
+// Charts at the negotiated caps (HAK-232): every item allowed, 47 gaps, breaks throughout, with axes and legend.
+const worst = worstCaseHistory(clock)
+const sampleIn = historyInput('a', 'history.sample.v1', { window: '24h', resolution: 'raw', maxItems: 400 })
+const deltaIn = historyInput('a', 'history.delta.v1', { window: '7d', resolution: 'hour', maxItems: 168 })
+const stateIn = historyInput('a', 'history.state.v1', { window: '24h', resolution: 'raw', maxItems: 200 })
+const chartTile = (key, input, root) => widget('stress.' + key, '1.0.0', key, [input], { '4x4': root })
+const charts = {
+  sample400: [chartTile('sample400', sampleIn, chart({ sources: { a: sampleIn.series }, scales: { x: windowTime(), y: fit('°C') }, axes: ['x', 'y'],
+    legend: 'latest', summary: 'extrema', paints: { wash: verticalFade('accent', 0.4, 0) } },
+    plot.area('a', 'at', 'value', { paint: 'wash', baseline: 'plotMin', gaps: 'break' }), plot.line('a', 'at', 'value', { paint: 'accent', gaps: 'break' }),
+    plot.point('a', 'at', 'value', { paint: 'primary' }), plot.rule(22, 'secondary', '22 °C'))), worst.sample],
+  delta168: [chartTile('delta168', deltaIn, chart({ sources: { a: deltaIn.series }, scales: { x: windowTime(), y: zeroBased('kWh') }, axes: ['x', 'y'], summary: 'sum' },
+    plot.bar('a', { x: 'start', x2: 'end', y: 'delta', baseline: 0, paint: 'levelStrong', currentPaint: 'accent' }))), worst.delta],
+  state200: [chartTile('state200', stateIn, chart({ sources: { a: stateIn.series }, scales: { x: windowTime() }, axes: ['x'], summary: 'transitions' },
+    plot.interval('a', { x: 'start', x2: 'end', where: { field: 'state', equals: 'open' }, openEnd: 'asOf', paint: 'accent' }))), worst.state],
+}
+const resourceOf = (capability, report) => ({ id: 'a', label: 'Stress', capability, availability: 'ready', report, actions: [], policies: {}, complete: true })
+for (const [manifest] of Object.values(charts)) assert.deepEqual(validateManifest(manifest), [], manifest.key)
+// Malformed or oversized reports, each beside a healthy chart: they fail their own tile only.
+const hostileCharts = {
+  overCap: [charts.sample400[0], { ...worst.sample, maxItems: 400, samples: [...worst.sample.samples, worst.sample.samples.at(-1)] }],
+  overRequest: [chartTile('overRequest', historyInput('a', 'history.sample.v1', { window: '24h', resolution: 'raw', maxItems: 100 }),
+    charts.sample400[0].layouts[0].root), worst.sample],
+  reversedSpan: [charts.state200[0], { ...worst.state, intervals: [{ ...worst.state.intervals[0], end: worst.state.intervals[0].start, start: worst.state.intervals[1].start }, ...worst.state.intervals.slice(1)] }],
+  wrongType: [charts.sample400[0], { ...worst.sample, samples: worst.sample.samples.map((s, i) => i === 7 ? { ...s, value: 'hot' } : s) }],
+  wrongKind: [charts.sample400[0], worst.state],
 }
 
 const entry = 'packages/renderer-react/visual/v3-stress-entry.mjs'
@@ -86,11 +118,51 @@ try {
     } else assert.equal(bad.report.status, 'RENDER_FAILED', key)
     evidence.scenes[key] = { hostile: true, status: bad.report.status, elements: bad.elements, ms: elapsed }
   }
+  // Charts at their caps: each draws within what it declared, with finite geometry and no overflow.
+  const capabilityOf = manifest => Object.values(manifest.inputs)[0].capability
+  const contributionDays = fixtures.find(f => f.id === 'contributions')
+  const chartCases = { ...Object.fromEntries(Object.entries(charts).map(([key, [manifest, report]]) => [key, [manifest, { a: resourceOf(capabilityOf(manifest), report) }]])),
+    contributions371: [contributions, { git: { ...contributionDays, id: 'git' } }] }
+  const chartProps = (manifest, resources) => ({ manifest, resources, registry, footprint: manifest.layouts[0].footprint, env: { ...env, now: Date.parse(clock), timeZone: 'Asia/Singapore', locale: 'en-GB' } })
+  for (const [key, [manifest, resources]] of Object.entries(chartCases)) {
+    const declared = measureChartCost(manifest.layouts[0].root, ref => {
+      const input = manifest.inputs[ref.split('.')[0]]
+      return input.history ? { items: input.history.maxItems, history: historyCapabilityKind[input.capability] } : { items: 371 }
+    })
+    const runs = []
+    for (let i = 0; i < 5; i++) runs.push(await page.evaluate(json => window.mountMany(json), JSON.stringify([chartProps(manifest, resources)])))
+    const [{ tiles: [drawn] }] = runs
+    const median = runs.map(run => run.settledMs).sort((a, b) => a - b)[2]
+    assert.ok(drawn.report, key + ' ' + JSON.stringify(drawn).slice(0, 300) + ' ' + errors.join(' ').slice(0, 600))
+    assert.equal(drawn.report.status, 'ok', key)
+    assert.equal(drawn.nonFinite, false, key)
+    assert.equal(drawn.failed, null, key)
+    assert.ok(drawn.chart.marks > 0 && drawn.chart.marks <= declared.expandedMarks, key + ' drew ' + drawn.chart.marks + ' of ' + declared.expandedMarks + ' marks')
+    assert.ok(drawn.chart.segments <= declared.expandedSegments + declared.expandedMarks, key + ' drew ' + drawn.chart.segments + ' path commands')
+    assert.ok(median < 2000, key + ' ' + median)
+    evidence.scenes[key] = { chart: true, declared, drawn: drawn.chart, elements: drawn.elements, settledMs: Math.round(median * 10) / 10 }
+  }
+  const expectedFailure = { overCap: 'HISTORY_CAP', overRequest: 'HISTORY_CAP', reversedSpan: 'HISTORY_SPAN', wrongType: 'HISTORY_VALUE', wrongKind: 'HISTORY_KIND' }
+  const healthyChart = chartProps(charts.sample400[0], { a: resourceOf('history.sample.v1', worst.sample) })
+  for (const [key, [manifest, report]] of Object.entries(hostileCharts)) {
+    const started = Date.now()
+    const { tiles: [bad, good] } = await page.evaluate(json => window.mountMany(json),
+      JSON.stringify([chartProps(manifest, { a: resourceOf(capabilityOf(manifest), report) }), healthyChart]))
+    const elapsed = Date.now() - started
+    assert.ok(elapsed < 3000, key + ' took ' + elapsed + 'ms')
+    assert.equal(good.report.status, 'ok', key + ' broke its neighbour')
+    assert.equal(bad.nonFinite, false, key)
+    assert.equal(bad.report.status, 'RENDER_FAILED', key)
+    assert.equal(bad.failed, expectedFailure[key], key)
+    evidence.scenes[key] = { chart: true, hostile: true, status: bad.report.status, reason: bad.failed, ms: elapsed }
+  }
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()
 }
 mkdirSync('examples/widget-v3/dist/evidence', { recursive: true })
 writeFileSync('examples/widget-v3/dist/evidence/scene-stress.json', JSON.stringify(evidence, null, 2))
-for (const [key, value] of Object.entries(evidence.scenes)) console.log(key.padEnd(14), JSON.stringify(value.hostile ? value : { elements: value.elements, renderMs: value.renderMs, marks: value.declared.expandedMarks }))
+for (const [key, value] of Object.entries(evidence.scenes)) console.log(key.padEnd(16), JSON.stringify(value.hostile ? value
+  : value.chart ? { marks: value.drawn.marks + '/' + value.declared.expandedMarks, segments: value.drawn.segments + '/' + value.declared.expandedSegments, labels: value.drawn.labels, elements: value.elements, settledMs: value.settledMs }
+  : { elements: value.elements, renderMs: value.renderMs, marks: value.declared.expandedMarks }))
 console.log('v3 scene stress and hostile-input proofs passed')

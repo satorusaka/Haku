@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
-import { canonicalJson, measureSceneCost, scenesIn } from '@haku/contracts/v3'
+import { canonicalJson, chartsIn, historyCapabilityKind, measureChartCost, measureSceneCost, scenesIn } from '@haku/contracts/v3'
 import { clock, zone, registry } from './fixtures.mjs'
 
 const digest = value => createHash('sha256').update(canonicalJson(value)).digest('hex')
@@ -48,8 +48,21 @@ export function declaredGraphics(revision) {
   const index = revision.manifest?.layouts?.findIndex(layout => layout.footprint === revision.footprint) ?? -1
   const layout = revision.manifest?.layouts?.[index]
   if (!layout) return { scenes: [], total: null }
-  const scenes = ['root', 'ambient', 'interactive'].flatMap(key => layout[key] ? scenesIn(layout[key], '/layouts/' + index + '/' + key) : [])
+  const branches = ['root', 'ambient', 'interactive'].filter(key => layout[key])
+  const scenes = branches.flatMap(key => scenesIn(layout[key], '/layouts/' + index + '/' + key))
     .map(({ path, scene }) => ({ path, cost: measureSceneCost(scene) }))
+  // Charts are charged at the items each source may carry: the negotiated history maxItems, else the list's schema bound.
+  const itemsOf = ref => {
+    const [alias, ...fields] = ref.split('.')
+    const input = revision.manifest.inputs[alias]
+    if (input?.history) return { items: input.history.maxItems, history: historyCapabilityKind[input.capability] }
+    let schema = registry[input?.capability]?.report
+    for (const field of fields) schema = schema?.properties?.[field]
+    return { items: schema?.maxItems ?? 0 }
+  }
+  const charts = branches.flatMap(key => chartsIn(layout[key], '/layouts/' + index + '/' + key))
+    .map(({ path, chart }) => ({ path, chart: true, cost: measureChartCost(chart, itemsOf) }))
+  scenes.push(...charts)
   const total = scenes.reduce((sum, { cost }) => Object.fromEntries(Object.entries(cost).map(([k, v]) => [k, (sum?.[k] ?? 0) + v])), null)
   return { scenes, total }
 }
