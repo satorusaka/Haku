@@ -8,8 +8,9 @@ import { AdapterProtocolError, createAdapterIngress } from '../adapter-ingress.t
 import { AdapterEndpointError } from '../adapter-socket.ts'
 import type { AdapterContext, AdapterSessionOutcome, AdapterSessionUpdate } from '../external-session.ts'
 import { startRunner } from './host.ts'
-import type { Runner, RunnerStore } from './host.ts'
+import type { Runner } from './host.ts'
 import type { RuntimeModuleRegistry } from './registry.ts'
+import type { RuntimeStore } from './store.ts'
 
 /** Consecutive failed refreshes before the connection goes offline and the lifecycle backs off. */
 const breakerFailures = 5
@@ -21,6 +22,8 @@ export type RuntimeOptions = {
   runtimeModules?: RuntimeModuleRegistry
   /** Host names and addresses a module may never use as a local device, such as Haku's database. */
   runtimeReservedHosts?: ReadonlySet<string>
+  /** Where connections keep their module's store. Without it, or for a connection test, the store lives in memory. */
+  runtimeStore?: RuntimeStore
   /** Tests only. */
   runtimeTesting?: Pick<Parameters<typeof startRunner>[0], 'resolve' | 'ca' | 'route' | 'limits'> & { refreshMs?: number }
 }
@@ -31,11 +34,11 @@ type Connection = {
   capabilities?: V2CapabilityRegistry
   onRejected?: (count: number) => void
   context?: AdapterContext
+  /** A saved connection, as opposed to a test of one: only it keeps its module's store. */
+  persistent?: boolean
 }
 type Observation = Extract<AdapterV1FromAdapter, { type: 'observations' }>['observations'][number]
 
-// A module's store survives its runner restarting, for as long as the server runs. Kept in memory until HAK-211.
-const stores = new Map<string, RunnerStore>()
 
 export class RuntimeModuleError extends Error {}
 
@@ -61,8 +64,7 @@ export async function connectRuntimeModule(
   let seq = 0
   let baseline = false
   let runner: Runner | undefined
-  const store = stores.get(definition.name) ?? new Map<string, string>()
-  stores.set(definition.name, store)
+  const saved = connection.persistent ? options.runtimeStore : undefined
 
   async function emit(frame: Record<string, unknown>) {
     signal.throwIfAborted()
@@ -106,10 +108,12 @@ export async function connectRuntimeModule(
 
   const closed = (async (): Promise<AdapterSessionOutcome> => {
     try {
+      const store = saved ? await saved.load(connection.integrationId) : new Map<string, string>()
+      const persist = saved ? (key: string, value: string | null) => saved.write(connection.integrationId, key, value) : undefined
       runner = await startRunner({
         code: definition.code, runtime: definition.runtime, values: connection.context?.settings ?? {},
         household: connection.context?.household ?? null, trustedCertificates: definition.trustedCertificates,
-        reservedHosts: options.runtimeReservedHosts, store, ...options.runtimeTesting,
+        reservedHosts: options.runtimeReservedHosts, store, persist, ...options.runtimeTesting,
       })
       signal.throwIfAborted()
       const listed = await runner.call('catalog', [])

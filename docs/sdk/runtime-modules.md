@@ -36,7 +36,7 @@ The registry's `runtime` block has the planned manifest shape. The connection gi
 | `local` | Home-network devices: `{ "setting", "protocols", "purpose" }`. The Owner types the device's address in that setting. Haku allows only that origin, over `http` or `https`. Loopback, link-local and Haku's own database and origin are refused, whatever the Owner types. |
 | `household` | `none`, `coarse` (rounded to about 1 km) or `precise`. |
 | `settings` | The extension's adapter settings the module receives. A `secret` setting reaches the module only as a handle, and `sendTo` lists the hosts, or `local:<setting>` devices, that may receive its value. |
-| `storageBytes` | The quota for `ctx.store`, at most 16 MiB. Kept in memory for now (HAK-211). |
+| `storageBytes` | The quota for `ctx.store` in bytes of JSON, at most 16 MiB (default 1 MiB). |
 | `actions` | Whether Haku calls `invoke` for display commands. |
 | `trustedCertificates` | Registry only: SHA-256 fingerprints of self-signed device certificates, by origin. A refused request names the fingerprint it saw. |
 
@@ -68,6 +68,8 @@ globalThis.__module = {
 - `ctx.fetch(url, { method, headers, body })` returns `{ status, ok, headers, text(), json() }`. Redirects come back as responses; Haku doesn't follow them. Cookies are kept per origin inside Haku. Up to 4 requests in flight, 600 a minute with bursts of 300, 2 MiB and 10 s each.
 - `ctx.secret(key)` returns a handle. Put it anywhere in a request, and Haku substitutes the value only for that setting's `sendTo` destinations.
 - `ctx.settings`, `ctx.household`, `ctx.store` (`get`, `set`, `delete`), `ctx.log(level, message)` and `ctx.now()`.
+
+`ctx.store` keeps JSON values under keys of 1 to 128 characters. For a saved connection, Haku encrypts each value (AES-256-GCM, with a key derived from the server's primary key) and saves it in the database before the write resolves, so it survives restarts and reconnects. It is deleted when the connection is deleted. A connection test gets an empty store that is thrown away afterwards. Use it for session tokens, cursors and caches, not for history.
 
 Limits per call: 2 s of CPU for `catalog`, 250 ms for `refresh` and `invoke`, 15 s of wall time, and a 256 KiB result. The engine has a 48 MB memory cap and a 192 KB stack. Results become adapter frames and pass the same checks as an external adapter's: catalog limits, capability report schemas, and staleness. After 5 failed refreshes in a row, the connection goes offline and Haku retries it with backoff.
 

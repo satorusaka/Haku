@@ -1,0 +1,158 @@
+// A runtime module through the whole server path (ADR-041): installed extension, connection test, saved connection,
+// catalog, reports, the persistent store across a restart, and retirement.
+import assert from 'node:assert/strict'
+import { randomBytes, randomUUID } from 'node:crypto'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { test } from 'node:test'
+import pg from 'pg'
+import { createV1App } from '../src/v1/app.ts'
+import { acquireV1Database } from '../src/v1/database.ts'
+import { sha256 } from '../src/v1/modules/extensions/release.ts'
+import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
+import { HttpReadError } from '../src/v1/modules/integrations/bounded-http.ts'
+import { createIntegrationLifecycle } from '../src/v1/modules/integrations/lifecycle.ts'
+import { runtimeDeclarationSchema } from '../src/v1/modules/integrations/runtime/registry.ts'
+import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
+import { dropTestDatabase } from '../test-support/database.mjs'
+
+const origin = 'https://haku.test'
+const database = process.env.HAKU_V1_TEST_DATABASE_URL
+const password = 'test-only-runtime-store-password'
+const jsonBytes = value => Buffer.from(JSON.stringify(value))
+const fromFile = bytes => ({ type: 'file', size: bytes.length, encoding: 'base64', content: bytes.toString('base64') })
+const arrivals = {
+  name: 'example.buses.arrivals.v1',
+  report: { type: 'object', required: ['stop', 'starts'], properties: { stop: { type: 'string', maxLength: 64 }, starts: { type: 'number' } } },
+  actions: {},
+}
+
+function githubFixture(repository) {
+  const sha = randomBytes(20).toString('hex')
+  const files = new Map()
+  const bytes = jsonBytes(arrivals)
+  const manifest = {
+    formatVersion: 1, id: 'example.buses', title: 'Buses', repository, version: '1.0.0', compatibility: { serverMajor: 1 },
+    widgets: [], capabilities: [{ path: 'capabilities/0.json', sha256: sha256(bytes) }],
+    adapter: { household: true, settings: [{ key: 'accountKey', label: 'Account key', secret: true }] },
+  }
+  files.set(`/repos/${repository}/contents/capabilities/0.json?ref=${sha}`, fromFile(bytes))
+  files.set(`/repos/${repository}/contents/haku-extension.json?ref=${sha}`, fromFile(jsonBytes(manifest)))
+  files.set(`/repos/${repository}/git/ref/tags/v1.0.0`, { ref: 'refs/tags/v1.0.0', object: { type: 'commit', sha } })
+  files.set(`/repos/${repository}`, { id: 303, full_name: repository, private: false, default_branch: 'main' })
+  files.set(`/repos/${repository}/releases?per_page=10`, [])
+  return async path => {
+    if (!files.has(path)) throw new HttpReadError('httpStatus', 404)
+    return files.get(path)
+  }
+}
+
+// Counts its starts in the store, so a restart shows whether the store survived.
+const code = `globalThis.__module = {
+  catalog: async ctx => {
+    const starts = ((await ctx.store.get('starts')) ?? 0) + 1;
+    await ctx.store.set('starts', starts);
+    await ctx.store.set('token', 'cached-session-token');
+    return [{ key: '59009', label: 'Stop next door', capabilities: ['example.buses.arrivals.v1'], order: 0 }];
+  },
+  refresh: async (ctx, keys) => {
+    const starts = await ctx.store.get('starts');
+    return keys.map(key => ({ key, capability: 'example.buses.arrivals.v1', value: { stop: key, starts } }));
+  },
+}`
+
+test('a runtime module runs as a saved connection and keeps its store across restarts', { skip: !database, timeout: 60000 }, async t => {
+  const suffix = randomBytes(8).toString('hex')
+  const name = 'haku_runtime_store_' + suffix
+  const role = 'haku_runtime_store_' + suffix
+  const rolePassword = randomBytes(24).toString('hex')
+  const admin = new pg.Client({ connectionString: database })
+  await admin.connect()
+  let pool, app, lifecycle
+  t.after(async () => {
+    await lifecycle?.close()
+    await app?.close()
+    await pool?.end()
+    try { await dropTestDatabase(admin, name, role) } finally { await admin.end() }
+  })
+  await admin.query('CREATE DATABASE ' + name)
+  await admin.query(`CREATE ROLE ${role} LOGIN PASSWORD '${rolePassword}'`)
+  const url = new URL(database)
+  url.pathname = '/' + name
+  const migration = await acquireV1Database(url.href, 'migrate', () => {})
+  try { await migrateV1Schema(migration.client, await readV1Migrations(), role) }
+  finally { await migration.close() }
+  url.username = role
+  url.password = rolePassword
+  pool = new pg.Pool({ connectionString: url.href })
+
+  const key = randomBytes(32)
+  const runtimeModules = new Map([['buses', { name: 'buses', code, trustedCertificates: {}, runtime: runtimeDeclarationSchema.parse({
+    household: 'coarse', settings: [{ key: 'accountKey', secret: true }], refreshSeconds: 15,
+  }) }]])
+  const options = { runtimeModules }
+  lifecycle = createIntegrationLifecycle(pool, key, options)
+  const repository = 'example-public/buses'
+  const setupCode = opaqueToken()
+  app = createV1App(() => true, false, {
+    pool, origin, cursorKey: randomBytes(32), integrations: lifecycle,
+    setup: { digest: digestToken(setupCode), expiresAt: Date.now() + 600_000 }, extensions: { githubRead: githubFixture(repository) },
+  })
+  await lifecycle.start()
+  const inject = (method, path, payload, cookie) => app.inject({ method, url: '/api/v1' + path, payload, headers: { origin, ...(cookie ? { cookie } : {}) } })
+  const login = await inject('POST', '/auth/bootstrap', { code: setupCode, username: 'Owner', password })
+  const ownerCookie = login.headers['set-cookie'].split(';')[0]
+  async function owner(method, path, payload, status = 200) {
+    const response = await inject(method, path, payload, ownerCookie)
+    assert.equal(response.statusCode, status, method + ' ' + path + ' ' + response.body)
+    return response.body ? response.json() : undefined
+  }
+  async function waitFor(poll) {
+    for (let tick = 0; tick < 400; tick++) {
+      const result = await poll()
+      if (result) return result
+      await sleep(25)
+    }
+    assert.fail('The expected state was not reached.')
+  }
+
+  await owner('POST', '/extensions/sources', { url: 'https://github.com/' + repository }, 201)
+  const preview = await owner('GET', '/extensions/catalog/release?repository=' + repository + '&version=1.0.0')
+  const { version, manifestDigest, githubId, commit } = preview
+  const extension = (await owner('POST', '/extensions/installed', { repository, version, manifestDigest, githubId, commit }, 201)).extension
+  const config = { name: 'Buses', kind: 'external', endpoint: 'haku-runtime://buses', credential: randomUUID(), extensionId: extension.id,
+    settings: { accountKey: 'k1' } }
+
+  // An unregistered module fails its test; a registered one passes without keeping anything.
+  assert.notEqual((await owner('POST', '/integrations/test', { ...config, endpoint: 'haku-runtime://missing' })).result, 'ready')
+  assert.equal((await owner('POST', '/integrations/test', config)).result, 'ready')
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM haku_v1.runtime_module_store')).rows[0].n, 0, 'a test keeps no store')
+
+  const created = await owner('POST', '/integrations', config, 201)
+  await waitFor(async () => (await owner('GET', `/integrations/${created.id}`)).status === 'ready')
+  const resources = await owner('GET', `/integrations/${created.id}/resources`)
+  assert.deepEqual(resources.items.map(item => [item.label, item.order]), [['Stop next door', 0]])
+
+  const report = async () => {
+    const { rows: [row] } = await pool.query(`
+      SELECT integration.connection_generation AS generation, resource.id AS resource FROM haku_v1.integrations AS integration
+      JOIN haku_v1.resources AS resource ON resource.integration_id = integration.id WHERE integration.id = $1`, [created.id])
+    return lifecycle.observations.read(created.id, row.generation, row.resource, arrivals.name, true)
+  }
+  assert.deepEqual((await waitFor(async () => { const state = await report(); return state.value && state })).value, { stop: '59009', starts: 1 })
+
+  // Values are sealed at rest.
+  const { rows: stored } = await pool.query('SELECT key, envelope, bytes FROM haku_v1.runtime_module_store WHERE integration_id = $1 ORDER BY key', [created.id])
+  assert.deepEqual(stored.map(row => row.key), ['starts', 'token'])
+  for (const row of stored) assert.match(row.envelope, /^v1\./)
+  assert.equal(stored.some(row => row.envelope.includes('cached-session-token')), false)
+
+  // A server restart keeps the store.
+  await lifecycle.close()
+  lifecycle = createIntegrationLifecycle(pool, key, options)
+  await lifecycle.start()
+  assert.deepEqual((await waitFor(async () => { const state = await report(); return state.value?.starts === 2 && state })).value, { stop: '59009', starts: 2 })
+
+  // Retiring the connection deletes its store.
+  await owner('DELETE', `/integrations/${created.id}`, undefined, 204)
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM haku_v1.runtime_module_store')).rows[0].n, 0)
+})

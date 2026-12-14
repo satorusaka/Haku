@@ -22,6 +22,7 @@ import { connectHomeAssistant } from './home-assistant-session.ts'
 import { isRuntimeEndpoint } from './runtime/registry.ts'
 import { connectRuntimeModule } from './runtime/session.ts'
 import type { RuntimeOptions } from './runtime/session.ts'
+import { createRuntimeStore } from './runtime/store.ts'
 import {
   createIntegration, readIntegration, readIntegrationConfiguration, recordIntegrationStatus, renameIntegration, replaceIntegrationConfiguration,
   requestIntegrationReconnect, resetIntegrations, retireIntegration, setIntegrationEnabled,
@@ -73,6 +74,7 @@ export function createIntegrationLifecycle(
   pool: Pool, key: Buffer, socketOptions?: SocketOptions, reportFailure = () => {},
 ) {
   const cipher = integrationCredentialCipher(key)
+  const runtimeStore = createRuntimeStore(pool, key)
   const observations = createObservationCache()
   const json = createJsonConnectorTransport(socketOptions)
   const listeners = new Set<(integrationId: string) => void>()
@@ -151,8 +153,8 @@ export function createIntegrationLifecycle(
         session = json.connect({ endpoint: stored.endpoint, allowPrivateEndpoint: stored.allowPrivateEndpoint, token: token ?? undefined },
           stored.connector, providerInstanceId, generation, onUpdate)
       } else {
-        const connection = { integrationId: id, ...stored, capabilities, onRejected, context }
-        session = await adapterFor(stored.kind)(connection, onUpdate, socketOptions)
+        const connection = { integrationId: id, ...stored, capabilities, onRejected, context, persistent: true }
+        session = await adapterFor(stored.kind)(connection, onUpdate, { ...socketOptions, runtimeStore })
       }
       connected.set(id, { generation, session, pending })
       if (signal.aborted) session.close()
