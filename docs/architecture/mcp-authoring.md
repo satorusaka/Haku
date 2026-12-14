@@ -1,6 +1,6 @@
 # MCP authoring
 
-See the [proposed v3 UI contract](../sdk/v3/README.md) for the isolated SDK redesign.
+See the [v3 UI contract](../sdk/v3/README.md) for the isolated SDK redesign.
 
 [ADR-008](../decisions/ADR-008-mcp-authoring.md) establishes agent authoring as part of Haku. Agents can create and edit pages, configure layouts, reuse installed widgets, and author custom components through the shared [presentation layer](../sdk/presentation.md). Agent publication requires an explicit grant from the user in the initial release. Custom components authored by users or agents are reusable definitions. Publishing an update to a shared definition automatically updates every published page that uses it. The rest of the workflow below is proposed.
 

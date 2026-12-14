@@ -1,6 +1,6 @@
 # Extension packaging
 
-See the [proposed v3 UI contract](v3/README.md) for the isolated SDK redesign.
+See the [v3 UI contract](v3/README.md) for the isolated SDK redesign.
 
 **Proposed flow.** TypeScript authoring source is built into presentation documents, validated, packaged, installed with any required approval, and registered for runtime use. A package may contain a manifest, component and configuration definitions, compiled presentations, data and action contracts, assets, compatibility metadata, and optional adapter code. Widget definitions use [package format version 2](presentation.md#package-format-version-2) under [ADR-031](../decisions/ADR-031-widget-sdk-and-style-system.md). An extension can ship capability definitions next to its widgets. Haku registers each name for good and lets any widget use an installed extension's capabilities; see [Capabilities](extensions.md#capabilities). Signing policy, distribution, approvals and upgrades remain open.
 
