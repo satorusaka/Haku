@@ -19,6 +19,9 @@ import { integrationCredentialCipher } from './credentials.ts'
 import { connectExternalAdapter } from './external-session.ts'
 import type { AdapterSessionUpdate } from './external-session.ts'
 import { connectHomeAssistant } from './home-assistant-session.ts'
+import { isRuntimeEndpoint } from './runtime/registry.ts'
+import { connectRuntimeModule } from './runtime/session.ts'
+import type { RuntimeOptions } from './runtime/session.ts'
 import {
   createIntegration, readIntegration, readIntegrationConfiguration, recordIntegrationStatus, renameIntegration, replaceIntegrationConfiguration,
   requestIntegrationReconnect, resetIntegrations, retireIntegration, setIntegrationEnabled,
@@ -30,7 +33,7 @@ import { createObservationCache } from './observations.ts'
 import { setIntegrationWritePolicy } from './write-policy.ts'
 import type { CatalogResourceIdentity } from './observations.ts'
 
-type SocketOptions = Parameters<typeof connectExternalAdapter>[2]
+type SocketOptions = Parameters<typeof connectExternalAdapter>[2] & RuntimeOptions
 /** A connection's session. Home Assistant also fetches media artwork (HAK-132). */
 type Session = Awaited<ReturnType<typeof connectExternalAdapter>> & {
   fetchArtwork?: (key: string, reference: string, signal: AbortSignal) => Promise<Buffer | undefined>
@@ -53,8 +56,17 @@ function failure(error: unknown): 'offline' | 'incompatible' {
   return error instanceof AdapterEndpointError && error.reason !== 'unreachable' ? 'incompatible' : 'offline'
 }
 
+/** An external connection whose endpoint names a registered runtime module runs it in the sandbox instead (ADR-041). */
+function connectExternal(
+  connection: Parameters<typeof connectExternalAdapter>[0], onUpdate: Parameters<typeof connectExternalAdapter>[1], options?: SocketOptions,
+) {
+  return isRuntimeEndpoint(connection.endpoint)
+    ? connectRuntimeModule(connection, onUpdate, options)
+    : connectExternalAdapter(connection, onUpdate, options)
+}
+
 function adapterFor(kind: IntegrationConfiguration['kind']) {
-  return kind === 'external' ? connectExternalAdapter : connectHomeAssistant
+  return kind === 'external' ? connectExternal : connectHomeAssistant
 }
 
 export function createIntegrationLifecycle(

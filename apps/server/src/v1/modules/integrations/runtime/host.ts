@@ -1,0 +1,154 @@
+// Starts and talks to one runner process per runtime module (ADR-041, HAK-205).
+import { fork } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { createBroker } from './broker.ts'
+import type { BrokerOptions } from './broker.ts'
+import { defaultRunnerLimits } from './protocol.ts'
+import type { RunnerLimits, RunnerReply, RunnerRequest } from './protocol.ts'
+import type { RuntimeDeclaration } from './registry.ts'
+
+const here = dirname(fileURLToPath(import.meta.url))
+// The runner may read only its own code and the engine's packages.
+const packageRoot = (name: string) => {
+  const entry = fileURLToPath(import.meta.resolve(name))
+  const marker = `node_modules/${name}/`
+  return entry.slice(0, entry.lastIndexOf(marker) + marker.length - 1)
+}
+const engineTypes = packageRoot('@jitl/quickjs-wasmfile-release-sync').replace(/quickjs-wasmfile-release-sync$/, 'quickjs-ffi-types')
+const readable = [here, packageRoot('quickjs-emscripten-core'), packageRoot('@jitl/quickjs-wasmfile-release-sync'), engineTypes]
+const startDeadlineMs = 10_000
+
+export type RunnerStore = Map<string, string>
+export type CallResult = { value?: unknown; error?: string; cpuMs: number; wallMs: number }
+export type Runner = Awaited<ReturnType<typeof startRunner>>
+
+export async function startRunner(options: {
+  code: string
+  runtime: RuntimeDeclaration
+  values: Record<string, string>
+  household: { latitude: number; longitude: number; timeZone: string } | null
+  trustedCertificates?: Record<string, string>
+  reservedHosts?: ReadonlySet<string>
+  /** Kept by the caller so the module's cache survives a restart of its runner. */
+  store?: RunnerStore
+  limits?: RunnerLimits
+  onLog?: (level: string, message: string) => void
+  /** Tests only. */
+  resolve?: BrokerOptions['resolve']
+  ca?: string[]
+  route?: BrokerOptions['route']
+}) {
+  const limits = options.limits ?? defaultRunnerLimits
+  const nonce = randomBytes(12).toString('hex')
+  const broker = createBroker({
+    runtime: options.runtime, values: options.values, trustedCertificates: options.trustedCertificates, nonce, limits,
+    reservedHosts: options.reservedHosts, resolve: options.resolve, ca: options.ca, route: options.route,
+  })
+  const store = options.store ?? new Map()
+  const settings = Object.fromEntries(options.runtime.settings.filter(setting => !setting.secret).map(setting => [setting.key, options.values[setting.key] ?? null]))
+  const household = grantedHousehold(options.runtime.household, options.household)
+  const child = fork(`${here}/runner.ts`, [], {
+    execArgv: ['--permission', ...readable.map(path => `--allow-fs-read=${path}`), '--max-old-space-size=64', '--disable-wasm-trap-handler'],
+    env: {}, stdio: ['ignore', 'ignore', 'ignore', 'ipc'], serialization: 'json',
+  })
+  const send = (message: RunnerRequest) => { if (child.connected) child.send(message) }
+  const pending = new Map<string, (result: CallResult) => void>()
+  const waiting = new Map<string, (message: RunnerReply) => void>()
+  let nextCall = 1
+  let exited = false
+  let onExit: () => void = () => {}
+  const failAll = (error: string) => {
+    for (const finish of pending.values()) finish({ error, cpuMs: 0, wallMs: 0 })
+    pending.clear()
+  }
+  child.on('exit', (code, signal) => {
+    exited = true
+    failAll(`The runner stopped (${signal ?? code}).`)
+    for (const resolve of waiting.values()) resolve({ type: 'fatal', message: 'The runner stopped.' })
+    waiting.clear()
+    onExit()
+  })
+  child.on('error', () => child.kill('SIGKILL'))
+  child.on('message', (message: RunnerReply) => {
+    void (async () => {
+      if (message.type === 'fetch') send({ type: 'reply', id: message.id, payload: await broker.fetch(message.payload) })
+      else if (message.type === 'store') send({ type: 'reply', id: message.id, payload: storeOperation(store, message.payload, options.runtime.storageBytes) })
+      else if (message.type === 'log') options.onLog?.(message.level, message.message)
+      else if (message.type === 'result') {
+        pending.get(message.id)?.(message)
+        pending.delete(message.id)
+      } else if (message.type === 'fatal') {
+        // The runner failed outside the sandbox's own error handling: fail every open call.
+        failAll(`Runner error: ${message.message}`)
+        waiting.get('loaded')?.(message)
+        waiting.delete('loaded')
+      } else {
+        waiting.get(message.type)?.(message)
+        waiting.delete(message.type)
+      }
+    })()
+  })
+  const next = (type: string) => new Promise<RunnerReply>(resolve => {
+    if (exited) resolve({ type: 'fatal', message: 'The runner stopped.' })
+    else waiting.set(type, resolve)
+  })
+  const deadline = setTimeout(() => child.kill('SIGKILL'), startDeadlineMs)
+  try {
+    if ((await next('started')).type !== 'started') throw new Error('The runner did not start.')
+    const loaded = next('loaded')
+    send({ type: 'load', code: options.code, limits, nonce })
+    const reply = await loaded
+    if (reply.type !== 'loaded') throw new Error(reply.type === 'fatal' ? reply.message : 'The module did not load.')
+  } catch (error) {
+    child.kill('SIGKILL')
+    throw error
+  } finally { clearTimeout(deadline) }
+
+  return {
+    broker,
+    pid: child.pid,
+    get exited() { return exited },
+    /** Resolves when the runner process ends for any reason. */
+    stopped: new Promise<void>(resolve => { if (exited) resolve(); else onExit = resolve }),
+    call(handler: 'catalog' | 'refresh' | 'invoke', args: unknown[]): Promise<CallResult> {
+      if (exited) return Promise.resolve({ error: 'The runner stopped.', cpuMs: 0, wallMs: 0 })
+      const id = `c${nextCall++}`
+      const cpuMs = handler === 'catalog' ? limits.catalogCpuMs : limits.callCpuMs
+      const done = new Promise<CallResult>(resolve => pending.set(id, resolve))
+      send({ type: 'call', id, handler, args, data: { settings, household }, cpuMs })
+      return done
+    },
+    async memory() {
+      const reply = next('memory')
+      send({ type: 'memory' })
+      const message = await reply
+      return message.type === 'memory' ? { rss: message.rss, engineBytes: message.engineBytes } : undefined
+    },
+    stop() { child.kill('SIGKILL') },
+  }
+}
+
+/** The household location at the precision the Owner granted: coarse is rounded to about 1 km. */
+function grantedHousehold(precision: RuntimeDeclaration['household'], place: { latitude: number; longitude: number; timeZone: string } | null) {
+  if (!place || precision === 'none') return null
+  if (precision === 'precise') return place
+  return { latitude: Math.round(place.latitude * 100) / 100, longitude: Math.round(place.longitude * 100) / 100, timeZone: place.timeZone }
+}
+
+function storeOperation(store: RunnerStore, payload: string, quota: number) {
+  const operation = JSON.parse(payload) as { op: string; key: string; value?: string }
+  const key = String(operation.key).slice(0, 128)
+  if (operation.op === 'get') return store.get(key) ?? ''
+  if (operation.op === 'delete') {
+    store.delete(key)
+    return ''
+  }
+  if (operation.op !== 'set' || typeof operation.value !== 'string') return JSON.stringify({ error: 'Unknown store operation.' })
+  let used = 0
+  for (const [name, value] of store) if (name !== key) used += name.length + value.length
+  if (used + key.length + operation.value.length > quota) return JSON.stringify({ error: `The extension's storage is full (${quota} bytes).` })
+  store.set(key, operation.value)
+  return ''
+}
