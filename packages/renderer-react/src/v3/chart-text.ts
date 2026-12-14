@@ -130,7 +130,7 @@ export function windowPhrase(report: HistoryReport, env: TextEnv) {
   if (span >= 82_800_000 && span <= 90_000_000 && start.minutes === 0) return 'today'
   return 'last ' + duration(span)
 }
-const clockText = (t: number, env: TextEnv) => timeText(t, 15, local(t, env.timeZone), env)
+export const clockText = (t: number, env: TextEnv) => timeText(t, 15, local(t, env.timeZone), env)
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 /**
