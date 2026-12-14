@@ -89,6 +89,10 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
       return "An extension with this ID comes from a different repository. Haku won’t replace it."
     case "EXTENSION_RELEASE_CHANGED":
       return "The release changed on GitHub since you opened it. Reload and review it again."
+    case "OAUTH_CLIENT_REQUIRED":
+      return "Enter the client ID in this connection’s settings first, then sign in."
+    case "TOO_MANY_SIGN_INS":
+      return "Too many sign-ins are waiting. Finish or wait 10 minutes, then try again."
     case "RUNTIME_CONSENT_REQUIRED":
       return "This release runs code on the server. Review what it can reach, then choose Install and allow."
     case "EXTENSION_ARTIFACT_MISMATCH":

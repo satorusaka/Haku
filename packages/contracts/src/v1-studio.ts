@@ -88,10 +88,16 @@ const fingerprint = z.string().regex(/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/)
 export const v1IntegrationRuntimeCertificateSchema = z.object({ origin: z.string().max(300), fingerprint })
 const trustedCertificates = z.array(v1IntegrationRuntimeCertificateSchema).max(16)
 export const v1IntegrationRuntimeCertificatePageSchema = z.object({ items: trustedCertificates })
+/** The OAuth sign-in a runtime module declares (HAK-212): who with, and where the provider sends the Owner back. */
+export const v1IntegrationRuntimeOAuthSchema = z.object({
+  provider: z.string().max(40), host: z.string().max(253), scopes: z.array(z.string().max(200)).max(32),
+  redirectUri: z.string().max(500), signedIn: z.boolean(), problem: z.string().max(200).nullable(),
+}).nullable()
+export const v1IntegrationRuntimeOAuthStartSchema = z.object({ authorizeUrl: z.string().max(4000) })
 export const v1IntegrationRuntimeSchema = z.union([
-  z.object({ running: z.literal(false), location: v1IntegrationRuntimeLocationSchema, trustedCertificates }),
+  z.object({ running: z.literal(false), location: v1IntegrationRuntimeLocationSchema, trustedCertificates, oauth: v1IntegrationRuntimeOAuthSchema }),
   z.object({
-    running: z.literal(true), location: v1IntegrationRuntimeLocationSchema, trustedCertificates,
+    running: z.literal(true), location: v1IntegrationRuntimeLocationSchema, trustedCertificates, oauth: v1IntegrationRuntimeOAuthSchema,
     /** Certificates devices presented that Haku refused because the Owner hasn't trusted them. */
     untrustedCertificates: z.array(v1IntegrationRuntimeCertificateSchema.extend({ at: date })).max(8), module: z.string().max(256), startedAt: date, lastRefreshAt: date.nullable(),
     calls: z.object({ catalog: count, refresh: count, invoke: count, message: count }),

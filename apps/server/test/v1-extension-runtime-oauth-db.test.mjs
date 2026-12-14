@@ -1,0 +1,224 @@
+// OAuth 2 sign-in for runtime modules (HAK-212) through the whole server path: the Owner starts a sign-in, the
+// provider sends them back to the callback, Haku trades the code for tokens, keeps them sealed, and puts a current
+// access token in place of ctx.secret('oauth') on the module's requests. A fixture HTTPS server plays the provider.
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { createHash, randomBytes } from 'node:crypto'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { createServer } from 'node:https'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { test } from 'node:test'
+import pg from 'pg'
+import { createV1App } from '../src/v1/app.ts'
+import { acquireV1Database } from '../src/v1/database.ts'
+import { sha256 } from '../src/v1/modules/extensions/release.ts'
+import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
+import { HttpReadError } from '../src/v1/modules/integrations/bounded-http.ts'
+import { createIntegrationLifecycle } from '../src/v1/modules/integrations/lifecycle.ts'
+import { runtimeDeclarationSchema } from '../src/v1/modules/integrations/runtime/registry.ts'
+import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
+import { dropTestDatabase } from '../test-support/database.mjs'
+
+const origin = 'https://haku.test'
+const database = process.env.HAKU_V1_TEST_DATABASE_URL
+const password = 'test-only-runtime-oauth-password'
+const clientSecret = 'client-secret-sentinel-41c9'
+let hasOpenssl = true
+try { execFileSync('openssl', ['version'], { stdio: 'ignore' }) } catch { hasOpenssl = false }
+
+// Lists the signed-in account once there is one; signed out, it lists nothing and waits for the Owner.
+const code = `globalThis.__module = {
+  catalog: async ctx => {
+    if (!ctx.oauth.signedIn) { ctx.log('info', 'waiting for sign-in'); return []; }
+    const me = await (await ctx.fetch('https://api.example.com/me', { headers: { authorization: 'Bearer ' + ctx.secret('oauth') } })).json();
+    return [{ key: 'me', label: 'Signed in as ' + me.name, capabilities: ['example.profile.me.v1'], order: 0 }];
+  },
+  refresh: async (ctx, keys) => [],
+}`
+
+/** A published extension that declares the client settings; the module itself comes from the development registry. */
+function githubFixture(repository) {
+  const sha = randomBytes(20).toString('hex')
+  const fromFile = bytes => ({ type: 'file', size: bytes.length, encoding: 'base64', content: bytes.toString('base64') })
+  const capability = Buffer.from(JSON.stringify({ name: 'example.profile.me.v1', report: { type: 'object', properties: { name: { type: 'string', maxLength: 64 } } }, actions: {} }))
+  const manifest = Buffer.from(JSON.stringify({
+    formatVersion: 1, id: 'example.profile', title: 'Profile', repository, version: '1.0.0', compatibility: { serverMajor: 1 }, widgets: [],
+    capabilities: [{ path: 'capabilities/0.json', sha256: sha256(capability) }],
+    adapter: { settings: [{ key: 'clientId', label: 'Client ID' }, { key: 'clientSecret', label: 'Client secret', secret: true }] },
+  }))
+  const files = new Map([
+    [`/repos/${repository}/contents/capabilities/0.json?ref=${sha}`, fromFile(capability)],
+    [`/repos/${repository}/contents/haku-extension.json?ref=${sha}`, fromFile(manifest)],
+    [`/repos/${repository}/git/ref/tags/v1.0.0`, { ref: 'refs/tags/v1.0.0', object: { type: 'commit', sha } }],
+    [`/repos/${repository}`, { id: 304, full_name: repository, private: false, default_branch: 'main' }],
+    [`/repos/${repository}/releases?per_page=10`, []],
+  ])
+  return async path => {
+    if (!files.has(path)) throw new HttpReadError('httpStatus', 404)
+    return files.get(path)
+  }
+}
+
+test('an Owner signs a runtime connection in with OAuth, and Haku keeps the tokens out of the module', { skip: !database || !hasOpenssl, timeout: 60000 }, async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'haku-oauth-'))
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', join(directory, 'key.pem'), '-out', join(directory, 'cert.pem'), '-days', '2',
+    '-subj', '/CN=api.example.com', '-addext', 'subjectAltName=DNS:api.example.com,DNS:accounts.example.com'], { stdio: 'ignore' })
+  const tls = { key: readFileSync(join(directory, 'key.pem'), 'utf8'), cert: readFileSync(join(directory, 'cert.pem'), 'utf8') }
+  const seen = []
+  const provider = createServer(tls, (req, res) => {
+    let body = ''
+    req.on('data', chunk => { body += chunk })
+    req.on('end', () => {
+      seen.push({ url: req.url, headers: req.headers, form: Object.fromEntries(new URLSearchParams(body)) })
+      const form = new URLSearchParams(body)
+      const json = (status, value) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(value))
+      if (req.url === '/token' && form.get('grant_type') === 'authorization_code') {
+        return form.get('code') === 'good-code' ? json(200, { access_token: 'access-one', refresh_token: 'refresh-one', expires_in: 3600, scope: 'profile' }) : json(400, { error: 'invalid_grant' })
+      }
+      if (req.url === '/me') return req.headers.authorization === 'Bearer access-one' ? json(200, { name: 'Jimmy' }) : json(401, {})
+      json(404, {})
+    })
+  })
+  await new Promise(resolve => provider.listen(0, '127.0.0.1', resolve))
+
+  const suffix = randomBytes(8).toString('hex')
+  const name = 'haku_runtime_oauth_' + suffix
+  const role = 'haku_runtime_oauth_' + suffix
+  const rolePassword = randomBytes(24).toString('hex')
+  const admin = new pg.Client({ connectionString: database })
+  await admin.connect()
+  let pool, app, lifecycle
+  t.after(async () => {
+    provider.close()
+    rmSync(directory, { recursive: true, force: true })
+    await lifecycle?.close()
+    await app?.close()
+    await pool?.end()
+    try { await dropTestDatabase(admin, name, role) } finally { await admin.end() }
+  })
+  await admin.query('CREATE DATABASE ' + name)
+  await admin.query(`CREATE ROLE ${role} LOGIN PASSWORD '${rolePassword}'`)
+  const url = new URL(database)
+  url.pathname = '/' + name
+  const migration = await acquireV1Database(url.href, 'migrate', () => {})
+  try { await migrateV1Schema(migration.client, await readV1Migrations(), role) }
+  finally { await migration.close() }
+  url.username = role
+  url.password = rolePassword
+  pool = new pg.Pool({ connectionString: url.href })
+
+  const runtime = runtimeDeclarationSchema.parse({
+    network: [{ host: 'api.example.com', purpose: 'Your profile' }],
+    settings: [{ key: 'clientId' }, { key: 'clientSecret', secret: true }],
+    oauth: {
+      provider: 'Example', authorizeUrl: 'https://accounts.example.com/authorize', tokenUrl: 'https://api.example.com/token',
+      scopes: ['profile', 'offline'], clientId: 'clientId', clientSecret: 'clientSecret', authorizeParams: { access_type: 'offline' },
+      sendTo: ['api.example.com'], purpose: 'Reads your profile',
+    },
+  })
+  const options = {
+    runtimeModules: new Map([['profile', { name: 'profile', code, trustedCertificates: {}, runtime }]]),
+    runtimeTesting: {
+      resolve: async host => host === 'api.example.com' ? ['93.184.216.34'] : [], ca: [tls.cert],
+      route: host => host === 'api.example.com' ? { address: '127.0.0.1', port: provider.address().port } : undefined,
+    },
+  }
+  lifecycle = createIntegrationLifecycle(pool, randomBytes(32), options)
+  const setupCode = opaqueToken()
+  app = createV1App(() => true, false, {
+    pool, origin, cursorKey: randomBytes(32), integrations: lifecycle, setup: { digest: digestToken(setupCode), expiresAt: Date.now() + 600_000 },
+    extensions: { githubRead: githubFixture('example-public/profile') },
+  })
+  await lifecycle.start()
+  const inject = (method, path, payload, cookie) => app.inject({ method, url: '/api/v1' + path, payload, headers: { origin, ...(cookie ? { cookie } : {}) } })
+  const login = await inject('POST', '/auth/bootstrap', { code: setupCode, username: 'Owner', password })
+  const ownerCookie = login.headers['set-cookie'].split(';')[0]
+  async function owner(method, path, payload, status = 200) {
+    const response = await inject(method, path, payload, ownerCookie)
+    assert.equal(response.statusCode, status, method + ' ' + path + ' ' + response.body)
+    return response.body ? response.json() : undefined
+  }
+  async function waitFor(poll) {
+    for (let tick = 0; tick < 400; tick++) {
+      const result = await poll()
+      if (result) return result
+      await sleep(25)
+    }
+    assert.fail('The expected state was not reached.')
+  }
+
+  await owner('POST', '/extensions/sources', { url: 'https://github.com/example-public/profile' }, 201)
+  const preview = await owner('GET', '/extensions/catalog/release?repository=example-public/profile&version=1.0.0')
+  const { version, manifestDigest, githubId, commit } = preview
+  const extension = (await owner('POST', '/extensions/installed', { repository: 'example-public/profile', version, manifestDigest, githubId, commit }, 201)).extension
+
+  // Signed out, the module lists nothing, so the connection still tests and saves.
+  const config = { name: 'Profile', kind: 'external', endpoint: 'haku-runtime://profile', extensionId: extension.id, settings: { clientId: 'client-one', clientSecret } }
+  assert.equal((await owner('POST', '/integrations/test', config)).result, 'ready')
+  const created = await owner('POST', '/integrations', config, 201)
+  await waitFor(async () => (await owner('GET', `/integrations/${created.id}`)).status === 'ready')
+  const signedOut = await owner('GET', `/integrations/${created.id}/runtime`)
+  assert.deepEqual(signedOut.oauth, {
+    provider: 'Example', host: 'accounts.example.com', scopes: ['profile', 'offline'],
+    redirectUri: 'https://haku.test/api/v1/integrations/runtime/oauth/callback', signedIn: false, problem: null,
+  })
+
+  // Studio asks for the provider's URL: PKCE, a single-use state, the declared scopes and extra parameters.
+  const { authorizeUrl } = await owner('POST', `/integrations/${created.id}/runtime/oauth`)
+  const authorize = new URL(authorizeUrl)
+  assert.equal(authorize.origin + authorize.pathname, 'https://accounts.example.com/authorize')
+  const asked = Object.fromEntries(authorize.searchParams)
+  assert.equal(asked.response_type, 'code')
+  assert.equal(asked.client_id, 'client-one')
+  assert.equal(asked.redirect_uri, signedOut.oauth.redirectUri)
+  assert.equal(asked.scope, 'profile offline')
+  assert.equal(asked.access_type, 'offline')
+  assert.equal(asked.code_challenge_method, 'S256')
+  assert.ok(asked.state.length >= 40)
+
+  // The callback needs the Owner's session, so a link someone else opens does nothing.
+  const anonymous = await app.inject({ method: 'GET', url: `/api/v1/integrations/runtime/oauth/callback?state=${asked.state}&code=good-code` })
+  assert.equal(anonymous.headers.location, '/studio/?oauth=signed-out')
+
+  const back = await app.inject({ method: 'GET', url: `/api/v1/integrations/runtime/oauth/callback?state=${asked.state}&code=good-code&scope=profile`, headers: { cookie: ownerCookie } })
+  assert.equal(back.statusCode, 303, back.body)
+  assert.equal(back.headers.location, `/studio/integrations/${created.id}?oauth=signed-in`)
+  const exchange = seen.find(request => request.url === '/token')
+  assert.equal(exchange.form.grant_type, 'authorization_code')
+  assert.equal(exchange.form.redirect_uri, signedOut.oauth.redirectUri)
+  assert.equal(createHash('sha256').update(exchange.form.code_verifier).digest('base64url'), asked.code_challenge, 'the verifier matches the challenge')
+  assert.equal(exchange.headers.authorization, 'Basic ' + Buffer.from(`client-one:${clientSecret}`).toString('base64'), 'the client secret goes only to the token URL')
+
+  // The module restarts signed in and reaches the API with the access token it never sees.
+  await waitFor(async () => (await owner('GET', `/integrations/${created.id}/resources`)).items.some(item => item.label === 'Signed in as Jimmy'))
+  assert.equal(seen.find(request => request.url === '/me').headers.authorization, 'Bearer access-one')
+  const signedIn = await owner('GET', `/integrations/${created.id}/runtime`)
+  assert.equal(signedIn.oauth.signedIn, true)
+  assert.ok(!JSON.stringify(signedIn).includes('access-one') && !JSON.stringify(signedIn).includes('refresh-one'), 'tokens never reach Studio')
+  const { rows: [row] } = await pool.query('SELECT runtime_oauth FROM haku_v1.integrations WHERE id = $1', [created.id])
+  assert.match(row.runtime_oauth, /^v1\./)
+  assert.ok(!row.runtime_oauth.includes('refresh-one'), 'tokens are sealed at rest')
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM haku_v1.audit_history WHERE action = 'integration.oauth-sign-in'")).rows[0].n, 1)
+
+  // A state works once; a provider's refusal comes back to the connection's page with its code.
+  const replay = await app.inject({ method: 'GET', url: `/api/v1/integrations/runtime/oauth/callback?state=${asked.state}&code=good-code`, headers: { cookie: ownerCookie } })
+  assert.equal(replay.headers.location, '/studio/integrations?oauth=OAUTH_STATE_INVALID')
+  const again = new URL((await owner('POST', `/integrations/${created.id}/runtime/oauth`)).authorizeUrl).searchParams.get('state')
+  const denied = await app.inject({ method: 'GET', url: `/api/v1/integrations/runtime/oauth/callback?state=${again}&error=access_denied`, headers: { cookie: ownerCookie } })
+  assert.equal(denied.headers.location, `/studio/integrations/${created.id}?oauth=OAUTH_DENIED&providerError=access_denied`)
+  const third = new URL((await owner('POST', `/integrations/${created.id}/runtime/oauth`)).authorizeUrl).searchParams.get('state')
+  const bad = await app.inject({ method: 'GET', url: `/api/v1/integrations/runtime/oauth/callback?state=${third}&code=bad-code`, headers: { cookie: ownerCookie } })
+  assert.equal(bad.headers.location, `/studio/integrations/${created.id}?oauth=OAUTH_EXCHANGE_FAILED&providerError=invalid_grant`)
+  assert.equal((await owner('GET', `/integrations/${created.id}/runtime`)).oauth.signedIn, true, 'a failed sign-in keeps the one that works')
+
+  // Signing out forgets the tokens and restarts the module signed out.
+  await owner('DELETE', `/integrations/${created.id}/runtime/oauth`, undefined, 204)
+  assert.equal((await pool.query('SELECT runtime_oauth FROM haku_v1.integrations WHERE id = $1', [created.id])).rows[0].runtime_oauth, null)
+  await waitFor(async () => (await owner('GET', `/integrations/${created.id}/runtime`)).oauth?.signedIn === false)
+
+  // A connection without a sign-in has none to start.
+  await owner('DELETE', `/integrations/${created.id}`, undefined, 204)
+  await owner('POST', `/integrations/${created.id}/runtime/oauth`, undefined, 404)
+})

@@ -101,9 +101,47 @@ globalThis.__module = {
 
 - `ctx.fetch(url, { method, headers, body })` returns `{ status, ok, headers, text(), json() }`. Redirects come back as responses; Haku doesn't follow them. Cookies are kept per origin inside Haku. Up to 4 requests in flight, 600 a minute with bursts of 300, 2 MiB and 10 s each.
 - `ctx.secret(key)` returns a handle. Put it anywhere in a request, and Haku substitutes the value only for that setting's `sendTo` destinations.
-- `ctx.settings`, `ctx.household`, `ctx.store` (`get`, `set`, `delete`), `ctx.log(level, message)` and `ctx.now()`.
+- `ctx.settings`, `ctx.household`, `ctx.oauth` (`{ signedIn }`, or null without a sign-in), `ctx.store` (`get`, `set`, `delete`), `ctx.log(level, message)` and `ctx.now()`.
 
 `ctx.store` keeps JSON values under keys of 1 to 128 characters. For a saved connection, Haku encrypts each value (AES-256-GCM, with a key derived from the server's primary key) and saves it in the database before the write resolves, so it survives restarts and reconnects. It is deleted when the connection is deleted. A connection test gets an empty store that is thrown away afterwards. Use it for session tokens, cursors and caches, not for history.
+
+### Signing in with OAuth
+
+For a service that signs people in with OAuth 2, such as Spotify or Google Calendar (HAK-212), declare `oauth` in the `runtime` block and let Haku run the sign-in. The module never sees the Owner's password, the refresh token or the access token.
+
+```json
+"adapter": {
+  "settings": [
+    { "key": "clientId", "label": "Spotify client ID", "required": true },
+    { "key": "clientSecret", "label": "Spotify client secret", "secret": true, "required": true }
+  ]
+},
+"runtime": {
+  "module": { "path": "runtime/module.js", "sha256": "…" },
+  "network": [
+    { "host": "accounts.spotify.com", "purpose": "Signs you in to Spotify" },
+    { "host": "api.spotify.com", "purpose": "What's playing" }
+  ],
+  "oauth": {
+    "provider": "Spotify",
+    "authorizeUrl": "https://accounts.spotify.com/authorize",
+    "tokenUrl": "https://accounts.spotify.com/api/token",
+    "scopes": ["user-read-playback-state", "user-read-currently-playing"],
+    "clientId": "clientId",
+    "clientSecret": "clientSecret",
+    "clientAuth": "basic",
+    "sendTo": ["api.spotify.com"],
+    "purpose": "Shows what's playing on your account"
+  }
+}
+```
+
+- Each household registers its own app with the provider and enters the client ID (and secret, if the provider needs one) as the connection's settings. Studio shows the redirect URI to register: `https://<your Haku address>/api/v1/integrations/runtime/oauth/callback`.
+- `tokenUrl`'s host must be a declared `network` host: Haku calls it through the same request checks as the module. `clientSecret` is a secret setting with no `sendTo`, because only Haku sends it, and only to the token URL. `clientAuth` is `basic` (HTTP Basic, the default) or `body` (in the form). `authorizeParams` adds provider parameters, such as Google's `{ "access_type": "offline", "prompt": "consent" }`, which Google needs to issue a refresh token.
+- On the connection's page in Studio, the Owner chooses **Sign in to Spotify**. Haku sends them to the provider with PKCE (S256) and a single-use state that lasts 10 minutes, trades the returned code for tokens, keeps them sealed in the database, and restarts the module. **Sign out** forgets them.
+- In the module, `ctx.oauth.signedIn` says whether there is a sign-in. Until there is, return an empty catalog: the connection still saves, and the module restarts once the Owner signs in. Put `ctx.secret('oauth')` where the token goes, usually `Authorization: 'Bearer ' + ctx.secret('oauth')`. Haku puts a current access token there, refreshing it shortly before it expires and keeping a rotated refresh token, but only on requests to `oauth.sendTo` hosts.
+- If the provider revokes the sign-in (`invalid_grant`), Haku forgets it and the connection's page asks the Owner to sign in again. Google keeps refresh tokens for apps in Testing for only 7 days, so publish the Google app for a sign-in that lasts.
+- An update that adds a sign-in, more scopes, a new `sendTo` host or a different authorize or token URL asks the Owner again.
 
 ### Connections and exchanges
 

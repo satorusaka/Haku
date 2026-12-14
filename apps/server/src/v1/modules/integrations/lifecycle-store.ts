@@ -146,7 +146,7 @@ export async function retireIntegration(db: PoolClient, id: string) {
   }
   await db.query(`
     UPDATE haku_v1.integrations SET enabled = false, write_policy_id = NULL, status = 'disabled', retired_at = statement_timestamp(),
-      secret_envelope = NULL, settings_envelope = NULL, connection_generation = NULL, catalog_sequence = 0
+      secret_envelope = NULL, settings_envelope = NULL, runtime_oauth = NULL, connection_generation = NULL, catalog_sequence = 0
     WHERE id = $1
   `, [id])
   await db.query(`

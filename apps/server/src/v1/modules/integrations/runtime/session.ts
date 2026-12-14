@@ -2,11 +2,12 @@
 // and passes them through the same ingress, so catalog limits, capability checks and report schemas apply unchanged.
 import { createHash, randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { adapterV1BatchSize } from '@haku/contracts'
+import { adapterV1BatchSize, v2StandardCapabilities } from '@haku/contracts'
 import type { AdapterV1FromAdapter, AdapterV1Invocation, V2CapabilityRegistry } from '@haku/contracts'
 import { AdapterProtocolError, createAdapterIngress } from '../adapter-ingress.ts'
 import { AdapterEndpointError } from '../adapter-socket.ts'
 import type { AdapterContext, AdapterSessionOutcome, AdapterSessionUpdate } from '../external-session.ts'
+import type { OAuthState } from './broker.ts'
 import { startRunner } from './host.ts'
 import type { Runner } from './host.ts'
 import type { ConnectionEvent } from './connections.ts'
@@ -67,6 +68,8 @@ export type RuntimeStatus = {
   /** Device certificates refused because the Owner hasn't trusted them, newest per origin. */
   untrustedCertificates: { origin: string; fingerprint: string; at: string }[]
   memory: { rss: number; engineBytes: number } | null
+  /** The OAuth sign-in, when the module declares one (HAK-212). */
+  oauth: { signedIn: boolean; signedInAt: string | null; problem: string | null } | null
   logs: { at: string; level: string; message: string }[]
 }
 const logLines = 50
@@ -217,6 +220,15 @@ export async function connectRuntimeModule(
     return !failed
   }
 
+  /** The saved sign-in. A connection test starts signed out: the Owner signs in once the connection exists. */
+  async function signIn() {
+    if (!definition!.runtime.oauth) return undefined
+    return {
+      state: saved ? await saved.loadOAuth(connection.integrationId) : null,
+      save: async (state: OAuthState | null) => { await saved?.saveOAuth(connection.integrationId, state) },
+    }
+  }
+
   const closed = (async (): Promise<AdapterSessionOutcome> => {
     try {
       const store = saved ? await saved.load(connection.integrationId) : new Map<string, string>()
@@ -224,13 +236,17 @@ export async function connectRuntimeModule(
       runner = await startRunner({
         code: definition.code, runtime: grantedRuntime(definition.runtime, connection.runtimeLocation), values: connection.context?.settings ?? {},
         household: connection.context?.household ?? null, trustedCertificates: { ...definition.trustedCertificates, ...connection.runtimeCertificates },
-        reservedHosts: options.runtimeReservedHosts, store, persist, onConnectionEvent: queue, onLog: log, ...options.runtimeTesting,
+        reservedHosts: options.runtimeReservedHosts, store, persist, onConnectionEvent: queue, onLog: log, oauth: await signIn(), ...options.runtimeTesting,
       })
       signal.throwIfAborted()
       const listed = await call('catalog', [])
       if (listed.error || !Array.isArray(listed.value)) throw new RuntimeModuleError(listed.error ?? 'catalog must return a list.')
       const resources = listed.value as { key: string; capabilities?: unknown }[]
-      const capabilities = [...new Set(resources.flatMap(resource => Array.isArray(resource?.capabilities) ? resource.capabilities : []))]
+      const named = [...new Set(resources.flatMap(resource => Array.isArray(resource?.capabilities) ? resource.capabilities : []))]
+      // A module with nothing to list yet, such as one waiting for the Owner to sign in, still provides its extension's
+      // capabilities, so the connection tests and saves and the Owner can sign in on its page.
+      const capabilities = named.length ? named
+        : Object.keys(connection.capabilities ?? {}).filter(name => !Object.hasOwn(v2StandardCapabilities, name))
       await emit({
         type: 'ready', major: 1, adapterName: `Haku runtime · ${definition.name}`, adapterVersion: '1',
         providerInstanceId: providerInstanceFor(definition.name), capabilities: capabilities.slice(0, 64),
@@ -286,7 +302,8 @@ export async function connectRuntimeModule(
         requests: stats?.requests ?? 0, refused: stats?.refused ?? 0, refusedBy: { ...stats?.refusedBy }, bytesIn: stats?.bytesIn ?? 0,
         openConnections: runner?.connections.open ?? 0, droppedMessages: droppedTotal,
         untrustedCertificates: [...runner?.broker.devices.untrusted ?? []].map(([origin, seen]) => ({ origin, ...seen }))
-          .filter(entry => connection.runtimeCertificates?.[entry.origin] !== entry.fingerprint), memory: memory ?? null, logs: [...logs],
+          .filter(entry => connection.runtimeCertificates?.[entry.origin] !== entry.fingerprint), memory: memory ?? null,
+        oauth: runner?.broker.oauth() ?? null, logs: [...logs],
       }
     },
   }

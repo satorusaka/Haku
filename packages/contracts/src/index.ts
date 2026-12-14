@@ -44,7 +44,7 @@ export {
 } from './v1-http.ts'
 export {
   v1DisplayDraftSchema, v1DisplayPageSchema, v1DisplayRevisionPageSchema, v1DisplayRevisionSchema, v1DisplaySummarySchema,
-  v1InstalledWidgetPageSchema, v1IntegrationConnectionSchema, v1IntegrationRuntimeSchema, v1IntegrationRuntimeLocationSchema, v1IntegrationRuntimeCertificatePageSchema, v1IntegrationImpactSchema, v1IntegrationPageSchema, v1IntegrationSchema, v1IntegrationTestSchema, v1IntegrationWriteImpactPageSchema, v1PairingPageSchema, v1PairLinkSchema, v1ResourcePageSchema,
+  v1InstalledWidgetPageSchema, v1IntegrationConnectionSchema, v1IntegrationRuntimeSchema, v1IntegrationRuntimeLocationSchema, v1IntegrationRuntimeOAuthSchema, v1IntegrationRuntimeOAuthStartSchema, v1IntegrationRuntimeCertificatePageSchema, v1IntegrationImpactSchema, v1IntegrationPageSchema, v1IntegrationSchema, v1IntegrationTestSchema, v1IntegrationWriteImpactPageSchema, v1PairingPageSchema, v1PairLinkSchema, v1ResourcePageSchema,
   v1BackgroundImagePageSchema, v1BackgroundImageSchema, v1BackgroundImageUsageSchema,
   v1OwnerAuditPageSchema, v1OwnerDiagnosticsSchema, v1SpaceResourcePageSchema, v1ResourceEnablementSchema, v1OwnerOverviewSchema, v1OwnerDisplayLiveSchema,
 } from './v1-studio.ts'
@@ -59,9 +59,10 @@ export {
 export type { V1ExtensionAdapterSetting, V1ExtensionManifest, V1JsonConnector } from './v1-extensions.ts'
 export {
   runtimeHostSchema, runtimeIssues, runtimeLocalSchema, runtimeNetworkSchema, runtimeProtocols, runtimeRefreshSecondsSchema,
-  runtimeSettingKeySchema, runtimeStorageBytesSchema, runtimeWidening, v1ExtensionRuntimeSchema, validTopicFilter,
+  runtimeOAuthIssues, runtimeOAuthReservedParams, runtimeOAuthSchema, runtimeSettingKeySchema, runtimeStorageBytesSchema, runtimeWidening,
+  v1ExtensionRuntimeSchema, validTopicFilter,
 } from './v1-extension-runtime.ts'
-export type { V1ExtensionRuntime, V1RuntimeWidening } from './v1-extension-runtime.ts'
+export type { RuntimeOAuth, V1ExtensionRuntime, V1RuntimeWidening } from './v1-extension-runtime.ts'
 
 export {
   availableZooms, generateGrid, gridCellLimits, gridFits, gridGapCssPx, gridMetrics, gridPaddingCssPx, gridPitch, gridRect, isGeneratedGrid, referencePitchCssPx,

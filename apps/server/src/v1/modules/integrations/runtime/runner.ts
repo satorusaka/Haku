@@ -90,6 +90,7 @@ const ctx = {
   secret: key => host.secret(String(key)),
   get settings() { return callData.settings },
   get household() { return callData.household },
+  get oauth() { return callData.oauth },
   store: Object.freeze({
     get: async key => { const v = await host.store(JSON.stringify({ op: 'get', key: String(key) })); return v === '' ? undefined : JSON.parse(v) },
     set: async (key, value) => { const r = await host.store(JSON.stringify({ op: 'set', key: String(key), value: JSON.stringify(value) })); if (r) throw new Error(JSON.parse(r).error) },

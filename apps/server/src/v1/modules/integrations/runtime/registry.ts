@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import {
-  runtimeIssues, runtimeLocalSchema, runtimeNetworkSchema, runtimeRefreshSecondsSchema, runtimeSettingKeySchema, runtimeStorageBytesSchema,
+  runtimeIssues, runtimeLocalSchema, runtimeOAuthIssues, runtimeOAuthSchema, runtimeNetworkSchema, runtimeRefreshSecondsSchema, runtimeSettingKeySchema, runtimeStorageBytesSchema,
 } from '@haku/contracts'
 import type { V1ExtensionManifest } from '@haku/contracts'
 import { z } from 'zod'
@@ -23,12 +23,15 @@ export const runtimeDeclarationSchema = z.strictObject({
   })).max(8).default([]),
   storageBytes: runtimeStorageBytesSchema.default(1024 * 1024),
   actions: z.boolean().default(false),
+  /** OAuth 2 sign-in (HAK-212). The client settings are among `settings`. */
+  oauth: runtimeOAuthSchema.optional(),
 }).superRefine((runtime, context) => {
   runtime.settings.forEach((setting, index) => {
     if (!setting.secret && setting.sendTo.length) context.addIssue({ code: 'custom', path: ['settings', index, 'sendTo'], message: 'Only a secret setting has sendTo.' })
   })
   const sendTo = runtime.settings.map((setting, index) => [setting.key, setting.sendTo, ['settings', index, 'sendTo']] as [string, string[], (string | number)[]])
   for (const issue of runtimeIssues(runtime.network, runtime.local, sendTo)) context.addIssue({ code: 'custom', ...issue })
+  for (const issue of runtimeOAuthIssues(runtime.oauth, runtime.network, runtime.settings)) context.addIssue({ code: 'custom', ...issue })
 })
 export type RuntimeDeclaration = z.infer<typeof runtimeDeclarationSchema>
 
@@ -53,7 +56,7 @@ export function runtimeDeclarationFromManifest(manifest: V1ExtensionManifest): R
     refreshSeconds: runtime.refreshSeconds, network: runtime.network, local: runtime.local,
     household: runtime.location?.precision ?? 'none',
     settings: (manifest.adapter?.settings ?? []).map(setting => ({ key: setting.key, secret: setting.secret, sendTo: runtime.sendTo[setting.key] ?? [] })),
-    storageBytes: runtime.storageBytes, actions: runtime.actions,
+    storageBytes: runtime.storageBytes, actions: runtime.actions, oauth: runtime.oauth,
   })
 }
 

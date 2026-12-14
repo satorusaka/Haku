@@ -57,7 +57,13 @@ before(async () => {
     if (req.url.startsWith('/stats')) json({ value: 42 })
     else if (req.url === '/echo') json({ received: JSON.parse(body) })
     else if (req.url.startsWith('/redirect')) res.writeHead(302, { location: 'https://elsewhere.example.com/' }).end()
-    else res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true }))
+    else if (req.url === '/token') {
+      // An OAuth provider that rotates refresh tokens and refuses revoked ones.
+      const form = new URLSearchParams(body)
+      const refresh = form.get('refresh_token')
+      if (refresh === 'revoked') res.writeHead(400, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'invalid_grant' }))
+      else json({ access_token: `access-for-${refresh}`, refresh_token: `${refresh}-next`, expires_in: 3600 })
+    } else res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true }))
   })
   nas = await serve(nasTls, (req, res, body) => {
     if (req.url === '/login') {
@@ -143,6 +149,48 @@ test('the request checker allows declared hosts and puts secrets only where they
   const redirect = await ask(net, { url: 'https://api.example.com/redirect' })
   assert.equal(redirect.status, 302, 'a redirect is returned, not followed')
   assert.equal(api.seen.filter(entry => entry.url.startsWith('/redirect')).length, 1)
+})
+
+test('OAuth: a current access token goes only to sendTo hosts, refreshed once, rotated and saved, and a revoked sign-in is forgotten', { skip: !hasOpenssl }, async () => {
+  const signed = runtimeDeclarationSchema.parse({
+    network: [{ host: 'api.example.com', purpose: 'Data' }, { host: 'other.example.com', purpose: 'Other data' }],
+    settings: [{ key: 'clientId' }],
+    oauth: { provider: 'Example', authorizeUrl: 'https://api.example.com/authorize', tokenUrl: 'https://api.example.com/token', clientId: 'clientId',
+      clientAuth: 'body', sendTo: ['api.example.com'], purpose: 'Your data' },
+  })
+  const saved = []
+  const make = state => createBroker({
+    runtime: signed, values: { clientId: 'client-one' }, nonce: 'n'.repeat(24), limits: defaultRunnerLimits, ...fixtures(),
+    oauth: { state, save: async value => { saved.push(value) } },
+  })
+  const bearer = { url: 'https://api.example.com/v1', headers: { authorization: `Bearer ${handle('oauth')}` } }
+
+  // An expired access token is refreshed once for requests at the same time; the rotated refresh token is saved.
+  const net = make({ refreshToken: 'r1', accessToken: 'stale', expiresAt: Date.now() - 1000, signedInAt: new Date().toISOString() })
+  const before = api.seen.length
+  const answers = await Promise.all([ask(net, bearer), ask(net, bearer)])
+  assert.deepEqual(answers.map(answer => answer.status), [200, 200])
+  const reached = api.seen.slice(before)
+  assert.equal(reached.filter(request => request.url === '/token').length, 1, 'one refresh for both requests')
+  const refresh = new URLSearchParams(reached.find(request => request.url === '/token').body)
+  assert.deepEqual(Object.fromEntries(refresh), { grant_type: 'refresh_token', refresh_token: 'r1', client_id: 'client-one' })
+  assert.deepEqual(reached.filter(request => request.url === '/v1').map(request => request.headers.authorization), ['Bearer access-for-r1', 'Bearer access-for-r1'])
+  assert.equal(saved.at(-1).refreshToken, 'r1-next')
+  assert.equal(net.oauth().signedIn, true)
+
+  // The token goes nowhere else, and never comes back to the module.
+  assert.match((await ask(net, { url: 'https://other.example.com/', headers: { authorization: `Bearer ${handle('oauth')}` } })).error, /can't be sent to other\.example\.com/)
+  assert.ok(!net.redact('saw access-for-r1').includes('access-for-r1'))
+
+  // A revoked sign-in is forgotten, and the Owner is asked to sign in again.
+  const revoked = make({ refreshToken: 'revoked', signedInAt: new Date().toISOString() })
+  assert.match((await ask(revoked, bearer)).error, /refused the sign-in \(invalid_grant\)/)
+  assert.equal(saved.at(-1), null)
+  assert.deepEqual(revoked.oauth(), { signedIn: false, signedInAt: null, problem: 'Example ended the sign-in. Sign in again.' })
+  assert.match((await ask(revoked, bearer)).error, /Not signed in to Example/)
+
+  // Signed out from the start, a request with the handle is refused with what to do.
+  assert.match((await ask(make(null), bearer)).error, /Not signed in to Example: the Owner signs in/)
 })
 
 test('local devices: the typed address only, a trusted certificate, secrets in the body and a cookie jar', { skip: !hasOpenssl }, async () => {

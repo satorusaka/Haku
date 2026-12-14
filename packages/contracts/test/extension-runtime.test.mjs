@@ -73,3 +73,26 @@ test('an update asks again only for what it adds (HAK-213)', () => {
     'Stores up to 2048 KB',
   ])
 })
+
+test('an OAuth sign-in names declared hosts and the client settings, and adding one asks again (HAK-212)', () => {
+  const withClient = runtime => ({ ...manifest(runtime), adapter: { ...base.adapter, settings: [...base.adapter.settings,
+    { key: 'clientId', label: 'Client ID' }, { key: 'clientSecret', label: 'Client secret', secret: true }] } })
+  const oauth = {
+    provider: 'Spotify', authorizeUrl: 'https://accounts.spotify.com/authorize', tokenUrl: 'https://accounts.spotify.com/api/token',
+    scopes: ['user-read-playback-state'], clientId: 'clientId', clientSecret: 'clientSecret', sendTo: ['api.spotify.com'], purpose: 'What is playing',
+  }
+  const network = [{ host: 'accounts.spotify.com', purpose: 'Sign-in' }, { host: 'api.spotify.com', purpose: 'Playback' }]
+  assert.deepEqual(issues(withClient({ network, oauth })), [])
+  assert.deepEqual(issues(withClient({ network: network.slice(1), oauth })), ['runtime/oauth/tokenUrl: Declare accounts.spotify.com in network: Haku calls it for tokens.'])
+  assert.deepEqual(issues(withClient({ network, oauth: { ...oauth, clientId: 'apiKey' } })), ["runtime/oauth/clientId: Declare apiKey as a setting that isn't secret."])
+  assert.deepEqual(issues(withClient({ network, oauth: { ...oauth, clientSecret: 'clientId' } })), ['runtime/oauth/clientSecret: Declare clientId as a secret setting.'])
+  assert.ok(issues(withClient({ network, oauth: { ...oauth, authorizeUrl: 'http://accounts.spotify.com/authorize' } })).length)
+  assert.ok(issues(withClient({ network, oauth: { ...oauth, authorizeParams: { state: 'x' } } })).length, 'Haku sets state itself')
+
+  const before = v1ExtensionRuntimeSchema.parse({ module: { path: 'm.js', sha256: digest }, network })
+  const after = v1ExtensionRuntimeSchema.parse({ module: { path: 'm.js', sha256: digest }, network, oauth })
+  assert.deepEqual(runtimeWidening(before, after), [{ kind: 'signin', text: 'Signs in to your Spotify account (accounts.spotify.com)' }])
+  const more = v1ExtensionRuntimeSchema.parse({ module: { path: 'm.js', sha256: digest }, network, oauth: { ...oauth, scopes: [...oauth.scopes, 'user-modify-playback-state'] } })
+  assert.deepEqual(runtimeWidening(after, more), [{ kind: 'signin', text: 'Asks Spotify for more access: user-modify-playback-state' }])
+  assert.deepEqual(runtimeWidening(more, after), [], 'fewer scopes apply without asking')
+})
