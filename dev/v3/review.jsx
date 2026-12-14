@@ -1,4 +1,4 @@
-import { assetSource } from './assets.ts'
+import { assetSource } from '../../packages/browser/src/v3/dev-assets.ts'
 // Isolated review board only. No example imports or version dispatch in either application.
 import React from 'react'
 import { createRoot } from 'react-dom/client'
