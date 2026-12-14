@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { sceneDevelopmentEnvelope, sceneSystemPaints, type V3Scene, type V3SceneClip, type V3SceneMark, type V3ScenePaint, type V3SceneTransform } from '@haku/contracts/v3'
-import { arcPath, pathData, point, sceneNumber, sceneViewport, transformMatrix, type SceneResolver } from './scene-geometry.ts'
+import { sceneSystemPaints, type V3Scene, type V3SceneClip, type V3SceneMark, type V3ScenePaint, type V3SceneTransform } from '@haku/contracts/v3'
+import { arcPath, pathData, point, repeatCount, sceneNumber, sceneViewport, transformMatrix, type SceneResolver } from './scene-geometry.ts'
 export { sceneViewport } from './scene-geometry.ts'
 export { deriveSceneClock } from './scene-time.ts'
 
@@ -12,6 +12,8 @@ export type SceneRendererProps = {
   paints?: Record<string,string>
   className?: string
   decorative?: boolean
+  /** CSS pixels per layout unit (zoom / 100). Fill scenes expose it as `$scene.unit`. */
+  unit?: number
 }
 
 const defaultPaints:Record<string,string>={primary:'var(--hv3-color, currentColor)',secondary:'var(--hv3-secondary, var(--hv3-color, currentColor))',accent:'var(--hv3-color, currentColor)',track:'var(--hv3-track, currentColor)',surface:'var(--hv3-surface, transparent)',accentWash:'var(--hv3-accent-wash, var(--hv3-color, currentColor))'}
@@ -35,9 +37,10 @@ function clipMarkup(clip:V3SceneClip,resolve:SceneResolver):ReactNode {
 function SceneMarkView({mark,resolve,paints,clipIds,path}: {mark:V3SceneMark;resolve:SceneResolver;paints:Record<string,string>;clipIds:Record<string,string>;path:string}):ReactNode {
   const paint=(name:string)=>resolvedPaint(name,paints)
   if (mark.type==='repeat') {
-    if (!Number.isSafeInteger(mark.count)||mark.count<0||mark.count>sceneDevelopmentEnvelope.repeat) return null
+    const count=repeatCount(mark,resolve)
+    if (count===undefined) return null
     const nodes:ReactNode[]=[]
-    for (let i=0;i<mark.count;i++) nodes.push(<SceneMarkView key={i} mark={mark.body} resolve={ref=>ref==='$index'?i:resolve(ref)} paints={paints} clipIds={clipIds} path={`${path}.${i}`}/> )
+    for (let i=0;i<count;i++) nodes.push(<SceneMarkView key={i} mark={mark.body} resolve={ref=>ref==='$index'?i:resolve(ref)} paints={paints} clipIds={clipIds} path={`${path}.${i}`}/> )
     return nodes
   }
   if (mark.type==='group') {
@@ -102,7 +105,7 @@ function useLayoutSize(enabled:boolean) {
 }
 
 /** Declarative SVG backend. Clock refs are values in scope, normally derived by the host from its pinned env.now. */
-export function SceneRenderer({scene,width,height,scope={},paints:providedPaints={},className,decorative=true}:SceneRendererProps) {
+export function SceneRenderer({scene,width,height,scope={},paints:providedPaints={},className,decorative=true,unit=1}:SceneRendererProps) {
   const reactId=useId()
   const fill=scene.size==='fill'
   const [svgRef,measured]=useLayoutSize(fill)
@@ -116,7 +119,7 @@ export function SceneRenderer({scene,width,height,scope={},paints:providedPaints
   const clipIds=Object.fromEntries(Object.keys(scene.clips??{}).map((name,index)=>[name,`${prefix}-clip-${index}`]))
   const viewportId=`${prefix}-viewport`
   const paints={...defaultPaints,...providedPaints,...Object.fromEntries(Object.entries(paintIds).map(([name,id])=>[name,`url(#${id})`]))}
-  const sceneScope={...scope,$scene:{width:logicalWidth,height:logicalHeight}}
+  const sceneScope={...scope,$scene:{width:logicalWidth,height:logicalHeight,unit:fill&&Number.isFinite(unit)&&unit>0?unit:1}}
   const resolver:SceneResolver=(ref)=> {
     let value:unknown=sceneScope
     for (const key of ref.split('.')) {

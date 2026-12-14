@@ -37,7 +37,8 @@ export type V3SceneMark =
   | ((Rect | Circle) & { fill: string })
   | (Path & Partial<Stroke> & { fill?: string; join?: 'round' | 'bevel' })
   | { type: 'group'; children: V3SceneMark[]; transforms?: V3SceneTransform[]; rotate?: [V3SceneNumber,V3SceneNumber,V3SceneNumber]; clip?: string; opacity?: V3SceneNumber }
-  | { type: 'repeat'; count: number; body: V3SceneMark }
+  /** A literal count, or an expression (for example from `$scene.height`) bounded by a literal `max`. */
+  | { type: 'repeat'; count: number | V3SceneNumber; max?: number; body: V3SceneMark }
 export type V3ScenePaintStop = [number, string, number?]
 export type V3ScenePaint = (
   | { type: 'linear'; from: [number,number]; to: [number,number] }

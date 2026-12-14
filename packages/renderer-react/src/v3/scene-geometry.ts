@@ -1,4 +1,4 @@
-import { evaluateSceneNumber, sceneCoordinateLimit, type V3SceneCommand, type V3SceneNumber, type V3ScenePoint, type V3SceneTransform, type V3Scene } from '@haku/contracts/v3'
+import { evaluateSceneNumber, sceneCoordinateLimit, sceneDevelopmentEnvelope, type V3SceneCommand, type V3SceneNumber, type V3ScenePoint, type V3SceneTransform, type V3Scene } from '@haku/contracts/v3'
 
 export type SceneResolver = (ref: string) => unknown
 
@@ -82,4 +82,13 @@ export function sceneViewport(size:V3Scene['size'],measured:{width:number;height
   // Round to device-independent hundredths so Studio and Display resolve identical expressions.
   const round=(v:number)=>Math.round(v*100)/100
   return {width:round(measured.width),height:round(measured.height),preserve:'none'}
+}
+
+/** Repetitions to draw: a literal count, or an expression floored and clamped to 0…max. Invalid input draws none. */
+export function repeatCount(mark:{count:number|V3SceneNumber;max?:number},resolve:SceneResolver):number|undefined {
+  const limit=typeof mark.count==='number' ? mark.count : mark.max
+  if (limit===undefined||!Number.isSafeInteger(limit)||limit<0||limit>sceneDevelopmentEnvelope.repeat) return undefined
+  if (typeof mark.count==='number') return mark.count
+  const value=sceneNumber(mark.count,resolve)
+  return value===undefined ? undefined : Math.min(limit,Math.max(0,Math.floor(value+1e-9)))
 }
