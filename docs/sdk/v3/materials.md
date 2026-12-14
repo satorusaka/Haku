@@ -1,0 +1,20 @@
+# Widget SDK v3 · Material and surface behaviour
+
+**Development renderer** · [UI contract L2](README.md#layout-and-environment), [ADR-032](../../decisions/ADR-032-surface-controls-and-widget-finish.md). The host resolves the appearance for Studio and Display. Widget authors select a declared accent and visual content through the public SDK. They have no CSS or arbitrary filter channel.
+
+## Host inputs
+
+| Input | Rendering rule | Check |
+| --- | --- | --- |
+| Theme | Solid dark is top-lit graphite. Light uses satin grey with a white highlight. The rim is a masked real border on a passive pseudo-element. The fallback uses an unmasked translucent border. | Switch themes without changing measured content bounds. The overlay cannot take pointer input. |
+| Surface | Optional glass uses smoked or frosted backing with backdrop blur. Unsupported blur uses a denser scrim. | Place over a busy backdrop, compare both themes, then disable blur. |
+| Accent | In full colour, resolve the palette's light or dark accent. In tinted appearance replace an accent marked `tinted: "key"` with the display key. A subtle wash follows the resolved colour. | Switch to a second key, then return to full colour. The brand palette must be unchanged. Labels, focus and status remain readable independently of colour. |
+| Shape | Standard radius is 16 CSS pixels at reference zoom. Apply the host corner scale, zoom and a 1.75 boost where CSS squircle rendering is supported. The inner radius subtracts the actual inset after scaling with a scaled 4-pixel floor. | Expect 28 pixels at 100% or 21 at 75% with squircle support, 16 or 12 otherwise. Rims copy shape and radius. |
+| State | A checked switch has a lit gradient and dark ink. A range uses a translucent level area and bright edge. Host controls retain focus rings, accessible semantics and disabled outlines. | Compare a switch and a range under renamed widget keys, in both themes. |
+| Power | Host low power, reduced motion or the browser's reduced motion preference removes backdrop filtering, glow and secondary shadow. Glass resolves to a dense scrim. | Check unchanged dimensions, corner geometry and input access after a mode change. |
+
+## Verification
+
+Run `node packages/renderer-react/visual/v3-materials.mjs` with Chrome and the workspace Playwright dependency. This checks computed CSS on isolated markup without connecting to a running installation. Run the [paired hosts](../../../dev/v3/README.md) for actual package evidence. Computed CSS checks do not establish kiosk performance or visual approval.
+
+The development renderer uses round CSS capsules for one-axis controls, including a circle for 1×1. The continuous capsule path from ADR-032 remains a separate fidelity check for elongated controls. Bare and custom image surfaces are outside this initial material check. Report text contrast issues against the actual backdrop and authored colours before approving an appearance.

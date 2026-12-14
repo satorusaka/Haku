@@ -1,5 +1,9 @@
 # Getting started with @haku/sdk
 
+For **SDK v3** follow the [isolated Readout walkthrough](../../examples/widget-v3/README.md) and [proposed v3 UI contract](v3/README.md).
+
+## Existing format 2
+
 `@haku/sdk` builds widget packages in [format version 2](presentation.md#package-format-version-2) ([ADR-031](../decisions/ADR-031-widget-sdk-and-style-system.md)). Builders produce data only. Validation uses the same rules as server import, and the preview uses the same renderer as the display.
 
 ## Write a widget
