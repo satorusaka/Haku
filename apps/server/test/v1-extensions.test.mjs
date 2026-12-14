@@ -243,10 +243,8 @@ test('extensions verify GitHub releases and retain published bindings through up
     const inspected = await preview(repository, '1.0.0')
     assert.equal(Boolean(inspected.manifest.runtime), runsCode)
     if (runsCode) {
-      // JSON connectors were retired (HAK-235): a release that still ships one says what to do instead.
-      const retired = await preview(repository, '0.9.0', 422)
-      assert.equal(retired.code, 'INVALID_EXTENSION_MANIFEST')
-      assert.match(JSON.stringify(retired), /HTTP JSON connectors were retired/)
+      // JSON connectors were retired (HAK-235): a release that still ships one is an invalid manifest.
+      assert.equal((await preview(repository, '0.9.0', 422)).code, 'INVALID_EXTENSION_MANIFEST')
     }
     const extension = (await body('POST', installed, approval(inspected), 201)).extension
     const ownPath = installed + '/' + extension.id

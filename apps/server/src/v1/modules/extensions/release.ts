@@ -59,11 +59,6 @@ function readManifest(bytes: Uint8Array, repository: string, version: string) {
       && 'serverMajor' in input.compatibility && input.compatibility.serverMajor !== 1)) {
     throw new ExtensionReleaseError('INCOMPATIBLE_EXTENSION')
   }
-  // HTTP JSON connectors were retired (HAK-235): a module does what they did, and more.
-  if (input && typeof input === 'object' && 'connector' in input) {
-    throw new ExtensionReleaseError('INVALID_EXTENSION_MANIFEST', undefined,
-      fileIssue(manifestPath, 'HTTP JSON connectors were retired. Ship a runtime module that reads the endpoint instead.'))
-  }
   const parsed = v1ExtensionManifestSchema.safeParse(input)
   if (!parsed.success) throw new ExtensionReleaseError('INVALID_EXTENSION_MANIFEST', undefined, fileIssues(manifestPath, fieldIssues(parsed.error)))
   const manifest = parsed.data
