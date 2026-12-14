@@ -1,0 +1,196 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import {
+  parseManifest, validateManifest, validateSettings, standardRegistry,
+  validateListFields, canonicalJson, developmentEnvelope,
+} from '@haku/contracts/v3'
+import readout from '../../../examples/widget-v3/readout.ts'
+import light from '../../../examples/widget-v3/light.ts'
+import calendar from '../../../examples/widget-v3/calendar.ts'
+import tasks from '../../../examples/widget-v3/tasks.ts'
+import dimmer from '../../../examples/widget-v3/dimmer.ts'
+
+function withRoot(base,root) {
+  return {...base,layouts:[{footprint:'2x1',root}]}
+}
+function* descendants(node) {
+  yield node
+  for (const child of node.children ?? []) yield* descendants(child)
+  for (const {child} of node.cells ?? []) yield* descendants(child)
+}
+const ref = ref => ({ref})
+const control = light.layouts[1].root
+const list = calendar.layouts[1].root
+
+test('v3 checks format and raw JSON before any expansion', () => {
+  for (const formatVersion of [2,4,'3']) {
+    const [error] = validateManifest({...readout,formatVersion})
+    assert.equal(error.code,'WIDGET_FORMAT_UNSUPPORTED')
+    assert.equal(error.path,'/formatVersion')
+  }
+  assert.equal(parseManifest('{"nested":{"a":2,"\\u0061":3}}').diagnostics[0].code,'DUPLICATE_KEY')
+  assert.equal(parseManifest('{').diagnostics[0].code,'INVALID_JSON')
+  assert.equal(parseManifest(' '.repeat(developmentEnvelope.bytes + 1)).diagnostics[0].code,'COST_LIMIT')
+  for (const invalid of [Infinity,NaN,()=>0,undefined]) {
+    assert.equal(validateManifest({...readout,title:invalid})[0].code,'INVALID_JSON')
+  }
+  const cycle = {}
+  cycle.self = cycle
+  assert.equal(validateManifest(cycle)[0].code,'INVALID_JSON')
+  assert.equal(parseManifest('['.repeat(1000)+'0'+']'.repeat(1000)).diagnostics[0].code,'COST_LIMIT')
+  assert.deepEqual(parseManifest(canonicalJson({...readout,title:'"}{"a":'})).diagnostics,[])
+})
+
+test('closed structure and every variant are checked before rendering', () => {
+  for (const type of ['chart','slot','repeat']) {
+    assert.equal(validateManifest(withRoot(readout,{type}))[0].code,'UNSUPPORTED_FEATURE')
+  }
+  for (const bad of [
+    {...readout,assets:{remote:'https://example.invalid/icon'}},
+    {...readout,layouts:[{...readout.layouts[0],footprint:'0x1'}]},
+    {...readout,layouts:[...readout.layouts,...readout.layouts]},
+    {...readout,inputs:{'$group':{capability:'sensor.number.v1'}}},
+    withRoot(readout,{type:'value',value:{op:'unsupported',args:[]}}),
+    withRoot(readout,{type:'icon',name:'url(https://example.invalid/icon)'}),
+    withRoot(readout,{type:'text',text:'hello',typography:{family:'author-remote'}}),
+    withRoot(readout,{type:'text',text:'hello',style:{script:'example'}}),
+  ]) assert.ok(validateManifest(bad).length)
+  const ambient = {type:'value',value:ref('sensor.missing')}
+  const [issue] = validateManifest({...readout,layouts:[{...readout.layouts[0],ambient}]})
+  assert.equal(issue.path,'/layouts/0/ambient/value')
+  assert.equal(issue.code,'FIELD_MISSING')
+  assert.equal(issue.phase,'semantic')
+  assert.equal(issue.footprint,'1x1')
+  assert.ok(issue.hint && issue.actual && issue.expected)
+})
+
+test('settings, capability fields, registry ownership and lexical scopes', () => {
+  for (const pkg of [readout,light,calendar]) assert.deepEqual(validateManifest(pkg),[])
+  assert.deepEqual(validateSettings(readout,{digits:0,label:'Kitchen'}),[])
+  for (const invalid of [{digits:7},{digits:0.5},{label:false},{other:true}]) {
+    assert.equal(validateSettings(readout,invalid)[0].code,'INVALID_SETTING')
+  }
+  for (const path of ['$control.actual','$group.key','$item.title']) {
+    assert.equal(validateManifest(withRoot(calendar,{type:'value',value:ref(path)}))[0].code,'SCOPE_INVALID')
+  }
+  assert.equal(validateManifest(withRoot(readout,{...list,source:ref('sensor.value')}))[0].code,'LIST_REQUIRED')
+  assert.equal(validateManifest(withRoot(calendar,{...list,row:{type:'value',value:ref('$item.title'),format:'number'}}))[0].code,'FIELD_TYPE')
+  const registry = {
+    'demo.tasks.v1':standardRegistry['calendar.events.v1'],
+    'demo.dimmer.v1':standardRegistry['light.power.v1'],
+  }
+  for (const pkg of [dimmer,tasks]) {
+    assert.equal(validateManifest(pkg)[0].code,'UNKNOWN_CAPABILITY')
+    assert.deepEqual(validateManifest(pkg,registry),[])
+  }
+})
+
+test('control content cannot emit commands or override policies', () => {
+  for (const [fields,code] of [
+    [{style:control},'NESTED_CONTROL'],
+    [{style:{type:'text',text:'hello',policy:control.policy}},'UNKNOWN_FIELD'],
+    [{arg:'volume'},'ACTION_ARGUMENT'],
+    [{step:0.5},'DOMAIN_MISMATCH'],
+    [{max:101},'DOMAIN_MISMATCH'],
+    [{value:ref('device.isOn')},'FIELD_TYPE'],
+  ]) assert.equal(validateManifest(withRoot(light,{...control,...fields}))[0].code,code)
+})
+
+test('list expansion charges nested rows at registry and declaration bounds', () => {
+  const nested = {...list,limit:40,row:{...list,limit:40}}
+  const issue = validateManifest(withRoot(calendar,nested)).find(i => i.code === 'COST_LIMIT')
+  assert.equal(issue.phase,'presentation')
+  assert.match(issue.path,/root\/row/)
+})
+
+test('HAK-170 typed-list consumer rejects event rows without enabling chart nodes', () => {
+  const events = standardRegistry['calendar.events.v1'].report.properties.events
+  const expected = {at:{type:'instant'},value:{type:'number',unit:'°C'}}
+  const errors = validateListFields(events,expected,'/samples')
+  assert.deepEqual(errors.map(e=>e.path),['/samples/at','/samples/value'])
+  assert.equal(validateListFields(events,{title:{type:'number'}},'/samples')[0].code,'FIELD_TYPE')
+  const temperature = {
+    type:'array',maxItems:40,
+    items:{type:'object',required:['at','value'],properties:{
+      at:{type:'string',format:'date-time',maxLength:40},
+      value:{type:'number',unit:'°C'},
+    }},
+  }
+  assert.deepEqual(validateListFields(temperature,expected,'/samples'),[])
+  temperature.items.properties.value.unit = 'W'
+  assert.equal(validateListFields(temperature,expected,'/samples')[0].code,'UNIT_MISMATCH')
+  temperature.items.properties.value.nullable = true
+  assert.equal(validateListFields(temperature,expected,'/samples')[0].code,'NULL_POLICY_REQUIRED')
+  assert.equal(validateListFields(events,{title:{type:'string',choices:['one']}},'/samples')[0].code,'DOMAIN_MISMATCH')
+})
+
+test('stepper domains and custom visuals stay inside the control boundary', async () => {
+  const {default:pkg} = await import('../../../examples/widget-v3/climate.ts')
+  const {stepDomain} = await import('@haku/contracts/v3')
+  assert.deepEqual(validateManifest(pkg),[])
+  const stepper = (footprint,action) => Array.from(descendants(pkg.layouts.find(layout=>layout.footprint===footprint).root))
+    .find(node=>node.type==='stepper' && node.action.name===action)
+  const split = stepper('4x2','setTarget')
+  const modes = stepper('4x4','setFanMode')
+  assert.ok(split && modes)
+  const domain = stepDomain(split,{min:16,max:30,step:0.5})
+  assert.equal(domain.index(null),-1)
+  assert.equal(domain.index(22.25),-1)
+  assert.equal(domain.at(domain.index(22)+1),22.5)
+  assert.equal(domain.at(domain.index(30)+1),undefined)
+  assert.equal(stepDomain(split,{min:0,max:10,step:0}),undefined)
+  assert.equal(stepDomain(modes,{fanModes:['one','one']}),undefined)
+  for (const patch of [{increment:split},{decrement:control},{style:split}]) {
+    assert.equal(validateManifest(withRoot(pkg,{...split,...patch}))[0].code,'NESTED_CONTROL')
+  }
+  assert.equal(validateManifest(withRoot(pkg,{...split,domain:{...split.domain,min:ref('other.min')}}))[0].code,'ACTION_INPUT')
+  assert.equal(validateManifest(withRoot(pkg,{...modes,arg:'target'}))[0].code,'ACTION_ARGUMENT')
+})
+
+test('proof buttons validate command literals and ranges resolve authoritative limits', async () => {
+  const { default:media } = await import('../../../examples/widget-v3/media.ts')
+  const { conditionMatches, rangeLimits } = await import('@haku/contracts/v3')
+  assert.deepEqual(validateManifest(media),[])
+  const nodes = Array.from(descendants(media.layouts.find(layout=>layout.footprint==='4x2').root))
+  const disclosure = nodes.find(node=>node.type==='more')
+  assert.ok(disclosure)
+  const secondary = new Set(descendants(disclosure))
+  const seek = Array.from(secondary).find(node=>node.type==='range' && node.action.name==='seek')
+  assert.ok(seek)
+  assert.deepEqual(rangeLimits(seek,{player:{duration:248}}),{min:0,max:248,step:1})
+  for (const duration of [null,0,-10,604801,'248']) assert.equal(rangeLimits(seek,{player:{duration}}),undefined)
+  const play = nodes.find(node=>node.type==='button' && node.action.name==='play')
+  assert.ok(play && !secondary.has(play))
+  assert.equal(conditionMatches(play.when,{player:{state:'playing'}}),false)
+  assert.equal(conditionMatches(play.when,{player:{state:'paused'}}),true)
+  assert.ok(validateManifest(withRoot(media,{...play,args:{invalid:true}})).some(d=>d.code==='ACTION_ARGUMENT'))
+  assert.ok(validateManifest(withRoot(media,{...play,when:[{field:ref('player.duration'),equals:'playing'}]})).some(d=>d.code==='FIELD_TYPE'))
+  const [nested] = validateManifest(withRoot(media,{...disclosure,children:[disclosure]}))
+  assert.equal(nested.code,'NESTED_CONTROL')
+  assert.equal(nested.path,'/layouts/0/root/children/0')
+})
+
+test('grouped list date and tone expressions are scoped and typed', () => {
+  assert.deepEqual(validateManifest(calendar),[])
+  const list = calendar.layouts[1].root
+  assert.equal(validateManifest(withRoot(calendar,{...list,remainderBy:ref('$item.title')}))[0].code,'FIELD_TYPE')
+  assert.equal(validateManifest(withRoot(calendar,{...list,sortBy:ref('$item.calendarIndex')}))[0].code,'FIELD_TYPE')
+  assert.equal(validateManifest(withRoot(calendar,{type:'value',format:'day',value:ref('$list.today')}))[0].code,'SCOPE_INVALID')
+  assert.equal(validateManifest(withRoot(calendar,{...list,emptyDay:list.empty,leading:undefined}))[0].code,'INVALID_JSON')
+  const {leading,...incomplete} = list
+  assert.equal(validateManifest(withRoot(calendar,incomplete))[0].code,'GROUP_HEADING')
+  assert.equal(validateManifest(withRoot(calendar,{type:'text',text:'bad tone',modifiers:[{op:'tone',index:'violet'}]}))[0].code,'FIELD_TYPE')
+})
+
+test('Light declares axes and relative drag in its public artifact', () => {
+  assert.deepEqual(validateManifest(light),[])
+  const axes = Object.fromEntries(light.layouts.filter(layout=>layout.root.type==='range')
+    .map(({footprint,root})=>[footprint,[root.axis,root.drag]]))
+  assert.deepEqual(axes,{'1x2':['vertical','relative'],'2x2':['vertical','relative'],
+    '4x1':['horizontal','relative'],'4x2':['horizontal','relative']})
+  assert.equal(validateManifest(withRoot(light,{...control,axis:'diagonal'}))[0].code,'INVALID_SHAPE')
+  const {tap,...withoutTap} = control
+  assert.equal(validateManifest(withRoot(light,withoutTap))[0].code,'ACTION_INPUT')
+  assert.equal(validateManifest(withRoot(light,{...control,tapStyle:control}))[0].code,'NESTED_CONTROL')
+})
+

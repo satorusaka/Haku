@@ -1,0 +1,376 @@
+import { v2ValueValidator, type V2ValueSchema as Schema } from '../v2-capabilities.ts'
+import type { V3Action, V3Diagnostic, V3Expr, V3Manifest, V3Node, V3Ref, V3Registry, V3Setting } from './types.ts'
+import { checkScene, sceneCost } from './scene-semantics.ts'
+import { developmentEnvelope, error, pointerPart } from './wire.ts'
+
+function own<T>(record: Readonly<Record<string, T>>, key: string): T | undefined {
+  return Object.hasOwn(record, key) ? record[key] : undefined
+}
+function issue(code: string, path: string, expected: string, actual: string, hint: string): V3Diagnostic {
+  return { ...error(code, path, expected, actual, hint), phase: 'semantic' }
+}
+function isStep(value: number, min: number, step: number) {
+  const index = (value - min) / step
+  return Number.isSafeInteger(Math.round(index)) && Math.abs(index - Math.round(index)) < 1e-8
+}
+function valid(s: V3Setting, value: unknown) {
+  switch (s.kind) {
+    case 'text': return typeof value === 'string'
+    case 'toggle': return typeof value === 'boolean'
+    case 'number': return typeof value === 'number' && s.min <= value && value <= s.max && isStep(value, s.min, s.step)
+  }
+}
+
+export function validateSettings(manifest: V3Manifest, overrides: unknown): V3Diagnostic[] {
+  if (!overrides || typeof overrides !== 'object' || Array.isArray(overrides)) {
+    return [error('INVALID_SETTINGS','/settings','object',typeof overrides,'Supply named setting values.')]
+  }
+  const issues: V3Diagnostic[] = []
+  for (const [key, value] of Object.entries(overrides)) {
+    const declared = own(manifest.settings, key)
+    if (!declared || !valid(declared, value)) issues.push(issue('INVALID_SETTING','/settings/' + pointerPart(key),
+      declared?.kind ?? 'declared setting', typeof value, 'Use a declared setting and its allowed value range.'))
+  }
+  return issues
+}
+
+function settingType(setting: V3Setting): Schema {
+  if (setting.kind === 'number') return {
+    type: Number.isInteger(setting.min) && Number.isInteger(setting.step) ? 'integer' : 'number',
+    minimum: setting.min, maximum: setting.max,
+  }
+  return setting.kind === 'text' ? { type: 'string', maxLength: 4096 } : { type: 'boolean' }
+}
+
+type Field = Schema & { unit?: string; format?: string }
+type Expected = { type: 'number' | 'integer' | 'boolean' | 'string' | 'instant'; unit?: string; nullable?: boolean; choices?: readonly string[] }
+
+/** Typed-list consumer check shared by prototypes. No chart renderer or history schema is enabled here. */
+export function validateListFields(source: Schema, expected: Record<string, Expected>, path: string): V3Diagnostic[] {
+  if (source.type !== 'array') return [issue('LIST_REQUIRED',path,'array',source.type,'Bind a bounded list.')]
+  const issues: V3Diagnostic[] = []
+  for (const [key, requirement] of Object.entries(expected)) {
+    const at = path + '/' + pointerPart(key)
+    const actual: Field | undefined = source.items.type === 'object' ? own(source.items.properties,key) : undefined
+    if (!actual) issues.push(issue('FIELD_MISSING',at,requirement.type,'missing','Select an existing item field.'))
+    else if (requirement.type === 'instant' ? actual.type !== 'string' || actual.format !== 'date-time'
+      : actual.type !== requirement.type && !(actual.type === 'integer' && requirement.type === 'number')) {
+      issues.push(issue('FIELD_TYPE',at,requirement.type,actual.type,'Select a field of the required type.'))
+    } else if ((actual.nullable || (source.items.type === 'object' && !source.items.required?.includes(key))) && !requirement.nullable) {
+      issues.push(issue('NULL_POLICY_REQUIRED',at,'required field','nullable or optional','Declare a fallback or a gap policy.'))
+    } else if (requirement.unit && requirement.unit !== actual.unit) {
+      issues.push(issue('UNIT_MISMATCH',at,requirement.unit,actual.unit ?? 'unknown','Bind a compatible unit.'))
+    } else if (requirement.choices && actual.type === 'string' && (!actual.enum || actual.enum.some(x => !requirement.choices!.includes(x)))) {
+      issues.push(issue('DOMAIN_MISMATCH',at,requirement.choices.join(', '),actual.enum?.join(', ') ?? 'unrestricted string','Choose a compatible enum.'))
+    }
+  }
+  return issues
+}
+
+type Scope = { dialog?:boolean; decoration?: boolean; list?: boolean; alternative?:boolean; item?: Schema; group?: Schema; control?: Schema }
+const boolean: Schema = {type:'boolean'}
+const string: Schema = {type:'string',maxLength:4096}
+const scalar = ['boolean','string','number','integer']
+const numeric = ['number','integer']
+export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
+  const issues: V3Diagnostic[] = []
+  const seen = new Set<string>()
+  function capability(alias: string) {
+    const input = own(manifest.inputs,alias)
+    return input && own(registry,input.capability)
+  }
+  for (const [alias,input] of Object.entries(manifest.inputs)) {
+    if (!capability(alias)) issues.push(issue('UNKNOWN_CAPABILITY', '/inputs/' + alias + '/capability','registered capability',input.capability,'Install the capability or select an available one.'))
+  }
+  for (const [name, setting] of Object.entries(manifest.settings)) {
+    if (!valid(setting, setting.default)) issues.push(issue('INVALID_SETTING', '/settings/' + name + '/default',setting.kind,'invalid default','Use a default within the declared domain.'))
+  }
+
+  manifest.layouts.forEach((layout,index) => {
+    const footprint = layout.footprint
+    const base = '/layouts/' + index
+    function fail(code: string, path: string, expected: string, actual: string, hint: string) {
+      issues.push({ ...issue(code,path,expected,actual,hint), footprint })
+    }
+    if (seen.has(footprint)) fail('DUPLICATE_FOOTPRINT',base+'/footprint','unique layout',footprint,'Remove the duplicate layout.')
+    seen.add(footprint)
+
+    function resolve(expr: V3Expr, path: string, scope: Scope, expected: string[]): Schema | undefined {
+      let field: Schema | undefined
+      if (typeof expr === 'object') {
+        const [alias = '',...parts] = expr.ref.split('.')
+        let available = true
+        switch (alias) {
+          case '$item': field = scope.item; available = !!field; break
+          case '$settings': {
+            const s = own(manifest.settings,parts.shift()!)
+            if (s) field = settingType(s)
+            break
+          }
+          case '$env': if (parts.shift() === 'zoom') field = {type:'number'}; break
+          case '$list': available = !!scope.list; if (parts.shift() === 'today') field = string; break
+          case '$group': available = !!scope.group; if (parts.shift() === 'key') field = scope.group; break
+          case '$control': {
+            available = !!scope.control
+            const key = parts.shift()
+            if (key === 'disabled' || key === 'pending') field = boolean
+            else if (key === 'error') field = string
+            else if (['value','actual','draft','target'].includes(key!)) field = scope.control
+            break
+          }
+          default: field = capability(alias)?.report; available = !alias.startsWith('$')
+        }
+        if (!available) {
+          fail('SCOPE_INVALID',path, 'active lexical scope',alias,'Move the reference into its declaring body.')
+          return
+        }
+        for (const part of parts) field = field?.type === 'object' ? own(field.properties,part) : undefined
+        if (!field) {
+          fail('FIELD_MISSING',path,expected.join(' or '),expr.ref,'Select a declared input and field or setting.')
+          return
+        }
+      } else if (typeof expr === 'number') field = { type:Number.isInteger(expr) ? 'integer' : 'number',minimum:expr,maximum:expr }
+      else field = typeof expr === 'boolean' ? boolean : string
+      if (!expected.includes(field.type)) {
+        fail(expected[0] === 'array' ? 'LIST_REQUIRED' : 'FIELD_TYPE',path,expected.join(' or '),field.type,'Select a compatible binding.')
+        return
+      }
+      return field
+    }
+
+    function action(control: {action: V3Action; value: V3Ref; arg: string}, path: string,
+                    range?: Extract<V3Node,{type:'range'}>) {
+      const {input,name} = control.action
+      const contract = capability(input)
+      const args = contract && own(contract.actions,name)?.args
+      const arg = args && own(args.properties,control.arg)
+      if (!args || !arg || args.required?.some(key => key !== control.arg) ||
+          !(range ? numeric : ['boolean']).includes(arg.type)) {
+        fail('ACTION_ARGUMENT',path+'/arg',range ? 'single numeric argument' : 'single boolean argument',
+          input+'.'+name+'.'+control.arg,'Check the declared action, argument and required fields.')
+      }
+      if (control.value.ref.split('.')[0] !== input) fail('ACTION_INPUT',path+'/value',input,control.value.ref,'Bind report and action to the same input.')
+      if (range && arg && (arg.type === 'number' || arg.type === 'integer')) {
+        if (!(range.max > range.min) || !isStep(range.max,range.min,range.step) ||
+          (arg.type === 'integer' && ![range.min,range.max,range.step].every(Number.isSafeInteger)) ||
+          range.min < (arg.minimum ?? -Infinity) || range.max > (arg.maximum ?? Infinity)) {
+          fail('DOMAIN_MISMATCH',path+'/step','step and bounds within the command domain',String(range.step),'Use valid endpoints and an aligned step.')
+        }
+      }
+    }
+
+    let expanded = 0
+    let fittingGroups = 0
+    let graphicsCost = sceneCost()
+    const palette = Object.keys(manifest.palette ?? {})
+    function visit(n: V3Node, path: string, scope: Scope, copies = 1, depth = 1) {
+      if (expanded > developmentEnvelope.expanded) return
+      expanded += copies * (1 + (n.modifiers?.length ?? 0))
+      if (depth > developmentEnvelope.depth || !Number.isSafeInteger(expanded) || expanded > developmentEnvelope.expanded) {
+        issues.push({...error('COST_LIMIT',path,'bounded nesting and expanded nodes',`depth ${depth}, nodes ${expanded}`,'Reduce nesting and list limits.'),phase:'presentation',footprint})
+        return
+      }
+      const read = (expr: V3Expr, key: string, expected: string[]) => resolve(expr,path+'/'+key,scope,expected)
+      n.modifiers?.forEach((m,i) => {
+        if (m.op === 'tone') resolve(m.index,path+'/modifiers/'+i+'/index',scope,['integer'])
+        if (m.op === 'overlay') visit(m.content,path+'/modifiers/'+i+'/content',{...scope,decoration:true},copies,depth+1)
+      })
+      for (const [index, condition] of (n.when ?? []).entries()) {
+        const at = path+'/when/'+index+'/field'
+        if ('includes' in condition) {
+          const list = resolve(condition.field,at,scope,['array'])
+          const type = typeof condition.includes
+          if (list?.type === 'array' && !(type === list.items.type || type === 'number' && list.items.type === 'integer'))
+            fail('FIELD_TYPE',at,type,list.items.type,'Match the array item type.')
+        } else if ('equals' in condition) {
+          const type = typeof condition.equals
+          resolve(condition.field,at,scope,type === 'number' ? numeric : [type])
+        } else resolve(condition.field,at,scope,[...scalar,'array','object','map'])
+      }
+      switch (n.type) {
+        case 'scene':
+          checkScene(n,path,copies,graphicsCost,palette,fail,(code,at,expected,actual,hint) => {
+            issues.push({...error(code,at,expected,actual,hint),phase:'presentation',footprint})
+          }, (ref,at,expected) => resolve(ref,at,scope,expected))
+          break
+        case 'more':
+          if (scope.dialog || scope.control || scope.item || scope.group || scope.list || scope.decoration) {
+            fail('NESTED_CONTROL',path,'top-level control',n.type,'Keep disclosures outside other interactive or repeated content.')
+            break
+          }
+          n.children.forEach((child,i)=>visit(child,path+'/children/'+i,{...scope,dialog:true},copies,depth+1))
+          break
+        case 'disc':
+          visit(n.content,path+'/content',{...scope,decoration:true},copies,depth+1)
+          break
+        case 'progress':
+          read(n.value,'value',numeric)
+          read(n.total,'total',numeric)
+          if (n.at) read(n.at,'at',['string'])
+          if (n.running) {
+            const type = typeof n.running.equals
+            read(n.running.field,'running/field',type === 'number' ? numeric : [type])
+          }
+          break
+        case 'grid': {
+          const occupied = new Set<number>()
+          n.cells.forEach(({row,column,rowSpan,columnSpan,child},i) => {
+            const at = path+'/cells/'+i
+            if (row+rowSpan-1 > n.rows.length || column+columnSpan-1 > n.columns.length) {
+              fail('GRID_BOUNDS',at,'declared tracks','out of bounds','Reduce the cell span.')
+              return
+            }
+            for (let r=row; r<row+rowSpan; r++) for (let c=column; c<column+columnSpan; c++) {
+              const key = r * 41 + c
+              if (occupied.has(key)) {
+                fail('GRID_OVERLAP',at,'unused track','overlap','Move the cell.')
+                return
+              }
+              occupied.add(key)
+            }
+            visit(child,at+'/child',scope,copies,depth+1)
+          })
+          break
+        }
+        case 'alternatives': {
+          if (++fittingGroups > 1 || scope.alternative || scope.list || scope.decoration) fail('FIT_BUDGET',path,'single fit group','nested group','Flatten fit alternatives.')
+          const required = (root: V3Node) => {
+            const keys:string[] = []
+            function walk(item:V3Node) {
+              if ('action' in item) keys.push(JSON.stringify([item.action.input,item.action.name,item.arg,item.value,item.type === 'range' ? item.tap?.action.name : undefined]))
+              else if (item.priority && item.priority !== 'required') return
+              else if (item.type === 'value') keys.push(JSON.stringify([item.value,item.format]))
+              else if (item.type === 'scene') keys.push(JSON.stringify([item.equivalent,item.unit]))
+              else if (item.type === 'text') keys.push(item.role ?? 'body')
+              else if ('children' in item) item.children.forEach(walk)
+              else if (item.type === 'grid') item.cells.forEach(cell => walk(cell.child))
+            }
+            walk(root)
+            return JSON.stringify(keys.sort())
+          }
+          const signature = required(n.children[0]!)
+          n.children.forEach((child,i) => {
+            if (required(child) !== signature) fail('REQUIRED_CONTENT',path+'/children/'+i,'same required roles','different roles','Retain required values and actions.')
+            visit(child,path+'/children/'+i,{...scope,alternative:true},copies,depth+1)
+          })
+          break
+        }
+        case 'column': case 'row':
+          n.children.forEach((child,i) => visit(child,path+'/children/'+i,scope,copies,depth+1))
+          break
+        case 'image':
+          read(n.source,'source',['string'])
+          visit(n.fallback,path+'/fallback',{...scope,decoration:true},copies,depth+1)
+          break
+        case 'text':
+          // The host provides the minute label as presentation data. Other UI
+          // fields still resolve through their ordinary input and lexical scopes.
+          if (typeof n.text === 'object' && n.text.ref === '$clock.shortTime') break
+          read(n.text,'text',['string'])
+          break
+        case 'icon':
+          if (n.filled !== undefined) read(n.filled,'filled',['boolean'])
+          break
+        case 'strip': read(n.index,'index',['integer']); break
+        case 'value': {
+          const time = n.format === 'day' || n.format === 'time' || n.format === 'relativeDay' || n.format === 'relativeTime'
+          read(n.value,'value',time ? ['string'] : n.format === 'number' || n.digits !== undefined ? numeric : scalar)
+          if (n.unit !== undefined) read(n.unit,'unit',['string'])
+          if (n.allDay !== undefined) read(n.allDay,'allDay',['boolean'])
+          if (n.fallbackDigits !== undefined) read(n.fallbackDigits,'fallbackDigits',['integer'])
+          if (n.digits !== undefined) {
+            const digits = read(n.digits,'digits',['integer'])
+            if (digits?.type === 'integer' && ((digits.minimum ?? -2) < (n.fallbackDigits===undefined ? 0 : -1) || (digits.maximum ?? Infinity) > 20)) {
+              fail('DOMAIN_MISMATCH',path+'/digits',n.fallbackDigits===undefined ? '0–20' : '−1–20','outside formatter bounds','Constrain the precision.')
+            }
+          }
+          break
+        }
+        case 'button': case 'stepper': case 'toggle': case 'range': {
+          if (scope.control || scope.item || scope.group || scope.list || scope.decoration) {
+            fail('NESTED_CONTROL',path,'noninteractive content',n.type,'Keep controls outside styles and repeated content.')
+            break
+          }
+          const field = n.value && read(n.value,'value',n.type === 'button' ? scalar :n.type==='stepper' && 'choices' in n.domain ? ['string'] :
+            n.type === 'range' || n.type==='stepper' ? numeric : ['boolean'])
+          if (n.type==='stepper') {
+            const owner = n.action.input
+            const args = own(capability(owner)?.actions ?? {}, n.action.name)?.args
+            const arg = args && own(args.properties,n.arg)
+            const refs = [n.value,...Object.values(n.domain)]
+            if (refs.some(v=>typeof v!=='number' && (v.ref.split('.')[0]!==owner || v.ref.split('.').length!==2)))
+              fail('ACTION_INPUT',path,owner,'incompatible domain','Bind the control to one resource.')
+            if (!arg || args?.required?.some(k=>k!==n.arg) || !('choices' in n.domain ? arg.type==='string' : numeric.includes(arg.type)))
+              fail('ACTION_ARGUMENT',path+'/arg','matching single argument',n.arg,'Choose a matching command.')
+            if ('choices' in n.domain) {
+              const list = read(n.domain.choices,'domain/choices',['array'])
+              if (list?.type==='array' && (list.items.type!=='string' || (arg?.type==='string' && arg.enum &&
+                (!list.items.enum || list.items.enum.some(choice=>!arg.enum?.includes(choice))))))
+                fail('DOMAIN_MISMATCH',path+'/domain','allowed strings','incompatible choices','Use the registered choices.')
+            } else {
+              for (const [k,v] of Object.entries(n.domain)) read(v,'domain/'+k,numeric)
+              const { min,max,step } = n.domain
+              if (typeof min==='number' && typeof max==='number' && typeof step==='number')
+                action(n,path,{...n,type:'range',min,max,step})
+            }
+            for (const part of ['decrement','increment'] as const)
+              if (n[part]) visit(n[part],path+'/'+part,{...scope,control:field ?? boolean},copies,depth+1)
+          } else if (n.type === 'button') {
+            const args = own(capability(n.action.input)?.actions ?? {},n.action.name)?.args
+            const literal = n.sendValue !== undefined ? {[n.arg!]:n.sendValue} : n.args ?? {}
+            if (!args || !v2ValueValidator(args).safeParse(literal).success)
+              fail('ACTION_ARGUMENT',path+'/args','registered command arguments',Object.keys(literal).join(', '),'Choose a matching command and literal arguments.')
+            if (n.value && n.value.ref.split('.')[0] !== n.action.input)
+              fail('ACTION_INPUT',path+'/value',n.action.input,n.value.ref,'Bind report and action to the same input.')
+          } else action(n,path,n.type === 'range' ? n : undefined)
+          if (n.type === 'range') {
+            for (const [name, bound] of Object.entries(n.limits ?? {})) {
+              read(bound,'limits/'+name,numeric)
+              if (bound.ref.split('.')[0] !== n.action.input)
+                fail('ACTION_INPUT',path+'/limits/'+name,n.action.input,bound.ref,'Bind the limits to the same resource as the range.')
+            }
+          }
+          if (n.type === 'range' && n.tap) {
+            if (n.tap.action.input !== n.action.input) fail('ACTION_INPUT',path+'/tap/action/input',n.action.input,n.tap.action.input,'Bind the tap to the same resource as the range.')
+            read(n.tap.value,'tap/value',['boolean'])
+            action(n.tap,path+'/tap')
+          }
+          if (n.type==='range' && n.tapStyle) {
+            if (!n.tap) fail('ACTION_INPUT',path+'/tapStyle','tap action','absent','Declare the action for fallback content.')
+            visit(n.tapStyle,path+'/tapStyle',{...scope,control:boolean},copies,depth+1)
+          }
+          if (n.style) visit(n.style,path+'/style',{...scope,control:field ?? boolean},copies,depth+1)
+          break
+        }
+        case 'fitList': {
+          if (scope.control || scope.list || scope.decoration) fail('NESTED_LIST',path,'standalone list',n.type,'Move the list outside repeated or styled content.')
+          const source = read(n.source,'source',['array'])
+          if (source?.type !== 'array') break
+          const inner = {...scope,list:true,item:source.items}
+          const repetitions = copies * Math.min(source.maxItems,n.limit)
+          if (n.sortBy) resolve(n.sortBy,path+'/sortBy',inner,['string'])
+          if (n.remainderBy) resolve(n.remainderBy,path+'/remainderBy',inner,['integer'])
+          if (n.emptyDay && (!n.leading || !n.groupBy)) fail('GROUP_HEADING',path+'/emptyDay','leading and groupBy','missing field','Provide a date heading and group key.')
+          if (n.leading) visit(n.leading,path+'/leading',{...scope,list:true},copies,depth+1)
+          if (n.emptyDay) visit(n.emptyDay,path+'/emptyDay',{...scope,list:true},copies,depth+1)
+          if (n.where) resolve(n.where,path+'/where',inner,['boolean'])
+          if (n.end) resolve(n.end,path+'/end',inner,['string'])
+          const key = n.groupBy && resolve(n.groupBy,path+'/groupBy',inner,['string'])
+          if (!!n.groupBy !== !!n.heading) fail('GROUP_HEADING',path,'groupBy and heading','missing pair','Supply both or neither.')
+          if (n.heading && key) visit(n.heading,path+'/heading',{...scope,list:true,group:key},repetitions,depth+1)
+          visit(n.row,path+'/row',inner,repetitions,depth+1)
+          if (n.empty) visit(n.empty,path+'/empty',{...scope,list:true},copies,depth+1)
+          break
+        }
+      }
+    }
+    for (const variant of ['root','ambient','interactive'] as const) {
+      expanded = 0
+      fittingGroups = 0
+      graphicsCost = sceneCost()
+      const root = layout[variant]
+      if (root) visit(root,base+'/'+variant,{})
+    }
+  })
+  return issues
+}

@@ -1,0 +1,25 @@
+import type { V3Cell, V3Expr, V3Modifier, V3Node, V3Stack, V3Track } from '@haku/contracts/v3'
+import { record } from './sources.ts'
+
+export const fixed = (size:number): V3Track => ({ kind:'fixed',size })
+export const intrinsic = (): V3Track => ({ kind:'intrinsic' })
+export const flex = (weight=1): V3Track => ({ kind:'flex',weight })
+export const cell = (row:number,column:number,child:V3Node,rowSpan=1,columnSpan=1): V3Cell =>
+  record({row,column,child,rowSpan,columnSpan})
+export const grid = (columns:V3Track[],rows:V3Track[],cells:V3Cell[],gap=0):V3Node =>
+  record({type:'grid',columns,rows,cells,gap})
+type StackOptions = NonNullable<V3Stack['arrange']> & { axis:'horizontal'|'vertical' }
+export const stack = ({ axis,...arrange }:StackOptions,...children:V3Node[]):V3Node =>
+  record({type:axis==='horizontal' ? 'row' : 'column',arrange,children})
+export const baseline = (...children:V3Node[]): V3Node => record({type:'row', align:'baseline', children})
+export const alternatives = (...children:V3Node[]):V3Node => record({type:'alternatives',children})
+export const preferred = (node:V3Node):V3Node => record({...node,priority:'preferred'})
+export const modify = (node:V3Node,...modifiers:V3Modifier[]):V3Node =>
+  record({...node,modifiers:[...(node.modifiers ?? []),...modifiers]})
+export const padding = (all:number):V3Modifier => ({op:'padding',all})
+export const clip = (radius:number):V3Modifier => ({op:'clip',radius})
+export const frame = (size:{width?:number;height?:number}):V3Modifier => ({op:'frame',...size})
+export const background = (paint:'primary'|'accent'|'surface'|'accentWash'):V3Modifier => ({op:'background',paint})
+export const tone = (index:V3Expr):V3Modifier => ({op:'tone',index})
+export const overlay = (content:V3Node,anchor:Extract<V3Modifier,{op:'overlay'}>['anchor']='topEnd',inset=0):V3Modifier =>
+  ({op:'overlay',content,anchor,inset})
