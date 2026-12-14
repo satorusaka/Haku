@@ -73,7 +73,9 @@ export type V3Node = V3Common & (
   | { type:'image'; source:V3Ref; fallback:V3Node; label?:string }
   | ({ type: 'stepper'; controls?:'leading'|'trailing'; axis?:'horizontal'|'vertical'; domain: { min: number | V3Ref; max: number | V3Ref; step: number | V3Ref } | { choices: V3Ref }; decrement?: V3Node; increment?: V3Node } & Control)
   | ({ type: 'toggle'; plain?:boolean; emphasis?:'accent'|'muted'|'subdued' } & Control)
-  | ({ type: 'range'; track?:'bar'|'none'; limits?:{min?:V3Ref;max?:V3Ref;step?:V3Ref}; min: number; max: number; step: number; axis?: 'horizontal'|'vertical'; drag?: 'absolute'|'relative'; tapStyle?: V3Node; tap?: { action: V3Action; arg: string; value: V3Ref } } & Control)
+  | ({ type: 'range'; track?:'bar'|'none'; limits?:{min?:V3Ref;max?:V3Ref;step?:V3Ref}; min: number; max: number; step: number; axis?: 'horizontal'|'vertical'; drag?: 'absolute'|'relative'; tapStyle?: V3Node;
+      /** A button the host places in the control's top-trailing corner, outside the drag surface. */
+      chip?: V3Node; tap?: { action: V3Action; arg: string; value: V3Ref } } & Control)
   | { type: 'fitList'; source: V3Ref; limit: number; row: V3Node; groupBy?: V3Ref; heading?: V3Node; empty?: V3Node; where?: V3Ref; end?: V3Ref; sortBy?:V3Ref; leading?:V3Node; emptyDay?:V3Node; remainderBy?:V3Ref; remainderNoun?:{one:string; other:string} }
 )
 export type V3Layout = { footprint: string; surface?:'brand'; padding?:number; root: V3Node; ambient?: V3Node; interactive?: V3Node }

@@ -67,13 +67,17 @@ The CLI lowers the example to ordinary versioned JSON. Its scene portion is equi
 
 ## Blind control style
 
-The [Blind example](../../../examples/widget-v3/blind.ts) uses a scene inside a vertical absolute range. `track: 'none'` leaves the range's appearance to its style. The host owns tapping, dragging, release delivery, keyboard, accessibility and action authorization.
+The [Blind example](../../../examples/widget-v3/blind.ts) makes a vertical absolute range the whole tile. `track: 'none'` leaves the range's appearance to its style: a fill scene with the title overlaid top-leading and the readout bottom-leading, so the drawing covers every pixel of the tile as in v2. The host owns tapping, dragging, release delivery, keyboard, accessibility and action authorization.
 
-- `mapClamp(control.actual, 0, 100, height, 0)` sets the height of a clip over ten slats. The scene equivalent and visible readout use the same authoritative report. A fully open blind has an empty clip. A missing report leaves the slats hidden and shows the position fallback.
-- `mapClamp(coalesce(control.draft, control.target), 0, 100, height, 0)` places the intention line. With 30% actual and 80% draft, the clip covers 70% of the drawing and the line is 20% of the way down. The line is omitted when both draft and target are missing.
-- Stop is a sibling button in the header, shown when the report advertises Stop support and says Opening or Closing. A Stop activation has its own authorization and command.
+- `mapClamp(control.actual, 0, 100, height, 0)` sets the height of the clip over the slats, which hang from the tile top at v2's 8-unit pitch. The scene equivalent and visible readout use the same authoritative report. A fully open blind has an empty clip. A missing report leaves the slats hidden and shows the position fallback.
+- `control.target` places a dashed, dimmer line where the blind is headed after release; `control.draft` places a solid line under the finger. With 30% actual and 80% draft, the clip covers 70% of the drawing and the solid line is 20% of the way down. Each line is omitted when its value is missing.
+- Stop is the range's `chip`: a button the host places top-trailing over the control, outside the drag surface, shown when the report advertises Stop support and says Opening or Closing. It has its own authorization, command and 44-unit target, and layout inspection treats it as sitting above its own range rather than overlapping another control.
 
-The matched-pitch review renders both footprints at 75% and 100%. The candidate reserves header space even while the blind is stationary, so the drawing and position targets begin below the title. Both footprints share one fill scene, so the drawing follows the pointer coordinates of the tile it is in. The v2 reference draws uniformly spaced slats from the top of both tiles Slats keep v2's 8-unit pitch, so the taller tile shows more of them. After release the target is a dashed, dimmer line; under the finger it is solid. Slats use the level paints. A small surface behind the readout keeps the positions legible when an edge crosses the numbers. See the [example verification guide](../../../examples/widget-v3/README.md#verify-the-examples) for the comparison boards.
+## Corner chips
+
+`range(value, action, { chip })` takes one `button` (it may carry `when` conditions and modifiers). The chip is validated as an ordinary top-level button, so a control inside its style is still nested and rejected. Use it for a secondary action that belongs to a full-tile control, such as Stop on a moving cover.
+
+The matched-pitch review renders both footprints at 75% and 100% next to v2. See the [example verification guide](../../../examples/widget-v3/README.md#verify-the-examples) for the comparison boards.
 
 ## Current slice and limits
 

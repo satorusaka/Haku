@@ -111,7 +111,13 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
         complete={resource?.availability === 'ready' && resource.complete}
         render={(item,itemScope,itemPath)=>render(item,itemScope,context,itemPath,itemPath)}/>
     }
-    case 'stepper': case 'button': case 'toggle': case 'range':
+    case 'range':
+      if (node.chip) return <div key={key} className="hv3-control-frame">
+        {render({...node,chip:undefined},scope,context,0,path)}
+        <div className="hv3-chip" data-path={path+'/chip'}>{render(node.chip,scope,context,0,path+'/chip')}</div>
+      </div>
+      // falls through
+    case 'stepper': case 'button': case 'toggle':
       return <Control key={key} node={node} scope={scope} resource={context.resources[node.action.input]}
         onIntent={context.env.active && context.variant !== 'ambient' ? context.onIntent : undefined}>
         {(state,part) => part && node.type === 'stepper' && node[part]

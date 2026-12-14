@@ -194,3 +194,15 @@ test('Light declares axes and relative drag in its public artifact', () => {
   assert.equal(validateManifest(withRoot(light,{...control,tapStyle:control}))[0].code,'NESTED_CONTROL')
 })
 
+
+test('a range corner chip is an ordinary button beside the drag surface', async () => {
+  const { default: blind } = await import('../../../examples/widget-v3/blind.ts')
+  assert.deepEqual(validateManifest(blind),[])
+  const root = blind.layouts[0].root
+  assert.equal(root.chip.type,'button')
+  const chip = {...root.chip}
+  assert.deepEqual(validateManifest(withRoot(blind,{...root,chip:{type:'text',text:'Stop',role:'label'}}))[0]?.path,'/layouts/0/root/chip')
+  assert.equal(validateManifest(withRoot(blind,{...root,chip:{...chip,action:{input:'missing',name:'stop'}}}))[0]?.path?.startsWith('/layouts/0/root/chip'),true)
+  // A chip is a separate control: a control inside its style is still nested.
+  assert.equal(validateManifest(withRoot(blind,{...root,chip:{...chip,style:chip}}))[0]?.code,'NESTED_CONTROL')
+})
