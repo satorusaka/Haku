@@ -69,7 +69,8 @@ export type Household = ReturnType<typeof v1HouseholdSchema.parse>
 export type ConnectionKind = "home-assistant" | "external"
 /** extensionId links an external adapter to the installed extension whose capabilities it provides (ADR-031). */
 export type ConnectionConfig = {
-  kind: ConnectionKind; name: string; endpoint: string; credential: string; extensionId?: string | null
+  /** Left out for a connection that runs extension code on the server: it has no token. */
+  kind: ConnectionKind; name: string; endpoint: string; credential?: string; extensionId?: string | null
   /** Values for the adapter settings the linked extension declares, such as a service's API key. */
   settings?: Record<string, string>
 }

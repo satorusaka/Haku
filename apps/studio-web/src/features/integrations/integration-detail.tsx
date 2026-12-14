@@ -30,7 +30,7 @@ import { StatusBadge } from "@/shell/status-badge"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { integrationKeys, refreshIntegrations, supportsControl, useIntegration, useIntegrationResources, useReconnectIntegration, useSetResourceEnabled } from "./data"
 import {
-  columnLabel, ConnectionStatus, withParts, IntegrationToolbar, kindLabel, lastContact, resourceCount, ResourceStatus,
+  columnLabel, ConnectionStatus, withParts, IntegrationToolbar, useKindLabel, lastContact, resourceCount, ResourceStatus,
   tableBodyClasses, tableClasses, tableHeadClasses,
 } from "./integration-state"
 import { IntegrationAddressRow } from "./integration-connection"
@@ -70,6 +70,7 @@ function IntegrationContent({ integration, heading, error }: {
   heading: React.RefObject<HTMLHeadingElement | null>
   error: Error | null
 }) {
+  const kindOf = useKindLabel()
   const desktop = useMediaQuery("(min-width: 1024px)")
   const phone = useMediaQuery("(width < 768px)")
   const catalog = useIntegrationResources(integration.id)
@@ -93,7 +94,7 @@ function IntegrationContent({ integration, heading, error }: {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 ref={heading} tabIndex={-1} className="wrap-anywhere text-2xl leading-8 font-normal outline-none">{integration.name}</h1>
-          <p className="mt-2 text-sm text-haku-secondary">{kindLabel[integration.kind]}</p>
+          <p className="mt-2 text-sm text-haku-secondary">{kindOf(integration)}</p>
         </div>
         {integration.enabled && <ActionMenu label="Integration actions">
           <MenuItem closeOnClick disabled={reconnect.isPending} onClick={() => reconnect.mutate()}>

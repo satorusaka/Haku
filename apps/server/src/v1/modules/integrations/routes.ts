@@ -9,6 +9,7 @@ import type { RuntimeChanges } from '../runtime/changes.ts'
 import { listIntegrationWriteImpact, setIntegrationWritePolicy } from './write-policy.ts'
 import { adapterSettingsInputSchema, integrationConfigurationSchema, integrationCredentialSchema, integrationUpdateSchema } from './catalog.ts'
 import { readAdapterDeclaration } from './adapter-context.ts'
+import { isRuntimeEndpoint } from './runtime/registry.ts'
 import type { createIntegrationLifecycle } from './lifecycle.ts'
 import { listIntegrations, readIntegration, readIntegrationConfiguration, readIntegrationImpact } from './lifecycle-store.ts'
 
@@ -21,13 +22,20 @@ const testInput = integrationConfigurationSchema.extend({
   extensionId: z.uuid().toLowerCase().nullable().optional(), settings: adapterSettingsInputSchema.optional(),
 })
 const createInput = testInput.extend({ allowDeviceControl: z.boolean().default(true) })
+// Extension code runs on this server, so its connection has no token to enter. The stored placeholder is never sent anywhere.
+const runtimeCredential = 'haku-runtime'
+function withRuntimeCredential(body: unknown) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return body
+  const { endpoint, credential } = body as { endpoint?: unknown; credential?: unknown }
+  return typeof endpoint === 'string' && credential === undefined && isRuntimeEndpoint(endpoint) ? { ...body, credential: runtimeCredential } : body
+}
 
 export function registerIntegrationRoutes(app: FastifyInstance, pool: Pool, cursorKey: Buffer, lifecycle: ReturnType<typeof createIntegrationLifecycle>, changes: RuntimeChanges) {
   const { readPage, pageOf } = createPaging(cursorKey)
 
   app.post('/api/v1/integrations/test', { bodyLimit: 32768 }, async request => {
     await requireOwner(pool, request)
-    return lifecycle.test(validate(testInput, request.body))
+    return lifecycle.test(validate(testInput, withRuntimeCredential(request.body)))
   })
 
   app.get('/api/v1/integrations', async request => {
@@ -39,7 +47,7 @@ export function registerIntegrationRoutes(app: FastifyInstance, pool: Pool, curs
 
   app.post('/api/v1/integrations', { bodyLimit: 32768 }, async (request, reply) => {
     const owner = await requireOwner(pool, request)
-    const { allowDeviceControl, ...configuration } = validate(createInput, request.body)
+    const { allowDeviceControl, ...configuration } = validate(createInput, withRuntimeCredential(request.body))
     const created = await lifecycle.create(configuration, humanAudit(owner, request.id), allowDeviceControl)
     return reply.code(201).send(created)
   })

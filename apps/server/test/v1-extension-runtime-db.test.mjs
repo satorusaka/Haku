@@ -138,7 +138,7 @@ test(`a runtime module ${installed ? 'shipped in an installed release' : 'from t
   if (installed) assert.equal((await owner('GET', '/extensions/catalog/release?repository=' + repository + '&version=1.0.0')).codeNoticeSeen, true)
   assert.equal(Boolean(preview.manifest.runtime), installed, 'the install preview shows what the module may do')
   const endpoint = installed ? 'haku-runtime://example.buses' : 'haku-runtime://buses'
-  const config = { name: 'Buses', kind: 'external', endpoint, credential: randomUUID(), extensionId: extension.id,
+  const config = { name: 'Buses', kind: 'external', endpoint, extensionId: extension.id,
     settings: { accountKey: 'k1' } }
 
   // An unregistered module fails its test; a registered one passes without keeping anything.

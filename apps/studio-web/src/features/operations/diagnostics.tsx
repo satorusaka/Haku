@@ -9,13 +9,14 @@ import { EmptyState } from "@/components/haku/empty-state"
 import { PageHeader } from "@/components/haku/page-header"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { ConnectionStatus, kindLabel } from "@/features/integrations/integration-state"
+import { ConnectionStatus, useKindLabel } from "@/features/integrations/integration-state"
 import { LiveShell } from "@/features/live-shell"
 import { lastSeenLabel } from "@/lib/display-profile"
 import { StatusBadge } from "@/shell/status-badge"
 import { useMediaQuery } from "@/shell/use-media-query"
 
 export default function Diagnostics() {
+  const kindOf = useKindLabel()
   const query = useQuery({ queryKey: ["owner", "diagnostics"], queryFn: ({ signal }) => studioApi.ownerDiagnostics(signal) })
   const phone = useMediaQuery("(width < 768px)")
   const report = query.data
@@ -59,7 +60,7 @@ export default function Diagnostics() {
             {integrations.map(item => <li key={item.id} className="flex min-h-14 flex-wrap items-center gap-3 px-4 py-2 text-sm">
               <div className="min-w-24 flex-1 wrap-anywhere">
                 <Link className="font-medium underline-offset-4 hover:underline" to={`/integrations/${item.id}`}>{item.name}</Link>
-                <p className="text-xs text-haku-secondary">{kindLabel[item.kind]}</p>
+                <p className="text-xs text-haku-secondary">{kindOf(item)}</p>
               </div>
               <span className="text-xs text-haku-secondary">Last contact {item.lastGoodAt ? lastSeenLabel(item.lastGoodAt) : "unavailable"}</span>
               <ConnectionStatus status={item.status} />

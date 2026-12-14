@@ -30,7 +30,7 @@ export const useIntegrationConnection = (integration: Integration) => useQuery({
 
 export function IntegrationAddressRow({ integration }: { integration: Integration }) {
   const connection = useIntegrationConnection(integration)
-  if (!editableConnection(integration)) return null
+  if (!editableConnection(integration) || connection.data?.endpoint.startsWith("haku-runtime://")) return null
   return <DetailRow label={integration.kind === "home-assistant" ? "Base URL" : "Adapter endpoint"} mono>
     {connection.data?.endpoint ?? (connection.isError ? "Unavailable" : "Loading…")}
   </DetailRow>
@@ -52,6 +52,8 @@ export function EditIntegrationConnection({ integration, endpoint, phone, open, 
   finalFocus: () => HTMLElement | false | null
 }) {
   const homeAssistant = integration.kind === "home-assistant"
+  // Extension code on this server: only its name and settings change. It has no address or token.
+  const runtime = endpoint.startsWith("haku-runtime://")
   const client = useQueryClient()
   const formId = useId()
   const nameInput = useRef<HTMLInputElement>(null)
@@ -71,7 +73,7 @@ export function EditIntegrationConnection({ integration, endpoint, phone, open, 
   const token = form.token.trim()
   const moved = address !== endpoint
   const validName = Boolean(name) && !/[\p{Cc}\p{Cs}]/u.test(name)
-  const validUrl = validEndpoint(address, homeAssistant)
+  const validUrl = runtime || validEndpoint(address, homeAssistant)
   const validToken = token ? !/[\p{Cc}\p{Cs}]/u.test(token) : !moved
   const unchanged = name === integration.name && !moved && !token && !settingsChanged
   const reconnects = moved || Boolean(token) || settingsChanged
@@ -124,7 +126,7 @@ export function EditIntegrationConnection({ integration, endpoint, phone, open, 
     onOpenChangeComplete={next => { if (!next) onDismissed() }} finalFocus={finalFocus}
     initialFocus={phone ? undefined : nameInput}
     title="Edit connection"
-    description={homeAssistant
+    description={runtime ? "Rename this connection or change the extension’s settings." : homeAssistant
       ? "Point Haku at the same Home Assistant server at a new address. Its widgets keep their devices."
       : "Point Haku at the same adapter at a new address. Its widgets keep their resources."}
     footer={<>
@@ -138,6 +140,7 @@ export function EditIntegrationConnection({ integration, endpoint, phone, open, 
           disabled={save.isPending} required />
         {submitted && !validName && <FieldError match>Enter a connection name.</FieldError>}
       </Field>
+      {!runtime && <>
       <Field invalid={submitted && !validUrl}>
         <FieldLabel>{homeAssistant ? "Base URL" : "Adapter endpoint"}</FieldLabel>
         <Input ref={endpointInput} type="url" value={form.endpoint} onChange={event => change("endpoint", event.target.value)}
@@ -157,6 +160,7 @@ export function EditIntegrationConnection({ integration, endpoint, phone, open, 
             ? "Haku never sends a saved token to a different address, so enter it again."
             : "Leave this empty to keep the saved token, or enter a new one to replace it."}</FieldDescription>}
       </Field>
+      </>}
       <AdapterSettingsFields declared={declared} values={values} saved={saved} moved={moved} submitted={submitted} disabled={save.isPending}
         onChange={(key, value) => { setSettings({ ...values, [key]: value }); save.reset() }} />
       {save.isError && <Alert variant="error" role="alert">
