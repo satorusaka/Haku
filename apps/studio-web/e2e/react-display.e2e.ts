@@ -348,7 +348,8 @@ test("React Display renders a published Light and reports device state without r
 test("Owner installs an extension, connects it, and its read-only widget goes live, stale and recovered on a display", async ({ page, browser }, info) => {
   const endpoint = process.env.HAKU_E2E_TEMPERATURE_ENDPOINT
   test.skip(!endpoint, "The disposable thermometer needs a private IPv4 interface.")
-  test.setTimeout(150_000)
+  // The extension's code refreshes every 15 s, and a reading goes stale a minute after the thermometer stops answering.
+  test.setTimeout(240_000)
   await openOwnerStudio(page)
   async function send(method: string, path: string, status: number, data?: unknown) {
     const response = await page.request.fetch(`${origin}/api/v1${path}`, { method, headers, data })
@@ -387,22 +388,21 @@ test("Owner installs an extension, connects it, and its read-only widget goes li
     await expect(page.getByRole("list", { name: "Widget previews" }).getByRole("article", { name: "Temperature" })).toBeVisible()
     await capture(page, info, "extension-detail")
     await page.getByRole("button", { name: "Install 1.0.0" }).click()
+    // Its code runs on the server (ADR-041): the one-time notice first, then what it may reach.
+    await page.getByRole("dialog", { name: "Extensions can run code on your Haku server" }).getByRole("button", { name: "Continue" }).click()
     const install = page.getByRole("dialog", { name: "Install Sample temperature readout 1.0.0?" })
     await expect(install).toContainText("1 integration · 1 widget")
-    await install.getByRole("button", { name: "Install", exact: true }).click()
+    await expect(install.getByRole("region", { name: "Runs on your Haku server" })).toContainText("Thermometer address")
+    await install.getByRole("button", { name: "Install and allow" }).click()
     await expect(page.getByRole("status").filter({ hasText: "Sample temperature readout 1.0.0 is installed." })).toBeVisible()
 
-    // Connect and test (K12–K15): a private address is refused until allowed, then the test finds one resource.
+    // Connect (K12): the extension asks for the thermometer's address, and Test reads it under the module's rules.
     await page.getByRole("link", { name: "Set up connection" }).click()
-    const connect = page.getByRole("dialog", { name: "Connect Living room temperature" })
-    await connect.getByRole("textbox", { name: "Name", exact: true }).fill("Living room thermometer")
-    await connect.getByRole("textbox", { name: "Address", exact: true }).fill(endpoint!)
-    await connect.getByRole("button", { name: "Test connection" }).click()
-    await expect(connect.getByText("This address is on a private network.", { exact: false })).toBeVisible()
-    await connect.getByRole("checkbox", { name: /Allow private network addresses/ }).click()
-    await connect.getByRole("button", { name: "Test connection" }).click()
-    await expect(connect.getByText("Connected · 1 resource.")).toBeVisible()
-    await expect(connect.getByText(/Living room temperature [\d.]+ °C · values arrive every 5 s\./)).toBeVisible()
+    const connect = page.getByRole("dialog", { name: "Connect Sample temperature readout" })
+    await connect.getByRole("textbox", { name: "Name (optional)" }).fill("Living room thermometer")
+    await connect.getByRole("textbox", { name: "Thermometer address" }).fill(endpoint!)
+    await connect.getByRole("button", { name: "Test Thermometer address" }).click()
+    await expect(connect.getByText(/Haku reached/)).toBeVisible()
     await capture(page, info, "extension-connect-tested")
     await connect.getByRole("button", { name: "Add integration" }).click()
     await page.getByRole("dialog", { name: "Integration added" }).getByRole("link", { name: "Open integration" }).click()
@@ -421,14 +421,13 @@ test("Owner installs an extension, connects it, and its read-only widget goes li
     await expect(page.getByRole("table", { name: "Installed extensions" })).toContainText("Sample temperature readout")
     await rehearsal("github", { available: true })
 
-    // The integration shows where it comes from and how it is read (K16).
+    // The integration reads as its extension and runs its code on the server.
     await page.goto(studio(`integrations/${connection}`))
-    await expect(page.getByRole("link", { name: "Sample temperature readout 1.0.0" })).toBeVisible()
-    await expect(page.getByText("Every 5 s", { exact: true })).toBeVisible()
+    await expect(page.locator("header").getByText("Extension", { exact: true })).toBeVisible()
     await page.getByRole("button", { name: "Edit connection" }).click()
     const edit = page.getByRole("dialog", { name: "Edit connection" })
     await edit.getByRole("textbox", { name: "Name", exact: true }).fill("Living room sensor")
-    await edit.getByRole("button", { name: "Test and save" }).click()
+    await edit.getByRole("button", { name: /^(Test and save|Save)$/ }).click()
     await expect(edit).toHaveCount(0)
     await expect(page.getByRole("heading", { name: "Living room sensor", level: 1 })).toBeVisible()
 
@@ -476,7 +475,7 @@ test("Owner installs an extension, connects it, and its read-only widget goes li
       await expect(tile.getByRole("switch")).toHaveCount(0)
       await capture(display, info, "display-temperature-live")
       await rehearsal("temperature", { status: 503 })
-      await expect(tile.getByText("Stale", { exact: true })).toBeVisible({ timeout: 60_000 })
+      await expect(tile.getByText("Stale", { exact: true })).toBeVisible({ timeout: 100_000 })
       await capture(display, info, "display-temperature-stale")
       await rehearsal("temperature", { status: 200, temperature: 23 })
       await expect(tile).toContainText("23°C", { timeout: 60_000 })

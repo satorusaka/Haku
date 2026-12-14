@@ -59,7 +59,7 @@ export function IntegrationLifecycle({ integration, phone, fallbackFocus }: {
     <Button variant="outline" onClick={event => show(toggle, event.currentTarget)}>
       <StudioIcon icon={PowerIcon} />{actions[toggle].label}
     </Button>
-    {integration.kind !== "http-json" && !connection.data?.endpoint.startsWith("haku-runtime://") && <Button variant="outline" onClick={event => show("rotate", event.currentTarget)}>
+    {!connection.data?.endpoint.startsWith("haku-runtime://") && <Button variant="outline" onClick={event => show("rotate", event.currentTarget)}>
       <StudioIcon icon={Key01Icon} />Rotate token
     </Button>}
     <Button variant="destructive-outline" onClick={event => show("retire", event.currentTarget)}>

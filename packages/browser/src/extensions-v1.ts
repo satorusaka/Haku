@@ -1,5 +1,5 @@
 import {
-  v1ExtensionActivationSchema, v1ExtensionConnectionSchema, v1ExtensionConnectionTestSchema, v1ExtensionDetailSchema, v1ExtensionImpactSchema, v1IntegrationSchema, v1ExtensionBrowseSchema, v1ExtensionInstalledListSchema, v1ExtensionPreviewSchema, v1ExtensionReleaseListSchema,
+  v1ExtensionActivationSchema, v1ExtensionDetailSchema, v1ExtensionImpactSchema, v1ExtensionBrowseSchema, v1ExtensionInstalledListSchema, v1ExtensionPreviewSchema, v1ExtensionReleaseListSchema,
   v1ExtensionSourceListSchema, v1ExtensionSourceSchema,
 } from '@haku/contracts'
 import type { V1ExtensionPreview } from '@haku/contracts'
@@ -7,9 +7,6 @@ import { api, apiV1 } from './index.ts'
 
 const base = '/extensions'
 const installedPath = (packageId: string) => base + '/installed/' + encodeURIComponent(packageId)
-
-/** A connection to an installed extension's JSON connector. The token is sent once and never returned. */
-export type ExtensionConnection = { name: string; endpoint: string; token?: string; allowPrivateEndpoint: boolean }
 
 export const extensionsV1 = {
   browse: (signal?: AbortSignal) => apiV1(base + '/catalog', v1ExtensionBrowseSchema, { signal }),
@@ -36,16 +33,6 @@ export const extensionsV1 = {
   installed: (signal?: AbortSignal) => apiV1(base + '/installed', v1ExtensionInstalledListSchema, { signal }),
   detail: (packageId: string, signal?: AbortSignal) => apiV1(installedPath(packageId), v1ExtensionDetailSchema, { signal }),
   impact: (packageId: string, signal?: AbortSignal) => apiV1(installedPath(packageId) + '/impact', v1ExtensionImpactSchema, { signal }),
-  testConnection: (packageId: string, connection: ExtensionConnection, signal?: AbortSignal) =>
-    apiV1(installedPath(packageId) + '/connections/test', v1ExtensionConnectionTestSchema, { method: 'POST', body: connection, signal }),
-  /** Tests, then adds. Left out, the name is what the connector reads, such as "Media disk". */
-  connect: (packageId: string, connection: Omit<ExtensionConnection, 'name'> & { name?: string }, signal?: AbortSignal) =>
-    apiV1(installedPath(packageId) + '/connections', v1IntegrationSchema, { method: 'POST', body: connection, signal }),
-  connection: (packageId: string, integrationId: string, signal?: AbortSignal) =>
-    apiV1(installedPath(packageId) + '/connections/' + encodeURIComponent(integrationId), v1ExtensionConnectionSchema, { signal }),
-  /** Changes a connection's name or token. Its address and private-network setting identify the provider and can't change. */
-  updateConnection: (packageId: string, integrationId: string, connection: ExtensionConnection, signal?: AbortSignal) =>
-    apiV1(installedPath(packageId) + '/connections/' + encodeURIComponent(integrationId), v1IntegrationSchema, { method: 'PUT', body: connection, signal }),
   /** Verifies a release of an installed extension; without a version, its latest GitHub release. */
   release(packageId: string, version?: string, signal?: AbortSignal) {
     const query = version === undefined ? '' : '?' + new URLSearchParams({ version })

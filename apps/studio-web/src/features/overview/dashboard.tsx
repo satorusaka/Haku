@@ -243,7 +243,7 @@ function CommandDonut({ commands, total }: { commands: V1OwnerOverview["commands
 
 /** What needs the Owner, worst first, each with the place to fix it. */
 function NeedsAttention({ displays, integrations }: { displays: Display[]; integrations: Integration[] }) {
-  const readOnly = integrations.filter(item => !item.allowDeviceControl && item.kind !== "http-json")
+  const readOnly = integrations.filter(item => !item.allowDeviceControl)
   const impacts = useQueries({
     queries: readOnly.map(item => ({
       queryKey: ["integrations", item.id, "write-impact"],

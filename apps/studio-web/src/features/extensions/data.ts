@@ -1,4 +1,4 @@
-import { extensionsV1, type ExtensionConnection } from "@haku/browser/v1"
+import { extensionsV1 } from "@haku/browser/v1"
 import type {
   V1ExtensionPreview, V1ExtensionReleaseList, v1ExtensionBrowseSchema, v1ExtensionDetailSchema, v1ExtensionInstalledListSchema, v1ExtensionSourceSchema,
 } from "@haku/contracts"
@@ -12,7 +12,6 @@ export type InstalledExtension = ReturnType<typeof v1ExtensionInstalledListSchem
 export type ExtensionDetail = ReturnType<typeof v1ExtensionDetailSchema.parse>
 export type ExtensionSource = ReturnType<typeof v1ExtensionSourceSchema.parse>
 export type ReleaseSummary = V1ExtensionReleaseList["items"][number]
-export type { ExtensionConnection }
 
 export const extensionKeys = {
   all: ["extensions"] as const,
@@ -24,7 +23,6 @@ export const extensionKeys = {
   releases: (repository: string) => ["extensions", "releases", repository] as const,
   preview: (repository: string, version: string | undefined) => ["extensions", "preview", repository, version ?? "latest"] as const,
   latest: (id: string) => ["extensions", "installed", id, "latest"] as const,
-  connection: (id: string, integrationId: string) => ["extensions", "installed", id, "connections", integrationId] as const,
 }
 
 /** The route for a repository's extension page, such as /extensions/example-public/haku-sample-temperature. */
@@ -89,8 +87,8 @@ export function useInstall() {
 /** Short digest for display: sha256:9f2c…41ab. */
 export const shortDigest = (digest: string) => `sha256:${digest.slice(0, 4)}…${digest.slice(-4)}`
 
-export function contentsLabel(widgetCount: number, hasConnector: boolean) {
-  const parts = [hasConnector && "1 integration", widgetCount && `${widgetCount} ${widgetCount === 1 ? "widget" : "widgets"}`].filter(Boolean)
+export function contentsLabel(widgetCount: number, hasIntegration: boolean) {
+  const parts = [hasIntegration && "1 integration", widgetCount && `${widgetCount} ${widgetCount === 1 ? "widget" : "widgets"}`].filter(Boolean)
   return parts.join(" · ") || "Nothing"
 }
 
@@ -98,11 +96,6 @@ export function contentsLabel(widgetCount: number, hasConnector: boolean) {
 export const useLatestRelease = (id: string) => useQuery({
   queryKey: extensionKeys.latest(id), retry: false, staleTime: 600_000,
   queryFn: ({ signal }) => extensionsV1.release(id, undefined, signal),
-})
-
-export const useExtensionConnection = (id: string | undefined, integrationId: string) => useQuery({
-  queryKey: extensionKeys.connection(id ?? "", integrationId), enabled: Boolean(id),
-  queryFn: ({ signal }) => extensionsV1.connection(id!, integrationId, signal),
 })
 
 /** Refreshes what an activation changes, including the published displays whose widgets moved to the new release. */
@@ -164,31 +157,4 @@ export function useInstalledWidgets(packageKey: string | undefined) {
   })
   if (!list.isSuccess || versions.some(version => !version.data)) return undefined
   return versions.map(version => version.data!.package)
-}
-
-
-/** The installed extension whose connector created an integration, if any. */
-export function useExtensionForIntegration(integrationId: string, enabled: boolean) {
-  const installed = useInstalledExtensions(enabled)
-  const withConnector = (installed.data ?? []).filter(item => item.manifest.connector)
-  const impacts = useQueries({
-    queries: withConnector.map(item => ({
-      queryKey: extensionKeys.impact(item.id),
-      queryFn: ({ signal }: { signal: AbortSignal }) => extensionsV1.impact(item.id, signal),
-    })),
-  })
-  const index = impacts.findIndex(impact => impact.data?.connections.some(connection => connection.id === integrationId))
-  return index < 0 ? undefined : withConnector[index]
-}
-
-export function useUpdateConnection(id: string, integrationId: string) {
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: (connection: ExtensionConnection) => extensionsV1.updateConnection(id, integrationId, connection),
-    onSuccess: integration => {
-      client.setQueryData(["integrations", integrationId], integration)
-      void client.invalidateQueries({ queryKey: ["integrations"] })
-      void client.invalidateQueries({ queryKey: extensionKeys.connection(id, integrationId) })
-    },
-  })
 }

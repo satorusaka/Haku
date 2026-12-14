@@ -7,7 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { test } from 'node:test'
 import pg from 'pg'
 import { v1RuntimeSnapshotSchema } from '@haku/contracts'
-import { createMetricsFixture } from '../../../examples/http-json-metrics/provider.mjs'
+import { createMetricsFixture } from '../../../examples/sample-metrics/provider.mjs'
 import { createV1App } from '../src/v1/app.ts'
 import { acquireV1Database } from '../src/v1/database.ts'
 import { sha256 } from '../src/v1/modules/extensions/release.ts'
@@ -23,8 +23,8 @@ const sampleRepository = 'example-public/haku-sample-metrics'
 const curatedRepository = 'example-public/haku-catalog'
 const customRepository = 'example-public/another-repo'
 const widgetRepository = 'example-public/widget-only'
-const connectorRepository = 'example-public/connector-only'
-const sample = new URL('../../../examples/http-json-metrics/', import.meta.url)
+const moduleRepository = 'example-public/module-only'
+const sample = new URL('../../../examples/sample-metrics/', import.meta.url)
 const sampleFile = path => readFile(new URL(path, sample))
 const jsonBytes = value => Buffer.from(JSON.stringify(value))
 const fromFile = bytes => ({ type: 'file', size: bytes.length, encoding: 'base64', content: bytes.toString('base64') })
@@ -38,7 +38,7 @@ async function waitFor(predicate, timeout = 15000) {
     if (result) return result
     await sleep(40)
   }
-  assert.fail('The expected connector observation or status was not reached.')
+  assert.fail('The expected observation or status was not reached.')
 }
 
 async function githubFixture() {
@@ -51,7 +51,8 @@ async function githubFixture() {
   let sameNameId = 91
   const base = JSON.parse(await sampleFile('releases/1.0.0/haku-extension.json'))
   const sourceWidget = JSON.parse(await sampleFile('releases/1.0.0/storage.widget.json'))
-  const sourceConnector = JSON.parse(await sampleFile('releases/1.0.0/metrics.connector.json'))
+  // The sample's extension code, which reads the metrics endpoint the Owner types (HAK-235).
+  const sourceModule = await sampleFile('releases/1.0.0/runtime.js')
 
   function list(repository, version, { prerelease = false, draft = false } = {}) {
     const releases = listed.get(repository) ?? []
@@ -59,8 +60,8 @@ async function githubFixture() {
     listed.set(repository, releases)
   }
 
-  function release(repository, version, widget, connector,
-    { invalidDigest = false, annotated = false, id = base.id, serverMajor, prerelease, draft } = {}) {
+  function release(repository, version, widget, module,
+    { invalidDigest = false, annotated = false, id = base.id, serverMajor, prerelease, draft, connector = false } = {}) {
     const sha = randomBytes(20).toString('hex')
     const manifest = { ...base, id, repository, version, widgets: [], ...(serverMajor ? { compatibility: { serverMajor } } : {}) }
     if (widget) {
@@ -68,11 +69,14 @@ async function githubFixture() {
       manifest.widgets.push({ path: 'storage.widget.json', sha256: invalidDigest ? '0'.repeat(64) : sha256(bytes) })
       files.set(repository + '/storage.widget.json?ref=' + sha, fromFile(bytes))
     }
-    if (connector) {
-      const bytes = jsonBytes(connector)
-      manifest.connector = { path: 'metrics.connector.json', sha256: sha256(bytes) }
-      files.set(repository + '/metrics.connector.json?ref=' + sha, fromFile(bytes))
-    } else delete manifest.connector
+    if (module) {
+      manifest.runtime = { ...base.runtime, module: { path: 'runtime.js', sha256: sha256(module) } }
+      files.set(repository + '/runtime.js?ref=' + sha, fromFile(module))
+    } else {
+      delete manifest.runtime
+      delete manifest.adapter
+    }
+    if (connector) manifest.connector = { path: 'metrics.connector.json', sha256: '0'.repeat(64) }
     files.set(repository + '/haku-extension.json?ref=' + sha, fromFile(jsonBytes(manifest)))
     files.set(repository + '/haku-extension.json?ref=v' + version, fromFile(jsonBytes(manifest)))
     list(repository, version, { prerelease, draft })
@@ -86,21 +90,23 @@ async function githubFixture() {
     tags.set(repository + '/git/ref/tags/v' + version, { ref: 'refs/tags/v' + version, object })
   }
 
-  release(sampleRepository, '1.0.0', sourceWidget, sourceConnector, { annotated: true })
+  release(sampleRepository, '1.0.0', sourceWidget, sourceModule, { annotated: true })
   release(sampleRepository, '1.1.0', JSON.parse(await sampleFile('releases/1.1.0/storage.widget.json')),
-    JSON.parse(await sampleFile('releases/1.1.0/metrics.connector.json')))
-  release(sampleRepository, '2.0.0', { ...sourceWidget, release: '2.0.0', layouts: [{ ...sourceWidget.layouts[0], footprint: '3x2' }] }, sourceConnector)
-  release(sampleRepository, '2.1.0', sourceWidget, { ...sourceConnector, mapping: { ...sourceConnector.mapping, key: ['label'] } })
-  release(sampleRepository, '3.0.0', sourceWidget, sourceConnector, { invalidDigest: true })
-  release(sampleRepository, '3.1.0-rc.1', sourceWidget, sourceConnector, { prerelease: true })
-  release(sampleRepository, '4.0.0', sourceWidget, sourceConnector, { serverMajor: 2 })
-  release(sampleRepository, '5.0.0', sourceWidget, sourceConnector, { draft: true })
+    await sampleFile('releases/1.1.0/runtime.js'))
+  release(sampleRepository, '2.0.0', { ...sourceWidget, release: '2.0.0', layouts: [{ ...sourceWidget.layouts[0], footprint: '3x2' }] }, sourceModule)
+  release(sampleRepository, '2.1.0', sourceWidget, sourceModule)
+  release(sampleRepository, '3.0.0', sourceWidget, sourceModule, { invalidDigest: true })
+  release(sampleRepository, '3.1.0-rc.1', sourceWidget, sourceModule, { prerelease: true })
+  release(sampleRepository, '4.0.0', sourceWidget, sourceModule, { serverMajor: 2 })
+  release(sampleRepository, '5.0.0', sourceWidget, sourceModule, { draft: true })
   list(sampleRepository, '0.9.0')
   listed.get(sampleRepository).push({ tag_name: 'nightly', draft: false, prerelease: true, published_at: null })
   release(customRepository, '1.0.0', sourceWidget, undefined)
-  release(customRepository, '1.1.0', undefined, sourceConnector)
+  release(customRepository, '1.1.0', undefined, sourceModule)
   release(widgetRepository, '1.0.0', { ...sourceWidget, key: 'example.widget.storage' }, undefined, { id: 'example.widget' })
-  release(connectorRepository, '1.0.0', undefined, sourceConnector, { id: 'example.connector' })
+  release(moduleRepository, '1.0.0', undefined, sourceModule, { id: 'example.module' })
+  // A release from before HAK-235 that still ships a JSON connector.
+  release(moduleRepository, '0.9.0', undefined, undefined, { id: 'example.module', connector: true })
   files.set(curatedRepository + '/haku-catalog.json?ref=main', fromFile(await sampleFile('haku-catalog.json')))
 
   return {
@@ -113,7 +119,7 @@ async function githubFixture() {
       if (!available || failing.has(path)) throw new HttpReadError('unreachable')
       const [, repo, tail] = /^\/repos\/([^/]+\/[^/]+)(.*)$/.exec(path)
       const repoIds = { [sampleRepository]: sameNameId, [curatedRepository]: 92, [customRepository]: 93,
-        [widgetRepository]: 94, [connectorRepository]: 95 }
+        [widgetRepository]: 94, [moduleRepository]: 95 }
       if (!tail && Object.hasOwn(repoIds, repo)) return { id: repoIds[repo], full_name: repo, private: false, default_branch: 'main' }
       if (tail === '/releases/latest') return { tag_name: 'v1.0.0', draft: false }
       if (tail === '/releases?per_page=10') return listed.get(repo) ?? []
@@ -160,7 +166,9 @@ test('extensions verify GitHub releases and retain published bindings through up
   url.password = rolePassword
   pool = new pg.Pool({ connectionString: url.href })
   const key = randomBytes(32)
-  lifecycle = createIntegrationLifecycle(pool, key)
+  // The module refreshes every 300 ms here instead of every 15 s, so an outage shows quickly.
+  const socketOptions = { runtimeTesting: { refreshMs: 300 } }
+  lifecycle = createIntegrationLifecycle(pool, key, socketOptions)
   const code = opaqueToken()
   const github = await githubFixture()
   app = createV1App(() => true, false, {
@@ -191,7 +199,8 @@ test('extensions verify GitHub releases and retain published bindings through up
     body('GET', catalog + '/release?repository=' + repository + (version ? '&version=' + version : ''), undefined, status)
   function approval(release) {
     const { repository, version, manifestDigest, githubId, commit } = release
-    return { repository, version, manifestDigest, githubId, commit }
+    // Installing a release that runs code is the Owner's allowance of what it may reach (ADR-041).
+    return { repository, version, manifestDigest, githubId, commit, ...(release.manifest?.runtime ? { allowRuntime: true } : {}) }
   }
 
   await call('GET', catalog, undefined, 403, editor)
@@ -222,22 +231,25 @@ test('extensions verify GitHub releases and retain published bindings through up
   assert.equal((await body('GET', releases(customRepository), undefined, 404)).code, 'EXTENSION_SOURCE_NOT_REGISTERED')
   await call('POST', prefix + '/sources', { url: 'https://github.com.evil.test/' + customRepository }, 400)
   const custom = await body('POST', prefix + '/sources', { url: 'https://github.com/' + customRepository }, 201)
-  assert.equal((await preview(customRepository)).hasConnector, false)
+  assert.equal((await preview(customRepository)).manifest.runtime, undefined)
   github.failing.add('/repos/' + customRepository + '/contents/haku-extension.json?ref=v1.1.0')
   assert.deepEqual((await body('GET', releases(customRepository))).items.map(item => item.compatibility), ['unknown', 'compatible'])
   github.failing.clear()
   assert.deepEqual((await body('GET', releases(customRepository))).items.map(item => item.compatibility), ['compatible', 'compatible'])
   assert.equal((await preview(customRepository, '1.1.0')).widgets.length, 0)
 
-  for (const [repository, expectedConnector] of [[widgetRepository, false], [connectorRepository, true]]) {
+  for (const [repository, runsCode] of [[widgetRepository, false], [moduleRepository, true]]) {
     const source = await body('POST', prefix + '/sources', { url: 'https://github.com/' + repository }, 201)
     const inspected = await preview(repository, '1.0.0')
-    assert.equal(inspected.hasConnector, expectedConnector)
+    assert.equal(Boolean(inspected.manifest.runtime), runsCode)
+    if (runsCode) {
+      // JSON connectors were retired (HAK-235): a release that still ships one says what to do instead.
+      const retired = await preview(repository, '0.9.0', 422)
+      assert.equal(retired.code, 'INVALID_EXTENSION_MANIFEST')
+      assert.match(JSON.stringify(retired), /HTTP JSON connectors were retired/)
+    }
     const extension = (await body('POST', installed, approval(inspected), 201)).extension
     const ownPath = installed + '/' + extension.id
-    if (!expectedConnector) {
-      await call('POST', ownPath + '/connections/test', { name: 'Fixture', endpoint: 'https://provider.example/metrics' }, 422)
-    }
     await call('DELETE', ownPath, undefined, 204)
     const reinstalled = (await body('POST', installed, approval(inspected), 201)).extension
     assert.equal(reinstalled.id, extension.id)
@@ -270,45 +282,29 @@ test('extensions verify GitHub releases and retain published bindings through up
   const server = fixture.server
   server.listen(0, address)
   await once(server, 'listening')
-  const config = { name: 'Storage fixture', endpoint: 'http://' + address + ':' + server.address().port + '/metrics',
-    token: credential, allowPrivateEndpoint: true }
-  const probe = path + '/connections/test'
-  assert.equal((await body('POST', probe, { ...config, endpoint: 'http://127.0.0.1:12345/metrics' })).result, 'restrictedEndpoint')
-  assert.equal((await body('POST', probe, { ...config, allowPrivateEndpoint: false })).result, 'restrictedEndpoint')
-  assert.equal((await body('POST', probe, { ...config, token: 'wrong' })).result, 'invalidCredentials')
+  // The sample's module reads the address the Owner typed, with the token only for that address.
+  const metricsAddress = 'http://' + address + ':' + server.address().port + '/metrics'
+  const config = { name: 'Storage fixture', kind: 'external', endpoint: 'haku-runtime://example.metrics', extensionId: packageId,
+    settings: { address: metricsAddress, token: credential } }
+  const probe = async input => (await body('POST', '/integrations/test', input)).result
+  assert.notEqual(await probe({ ...config, settings: { ...config.settings, address: 'http://127.0.0.1:' + server.address().port + '/metrics' } }), 'ready')
+  assert.notEqual(await probe({ ...config, settings: { ...config.settings, token: 'wrong' } }), 'ready')
   fixture.state.status = 302
-  assert.equal((await body('POST', probe, config)).result, 'unreachable')
+  assert.notEqual(await probe(config), 'ready')
   fixture.state.status = 200
-  assert.deepEqual(await body('POST', probe, config), { result: 'ready', resourceCount: 2, preview: [
-    { key: 'media', label: 'Media disk', value: 2, unit: 'GiB' }, { key: 'archive', label: 'Archive disk', value: 4, unit: 'GiB' },
-  ] })
-  assert.deepEqual((await body('POST', probe, { ...config, token: 'wrong' })).preview, [])
-  const volumes = fixture.state.volumes
-  fixture.state.volumes = [volumes[0], volumes[0]]
-  assert.equal((await body('POST', probe, config)).result, 'incompatible')
-  fixture.state.volumes = volumes
-  await call('POST', path + '/connections', config, 403, editor)
-  const enrolled = await call('POST', path + '/connections', config, 201)
+  assert.equal(await probe(config), 'ready')
+  await call('POST', '/integrations', config, 403, editor)
+  const enrolled = await call('POST', '/integrations', config, 201)
   assert.ok(!enrolled.body.includes(credential))
   const provider = '/integrations/' + enrolled.json().id
-  const configured = path + '/connections/' + enrolled.json().id
-  // Editing without a token keeps the stored one: the fixture rejects requests without it, so the save-time test proves it.
-  const { token: _token, ...withoutToken } = config
-  assert.equal((await body('PUT', configured, { ...withoutToken, name: 'Storage fixture renamed' })).name, 'Storage fixture renamed')
-  const refused = await body('PUT', configured, { ...config, token: 'wrong' }, 422)
-  assert.deepEqual([refused.code, refused.testResult], ['CONNECTOR_TEST_FAILED', 'invalidCredentials'])
-  // Adding without a name names the connection after what the connector reads; a failed test says why.
+  // Adding without a name names the connection after the extension; a failed test says why.
   const { name: _name, ...unnamed } = config
-  assert.equal((await body('POST', path + '/connections', { ...unnamed, token: 'wrong' }, 422)).testResult, 'invalidCredentials')
-  const named = await body('POST', path + '/connections', unnamed, 201)
-  assert.equal(named.name, 'Storage')
+  assert.ok((await body('POST', '/integrations', { ...unnamed, settings: { ...config.settings, token: 'wrong' } }, 422)).testResult)
+  const named = await body('POST', '/integrations', unnamed, 201)
+  assert.equal(named.name, 'Sample storage metrics')
   await call('DELETE', '/integrations/' + named.id, undefined, 204)
-  assert.equal((await body('PUT', configured, { ...withoutToken, name: 'Storage fixture' })).name, 'Storage fixture')
-  assert.equal((await body('PUT', provider + '/write-policy', { allowDeviceControl: true }, 409)).code, 'INTEGRATION_READ_ONLY')
   const resources = () => body('GET', provider + '/resources')
   const resource = await waitFor(async () => (await resources()).items.find(item => item.label === 'Media disk' && item.availability === 'ready'))
-  // JSON connectors stay read-only, and their resources are available to Editors without a share step (ADR-025).
-  assert.equal(enrolled.json().allowDeviceControl, false)
   assert.ok((await body('GET', '/spaces/' + spaceId + '/resources?capability=' + resource.capabilities[0], undefined, 200, editor))
     .items.some(item => item.id === resource.id))
   // The live editor asks for current reports, which carry the observed value per capability.
@@ -340,12 +336,12 @@ test('extensions verify GitHub releases and retain published bindings through up
   async function expectBinding(version, value) {
     return waitFor(async () => {
       const live = await snapshot()
-      if (live.widgets[0].inputs.metric.availability !== 'ready') return false
+      if (live.widgets[0].inputs.metric.availability !== 'ready' || live.definitions[0].package.release !== version) return false
+      if (live.widgets[0].inputs.metric.value?.value !== value) return false
       assert.deepEqual(live.widgets[0].availableActions, [])
       assert.equal(live.widgets[0].instanceId, instanceId)
       assert.equal(live.configuration.pages[0].widgets[0].bindings.metric, resource.id)
       assert.equal(live.definitions[0].definitionId, bundleWidget.id)
-      assert.equal(live.definitions[0].package.release, version)
       assert.deepEqual(live.widgets[0].inputs.metric.value, { value, unit: 'GiB' })
       return live.revisionId
     })
@@ -359,46 +355,49 @@ test('extensions verify GitHub releases and retain published bindings through up
     return body('PUT', path + '/release', { ...approved, expectedVersion: '1.0.0' }, expectStatus)
   }
   assert.equal((await update('2.0.0', 422)).code, 'INCOMPATIBLE_WIDGET_VERSION')
-  assert.equal((await update('2.1.0', 409)).code, 'INCOMPATIBLE_CONNECTOR_IDENTITY')
   assert.equal(await expectBinding('1.0.0', 2), published.id)
   const staged = await body('GET', path + '/release?version=1.1.0')
-  const { repository: _, ...approved } = approval(staged)
+  // 1.1.0 asks for nothing 1.0.0 didn't, so it applies without asking again (HAK-213).
+  assert.deepEqual(staged.runtimeWidening, [])
+  const { repository: _, allowRuntime: _allow, ...approved } = approval(staged)
   const changes = await Promise.all(Array.from({ length: 2 }, () => app.inject({
     method: 'PUT', url: '/api/v1' + path + '/release', headers: { cookie: ownerCookie, origin },
     payload: { ...approved, expectedVersion: '1.0.0' },
   })))
   assert.deepEqual(changes.map(change => change.statusCode).sort(), [200, 409], changes.map(change => change.body).join('\n'))
+  // The new release's code reads another field, and the binding keeps its resource.
   const updatedRevision = await expectBinding('1.1.0', 3)
   assert.notEqual(updatedRevision, published.id)
   assert.equal((await resources()).items.find(item => item.label === 'Media disk').id, resource.id)
-  fixture.state.volumes = [{ ...volumes[0], label: 'Media disk renamed', availableBytes: 6 * 2 ** 30 }, volumes[1]]
-  await waitFor(async () => (await snapshot()).widgets[0].inputs.metric.value?.value === 6)
+  const volumes = fixture.state.volumes
+  fixture.state.volumes = [{ ...volumes[0], availableBytes: 6 * 2 ** 30 }, volumes[1]]
   assert.equal(await expectBinding('1.1.0', 6), updatedRevision)
-  assert.equal((await resources()).items.find(item => item.label === 'Media disk renamed').id, resource.id)
 
+  // An outage leaves the last value stale until the endpoint answers again.
   fixture.state.status = 503
   await waitFor(async () => (await snapshot()).widgets[0].inputs.metric.availability === 'stale')
   fixture.state.status = 200
-  fixture.state.volumes = [volumes[0]]
+  fixture.state.volumes = volumes
   await expectBinding('1.1.0', 3)
-  assert.equal((await resources()).items.find(item => item.label === 'Archive disk').availability, 'retired')
   github.available = false
   assert.equal((await body('GET', installed)).items[0].activeVersion, '1.1.0')
   await call('GET', path + '/release?version=1.1.0', undefined, 503)
   assert.equal((await body('POST', path + '/rollback', { expectedVersion: '1.1.0' })).extension.activeVersion, '1.0.0')
   await expectBinding('1.0.0', 2)
-  assert.deepEqual((await body('GET', '/spaces/' + spaceId + '/resources', undefined, 200, editor)).items.map(item => item.id), [resource.id])
+  // Rolling back keeps the resource identities, so the binding still points at the same disk.
+  assert.ok((await body('GET', '/spaces/' + spaceId + '/resources', undefined, 200, editor)).items.some(item => item.id === resource.id))
 
-  assert.ok(!(await call('GET', configured)).body.includes(credential))
+  assert.ok(!(await call('GET', provider + '/connection')).body.includes(credential))
   await lifecycle.close()
   await app.close()
   const recovery = await acquireV1Database(migrationUrl, 'migrate', () => {})
   try { await invalidateV1RestoredAccess(recovery.client) }
   finally { await recovery.close() }
-  lifecycle = createIntegrationLifecycle(pool, key)
+  lifecycle = createIntegrationLifecycle(pool, key, socketOptions)
   app = createV1App(() => true, false, { pool, origin, cursorKey: key, integrations: lifecycle })
   await lifecycle.start()
   ownerCookie = cookie(await call('POST', '/auth/session', { username: 'Owner', password }, 200, ''))
+  // A restore forgets the connection's secrets: it stays off until the Owner enters them again.
   assert.equal((await body('GET', provider)).enabled, false)
   assert.equal((await body('GET', path)).extension.activeVersion, '1.0.0')
   assert.equal((await body('PUT', provider + '/enabled', { enabled: true }, 409)).code, 'INTEGRATION_CREDENTIAL_REQUIRED')
@@ -406,7 +405,8 @@ test('extensions verify GitHub releases and retain published bindings through up
   pairing = await pair()
   assert.equal((await snapshot()).configuration.pages[0].widgets[0].bindings.metric, resource.id)
   assert.equal((await snapshot()).widgets[0].inputs.metric.availability, 'unavailable')
-  assert.equal((await body('PUT', configured, config)).enabled, false)
+  const { extensionId: _extension, ...edit } = config
+  assert.equal((await body('PUT', provider, edit)).enabled, false)
   await call('PUT', provider + '/enabled', { enabled: true })
   await expectBinding('1.0.0', 2)
 })
@@ -478,4 +478,52 @@ test('migration 0056 refuses old-form extension packages and re-seeds the built-
     JSON.stringify({ formatVersion: 2, key: 'example.old.widget', release: '1.0.0', settingDefaults: { label: 'Old' } })])
   await assert.rejects(migrateV1Schema(old, migrations, role),
     /This database holds imported or extension widgets with settingDefaults\. Reset it before upgrading to declared settings\./)
+})
+
+test('migration 0096 retires JSON connections and drops connectors from installed releases (HAK-235)', { skip: !database }, async t => {
+  const suffix = randomBytes(5).toString('hex')
+  const name = 'haku_json_retired_' + suffix
+  const role = 'haku_json_retired_serve_' + suffix
+  const admin = new pg.Client({ connectionString: database })
+  await admin.connect()
+  t.after(async () => {
+    try {
+      await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`)
+      await admin.query(`DROP ROLE IF EXISTS ${role}`)
+    } finally { await admin.end() }
+  })
+  await admin.query(`CREATE ROLE ${role} LOGIN`)
+  await admin.query(`CREATE DATABASE ${name}`)
+  const target = new URL(database)
+  target.pathname = '/' + name
+  const { client, close } = await acquireV1Database(target.href, 'migrate', () => undefined)
+  t.after(close)
+  const all = await readV1Migrations()
+  await migrateV1Schema(client, all.filter(migration => migration.name < '0096_'), role)
+
+  const [extension, json, resource] = [randomUUID(), randomUUID(), randomUUID()]
+  const manifest = { formatVersion: 1, id: 'example.metrics', title: 'Sample storage metrics', repository: 'example-public/haku-sample-metrics',
+    version: '1.0.0', compatibility: { serverMajor: 1 }, widgets: [], connector: { path: 'metrics.connector.json', sha256: 'd'.repeat(64) } }
+  await client.query(`INSERT INTO haku_v1.extensions (id, package_key, repository, github_id, curated) VALUES ($1, 'example.metrics', $2, '91', true)`,
+    [extension, manifest.repository])
+  await client.query(`INSERT INTO haku_v1.extension_releases (extension_id, version, commit_sha, manifest_digest, manifest, connector)
+    VALUES ($1, '1.0.0', $2, $3, $4, '{"kind":"http-json"}')`, [extension, 'a'.repeat(40), 'b'.repeat(64), manifest])
+  await client.query(`UPDATE haku_v1.extensions SET active_version = '1.0.0' WHERE id = $1`, [extension])
+  await client.query(`INSERT INTO haku_v1.integrations (id, name, kind, endpoint, secret_envelope, provider_instance_id, extension_id, allow_private_endpoint)
+    VALUES ($1, 'Storage', 'http-json', 'http://192.168.1.20:8780/metrics', 'v1.sealed', $2, $3, true)`, [json, randomUUID(), extension])
+  await client.query(`INSERT INTO haku_v1.resources (id, integration_id, external_key, label, capabilities) VALUES ($1, $2, 'media', 'Media disk', '{sensor.number.v1}')`,
+    [resource, json])
+
+  await migrateV1Schema(client, all, role)
+  const { rows: [retired] } = await client.query('SELECT enabled, retired_at IS NOT NULL AS retired, secret_envelope FROM haku_v1.integrations WHERE id = $1', [json])
+  assert.deepEqual(retired, { enabled: false, retired: true, secret_envelope: null })
+  assert.equal((await client.query('SELECT retired_at IS NOT NULL AS retired FROM haku_v1.resources WHERE id = $1', [resource])).rows[0].retired, true)
+  const { rows: [release] } = await client.query('SELECT manifest FROM haku_v1.extension_releases WHERE extension_id = $1', [extension])
+  assert.equal('connector' in release.manifest, false)
+  const columns = await client.query(`SELECT table_name, column_name FROM information_schema.columns
+    WHERE table_schema = 'haku_v1' AND column_name IN ('connector', 'allow_private_endpoint')`)
+  assert.deepEqual(columns.rows, [])
+  // A new JSON connection can't be made any more.
+  await assert.rejects(client.query(`INSERT INTO haku_v1.integrations (id, name, kind, endpoint, secret_envelope, provider_instance_id, extension_id)
+    VALUES ($1, 'Storage', 'http-json', 'http://192.168.1.20:8780/metrics', 'v1.sealed', $2, $3)`, [randomUUID(), randomUUID(), extension]), /integration_kind/)
 })

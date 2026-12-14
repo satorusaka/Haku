@@ -147,7 +147,7 @@ function CatalogCard({ item, installed }: { item: CatalogItem; installed?: Insta
         {item.repository}{item.version ? ` · ${item.version}` : ""}
       </CardDescription>
       {installed && <p className="text-sm text-haku-secondary">
-        {contentsLabel(installed.manifest.widgets.length, Boolean(installed.manifest.connector))}
+        {contentsLabel(installed.manifest.widgets.length, Boolean(installed.manifest.runtime))}
       </p>}
     </CardHeader>
   </Card>
@@ -197,7 +197,7 @@ function Installed({ query }: { query: ReturnType<typeof useInstalledExtensions>
           </TableCell>
           <TableCell className="hidden text-haku-secondary md:table-cell">{item.curated ? "Curated" : "Custom"}</TableCell>
           <TableCell className="hidden text-haku-secondary md:table-cell">
-            {contentsLabel(item.manifest.widgets.length, Boolean(item.manifest.connector))}
+            {contentsLabel(item.manifest.widgets.length, Boolean(item.manifest.runtime))}
           </TableCell>
           <TableCell className="text-haku-secondary"><UsedBy id={item.id} /></TableCell>
           <TableCell><UpdateStatus extension={item} /></TableCell>

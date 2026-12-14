@@ -35,7 +35,6 @@ const detailPath = (id: string) => `/integrations/${id}`
 
 function controlLabel(integration: Integration, resources: IntegrationResource[] | undefined) {
   if (integration.allowDeviceControl) return "Allowed"
-  if (integration.kind === "http-json") return "Read-only"
   if (resources?.length && !resources.some(supportsControl)) return "No supported actions"
   return "Read-only"
 }
@@ -182,7 +181,7 @@ function IntegrationSheet({ integration, resources, open, onOpenChange, afterClo
     <dl>
       <DetailRow label="Status"><ConnectionStatus status={integration.status} /></DetailRow>
       <DetailRow label="Resources">{resourceCount(resources)}</DetailRow>
-      <DetailRow label="Device control">{integration.kind === "http-json" ? "Read-only" : integration.allowDeviceControl ? "On" : "Off"}</DetailRow>
+      <DetailRow label="Device control">{integration.allowDeviceControl ? "On" : "Off"}</DetailRow>
       <DetailRow label="Last contact">{lastContact(integration.lastGoodAt)}</DetailRow>
     </dl>
     {reconnect.isError && <Alert variant="error" className="mt-3">{problemMessage(reconnect.error)}</Alert>}

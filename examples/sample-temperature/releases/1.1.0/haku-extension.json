@@ -1,0 +1,44 @@
+{
+  "formatVersion": 1,
+  "id": "example.temperature",
+  "title": "Sample temperature readout",
+  "repository": "example-public/haku-sample-temperature",
+  "version": "1.1.0",
+  "compatibility": {
+    "serverMajor": 1
+  },
+  "widgets": [
+    {
+      "path": "temperature.widget.json",
+      "sha256": "4c107e7a9a7e4e37b35af40752433310fc693cbf73ce9fc5aa91e5aa20202a14"
+    }
+  ],
+  "adapter": {
+    "settings": [
+      {
+        "key": "address",
+        "label": "Thermometer address",
+        "type": "address",
+        "help": "Such as http://192.168.1.20:8781/temperature"
+      }
+    ]
+  },
+  "runtime": {
+    "module": {
+      "path": "runtime.js",
+      "sha256": "a1654b8528931f211a2641fa0c51438fba91efe3e37a4de8aed674df381a284b"
+    },
+    "refreshSeconds": 15,
+    "local": [
+      {
+        "setting": "address",
+        "protocols": [
+          "http",
+          "https"
+        ],
+        "purpose": "Reads the temperature from your thermometer"
+      }
+    ],
+    "storageBytes": 0
+  }
+}

@@ -40,10 +40,10 @@ export async function createIntegration(db: PoolClient, cipher: Parameters<typeo
 export async function readIntegrationConfiguration(pool: Pool, id: string) {
   const { rows: [configuration] } = await pool.query<{
     kind: IntegrationKind; name: string; endpoint: string; providerInstanceId: string | null; version: string; extensionId: string | null
-    allowPrivateEndpoint: boolean; secretEnvelope: string | null; settingsEnvelope: string | null
+    secretEnvelope: string | null; settingsEnvelope: string | null
   }>(`
     SELECT kind, name, endpoint, provider_instance_id AS "providerInstanceId", configuration_version AS version,
-      extension_id AS "extensionId", allow_private_endpoint AS "allowPrivateEndpoint", secret_envelope AS "secretEnvelope",
+      extension_id AS "extensionId", secret_envelope AS "secretEnvelope",
       settings_envelope AS "settingsEnvelope"
     FROM haku_v1.integrations WHERE id = $1 AND retired_at IS NULL
   `, [id])
@@ -52,15 +52,15 @@ export async function readIntegrationConfiguration(pool: Pool, id: string) {
 }
 
 export async function replaceIntegrationConfiguration(
-  db: PoolClient, id: string, version: string, providerInstanceId: string, name: string, endpoint: string, envelope: string, allowPrivateEndpoint = false,
+  db: PoolClient, id: string, version: string, providerInstanceId: string, name: string, endpoint: string, envelope: string,
   settingsEnvelope: string | null = null,
 ) {
   const { rows: [integration] } = await db.query<Integration>(`
-    UPDATE haku_v1.integrations SET name = $4, endpoint = $5, secret_envelope = $6, allow_private_endpoint = $7, settings_envelope = $8,
+    UPDATE haku_v1.integrations SET name = $4, endpoint = $5, secret_envelope = $6, settings_envelope = $7,
       configuration_version = configuration_version + 1, connection_generation = NULL, catalog_sequence = 0,
       status = CASE WHEN enabled THEN 'connecting' ELSE 'disabled' END
     WHERE id = $1 AND configuration_version = $2 AND provider_instance_id = $3 AND retired_at IS NULL RETURNING ${summary}
-  `, [id, version, providerInstanceId, name, endpoint, envelope, allowPrivateEndpoint, settingsEnvelope])
+  `, [id, version, providerInstanceId, name, endpoint, envelope, settingsEnvelope])
   if (!integration) throw new V1Problem(409, 'INTEGRATION_CHANGED', 'Conflict')
   return integration
 }

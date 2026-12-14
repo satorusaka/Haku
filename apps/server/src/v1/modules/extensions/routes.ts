@@ -7,9 +7,7 @@ import { inV1Transaction } from '../../database.ts'
 import { validate } from '../../http.ts'
 import { V1Problem } from '../../problem.ts'
 import { requireOwner } from '../identity/http.ts'
-import { jsonConnectionInput } from '../integrations/json-connector.ts'
 import type { createIntegrationLifecycle } from '../integrations/lifecycle.ts'
-import { readIntegrationConfiguration } from '../integrations/lifecycle-store.ts'
 import { auditedChange, humanAudit, recordAudit } from '../operations/audit.ts'
 import type { RuntimeChanges } from '../runtime/changes.ts'
 import { createGitHubExtensions, parseRepositoryUrl } from './github.ts'
@@ -22,7 +20,6 @@ import {
 const base = '/api/v1/extensions'
 const id = z.uuid().toLowerCase()
 const packageParams = z.strictObject({ packageId: id })
-const connectionParams = packageParams.extend({ integrationId: id })
 const sourceParams = z.strictObject({ sourceId: id })
 const sourceRequest = z.strictObject({ url: z.string().max(160) })
 const versionQuery = z.strictObject({ version: extensionVersionSchema.optional() })
@@ -41,12 +38,11 @@ const updateRequest = approval.extend(expected.shape)
 export type ExtensionOptions = { curatedRepository?: string; githubRead?: GitHubReader }
 
 function presentRelease(staged: StagedExtension, curated: boolean, codeNoticeSeen: boolean, widening: V1RuntimeWidening[]) {
-  const { manifest, manifestDigest, commit, source, widgets, connector } = staged
+  const { manifest, manifestDigest, commit, source, widgets } = staged
   return {
     manifest, manifestDigest, commit, version: manifest.version, githubId: source.githubId, repository: source.repository, curated,
     codeNoticeSeen, runtimeWidening: widening,
     widgets: widgets.map(widget => ({ key: widget.key, title: widget.title, release: widget.release, package: widget })),
-    hasConnector: Boolean(connector), connector: connector ?? null,
   }
 }
 
@@ -56,10 +52,6 @@ export function registerExtensionRoutes(
 ) {
   const github = createGitHubExtensions(options.curatedRepository, options.githubRead)
   const conflict = () => new V1Problem(409, 'EXTENSION_SOURCE_CHANGED', 'Conflict')
-  function connectorService() {
-    if (!integrations) throw new V1Problem(503, 'UNAVAILABLE', 'Service Unavailable')
-    return integrations
-  }
 
   async function sourceFor(repository: string) {
     const custom = (await listExtensionSources(pool)).find(source => source.repository === repository)
@@ -237,34 +229,5 @@ export function registerExtensionRoutes(
     const { packageId } = validate(packageParams, request.params)
     await auditedChange(pool, humanAudit(owner, request.id), 'extension.remove', [packageId], db => removeExtension(db, packageId))
     return reply.code(204).send()
-  })
-
-  app.post(base + '/installed/:packageId/connections/test', { bodyLimit: 8192 }, async request => {
-    await requireOwner(pool, request)
-    const { packageId } = validate(packageParams, request.params)
-    return connectorService().testJson(packageId, validate(jsonConnectionInput, request.body))
-  })
-
-  app.post(base + '/installed/:packageId/connections', { bodyLimit: 8192 }, async (request, reply) => {
-    const owner = await requireOwner(pool, request)
-    const { packageId } = validate(packageParams, request.params)
-    // A connection added without a name is named after what the connector reads.
-    const input = validate(jsonConnectionInput.extend({ name: jsonConnectionInput.shape.name.optional() }), request.body)
-    const result = await connectorService().configureJson(packageId, { ...input, name: input.name ?? '' }, humanAudit(owner, request.id))
-    return reply.code(201).send(result)
-  })
-
-  app.get(base + '/installed/:packageId/connections/:integrationId', async request => {
-    await requireOwner(pool, request)
-    const { packageId, integrationId } = validate(connectionParams, request.params)
-    const current = await readIntegrationConfiguration(pool, integrationId)
-    if (current.extensionId !== packageId) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
-    return { id: integrationId, name: current.name, endpoint: current.endpoint, allowPrivateEndpoint: current.allowPrivateEndpoint }
-  })
-
-  app.put(base + '/installed/:packageId/connections/:integrationId', { bodyLimit: 8192 }, async request => {
-    const owner = await requireOwner(pool, request)
-    const { packageId, integrationId } = validate(connectionParams, request.params)
-    return connectorService().configureJson(packageId, validate(jsonConnectionInput, request.body), humanAudit(owner, request.id), integrationId)
   })
 }

@@ -1,5 +1,5 @@
 import { RequestError } from "@haku/browser"
-import type { V1ExtensionManifest, V1JsonConnector, V2WidgetPackage } from "@haku/contracts"
+import type { V1ExtensionManifest, V2WidgetPackage } from "@haku/contracts"
 import {
   Add01Icon,
   AlertCircleIcon,
@@ -38,22 +38,19 @@ type ReleaseView = {
   curated: boolean
   digest: string
   commit: string
-  connector: V1JsonConnector | null
   widgets: V2WidgetPackage[] | undefined
   widgetCount: number
   manifest: V1ExtensionManifest
 }
 
-const capabilityLabel: Record<string, string> = { "sensor.number.v1": "numeric readings", "sensor.state.v1": "sensor states", "cover.position.v1": "covers", "light.power.v1": "light power", "media.playback.v1": "media playback", "calendar.events.v1": "calendar events", "climate.control.v1": "climate control", "weather.forecast.v1": "weather" }
-
-function connectorSummary(connector: V1JsonConnector) {
-  return `Read-only HTTP · polls every ${connector.pollSeconds} s · ${connector.capability}`
+function runtimeSummary(runtime: NonNullable<V1ExtensionManifest["runtime"]>) {
+  return `Runs on your Haku server · refreshes every ${runtime.refreshSeconds} s`
 }
 
 function fromPreview(preview: ExtensionPreview): ReleaseView {
   return {
     title: preview.manifest.title, version: preview.version, curated: preview.curated, digest: preview.manifestDigest,
-    commit: preview.commit, connector: preview.connector, widgets: preview.widgets.map(widget => widget.package),
+    commit: preview.commit, widgets: preview.widgets.map(widget => widget.package),
     widgetCount: preview.widgets.length,
     manifest: preview.manifest,
   }
@@ -119,7 +116,7 @@ export default function ExtensionDetail() {
 
   const installedView: ReleaseView | undefined = installed && detail.data ? {
     title: installed.manifest.title, version: installed.activeVersion, curated: installed.curated, digest: detail.data.release.manifestDigest,
-    commit: detail.data.release.commit, connector: detail.data.release.connector, widgets: installedWidgets,
+    commit: detail.data.release.commit, widgets: installedWidgets,
     widgetCount: installed.manifest.widgets.length,
     manifest: installed.manifest,
   } : undefined
@@ -143,7 +140,7 @@ export default function ExtensionDetail() {
       {justInstalled && installed && <Alert variant="success" role="status" className="mb-6">
         <StudioIcon icon={CircleCheckIcon} aria-hidden />
         <AlertTitle>{installed.manifest.title} {installed.activeVersion} is installed.</AlertTitle>
-        <AlertDescription>{installed.manifest.connector
+        <AlertDescription>{installed.manifest.runtime
           ? "Set up a connection so Editors can use the widgets with its resources."
           : "Its widgets are in the editor’s Add widgets picker."}</AlertDescription>
       </Alert>}
@@ -160,7 +157,7 @@ export default function ExtensionDetail() {
             View on GitHub<StudioIcon icon={ArrowUpRightIcon} />
           </Button>
           {installed ? <>
-            {(installed.manifest.connector || installed.manifest.runtime) && <Button variant="jade" render={<Link to={`/integrations/new?extension=${installed.id}`} />}>
+            {installed.manifest.runtime && <Button variant="jade" render={<Link to={`/integrations/new?extension=${installed.id}`} />}>
               <StudioIcon icon={Add01Icon} />Set up connection
             </Button>}
             <ExtensionActions extension={installed} onDone={message => {
@@ -196,7 +193,7 @@ export default function ExtensionDetail() {
         <div className="border-b border-haku-divider-subtle">
           <TabsList variant="underline" aria-label="Extension details">
             <TabsTab value="overview">Overview</TabsTab>
-            <TabsTab value="contents">Contents{view && ` · ${view.widgetCount + (view.connector ? 1 : 0)}`}</TabsTab>
+            <TabsTab value="contents">Contents{view && ` · ${view.widgetCount + (view.manifest.runtime ? 1 : 0)}`}</TabsTab>
             <TabsTab value="releases">Releases{releases.data && ` · ${releases.data.items.length}`}</TabsTab>
           </TabsList>
         </div>
@@ -222,7 +219,7 @@ function Overview({ view, repository }: { view: ReleaseView; repository: string 
     <div className="grid gap-6">
       <DetailSection title="Contents">
         <dl>
-          {view.connector && <DetailRow label="Integration" meta={connectorSummary(view.connector)}>{view.connector.mapping.label}</DetailRow>}
+          {view.manifest.runtime && <DetailRow label="Integration" meta={runtimeSummary(view.manifest.runtime)}>{view.title}</DetailRow>}
           {view.widgets?.map(widget => <DetailRow key={widget.key} label="Widget"
             meta={footprintList(widget).join(", ")}>{widget.title}</DetailRow>)}
           {!view.widgets && view.widgetCount > 0 && <DetailRow label="Widgets">{view.widgetCount}</DetailRow>}
@@ -248,9 +245,7 @@ function Overview({ view, repository }: { view: ReleaseView; repository: string 
             ].join(", ") || "Nothing outside Haku"}</DetailRow>
             <DetailRow label="Writes">{view.manifest.runtime.actions ? "Responds to its widgets’ controls" : "Nothing · read-only"}</DetailRow>
           </> : <>
-            <DetailRow label="Reads">{view.connector
-              ? `A service you connect, over HTTP · ${capabilityLabel[view.connector.capability] ?? view.connector.capability}`
-              : "Only resources you share with a Space"}</DetailRow>
+            <DetailRow label="Reads">Only resources you share with a Space</DetailRow>
             <DetailRow label="Writes">Nothing · read-only</DetailRow>
             <DetailRow label="Runs code">No · Haku runs it declaratively</DetailRow>
           </>}
@@ -282,13 +277,11 @@ function WidgetPreviews({ widgets, labelled }: { widgets: V2WidgetPackage[]; lab
 
 function Contents({ view }: { view: ReleaseView }) {
   return <div className="mt-3 grid gap-6">
-    {view.connector && <DetailSection title="Integration">
+    {view.manifest.runtime && <DetailSection title="Integration">
       <dl>
-        <DetailRow label="Name">{view.connector.mapping.label}</DetailRow>
-        <DetailRow label="Reads">{view.connector.mapping.type === "single" ? "One value" : "A list of values"} from a JSON endpoint</DetailRow>
-        <DetailRow label="Polling">Every {view.connector.pollSeconds} seconds</DetailRow>
-        <DetailRow label="Provides" mono>{view.connector.capability}</DetailRow>
-        {view.connector.mapping.unit && <DetailRow label="Unit">{view.connector.mapping.unit}</DetailRow>}
+        <DetailRow label="Name">{view.title}</DetailRow>
+        <DetailRow label="Runs">Extension code in Haku’s sandbox, on this server</DetailRow>
+        <DetailRow label="Refreshes">Every {view.manifest.runtime.refreshSeconds} seconds</DetailRow>
       </dl>
     </DetailSection>}
     {view.widgets && view.widgets.length > 0 && <DetailSection title="Widgets">
@@ -410,7 +403,7 @@ function InstallDialog({ preview, open, onOpenChange, onInstalled, finalFocus }:
     </>}>
     {notice ? <CodeNotice /> : <>
     <dl className="-mx-4">
-      <DetailRow label="Adds" meta={widgets || undefined}>{contentsLabel(preview.widgets.length, preview.hasConnector)}</DetailRow>
+      <DetailRow label="Adds" meta={widgets || undefined}>{contentsLabel(preview.widgets.length, Boolean(preview.manifest.runtime))}</DetailRow>
       <DetailRow label="Source" meta={preview.curated ? "Curated" : "Custom"} mono>{preview.repository}</DetailRow>
       <DetailRow label="Digest" meta="Matches the release manifest" mono>{shortDigest(preview.manifestDigest)}</DetailRow>
       {!runsCode && <DetailRow label="Access" meta="No code runs on the server">Read-only</DetailRow>}
@@ -420,11 +413,6 @@ function InstallDialog({ preview, open, onOpenChange, onInstalled, finalFocus }:
       <StudioIcon icon={InformationCircleIcon} aria-hidden />
       <AlertTitle>Next, add a connection.</AlertTitle>
       <AlertDescription>In Integrations, choose Add integration, then {preview.manifest.title}.</AlertDescription>
-    </Alert>}
-    {preview.hasConnector && <Alert variant="info" className="mt-4">
-      <StudioIcon icon={InformationCircleIcon} aria-hidden />
-      <AlertTitle>Next, set up a connection.</AlertTitle>
-      <AlertDescription>The widgets show data once a connection is added and its resources report.</AlertDescription>
     </Alert>}
     {install.isError && <Alert variant="error" role="alert" className="mt-4">
       <StudioIcon icon={AlertCircleIcon} aria-hidden /><AlertTitle>{problemMessage(install.error)}</AlertTitle>

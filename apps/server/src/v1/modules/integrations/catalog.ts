@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { adapterV1BatchSize, adapterV1MaxResources, adapterV1ResourceKeySchema, adapterV1ResourceSchema } from '@haku/contracts'
-import type { AdapterV1Resource, V1JsonConnector } from '@haku/contracts'
+import type { AdapterV1Resource } from '@haku/contracts'
 import type { PoolClient } from 'pg'
 import { z } from 'zod'
 import type { integrationCredentialCipher } from './credentials.ts'
@@ -44,25 +44,21 @@ export type IntegrationConfiguration = z.infer<typeof integrationConfigurationSc
 export type IntegrationUpdate = z.infer<typeof integrationUpdateSchema>
 /** An external adapter may provide the capabilities of one installed extension (ADR-031). */
 export type ExternalEnrollment = IntegrationConfiguration & { extensionId?: string | null; settings?: Record<string, string> }
-type JsonIntegrationConfiguration = {
-  name: string; kind: 'http-json'; endpoint: string; credential: string; extensionId: string; allowPrivateEndpoint: boolean
-}
-export type IntegrationEnrollment = ExternalEnrollment | JsonIntegrationConfiguration
+export type IntegrationEnrollment = ExternalEnrollment
 export type IntegrationKind = IntegrationEnrollment['kind']
 
 export async function registerIntegration(db: PoolClient, cipher: CredentialCipher, input: IntegrationEnrollment, providerInstanceId: string | null = null) {
-  const { name, kind, endpoint, credential } = input.kind === 'http-json'
-    ? input : integrationConfigurationSchema.parse({ name: input.name, kind: input.kind, endpoint: input.endpoint, credential: input.credential })
-  const extensionId = input.kind === 'http-json' || input.kind === 'external' ? input.extensionId ?? null : null
+  const { name, kind, endpoint, credential } = integrationConfigurationSchema.parse({ name: input.name, kind: input.kind, endpoint: input.endpoint, credential: input.credential })
+  const extensionId = input.kind === 'external' ? input.extensionId ?? null : null
   const id = randomUUID()
   const settings = input.kind === 'external' && input.settings && Object.keys(input.settings).length
     ? cipher.seal(id, JSON.stringify(input.settings), 'settings') : null
   // The settings column is only named when there are settings, so older schemas in migration tests still take the rest.
   const { rows: [created] } = await db.query<{ id: string; name: string; kind: IntegrationKind; enabled: boolean }>(`
-    INSERT INTO haku_v1.integrations (id, name, kind, endpoint, secret_envelope, provider_instance_id, extension_id, allow_private_endpoint${settings ? ', settings_envelope' : ''})
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8${settings ? ', $9' : ''}) RETURNING id, name, kind, enabled
+    INSERT INTO haku_v1.integrations (id, name, kind, endpoint, secret_envelope, provider_instance_id, extension_id${settings ? ', settings_envelope' : ''})
+    VALUES ($1, $2, $3, $4, $5, $6, $7${settings ? ', $8' : ''}) RETURNING id, name, kind, enabled
   `, [id, name, kind, endpoint, cipher.seal(id, credential), providerInstanceId,
-    extensionId, input.kind === 'http-json' && input.allowPrivateEndpoint, ...(settings ? [settings] : [])])
+    extensionId, ...(settings ? [settings] : [])])
   return created
 }
 
@@ -70,27 +66,17 @@ export async function beginCatalogConnection(db: PoolClient, cipher: CredentialC
   const generation = randomUUID()
   const { rows: [connection] } = await db.query<{
     kind: IntegrationKind; endpoint: string; secret_envelope: string; provider_instance_id: string | null
-    extension_id: string | null; allow_private_endpoint: boolean; settings_envelope: string | null; runtime_location: 'coarse' | null; runtime_certificates: Record<string, string> | null
+    extension_id: string | null; settings_envelope: string | null; runtime_location: 'coarse' | null; runtime_certificates: Record<string, string> | null
   }>(`
     UPDATE haku_v1.integrations SET connection_generation = $2, catalog_sequence = 0, status = 'connecting'
     WHERE id = $1 AND enabled AND retired_at IS NULL
-    RETURNING kind, endpoint, secret_envelope, provider_instance_id, extension_id, allow_private_endpoint,
+    RETURNING kind, endpoint, secret_envelope, provider_instance_id, extension_id,
       to_jsonb(integrations) ->> 'settings_envelope' AS settings_envelope, to_jsonb(integrations) ->> 'runtime_location' AS runtime_location,
       to_jsonb(integrations) -> 'runtime_certificates' AS runtime_certificates
   `, [integrationId, generation])
   if (!connection) return null
-  let connector: V1JsonConnector | undefined
-  if (connection.kind === 'http-json') {
-    const { rows: [release] } = await db.query<{ connector: V1JsonConnector }>(`
-      SELECT release.connector FROM haku_v1.extensions AS extension
-      JOIN haku_v1.extension_releases AS release
-        ON release.extension_id = extension.id AND release.version = extension.active_version
-      WHERE extension.id = $1 AND release.connector IS NOT NULL
-    `, [connection.extension_id])
-    connector = release?.connector
-  }
   return {
-    generation, connector, allowPrivateEndpoint: connection.allow_private_endpoint, extensionId: connection.extension_id,
+    generation, extensionId: connection.extension_id,
     kind: connection.kind,
     endpoint: connection.endpoint,
     providerInstanceId: connection.provider_instance_id,

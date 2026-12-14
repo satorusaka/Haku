@@ -1,13 +1,12 @@
 import { createHash } from 'node:crypto'
 import {
-  fieldIssues, v1ExtensionManifestSchema, v1JsonConnectorSchema, v2CapabilityDefinitionSchema, v2CapabilityRegistry,
+  fieldIssues, v1ExtensionManifestSchema, v2CapabilityDefinitionSchema, v2CapabilityRegistry,
   v2StandardCapabilities, v2WidgetPackageMaxBytes, v2WidgetPackageSchemaFor,
 } from '@haku/contracts'
-import type { FieldIssue, V1ExtensionManifest, V1JsonConnector, V2CapabilityDefinition, V2WidgetPackage } from '@haku/contracts'
+import type { FieldIssue, V1ExtensionManifest, V2CapabilityDefinition, V2WidgetPackage } from '@haku/contracts'
 
 export const manifestPath = 'haku-extension.json'
 export const manifestMaxBytes = 32 * 1024
-export const connectorMaxBytes = 16 * 1024
 export const capabilityMaxBytes = 64 * 1024
 /** The largest runtime module a release may ship (ADR-041). */
 export const runtimeModuleMaxBytes = 1024 * 1024
@@ -60,13 +59,18 @@ function readManifest(bytes: Uint8Array, repository: string, version: string) {
       && 'serverMajor' in input.compatibility && input.compatibility.serverMajor !== 1)) {
     throw new ExtensionReleaseError('INCOMPATIBLE_EXTENSION')
   }
+  // HTTP JSON connectors were retired (HAK-235): a module does what they did, and more.
+  if (input && typeof input === 'object' && 'connector' in input) {
+    throw new ExtensionReleaseError('INVALID_EXTENSION_MANIFEST', undefined,
+      fileIssue(manifestPath, 'HTTP JSON connectors were retired. Ship a runtime module that reads the endpoint instead.'))
+  }
   const parsed = v1ExtensionManifestSchema.safeParse(input)
   if (!parsed.success) throw new ExtensionReleaseError('INVALID_EXTENSION_MANIFEST', undefined, fileIssues(manifestPath, fieldIssues(parsed.error)))
   const manifest = parsed.data
   if (manifest.repository !== repository || manifest.version !== version) throw new ExtensionReleaseError('EXTENSION_SOURCE_MISMATCH')
   const paths = [
     ...manifest.widgets.map(widget => widget.path), ...(manifest.capabilities ?? []).map(capability => capability.path),
-    ...(manifest.connector ? [manifest.connector.path] : []), ...(manifest.runtime ? [manifest.runtime.module.path] : []),
+    ...(manifest.runtime ? [manifest.runtime.module.path] : []),
   ]
   if (!paths.length || new Set(paths).size !== paths.length || paths.includes(manifestPath) || /^haku[.-]/.test(manifest.id)) {
     throw new ExtensionReleaseError('INVALID_EXTENSION_MANIFEST')
@@ -128,7 +132,6 @@ export async function validateExtensionRelease(
     }
     widgets.push(widget.data)
   }
-  let connector: V1JsonConnector | undefined
   let runtimeModule: string | undefined
   if (manifest.runtime) {
     const ref = manifest.runtime.module
@@ -139,12 +142,6 @@ export async function validateExtensionRelease(
     }
     try { runtimeModule = new TextDecoder('utf-8', { fatal: true }).decode(data) }
     catch { throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT', undefined, fileIssue(ref.path, 'The module is not UTF-8 text.')) }
-    if (manifest.connector) throw new ExtensionReleaseError('INVALID_EXTENSION_MANIFEST', undefined, fileIssue(manifestPath, 'An extension has a runtime module or a connector, not both.'))
   }
-  if (manifest.connector) {
-    const result = v1JsonConnectorSchema.safeParse(await checked(manifest.connector, connectorMaxBytes))
-    if (!result.success) throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT')
-    connector = result.data
-  }
-  return { manifest, widgets, capabilities, connector, runtimeModule, manifestDigest: sha256(bytes) }
+  return { manifest, widgets, capabilities, runtimeModule, manifestDigest: sha256(bytes) }
 }
